@@ -2,8 +2,11 @@
 
 use crate::support::library::{Held, job, night_queue, sized};
 use crate::support::schema::violations_of_result;
-use bw_core::api::job::{JobLogView, JobView, LogEntryView};
-use bw_core::api::request::{CookiesView, RequestView};
+use bw_core::api::commands::{ConnectionStatus, ConnectionView};
+use bw_core::api::job::{
+    ChecksumOriginView, ChecksumStatus, ChecksumView, JobLogView, JobView, LogEntryView,
+};
+use bw_core::api::request::{CookiesView, CredentialsScheme, CredentialsView, RequestView};
 use bw_core::job::{Failure, JobErrorKind, State};
 use bw_core::log::LogEvent;
 use serde_json::Value;
@@ -22,6 +25,17 @@ fn entry(seq: u64, event: LogEvent) -> LogEntryView {
     }
 }
 
+fn connection(status: ConnectionStatus, host: Option<&str>, bytes_per_second: u64) -> ConnectionView {
+    ConnectionView {
+        status,
+        host: host.map(str::to_owned),
+        remaining: [0, 10],
+        bytes_per_second,
+        is_racer: false,
+        retries: 0,
+    }
+}
+
 /// A failed job in the night queue with a 25-entry log, a request, and
 /// one connection.
 fn failed_job() -> JobView {
@@ -36,6 +50,8 @@ fn failed_job() -> JobView {
     );
     shown.queue = night_queue();
     shown.category = "other".to_owned();
+    shown.created_at = 1_782_000_000;
+    shown.completed_at = Some(1_709_251_199);
     shown.directory = Some("/home/me/iso".to_owned());
     shown.error = Some(bw_core::api::job::JobErrorView {
         kind: "network".to_owned(),
@@ -52,6 +68,11 @@ fn failed_job() -> JobView {
     });
     shown.request = Some(RequestView {
         user_agent: Some("curl/8".to_owned()),
+        referrer_origin: Some("https://example.com".to_owned()),
+        credentials: Some(CredentialsView {
+            scheme: CredentialsScheme::Password,
+            allow_unencrypted: false,
+        }),
         header_names: vec!["Authorization".to_owned(), "X-Token".to_owned()],
         cookies: Some(CookiesView {
             count: 1,
@@ -59,15 +80,44 @@ fn failed_job() -> JobView {
         }),
         ..RequestView::default()
     });
-    shown.connections = Some(Vec::new());
+    shown.connections = Some(vec![
+        connection(ConnectionStatus::Downloading, Some("cdn.example.net"), 1_048_576),
+        connection(ConnectionStatus::Stalled, None, 0),
+    ]);
+    shown.checksums = vec![ChecksumView {
+        algorithm: "sha256".to_owned(),
+        expected: "abcd".to_owned(),
+        origin: ChecksumOriginView::User,
+        status: ChecksumStatus::Verified,
+        actual: None,
+        verified_at: None,
+        is_weak: false,
+        range: None,
+    }];
     shown
 }
 
+/// A job whose log the engine cut at its start.
+fn twin() -> JobView {
+    let mut shown = sized(job(TWIN, "twin.iso", State::Queued), 0, None);
+    shown.log = Some(JobLogView {
+        entries: vec![entry(1, LogEvent::Added)],
+        has_earlier: true,
+    });
+    shown
+}
+
+/// The log of `failed_job` from its entry `first` to its last.
+fn log_from(first: u64) -> Vec<String> {
+    let line = |second: u64, words: &str| format!("  2026-07-01 10:00:{second:02}  {words}");
+    let added = (first == 1).then(|| line(1, "info  added"));
+    let retried = (first.max(2)..25).map(|second| line(second, "info  retried"));
+    let offline = line(25, "warning  offline");
+    added.into_iter().chain(retried).chain([offline]).collect()
+}
+
 fn held() -> Held {
-    let others = [
-        sized(job(TWIN, "twin.iso", State::Queued), 0, None),
-        sized(job(OTHER, "other.iso", State::Queued), 0, None),
-    ];
+    let others = [twin(), sized(job(OTHER, "other.iso", State::Queued), 0, None)];
     Held::start([vec![failed_job()], others.to_vec()].concat(), 100)
 }
 
@@ -82,38 +132,44 @@ async fn prints_the_sections_with_the_last_20_log_lines() {
         .skip_while(|line| *line != "Log")
         .skip(1)
         .collect();
-    assert_eq!(log_lines.len(), 21, "the notice and 20 entries: {}", ran.out);
-    assert_eq!(log_lines[0], "  (earlier entries are not shown)");
-    assert!(log_lines[20].ends_with("warning  offline"), "{}", log_lines[20]);
+    let expected: Vec<String> = ["  (earlier entries are not shown)".to_owned()]
+        .into_iter()
+        .chain(log_from(6))
+        .collect();
+    assert_eq!(log_lines, expected);
     let head: Vec<&str> = ran.out.lines().take_while(|line| *line != "Log").collect();
     assert_eq!(head.join("\n"), SECTIONS);
 }
 
 const SECTIONS: &str = "\
 Overview
-  ID        01HF8Q2K3M0000000000000001
-  Name      big.iso
-  State     failed
-  Progress  21%  953.7 MiB of 4.4 GiB
-  Queue     night
-  Category  other
-  Folder    /home/me/iso
-  Added     1970-01-01 00:00:00
-  Error     network: the connection was reset
+  ID         01HF8Q2K3M0000000000000001
+  Name       big.iso
+  State      failed
+  Progress   21%  953.7 MiB of 4.4 GiB
+  Queue      night
+  Category   other
+  Folder     /home/me/iso
+  Added      2026-06-21 00:00:00
+  Completed  2024-02-29 23:59:59
+  Error      network: the connection was reset
 
 Sources
   https://example.com/big.iso
 
 Connections
-  none
+  downloading  cdn.example.net  1.0 MiB/s
+  stalled  -  0 B/s
 
 Checksums
-  none
+  sha256  verified  abcd
 
 Request
   User agent  curl/8
+  Referrer    https://example.com
   Headers     Authorization, X-Token (values hidden)
   Cookies     session (values hidden)
+  Sign-in     password (hidden)
 ";
 
 #[tokio::test]
@@ -122,9 +178,13 @@ async fn log_prints_every_entry() {
         .bitwire(&["show", "01HF8Q2K3M0000000000000001", "--log"])
         .await;
 
-    let log_lines = ran.out.lines().skip_while(|line| *line != "Log").skip(1).count();
-    assert_eq!(log_lines, 25);
-    assert!(!ran.out.contains("earlier entries"), "{}", ran.out);
+    let log_lines: Vec<&str> = ran
+        .out
+        .lines()
+        .skip_while(|line| *line != "Log")
+        .skip(1)
+        .collect();
+    assert_eq!(log_lines, log_from(1));
 }
 
 #[tokio::test]
@@ -150,13 +210,13 @@ async fn two_jobs_that_share_their_first_characters_print_ids_that_name_each() {
     let first = held.bitwire(&["show", ID]).await;
     let other = held.bitwire(&["show", OTHER]).await;
 
-    assert!(first.out.contains(&format!("ID        {ID}\n")), "{}", first.out);
-    assert!(other.out.contains("ID        01J2K3M4\n"), "{}", other.out);
+    assert!(first.out.contains(&format!("ID         {ID}\n")), "{}", first.out);
+    assert!(other.out.contains("ID         01J2K3M4\n"), "{}", other.out);
     let printed = held.bitwire(&["show", "01J2K3M4"]).await;
-    assert!(printed.out.contains("Name      other.iso"), "{}", printed.out);
+    assert!(printed.out.contains("Name       other.iso"), "{}", printed.out);
     let twin = held.bitwire(&["show", TWIN]).await;
-    assert!(twin.out.contains(&format!("ID        {TWIN}\n")), "{}", twin.out);
-    assert!(twin.out.contains("Name      twin.iso"), "{}", twin.out);
+    assert!(twin.out.contains(&format!("ID         {TWIN}\n")), "{}", twin.out);
+    assert!(twin.out.contains("Name       twin.iso"), "{}", twin.out);
 }
 
 #[tokio::test]
@@ -172,14 +232,20 @@ async fn the_ids_printed_ask_the_engine_once_for_their_lengths() {
 }
 
 #[tokio::test]
-async fn a_log_line_has_its_time_level_and_event() {
-    let ran = held().bitwire(&["show", ID, "--log"]).await;
+async fn a_log_the_engine_cut_says_so_before_its_entries() {
+    let ran = held().bitwire(&["show", TWIN]).await;
 
-    let first = ran
+    let log_lines: Vec<&str> = ran
         .out
         .lines()
         .skip_while(|line| *line != "Log")
-        .nth(1)
-        .expect("an entry");
-    assert!(first.ends_with("info  added"), "{first}");
+        .skip(1)
+        .collect();
+    assert_eq!(
+        log_lines,
+        [
+            "  (earlier entries are not shown)",
+            "  2026-07-01 10:00:01  info  added"
+        ]
+    );
 }

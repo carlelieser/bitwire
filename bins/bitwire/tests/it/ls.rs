@@ -218,6 +218,21 @@ ID        NAME                 SIZE  PROGRESS  SPEED  ETA  STATE
 }
 
 #[tokio::test]
+async fn a_terminal_too_narrow_for_the_other_columns_leaves_names_ten_characters() {
+    let held = Held::start(jobs(), 100);
+
+    let ran = held.bitwire_on(&["ls"], on_terminal_without_color(20)).await;
+
+    let expected = "\
+ID        NAME           SIZE  PROGRESS  SPEED  ETA  STATE
+01H10000  a.iso         512 B        0%      -    -  queued
+01H20000  bb.iso      2.0 MiB       50%      -    -  downloading
+01H30000  ccccc….iso        -         -      -    -  paused
+";
+    assert_eq!(ran.out, expected);
+}
+
+#[tokio::test]
 async fn color_follows_the_terminal_no_color_and_the_option() {
     let held = Held::start(jobs(), 100);
     let tty = on_terminal(120);
@@ -235,6 +250,7 @@ async fn color_follows_the_terminal_no_color_and_the_option() {
         assert!(!plain.out.contains('\x1b'), "{}", plain.out);
     }
     assert!(always.out.contains("\x1b[32mcompleted\x1b[0m"), "{}", always.out);
+    assert!(always.out.contains("\x1b[33mpaused\x1b[0m"), "{}", always.out);
 }
 
 #[tokio::test]
@@ -304,4 +320,47 @@ async fn quiet_prints_nothing() {
     let ran = held.bitwire(&["ls", "-q"]).await;
 
     assert_eq!((ran.code, ran.out.as_str(), ran.err.as_str()), (0, "", ""));
+}
+
+const TWIN_A: &str = "01HG0A1B2C3D00000000000001";
+const TWIN_B: &str = "01HG0A1B2C3E00000000000002";
+const APART: &str = "01J100000000000000000000A0";
+
+#[tokio::test]
+async fn ids_that_share_their_first_characters_print_longer_and_each_names_its_job() {
+    let held = Held::start(
+        [(TWIN_A, "x.iso"), (TWIN_B, "y.iso"), (APART, "z.iso")]
+            .map(|(id, name)| sized(job(id, name, State::Queued), 0, Some(1024)))
+            .to_vec(),
+        100,
+    );
+
+    let ran = held.bitwire(&["ls"]).await;
+
+    let expected = "\
+ID            NAME      SIZE  PROGRESS  SPEED  ETA  STATE
+01HG0A1B2C3D  x.iso  1.0 KiB        0%      -    -  queued
+01HG0A1B2C3E  y.iso  1.0 KiB        0%      -    -  queued
+01J10000      z.iso  1.0 KiB        0%      -    -  queued
+";
+    assert_eq!(ran.out, expected);
+    for (printed, name) in [("01HG0A1B2C3D", "x.iso"), ("01HG0A1B2C3E", "y.iso")] {
+        let shown = held.bitwire(&["show", printed, "--json"]).await;
+        let job: Value = serde_json::from_str(&shown.out).expect("JSON");
+        assert_eq!(job["name"], name, "{printed}");
+    }
+}
+
+#[tokio::test]
+async fn json_rows_leave_speed_and_eta_out() {
+    let held = Held::start(jobs(), 100);
+
+    let ran = held.bitwire(&["ls", "--json"]).await;
+
+    let document: Value = serde_json::from_str(&ran.out).expect("JSON");
+    for row in document["jobs"].as_array().expect("jobs") {
+        for key in ["speed", "eta"] {
+            assert!(row.get(key).is_none(), "{key} in {row}");
+        }
+    }
 }
