@@ -1,11 +1,13 @@
 //! `job.add`: new downloads, and what happens to inputs that already have a job.
 
 mod existing;
+mod facts;
 mod fingerprint;
 mod keys;
 mod preview;
 mod record;
 mod writes;
+pub use facts::Facts;
 pub use preview::{PreviewRow, RowAnswer};
 
 use std::collections::{HashMap, HashSet};
@@ -55,6 +57,8 @@ pub struct NewJob {
     pub download_limit: Option<u64>,
     /// The add key of its row, which the job holds once added.
     pub key: Option<AddKey>,
+    /// What its probe found, as the add dialog sent it.
+    pub facts: Facts,
 }
 
 impl From<AddJob> for NewJob {
@@ -69,6 +73,7 @@ impl From<AddJob> for NewJob {
             category: None,
             download_limit: None,
             key: None,
+            facts: Facts::default(),
         }
     }
 }
@@ -184,7 +189,7 @@ impl Engine {
         let rows = rows.into_iter().enumerate();
         let rows = rows.map(|(index, (new, torrent))| record::with_torrent(new, torrent, index));
         let (news, torrents): (Vec<_>, Vec<_>) = rows.collect::<Result<Vec<_>, _>>()?.into_iter().unzip();
-        let keyed = keys::keyed(&news)?;
+        let keyed = keys::keyed(&news, batch.start)?;
         let same = self.same_adds(&keyed).await?;
         let repeats = keys::repeats(&news, on_duplicate);
         let rows = news.into_iter().zip(keyed).zip(torrents);
