@@ -4,6 +4,7 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use bitwire_desktop::activation::{Activator, Observed, WindowActivator};
 use bitwire_desktop::link::Folders;
 use bitwire_desktop::notify::Alerts;
 use bitwire_desktop::notify::content::{Effect, Notification};
@@ -14,7 +15,7 @@ use bitwire_desktop::{Dock, clipboard, tray::Tray, update::Updates};
 use bw_engine::{Engine, EngineConfig, NoPolicy};
 use serde_json::Value;
 use tauri::test::{MockRuntime, mock_builder, mock_context, noop_assets};
-use tauri::{App, AppHandle, Listener, Manager};
+use tauri::{App, AppHandle, Listener, Manager, WebviewWindow};
 use tokio::sync::mpsc;
 
 use crate::clock::ManualClock;
@@ -66,12 +67,43 @@ impl Desk<MockRuntime> for FakeDesk {
     }
 }
 
+/// Brings no window forward: the mock runtime has none to raise.
+struct StillWindows;
+
+impl WindowActivator<MockRuntime> for StillWindows {
+    fn focus(&self, _window: &WebviewWindow<MockRuntime>) -> tauri::Result<()> {
+        Ok(())
+    }
+
+    fn present(&self, _window: &WebviewWindow<MockRuntime>, _token: Option<&str>) -> tauri::Result<()> {
+        Ok(())
+    }
+
+    fn ask_for_attention(&self, _window: &WebviewWindow<MockRuntime>) -> tauri::Result<bool> {
+        Ok(true)
+    }
+
+    fn stop_asking_for_attention(&self, _window: &WebviewWindow<MockRuntime>) -> tauri::Result<()> {
+        Ok(())
+    }
+
+    fn observe(&self, _window: &WebviewWindow<MockRuntime>) -> Observed {
+        Observed::Unknown
+    }
+
+    fn report(&self, _line: &str) {}
+}
+
 /// The app's state as `run` manages it, over `desk`, for the engine in `data_dir`.
 pub fn app(desk: &Arc<FakeDesk>, data_dir: &Path) -> App<MockRuntime> {
     let app = mock_builder().build(mock_context(noop_assets())).expect("app");
     app.manage(Connection::new(Some(Folders::in_data(data_dir.to_owned()))));
     app.manage(Tray::default());
     app.manage(Dock::default());
+    app.manage(Activator::new(
+        Arc::new(StillWindows),
+        Arc::new(ManualClock::new()),
+    ));
     app.manage(Updates::default());
     app.manage(clipboard::Watching::default());
     let desk: Arc<dyn Desk<MockRuntime>> = Arc::clone(desk) as _;
