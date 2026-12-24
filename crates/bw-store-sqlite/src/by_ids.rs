@@ -84,7 +84,7 @@ fn checksums_of(
         let job: String = row.get(0)?;
         let job = job
             .parse()
-            .map_err(|_| crate::codec::corrupt(0, "job id", &job))?;
+            .map_err(|_| crate::codec::corrupt("checksums", "job_id", None, "it is not a job id"))?;
         grouped
             .entry(job)
             .or_default()

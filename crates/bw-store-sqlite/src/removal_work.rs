@@ -44,12 +44,21 @@ pub fn first(connection: &Connection, limit: usize) -> rusqlite::Result<Vec<Remo
 
 fn decode(row: &Row<'_>) -> rusqlite::Result<RemovalWork> {
     let (job, kind, path): (String, String, String) = (row.get(0)?, row.get(1)?, row.get(2)?);
-    let job = job.parse().map_err(|_| corrupt(0, "job id", &job))?;
+    let job = job
+        .parse()
+        .map_err(|_| corrupt("removal_work", "job_id", None, "it is not a job id"))?;
     let path = PathBuf::from(path);
     let work = match kind.as_str() {
         "trash" => FileWork::Trash(path),
         "discard" => FileWork::Discard(path),
-        _ => return Err(corrupt(1, "file work", &kind)),
+        _ => {
+            return Err(corrupt(
+                "removal_work",
+                "kind",
+                Some(job),
+                "it names no file work",
+            ));
+        }
     };
     Ok(RemovalWork { job, work })
 }

@@ -11,9 +11,9 @@ use bw_core::time::Timestamp;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
 use crate::codec::{
-    corrupt, decode_conflict, decode_cut, decode_directory, decode_download_limit, decode_file_replaced,
-    decode_folder_kept, decode_max_connections, decode_state, encode_locator, encode_options, encode_state,
-    from_sql_int, parsed, to_sql_int,
+    Column, corrupt, decode_conflict, decode_cut, decode_directory, decode_download_limit,
+    decode_file_replaced, decode_folder_kept, decode_max_connections, decode_state, encode_locator,
+    encode_options, encode_state, from_sql_int, parsed, to_sql_int,
 };
 use crate::{checksums, swarm_options};
 
@@ -102,10 +102,21 @@ fn put_with(transaction: &Transaction<'_>, sql: &str, job: &JobRecord) -> rusqli
 
 pub const JOB_COLUMNS: &str = "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision, category, is_category_chosen, is_folder_by_category, error_challenge, completion_seq, ages_from, ageing_at";
 
+const ID: Column = Column::new("jobs", "id", 0);
+const QUEUE: Column = Column::new("jobs", "queue_id", 1);
+const INPUT: Column = Column::new("jobs", "input", 3);
+const STATE: Column = Column::new("jobs", "state", 4);
+const OPTIONS: Column = Column::new("jobs", "options", 9);
+
+/// The job whose row this is, when its id reads.
+fn row_job(row: &Row<'_>) -> Option<JobId> {
+    parsed(row, ID, |text| text.parse().ok()).ok()
+}
+
 /// The job a row holds, its texts marked cut as its options record.
 pub fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
     let mut job = stored_job(row)?;
-    job.mark_cut(&parsed(row, 9, "job options", decode_cut)?);
+    job.mark_cut(&parsed(row, OPTIONS, decode_cut)?);
     Ok(job)
 }
 
@@ -113,16 +124,16 @@ pub fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
 /// the bounds may hold one past them.
 fn stored_job(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
     Ok(JobRecord {
-        id: parsed(row, 0, "job id", |text| text.parse().ok())?,
-        queue: parsed(row, 1, "queue id", |text| text.parse().ok())?,
+        id: parsed(row, ID, |text| text.parse().ok())?,
+        queue: parsed(row, QUEUE, |text| text.parse().ok())?,
         name: row.get(2)?,
-        input: parsed(row, 3, "locator", |text| Locator::parse(text).ok())?,
-        state: parsed(row, 4, "state", decode_state)?,
+        input: parsed(row, INPUT, |text| Locator::parse(text).ok())?,
+        state: parsed(row, STATE, decode_state)?,
         error_message: row.get::<_, Option<String>>(11)?.map(Message::cut),
         error_detail: error_detail(row)?,
         error_challenge: error_challenge(row)?,
         disk_full: disk_full(row)?,
-        directory: parsed(row, 9, "job options", decode_directory)?,
+        directory: parsed(row, OPTIONS, decode_directory)?,
         total_bytes: row.get::<_, Option<i64>>(5)?.map(from_sql_int),
         completed_bytes: from_sql_int(row.get(6)?),
         mime: row.get::<_, Option<String>>(12)?.map(Label::cut),
@@ -138,19 +149,19 @@ fn stored_job(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
         position: row.get(10)?,
         checksums: Vec::new(),
         mismatch_restarts: row.get(19)?,
-        max_connections: parsed(row, 9, "job options", decode_max_connections)?,
-        download_limit: parsed(row, 9, "job options", decode_download_limit)?,
+        max_connections: parsed(row, OPTIONS, decode_max_connections)?,
+        download_limit: parsed(row, OPTIONS, decode_download_limit)?,
         ignores_content_digest: row.get(20)?,
         has_seen_content_digest: row.get(21)?,
-        is_file_replaced: parsed(row, 9, "job options", decode_file_replaced)?,
-        conflict: parsed(row, 9, "job options", decode_conflict)?,
+        is_file_replaced: parsed(row, OPTIONS, decode_file_replaced)?,
+        conflict: parsed(row, OPTIONS, decode_conflict)?,
         context_revision: row.get(23)?,
         category: category(row)?,
         is_category_chosen: row.get(25)?,
         is_folder_by_category: row.get(26)?,
-        folder_kept: parsed(row, 9, "job options", decode_folder_kept)?,
-        seeding: parsed(row, 9, "job options", swarm_options::decode_seeding)?,
-        swarm: parsed(row, 9, "job options", swarm_options::decode_swarm)?,
+        folder_kept: parsed(row, OPTIONS, decode_folder_kept)?,
+        seeding: parsed(row, OPTIONS, swarm_options::decode_seeding)?,
+        swarm: parsed(row, OPTIONS, swarm_options::decode_swarm)?,
     })
 }
 
@@ -166,8 +177,11 @@ fn category(row: &Row<'_>) -> rusqlite::Result<String> {
 
 fn error_detail(row: &Row<'_>) -> rusqlite::Result<Option<FailureDetail>> {
     let name: Option<String> = row.get(22)?;
-    name.map(|name| FailureDetail::from_name(&name).ok_or_else(|| corrupt(22, "failure detail", &name)))
-        .transpose()
+    name.map(|name| {
+        FailureDetail::from_name(&name)
+            .ok_or_else(|| corrupt("jobs", "error_detail", row_job(row), "it names no failure detail"))
+    })
+    .transpose()
 }
 
 fn encode_challenge(challenge: &AuthChallenge) -> String {
@@ -176,8 +190,17 @@ fn encode_challenge(challenge: &AuthChallenge) -> String {
 
 fn error_challenge(row: &Row<'_>) -> rusqlite::Result<Option<AuthChallenge>> {
     let text: Option<String> = row.get(27)?;
-    text.map(|text| serde_json::from_str(&text).map_err(|_| corrupt(27, "sign-in challenge", &text)))
-        .transpose()
+    text.map(|text| {
+        serde_json::from_str(&text).map_err(|_| {
+            corrupt(
+                "jobs",
+                "error_challenge",
+                row_job(row),
+                "it is not a sign-in challenge",
+            )
+        })
+    })
+    .transpose()
 }
 
 /// What a job stopped for a full disk needs, as stored.

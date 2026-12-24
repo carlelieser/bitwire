@@ -84,9 +84,10 @@ pub fn checksum_from_row(row: &Row<'_>, first: usize) -> rusqlite::Result<Checks
         algorithm: Algorithm::from_name(&row.get::<_, String>(first + 1)?),
         expected: Digest::from_bytes(row.get(first + 2)?),
         actual: row.get::<_, Option<Vec<u8>>>(first + 3)?.map(Digest::from_bytes),
-        scope: decode_scope(&scope).ok_or_else(|| corrupt(first + 4, "checksum scope", &scope))?,
+        scope: decode_scope(&scope)
+            .ok_or_else(|| corrupt("checksums", "scope", None, "it names no scope"))?,
         origin: ChecksumOrigin::from_name(&origin)
-            .ok_or_else(|| corrupt(first + 5, "checksum origin", &origin))?,
+            .ok_or_else(|| corrupt("checksums", "origin", None, "it names no origin"))?,
         verified_at: row.get::<_, Option<i64>>(first + 6)?.map(Timestamp),
         resource: resource(row, first + 7)?,
     })
@@ -98,7 +99,7 @@ fn resource(row: &Row<'_>, at: usize) -> rusqlite::Result<Option<ResourceId>> {
     };
     text.parse()
         .map(Some)
-        .map_err(|_| corrupt(at, "resource id", &text))
+        .map_err(|_| corrupt("checksums", "resource_id", None, "it is not a resource id"))
 }
 
 fn encode_scope(scope: &ChecksumScope) -> String {

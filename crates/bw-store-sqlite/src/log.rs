@@ -157,7 +157,8 @@ pub fn of_job(connection: &Connection, job: JobId, after: Option<u64>) -> rusqli
 
 fn logged(row: &Row<'_>) -> rusqlite::Result<LoggedEntry> {
     let data: String = row.get(2)?;
-    let event: LogEvent = serde_json::from_str(&data).map_err(|_| corrupt(2, "log event", &data))?;
+    let event: LogEvent =
+        serde_json::from_str(&data).map_err(|_| corrupt("events", "data", None, "it is not a log event"))?;
     Ok(LoggedEntry {
         seq: from_sql_int(row.get(0)?),
         entry: LogEntry {

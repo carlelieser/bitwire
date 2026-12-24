@@ -7,9 +7,6 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use crate::codec::corrupt;
 
-/// How much of an undecodable value an error shows.
-const SHOWN_CHARS: usize = 40;
-
 pub fn put(transaction: &Transaction<'_>, job: JobId, response: &ProbeResponse) -> rusqlite::Result<usize> {
     let text = serde_json::to_string(response).expect("a response serializes");
     transaction.execute(
@@ -32,10 +29,8 @@ pub fn get(connection: &Connection, job: JobId) -> rusqlite::Result<Option<Probe
         )
         .optional()?;
     text.map(|text| {
-        serde_json::from_str(&text).map_err(|_| {
-            let start: String = text.chars().take(SHOWN_CHARS).collect();
-            corrupt(0, "last response", &start)
-        })
+        serde_json::from_str(&text)
+            .map_err(|_| corrupt("job_responses", "response", Some(job), "it is not a response"))
     })
     .transpose()
 }

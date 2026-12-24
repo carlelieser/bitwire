@@ -143,8 +143,8 @@ pub fn key(by: SortBy, row: &Row<'_>, at: usize) -> rusqlite::Result<SortKey> {
         ),
         SortBy::State => {
             let rank: u8 = row.get(at)?;
-            let state =
-                JobState::from_rank(rank).ok_or_else(|| corrupt(at, "state rank", &rank.to_string()))?;
+            let state = JobState::from_rank(rank)
+                .ok_or_else(|| corrupt("jobs", "state", None, "it ranks no state"))?;
             SortKey::State(state)
         }
         SortBy::Checksum => SortKey::Checksum(row.get(at)?),
