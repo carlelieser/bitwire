@@ -2608,7 +2608,9 @@ A failed job carries `error { kind, message, detail?, challenge?, source_id? }` 
 such as a swarm job the core built that does not fit its torrent; never
 retried, and never what a plugin reports).
 `detail` says what the failure was beyond its kind, when the engine could
-tell: `unresolved_host`, `untrusted_certificate`, for `file_exists` the
+tell: `unresolved_host`, `proxy_unreachable` (for `network`: the job's
+proxy could not be reached, or sent nothing for `connections.read_timeout`),
+`untrusted_certificate`, for `file_exists` the
 policy that kept the file (`conflict_skip`, `conflict_fail`) or a folder
 with the name (`folder_in_the_way`), and for `storage`,
 `credentials_unavailable` (the credential store was locked, refused, or
@@ -2948,6 +2950,21 @@ follow a redirect only to the same origin, as above. Connections to listed
 hosts are pooled apart from checked ones, so neither kind ever carries a
 request meant for the other.
 
+**Proxies.** The HTTP adapter has its own connector (A-105): HTTP CONNECT
+over TCP, or over TLS to an `https` proxy, whose certificate is always
+checked, `tls.insecure_hosts` aside; and SOCKS5 with no sign-in, sent the
+target's name when `proxy.manual.remote_dns` is on, so the name is never
+looked up here, and else the address looked up here. A proxy's answer is
+read to at most 16 KiB of header, and a proxy that sends nothing for
+`connections.read_timeout` on the engine's clock fails the request. The
+route is decided on the target's name or address before any lookup, so a
+bypass entry that names an address does not match a name that resolves to
+it. Each request takes the proxy setting in effect when it is made, a
+running download's next request included, and connections are pooled per
+setting, so none made under the old one carries a request after a
+change. Credentials, the system proxy, and PAC are not built yet: `system`
+goes direct (F-2.5).
+
 **File vault.** With `credentials.backend = "vault"` (headless installs
 without a keychain), secrets live in `<data_dir>/vault`, encrypted with
 XChaCha20-Poly1305 under a key read from the file named by
@@ -2996,10 +3013,12 @@ is the empty list.
 | `capture.site_rules`           | `[]`          | Per-site `always` or `never` capture                 |
 | `clipboard.enabled`            | `false`       | Clipboard monitor                                    |
 | `clipboard.extensions`         | `["iso", "zip", "dmg", "exe", "msi", "7z", "rar"]` | Extensions the clipboard monitor offers: at most 64, each 1 to 16 letters or digits, read without a dot and in lowercase, repeats dropped; an empty list offers nothing. Variables and `--set` list them between commas |
-| `proxy.mode`                   | `"system"`    | `system`, `manual`, `none`                           |
-| `proxy.manual.type`, `.host`, `.port` | unset  | Manual proxy: `http`, `https`, `socks5`; credentials via `CredentialPort` |
-| `proxy.remote_dns`             | `true`        | Resolve target names through a SOCKS5 proxy          |
-| `proxy.bypass`                 | `[]`          | Hosts that skip the proxy                            |
+| `proxy.mode`                   | `"system"`    | `system`, `manual`, `none`; `manual` takes effect only with `proxy.manual.host` and `.port` set, and is refused without them. `system` is not built yet (F-2.5): it connects directly |
+| `proxy.manual.kind`            | `"http"`      | `http` (CONNECT), `https` (CONNECT over TLS to the proxy, its certificate always checked), `socks5` |
+| `proxy.manual.host`, `.port`   | unset         | The manual proxy: a host name of at most 253 bytes (IDNA, lower case) or an IP address; a port from 1 to 65535 that is not on the Fetch standard's blocked-port list; `null` unsets either |
+| `proxy.manual.remote_dns`      | `true`        | A SOCKS5 proxy is sent the target's name, which Bitwire never looks up; HTTP CONNECT always names the target |
+| `proxy.manual.user`            | unset         | At most 256 bytes; the password is held by `CredentialPort`, not here |
+| `proxy.bypass`                 | `[]`          | At most 256 entries going direct: a host, `*.domain` or `.domain` (that domain and every name under it, on a label boundary), an IP address, or a CIDR range; matched on the target's name or address before any lookup; loopback (`localhost`, 127.0.0.0/8, `::1`) always goes direct |
 | `tls.insecure_hosts`           | `[]`          | Hosts exempt from certificate validation ([§12.3](#123-security)); set from any layer, like every key |
 | `credentials.backend`, `credentials.vault_key_file` | `"keychain"`, unset | `keychain` or `vault` ([§12.3](#123-security)) |
 | `engine.idle_exit`             | `"10m"`       | How long the engine runs idle before it exits ([§2](#2-system-context)): 1 minute to 24 hours, or `"never"`; `never` on headless installs |
