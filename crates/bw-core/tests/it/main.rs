@@ -30,6 +30,7 @@ mod secret_origins;
 mod segments;
 mod sidebar_groups;
 mod sidecar;
+mod special_addresses;
 mod support;
 mod text_rule;
 mod transition_properties;
