@@ -85,6 +85,13 @@ impl HttpProtocol {
         Self::build(roots, lookup, clock)
     }
 
+    /// How many pairs of connection pools are alive, for tests: one per
+    /// proxy setting still in use.
+    #[cfg(feature = "test-support")]
+    pub fn live_pools(&self) -> usize {
+        self.clients.alive()
+    }
+
     fn build(
         roots: Vec<CertificateDer<'static>>,
         lookup: Arc<dyn NameLookup>,

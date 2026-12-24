@@ -1,6 +1,8 @@
 //! The pooled HTTP/1.1 + HTTP/2 clients, one pair per proxy setting: a
 //! changed setting starts new pools, so no connection made under the old
-//! one carries another request, and requests already sent finish on theirs.
+//! one carries another request, and requests already sent finish on theirs,
+//! their redirects and sign-in re-sends included. The old pools go as soon
+//! as no request holds them.
 
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -69,6 +71,9 @@ pub(crate) struct Clients {
     lookup: Arc<dyn NameLookup>,
     clock: Arc<dyn ClockPort>,
     current: Mutex<Option<(Made, HttpClient)>>,
+    /// Every pair of pools built, to count those still alive.
+    #[cfg(feature = "test-support")]
+    built: Mutex<Vec<std::sync::Weak<Pools>>>,
 }
 
 impl Clients {
@@ -89,6 +94,8 @@ impl Clients {
             lookup,
             clock,
             current: Mutex::new(None),
+            #[cfg(feature = "test-support")]
+            built: Mutex::default(),
         })
     }
 
@@ -105,8 +112,21 @@ impl Clients {
             return client.clone();
         }
         let client = self.build(&made);
+        #[cfg(feature = "test-support")]
+        self.built
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(Arc::downgrade(&client.0));
         *current = Some((made, client.clone()));
         client
+    }
+
+    /// How many pairs of pools are alive: the latest, and any a request
+    /// still being sent holds.
+    #[cfg(feature = "test-support")]
+    pub(crate) fn alive(&self) -> usize {
+        let built = self.built.lock().unwrap_or_else(PoisonError::into_inner);
+        built.iter().filter(|pools| pools.strong_count() > 0).count()
     }
 
     fn build(&self, made: &Made) -> HttpClient {
