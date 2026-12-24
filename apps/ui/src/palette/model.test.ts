@@ -8,13 +8,14 @@ const sources: Sources = {
   selection: [item("selection:pause", "Selection", "Pause")],
   goTo: [item("go:paused", "Go to", "Go to Paused")],
   commands: [item("add", "Commands", "Add download"), item("pause-all", "Commands", "Pause all"), item("restart-engine", "Commands", "Restart engine")],
-  downloads: (query) => (query === "pau" ? [item("job:1", "Downloads", "pause-video.mp4")] : []),
+  findDownloads: () => Promise.resolve([]),
   addLink: (url) => item("add-link", "Top", `Add ${url}`),
   speedLimit: (rate) => item(`limit:${rate ?? "off"}`, "Top", rate === null ? "Remove speed limit" : `Set speed limit to ${rate}`),
   searchDownloads: (query) => item("search-downloads", "Top", `Search downloads for '${query}'`),
 };
 
-const ids = (query: string, recent: string[] = []) => results(query, sources, recent).map((found) => found.id);
+const pauseVideo = [item("job:1", "Downloads", "pause-video.mp4")];
+const ids = (query: string, recent: string[] = []) => results(query, sources, recent, query === "pau" ? pauseVideo : []).map((found) => found.id);
 
 describe("results", () => {
   it("lists every command for an empty query", () => {
@@ -22,7 +23,7 @@ describe("results", () => {
   });
 
   it("lists recent commands first, each once", () => {
-    const found = results("", sources, ["restart-engine", "gone"]);
+    const found = results("", sources, ["restart-engine", "gone"], []);
 
     expect(found.map((entry) => [entry.id, entry.group])).toEqual([
       ["restart-engine", "Recent"],
@@ -37,7 +38,7 @@ describe("results", () => {
 
   it("puts Add first for a link", () => {
     expect(ids("https://example.com/file.zip")[0]).toBe("add-link");
-    expect(results("https://example.com/file.zip", sources, [])[0]?.label).toBe("Add https://example.com/file.zip");
+    expect(results("https://example.com/file.zip", sources, [], [])[0]?.label).toBe("Add https://example.com/file.zip");
   });
 
   it("does not offer Add for text that is not a link", () => {
@@ -61,12 +62,12 @@ describe("results", () => {
   it("lists a limit once when a command for it matches too", () => {
     const withLimit: Sources = { ...sources, commands: [...sources.commands, item("limit:5000000", "Commands", "Set speed limit to 5 MB/s")] };
 
-    expect(results("limit 5", withLimit, []).map((found) => found.id).filter((id) => id === "limit:5000000")).toHaveLength(1);
+    expect(results("limit 5", withLimit, [], []).map((found) => found.id).filter((id) => id === "limit:5000000")).toHaveLength(1);
   });
 
   it("offers the one search row, with the trimmed text, when nothing matches", () => {
     expect(ids("zzzz")).toEqual(["search-downloads"]);
-    expect(results("  zzzz ", sources, [])[0]?.label).toBe("Search downloads for 'zzzz'");
+    expect(results("  zzzz ", sources, [], [])[0]?.label).toBe("Search downloads for 'zzzz'");
   });
 
   it("takes a query of nothing a person can see as empty, as the search field does", () => {

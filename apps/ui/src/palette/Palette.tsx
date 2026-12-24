@@ -1,9 +1,10 @@
 import { ArrowRight, CircleCheck, Download, History, Plus, Puzzle, Zap } from "lucide-solid";
-import { createMemo, createSignal, For, onMount, Show } from "solid-js";
+import { createMemo, createSignal, For, onMount, Show, untrack } from "solid-js";
 import { Dynamic } from "solid-js/web";
 
 import { CommandSurface } from "../components";
 import { isComposingKey } from "../components/composition";
+import { createDownloads } from "./downloads";
 import { type GroupName, type Item, results, type Sources } from "./model";
 import "./palette.css";
 
@@ -50,7 +51,8 @@ export function Palette(props: PaletteProps) {
 function PaletteBody(props: PaletteProps) {
   const [query, setQuery] = createSignal("");
   const [active, setActive] = createSignal(0);
-  const items = createMemo(() => results(query(), props.sources(), props.recent()));
+  const downloads = createDownloads(query, (text) => untrack(props.sources).findDownloads(text));
+  const items = createMemo(() => results(query(), props.sources(), props.recent(), downloads()));
   const rows = createMemo(() => withHeadings(items()));
   const optionId = (index: number) => `palette-option-${index}`;
   const move = (step: number) => {

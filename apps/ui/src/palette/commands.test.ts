@@ -21,6 +21,7 @@ function context(jobs: JobView[], changes: Partial<PaletteContext> = {}) {
     openSettings: recordAsync("openSettings"),
     add: record("add"),
     searchDownloads: record("searchDownloads"),
+    findDownloads: (query, limit) => (calls.push(["findDownloads", query, limit]), Promise.resolve(jobs.filter((entry) => entry.name.includes(query)).slice(0, limit))),
     pauseAll: recordAsync("pauseAll"),
     resumeAll: recordAsync("resumeAll"),
     patchSettings: record("patchSettings"),
@@ -35,7 +36,6 @@ function context(jobs: JobView[], changes: Partial<PaletteContext> = {}) {
     queueNames: new Map([["q1", "Default"]]),
     categoryNames: new Map([["audio", "Audio"]]),
     counts: countJobs(jobs),
-    jobs: () => jobs,
     settings: DEFAULTS,
     speedLimit: { current: null, presets: [1_000_000, 5_000_000, 10_000_000] },
     actions,
@@ -158,16 +158,23 @@ describe("selection", () => {
 });
 
 describe("downloads", () => {
-  it("lists jobs whose names match, at most five, and shows the chosen one", () => {
+  it("asks the engine for at most five jobs and shows the chosen one", async () => {
     const jobs = Array.from({ length: DOWNLOAD_MATCHES + 2 }, (_, index) => job(`j${index}`, "active", `ubuntu-${index}.iso`));
     const { built, calls } = context([...jobs, job("other", "active", "notes.txt")]);
 
-    const found = buildSources(built).downloads("ubuntu");
+    const found = await buildSources(built).findDownloads("ubuntu");
     found[0]?.run();
 
-    expect(found).toHaveLength(DOWNLOAD_MATCHES);
-    expect(labels(found)).not.toContain("notes.txt");
-    expect(calls).toEqual([["showJob", "j0"]]);
+    expect(calls[0]).toEqual(["findDownloads", "ubuntu", DOWNLOAD_MATCHES]);
+    expect(labels(found)).toEqual(jobs.slice(0, DOWNLOAD_MATCHES).map((entry) => entry.name));
+    expect(calls[1]).toEqual(["showJob", "j0"]);
+  });
+
+  it("asks nothing while the engine is away", async () => {
+    const { built, calls } = context([job("a", "active", "ubuntu.iso")], { isDimmed: true });
+
+    expect(await buildSources(built).findDownloads("ubuntu")).toEqual([]);
+    expect(calls).toEqual([]);
   });
 });
 

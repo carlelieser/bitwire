@@ -18,13 +18,14 @@ function Host() {
     openSettings: () => Promise.resolve(),
     add: () => setAdding(true),
     searchDownloads: () => undefined,
+    findDownloads: () => Promise.resolve([]),
     pauseAll: () => Promise.resolve(),
     resumeAll: () => Promise.resolve(),
     patchSettings: () => undefined,
     restartEngine: () => undefined,
     checkForUpdates: () => Promise.resolve(),
   };
-  const context: PaletteContext = { isDimmed: false, isMac: true, selection: [], queueNames: new Map(), categoryNames: new Map(), counts: null, jobs: () => [], settings: DEFAULTS, speedLimit: { current: null, presets: [] }, actions };
+  const context: PaletteContext = { isDimmed: false, isMac: true, selection: [], queueNames: new Map(), categoryNames: new Map(), counts: null, settings: DEFAULTS, speedLimit: { current: null, presets: [] }, actions };
   return (
     <>
       <button type="button">Download list</button>
