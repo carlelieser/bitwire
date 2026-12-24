@@ -192,9 +192,10 @@ pub enum StateWrite {
         torrent: Box<TorrentRecord>,
     },
     /// Inserts or replaces what a torrent job has done, at a checkpoint;
-    /// the job must exist. It records a piece as verified only after
-    /// `StoragePort::flush` of the piece's bytes has returned, so a crash
-    /// never leaves a piece counted whose bytes are not on disk.
+    /// the job must exist. The caller records a piece as verified only
+    /// from the swarm port's `durable { pieces }` event, which follows a
+    /// flush that covers it, so a crash never leaves a piece counted whose
+    /// bytes are not on disk; this write does not check that.
     PutTorrentProgress {
         job: JobId,
         progress: Box<TorrentProgress>,
