@@ -155,18 +155,14 @@ async fn removed_without_files(listing: Listing) -> (Peer, Vec<Value>, Value) {
     }
     peer.ok("events.subscribe", json!({ "kinds": ["job.state"] }))
         .await;
-    let added = peer.ok("job.add", json!({ "inputs": urls })).await;
-    let ids: Vec<Value> = added["jobs"]
-        .as_array()
-        .expect("jobs")
-        .iter()
-        .map(|job| job["id"].clone())
-        .collect();
-    let mut complete = 0;
-    while complete < ids.len() {
+    // The result of an add lists only so many jobs, so the ids are read
+    // from the jobs as they complete, in the order they will be removed.
+    peer.ok("job.add", json!({ "inputs": urls })).await;
+    let mut ids: Vec<Value> = Vec::new();
+    while ids.len() < 3 {
         let event = peer.notification_named("job.state").await;
         if event["job"]["state"] == "complete" {
-            complete += 1;
+            ids.push(event["id"].clone());
         }
     }
     let removed = peer
