@@ -3974,7 +3974,7 @@ bitwire config set connections.per_job 12
   `engine restart`), `integrate`, and from
   v0.2 `rule`, `plugin` (including `plugin action` and `plugin run`), and
   `job answer`; plus `completions`.
-- Of these, only `config` is built yet (see [TODO](TODO.md)): until the others are, `bitwire` refuses them as unrecognized subcommands, exit `2`.
+- Of these, only `config`, `ls`, and `show` are built yet (see [TODO](TODO.md)): until the others are, `bitwire` refuses them as unrecognized subcommands, exit `2`.
 - Exit codes: `0` success, `1` failure, `2` usage, `3` engine unavailable, `4` checksum mismatch, `130` interrupted.
 - Shell completions for bash, zsh, fish, PowerShell.
 
@@ -3987,7 +3987,7 @@ bitwire config set connections.per_job 12
 | Color and progress | Only when the stream is a TTY; honors `NO_COLOR`; `--color auto\|always\|never` |
 | Verbosity | `-q` prints errors only; `-v` adds request detail and timings |
 | Units | Output uses IEC units (`4.4 GiB`, `24.3 MiB/s`) so scripts read exact values. Input: `K`, `M`, `G` decimal; `Ki`, `Mi`, `Gi` binary; rates per second |
-| Job references | Full ULID or a unique prefix of at least 4 characters; an ambiguous prefix exits `2` listing the candidates |
+| Job references | Full ULID or a prefix of 4 to 26 characters, in either case, which the engine matches against every job; an ambiguous prefix exits `2` listing up to 10 candidates (id and name, then `and more`), and one that matches none is `error: no download matches {prefix}`, exit `1`; text that cannot be an id is `error: '{text}' is not a download's id` / `hint: give 4 to 26 characters of its id, as 'bitwire ls' prints it.`, exit `2`. Every job id the CLI prints is cut to the shortest prefix that tells its job apart from every other job (the engine's `idPrefixLength`, `job.list` with `fields: "withPrefix"`), and to at least 8 characters, so it resolves unless a job added since shares it |
 | Errors | `error: {message}`, optionally followed by `hint: {fix}` |
 | Engine unavailable | The CLI starts the engine unless `--no-spawn`. With `--no-spawn` and no engine: `error: Bitwire engine isn't running.` / `hint: run the command without --no-spawn to start it.`, exit `3`. An engine the CLI cannot start: with no such program, `error: Bitwire can't start the engine: {program}: {reason}` / `hint: install bitwired beside bitwire or on the PATH.`; with a data folder it cannot create, `error: Bitwire can't create the engine's data folder {folder}: {reason}` / `hint: pass --data-dir with a folder you may write to.`; with any other refusal of the system, such as a program that may not be run, the error line alone; exit `3`. An engine the CLI started that ends before it listens ends the wait at once: `error: the engine didn't start: {its kind's meaning}: {the reason it marked on stderr}` (ARCHITECTURE §12.4 *A refused start*), or its exit status's meaning (F-5.1 *Engine connection*) when it marked none; what else it said, such as a notice, is shown with `-v` as `bitwire: the engine said: {line}`; with a hint by that status (invalid settings: correct the setting it names; managed policy: ask the administrator; newer data: update Bitwire), exit `3`. One that ends because another engine holds the data folder (exit `3`), and an engine that closes the connection before it answers the hello, are no failure: that engine is still starting or on its way out (ARCHITECTURE §2), so the CLI keeps trying the endpoint and starts the engine again 500 ms after each such end, until one holds the lock and listens; if the wait ends while another still holds the folder it says `error: an engine holds {data folder} but does not listen at {endpoint}`, exit `3` |
 | Waiting for the engine | An engine the CLI started is tried every 100 ms for up to 30 s. A connection and its hello may take 5 s, and each call 30 s; past either the command ends with `error: {what} got no answer within {n} s`, exit `3`. An engine that refuses the token the CLI read is tried again, as it may have just rotated it; a token the CLI may not read is `error: Bitwire can't read the engine's access token {path}: {reason}`, exit `3`, never "isn't running" |
@@ -3999,8 +3999,8 @@ bitwire config set connections.per_job 12
 | Command | Human output and behavior |
 | --- | --- |
 | `add <url>…` | `Added 01HF8Q2K  big.iso  4.4 GiB → ~/iso  [night]`. Duplicates: TTY prompt *skip / add again / replace*; otherwise `--on-duplicate skip\|add\|replace`, default `skip`, printing `Skipped big.iso (already 01HF8Q2K)` with exit `0`. Flags: `--dir`, `--name`, `--queue`, `--checksum`, `--header`, `--user`, `--paused`, `--private` |
-| `ls` | Non-terminal jobs by default; `--all` adds history; `--limit N`. Filters: `--state downloading\|queued\|waiting\|paused\|completed\|failed`, `--queue`, `--category`, `--search`. Columns `ID` (8-character prefix), `NAME`, `SIZE`, `PROGRESS`, `SPEED`, `ETA`, `STATE`; names truncated in the middle on a TTY, untruncated when piped. No rows: `No downloads.` on stderr, empty stdout |
-| `show <id>` | Detail pane sections as text: Overview, Sources, Connections, Checksums, Request (values masked as in the app), last 20 log lines; `--log` prints the full log |
+| `ls` | Non-terminal jobs by default; `--all` adds history; `--limit N`. Filters: `--state downloading\|queued\|waiting\|paused\|completed\|failed`, `--queue`, `--category`, `--search`. Columns `ID` (the shortest prefix unique among all jobs, at least 8 characters, as every printed id is), `NAME`, `SIZE`, `PROGRESS`, `SPEED`, `ETA`, `STATE`; names truncated in the middle on a TTY, untruncated when piped. `SPEED` and `ETA` are decided but not yet filled: until live rates reach the CLI, they print `-` for every job and `--json` leaves them out. `STATE` reads `downloading`, `queued`, `waiting`, `paused`, `completed`, or `failed`. `--state` takes those names, repeated or comma-separated; `--queue` takes a queue's name ignoring case; one that names no queue is `error: no queue named {name}` / `hint: run 'bitwire queue ls' to list them.`, exit `2`. No rows: `No downloads.` on stderr, empty stdout |
+| `show <id>` | Detail pane sections as text: Overview, Sources, Connections, Checksums, Request (names only: `(values hidden)` for headers, `(hidden)` after a sign-in's scheme), and the last 20 log lines; an empty section reads `none`; `--log` prints the full log; when the engine or the tail left earlier entries out, `(earlier entries are not shown)` comes first. A log line is `{UTC time}  {level}  {event words}[: message]` |
 | `pause`, `resume`, `retry`, `mv` | One line per job: `Paused 01HF8Q2K big.iso` |
 | `rm <id>…` | Keeps files by default; `--trash` moves them to the Trash; incomplete jobs require `--cancel`, which deletes partial data. Confirms per *Confirmations* |
 | `get <url>` | TTY: one line redrawn in place, `big.iso  42% ██████▌░░░░░░  1.9/4.4 GiB  24.3 MiB/s  ETA 2m`; off a TTY, a plain line every 5 s. Done: `Saved ./big.iso (4.4 GiB in 3m 12s, sha256 verified)`. `Ctrl-C` cancels, deletes the partial file unless `--keep-partial`, prints `Cancelled.`, exits `130` |
@@ -4069,6 +4069,14 @@ CLI never has a list of limits of its own.
   app do (ARCHITECTURE §8.2: `BITWIRE_DATA_DIR`, then the per-user
   folders; portable mode joins them with F-7.2); `--data-dir` is an
   explicit override of both that picks the engine of that data folder.
+
+**`ls --json` and `show --json`.** `show` prints the `job.get` answer exactly,
+and `ls` the `job.list` answer. `ls` follows `nextCursor`, so
+its document is one `job.list` result of the same shape with the jobs of
+every page followed, the first page's `total`, and the last page's
+`nextCursor`, present only when `--limit` stopped the list before the
+end. Its rows carry
+`idPrefixLength`. Both validate against those methods' result schemas.
 
 `--help` groups commands as Downloads (`add`, `get`, `ls`, `show`),
 Control (`pause`, `resume`, `retry`, `rm`, `mv`, `limit`), Organize
