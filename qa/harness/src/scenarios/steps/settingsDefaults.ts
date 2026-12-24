@@ -1,4 +1,4 @@
-import type { SectionView, SettingView } from "../../app/settings.ts";
+import type { ControlView, SectionView, SettingView } from "../../app/settings.ts";
 import type { ScenarioContext } from "../../run/context.ts";
 import { engineOf } from "./jobs.ts";
 
@@ -101,11 +101,18 @@ export const DEFAULT_SECTIONS: DefaultSection[] = [
   },
 ];
 
+/** What a control shows: a chosen radio shows its name, as a segmented control's chosen segment. */
+function shownValue(control: ControlView): string {
+  const isChosenRadio = control.kind.endsWith("radio") && control.value === "true";
+  return isChosenRadio ? control.name : control.value;
+}
+
 function rowDifference(row: DefaultRow, setting: SettingView | undefined): string | undefined {
   if (!setting) return `${row.label}: no such row`;
-  const shown = setting.controls.map((control) => control.value);
+  const shown = setting.controls.filter((control) => !control.kind.endsWith("radio") || control.value === "true").map(shownValue);
+  const words = [setting.text, ...shown].join("\n");
   const lackingValues = (row.values ?? []).filter((value) => !shown.includes(value));
-  const lackingTexts = (row.texts ?? []).filter((text) => !setting.text.includes(text));
+  const lackingTexts = (row.texts ?? []).filter((text) => !words.includes(text));
   if (lackingValues.length + lackingTexts.length === 0) return undefined;
   return `${row.label}: documented ${row.shown}; shows controls [${shown.join(" | ")}], text ${JSON.stringify(setting.text)}`;
 }
