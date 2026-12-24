@@ -175,7 +175,10 @@ timeout  = "10s"               # per call
   sideloaded package may not use it.
 - `api` must equal the `bitwire:plugin` version the engine implements while
   the package is a release candidate ([§10](#10-versioning-and-compatibility));
-  `min-engine` is compared with the engine's own version.
+  `min-engine` is compared with the engine's own version by major,
+  minor, and patch alone: a pre-release part on either side is
+  ignored, so a `-dev` or `-rc` build of a release takes the plugins
+  that release takes.
 - A key the format does not define is refused, and so is a key of another
   extension kind (`interval` on a resolver). Strings hold at most 1,024
   bytes and lists at most 64 items; there are at most 64 extensions.
