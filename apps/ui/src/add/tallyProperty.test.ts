@@ -79,7 +79,7 @@ const OPERATIONS: readonly ((dialog: Dialog, chance: Random) => void)[] = [
   ({ rows }, chance) => {
     const pasted = Array.from({ length: 1 + chance.below(6) }, () => chance.pick(POOL));
     const text = [...untrack(rows.order), ...pasted].join("\n");
-    rows.replace(parseInputs(text).inputs, (input) => checking(input, chance.chance(0.2) ? job : undefined));
+    rows.replace(parseInputs(text).inputs, (input) => (chance.chance(0.2) ? { ...checking(input), duplicate: { of: job, choice: "skip" } } : checking(input)));
   },
   /** A probe answers: a size or none, sometimes a failure, sometimes a duplicate found. */
   ({ rows }, chance) => {

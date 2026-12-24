@@ -10,9 +10,9 @@ beforeEach(() => localStorage.clear());
 const SECRET = "pa55-s3cret-w0rd";
 const PLAIN_WITH_LOGIN = `http://ann:${SECRET}@files.example/plain.iso`;
 
-async function open(links: string, findJob: () => undefined = () => undefined) {
+async function open(links: string) {
   const { api, calls, transport } = await fakeApi("request-options");
-  render(() => <AddDialog api={api} transport={transport} isStandalone={false} initial={links} findJob={findJob} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={() => undefined} chooseFolder={async () => null} />);
+  render(() => <AddDialog api={api} transport={transport} isStandalone={false} initial={links} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={() => undefined} chooseFolder={async () => null} />);
   await settleReads();
   const user = person();
   await user.click(screen.getByRole("button", { name: /Advanced/ }));
