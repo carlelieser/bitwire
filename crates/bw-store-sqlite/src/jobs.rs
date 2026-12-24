@@ -17,8 +17,8 @@ use crate::codec::{
 };
 use crate::{checksums, swarm_options};
 
-const PUT_JOB: &str = "INSERT INTO jobs (id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision, category, is_category_chosen, is_folder_by_category, error_challenge, completion_seq, ages_from, ageing_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31)
+const PUT_JOB: &str = "INSERT INTO jobs (id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision, category, is_category_chosen, is_folder_by_category, error_challenge, completion_seq, ages_from, ageing_at, private_download)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32)
      ON CONFLICT (id) DO UPDATE SET
          queue_id = excluded.queue_id, name = excluded.name, input = excluded.input,
          state = excluded.state, total_bytes = excluded.total_bytes,
@@ -40,7 +40,9 @@ const PUT_JOB: &str = "INSERT INTO jobs (id, queue_id, name, input, state, total
 
 /// A write of a job whose indexed columns, and the columns triggers
 /// watch, hold what is stored: it sets only the others, so a checkpoint
-/// rewrites no index and fires no trigger. Its parameters are `PUT_JOB`'s.
+/// rewrites no index and fires no trigger. Its parameters are `PUT_JOB`'s
+/// but the last: whether a job is private is the insert's alone, so no
+/// later write changes it.
 const PUT_UNINDEXED: &str = "UPDATE jobs SET
          completed_bytes = ?7, completed_at = ?9, options = bw_kept_options(options, ?10),
          error_message = ?12, mime = ?13,
@@ -63,9 +65,11 @@ pub fn put(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<u
     put_with(transaction, PUT_JOB, job)
 }
 
-/// Runs `sql` with `job`'s columns as `PUT_JOB` numbers them.
+/// Runs `sql` with as many of `job`'s columns as it takes, numbered as in
+/// `PUT_JOB`.
 fn put_with(transaction: &Transaction<'_>, sql: &str, job: &JobRecord) -> rusqlite::Result<usize> {
-    transaction.prepare_cached(sql)?.execute(params![
+    let mut statement = transaction.prepare_cached(sql)?;
+    let columns = params![
         job.id.to_string(),
         job.queue.to_string(),
         job.name,
@@ -97,10 +101,13 @@ fn put_with(transaction: &Transaction<'_>, sql: &str, job: &JobRecord) -> rusqli
         job.completion.map(to_sql_int),
         job.ages_from.map(|at| at.0),
         job.ageing_at.map(|at| at.0),
-    ])
+        job.is_private_download,
+    ];
+    let count = statement.parameter_count();
+    statement.execute(&columns[..count])
 }
 
-pub const JOB_COLUMNS: &str = "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision, category, is_category_chosen, is_folder_by_category, error_challenge, completion_seq, ages_from, ageing_at";
+pub const JOB_COLUMNS: &str = "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision, category, is_category_chosen, is_folder_by_category, error_challenge, completion_seq, ages_from, ageing_at, private_download";
 
 /// The job a row holds, its texts marked cut as its options record.
 pub fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
@@ -143,7 +150,8 @@ fn stored_job(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
         ignores_content_digest: row.get(20)?,
         has_seen_content_digest: row.get(21)?,
         is_file_replaced: parsed(row, 9, "job options", decode_file_replaced)?,
-        is_private_download: false,
+        // Any value but 0 reads as private, so a damaged row fails closed.
+        is_private_download: row.get::<_, i64>(31)? != 0,
         conflict: parsed(row, 9, "job options", decode_conflict)?,
         context_revision: row.get(23)?,
         category: category(row)?,
