@@ -211,3 +211,21 @@ fn a_digest_or_name_past_its_bound_is_no_checksum() {
     assert!(Checksum::whole_file(long_name, &longest, ChecksumOrigin::User).is_err());
 }
 
+#[test]
+fn whole_file_checksums_found_after_pieces_fill_a_job_are_all_kept() {
+    let pieces: Vec<_> = (0..MAX_CHECKSUMS as u64).map(piece_checksum).collect();
+    let found = [plugin_checksum(1), plugin_checksum(2)];
+    let before_the_bound: Vec<_> = pieces.iter().cloned().chain(found.clone()).collect();
+
+    let kept = [
+        with_found(&pieces, &found, ChecksumOrigin::Header),
+        with_added(&pieces, &found),
+        with_pieces(&before_the_bound, vec![piece_checksum(100)]),
+    ];
+
+    for checksums in kept {
+        assert_eq!(checksums.len(), MAX_CHECKSUMS);
+        assert_eq!(checksums[..found.len()], found[..]);
+    }
+}
+
