@@ -70,16 +70,31 @@ fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<(
         StateWrite::DeleteSetting(key) => {
             transaction.execute("DELETE FROM settings WHERE key = ?1", params![key])
         }
-        StateWrite::PutAddKey { job, key, fingerprint } => crate::add_keys::put(transaction, job, &key, fingerprint),
+        StateWrite::PutAddKey {
+            job,
+            key,
+            fingerprint,
+        } => crate::add_keys::put(transaction, job, &key, fingerprint),
+        removal @ (StateWrite::PutRemovalWork(_)
+        | StateWrite::SetRemovalFile { .. }
+        | StateWrite::DeleteRemovalWork(_)
+        | StateWrite::RefuseRemovalWork(_)) => apply_removal(transaction, removal),
+        StateWrite::PutHostProfile { host, profile } => put_host_profile(transaction, &host, &profile),
+    }
+    .map(|_| ())
+}
+
+/// A write of the file work removals owe.
+fn apply_removal(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<usize> {
+    match write {
         StateWrite::PutRemovalWork(row) => crate::removal_work::put(transaction, &row),
         StateWrite::SetRemovalFile { job, ordinal, state } => {
             crate::removal_files::set(transaction, job, ordinal, &state)
         }
         StateWrite::DeleteRemovalWork(job) => crate::removal_work::delete(transaction, job),
         StateWrite::RefuseRemovalWork(job) => crate::removal_work::refuse(transaction, job),
-        StateWrite::PutHostProfile { host, profile } => put_host_profile(transaction, &host, &profile),
+        other => unreachable!("not a removal write: {other:?}"),
     }
-    .map(|_| ())
 }
 
 fn put_host_profile(
