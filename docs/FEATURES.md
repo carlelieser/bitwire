@@ -353,6 +353,10 @@ RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
   against the host of the link it was sent for, redirects included.
   BitTorrent's tracker announces and peers, and plugins' own requests, have
   bounds of their own and do not count.
+  `job.probe` waits for a connection at most 5 seconds on the engine's
+  clock, and not at all while the host is quiet after a `Retry-After`; then
+  it sends nothing and answers that the connections are in use, or that
+  the host is quiet.
   A job that wants a connection on a host and holds none there, with or
   without a speed limit, gets the next one to come free: until it does, no
   other job takes more there, so it waits at most until a range of another
@@ -3562,17 +3566,30 @@ they move between the job list's column titles; `Space` acts on the control
 focused, so moving to a treatment does not choose it.
 
 **Probing many rows.** The dialog keeps at most two `job.probe` calls out
-and sends the next as one answers: the engine answers a connection's calls
-one after another (ARCHITECTURE §9.2), so more would only wait on the
-connection ahead of the window's own calls, a Download or a Pause among
-them. Probes go in this order: first one the person asks for (**Retry**,
+and sends the next as one answers: the engine runs two of a connection's
+probes at once, apart from its other calls (ARCHITECTURE §9.2), so more
+would only wait behind them, and a Download or a Pause never waits on a
+probe. Probes go in this order: first one the person asks for (**Retry**,
 **Sign in**, an edited option); then the selected row and the rows drawn in
 the list, top to bottom, so a row scrolled into view or picked is probed
 next rather than after the rest of a paste; then the other rows waiting, in
 the order they came into the list. A row scrolled out of view goes back to
 its place in that order, and a scroll reorders only the rows it draws. A
 row removed while waiting is not probed, and none is sent once the dialog
-closes. A waiting row reads "Checking…".
+closes. A waiting row reads "Checking…". A row's probe waits at most 5
+seconds for a free connection to its server under the per-host and global
+limits (F-2.1); when none frees in that time the row says that Bitwire's
+connections to that server are in use by other downloads and that its
+details are read when it starts, as info, with **Retry**. The row stays
+checked and **Download** stays enabled. When the global limit is the one
+in use, the row says that all of Bitwire's connections are in use by
+other downloads instead, and names no server as the cause; when the
+server asked to wait, the row says until when, and that the download
+starts after that, as info with **Retry** as well. A row the dialog
+unchecked because its probe failed is checked again when a later probe
+succeeds or finds the connections in use or the server asking to wait,
+and its failure is no longer shown; a row the person unchecked stays
+unchecked whatever a probe answers.
 
 **Many rows.** The list draws only the rows in view and eight beyond them,
 as the job list does, so a paste of 10,000 links draws a screenful; each row
@@ -3596,6 +3613,9 @@ by the name `/Volumes` lists.
 | Probing | Row status | Status column | Spinner, "Checking…" | — | Enabled; probing continues in the engine after adding |
 | Size unknown | Row status | Status column | "Size unknown", secondary color | — | Enabled |
 | Probe failed | Row status, error | Status column; reason on the second line: the HTTP status the server answered with its reason phrase ("404 Not Found"), "Couldn't resolve host", "Certificate not trusted", "keychain unavailable" or "saved cookies unreadable" for the credential store, else the engine's reason | "Failed" | **Retry** in the row | Row unchecked |
+| Server's connections in use (no free connection within 5 s under the per-host limit; probe answered `connections_in_use`, `limit` `host`) | Row status, info | Status column; "Other downloads use Bitwire's connections to this server; details come when it starts" on the second line | "Connections in use" | **Retry** in the row | Enabled; the row stays checked, and the download probes when it starts |
+| All connections in use (no free connection within 5 s under the global limit; probe answered `connections_in_use`, `limit` `global`) | Row status, info | Status column; "Other downloads use all of Bitwire's connections; details come when it starts" on the second line | "Connections in use" | **Retry** in the row | Enabled; the row stays checked, and the download probes when it starts |
+| Server asked to wait (probe answered `host_busy`: the host is quiet after a `Retry-After` until `retryAt`) | Row status, info | Status column; "Until {time}; the download starts then" on the second line, {time} as the Log tab's `host_busy` entry shows it | "Server asked to wait" | **Retry** in the row | Enabled; the row stays checked, and the download starts after that time |
 | Options refused | Row status, error; field message, error, under the field the engine names | Status column, with "See Advanced" on the second line | "Options refused" | — | Row stays checked; Download disabled until the field is edited |
 | An option typed that is not a valid value (connections, speed limit) | Row status, error; field message, error, under the field | Status column, with "See Advanced" on the second line | "Options not valid" | — | Row stays checked; Download disabled until the field is valid |
 | Rows that keep Download disabled (options or a category refused, options not valid, a checksum not recognized, a plugin's values refused or not valid) | Inline alert, error | Below the list | "{n} rows need a change before Download."; one: "1 row needs a change before Download." | **Show next**: selects the next such row after the selected one (round to the first), scrolls it into view, and moves focus to its checkbox, however far outside the drawn rows it is | Disabled |

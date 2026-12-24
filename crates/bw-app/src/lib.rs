@@ -37,6 +37,7 @@ mod published;
 mod queue_order;
 mod queues;
 mod quiet;
+mod random;
 mod remove;
 mod request;
 mod retention;
@@ -51,6 +52,7 @@ mod unbound;
 mod undo;
 mod untouched;
 mod verify;
+mod version;
 pub mod views;
 mod written;
 
@@ -63,8 +65,8 @@ use bw_core::category::Categories;
 use bw_core::insecure_hosts::InsecureHosts;
 use bw_core::path::ConflictPolicy;
 use bw_core::ports::{
-    ClockPort, CredentialPort, EventSink, NetEnvPort, Preallocate, ProtocolPort, StatePort, StoragePort,
-    VerifyPort,
+    ClockPort, CredentialPort, EventSink, NetEnvPort, Preallocate, ProtocolPort, RandomPort, StatePort,
+    StoragePort, VerifyPort,
 };
 use bw_core::request::RequestOptions;
 use bw_core::retention::Retention;
@@ -79,6 +81,7 @@ pub use live::{ConnectionInfo, ConnectionStatus, OpenConnections, Segments};
 pub use published::SIDECAR_DEADLINE;
 pub use queue_order::QueuePlacement;
 pub use queues::{NewQueue, QueueChange};
+pub use random::SystemRandom;
 pub use remove::Data;
 pub use request::{RequestChange, check_connections};
 pub use retention::Pace;
@@ -98,6 +101,7 @@ pub struct Ports {
     pub verifiers: Vec<Arc<dyn VerifyPort>>,
     /// Holds the key that seals request contexts at rest.
     pub credentials: Arc<dyn CredentialPort>,
+    pub random: Arc<dyn RandomPort>,
 }
 
 /// What the clipboard monitor offers until `clipboard.extensions` says otherwise.
