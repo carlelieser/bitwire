@@ -2,6 +2,9 @@
 //! file (CONTRIBUTING.md, "Tests").
 
 mod add_bounds;
+mod add_key_inputs;
+mod add_key_resends;
+mod add_keys;
 mod add_plugin_values;
 mod add_refusals;
 mod add_start;

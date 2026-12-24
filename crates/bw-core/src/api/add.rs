@@ -128,6 +128,12 @@ pub struct AddEntry {
     /// The size its probe found, in bytes, as advice like `mime`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<u64>,
+    /// 128 random bits as 32 hex digits, new for each row. A job that holds
+    /// it answers the row as the same add, when the row is the one that
+    /// added it, and refuses it with `data.field: "key"` when it is not.
+    /// Free again once its job is forgotten.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
 }
 
 /// How the jobs of one `job.add` begin (ARCHITECTURE §9.2). The jobs are
@@ -199,6 +205,20 @@ pub struct AddResult {
     /// The inputs that added no job, each with why. Absent when none.
     #[serde(rename = "notAdded", default, skip_serializing_if = "Vec::is_empty")]
     pub not_added: Vec<NotAdded>,
+    /// The inputs whose key a job already held for the same row, each with
+    /// that job's id: the same add, sent again, which added nothing. Absent
+    /// when none.
+    #[serde(rename = "sameAdd", default, skip_serializing_if = "Vec::is_empty")]
+    pub same_add: Vec<SameAdd>,
+}
+
+/// An input answered with the job its key already added.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SameAdd {
+    /// Its index in `inputs`.
+    pub index: u32,
+    /// The job's id.
+    pub id: String,
 }
 
 /// An input `job.add` added no job for.
