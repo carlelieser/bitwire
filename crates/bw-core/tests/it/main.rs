@@ -2,6 +2,7 @@
 //! file (CONTRIBUTING.md, "Tests").
 
 mod announce_bounds;
+mod announce_rules;
 mod api_wire;
 mod bandwidth;
 mod builtin_categories;
