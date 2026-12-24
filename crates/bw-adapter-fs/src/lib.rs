@@ -136,12 +136,13 @@ impl StoragePort for FsStorage {
         Ok(self.parts.insert(opened.await?))
     }
 
-    async fn create_part(&self, target: &TargetPath, head: Bytes) -> Result<PartHandle, StorageError> {
-        let target = target.as_path().to_owned();
+    async fn create_part(&self, file: &Beneath, head: Bytes) -> Result<PartHandle, StorageError> {
+        let target = beneath::target_of(file);
         if self.parts.is_open(&target) {
             return Err(already_open("create_part", &target));
         }
-        let part = blocking("create_part", move || part::create_part(&target, &head)).await?;
+        let file = file.clone();
+        let part = blocking("create_part", move || beneath::create_part_beneath(&file, &head)).await?;
         Ok(self.parts.insert(part))
     }
 

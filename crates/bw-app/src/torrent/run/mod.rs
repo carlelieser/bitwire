@@ -80,7 +80,11 @@ impl Attempt<'_> {
     /// no other job holds.
     async fn lay_out(&self, job: &mut Job, torrent: &Metainfo) -> Result<(), Halt> {
         if !job.torrent.placed.is_empty() {
-            return Ok(());
+            // A root swapped for a link since the last run is refused too.
+            return match has_root_folder(torrent) {
+                true => self.root_folder(&job.record).await.map(drop),
+                false => Ok(()),
+            };
         }
         let mut placed = job.record.clone();
         category::place_or_keep(&mut placed, &self.shared.settings.get());
@@ -121,18 +125,26 @@ impl Attempt<'_> {
     /// `Fail`, is numbered around under `Rename`, and is written into
     /// under `Overwrite`.
     async fn check_root(&self, placed: &JobRecord) -> Result<(), Halt> {
-        let storage = self.shared.storage.as_ref();
-        let policy = placed.conflict.policy;
-        let root = placed_at(&self.folder_of(placed), &placed.name).map_err(invalid_target)?;
-        if !storage.exists(&root).await.map_err(storage_halt)? {
+        if !self.root_folder(placed).await? {
             return Ok(());
         }
-        if !storage.is_folder(&root).await.map_err(storage_halt)? {
-            return Err(root_in_the_way(policy));
-        }
-        match policy {
-            ConflictPolicy::Skip | ConflictPolicy::Fail => Err(file_exists(policy)),
+        match placed.conflict.policy {
+            policy @ (ConflictPolicy::Skip | ConflictPolicy::Fail) => Err(file_exists(policy)),
             ConflictPolicy::Rename | ConflictPolicy::Overwrite => Ok(()),
+        }
+    }
+
+    /// Whether a folder is at the job's root; a link or a non-folder there
+    /// fails it under every policy.
+    async fn root_folder(&self, placed: &JobRecord) -> Result<bool, Halt> {
+        let storage = self.shared.storage.as_ref();
+        let root = placed_at(&self.folder_of(placed), &placed.name).map_err(invalid_target)?;
+        if !storage.exists(&root).await.map_err(storage_halt)? {
+            return Ok(false);
+        }
+        match storage.is_folder(&root).await.map_err(storage_halt)? {
+            true => Ok(true),
+            false => Err(root_in_the_way()),
         }
     }
 
@@ -202,11 +214,10 @@ impl Attempt<'_> {
         if !parts::needs_store(&tally.torrent, parts) {
             return Ok(());
         }
-        let target = parts::store_target(&job.folder, &job.record).map_err(invalid_target)?;
         let beneath = parts::store_beneath(&job.folder, &job.record).map_err(invalid_target)?;
         let joining = session::swarm_job(self.id, tally, parts);
         let storage = self.shared.storage.as_ref();
-        parts.store = Some(store::open_store(storage, &joining, (&target, &beneath)).await?);
+        parts.store = Some(store::open_store(storage, &joining, &beneath).await?);
         Ok(())
     }
 

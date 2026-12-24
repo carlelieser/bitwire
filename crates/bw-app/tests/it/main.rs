@@ -138,6 +138,7 @@ mod torrent_claim_paths;
 mod torrent_claims;
 mod torrent_conflicts;
 mod torrent_first_run;
+mod torrent_links;
 mod torrent_roots;
 mod torrent_run;
 mod torrent_stops;

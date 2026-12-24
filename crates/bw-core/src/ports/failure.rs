@@ -46,6 +46,9 @@ pub enum FailureDetail {
     ConflictFail,
     /// A folder has the job's name, which no policy replaces.
     FolderInTheWay,
+    /// A file or a link has the torrent's folder name, which no policy
+    /// replaces.
+    FileInTheWay,
     /// Every numbered name of the job's, up to `(9999)`, is taken in its
     /// folder.
     NamesExhausted,
@@ -64,7 +67,7 @@ pub enum FailureDetail {
 }
 
 impl FailureDetail {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::UnresolvedHost,
         Self::UntrustedCertificate,
         Self::CredentialsUnavailable,
@@ -72,6 +75,7 @@ impl FailureDetail {
         Self::ConflictSkip,
         Self::ConflictFail,
         Self::FolderInTheWay,
+        Self::FileInTheWay,
         Self::NamesExhausted,
         Self::SignInNeeded,
         Self::SignInNotSent,
@@ -89,6 +93,7 @@ impl FailureDetail {
             Self::ConflictSkip => "conflict_skip",
             Self::ConflictFail => "conflict_fail",
             Self::FolderInTheWay => "folder_in_the_way",
+            Self::FileInTheWay => "file_in_the_way",
             Self::NamesExhausted => "names_exhausted",
             Self::SignInNeeded => "sign_in_needed",
             Self::SignInNotSent => "sign_in_not_sent",

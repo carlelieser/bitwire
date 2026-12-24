@@ -79,6 +79,8 @@ async fn a_link_or_a_file_at_the_folder_name_stops_it_under_every_policy() {
 
             let what = if is_link { "a link" } else { "a file" };
             assert_eq!(ended.state, file_exists(), "{what} under {policy:?}");
+            let detail = Some(FailureDetail::FileInTheWay);
+            assert_eq!(ended.error_detail, detail, "{what} under {policy:?}");
             assert_eq!(ended.name, "album", "{what} under {policy:?} was numbered around");
             assert_eq!(fixture.swarm.told(job.id).joins, 0, "{what} under {policy:?}");
         }

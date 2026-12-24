@@ -72,8 +72,8 @@ impl StoragePort for HeldStorage {
         self.inner.prepare_beneath(file, size, preallocate).await
     }
 
-    async fn create_part(&self, target: &TargetPath, head: Bytes) -> Result<PartHandle, StorageError> {
-        self.inner.create_part(target, head).await
+    async fn create_part(&self, file: &Beneath, head: Bytes) -> Result<PartHandle, StorageError> {
+        self.inner.create_part(file, head).await
     }
 
     async fn write_at(&self, part: &PartHandle, offset: u64, data: Bytes) -> Result<(), StorageError> {

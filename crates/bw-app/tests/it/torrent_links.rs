@@ -1,0 +1,186 @@
+//! Links beneath a torrent job's folder (A-67, A-70): no part opens
+//! through one, wherever it points, so a link inside the folder can never
+//! lead into another job's file or make two of the torrent's paths one;
+//! a root swapped for a link between runs stops it on resume; and a
+//! removal leaves a link planted at a part's name, removing the rest.
+
+use bw_app::{Data, Removal, TorrentSource};
+use bw_core::job::{JobErrorKind, State};
+use bw_core::path::{ConflictPolicy, TargetPath};
+use bw_core::ids::ResourceId;
+use bw_core::ports::{FailureDetail, ResourceRecord, StatePort, StateWrite, StorageErrorKind, StoragePort};
+use bw_testkit::fakes::Script;
+use bw_testkit::torrent::{TorrentBuilder, Version};
+
+use crate::support::swarm::{SwarmFixture, is_paused, part_of, placed, slow, two_files};
+use crate::support::{Setup, settings};
+
+const THEIRS: &[u8] = b"another job's file";
+
+async fn under(conflict: ConflictPolicy) -> SwarmFixture {
+    let setup = Setup {
+        settings: bw_app::Settings {
+            conflict,
+            ..settings()
+        },
+        ..Setup::default()
+    };
+    SwarmFixture::start_with(setup, Default::default()).await
+}
+
+fn bytes(seed: u8) -> Vec<u8> {
+    (0..20_000_u32).map(|index| (index % 251) as u8 ^ seed).collect()
+}
+
+fn failed_kind(state: State) -> Option<JobErrorKind> {
+    match state {
+        State::Failed(failure) => Some(failure.kind),
+        _ => None,
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_link_inside_the_folder_never_reaches_another_jobs_file() {
+    let fixture = under(ConflictPolicy::Overwrite).await;
+    fixture.storage.put_folder(placed("album"));
+    fixture.storage.put_file(placed("Other/a.bin"), THEIRS);
+    fixture.storage.put_link(placed("album/disc"), "../Other");
+    let builder = TorrentBuilder::new("album", Version::V1).file(&["disc", "a.bin"], bytes(1));
+    let seeded = fixture.seed(&builder, &[bytes(1)], Script::default());
+
+    let job = fixture.add(TorrentSource::File(seeded)).await;
+    let ended = fixture.wait_for(job.id, |job| job.state.is_terminal()).await;
+
+    assert_eq!(failed_kind(ended.state), Some(JobErrorKind::Storage), "{ended:?}");
+    assert_eq!(fixture.storage.file(&placed("Other/a.bin")).as_deref(), Some(THEIRS));
+    assert_eq!(fixture.storage.trashed(&placed("Other/a.bin")), None);
+    assert_eq!(part_of(&fixture.storage, "Other/a.bin").await, None);
+    assert_eq!(fixture.swarm.told(job.id).joins, 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_link_between_two_of_its_folders_never_makes_them_one_part() {
+    let fixture = under(ConflictPolicy::Overwrite).await;
+    fixture.storage.put_folder(placed("album/x"));
+    fixture.storage.put_link(placed("album/y"), "x");
+    let builder = TorrentBuilder::new("album", Version::V1)
+        .file(&["x", "f.bin"], bytes(2))
+        .file(&["y", "f.bin"], bytes(3));
+    let seeded = fixture.seed(&builder, &[bytes(2), bytes(3)], Script::default());
+
+    let job = fixture.add(TorrentSource::File(seeded)).await;
+    let ended = fixture.wait_for(job.id, |job| job.state.is_terminal()).await;
+
+    assert_eq!(failed_kind(ended.state), Some(JobErrorKind::Storage), "{ended:?}");
+    assert_eq!(fixture.swarm.told(job.id).joins, 0, "it fetched into one part for two paths");
+    assert_eq!(fixture.storage.file(&placed("album/x/f.bin")), None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_root_swapped_for_a_link_between_runs_stops_it_on_resume() {
+    let fixture = SwarmFixture::start_with(
+        Setup {
+            settings: slow(),
+            ..Setup::default()
+        },
+        Default::default(),
+    )
+    .await;
+    let (builder, contents) = two_files(Version::V1);
+    let script = Script {
+        fail_after: Some(3),
+        ..Script::default()
+    };
+    let seeded = fixture.seed(&builder, &contents, script);
+    let job = fixture.add(TorrentSource::File(seeded)).await;
+    fixture.wait_for(job.id, |job| job.state == State::Waiting).await;
+    fixture.engine.pause(job.id).await.expect("pause");
+    fixture.wait_for(job.id, |job| is_paused(job.state)).await;
+    fixture.storage.put_link(placed("album"), placed("Other"));
+
+    fixture.engine.resume(job.id).await.expect("resume");
+    let ended = fixture.wait_for(job.id, |job| job.state.is_terminal()).await;
+
+    assert_eq!(failed_kind(ended.state), Some(JobErrorKind::FileExists), "{ended:?}");
+    assert_eq!(ended.error_detail, Some(FailureDetail::FileInTheWay));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_removal_keeps_a_link_at_one_part_and_removes_the_rest() {
+    let fixture = SwarmFixture::start_with(
+        Setup {
+            settings: slow(),
+            ..Setup::default()
+        },
+        Default::default(),
+    )
+    .await;
+    let (builder, contents) = two_files(Version::V1);
+    let script = Script {
+        fail_after: Some(3),
+        ..Script::default()
+    };
+    let seeded = fixture.seed(&builder, &contents, script);
+    let job = fixture.add(TorrentSource::File(seeded)).await;
+    fixture.wait_for(job.id, |job| job.state == State::Waiting).await;
+    fixture.engine.pause(job.id).await.expect("pause");
+    fixture.wait_for(job.id, |job| is_paused(job.state)).await;
+    let part = TargetPath::new(placed("album/b.bin")).expect("absolute").part_path();
+    fixture.storage.put_link(&part, placed("Other/b.bin"));
+    let removal = Removal {
+        data: Data::KeepFinished,
+        ..Removal::default()
+    };
+
+    let removed = fixture.engine.remove_jobs(&[job.id], removal).await.expect("remove");
+
+    assert_eq!(removed.jobs.done, [job.id]);
+    assert_eq!(removed.data_kept, [(job.id, StorageErrorKind::PermissionDenied)]);
+    assert_eq!(part_of(&fixture.storage, "album/a.bin").await, None, "the rest stayed");
+    assert!(fixture.storage.has_link(&part), "the planted link went");
+    let outside = TargetPath::new(placed("Other/b.bin")).expect("absolute");
+    assert_eq!(fixture.storage.part_size(&outside).await, Ok(None));
+}
+
+#[tokio::test(start_paused = true)]
+async fn removing_a_named_unfinished_torrent_opens_no_part_by_its_name() {
+    let fixture = SwarmFixture::start_with(
+        Setup {
+            settings: slow(),
+            ..Setup::default()
+        },
+        Default::default(),
+    )
+    .await;
+    let (builder, contents) = two_files(Version::V1);
+    let script = Script {
+        fail_after: Some(3),
+        ..Script::default()
+    };
+    let seeded = fixture.seed(&builder, &contents, script);
+    let job = fixture.add(TorrentSource::File(seeded)).await;
+    fixture.wait_for(job.id, |job| job.state == State::Waiting).await;
+    fixture.engine.pause(job.id).await.expect("pause");
+    fixture.wait_for(job.id, |job| is_paused(job.state)).await;
+    let named = ResourceRecord {
+        id: ResourceId::from_parts(1, 7),
+        job: job.id,
+        name: job.name.clone(),
+        size: None,
+        validator: None,
+    };
+    let write = StateWrite::PutResource(named);
+    fixture.state.commit(vec![write]).await.expect("a chosen name's resource");
+    let at_name = TargetPath::new(placed("album")).expect("absolute").part_path();
+    fixture.storage.put_link(&at_name, placed("Other/album"));
+    let removal = Removal {
+        data: Data::KeepFinished,
+        ..Removal::default()
+    };
+
+    fixture.engine.remove_jobs(&[job.id], removal).await.expect("remove");
+
+    let by_name = fixture.storage.ops().into_iter().find(|op| op.path == placed("album"));
+    assert_eq!(by_name.map(|op| op.operation), None, "a part was opened by the job's name");
+    assert_eq!(part_of(&fixture.storage, "album/a.bin").await, None);
+}

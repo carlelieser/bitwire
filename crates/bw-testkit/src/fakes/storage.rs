@@ -119,12 +119,14 @@ impl StoragePort for MemoryStorage {
         size: Option<u64>,
         preallocate: Preallocate,
     ) -> Result<PartHandle, StorageError> {
-        let target = self.lock().resolve_beneath(file)?;
+        let target = self.lock().resolve_beneath(file, "prepare_beneath")?;
         self.prepare(&target, size, preallocate).await
     }
 
-    async fn create_part(&self, target: &TargetPath, head: Bytes) -> Result<PartHandle, StorageError> {
-        self.lock().create_part(target.as_path(), &head)
+    async fn create_part(&self, file: &Beneath, head: Bytes) -> Result<PartHandle, StorageError> {
+        let mut state = self.lock();
+        let target = state.resolve_beneath(file, "create_part")?;
+        state.create_part(target.as_path(), &head)
     }
 
     async fn write_at(&self, part: &PartHandle, offset: u64, data: Bytes) -> Result<(), StorageError> {
@@ -247,7 +249,9 @@ impl StoragePort for MemoryStorage {
         let is_part = |part: &&Part| !(part.is_unlinked || part.is_finished) && part.target == path;
         let open = state.parts.values().find(is_part);
         let data = open.map(|part| &part.data).or_else(|| state.closed.get(path));
-        Ok(data.map(|data| data.len() as u64))
+        // A link at the part's name counts as one, as the fs adapter says.
+        let is_linked = state.links.contains_key(&target.part_path());
+        Ok(data.map(|data| data.len() as u64).or(is_linked.then_some(0)))
     }
 
     async fn trash(&self, file: &TargetPath) -> Result<Trashed, StorageError> {
@@ -281,7 +285,10 @@ impl StoragePort for MemoryStorage {
     }
 
     async fn is_folder(&self, file: &TargetPath) -> Result<bool, StorageError> {
-        Ok(self.lock().folder(file.as_path()).is_some())
+        // A link is not followed, so a link to a folder is not one.
+        let state = self.lock();
+        let is_linked = state.links.contains_key(file.as_path());
+        Ok(!is_linked && state.folder(file.as_path()).is_some())
     }
 
     async fn name_folding(&self, folder: &Path) -> Result<NameFolding, StorageError> {

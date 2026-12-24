@@ -5,7 +5,7 @@
 //! passed.
 
 use bw_core::job::JobErrorKind;
-use bw_core::path::{PartHandle, TargetPath};
+use bw_core::path::PartHandle;
 use bw_core::ports::{
     AdapterFailure, Beneath, Preallocate, Retry, StorageErrorKind, StoragePort, StoreSlots, SwarmJob,
 };
@@ -33,8 +33,8 @@ pub(super) fn check_record(
     Err(damaged("the torrent's record does not fit its torrent"))
 }
 
-/// Opens the part store `joining` needs at `target`, beneath the job's
-/// folder as `beneath` names it: created with its
+/// Opens the part store `joining` needs, beneath the job's folder as
+/// `beneath` names it, so no link there is followed: created with its
 /// empty header made durable, or the one an earlier attempt or a crash
 /// left, which is this job's own (A-92). Either way it is read as the
 /// swarm will read it, so a store that cannot hold the pieces the record
@@ -42,14 +42,14 @@ pub(super) fn check_record(
 pub(super) async fn open_store(
     storage: &dyn StoragePort,
     joining: &SwarmJob,
-    (target, beneath): (&TargetPath, &Beneath),
+    beneath: &Beneath,
 ) -> Result<PartHandle, Halt> {
     let torrent = joining
         .torrent
         .as_deref()
         .ok_or_else(|| damaged("no torrent to store"))?;
     let header = SlotTable::new(PartStoreLayout::of(torrent)).header();
-    let store = match storage.create_part(target, Bytes::from(header)).await {
+    let store = match storage.create_part(beneath, Bytes::from(header)).await {
         Ok(store) => store,
         Err(error) if error.kind == StorageErrorKind::AlreadyExists => storage
             .prepare_beneath(beneath, None, Preallocate::None)

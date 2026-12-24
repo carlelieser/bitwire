@@ -9,17 +9,15 @@
 use std::collections::HashMap;
 
 use bw_core::ids::{JobId, RemovalId};
-use bw_core::job::State;
 use bw_core::path::{PartHandle, TargetPath};
 use bw_core::ports::{
-    Beneath, FileWork, JobRecord, Preallocate, RemovalWork, StateWrite, StorageError, StorageErrorKind,
+    Beneath, FileWork, Preallocate, RemovalWork, StateWrite, StorageError, StorageErrorKind,
     StoragePort, Trashed,
 };
 
 use crate::Engine;
-use crate::remove::Data;
 use crate::remove_batch::BatchRemoved;
-use crate::torrent::{PartPlace, TorrentData};
+use crate::remove_torrent::{TorrentWork, deal_with_torrent};
 
 /// What a removed job's data needs once the job is off the list.
 pub(crate) enum Work {
@@ -30,50 +28,6 @@ pub(crate) enum Work {
     Discard(Option<TargetPath>),
     /// A torrent's files and parts (ARCHITECTURE §6.3).
     Torrent(TorrentWork),
-}
-
-/// What a torrent job's removal does on disk: finished files go to the
-/// Trash, then the parts that are there are deleted.
-pub(crate) struct TorrentWork {
-    pub trash: Vec<TargetPath>,
-    /// Each part opens beneath the job's folder, never through a link
-    /// that leads out of it.
-    pub discard: Vec<PartPlace>,
-    /// Whether deleting the parts makes the removal final, as it does for
-    /// a torrent that had not finished.
-    pub is_final: bool,
-}
-
-impl TorrentWork {
-    /// What removing `job` does with its torrent's data (ARCHITECTURE
-    /// §9.2): a finished one's part store goes with it, and its selected
-    /// files go to the Trash when asked and no other job took them; an
-    /// unfinished one's parts are deleted unless they are kept.
-    pub fn of(job: &JobRecord, placed: TorrentData, data: Data) -> Self {
-        if job.state == State::Complete {
-            let is_trashed = data == Data::Delete && !job.is_file_replaced;
-            return Self {
-                trash: match is_trashed {
-                    true => placed.files.into_iter().map(|(file, _)| file).collect(),
-                    false => Vec::new(),
-                },
-                discard: placed.skipped.into_iter().chain(placed.store).collect(),
-                is_final: false,
-            };
-        }
-        let discard = match data {
-            Data::Keep => Vec::new(),
-            Data::KeepFinished | Data::Delete => {
-                let parts = placed.files.into_iter().chain(placed.skipped);
-                parts.chain(placed.store).collect()
-            }
-        };
-        Self {
-            trash: Vec::new(),
-            is_final: !discard.is_empty(),
-            discard,
-        }
-    }
 }
 
 impl Work {
@@ -108,11 +62,14 @@ enum Stayed {
 }
 
 /// How a removed job's data was dealt with.
-enum Dealt {
+pub(crate) enum Dealt {
     /// Undo can bring the job back, with its file from the Trash if it went.
     Restorable(Option<Trashed>),
     /// Undo can bring the torrent back, with the files that went to the Trash.
     RestorableFiles(Vec<(TargetPath, Trashed)>),
+    /// Dealt with as the first says, but for entries the disk refused, which
+    /// stay where they are, the first refusal's kind.
+    Kept(Box<Dealt>, StorageErrorKind),
     /// Its part is gone, so the removal is final.
     Final,
     /// A stop's bound passed while its data moved: where it is is unknown.
@@ -128,6 +85,11 @@ impl Engine {
         let mut owed = Vec::new();
         for (id, work) in taken {
             match self.deal_with_until_stop(work).await {
+                Ok(Dealt::Kept(one, kind)) => {
+                    removed.data_kept.push((*id, kind));
+                    removed.trashed += usize::from(one.has_trashed());
+                    dealt.insert(*id, *one);
+                }
                 Ok(one) => {
                     removed.trashed += usize::from(one.has_trashed());
                     owed.extend(matches!(one, Dealt::Unknown).then_some(*id));
@@ -144,7 +106,7 @@ impl Engine {
         let removals = &self.core.shared.removals;
         let ids = taken.iter().map(|(id, _)| *id).collect();
         removals.settle(undo, &ids, |removed| match dealt.remove(&removed.job.id) {
-            Some(Dealt::Final | Dealt::Unknown) => false,
+            Some(Dealt::Final | Dealt::Unknown | Dealt::Kept(..)) => false,
             Some(Dealt::Restorable(trashed)) => {
                 removed.trashed = trashed;
                 true
@@ -204,29 +166,9 @@ impl Dealt {
         match self {
             Self::Restorable(trashed) => trashed.is_some(),
             Self::RestorableFiles(files) => !files.is_empty(),
+            Self::Kept(dealt, _) => dealt.has_trashed(),
             Self::Final | Self::Unknown => false,
         }
-    }
-}
-
-/// Moves a torrent's finished files to the Trash, then deletes the parts
-/// it left, making none where there is none.
-async fn deal_with_torrent(storage: &dyn StoragePort, work: &TorrentWork) -> Result<Dealt, StorageErrorKind> {
-    let mut trashed = Vec::with_capacity(work.trash.len());
-    for file in &work.trash {
-        if let Some(went) = trash_file(storage, file).await? {
-            trashed.push((file.clone(), went));
-        }
-    }
-    for (target, place) in &work.discard {
-        let size = storage.part_size(target).await.map_err(|error| error.kind)?;
-        if size.is_some() {
-            discard_beneath(storage, place).await?;
-        }
-    }
-    match work.is_final {
-        true => Ok(Dealt::Final),
-        false => Ok(Dealt::RestorableFiles(trashed)),
     }
 }
 
@@ -244,7 +186,7 @@ pub(crate) async fn trash_file(
 }
 
 /// [`discard_part`] for a part opened beneath its folder.
-async fn discard_beneath(storage: &dyn StoragePort, place: &Beneath) -> Result<(), StorageErrorKind> {
+pub(crate) async fn discard_beneath(storage: &dyn StoragePort, place: &Beneath) -> Result<(), StorageErrorKind> {
     let part = storage.prepare_beneath(place, None, Preallocate::None).await;
     discard_opened(storage, part).await
 }

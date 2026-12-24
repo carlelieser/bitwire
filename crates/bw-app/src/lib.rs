@@ -46,6 +46,7 @@ mod removals;
 mod remove;
 mod remove_batch;
 mod remove_data;
+mod remove_torrent;
 mod remove_many;
 mod request;
 mod restore;

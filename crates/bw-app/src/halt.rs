@@ -23,9 +23,14 @@ pub(crate) fn file_exists(policy: ConflictPolicy) -> Halt {
 }
 
 /// A link or a file has a torrent job's folder name; no policy writes
-/// through or over it.
-pub(crate) fn root_in_the_way(policy: ConflictPolicy) -> Halt {
-    conflict(policy, "a link or a file has the torrent's folder name")
+/// through or over it, so the detail is its own under every policy.
+pub(crate) fn root_in_the_way() -> Halt {
+    let failure = AdapterFailure::new(
+        JobErrorKind::FileExists,
+        Retry::Fatal,
+        "a link or a file has the torrent's folder name",
+    );
+    Halt::from(failure.with_detail(FailureDetail::FileInTheWay))
 }
 
 /// Something has the job's name; the detail names a policy that keeps it.

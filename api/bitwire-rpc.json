@@ -1600,6 +1600,11 @@
             "type": "string"
           },
           {
+            "const": "file_in_the_way",
+            "description": "A file or a link has the torrent's folder name, which no policy\nreplaces.",
+            "type": "string"
+          },
+          {
             "const": "names_exhausted",
             "description": "Every numbered name of the job's, up to `(9999)`, is taken in its\nfolder.",
             "type": "string"
@@ -5012,6 +5017,11 @@
           {
             "const": "is_folder",
             "description": "The path is a folder, which `trash` never takes.",
+            "type": "string"
+          },
+          {
+            "const": "part_linked",
+            "description": "A part reopened has another name too, a hard link, so writing it\nwould write that file; nothing is written (A-70).",
             "type": "string"
           }
         ]

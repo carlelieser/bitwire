@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use bw_core::ports::{Preallocate, StorageErrorKind, StoragePort};
+use bw_core::ports::{Beneath, Preallocate, StorageErrorKind, StoragePort};
 use bytes::Bytes;
 
 use super::target;
@@ -16,7 +16,7 @@ pub(super) async fn run(storage: &dyn StoragePort, root: &Path) {
 async fn a_created_part_holds_its_head_and_reopens_with_it(storage: &dyn StoragePort, root: &Path) {
     let target = target(root, "created.parts");
     let part = storage
-        .create_part(&target, Bytes::from_static(b"HEAD"))
+        .create_part(&Beneath::new(root, "created.parts"), Bytes::from_static(b"HEAD"))
         .await
         .expect("create_part");
     assert_eq!(storage.size(&part).await.expect("size"), 4);
@@ -36,7 +36,8 @@ async fn a_part_already_there_is_not_created_again(storage: &dyn StoragePort, ro
     let part = super::part_with(storage, &target, b"OLD BYTES").await;
     storage.close(part).await.expect("close");
 
-    let again = storage.create_part(&target, Bytes::from_static(b"NEW")).await;
+    let file = Beneath::new(root, "existing.parts");
+    let again = storage.create_part(&file, Bytes::from_static(b"NEW")).await;
 
     assert_eq!(
         again.err().map(|error| error.kind),

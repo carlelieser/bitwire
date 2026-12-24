@@ -25,24 +25,27 @@ pub trait StoragePort: Send + Sync {
     /// `prepare` for the file at `file.placed` beneath `file.folder`, as a
     /// torrent's parts open: `placed` is names joined by `/`, and a name
     /// `open_finished` refuses fails with `NotFound`. `folder` is made when
-    /// missing and may itself be a link; the folders between are made
-    /// beneath it. Nothing resolves outside `folder`: a link at any
-    /// component that leads out of it, an absolute link included, fails,
-    /// and a link that stays beneath it is followed. A link at the part's
-    /// own name is never followed and fails. On a failure nothing is made
-    /// outside `folder`. The handle is `prepare`'s for `folder/placed`.
+    /// missing and is opened by its path, so it may itself be a link; the
+    /// folders between are made and opened one at a time, each beneath the
+    /// last, and no link is followed at any of them or at the part's own
+    /// name, wherever it points: one fails with `PermissionDenied` (A-67).
+    /// On a failure nothing is made outside `folder`. A part is made only
+    /// where its name is free; one already there that has another name
+    /// too, a hard link, fails with `PartLinked`, and nothing is written
+    /// (A-70). The handle is `prepare`'s for `folder/placed`.
     async fn prepare_beneath(
         &self,
         file: &Beneath,
         size: Option<u64>,
         preallocate: Preallocate,
     ) -> Result<PartHandle, StorageError>;
-    /// Creates the part for `target` only when it has none, writes `head`
-    /// at its start, flushes the part, then flushes its folder, so both its
-    /// bytes and its name survive a crash (ARCHITECTURE §6.3, "Part
-    /// store"). A part already there fails with `AlreadyExists` and is left
-    /// as it is, for `prepare` to open.
-    async fn create_part(&self, target: &TargetPath, head: Bytes) -> Result<PartHandle, StorageError>;
+    /// Creates the part for `file` beneath its folder, as `prepare_beneath`
+    /// opens it, only when it has none, writes `head` at its start, flushes
+    /// the part, then flushes its folder, so both its bytes and its name
+    /// survive a crash (ARCHITECTURE §6.3, "Part store"). A part already
+    /// there fails with `AlreadyExists` and is left as it is, for
+    /// `prepare_beneath` to open; a link fails as `prepare_beneath` says.
+    async fn create_part(&self, file: &Beneath, head: Bytes) -> Result<PartHandle, StorageError>;
     async fn write_at(&self, part: &PartHandle, offset: u64, data: Bytes) -> Result<(), StorageError>;
     async fn read_at(&self, part: &PartHandle, range: Range<u64>) -> Result<Bytes, StorageError>;
     async fn flush(&self, part: &PartHandle) -> Result<(), StorageError>;
@@ -213,6 +216,9 @@ pub enum StorageErrorKind {
     /// The path is a folder, which `trash` never takes.
     IsFolder,
     UnknownPart,
+    /// A part reopened has another name too, a hard link, so writing it
+    /// would write that file; nothing is written (A-70).
+    PartLinked,
     Other,
 }
 
