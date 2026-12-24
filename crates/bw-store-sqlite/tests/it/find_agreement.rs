@@ -9,6 +9,7 @@ use crate::support;
 
 use crate::support::Draw;
 use bw_core::checksum::{Algorithm, Checksum, ChecksumOrigin, ChecksumScope, Digest};
+use bw_core::id_prefix::IdPrefix;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Failure, JobErrorKind, JobState, PauseReason, State, StepIndex};
 use bw_core::locator::Locator;
@@ -183,7 +184,17 @@ fn filter(draw: &mut Draw, jobs: &[JobRecord]) -> JobMatch {
         },
         category: bound(draw, &["other", "video", "zzz"]).map(str::to_owned),
         ids: ids(draw, jobs),
+        id_prefix: id_prefix(draw, jobs),
     }
+}
+
+/// The start of one of `jobs`' ids, a fifth of the time.
+fn id_prefix(draw: &mut Draw, jobs: &[JobRecord]) -> Option<IdPrefix> {
+    if draw.below(5) != 0 {
+        return None;
+    }
+    let text = draw.pick(jobs).id.to_string();
+    IdPrefix::parse(&text[..4 + draw.below(23)]).ok()
 }
 
 fn order(draw: &mut Draw) -> JobOrder {

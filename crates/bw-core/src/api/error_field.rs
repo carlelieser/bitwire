@@ -72,6 +72,9 @@ pub enum ErrorField {
     /// `job.list`'s `ids`: empty, past its bound, or not job ids.
     #[serde(rename = "ids")]
     Ids,
+    /// `job.list`'s `idPrefix`: not 4 to 26 characters of a job id.
+    #[serde(rename = "idPrefix")]
+    IdPrefix,
     /// A job's link: an input of `job.add`, `job.previewNames`, or
     /// `job.checkDuplicates`, or the `input` of `job.probe` or
     /// `job.refreshSource`.

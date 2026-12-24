@@ -121,6 +121,11 @@ pub struct ListParams {
     /// one removed, matches none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ids: Option<Vec<String>>,
+    /// Only jobs whose id starts with this: 4 to 26 characters of Crockford
+    /// base32, in either case, so no `I`, `L`, `O`, or `U`. Every job
+    /// matches, in any state and in the history.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id_prefix: Option<String>,
     /// Only jobs with a word starting with every word of this, ignoring
     /// case and accents (FEATURES F-3.4): words of the name, of the URL
     /// decoded with its host in Unicode, or of the file's path. A word is
