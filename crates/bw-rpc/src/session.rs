@@ -228,6 +228,7 @@ impl Session {
             version,
             engine: self.config.engine_version.clone(),
             scope: Scope::Admin,
+            methods: catalog::served(Scope::Admin),
         })
     }
 }

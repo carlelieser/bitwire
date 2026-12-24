@@ -3,6 +3,8 @@
 
 mod methods;
 mod plugin_methods;
+#[cfg(test)]
+mod served_tests;
 
 use bw_core::api::Scope;
 use schemars::{JsonSchema, Schema, SchemaGenerator};
@@ -59,4 +61,15 @@ pub fn allows(granted: Scope, method: &Method) -> bool {
         Scope::Capture => method.is_capture,
         _ => granted >= method.scope,
     }
+}
+
+/// The names of the methods a connection granted `granted` may call, sorted:
+/// what `api.hello` lists.
+pub fn served(granted: Scope) -> Vec<String> {
+    let mut names: Vec<String> = all()
+        .filter(|method| allows(granted, method))
+        .map(|method| method.name.to_owned())
+        .collect();
+    names.sort();
+    names
 }

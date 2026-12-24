@@ -1664,6 +1664,9 @@ JSON-RPC 2.0. Local IPC frames each message with a 4-byte big-endian length
 a connection **MUST** be `api.hello { token, client, versions }`; the engine
 answers with the selected API version (currently `1`), its own version, and
 the connection's scope, or fails with `version_unsupported`.
+`api.hello`'s result gains `methods`: the sorted names of every method the
+engine serves on this connection's scope, taken from the router's own table
+(generated, so it cannot drift). At most 256 entries.
 
 | Namespace  | Methods                                                                                      | Scope     | Since |
 | ---------- | -------------------------------------------------------------------------------------------- | --------- | ----- |

@@ -6,6 +6,9 @@ pub const API_VERSION: u32 = 1;
 /// Every API version this engine can speak, newest first.
 pub const SUPPORTED_VERSIONS: &[u32] = &[API_VERSION];
 
+/// The most names `api.hello` lists in `methods`.
+pub const MAX_HELLO_METHODS: usize = 256;
+
 /// What a connection may call (ARCHITECTURE §9.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -49,6 +52,9 @@ pub struct HelloResult {
     /// The engine's own version.
     pub engine: String,
     pub scope: Scope,
+    /// The sorted names of every method the engine serves on this
+    /// connection's scope, at most `MAX_HELLO_METHODS`.
+    pub methods: Vec<String>,
 }
 
 /// The newest version both sides speak.
