@@ -9,7 +9,7 @@ use super::job;
 
 fn event(method: &str, previous: &str, state: &str) -> Request {
     let job = job("disk.iso", state);
-    let params = json!({ "seq": 1, "id": job.id, "previous": previous, "job": job });
+    let params = json!({ "seq": 1, "id": job.id, "previous": previous, "current": state, "view": job });
     Request {
         jsonrpc: "2.0".to_owned(),
         id: None,
@@ -81,4 +81,27 @@ fn whether_the_person_looks_is_asked_only_for_a_job_that_finished_or_failed() {
 
     assert!(job_alert(&event("job.state", "active", "failed"), is_attended).is_some());
     assert_eq!(asked.get(), 1);
+}
+
+#[test]
+fn a_change_is_alerted_from_its_own_current_not_from_the_latest_view() {
+    let stale = |previous: &str, current: &str| {
+        let mut event = event("job.state", previous, "failed");
+        event.params["current"] = json!(current);
+        event
+    };
+
+    assert_eq!(alert(&stale("queued", "starting"), false), None);
+    assert_eq!(
+        alert(&stale("starting", "failed"), false),
+        Some((Kind::Failed, "disk.iso failed".to_owned()))
+    );
+}
+
+#[test]
+fn a_job_gone_by_the_time_the_change_is_told_has_no_one_to_tell() {
+    let mut gone = event("job.state", "active", "complete");
+    gone.params.as_object_mut().expect("object").remove("view");
+
+    assert_eq!(alert(&gone, false), None);
 }

@@ -8,7 +8,6 @@ use std::time::Duration;
 use bw_app::{Engine, Layers, Ports, Settings};
 use bw_core::api::events::SUBSCRIBER_BUFFER;
 use bw_core::api::{Id, Request, Response, frame_header, frame_len};
-use bw_core::locator::Locator;
 use bw_core::ports::{DomainEvent, EventSink};
 use bw_rpc::{Bounds, ServerConfig, serve_connection};
 use bw_testkit::fakes::{MemoryCredentials, MemoryState, MemoryStorage, PausedClock};
@@ -186,8 +185,7 @@ impl Peer {
     }
 
     pub fn serve(&self, url: &str, body: &[u8]) {
-        let locator = Locator::parse(url).expect("test URL");
-        self.protocol.0.serve(&locator, body.to_vec());
+        self.protocol.serve(url, body);
     }
 
     pub async fn send_raw(&mut self, message: &[u8]) {

@@ -193,12 +193,16 @@ impl Jobs {
     }
 
     fn change_state(&mut self, event: JobStateEvent) {
-        if event.job.state == JobState::Failed {
+        // A job that is gone has no row to change; `job.removed` follows.
+        let Some(view) = event.view else {
+            return;
+        };
+        if event.current == JobState::Failed {
             self.unseen.insert(event.id);
         } else {
             self.unseen.remove(&event.id);
         }
-        self.put(event.job);
+        self.put(view);
     }
 
     fn remove(&mut self, id: &str) {

@@ -72,14 +72,23 @@ pub struct JobRemovedEvent {
     pub id: String,
 }
 
-/// `job.state`.
+/// `job.state`: one change of a job's state. Each change is told once, in
+/// the order it happened, and each `previous` is the `current` of the
+/// change before it; a client acts on `previous` and `current`, never on the
+/// state of `view`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct JobStateEvent {
     pub seq: u64,
     pub id: String,
+    /// The state the job left, as the change recorded it.
     pub previous: JobState,
-    /// The job after the change, so clients need no follow-up `job.get`.
-    pub job: JobView,
+    /// The state the job entered, as the change recorded it.
+    pub current: JobState,
+    /// The latest view of the job, as it is when the event is sent and not
+    /// as it was at the change: a later change may have moved it on. Absent
+    /// once the job is gone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub view: Option<JobView>,
 }
 
 /// `job.progress`: jobs that moved since the last one, coalesced per

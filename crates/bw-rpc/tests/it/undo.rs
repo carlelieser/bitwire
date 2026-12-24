@@ -21,7 +21,7 @@ async fn finished(peer: &mut Peer) -> Value {
     peer.notification_named("job.added").await;
     loop {
         let event = peer.notification_named("job.state").await;
-        if event["id"] == id && event["job"]["state"] == "complete" {
+        if event["id"] == id && event["current"] == "complete" {
             return id;
         }
     }

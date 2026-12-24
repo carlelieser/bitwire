@@ -40,7 +40,7 @@ pub fn send(jobs: &mut Jobs, method: &str, params: Value) -> Applied {
 }
 
 pub fn state(jobs: &mut Jobs, previous: &str, job: &Value) {
-    let params = json!({ "seq": 1, "id": job["id"], "previous": previous, "job": job });
+    let params = json!({ "seq": 1, "id": job["id"], "previous": previous, "current": job["state"], "view": job });
     assert_eq!(send(jobs, "job.state", params), Applied::Done);
 }
 

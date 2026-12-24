@@ -141,7 +141,7 @@ describe("the busy search scenario", () => {
     engine.tick(NOW);
     engine.tick(NOW + 1);
 
-    const states = heard.filter((notification) => notification.method === "job.state").map((notification) => (notification.params as { job: { name: string; state: string } }).job);
+    const states = heard.filter((notification) => notification.method === "job.state").map((notification) => (notification.params as { view: { name: string; state: string } }).view);
     expect(states.map((job) => job.state)).toEqual(["paused", "paused", "paused", "paused", "active", "active", "active", "active"]);
     expect(new Set(states.map((job) => job.name))).toEqual(new Set(BUSY_NAMES));
     expect(scenario.progressEveryMs).toBe(BUSY_TICK_MS);

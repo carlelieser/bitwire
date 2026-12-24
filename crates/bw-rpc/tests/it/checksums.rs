@@ -23,8 +23,8 @@ async fn settled(peer: &mut Peer, entry: Value, state: &str) -> Value {
     let id = added["jobs"][0]["id"].clone();
     loop {
         let event = peer.notification_named("job.state").await;
-        if event["id"] == id && event["job"]["state"] == state {
-            return event["job"].clone();
+        if event["id"] == id && event["current"] == state {
+            return event["view"].clone();
         }
     }
 }

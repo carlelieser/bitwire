@@ -1,6 +1,7 @@
-//! `job.state` names a state the job was in when the change happened: a
-//! subscriber that is slow to be told of a job's first changes is not told
-//! the job's last state again for each of them.
+//! `job.state` tells each change once, in order, with its own `previous`
+//! and `current`: a subscriber that is slow to be told of a job's changes
+//! is told every one, and each names the states of the change, not the
+//! job's state when it is sent.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -10,7 +11,7 @@ use bw_rpc::{Bounds, ServerConfig, serve_connection};
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
 
-use crate::support::{Setup, TOKEN, URL, boot, hello};
+use crate::support::{Example, Setup, TOKEN, URL, boot, hello};
 
 /// Longer than anything here waits for; time is paused, so it passes only
 /// once nothing but time is left to happen.
@@ -67,23 +68,33 @@ impl Connection {
         }
     }
 
-    /// Reads until an event `is_last`; the states told of `id` on the way.
-    async fn states_until(&mut self, id: &Value, is_last: impl Fn(&Value) -> bool) -> Vec<Value> {
-        let mut states = Vec::new();
+    /// Reads until an event `is_last`; the `job.state` events told of `id`
+    /// on the way.
+    async fn changes_until(&mut self, id: &Value, is_last: impl Fn(&Value) -> bool) -> Vec<Value> {
+        let mut changes = Vec::new();
         loop {
             let told = self.read().await;
             if told["method"] == "job.state" && told["params"]["id"] == *id {
-                states.push(told["params"]["job"]["state"].clone());
+                changes.push(told["params"].clone());
             }
             if is_last(&told) {
-                return states;
+                return changes;
             }
         }
     }
 }
 
+/// The `(previous, current)` of each change.
+fn pairs(changes: &[Value]) -> Vec<(String, String)> {
+    let name = |state: &Value| state.as_str().expect("a state").to_owned();
+    changes
+        .iter()
+        .map(|change| (name(&change["previous"]), name(&change["current"])))
+        .collect()
+}
+
 /// A subscriber whose feed is held in a send, and a connection to add with.
-async fn held_subscriber_and_adder() -> (Connection, Connection) {
+async fn held_subscriber_and_adder(protocol: Arc<Example>) -> (Connection, Connection) {
     let setup = Setup {
         bounds: Bounds {
             outbound_messages: 1,
@@ -91,7 +102,7 @@ async fn held_subscriber_and_adder() -> (Connection, Connection) {
         },
         ..Setup::default()
     };
-    let config = boot(Arc::default(), Arc::default(), setup).await;
+    let config = boot(protocol, Arc::default(), setup).await;
     let mut slow = Connection::open(&config).await;
     slow.call(
         "events.subscribe",
@@ -118,21 +129,80 @@ async fn held_subscriber_and_adder() -> (Connection, Connection) {
     (slow, adder)
 }
 
-#[tokio::test(start_paused = true)]
-async fn a_job_that_failed_before_its_first_change_was_told_is_told_failed_once() {
-    let (mut slow, mut adder) = held_subscriber_and_adder().await;
-    let added = adder.call("job.add", json!({ "inputs": [URL] })).await;
-    let id = added["jobs"][0]["id"].clone();
-    adder
-        .states_until(&id, |told| told["params"]["job"]["state"] == "failed")
-        .await;
+/// Holds the slow subscriber, until `queue.create` of "After" is told.
+async fn told_after(slow: &mut Connection, adder: &mut Connection, id: &Value) -> Vec<Value> {
     adder
         .call("queue.create", json!({ "name": "After", "maxActive": 1 }))
         .await;
-    let told = slow
-        .states_until(&id, |told| told["params"]["queue"]["name"] == "After")
-        .await;
+    slow.changes_until(id, |told| told["params"]["queue"]["name"] == "After")
+        .await
+}
 
-    let failed = told.iter().filter(|state| *state == "failed").count();
-    assert_eq!(failed, 1, "told {told:?}");
+fn assert_chain(told: &[(String, String)]) {
+    for pair in told.windows(2) {
+        assert_eq!(pair[0].1, pair[1].0, "a gap in {told:?}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_job_that_failed_before_its_first_change_was_told_is_told_each_change_with_its_own_current() {
+    let (mut slow, mut adder) = held_subscriber_and_adder(Arc::default()).await;
+    let added = adder.call("job.add", json!({ "inputs": [URL] })).await;
+    let id = added["jobs"][0]["id"].clone();
+    adder
+        .changes_until(&id, |told| told["params"]["current"] == "failed")
+        .await;
+    let told = pairs(&told_after(&mut slow, &mut adder, &id).await);
+
+    let pair = |from: &str, to: &str| (from.to_owned(), to.to_owned());
+    assert_eq!(
+        told,
+        [pair("queued", "starting"), pair("starting", "failed")],
+        "told {told:?}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_job_that_completed_and_was_removed_at_once_is_told_completed_without_a_view() {
+    let protocol = Arc::<Example>::default();
+    protocol.serve(URL, b"twelve bytes");
+    let (mut slow, mut adder) = held_subscriber_and_adder(protocol).await;
+    let added = adder.call("job.add", json!({ "inputs": [URL] })).await;
+    let id = added["jobs"][0]["id"].clone();
+    adder
+        .changes_until(&id, |told| told["params"]["current"] == "complete")
+        .await;
+    adder.call("job.remove", json!({ "ids": [id] })).await;
+    let changes = told_after(&mut slow, &mut adder, &id).await;
+
+    let completed: Vec<&Value> = changes
+        .iter()
+        .filter(|change| change["current"] == "complete")
+        .collect();
+    assert_eq!(completed.len(), 1, "told {changes:?}");
+    assert!(completed[0].get("view").is_none(), "told {changes:?}");
+    assert_chain(&pairs(&changes));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_job_paused_and_resumed_at_once_is_told_both_changes_in_a_chain() {
+    let (mut slow, mut adder) = held_subscriber_and_adder(Arc::default()).await;
+    let held = adder
+        .call("queue.create", json!({ "name": "Parked", "maxActive": 1 }))
+        .await;
+    adder.call("queue.pause", json!({ "id": held["id"] })).await;
+    let added = adder
+        .call(
+            "job.add",
+            json!({ "inputs": [URL], "options": { "queue": held["id"] } }),
+        )
+        .await;
+    let id = added["jobs"][0]["id"].clone();
+    adder.call("job.pause", json!({ "ids": [id] })).await;
+    adder.call("job.resume", json!({ "ids": [id] })).await;
+    let told = pairs(&told_after(&mut slow, &mut adder, &id).await);
+
+    let pair = |from: &str, to: &str| (from.to_owned(), to.to_owned());
+    assert_eq!(told, [pair("queued", "paused"), pair("paused", "queued")], "told {told:?}");
+    assert_chain(&told);
 }

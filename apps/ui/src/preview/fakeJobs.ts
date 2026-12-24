@@ -93,7 +93,7 @@ export class FakeJobs {
       const hasMoved = after.queue !== before.queue || after.category !== before.category;
       this.bus.emit("job.updated", { job: after, hasMoved });
     } else {
-      this.bus.emit("job.state", { id, job: after, previous: before.state });
+      this.bus.emit("job.state", { id, view: after, previous: before.state, current: after.state });
     }
     return after;
   }

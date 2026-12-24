@@ -138,20 +138,16 @@ impl Delivery {
             .await
     }
 
-    /// A change the job has since left is not sent: the change after it is,
-    /// and tells the job as it is.
+    /// The change as it happened, with the job as it is now (none once it
+    /// is gone).
     async fn send_state(&mut self, job: JobId, previous: State, current: State) -> Result<(), Closed> {
-        let Some(view) = self.view(job).await else {
-            return Ok(());
-        };
-        if view.state != current.into() {
-            return Ok(());
-        }
+        let view = self.view(job).await;
         let event = |seq| JobStateEvent {
             seq,
             id: job.to_string(),
             previous: previous.into(),
-            job: view,
+            current: current.into(),
+            view,
         };
         self.send("job.state", event).await
     }

@@ -1668,29 +1668,41 @@
         "type": "string"
       },
       "JobStateEvent": {
-        "description": "`job.state`.",
+        "description": "`job.state`: one change of a job's state. Each change is told once, in\nthe order it happened, and each `previous` is the `current` of the\nchange before it; a client acts on `previous` and `current`, never on the\nstate of `view`.",
         "properties": {
+          "current": {
+            "$ref": "#/components/schemas/JobState",
+            "description": "The state the job entered, as the change recorded it."
+          },
           "id": {
             "type": "string"
           },
-          "job": {
-            "$ref": "#/components/schemas/JobView",
-            "description": "The job after the change, so clients need no follow-up `job.get`."
-          },
           "previous": {
-            "$ref": "#/components/schemas/JobState"
+            "$ref": "#/components/schemas/JobState",
+            "description": "The state the job left, as the change recorded it."
           },
           "seq": {
             "format": "uint64",
             "minimum": 0,
             "type": "integer"
+          },
+          "view": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest view of the job, as it is when the event is sent and not\nas it was at the change: a later change may have moved it on. Absent\nonce the job is gone."
           }
         },
         "required": [
           "seq",
           "id",
           "previous",
-          "job"
+          "current"
         ],
         "type": "object"
       },

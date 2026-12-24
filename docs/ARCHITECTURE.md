@@ -2225,11 +2225,17 @@ deltas rather than full snapshots:
   effect, in bytes per second (absent is unlimited), sent only when it
   changes: by `engine.setLimits`, `settings.patch` or `settings.reset`, and
   by auto mode once it exists (v1.0).
-- `job.state` `{ seq, id, previous, job }`: the job after the change. The
-  engine sends it only while the job is still in the state the change
-  brought; a change the job has left by the time the event is sent is
-  skipped, and the change that replaced it is sent, so a state is never
-  told twice for one stay in it.
+- `job.state` `{ seq, id, previous, current, view? }`: one change of a
+  job's state. `previous` and `current` are the states the change left and
+  entered, taken from the change itself, never from the job at send time.
+  Each change is told once, in the order it happened, and each `previous`
+  is the `current` of the change before it, so a subscriber that is slow
+  to be told is told every change, none twice. `view` is the latest view
+  of the job, as it is when the event is sent and not as it was at the
+  change; it is absent when the job is gone by then. A client acts on
+  `previous` and `current`, never on the state of `view`. A subscriber
+  that falls too far behind gets `events.resync`, so it never infers a gap
+  from the chain.
 - `job.updated` `{ seq, job, hasMoved }`: the job after the change, and
   whether the change put it in another queue or category (`job.move` to
   another queue, a removed queue's jobs going to the default queue, a

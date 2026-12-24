@@ -17,8 +17,8 @@ async fn settled(peer: &mut Peer, entry: Value, state: &str) -> Value {
     let id = added["jobs"][0]["id"].clone();
     loop {
         let event = peer.notification_named("job.state").await;
-        if event["id"] == id && event["job"]["state"] == state {
-            return event["job"].clone();
+        if event["id"] == id && event["current"] == state {
+            return event["view"].clone();
         }
     }
 }
@@ -78,12 +78,12 @@ async fn the_shared_policy_applies_to_each_entry_that_gives_none_of_its_own() {
     let mut states = (Value::Null, Value::Null);
     while states.0.is_null() || states.1.is_null() {
         let event = peer.notification_named("job.state").await;
-        let state = event["job"]["state"].clone();
+        let state = event["current"].clone();
         if event["id"] == *failed && state == "failed" {
-            states.0 = event["job"]["error"]["kind"].clone();
+            states.0 = event["view"]["error"]["kind"].clone();
         }
         if event["id"] == *renamed && state == "complete" {
-            states.1 = event["job"]["name"].clone();
+            states.1 = event["view"]["name"].clone();
         }
     }
 
@@ -103,9 +103,9 @@ async fn job_update_replaces_the_policy_of_a_job_that_has_not_run() {
     peer.ok("queue.resume", json!({ "id": queue })).await;
     let settled = loop {
         let event = peer.notification_named("job.state").await;
-        let is_settled = matches!(event["job"]["state"].as_str(), Some("complete" | "failed"));
+        let is_settled = matches!(event["current"].as_str(), Some("complete" | "failed"));
         if event["id"] == id && is_settled {
-            break event["job"].clone();
+            break event["view"].clone();
         }
     };
 
