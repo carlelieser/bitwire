@@ -161,12 +161,7 @@ impl fmt::Display for AppError {
                 write!(formatter, "a file named {name} already exists in this folder")
             }
             Self::Duplicate(job) => write!(formatter, "job {job} already downloads this"),
-            Self::Unsupported {
-                input,
-                rule: Some(LocatorRule::UnspecifiedAddress),
-                ..
-            } => write!(formatter, "{input} names an unspecified address, not a host"),
-            Self::Unsupported { input, .. } => write!(formatter, "no adapter downloads {input}"),
+            Self::Unsupported { input, rule, .. } => write_unsupported(formatter, input, *rule),
             Self::Adapter(failure) => write!(formatter, "{failure}"),
             Self::Storage(error) => write!(formatter, "{error}"),
             Self::State(error) => write!(formatter, "{error}"),
@@ -176,6 +171,16 @@ impl fmt::Display for AppError {
             Self::ConnectionsInUse(limit) => formatter.write_str(in_use(*limit)),
             Self::HostBusy(_) => formatter.write_str("the host asked to wait"),
         }
+    }
+}
+
+/// An input refused before any protocol takes it, by the rule it broke.
+fn write_unsupported(formatter: &mut fmt::Formatter<'_>, input: &str, rule: Option<LocatorRule>) -> fmt::Result {
+    match rule {
+        Some(LocatorRule::UnspecifiedAddress) => {
+            write!(formatter, "{input} names an unspecified address, not a host")
+        }
+        None => write!(formatter, "no adapter downloads {input}"),
     }
 }
 
