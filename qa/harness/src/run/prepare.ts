@@ -8,6 +8,16 @@ import { waitFor } from "./wait.ts";
 
 const BOOT_BOUND_MS = 180_000;
 const DESKTOP_BOUND_MS = 120_000;
+/**
+ * No screen blanking or lock in the session: a lock takes the window's focus after 5 idle minutes (GNOME's default),
+ * which a long run reaches. Set each run, as images made before the recipe's dconf defaults still blank.
+ */
+const DESKTOP_AWAKE = [
+  "export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus",
+  "gsettings set org.gnome.desktop.session idle-delay 0",
+  "gsettings set org.gnome.desktop.screensaver lock-enabled false",
+  "gsettings set org.gnome.desktop.screensaver idle-activation-enabled false",
+].join(" && ");
 /** The read-only engine reader the evidence uses (`guest/rpc.py`). */
 const RPC_READER = join(dirname(fileURLToPath(import.meta.url)), "../../guest/rpc.py");
 
@@ -28,6 +38,7 @@ export async function prepareGuest(
     guest.exec("test -S /run/user/1000/wayland-0 && echo up").catch(() => undefined),
   );
   const appDir = config.guest.appPath.slice(0, config.guest.appPath.lastIndexOf("/"));
+  await guest.exec(DESKTOP_AWAKE);
   await guest.exec(`mkdir -p ${appDir}`);
   for (const file of await readdir(buildDir)) {
     if (file !== "SHA256SUMS") await guest.push(join(buildDir, file), `${appDir}/${file}`);
