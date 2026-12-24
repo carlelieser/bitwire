@@ -2341,6 +2341,15 @@
             "description": "ULID.",
             "type": "string"
           },
+          "idPrefixLength": {
+            "description": "Only from `job.list` with `fields: \"withPrefix\"`: how many leading\ncharacters of `id` tell the job apart from every other job, in any\nstate and in the history.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "input": {
             "description": "The URL, magnet link, or file the job was added with.",
             "type": "string"
@@ -2626,6 +2635,11 @@
           {
             "const": "ids",
             "description": "Only the ids of the page's jobs, in its order.",
+            "type": "string"
+          },
+          {
+            "const": "withPrefix",
+            "description": "The page's jobs, each with `idPrefixLength`.",
             "type": "string"
           }
         ]
@@ -5404,7 +5418,7 @@
                 "type": "null"
               }
             ],
-            "description": "`ids` to answer with the page's job ids instead of its jobs, paged\nby the same cursor."
+            "description": "`ids` to answer with the page's job ids instead of its jobs, paged\nby the same cursor; `withPrefix` to answer with its jobs, each with\n`idPrefixLength`."
           }
         },
         {
