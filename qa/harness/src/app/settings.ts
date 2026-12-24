@@ -84,9 +84,9 @@ export function sectionView(app: AppSession): Promise<SectionView> {
   return app.browser.execute(readSection);
 }
 
-/** Moves the section list's choice with the real arrow keys until `label` is current; the list must hold focus. */
+/** Chooses a section by clicking its entry in the section list; resolves with the content it then shows. */
 export async function chooseSection(machine: Machine, label: string, boundMs: number): Promise<SectionView> {
-  const button = await machine.app.browser.$(`${NAV} button=${label}`);
+  const button = await machine.app.browser.$(NAV).$(`.//button[normalize-space(.)="${label}"]`);
   await button.click();
   await waitFor(`section ${label} is current`, boundMs, async () =>
     (await sectionList(machine.app)).some((entry) => entry.label === label && entry.isCurrent) ? true : undefined,
