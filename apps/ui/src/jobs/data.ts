@@ -11,7 +11,7 @@ import { createLiveCategories } from "../categories/live";
 import { countOf } from "../sidebar/counts";
 import { type CountsLink, createLiveCounts } from "../sidebar/liveCounts";
 import type { SidebarState } from "../sidebar/state";
-import { reasonOf } from "../engine/errors";
+import { endSentence, reasonOf } from "../engine/errors";
 import { createRefresh } from "./hooks";
 import { createHistory } from "./history";
 import { JobSync } from "./sync";
@@ -25,6 +25,7 @@ export function createJobsData(transport: EngineTransport, sidebar: SidebarState
   const refresh = createRefresh();
   const [failure, setFailure] = createSignal<string | null>(null);
   const [loadFailure, setLoadFailure] = createSignal<string | null>(null);
+  const [countsFailure, setCountsFailure] = createSignal<string | null>(null);
   const [isLoaded, setLoaded] = createSignal(false);
   const listeners = new Set<AppliedListener>();
   const sync = new JobSync(api, table, {
@@ -44,7 +45,10 @@ export function createJobsData(transport: EngineTransport, sidebar: SidebarState
   const queueNames = createMemo(() => new Map((queues() ?? []).map((queue) => [queue.id, queue.name])));
   const liveCategories = createLiveCategories(api, transport, (error) => setFailure(`Bitwire couldn't load your categories: ${reasonOf(error)}`));
   const categoryLabels = createMemo(() => categoryNames(liveCategories().items));
-  const counts = createLiveCounts(api, transport, link, (error) => setFailure(`Bitwire couldn't load your download counts: ${reasonOf(error)}`));
+  const counts = createLiveCounts(api, transport, link, {
+    failed: (error) => setCountsFailure(`Bitwire couldn't load your download counts: ${endSentence(reasonOf(error))}`),
+    recovered: () => setCountsFailure(null),
+  });
   const viewCount = () => {
     const current = counts();
     return current === null ? undefined : countOf(current, sidebar.view());
@@ -64,7 +68,7 @@ export function createJobsData(transport: EngineTransport, sidebar: SidebarState
       refresh.now();
     }),
   );
-  return { api, table, refresh, isLoaded, onApplied, failure: () => loadFailure() ?? failure(), queueNames, liveCategories, categories: () => liveCategories().items, categoryLabels, isCategoriesLoaded: () => liveCategories().isLoaded, counts, viewCount, hasHadJobs };
+  return { api, table, refresh, isLoaded, onApplied, failure: () => loadFailure() ?? failure() ?? countsFailure(), queueNames, liveCategories, categories: () => liveCategories().items, categoryLabels, isCategoriesLoaded: () => liveCategories().isLoaded, counts, viewCount, hasHadJobs };
 }
 
 export type JobsData = ReturnType<typeof createJobsData>;
