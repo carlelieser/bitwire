@@ -20,6 +20,12 @@ folder:
 | `pnpm check` | Type-check |
 | `pnpm test` | Unit tests |
 | `pnpm build` | Type-check, then write `dist/chromium` and `dist/firefox`, each a folder the browser loads unpacked |
+| `pnpm smoke` | Builds Chromium and starts it with the extension through Playwright; checks the service worker starts and the manifest loads |
+| `pnpm lint:firefox` | Builds Firefox and runs `web-ext lint` on it |
+
+Playwright and `web-ext` are development tools and ship in nothing. The smoke
+uses Playwright's own Chromium; install it once with
+`pnpm exec playwright install chromium`.
 
 Load `dist/chromium` from `chrome://extensions` (Developer mode, Load
 unpacked) or `dist/firefox` from `about:debugging` (This Firefox, Load

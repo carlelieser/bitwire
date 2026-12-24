@@ -35,6 +35,7 @@ export type SiteRule = "always" | "never" | "default";
 /** `main`, `job/<id>` or `add/<intake id>` (A-102 A11). */
 export type Route = "main" | `job/${string}` | `add/${string}`;
 
+/** Placeholder (A-116): `probe` has no payload in A-102, and `key` has no type; both are minimal guesses. */
 export interface CaptureBody {
   inputs: CaptureInput[];
   options?: CaptureOptions;
@@ -62,7 +63,7 @@ export interface HelloInfo {
   engine: string;
 }
 
-/** `{ kind, … }`: the kinds named so far are `invalid`, `unreachable` and `busy`. */
+/** `{ kind, … }`: the kinds A-102 names are `invalid`, `unreachable` and `busy`; others pass through (placeholder until A-102 is amended, A-116). */
 export interface HostError {
   kind: string;
   details: Readonly<Record<string, unknown>>;

@@ -15,5 +15,5 @@
     "resolveJsonModule": true,
     "types": ["node"]
   },
-  "include": ["src", "build", "vite.config.ts"]
+  "include": ["src", "build", "smoke", "vite.config.ts", "playwright.config.ts"]
 }

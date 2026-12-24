@@ -7,3 +7,4 @@ node_modules/
 /apps/desktop/binaries/
 /.vendor/
 /apps/extension/dist/
+/apps/extension/test-results/
