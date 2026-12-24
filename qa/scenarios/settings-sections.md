@@ -174,14 +174,14 @@ QA-SET-00's. Categories is built (the line stopped naming it in #227).
   - D3 same table, Restore built-in categories: "Restore the built-in categories?"; "Their names, extensions, and folders go back to Bitwire's. Your own categories stay."
   - D4 `FEATURES.md` §F-3.3 When: "A change to the categories leaves jobs in the category they have; a job whose category is removed takes the one the rules give it then."
   - D5 `FEATURES.md` §F-5.1 Settings, **Categories**: "**Remove** reads how many downloads are in the category and asks (below); while it reads, the row is busy ("Counting…") and every **Remove** is off"
-- Preconditions: QA-SET-01 finished (category "Raw data" with `small.bin` in it).
+- Preconditions: the state QA-SET-01 ends in (sorting on, category "Raw data" with `small.bin` in it, `file.iso` in Disk images), set up through the window; Settings is closed with `Alt+F4` before the downloads and opened again after, as `Ctrl+,` does not bring an open Settings window forward on GNOME Wayland (QA-QB4).
 - Steps:
   1. **Edit…** on Disk images; rename to "Images of disks"; **Save** — wait: the row, bound 5 s.
      - Check 1.1 [D1]: the row reads "Images of disks"; the completed `file.iso` job still reads that category (its id is unchanged) and its file has not moved [D4].
   2. **Remove** on "Raw data" — wait: the dialog, bound 10 s.
      - Check 2.1 [D2]: title "Remove Raw data?", the one-download text exactly, buttons as the table gives (recorded); the safe choice has focus (DESIGN confirmation rules).
   3. Confirm — wait: the row is gone, bound 5 s.
-     - Check 3.1 [D4]: `small.bin`'s job reads Other; its file is in `/home/qa/Downloads/Other` or where the dialog's text says it moves, with the same SHA-256, and no longer in `/home/qa/Bins`.
+     - Check 3.1 [D2, D4]: `small.bin`'s job is in `other`; within 10 s its file is in `/home/qa/Downloads/Other`, where the dialog's text says it moves, with the same SHA-256, and no longer in `/home/qa/Bins`. Held UNCLEAR while QA-QB5 is open (the dialog and F-3.3 Folder disagree about a finished file).
   4. **Restore built-in categories** — wait: the dialog, bound 5 s.
      - Check 4.1 [D3]: the title and text exactly.
   5. **Restore** — wait: the row, bound 5 s.

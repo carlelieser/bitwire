@@ -14,6 +14,7 @@ leave their check unscored until ruled.
 | QA-D2 | S2 | Linux | 2026-12-24T0558 · QA-WEL-01 2.2 | Privacy settings (usage statistics, crash reports) do not exist: absent from `settings.get`, and nowhere in the engine, desktop or UI code | PM: MVP feature to build |
 | QA-D3 | S3 | Linux | 2026-12-24T0623 · QA-ADD-03 3.2 | With every row a skipped duplicate, **Download** is disabled with no line saying why | Sent to lead |
 | QA-D4 | S2 | Linux | 2026-12-24T1131 · QA-CLI-01 2.1–5.2, 7.1 | The CLI has only `config`: `add`, `ls`, `pause`, `resume`, `rm` and `limit` are unknown subcommands | P-42: closes when the F-5.2 status clause merges; its checks then score NOT BUILT |
+| QA-DB1 | S3 | Linux | 2026-12-24T1241 · QA-SET-00 1.1 | Settings lists Categories between Downloads and Connections; FEATURES lists it after Limits | Sent to Lead B |
 
 ### QA-D1: no welcome flow on first launch
 
@@ -70,6 +71,19 @@ leave their check unscored until ruled.
 - Evidence: run 2026-12-24T0623, `QA-ADD-03/step2-duplicate.{frame,window}.png`
   and `.text.txt`.
 
+### QA-DB1: Settings sections in another order than documented
+
+- Doc: FEATURES §F-5.1 table, Settings: "General, appearance, notifications,
+  downloads, connections, limits, proxies, browser integration, categories,
+  privacy, plugins (v0.2+), advanced".
+- Observed (main 216b7b73, Linux): General, Appearance, Notifications,
+  Downloads, Categories, Connections, Limits, Advanced. Categories comes
+  before Connections and Limits; the docs put it after them.
+- Steps: launch, `Ctrl+,`, read the section list.
+- Evidence: run 2026-12-24T1241 (QA B), `QA-SET-00/step1-settings.{frame,window}.png`
+  and `.text.txt`.
+- Either the list or the sentence is to change; nothing else depends on it.
+
 ## Open questions
 
 | Id | To | Run · check | Question | Status |
@@ -77,6 +91,11 @@ leave their check unscored until ruled.
 | QA-Q1 | Product | 2026-12-24T0558 · QA-RTY-01 1.1 | With `retry.max_attempts` 2, FEATURES §F-2.3 says the source gets "at most" 3 requests. A segmented job had 8 connections failing at once; the server saw 9 requests after the failure began, while the engine logged exactly 2 job retries before Failed. Do the limit and the request count apply per job or per connection? | Ruled in P-32 |
 | QA-Q2 | Product | 2026-12-24T0558 · QA-ADD-03 2.1 | The duplicate row reads "Already in downloads (completed)". FEATURES gives "Already in downloads ({state})" without saying how `{state}` is written: the sidebar's name ("Completed") or the lower-case word? | Ruled in P-32 |
 | QA-Q3 | Product | 2026-12-24T0558 · QA-ADD-03 step 3 | With every row set to **Skip**, **Download** is disabled, so the dialog can only be closed. The docs are silent; is that the intended behaviour? (Scored as Esc for now.) | Ruled in P-32 |
+| QA-QB1 | Architect | — · QA-CRH-02 | How can QA make the engine and the desktop shell crash on purpose, and what proves that nothing was sent? | Ruled in A-100 |
+| QA-QB2 | Product | 2026-12-24T1229 · QA-SET-40 2.6, 3.1 | Settings → Limits has no "Yield to other apps" and `settings.get` no `limits.auto`, while F-2.12, which it belongs to, is `v1`. MVP or v1? | Ruled in P-51: v1, left out until built (#232) |
+| QA-QB3 | Product | 2026-12-24T1235 · QA-ADP-01 | F-6.1 said adapters are "Visible to users only as a list under Settings → Advanced → Adapters"; main has no such list. MVP, or drop the sentence? | Ruled in P-51: no list; sentence rewritten (#232) |
+| QA-QB4 | Product | 2026-12-24T1245, T1249 · QA-SET-03 setup | With Settings open behind the main window, `Ctrl+,` in the main window brings nothing forward on GNOME Wayland. FEATURES says only "single instance; opened by `⌘,` / `Ctrl+,`, the tray, or the app menu". Should it come to the front? | Open |
+| QA-QB5 | Product | 2026-12-24T1257 · QA-SET-03 3.1 | Removing a category with a finished download that sorting put in its folder: the dialog says the file "moves to the folder of the category it gets"; the job's category changes and the file stays. F-3.3 Folder reads as if a named file never moves. Which is intended? | Open |
 
 ## Not defects (checked against the docs)
 
@@ -101,3 +120,8 @@ leave their check unscored until ruled.
   menu; the next run passed. The harness did not then confirm the header
   title had the focus, and now does. Whether the web view's own menu should
   ever show is a question for product if it is seen again.
+- (QA B) In run 2026-12-24T1227, one framebuffer frame taken as Settings
+  opened showed both windows blank; every later frame was drawn. Seen once.
+- (QA B) A completed row shows a pause-shaped button at its right edge (runs
+  2026-12-24T1245 to T1257, `failure.frame.png`); to be checked against
+  FEATURES §F-5.1 Job list by a list scenario before it is reported.
