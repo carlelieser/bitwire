@@ -13,7 +13,6 @@ use bw_core::exit::{self, Refusal};
 use bw_core::own_path::{Form, OwnLine, OwnPath};
 use bw_core::ports::{StateError, StateErrorKind};
 
-#[derive(Debug)]
 pub enum StartError {
     /// Another engine holds the data folder's lock.
     AlreadyRunning(OwnPath),
@@ -50,6 +49,13 @@ pub struct ConfigFileRefusal {
 impl fmt::Display for StartError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.write_line(formatter, Form::Logged)
+    }
+}
+
+/// The log's copy, so a `{:?}` writes no store text and no home folder.
+impl fmt::Debug for StartError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "StartError({self})")
     }
 }
 
