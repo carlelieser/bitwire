@@ -1,7 +1,8 @@
 //! A data folder this version first opens counts as set up, so the welcome
 //! flow does not show, when it already holds a job, a setting the person
-//! set, a queue the person made, or an installed plugin; one holding only
-//! what the engine made by itself, or nothing, is new (FEATURES F-5.1).
+//! set, a mark of something the person did, a queue the person made, or an
+//! installed plugin; one holding only what the engine made by itself, or
+//! nothing, is new (FEATURES F-5.1).
 
 use bw_core::ids::{JobId, QueueId};
 use bw_core::ports::StatePort;
@@ -20,17 +21,23 @@ const BEFORE_WELCOME: i32 = 25;
 /// The queue the engine makes at its first start.
 const DEFAULT_QUEUE: QueueId = QueueId::from_parts(1, 1);
 
-/// Every mark the engine writes into the settings by itself, but the
-/// default queue's, which names [`DEFAULT_QUEUE`].
-const MARKS: [(&str, &str); 9] = [
-    ("contexts.key_id", "00112233445566778899aabbccddeeff"),
-    ("history.started", "true"),
+/// Every mark the engine writes into the settings by itself whatever the
+/// person does, but the default queue's, which names [`DEFAULT_QUEUE`].
+const MARKS: [(&str, &str); 6] = [
     ("history.seen", "1700000000"),
     ("history.highest", "1700000000"),
     ("history.pending", "1700000000"),
     ("history.read", "1700000000"),
     ("history.ageing", "1700000000"),
     ("history.completions", "0"),
+];
+
+/// The marks the engine writes only once the person has done something: a
+/// download added, a request context sealed for one, a browser's
+/// extension connected.
+const MARKS_OF_USE: [(&str, &str); 3] = [
+    ("history.started", "true"),
+    ("contexts.key_id", "00112233445566778899aabbccddeeff"),
     ("capture.connected", "{}"),
 ];
 
@@ -175,4 +182,18 @@ async fn a_folder_with_an_installed_plugin_counts_as_set_up() {
     drop(connection);
 
     assert_eq!(welcome_version(&path).await.as_deref(), Some("1"));
+}
+
+#[tokio::test]
+async fn a_folder_with_a_mark_of_use_and_no_job_counts_as_set_up() {
+    for (key, value) in MARKS_OF_USE {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("bitwire.db");
+        let connection = before_welcome(&path);
+        put_marks(&connection);
+        put_setting(&connection, key, value);
+        drop(connection);
+
+        assert_eq!(welcome_version(&path).await.as_deref(), Some("1"), "{key}");
+    }
 }

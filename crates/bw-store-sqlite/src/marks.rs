@@ -16,20 +16,21 @@ pub const ENGINE_MARKS: &[&str] = &[
     "capture.connected",
 ];
 
-/// The engine marks as schema v26 was written, which its SQL lists. The
+/// The engine marks schema v26 reads as no sign of use, which its SQL
+/// lists: those the engine writes whatever the person does. The marks of
+/// something the person did (`history.started`, a download added;
+/// `contexts.key_id`, a request context sealed for one; `capture.connected`,
+/// a browser's extension connected) are left out, so they count as use. The
 /// migration library checksums each migration, so that list never changes
 /// once released, and this one does not either.
 pub const ENGINE_MARKS_AT_V26: &[&str] = &[
     "queues.default",
-    "contexts.key_id",
-    "history.started",
     "history.seen",
     "history.highest",
     "history.pending",
     "history.read",
     "history.ageing",
     "history.completions",
-    "capture.connected",
 ];
 
 #[cfg(test)]
