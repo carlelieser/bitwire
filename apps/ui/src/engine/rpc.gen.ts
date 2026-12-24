@@ -637,7 +637,7 @@ export interface ErrorData {
  * gave it. Each value is named on its own, so fields of other methods and
  * settings join the list as they are, whatever their spelling.
  */
-export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "history.retention" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "conflict" | "credentials" | "answers" | "query" | "category" | "categories.builtin" | "categories.user" | "cursor" | "ids" | "input" | "directory" | "host";
+export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "history.retention" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "conflict" | "credentials" | "answers" | "query" | "category" | "categories.builtin" | "categories.user" | "cursor" | "ids" | "idPrefix" | "input" | "directory" | "host";
 
 /**
  * Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
@@ -2170,6 +2170,12 @@ export interface JobListParams {
    * by the same cursor.
    */
   fields?: ListFields;
+  /**
+   * Only jobs whose id starts with this: 4 to 26 characters of Crockford
+   * base32, in either case, so no `I`, `L`, `O`, or `U`. Every job
+   * matches, in any state and in the history.
+   */
+  idPrefix?: string;
   /**
    * Only these jobs, by id; 1 to 1,000 of them. An id of no job, as of
    * one removed, matches none.

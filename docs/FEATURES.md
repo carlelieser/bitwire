@@ -194,6 +194,8 @@ menu-bar icon, or the Dock icon. Windows and Linux tray icons accept no drops.
 Extension for Chrome, Edge, Brave, Opera, Vivaldi (Chromium MV3) and Firefox
 (MV3). Mechanics are in [ARCHITECTURE §10.3](ARCHITECTURE.md#103-browser-extension).
 
+The extension is not built yet (see [TODO](TODO.md)): until it is, Bitwire captures nothing from browsers, and every download stays in the browser.
+
 | Behavior                 | Detail                                                                  |
 | ------------------------ | ----------------------------------------------------------------------- |
 | Auto-capture             | Takes over downloads above a size threshold (default 1 MiB) or matching types |
@@ -202,7 +204,7 @@ Extension for Chrome, Edge, Brave, Opera, Vivaldi (Chromium MV3) and Firefox
 | Context preservation     | Cookies, referrer, user agent, and observable request headers passed to the engine |
 | HTTP authentication      | Credentials typed into the browser's dialog are not visible to extensions; the job fails with `auth_required` and the client prompts once |
 | Not captured             | `POST` downloads, `blob:`/`data:` URLs; these stay in the browser       |
-| Private windows          | Captured only if the user enables the extension there; such jobs are private (F-7.3) |
+| Private windows          | Captured only if the user enables the extension there, always as a private download (F-7.3), which the person can't change for that download; but not yet: until private downloads are built, the extension leaves every private-window download to the browser, and its popup there says "Bitwire doesn't take downloads from private windows yet, so they stay in the browser." |
 | Site rules               | Per-site Never/Always capture, stored in the engine (`capture.site_rules`) and shared by every browser |
 | Fallback                 | If engine unreachable, browser downloads normally and a badge warns     |
 
@@ -414,6 +416,8 @@ RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
 - **Accept:** with a 10 MB/s global cap, measured rate over 30 s is within ±3%; a changed limit takes effect within 1 s.
 
 ### F-2.5 Proxies — `MVP` · FR-T11
+
+Proxies are decided as this section says, but not built yet (see [TODO](TODO.md)): until they are, every connection goes direct, and Settings has no Proxies section.
 
 - System proxy by default, including PAC/WPAD through the OS resolver
   (WinHTTP, CFNetwork, the XDG desktop portal; `*_PROXY` environment
@@ -1333,7 +1337,7 @@ Free-form tags on jobs; filter and rules can match on tags.
   case is ignored. A file that appears
   during the download meets the same policy at finalize
   ([ARCHITECTURE §7.5](ARCHITECTURE.md#75-disk-io)).
-- OS origin marker applied with the origin URL (NFR-S6); private jobs record no URL.
+- OS origin marker applied with the origin URL (NFR-S6); private jobs record no URL. This is not built yet (see [TODO](TODO.md)): until it is, Bitwire sets no origin marker.
 - **Accept:** no file exists at the final path at any point before
   verification; each conflict policy yields its documented result; the
   sanitizer fuzzer invariant holds (NFR-S5).
@@ -2461,7 +2465,7 @@ switch is on. A newer release downloads by itself; then the status bar says
 | --- | --- | --- |
 | Theme | Segmented: System, Light, Dark | System |
 | Density | Segmented: Comfortable, Compact | Comfortable |
-| Language | Select | System |
+| Language (`v1`, shown once Bitwire has a second language) | Select | System |
 | Show speed in menu bar | Switch, macOS only | Off |
 | Always show in Dock | Switch, macOS only | Off |
 
@@ -2538,6 +2542,22 @@ since nothing changes.
 | Keep history | Select: Forever, Days…, Items… (number field for the last two); a value that would remove downloads now asks first (Confirmation dialogs) | Forever | `history.retention` |
 | Clear completed | Button, confirmation dialog | — | — |
 
+**Keep history** is a select and, for Days… and Items…, a number field beside it
+(1 to 36,500 days; 1 to 1,000,000 downloads). Choosing Days… or Items… with no
+number yet sends nothing until one is entered, applied on `Enter` or when the
+field is left; with a number already there, choosing the other unit applies at
+once, and so does Forever. A value that would remove no download, now or once
+the clock is confirmed, is set without asking. A value fixed by a variable, a
+flag, or the policy disables both controls, with the note of who fixes it. The
+window words a refusal from `data.field` and `data.rule`, never from the
+engine's message, under the row, and the field keeps what was typed:
+
+| Rule | Message |
+| --- | --- |
+| `notARetention` | "Enter a number of days or downloads, or choose Forever." |
+| `notACount` | "Enter a whole number." |
+| `tooLarge`, `tooSmall` | "Enter a number of {days or downloads} from {min} to {max}." ({min} and {max} from `range`, in the system's number format) |
+
 **Connections**
 
 | Setting | Control | Range | Default | Key |
@@ -2565,7 +2585,7 @@ with the reason and is not sent.
 | Limit download speed | Switch, number, unit (KB/s, MB/s) | Off | `limits.download` |
 | Limit upload speed | Same; shown once the torrent adapter is installed | Off | `limits.upload` |
 | Presets | Editable list; used by the tray and the status-bar popover | 1, 5, 10 MB/s | `limits.presets` |
-| Yield to other apps | Switch: "Slows downloads when other apps need the network." | Off | `limits.auto` |
+| Yield to other apps (`v1`, F-2.12; left out until built) | Switch: "Slows downloads when other apps need the network." | Off | `limits.auto` |
 
 Limit download speed is the same control as the queue sheet's. The switch and
 the unit apply when changed and the number on `Enter` or when left, like any
@@ -3225,9 +3245,9 @@ is deleted.
 | `Delete` on a mixed selection | "Remove {n} downloads?" | "{k} are still downloading and will be cancelled." | Both above, same defaults | **Keep** / **Remove** |
 | Re-download | "Download {name} again?" / "Download {n} downloads again?" | "The {size} already downloaded will be discarded." | — | **Keep** / **Download again** |
 | Clear completed | "Clear {n} completed downloads?" | "The files stay on disk." | — | **Keep** / **Clear** |
-| Keep history, to a value that removes downloads now or once the clock is confirmed | "Keep history for {value}?" ({value} as the setting reads back: "30 days", "1 day", "500 downloads", "1 download") | "{n} downloads will be removed from history. The files stay."; one: "1 download will be removed from history. The file stays."; while the engine watches the clock (`pending`), a second sentence: "{p} more will be removed once Bitwire has confirmed this computer's clock, after about {m} minutes of running."; one: "1 more will be…"; with none now: "No downloads are removed now. {p} will be removed once Bitwire has confirmed this computer's clock, after about {m} minutes of running. The files stay." ({n} is `count` and {p} is `pending.count` less `count`, from `history.countExpired` for the new value; {m} is `pending.remainingSeconds` in whole minutes, rounded up; none now and none pending: the value is set at once, with no dialog) | — | **Keep** / **Remove** |
+| Keep history, to a value that removes downloads now or once the clock is confirmed | "Remove downloads older than {n} days from history?" ("…older than 1 day…"), or "Remove all but the last {n} downloads from history?" ("Remove all but the last download from history?"), from the new value | "{n} downloads will be removed from history. The files stay."; one: "1 download will be removed from history. The file stays."; while the engine watches the clock (`pending`), a second sentence: "{p} more will be removed once Bitwire has confirmed this computer's clock, after about {m} minutes of running."; one: "1 more will be…"; with none now: "No downloads are removed now. {p} will be removed once Bitwire has confirmed this computer's clock, after about {m} minutes of running. The files stay." ({n} is `count` and {p} is `pending.count` less `count`, from `history.countExpired` for the new value; {m} is `pending.remainingSeconds` in whole minutes, rounded up (one is written "1 minute"); none now and none pending: the value is set at once, with no dialog) | — | **Keep current setting** / **Remove from history** |
 | Delete queue | "Delete the queue {name}?" | "Its {n} downloads move to the {default} queue."; one: "Its 1 download moves to the {default} queue."; none: "It has no downloads." ({default} is the Default queue's current name) | — | **Keep** / **Delete queue** |
-| Remove category | "Remove {name}?" | "{n} downloads in it will go to the category their names give them. A category you chose by hand for them is forgotten, and those that sorting put in its folder move to the folder of the category they get."; one: "1 download in it will go to the category its name gives it. A category you chose by hand for it is forgotten, and if sorting put it in its folder, it moves to the folder of the category it gets."; none: "No downloads are in it."; past the first page of 1,000: "More than 1,000 downloads in it will go to the category their names give them." | — | **Keep** / **Remove** |
+| Remove category | "Remove {name}?" | "{n} downloads in it will go to the category their names give them. A category you chose by hand for them is forgotten. Files already saved stay where they are; those not yet started that sorting put in its folder go to the folder of the category they get."; one: "1 download in it will go to the category its name gives it. A category you chose by hand for it is forgotten. A file already saved stays where it is; if it hasn't started and sorting put it in this folder, it goes to the folder of the category it gets."; none: "No downloads are in it."; past the first page of 1,000: "More than 1,000 downloads in it will go to the category their names give them." | — | **Keep** / **Remove** |
 | Restore built-in categories | "Restore the built-in categories?" | "Their names, extensions, and folders go back to Bitwire's. Your own categories stay."; when one of the person's categories has the name of a built-in one's default: "Restore unavailable until you rename {names} in Your categories: it has (they have) the name of a built-in category this would restore." and **Restore** is off; when that list is fixed by a variable, a flag, or the policy: "Restore unavailable: {names} in Your categories has (have) the name of a built-in category this would restore, and that list can't be changed here. {who fixes it}" | — | **Keep** / **Restore** |
 | Restore section defaults | "Restore defaults for {section}?" | "Your changes in this section will be lost."; in Categories, when the person's list is fixed (so it is not emptied) and has such a name, the text above for a fixed list, and **Restore** is off | — | **Keep** / **Restore** |
 | Reset all settings | "Reset all settings?" | "Queues, categories, and downloads are not affected." | — | **Keep** / **Reset** |
@@ -4026,7 +4046,7 @@ existing front ends and scripts work against Bitwire.
 ### F-6.1 Adapter architecture — `MVP` · FR-X1
 
 All built-in protocols, storage, and post-steps are adapters behind core
-ports. Visible to users only as a list under Settings → Advanced → Adapters.
+ports. The person never meets adapters as such: they see the protocols of F-2, and a plugin's adapters under that plugin in Settings → Plugins (F-6.2).
 
 - **Accept:** `xtask check-layers` passes; every built-in adapter passes its port's contract suite.
 

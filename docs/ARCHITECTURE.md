@@ -2428,7 +2428,14 @@ Conventions:
   checksum and, by name, the name index alone. `ids`, 1 to 1,000 job ids,
   keeps only those jobs, so a client re-checks a few changed jobs against
   its query and filters; an id of no job matches none, and an empty, longer,
-  or malformed list is `invalid_params` with `data.field` `ids`. A list
+  or malformed list is `invalid_params` with `data.field` `ids`.
+  `idPrefix`, 4 to 26 characters of Crockford base32 in either case (no `I`,
+  `L`, `O`, or `U`), keeps the jobs whose id starts with it, in any state
+  and in the history, beside the other filters; any other text is
+  `invalid_params` with `data.field` `idPrefix`. It is read as a range of
+  the primary key (the prefix padded with `0`s up to the prefix padded with
+  `Z`s), so it reads only the jobs in the range, never walks, and runs no
+  probe; its page and `total` are bounded as any list's. A list
   with `ids` carries no `total`, as the client already holds the total of
   its list, and its search is tested on each named job, so it reads about
   as many jobs as it names however many the search matches. A client cannot apply a `query` itself,
@@ -2698,7 +2705,7 @@ deltas rather than full snapshots:
   subscriber for what only the sidebar needs.
 - `view.changed { view, base, version, total, outsideCount, ops, jobs,
   selection? }` and `view.reset { view, version, total, outsideCount,
-  offset, ids, jobs }` keep a view's window current.
+  offset, ids, jobs }` keep a view's window current (not built yet; ADR-0013).
   - One actor per view subscribes to domain events before it reads its
     snapshot. It reads the snapshot in rounds of 4,000 index entries,
     yielding the store between rounds. It applies an event about a job by
@@ -2711,9 +2718,9 @@ deltas rather than full snapshots:
   - `ops` are `insert { at, id }`, `remove { at }`, and `move { from, to }`,
     each against the list as the previous op left it. `jobs` are the jobs
     that entered the window, and those in it before and after that
-    changed, moved or not; a change that moved nothing but changed rows
-    in the window is sent with no `ops`, and a change that touched
-    nothing shown is not sent.
+    changed, moved or not (each job once); a change that moved nothing but
+    changed rows in the window is sent with no `ops`, and a change that
+    touched nothing shown is not sent.
   - Changes are sent at most every 100 ms on the engine clock. More than
     1,000 ops, a full outbound queue that would need more, or the actor's
     own lag on the event channel sends `view.reset` instead, so no change
