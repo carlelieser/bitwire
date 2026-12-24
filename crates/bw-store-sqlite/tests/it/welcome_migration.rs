@@ -1,0 +1,132 @@
+//! A data folder this version first opens counts as set up, so the welcome
+//! flow does not show, when it already holds a job or a setting the person
+//! set; one holding only the engine's own marks, or nothing, is new
+//! (FEATURES F-5.1).
+
+use bw_core::ids::{JobId, QueueId};
+use bw_core::ports::StatePort;
+use bw_store_sqlite::SqliteStore;
+use refinery::Target;
+use rusqlite::functions::FunctionFlags;
+use rusqlite::{Connection, params};
+
+mod embedded {
+    refinery::embed_migrations!("migrations");
+}
+
+/// The schema just before `welcome.version`.
+const BEFORE_WELCOME: i32 = 24;
+
+/// Every mark the engine writes into the settings by itself.
+const MARKS: [(&str, &str); 9] = [
+    ("queues.default", "01J00000000000000000000000"),
+    ("contexts.key_id", "00112233445566778899aabbccddeeff"),
+    ("history.started", "true"),
+    ("history.seen", "1700000000"),
+    ("history.highest", "1700000000"),
+    ("history.pending", "1700000000"),
+    ("history.read", "1700000000"),
+    ("history.ageing", "1700000000"),
+    ("history.completions", "0"),
+];
+
+fn before_welcome(path: &std::path::Path) -> Connection {
+    let mut connection = Connection::open(path).expect("raw open");
+    // The schema's triggers call the store's functions; what they return
+    // does not matter here.
+    connection
+        .create_scalar_function("bw_search_words", 2, FunctionFlags::SQLITE_UTF8, |_| {
+            Ok(String::new())
+        })
+        .expect("search words");
+    connection
+        .create_scalar_function("bw_sort_name", 1, FunctionFlags::SQLITE_UTF8, |_| {
+            Ok(String::new())
+        })
+        .expect("sort name");
+    embedded::migrations::runner()
+        .set_target(Target::Version(BEFORE_WELCOME))
+        .run(&mut connection)
+        .expect("the schema before welcome.version");
+    connection
+}
+
+fn put_setting(connection: &Connection, key: &str, value: &str) {
+    connection
+        .execute(
+            "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)",
+            params![key, value],
+        )
+        .expect("setting");
+}
+
+fn put_marks(connection: &Connection) {
+    for (key, value) in MARKS {
+        put_setting(connection, key, value);
+    }
+}
+
+fn put_job(connection: &Connection) {
+    let queue = QueueId::from_parts(1, 1).to_string();
+    connection
+        .execute(
+            "INSERT INTO queues (id, name, max_active) VALUES (?1, 'Main', 3)",
+            [&queue],
+        )
+        .expect("queue");
+    connection
+        .execute(
+            "INSERT INTO jobs (id, queue_id, name, input, state, created_at)
+             VALUES (?1, ?2, 'a.bin', 'https://example.com/a.bin', 'queued', 0)",
+            params![JobId::from_parts(1, 1).to_string(), queue],
+        )
+        .expect("job");
+}
+
+async fn welcome_version(path: &std::path::Path) -> Option<String> {
+    let store = SqliteStore::open(path).expect("migrate");
+    store.setting("welcome.version").await.expect("read")
+}
+
+#[tokio::test]
+async fn a_folder_with_a_job_counts_as_set_up() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("bitwire.db");
+    let connection = before_welcome(&path);
+    put_marks(&connection);
+    put_job(&connection);
+    drop(connection);
+
+    assert_eq!(welcome_version(&path).await.as_deref(), Some("1"));
+}
+
+#[tokio::test]
+async fn a_folder_with_a_setting_the_person_set_counts_as_set_up() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("bitwire.db");
+    let connection = before_welcome(&path);
+    put_marks(&connection);
+    put_setting(&connection, "history.retention", "\"30d\"");
+    drop(connection);
+
+    assert_eq!(welcome_version(&path).await.as_deref(), Some("1"));
+}
+
+#[tokio::test]
+async fn a_folder_with_only_the_engines_marks_is_new() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("bitwire.db");
+    let connection = before_welcome(&path);
+    put_marks(&connection);
+    drop(connection);
+
+    assert_eq!(welcome_version(&path).await, None);
+}
+
+#[tokio::test]
+async fn a_new_folder_is_new() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("bitwire.db");
+
+    assert_eq!(welcome_version(&path).await, None);
+}
