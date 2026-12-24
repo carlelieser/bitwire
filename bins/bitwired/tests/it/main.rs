@@ -6,6 +6,7 @@ mod config_dir;
 mod download;
 mod endpoint_record;
 mod machine_policy;
+mod plugin_resume;
 mod policy;
 mod portable_flag;
 mod settings;

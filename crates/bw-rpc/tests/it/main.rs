@@ -28,6 +28,7 @@ mod log;
 mod names;
 mod openrpc;
 mod palette_search;
+mod plugins;
 mod probes;
 mod queues;
 mod refresh_origins;
