@@ -79,6 +79,9 @@ impl Drop for Session {
     fn drop(&mut self) {
         self.events.abort();
         self.tray.abort();
+        if let Some(learning) = &self.learning {
+            learning.abort();
+        }
     }
 }
 
