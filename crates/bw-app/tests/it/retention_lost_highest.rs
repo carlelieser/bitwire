@@ -10,10 +10,12 @@ use crate::support;
 use std::sync::Arc;
 use std::time::Duration;
 
+use bw_app::Settings;
 use bw_core::ports::{StatePort, StateWrite};
 use bw_core::retention::Retention;
-use bw_testkit::fakes::MemoryState;
-use support::Setup;
+use bw_core::time::Timestamp;
+use bw_testkit::fakes::{ManualClock, MemoryState};
+use support::{Fixture, GatedProtocol, Setup, settings, within};
 use support::gated_state::GatedState;
 use support::history::{Begin, DAY, EVERY, History, START};
 
@@ -225,4 +227,31 @@ async fn the_log_quotes_a_marks_first_64_bytes_escaped() {
             "{line} in {warnings:?}"
         );
     }
+}
+
+/// The rebuild runs at the first pass, before anyone asks for the
+/// engine's warnings: the first to ask still reads its line.
+#[tokio::test(start_paused = true)]
+async fn the_rebuild_line_reaches_the_first_to_ask_for_warnings() {
+    let clock = Arc::new(ManualClock::new(Timestamp(START)));
+    let setup = Setup {
+        clock: clock.clone(),
+        settings: Settings {
+            history_retention: Retention::Days(30),
+            ..settings()
+        },
+        ..Setup::default()
+    };
+    lose_the_highest(setup.state.as_ref()).await;
+    let port: Arc<dyn StatePort> = setup.state.clone();
+    let fixture = Fixture::start_over(setup, GatedProtocol::open(), port).await;
+    let is_after_the_first_pass = |sleeper: &bw_testkit::fakes::Sleeper| {
+        sleeper.started == Duration::ZERO && sleeper.due >= Duration::from_secs(60)
+    };
+    assert!(within(clock.sleeping(is_after_the_first_pass)).await.is_some(), "no first pass");
+
+    let mut log = fixture.engine.warnings();
+
+    let lines: Vec<String> = std::iter::from_fn(|| log.try_recv().ok()).collect();
+    assert_eq!(rebuilt(&lines).len(), 1, "{lines:?}");
 }
