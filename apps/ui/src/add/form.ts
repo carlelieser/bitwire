@@ -4,8 +4,10 @@ import { createSignal } from "solid-js";
 
 import { CATEGORY_REFUSED } from "../category/refusal";
 import type { EngineApi } from "../engine/rpc.gen";
+import { BROWSER_SCHEDULER, type Scheduler } from "../engine/scheduler";
+import type { DuplicateTransport } from "./duplicates";
 import { addRefusal } from "./addRefusal";
-import { createEntries, createSelection, type FindJob } from "./entries";
+import { createEntries, createSelection } from "./entries";
 import { createFolderField } from "./folderField";
 import { blocksAdding, type Entry, toAdd } from "./model";
 import { createPathRefusals, type PathRefusals } from "./pathRefusal";
@@ -61,8 +63,11 @@ function refuser({ plugins, paths }: { plugins: AddPlugins; paths: PathRefusals 
 
 /** What the add form is made with besides its engine and text; `limits` are for tests. */
 export interface AddFormOptions {
-  findJob: FindJob;
   pluginsFor?: PluginsFor | undefined;
+  /** Tells of the engine's return, which runs the duplicate check at once. */
+  transport?: DuplicateTransport | undefined;
+  /** When the duplicate check is asked again; the browser's unless a test moves it. */
+  scheduler?: Scheduler | undefined;
   limits?: Limits | undefined;
 }
 
@@ -87,6 +92,7 @@ function createSend(api: EngineApi, deps: Sender) {
   const refuse = refuser({ plugins, paths: deps.paths }, list, setFailure);
   const failed = (error: unknown) => {
     if (error instanceof AddFailure) {
+      list.duplicates.own(error.ids);
       list.drop(error.sent.map((entry) => entry.input));
     }
     refuse(error);
@@ -98,12 +104,15 @@ function createSend(api: EngineApi, deps: Sender) {
         return undefined;
       }
       const submission = { entries: list.entries(), folder: deps.folder(), isPaused, pluginFields: plugins.fieldsOf, callFields: plugins.callFields, limits };
+      list.duplicates.pause();
       const added = await submit(api, { ...submission, queue: await chosenQueue() });
+      list.duplicates.own(added.ids);
       setFailure(null);
       list.scrub();
       return added;
     } catch (error: unknown) {
       failed(error);
+      list.duplicates.resume();
       return undefined;
     } finally {
       deps.setSubmitting(false);
@@ -111,9 +120,9 @@ function createSend(api: EngineApi, deps: Sender) {
   };
 }
 
-export function createAddForm(api: EngineApi, initial: string, options: AddFormOptions) {
-  const { findJob, pluginsFor } = options;
-  const list = createEntries(api, initial, findJob);
+export function createAddForm(api: EngineApi, initial: string, options: AddFormOptions = {}) {
+  const { pluginsFor } = options;
+  const list = createEntries(api, initial, { scheduler: options.scheduler ?? BROWSER_SCHEDULER, transport: options.transport });
   const selection = createSelection(list);
   const plugins = pluginsFor?.({ rows: list, shown: selection.selected, reprobe: list.retry }) ?? NO_PLUGINS;
   const field = createFolderField(() => list.forgetOverwrites());

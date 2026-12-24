@@ -89,15 +89,12 @@ export function isLinkTooLong(input: string): boolean {
   return input.length > MAX_INPUT_BYTES / 3 && ENCODER.encode(input).length > MAX_INPUT_BYTES;
 }
 
-export function checking(input: string, existing?: JobView): Entry {
+export function checking(input: string): Entry {
   if (isLinkTooLong(input)) {
     return { input, status: { kind: "checking" }, isChecked: false, sizeRefusal: LINK_TOO_LONG, request: blankDraft(), refusals: {} };
   }
   const entry: Entry = { input, status: { kind: "checking" }, isChecked: true, request: blankDraft(), refusals: {} };
-  if (isTorrentInput(input)) {
-    return unavailable(entry);
-  }
-  return existing === undefined ? entry : { ...entry, duplicate: { of: existing, choice: "skip" } };
+  return isTorrentInput(input) ? unavailable(entry) : entry;
 }
 
 /** Whether the input is a magnet link or a local `.torrent` file, which this build does not add; a web link to a torrent downloads as a file. */
