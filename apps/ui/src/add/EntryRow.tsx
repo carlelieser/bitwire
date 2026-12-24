@@ -111,6 +111,14 @@ function EntryStatus(props: { entry: Entry; plugin: PluginBlocker | undefined; i
   return (
     <span class="add-entry-status" classList={{ "is-unanswered": isUnanswered(props.entry) || props.isPathRefused, "is-wrapping": props.isPathRefused }} role="status">
       <Switch>
+        <Match when={props.entry.sizeRefusal}>
+          {(reason) => (
+            <span class="failed">
+              Too large
+              <span class="failed-reason">{reason()}</span>
+            </span>
+          )}
+        </Match>
         <Match when={props.entry.categoryRefusal !== undefined}>
           <span class="failed">
             Category refused

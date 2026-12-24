@@ -2,11 +2,12 @@
 //! has now, and how a refresh reads one, by the store's per-row match.
 
 use std::collections::HashMap;
+use std::ops::RangeInclusive;
 
-use bw_app::views::{Member, Reading, Seen};
+use bw_app::views::{LiveBy, LiveSort, Member, Reading, Seen, View, ViewQuery, ViewSort};
 use bw_core::ids::{JobId, QueueId};
-use bw_core::job::{Failure, JobErrorKind, PauseReason, State};
-use bw_core::ports::{JobMatch, JobRecord};
+use bw_core::job::{Failure, JobErrorKind, JobState, PauseReason, State};
+use bw_core::ports::{Direction, JobMatch, JobOrder, JobRecord, SortBy};
 use bw_core::time::Timestamp;
 use bw_testkit::fakes::matches;
 use serde_json::Value;
@@ -45,11 +46,73 @@ pub fn state(pick: usize) -> State {
 /// Job `number` named `name`, in the tests' queue.
 pub fn job(number: u64, name: &str) -> JobRecord {
     let mut job = active_job(QUEUE);
-    job.id = JobId::from_parts(number, u128::from(number));
+    job.id = id(number);
     job.name = name.to_owned();
     job.state = State::Queued;
     job.created_at = Timestamp(i64::try_from(number % 7).expect("small"));
     job
+}
+
+/// Jobs `a`, `b`, `c`, … numbered from 1, queued, with speeds 1, 2, 3, ….
+pub fn lettered(count: u64) -> Jobs {
+    let mut jobs = Jobs::default();
+    for number in 1..=count {
+        let name = char::from(b'a' + u8::try_from(number - 1).expect("few")).to_string();
+        jobs.put(job(number, &name), at_speed(number));
+    }
+    jobs
+}
+
+/// The id of job `number`.
+pub fn id(number: u64) -> JobId {
+    JobId::from_parts(number, u128::from(number))
+}
+
+/// Every job, by name.
+pub fn by_name() -> ViewQuery {
+    let order = JobOrder {
+        by: SortBy::Name,
+        direction: Direction::Ascending,
+    };
+    ViewQuery {
+        filter: JobMatch::default(),
+        sort: ViewSort::Stored(order),
+    }
+}
+
+/// The queued jobs, fastest first.
+pub fn by_speed() -> ViewQuery {
+    let live = LiveSort {
+        by: LiveBy::Speed,
+        direction: Direction::Descending,
+    };
+    let filter = JobMatch {
+        states: vec![JobState::Queued],
+        ..JobMatch::default()
+    };
+    ViewQuery {
+        filter,
+        sort: ViewSort::Live(live),
+    }
+}
+
+/// Jobs named `000001` to `{count}`, which a view by name lists in order.
+pub fn numbered(count: u64) -> Jobs {
+    let mut jobs = Jobs::default();
+    for number in 1..=count {
+        jobs.put(job(number, &format!("{number:06}")), Reading::default());
+    }
+    jobs
+}
+
+/// The ids of jobs `numbers`.
+pub fn span(numbers: RangeInclusive<u64>) -> Vec<JobId> {
+    numbers.map(id).collect()
+}
+
+/// The view of `query` over the jobs it matches.
+pub fn open(query: &ViewQuery, jobs: &Jobs) -> View {
+    View::open(query.clone(), &jobs.members(&query.filter))
 }
 
 /// A transfer at `bytes_per_second` over no connection.

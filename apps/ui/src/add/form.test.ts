@@ -6,13 +6,13 @@ import { createAddForm } from "./form";
 
 function openForm() {
   const api = new EngineApi({ call: () => Promise.reject(new Error("unexpected call")) });
-  return createRoot(() => createAddForm(api, "", () => undefined));
+  return createRoot(() => createAddForm(api, "", { findJob: () => undefined }));
 }
 
 /** Rows stay checked while their probe is out, so a probe that never answers leaves them ready to add. */
 function formWith(...inputs: string[]) {
   const api = new EngineApi({ call: () => new Promise(() => undefined) });
-  return createRoot(() => createAddForm(api, inputs.join("\n"), () => undefined));
+  return createRoot(() => createAddForm(api, inputs.join("\n"), { findJob: () => undefined }));
 }
 
 describe("checksum", () => {
@@ -65,7 +65,7 @@ describe("published checksum", () => {
 
   it("fills the field with the checksum the probe found, and with nothing when there is none", async () => {
     const api = new EngineApi({ call: () => Promise.resolve({ hasRanges: true, publishedChecksum: PUBLISHED }) });
-    const form = createRoot(() => createAddForm(api, URL_A, () => undefined));
+    const form = createRoot(() => createAddForm(api, URL_A, { findJob: () => undefined }));
     const bare = formWith(URL_A);
     await Promise.resolve();
 
@@ -136,7 +136,7 @@ describe("append", () => {
   function probingForm(initial: string) {
     const probed: string[] = [];
     const api = new EngineApi({ call: (_method: string, params?: unknown) => (probed.push((params as { input: string }).input), new Promise(() => undefined)) });
-    return { probed, form: createRoot(() => createAddForm(api, initial, () => undefined)) };
+    return { probed, form: createRoot(() => createAddForm(api, initial, { findJob: () => undefined })) };
   }
 
   it("adds lines to the typed text, probing only the new ones", () => {

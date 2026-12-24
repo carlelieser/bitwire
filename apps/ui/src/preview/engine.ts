@@ -9,7 +9,7 @@ import { categoryFields } from "./categories";
 import { EventBus } from "./events";
 import { checkPluginValues, probePlugins } from "./fakeAddPlugins";
 import { removeResult, skippedAmong, skipsOf } from "./fakeBulk";
-import { countExpired } from "./fakeHistory";
+import { type ClockWatch, countExpired } from "./fakeHistory";
 import { FakeJobs } from "./fakeJobs";
 import type { Selection } from "./fakeJobTypes";
 import { checkedRate, parsedRate, rateText } from "./fakeLimits";
@@ -58,6 +58,8 @@ export class FakeEngine implements EngineMethods {
   private readonly probeMs: number | undefined;
   private readonly pluginSignIns: ReadonlySet<string>;
   private readonly listing: Listing;
+  private readonly clockWatch: ClockWatch | undefined;
+  private failedCountReads: number;
 
   constructor(scenario: Scenario, now: number) {
     const sample = scenario.jobs(now);
@@ -85,6 +87,8 @@ export class FakeEngine implements EngineMethods {
     this.hadJobsAtStart = scenario.hasHadJobs;
     this.now = now;
     this.probeMs = scenario.probeMs;
+    this.clockWatch = scenario.clockWatch;
+    this.failedCountReads = scenario.failedCountReads ?? 0;
   }
 
   /** Waits as long as the scenario says a probe takes, and as the engine waits for a busy host's connections. */
@@ -171,7 +175,13 @@ export class FakeEngine implements EngineMethods {
     await this.slowSearch.ready(params.query);
     return this.jobs.list(params);
   };
-  jobCounts: EngineApi["jobCounts"] = async () => jobCounts(this.jobs.all());
+  jobCounts: EngineApi["jobCounts"] = async () => {
+    if (this.failedCountReads > 0) {
+      this.failedCountReads -= 1;
+      throw refused({ kind: "internal" }, "the engine is not ready");
+    }
+    return jobCounts(this.jobs.all());
+  };
   jobCheckDuplicates: EngineApi["jobCheckDuplicates"] = async (params) => checkDuplicates(this.jobs.all(), params);
   jobProbe: EngineApi["jobProbe"] = async (params) => {
     await this.probeTime(params.input);
@@ -242,7 +252,7 @@ export class FakeEngine implements EngineMethods {
   settingsPatch: EngineApi["settingsPatch"] = async (params = {}) => this.regainCategories(this.settings.patch(params));
   settingsReset: EngineApi["settingsReset"] = async (params = {}) => this.regainCategories(this.settings.reset(params.keys));
 
-  historyCountExpired: EngineApi["historyCountExpired"] = async ({ retention }) => countExpired(this.jobs.all(), retention, this.now);
+  historyCountExpired: EngineApi["historyCountExpired"] = async ({ retention }) => countExpired(this.jobs.all(), retention, this.now, this.clockWatch);
 
   eventsSubscribe: EngineApi["eventsSubscribe"] = async () => ({ subscription: 1 });
   eventsUnsubscribe: EngineApi["eventsUnsubscribe"] = async () => null;

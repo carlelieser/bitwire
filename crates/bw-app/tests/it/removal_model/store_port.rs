@@ -2,6 +2,7 @@
 //! jobs and of the queues past their gates.
 
 use async_trait::async_trait;
+use bw_core::add_key::{AddKey, HeldKey};
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::locator::Locator;
 use bw_core::log::JobLog;
@@ -99,12 +100,20 @@ impl StatePort for ModelStore {
         self.read(self.shared.inner.list_job_ids(query)).await
     }
 
+    async fn id_prefix_lengths(&self, ids: &[JobId]) -> Result<Vec<usize>, StateError> {
+        self.read(self.shared.inner.id_prefix_lengths(ids)).await
+    }
+
     async fn count_jobs(&self, filter: &JobMatch) -> Result<u64, StateError> {
         self.read(self.shared.inner.count_jobs(filter)).await
     }
 
     async fn job_counts(&self) -> Result<JobCounts, StateError> {
         self.read(self.shared.inner.job_counts()).await
+    }
+
+    async fn held_keys(&self, keys: &[AddKey]) -> Result<Vec<HeldKey>, StateError> {
+        self.read(self.shared.inner.held_keys(keys)).await
     }
 
     async fn jobs_with_inputs(&self, inputs: &[Locator]) -> Result<Vec<JobRecord>, StateError> {

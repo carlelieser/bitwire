@@ -9,6 +9,12 @@ export interface RpcCaller {
  */
 export interface AddEntry {
   /**
+   * The add dialog's answers for the resolver `job.probe` named, keyed
+   * `plugin:<id>/<name>` (PLUGINS §7.5). Stored sealed; only that
+   * resolver reads them, and answers for another reach no plugin.
+   */
+  answers?: Record<string, Record<string, FieldValue>>;
+  /**
    * Its category's id, in place of the shared one.
    */
   category?: string;
@@ -18,6 +24,18 @@ export interface AddEntry {
    */
   checksum?: string;
   input: string;
+  /**
+   * 128 random bits as 32 hex digits, new for each row. A job that holds
+   * it answers the row as the same add, when the row is the one that
+   * added it, and refuses it with `data.field: "key"` when it is not.
+   * Free again once its job is forgotten.
+   */
+  key?: string;
+  /**
+   * The media type its probe found: advice the rules are judged on
+   * (FEATURES F-3.6 "Facts at the add").
+   */
+  mime?: string;
   /**
    * The file's name, instead of the one the server suggests.
    */
@@ -32,6 +50,19 @@ export interface AddEntry {
    * `checksum` is; kept with the sidecar file as its origin.
    */
   publishedChecksum?: string;
+  /**
+   * The size its probe found, in bytes, as advice like `mime`.
+   */
+  size?: number;
+  /**
+   * Options for its `resource` and `job` steps, by step, laid over the
+   * options its rule's step carries. Stored sealed.
+   */
+  stepOptions?: Record<string, Record<string, FieldValue>>;
+  /**
+   * The name its probe found, as advice like `mime`.
+   */
+  suggestedName?: string;
 }
 
 /**
@@ -95,6 +126,15 @@ export interface AddOptions {
    */
   referrer?: Secret;
   /**
+   * How every job of the call begins; `queued` when absent.
+   */
+  start?: AddStart;
+  /**
+   * Options for the call's `batch` steps, by step (PLUGINS §5.3): one
+   * set for the batch, kept sealed by every job of the call.
+   */
+  stepOptions?: Record<string, Record<string, FieldValue>>;
+  /**
    * Replaces Bitwire's own `User-Agent`.
    */
   userAgent?: string;
@@ -130,6 +170,12 @@ export interface AddResult {
    */
   requestOptionsNotApplied?: number[];
   /**
+   * The inputs whose key a job already held for the same row, each with
+   * that job's id: the same add, sent again, which added nothing. Absent
+   * when none.
+   */
+  sameAdd?: SameAdd[];
+  /**
    * The first existing jobs `onDuplicate: "skip"` left in place, listed
    * as `jobs` is.
    */
@@ -139,6 +185,14 @@ export interface AddResult {
    */
   skippedCount?: number;
 }
+
+/**
+ * How the jobs of one `job.add` begin (ARCHITECTURE §9.2). The jobs are
+ * stored in this state in the add's own write, so a job added paused never
+ * starts, however soon its queue has a slot. From v0.2, **Start at…**
+ * adds a value here, `{ "at": seconds }`, by the same seam.
+ */
+export type AddStart = "queued" | "paused";
 
 /**
  * The values a setting takes: its choices, or its kind with its range.
@@ -599,9 +653,10 @@ export interface ErrorData {
   maxRows?: number;
   /**
    * `invalid_input` with a request option's or a category's `field`, a
-   * job's `downloadLimit`, or `data.allowed`: where in the params the
-   * refused value is, such as `inputs[1].options.headers[0].value`,
-   * `categories.user[2].name`, or a setting's key; never the value.
+   * job's `downloadLimit`, or `data.allowed`, and `invalid_params` with
+   * `field` `key`: where in the params the refused value is, such as
+   * `inputs[1].options.headers[0].value`, `categories.user[2].name`,
+   * `inputs[3].key`, or a setting's key; never the value.
    */
   path?: string;
   /**
@@ -614,6 +669,10 @@ export interface ErrorData {
    */
   queryLimit?: QueryLimit;
   /**
+   * `internal`: what went wrong, when a client can act on it.
+   */
+  reason?: InternalReason;
+  /**
    * `host_busy`: when the host's quiet period ends, in Unix seconds.
    */
   retryAt?: number;
@@ -624,7 +683,8 @@ export interface ErrorData {
   rule?: RefusedRule;
   /**
    * `invalid_input` of a link or folder longer than a job's may be
-   * (ARCHITECTURE §9.2): how long it was, and the most it may be.
+   * (ARCHITECTURE §9.2), and `internal` of a reply too large for a
+   * message: how long it was, and the most it may be.
    */
   size?: SizeExceeded;
   /**
@@ -642,7 +702,7 @@ export interface ErrorData {
  * gave it. Each value is named on its own, so fields of other methods and
  * settings join the list as they are, whatever their spelling.
  */
-export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "history.retention" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "conflict" | "credentials" | "answers" | "query" | "category" | "categories.builtin" | "categories.user" | "cursor" | "ids" | "idPrefix" | "input" | "directory" | "host";
+export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "history.retention" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "conflict" | "credentials" | "answers" | "query" | "category" | "categories.builtin" | "categories.user" | "cursor" | "ids" | "idPrefix" | "input" | "key" | "directory" | "host";
 
 /**
  * Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
@@ -669,6 +729,13 @@ export interface ExtensionView {
  * itself (FEATURES §5 "Engine errors").
  */
 export type FailureDetail = "unresolved_host" | "untrusted_certificate" | "credentials_unavailable" | "credentials_unreadable" | "conflict_skip" | "conflict_fail" | "folder_in_the_way" | "names_exhausted" | "sign_in_needed" | "sign_in_not_sent" | "sign_in_rejected" | "proxy_sign_in_needed";
+
+/**
+ * A field's value, as the add dialog sends it: `string`, `text`, `url`,
+ * and `select` a string, `number` a number, `bool` a boolean, `list` and
+ * `multiselect` a list of strings, `map` an object of strings.
+ */
+export type FieldValue = string | number | boolean | string[] | Record<string, string>;
 
 /**
  * The job stayed in its folder: `category`'s folder, which is not kept,
@@ -718,6 +785,11 @@ export interface IgnoredSetting {
 }
 
 export type Include = "segments" | "connections" | "request" | "log";
+
+/**
+ * Why a call failed as `internal`, when a client can do better than say so.
+ */
+export type InternalReason = "reply_too_large";
 
 /**
  * Stable kinds a failed job reports in `error.kind` (ARCHITECTURE §9.3).
@@ -948,6 +1020,12 @@ export interface JobView {
    */
   id: string;
   /**
+   * Only from `job.list` with `fields: "withPrefix"`: how many leading
+   * characters of `id` tell the job apart from every other job, in any
+   * state and in the history.
+   */
+  idPrefixLength?: number;
+  /**
    * The URL, magnet link, or file the job was added with.
    */
   input: string;
@@ -1074,7 +1152,7 @@ export interface LimitsEvent {
 /**
  * What `job.list` answers with besides its cursor and total.
  */
-export type ListFields = "ids";
+export type ListFields = "ids" | "withPrefix";
 
 export interface ListResult {
   /**
@@ -1086,7 +1164,8 @@ export interface ListResult {
    */
   jobs: JobView[];
   /**
-   * Absent on the last page.
+   * Absent on the last page; present whenever more follow, however
+   * many jobs this page holds.
    */
   nextCursor?: string;
   /**
@@ -1445,6 +1524,11 @@ export interface PreviewInput {
    * The row's URL, magnet link, or absolute file path.
    */
   input: string;
+  /**
+   * The row's add key, as `job.add` takes it, so a row sends the same
+   * fields to both. Never read here, and never refused.
+   */
+  key?: string;
   /**
    * The media type `job.probe` found, which category sorting places a
    * file by once its name has no extension the categories know.
@@ -1907,6 +1991,20 @@ export interface RpcError {
 }
 
 /**
+ * An input answered with the job its key already added.
+ */
+export interface SameAdd {
+  /**
+   * The job's id.
+   */
+  id: string;
+  /**
+   * Its index in `inputs`.
+   */
+  index: number;
+}
+
+/**
  * A secret: stored encrypted, never logged or reported back.
  */
 export type Secret = string;
@@ -2171,7 +2269,8 @@ export interface JobListParams {
   cursor?: string;
   /**
    * `ids` to answer with the page's job ids instead of its jobs, paged
-   * by the same cursor.
+   * by the same cursor; `withPrefix` to answer with its jobs, each with
+   * `idPrefixLength`.
    */
   fields?: ListFields;
   /**
@@ -2186,7 +2285,9 @@ export interface JobListParams {
    */
   ids?: string[];
   /**
-   * 1 to 1,000; defaults to 100.
+   * 1 to 1,000; defaults to 100. A page of jobs may hold fewer, when
+   * their views would pass the listing's bytes, and still give
+   * `nextCursor` (ARCHITECTURE §9.2).
    */
   limit?: number;
   /**

@@ -1,5 +1,6 @@
 //! [`JobMatch`] in memory, by the same search words as every store.
 
+use bw_core::id_prefix::distinguishing_length;
 use bw_core::job::JobState;
 use bw_core::ports::{JobCursor, JobMatch, JobOrder, JobPage, JobQuery, JobRecord};
 use bw_core::search::job_words;
@@ -72,4 +73,12 @@ pub fn as_ids(page: JobPage<JobRecord>, order: JobOrder) -> JobPage<JobCursor> {
 pub fn count<'a>(jobs: impl Iterator<Item = &'a JobRecord>, filter: &JobMatch) -> u64 {
     let matching = jobs.filter(|job| matches(job, filter));
     u64::try_from(matching.count()).expect("job count fits u64")
+}
+
+/// The length of `id`'s distinguishing prefix among the `stored` ids, from
+/// the closest stored id on each side.
+pub fn id_prefix_length(stored: &[String], id: &str) -> usize {
+    let before = stored.iter().filter(|other| other.as_str() < id).max();
+    let after = stored.iter().filter(|other| other.as_str() > id).min();
+    distinguishing_length(id, [before.map(String::as_str), after.map(String::as_str)])
 }
