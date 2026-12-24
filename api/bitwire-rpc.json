@@ -985,6 +985,13 @@
         ],
         "type": "object"
       },
+      "CutTexts": {
+        "description": "The names of the texts cut to their bound, each once: the `cut` member\nof a job's view, of a probe's reply, and of a job's stored options. A\nname this version does not know is left out as it is read, as the text\nit named is one this version never shows.",
+        "items": {
+          "$ref": "#/components/schemas/JobText"
+        },
+        "type": "array"
+      },
       "DiskFullView": {
         "description": "The volume a `disk_full` pause found full.",
         "properties": {
@@ -1311,6 +1318,17 @@
             ],
             "description": "`invalid_input`: the rule the refused speed limit or\n`history.retention` broke."
           },
+          "size": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SizeExceeded"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`invalid_input` of a link or folder longer than a job's may be\n(ARCHITECTURE §9.2): how long it was, and the most it may be."
+          },
           "storage": {
             "anyOf": [
               {
@@ -1431,6 +1449,21 @@
           {
             "const": "ids",
             "description": "`job.list`'s `ids`: empty, past its bound, or not job ids.",
+            "type": "string"
+          },
+          {
+            "const": "input",
+            "description": "A job's link: an input of `job.add`, `job.previewNames`, or\n`job.checkDuplicates`, or the `input` of `job.probe` or\n`job.refreshSource`.",
+            "type": "string"
+          },
+          {
+            "const": "directory",
+            "description": "A job's or a queue's folder.",
+            "type": "string"
+          },
+          {
+            "const": "host",
+            "description": "The host of a job's link: past 253 bytes no name lookup resolves it.",
             "type": "string"
           }
         ]
@@ -1556,6 +1589,33 @@
           {
             "const": "proxy_sign_in_needed",
             "description": "A proxy asked for a sign-in (`407`); proxies sign in with their own\nsettings (F-2.5), never with the job's credentials.",
+            "type": "string"
+          }
+        ]
+      },
+      "FolderKept": {
+        "description": "The job stayed in its folder: `category`'s folder, which is not kept,\nwas the one too long.",
+        "properties": {
+          "category": {
+            "description": "The id of the category whose folder it was.",
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/FolderKeptReason"
+          }
+        },
+        "required": [
+          "reason",
+          "category"
+        ],
+        "type": "object"
+      },
+      "FolderKeptReason": {
+        "description": "Why category sorting left a job in the folder it has.",
+        "oneOf": [
+          {
+            "const": "tooLong",
+            "description": "The category's folder would be longer than a job's may be.",
             "type": "string"
           }
         ]
@@ -1791,7 +1851,7 @@
             "type": "array"
           },
           "hasEarlier": {
-            "description": "Older entries were dropped to keep the log within its bounds.",
+            "description": "Older entries were dropped to keep the log within its bounds, or\nleft out to keep this view within [`MAX_LOG_BYTES`].",
             "type": "boolean"
           }
         },
@@ -1937,6 +1997,51 @@
         ],
         "type": "object"
       },
+      "JobText": {
+        "description": "A text of a job that has a bound, as a view and a refusal name it.",
+        "oneOf": [
+          {
+            "const": "input",
+            "description": "The link, magnet link, or file the job was added with.",
+            "type": "string"
+          },
+          {
+            "const": "directory",
+            "description": "The folder its files go to.",
+            "type": "string"
+          },
+          {
+            "const": "errorMessage",
+            "description": "What the engine said about a failure.",
+            "type": "string"
+          },
+          {
+            "const": "mime",
+            "description": "The media type the source reported.",
+            "type": "string"
+          },
+          {
+            "const": "diskFullVolume",
+            "description": "The name of the volume a `disk_full` pause found full.",
+            "type": "string"
+          },
+          {
+            "const": "host",
+            "description": "The host of a link, which a refusal names.",
+            "type": "string"
+          },
+          {
+            "const": "name",
+            "description": "A file name a server suggested.",
+            "type": "string"
+          },
+          {
+            "const": "origin",
+            "description": "An origin: the one that asked a failed job for a sign-in, or where a\nredirect in its log went.",
+            "type": "string"
+          }
+        ]
+      },
       "JobUpdatedEvent": {
         "description": "`job.updated`.",
         "properties": {
@@ -2006,6 +2111,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "cut": {
+            "$ref": "#/components/schemas/CutTexts",
+            "description": "The texts shown cut to their bound (ARCHITECTURE §9.2): of a job\nstored before the bounds, or what a server or the engine wrote.\nAbsent when none was cut."
+          },
           "directory": {
             "description": "The folder its files go to, fixed when the job was added; one\ncategory sorting chose follows the category until the file is named.",
             "type": [
@@ -2054,6 +2163,17 @@
           "fileReplaced": {
             "description": "Another job's download replaced this finished job's file: the job no\nlonger owns the name, so Open, Reveal, and removing it with its data\nleave the file alone. Absent when false.",
             "type": "boolean"
+          },
+          "folderKept": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FolderKept"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Category sorting left the job in its folder, as its category's\nwould be too long (ARCHITECTURE §9.2)."
           },
           "hasRanges": {
             "description": "Whether the download can resume and run segmented; absent until the\nsource has been probed.",
@@ -2453,6 +2573,10 @@
           {
             "description": "The probe was redirected; `to` is where the redirects ended, its\nscheme, host, and port alone.",
             "properties": {
+              "isCut": {
+                "description": "`to` was cut to its bound as it was stored.",
+                "type": "boolean"
+              },
               "kind": {
                 "const": "redirected",
                 "type": "string"
@@ -2507,6 +2631,10 @@
                 "format": "int64",
                 "type": "integer"
               },
+              "isCut": {
+                "description": "`message` was cut to its bound as it was stored.",
+                "type": "boolean"
+              },
               "kind": {
                 "const": "connection_failed",
                 "type": "string"
@@ -2529,6 +2657,10 @@
             "properties": {
               "error": {
                 "$ref": "#/components/schemas/JobErrorKind"
+              },
+              "isCut": {
+                "description": "`message` was cut to its bound as it was stored.",
+                "type": "boolean"
               },
               "kind": {
                 "const": "retrying",
@@ -2687,15 +2819,16 @@
               "error": {
                 "$ref": "#/components/schemas/JobErrorKind"
               },
+              "isCut": {
+                "description": "`message` was cut to its bound as it was stored.",
+                "type": "boolean"
+              },
               "kind": {
                 "const": "failed",
                 "type": "string"
               },
               "message": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": "string"
               },
               "storage": {
                 "anyOf": [
@@ -2807,118 +2940,6 @@
           "error"
         ],
         "type": "string"
-      },
-      "NamePreview": {
-        "description": "What an add would do to one row's name.",
-        "oneOf": [
-          {
-            "description": "The file is saved as `name`, which is a numbered name (`name (1).ext`)\nwhen `numbered`: a file or another job's name, or a row before this\none, has the name asked for.",
-            "properties": {
-              "kind": {
-                "const": "save_as",
-                "type": "string"
-              },
-              "name": {
-                "type": "string"
-              },
-              "numbered": {
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "kind",
-              "name",
-              "numbered"
-            ],
-            "type": "object"
-          },
-          {
-            "description": "Policy `overwrite`: a file has `name`, and goes to the Trash when the\ndownload is complete.",
-            "properties": {
-              "kind": {
-                "const": "replace",
-                "type": "string"
-              },
-              "name": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "kind",
-              "name"
-            ],
-            "type": "object"
-          },
-          {
-            "description": "Policy `skip`: the add leaves the row out (`notAdded`), as a file has\nthe name the row chose.",
-            "properties": {
-              "kind": {
-                "const": "left_out",
-                "type": "string"
-              }
-            },
-            "required": [
-              "kind"
-            ],
-            "type": "object"
-          },
-          {
-            "description": "A file has the name the row will take after its probe, so the job\nis added and fails with `file_exists` before it fetches anything,\nunder `policy`: `skip` or `fail`.",
-            "properties": {
-              "kind": {
-                "const": "will_fail",
-                "type": "string"
-              },
-              "policy": {
-                "$ref": "#/components/schemas/ConflictPolicy"
-              }
-            },
-            "required": [
-              "kind",
-              "policy"
-            ],
-            "type": "object"
-          },
-          {
-            "description": "Policy `overwrite`: a folder has the name, which no policy replaces,\nso the job fails with `file_exists` and detail `folder_in_the_way`\nwhen its download is complete.",
-            "properties": {
-              "kind": {
-                "const": "folder_in_the_way",
-                "type": "string"
-              }
-            },
-            "required": [
-              "kind"
-            ],
-            "type": "object"
-          },
-          {
-            "description": "The row has neither `name` nor `suggestedName`: the server names it.",
-            "properties": {
-              "kind": {
-                "const": "unnamed",
-                "type": "string"
-              }
-            },
-            "required": [
-              "kind"
-            ],
-            "type": "object"
-          },
-          {
-            "description": "`name` is not a file name `job.add` accepts.",
-            "properties": {
-              "kind": {
-                "const": "invalid_name",
-                "type": "string"
-              }
-            },
-            "required": [
-              "kind"
-            ],
-            "type": "object"
-          }
-        ]
       },
       "NotAdded": {
         "description": "An input `job.add` added no job for.",
@@ -3503,7 +3524,7 @@
           "names": {
             "description": "One answer for each of `inputs`, in order.",
             "items": {
-              "$ref": "#/components/schemas/NamePreview"
+              "$ref": "#/components/schemas/RowPreview"
             },
             "type": "array"
           }
@@ -3552,7 +3573,7 @@
         "description": "What a probe's response said: its status and the headers it sent, in order.",
         "properties": {
           "answeredBy": {
-            "description": "The origin (`https://cdn.example.net`) of the site that answered, when\nredirects ended on another site than the link's. Never a path, a\nquery, or a login, which can carry a secret.",
+            "description": "The origin (`https://cdn.example.net`) of the site that answered, when\nredirects ended on another site than the link's. Never a path, a\nquery, or a login, which can carry a secret. Within an origin's bound,\nso one stored before the bounds is cut as it is read.",
             "type": [
               "string",
               "null"
@@ -3585,6 +3606,10 @@
       },
       "ProbeResult": {
         "properties": {
+          "cut": {
+            "$ref": "#/components/schemas/CutTexts",
+            "description": "The texts the server gave past their bound, cut: `name`, `mime`."
+          },
           "hasRanges": {
             "description": "Whether the download can resume and run segmented.",
             "type": "boolean"
@@ -4272,6 +4297,156 @@
         ],
         "type": "string"
       },
+      "RowPreview": {
+        "description": "What an add would do to one row. The call refuses no row: a row the\nadd would refuse carries the refusal in `error` (P-40).",
+        "oneOf": [
+          {
+            "description": "The file is saved as `name`, which is a numbered name (`name (1).ext`)\nwhen `numbered`: a file or another job's name, or a row before this\none, has the name asked for.",
+            "properties": {
+              "kind": {
+                "const": "save_as",
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "numbered": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "kind",
+              "name",
+              "numbered"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Policy `overwrite`: a file has `name`, and goes to the Trash when the\ndownload is complete.",
+            "properties": {
+              "kind": {
+                "const": "replace",
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "name"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Policy `skip`: the add leaves the row out (`notAdded`), as a file has\nthe name the row chose.",
+            "properties": {
+              "kind": {
+                "const": "left_out",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A file has the name the row will take after its probe, so the job\nis added and fails with `file_exists` before it fetches anything,\nunder `policy`: `skip` or `fail`.",
+            "properties": {
+              "kind": {
+                "const": "will_fail",
+                "type": "string"
+              },
+              "policy": {
+                "$ref": "#/components/schemas/ConflictPolicy"
+              }
+            },
+            "required": [
+              "kind",
+              "policy"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Policy `overwrite`: a folder has the name, which no policy replaces,\nso the job fails with `file_exists` and detail `folder_in_the_way`\nwhen its download is complete.",
+            "properties": {
+              "kind": {
+                "const": "folder_in_the_way",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The row has neither `name` nor `suggestedName`: the server names it.",
+            "properties": {
+              "kind": {
+                "const": "unnamed",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "`name` is not a file name `job.add` accepts.",
+            "properties": {
+              "kind": {
+                "const": "invalid_name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "`job.add` would refuse the row; the row's `error` says why.",
+            "properties": {
+              "kind": {
+                "const": "refused",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          }
+        ],
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RpcError"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The refusal `job.add` would give the row, with `name` `refused`:\ntoday a file path, its folder and name together, past a job's\nfolder bound."
+          },
+          "folderKept": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FolderKept"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Category sorting would put the row's file in a folder past a job's\nbound, so the add keeps the folder it has without its category's."
+          }
+        },
+        "type": "object"
+      },
       "RpcError": {
         "description": "A refused call. `data` is kept as sent, so a client passes on what a\nnewer engine adds; the engine always sends an [`ErrorData`].",
         "properties": {
@@ -4308,6 +4483,15 @@
       "SegmentsView": {
         "description": "The bytes of a job's file that are written.",
         "properties": {
+          "cellBytes": {
+            "description": "Present when the exact ranges were more than 4,096 a list: both are\nread in cells of this many bytes, a cell complete only when all of\nit is and failed when any of it is.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "complete": {
             "description": "`[start, end)` pairs, in order, not touching.",
             "items": {
@@ -4617,6 +4801,26 @@
           "engine.idle_exit",
           "plugins.allow_sideload",
           "sources"
+        ],
+        "type": "object"
+      },
+      "SizeExceeded": {
+        "description": "How many bytes a refused value held, and the most it may hold.",
+        "properties": {
+          "bytes": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxBytes": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "bytes",
+          "maxBytes"
         ],
         "type": "object"
       },

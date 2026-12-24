@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::category::CategoryField;
 use crate::limit_rules::LimitField;
 use crate::request_rules::RequestField;
+use crate::text_bounds::JobText;
 
 /// The parameter a refusal is about (`data.field`), by the name the caller
 /// gave it. Each value is named on its own, so fields of other methods and
@@ -71,6 +72,33 @@ pub enum ErrorField {
     /// `job.list`'s `ids`: empty, past its bound, or not job ids.
     #[serde(rename = "ids")]
     Ids,
+    /// A job's link: an input of `job.add`, `job.previewNames`, or
+    /// `job.checkDuplicates`, or the `input` of `job.probe` or
+    /// `job.refreshSource`.
+    #[serde(rename = "input")]
+    Input,
+    /// A job's or a queue's folder.
+    #[serde(rename = "directory")]
+    Directory,
+    /// The host of a job's link: past 253 bytes no name lookup resolves it.
+    #[serde(rename = "host")]
+    Host,
+}
+
+impl ErrorField {
+    /// The field a refused text of a job is, if a call can give it.
+    pub fn of_text(text: JobText) -> Option<Self> {
+        match text {
+            JobText::Input => Some(Self::Input),
+            JobText::Directory => Some(Self::Directory),
+            JobText::Host => Some(Self::Host),
+            JobText::ErrorMessage
+            | JobText::Mime
+            | JobText::DiskFullVolume
+            | JobText::Origin
+            | JobText::Name => None,
+        }
+    }
 }
 
 impl From<CategoryField> for ErrorField {

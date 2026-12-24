@@ -4,23 +4,24 @@
 mod checksum;
 mod log;
 mod params;
+mod view;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 pub use self::checksum::{ChecksumOriginView, ChecksumStatus, ChecksumView};
-pub use self::log::{JobLogView, LogEntryView};
+pub use self::log::{JobLogView, LogEntryView, MAX_LOG_BYTES};
 pub use self::params::{
     DEFAULT_PAGE, JobsResult, ListFields, ListParams, ListResult, ListSort, MAX_IDS, MAX_PAGE, MoveParams,
     ProbeParams, ProbeResult, PublishedChecksum, SortDirection, SortField,
 };
 use super::commands::{ConnectionView, SegmentsView};
 use super::request::RequestView;
-use crate::checksum::Algorithm;
-use crate::job::{Failure, State};
+use crate::category::FolderKept;
 pub use crate::job::{JobState, PauseReason as PausedReason};
 use crate::path::ConflictPolicy;
-use crate::ports::{AuthChallenge, DiskFull, FailureDetail, JobRecord};
+use crate::ports::{AuthChallenge, FailureDetail};
+use crate::text_bounds::CutTexts;
 
 /// A job as clients see it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -52,6 +53,10 @@ pub struct JobView {
     /// The person set the category; otherwise the job's name and media
     /// type give it.
     pub is_category_chosen: bool,
+    /// Category sorting left the job in its folder, as its category's
+    /// would be too long (ARCHITECTURE §9.2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder_kept: Option<FolderKept>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub total_bytes: Option<u64>,
     pub completed_bytes: u64,
@@ -117,6 +122,11 @@ pub struct JobView {
     /// Only from `job.get` with `include: ["log"]`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub log: Option<JobLogView>,
+    /// The texts shown cut to their bound (ARCHITECTURE §9.2): of a job
+    /// stored before the bounds, or what a server or the engine wrote.
+    /// Absent when none was cut.
+    #[serde(default, skip_serializing_if = "CutTexts::is_empty")]
+    pub cut: CutTexts,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -144,90 +154,4 @@ pub struct DiskFullView {
     /// when the size is unknown or the volume had room again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub needed_bytes: Option<u64>,
-}
-
-impl JobErrorView {
-    /// What `job` failed with; none unless it is failed.
-    pub fn of(job: &JobRecord) -> Option<Self> {
-        let State::Failed(Failure { kind, .. }) = job.state else {
-            return None;
-        };
-        Some(Self {
-            kind: kind.name().to_owned(),
-            message: job.error_message.clone(),
-            detail: job.error_detail,
-            challenge: job.error_challenge.clone(),
-        })
-    }
-}
-
-/// Why a paused job waits, or what a failed one failed with.
-fn reason(job: &JobRecord) -> (Option<PausedReason>, Option<JobErrorView>) {
-    match job.state {
-        State::Paused { reason, .. } => (Some(reason), None),
-        _ => (None, JobErrorView::of(job)),
-    }
-}
-
-impl DiskFullView {
-    fn new(full: &DiskFull) -> Self {
-        Self {
-            volume: full.volume.clone(),
-            needed_bytes: full.needed_bytes,
-        }
-    }
-}
-
-/// The job's checksums as clients see them; one whose algorithm
-/// `is_supported` refuses shows as unsupported.
-fn checksum_views(job: &JobRecord, is_supported: impl Fn(&Algorithm) -> bool) -> Vec<ChecksumView> {
-    job.checksums
-        .iter()
-        .map(|checksum| ChecksumView::new(checksum, &is_supported, job.ignores_content_digest))
-        .collect()
-}
-
-impl JobView {
-    /// The view of `job`; a checksum whose algorithm `is_supported` refuses
-    /// shows as unsupported.
-    pub fn new(job: &JobRecord, is_supported: impl Fn(&Algorithm) -> bool) -> Self {
-        let (paused_reason, error) = reason(job);
-        Self {
-            id: job.id.to_string(),
-            queue: job.queue.to_string(),
-            name: job.name.clone(),
-            input: job.input.to_string(),
-            state: job.state.into(),
-            paused_reason,
-            disk_full: job.disk_full.as_ref().map(DiskFullView::new),
-            error,
-            directory: job.directory.as_ref().map(|folder| folder.display().to_string()),
-            category: job.category.clone(),
-            is_category_chosen: job.is_category_chosen,
-            total_bytes: job.total_bytes,
-            completed_bytes: job.completed_bytes,
-            mime: job.mime.clone(),
-            has_ranges: job.has_ranges,
-            created_at: job.created_at.0,
-            completed_at: job.completed_at.map(|at| at.0),
-            started_at: job.started_at.map(|at| at.0),
-            retry_at: job
-                .retry_at
-                .filter(|_| job.state == State::Waiting)
-                .map(|at| at.0),
-            elapsed_seconds: job.elapsed_seconds,
-            position: job.position,
-            checksums: checksum_views(job, is_supported),
-            max_connections: job.max_connections,
-            download_limit: job.download_limit,
-            conflict: job.conflict.policy,
-            file_replaced: job.is_file_replaced,
-            segments: None,
-            connections: None,
-            request: None,
-            target_connections: None,
-            host_connection_limit: None,
-            log: None,
-        }
-    }
 }

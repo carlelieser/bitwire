@@ -3,6 +3,7 @@
 use bw_core::ids::JobId;
 use bw_core::locator::Locator;
 use bw_core::ports::JobRecord;
+use bw_core::text_bounds::{self, JobText};
 
 use super::{AddJob, NewJob};
 use crate::edit::valid_name;
@@ -39,15 +40,18 @@ impl Engine {
             ..untouched(id, queue.id, add.input)
         };
         category::assign(&mut record, &settings.categories, None);
-        category::place(&mut record, &settings);
+        category::place_or_keep(&mut record, &settings);
+        check_path(&record)?;
         Ok((record, name.map(|_| id)))
     }
 
-    /// Refuses a relative folder and an input no protocol takes.
+    /// Refuses a relative folder, a link or folder past its bound, and an
+    /// input no protocol takes.
     fn check(&self, add: &AddJob) -> Result<(), AppError> {
         if let Some(directory) = &add.directory {
             absolute(directory)?;
         }
+        text_bounds::check_input(&add.input).map_err(AppError::TooLong)?;
         self.check_input(&add.input)
     }
 
@@ -58,4 +62,18 @@ impl Engine {
         }
         Ok(())
     }
+}
+
+/// Refuses a job whose file's path, its folder and name together, would
+/// pass a job's folder bound, in a folder given or kept, not its
+/// category's: no other folder can hold it, so it never keeps a folder in
+/// place of this one (P-40).
+fn check_path(record: &JobRecord) -> Result<(), AppError> {
+    let is_sorted = record.is_folder_by_category && record.folder_kept.is_none();
+    let Some(folder) = record.directory.as_ref().filter(|_| !is_sorted) else {
+        return Ok(());
+    };
+    let path = folder.join(&record.name).display().to_string();
+    text_bounds::check(JobText::Directory, &path)
+        .map_err(|refusal| AppError::PathTooLong { refusal, row: None })
 }
