@@ -89,42 +89,56 @@ pub(crate) struct Opening<'a> {
     pub placed: &'a [String],
     pub priorities: &'a [FilePriority],
     pub folder: &'a Path,
-    pub store: TargetPath,
+    pub preallocate: Preallocate,
 }
 
-/// Opens a part for each selected file and, when a skipped file shares a
-/// piece with one, the part store. A part already there keeps its bytes.
+/// Opens a part for each selected file, and for a skipped one that has a
+/// part already, which keeps its bytes there rather than in the part
+/// store. A part already there keeps its bytes.
 pub(crate) async fn prepare(
     storage: &dyn StoragePort,
     opening: Opening<'_>,
-    preallocate: Preallocate,
 ) -> Result<Parts, (Parts, PrepareError)> {
     let mut parts = Parts::default();
-    for (index, file) in opening.torrent.files().iter().enumerate() {
-        let is_selected = opening
-            .priorities
-            .get(index)
-            .is_some_and(|priority| priority.is_selected());
-        if !(is_selected && file.is_written()) {
-            parts.files.push(None);
-            continue;
-        }
-        let opened = match placed_target(opening.folder, opening.placed, index) {
-            Ok(target) => storage.prepare(&target, Some(file.size), preallocate).await,
-            Err(error) => return Err((parts, PrepareError::Target(error))),
-        };
-        match opened {
-            Ok(part) => parts.files.push(Some(part)),
-            Err(error) => return Err((parts, PrepareError::Storage(error))),
-        }
-    }
-    if needs_store(opening.torrent, &parts) {
-        match storage.prepare(&opening.store, None, Preallocate::None).await {
-            Ok(store) => parts.store = Some(store),
-            Err(error) => return Err((parts, PrepareError::Storage(error))),
+    for index in 0..opening.torrent.files().len() {
+        match open_file(storage, &opening, index).await {
+            Ok(part) => parts.files.push(part),
+            Err(error) => return Err((parts, error)),
         }
     }
     Ok(parts)
+}
+
+/// The part of file `index`, when it gets one.
+async fn open_file(
+    storage: &dyn StoragePort,
+    opening: &Opening<'_>,
+    index: usize,
+) -> Result<Option<PartHandle>, PrepareError> {
+    let file = &opening.torrent.files()[index];
+    let is_selected = opening
+        .priorities
+        .get(index)
+        .is_some_and(|priority| priority.is_selected());
+    if !file.is_written() {
+        return Ok(None);
+    }
+    let target = match placed_target(opening.folder, opening.placed, index) {
+        Ok(target) => target,
+        Err(error) if is_selected => return Err(PrepareError::Target(error)),
+        // A skipped file with no place never had a part.
+        Err(_) => return Ok(None),
+    };
+    if !is_selected {
+        let size = storage.part_size(&target).await.map_err(PrepareError::Storage)?;
+        if size.is_none() {
+            return Ok(None);
+        }
+    }
+    let part = storage
+        .prepare(&target, Some(file.size), opening.preallocate)
+        .await;
+    part.map(Some).map_err(PrepareError::Storage)
 }
 
 /// Why parts could not be opened.
@@ -135,7 +149,7 @@ pub(crate) enum PrepareError {
 
 /// Whether some written file without a part shares a piece with a file
 /// that has one, so its bytes there need the part store.
-fn needs_store(torrent: &Metainfo, parts: &Parts) -> bool {
+pub(crate) fn needs_store(torrent: &Metainfo, parts: &Parts) -> bool {
     let layout = PartStoreLayout::of(torrent);
     let files = torrent.files();
     let is_left_out = |index: usize| {
@@ -150,6 +164,8 @@ fn needs_store(torrent: &Metainfo, parts: &Parts) -> bool {
 pub(crate) struct TorrentData {
     /// Each selected file's place below the job's folder.
     pub files: Vec<TargetPath>,
+    /// Each skipped file's place, where a part it kept may be.
+    pub skipped: Vec<TargetPath>,
     pub store: TargetPath,
 }
 
@@ -161,7 +177,8 @@ pub(crate) fn data_of(
 ) -> Result<TorrentData, AppError> {
     let folder = folder_of(shared, job);
     Ok(TorrentData {
-        files: selected_targets(&folder, torrent)?,
+        files: targets_where(&folder, torrent, |priority| priority.is_selected())?,
+        skipped: targets_where(&folder, torrent, |priority| !priority.is_selected())?,
         store: store_target(&folder, job)?,
     })
 }
@@ -172,12 +189,17 @@ fn folder_of(shared: &Shared, job: &JobRecord) -> std::path::PathBuf {
         .unwrap_or_else(|| shared.settings.get().default_dir.clone())
 }
 
-/// Where each selected file of the torrent was placed below `folder`.
-fn selected_targets(folder: &Path, torrent: &TorrentRecord) -> Result<Vec<TargetPath>, AppError> {
-    let selected = torrent.placed.iter().zip(torrent.priorities.iter().copied());
+/// Where each file of the torrent whose priority `is_wanted` was placed
+/// below `folder`.
+fn targets_where(
+    folder: &Path,
+    torrent: &TorrentRecord,
+    is_wanted: impl Fn(&FilePriority) -> bool,
+) -> Result<Vec<TargetPath>, AppError> {
+    let selected = torrent.placed.iter().zip(&torrent.priorities);
     let mut files = Vec::new();
     for (placed, priority) in selected {
-        if priority.is_selected() && !placed.is_empty() {
+        if is_wanted(priority) && !placed.is_empty() {
             files.push(placed_at(folder, placed)?);
         }
     }

@@ -559,6 +559,11 @@ export interface ErrorData {
    */
   capability?: CapabilityName;
   /**
+   * `invalid_input`: which refusal it is, where the code alone does not
+   * say; front ends match it and word it themselves.
+   */
+  detail?: RefusalDetail;
+  /**
    * A probe that reached the source and failed.
    */
   error?: ErrorCause;
@@ -566,6 +571,11 @@ export interface ErrorData {
    * `invalid_input` and `invalid_params`: the parameter that was refused.
    */
   field?: ErrorField;
+  /**
+   * `invalid_input` with `detail` `torrents_unavailable`: the index of
+   * every magnet or `.torrent` input in the call, rising.
+   */
+  inputs?: number[];
   /**
    * `duplicate`: the job that already has the input.
    */
@@ -632,7 +642,7 @@ export interface ErrorData {
  * gave it. Each value is named on its own, so fields of other methods and
  * settings join the list as they are, whatever their spelling.
  */
-export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "history.retention" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "conflict" | "credentials" | "answers" | "query" | "category" | "categories.builtin" | "categories.user" | "cursor" | "ids" | "input" | "directory" | "host";
+export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "history.retention" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "conflict" | "credentials" | "answers" | "query" | "category" | "categories.builtin" | "categories.user" | "cursor" | "ids" | "idPrefix" | "input" | "directory" | "host";
 
 /**
  * Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
@@ -1594,6 +1604,11 @@ export interface QueueView {
 }
 
 /**
+ * Which `invalid_input` refusal it is, beyond the code.
+ */
+export type RefusalDetail = "torrents_unavailable";
+
+/**
  * What refused the batch of a `failed` job.
  */
 export type RefusedBy = "store" | "disk" | "engine";
@@ -2159,6 +2174,12 @@ export interface JobListParams {
    * by the same cursor.
    */
   fields?: ListFields;
+  /**
+   * Only jobs whose id starts with this: 4 to 26 characters of Crockford
+   * base32, in either case, so no `I`, `L`, `O`, or `U`. Every job
+   * matches, in any state and in the history.
+   */
+  idPrefix?: string;
   /**
    * Only these jobs, by id; 1 to 1,000 of them. An id of no job, as of
    * one removed, matches none.

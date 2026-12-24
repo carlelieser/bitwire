@@ -19,9 +19,11 @@ use crate::queues::queue_id;
 use crate::request::{limit_refused, refused, request_change, request_context, within};
 use crate::{Bounds, Outcome, parse};
 
+mod gate;
 mod result;
 mod rows;
 
+use gate::check_torrents;
 use result::add_result;
 use rows::{add_refused, links};
 pub(crate) use rows::{check_categories, directory, supported};
@@ -61,6 +63,8 @@ pub async fn add(engine: &Engine, params: Value, bounds: &Bounds) -> Outcome {
         let options = format!("inputs[{index}].options");
         adds.push(new_job(job, input, &shared).map_err(|error| error.within(&options))?);
     }
+    let locators: Vec<_> = adds.iter().map(|add| add.job.input.clone()).collect();
+    check_torrents(&locators)?;
     let added = engine
         .add_all(adds, params.on_duplicate)
         .await

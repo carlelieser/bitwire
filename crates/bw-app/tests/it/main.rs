@@ -138,6 +138,7 @@ mod torrent_claims;
 mod torrent_conflicts;
 mod torrent_run;
 mod torrent_stops;
+mod torrent_store;
 mod tuning;
 mod unchecked;
 mod undigested;

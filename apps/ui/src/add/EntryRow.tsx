@@ -17,6 +17,7 @@ import type { PluginBlocker } from "./pluginForms";
 import { PluginNotes } from "./PluginSections";
 import { busyWords } from "./busyWords";
 import { blocksAdding, displayName, hasBadChecksum, hasOptionProblem, isOverwritten, type Entry, typeLabel } from "./model";
+import { NOT_AVAILABLE, TORRENTS_UNAVAILABLE } from "./torrentGate";
 
 const CHOICES = [
   { value: "skip", label: "Skip" },
@@ -54,7 +55,7 @@ export function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBas
   };
   return (
     <div ref={(element) => props.place.attach(element)} class="add-entry" role="listitem" aria-posinset={props.place.position} aria-setsize={props.place.size} aria-current={props.form.count() > 1 && props.place.isSelected} onClick={() => props.form.select(props.entry.input)} onFocusIn={() => props.form.select(props.entry.input)}>
-      <input ref={checkbox} type="checkbox" tabIndex={tabIndex()} checked={props.entry.isChecked} aria-label={`Add ${name()}`} onChange={() => props.form.toggle(props.entry.input)} />
+      <input ref={checkbox} type="checkbox" tabIndex={tabIndex()} checked={props.entry.isChecked} disabled={props.entry.status.kind === "unavailable"} aria-label={`Add ${name()}`} onChange={() => props.form.toggle(props.entry.input)} />
       <FileIcon extension={extension()} />
       <span class="add-entry-name" title={linkWithoutLogin(props.entry.input)}>
         {name()}
@@ -95,7 +96,7 @@ export function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBas
 
 /** A row the probe told nothing: its status takes the size's and type's room, as a path too long's does for its sentence. */
 function isUnanswered(entry: Entry): boolean {
-  return entry.status.kind === "failed" || entry.status.kind === "busy";
+  return entry.status.kind === "failed" || entry.status.kind === "busy" || entry.status.kind === "unavailable";
 }
 
 function RetryButton(props: { onRetry: () => void }) {
@@ -120,6 +121,12 @@ function EntryStatus(props: { entry: Entry; plugin: PluginBlocker | undefined; i
           <span class="failed">
             {PATH_TOO_LONG}
             <span class="failed-reason">{PATH_TOO_LONG_REASON}</span>
+          </span>
+        </Match>
+        <Match when={props.entry.status.kind === "unavailable"}>
+          <span class="failed">
+            {NOT_AVAILABLE}
+            <span class="failed-reason">{TORRENTS_UNAVAILABLE}</span>
           </span>
         </Match>
         <Match when={props.entry.status.kind === "checking"}>
