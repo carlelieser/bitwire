@@ -39,6 +39,28 @@ the VM folder, its start script and snapshot, the SSH and WebDriver ports, the
 guest user and key, and where runs go; see [src/config.ts](src/config.ts).
 Evidence goes to `<runsDir>/<date>-<platform>-<commit>/`, outside git.
 
+## Release soak
+
+The release soak ([../soak.md](../soak.md)) runs from the same command:
+
+```bash
+pnpm qa --config <harness.json> --build <dir> --os "<guest OS>" --soak short --sessions 1000 --tier v0.1
+```
+
+```bash
+pnpm qa --config <harness.json> --build <dir> --os "<guest OS>" --soak long --hours 24 --tier v0.1
+```
+
+- `--soak short` is QA-SOAK-01. It prepares the VM once, then runs the
+  sessions in a row; each session's record is appended to
+  `QA-SOAK-01/sessions.jsonl` as it ends.
+- `--soak long` is QA-SOAK-02. It writes its tasks and 5-minute samples to
+  `QA-SOAK-02/samples.jsonl`. Under 24 hours, the network cut comes at half
+  time.
+- Both write `summary.md`: the counts, the percentages and the verdict against
+  the tier's SPEC §8 targets, and every session that was not crash-free, hung
+  or left an OS crash record.
+
 ## Linux VM
 
 [vm/linux/start.sh](vm/linux/start.sh) boots the guest (QEMU, HVF, virtio-gpu

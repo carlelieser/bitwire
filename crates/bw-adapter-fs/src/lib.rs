@@ -150,6 +150,18 @@ impl StoragePort for FsStorage {
         .await
     }
 
+    async fn size(&self, part: &PartHandle) -> Result<u64, StorageError> {
+        let queue = Arc::clone(&self.parts.get(part, "size")?.queue);
+        queue.drain().await?;
+        blocking("size", move || {
+            let metadata = queue.file.metadata();
+            metadata
+                .map(|metadata| metadata.len())
+                .map_err(|error| storage_error("size", &queue.path, &error))
+        })
+        .await
+    }
+
     /// Writes what is queued, then lets go of the part.
     async fn close(&self, handle: PartHandle) -> Result<(), StorageError> {
         self.parts.take(handle, "close")?.queue.drain().await

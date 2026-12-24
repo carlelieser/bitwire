@@ -2,7 +2,7 @@
 // "Add dialog", "Name clash on disk"): the question it asks the engine, and
 // the words for each typed answer.
 
-import type { JobPreviewNamesParams, NamePreview, PreviewInput } from "../engine/rpc.gen";
+import type { JobPreviewNamesParams, RowPreview, PreviewInput } from "../engine/rpc.gen";
 import { type Entry, isOverwritten, toAdd } from "./model";
 
 /** What the dialog's rows and folder choose, which the preview depends on. */
@@ -48,7 +48,7 @@ export interface ClashLine {
   severity: "info" | "warning";
 }
 
-const LINES: Readonly<Record<NamePreview["kind"], (preview: NamePreview) => ClashLine | undefined>> = {
+const LINES: Readonly<Record<RowPreview["kind"], (preview: RowPreview) => ClashLine | undefined>> = {
   save_as: (preview) => (preview.kind === "save_as" && preview.numbered ? { text: `Will save as ${preview.name}`, severity: "info" } : undefined),
   replace: (preview) => (preview.kind === "replace" ? { text: `Will replace ${preview.name}; the old file goes to the Trash`, severity: "info" } : undefined),
   left_out: () => ({ text: "Won't be added: a file has this name", severity: "warning" }),
@@ -56,14 +56,16 @@ const LINES: Readonly<Record<NamePreview["kind"], (preview: NamePreview) => Clas
   folder_in_the_way: () => ({ text: "Can't replace: a folder has this name", severity: "warning" }),
   unnamed: () => undefined,
   invalid_name: () => undefined,
+  // The row's status says it: "Path too long".
+  refused: () => undefined,
 };
 
 /** The words under a row for what the engine said of its name; nothing when the name stays as it is. */
-export function clashLine(preview: NamePreview | undefined): ClashLine | undefined {
+export function clashLine(preview: RowPreview | undefined): ClashLine | undefined {
   return preview === undefined ? undefined : LINES[preview.kind](preview);
 }
 
 /** Whether the engine said the row's own name will not be replaced: it is numbered around another download's, or a folder has it. Overwrite's own words would then say the opposite of the row's line, so they give way to it. */
-export function isReplaceRuledOut(preview: NamePreview | undefined): boolean {
+export function isReplaceRuledOut(preview: RowPreview | undefined): boolean {
   return (preview?.kind === "save_as" && preview.numbered) || preview?.kind === "folder_in_the_way";
 }

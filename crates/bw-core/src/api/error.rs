@@ -9,6 +9,7 @@ use crate::ports::{AuthChallenge, FailureDetail, StorageErrorKind};
 use crate::retention::RetentionRule;
 use crate::search::QueryLimit;
 use crate::setting_rules::AllowedValues;
+use crate::text_bounds::TooLong;
 
 /// Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
 /// Bitwire's stable ones; `data.kind` repeats [`ErrorKind::name`].
@@ -145,6 +146,10 @@ pub struct ErrorData {
     /// or `job.checkDuplicates` takes, when `inputs` held more.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_rows: Option<u64>,
+    /// `invalid_input` of a link or folder longer than a job's may be
+    /// (ARCHITECTURE §9.2): how long it was, and the most it may be.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<SizeExceeded>,
     /// `connections_in_use`: the connection limit still full.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<ConnectionLimit>,
@@ -168,6 +173,27 @@ pub enum ConnectionLimit {
     Global,
 }
 
+/// How many bytes a refused value held, and the most it may hold.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SizeExceeded {
+    pub bytes: u64,
+    pub max_bytes: u64,
+}
+
+impl From<TooLong> for SizeExceeded {
+    fn from(refusal: TooLong) -> Self {
+        Self {
+            bytes: wire_bytes(refusal.bytes),
+            max_bytes: wire_bytes(refusal.max_bytes()),
+        }
+    }
+}
+
+fn wire_bytes(bytes: usize) -> u64 {
+    u64::try_from(bytes).unwrap_or(u64::MAX)
+}
+
 impl ErrorData {
     pub fn of(kind: ErrorKind) -> Self {
         Self {
@@ -183,6 +209,7 @@ impl ErrorData {
             locked: None,
             allowed: None,
             max_rows: None,
+            size: None,
             limit: None,
             retry_at: None,
             plugin_id: None,

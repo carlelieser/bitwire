@@ -16,7 +16,7 @@ use bw_testkit::fakes::{FNV1A_64, MemoryProtocol};
 use bytes::Bytes;
 use url::Url;
 
-/// Claims every `https://example.com` URL: serves registered bodies,
+/// Claims every URL of `example.com` and its subdomains: serves registered bodies,
 /// answers 404 for the rest, never answers a probe under `/hang/`, so
 /// those jobs stay running until a command stops them, never answers a
 /// request for a file under `/slow/` other than [`SLOW`] itself, and
@@ -80,8 +80,16 @@ impl ProtocolPort for Example {
     }
 
     fn handles(&self, locator: &Locator) -> Handles {
-        let is_example = matches!(locator, Locator::Url(url) if url.host_str() == Some("example.com"));
-        if is_example { Handles::Host } else { Handles::No }
+        let is_example = |host: &str| host == "example.com" || host.ends_with(".example.com");
+        let host = match locator {
+            Locator::Url(url) => url.host_str(),
+            _ => None,
+        };
+        if host.is_some_and(is_example) {
+            Handles::Host
+        } else {
+            Handles::No
+        }
     }
 
     async fn probe(

@@ -1,7 +1,5 @@
 //! `queue.*` and `job.move`, answered from the engine.
 
-use std::path::PathBuf;
-
 use bw_app::{Engine, NewQueue, Placement, QueueChange, QueuePlacement};
 use bw_core::api::commands::Edge;
 use bw_core::api::job::MoveParams;
@@ -15,7 +13,7 @@ use bw_core::ports::QueueRecord;
 use serde_json::Value;
 
 use crate::errors::{app_error, invalid_params};
-use crate::jobs::job_id;
+use crate::jobs::{folder, job_id};
 use crate::listed::jobs_result;
 use crate::select::Selected;
 use crate::{Outcome, parse, reply};
@@ -85,7 +83,7 @@ async fn create(engine: &Engine, params: Value) -> Outcome {
     let new = NewQueue {
         name: params.name,
         max_active: params.max_active,
-        directory: params.directory.map(PathBuf::from),
+        directory: params.directory.as_deref().map(folder).transpose()?,
         download_limit: params.download_limit,
     };
     let queue = engine.create_queue(new).await.map_err(app_error)?;
@@ -97,7 +95,10 @@ async fn update(engine: &Engine, params: Value) -> Outcome {
     let change = QueueChange {
         name: params.name,
         max_active: params.max_active,
-        directory: params.directory.map(|folder| folder.map(PathBuf::from)),
+        directory: params
+            .directory
+            .map(|given| given.as_deref().map(folder).transpose())
+            .transpose()?,
         download_limit: params.download_limit,
     };
     let queue = engine

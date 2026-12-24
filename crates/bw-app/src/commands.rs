@@ -8,6 +8,7 @@ use bw_core::locator::Locator;
 use bw_core::ports::{JobRecord, StateWrite};
 use bw_core::request_rules;
 use bw_core::segment::SegmentMap;
+use bw_core::text_bounds;
 use bw_core::torrent::PieceSet;
 
 use crate::bulk::{self, Bulk};
@@ -125,6 +126,7 @@ impl Engine {
 
     /// Refuses a link that holds a login, or that no adapter takes.
     fn check_new_link(&self, input: &Locator) -> Result<(), AppError> {
+        text_bounds::check_input(input).map_err(AppError::TooLong)?;
         if !matches!(request_rules::take_login(input.clone()), Ok((_, None))) {
             let reason = "the new link must not hold a user name or password; give them as credentials";
             return Err(AppError::InvalidInput(reason.to_owned()));

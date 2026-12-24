@@ -1,6 +1,6 @@
 //! Storage that passes every call to another, records where each write
-//! landed, and can hold writes or fail them, or fail flushes: what a swarm
-//! session under test is given.
+//! landed and each flush, and can hold writes or flushes or fail them:
+//! what a swarm session under test is given.
 
 use std::ops::Range;
 use std::path::Path;
@@ -18,30 +18,77 @@ use tokio::sync::watch;
 /// Watches the writes and reads made through it.
 pub struct WatchedStorage {
     inner: Arc<dyn StoragePort>,
-    writes: Mutex<Vec<(PartHandle, Range<u64>)>>,
+    accesses: Mutex<Vec<Access>>,
     calls: AtomicUsize,
     waiting: AtomicUsize,
     is_failing: AtomicBool,
     is_flush_failing: AtomicBool,
-    is_held: watch::Sender<bool>,
+    held: watch::Sender<Hold>,
+}
+
+/// A write that landed, or a flush that succeeded, in the order they did.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Access {
+    Write(PartHandle, Range<u64>),
+    Flush(PartHandle),
+}
+
+/// Which writes wait.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Hold {
+    None,
+    All,
+    /// Writes to the part that start below the offset.
+    Below(PartHandle, u64),
+    /// Flushes of the part.
+    Flushes(PartHandle),
+}
+
+impl Hold {
+    fn holds(self, part: &PartHandle, offset: u64) -> bool {
+        match self {
+            Self::None => false,
+            Self::All => true,
+            Self::Below(held, end) => held == *part && offset < end,
+            Self::Flushes(_) => false,
+        }
+    }
+
+    fn holds_flush(self, part: &PartHandle) -> bool {
+        self == Self::Flushes(*part)
+    }
 }
 
 impl WatchedStorage {
     pub fn new(inner: Arc<dyn StoragePort>) -> Arc<Self> {
         Arc::new(Self {
             inner,
-            writes: Mutex::new(Vec::new()),
+            accesses: Mutex::new(Vec::new()),
             calls: AtomicUsize::new(0),
             waiting: AtomicUsize::new(0),
             is_failing: AtomicBool::new(false),
             is_flush_failing: AtomicBool::new(false),
-            is_held: watch::Sender::new(false),
+            held: watch::Sender::new(Hold::None),
         })
     }
 
     /// Every write so far: the part and the bytes it covered.
     pub fn writes(&self) -> Vec<(PartHandle, Range<u64>)> {
-        self.writes.lock().expect("writes lock").clone()
+        let accesses = self.accesses();
+        let writes = accesses.into_iter().filter_map(|access| match access {
+            Access::Write(part, range) => Some((part, range)),
+            Access::Flush(_) => None,
+        });
+        writes.collect()
+    }
+
+    /// Every write and flush so far, in order.
+    pub fn accesses(&self) -> Vec<Access> {
+        self.lock().clone()
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Vec<Access>> {
+        self.accesses.lock().expect("accesses lock")
     }
 
     /// How many reads and writes were made through it.
@@ -49,7 +96,8 @@ impl WatchedStorage {
         self.calls.load(Ordering::SeqCst)
     }
 
-    /// How many writes wait for [`WatchedStorage::release`] now.
+    /// How many writes, and flushes held, wait for
+    /// [`WatchedStorage::release`] now.
     pub fn waiting(&self) -> usize {
         self.waiting.load(Ordering::SeqCst)
     }
@@ -66,15 +114,28 @@ impl WatchedStorage {
 
     /// Makes writes wait until [`WatchedStorage::release`].
     pub fn hold(&self) {
-        self.is_held.send_replace(true);
+        self.held.send_replace(Hold::All);
+    }
+
+    /// Makes writes to `part` that start below `end` wait until
+    /// [`WatchedStorage::release`], as a part store's header writes do.
+    pub fn hold_below(&self, part: PartHandle, end: u64) {
+        self.held.send_replace(Hold::Below(part, end));
+    }
+
+    /// Makes flushes of `part`, and no write, wait until
+    /// [`WatchedStorage::release`].
+    pub fn hold_flushes(&self, part: PartHandle) {
+        self.held.send_replace(Hold::Flushes(part));
     }
 
     pub fn release(&self) {
-        self.is_held.send_replace(false);
+        self.held.send_replace(Hold::None);
     }
 }
 
-/// One write counted as waiting while it is held, dropped or not.
+/// One write or flush counted as waiting while it is held, dropped or
+/// not.
 struct Waiting<'a>(&'a AtomicUsize);
 
 impl<'a> Waiting<'a> {
@@ -104,7 +165,8 @@ impl StoragePort for WatchedStorage {
     async fn write_at(&self, part: &PartHandle, offset: u64, data: Bytes) -> Result<(), StorageError> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         let waiting = Waiting::new(&self.waiting);
-        let _ = self.is_held.subscribe().wait_for(|is_held| !is_held).await;
+        let mut held = self.held.subscribe();
+        let _ = held.wait_for(|hold| !hold.holds(part, offset)).await;
         drop(waiting);
         if self.is_failing.load(Ordering::SeqCst) {
             return Err(StorageError {
@@ -116,7 +178,7 @@ impl StoragePort for WatchedStorage {
         }
         let range = offset..offset + data.len() as u64;
         self.inner.write_at(part, offset, data).await?;
-        self.writes.lock().expect("writes lock").push((*part, range));
+        self.lock().push(Access::Write(*part, range));
         Ok(())
     }
 
@@ -126,6 +188,11 @@ impl StoragePort for WatchedStorage {
     }
 
     async fn flush(&self, part: &PartHandle) -> Result<(), StorageError> {
+        let is_held = self.held.borrow().holds_flush(part);
+        let waiting = is_held.then(|| Waiting::new(&self.waiting));
+        let mut held = self.held.subscribe();
+        let _ = held.wait_for(|hold| !hold.holds_flush(part)).await;
+        drop(waiting);
         if self.is_flush_failing.load(Ordering::SeqCst) {
             return Err(StorageError {
                 kind: StorageErrorKind::Other,
@@ -134,7 +201,13 @@ impl StoragePort for WatchedStorage {
                 message: "the disk went away".to_owned(),
             });
         }
-        self.inner.flush(part).await
+        self.inner.flush(part).await?;
+        self.lock().push(Access::Flush(*part));
+        Ok(())
+    }
+
+    async fn size(&self, part: &PartHandle) -> Result<u64, StorageError> {
+        self.inner.size(part).await
     }
 
     async fn close(&self, part: PartHandle) -> Result<(), StorageError> {

@@ -63,6 +63,8 @@ struct State {
 struct Part {
     target: PathBuf,
     data: Vec<u8>,
+    /// The bytes as the last flush left them, which a crash keeps.
+    flushed: Vec<u8>,
     /// Another handle discarded the target: as on a disk, this one still
     /// takes writes, and its bytes go nowhere once it closes.
     is_unlinked: bool,
@@ -108,6 +110,7 @@ impl StoragePort for MemoryStorage {
         let data = state.closed.remove(target.as_path()).unwrap_or_default();
         let part = Part {
             target: target.as_path().to_owned(),
+            flushed: data.clone(),
             data,
             is_unlinked: false,
             is_finished: false,
@@ -143,7 +146,15 @@ impl StoragePort for MemoryStorage {
     }
 
     async fn flush(&self, part: &PartHandle) -> Result<(), StorageError> {
-        self.lock().part(part, "flush").map(|_| ())
+        let mut state = self.lock();
+        let part = state.part(part, "flush")?;
+        part.flushed.clone_from(&part.data);
+        Ok(())
+    }
+
+    async fn size(&self, part: &PartHandle) -> Result<u64, StorageError> {
+        let mut state = self.lock();
+        Ok(state.part(part, "size")?.data.len() as u64)
     }
 
     async fn close(&self, part: PartHandle) -> Result<(), StorageError> {
@@ -271,28 +282,10 @@ impl StoragePort for MemoryStorage {
     }
 
     async fn check_folder(&self, folder: &Path) -> Result<(), StorageError> {
-        match self.lock().folder(folder) {
-            None => Err(error(StorageErrorKind::NotFound, "check_folder", Some(folder))),
-            Some(false) => Err(error(
-                StorageErrorKind::PermissionDenied,
-                "check_folder",
-                Some(folder),
-            )),
-            Some(true) => Ok(()),
-        }
+        self.lock().check_folder(folder)
     }
 
     async fn free_space(&self, folder: &Path) -> Result<FreeSpace, StorageError> {
-        let state = self.lock();
-        if let Some(space) = state.spaces.get(folder) {
-            return Ok(space.clone());
-        }
-        if !state.folders.contains_key(folder) {
-            return Err(error(StorageErrorKind::NotFound, "free_space", Some(folder)));
-        }
-        Ok(FreeSpace {
-            volume: "Memory".to_owned(),
-            available_bytes: u64::MAX,
-        })
+        self.lock().free_space(folder)
     }
 }

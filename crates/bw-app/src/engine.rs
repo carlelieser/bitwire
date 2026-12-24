@@ -12,6 +12,7 @@ use bw_core::job::{Event, PauseReason, ResumeScope};
 use bw_core::locator::{Handles, Locator};
 use bw_core::path::TargetPath;
 use bw_core::ports::{JobRecord, NetEnvPort, RandomPort, StoragePort, VerifyPort};
+use bw_core::text_bounds::{self, JobText};
 use tokio::sync::{broadcast, mpsc, watch};
 use tokio::task::JoinHandle;
 
@@ -305,6 +306,8 @@ impl Core {
 }
 
 pub(crate) fn absolute(folder: &std::path::Path) -> Result<(), AppError> {
+    let text = folder.display().to_string();
+    text_bounds::check(JobText::Directory, &text).map_err(AppError::TooLong)?;
     if folder.is_absolute() {
         return Ok(());
     }

@@ -1,6 +1,7 @@
 use crate::support::records::record;
 use bw_core::api::commands::{ConnectionStatus, ConnectionView};
 use bw_core::api::job::{JobState, JobView, ListParams};
+use bw_core::bounded::{Label, Message};
 use bw_core::checksum::{Algorithm, Checksum, ChecksumOrigin, ChecksumScope, Digest};
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State};
 use bw_core::ports::{DiskFull, FailureDetail, JobRecord};
@@ -35,7 +36,7 @@ fn a_full_disk_pause_carries_the_volume_and_the_room_it_needs() {
     };
     let job = JobRecord {
         disk_full: Some(DiskFull {
-            volume: "Backup".to_owned(),
+            volume: Label::cut("Backup"),
             needed_bytes: Some(6),
         }),
         ..record(paused)
@@ -54,7 +55,7 @@ fn a_full_disk_pause_without_a_known_shortfall_names_only_the_volume() {
     };
     let job = JobRecord {
         disk_full: Some(DiskFull {
-            volume: "Backup".to_owned(),
+            volume: Label::cut("Backup"),
             needed_bytes: None,
         }),
         ..record(paused)
@@ -97,7 +98,7 @@ fn a_failed_job_carries_the_engine_message() {
         failed_step: None,
     });
     let job = JobRecord {
-        error_message: Some("example.com answered 500".to_owned()),
+        error_message: Some(Message::cut("example.com answered 500")),
         error_detail: None,
         error_challenge: None,
         context_revision: 0,
@@ -119,7 +120,7 @@ fn a_failed_job_carries_the_detail_of_its_failure() {
         failed_step: None,
     });
     let job = JobRecord {
-        error_message: Some("the credential store could not be reached: locked".to_owned()),
+        error_message: Some(Message::cut("the credential store could not be reached: locked")),
         error_detail: Some(FailureDetail::CredentialsUnavailable),
         context_revision: 0,
         ..record(failed)
@@ -134,7 +135,7 @@ fn a_failed_job_carries_the_detail_of_its_failure() {
 #[test]
 fn a_probed_job_reports_its_type_and_range_support() {
     let job = JobRecord {
-        mime: Some("application/x-iso9660-image".to_owned()),
+        mime: Some(Label::cut("application/x-iso9660-image")),
         has_ranges: Some(false),
         ..record(State::Active)
     };

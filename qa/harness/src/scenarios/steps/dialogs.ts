@@ -40,10 +40,26 @@ export function waitForProbed(app: AppSession, boundMs: number): Promise<true> {
   });
 }
 
+/**
+ * Waits until the add dialog's text is the same in two reads 500 ms apart: lines such as "Will save as" arrive after
+ * the probe, and a click while the dialog re-lays out can land on nothing (seen in the soak, 2 clicks in 100).
+ */
+export function waitForSteadyDialog(app: AppSession, boundMs: number): Promise<true> {
+  let last = "";
+  return waitFor("add dialog steady for 500 ms", boundMs, async () => {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const now = await addDialogText(app);
+    const isSteady = now === last;
+    last = now;
+    return isSteady ? true : undefined;
+  });
+}
+
 /** Adds links through the dialog and presses Download; returns what the dialog showed before. */
 export async function addThroughDialog(context: ScenarioContext, links: string[], label: string) {
   const typed = await openAndType(context, links);
   const app = await context.launchedApp();
+  await waitForSteadyDialog(app, 5_000);
   const shots = await context.evidence.step(`${label}-dialog`, app);
   await clickDownload(app, 5_000);
   await waitForGone(app.browser, "#add-inputs", 5_000);

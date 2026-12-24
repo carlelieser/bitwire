@@ -33,11 +33,25 @@ write_files:
       [daemon]
       AutomaticLoginEnable=true
       AutomaticLogin=qa
+  # No screen blanking or lock: a long run has no input for minutes, and a locked
+  # screen takes the window's focus (QA-SOAK-02). gsettings needs a session bus,
+  # which runcmd has not, so these are dconf system defaults.
+  - path: /etc/dconf/profile/user
+    content: |
+      user-db:user
+      system-db:local
+  - path: /etc/dconf/db/local.d/00-qa
+    content: |
+      [org/gnome/desktop/session]
+      idle-delay=uint32 0
+      [org/gnome/desktop/screensaver]
+      lock-enabled=false
+      idle-activation-enabled=false
 runcmd:
   - apt-get remove -y gnome-initial-setup update-notifier
   - su - qa -c 'mkdir -p ~/.config && echo yes > ~/.config/gnome-initial-setup-done'
   - systemctl set-default graphical.target
-  - sudo -u qa gsettings set org.gnome.desktop.session idle-delay 0 || true
+  - dconf update
   - su - qa -c 'curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.97.1'
   - su - qa -c 'curl -fsSL https://deb.nodesource.com/setup_24.x -o /tmp/ns.sh' && bash /tmp/ns.sh && apt-get install -y nodejs
   - corepack enable && su - qa -c 'corepack prepare pnpm@10.26.0 --activate'

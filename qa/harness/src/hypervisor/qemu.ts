@@ -41,7 +41,14 @@ export class QemuHypervisor implements Hypervisor {
     const pid = this.pid;
     if (pid === undefined) return;
     await this.client().execute("system_powerdown");
-    await waitFor("guest powered off", boundMs, async () => (isRunning(pid) ? undefined : true));
+    const isOff = await waitFor("guest powered off", boundMs, async () => (isRunning(pid) ? undefined : true)).catch(() => false);
+    if (!isOff) {
+      // The guest ignored the power button past the bound (seen once at the end of a long soak); the snapshot is
+      // reverted before the next run, so ending QEMU loses nothing that a run keeps.
+      console.warn(`guest did not power off within ${boundMs} ms; ending QEMU`);
+      await this.client().execute("quit").catch(() => undefined);
+      await waitFor("QEMU ended", 10_000, async () => (isRunning(pid) ? undefined : true));
+    }
     this.qmp?.close();
     this.qmp = undefined;
     this.pid = undefined;

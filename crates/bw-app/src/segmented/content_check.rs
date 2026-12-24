@@ -5,13 +5,12 @@
 
 use std::ops::Range;
 
-use bw_core::checksum::{Algorithm, Checksum, ChecksumOrigin, ChecksumScope, Digest};
+use bw_core::checksum::{Algorithm, Checksum, ChecksumOrigin, ChecksumScope, Digest, with_pieces};
 use bw_core::ports::{ContentDigests, JobRecord};
 use bw_core::request::RangeRequest;
 use bytes::Bytes;
 
 use super::Fetch;
-use super::range_checks::with_pieces;
 use crate::actor::Halt;
 use crate::verify::{HasherFailure, Hashers};
 
