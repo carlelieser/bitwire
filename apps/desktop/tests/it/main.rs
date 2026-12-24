@@ -16,6 +16,7 @@ mod left_over;
 mod link;
 mod link_pace;
 mod link_start;
+mod login_item;
 mod notify;
 mod opened;
 #[cfg(all(feature = "qa-webdriver", target_os = "macos"))]

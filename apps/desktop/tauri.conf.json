@@ -51,8 +51,8 @@
     "windows": {
       "nsis": { "installerHooks": "windows/hooks.nsh" },
       "wix": {
-        "fragmentPaths": ["windows/notifications.wxs"],
-        "componentRefs": ["NotificationRegistration"]
+        "fragmentPaths": ["windows/notifications.wxs", "windows/login_item.wxs"],
+        "componentRefs": ["NotificationRegistration", "LoginItemCleanup"]
       }
     }
   }

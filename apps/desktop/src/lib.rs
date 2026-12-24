@@ -16,6 +16,7 @@ pub mod launch;
 pub mod left_over;
 pub mod limit_window;
 pub mod link;
+pub mod login_item;
 pub mod notify;
 pub mod opened;
 #[cfg(all(feature = "qa-webdriver", target_os = "macos"))]
@@ -109,6 +110,8 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         window::apply_shell_settings,
         window::has_tray,
         window::view_shown,
+        login_item::launch_at_login,
+        login_item::set_launch_at_login,
         tray::plugins::set_tray_plugins,
         update::update_status,
         update::update_check,
