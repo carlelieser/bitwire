@@ -50,7 +50,10 @@ fn another_processs_pruning_keeps_a_running_processs_reports() {
 
     keep_a_crash(&reports, 30);
 
-    assert_eq!(names_in(&folder), sorted(of_process_1(20..30).chain([ours(30, 0)])));
+    assert_eq!(
+        names_in(&folder),
+        sorted(of_process_1(20..30).chain([ours(30, 0)]))
+    );
 }
 
 #[test]

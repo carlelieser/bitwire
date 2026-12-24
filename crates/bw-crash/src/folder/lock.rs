@@ -71,7 +71,10 @@ pub(super) fn hold(folder: &Path, lock: &RunLock) -> io::Result<File> {
             Err(TryLockError::Error(error)) => return Err(error),
         }
     }
-    Err(io::Error::new(io::ErrorKind::WouldBlock, "another process holds the run's lock"))
+    Err(io::Error::new(
+        io::ErrorKind::WouldBlock,
+        "another process holds the run's lock",
+    ))
 }
 
 /// The runs whose locks among `names` are held, `ours` aside. The lock of
