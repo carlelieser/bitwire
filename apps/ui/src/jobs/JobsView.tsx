@@ -24,6 +24,7 @@ import { actionRunner, createDialogs, whileConnected } from "./hooks";
 import { ListAndDetails } from "./ListAndDetails";
 import { ListTop } from "./ListTop";
 import { JobSheets } from "./JobSheets";
+import { resumeAllRunner } from "./failure";
 import { createReveal } from "./reveal";
 import { createSelected } from "./selected";
 import type { RowMoves } from "./rowDrag";
@@ -58,7 +59,7 @@ export function JobsView(props: JobsViewProps) {
   const base = sizeBase(navigator.platform);
   const findJob = (input: string) => table.withInput(input)?.job;
   const { session: adder, route, isDropOver } = createAddFlow({ api, shell: props.shell, findJob, isMac, isSkipping: props.skipAddDialog });
-  const reveal = createReveal(props.sidebar, table);
+  const reveal = createReveal(props.sidebar, api);
   const added = ({ ids, jobs }: AddedJobs, notice: string | undefined) => {
     adder.close();
     if (jobs.length === ids.length) {
@@ -75,8 +76,9 @@ export function JobsView(props: JobsViewProps) {
   onCleanup(usePlugins()?.runner.onReveal(reveal.showId) ?? (() => undefined));
   onCleanup(props.shell.onShowJobs(reveal.showIds));
   createDesktopAlerts({ shell: props.shell, add: (text) => void route(text) });
-  const dialogs = createDialogs(api, table, data.refresh.revision);
-  const onAction = whileConnected(props.isDimmed, actionRunner(api, props.shell, dialogs.handlers));
+  const dialogs = createDialogs({ api, transport: props.transport, table, shell: props.shell, isDimmed: props.isDimmed });
+  const onAction = whileConnected(props.isDimmed, actionRunner(api, dialogs.handlers));
+  const resumeAll = () => (props.isDimmed() ? undefined : resumeAllRunner(api)());
   const reorder: RowMoves = {
     isAllowed: () => (data.refresh.revision(), canReorder({ view: props.sidebar.view(), sort: table.sort, isDimmed: props.isDimmed(), isSearching: search.isActive() })),
     move: (params) => void sendMove(api, params),
@@ -90,7 +92,7 @@ export function JobsView(props: JobsViewProps) {
   return (
     <CategoriesProvider value={data.liveCategories}>
       <ListAndDetails {...list} rowHeight={props.rowHeight}>
-        <ListTop data={data} search={search} focus={focus} view={props.sidebar.view()} isMac={isMac} onAdd={onAdd} onResumeAll={() => onAction("resume", data.pausedIds())} />
+        <ListTop data={data} search={search} focus={focus} view={props.sidebar.view()} isMac={isMac} onAdd={onAdd} onResumeAll={resumeAll} />
       </ListAndDetails>
       <DropHint isOver={isDropOver} />
       <PaletteHost context={palette} />
