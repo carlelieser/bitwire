@@ -8,7 +8,7 @@ use bw_core::ports::{Direction, JobMatch, JobOrder, SortBy};
 
 use crate::support::view_jobs::{Jobs, at_speed, job, state};
 
-fn by_name() -> ViewQuery {
+pub(crate) fn by_name() -> ViewQuery {
     let order = JobOrder {
         by: SortBy::Name,
         direction: Direction::Ascending,
@@ -19,7 +19,7 @@ fn by_name() -> ViewQuery {
     }
 }
 
-fn by_speed() -> ViewQuery {
+pub(crate) fn by_speed() -> ViewQuery {
     let live = LiveSort {
         by: LiveBy::Speed,
         direction: Direction::Descending,
@@ -35,7 +35,7 @@ fn by_speed() -> ViewQuery {
 }
 
 /// Jobs `a`, `b`, `c`, … numbered from 1, queued, with speeds 1, 2, 3, ….
-fn jobs(count: u64) -> Jobs {
+pub(crate) fn jobs(count: u64) -> Jobs {
     let mut jobs = Jobs::default();
     for number in 1..=count {
         let name = char::from(b'a' + u8::try_from(number - 1).expect("few")).to_string();
@@ -44,11 +44,11 @@ fn jobs(count: u64) -> Jobs {
     jobs
 }
 
-fn id(number: u64) -> JobId {
+pub(crate) fn id(number: u64) -> JobId {
     JobId::from_parts(number, u128::from(number))
 }
 
-fn open(query: &ViewQuery, jobs: &Jobs) -> View {
+pub(crate) fn open(query: &ViewQuery, jobs: &Jobs) -> View {
     View::open(query.clone(), &jobs.members(&query.filter))
 }
 
@@ -93,7 +93,7 @@ fn a_changed_member_keeps_its_index_under_a_frozen_sort() {
     let mut jobs = jobs(4);
     let query = by_speed();
     let mut view = open(&query, &jobs);
-    assert_eq!(view.set_window(0, 2), None);
+    assert_eq!(view.set_window(0, 2).closed, None);
     for (number, speed) in [(3, 99), (1, 50)] {
         jobs.set_reading(id(number), at_speed(speed));
         jobs.get_mut(id(number)).completed_bytes = 7;
@@ -168,7 +168,7 @@ fn a_batch_of_more_than_max_ops_is_one_reset() {
 fn a_rename_within_the_window_is_changed_and_a_newcomer_entered() {
     let mut jobs = jobs(4);
     let mut view = open(&by_name(), &jobs);
-    assert_eq!(view.set_window(0, 3), None);
+    assert_eq!(view.set_window(0, 3).closed, None);
     rename(&mut jobs, &mut view, "bb", 1);
     jobs.put(job(5, "ab"), Reading::default());
     view.refresh(jobs.seen(id(5), &JobMatch::default()));
@@ -207,7 +207,7 @@ fn rename(jobs: &mut Jobs, view: &mut View, name: &str, times: usize) {
 fn moving_the_window_sends_the_pending_change_against_the_old_one() {
     let mut jobs = jobs(5);
     let mut view = open(&by_name(), &jobs);
-    assert_eq!(view.set_window(0, 2), None);
+    assert_eq!(view.set_window(0, 2).closed, None);
     jobs.get_mut(id(2)).name = "z".to_owned();
     view.refresh(jobs.seen(id(2), &JobMatch::default()));
     let old = view.rows(0, 2);
@@ -218,7 +218,7 @@ fn moving_the_window_sends_the_pending_change_against_the_old_one() {
         entered: vec![id(3)],
         changed: vec![],
     };
-    assert_eq!(view.set_window(1, 2), Some(expected));
+    assert_eq!(view.set_window(1, 2).closed, Some(expected));
     let ids = view.rows(1, 2);
     let brought: Vec<_> = ids.iter().filter(|id| !old.contains(id)).copied().collect();
     assert_eq!((ids, brought), (vec![id(3), id(4)], vec![id(4)]));
