@@ -83,5 +83,6 @@ to `qa-base`.
      - Check 2.2 [D2]: `settings.get` shows the download folder is the OS Downloads folder, category sorting off, launch at login off, crash reports (`telemetry.crash_reports`) off. No usage statistics setting is read: FEATURES §F-7.3 says Bitwire collects none and shows no switch for them.
   3. Quit and start the app again — wait: main window, bound 10 s.
      - Check 3.1 [D2]: no welcome flow.
-- Goal: the person lands in the main window with documented defaults.
+- While F-5.1's Welcome flow carries its status clause (P-68: "This is not built yet: until it is, every launch, the first included, opens on the main window, and Settings → General has no way to run the flow.", carried by #244), checks 1.1 and 3.1 score NOT BUILT when no flow shows. Check 2.1 is still scored, because the clause says the first launch opens on the main window. Check 2.2 is still scored too: the defaults hold without the flow.
+- Goal: the person lands in the main window with documented defaults; while the flow is not built (P-68), on the All view's first-run empty state.
 - Keyboard-alone variant: `Tab` to **Skip setup**, `Enter`.

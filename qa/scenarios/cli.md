@@ -82,12 +82,13 @@ from the home folder, with stdout, stderr and the exit status kept apart.
        1 s of the first, and `Speed limit: Unlimited` within 1 s of the
        second; both exit 0.
 - A command F-5.2 lists that the CLI does not have (its `--help` is a
-  usage error) fails the checks of its step with what the CLI printed. The
-  checks that needed a download made by `bitwire add` are BLOCKED when `add`
-  is missing. Product decision P-42: once F-5.2 carries the status clause
-  that only `config` is built, the checks of the other commands score NOT
-  BUILT instead, as long as the clause stands.
-- Goal: every check met.
+  usage error): while F-5.2's status clause stands ("Of these, only
+  `config` is built yet … refuses them as unrecognized subcommands, exit
+  `2`", merged in #225), its step's checks score NOT BUILT when the CLI
+  refuses it with exit 2, and FAIL at S2 when it refuses it any other way
+  (P-42). The checks that needed a download made by `bitwire add` are
+  BLOCKED when `add` is missing, unless already NOT BUILT.
+- Goal: every check met, a NOT BUILT check aside (P-42).
 - Keyboard-alone variant: not applicable (C2, no window but step 7).
 - Not here: the CLI side of the P-38 torrent gate (`bitwire add` with a
   magnet). P-42 keeps it out of the torrent gate scenario while `add` is

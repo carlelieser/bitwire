@@ -31,7 +31,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bw_app::Engine;
-use bw_core::api::{ErrorKind, RpcError};
+use bw_core::api::{ErrorData, ErrorKind, RpcError};
 use bw_core::ports::DomainEvent;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -140,10 +140,37 @@ fn parse<T: DeserializeOwned>(params: Value) -> Result<T, RpcError> {
     } else {
         params
     };
-    serde_path_to_error::deserialize(params).map_err(|error| {
-        let message = invalid_params(&error.path().to_string(), &error.inner().to_string());
-        RpcError::new(ErrorKind::InvalidParams, message)
-    })
+    serde_path_to_error::deserialize(params)
+        .map_err(|error| params_refused(&error.path().to_string(), &error.inner().to_string()))
+}
+
+/// The refusal of params that went wrong at `path`. A field this engine
+/// does not know is named where it was given, in `data.path` (the path
+/// ends at it), so a client that sent a field an older engine lacks learns
+/// it was not acted on.
+fn params_refused(path: &str, cause: &str) -> RpcError {
+    if !cause.starts_with("unknown field `") {
+        return RpcError::new(ErrorKind::InvalidParams, invalid_params(path, cause));
+    }
+    let mut data = ErrorData::of(ErrorKind::InvalidParams);
+    data.path = Some(unknown_field_path(path, cause));
+    RpcError::with_data(data, "this engine does not take this field")
+}
+
+/// The path to the unknown field `cause` names. Serde's path stops before
+/// it inside an internally tagged enum, which is read whole first, so the
+/// field is added there.
+fn unknown_field_path(path: &str, cause: &str) -> String {
+    let field = cause
+        .strip_prefix("unknown field `")
+        .and_then(|rest| rest.split_once('`'))
+        .map(|(field, _)| field);
+    match field {
+        Some(field) if !path.ends_with(&format!(".{field}")) && path != field => {
+            format!("{path}.{field}")
+        }
+        _ => path.to_owned(),
+    }
 }
 
 /// What a refusal of params says: where they went wrong, and which field

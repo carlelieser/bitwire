@@ -33,7 +33,7 @@ const refusal = (field: string, path: string) => new EngineError({ code: 1104, m
 
 async function open(inputs: string[]) {
   const engine = stubEngine();
-  const form = createRoot(() => createAddForm(engine.api, inputs.join("\n"), () => undefined));
+  const form = createRoot(() => createAddForm(engine.api, inputs.join("\n"), { findJob: () => undefined }));
   engine.probes().forEach((call) => call.answer(found(1)));
   await vi.advanceTimersByTimeAsync(0);
   return { ...engine, form };
@@ -176,7 +176,7 @@ describe("a refusal from job.add that is cleared again", () => {
 
   it("probes a row refused before its first probe finished", async () => {
     const engine = stubEngine();
-    const form = createRoot(() => createAddForm(engine.api, LINK, () => undefined));
+    const form = createRoot(() => createAddForm(engine.api, LINK, { findJob: () => undefined }));
     const session = { ...engine, form };
     await pressDownload(session, "maxConnections");
     expect(form.selected()?.status.kind).toBe("refused");

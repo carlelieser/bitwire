@@ -134,30 +134,13 @@ describe("submit", () => {
     expect(addInput(checking("https://a.example/x"))).toBe("https://a.example/x");
   });
 
-  it("pauses what it added for Add paused", async () => {
+  it("adds paused in the add itself for Add paused, and pauses nothing after", async () => {
     const { caller, calls } = engine();
 
     await submit(new EngineApi(caller), { entries: [checking("https://a.example/x")], folder: "", isPaused: true });
 
-    expect(calls.map((call) => call[0])).toEqual(["job.add", "job.pause"]);
-    expect(calls[1]?.[1]).toEqual({ ids: ["j1"] });
-  });
-
-  it("pauses every added job for Add paused, past the views the add lists", async () => {
-    const calls: unknown[][] = [];
-    const view = { id: "j1", queue: "q", name: "x", input: "i", state: "queued", completedBytes: 0, createdAt: 0 };
-    const answers: Record<string, unknown> = {
-      "job.add": { jobs: [view], addedCount: 3, ids: ["j1", "j2", "j3"] },
-      "job.pause": { jobs: [], changedCount: 3, ids: ["j1", "j2", "j3"] },
-    };
-    const caller: RpcCaller = { call: (...args: unknown[]) => (calls.push(args), Promise.resolve(answers[args[0] as string])) };
-    const entries = ["https://a.example/1", "https://a.example/2", "https://a.example/3"].map((link) => checking(link));
-
-    const added = await submit(new EngineApi(caller), { entries, folder: "", isPaused: true });
-
-    expect(calls[1]).toEqual(["job.pause", { ids: ["j1", "j2", "j3"] }]);
-    expect(added.jobs).toEqual([view]);
-    expect(added.addedCount).toBe(3);
+    expect(calls.map((call) => call[0])).toEqual(["job.add"]);
+    expect(calls[0]?.[1]).toMatchObject({ options: { start: "paused" } });
   });
 });
 

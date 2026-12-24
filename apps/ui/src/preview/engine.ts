@@ -58,6 +58,7 @@ export class FakeEngine implements EngineMethods {
   private readonly pluginSignIns: ReadonlySet<string>;
   private readonly listing: Listing;
   private readonly clockWatch: ClockWatch | undefined;
+  private failedCountReads: number;
 
   constructor(scenario: Scenario, now: number) {
     const sample = scenario.jobs(now);
@@ -86,6 +87,7 @@ export class FakeEngine implements EngineMethods {
     this.now = now;
     this.probeMs = scenario.probeMs;
     this.clockWatch = scenario.clockWatch;
+    this.failedCountReads = scenario.failedCountReads ?? 0;
   }
 
   /** Waits as long as the scenario says a probe takes, and as the engine waits for a busy host's connections. */
@@ -172,7 +174,13 @@ export class FakeEngine implements EngineMethods {
     await this.slowSearch.ready(params.query);
     return this.jobs.list(params);
   };
-  jobCounts: EngineApi["jobCounts"] = async () => jobCounts(this.jobs.all());
+  jobCounts: EngineApi["jobCounts"] = async () => {
+    if (this.failedCountReads > 0) {
+      this.failedCountReads -= 1;
+      throw refused({ kind: "internal" }, "the engine is not ready");
+    }
+    return jobCounts(this.jobs.all());
+  };
   jobCheckDuplicates: EngineApi["jobCheckDuplicates"] = async (params) => checkDuplicates(this.jobs.all(), params);
   jobProbe: EngineApi["jobProbe"] = async (params) => {
     await this.probeTime(params.input);

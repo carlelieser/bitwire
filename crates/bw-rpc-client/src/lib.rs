@@ -7,7 +7,9 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 
-use bw_core::api::{API_VERSION, ClientInfo, HelloParams, HelloResult, Id, Request, RpcError, frame_header};
+use bw_core::api::{
+    API_VERSION, ClientInfo, HelloParams, HelloResult, Id, MAX_FRAME_LEN, Request, RpcError, frame_header,
+};
 use bw_core::paths::{self, Endpoint};
 
 mod events;
@@ -33,6 +35,11 @@ pub enum ClientError {
     Rpc(RpcError),
     /// The engine's reply was not valid for the request.
     Protocol(String),
+    /// The call is larger than one message holds: it was not sent, and the
+    /// connection stays.
+    TooLarge {
+        len: usize,
+    },
 }
 
 /// A refusal reads as the engine's message alone; its code and data stay in
@@ -43,6 +50,10 @@ impl fmt::Display for ClientError {
             Self::Io(error) => write!(formatter, "connection failed: {error}"),
             Self::Rpc(error) => formatter.write_str(&error.message),
             Self::Protocol(message) => write!(formatter, "bad reply from engine: {message}"),
+            Self::TooLarge { len } => write!(
+                formatter,
+                "the call is {len} bytes, more than the {MAX_FRAME_LEN} one message holds"
+            ),
         }
     }
 }
@@ -146,8 +157,7 @@ impl Client {
 
     async fn send(&self, request: Request) -> Result<(), ClientError> {
         let request = serde_json::to_vec(&request).map_err(io::Error::other)?;
-        let header =
-            frame_header(request.len()).map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+        let header = frame_header(request.len()).map_err(|error| ClientError::TooLarge { len: error.len })?;
         let mut writer = self.writer.lock().await;
         writer.write_all(&header).await?;
         writer.write_all(&request).await?;

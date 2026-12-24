@@ -5,7 +5,8 @@
       {"state": "active", "totalBytes": 10, "completedBytes": 5},
       {"state": "active", "totalBytes": 30, "completedBytes": 20}
     ],
-    "expected": {"completedBytes": 25, "totalBytes": 40}
+    "expected": {"completedBytes": 25, "totalBytes": 40},
+    "expectedInView": {"count": 2, "replacedCount": 0, "states": [{"state": "active", "count": 2}], "queues": [{"id": "a", "count": 2}]}
   },
   {
     "about": "a job of unknown size adds its bytes done to neither total",
@@ -13,7 +14,8 @@
       {"state": "complete", "totalBytes": 12, "completedBytes": 12},
       {"state": "paused", "completedBytes": 7}
     ],
-    "expected": {"completedBytes": 12, "totalBytes": 12}
+    "expected": {"completedBytes": 12, "totalBytes": 12},
+    "expectedInView": {"count": 2, "replacedCount": 0, "states": [{"state": "paused", "count": 1}, {"state": "complete", "count": 1}], "queues": [{"id": "a", "count": 2}]}
   },
   {
     "about": "a known size of zero is known",
@@ -21,7 +23,8 @@
       {"state": "complete", "totalBytes": 0, "completedBytes": 0},
       {"state": "paused", "completedBytes": 9}
     ],
-    "expected": {"completedBytes": 0, "totalBytes": 0}
+    "expected": {"completedBytes": 0, "totalBytes": 0},
+    "expectedInView": {"count": 2, "replacedCount": 0, "states": [{"state": "paused", "count": 1}, {"state": "complete", "count": 1}], "queues": [{"id": "a", "count": 2}]}
   },
   {
     "about": "jobs of unknown size alone add up to nothing",
@@ -29,12 +32,14 @@
       {"state": "active", "completedBytes": 3},
       {"state": "queued", "completedBytes": 0}
     ],
-    "expected": {"completedBytes": 0, "totalBytes": 0}
+    "expected": {"completedBytes": 0, "totalBytes": 0},
+    "expectedInView": {"count": 2, "replacedCount": 0, "states": [{"state": "queued", "count": 1}, {"state": "active", "count": 1}], "queues": [{"id": "a", "count": 2}]}
   },
   {
     "about": "no jobs",
     "jobs": [],
-    "expected": {"completedBytes": 0, "totalBytes": 0}
+    "expected": {"completedBytes": 0, "totalBytes": 0},
+    "expectedInView": {"count": 0, "replacedCount": 0, "states": [], "queues": []}
   },
   {
     "about": "a queued, a paused with bytes done and no size, a paused, and a finished job",
@@ -45,6 +50,17 @@
       {"state": "paused", "completedBytes": 12},
       {"state": "complete", "totalBytes": 12, "completedBytes": 12}
     ],
-    "expected": {"completedBytes": 12, "totalBytes": 12}
+    "expected": {"completedBytes": 12, "totalBytes": 12},
+    "expectedInView": {"count": 4, "replacedCount": 0, "states": [{"state": "queued", "count": 1}, {"state": "paused", "count": 2}, {"state": "complete", "count": 1}], "queues": [{"id": "a", "count": 4}]}
+  },
+  {
+    "about": "jobs whose file was replaced, and jobs in two queues",
+    "jobs": [
+      {"state": "complete", "totalBytes": 5, "completedBytes": 5, "queue": "b", "fileReplaced": true},
+      {"state": "failed", "totalBytes": 8, "completedBytes": 2},
+      {"state": "complete", "totalBytes": 1, "completedBytes": 1, "queue": "b"}
+    ],
+    "expected": {"completedBytes": 8, "totalBytes": 14},
+    "expectedInView": {"count": 3, "replacedCount": 1, "states": [{"state": "failed", "count": 1}, {"state": "complete", "count": 2}], "queues": [{"id": "a", "count": 1}, {"id": "b", "count": 2}]}
   }
 ]

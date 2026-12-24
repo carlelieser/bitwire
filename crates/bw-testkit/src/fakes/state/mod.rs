@@ -33,6 +33,8 @@ pub struct MemoryState {
     commits: Changes,
     checksum_writes: AtomicUsize,
     job_list_reads: AtomicUsize,
+    /// Writes that land just after the next listing read.
+    after_list: Mutex<Vec<StateWrite>>,
 }
 
 impl MemoryState {
@@ -49,6 +51,20 @@ impl MemoryState {
     /// How many reads of several jobs, `jobs` or `find_jobs`, were made.
     pub fn job_list_reads(&self) -> usize {
         self.job_list_reads.load(Ordering::SeqCst)
+    }
+
+    /// Commits `writes` just after the next listing read returns, as a
+    /// change between two reads of one page would land.
+    pub fn after_next_list(&self, writes: Vec<StateWrite>) {
+        self.after_list.lock().expect("state lock").extend(writes);
+    }
+
+    fn land_after_list(&self) {
+        let writes = std::mem::take(&mut *self.after_list.lock().expect("state lock"));
+        let mut data = self.data.lock().expect("state lock");
+        for write in writes {
+            data.apply(write).expect("a write after a listing applies");
+        }
     }
 
     fn read<T>(&self, read: impl FnOnce(&Data) -> T) -> Result<T, StateError> {
@@ -213,12 +229,23 @@ impl StatePort for MemoryState {
     async fn list_jobs(&self, query: &JobQuery) -> Result<JobPage<JobRecord>, StateError> {
         of_its_order(query)?;
         self.job_list_reads.fetch_add(1, Ordering::SeqCst);
-        self.read(|data| job_match::listed(data.jobs.values().map(AsRef::as_ref), query))
+        let page = self.read(|data| job_match::listed(data.jobs.values().map(AsRef::as_ref), query))?;
+        self.land_after_list();
+        Ok(page)
     }
 
     async fn list_job_ids(&self, query: &JobQuery) -> Result<JobPage<JobCursor>, StateError> {
         let page = self.list_jobs(query).await?;
         Ok(job_match::as_ids(page, query.order))
+    }
+
+    async fn id_prefix_lengths(&self, ids: &[JobId]) -> Result<Vec<usize>, StateError> {
+        self.read(|data| {
+            let stored: Vec<String> = data.jobs.keys().map(JobId::to_string).collect();
+            ids.iter()
+                .map(|id| job_match::id_prefix_length(&stored, &id.to_string()))
+                .collect()
+        })
     }
 
     async fn count_jobs(&self, filter: &JobMatch) -> Result<u64, StateError> {
