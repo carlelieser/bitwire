@@ -1,6 +1,6 @@
 # QA coverage against the documentation
 
-One row per documented feature (FEATURES feature index) and per F-5.1 subsection. Built from `main` at the commit named in each run report. Verdicts are the last scored run per platform; `—` = not run yet. Linux: run 2026-12-24T1304 on main 216b7b73, the whole catalogue, alone ([report](reports/2026-12-24T1304-linux-216b7b73.md)); earlier runs on 4e95327a and a3b39064 are in `reports/`; screenshots and logs in `qa-runs/`, outside git). Defect ids are in [defects.md](defects.md). A row with no scenario is UNTESTED. Later-tier rows are NOT BUILT by [criteria §2](criteria.md#2-verdict-per-check) unless main says otherwise.
+One row per documented feature (FEATURES feature index) and per F-5.1 subsection. Built from `main` at the commit named in each run report. Verdicts are the last scored run per platform; `—` = not run yet. Linux: run 2026-12-24T1645 on main 64e8aca0, the whole catalogue, alone ([report](reports/2026-12-24T1645-linux-64e8aca0.md)), with QA-WEL-01 and QA-CLI-01 run again on the same build under the NOT BUILT scoring of P-68 and P-42 in run 2026-12-24T1824 ([report](reports/2026-12-24T1824-linux-64e8aca0.md)); earlier runs on 216b7b73, 4e95327a and a3b39064 are in `reports/`; screenshots and logs in `qa-runs/`, outside git). Defect ids are in [defects.md](defects.md). A row with no scenario is UNTESTED. Later-tier rows are NOT BUILT by [criteria §2](criteria.md#2-verdict-per-check) unless main says otherwise.
 
 Finer coverage (each acceptance criterion and each message table row) is added as scenarios grow; partial coverage is stated in the Scenarios column.
 
@@ -40,7 +40,7 @@ Finer coverage (each acceptance criterion and each message table row) is added a
 | FEATURES §F-4.3 | Signature verification | v1 | pending (later tier) | — | — | — | — | — |
 | FEATURES §F-4.4 | Post-processing pipeline | v0.2 | pending (later tier) | — | — | — | — | — |
 | FEATURES §F-5.1 | Desktop app | MVP | current (MVP) | UNTESTED | — | — | — | — |
-| FEATURES §F-5.1 Welcome flow | Desktop app: Welcome flow | MVP | current (MVP) | QA-WEL-01 | — | — | FAIL (window size BLOCKED: VM display) | QA-D1, QA-D2 |
+| FEATURES §F-5.1 Welcome flow | Desktop app: Welcome flow | MVP | current (MVP) | QA-WEL-01 | — | — | NOT BUILT (P-68 status clause, #244; the flow's checks 1.1 and 3.1; window size BLOCKED: VM display; the defaults check 2.2 FAIL is QA-D2, scored on F-7.3) | QA-D1 (#256) |
 | FEATURES §F-5.1 Sidebar | Desktop app: Sidebar | MVP | current (MVP) | QA-LST-01 (counts and choosing a view only) | — | — | PASS | — |
 | FEATURES §F-5.1 Empty states | Desktop app: Empty states | MVP | current (MVP) | QA-WEL-01 (All, first run only) | — | — | PASS | — |
 | FEATURES §F-5.1 Engine connection | Desktop app: Engine connection | MVP | current (MVP) | QA-RES-02 | — | — | PASS | — |
@@ -54,7 +54,7 @@ Finer coverage (each acceptance criterion and each message table row) is added a
 | FEATURES §F-5.1 Confirmation dialogs | Desktop app: Confirmation dialogs | MVP | current (MVP) | QA-REM-01, QA-REM-02, QA-CAN-01 | — | — | PASS | — |
 | FEATURES §F-5.1 Command palette | Desktop app: Command palette | MVP | current (MVP) | UNTESTED | — | — | — | — |
 | FEATURES §F-5.1 Add dialog | Desktop app: Add dialog | MVP | current (MVP) | QA-ADD-01, QA-ADD-02, QA-ADD-03, QA-INT-01, QA-INT-03, QA-FIN-01 | — | — | FAIL | QA-D3 |
-| FEATURES §F-5.2 | CLI | MVP | current (MVP) | QA-CLI-01 | — | — | FAIL | QA-D4 |
+| FEATURES §F-5.2 | CLI | MVP | current (MVP) | QA-CLI-01 | — | — | PASS for `config` only (`--no-spawn` and config checks 4/4); `add`, `ls`, `pause`, `resume`, `rm`, `limit` NOT BUILT under the F-5.2 status clause (P-42) | — |
 | FEATURES §F-5.3 | RPC API | MVP | current (MVP) | UNTESTED | — | — | — | — |
 | FEATURES §F-5.4 | Remote engine and web UI | v0.4 | pending (later tier) | — | — | — | — | — |
 | FEATURES §F-5.5 | aria2 RPC shim | v0.4 | pending (later tier) | — | — | — | — | — |
