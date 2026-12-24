@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { APP_STDERR } from "../app/session.ts";
 import type { Guest } from "./ssh.ts";
 
 const STATE_ARCHIVE = "/tmp/qa-state.tgz";
@@ -11,6 +12,6 @@ export async function collectGuestState(guest: Guest, evidenceDir: string): Prom
   await guest.fetch(STATE_ARCHIVE, join(evidenceDir, "guest-state.tgz"));
   await guest.exec("journalctl --user -b --no-pager -o short-precise > /tmp/qa-journal.txt 2>&1; true");
   await guest.fetch("/tmp/qa-journal.txt", join(evidenceDir, "guest-journal.txt"));
-  await guest.exec("touch /tmp/qa-app.stderr");
-  await guest.fetch("/tmp/qa-app.stderr", join(evidenceDir, "app-stderr.txt"));
+  await guest.exec(`touch ${APP_STDERR}`);
+  await guest.fetch(APP_STDERR, join(evidenceDir, "app-stderr.txt"));
 }
