@@ -19,6 +19,7 @@ pub mod job;
 pub mod listing;
 pub mod names;
 pub mod plugin;
+pub mod plugin_values;
 pub mod queue;
 pub mod remove;
 pub mod request;

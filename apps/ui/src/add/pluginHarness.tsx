@@ -15,6 +15,7 @@ import { ManualScheduler } from "../testing/manualScheduler";
 import { person, settleReads } from "../testing/user";
 import { AddDialog } from "./AddDialog";
 import { PLAN_DELAY_MS } from "./plan";
+import { paramsRefusal } from "../testing/schemaCheck";
 
 export const RELEASE = "https://github.com/acme/tool/releases/tag/v2.iso";
 export const OTHER = "https://media.example/clips/talk.mkv";
@@ -114,7 +115,17 @@ export function plannedWith(asked: PlanStepsParams, input: string): Record<strin
 }
 
 export const download = () => screen.getByRole("button", { name: "Download" }) as HTMLButtonElement;
-export const sent = (calls: [string, unknown][]) => calls.filter(([method]) => method === "job.add").map(([, params]) => params as { inputs: unknown[]; options: Record<string, unknown>; onDuplicate: string });
+/** Each `job.add` sent, each checked against the engine's own schema first, so a field the engine does not take fails the test. */
+export const sent = (calls: [string, unknown][]) =>
+  calls
+    .filter(([method]) => method === "job.add")
+    .map(([, params]) => {
+      const refused = paramsRefusal("job.add", params);
+      if (refused !== undefined) {
+        throw new Error(`job.add would be refused at ${refused}`);
+      }
+      return params as { inputs: unknown[]; options: Record<string, unknown>; onDuplicate: string };
+    });
 /** The first section of that name: a row's resolver comes before its steps, which a plugin may also run under the same name. */
 export const section = (name: string) => screen.getAllByRole("region", { name })[0] as HTMLElement;
 export const sectionCount = () => screen.queryAllByRole("region").length;

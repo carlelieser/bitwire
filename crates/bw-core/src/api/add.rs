@@ -7,6 +7,7 @@ use serde::de::{self, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 
 use super::job::JobView;
+use super::plugin_values::ExtensionValues;
 use super::request::{CredentialsParams, OptionsChange, RequestHeader, RequestParams};
 use crate::path::ConflictPolicy;
 use crate::request::Secret;
@@ -108,6 +109,25 @@ pub struct AddEntry {
     /// `checksum` is; kept with the sidecar file as its origin.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub published_checksum: Option<String>,
+    /// The add dialog's answers for the resolver `job.probe` named, keyed
+    /// `plugin:<id>/<name>` (PLUGINS §7.5). Stored sealed; only that
+    /// resolver reads them, and answers for another reach no plugin.
+    #[serde(default, skip_serializing_if = "ExtensionValues::is_empty")]
+    pub answers: ExtensionValues,
+    /// Options for its `resource` and `job` steps, by step, laid over the
+    /// options its rule's step carries. Stored sealed.
+    #[serde(default, skip_serializing_if = "ExtensionValues::is_empty")]
+    pub step_options: ExtensionValues,
+    /// The media type its probe found: advice the rules are judged on
+    /// (FEATURES F-3.6 "Facts at the add").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mime: Option<String>,
+    /// The name its probe found, as advice like `mime`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suggested_name: Option<String>,
+    /// The size its probe found, in bytes, as advice like `mime`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<u64>,
 }
 
 /// How the jobs of one `job.add` begin (ARCHITECTURE §9.2). The jobs are
@@ -247,6 +267,10 @@ pub struct AddOptions {
     /// that takes them shares one origin.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub credentials: Option<CredentialsParams>,
+    /// Options for the call's `batch` steps, by step (PLUGINS §5.3): one
+    /// set for the batch, kept sealed by every job of the call.
+    #[serde(default, skip_serializing_if = "ExtensionValues::is_empty")]
+    pub step_options: ExtensionValues,
 }
 
 impl AddOptions {
