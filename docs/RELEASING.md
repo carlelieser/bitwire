@@ -21,6 +21,24 @@ check-version` fails when the workspace version has no pre-release part; CI
 runs it on main and on `release/*` branches. Patch releases come from release
 branches, which carry the next patch with `-dev` between releases.
 
+A release is cut on `release/X.Y`: the release commit sets the plain
+version and is followed, in the same push, by the commit that sets
+the next patch's `-dev`, so no branch head is ever a plain version.
+The tag names the release commit, and `release-check` fails unless
+that commit is on `release/X.Y`. `release/X.Y` is cut from main, the two
+commits go in one push or one PR, and main moves to the next minor `-dev` in
+its own PR.
+
+The Windows MSI takes a numeric version: `X.Y.Z-rc.N` is built as
+`X.Y.Z.N`, and a `-dev` dry run as `X.Y.Z.0`; every other bundle
+keeps the version as it is. The **Release** workflow sets it for the MSI
+alone, from `cargo xtask wix-config`. Windows Installer compares only the
+first three fields when it looks for an upgrade, so an rc and its release are
+one version to it. Whether Tauri's WiX template allows same-version upgrades
+is not verified: the first rc dry run must install the rc MSI, then the
+release's, and show a single install left. If it shows two, the template's
+`MajorUpgrade` needs `AllowSameVersionUpgrades`.
+
 ## Dry run
 
 Run **Release** from the Actions tab (or `gh workflow run release.yml`). The
