@@ -90,7 +90,8 @@ export class FakeSettings {
     }
     const extensions = params["clipboard.extensions"];
     const hosts = params["tls.insecure_hosts"];
-    const { "limits.download": limit, "limits.presets": presets, "history.retention": retention, ...rest } = params;
+    const { "limits.download": limit, "limits.presets": presets, "history.retention": retention, ...given } = params;
+    const rest = unsetNulls(given);
     const hasCategories = "categories.builtin" in params || "categories.user" in params;
     const normalized = {
       ...rest,
@@ -149,4 +150,10 @@ function refuseFolder(folder: string | undefined): void {
   if (refusal !== undefined) {
     throw settingRefused("storage.default_dir", refusal[1]);
   }
+}
+
+/** A `null` in a patch unsets its key: the engine leaves an unset key out. */
+function unsetNulls<T extends object>(patch: T): { [K in keyof T]: Exclude<T[K], null> } {
+  const entries = Object.entries(patch).map(([key, value]) => [key, value ?? undefined]);
+  return Object.fromEntries(entries) as { [K in keyof T]: Exclude<T[K], null> };
 }
