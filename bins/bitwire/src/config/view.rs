@@ -1,8 +1,7 @@
 //! `settings.get`'s answer, by key.
 
 use bw_core::api::settings::{
-    ABSENT_WHEN_UNLIMITED, PolicyView, SETTING_KINDS, SettingLayer, SettingSource, SettingSources,
-    SettingsView,
+    ABSENT_WHEN_UNSET, PolicyView, SETTING_KINDS, SettingLayer, SettingSource, SettingSources, SettingsView,
 };
 use serde_json::{Map, Value};
 
@@ -16,7 +15,7 @@ pub struct Settings {
 }
 
 impl Settings {
-    /// Every setting has a value: the download limit the engine leaves out
+    /// Every setting has a value: a key the engine leaves out while unset
     /// is none; any other key it leaves out is a failure, never `unlimited`.
     pub fn new(view: SettingsView) -> Result<Self, Failure> {
         let Value::Object(mut values) = serde_json::to_value(&view).expect("settings are plain JSON") else {
@@ -28,7 +27,7 @@ impl Settings {
             if values.contains_key(*key) {
                 continue;
             }
-            if *key != ABSENT_WHEN_UNLIMITED {
+            if !ABSENT_WHEN_UNSET.contains(key) {
                 let message = format!("the engine's settings have no {key}");
                 return Err(Failure::new(exit::FAILURE, message));
             }

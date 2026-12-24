@@ -55,8 +55,16 @@ pub const SETTING_KINDS: &[(&str, SettingKind)] = &[
     ("plugins.allow_sideload", SettingKind::Switch),
 ];
 
-/// The one key `settings.get` leaves out: when there is no download limit.
+/// The key `settings.get` leaves out when there is no download limit.
 pub const ABSENT_WHEN_UNLIMITED: &str = "limits.download";
+
+/// The keys `settings.get` leaves out while they have no value.
+pub const ABSENT_WHEN_UNSET: [&str; 4] = [
+    ABSENT_WHEN_UNLIMITED,
+    "proxy.manual.host",
+    "proxy.manual.port",
+    "proxy.manual.user",
+];
 
 /// How `key` is written, or none when it is not a setting.
 pub fn kind_of(key: &str) -> Option<SettingKind> {
