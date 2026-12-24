@@ -1,7 +1,7 @@
 //! The `proxy.*` keys (F-2.5): their defaults and refusals, manual mode
 //! taking effect only with a host and port, and every request taking the
-//! proxy in effect when it is made, a running download's next one
-//! included.
+//! proxy in effect when it is made, a running download's next one,
+//! a probe, and a published checksum's lookup included.
 
 use std::net::Ipv4Addr;
 use std::time::Duration;
@@ -11,7 +11,7 @@ use bw_app::{AddJob, AppError, Settings};
 use bw_core::api::settings::{SettingLayer, SettingsPatch};
 use bw_core::locator::Locator;
 use bw_core::proxy::{ManualProxy, ProxyKind, ProxyMode, ProxyUse};
-use bw_core::request::RequestOptions;
+use bw_core::request::{RequestContext, RequestOptions};
 use url::Host;
 
 fn manual() -> SettingsPatch {
@@ -80,13 +80,45 @@ async fn a_manual_proxy_reaches_every_request() {
 
     assert_eq!(view.proxy_host.as_deref(), Some("10.0.0.1"));
     assert_eq!(view.proxy_bypass, ["*.internal.example", "10.0.0.0/8"]);
-    let expected = ProxyUse::Manual(ManualProxy {
+    assert_eq!(used(&requests), [manual_proxy(), manual_proxy()]);
+}
+
+/// The proxy [`manual`] sets, as a request carries it.
+fn manual_proxy() -> ProxyUse {
+    ProxyUse::Manual(ManualProxy {
         kind: ProxyKind::Socks5,
         host: Host::Ipv4(Ipv4Addr::new(10, 0, 0, 1)),
         port: 1080,
         remote_dns: true,
-    });
-    assert_eq!(used(&requests), [expected.clone(), expected]);
+    })
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_probe_goes_through_the_manual_proxy() {
+    let fixture = Fixture::start(GatedProtocol::open()).await;
+    fixture.engine.patch_settings(&manual()).await.expect("patch");
+
+    let input = Locator::parse(URL).expect("URL");
+    fixture.engine.probe(input, RequestContext::default()).await.expect("probe");
+    let requests = fixture.protocol.requested(1).await;
+
+    assert_eq!(used(&requests), [manual_proxy()]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_published_checksum_is_looked_for_through_the_manual_proxy() {
+    let fixture = Fixture::start(GatedProtocol::open()).await;
+    let discovering = SettingsPatch {
+        sidecar_discovery: Some(true),
+        ..manual()
+    };
+    fixture.engine.patch_settings(&discovering).await.expect("patch");
+
+    let input = Locator::parse(URL).expect("URL");
+    fixture.engine.published_checksum(&input).await;
+    let requests = fixture.protocol.requested(1).await;
+
+    assert_eq!(used(&requests[..1]), [manual_proxy()]);
 }
 
 #[tokio::test(start_paused = true)]
