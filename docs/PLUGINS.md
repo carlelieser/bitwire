@@ -1791,8 +1791,8 @@ reach no plugin.
 - **What the engine checks**, against each plugin's description when the
   add is made, so a plugin gets no value its description does not allow
   but a source's choices, which only it can check. The first refusal found
-  refuses the call, as `invalid_input` (1104) with `data.field` `answers`
-  or `stepOptions`: in `job.add`'s stage 1, after the queue id, the call's
+  refuses the call, as `invalid_params` with `data.path` at the map, the
+  extension, or the field (ARCHITECTURE §9.2): in `job.add`'s stage 1, after the queue id, the call's
   `options.stepOptions`; in stage 3, for each entry after its request
   options and secrets and before its checksums, its `answers` and then its
   `stepOptions` (ARCHITECTURE §9.2). Keys of a map are taken in sorted
