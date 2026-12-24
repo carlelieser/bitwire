@@ -3028,7 +3028,7 @@ stderr a client keeps. A client that started the engine reads the
 refusal from the first line only, and only when it is the marked one,
 and words it itself; no other line is ever taken for the refusal (the CLI
 shows them with `-v`). A kind a client does not know is read as an
-unknown refusal, with its reason kept.
+unknown refusal, with its reason kept. After its startup report, a started daemon's stderr is drained and discarded; its log file holds every line.
 
 #### Managed policy
 
