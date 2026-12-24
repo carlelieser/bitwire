@@ -151,9 +151,14 @@ fn a_file_already_there_is_refused() {
 
 #[test]
 fn a_pipe_made_with_pipe_security_has_exactly_the_user_and_system() {
+    let pipe = owner_only_pipe();
+
+    assert_owner_only(&handle_access_list(&pipe), Object::Pipe);
+}
+
+fn owner_only_pipe() -> OwnedHandle {
     let mut security = pipe_security().expect("the pipe's attributes");
     let name = wide(format!(r"\\.\pipe\bw-private-test-{}", std::process::id()).as_ref());
-
     // SAFETY: the name is NUL-terminated, and the attributes live in
     // `security` past the call.
     let handle = unsafe {
@@ -175,13 +180,16 @@ fn a_pipe_made_with_pipe_security_has_exactly_the_user_and_system() {
         std::io::Error::last_os_error()
     );
     // SAFETY: CreateNamedPipeW returned an open handle nothing else owns.
-    let pipe = unsafe { OwnedHandle::from_raw_handle(handle) };
+    unsafe { OwnedHandle::from_raw_handle(handle) }
+}
+
+fn handle_access_list(handle: &OwnedHandle) -> Read {
     let mut descriptor: PSECURITY_DESCRIPTOR = null_mut();
     // SAFETY: the handle is open; only the descriptor is asked for, and
     // `read_back` frees it.
     let status = unsafe {
         GetSecurityInfo(
-            pipe.as_raw_handle(),
+            handle.as_raw_handle(),
             SE_KERNEL_OBJECT,
             DACL_SECURITY_INFORMATION,
             null_mut(),
@@ -191,6 +199,5 @@ fn a_pipe_made_with_pipe_security_has_exactly_the_user_and_system() {
             &mut descriptor,
         )
     };
-
-    assert_owner_only(&read_back(status, descriptor), Object::Pipe);
+    read_back(status, descriptor)
 }
