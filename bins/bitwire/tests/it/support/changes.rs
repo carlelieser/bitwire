@@ -40,9 +40,8 @@ fn skipped(id: &str, reason: &str) -> Value {
 pub fn change(method: &str, params: &Value, jobs: &[JobView]) -> Value {
     let (mut changed, mut skips) = (Vec::new(), Vec::new());
     for (id, found) in named(params, jobs) {
-        let allowed = applies_to(method).is_none_or(|states| {
-            found.is_some_and(|job| states.contains(&state_of(job).as_str()))
-        });
+        let allowed = applies_to(method)
+            .is_none_or(|states| found.is_some_and(|job| states.contains(&state_of(job).as_str())));
         match found {
             Some(job) if allowed => changed.push(job.clone()),
             Some(_) => skips.push(skipped(&id, "not_allowed")),
@@ -67,7 +66,11 @@ pub fn remove(params: &Value, jobs: &[JobView]) -> Value {
             skips.push(skipped(&id, "gone"));
             continue;
         };
-        let group = if state_of(job) == "complete" { "finished" } else { "unfinished" };
+        let group = if state_of(job) == "complete" {
+            "finished"
+        } else {
+            "unfinished"
+        };
         if params["expect"].as_str().is_some_and(|expect| expect != group) {
             skips.push(skipped(&id, "state_changed"));
             continue;

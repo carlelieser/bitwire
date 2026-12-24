@@ -125,9 +125,24 @@ async fn pause_resume_and_retry_change_the_real_engines_jobs() {
     let resumed = server.bitwire(&["resume", &short(2)]).await;
     let retried = server.bitwire(&["retry", &short(4)]).await;
 
-    assert_eq!(paused.out, format!("Paused {} alpha.iso\n", short(1)), "{}", paused.err);
-    assert_eq!(resumed.out, format!("Resumed {} beta.iso\n", short(2)), "{}", resumed.err);
-    assert_eq!(retried.out, format!("Retried {} delta.iso\n", short(4)), "{}", retried.err);
+    assert_eq!(
+        paused.out,
+        format!("Paused {} alpha.iso\n", short(1)),
+        "{}",
+        paused.err
+    );
+    assert_eq!(
+        resumed.out,
+        format!("Resumed {} beta.iso\n", short(2)),
+        "{}",
+        resumed.err
+    );
+    assert_eq!(
+        retried.out,
+        format!("Retried {} delta.iso\n", short(4)),
+        "{}",
+        retried.err
+    );
     let listed = server.bitwire(&["ls", "--state", "paused"]).await;
     assert!(listed.out.contains("alpha.iso"), "{}", listed.out);
     assert!(!listed.out.contains("beta.iso"), "{}", listed.out);
@@ -141,9 +156,19 @@ async fn rm_removes_finished_and_unfinished_jobs_from_the_real_engine() {
     let refused = server.bitwire(&["rm", &short(1), "--yes"]).await;
     let cancelled = server.bitwire(&["rm", &short(1), "--cancel", "--yes"]).await;
 
-    assert_eq!(finished.out, format!("Removed {} gamma.iso\n", short(3)), "{}", finished.err);
+    assert_eq!(
+        finished.out,
+        format!("Removed {} gamma.iso\n", short(3)),
+        "{}",
+        finished.err
+    );
     assert_eq!(refused.code, 2, "{}", refused.err);
-    assert_eq!(cancelled.out, format!("Removed {} alpha.iso\n", short(1)), "{}", cancelled.err);
+    assert_eq!(
+        cancelled.out,
+        format!("Removed {} alpha.iso\n", short(1)),
+        "{}",
+        cancelled.err
+    );
     let listed = server.bitwire(&["ls", "--all"]).await;
     assert!(!listed.out.contains("gamma.iso"), "{}", listed.out);
     assert!(!listed.out.contains("alpha.iso"), "{}", listed.out);
@@ -156,7 +181,12 @@ async fn mv_moves_a_job_to_another_queue_of_the_real_engine() {
 
     let moved = server.bitwire(&["mv", &short(1), "--queue", "default"]).await;
 
-    assert_eq!(moved.out, format!("Moved {} alpha.iso\n", short(1)), "{}", moved.err);
+    assert_eq!(
+        moved.out,
+        format!("Moved {} alpha.iso\n", short(1)),
+        "{}",
+        moved.err
+    );
     let listed = server.bitwire(&["ls", "--queue", "default"]).await;
     assert!(listed.out.contains("alpha.iso"), "{}", listed.out);
 }
@@ -172,7 +202,11 @@ async fn limit_sets_shows_and_clears_the_real_engines_limits() {
     let refused = server.bitwire(&["limit", "10"]).await;
 
     assert_eq!(set.out, "Limit set to 4.8 MiB/s\n", "{}", set.err);
-    assert_eq!(queue.out, "Limit of queue Night set to 512.0 KiB/s\n", "{}", queue.err);
+    assert_eq!(
+        queue.out, "Limit of queue Night set to 512.0 KiB/s\n",
+        "{}",
+        queue.err
+    );
     assert!(shown.out.contains("all downloads  4.8 MiB/s"), "{}", shown.out);
     assert!(shown.out.contains("queue Night    512.0 KiB/s"), "{}", shown.out);
     assert_eq!(off.out, "Limit removed\n", "{}", off.err);

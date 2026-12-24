@@ -24,12 +24,20 @@ async fn limit_when(reply: Option<RpcError>) -> crate::support::Ran {
     });
     serve(&data, "t", answer);
     let data = data.to_str().expect("UTF-8");
-    run_with(&["limit", "5M", "--no-spawn", "--data-dir", data], bitwire::LocalEngine::new).await
+    run_with(
+        &["limit", "5M", "--no-spawn", "--data-dir", data],
+        bitwire::LocalEngine::new,
+    )
+    .await
 }
 
 #[tokio::test]
 async fn a_refused_value_or_unknown_reference_exits_2() {
-    for kind in [ErrorKind::InvalidParams, ErrorKind::InvalidInput, ErrorKind::NotFound] {
+    for kind in [
+        ErrorKind::InvalidParams,
+        ErrorKind::InvalidInput,
+        ErrorKind::NotFound,
+    ] {
         let ran = limit_when(Some(RpcError::new(kind, "the engine's reason"))).await;
 
         assert_eq!((ran.code, ran.out.as_str()), (2, ""), "{kind:?}");
@@ -39,7 +47,12 @@ async fn a_refused_value_or_unknown_reference_exits_2() {
 
 #[tokio::test]
 async fn any_other_typed_error_exits_1() {
-    for kind in [ErrorKind::Internal, ErrorKind::Storage, ErrorKind::Busy, ErrorKind::InvalidState] {
+    for kind in [
+        ErrorKind::Internal,
+        ErrorKind::Storage,
+        ErrorKind::Busy,
+        ErrorKind::InvalidState,
+    ] {
         let ran = limit_when(Some(RpcError::new(kind, "the engine's reason"))).await;
 
         assert_eq!((ran.code, ran.out.as_str()), (1, ""), "{kind:?}");

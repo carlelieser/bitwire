@@ -46,7 +46,12 @@ fn speed(limit: Limit) -> String {
     limit.map_or_else(|| "unlimited".to_owned(), |bytes| format!("{}/s", iec(bytes)))
 }
 
-async fn set(session: &mut Session, queue: Option<String>, limit: Limit, is_json: bool) -> Result<Printed, Failure> {
+async fn set(
+    session: &mut Session,
+    queue: Option<String>,
+    limit: Limit,
+    is_json: bool,
+) -> Result<Printed, Failure> {
     let (method, params) = match &queue {
         Some(id) => ("queue.update", json!({ "id": id, "downloadLimit": limit })),
         None => ("engine.setLimits", json!({ "download": limit })),
@@ -66,7 +71,11 @@ async fn set(session: &mut Session, queue: Option<String>, limit: Limit, is_json
     .into())
 }
 
-async fn show(session: &mut Session, queue: Option<String>, ctx: Ctx<'_, impl Connect>) -> Result<Printed, Failure> {
+async fn show(
+    session: &mut Session,
+    queue: Option<String>,
+    ctx: Ctx<'_, impl Connect>,
+) -> Result<Printed, Failure> {
     let listed = queues::list(session).await?;
     let queues: Vec<&QueueView> = listed
         .iter()

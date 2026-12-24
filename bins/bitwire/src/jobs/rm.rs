@@ -26,7 +26,12 @@ pub async fn run(
     confirm::require(console, args.yes, "remove downloads")?;
     let mut session = ctx.connector.connect().await?;
     let named = resolve_all(&mut session, &args.jobs).await?;
-    if let Some(job) = named.jobs.iter().find(|job| !is_finished(job)).filter(|_| !args.cancel) {
+    if let Some(job) = named
+        .jobs
+        .iter()
+        .find(|job| !is_finished(job))
+        .filter(|_| !args.cancel)
+    {
         return Err(unfinished(job));
     }
     if !named.jobs.is_empty() && !confirm::proceed(console, args.yes, &question(&named, args.trash))? {
@@ -58,12 +63,14 @@ fn question(named: &Named, is_trash: bool) -> String {
     let unfinished = named.jobs.len() - finished;
     let mut parts = Vec::new();
     if finished > 0 {
-        parts.push(if is_trash {
-            "move finished files to the Trash"
-        } else {
-            "keep finished files"
-        }
-        .to_owned());
+        parts.push(
+            if is_trash {
+                "move finished files to the Trash"
+            } else {
+                "keep finished files"
+            }
+            .to_owned(),
+        );
     }
     if unfinished > 0 {
         parts.push(format!("delete the partial data of {unfinished}"));
@@ -83,7 +90,12 @@ async fn remove(session: &mut Session, named: &Named, is_trash: bool) -> Result<
         undo: None,
     };
     for (group, is_group) in [(StateGroup::Finished, true), (StateGroup::Unfinished, false)] {
-        let ids: Vec<&String> = named.jobs.iter().filter(|job| is_finished(job) == is_group).map(|job| &job.id).collect();
+        let ids: Vec<&String> = named
+            .jobs
+            .iter()
+            .filter(|job| is_finished(job) == is_group)
+            .map(|job| &job.id)
+            .collect();
         if ids.is_empty() {
             continue;
         }

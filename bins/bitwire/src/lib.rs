@@ -85,7 +85,11 @@ fn show_printed(console: &mut Console<'_>, printed: &Printed, is_quiet: bool) ->
     Ok(printed.code)
 }
 
-async fn execute(cli: &Cli, ctx: Ctx<'_, impl Connect>, console: &mut Console<'_>) -> Result<Printed, Failure> {
+async fn execute(
+    cli: &Cli,
+    ctx: Ctx<'_, impl Connect>,
+    console: &mut Console<'_>,
+) -> Result<Printed, Failure> {
     match &cli.command {
         Command::Config { command } => config::run(command, cli.global.json, ctx.connector)
             .await

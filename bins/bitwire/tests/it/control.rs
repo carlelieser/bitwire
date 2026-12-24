@@ -20,12 +20,18 @@ async fn each_command_changes_a_job_and_prints_one_line() {
     let resumed = held.bitwire(&["resume", "01HF8Q2K3M0000000000000002"]).await;
     let retried = held.bitwire(&["retry", "01HG"]).await;
 
-    assert_eq!((paused.code, paused.out.as_str(), paused.err.as_str()), (0, "Paused 01J30000 five.iso\n", ""));
+    assert_eq!(
+        (paused.code, paused.out.as_str(), paused.err.as_str()),
+        (0, "Paused 01J30000 five.iso\n", "")
+    );
     assert_eq!(
         (resumed.code, resumed.out.as_str(), resumed.err.as_str()),
         (0, "Resumed 01HF8Q2K3M0000000000000002 two.iso\n", "")
     );
-    assert_eq!((retried.code, retried.out.as_str(), retried.err.as_str()), (0, "Retried 01HG0A1B three.iso\n", ""));
+    assert_eq!(
+        (retried.code, retried.out.as_str(), retried.err.as_str()),
+        (0, "Retried 01HG0A1B three.iso\n", "")
+    );
     assert_eq!(held.seen.params_of("job.pause"), [json!({ "ids": [ACTIVE] })]);
     assert_eq!(held.seen.params_of("job.resume"), [json!({ "ids": [PAUSED] })]);
     assert_eq!(held.seen.params_of("job.retry"), [json!({ "ids": [FAILED] })]);
@@ -114,7 +120,13 @@ async fn quiet_keeps_the_errors_and_the_exit_status() {
 #[tokio::test]
 async fn a_reference_that_fails_is_told_the_same_on_every_command() {
     let held = held();
-    for command in [&["pause"][..], &["resume"], &["retry"], &["rm", "--yes"], &["mv", "--first"]] {
+    for command in [
+        &["pause"][..],
+        &["resume"],
+        &["retry"],
+        &["rm", "--yes"],
+        &["mv", "--first"],
+    ] {
         let bad = [command, &["ILOU"]].concat();
         let several = [command, &["01HF"]].concat();
         let none = [command, &["01ZZ"]].concat();
@@ -156,7 +168,10 @@ async fn mv_sends_the_queue_and_the_place() {
     let before = held.bitwire(&["mv", "01J3", "--before", "01J2"]).await;
 
     for ran in [&to_queue, &first, &last, &before] {
-        assert_eq!((ran.code, ran.out.as_str(), ran.err.as_str()), (0, "Moved 01J30000 five.iso\n", ""));
+        assert_eq!(
+            (ran.code, ran.out.as_str(), ran.err.as_str()),
+            (0, "Moved 01J30000 five.iso\n", "")
+        );
     }
     assert_eq!(
         held.seen.params_of("job.move"),

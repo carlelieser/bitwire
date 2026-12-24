@@ -2,8 +2,8 @@
 //! the engine once, and prints one line per job it changed.
 
 pub mod control;
-mod named;
 pub mod mv;
+mod named;
 mod report;
 pub mod rm;
 

@@ -12,7 +12,10 @@ pub fn require(console: &Console<'_>, is_yes: bool, action: &str) -> Result<(), 
     if is_yes || console.can_ask() {
         return Ok(());
     }
-    Err(Failure::new(exit::USAGE, format!("refusing to {action} without --yes")))
+    Err(Failure::new(
+        exit::USAGE,
+        format!("refusing to {action} without --yes"),
+    ))
 }
 
 /// Whether to go on: yes under `--yes`, else what the person answers.
@@ -20,7 +23,5 @@ pub fn proceed(console: &mut Console<'_>, is_yes: bool, question: &str) -> Resul
     if is_yes {
         return Ok(true);
     }
-    console
-        .ask(question)
-        .map_err(|error| Failure::unwritten(&error))
+    console.ask(question).map_err(|error| Failure::unwritten(&error))
 }

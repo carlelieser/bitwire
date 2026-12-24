@@ -26,7 +26,11 @@ async fn a_speed_is_sent_in_bytes_per_second() {
         let ran = held.bitwire(&["limit", text]).await;
 
         assert_eq!(ran.code, 0, "{text}: {}", ran.err);
-        assert_eq!(held.seen.params_of("engine.setLimits").pop(), Some(json!({ "download": bytes })), "{text}");
+        assert_eq!(
+            held.seen.params_of("engine.setLimits").pop(),
+            Some(json!({ "download": bytes })),
+            "{text}"
+        );
     }
 }
 
@@ -37,9 +41,18 @@ async fn setting_prints_the_limit_and_off_removes_it() {
     let set = held.bitwire(&["limit", "5M"]).await;
     let off = held.bitwire(&["limit", "off"]).await;
 
-    assert_eq!((set.code, set.out.as_str(), set.err.as_str()), (0, "Limit set to 4.8 MiB/s\n", ""));
-    assert_eq!((off.code, off.out.as_str(), off.err.as_str()), (0, "Limit removed\n", ""));
-    assert_eq!(held.seen.params_of("engine.setLimits")[1], json!({ "download": null }));
+    assert_eq!(
+        (set.code, set.out.as_str(), set.err.as_str()),
+        (0, "Limit set to 4.8 MiB/s\n", "")
+    );
+    assert_eq!(
+        (off.code, off.out.as_str(), off.err.as_str()),
+        (0, "Limit removed\n", "")
+    );
+    assert_eq!(
+        held.seen.params_of("engine.setLimits")[1],
+        json!({ "download": null })
+    );
 }
 
 #[tokio::test]
@@ -91,7 +104,10 @@ async fn json_prints_the_engines_answer_or_the_limits_document() {
     let shown = held.bitwire(&["limit", "--json"]).await;
 
     let answer: Value = serde_json::from_str(&set.out).expect("JSON");
-    assert_eq!(violations_of_result("engine.setLimits", &answer), Vec::<String>::new());
+    assert_eq!(
+        violations_of_result("engine.setLimits", &answer),
+        Vec::<String>::new()
+    );
     let document: Value = serde_json::from_str(&shown.out).expect("JSON");
     assert_eq!(document["download"], 5_000_000);
     assert_eq!(document["queues"][1]["name"], "night");
@@ -137,5 +153,8 @@ async fn a_queue_that_does_not_exist_exits_2() {
     let ran = held.bitwire(&["limit", "5M", "--queue", "nowhere"]).await;
 
     assert_eq!(ran.code, 2);
-    assert_eq!(ran.err, "error: no queue named nowhere\nhint: run 'bitwire queue ls' to list them.\n");
+    assert_eq!(
+        ran.err,
+        "error: no queue named nowhere\nhint: run 'bitwire queue ls' to list them.\n"
+    );
 }

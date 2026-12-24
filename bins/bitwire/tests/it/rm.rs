@@ -16,7 +16,10 @@ async fn a_finished_download_goes_off_the_list_and_its_file_stays() {
 
     let ran = held.bitwire(&["rm", "01J2", "--yes"]).await;
 
-    assert_eq!((ran.code, ran.out.as_str(), ran.err.as_str()), (0, "Removed 01J2K3M4 four.iso\n", ""));
+    assert_eq!(
+        (ran.code, ran.out.as_str(), ran.err.as_str()),
+        (0, "Removed 01J2K3M4 four.iso\n", "")
+    );
     assert_eq!(
         held.seen.params_of("job.remove"),
         [json!({ "ids": [COMPLETE], "expect": "finished" })]
@@ -48,7 +51,10 @@ async fn an_unfinished_download_needs_cancel_and_nothing_changes_without_it() {
         refused.err,
         "error: 01J30000 isn't finished\nhint: add --cancel to remove it and delete its partial data.\n"
     );
-    assert_eq!((cancelled.code, cancelled.out.as_str()), (0, "Removed 01J30000 five.iso\n"));
+    assert_eq!(
+        (cancelled.code, cancelled.out.as_str()),
+        (0, "Removed 01J30000 five.iso\n")
+    );
     assert_eq!(
         held.seen.params_of("job.remove"),
         [json!({ "ids": [ACTIVE], "expect": "unfinished" })]
@@ -59,7 +65,9 @@ async fn an_unfinished_download_needs_cancel_and_nothing_changes_without_it() {
 async fn finished_and_unfinished_downloads_go_in_two_calls_and_print_in_the_order_given() {
     let held = held();
 
-    let ran = held.bitwire(&["rm", "01J3", "01J2", "--cancel", "--trash", "--yes"]).await;
+    let ran = held
+        .bitwire(&["rm", "01J3", "01J2", "--cancel", "--trash", "--yes"])
+        .await;
 
     assert_eq!(ran.code, 0, "{}", ran.err);
     assert_eq!(ran.out, "Removed 01J30000 five.iso\nRemoved 01J2K3M4 four.iso\n");
@@ -101,7 +109,10 @@ async fn on_a_terminal_anything_but_yes_removes_nothing() {
         let ran = held.bitwire_asked(&["rm", "01J2"], answer).await;
 
         assert_eq!((ran.code, ran.out.as_str()), (0, ""), "{answer:?}");
-        assert_eq!(ran.err, "Remove 1 download: keep finished files? [y/N] Nothing removed.\n");
+        assert_eq!(
+            ran.err,
+            "Remove 1 download: keep finished files? [y/N] Nothing removed.\n"
+        );
     }
     assert!(held.seen.params_of("job.remove").is_empty());
 }
@@ -135,11 +146,16 @@ async fn a_partial_failure_removes_the_rest_and_exits_1() {
 async fn json_prints_one_remove_result_for_both_calls() {
     let held = held();
 
-    let ran = held.bitwire(&["rm", "01J3", "01J2", "--cancel", "--yes", "--json"]).await;
+    let ran = held
+        .bitwire(&["rm", "01J3", "01J2", "--cancel", "--yes", "--json"])
+        .await;
 
     assert_eq!((ran.code, ran.err.as_str()), (0, ""));
     let document: Value = serde_json::from_str(&ran.out).expect("JSON");
-    assert_eq!(violations_of_result("job.remove", &document), Vec::<String>::new());
+    assert_eq!(
+        violations_of_result("job.remove", &document),
+        Vec::<String>::new()
+    );
     assert_eq!(violations_of_cli("rm", &document), Vec::<String>::new());
     assert_eq!(document["removedCount"], 2);
     assert_eq!(document["ids"], json!([COMPLETE, ACTIVE]));
