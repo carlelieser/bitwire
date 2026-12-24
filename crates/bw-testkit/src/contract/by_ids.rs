@@ -2,12 +2,15 @@
 //! back in the order asked, with their checksums, past any limit on one
 //! statement, and with what the store keeps beside their rows.
 
+use std::sync::Arc;
+
 use bw_core::checksum::{Checksum, ChecksumOrigin};
 use bw_core::ids::JobId;
 use bw_core::log::{LogEntry, LogEvent};
 use bw_core::ports::{JobBelongings, JobRecord, ResourceRecord, SealedContext, StatePort, StateWrite};
 use bw_core::response::ProbeResponse;
 use bw_core::time::Timestamp;
+use bw_core::torrent::{FilePriority, PieceSet, StoredMetainfo, TorrentProgress, TorrentRecord};
 
 use super::state::{MAIN, commit, job, resource};
 
@@ -74,6 +77,8 @@ async fn belongings_come_back_whole(state: &dyn StatePort) {
             segment_maps: vec![(part.id, vec![1, 2])],
             request_context: Some(sealed()),
             last_response: Some(response()),
+            torrent: Some(kept_torrent()),
+            torrent_progress: Some(kept_progress()),
             log,
         },
     ];
@@ -82,8 +87,8 @@ async fn belongings_come_back_whole(state: &dyn StatePort) {
     commit(state, deletes.into()).await;
 }
 
-/// `owner` with `part`, its map, a request context, a last response, and
-/// one log entry.
+/// `owner` with `part`, its map, a request context, a last response, one
+/// log entry, and a torrent with its progress.
 fn kept_by(owner: &JobRecord, part: &ResourceRecord) -> Vec<StateWrite> {
     vec![
         StateWrite::put_job(owner.clone()),
@@ -103,6 +108,14 @@ fn kept_by(owner: &JobRecord, part: &ResourceRecord) -> Vec<StateWrite> {
         StateWrite::AppendLog {
             job: owner.id,
             entry: entry(),
+        },
+        StateWrite::PutTorrent {
+            job: owner.id,
+            torrent: Box::new(kept_torrent()),
+        },
+        StateWrite::PutTorrentProgress {
+            job: owner.id,
+            progress: Box::new(kept_progress()),
         },
     ]
 }
@@ -132,6 +145,28 @@ fn empty(job: JobId) -> JobBelongings {
         segment_maps: Vec::new(),
         request_context: None,
         last_response: None,
+        torrent: None,
+        torrent_progress: None,
         log: Vec::new(),
+    }
+}
+
+fn kept_torrent() -> TorrentRecord {
+    TorrentRecord {
+        metainfo: Some(StoredMetainfo::Torrent(Arc::new(b"d4:infoe".to_vec()))),
+        magnet: None,
+        placed: vec!["a/b.iso".to_owned(), String::new()],
+        priorities: vec![FilePriority::Skip, FilePriority::High],
+    }
+}
+
+fn kept_progress() -> TorrentProgress {
+    let mut have = PieceSet::empty(5);
+    have.insert(2);
+    TorrentProgress {
+        have,
+        uploaded: 7,
+        downloaded: 9,
+        ..TorrentProgress::default()
     }
 }

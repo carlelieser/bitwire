@@ -3,12 +3,14 @@
 //! with a folder.
 
 mod builtin;
+mod kept;
 
 use std::fmt;
 use std::path::{Path, PathBuf};
 
 use crate::filename::sanitize;
 use builtin::BUILTINS;
+pub use kept::{FolderKept, FolderKeptReason};
 
 /// The category of a job whose type no category claims.
 pub const OTHER: &str = "other";

@@ -1,6 +1,7 @@
 //! A verified download whose checksum did not match: the first mismatch
 //! starts the download over, a second fails the job (ARCHITECTURE §7.6).
 
+use bw_core::bounded::Message;
 use bw_core::checksum::{Checksum, ChecksumScope};
 use bw_core::job::Event;
 use bw_core::log::LogEvent;
@@ -63,7 +64,7 @@ impl Attempt<'_> {
         let message = checksums
             .iter()
             .find(|checksum| checksum.scope == ChecksumScope::WholeFile && checksum.is_mismatch())
-            .map(mismatch_message);
+            .map(|checksum| Message::cut(mismatch_message(checksum)));
         let change = Change {
             event: Event::DigestMismatch { has_restarted: true },
             command: COMMAND,

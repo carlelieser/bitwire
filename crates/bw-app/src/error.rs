@@ -12,6 +12,7 @@ use bw_core::ports::{AdapterFailure, PluginRefusal, StateError, StorageError};
 use bw_core::request_rules::RequestRefusal;
 use bw_core::retention::RetentionRule;
 use bw_core::setting_rules::SettingRefusal;
+use bw_core::text_bounds::TooLong;
 use bw_core::time::Timestamp;
 
 /// Why a use case was refused or could not run. `Display` is the reason
@@ -33,6 +34,14 @@ pub enum AppError {
     InvalidInput(String),
     /// A request option the job could not send.
     RequestOption(RequestRefusal),
+    /// A link or folder longer than a job's may be.
+    TooLong(TooLong),
+    /// A new job's file path, its folder and name together, is longer than
+    /// a job's folder may be; `row` is the job's place in an add of several.
+    PathTooLong {
+        refusal: TooLong,
+        row: Option<usize>,
+    },
     /// A category that is not one, or a list of them a setting refuses.
     Category(CategoryRefusal),
     /// The managed policy holds a value its key refuses; the engine does
@@ -119,6 +128,9 @@ impl fmt::Display for AppError {
             ),
             Self::InvalidInput(reason) | Self::InvalidPolicy(reason) => formatter.write_str(reason),
             Self::RequestOption(refusal) => write!(formatter, "{refusal}"),
+            Self::TooLong(refusal) | Self::PathTooLong { refusal, .. } => {
+                write!(formatter, "{refusal}")
+            }
             Self::Category(refusal) => write!(formatter, "{refusal}"),
             Self::Locked { key, origin, .. } => {
                 write!(formatter, "{key} is set by {origin}, which takes precedence")
@@ -140,14 +152,17 @@ impl fmt::Display for AppError {
             Self::Plugin(refusal) => write!(formatter, "{refusal}"),
             Self::Credentials(error) => write!(formatter, "{error}"),
             Self::Stopping => formatter.write_str("the engine is stopping"),
-            Self::ConnectionsInUse(ConnectionLimit::Host) => {
-                formatter.write_str("every connection the host's limit allows stayed in use")
-            }
-            Self::ConnectionsInUse(ConnectionLimit::Global) => {
-                formatter.write_str("every connection the global limit allows stayed in use")
-            }
+            Self::ConnectionsInUse(limit) => formatter.write_str(in_use(*limit)),
             Self::HostBusy(_) => formatter.write_str("the host asked to wait"),
         }
+    }
+}
+
+/// Why a probe found no connection free under `limit`.
+fn in_use(limit: ConnectionLimit) -> &'static str {
+    match limit {
+        ConnectionLimit::Host => "every connection the host's limit allows stayed in use",
+        ConnectionLimit::Global => "every connection the global limit allows stayed in use",
     }
 }
 
@@ -163,11 +178,15 @@ impl AppError {
     }
 
     /// The refusal of the add at `row`, which names the row when it is an
-    /// input no protocol takes.
+    /// input no protocol takes or a file path too long.
     pub(crate) fn at_row(self, row: usize) -> Self {
         match self {
             Self::Unsupported { input, .. } => Self::Unsupported {
                 input,
+                row: Some(row),
+            },
+            Self::PathTooLong { refusal, .. } => Self::PathTooLong {
+                refusal,
                 row: Some(row),
             },
             other => other,

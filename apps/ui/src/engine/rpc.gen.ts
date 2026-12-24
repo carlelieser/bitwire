@@ -447,6 +447,14 @@ export interface CredentialsView {
 }
 
 /**
+ * The names of the texts cut to their bound, each once: the `cut` member
+ * of a job's view, of a probe's reply, and of a job's stored options. A
+ * name this version does not know is left out as it is read, as the text
+ * it named is one this version never shows.
+ */
+export type CutTexts = JobText[];
+
+/**
  * The volume a `disk_full` pause found full.
  */
 export interface DiskFullView {
@@ -605,6 +613,11 @@ export interface ErrorData {
    */
   rule?: RefusedRule;
   /**
+   * `invalid_input` of a link or folder longer than a job's may be
+   * (ARCHITECTURE §9.2): how long it was, and the most it may be.
+   */
+  size?: SizeExceeded;
+  /**
    * `storage`: what went wrong on disk.
    */
   storage?: StorageErrorKind;
@@ -619,7 +632,7 @@ export interface ErrorData {
  * gave it. Each value is named on its own, so fields of other methods and
  * settings join the list as they are, whatever their spelling.
  */
-export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "history.retention" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "conflict" | "credentials" | "answers" | "query" | "category" | "categories.builtin" | "categories.user" | "cursor" | "ids";
+export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "history.retention" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "conflict" | "credentials" | "answers" | "query" | "category" | "categories.builtin" | "categories.user" | "cursor" | "ids" | "input" | "directory" | "host";
 
 /**
  * Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
@@ -646,6 +659,23 @@ export interface ExtensionView {
  * itself (FEATURES §5 "Engine errors").
  */
 export type FailureDetail = "unresolved_host" | "untrusted_certificate" | "credentials_unavailable" | "credentials_unreadable" | "conflict_skip" | "conflict_fail" | "folder_in_the_way" | "sign_in_needed" | "sign_in_not_sent" | "sign_in_rejected" | "proxy_sign_in_needed";
+
+/**
+ * The job stayed in its folder: `category`'s folder, which is not kept,
+ * was the one too long.
+ */
+export interface FolderKept {
+  /**
+   * The id of the category whose folder it was.
+   */
+  category: string;
+  reason: FolderKeptReason;
+}
+
+/**
+ * Why category sorting left a job in the folder it has.
+ */
+export type FolderKeptReason = "tooLong";
 
 export interface FreeSpaceResult {
   freeBytes: number;
@@ -732,7 +762,8 @@ export interface JobLogView {
    */
   entries: LogEntryView[];
   /**
-   * Older entries were dropped to keep the log within its bounds.
+   * Older entries were dropped to keep the log within its bounds, or
+   * left out to keep this view within [`MAX_LOG_BYTES`].
    */
   hasEarlier: boolean;
 }
@@ -767,17 +798,45 @@ export interface JobRemovedEvent {
 export type JobState = "queued" | "starting" | "resolving" | "active" | "waiting" | "verifying" | "post_processing" | "complete" | "failed" | "paused";
 
 /**
- * `job.state`.
+ * `job.state`: one change of a job's state. Each change is told once, in
+ * the order it happened, and each `previous` is the `current` of the
+ * change before it; a client acts on `name`, `previous`, `current` and
+ * `error`, never on the state of `job`.
  */
 export interface JobStateEvent {
+  /**
+   * The state the job entered, as the change recorded it.
+   */
+  current: JobState;
+  /**
+   * What the change recorded about the failure: present exactly when
+   * `current` is `failed`. Never read it from `job`, which may show a
+   * later state.
+   */
+  error?: JobErrorView;
   id: string;
   /**
-   * The job after the change, so clients need no follow-up `job.get`.
+   * The latest view of the job, as it is when the event is sent and not
+   * as it was at the change: a later change may have moved it on. Absent
+   * once the job is gone.
    */
-  job: JobView;
+  job?: JobView;
+  /**
+   * The job's display name at the change, so a client can tell of it
+   * even when the job is gone by the time it is told.
+   */
+  name: string;
+  /**
+   * The state the job left, as the change recorded it.
+   */
   previous: JobState;
   seq: number;
 }
+
+/**
+ * A text of a job that has a bound, as a view and a refusal name it.
+ */
+export type JobText = "input" | "directory" | "errorMessage" | "mime" | "diskFullVolume" | "host" | "name" | "origin";
 
 /**
  * `job.updated`.
@@ -825,6 +884,12 @@ export interface JobView {
    */
   createdAt: number;
   /**
+   * The texts shown cut to their bound (ARCHITECTURE §9.2): of a job
+   * stored before the bounds, or what a server or the engine wrote.
+   * Absent when none was cut.
+   */
+  cut?: CutTexts;
+  /**
    * The folder its files go to, fixed when the job was added; one
    * category sorting chose follows the category until the file is named.
    */
@@ -853,6 +918,11 @@ export interface JobView {
    * leave the file alone. Absent when false.
    */
   fileReplaced?: boolean;
+  /**
+   * Category sorting left the job in its folder, as its category's
+   * would be too long (ARCHITECTURE §9.2).
+   */
+  folderKept?: FolderKept;
   /**
    * Whether the download can resume and run segmented; absent until the
    * source has been probed.
@@ -1043,6 +1113,10 @@ export type LogEntryView = {
 } | {
   kind: "started";
 } | {
+  /**
+   * `to` was cut to its bound as it was stored.
+   */
+  isCut?: boolean;
   kind: "redirected";
   to: string;
 } | {
@@ -1053,10 +1127,18 @@ export type LogEntryView = {
   count: number;
   error: JobErrorKind;
   firstAt: number;
+  /**
+   * `message` was cut to its bound as it was stored.
+   */
+  isCut?: boolean;
   kind: "connection_failed";
   message: string;
 } | {
   error: JobErrorKind;
+  /**
+   * `message` was cut to its bound as it was stored.
+   */
+  isCut?: boolean;
   kind: "retrying";
   message: string;
   retryAt: number;
@@ -1083,6 +1165,10 @@ export type LogEntryView = {
 } | {
   detail?: FailureDetail;
   error: JobErrorKind;
+  /**
+   * `message` was cut to its bound as it was stored.
+   */
+  isCut?: boolean;
   kind: "failed";
   message?: string;
   storage?: StorageFault;
@@ -1099,29 +1185,6 @@ export type LogEntryView = {
 export type LogLevel = "info" | "warning" | "error";
 
 export type LogLevel2 = "trace" | "debug" | "info" | "warn" | "error";
-
-/**
- * What an add would do to one row's name.
- */
-export type NamePreview = {
-  kind: "save_as";
-  name: string;
-  numbered: boolean;
-} | {
-  kind: "replace";
-  name: string;
-} | {
-  kind: "left_out";
-} | {
-  kind: "will_fail";
-  policy: ConflictPolicy;
-} | {
-  kind: "folder_in_the_way";
-} | {
-  kind: "unnamed";
-} | {
-  kind: "invalid_name";
-};
 
 /**
  * An input `job.add` added no job for.
@@ -1394,7 +1457,7 @@ export interface PreviewNamesResult {
   /**
    * One answer for each of `inputs`, in order.
    */
-  names: NamePreview[];
+  names: RowPreview[];
 }
 
 /**
@@ -1414,7 +1477,8 @@ export interface ProbeResponse {
   /**
    * The origin (`https://cdn.example.net`) of the site that answered, when
    * redirects ended on another site than the link's. Never a path, a
-   * query, or a login, which can carry a secret.
+   * query, or a login, which can carry a secret. Within an origin's bound,
+   * so one stored before the bounds is cut as it is read.
    */
   answeredBy?: string;
   headers: ResponseHeader[];
@@ -1426,6 +1490,10 @@ export interface ProbeResponse {
 }
 
 export interface ProbeResult {
+  /**
+   * The texts the server gave past their bound, cut: `name`, `mime`.
+   */
+  cut?: CutTexts;
   /**
    * Whether the download can resume and run segmented.
    */
@@ -1769,6 +1837,44 @@ export type RetentionUnit = "days" | "items";
 export type RiskLevel = "low" | "medium" | "high";
 
 /**
+ * What an add would do to one row. The call refuses no row: a row the
+ * add would refuse carries the refusal in `error` (P-40).
+ */
+export type RowPreview = {
+  /**
+   * The refusal `job.add` would give the row, with `name` `refused`:
+   * today a file path, its folder and name together, past a job's
+   * folder bound.
+   */
+  error?: RpcError;
+  /**
+   * Category sorting would put the row's file in a folder past a job's
+   * bound, so the add keeps the folder it has without its category's.
+   */
+  folderKept?: FolderKept;
+} & ({
+  kind: "save_as";
+  name: string;
+  numbered: boolean;
+} | {
+  kind: "replace";
+  name: string;
+} | {
+  kind: "left_out";
+} | {
+  kind: "will_fail";
+  policy: ConflictPolicy;
+} | {
+  kind: "folder_in_the_way";
+} | {
+  kind: "unnamed";
+} | {
+  kind: "invalid_name";
+} | {
+  kind: "refused";
+});
+
+/**
  * A refused call. `data` is kept as sent, so a client passes on what a
  * newer engine adds; the engine always sends an [`ErrorData`].
  */
@@ -1794,6 +1900,12 @@ export type Secret = string;
  * The bytes of a job's file that are written.
  */
 export interface SegmentsView {
+  /**
+   * Present when the exact ranges were more than 4,096 a list: both are
+   * read in cells of this many bytes, a cell complete only when all of
+   * it is and failed when any of it is.
+   */
+  cellBytes?: number;
   /**
    * `[start, end)` pairs, in order, not touching.
    */
@@ -1930,6 +2042,14 @@ export interface SettingsView {
    * Whether the desktop app looks for updates by itself.
    */
   "update.check": boolean;
+}
+
+/**
+ * How many bytes a refused value held, and the most it may hold.
+ */
+export interface SizeExceeded {
+  bytes: number;
+  maxBytes: number;
 }
 
 /**

@@ -4,7 +4,7 @@
 //! before the add starts, so no order is left to chance.
 
 use crate::support::names::{
-    CASE_BLIND, POLICIES, Scene, done_to, named, numbered, replace, row, save, start, will_fail,
+    CASE_BLIND, POLICIES, Scene, done_to, named, names, numbered, replace, row, save, start, will_fail,
 };
 use bw_core::api::add::OnDuplicate;
 use bw_core::api::names::NamePreview;
@@ -132,7 +132,7 @@ async fn the_preview_is_what_the_add_then_does() {
             let fixture = start(clash.scene, policy).await;
             let rows = clash.rows.iter().map(|name| row(named(name))).collect();
 
-            let preview = fixture.engine.preview_names(rows).await.expect("preview");
+            let preview = names(fixture.engine.preview_names(rows).await.expect("preview"));
             let adds = clash.rows.iter().map(|name| named(name)).collect();
             let added = fixture.engine.add_all(adds, OnDuplicate::Add).await.expect("add");
 

@@ -11,6 +11,7 @@ use hyper_rustls::HttpsConnector;
 use hyper_util::client::legacy::Client;
 use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::rt::TokioExecutor;
+use rustls::ClientConfig;
 use rustls::client::danger::ServerCertVerifier;
 use rustls::crypto::CryptoProvider;
 use rustls::pki_types::CertificateDer;
@@ -19,6 +20,7 @@ use url::Url;
 
 use bw_core::ports::AdapterFailure;
 use bw_core::response::ProbeResponse;
+use bw_core::text_bounds;
 
 use crate::auth::{self, Tried};
 use crate::failure;
@@ -80,13 +82,28 @@ pub(crate) fn build_client(extra_roots: Vec<CertificateDer<'static>>) -> Result<
     })
 }
 
-fn pool(provider: Arc<CryptoProvider>, verifier: Arc<dyn ServerCertVerifier>) -> Result<Pool, SetupError> {
-    let tls = rustls::ClientConfig::builder_with_provider(provider)
+/// TLS that always checks certificates, against the OS trust store and
+/// `extra_roots`.
+pub(crate) fn checked_tls(extra_roots: Vec<CertificateDer<'static>>) -> Result<ClientConfig, SetupError> {
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let verifier = Verifier::new_with_extra_roots(extra_roots, Arc::clone(&provider)).map_err(setup)?;
+    tls(provider, Arc::new(verifier))
+}
+
+fn tls(
+    provider: Arc<CryptoProvider>,
+    verifier: Arc<dyn ServerCertVerifier>,
+) -> Result<ClientConfig, SetupError> {
+    Ok(rustls::ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .map_err(setup)?
         .dangerous()
         .with_custom_certificate_verifier(verifier)
-        .with_no_client_auth();
+        .with_no_client_auth())
+}
+
+fn pool(provider: Arc<CryptoProvider>, verifier: Arc<dyn ServerCertVerifier>) -> Result<Pool, SetupError> {
+    let tls = tls(provider, verifier)?;
     let mut http = HttpConnector::new_with_resolver(Resolver::new());
     http.enforce_http(false);
     let connector = hyper_rustls::HttpsConnectorBuilder::new()
@@ -120,6 +137,7 @@ pub(crate) async fn fetch(
     };
     let mut url = plan.url.clone();
     for _ in 0..=MAX_REDIRECTS {
+        text_bounds::check_host(&url).map_err(|_| failure::host_too_long())?;
         let response = exchange.send_signed(&url).await?;
         match redirect_target(&url, &response) {
             Some(next) => url = next,

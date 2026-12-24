@@ -1,6 +1,7 @@
 //! A change of state staged under the jobs lock, then stored with others
 //! in one batch.
 
+use bw_core::api::job::JobErrorView;
 use bw_core::checksum::Checksum;
 use bw_core::job::State;
 use bw_core::ports::{DomainEvent, JobRecord, StateWrite};
@@ -8,7 +9,7 @@ use bw_core::trusted_time::Reading;
 
 use super::removing;
 use super::running::Waiting;
-use super::{Change, Jobs, allowed, forget_the_last_state, stamp, stored};
+use super::{Change, Jobs, allowed, edited, forget_the_last_state, stamp, stored};
 use crate::{AppError, log};
 
 /// A job as its change leaves it, and the writes that store it.
@@ -56,8 +57,7 @@ impl Jobs {
         if previous != current {
             forget_the_last_state(&mut job);
         }
-        let before = job.checksums.clone();
-        (change.edit)(&mut job);
+        let before = edited(&mut job, change.edit);
         job.state = current;
         stamp(&mut job, previous, now.wall);
         let logged = log::transition(change.event, previous, &job);
@@ -136,8 +136,10 @@ impl Jobs {
             if previous != job.state {
                 let state = DomainEvent::JobState {
                     job: job.id,
+                    name: job.name.clone(),
                     previous,
                     current: job.state,
+                    error: JobErrorView::of(&job),
                     at: now.wall,
                 };
                 self.events.publish(state);

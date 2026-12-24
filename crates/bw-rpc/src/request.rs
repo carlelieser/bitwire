@@ -8,7 +8,7 @@ use bw_core::limit_rules::{LimitField, LimitRefusal};
 use bw_core::request::{Credentials, RequestContext, Secret};
 use bw_core::request_rules::{self, RequestRefusal};
 
-use crate::errors::app_error;
+use crate::errors::{app_error, too_long};
 
 /// The request context `params` give; the engine checks the rest of it.
 pub fn request_context(params: &RequestParams) -> Result<RequestContext, RequestRefusal> {
@@ -80,6 +80,7 @@ pub fn app_error_within(prefix: &str, error: AppError) -> RpcError {
         AppError::Limit(refusal) if refusal.field == LimitField::DownloadLimit => {
             limit_refused(refusal, within(prefix, "downloadLimit"))
         }
+        AppError::TooLong(refusal) => too_long(refusal, &within(prefix, refusal.text.name())),
         other => app_error(other),
     }
 }
