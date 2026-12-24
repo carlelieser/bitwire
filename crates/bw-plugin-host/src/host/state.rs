@@ -54,7 +54,7 @@ pub struct HostState {
     pub(super) ports: HostPorts,
     pub(super) limiter: Limiter,
     pub(super) log: CallLog,
-    /// Fuel the call's host work cost so far, charged against its budget.
+    /// Fuel the call's host work cost and not yet taken off its store.
     pub(super) charged: u64,
     /// Set while a call runs: still set at the next call, the last one
     /// was dropped part way and the guest was cut off where it stood.

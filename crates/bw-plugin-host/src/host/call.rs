@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bw_core::ports::ClockPort;
-use wasmtime::{AsContext, CallHook, Store, StoreHookState, Trap};
+use wasmtime::{AsContext, CallHook, Store, StoreContextMut, StoreHookState, Trap};
 
 use super::epoch::Ticker;
 use super::fault::{Fault, FaultKind};
@@ -42,9 +42,22 @@ pub fn prepare<'a>(slot: &'a mut Slot, source: &str, fuel: u64) -> Result<&'a mu
     Ok(store)
 }
 
-/// Charges each host import, and the bytes its host work handled, against
-/// the call's fuel: a call is out of fuel once the guest's spending and
-/// the host's together pass its budget.
+/// Takes the host work charged so far off the store's fuel, so the guest
+/// runs on only with what is left; a charge past the fuel left traps as
+/// out of fuel. Only an import's own wrapper can, as it holds the store.
+pub fn take_host_work(store: &mut StoreContextMut<'_, HostState>) -> wasmtime::Result<()> {
+    let charged = std::mem::take(&mut store.data_mut().charged);
+    let left = store.get_fuel()?;
+    let Some(rest) = left.checked_sub(charged) else {
+        return Err(wasmtime::Error::new(Trap::OutOfFuel));
+    };
+    store.set_fuel(rest)
+}
+
+/// Charges each host import against the call's fuel, and checks what is
+/// charged and not yet taken against the fuel left. The imports that do
+/// host work take it themselves ([`take_host_work`]); the fixed cost of
+/// any other import waits for the next of those.
 pub fn charge_host_work(mut state: StoreHookState<'_, HostState>, hook: CallHook) -> wasmtime::Result<()> {
     match hook {
         CallHook::CallingHost => {

@@ -305,7 +305,11 @@ each between drains, one log line per line.
   same however many keys lie outside it, and each key returned costs the
   call fuel at what its row counts against the quota: its bytes and 64.
   `limit` must be 1 to 1,000; any other value is refused (`invalid`).
-- Host work is checked against the fuel left but not yet taken from it, so a call can spend up to about twice its fuel; its timeout still holds.
+- `log.write` and the `kv` imports take their host work off the call's
+  fuel before the guest runs again, so the guest code after them runs only
+  on what is left, and a call whose host work passes the fuel left ends out
+  of fuel. The 1,000 units of any other import (WASI, `net`, `progress`) are
+  checked against the fuel left and taken at the next `log` or `kv` import.
 
 ## 4. Capabilities
 
