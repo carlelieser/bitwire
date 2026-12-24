@@ -2872,6 +2872,17 @@ deltas rather than full snapshots:
   screen by window label. The shell's own file-drop handler is off, so links
   and text dropped on a window reach the page as ordinary drops; files and
   links dropped on the macOS Dock icon arrive as the app's `Opened` event.
+- Start: the main window is created hidden (`visible: false` in
+  `tauri.conf.json`), and one shell function first shows it, once its page
+  has loaded, so it never shows blank; on Linux that first raise carries the
+  activation token the start took from its environment. A start with
+  `--hidden` leaves the window hidden where a tray icon can bring it back,
+  and on macOS the Dock icon with it; where none can
+  (Linux with no StatusNotifierItem host, as the tray checks) it shows the
+  window, so the app never runs with nothing on screen. Later page loads
+  change nothing. A second start with `--hidden` leaves the window as it is:
+  the running instance takes the argument out, as it does the token, so it
+  is never taken as a link or file.
 - Bringing an open window forward (FEATURES F-5.1 *Settings*): the main,
   settings, and standalone add windows go through one activator. A request
   from inside the app, which holds focus (`⌘,` / `Ctrl+,`, the command
@@ -2908,8 +2919,9 @@ deltas rather than full snapshots:
   notice for a refused activation. On macOS and Windows the window takes
   focus and asks for nothing. Each attempt writes one line to the shell's
   stderr, `bitwire: debug window.raise` followed by `window` (its label),
-  `trigger` (`second_instance`, `tray`, `menu` for the command palette and
-  the macOS app menu, `shortcut`, `notification`, or `dock`), `token`
+  `trigger` (`start` for the main window's first showing,
+  `second_instance`, `tray`, `menu` for the command palette and the macOS
+  app menu, `shortcut`, `notification`, or `dock`), `token`
   (whether one came, never its value), `active` (each open window's label
   and whether it is active), `has_urgency_hint` (whether the attempt asked
   for attention), `transient_for` (the parent's label, `other`, or `none`;

@@ -8,6 +8,7 @@ mod call_failure;
 mod clipboard;
 #[path = "../stop/clock.rs"]
 mod clock;
+mod hidden_start;
 mod invalid_settings;
 mod job_file;
 mod job_inputs;

@@ -4,6 +4,7 @@
 //! platform.
 
 use super::{Activation, Trigger};
+use crate::launch::HIDDEN;
 
 /// Carries the token; the running instance takes it out before anything
 /// reads the arguments, so it is never logged or taken as a link.
@@ -81,21 +82,29 @@ pub fn with_token(mut argv: Vec<String>, token: Option<&str>) -> Vec<String> {
 #[derive(Debug, PartialEq, Eq)]
 pub struct SecondStart {
     pub activation: Activation,
-    /// The arguments without the token, in their order.
+    /// Whether it asked for no window ([`HIDDEN`]).
+    pub is_hidden: bool,
+    /// The arguments without the token and [`HIDDEN`], in their order.
     pub argv: Vec<String>,
 }
 
-/// Takes the token out of a second start's arguments.
+/// Takes the token and [`HIDDEN`] out of a second start's arguments.
 pub fn second_start(argv: Vec<String>) -> SecondStart {
     let (tokens, argv): (Vec<String>, Vec<String>) = argv
         .into_iter()
         .partition(|argument| argument.starts_with(ARGUMENT));
+    let (hidden, argv): (Vec<String>, Vec<String>) =
+        argv.into_iter().partition(|argument| argument == HIDDEN);
     let token = tokens
         .iter()
         .filter_map(|argument| argument.strip_prefix(ARGUMENT))
         .rfind(|token| is_token(token));
     let activation = Activation::new(Trigger::SecondInstance, token.map(str::to_owned));
-    SecondStart { activation, argv }
+    SecondStart {
+        activation,
+        is_hidden: !hidden.is_empty(),
+        argv,
+    }
 }
 
 /// Where on the session bus the running instance listens.

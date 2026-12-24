@@ -41,6 +41,8 @@ pub const FOCUS_PATIENCE: Duration = Duration::from_millis(500);
 /// What asked for the window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Trigger {
+    /// This start's own first showing of the main window.
+    Start,
     SecondInstance,
     Tray,
     /// The app's own menus: the command palette and the macOS app menu.
@@ -56,6 +58,7 @@ impl Trigger {
     /// Its name in the `window.raise` line.
     pub fn name(self) -> &'static str {
         match self {
+            Self::Start => "start",
             Self::SecondInstance => "second_instance",
             Self::Tray => "tray",
             Self::Menu => "menu",

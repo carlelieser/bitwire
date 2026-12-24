@@ -12,6 +12,7 @@ pub mod clipboard;
 mod complaint;
 mod data_folder;
 pub mod job_file;
+pub mod launch;
 pub mod left_over;
 pub mod limit_window;
 pub mod link;
@@ -29,7 +30,7 @@ mod tray_host;
 pub mod update;
 mod web_link;
 mod window;
-pub use window::{Dock, on_second_start, on_window_event};
+pub use window::{Dock, FirstAppearance, first_appear, on_second_start, on_window_event};
 
 use std::path::PathBuf;
 
@@ -121,10 +122,11 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
 /// running unless they asked to stop it.
 pub fn run() {
     let context = tauri::generate_context!();
-    if is_handed_over(&context.config().identifier) {
+    let Some((is_hidden, token)) = this_start(&context.config().identifier) else {
         return;
-    }
+    };
     let builder = with_commands(with_state(tauri::Builder::default()))
+        .manage(window::FirstAppearance::new(is_hidden, token))
         // First, so a second start ends before it does anything else.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _| {
             window::on_second_start(app, argv);
@@ -132,16 +134,15 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .setup(|app| {
+        .setup(move |app| {
+            window::before_first_appearance(app.handle(), is_hidden);
             update::start(app.handle());
             notify::start(app.handle());
             clipboard::start(app.handle());
             Ok(tray::start(app.handle())?)
         })
         .on_window_event(window::on_window_event)
-        .on_page_load(|webview, payload| {
-            tray::plugins::on_page_load(webview.app_handle(), webview.label(), payload.event());
-        })
+        .on_page_load(on_page_load)
         .on_menu_event(|app, event| {
             let id = event.id().as_ref();
             if !settings_window::on_app_menu(app, id) {
@@ -161,19 +162,42 @@ pub fn run() {
         .run(on_run_event);
 }
 
-/// Takes this start's activation token out of the environment, first thing
-/// while the process has one thread (ARCHITECTURE §10.1), and hands it to a
-/// running instance; `true` when one took it, so this start ends.
-#[cfg(target_os = "linux")]
-fn is_handed_over(identifier: &str) -> bool {
-    let token = activation::take_token(&mut activation::ProcessEnvironment::new());
-    activation::hand_over(identifier, token.as_deref())
+/// The main window first shows once its page has loaded, when the desktop's
+/// tray is known.
+fn on_page_load(webview: &tauri::Webview, payload: &tauri::webview::PageLoadPayload<'_>) {
+    let app = webview.app_handle().clone();
+    tray::plugins::on_page_load(&app, webview.label(), payload.event());
+    let is_main_loaded =
+        webview.label() == window::MAIN && matches!(payload.event(), tauri::webview::PageLoadEvent::Finished);
+    if is_main_loaded {
+        tauri::async_runtime::spawn(async move { window::first_appear(&app, window::has_tray().await) });
+    }
 }
 
-/// Takes the token out of the environment, which nothing here reads.
+/// Whether this start asked for no window, and its activation token, taken
+/// from the environment first thing while the process has one thread
+/// (ARCHITECTURE §10.1); `None` when a running instance took the start over.
+fn this_start(identifier: &str) -> Option<(bool, Option<String>)> {
+    let token = activation::take_token(&mut activation::ProcessEnvironment::new());
+    if is_handed_over(identifier, token.as_deref()) {
+        return None;
+    }
+    let argv: Vec<String> = std::env::args_os()
+        .map(|argument| argument.to_string_lossy().into_owned())
+        .collect();
+    Some((launch::is_hidden_start(&argv), token))
+}
+
+/// Hands this start's arguments and activation token to a running
+/// instance; `true` when one took them, so this start ends.
+#[cfg(target_os = "linux")]
+fn is_handed_over(identifier: &str, token: Option<&str>) -> bool {
+    activation::hand_over(identifier, token)
+}
+
+/// No hand-over here: the single-instance plugin passes the arguments on.
 #[cfg(not(target_os = "linux"))]
-fn is_handed_over(_identifier: &str) -> bool {
-    drop(activation::take_token(&mut activation::ProcessEnvironment::new()));
+fn is_handed_over(_identifier: &str, _token: Option<&str>) -> bool {
     false
 }
 

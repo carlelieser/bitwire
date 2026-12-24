@@ -1,11 +1,14 @@
 //! The main window, which hides instead of closing while the tray icon
-//! stands in for it (FEATURES §5 "Tray and menu bar").
+//! stands in for it (FEATURES §5 "Tray and menu bar"), and first shows once
+//! its page has loaded (ARCHITECTURE §10.1).
 
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, PoisonError};
 
 use tauri::{AppHandle, Manager, Runtime, WebviewWindow, Window, WindowEvent};
 
 use crate::activation::{self, Activation, Trigger};
+use crate::launch::{self, Appearance};
 use crate::notify;
 use crate::shell_settings::ShellSettings;
 use crate::tray::Tray;
@@ -44,11 +47,58 @@ pub fn show<R: Runtime>(app: &AppHandle<R>, activation: &Activation) {
     });
 }
 
+/// This start's request for the main window, until its page first loads.
+pub struct FirstAppearance {
+    pending: Mutex<Option<Pending>>,
+}
+
+struct Pending {
+    is_hidden: bool,
+    token: Option<String>,
+}
+
+impl FirstAppearance {
+    /// `token` is the activation token this start was given.
+    pub fn new(is_hidden: bool, token: Option<String>) -> Self {
+        let pending = Pending { is_hidden, token };
+        Self {
+            pending: Mutex::new(Some(pending)),
+        }
+    }
+
+    fn take(&self) -> Option<Pending> {
+        self.pending.lock().unwrap_or_else(PoisonError::into_inner).take()
+    }
+}
+
+/// The main window is created hidden and first shows here, when its page has
+/// loaded, so it never shows blank, with the token this start was given. A
+/// hidden start leaves it hidden where a tray icon can bring it back. Later
+/// loads change nothing.
+pub fn first_appear<R: Runtime>(app: &AppHandle<R>, has_tray: bool) {
+    let Some(Pending { is_hidden, token }) = app.state::<FirstAppearance>().take() else {
+        return;
+    };
+    if launch::first_appearance(is_hidden, has_tray) == Appearance::Shown {
+        show(app, &Activation::new(Trigger::Start, token));
+    }
+}
+
+/// The Dock icon stays hidden through a hidden start, as long as the window.
+pub fn before_first_appearance<R: Runtime>(app: &AppHandle<R>, is_hidden: bool) {
+    if is_hidden {
+        with_main(app, |_| set_dock(app, false));
+    }
+}
+
 /// A second start of the app brings the main window forward, with the
-/// activation token it passed on; its other arguments are unused.
+/// activation token it passed on, unless it asked for no window; its other
+/// arguments are unused.
 pub fn on_second_start<R: Runtime>(app: &AppHandle<R>, argv: Vec<String>) {
     let start = activation::second_start(argv);
-    show(app, &start.activation);
+    if !start.is_hidden {
+        show(app, &start.activation);
+    }
 }
 
 pub fn toggle<R: Runtime>(app: &AppHandle<R>) {
