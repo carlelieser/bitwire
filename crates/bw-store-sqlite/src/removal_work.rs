@@ -16,7 +16,7 @@ pub fn put(transaction: &Transaction<'_>, row: &RemovalWork) -> rusqlite::Result
     };
     transaction.execute(
         "INSERT INTO removal_work (job_id, kind, path) VALUES (?1, ?2, ?3)
-         ON CONFLICT (job_id) DO UPDATE SET kind = excluded.kind, path = excluded.path",
+         ON CONFLICT (job_id) DO UPDATE SET kind = excluded.kind, path = excluded.path, attempts = 0",
         params![row.job.to_string(), kind, path.to_string_lossy()],
     )
 }
@@ -25,10 +25,19 @@ pub fn delete(transaction: &Transaction<'_>, job: JobId) -> rusqlite::Result<usi
     transaction.execute("DELETE FROM removal_work WHERE job_id = ?1", [job.to_string()])
 }
 
-/// The first `limit` rows, by job id.
+/// Counts one more refusal of the job's row, if it has one.
+pub fn refuse(transaction: &Transaction<'_>, job: JobId) -> rusqlite::Result<usize> {
+    transaction.execute(
+        "UPDATE removal_work SET attempts = attempts + 1 WHERE job_id = ?1",
+        [job.to_string()],
+    )
+}
+
+/// The first `limit` rows, those refused fewer times first, then by job id.
 pub fn first(connection: &Connection, limit: usize) -> rusqlite::Result<Vec<RemovalWork>> {
-    let mut statement =
-        connection.prepare_cached("SELECT job_id, kind, path FROM removal_work ORDER BY job_id LIMIT ?1")?;
+    let mut statement = connection.prepare_cached(
+        "SELECT job_id, kind, path FROM removal_work ORDER BY attempts, job_id LIMIT ?1",
+    )?;
     let limit = to_sql_int(u64::try_from(limit).unwrap_or(u64::MAX));
     let rows = statement.query_map([limit], decode)?;
     rows.collect()

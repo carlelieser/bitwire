@@ -26,8 +26,8 @@ pub(super) struct Data {
     pub(super) contexts: HashMap<JobId, SealedContext>,
     pub(super) responses: HashMap<JobId, ProbeResponse>,
     pub(super) log: MemoryLog,
-    /// File work removals owe, by job.
-    pub(super) removal_work: BTreeMap<JobId, RemovalWork>,
+    /// File work removals owe, by job, with how many times it was refused.
+    pub(super) removal_work: BTreeMap<JobId, (u32, RemovalWork)>,
 }
 
 fn missing(what: &str) -> StateError {
@@ -88,8 +88,13 @@ impl Data {
                 self.settings.insert(key, value);
             }
             StateWrite::DeleteSetting(key) => drop(self.settings.remove(&key)),
-            StateWrite::PutRemovalWork(work) => drop(self.removal_work.insert(work.job, work)),
+            StateWrite::PutRemovalWork(work) => drop(self.removal_work.insert(work.job, (0, work))),
             StateWrite::DeleteRemovalWork(job) => drop(self.removal_work.remove(&job)),
+            StateWrite::RefuseRemovalWork(job) => {
+                if let Some((attempts, _)) = self.removal_work.get_mut(&job) {
+                    *attempts += 1;
+                }
+            }
             StateWrite::PutHostProfile { host, profile } => {
                 self.hosts.insert(host, profile);
             }

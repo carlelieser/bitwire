@@ -1,6 +1,7 @@
 //! `StatePort` owed file work: a row reads back exactly, outlives the
 //! deletion of its job in the same batch, is replaced by a later one, is
-//! listed by job id up to a limit, and is deleted alone or all at once.
+//! listed by job id up to a limit, waits behind rows refused fewer times,
+//! and is deleted alone.
 
 use std::path::PathBuf;
 
@@ -55,6 +56,22 @@ async fn listed_by_job_up_to_a_limit(state: &dyn StatePort, first: &RemovalWork)
     assert_eq!(read(state, 10).await, rows, "one is deleted alone");
     commit(state, vec![StateWrite::DeleteRemovalWork(first.job)]).await;
     assert_eq!(read(state, 10).await, rows, "a row already gone deletes nothing");
+    refused_rows_wait_behind(state, &rows).await;
+}
+
+async fn refused_rows_wait_behind(state: &dyn StatePort, rows: &[RemovalWork]) {
+    let [one, two, three] = rows else {
+        panic!("three rows");
+    };
+    let refusals = [one.job, one.job, two.job, job_id(64)];
+    let refusals = refusals.map(StateWrite::RefuseRemovalWork).to_vec();
+    commit(state, refusals).await;
+    let order = [three.clone(), two.clone(), one.clone()];
+    assert_eq!(read(state, 10).await, order, "fewer refusals first, then by job id");
+    assert_eq!(read(state, 1).await, [three.clone()], "the limit takes the fewest");
+    commit(state, vec![StateWrite::PutRemovalWork(one.clone())]).await;
+    let order = [one.clone(), three.clone(), two.clone()];
+    assert_eq!(read(state, 10).await, order, "a row put again is untried");
 }
 
 async fn read(state: &dyn StatePort, limit: usize) -> Vec<RemovalWork> {

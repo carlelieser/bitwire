@@ -111,7 +111,8 @@ pub trait StatePort: Send + Sync {
         after: Option<u64>,
     ) -> Result<Option<(JobRecord, JobLog)>, StateError>;
 
-    /// The first `limit` rows of file work removals owe, by job id.
+    /// The first `limit` rows of file work removals owe, those the disk
+    /// refused fewer times first, then by job id.
     async fn removal_work(&self, limit: usize) -> Result<Vec<RemovalWork>, StateError>;
 
     /// Overwrites what deleted records left behind in the store's files, so
@@ -157,6 +158,9 @@ pub enum StateWrite {
     PutRemovalWork(RemovalWork),
     /// Removes the file work owed a job, if any is.
     DeleteRemovalWork(JobId),
+    /// Counts one more refusal of the file work owed a job, if any is, so
+    /// it is read after rows refused fewer times.
+    RefuseRemovalWork(JobId),
     /// Adds an entry to the job's log, which must exist, and drops the
     /// oldest rows past the bounds (`ENTRIES_PER_JOB`, `ENTRIES_KEPT`).
     AppendLog {

@@ -175,7 +175,11 @@ impl StatePort for MemoryState {
     }
 
     async fn removal_work(&self, limit: usize) -> Result<Vec<RemovalWork>, StateError> {
-        self.read(|data| data.removal_work.values().take(limit).cloned().collect())
+        self.read(|data| {
+            let mut rows: Vec<_> = data.removal_work.values().collect();
+            rows.sort_by_key(|(attempts, row)| (*attempts, row.job));
+            rows.into_iter().take(limit).map(|(_, row)| row.clone()).collect()
+        })
     }
 
     async fn purge(&self) -> Result<(), StateError> {
