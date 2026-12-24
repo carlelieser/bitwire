@@ -9,6 +9,7 @@ pub mod client;
 pub mod dotted;
 pub mod exit;
 pub mod filename;
+pub mod id_prefix;
 pub mod ids;
 pub mod insecure_hosts;
 pub mod job;
