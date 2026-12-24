@@ -606,7 +606,64 @@ Details the table leaves open.
 - **Logs.** A tracker's URL is logged as its origin alone, since a private
   tracker's path or query holds the user's passkey; peer addresses are
   never logged.
+- **Peer identity.** Peers see which client and release they talk to, as
+  with every BitTorrent client: the peer id starts `-BV` followed by the
+  major, minor, and patch versions (one character each, `0`–`9` then
+  `A`–`Z`) and `0` for a release or `Z` for any other build (from main, a
+  branch, or a local checkout; `-BV010Z-` for 0.1.0-dev), and ends in 12
+  random characters, drawn again for each connection. The client name in
+  the extension handshake is `Bitwire` and the full version, as
+  `Bitwire 0.1.0-dev`. It does not hide the swarm library: the
+  extension handshake lists libtorrent's own extensions (`lt_donthave`,
+  `upload_only`, `ut_holepunch`), and every DHT message carries
+  libtorrent's version field (`LT` and its release), which libtorrent
+  sets with no setting to change it. UPnP and NAT-PMP are off: no port is
+  opened on the user's router.
 
+- **Listening.** While a torrent job is active the swarm listens for
+  peers on one TCP and uTP port (`torrent.listen_port`, default 0: the
+  system picks a free one each time the swarm starts, and trackers are
+  told the port it got) on every interface, IPv4 and IPv6. Once Binding
+  is built, a job bound to an interface listens and connects on that
+  interface alone, and with its kill switch on sends nothing while the
+  interface is down; until then the setting has no effect on torrents.
+- **DHT.** The DHT starts empty with each swarm, so nothing of an earlier
+  session's routing is kept, and bootstraps from
+  `router.bittorrent.com:6881`, `dht.transmissionbt.com:6881`,
+  `router.utorrent.com:6881`, and `dht.libtorrent.org:25401`, whose names
+  the swarm library looks up through the system resolver (not the
+  proxy). It stores peers for other nodes' torrents, as every DHT node
+  does, but at most one BEP 44 item of each kind (immutable, mutable)
+  for strangers, so the user's machine is no store for others' data.
+- **Peer addresses.** A peer is dialled, or accepted, only at a public
+  address: never one in a block that IANA's IPv4 and IPv6 Special-Purpose
+  Address Registries mark not Globally Reachable (loopback, link-local,
+  private-network, shared, documentation, benchmarking, local-use NAT64,
+  unspecified, broadcast, and the rest), nor 6to4 (`2002::/16`),
+  IPv4-compatible (`::/96`), site-local (`fec0::/10`), or multicast, and
+  never on a port below 1024, wherever the address came from (tracker,
+  DHT, PEX, LSD, a magnet link's `x.pe`). An IPv4 address carried in IPv6,
+  IPv4-mapped (`::ffff:a.b.c.d`) or NAT64 (`64:ff9b::a.b.c.d`), is judged
+  as that IPv4 address. The blocks are one table, rechecked against the
+  registries at each release (ARCHITECTURE §12.3).
+  Two cases allow local addresses for one torrent, from any source: its
+  tracker is itself at a local address (a tracker on the user's network
+  hands out the user's network), or the user turned on
+  `torrent.allow_local_peers` (off). Privileged ports stay refused in
+  both. LSD is off unless local peers are allowed, since it finds only
+  them.
+- **Proxies.** Proxy settings are not built yet (F-2.5); until they are,
+  all swarm traffic goes direct. Once built: trackers go through the
+  proxy as HTTP jobs do. Peer and
+  DHT traffic goes through a manual SOCKS5 proxy (`proxy.manual`), with
+  host names resolved by it; through it no peer can connect in, so the
+  swarm then neither listens nor runs LSD, and uTP and the DHT go through
+  its UDP relay. A manual HTTP or HTTPS proxy carries peer connections by
+  `CONNECT`, over TCP alone; the DHT and uTP are then off, since such a
+  proxy carries no UDP. With the system proxy (including PAC), whose
+  choice the swarm library cannot follow, peer traffic goes direct, and
+  the job's detail says "Peers connect directly, not through the proxy".
+  Proxy credentials go to the proxy only, as for HTTP jobs.
 - **Accept:** v1, v2, and hybrid test torrents complete and verify against
   libtorrent, Transmission, and qBittorrent peers; under a global cap the
   combined HTTP + torrent rate stays within ±5%; with the bound interface

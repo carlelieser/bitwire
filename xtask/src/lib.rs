@@ -2,6 +2,7 @@
 //! helpers, and the torrent adapter's vendored sources.
 
 pub mod bench;
+pub mod bridge_symbols;
 pub mod feed;
 mod layers;
 mod library_time;

@@ -44,14 +44,44 @@ pub fn worker(
     storage: Arc<dyn StoragePort>,
     completions: Arc<dyn Completions>,
 ) -> (DiskQueue, DiskWorker) {
-    let (jobs, mut queued) = mpsc::unbounded_channel();
+    let (jobs, queued) = mpsc::unbounded_channel();
     let worker = Worker { layout, storage };
+    let mut pending = Pending {
+        queued,
+        running: None,
+        completions,
+    };
     let run = async move {
-        while let Some(job) = queued.recv().await {
-            completions.complete(worker.run(job).await);
+        while let Some(job) = pending.queued.recv().await {
+            pending.running = Some(job.clone());
+            let done = worker.run(job).await;
+            pending.running = None;
+            pending.completions.complete(done);
         }
     };
     (DiskQueue { jobs }, Box::pin(run))
+}
+
+/// The jobs not done when the worker stops or is dropped, the one it was
+/// in the middle of included: each completes as a failure, since
+/// libtorrent waits for every job it handed over before its session can
+/// end.
+struct Pending {
+    queued: mpsc::UnboundedReceiver<DiskJob>,
+    running: Option<DiskJob>,
+    completions: Arc<dyn Completions>,
+}
+
+impl Drop for Pending {
+    fn drop(&mut self) {
+        if let Some(job) = self.running.take() {
+            self.completions.complete(DiskDone::Stopped(job));
+        }
+        self.queued.close();
+        while let Ok(job) = self.queued.try_recv() {
+            self.completions.complete(DiskDone::Stopped(job));
+        }
+    }
 }
 
 impl Worker {

@@ -6,11 +6,14 @@ use std::process::{Command, ExitCode, Stdio};
 
 use xtask::bench::{self, Results};
 use xtask::vendor::{self, Origin, Outcome};
-use xtask::{feed, msi, release_git, test_time, version};
+use xtask::{bridge_symbols, feed, msi, release_git, test_time, version};
+
+mod fuzzing;
 
 const USAGE: &str = "usage:
   cargo xtask check-layers [--manifest-path <path>]
   cargo xtask check-test-time
+  cargo xtask check-bridge-symbols [<profile folder>]
   cargo xtask check-version
   cargo xtask release-check [--tag <tag>]
   cargo xtask wix-config
@@ -24,11 +27,12 @@ fn main() -> ExitCode {
     let result = match args.split_first() {
         Some((task, rest)) if task == "check-layers" => run_check_layers(rest),
         Some((task, [])) if task == "check-test-time" => run_check_test_time(),
+        Some((task, rest)) if task == "check-bridge-symbols" => run_check_bridge_symbols(rest),
         Some((task, [])) if task == "check-version" => run_check_version(),
         Some((task, rest)) if task == "release-check" => run_release_check(rest),
         Some((task, [])) if task == "wix-config" => run_wix_config(),
         Some((task, rest)) if task == "bench" => run_bench(rest),
-        Some((task, rest)) if task == "fuzz" => run_fuzz(rest),
+        Some((task, rest)) if task == "fuzz" => fuzzing::run_fuzz(rest),
         Some((task, rest)) if task == "update-feed" => run_update_feed(rest),
         Some((task, rest)) if task == "vendor-torrent" => run_vendor_torrent(rest),
         _ => Err(Failure::Usage),
@@ -87,6 +91,33 @@ fn run_check_test_time() -> Result<(), Failure> {
         return Err(format!("check-test-time: {} finding(s)", findings.len()).into());
     }
     println!("check-test-time: ok");
+    Ok(())
+}
+
+/// Checks a build of the torrent adapter, `target/release` unless given,
+/// for the bridge's test-only symbols.
+fn run_check_bridge_symbols(args: &[String]) -> Result<(), Failure> {
+    let profile = match args {
+        [] => repo_root().join("target/release"),
+        [folder] => PathBuf::from(folder),
+        _ => return Err(Failure::Usage),
+    };
+    let found = bridge_symbols::check(&profile).map_err(|error| format!("check-bridge-symbols: {error}"))?;
+    for (file, symbols) in &found {
+        eprintln!(
+            "check-bridge-symbols: {} holds {}",
+            file.display(),
+            symbols.join(", ")
+        );
+    }
+    if !found.is_empty() {
+        return Err(format!(
+            "check-bridge-symbols: {} file(s) hold test-only symbols",
+            found.len()
+        )
+        .into());
+    }
+    println!("check-bridge-symbols: ok");
     Ok(())
 }
 
@@ -212,69 +243,6 @@ fn gate(root: &Path, machine: &str, results: &Results) -> Result<(), Failure> {
             bench::TOLERANCE * 100.0
         )
         .into());
-    }
-    Ok(())
-}
-
-/// Runs libFuzzer through cargo-fuzz on nightly. New inputs go to
-/// `target/fuzz-corpus/<target>`; `fuzz/seeds/<target>` is never written.
-fn run_fuzz(args: &[String]) -> Result<(), Failure> {
-    let (target, seconds) = match args {
-        [] => (None, 60),
-        [target] => (Some(target.clone()), 60),
-        [flag, seconds] if flag == "--seconds" => (None, parse_seconds(seconds)?),
-        [target, flag, seconds] if flag == "--seconds" => (Some(target.clone()), parse_seconds(seconds)?),
-        _ => return Err(Failure::Usage),
-    };
-    let root = repo_root();
-    let targets = match target {
-        Some(target) => vec![target],
-        None => fuzz_targets(&root)?,
-    };
-    for target in targets {
-        fuzz_one(&root, &target, seconds)?;
-    }
-    Ok(())
-}
-
-fn parse_seconds(text: &str) -> Result<u32, Failure> {
-    text.parse().map_err(|_| Failure::Usage)
-}
-
-fn fuzz_targets(root: &Path) -> Result<Vec<String>, Failure> {
-    let dir = root.join("fuzz/fuzz_targets");
-    let entries = std::fs::read_dir(&dir).map_err(|error| format!("list {}: {error}", dir.display()))?;
-    let mut targets: Vec<String> = entries
-        .filter_map(Result::ok)
-        .filter_map(|entry| {
-            entry
-                .path()
-                .file_stem()
-                .map(|stem| stem.to_string_lossy().into_owned())
-        })
-        .collect();
-    targets.sort();
-    Ok(targets)
-}
-
-fn fuzz_one(root: &Path, target: &str, seconds: u32) -> Result<(), Failure> {
-    let corpus = root.join("target/fuzz-corpus").join(target);
-    std::fs::create_dir_all(&corpus).map_err(|error| format!("create {}: {error}", corpus.display()))?;
-    let seeds = root.join("fuzz/seeds").join(target);
-    println!("fuzzing {target} for {seconds}s");
-    // Name the host target: cargo-fuzz may otherwise pick one, such as musl,
-    // that the address sanitizer can't build for.
-    let status = Command::new("cargo")
-        .args(["+nightly", "fuzz", "run", "--target", env!("XTASK_HOST"), target])
-        .arg(&corpus)
-        .arg(&seeds)
-        .arg("--")
-        .arg(format!("-max_total_time={seconds}"))
-        .current_dir(root)
-        .status()
-        .map_err(|error| format!("could not run cargo-fuzz: {error}"))?;
-    if !status.success() {
-        return Err(format!("fuzz target {target} failed: {status}").into());
     }
     Ok(())
 }

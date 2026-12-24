@@ -6,10 +6,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bw_app::{Engine, Layers, Ports, Settings};
+use bw_core::api::events::SUBSCRIBER_BUFFER;
 use bw_core::api::{Id, Request, Response, frame_header, frame_len};
 use bw_core::locator::Locator;
 use bw_core::ports::{DomainEvent, EventSink};
-use bw_rpc::{ServerConfig, serve_connection};
+use bw_rpc::{Bounds, ServerConfig, serve_connection};
 use bw_testkit::fakes::{MemoryCredentials, MemoryState, MemoryStorage, PausedClock};
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
@@ -65,29 +66,33 @@ pub fn folder() -> PathBuf {
     }
 }
 
+/// What a test's engine and server start with besides their protocol and
+/// storage.
+#[derive(Default)]
+pub struct Setup {
+    /// Where the engine keeps its request-context key.
+    pub credentials: Arc<MemoryCredentials>,
+    /// Read over the default settings.
+    pub layers: Layers,
+    pub bounds: Bounds,
+    /// The jobs and queues the engine finds as it starts.
+    pub state: Arc<MemoryState>,
+    /// How many events each subscriber's buffer holds; the engine's
+    /// `SUBSCRIBER_BUFFER` when absent.
+    pub subscriber_buffer: Option<usize>,
+}
+
 /// A server for an engine over `protocol` and `storage`.
 pub async fn server(protocol: Arc<Example>, storage: Arc<MemoryStorage>) -> Arc<ServerConfig> {
-    server_with(protocol, storage, Arc::default()).await
+    boot(protocol, storage, Setup::default()).await
 }
 
-/// A server whose engine keeps its request-context key in `credentials`.
-pub async fn server_with(
-    protocol: Arc<Example>,
-    storage: Arc<MemoryStorage>,
-    credentials: Arc<MemoryCredentials>,
-) -> Arc<ServerConfig> {
-    boot(protocol, storage, (credentials, Layers::default())).await
-}
-
-/// `server_with` for an engine that also reads `layers` over the default settings.
-async fn boot(
-    protocol: Arc<Example>,
-    storage: Arc<MemoryStorage>,
-    (credentials, layers): (Arc<MemoryCredentials>, Layers),
-) -> Arc<ServerConfig> {
-    let (sender, _) = broadcast::channel(1_024);
+/// A server for an engine over `protocol` and `storage`, started with `setup`.
+pub async fn boot(protocol: Arc<Example>, storage: Arc<MemoryStorage>, setup: Setup) -> Arc<ServerConfig> {
+    let (sender, _) = broadcast::channel(setup.subscriber_buffer.unwrap_or(SUBSCRIBER_BUFFER));
+    let credentials = setup.credentials;
     let ports = Ports {
-        state: Arc::new(MemoryState::default()),
+        state: setup.state,
         storage,
         protocols: vec![protocol],
         clock: Arc::new(PausedClock::default()),
@@ -97,7 +102,7 @@ async fn boot(
         credentials,
         random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
     };
-    let engine = Engine::start(ports, Settings::new(folder()), layers)
+    let engine = Engine::start(ports, Settings::new(folder()), setup.layers)
         .await
         .expect("engine starts");
     Arc::new(ServerConfig {
@@ -106,6 +111,7 @@ async fn boot(
         engine,
         events: Arc::new(move || sender.subscribe()),
         shutdown: tokio::sync::watch::Sender::new(false),
+        bounds: setup.bounds,
     })
 }
 
@@ -119,10 +125,21 @@ impl Peer {
     }
 
     pub async fn start_with(storage: MemoryStorage, layers: Layers) -> Self {
+        Self::start_in(
+            storage,
+            Setup {
+                layers,
+                ..Setup::default()
+            },
+        )
+        .await
+    }
+
+    pub async fn start_in(storage: MemoryStorage, setup: Setup) -> Self {
         let protocol = Arc::new(Example::default());
         let storage = Arc::new(storage);
-        let credentials = Arc::new(MemoryCredentials::default());
-        let config = boot(protocol.clone(), storage.clone(), (credentials.clone(), layers)).await;
+        let credentials = Arc::clone(&setup.credentials);
+        let config = boot(protocol.clone(), storage.clone(), setup).await;
         let shutdown = config.shutdown.subscribe();
         let engine = config.engine.clone();
         let (client, server) = tokio::io::duplex(64 * 1024);
@@ -150,7 +167,19 @@ impl Peer {
 
     /// A peer that has said hello to an engine reading `layers`.
     pub async fn ready_with(storage: MemoryStorage, layers: Layers) -> Self {
-        let mut peer = Self::start_with(storage, layers).await;
+        Self::ready_in(
+            storage,
+            Setup {
+                layers,
+                ..Setup::default()
+            },
+        )
+        .await
+    }
+
+    /// A peer that has said hello to an engine started with `setup`.
+    pub async fn ready_in(storage: MemoryStorage, setup: Setup) -> Self {
+        let mut peer = Self::start_in(storage, setup).await;
         let hello = peer.call("api.hello", hello(TOKEN, &[1])).await;
         assert!(hello.error.is_none(), "hello failed: {hello:?}");
         peer

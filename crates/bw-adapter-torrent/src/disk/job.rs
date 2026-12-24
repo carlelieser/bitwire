@@ -66,6 +66,9 @@ pub enum DiskDone {
         id: u64,
         result: Result<(), StorageError>,
     },
+    /// A job never run, because its worker stopped or it was refused: no
+    /// fault of the storage.
+    Stopped(DiskJob),
 }
 
 /// Where outcomes go: back to libtorrent's network thread. Called from the

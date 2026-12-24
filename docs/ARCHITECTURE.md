@@ -1771,6 +1771,67 @@ Conventions:
   `{ index, reason }`: reason `file_exists` for an entry with its own
   `name` and policy `skip` whose name a file already has
   ([§7.5](#75-disk-io)). Such an input seals nothing and makes no key.
+- `job.add` takes at most 10,000 inputs (`MAX_ADD_ROWS`); more is
+  `invalid_params` with `data.maxRows` `10000`, refused before anything
+  else, so nothing is added. The whole call is one message, at most 16
+  MiB, which 10,000 links of about 1.6 KB fill; a client with more inputs,
+  or longer ones, splits them over several calls, each a batch of its own
+  (F-1.5). The 10,000 allow the largest batch F-1.5 names, a 1,000-entry
+  import, ten times over.
+- `job.add`'s result does not grow with the jobs past what it lists:
+  `addedCount`, `ids` (every added job's id, in the order of `inputs`,
+  about 30 bytes each), and `jobs`, the views of the first added jobs;
+  `skipped` and `skippedCount` say the same of the jobs `onDuplicate:
+  "skip"` left in place, and `requestOptionsNotApplied` and `notAdded`
+  hold indices. So the largest result is under 9 MiB, and a client that
+  needs the views past the listed ones reads them by id (`job.list` with
+  `ids`) or from `job.added`. The fields are new in API version 1 and
+  each has a default: an older client ignores them and, reading `jobs`
+  alone, sees at most the first 1,000 jobs of a larger add; an older
+  engine sends none of them, and a client then reads `jobs` as every
+  added job.
+- **Listing.** Every result that lists what a call added, changed, or
+  left out follows one rule (`api::listing`): the first entries, at most
+  1,000 (`MAX_LISTED`) and at most 4 MiB of them as JSON
+  (`MAX_LISTED_BYTES`), each encoded once, with a count of them all
+  beside the list. A list stops before the entry that would pass either
+  bound, so a few very long links list fewer than 1,000. Beside the views
+  a result gives the ids of the first 100,000 (`MAX_LISTED_IDS`), about 29
+  bytes each, in the same order: every id of an add, which takes at most
+  10,000 inputs. So the largest listing result is under 8 MiB. The names
+  say what an entry is: `jobs` and `skipped` list job views (`skipped`:
+  the existing jobs an add left in place). `job.remove` follows this rule from the bulk-commands change.
+- The commands that change many jobs, `job.pause`, `job.resume`,
+  `job.retry`, `job.move`, `engine.pauseAll`, and `engine.resumeAll`,
+  answer by the same rule: `jobs`, the views of the first jobs they
+  changed, `changedCount`, how many they changed, and `ids`, the ids of the
+  first 100,000 of them, all in the order they changed. So pausing 25,000
+  jobs answers with the first views and their count rather than a reply
+  past the frame limit after every job was paused; a client learns each
+  change from `job.state` and `job.updated`, or reads the jobs again after
+  `events.resync`. `changedCount` and `ids` are new in API version 1 and
+  read as `0` and `[]` from an engine that sends neither, which lists
+  every changed job in `jobs`.
+- `job.restore` answers by the same rule: `jobs`, the views of the first
+  jobs it brought back, `restoredCount`, how many, and `ids`, the ids of
+  the first 100,000, in the order they were removed; `filesNotRestored`
+  holds the ids of the jobs whose files did not come back, listed like
+  the views by the entry and byte bounds (`MAX_LISTED`,
+  `MAX_LISTED_BYTES`), and `filesNotRestoredCount` says how many. So
+  undoing the removal of 25,000 jobs answers within a message, under
+  10 MiB at most.
+  `restoredCount`, `ids`, and `filesNotRestoredCount` are new in API
+  version 1 and read as `0`, `[]`, and `0` from an engine that sends
+  none, which lists every restored job in `jobs` and every id in
+  `filesNotRestored`.
+- A client that adds paused pauses every job of the add by its `ids`,
+  never by the views listed in `jobs`.
+- No message the engine writes passes the frame limit. A reply that would
+  (a `job.list` page of 1,000 jobs whose links are over 16 KB each, say)
+  is answered with `internal` and the reason in its place, and the
+  connection stays; a notification that would is replaced by
+  `events.resync` (§9.4). The engine closes a connection that sends a
+  larger message, as it cannot tell the call's id.
 - `job.probe` takes the same request options under `options`, checked and
   sent as `job.add` sends them, bound to the probed input's origin, and
   never stored. Its probe takes a connection under the host's and the
@@ -2274,7 +2335,13 @@ deltas rather than full snapshots:
 - Subscribers declare filters (queue, job ids, event kinds). A slow
   subscriber's buffer is bounded (1,024 events); on overflow it receives
   `events.resync` and must re-fetch with `job.list`; a view is kept current by its own
-  `view.reset` instead and needs no re-fetch.
+  `view.reset` instead and needs no re-fetch. So a burst, such as
+  the 10,000 `job.added` of one `job.add`, holds at most those 1,024
+  events and the connection's 256 waiting messages for a subscriber that
+  is not reading; its feed then sends `events.resync` and goes on with the
+  1,024 it still holds. The window's list reads its view again on
+  `events.resync`. A notification too large for one message is sent as
+  `events.resync` too.
 - The Rust client (`bw-rpc-client`) reads replies and notifications on one
   task and queues at most 1,024 notifications. Once the queue is full it
   stops reading the connection until the consumer takes one, so a stalled
@@ -2450,7 +2517,7 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 | Compromised browser extension           | `bitwire-nmhost` holds only the `capture` scope and accepts only the published extension IDs |
 | Hostile plugin                          | WASM sandbox, capability grants, resource limits, signed packages          |
 | Plugin reaching the LAN or localhost    | Private, loopback, and link-local addresses refused unless granted `local` or typed by the user; checked on each resolved connection address (defeats DNS rebinding) |
-| Torrent peer or tracker on a non-public address | One table in bw-core (`special_addresses`) holds every block of IANA's IPv4 and IPv6 Special-Purpose Address Registries whose Globally Reachable is False, as of the dates in its doc comment and rechecked at each release ([RELEASING](RELEASING.md)), plus 6to4 `2002::/16` (deprecated, RFC 7526) and multicast; an IPv4 address in `::ffff:0:0/96` or `64:ff9b::/96` is judged as IPv4; the peer filter and the tracker address check read that table, never a list of their own |
+| Torrent peer or tracker on a non-public address | One table in bw-core (`special_addresses`) holds every block of IANA's IPv4 and IPv6 Special-Purpose Address Registries whose Globally Reachable is False, as of the dates in its doc comment and rechecked at each release ([RELEASING](RELEASING.md)), plus the deprecated 6to4 `2002::/16` (RFC 7526), IPv4-compatible `::/96` (RFC 4291) and site-local `fec0::/10` (RFC 3879) blocks, and multicast; an IPv4 address in `::ffff:0:0/96` or `64:ff9b::/96` is judged as IPv4; the peer filter and the tracker address check read that table, never a list of their own; the session's `ip_filter` is built from its exported ranges across the bridge, and tests read it back from libtorrent through accessors that only the adapter's `test-support` feature compiles, which `xtask check-bridge-symbols` confirms a release build lacks |
 | Plugin-driven UI abuse                  | Effects (open URL, clipboard, forms) only after a user gesture; `open-url` limited to `http(s)`; sign-in callback is a single-use loopback listener |
 | Cookie leakage                          | Request contexts encrypted at rest; sent only to the origin (scheme, host, port) they were captured for, which the sealed row records (a row that records none sends them nowhere and is erased when opened), including its own redirects; a redirect to any other origin is followed without them, and a new link on another origin is refused while they are saved; deleted with job |
 | Credential leakage                      | As cookies, and sent only after the origin asks (`401`); sent only while the sealed row's origin is the origin of the job's link, and then to that origin (over `http` only with `allowUnencrypted`) or, from an `http` link, to `https` on the same host with both on their scheme's default port, the one hop outside the bound origin they may reach; over `http` only with `allowUnencrypted`; never to a proxy; a link's user name and password leave the stored link; no result, event, log entry, or error holds one |
@@ -2459,6 +2526,7 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 | Decompression bomb in post-processing   | Extractor enforces ratio and size limits; runs on a capped worker          |
 | Command injection via `exec` steps      | Placeholders are passed as separate arguments; no shell is invoked         |
 | Executable payloads                     | OS origin marker applied (NFR-S6); optional scanner hand-off (FR-I5)       |
+| Torrent swarm reaching the LAN or localhost | Peers dialled or accepted only at public addresses and ports from 1024, whatever named them (tracker, DHT, PEX, LSD, `x.pe`); local addresses only for a torrent whose tracker is local or with `torrent.allow_local_peers`; the DHT stores at most one BEP 44 item of each kind for strangers (FEATURES F-2.10) |
 
 **Invisible characters.** One rule, `bw_core::text::invisible`, removes
 every character of Unicode categories Cc, Cf, Zl, and Zp from untrusted

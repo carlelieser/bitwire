@@ -271,6 +271,110 @@ decision before one does (TODO, "Needs the maintainer"); until then
 `deny.toml`'s allow list, which covers crates only, does not name
 APSL-2.0.
 
+## Addendum: the bridge and the session
+
+Built in `bw-adapter-torrent` (`src/ffi.rs`, `cpp`, `src/host`,
+`src/session`, `src/disk`).
+
+**A narrow bridge.** Only plain records cross it: a session's settings,
+a torrent to add (its bencoded info dictionary and piece layers, the
+pieces already verified, file priorities, and peer addresses), per-torrent
+rates, disk jobs and their results, and alerts copied out of libtorrent's
+queue. No libtorrent type reaches Rust. Every C++ function is `noexcept`
+and catches every exception, reporting it in its result; every Rust
+function libtorrent calls only queues work and cannot unwind, since `cxx`
+aborts on a panic there. A `Session` holds all of its state, so the crate
+has no global state; the one static is a stateless allocator that frees
+read buffers, which may outlive their session.
+
+**Threads and ownership.** libtorrent runs one network thread per session.
+It calls the disk interface and the alert wake-up there, and both only
+queue work: a disk job goes over an unbounded channel to the torrent's
+Rust worker, which runs jobs in order through `StoragePort` on the
+engine's runtime. A worker's result is posted back to the network thread
+through a shared object guarded by a mutex and an `aborted` flag, so
+nothing is posted after the disk interface aborts. libtorrent's handler
+tables are touched on the network thread only. Calls that wait for the
+network thread (adding a torrent, reading its pieces or metadata) run on
+the blocking pool. The session owns the Rust host the network thread
+calls, and destroys it only after that thread has been joined.
+
+**Every job completes.** libtorrent cannot finish shutting down while a
+peer waits on a disk job, so every job it hands over completes: one
+queued when its worker stops, and the one it is in the middle of when its
+worker is dropped (with the runtime, say), complete as failures, and so do
+reads held back while uploading is off. Such failures are not the
+storage's, so none becomes the torrent's storage failure. Without this, a
+session dropped mid-transfer never ends.
+
+**Shutdown.** `Session::shutdown` removes each torrent, waiting until its
+jobs are done and its parts flushed, then aborts libtorrent through its
+session proxy and waits until the network thread has ended
+(`Session::ended`). Removing a torrent whose files go waits for its disk
+fence, so no write still queued in libtorrent lands after its parts are
+deleted; it does not flush them, as they are deleted. Leaving and shutting
+down flush the parts, and the flush's failure is the torrent's storage
+failure. A session dropped without it waits for nothing: every
+disk job fails at once, and the network thread is joined on a thread of
+its own, not the blocking pool, since a runtime that is ending runs no new
+blocking task (tokio drops one spawned after its shutdown began, on the
+caller's thread). A flushing fence that fails is the torrent's storage
+failure: libtorrent's fences take no error.
+
+**The disk.** Each torrent's piece space maps onto the parts the core
+gave it; padding, and the gaps v2 leaves before each file, read as zeros
+and are never written. A byte of a file without a part is refused. v1
+pieces hash with SHA-1 over the whole piece, and v2 blocks with SHA-256.
+Clearing a failed piece, checking files, and setting file priorities
+go through the worker in order, after the torrent's jobs before them. A
+read or hash result of another size than libtorrent asked for fails its
+job, and no allocation failure on the network thread lets an exception
+out of the disk interface. Back-pressure follows libtorrent's own watermark: written bytes not yet
+done count against `max_queued_disk_bytes`, and peers resume once the
+count falls to half. A failed write or read reaches libtorrent as an
+error code, and the storage's own `StorageError` is kept for the session
+to report, so a full disk is the core's `NoSpace`. Moving, renaming, and
+deleting files are refused; checking files trusts the core's verified
+pieces, which libtorrent takes as resume data, and libtorrent's own part
+file is never used.
+
+**Settings.** Encryption is preferred, not required (RC4 preferred over
+plaintext). uTP and TCP are on, UPnP and NAT-PMP off, and DHT and LSD as
+the caller asks. A private torrent never uses DHT, PEX, or LSD. A torrent
+gets no tracker or web seed. libtorrent is given only the info dictionary
+the core checked and its v2 piece layers (`torrent_file::of`). The bridge
+clears any tracker or web seed again anyway, and overrides both lists with
+empty ones. Peers come only from `add_peers`. The peer id prefix (`-BV` and the
+release, built by `identity` from the crate's version), the handshake's
+client name `Bitwire <version>`, and the user agent `Bitwire/<version>`
+are FEATURES F-2.10's "Peer identity"; libtorrent's extension names and
+DHT version field still show. `max_metadata_size` and
+libtorrent's own decode bounds are the core's (`torrent::limits`). The
+interface outgoing connections bind to is a setting no caller sets yet.
+
+**Rates.** libtorrent reads a limit of 0 as no limit, so `Some(0)` is
+mapped explicitly: no download puts the torrent in upload mode, where no
+piece is requested; no upload holds the reads peers ask for until
+uploading is on again, so no payload byte is sent. Each held read keeps
+its peer's connection in memory, so a torrent holds at most
+`max_held_reads` (256) and refuses the oldest past it; libtorrent rejects
+that request, and the peer may ask again later. A job never run, refused
+or at the end, reaches libtorrent as aborted, so it pauses no torrent and
+reports no error.
+
+**Adding.** A torrent is added once: a second add is refused, and an add
+whose caller stopped waiting removes its torrent again. libtorrent's
+reading of the torrent must match the core's (piece length and count,
+each file's size and place), or the add is refused: the layout and the
+priorities are the core's. Calls on a running torrent never wait on the
+network thread; the session keeps each torrent's file list itself.
+
+**Selection.** A torrent with every piece it wants keeps its connections
+to seeds (libtorrent would close them, and not dial them again for a
+minute), since the core may select more files at any time. Local peers
+may share one address, as several on one machine do; public ones may
+not.
+
 ## Alternatives considered
 
 - **A Rust BitTorrent crate.** Rejected: no Rust crate covers v2/hybrid, uTP,
