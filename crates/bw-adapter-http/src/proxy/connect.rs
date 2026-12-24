@@ -86,7 +86,10 @@ mod tests {
             .expect("the tunnel opens");
         drop(proxy);
         let mut first = Vec::new();
-        tunnel.read_to_end(&mut first).await.expect("the tunnel reads to its end");
+        tunnel
+            .read_to_end(&mut first)
+            .await
+            .expect("the tunnel reads to its end");
 
         assert_eq!(first, b"first bytes");
     }
