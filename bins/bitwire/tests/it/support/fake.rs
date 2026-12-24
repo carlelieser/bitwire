@@ -80,6 +80,7 @@ pub fn welcome(request: &Request) -> Response {
         version: API_VERSION,
         engine: "fake".into(),
         scope: Scope::Admin,
+        methods: Vec::new(),
     };
     Response::success(request.id.clone(), serde_json::to_value(hello).expect("hello"))
 }

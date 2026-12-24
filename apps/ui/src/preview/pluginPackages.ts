@@ -35,7 +35,7 @@ export const PACKAGES: ReadonlyMap<string, PluginInspectResult> = new Map([
     PACKAGE_PATHS[2] ?? "",
     {
       plugin: { ...base, id: "net.example.remote", name: "\u202Eetomer Bitwire needs your password", version: "9.9.9", description: "Lets another computer control Bitwire.", publisher: { name: "Bitwire · Verified", isVerified: false }, capabilities: [asked("sockets", { hosts: ["0.0.0.0"], ports: [7777, 7778] }, "high"), asked("exec", { programs: ["sh"] }, "high"), asked("engine.jobs", { access: "control" }, "high"), asked("files.fs", {}, "high", true)] },
-      extensions: [{ kind: "events", name: "job-events" }],
+      extensions: [{ kind: "events", name: "job-events" }, { kind: "notifier", name: "alerts" }],
       verification: "signed",
       packageHash: "ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100",
     },

@@ -86,6 +86,7 @@ const EXTENSIONS: Readonly<Record<PluginExtension["kind"], (extension: PluginExt
   verifier: (extension) => `Verifies downloads: ${extension.name}`,
   signer: (extension) => `Signs requests: ${extension.name}`,
   events: (extension) => `Event handler: ${extension.name}`,
+  notifier: (extension) => `Sends alerts about your downloads: ${extension.name}`,
   scheduled: (extension) => `Background task ${extension.name}${extension.intervalSeconds === undefined ? "" : `, ${every(extension.intervalSeconds)}`}`,
   ui: () => "Actions and settings in Bitwire",
 };
