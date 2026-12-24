@@ -21,9 +21,10 @@ use crate::checkpoint::{self, Checkpointer};
 use crate::contexts::Contexts;
 use crate::gateway::Gateway;
 use crate::jobs::Jobs;
+use crate::owed_work::{OwedAtStart, finish_owed_work};
+use crate::removals::Removals;
 use crate::settings::{Layers, LiveSettings};
 use crate::startup::{default_queue, regain_unknown, requeue_interrupted};
-use crate::undo::Removals;
 use crate::{AppError, Ports, Settings};
 use crate::{limits, link_logins, retention, schedule};
 
@@ -52,6 +53,8 @@ pub(crate) struct Shared {
     /// against checksums older than the job's.
     pub placing: tokio::sync::Mutex<()>,
     pub removals: Removals,
+    /// What this start did with the file work removals still owed.
+    pub owed_at_start: OwedAtStart,
 }
 
 impl Shared {
@@ -87,8 +90,18 @@ pub(crate) struct Core {
     kick: mpsc::UnboundedSender<()>,
     /// Set by `Engine::stop`; no job starts after it.
     pub(crate) is_stopping: AtomicBool,
+    /// Read by each batch `Engine::whole` runs; `Engine::stop` takes it
+    /// to wait for them.
+    pub(crate) batches: tokio::sync::RwLock<()>,
+    /// When `Engine::stop` was first asked, on the engine's clock.
+    pub(crate) stop_asked: watch::Sender<Option<std::time::Instant>>,
+    /// Held by `Engine::stop` to its end, so a second stop returns only
+    /// once the first has stopped every transfer.
+    pub(crate) stopping: tokio::sync::Mutex<()>,
     /// One add at a time, so two cannot both miss the other's duplicate.
     pub(crate) adding: tokio::sync::Mutex<()>,
+    /// One restore batch at a time, so two cannot bring the same jobs back.
+    pub(crate) restoring: tokio::sync::Mutex<()>,
     /// Wakes the retention pass when `history.retention` is set, and as
     /// the engine stops.
     pub(crate) retention: Arc<tokio::sync::Notify>,
@@ -116,6 +129,26 @@ fn check_defaults(settings: &Settings) -> Result<(), AppError> {
     }
 }
 
+impl Core {
+    fn new(shared: Shared, kick: mpsc::UnboundedSender<()>) -> Self {
+        Self {
+            warnings: shared.jobs.warnings.clone(),
+            shared,
+            running: Mutex::new(BTreeMap::new()),
+            kick,
+            is_stopping: AtomicBool::new(false),
+            batches: tokio::sync::RwLock::default(),
+            stop_asked: watch::Sender::new(None),
+            stopping: tokio::sync::Mutex::default(),
+            adding: tokio::sync::Mutex::default(),
+            restoring: tokio::sync::Mutex::default(),
+            retention: Arc::default(),
+            retention_pass: tokio::sync::Mutex::default(),
+            activity: watch::Sender::new(()),
+        }
+    }
+}
+
 impl Engine {
     /// Recovers jobs a previous run left mid-transfer and starts scheduling.
     /// `settings` are the built-in defaults, under `layers`.
@@ -124,6 +157,7 @@ impl Engine {
         let jobs = Arc::new(Jobs::new(ports.state, ports.events, ports.clock));
         let settings = LiveSettings::load(&jobs, settings, layers).await?;
         let default_queue = default_queue(&jobs).await?;
+        let started = finish_owed_work(&jobs, &*ports.storage, &settings.get()).await?;
         requeue_interrupted(&jobs).await?;
         regain_unknown(&jobs, &settings.get()).await?;
         let (kick, kicks) = mpsc::unbounded_channel();
@@ -143,18 +177,11 @@ impl Engine {
             queues: tokio::sync::Mutex::default(),
             placing: tokio::sync::Mutex::default(),
             removals: Removals::default(),
+            owed_at_start: started.owed,
         };
-        let core = Arc::new(Core {
-            warnings: shared.jobs.warnings.clone(),
-            shared,
-            running: Mutex::new(BTreeMap::new()),
-            kick,
-            is_stopping: AtomicBool::new(false),
-            adding: tokio::sync::Mutex::default(),
-            retention: Arc::default(),
-            retention_pass: tokio::sync::Mutex::default(),
-            activity: watch::Sender::new(()),
-        });
+        let core = Arc::new(Core::new(shared, kick));
+        let warnings = started.warnings.into_iter();
+        warnings.for_each(|warning| drop(core.warnings.send(warning)));
         run_beside(&core, kicks, default_queue);
         core.kick();
         Ok(Self { core, default_queue })

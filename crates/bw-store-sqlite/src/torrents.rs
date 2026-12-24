@@ -1,5 +1,5 @@
 //! A torrent job's torrent and progress, kept apart from its row so that
-//! reading jobs never loads them (schema v23).
+//! reading jobs never loads them (schema v24).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -57,7 +57,7 @@ pub fn put_priorities(
     Ok(updated)
 }
 
-pub fn get(connection: &mut Connection, job: JobId) -> rusqlite::Result<Option<TorrentRecord>> {
+pub fn get(connection: &Connection, job: JobId) -> rusqlite::Result<Option<TorrentRecord>> {
     connection
         .query_row(
             "SELECT kind, metainfo, magnet, placed, priorities FROM torrents WHERE job_id = ?1",
@@ -109,7 +109,7 @@ pub fn put_progress(
     )
 }
 
-pub fn get_progress(connection: &mut Connection, job: JobId) -> rusqlite::Result<Option<TorrentProgress>> {
+pub fn get_progress(connection: &Connection, job: JobId) -> rusqlite::Result<Option<TorrentProgress>> {
     connection
         .query_row(
             "SELECT pieces, have, uploaded, downloaded, seeded_for_ms

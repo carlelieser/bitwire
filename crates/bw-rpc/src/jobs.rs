@@ -2,14 +2,14 @@
 
 use std::path::Path;
 
-use bw_app::{AppError, Data, Engine};
+use bw_app::{AppError, Data, Engine, Group, Removal};
 use bw_core::api::engine::EngineStatus;
 use bw_core::api::job::{JobView, ProbeParams, ProbeResult, PublishedChecksum};
-use bw_core::api::listing::Listing;
-use bw_core::api::remove::{RemoveParams, RemoveResult, RestoreParams};
+use bw_core::api::listing::{Listing, MAX_LISTED};
+use bw_core::api::remove::{KeptData, RemoveParams, RemoveResult, RestoreParams, StateGroup};
 use bw_core::api::{ErrorKind, RpcError};
 use bw_core::checksum::{Checksum, ChecksumOrigin};
-use bw_core::ids::JobId;
+use bw_core::ids::{JobId, RemovalId};
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::ports::JobRecord;
@@ -18,7 +18,7 @@ use bw_core::scheduler::holds_slot;
 use serde_json::Value;
 
 use crate::errors::{app_error, invalid_params};
-use crate::listed::{jobs_result, restore_result};
+use crate::listed::{count, jobs_result, removed_result, restore_result};
 use crate::request::{app_error_within, refused, request_context};
 use crate::select::Selected;
 use crate::{Outcome, parse, reply};
@@ -65,50 +65,60 @@ pub async fn probe(engine: &Engine, params: Value) -> Outcome {
 
 pub async fn pause(engine: &Engine, params: Value, listing: Listing) -> Outcome {
     let selected = Selected::find(engine, &parse(params)?).await?;
-    let mut changed = Vec::new();
-    for id in &selected.ids {
-        changed.extend(selected.outcome(engine.pause(*id).await)?);
-    }
-    jobs_result(engine, &changed, listing)
+    let paused = engine.pause_jobs(&selected.ids).await.map_err(app_error)?;
+    let skips = selected.skips(&paused.skipped);
+    jobs_result(engine, (&paused.done, skips), listing)
 }
 
 pub async fn resume(engine: &Engine, params: Value, listing: Listing) -> Outcome {
     let selected = Selected::find(engine, &parse(params)?).await?;
-    let mut changed = Vec::new();
-    for id in &selected.ids {
-        changed.extend(selected.outcome(engine.resume(*id).await)?);
-    }
-    jobs_result(engine, &changed, listing)
+    let resumed = engine.resume_jobs(&selected.ids).await.map_err(app_error)?;
+    let skips = selected.skips(&resumed.skipped);
+    jobs_result(engine, (&resumed.done, skips), listing)
 }
 
-pub async fn remove(engine: &Engine, params: Value) -> Outcome {
+pub async fn remove(engine: &Engine, params: Value, listing: Listing) -> Outcome {
     let params: RemoveParams = parse(params)?;
     let data = match params.delete_data {
         None => Data::KeepFinished,
         Some(true) => Data::Delete,
         Some(false) => Data::Keep,
     };
+    let expect = params.expect.map(|group| match group {
+        StateGroup::Finished => Group::Finished,
+        StateGroup::Unfinished => Group::Unfinished,
+    });
+    let into = params.undo.as_deref().map(undo_id).transpose()?;
     let selected = Selected::find(engine, &params.jobs).await?;
-    let (mut removed, mut held) = (Vec::new(), Vec::new());
-    for id in &selected.ids {
-        let Some(outcome) = selected.outcome(engine.remove(*id, data).await)? else {
-            continue;
-        };
-        removed.push(id.to_string());
-        held.extend(outcome);
-    }
-    let undo = engine.keep_for_undo(held).map(|removal| removal.to_string());
-    reply(&RemoveResult { removed, undo })
+    let removed = engine
+        .remove_jobs_into(&selected.ids, Removal { data, expect }, into)
+        .await
+        .map_err(app_error)?;
+    let kept = removed.data_kept.iter().take(MAX_LISTED);
+    reply(&RemoveResult {
+        undo: removed.undo.map(|removal| removal.to_string()),
+        trashed_count: count(removed.trashed),
+        data_kept: kept
+            .map(|(job, storage)| KeptData {
+                id: job.to_string(),
+                storage: *storage,
+            })
+            .collect(),
+        data_kept_count: count(removed.data_kept.len()),
+        ..removed_result(&selected, &removed.jobs, listing)
+    })
 }
 
 pub async fn restore(engine: &Engine, params: Value, listing: Listing) -> Outcome {
     let params: RestoreParams = parse(params)?;
-    let removal = params
-        .undo
-        .parse()
-        .map_err(|_| invalid_params(format!("{:?} is not an undo id", params.undo)))?;
+    let removal = undo_id(&params.undo)?;
     let restored = engine.restore(removal).await.map_err(app_error)?;
     restore_result(engine, &restored, listing)
+}
+
+fn undo_id(text: &str) -> Result<RemovalId, RpcError> {
+    text.parse()
+        .map_err(|_| invalid_params(format!("{text:?} is not an undo id")))
 }
 
 /// The job as clients see it; checksums no verifier computes show as unsupported.

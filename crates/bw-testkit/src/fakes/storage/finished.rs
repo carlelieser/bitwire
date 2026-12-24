@@ -56,6 +56,7 @@ impl State {
             target: file.to_owned(),
             data,
             is_finished: true,
+            is_unlinked: false,
         };
         self.parts.insert(self.next_part, part);
         Ok(PartHandle::new(self.next_part))
