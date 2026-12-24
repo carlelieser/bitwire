@@ -168,7 +168,9 @@ impl Removals {
         let mut open = self.lock();
         close_by(&mut open, now);
         let removed = open.values().flat_map(|held| &held.jobs);
-        removed.map(|removed| Ok((removed.job.id, removed.claims()?))).collect()
+        removed
+            .map(|removed| Ok((removed.job.id, removed.claims()?)))
+            .collect()
     }
 
     /// Keeps `ids` for the next removal's commit to clear.

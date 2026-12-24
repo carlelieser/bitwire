@@ -132,7 +132,10 @@ impl Shared {
             });
         }
         let is_file_ignored = job.conflict.policy != ConflictPolicy::Rename;
-        if self.is_free(claimed, &claims_at(&wanted, job)?, is_file_ignored).await? {
+        if self
+            .is_free(claimed, &claims_at(&wanted, job)?, is_file_ignored)
+            .await?
+        {
             return Ok(wanted);
         }
         for attempt in 1..=MOST_NUMBERED {
@@ -145,7 +148,12 @@ impl Shared {
     }
 
     /// Whether no job holds `claims` and no file is in their way.
-    async fn is_free(&self, claimed: &Claims, claims: &[Claim], is_file_ignored: bool) -> Result<bool, AppError> {
+    async fn is_free(
+        &self,
+        claimed: &Claims,
+        claims: &[Claim],
+        is_file_ignored: bool,
+    ) -> Result<bool, AppError> {
         Ok(!claimed.holds(claims) && !self.has_any_file(claims, is_file_ignored).await?)
     }
 

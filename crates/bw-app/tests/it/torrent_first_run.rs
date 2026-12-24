@@ -19,7 +19,10 @@ use crate::support::{Setup, folder, idle, settings, within};
 const THEIRS_LEN: u64 = 6;
 
 async fn put_part(storage: &MemoryStorage, target: &TargetPath) {
-    let part = storage.prepare(target, None, Preallocate::None).await.expect("part");
+    let part = storage
+        .prepare(target, None, Preallocate::None)
+        .await
+        .expect("part");
     let theirs = bytes::Bytes::from_static(b"theirs");
     storage.write_at(&part, 0, theirs).await.expect("written");
     storage.close(part).await.expect("closed");
@@ -45,7 +48,9 @@ async fn an_add_while_a_torrent_settles_its_root_never_takes_that_root() {
     storage.put_file(placed("album"), b"theirs");
     let queue = fixture.engine.default_queue();
     fixture.engine.resume_queue(queue).await.expect("queue runs");
-    within(storage.rendezvous_held()).await.expect("the first run checks album (1)");
+    within(storage.rendezvous_held())
+        .await
+        .expect("the first run checks album (1)");
 
     // Only an add that does not wait for the first run checks the same
     // name; once every task waits, no such check is coming.
@@ -92,7 +97,9 @@ async fn a_torrent_whose_every_numbered_root_is_taken_fails_with_no_free_name() 
     let torrent = add_album(&fixture).await;
     fixture.storage.put_file(placed("album"), b"theirs");
     for number in 1..=9_999 {
-        fixture.storage.put_file(placed(&format!("album ({number})")), b"theirs");
+        fixture
+            .storage
+            .put_file(placed(&format!("album ({number})")), b"theirs");
     }
 
     let queue = fixture.engine.default_queue();
@@ -101,7 +108,8 @@ async fn a_torrent_whose_every_numbered_root_is_taken_fails_with_no_free_name() 
         .wait_for(torrent.id, |job| matches!(job.state, State::Failed(_)))
         .await;
 
-    let is_file_exists = matches!(&done.state, State::Failed(failed) if failed.kind == JobErrorKind::FileExists);
+    let is_file_exists =
+        matches!(&done.state, State::Failed(failed) if failed.kind == JobErrorKind::FileExists);
     assert!(is_file_exists, "{:?}", done.state);
     assert_eq!(done.error_detail, Some(FailureDetail::NamesExhausted));
     assert!(fixture.storage.file(&placed("album (10000)/a.bin")).is_none());

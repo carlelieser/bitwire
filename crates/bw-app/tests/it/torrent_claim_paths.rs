@@ -9,8 +9,8 @@ use bw_core::ports::JobRecord;
 use bw_testkit::fakes::Script;
 use bw_testkit::torrent::{TorrentBuilder, Version};
 
-use crate::support::swarm::{SwarmFixture, add_album, download, placed, slow, two_files, under};
 use crate::support::settings;
+use crate::support::swarm::{SwarmFixture, add_album, download, placed, slow, two_files, under};
 
 async fn held() -> SwarmFixture {
     let fixture = SwarmFixture::beside_http(under(settings())).await;
@@ -76,10 +76,7 @@ async fn a_finished_torrent_still_holds_its_folder() {
         .wait_for(torrent.id, |job| job.state == State::Complete)
         .await;
 
-    let refused = fixture
-        .engine
-        .add(download("b", Some(placed("album"))))
-        .await;
+    let refused = fixture.engine.add(download("b", Some(placed("album")))).await;
 
     assert_eq!(
         refused,
@@ -96,7 +93,9 @@ async fn a_name_numbered_past_the_bound_is_refused() {
     let fixture = held().await;
     fixture.storage.put_file(placed("x.bin"), b"theirs");
     for number in 1..=9_999 {
-        fixture.storage.put_file(placed(&format!("x ({number}).bin")), b"theirs");
+        fixture
+            .storage
+            .put_file(placed(&format!("x ({number}).bin")), b"theirs");
     }
 
     let refused = fixture.engine.add(download("x.bin", None)).await;

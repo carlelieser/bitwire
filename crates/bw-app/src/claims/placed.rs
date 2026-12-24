@@ -16,9 +16,7 @@ use crate::{AppError, Settings, category};
 pub(crate) fn torrent_folder(job: &JobRecord, settings: &Settings) -> PathBuf {
     let mut placed = job.clone();
     category::place_or_keep(&mut placed, settings);
-    placed
-        .directory
-        .unwrap_or_else(|| settings.default_dir.clone())
+    placed.directory.unwrap_or_else(|| settings.default_dir.clone())
 }
 
 /// The target of a torrent's file placed at `placed`, a `/`-joined path

@@ -155,7 +155,9 @@ impl fmt::Display for AppError {
                 let reason = crate::settings::allowed_reason(&refusal.allowed);
                 write!(formatter, "{} {reason}", refusal.key)
             }
-            Self::NameTaken(_) | Self::NamesExhausted(_) | Self::FolderClaimed { .. } => self.name_reason(formatter),
+            Self::NameTaken(_) | Self::NamesExhausted(_) | Self::FolderClaimed { .. } => {
+                self.name_reason(formatter)
+            }
             Self::Duplicate(job) => write!(formatter, "job {job} already downloads this"),
             Self::Torrent(refusal) => write!(formatter, "{refusal}"),
             Self::Unsupported { input, .. } => write!(formatter, "no adapter downloads {input}"),
@@ -179,10 +181,16 @@ impl AppError {
                 write!(formatter, "a file named {name} already exists in this folder")
             }
             Self::NamesExhausted(name) => {
-                write!(formatter, "every numbered name of {name} up to (9999) is taken in this folder")
+                write!(
+                    formatter,
+                    "every numbered name of {name} up to (9999) is taken in this folder"
+                )
             }
             Self::FolderClaimed { torrent, .. } => {
-                write!(formatter, "this folder is inside the folder of torrent job {torrent}")
+                write!(
+                    formatter,
+                    "this folder is inside the folder of torrent job {torrent}"
+                )
             }
             _ => Ok(()),
         }

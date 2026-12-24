@@ -25,7 +25,10 @@ async fn torrent_named(peer: &Peer, name: &str) -> JobId {
         state: State::Complete,
         ..JobRecord::queued(id, queue, input)
     };
-    peer.state.commit(vec![StateWrite::put_job(record)]).await.expect("seed");
+    peer.state
+        .commit(vec![StateWrite::put_job(record)])
+        .await
+        .expect("seed");
     id
 }
 
