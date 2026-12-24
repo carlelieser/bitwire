@@ -11,7 +11,7 @@ use windows_sys::Win32::Security::{GetTokenInformation, PSID, TOKEN_QUERY, TOKEN
 use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 use windows_sys::core::PWSTR;
 
-use super::Local;
+use super::{Local, wide_text};
 use crate::UserSid;
 
 pub fn current_user_sid() -> io::Result<UserSid> {
@@ -70,7 +70,9 @@ fn token_user(token: &OwnedHandle) -> io::Result<Vec<u64>> {
     }
 }
 
-fn sid_text(sid: PSID) -> io::Result<UserSid> {
+/// The text form of a valid SID, such as the process's user or a folder's
+/// owner.
+pub(super) fn sid_text(sid: PSID) -> io::Result<UserSid> {
     let mut text: PWSTR = null_mut();
     // SAFETY: `sid` is a valid SID; the system writes one pointer to `text`.
     let is_converted = unsafe { ConvertSidToStringSidW(sid, &mut text) } != 0;
@@ -78,16 +80,8 @@ fn sid_text(sid: PSID) -> io::Result<UserSid> {
         return Err(io::Error::last_os_error());
     }
     let _text = Local(text.cast());
-    // SAFETY: `text` is the NUL-terminated string the call allocated; it is
-    // read up to its NUL, and freed when `_text` drops, after this read.
-    let units = unsafe {
-        let mut length = 0;
-        while *text.add(length) != 0 {
-            length += 1;
-        }
-        std::slice::from_raw_parts(text, length)
-    };
-    let read = String::from_utf16_lossy(units);
-    UserSid::parse(&read)
-        .ok_or_else(|| io::Error::other(format!("the process's user SID is not a SID: {read}")))
+    // SAFETY: `text` is the NUL-terminated string the call allocated, freed
+    // when `_text` drops, after this read.
+    let read = unsafe { wide_text(text) };
+    UserSid::parse(&read).ok_or_else(|| io::Error::other(format!("not a SID: {read}")))
 }

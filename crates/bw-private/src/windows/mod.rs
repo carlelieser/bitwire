@@ -1,11 +1,13 @@
 //! Windows: a security descriptor built from [`owner_only_entries`] is
 //! given to `CreateDirectoryW` or `CreateFileW`, so the thing has its
-//! access list from the moment it exists. No rule lives here.
+//! access list from the moment it exists; a folder that was already there
+//! is given the same list; each is read back. No rule lives here.
 #![allow(
     unsafe_code,
     reason = "security descriptors, and making things with them, have no safe wrapper"
 )]
 
+mod read;
 mod sid;
 
 use std::ffi::{OsStr, c_void};
@@ -28,7 +30,7 @@ use windows_sys::Win32::Storage::FileSystem::{
 
 pub use sid::current_user_sid;
 
-use crate::{Maker, Object, owner_only_entries};
+use crate::{Found, Maker, Object, UserSid, is_owner_only_list, owner_only_entries, verbatim};
 
 /// The attributes a pipe is made with to be owner-only: `CreateNamedPipeW`'s
 /// last argument, or tokio's `create_with_security_attributes_raw`.
@@ -41,13 +43,18 @@ pub fn pipe_security() -> io::Result<SecurityAttributes> {
 /// inherited by child processes.
 pub struct SecurityAttributes {
     attributes: SECURITY_ATTRIBUTES,
-    _descriptor: Local,
+    descriptor: Local,
+    user: UserSid,
+    /// The descriptor's access list as the system writes it, to compare
+    /// what is read back with.
+    expected: String,
 }
 
 impl SecurityAttributes {
     fn owner_only(object: Object) -> io::Result<Self> {
         let user = current_user_sid()?;
         let descriptor = descriptor(&owner_only_entries(&user).sddl(object))?;
+        let expected = read::dacl_text(descriptor.0)?;
         let attributes = SECURITY_ATTRIBUTES {
             nLength: u32::try_from(size_of::<SECURITY_ATTRIBUTES>()).expect("a small struct"),
             lpSecurityDescriptor: descriptor.0,
@@ -55,7 +62,9 @@ impl SecurityAttributes {
         };
         Ok(Self {
             attributes,
-            _descriptor: descriptor,
+            descriptor,
+            user,
+            expected,
         })
     }
 
@@ -75,7 +84,7 @@ impl Maker for Native {
     }
 
     fn make_dir(&self, path: &Path, protection: &SecurityAttributes) -> io::Result<()> {
-        let path = wide(path.as_os_str())?;
+        let path = verbatim_wide(path)?;
         // SAFETY: the path is NUL-terminated UTF-16, and the attributes and
         // the descriptor they point at live in `protection`; both outlive
         // the call, which only reads them.
@@ -88,7 +97,7 @@ impl Maker for Native {
     }
 
     fn make_file(&self, path: &Path, protection: &SecurityAttributes) -> io::Result<File> {
-        let path = wide(path.as_os_str())?;
+        let path = verbatim_wide(path)?;
         let share = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
         // SAFETY: as for `make_dir`; CREATE_NEW fails on anything already
         // at the path, and no template handle is passed.
@@ -108,6 +117,22 @@ impl Maker for Native {
         }
         // SAFETY: CreateFileW returned an open handle that nothing else owns.
         Ok(File::from(unsafe { OwnedHandle::from_raw_handle(handle) }))
+    }
+
+    fn folder(&self, path: &Path, protection: &SecurityAttributes) -> io::Result<Found> {
+        let (owner, list) = read::folder(&verbatim_wide(path)?)?;
+        Ok(Found {
+            is_own: owner == protection.user,
+            is_private: is_owner_only_list(&list, &protection.expected),
+        })
+    }
+
+    fn is_private_file(&self, file: &File, protection: &SecurityAttributes) -> io::Result<bool> {
+        Ok(is_owner_only_list(&read::file(file)?, &protection.expected))
+    }
+
+    fn repair(&self, path: &Path, protection: &SecurityAttributes) -> io::Result<()> {
+        read::set_folder(&verbatim_wide(path)?, protection.descriptor.0)
     }
 }
 
@@ -142,6 +167,20 @@ fn descriptor(sddl: &str) -> io::Result<Local> {
     }
 }
 
+/// `path` made absolute by the system's own rule, then prefixed for long
+/// paths, as NUL-terminated UTF-16.
+fn verbatim_wide(path: &Path) -> io::Result<Vec<u16>> {
+    let absolute = std::path::absolute(path)?;
+    let text = absolute.to_str().ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("{} is not Unicode", absolute.display()),
+        )
+    })?;
+    let prefixed = verbatim(text).map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
+    wide(OsStr::new(&prefixed))
+}
+
 fn wide(text: &OsStr) -> io::Result<Vec<u16>> {
     let mut wide: Vec<u16> = text.encode_wide().collect();
     if wide.contains(&0) {
@@ -152,4 +191,18 @@ fn wide(text: &OsStr) -> io::Result<Vec<u16>> {
     }
     wide.push(0);
     Ok(wide)
+}
+
+/// The NUL-terminated UTF-16 at `text`.
+///
+/// # Safety
+/// `text` points at a NUL-terminated string that lives past this call.
+unsafe fn wide_text(text: *const u16) -> String {
+    let mut length = 0;
+    // SAFETY: the caller's promise: every unit up to the NUL is readable.
+    while unsafe { *text.add(length) } != 0 {
+        length += 1;
+    }
+    // SAFETY: as above, for the `length` units before the NUL.
+    String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(text, length) })
 }

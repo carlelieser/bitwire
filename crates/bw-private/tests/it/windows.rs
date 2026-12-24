@@ -1,5 +1,9 @@
-//! Windows access lists, read back from what was made: exactly the user
-//! and SYSTEM, protected from the folder above.
+//! Windows access lists, read back from what was made or repaired: exactly
+//! the user and SYSTEM, protected from the folder above. The user's SID is
+//! the one `whoami` gives, not the crate's own lookup, so the expected list
+//! is a literal of the test's own; the accounts the system writes by an
+//! alias instead of their SID (the built-in Administrator and Guest, `LA`
+//! and `LG`) are skipped, as no literal SID can match them.
 #![allow(unsafe_code, reason = "reading an access list back has no safe wrapper")]
 
 use std::ffi::c_void;
@@ -9,9 +13,7 @@ use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::path::Path;
 use std::ptr::null_mut;
 
-use bw_private::{
-    Object, create_dir_private, create_file_private, current_user_sid, owner_only_entries, pipe_security,
-};
+use bw_private::{Folder, create_dir_private, create_file_private, ensure_dir_private, pipe_security};
 use windows_sys::Win32::Foundation::{ERROR_SUCCESS, INVALID_HANDLE_VALUE, LocalFree, WIN32_ERROR};
 use windows_sys::Win32::Security::Authorization::{
     ConvertSecurityDescriptorToStringSecurityDescriptorW, GetNamedSecurityInfoW, GetSecurityInfo,
@@ -92,10 +94,32 @@ fn access_list(path: &Path) -> Read {
     read_back(status, descriptor)
 }
 
-fn assert_owner_only(read: &Read, object: Object) {
-    let expected = split(&owner_only_entries(&current_user_sid().expect("the user's SID")).sddl(object));
+/// The user's SID, from `whoami /user`: `"machine\\user","S-1-5-…"`. None
+/// for an account the system writes by an alias.
+fn user_sid() -> Option<String> {
+    let said = std::process::Command::new("whoami")
+        .args(["/user", "/fo", "csv", "/nh"])
+        .output()
+        .expect("run whoami");
+    let said = String::from_utf8(said.stdout).expect("UTF-8");
+    let sid = said
+        .trim()
+        .rsplit(',')
+        .next()
+        .expect("a SID")
+        .trim_matches('"')
+        .to_owned();
+    assert!(sid.starts_with("S-1-"), "whoami said {said}");
+    let is_aliased = sid.starts_with("S-1-5-21-") && (sid.ends_with("-500") || sid.ends_with("-501"));
+    (!is_aliased).then_some(sid)
+}
+
+/// `flags` is `OICI` for a folder, which its files inherit, else empty.
+fn assert_owner_only(read: &Read, flags: &str) {
+    // Skipped for an account the system writes by an alias (see above).
+    let Some(sid) = user_sid() else { return };
     assert!(read.flags.contains('P'), "not protected: {}", read.flags);
-    assert_eq!(read.entries, expected.entries);
+    assert_eq!(read.entries, format!("(A;{flags};FA;;;{sid})(A;{flags};FA;;;SY)"));
 }
 
 #[test]
@@ -105,7 +129,7 @@ fn a_new_folder_has_exactly_the_user_and_system() {
 
     create_dir_private(&path).expect("make the folder");
 
-    assert_owner_only(&access_list(&path), Object::Folder);
+    assert_owner_only(&access_list(&path), "OICI");
 }
 
 #[test]
@@ -116,12 +140,39 @@ fn a_file_made_in_the_folder_inherits_only_its_entries() {
 
     std::fs::write(path.join("bitwire.db"), "").expect("a file in it");
 
-    let sid = current_user_sid().expect("the user's SID");
+    // Skipped for an account the system writes by an alias (see above).
+    let Some(sid) = user_sid() else { return };
     let read = access_list(&path.join("bitwire.db"));
-    assert_eq!(
-        read.entries,
-        format!("(A;ID;FA;;;{})(A;ID;FA;;;SY)", sid.as_str())
-    );
+    assert_eq!(read.entries, format!("(A;ID;FA;;;{sid})(A;ID;FA;;;SY)"));
+}
+
+#[test]
+fn a_folder_already_there_is_made_owner_only_then_left() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("data");
+    std::fs::create_dir(&path).expect("a folder with the access it inherits");
+
+    let first = ensure_dir_private(&path);
+    let second = ensure_dir_private(&path);
+
+    assert!(matches!(first, Ok(Folder::Repaired)), "{first:?}");
+    assert!(matches!(second, Ok(Folder::Kept)), "{second:?}");
+    assert_owner_only(&access_list(&path), "OICI");
+}
+
+#[test]
+fn a_new_folder_past_260_characters_is_made_owner_only() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir
+        .path()
+        .join("a".repeat(120))
+        .join("b".repeat(120))
+        .join("data");
+
+    let made = ensure_dir_private(&path);
+
+    assert!(matches!(made, Ok(Folder::Made)), "{made:?}");
+    assert!(path.is_dir());
 }
 
 #[test]
@@ -131,7 +182,7 @@ fn a_new_file_has_exactly_the_user_and_system() {
 
     drop(create_file_private(&path).expect("make the file"));
 
-    assert_owner_only(&access_list(&path), Object::File);
+    assert_owner_only(&access_list(&path), "");
 }
 
 #[test]
@@ -153,7 +204,7 @@ fn a_file_already_there_is_refused() {
 fn a_pipe_made_with_pipe_security_has_exactly_the_user_and_system() {
     let pipe = owner_only_pipe();
 
-    assert_owner_only(&handle_access_list(&pipe), Object::Pipe);
+    assert_owner_only(&handle_access_list(&pipe), "");
 }
 
 fn owner_only_pipe() -> OwnedHandle {
