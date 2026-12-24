@@ -166,6 +166,11 @@ impl StoragePort for MemoryStorage {
         Ok(())
     }
 
+    async fn size(&self, part: &PartHandle) -> Result<u64, StorageError> {
+        let mut state = self.lock();
+        Ok(state.part(part, "size")?.data.len() as u64)
+    }
+
     async fn close(&self, part: PartHandle) -> Result<(), StorageError> {
         let mut state = self.lock();
         let part = state.parts.remove(&part.id()).ok_or_else(|| unknown("close"))?;

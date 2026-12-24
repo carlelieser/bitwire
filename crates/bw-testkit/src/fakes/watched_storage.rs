@@ -37,6 +37,8 @@ enum Hold {
     All,
     /// Writes to the part that start below the offset.
     Below(PartHandle, u64),
+    /// Flushes of the part.
+    Flushes(PartHandle),
 }
 
 impl Hold {
@@ -45,7 +47,12 @@ impl Hold {
             Self::None => false,
             Self::All => true,
             Self::Below(held, end) => held == *part && offset < end,
+            Self::Flushes(_) => false,
         }
+    }
+
+    fn holds_flush(self, part: &PartHandle) -> bool {
+        self == Self::Flushes(*part)
     }
 }
 
@@ -106,6 +113,12 @@ impl WatchedStorage {
         self.held.send_replace(Hold::Below(part, end));
     }
 
+    /// Makes flushes of `part`, and no write, wait until
+    /// [`WatchedStorage::release`].
+    pub fn hold_flushes(&self, part: PartHandle) {
+        self.held.send_replace(Hold::Flushes(part));
+    }
+
     pub fn release(&self) {
         self.held.send_replace(Hold::None);
     }
@@ -146,6 +159,8 @@ impl StoragePort for WatchedStorage {
     }
 
     async fn flush(&self, part: &PartHandle) -> Result<(), StorageError> {
+        let mut held = self.held.subscribe();
+        let _ = held.wait_for(|hold| !hold.holds_flush(part)).await;
         if self.is_flush_failing.load(Ordering::SeqCst) {
             return Err(StorageError {
                 kind: StorageErrorKind::Other,
@@ -157,6 +172,10 @@ impl StoragePort for WatchedStorage {
         self.inner.flush(part).await?;
         self.lock().push(Access::Flush(*part));
         Ok(())
+    }
+
+    async fn size(&self, part: &PartHandle) -> Result<u64, StorageError> {
+        self.inner.size(part).await
     }
 
     async fn close(&self, part: PartHandle) -> Result<(), StorageError> {
