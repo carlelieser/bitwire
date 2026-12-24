@@ -1,25 +1,40 @@
-//! The engine's own paths stay closed (A-141): an `OwnPath`, which the log
-//! writes from `~`, is made only from the engine's roots, and the roots only
-//! from the folders `location::locate` resolves. bw-core runs no doctests,
-//! so this check stands in for a `compile_fail` one. Part of `check-layers`.
+//! The engine's own paths stay closed (A-141, A-150): an `OwnPath`, which
+//! the log writes from `~`, is made only from the engine's `Roots`, and the
+//! roots only from a `Location`, which only `location::locate` makes. The
+//! compiler keeps their fields private; this check keeps the ways in to the
+//! named constructors, so a new one, such as `impl From<PathBuf> for
+//! OwnPath`, fails. bw-core runs no doctests, so a source check stands in
+//! for a `compile_fail` one. Part of `check-layers`.
 
 use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// Each closed type, and the one file that may build it.
+/// Each closed type, and the file that declares it.
 pub const CLOSED: &[(&str, &str)] = &[
     ("OwnPath", "crates/bw-core/src/own_path.rs"),
     ("Roots", "crates/bw-core/src/own_path.rs"),
     ("Location", "crates/bw-core/src/location.rs"),
 ];
 
-/// Where source is scanned for a closed type built elsewhere.
-const SCANNED: &[&str] = &["crates", "bins", "apps"];
+/// The public functions that may return a closed type, by the type whose
+/// `impl` holds them (empty for a free function), and name.
+pub const CONSTRUCTORS: &[(&str, &str)] = &[
+    ("", "locate"),
+    ("Roots", "new"),
+    ("Roots", "data"),
+    ("Roots", "config"),
+    ("Roots", "endpoint"),
+    ("OwnPath", "join"),
+];
 
-/// Folders never scanned: build output and dependencies.
-const SKIPPED: &[&str] = &["target", "node_modules", ".git", "fuzz"];
+/// The traits a closed type may implement or derive: none of them makes
+/// one from anything but another.
+pub const TRAITS: &[&str] = &["Clone", "Debug", "Display", "PartialEq", "Eq", "Hash"];
+
+/// The crate whose source may build a closed type.
+const SCANNED: &str = "crates/bw-core/src";
 
 /// A way around the closed types, by file and line.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -42,10 +57,10 @@ pub fn check(root: &Path) -> io::Result<Vec<Finding>> {
         let text = fs::read_to_string(root.join(home))?;
         findings.extend(open_fields(Path::new(home), &text, name));
     }
-    for path in rust_files(root)? {
+    for path in rust_files(&root.join(SCANNED))? {
         let relative = path.strip_prefix(root).unwrap_or(&path).to_path_buf();
         let text = fs::read_to_string(&path)?;
-        findings.extend(built_outside(&relative, &text));
+        findings.extend(ways_in(&relative, &text));
     }
     findings.sort_by(|left, right| (&left.path, left.line).cmp(&(&right.path, right.line)));
     Ok(findings)
@@ -75,19 +90,49 @@ fn open_fields(path: &Path, text: &str, name: &str) -> Vec<Finding> {
         .collect()
 }
 
-/// A closed type built by a struct literal outside its own file.
-fn built_outside(relative: &Path, text: &str) -> Vec<Finding> {
-    let others = CLOSED.iter().filter(|(_, home)| relative != Path::new(home));
+/// Each public function in `text` that returns a closed type and is not a
+/// named constructor, and each trait a closed type implements or derives
+/// that is not one of [`TRAITS`].
+fn ways_in(path: &Path, text: &str) -> Vec<Finding> {
+    let lines: Vec<&str> = text
+        .lines()
+        .map(|line| line.split("//").next().unwrap_or_default())
+        .collect();
     let mut findings = Vec::new();
-    for (name, _) in others {
-        let literal = format!("{name} {{");
-        for (index, line) in text.lines().enumerate() {
-            let code = line.split("//").next().unwrap_or_default();
-            if is_literal(code, &literal) {
+    let mut within = String::new();
+    for (index, line) in lines.iter().enumerate() {
+        if line.starts_with("impl") {
+            within = implemented(line).unwrap_or_default();
+            if let Some((name, trait_name)) = trait_of(line) {
                 findings.push(finding(
-                    relative,
+                    path,
                     index + 1,
-                    format!("builds `{name}` outside its module"),
+                    format!("`{name}` implements `{trait_name}`"),
+                ));
+            }
+        } else if *line == "}" {
+            within.clear();
+        } else if let Some(name) = derived_onto(&lines, index) {
+            for trait_name in derives(line).filter(|trait_name| !TRAITS.contains(trait_name)) {
+                findings.push(finding(
+                    path,
+                    index + 1,
+                    format!("`{name}` derives `{trait_name}`"),
+                ));
+            }
+        } else if let Some(name) = public_fn(line) {
+            let returned = returned(&lines[index..]);
+            let is_closed = returns_closed(&returned, &within);
+            if is_closed && !CONSTRUCTORS.contains(&(within.as_str(), name)) {
+                let owner = if within.is_empty() {
+                    name.to_owned()
+                } else {
+                    format!("{within}::{name}")
+                };
+                findings.push(finding(
+                    path,
+                    index + 1,
+                    format!("`{owner}` is not a named constructor"),
                 ));
             }
         }
@@ -95,34 +140,100 @@ fn built_outside(relative: &Path, text: &str) -> Vec<Finding> {
     findings
 }
 
-/// `code` builds `literal`'s type, not declares, implements or returns it.
-fn is_literal(code: &str, literal: &str) -> bool {
-    code.match_indices(literal).any(|(at, _)| {
-        let before = code[..at].trim_end();
-        let is_whole_name =
-            !before.ends_with(|character: char| character.is_alphanumeric() || character == '_');
-        let is_declared = ["struct", "impl", "for", "enum", "->"]
-            .iter()
-            .any(|word| without_reference(before).ends_with(word));
-        is_whole_name && !is_declared
-    })
+/// The closed type an `impl` line is for, if it is one.
+fn implemented(line: &str) -> Option<String> {
+    let head = line.split('{').next()?.trim_end();
+    let target = head.rsplit(" for ").next().unwrap_or(head);
+    let name = target.split_whitespace().last()?;
+    let name = name.split('<').next()?;
+    CLOSED
+        .iter()
+        .any(|(closed, _)| *closed == name)
+        .then(|| name.to_owned())
 }
 
-/// `before` without a reference's `&`, lifetime and `mut` at its end, so a
-/// returned `&'a mut Roots` reads as the `Roots` it returns.
-fn without_reference(before: &str) -> &str {
-    let Some(at) = before.rfind('&') else {
-        return before;
-    };
-    let reference = before[at + 1..].split_whitespace();
-    let is_reference = reference
-        .into_iter()
-        .all(|word| word == "mut" || word.starts_with('\''));
-    if is_reference {
-        before[..at].trim_end()
-    } else {
-        before
+/// A closed type and the trait an `impl … for` line gives it, unless the
+/// trait is one of [`TRAITS`].
+fn trait_of(line: &str) -> Option<(String, String)> {
+    let name = implemented(line)?;
+    let head = line.split('{').next()?;
+    let (before, _) = head.split_once(" for ")?;
+    let trait_path = before.split_whitespace().last()?;
+    let trait_name = trait_path.split('<').next()?.rsplit("::").next()?;
+    (!TRAITS.contains(&trait_name)).then(|| (name, trait_name.to_owned()))
+}
+
+/// The closed type the `#[derive(…)]` at `index` is on.
+fn derived_onto(lines: &[&str], index: usize) -> Option<String> {
+    if !lines[index].trim_start().starts_with("#[derive(") {
+        return None;
     }
+    let item = lines[index + 1..]
+        .iter()
+        .find(|line| !line.trim_start().starts_with("#["))?;
+    let name = item.trim_start().strip_prefix("pub struct ")?;
+    let name = name
+        .split(|character: char| !character.is_alphanumeric())
+        .next()?;
+    CLOSED
+        .iter()
+        .any(|(closed, _)| *closed == name)
+        .then(|| name.to_owned())
+}
+
+/// The traits a `#[derive(…)]` line names, without their paths.
+fn derives(line: &str) -> impl Iterator<Item = &str> {
+    let inside = line.split_once("derive(").map_or("", |(_, rest)| rest);
+    let inside = inside.split(')').next().unwrap_or_default();
+    inside
+        .split(',')
+        .map(|name| name.trim().rsplit("::").next().unwrap_or_default())
+        .filter(|name| !name.is_empty())
+}
+
+/// The name of the function a line declares public: `pub` or `pub(…)`.
+fn public_fn(line: &str) -> Option<&str> {
+    let code = line.trim_start();
+    let rest = code.strip_prefix("pub")?;
+    let rest = if rest.starts_with('(') {
+        rest.split_once(')')?.1
+    } else {
+        rest
+    };
+    let rest = rest.trim_start();
+    let rest = rest.strip_prefix("const ").unwrap_or(rest);
+    let rest = rest.strip_prefix("async ").unwrap_or(rest);
+    let name = rest.strip_prefix("fn ")?;
+    name.split(|character: char| !(character.is_alphanumeric() || character == '_'))
+        .next()
+}
+
+/// What the signature starting at `lines[0]` returns, up to its body.
+fn returned(lines: &[&str]) -> String {
+    let mut signature = String::new();
+    for line in lines {
+        signature.push_str(line);
+        signature.push(' ');
+        if line.contains('{') || line.trim_end().ends_with(';') {
+            break;
+        }
+    }
+    let head = signature.split('{').next().unwrap_or_default();
+    let head = head.split(" where ").next().unwrap_or_default();
+    head.split_once("->")
+        .map_or(String::new(), |(_, returned)| returned.trim().to_owned())
+}
+
+/// `returned` hands back a closed type of its own, not a reference to one.
+fn returns_closed(returned: &str, within: &str) -> bool {
+    if returned.starts_with('&') {
+        return false;
+    }
+    let names = returned.split(|character: char| !(character.is_alphanumeric() || character == '_'));
+    names.into_iter().any(|name| {
+        let is_closed_self = name == "Self" && !within.is_empty();
+        is_closed_self || CLOSED.iter().any(|(closed, _)| *closed == name)
+    })
 }
 
 fn finding(path: &Path, line: usize, why: String) -> Finding {
@@ -133,13 +244,12 @@ fn finding(path: &Path, line: usize, why: String) -> Finding {
     }
 }
 
-fn rust_files(root: &Path) -> io::Result<Vec<PathBuf>> {
+/// The crate's source files, its tests left out: a test builds what it
+/// tests.
+fn rust_files(folder: &Path) -> io::Result<Vec<PathBuf>> {
     let mut files = Vec::new();
-    for folder in SCANNED {
-        let folder = root.join(folder);
-        if folder.is_dir() {
-            collect(&folder, &mut files)?;
-        }
+    if folder.is_dir() {
+        collect(folder, &mut files)?;
     }
     Ok(files)
 }
@@ -152,10 +262,10 @@ fn collect(folder: &Path, files: &mut Vec<PathBuf>) -> io::Result<()> {
             .and_then(|name| name.to_str())
             .unwrap_or_default();
         if path.is_dir() {
-            if !SKIPPED.contains(&name) {
+            if name != "tests" {
                 collect(&path, files)?;
             }
-        } else if path.extension().is_some_and(|extension| extension == "rs") {
+        } else if path.extension().is_some_and(|extension| extension == "rs") && name != "tests.rs" {
             files.push(path);
         }
     }
