@@ -1,7 +1,7 @@
 //! A state store over [`MemoryState`] that refuses the first batch
 //! storing a connection's failure, as a checkpoint whose commit fails
-//! once, holds log reads until the test lets them through, or fails the
-//! reads of one setting.
+//! once, or the first that only clears owed file work, holds log reads
+//! until the test lets them through, or fails the reads of one setting.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -30,6 +30,7 @@ pub struct FaultyState {
     has_refused: AtomicBool,
     log_reads: Semaphore,
     is_response_corrupt: bool,
+    is_refusing_clear: AtomicBool,
 }
 
 impl FaultyState {
@@ -42,6 +43,7 @@ impl FaultyState {
             has_refused: AtomicBool::new(false),
             log_reads: Semaphore::new(OPEN),
             is_response_corrupt: false,
+            is_refusing_clear: AtomicBool::new(false),
         }
     }
 
@@ -54,6 +56,7 @@ impl FaultyState {
             has_refused: AtomicBool::new(false),
             log_reads: Semaphore::new(0),
             is_response_corrupt: false,
+            is_refusing_clear: AtomicBool::new(false),
         }
     }
 
@@ -67,6 +70,7 @@ impl FaultyState {
             has_refused: AtomicBool::new(false),
             log_reads: Semaphore::new(OPEN),
             is_response_corrupt: false,
+            is_refusing_clear: AtomicBool::new(false),
         }
     }
 
@@ -75,6 +79,15 @@ impl FaultyState {
     pub fn corrupting_last_responses(inner: Arc<MemoryState>) -> Self {
         Self {
             is_response_corrupt: true,
+            ..Self::refusing_setting(inner, "")
+        }
+    }
+
+    /// Refuses the first commit that only clears owed file work, as a
+    /// store that fails after the batch's own commit does.
+    pub fn refusing_a_clear(inner: Arc<MemoryState>) -> Self {
+        Self {
+            is_refusing_clear: AtomicBool::new(true),
             ..Self::refusing_setting(inner, "")
         }
     }
@@ -100,11 +113,21 @@ fn logs_a_connection_failure(write: &StateWrite) -> bool {
     )
 }
 
+fn only_clears(writes: &[StateWrite]) -> bool {
+    let is_clear = |write: &StateWrite| matches!(write, StateWrite::DeleteRemovalWork(_));
+    !writes.is_empty() && writes.iter().all(is_clear)
+}
+
 #[async_trait]
 impl StatePort for FaultyState {
     async fn commit(&self, writes: Vec<StateWrite>) -> Result<(), StateError> {
         let is_refused =
             writes.iter().any(logs_a_connection_failure) && self.is_refusing.load(Ordering::SeqCst);
+        let is_clear_refused = only_clears(&writes) && self.is_refusing_clear.swap(false, Ordering::SeqCst);
+        if is_clear_refused {
+            self.has_refused.store(true, Ordering::SeqCst);
+            return Err(StateError::new(StateErrorKind::Io, "disk I/O error"));
+        }
         if is_refused {
             self.is_refusing.store(false, Ordering::SeqCst);
             self.has_refused.store(true, Ordering::SeqCst);
@@ -222,6 +245,10 @@ impl StatePort for FaultyState {
 
     async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError> {
         self.inner.request_context(job).await
+    }
+
+    async fn removal_work(&self, limit: usize) -> Result<Vec<bw_core::ports::RemovalWork>, StateError> {
+        self.inner.removal_work(limit).await
     }
 
     async fn purge(&self) -> Result<(), StateError> {

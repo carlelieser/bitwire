@@ -96,7 +96,7 @@ impl MemoryStorage {
     }
 
     /// Makes the next `operation` (`prepare`, `finalize`, `discard`,
-    /// `part_size`, `trash`, or `restore`) fail with `Other`, as when a
+    /// `part_size`, `trash`, `restore`, or `name_folding`) fail with `Other`, as when a
     /// file will not move or the engine stops midway; a failed finalize or
     /// discard keeps the part.
     pub fn fail_next(&self, operation: &'static str) {

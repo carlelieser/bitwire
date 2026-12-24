@@ -1482,6 +1482,7 @@ implementations where available.
 | `segment_maps`  | Roaring bitmap per resource                           |
 | `checksums`     | Expected and computed digests, per job and in order, with the resource each covers (`NULL`: the job's only one) and its scope (the whole file, or the byte range of a failed content digest); written only when they change, never by a checkpoint |
 | `request_ctx`   | Encrypted request contexts                            |
+| `removal_work`  | File work a removal owes a job it took off the list (§9.2) from schema v23: the job's id, `trash` or `discard`, the target path, and `attempts`, the starts whose disk refused it. Written with the job's deletion, deleted once the work ends; the next start finishes what a crash or a stop left, reading rows by `attempts`, then id, and keeps a row the disk refuses for the start after, one attempt more |
 | `job_responses` | The last probe's redacted response (§5), one row per job, read only by `job.get` with `include: request`; deleted with its job |
 | `host_profiles` | Learned per-host connection/speed data                |
 | `plugins`       | Installed plugins (PLUGINS §8) from schema v20: the manifest and `.bwx` package as installed, its digest, whether its signature was verified, why it is disabled (`user`, `faults`, `failed`; none while enabled), granted capabilities, settings (JSON), and, from schema v21, `kv_bytes`, the running total of its `plugin_kv` rows. Listing plugins never reads the package column. Schema v1's placeholder, which no engine wrote, is replaced |
@@ -2197,12 +2198,35 @@ Conventions:
   back with their ids, places, and files from the Trash (FEATURES §5.1
   "Confirmation dialogs"). The engine holds removed jobs in
   memory only, for 60 s on its clock, so a restart makes every removal
-  final. A crash after a batch's commit and before its file work ends,
-  or a stop that passes its bound there, leaves that work undone: the
-  jobs are off the list for good, a finished file stays in its folder
-  instead of the Trash, and a part stays on disk with no job to resume
-  it. That part is a leak: nothing records it, so nothing removes it at
-  the next start, and it stays until the person deletes it. A job whose
+  final. The file work each removed job is owed, its file to the Trash or
+  its part deleted, is stored in `removal_work` in the transaction that
+  takes the job off the list, and deleted once that work ends or the
+  disk refuses it, in one transaction a batch; a restore deletes the row
+  of each job it brings back, and rows the store would not delete go
+  with the next removal's commit. A crash after a batch's commit and
+  before its file work ends, or a stop that passes its bound there,
+  leaves those rows, and the next start works through them before any job
+  runs: each file goes to the Trash and each part is deleted, and one
+  already gone needs nothing. A row on a name a listed job has, as the
+  volume compares names, is skipped and deleted with its data left, since
+  that job took the name once the row outlived its work; a volume that
+  will not say how it compares names is compared as the strictest one
+  does (`NameFolding::STRICTEST`), and that failure is logged once. A row
+  whose path is not one a job can have is deleted with its data left
+  untouched, as what cannot be named is never deleted. A row the disk
+  refuses stays for the next start with one attempt more. A start works
+  through at most 10,000 rows (`MAX_STARTUP_WORK`), one read and one disk
+  call each, those with fewer attempts first, then by job id, and rows
+  past that wait for the next start, so its cost is bounded and rows the
+  disk keeps refusing never hold back the rest: every row is reached
+  within ⌈rows / 10,000⌉ starts. `Engine::owed_at_start` counts what it
+  did (done, left, skipped, invalid, and whether rows wait past the
+  bound). A start that leaves work, meets a row it cannot name, or stops
+  at the bound writes one engine-log warning with those counts, saying
+  the rest runs again at the next start; a start that finished says
+  nothing. A
+  part a crash left before schema v23 has no row, so it stays on disk
+  with no job. A job whose
   partial data was deleted is final at once, and so is every forgotten job; `undo` is absent when no
   removed job can come back. One `undo` covers every job of the call,
   however many: the engine holds each job's row, files, maps, and log

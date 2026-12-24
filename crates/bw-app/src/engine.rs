@@ -21,6 +21,7 @@ use crate::checkpoint::{self, Checkpointer};
 use crate::contexts::Contexts;
 use crate::gateway::Gateway;
 use crate::jobs::Jobs;
+use crate::owed_work::{OwedAtStart, finish_owed_work};
 use crate::removals::Removals;
 use crate::settings::{Layers, LiveSettings};
 use crate::startup::{default_queue, regain_unknown, requeue_interrupted};
@@ -52,6 +53,8 @@ pub(crate) struct Shared {
     /// against checksums older than the job's.
     pub placing: tokio::sync::Mutex<()>,
     pub removals: Removals,
+    /// What this start did with the file work removals still owed.
+    pub owed_at_start: OwedAtStart,
 }
 
 impl Shared {
@@ -154,6 +157,7 @@ impl Engine {
         let jobs = Arc::new(Jobs::new(ports.state, ports.events, ports.clock));
         let settings = LiveSettings::load(&jobs, settings, layers).await?;
         let default_queue = default_queue(&jobs).await?;
+        let started = finish_owed_work(&jobs, &*ports.storage, &settings.get()).await?;
         requeue_interrupted(&jobs).await?;
         regain_unknown(&jobs, &settings.get()).await?;
         let (kick, kicks) = mpsc::unbounded_channel();
@@ -173,8 +177,11 @@ impl Engine {
             queues: tokio::sync::Mutex::default(),
             placing: tokio::sync::Mutex::default(),
             removals: Removals::default(),
+            owed_at_start: started.owed,
         };
         let core = Arc::new(Core::new(shared, kick));
+        let warnings = started.warnings.into_iter();
+        warnings.for_each(|warning| drop(core.warnings.send(warning)));
         run_beside(&core, kicks, default_queue);
         core.kick();
         Ok(Self { core, default_queue })

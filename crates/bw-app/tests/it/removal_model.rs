@@ -29,6 +29,7 @@ mod on_removed;
 mod on_restored;
 mod on_tx;
 mod oracle;
+mod owed;
 mod protocol;
 mod removing;
 mod rng;
@@ -116,6 +117,7 @@ fn removals_keep_every_invariant_and_together_reach_every_case() {
     if replay.is_some() {
         return;
     }
+    println!("reached {}", covered.counts());
     let missing = covered.missing();
     assert!(
         missing.is_empty(),
