@@ -37,7 +37,9 @@ impl Refusal {
 }
 
 fn is_clear_only(writes: &[StateWrite]) -> bool {
-    writes.iter().all(|write| matches!(write, StateWrite::DeleteRemovalWork(_)))
+    writes
+        .iter()
+        .all(|write| matches!(write, StateWrite::DeleteRemovalWork(_)))
 }
 
 /// What every engine of a sequence shares: the store, the ledger, the

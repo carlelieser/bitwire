@@ -70,7 +70,10 @@ pub(crate) async fn finish_owed_work(
     }
     let clear = match owed.has_more {
         true => vec![StateWrite::ClearRemovalWork],
-        false => worked.iter().map(|row| StateWrite::DeleteRemovalWork(row.job)).collect(),
+        false => worked
+            .iter()
+            .map(|row| StateWrite::DeleteRemovalWork(row.job))
+            .collect(),
     };
     jobs.commit(clear).await?;
     Ok(owed)
@@ -98,7 +101,9 @@ impl Listed {
         let folding = self.folding(storage, path).await;
         let part = TargetPath::new(path.to_path_buf()).map(|target| target.part_path());
         let is_held = |target: &TargetPath| {
-            let is_part = part.as_ref().is_ok_and(|part| folding.is_same(target.as_path(), part));
+            let is_part = part
+                .as_ref()
+                .is_ok_and(|part| folding.is_same(target.as_path(), part));
             folding.is_same(target.as_path(), path) || folding.is_same(&target.part_path(), path) || is_part
         };
         self.ids.contains(&row.job) || self.targets.iter().any(is_held)

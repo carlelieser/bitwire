@@ -244,5 +244,8 @@ fn owing(ids: &[JobId], taken: &Taken, uncleared: &[JobId]) -> Vec<StateWrite> {
     let cleared = uncleared.iter().map(|id| StateWrite::DeleteRemovalWork(*id));
     let deletes = ids.iter().map(|id| StateWrite::DeleteJob(*id));
     let owed = taken.iter().filter_map(|(id, work)| work.owed(*id));
-    cleared.chain(deletes).chain(owed.map(StateWrite::PutRemovalWork)).collect()
+    cleared
+        .chain(deletes)
+        .chain(owed.map(StateWrite::PutRemovalWork))
+        .collect()
 }

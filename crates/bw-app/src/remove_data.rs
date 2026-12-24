@@ -10,7 +10,9 @@ use std::collections::HashMap;
 
 use bw_core::ids::{JobId, RemovalId};
 use bw_core::path::TargetPath;
-use bw_core::ports::{FileWork, Preallocate, RemovalWork, StateWrite, StorageErrorKind, StoragePort, Trashed};
+use bw_core::ports::{
+    FileWork, Preallocate, RemovalWork, StateWrite, StorageErrorKind, StoragePort, Trashed,
+};
 
 use crate::Engine;
 use crate::remove_batch::BatchRemoved;
@@ -136,7 +138,10 @@ impl Engine {
 
 /// Moves `file` to the Trash; one someone already moved or deleted needs
 /// nothing more.
-pub(crate) async fn trash_file(storage: &dyn StoragePort, file: &TargetPath) -> Result<Option<Trashed>, StorageErrorKind> {
+pub(crate) async fn trash_file(
+    storage: &dyn StoragePort,
+    file: &TargetPath,
+) -> Result<Option<Trashed>, StorageErrorKind> {
     match storage.trash(file).await {
         Ok(trashed) => Ok(Some(trashed)),
         Err(error) if error.kind == StorageErrorKind::NotFound => Ok(None),
@@ -146,7 +151,10 @@ pub(crate) async fn trash_file(storage: &dyn StoragePort, file: &TargetPath) -> 
 
 /// Deletes the part of the file at `target`; a part already gone leaves
 /// nothing to do.
-pub(crate) async fn discard_part(storage: &dyn StoragePort, target: &TargetPath) -> Result<(), StorageErrorKind> {
+pub(crate) async fn discard_part(
+    storage: &dyn StoragePort,
+    target: &TargetPath,
+) -> Result<(), StorageErrorKind> {
     let part = storage.prepare(target, None, Preallocate::Auto).await;
     let discarded = match part {
         Ok(part) => storage.discard(part).await,

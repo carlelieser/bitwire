@@ -14,20 +14,37 @@ pub async fn run(state: &dyn StatePort) {
     let gone = job(60, MAIN, "gone.iso", "https://example.com/gone.iso");
     commit(state, vec![StateWrite::put_job(gone.clone())]).await;
     let owed = trash(gone.id, "/downloads/gone.iso");
-    let removal = vec![StateWrite::DeleteJob(gone.id), StateWrite::PutRemovalWork(owed.clone())];
+    let removal = vec![
+        StateWrite::DeleteJob(gone.id),
+        StateWrite::PutRemovalWork(owed.clone()),
+    ];
     commit(state, removal).await;
-    assert!(state.job(gone.id).await.expect("read").is_none(), "the job is gone");
+    assert!(
+        state.job(gone.id).await.expect("read").is_none(),
+        "the job is gone"
+    );
     assert_eq!(read(state, 10).await, [owed], "its work outlives it");
 
     let later = discard(gone.id, "/downloads/gone (1).iso");
     commit(state, vec![StateWrite::PutRemovalWork(later.clone())]).await;
-    assert_eq!(read(state, 10).await, std::slice::from_ref(&later), "a later row replaces it");
+    assert_eq!(
+        read(state, 10).await,
+        std::slice::from_ref(&later),
+        "a later row replaces it"
+    );
     listed_by_job_up_to_a_limit(state, &later).await;
 }
 
 async fn listed_by_job_up_to_a_limit(state: &dyn StatePort, first: &RemovalWork) {
-    let rows: Vec<RemovalWork> = (61..=63).map(|n| trash(job_id(n), &format!("/d/{n}.bin"))).collect();
-    let puts = rows.iter().rev().cloned().map(StateWrite::PutRemovalWork).collect();
+    let rows: Vec<RemovalWork> = (61..=63)
+        .map(|n| trash(job_id(n), &format!("/d/{n}.bin")))
+        .collect();
+    let puts = rows
+        .iter()
+        .rev()
+        .cloned()
+        .map(StateWrite::PutRemovalWork)
+        .collect();
     commit(state, puts).await;
     assert_eq!(
         read(state, 2).await,

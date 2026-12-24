@@ -104,7 +104,10 @@ pub fn at_start(oracle: &mut Oracle, op: &StorageOp) -> Result<bool, String> {
         return Ok(false);
     };
     if is_listed_name(oracle, &path) {
-        return Err(format!("a start worked on {}, a listed job's name", path.display()));
+        return Err(format!(
+            "a start worked on {}, a listed job's name",
+            path.display()
+        ));
     }
     if let Some(later) = removed_since(oracle, job, &path) {
         return Err(format!(
@@ -127,7 +130,11 @@ pub fn check_started(oracle: &mut Oracle) -> Result<(), String> {
     if let Some(job) = oracle.owed.rows.keys().next() {
         return Err(format!("the start left {job}'s file work owed"));
     }
-    let unworked = oracle.owed.at_end.iter().filter(|(job, _)| !oracle.owed.worked.contains(*job));
+    let unworked = oracle
+        .owed
+        .at_end
+        .iter()
+        .filter(|(job, _)| !oracle.owed.worked.contains(*job));
     let unworked: Vec<(JobId, FileWork)> = unworked.map(|(job, work)| (*job, work.clone())).collect();
     for (job, work) in unworked {
         if !is_listed_name(oracle, work_path(&work)) && !oracle.rows.has(job) {
@@ -141,7 +148,9 @@ pub fn check_started(oracle: &mut Oracle) -> Result<(), String> {
 fn settled(op: &StorageOp, before: &Outcome) -> Outcome {
     match (op.operation, op.outcome) {
         ("trash", Ok(())) => Outcome::Restorable { is_trashed: true },
-        ("trash", Err(bw_core::ports::StorageErrorKind::NotFound)) => Outcome::Restorable { is_trashed: false },
+        ("trash", Err(bw_core::ports::StorageErrorKind::NotFound)) => {
+            Outcome::Restorable { is_trashed: false }
+        }
         ("trash", Err(kind)) => Outcome::Refused(kind),
         ("prepare", Ok(())) => before.clone(),
         (_, Ok(()) | Err(bw_core::ports::StorageErrorKind::NotFound)) => Outcome::Final,
@@ -170,7 +179,9 @@ fn is_listed_name(oracle: &Oracle, path: &Path) -> bool {
     oracle.rows.jobs.values().any(|job| {
         let resource = oracle.rows.part(job.id).unwrap_or(&job.name);
         let files = [spec::path_in(job, &job.name), spec::path_in(job, resource)];
-        let names = files.iter().flat_map(|file| [oracle.fold(file), oracle.fold(&part_of(file))]);
+        let names = files
+            .iter()
+            .flat_map(|file| [oracle.fold(file), oracle.fold(&part_of(file))]);
         names.into_iter().any(|name| name == key || name == part)
     })
 }

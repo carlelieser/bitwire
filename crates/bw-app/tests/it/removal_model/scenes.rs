@@ -103,14 +103,26 @@ impl Scene<'_> {
             return Some(Step::Refuse(Refusal::ClearOf(job)));
         };
         if self.oracle.rows.has(job) {
-            let removal = Removal { data: bw_app::Data::Delete, expect: None };
-            return Some(Step::Remove { ids: vec![job], removal, into: None, hold: None });
+            let removal = Removal {
+                data: bw_app::Data::Delete,
+                expect: None,
+            };
+            return Some(Step::Remove {
+                ids: vec![job],
+                removal,
+                into: None,
+                hold: None,
+            });
         }
         let one = self.oracle.taken.iter().rev().find(|one| one.id() == job)?;
         // Undo brings it back while it still owes the work the store kept.
         if let Some(undo) = one.undo.filter(|_| is_held(one) && draw.chance(1, 3)) {
             let (hold, is_untrash_refused) = (None, false);
-            return Some(Step::Restore { undo, hold, is_untrash_refused });
+            return Some(Step::Restore {
+                undo,
+                hold,
+                is_untrash_refused,
+            });
         }
         let name = &one.record.name;
         let again = self.listed(|other| other.name == *name);
@@ -118,11 +130,22 @@ impl Scene<'_> {
             (None, _) if self.oracle.taken.last().is_some_and(|one| one.id() != job) => Some(Step::Crash),
             (None, _) => Some(Step::AddAgain(job)),
             (Some(other), _) if self.oracle.rows.get(*other)?.state != State::Complete => {
-                Some(Step::Finish { job: *other, hold: None })
+                Some(Step::Finish {
+                    job: *other,
+                    hold: None,
+                })
             }
             (Some(other), true) => {
-                let removal = Removal { data: bw_app::Data::Keep, expect: None };
-                Some(Step::Remove { ids: vec![*other], removal, into: None, hold: None })
+                let removal = Removal {
+                    data: bw_app::Data::Keep,
+                    expect: None,
+                };
+                Some(Step::Remove {
+                    ids: vec![*other],
+                    removal,
+                    into: None,
+                    hold: None,
+                })
             }
             (Some(_), false) => Some(Step::Crash),
         }

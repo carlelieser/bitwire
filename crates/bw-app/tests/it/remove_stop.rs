@@ -199,7 +199,11 @@ async fn a_crash_between_a_commit_and_its_file_work_leaves_no_file_without_its_j
 
     assert_eq!(second.engine.jobs().await.expect("jobs"), []);
     // The start finishes the move the first process owed.
-    assert_eq!(second.storage.file(&folder().join(&name)), None, "no file is left with no job");
+    assert_eq!(
+        second.storage.file(&folder().join(&name)),
+        None,
+        "no file is left with no job"
+    );
     assert!(second.storage.trashed(&folder().join(&name)).is_some());
 }
 
