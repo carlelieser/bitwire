@@ -642,25 +642,31 @@ Details the table leaves open.
   `tls.insecure_hosts` lists. A reply is read only up to 256 KiB within
   30 s, at most 3 redirects are followed, and a redirect from HTTPS to
   HTTP is refused, since it would send the info hash, the peer id, and any
-  passkey in the clear. UDP announces (BEP 15) send each datagram up to
-  4 times, waiting 15, 30, 60, then 120 s, all within one 225 s deadline
-  that the name lookup counts against too, and reuse a tracker's
-  connection id for its 60 s across announces. At most 4 tracker name
+  passkey in the clear. UDP announces (BEP 15) send a datagram again when
+  15 s pass without an answer, and reuse a tracker's connection id for
+  its 60 s across announces. Each announce, over HTTP or UDP, has one 30 s
+  deadline (libtorrent's `tracker_completion_timeout`) that its name
+  lookup, redirects, and resent datagrams count against, so a few dead
+  trackers cannot hold the engine's announces for minutes. A tracker URL
+  whose port is on the Fetch standard's blocked-port list is refused
+  before its name is looked up ("Where a torrent may reach", below). At most 4 tracker name
   lookups run at once, so slow DNS for many trackers cannot take the
   threads file I/O runs on. A v2 torrent
   announces its v2 hash cut to 20 bytes, and a hybrid announces both
   hashes. A magnet link whose metadata has not arrived announces 16 KiB
   left, so trackers count it as downloading.
 - **Where a torrent may reach.** Trackers must be on the public internet:
-  an address on this computer, on a private, shared (CGNAT), or
-  link-local network, or a reserved, documentation, or multicast one is
-  refused, checked on every name lookup, redirect, and connection, so a
+  an address in a block the one table refuses ("Peer addresses", below:
+  this computer, a private, shared (CGNAT), or link-local network, a
+  documentation, benchmarking, reserved, or multicast block) is refused,
+  checked on every name lookup, redirect, and connection, so a
   torrent cannot make the engine reach a router, a printer, or the
   engine's own RPC. LAN trackers (a home lab's, or one on a CGNAT or
   Tailscale address) are not supported. Peers named by a tracker or a
   magnet link's `x.pe` must be on a public address too, at port 1024 or
-  above, so a tracker cannot aim the engine at the person's own network
-  or a service's port; peers on the local network are found by LSD
+  above and off the blocked ports, so a tracker cannot aim the engine at
+  the person's own network or a service's port; a tracker's own port is
+  never one of the blocked ports either (ARCHITECTURE §12.3); peers on the local network are found by LSD
   instead. At most 200 are kept from one reply.
 - **Logs.** A tracker's URL is logged as its origin alone, since a private
   tracker's path or query holds the user's passkey; peer addresses are
@@ -674,7 +680,12 @@ Details the table leaves open.
   branch, or a local checkout; `-BV010Z-` for 0.1.0-dev), and ends in 12
   random characters, drawn again for each connection. The client name in
   the extension handshake is `Bitwire` and the full version, as
-  `Bitwire 0.1.0-dev`. It does not hide the swarm library: the
+  `Bitwire 0.1.0-dev`. Trackers see the same client and release, so
+  trackers that admit only known clients admit Bitwire: a torrent's
+  trackers see one peer id in every announce until the engine starts
+  again, which draws a new one, and HTTP announces send
+  `User-Agent: Bitwire/` and the full version (`Bitwire/0.1.0-dev`) and
+  ask for compact replies (BEP 23). It does not hide the swarm library: the
   extension handshake lists libtorrent's own extensions (`lt_donthave`,
   `upload_only`, `ut_holepunch`), and every DHT message carries
   libtorrent's version field (`LT` and its release), which libtorrent
