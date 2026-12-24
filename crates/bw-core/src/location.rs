@@ -28,7 +28,8 @@ pub struct Surroundings {
 
 /// An engine's folders and where it listens. Only [`locate`] makes one,
 /// from the folder settings, so the engine's roots (`own_path::Roots`)
-/// are always these folders, never a path a job named (A-141).
+/// are always these folders: whatever is passed as the data or config
+/// folder is an own folder, by definition (A-150).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Location {
     data: PathBuf,

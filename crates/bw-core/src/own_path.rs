@@ -4,8 +4,10 @@
 //! no account name gets in (FEATURES F-7.3).
 //!
 //! An [`OwnPath`] is one of the engine's roots, which [`Roots`] holds,
-//! or a root joined with a name fixed in the code. Nothing else makes
-//! one, so a job's path or the download folder never becomes one.
+//! or a root joined with a name fixed in the code. The roots come only
+//! from a `Location`, which only `location::locate` makes from a
+//! process's folder settings: whatever is passed as the data or config
+//! folder is an own folder, by definition (A-150).
 //!
 //! No path is resolved: a folder given through a link to the home folder
 //! is not seen to be in it.
