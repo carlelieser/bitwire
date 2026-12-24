@@ -189,13 +189,21 @@ async fn a_loopback_name_goes_to_loopback_without_a_lookup() {
         ..RequestOptions::default()
     };
 
-    let named = through.download_with(through.target_as("localhost"), options.clone()).await;
-    let under = through.download_with(through.target_as("app.localhost"), options).await;
+    let named = through
+        .download_with(through.target_as("localhost"), options.clone())
+        .await;
+    let under = through
+        .download_with(through.target_as("app.localhost"), options)
+        .await;
 
     assert_eq!(named.expect("localhost is reached"), BODY);
     assert_eq!(under.expect("app.localhost is reached"), BODY);
     assert!(through.proxy.asked().is_empty(), "{:?}", through.proxy.asked());
-    assert!(through.lookups.asked().is_empty(), "{:?}", through.lookups.asked());
+    assert!(
+        through.lookups.asked().is_empty(),
+        "{:?}",
+        through.lookups.asked()
+    );
 }
 
 #[tokio::test]
@@ -215,6 +223,13 @@ async fn a_proxy_named_under_localhost_is_reached_without_a_lookup() {
     let body = through.download_with(through.target(), options).await;
 
     assert_eq!(body.expect("the proxy is reached"), BODY);
-    assert_eq!(through.proxy.asked(), [Asked::Absolute(through.target().to_string())]);
-    assert!(through.lookups.asked().is_empty(), "{:?}", through.lookups.asked());
+    assert_eq!(
+        through.proxy.asked(),
+        [Asked::Absolute(through.target().to_string())]
+    );
+    assert!(
+        through.lookups.asked().is_empty(),
+        "{:?}",
+        through.lookups.asked()
+    );
 }

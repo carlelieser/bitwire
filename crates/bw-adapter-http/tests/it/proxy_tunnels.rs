@@ -107,7 +107,9 @@ async fn a_request_in_absolute_form_never_holds_a_login() {
     through.server.redirect("/moved", Redirect::new(302, signed));
     let moved = through.target().join("/moved").expect("URL");
 
-    let body = through.download(moved.clone(), through.manual(ProxyKind::Http)).await;
+    let body = through
+        .download(moved.clone(), through.manual(ProxyKind::Http))
+        .await;
 
     assert_eq!(body.expect("the redirect is followed"), BODY);
     let bare = format!("http://elsewhere.example:{port}{path}");

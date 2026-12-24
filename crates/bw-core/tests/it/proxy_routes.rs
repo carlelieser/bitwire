@@ -232,11 +232,17 @@ fn an_entry_with_a_trailing_dot_is_kept_without_it() {
 
 #[test]
 fn an_ipv4_mapped_address_is_kept_as_ipv4_and_matches_both_forms() {
-    let kept: Vec<String> = bypass(&["::ffff:10.1.2.3"]).entries().map(str::to_owned).collect();
+    let kept: Vec<String> = bypass(&["::ffff:10.1.2.3"])
+        .entries()
+        .map(str::to_owned)
+        .collect();
 
     assert_eq!(kept, ["10.1.2.3"]);
     assert_eq!(
-        covered(&["::ffff:10.1.2.3"], &["10.1.2.3", "[::ffff:10.1.2.3]", "10.1.2.4"]),
+        covered(
+            &["::ffff:10.1.2.3"],
+            &["10.1.2.3", "[::ffff:10.1.2.3]", "10.1.2.4"]
+        ),
         [true, true, false]
     );
 }

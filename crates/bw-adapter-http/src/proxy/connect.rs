@@ -44,7 +44,9 @@ async fn read_head(reader: &mut BufReader<Box<dyn TunnelIo>>) -> Result<Vec<u8>,
         let start = head.len();
         let read = limited.read_until(b'\n', &mut head).await.map_err(lost)?;
         if head.is_empty() {
-            return Err(ProxyFailure::Unreachable("it closed the connection before answering".into()));
+            return Err(ProxyFailure::Unreachable(
+                "it closed the connection before answering".into(),
+            ));
         }
         let line = &head[start..];
         if read == 0 || !line.ends_with(b"\n") {
@@ -112,7 +114,10 @@ mod tests {
             .expect("the tunnel opens");
         drop(tunnel);
         let mut sent = Vec::new();
-        proxy.read_to_end(&mut sent).await.expect("the proxy reads the request");
+        proxy
+            .read_to_end(&mut sent)
+            .await
+            .expect("the proxy reads the request");
 
         assert_eq!(
             String::from_utf8_lossy(&sent),

@@ -50,7 +50,11 @@ pub(super) async fn handshake(
     match [version, stream.read_u8().await.map_err(cut)?] {
         [VERSION, NO_SIGN_IN] => {}
         [VERSION, NO_METHOD] => return Err(ProxyFailure::SignInNeeded),
-        [VERSION, _] => return Err(ProxyFailure::Forbidden("it chose a method Bitwire did not offer".to_owned())),
+        [VERSION, _] => {
+            return Err(ProxyFailure::Forbidden(
+                "it chose a method Bitwire did not offer".to_owned(),
+            ));
+        }
         _ => return Err(ProxyFailure::Garbled("did not answer in SOCKS5")),
     }
     stream

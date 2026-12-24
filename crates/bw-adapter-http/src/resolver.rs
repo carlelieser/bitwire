@@ -92,6 +92,9 @@ impl Service<Name> for Resolver {
 /// (RFC 6761 §6.3).
 fn loopback() -> Addresses {
     let addresses = [IpAddr::V4(Ipv4Addr::LOCALHOST), IpAddr::V6(Ipv6Addr::LOCALHOST)];
-    let sockets: Vec<SocketAddr> = addresses.into_iter().map(|address| SocketAddr::new(address, 0)).collect();
+    let sockets: Vec<SocketAddr> = addresses
+        .into_iter()
+        .map(|address| SocketAddr::new(address, 0))
+        .collect();
     sockets.into_iter()
 }

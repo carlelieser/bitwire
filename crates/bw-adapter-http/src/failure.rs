@@ -121,7 +121,10 @@ pub(crate) fn unspecified_address(url: &Url) -> AdapterFailure {
     AdapterFailure::new(
         JobErrorKind::Network,
         Retry::Fatal,
-        format!("{} is an unspecified address, not a host to download from", host(url)),
+        format!(
+            "{} is an unspecified address, not a host to download from",
+            host(url)
+        ),
     )
 }
 

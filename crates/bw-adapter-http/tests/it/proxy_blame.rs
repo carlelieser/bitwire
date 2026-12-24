@@ -54,7 +54,11 @@ where
 fn assert_blamed_on_the_target(failure: &AdapterFailure) {
     assert_eq!(failure.detail, None, "{}", failure.message);
     assert!(failure.message.starts_with(TARGET), "{}", failure.message);
-    assert!(failure.message.contains("sent nothing for 30s"), "{}", failure.message);
+    assert!(
+        failure.message.contains("sent nothing for 30s"),
+        "{}",
+        failure.message
+    );
     assert!(!failure.message.contains("proxy"), "{}", failure.message);
 }
 

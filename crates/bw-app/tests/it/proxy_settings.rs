@@ -99,7 +99,11 @@ async fn a_probe_goes_through_the_manual_proxy() {
     fixture.engine.patch_settings(&manual()).await.expect("patch");
 
     let input = Locator::parse(URL).expect("URL");
-    fixture.engine.probe(input, RequestContext::default()).await.expect("probe");
+    fixture
+        .engine
+        .probe(input, RequestContext::default())
+        .await
+        .expect("probe");
     let requests = fixture.protocol.requested(1).await;
 
     assert_eq!(used(&requests), [manual_proxy()]);
