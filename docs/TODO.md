@@ -67,6 +67,7 @@ Running downloads keep the settings they started with, except speed limits, whic
 | Private jobs (FEATURES F-7.3, `--private`): not built; until they are, every job keeps its history | MVP build | MVP |
 | Sidebar **Tags** group | Tags in the engine (v1) | v1 |
 | Empty-state extras: **Set up browser integration** on All, and the retention note on Completed | Browser extension, history retention (F-3.4) | With each feature |
+| Plugin host work taken from a call's fuel inside each import (A-78), so a call spends no more than its fuel | Its PR, right after #149 | v0.1 |
 | Plugin actions in the job context menu and the command palette (PLUGINS §7) and plugin columns in the job list (FEATURES §5 "Job list") | Plugins | v0.2 |
 
 ### Settings window

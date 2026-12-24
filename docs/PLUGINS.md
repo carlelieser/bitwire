@@ -299,12 +299,13 @@ each between drains, one log line per line.
   the plugin's expired keys, and they stay dropped when the write is then
   refused for the quota (`host-error.quota-exceeded`).
 - `kv.list-keys` pages through the keys of a prefix in byte order: the
-  keys after `after` only, at most `limit` of them, where `limit` is 1 to
-  1,000 (any other is `host-error.invalid`), and a reply stops before its
+  keys after `after` only, at most `limit` of them, and a reply stops before its
   keys' bytes pass 64 KiB. An empty list means there are no more. The
   store reads a page by range on the plugin and key, so a page costs the
   same however many keys lie outside it, and each key returned costs the
   call fuel at what its row counts against the quota: its bytes and 64.
+  `limit` must be 1 to 1,000; any other value is refused (`invalid`).
+- Host work is checked against the fuel left but not yet taken from it, so a call can spend up to about twice its fuel; its timeout still holds.
 
 ## 4. Capabilities
 
@@ -474,7 +475,7 @@ Rules:
 - **Host memory outside the cap**: the memory cap counts the guest's
   memories and tables; the host also holds, per plugin, its compiled
   code, bounded by the code limits of [§3](#3-package-format) (at most
-  151 MiB while compiling, measured at every limit at once); per store,
+  151 MiB while compiling, measured once, on an Apple M1 Max under load, at every limit at once); per store,
   at most
   1,024 resources and 1,024 component-model handles (Wasmtime's default
   of 100,000 lowered to the resources' count); and, per import call, the
