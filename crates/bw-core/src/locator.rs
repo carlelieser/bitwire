@@ -8,6 +8,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use url::{Host, Url};
 
+use crate::torrent::{Magnet, MagnetErrorKind};
+
 /// A URL, a magnet link, or a local `.torrent`/`.metalink`/`.nzb` file.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Locator {
@@ -40,6 +42,9 @@ impl MagnetUri {
 pub enum LocatorErrorKind {
     NotAnAbsoluteUrl,
     MagnetWithoutInfoHash,
+    /// A magnet link the engine does not take: too long, a hash that is
+    /// not one, or two hashes of one version that differ.
+    InvalidMagnet(MagnetErrorKind),
     NotAnAbsolutePath,
     /// A `file:` URL naming another machine; only local files are locators.
     RemoteFile,
@@ -59,6 +64,7 @@ impl fmt::Display for LocatorError {
         let reason = match self.kind {
             LocatorErrorKind::NotAnAbsoluteUrl => "not an absolute URL",
             LocatorErrorKind::MagnetWithoutInfoHash => "magnet link without an info hash",
+            LocatorErrorKind::InvalidMagnet(kind) => kind.reason(),
             LocatorErrorKind::NotAnAbsolutePath => "not an absolute path",
             LocatorErrorKind::RemoteFile => "file URL on another machine",
         };
@@ -80,8 +86,6 @@ impl fmt::Display for Locator {
         }
     }
 }
-
-const INFO_HASH_PREFIXES: [&str; 2] = ["urn:btih:", "urn:btmh:"];
 
 /// Why a link is refused before any protocol is asked (`data.rule` of
 /// `unsupported_locator`).
@@ -142,7 +146,7 @@ impl Locator {
         };
         let url = Url::parse(trimmed).map_err(|_| error(LocatorErrorKind::NotAnAbsoluteUrl))?;
         match url.scheme() {
-            "magnet" => parse_magnet(&url).ok_or_else(|| error(LocatorErrorKind::MagnetWithoutInfoHash)),
+            "magnet" => parse_magnet(&url).map_err(error),
             // `to_file_path` panics on some hosts on Windows, so hosts are
             // refused before it runs.
             "file" if !matches!(url.host_str(), None | Some("" | "localhost")) => {
@@ -195,10 +199,12 @@ fn without_login(text: &str) -> String {
     }
 }
 
-fn parse_magnet(url: &Url) -> Option<Locator> {
-    let has_info_hash = url.query_pairs().any(|(key, value)| {
-        let is_exact_topic = key == "xt" || key.starts_with("xt.");
-        is_exact_topic && INFO_HASH_PREFIXES.iter().any(|prefix| value.starts_with(prefix))
-    });
-    has_info_hash.then(|| Locator::Magnet(MagnetUri(url.as_str().to_owned())))
+/// A magnet link as `Magnet::parse` reads it, so a link no torrent job
+/// could take is no locator either.
+fn parse_magnet(url: &Url) -> Result<Locator, LocatorErrorKind> {
+    match Magnet::parse(url.as_str()) {
+        Ok(_) => Ok(Locator::Magnet(MagnetUri(url.as_str().to_owned()))),
+        Err(MagnetErrorKind::MissingInfoHash) => Err(LocatorErrorKind::MagnetWithoutInfoHash),
+        Err(kind) => Err(LocatorErrorKind::InvalidMagnet(kind)),
+    }
 }

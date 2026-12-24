@@ -500,6 +500,7 @@ adapter may therefore also return a `SwarmPort` (ADR-0004):
 pub trait SwarmPort: Send + Sync {
     async fn join(&self, job: SwarmJob, storage: Arc<dyn StoragePort>)
         -> Result<Box<dyn SwarmSession>, ProtocolError>;
+    fn listen_port(&self) -> Option<u16> { None }    // what trackers are told; None: none
 }
 
 #[async_trait]
@@ -601,7 +602,15 @@ pub struct SwarmJob {
     file, then flushes its folder (fsync on the directory, as finalize
     does), and only then the record claims it and the core joins with it.
     A crash between any two steps leaves no store, an empty one, or one
-    with an empty header.
+    with an empty header. `StoragePort::create_part` does the four steps
+    as one call and fails with `AlreadyExists` where a part is there. The
+    store's path is the job's own, so the record claims a store by its
+    path: before it joins, the attempt reads the store it created or
+    adopted as the session will (`SwarmJob::store_slots`), so a store
+    missing or torn while a piece in it is verified fails the job
+    `internal` before the swarm sees it. A store shorter than a header
+    gets the empty header written over its start; nothing past ten bytes
+    is there to truncate.
   - *A leftover store.* The store's path is the job's own, so a file
     there that the record does not claim is this job's, left by a crash
     between creation and the claim. `create_new` stays the first attempt;
@@ -700,10 +709,67 @@ pub struct SwarmJob {
 
 - **Storage.** The torrent adapter implements libtorrent's `disk_interface`
   on top of `StoragePort`, so every byte is written and read through the core.
-- **Progress.** A swarm job's progress is its piece bitfield (`PieceSet`,
-  `SwarmJob::have`): each `PieceVerified` sets its piece, and the piece
-  hashes are the resource's checksums, so `Verifying` only confirms the
-  bitfield is full.
+- **Progress.** A torrent's progress is its bitfield of verified pieces
+  (`PieceSet`, stored in `torrent_progress`), not a `SegmentMap` per file:
+  a piece is the smallest unit whose bytes are known good, it can hold the
+  ends of several files and bytes in the part store, and the session
+  resumes from the same bitfield it reports (`SwarmJob::have`), so a map
+  per file would only restate it. `PieceVerified` sets the piece's bit
+  once its bytes are flushed; the job's completed bytes are the bytes of
+  selected files in verified pieces, and its total is the selected
+  files' size. The piece hashes are the files' checksums, so `Verifying`
+  only confirms that every piece holding a byte of a selected file is in
+  the bitfield.
+- **Run path.** At its first run a torrent job lays its files out below
+  its folder with the job's name as their first component (so a name the
+  add numbered moves every file), and keeps each placed path in
+  `TorrentRecord::placed`, which later changes to name cleaning never
+  move; its part store is `<job name>.parts` beside them. It refuses to
+  join, pausing with `disk_full`, when the volume cannot hold the selected
+  bytes not yet verified. The bitfield is checkpointed on the job's
+  checkpoint interval and whenever the attempt ends. An attempt that
+  flushed new pieces before its session failed restarts its retry count,
+  as bytes do for other jobs; one that flushed none counts against it, so
+  a session that keeps failing without giving a piece runs out of
+  retries. Having no peers is not a failure: a session with none sends
+  no event, so it ends no attempt and uses no retry. The rule that frees
+  its queue slot (`Waiting` for peers after `torrent.stalled_after`)
+  enters FEATURES F-2.10 and §5.1 with the slice that builds that state;
+  until then the job stays Active in its slot. Once every selected piece
+  is verified the session leaves, each file is finalized under the job's
+  conflict policy (a renamed one keeps its new placed path), and the part
+  store is closed and kept, as the job may seed from it; under
+  **Skip** the attempt fails before it joins when the job's root or a
+  selected file already exists, and a selected file with no placed path
+  is a damaged record (`StateErrorKind::Corrupt`), never a default path.
+  Each verified piece costs the attempt the same at any size: what the
+  selection asks of each piece is worked out once per attempt, and the
+  pending pieces, the count of selected pieces still missing, and the
+  completed bytes are kept as they change. Pause, removal, Undo, and restart act as for
+  any job: removal deletes every part and the store (that of a finished
+  job too), deleting only parts that are there, removal with data
+  moves each finished file to the Trash and Undo brings each back,
+  Re-download empties the bitfield but keeps the selection and the totals
+  sent and received, and a torrent job's link cannot be replaced
+  (`job.refreshSource` refuses it), since it names the torrent.
+- **Trackers.** While a session is joined, the job's announcer (`bw-app`
+  `torrent::announce`) runs beside it on the engine's clock through
+  `TrackerPort`, as FEATURES F-2.10 "Announces" sets out: it hands the
+  peers trackers return to `add_peers`, and gives `x.pe` peers once at
+  join to a torrent not known to be private. A tracker's failure only
+  changes that tracker's backoff: it never fails or retries the job.
+  `SwarmPort::listen_port` says which port to announce; an adapter that
+  listens on none, or does not say, has nothing announced for it.
+  `Engine::torrent_trackers` reads each tracker by origin with what it
+  last said while the job runs.
+- **Move guard.** Moving or renaming a torrent job is to move every
+  placed file, its parts, and its part store as one claim set through
+  `edit::relocate`, keeping the bitfield; FEATURES F-2.10 gains the rule
+  with that slice. Until it is built, `job.update` refuses a new name or
+  folder for a torrent job with `TorrentRefusal::PlaceFixed`. This is a
+  temporary guard, not a product limit: moving only `<name>.bwpart` would
+  leave the parts behind while the bitfield is kept, and the job would
+  complete with zero-filled pieces.
 - **Bandwidth.** The swarm owns its own pacing. The core recomputes the job's
   share of its download and upload buckets every second and applies it with
   `set_rates` ([§7.4](#74-bandwidth-control)).
@@ -863,7 +929,8 @@ struct that implements the same trait (see
   positional writes. Each job gets a bounded write queue (16 MiB);
   backpressure from a slow disk throttles network reads instead of growing
   memory.
-- **`Checkpointer` task** runs once per second: for every job with new
+- **`Checkpointer` task** runs once per second while a job writes (with
+  none it sets no timer, so an idle engine never wakes): for every job with new
   blocks it syncs the part file, then commits all changed segment maps in one
   SQLite transaction. The write queue is drained first.
 - **`StateWriter` thread** is the only SQLite writer; reads use a small
@@ -1127,6 +1194,8 @@ when it moves to another queue.
 - The part file is synced before each checkpoint commit (`fdatasync` on
   Linux, `fsync` on macOS and FreeBSD, `FlushFileBuffers` on Windows), so the
   persisted segment map never claims bytes the OS has not accepted as durable.
+  The checkpointer runs on the checkpoint interval only while a job is
+  running; with none it waits for one, so an idle engine never wakes for it.
 - A job's conflict policy is fixed when it is added: its own from
   `job.add`, else `storage.conflict` as it is then. It is stored with the
   job, so a later change to the setting never changes what a queued or
@@ -1496,6 +1565,7 @@ implementations where available.
 | `job_responses` | The last probe's redacted response (§5), one row per job, read only by `job.get` with `include: request`; deleted with its job |
 | `torrents`      | A torrent job's torrent (schema v24): the `.torrent` file's bytes, or the info dictionary peers sent for a magnet link (none until then), the magnet link the job was added with, whose trackers, peers, and `so` the job keeps while its input holds the hashes alone (FEATURES F-2.10), and where each file was placed below the job's folder, so a later change to how names are cleaned never moves a resumed torrent's files; written at the add and when metadata arrives, never by a checkpoint; one priority byte per file (`skip`, `low`, `normal`, `high`), set by the torrent's first write and afterwards rewritten alone when the selection changes, so a later torrent write never undoes a selection; deleted with its job |
 | `torrent_progress` | What a torrent job has done: the verified pieces as a BEP 3 bitfield with their count, each recorded only from the swarm port's `durable { pieces }` event, which follows a flush of its bytes to disk, the payload bytes sent and received over its life, which never go down, and the time it has seeded; written at checkpoints; deleted with its job. A torrent job's own options (`seedRatio`, `seedTime`, `uploadLimit`, `sequential`) and where it is with seeding (`seeding`) are in its options JSON, so the `jobs` table has no column for them |
+| `torrent_hashes` | The info hashes each torrent job's input names, `v1:` or `v2:` and the hash in hex (schema v27), written by the store whenever a job's input is, so an add finds the jobs that share a hash with its torrents through the index (`StatePort::jobs_sharing_hashes`) instead of reading every job; deleted with its job |
 | `host_profiles` | Learned per-host connection/speed data                |
 | `plugins`       | Installed plugins (PLUGINS §8) from schema v20: the manifest and `.bwx` package as installed, its digest, whether its signature was verified, why it is disabled (`user`, `faults`, `failed`; none while enabled), granted capabilities, settings (JSON), and, from schema v21, `kv_bytes`, the running total of its `plugin_kv` rows. Listing plugins never reads the package column. Schema v1's placeholder, which no engine wrote, is replaced |
 | `plugin_kv`     | Per-plugin key-value store (PLUGINS §3.2, §6 `kv`): bytes per key, with an optional expiry; deleted with its plugin. An expired key reads as absent and counts for nothing; a write drops the plugin's expired keys and checks its quota (key bytes, value bytes and 64 bytes per row of its live keys) against `plugins.kv_bytes`, which it keeps, in one transaction, and a refused write still drops them, so instances writing at once cannot overrun it and no write reads the plugin's other rows; expired keys are found through `plugin_kv_by_expiry` |
@@ -2056,6 +2126,14 @@ Conventions:
   `name` and policy `skip` whose name a file already has
   ([§7.5](#75-disk-io)). Such an input seals nothing and makes no sealing
   key.
+- Until the part store meets its contract (FEATURES F-2.10), `job.add`
+  refuses a call holding a magnet link or a `.torrent` file input as a
+  whole, after the call's and the rows' own options and before the
+  engine's checks: `invalid_input` with `data.detail`
+  `torrents_unavailable` and `data.inputs`, the index of every such
+  input, rising. A link that serves a torrent is only known after its
+  probe, so it downloads as a plain file. The store-contract PR removes
+  the gate.
 - `job.add` takes at most 10,000 inputs (`MAX_ADD_ROWS`); more is
   `invalid_params` with `data.maxRows` `10000`, refused before anything
   else, so nothing is added. The whole call is one message, at most 16
@@ -2444,7 +2522,10 @@ Conventions:
   takes the job off the list, and deleted once that work ends or the
   disk refuses it, in one transaction a batch; a restore deletes the row
   of each job it brings back, and rows the store would not delete go
-  with the next removal's commit. A crash after a batch's commit and
+  with the next removal's commit. A torrent job's file work (its
+  selected files to the Trash, its parts and part store deleted, §6.3)
+  is not stored yet, as a row holds one path: a crash or a stop part-way
+  leaves the rest where it is. A crash after a batch's commit and
   before its file work ends, or a stop that passes its bound there,
   leaves those rows, and the next start works through them before any job
   runs: each file goes to the Trash and each part is deleted, and one
@@ -3012,6 +3093,35 @@ deltas rather than full snapshots:
   the window is active by then. No line names a path, a link, or a token.
 - Front end (`apps/ui`): TypeScript + SolidJS (fine-grained reactivity keeps
   10k-row updates cheap), virtualized list, Fluent i18n.
+- Strings and direction (DESIGN §2 *Language, formats, and direction*): the
+  catalogue is Fluent `.ftl` files in one folder, `locales/<locale>/` at the
+  repository root, for the UI and later the shell's tray, menus, and
+  notifications. The UI formats with `@fluent/bundle`; the build bundles the
+  catalogue, and it is loaded before the first render. A missing message fails
+  a test, and a release build falls back to en-US. The text's language is
+  en-US in v0.1; the format locale is separate: numbers and dates format
+  through `Intl` in the system's regional setting, which the shell is to pass
+  at start (until it does, the web view's own). Fluent's isolation stays on,
+  so a value placed in a sentence is its own direction run; a value shown on
+  its own goes through the `Value` component (`dir="auto"`, or `dir="ltr"` for
+  hosts and links). `<html lang>` is `en` for en-US (P-80) and the test
+  locale's own tag otherwise, `dir` follows the locale, and stylesheets use
+  logical sides. The test locales en-XA (accented, 40% longer, bracketed) and
+  ar-XB (English under right-to-left marks) are generated from en-US by the
+  build, never committed, served by the dev server and to the tests only, and
+  chosen with `?locale=`; a release build that holds one fails. Two UI tests
+  hold new work to this, each beyond a per-file count that may only fall: one
+  parses every screen `.tsx` with the TypeScript compiler's parser and fails
+  text written outside the catalogue as JSX text, a child expression, or a
+  person-facing attribute or prop; one fails a physical left or right in a
+  stylesheet. The literal check does not see yet `.ts` modules, templates with
+  substitutions, or strings in a `.tsx` outside JSX (constants, helper
+  returns, ternaries in plain code; about 20); the next pull request covers
+  them (`apps/ui/README.md`, *What the checks see*). NFR-C4's string half,
+  and #321, are done when all three hold (P-108): the literal allowlist is
+  empty, QA's en-XA pass over every screen and state shows no text outside
+  the brackets but the values P-80 never translates, and every count in it
+  uses a plural form.
 - Components (ADR-0012): Bitwire's own component layer in `apps/ui`, built
   on Kobalte's unstyled, accessible primitives and styled with CSS
   custom-property tokens for light/dark/system themes and

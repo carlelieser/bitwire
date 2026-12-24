@@ -4,17 +4,21 @@ import { parseQuery, previewHref, seedStorage } from "./query";
 
 describe("parseQuery", () => {
   it("defaults to the full scenario in light theme with no window", () => {
-    expect(parseQuery("")).toEqual({ window: undefined, scenario: "all", theme: "light", density: "comfortable", view: undefined, isAddOpen: false, isSkippingAdd: false, text: "" });
+    expect(parseQuery("")).toEqual({ window: undefined, scenario: "all", theme: "light", density: "comfortable", view: undefined, isAddOpen: false, isSkippingAdd: false, text: "", locale: "en-US" });
   });
 
   it("reads each choice", () => {
-    const query = parseQuery("?window=settings&scenario=low-space&theme=dark&density=compact&view=state:waiting&add=1");
+    const query = parseQuery("?window=settings&scenario=low-space&theme=dark&density=compact&view=state:waiting&add=1&locale=ar-XB");
 
-    expect(query).toEqual({ window: "settings", scenario: "low-space", theme: "dark", density: "compact", view: "state:waiting", isAddOpen: true, isSkippingAdd: false, text: "" });
+    expect(query).toEqual({ window: "settings", scenario: "low-space", theme: "dark", density: "compact", view: "state:waiting", isAddOpen: true, isSkippingAdd: false, text: "", locale: "ar-XB" });
   });
 
   it("names the choices when a scenario is unknown", () => {
     expect(() => parseQuery("?scenario=nope")).toThrow(/\?scenario=nope is not one of all, empty/);
+  });
+
+  it("names the locales this build carries when one is unknown", () => {
+    expect(() => parseQuery("?locale=fr-FR")).toThrow("Preview: ?locale=fr-FR is not one of en-US, en-XA, ar-XB");
   });
 });
 
@@ -46,6 +50,6 @@ describe("seedStorage", () => {
 
 describe("previewHref", () => {
   it("keeps the scenario and look when linking to another window", () => {
-    expect(previewHref(parseQuery("?scenario=empty&theme=dark"), "settings")).toBe("?window=settings&scenario=empty&theme=dark&density=comfortable");
+    expect(previewHref(parseQuery("?scenario=empty&theme=dark&locale=en-XA"), "settings")).toBe("?window=settings&scenario=empty&theme=dark&density=comfortable&locale=en-XA");
   });
 });

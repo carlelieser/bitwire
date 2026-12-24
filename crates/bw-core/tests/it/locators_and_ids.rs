@@ -1,6 +1,7 @@
 use bw_core::api::RefusedRule;
 use bw_core::ids::{AdapterId, JobId};
 use bw_core::locator::{Handles, Locator, LocatorErrorKind, LocatorRule};
+use bw_core::torrent::MagnetErrorKind;
 use url::Url;
 
 const INFO_HASH: &str = "c9e15763f722f23e98a29decdfae341b98d53056";
@@ -62,6 +63,27 @@ fn magnet_without_info_hash_is_rejected() {
     let error = Locator::parse("magnet:?dn=example").unwrap_err();
 
     assert_eq!(error.kind, LocatorErrorKind::MagnetWithoutInfoHash);
+}
+
+#[test]
+fn a_magnet_link_no_torrent_job_takes_is_no_locator() {
+    let two_v1 = format!("magnet:?xt=urn:btih:{INFO_HASH}&xt=urn:btih:{}", "ab".repeat(20));
+    let short = "magnet:?xt=urn:btih:abc".to_owned();
+    let long = format!("magnet:?xt=urn:btih:{INFO_HASH}&dn={}", "a".repeat(64 * 1024));
+
+    let kinds: Vec<_> = [two_v1, short, long]
+        .iter()
+        .map(|input| Locator::parse(input).unwrap_err().kind)
+        .collect();
+
+    assert_eq!(
+        kinds,
+        [
+            LocatorErrorKind::InvalidMagnet(MagnetErrorKind::ConflictingInfoHashes),
+            LocatorErrorKind::InvalidMagnet(MagnetErrorKind::InvalidInfoHash),
+            LocatorErrorKind::InvalidMagnet(MagnetErrorKind::TooLong),
+        ]
+    );
 }
 
 #[test]

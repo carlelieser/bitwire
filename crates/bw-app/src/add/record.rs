@@ -1,6 +1,8 @@
 //! The job record an add makes of one input, before its name is settled.
 
+use bw_core::api::add::AddStart;
 use bw_core::ids::JobId;
+use bw_core::job::{PauseReason, State};
 use bw_core::limit_rules::{LimitField, check_limit};
 use bw_core::locator::Locator;
 use bw_core::ports::JobRecord;
@@ -11,13 +13,18 @@ use super::{AddJob, NewJob};
 use crate::edit::valid_name;
 use crate::engine::absolute;
 use crate::request::check_connections;
+use crate::torrent::{TorrentRow, magnet_row};
 use crate::untouched::untouched;
 use crate::{AppError, Engine, category, fresh, link_logins, name};
 
 impl Engine {
     /// The job `add` asks for, without its position, and its id when the
-    /// name was chosen.
-    pub(super) async fn record(&self, new: NewJob) -> Result<(JobRecord, Option<JobId>), AppError> {
+    /// name was chosen; `suggested` names it when no name was.
+    pub(super) async fn record(
+        &self,
+        new: NewJob,
+        suggested: Option<&str>,
+    ) -> Result<(JobRecord, Option<JobId>), AppError> {
         let (add, name) = (new.job, new.name.as_deref().map(valid_name).transpose()?);
         self.check(&add)?;
         let shared = &self.core.shared;
@@ -30,7 +37,10 @@ impl Engine {
         let directory = add.directory.or(queue.directory);
         let id = fresh::id(&*shared.jobs.clock, JobId::from_parts);
         let mut record = JobRecord {
-            name: name.clone().unwrap_or_else(|| name::from_locator(&add.input)),
+            name: name.clone().unwrap_or_else(|| match suggested {
+                Some(suggested) => suggested.to_owned(),
+                None => name::from_locator(&add.input),
+            }),
             directory: Some(directory.unwrap_or_else(|| settings.default_dir.clone())),
             checksums: new.checksums,
             max_connections: new.max_connections,
@@ -102,4 +112,30 @@ fn login_moved(mut new: NewJob) -> Result<NewJob, RequestRefusal> {
     new.job.input = input;
     link_logins::adopt(&mut new.context, login);
     Ok(new)
+}
+
+/// `new` checked, and a magnet link read as a torrent row when it has
+/// none, refused as row `index`.
+pub(super) fn with_torrent(
+    new: NewJob,
+    torrent: Option<TorrentRow>,
+    index: usize,
+) -> Result<(NewJob, Option<TorrentRow>), AppError> {
+    let mut new = checked(new)?;
+    let torrent = match torrent {
+        Some(torrent) => Some(torrent),
+        None => magnet_row(&mut new).map_err(|error| error.at_row(index))?,
+    };
+    Ok((new, torrent))
+}
+
+/// The state a job of an add begins in.
+pub(super) fn begun(start: AddStart) -> State {
+    match start {
+        AddStart::Queued => State::Queued,
+        AddStart::Paused => State::Paused {
+            reason: PauseReason::User,
+            resume_step: None,
+        },
+    }
 }

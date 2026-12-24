@@ -13,7 +13,7 @@ import type { Scheduler } from "../engine/scheduler";
 import type { EngineTransport } from "../engine/transport";
 import { askChunk, chunked } from "./duplicateAsk";
 import { createBackoff } from "./duplicateBackoff";
-import { isLinkTooLong } from "./model";
+import { isLinkTooLong, isTorrentInput } from "./model";
 import type { RowStore } from "./rows";
 
 /** What the check hears the engine through; a transport that cannot say it went away leaves its alert to the next ask. */
@@ -115,7 +115,7 @@ class DuplicateCheck {
     if (this.isClosed || this.isPaused) {
       return;
     }
-    const fresh = untrack(this.deps.rows.order).filter((input) => !this.tickets.has(input) && !isLinkTooLong(input));
+    const fresh = untrack(this.deps.rows.order).filter((input) => !this.tickets.has(input) && !isLinkTooLong(input) && !isTorrentInput(input));
     if (fresh.length > 0) {
       void this.ask(fresh);
     } else if (this.inFlight === 0) {
@@ -125,7 +125,7 @@ class DuplicateCheck {
 
   /** Whether a present row that can be asked about has no ask holding it: one a refusal left without an answer. */
   private isAnyOpen(): boolean {
-    return untrack(this.deps.rows.order).some((input) => !this.tickets.has(input) && !isLinkTooLong(input));
+    return untrack(this.deps.rows.order).some((input) => !this.tickets.has(input) && !isLinkTooLong(input) && !isTorrentInput(input));
   }
 
   private async ask(inputs: readonly string[]): Promise<void> {

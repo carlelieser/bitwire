@@ -7,6 +7,7 @@ use bw_core::path::{ConflictPolicy, PartHandle, TargetPath};
 use bw_core::ports::{Preallocate, StorageErrorKind, StoragePort};
 use bytes::Bytes;
 
+mod create;
 mod finalize;
 mod finished;
 mod trash;
@@ -16,6 +17,7 @@ pub async fn run(storage: &dyn StoragePort, root: &Path) {
     out_of_order_writes_read_back(storage, root).await;
     a_part_s_size_is_the_end_of_its_furthest_write(storage, root).await;
     a_closed_part_reopens_with_its_bytes(storage, root).await;
+    create::run(storage, root).await;
     finalize::run(storage, root).await;
     discarded_parts_are_unknown(storage, root).await;
     a_part_says_how_long_it_is(storage, root).await;
