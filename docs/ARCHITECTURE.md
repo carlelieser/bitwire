@@ -1391,7 +1391,7 @@ implementations where available.
 | `segment_maps`  | Roaring bitmap per resource                           |
 | `checksums`     | Expected and computed digests, per job and in order, with the resource each covers (`NULL`: the job's only one) and its scope (the whole file, or the byte range of a failed content digest); written only when they change, never by a checkpoint |
 | `request_ctx`   | Encrypted request contexts                            |
-| `removal_work`  | File work a removal owes a job it took off the list (§9.2) from schema v21: the job's id, `trash` or `discard`, and the target path. Written with the job's deletion, deleted once the work ends; the next start finishes what a crash or a stop left, and keeps a row the disk refuses for the start after |
+| `removal_work`  | File work a removal owes a job it took off the list (§9.2) from schema v23: the job's id, `trash` or `discard`, and the target path. Written with the job's deletion, deleted once the work ends; the next start finishes what a crash or a stop left, and keeps a row the disk refuses for the start after |
 | `job_responses` | The last probe's redacted response (§5), one row per job, read only by `job.get` with `include: request`; deleted with its job |
 | `host_profiles` | Learned per-host connection/speed data                |
 | `plugins`       | Installed plugins (PLUGINS §8) from schema v20: the manifest and `.bwx` package as installed, its digest, whether its signature was verified, why it is disabled (`user`, `faults`, `failed`; none while enabled), granted capabilities, settings (JSON), and, from schema v21, `kv_bytes`, the running total of its `plugin_kv` rows. Listing plugins never reads the package column. Schema v1's placeholder, which no engine wrote, is replaced |
@@ -2060,7 +2060,7 @@ Conventions:
   whether rows wait past the bound). A start that leaves work or stops at
   the bound writes one engine-log warning with those counts, saying the
   rest runs again at the next start; a start that finished says nothing. A
-  part a crash left before schema v21 has no row, so it stays on disk
+  part a crash left before schema v23 has no row, so it stays on disk
   with no job. A job whose
   partial data was deleted is final at once, and so is every forgotten job; `undo` is absent when no
   removed job can come back. One `undo` covers every job of the call,

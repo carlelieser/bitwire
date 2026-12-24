@@ -1,5 +1,5 @@
 //! File work removals owe the jobs they took off the list, one row a job
-//! (schema v21).
+//! (schema v23).
 
 use std::path::PathBuf;
 
