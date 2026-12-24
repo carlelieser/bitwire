@@ -7,10 +7,10 @@ use std::time::Duration;
 use bw_core::api::settings::MAX_CONNECTIONS_PER_JOB;
 use serde_json::Value;
 
-use super::categories;
 use super::parse::{
     Refusal, choice, count, duration, extensions, folder, hosts, rate, rates, size, unless_never,
 };
+use super::{categories, proxy};
 use crate::Settings;
 
 pub(crate) const PER_JOB: RangeInclusive<u16> = 1..=MAX_CONNECTIONS_PER_JOB;
@@ -228,6 +228,13 @@ pub(crate) const KEYS: &[Key] = &[
             Ok(())
         },
     },
+    proxy::MODE,
+    proxy::KIND,
+    proxy::HOST,
+    proxy::PORT,
+    proxy::REMOTE_DNS,
+    proxy::USER,
+    proxy::BYPASS,
     Key {
         name: "limits.download",
         kind: Kind::Text,

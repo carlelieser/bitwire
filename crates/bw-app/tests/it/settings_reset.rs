@@ -9,6 +9,7 @@ use bw_core::category::builtin_defaults;
 use bw_core::locator::Locator;
 use bw_core::path::ConflictPolicy;
 use bw_core::ports::{Preallocate, StatePort};
+use bw_core::proxy::{ProxyKind, ProxyMode};
 use bw_testkit::fakes::MemoryState;
 
 fn patch() -> SettingsPatch {
@@ -69,6 +70,13 @@ fn every_key() -> SettingsPatch {
         update_check: Some(false),
         update_channel: Some(UpdateChannel::Beta),
         insecure_hosts: Some(vec!["nas.local".to_owned()]),
+        proxy_mode: Some(ProxyMode::Manual),
+        proxy_kind: Some(ProxyKind::Socks5),
+        proxy_host: Some(Some("proxy.example".to_owned())),
+        proxy_port: Some(Some(1080)),
+        proxy_remote_dns: Some(false),
+        proxy_user: Some(Some("person".to_owned())),
+        proxy_bypass: Some(vec![".internal.example".to_owned()]),
         download_limit: Some(Some("5MB".to_owned())),
         limit_presets: Some(vec!["2MB".to_owned()]),
         idle_exit: Some("never".to_owned()),

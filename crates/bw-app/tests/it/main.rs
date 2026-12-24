@@ -72,6 +72,7 @@ mod overwrite;
 mod owed_at_start;
 mod pieces;
 mod probe_busy;
+mod proxy_settings;
 mod queue_order;
 mod queues;
 mod quiet_release;

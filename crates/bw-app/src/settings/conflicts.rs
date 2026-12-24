@@ -46,7 +46,7 @@ pub(super) fn find(settings: &Settings) -> Option<Conflict> {
             reason: "is not shorter than",
         });
     }
-    None
+    super::proxy::conflict(settings)
 }
 
 impl Resolved {

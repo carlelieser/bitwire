@@ -1,0 +1,142 @@
+//! The `proxy.*` keys (FEATURES F-2.5, ARCHITECTURE §12.4).
+
+use std::ops::RangeInclusive;
+
+use bw_core::net::is_blocked_port;
+use bw_core::proxy::{Bypass, ProxyMode, proxy_host};
+use serde_json::Value;
+use url::Host;
+
+use super::conflicts::Conflict;
+use super::keys::{Key, Kind};
+use super::parse::{Reason, Refusal, choice, count};
+use crate::Settings;
+
+const PORTS: RangeInclusive<u16> = 1..=65_535;
+const MAX_USER_BYTES: usize = 256;
+
+pub(super) const MODE: Key = Key {
+    name: "proxy.mode",
+    kind: Kind::Text,
+    set: |settings, value| {
+        settings.proxy.mode = choice(value)?;
+        Ok(())
+    },
+};
+
+pub(super) const KIND: Key = Key {
+    name: "proxy.manual.kind",
+    kind: Kind::Text,
+    set: |settings, value| {
+        settings.proxy.kind = choice(value)?;
+        Ok(())
+    },
+};
+
+pub(super) const HOST: Key = Key {
+    name: "proxy.manual.host",
+    kind: Kind::Text,
+    set: |settings, value| {
+        settings.proxy.host = host(value)?;
+        Ok(())
+    },
+};
+
+pub(super) const PORT: Key = Key {
+    name: "proxy.manual.port",
+    kind: Kind::Number,
+    set: |settings, value| {
+        settings.proxy.port = port(value)?;
+        Ok(())
+    },
+};
+
+pub(super) const REMOTE_DNS: Key = Key {
+    name: "proxy.manual.remote_dns",
+    kind: Kind::Switch,
+    set: |settings, value| {
+        settings.proxy.remote_dns = value.as_bool().ok_or("must be true or false")?;
+        Ok(())
+    },
+};
+
+pub(super) const USER: Key = Key {
+    name: "proxy.manual.user",
+    kind: Kind::Text,
+    set: |settings, value| {
+        settings.proxy.user = user(value)?;
+        Ok(())
+    },
+};
+
+pub(super) const BYPASS: Key = Key {
+    name: "proxy.bypass",
+    kind: Kind::List,
+    set: |settings, value| {
+        settings.proxy.bypass = bypass(value)?;
+        Ok(())
+    },
+};
+
+/// Manual mode needs the proxy's host and port.
+pub(super) fn conflict(settings: &Settings) -> Option<Conflict> {
+    let keys = &settings.proxy;
+    if keys.mode != ProxyMode::Manual {
+        return None;
+    }
+    let missing = match (&keys.host, keys.port) {
+        (None, _) => HOST.name,
+        (_, None) => PORT.name,
+        _ => return None,
+    };
+    Some(Conflict {
+        first: MODE.name,
+        second: missing,
+        reason: "is manual without",
+    })
+}
+
+fn host(value: &Value) -> Result<Option<Host<String>>, Reason> {
+    if value.is_null() {
+        return Ok(None);
+    }
+    let text = value.as_str().ok_or("must be a host name or IP address")?;
+    proxy_host(text).map(Some).map_err(|invalid| invalid.to_string())
+}
+
+fn port(value: &Value) -> Result<Option<u16>, Refusal> {
+    if value.is_null() {
+        return Ok(None);
+    }
+    let port = count(value, &PORTS)?;
+    if is_blocked_port(port) {
+        return Err(Refusal::Reason(format!(
+            "{port} is a port used by another service"
+        )));
+    }
+    Ok(Some(port))
+}
+
+fn user(value: &Value) -> Result<Option<String>, Reason> {
+    if value.is_null() {
+        return Ok(None);
+    }
+    let text = value.as_str().ok_or("must be text")?;
+    if text.is_empty() {
+        return Err("is empty".to_owned());
+    }
+    if text.len() > MAX_USER_BYTES {
+        return Err(format!("may hold at most {MAX_USER_BYTES} bytes"));
+    }
+    Ok(Some(text.to_owned()))
+}
+
+fn bypass(value: &Value) -> Result<Bypass, Reason> {
+    let not_a_list = "must be a list of hosts, *.domains, addresses, or address ranges";
+    let entries = value.as_array().ok_or(not_a_list)?;
+    let texts = entries
+        .iter()
+        .map(|entry| entry.as_str().ok_or(not_a_list))
+        .collect::<Result<Vec<_>, _>>()?;
+    Bypass::parse(texts).map_err(|invalid| invalid.to_string())
+}

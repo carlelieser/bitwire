@@ -1,0 +1,190 @@
+//! The `proxy.*` keys (F-2.5): their defaults and refusals, manual mode
+//! taking effect only with a host and port, and every request taking the
+//! proxy in effect when it is made, a running download's next one
+//! included.
+
+use std::net::Ipv4Addr;
+
+use crate::support::{Fixture, GatedProtocol, URL};
+use bw_app::{AddJob, AppError};
+use bw_core::api::settings::{SettingLayer, SettingsPatch};
+use bw_core::locator::Locator;
+use bw_core::proxy::{ManualProxy, ProxyKind, ProxyMode, ProxyUse};
+use bw_core::request::RequestOptions;
+use url::Host;
+
+fn manual() -> SettingsPatch {
+    SettingsPatch {
+        proxy_mode: Some(ProxyMode::Manual),
+        proxy_kind: Some(ProxyKind::Socks5),
+        proxy_host: Some(Some("10.0.0.1".to_owned())),
+        proxy_port: Some(Some(1080)),
+        ..SettingsPatch::default()
+    }
+}
+
+fn used(requests: &[RequestOptions]) -> Vec<ProxyUse> {
+    requests
+        .iter()
+        .map(|options| options.proxy.using.clone())
+        .collect()
+}
+
+async fn add(fixture: &Fixture) {
+    let add = AddJob {
+        input: Locator::parse(URL).expect("URL"),
+        directory: None,
+        queue: None,
+    };
+    fixture.engine.add(add).await.expect("add");
+}
+
+async fn refusal(fixture: &Fixture, patch: SettingsPatch) -> String {
+    let refused = fixture.engine.patch_settings(&patch).await.expect_err("refused");
+    match refused {
+        AppError::InvalidInput(reason) => reason,
+        AppError::Setting(refusal) => format!("{} {:?}", refusal.key, refusal.allowed),
+        other => panic!("refused for another reason: {other}"),
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_proxy_follows_the_system_by_default_with_remote_dns_on() {
+    let fixture = Fixture::start(GatedProtocol::open()).await;
+
+    let view = fixture.engine.settings();
+
+    assert_eq!(view.proxy_mode, ProxyMode::System);
+    assert_eq!(view.proxy_kind, ProxyKind::Http);
+    assert_eq!(
+        (view.proxy_host, view.proxy_port, view.proxy_user),
+        (None, None, None)
+    );
+    assert!(view.proxy_remote_dns);
+    assert!(view.proxy_bypass.is_empty());
+    assert_eq!(view.sources["proxy.mode"].layer, SettingLayer::Default);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_manual_proxy_reaches_every_request() {
+    let fixture = Fixture::start(GatedProtocol::open()).await;
+    let bypass = SettingsPatch {
+        proxy_bypass: Some(vec!["*.Internal.example".to_owned(), "10.0.0.0/8".to_owned()]),
+        ..manual()
+    };
+
+    let view = fixture.engine.patch_settings(&bypass).await.expect("patch");
+    add(&fixture).await;
+    let requests = fixture.protocol.requested(2).await;
+
+    assert_eq!(view.proxy_host.as_deref(), Some("10.0.0.1"));
+    assert_eq!(view.proxy_bypass, ["*.internal.example", "10.0.0.0/8"]);
+    let expected = ProxyUse::Manual(ManualProxy {
+        kind: ProxyKind::Socks5,
+        host: Host::Ipv4(Ipv4Addr::new(10, 0, 0, 1)),
+        port: 1080,
+        remote_dns: true,
+    });
+    assert_eq!(used(&requests), [expected.clone(), expected]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn manual_mode_without_a_host_and_port_is_refused_and_changes_nothing() {
+    let fixture = Fixture::start(GatedProtocol::open()).await;
+    let without_port = SettingsPatch {
+        proxy_port: None,
+        ..manual()
+    };
+    let without_host = SettingsPatch {
+        proxy_host: None,
+        ..manual()
+    };
+
+    let refusals = [
+        refusal(&fixture, without_port).await,
+        refusal(&fixture, without_host).await,
+    ];
+
+    assert!(
+        refusals[0].starts_with("proxy.mode is manual without proxy.manual.port"),
+        "{}",
+        refusals[0]
+    );
+    assert!(
+        refusals[1].starts_with("proxy.mode is manual without proxy.manual.host"),
+        "{}",
+        refusals[1]
+    );
+    assert_eq!(fixture.engine.settings().proxy_mode, ProxyMode::System);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_bad_host_port_user_or_bypass_is_refused() {
+    let fixture = Fixture::start(GatedProtocol::open()).await;
+    let cases = [
+        SettingsPatch {
+            proxy_host: Some(Some("proxy.example.com:8080".to_owned())),
+            ..SettingsPatch::default()
+        },
+        SettingsPatch {
+            proxy_port: Some(Some(0)),
+            ..SettingsPatch::default()
+        },
+        SettingsPatch {
+            proxy_port: Some(Some(25)),
+            ..SettingsPatch::default()
+        },
+        SettingsPatch {
+            proxy_user: Some(Some("u".repeat(257))),
+            ..SettingsPatch::default()
+        },
+        SettingsPatch {
+            proxy_bypass: Some(vec!["example.com:443".to_owned()]),
+            ..SettingsPatch::default()
+        },
+        SettingsPatch {
+            proxy_bypass: Some((0..257).map(|index| format!("h{index}.example")).collect()),
+            ..SettingsPatch::default()
+        },
+    ];
+    let mut reasons = Vec::new();
+    for case in cases {
+        reasons.push(refusal(&fixture, case).await);
+    }
+
+    assert!(
+        reasons[0].starts_with("proxy.manual.host is not a host name or IP address"),
+        "{}",
+        reasons[0]
+    );
+    assert!(reasons[1].starts_with("proxy.manual.port"), "{}", reasons[1]);
+    assert_eq!(
+        reasons[2],
+        "proxy.manual.port 25 is a port used by another service"
+    );
+    assert_eq!(reasons[3], "proxy.manual.user may hold at most 256 bytes");
+    assert!(
+        reasons[4].starts_with("proxy.bypass \"example.com:443\" is not a host"),
+        "{}",
+        reasons[4]
+    );
+    assert_eq!(reasons[5], "proxy.bypass has more than 256 entries");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_running_download_takes_a_changed_proxy_on_its_next_connection() {
+    let fixture = Fixture::start(GatedProtocol::held().failing_streams_of(URL)).await;
+    add(&fixture).await;
+    let first = fixture.protocol.requested(2).await;
+    let none = SettingsPatch {
+        proxy_mode: Some(ProxyMode::None),
+        ..SettingsPatch::default()
+    };
+
+    fixture.engine.patch_settings(&none).await.expect("patch");
+    fixture.protocol.release();
+    let later = fixture.protocol.requested(3).await;
+
+    assert_eq!(used(&first), [ProxyUse::System, ProxyUse::System]);
+    assert_eq!(used(&later[2..3]), [ProxyUse::None]);
+}

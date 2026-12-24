@@ -79,7 +79,7 @@ pub use add::{AddJob, Added, NewJob, PreviewRow, RowAnswer};
 pub use bulk::{BATCH, Bulk, Refused, Skip, Skipped};
 pub use duplicates::Duplicate;
 pub use edit::JobChange;
-pub use effective::{Settings, Tuning};
+pub use effective::{ProxyKeys, Settings, Tuning};
 pub use engine::Engine;
 pub use error::AppError;
 pub use jobs::Placement;
@@ -113,4 +113,3 @@ pub struct Ports {
     /// The plugins the engine runs (PLUGINS §8).
     pub plugins: Arc<dyn bw_core::ports::PluginsPort>,
 }
-

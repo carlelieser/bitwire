@@ -8,8 +8,10 @@ use bw_core::category::Categories;
 use bw_core::insecure_hosts::InsecureHosts;
 use bw_core::path::ConflictPolicy;
 use bw_core::ports::Preallocate;
+use bw_core::proxy::{Bypass, ManualProxy, ProxyKind, ProxyMode, ProxySettings, ProxyUse};
 use bw_core::request::RequestOptions;
 use bw_core::retention::Retention;
+use url::Host;
 
 use crate::{BATCH, Pace};
 
@@ -82,6 +84,9 @@ pub struct Settings {
     pub update_channel: UpdateChannel,
     /// `tls.insecure_hosts`: hosts whose certificates are not checked.
     pub insecure_hosts: InsecureHosts,
+    /// `proxy.*`: the proxy each new connection goes through, running
+    /// transfers' included.
+    pub proxy: ProxyKeys,
     /// `limits.download`: the engine's download limit in bytes per second;
     /// `None` is unlimited. Applies to running transfers at once.
     pub download_limit: Option<u64>,
@@ -177,6 +182,7 @@ impl Settings {
             update_check: true,
             update_channel: UpdateChannel::Stable,
             insecure_hosts: InsecureHosts::default(),
+            proxy: ProxyKeys::default(),
             download_limit: None,
             limit_presets: DEFAULT_LIMIT_PRESETS.to_vec(),
             idle_exit: Some(Duration::from_secs(600)),
@@ -190,6 +196,55 @@ impl Settings {
         RequestOptions {
             read_timeout: Some(self.read_timeout),
             insecure_hosts: self.insecure_hosts.clone(),
+            proxy: self.proxy.settings(),
+        }
+    }
+}
+
+/// The `proxy.*` keys as set.
+#[derive(Clone, Debug)]
+pub struct ProxyKeys {
+    pub mode: ProxyMode,
+    pub kind: ProxyKind,
+    pub host: Option<Host<String>>,
+    pub port: Option<u16>,
+    pub remote_dns: bool,
+    /// Kept for the proxy's sign-in, which is not built yet (F-2.5).
+    pub user: Option<String>,
+    pub bypass: Bypass,
+}
+
+impl Default for ProxyKeys {
+    fn default() -> Self {
+        Self {
+            mode: ProxyMode::System,
+            kind: ProxyKind::Http,
+            host: None,
+            port: None,
+            remote_dns: true,
+            user: None,
+            bypass: Bypass::default(),
+        }
+    }
+}
+
+impl ProxyKeys {
+    /// The proxy settings connections are made under. Manual mode without
+    /// a host and port never takes effect: the settings refuse it.
+    pub(crate) fn settings(&self) -> ProxySettings {
+        let using = match (self.mode, &self.host, self.port) {
+            (ProxyMode::None, ..) => ProxyUse::None,
+            (ProxyMode::Manual, Some(host), Some(port)) => ProxyUse::Manual(ManualProxy {
+                kind: self.kind,
+                host: host.clone(),
+                port,
+                remote_dns: self.remote_dns,
+            }),
+            _ => ProxyUse::System,
+        };
+        ProxySettings {
+            using,
+            bypass: self.bypass.clone(),
         }
     }
 }
