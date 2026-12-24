@@ -14,6 +14,7 @@ import { FIRST_START_LINK_SCENARIOS } from "./firstStartLink.ts";
 import { NOTIFICATION_CLICK_SCENARIOS } from "./notificationClick.ts";
 import { OVER_CAP_SCENARIOS } from "./overCap.ts";
 import { PALETTE_SCENARIOS } from "./palette.ts";
+import { PALETTE_COMMAND_SCENARIOS } from "./paletteCommands.ts";
 import { REPEATED_RAISE_SCENARIOS } from "./repeatedRaise.ts";
 import { TOKEN_SHAPE_SCENARIOS } from "./tokenShape.ts";
 import { CHILD_ENVIRONMENT_SCENARIOS } from "./childEnvironment.ts";
@@ -45,6 +46,7 @@ export const SCENARIOS: readonly Scenario[] = [
   ...LAUNCHER_FIRST_SCENARIOS,
   ...CHILD_ENVIRONMENT_SCENARIOS,
   ...PALETTE_SCENARIOS,
+  ...PALETTE_COMMAND_SCENARIOS,
   ...REPEATED_RAISE_SCENARIOS,
   ...TOKEN_SHAPE_SCENARIOS,
   ...OVER_CAP_SCENARIOS,

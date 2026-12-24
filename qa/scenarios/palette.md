@@ -29,7 +29,7 @@ Command palette:
      - Check 1.1 [C1, C2]: the palette is open, its field focused, placeholder "Type a command or search downloads".
      - Check 1.2 [C5]: the field has role combobox and controls a listbox; a live region gives the result count (its text recorded).
      - Check 1.3 [C7, C11]: with no command run yet, the list is **Commands**: Add download, Set speed limit to each preset (1, 5, 10 MB/s; not Unlimited, the limit in effect), the two themes and the density not in effect, Restart engine, Check for updates; neither Pause all nor Resume all (no jobs) [C10].
-     - Check 1.4 [D1]: the panel is 560 px wide (scale 1) with its top at one third of the window's height, and no more than 8 rows are visible; the window behind is dimmed (framebuffer). How many rows are wholly visible is recorded; whether 8 must be is question QA-QB8.
+     - Check 1.4 [D1]: the panel is 560 px wide (scale 1) with its top at one third of the window's height, and no more than 8 rows are visible; the window behind is dimmed (framebuffer). Under P-76: with 8 or more results 8 rows are wholly visible, headings not counted, and no row is cut by the list's edge.
   2. `↓` twice, `↑` once — wait: the active row changes, bound 2 s each.
      - Check 2.1 [C3]: the active row (`aria-activedescendant`) moves down two and up one, and is drawn highlighted.
   3. `Esc` — wait: the palette is gone, bound 2 s.
@@ -48,8 +48,8 @@ Command palette:
 - Steps:
   1. `Ctrl+K`, type `dark`, `Enter` — wait: the window is dark, bound 3 s.
      - Check 1.1 [C3, C11]: the top row is the Dark theme command; `Enter` closes the palette and the window turns dark (framebuffer).
-  2. `Ctrl+K` with an empty query.
-     - Check 2.1 [C7]: the list starts with **Recent**, holding the theme command just run; "Theme: Dark" is not offered among **Commands** [C10].
+  2. `Ctrl+K`, type `theme light`, `Enter`; then `Ctrl+K` with an empty query.
+     - Check 2.1 [C7, C10]: the list starts with **Recent**, whose first row is "Theme: Dark"; "Theme: Light", the theme in effect, is listed nowhere. (A command just run that sets what is now in effect is not offered, so it is not in **Recent** either until something else is in effect.)
   3. Type `speed`.
      - Check 3.1 [C6]: "Set speed limit to …" rows are found.
   4. Replace with `limit 500k`, `Enter` — wait: `limits.download` set, bound 2 s.
@@ -60,7 +60,7 @@ Command palette:
      - Check 6.1 [C9]: the row reads "Go to Completed"; the Completed view is current.
   7. `Ctrl+K`, type `settings conn`, `Enter` — wait: the settings window, bound 10 s.
      - Check 7.1 [C9]: "Go to Settings: Connections" opens the settings window on Connections.
-  8. Add FX-LARGE; while it downloads, `Ctrl+K`, type `pause`, `Enter` — wait: the job is Paused, bound 5 s.
+  8. Add FX-LARGE; while it downloads, `Ctrl+K`, type `pause all`, `Enter` — wait: the job is Paused, bound 5 s.
      - Check 8.1 [C10]: **Pause all** is listed and pauses it; reopened, **Resume all** is listed and **Pause all** is not.
 - Goal: each command typed does what its row says.
 

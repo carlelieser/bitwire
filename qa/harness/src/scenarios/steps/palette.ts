@@ -1,5 +1,5 @@
 import type { Browser } from "webdriverio";
-import { press } from "../../app/ui.ts";
+import { press, typeText } from "../../app/ui.ts";
 import type { ScenarioContext } from "../../run/context.ts";
 import { waitFor } from "../../run/wait.ts";
 
@@ -12,9 +12,14 @@ export type PaletteView = {
   placeholder: string;
   status: string;
   headings: string[];
+  /** Each heading with the rows under it; rows above the first heading are under "". */
+  groups: { heading: string; rows: string[] }[];
+  isHeadingFirst: boolean;
   rows: string[];
   activeIndex: number;
   visibleRows: number;
+  /** Rows the list's edge cuts through. */
+  cutRows: number;
   panel: { width: number; top: number; windowHeight: number };
 };
 
@@ -26,6 +31,12 @@ function readInWindow(): PaletteView | null {
   const list = document.getElementById(field.getAttribute("aria-controls") ?? "");
   const options = [...document.querySelectorAll('.palette [role="option"]')];
   const box = list?.getBoundingClientRect();
+  const groups: { heading: string; rows: string[] }[] = [];
+  for (const child of list?.children ?? []) {
+    const label = child.querySelector(".palette-label")?.textContent?.trim() ?? child.textContent?.trim() ?? "";
+    if (child.getAttribute("role") !== "option") groups.push({ heading: label, rows: [] });
+    else (groups.at(-1) ?? groups[groups.push({ heading: "", rows: [] }) - 1])?.rows.push(label);
+  }
   const isInside = (row: Element) => box !== undefined && row.getBoundingClientRect().bottom <= box.bottom + 1 && row.getBoundingClientRect().top >= box.top - 1;
   return {
     role: field.getAttribute("role") ?? "",
@@ -35,9 +46,12 @@ function readInWindow(): PaletteView | null {
     placeholder: field.placeholder,
     status: document.querySelector('.palette [role="status"]')?.textContent?.trim() ?? "(no status element)",
     headings: [...document.querySelectorAll(".palette-heading")].map((heading) => heading.textContent?.trim() ?? ""),
+    groups,
+    isHeadingFirst: list?.firstElementChild?.getAttribute("role") !== "option",
     rows: options.map((row) => row.querySelector(".palette-label")?.textContent?.trim() ?? row.textContent?.trim() ?? ""),
     activeIndex: options.findIndex((row) => row.id === field.getAttribute("aria-activedescendant")),
     visibleRows: options.filter(isInside).length,
+    cutRows: options.filter((row) => !isInside(row) && box !== undefined && row.getBoundingClientRect().top < box.bottom - 1 && row.getBoundingClientRect().bottom > box.top + 1).length,
     panel: { width: Math.round(panel.width), top: Math.round(panel.top), windowHeight: window.innerHeight },
   };
 }
@@ -60,6 +74,21 @@ export async function openPalette(context: ScenarioContext): Promise<PaletteView
   await waitFor("the command palette's field", 5_000, async () => ((await isPaletteOpen(app.browser)) ? true : undefined));
   await new Promise((resolve) => setTimeout(resolve, 1_000));
   return readPalette(app.browser);
+}
+
+/** Opens the palette, types the query on the real keyboard, and returns the list once it has stopped changing. */
+export async function queryPalette(context: ScenarioContext, query: string): Promise<PaletteView> {
+  const app = await context.launchedApp();
+  await openPalette(context);
+  await typeText(context.hypervisor, query);
+  let last = "";
+  return waitFor(`the palette's list for "${query}" to settle`, 5_000, async () => {
+    const view = await readPalette(app.browser);
+    const now = view.rows.join("|");
+    const isSettled = now === last;
+    last = now;
+    return isSettled ? view : undefined;
+  });
 }
 
 /** Whether the active row's background differs from that of a row that is not active. */

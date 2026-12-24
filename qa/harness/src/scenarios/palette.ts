@@ -17,13 +17,13 @@ const ARIA = `${TABLE}, Accessibility: "ARIA combobox with listbox; result count
 const EMPTY = `${TABLE}: "An empty query lists the 5 most recent commands, then **Commands**."`;
 const COMMANDS = `${TABLE}: "**Commands** (Add download, Pause all or Resume all, Set speed limit to Unlimited or each preset, Theme System/Light/Dark, Density, Restart engine, Check for updates)"`;
 const LISTED = `${TABLE}: "**Pause all** is listed while any job is running or waiting, **Resume all** while any is paused, and neither while the engine is away. The current theme and density are not offered again. \`⌘/Ctrl+K\` while the palette is open closes it, and while a sheet or dialog is open it does nothing."`;
-const FORM = `${TABLE}, Form: "Floating panel over a dimmed main window, 560 pt wide, its top at one third of the window height; search field and up to 8 visible result rows"`;
+const FORM = `${TABLE}, Form, as P-76 rules it: "Floating panel over a dimmed main window, 560 pt wide, its top at one third of the window height; search field and up to 8 whole result rows, group headings not counted, then the list scrolls, ending on a whole row with a shadow at its lower edge when there is more; in a window too short for 8, as many whole rows as fit"`;
 
 const PAL1 = {
   open: spec("1.1", [OPENED, PLACEHOLDER], "Ctrl+K with the list's search field focused opens the palette with its field focused and the placeholder Type a command or search downloads", "S2"),
   aria: spec("1.2", [ARIA], "the field has role combobox and controls an element with role listbox; an element with role status gives the result count", "S3"),
   list: spec("1.3", [EMPTY, COMMANDS, LISTED], "with no command run yet and no download, the list is one group, Commands: Add download, Set speed limit to 1, 5 and 10 MB/s, the two themes and the density not in effect, Restart engine, Check for updates; not Pause all, Resume all, the limit, theme or density in effect", "S3"),
-  form: spec("1.4", [FORM], "the panel is 560 px wide with its top at one third of the window's height, and no more than 8 rows are visible (whether 8 must be, with 8 or more results, is question QA-QB8 and is not judged here); the dimmed window is read from the picture", "S3"),
+  form: spec("1.4", [FORM], "the panel is 560 px wide with its top at one third of the window's height, with 9 results 8 rows are wholly visible and none is cut by the list's edge; the shadow and the dimmed window is read from the picture", "S3"),
   move: spec("2.1", [KEYBOARD], "Down twice then Up once leaves the active row one below where it began, and the active row is drawn apart from the others", "S3"),
   close: spec("3.1", [KEYBOARD, FOCUS], "Esc closes the palette and the next typed key lands in the list's search field", "S2"),
   toggle: spec("4.1", [LISTED], "Ctrl+K while the palette is open closes it", "S3"),
@@ -35,7 +35,7 @@ const UNWANTED = ["Pause all", "Resume all", "Set speed limit to Unlimited", "Th
 const SEARCH = ".search-input";
 
 const describe = (view: PaletteView) =>
-  `field: role=${view.role} controls=${view.controls} (that element's role: ${view.listRole}) focused=${view.isFocused} placeholder="${view.placeholder}"\nstatus: "${view.status}"\nheadings: ${view.headings.join(" | ") || "(none)"}\nrows (${view.rows.length}, ${view.visibleRows} visible): ${view.rows.join(" | ")}\nactive row: ${view.activeIndex} "${view.rows[view.activeIndex] ?? ""}"\npanel: ${view.panel.width} px wide, top at ${view.panel.top} px of a ${view.panel.windowHeight} px window`;
+  `field: role=${view.role} controls=${view.controls} (that element's role: ${view.listRole}) focused=${view.isFocused} placeholder="${view.placeholder}"\nstatus: "${view.status}"\nheadings: ${view.headings.join(" | ") || "(none)"}\nrows (${view.rows.length}, ${view.visibleRows} wholly visible, ${view.cutRows} cut): ${view.rows.join(" | ")}\nactive row: ${view.activeIndex} "${view.rows[view.activeIndex] ?? ""}"\npanel: ${view.panel.width} px wide, top at ${view.panel.top} px of a ${view.panel.windowHeight} px window`;
 
 /** Whether the Commands list holds what the spec names for a fresh profile, and what is wrong if not. */
 function listFaults(view: PaletteView): string[] {
@@ -53,7 +53,8 @@ function formFaults(view: PaletteView): string[] {
   return [
     ...(Math.abs(view.panel.width - 560) <= 1 ? [] : [`width ${view.panel.width} px, not 560`]),
     ...(Math.abs(view.panel.top - third) <= 2 ? [] : [`top at ${view.panel.top} px; a third of the window is ${third.toFixed(1)} px`]),
-    ...(view.visibleRows <= 8 ? [] : [`${view.visibleRows} rows visible`]),
+    ...(view.visibleRows === Math.min(view.rows.length, 8) ? [] : [`${view.visibleRows} of ${view.rows.length} rows are wholly visible; ${Math.min(view.rows.length, 8)} expected`]),
+    ...(view.cutRows === 0 ? [] : [`${view.cutRows} row is cut by the list's edge`]),
   ];
 }
 
@@ -69,7 +70,7 @@ async function opened(context: ScenarioContext): Promise<void> {
   const faults = listFaults(view);
   context.record.verify(PAL1.list, { isMet: faults.length === 0, observed: `${faults.join("\n") || "nothing missing, nothing extra"}\n${observed}`, evidence });
   const form = formFaults(view);
-  context.record.verify(PAL1.form, { isMet: form.length === 0, observed: `${form.join("\n") || "as documented"}\n${view.visibleRows} of ${view.rows.length} rows are wholly visible (QA-QB8)\n${observed}\nthe dimming is read from the picture`, evidence });
+  context.record.verify(PAL1.form, { isMet: form.length === 0, observed: `${form.join("\n") || "as documented"}\n${observed}\nthe dimming is read from the picture`, evidence });
 }
 
 /** Step 2: moves the active row with the arrow keys. */
