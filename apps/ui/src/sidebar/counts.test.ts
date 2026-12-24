@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { countJobs, countOf, sameCounts } from "./counts";
+import { jobCounts } from "../preview/fakeCounts";
+import { type Counts, countOf, countsFromResult, sameCounts } from "./counts";
+import type { JobView } from "../engine/rpc.gen";
 import { ALL_JOB_STATES, job } from "./fixtures";
 import { ALL } from "./views";
 
-describe("counts", () => {
+const countJobs = (jobs: readonly JobView[]): Counts => countsFromResult(jobCounts(jobs));
+
+describe("counts from the engine's answer", () => {
   it("counts each job once in All, once in its state, and once in its queue", () => {
     const jobs = ALL_JOB_STATES.map((state, index) => job(`j${index}`, { state, queue: index < 4 ? "q1" : "q2" }));
 

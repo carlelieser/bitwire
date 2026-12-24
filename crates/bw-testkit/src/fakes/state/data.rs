@@ -1,8 +1,9 @@
 //! [`super::MemoryState`]'s records, and how a write changes them.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
+use bw_core::add_key::{AddKey, Fingerprint, HeldKey};
 use bw_core::checksum::Checksum;
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::ports::{
@@ -31,6 +32,8 @@ pub(super) struct Data {
     pub(super) log: MemoryLog,
     /// File work removals owe, by job, with how many times it was refused.
     pub(super) removal_work: BTreeMap<JobId, (u32, RemovalWork)>,
+    /// The add key each job holds that has one, by key.
+    pub(super) add_keys: BTreeMap<AddKey, (JobId, Fingerprint)>,
 }
 
 fn missing(what: &str) -> StateError {
@@ -81,15 +84,17 @@ impl Data {
                 self.has_job(job).map(|()| self.log.append(job, entry))?
             }
             StateWrite::PutLog { job, entries } => self.has_job(job).map(|()| self.log.put(job, entries))?,
-            StateWrite::PutResource(resource) => {
-                self.has_job(resource.job)?;
-                put(&mut self.resources, resource.clone(), |r| r.id == resource.id);
-            }
+            StateWrite::PutResource(resource) => self.put_resource(resource)?,
             StateWrite::PutSegmentMap { resource, map } => self.put_map(resource, map)?,
             StateWrite::PutSetting { key, value } => {
                 self.settings.insert(key, value);
             }
             StateWrite::DeleteSetting(key) => drop(self.settings.remove(&key)),
+            StateWrite::PutAddKey {
+                job,
+                key,
+                fingerprint,
+            } => self.put_add_key(job, key, fingerprint)?,
             StateWrite::PutRemovalWork(work) => drop(self.removal_work.insert(work.job, (0, work))),
             StateWrite::SetRemovalFile { job, ordinal, state } => self.set_removal_file(job, ordinal, state),
             StateWrite::DeleteRemovalWork(job) => drop(self.removal_work.remove(&job)),
@@ -98,6 +103,12 @@ impl Data {
                 self.hosts.insert(host, profile);
             }
         }
+        Ok(())
+    }
+
+    fn put_resource(&mut self, resource: ResourceRecord) -> Result<(), StateError> {
+        self.has_job(resource.job)?;
+        put(&mut self.resources, resource.clone(), |r| r.id == resource.id);
         Ok(())
     }
 
@@ -192,6 +203,32 @@ impl Data {
         Ok(())
     }
 
+    fn put_add_key(&mut self, job: JobId, key: AddKey, fingerprint: Fingerprint) -> Result<(), StateError> {
+        self.has_job(job)?;
+        if self.add_keys.get(&key).is_some_and(|(holder, _)| *holder != job) {
+            return Err(StateError::new(
+                StateErrorKind::Taken,
+                "another job holds the add key",
+            ));
+        }
+        self.add_keys.retain(|_, (holder, _)| *holder != job);
+        self.add_keys.insert(key, (job, fingerprint));
+        Ok(())
+    }
+
+    pub(super) fn held_keys(&self, keys: &[AddKey]) -> Vec<HeldKey> {
+        let distinct: BTreeSet<&AddKey> = keys.iter().collect();
+        let held = distinct
+            .into_iter()
+            .filter_map(|key| Some((key, self.add_keys.get(key)?)));
+        held.map(|(key, (job, fingerprint))| HeldKey {
+            key: key.clone(),
+            job: *job,
+            fingerprint: *fingerprint,
+        })
+        .collect()
+    }
+
     fn has_job(&self, id: JobId) -> Result<(), StateError> {
         let job = self.jobs.get(&id);
         job.map(|_| ()).ok_or_else(|| missing("job"))
@@ -199,6 +236,7 @@ impl Data {
 
     fn delete_job(&mut self, id: JobId) {
         self.jobs.remove(&id);
+        self.add_keys.retain(|_, (holder, _)| *holder != id);
         self.contexts.remove(&id);
         self.responses.remove(&id);
         self.torrents.remove(&id);

@@ -1,5 +1,6 @@
 use std::fmt;
 
+use bw_core::add_key::KeyRefusal;
 use bw_core::api::ConnectionLimit;
 use bw_core::api::job::JobState;
 use bw_core::api::settings::SettingLayer;
@@ -79,6 +80,12 @@ pub enum AppError {
     Duplicate(JobId),
     /// A torrent that cannot be added, with why.
     Torrent(TorrentRefusal),
+    /// The key of the add's row at `row`, which an earlier row gave or a
+    /// job holds for another row.
+    AddKey {
+        row: usize,
+        refusal: KeyRefusal,
+    },
     /// No protocol adapter handles the input; `row` is its place in an add
     /// of several.
     Unsupported {
@@ -142,6 +149,7 @@ impl fmt::Display for AppError {
             ),
             Self::InvalidInput(reason) | Self::InvalidPolicy(reason) => formatter.write_str(reason),
             Self::RequestOption(refusal) => write!(formatter, "{refusal}"),
+            Self::AddKey { refusal, .. } => write!(formatter, "{refusal}"),
             Self::TooLong(refusal) | Self::PathTooLong { refusal, .. } => {
                 write!(formatter, "{refusal}")
             }
@@ -151,10 +159,7 @@ impl fmt::Display for AppError {
             }
             Self::Limit(refusal) => write!(formatter, "{refusal}"),
             Self::Retention(rule) => write!(formatter, "history.retention {rule}"),
-            Self::Setting(refusal) => {
-                let reason = crate::settings::allowed_reason(&refusal.allowed);
-                write!(formatter, "{} {reason}", refusal.key)
-            }
+            Self::Setting(refusal) => write_setting(formatter, refusal),
             Self::NameTaken(_) | Self::NamesExhausted(_) | Self::FolderClaimed { .. } => {
                 self.name_reason(formatter)
             }
@@ -195,6 +200,12 @@ impl AppError {
             _ => Ok(()),
         }
     }
+}
+
+/// A setting refused, by its key and what it allows.
+fn write_setting(formatter: &mut fmt::Formatter<'_>, refusal: &SettingRefusal) -> fmt::Result {
+    let reason = crate::settings::allowed_reason(&refusal.allowed);
+    write!(formatter, "{} {reason}", refusal.key)
 }
 
 /// Why a probe found no connection free under `limit`.

@@ -6,7 +6,8 @@ import { type Accessor, createEffect, createMemo, Index, on, Show } from "solid-
 import type { SizeBase } from "./format";
 import type { MenuAnchor } from "../components";
 import { createListWindow, fixedRows } from "../components/listWindow";
-import { editableIds, isAvailable, type JobAction, openableIds } from "./actions";
+import { showOverCap } from "./byId";
+import { editableIds, isAvailable, type JobAction, openableIds, sizeLimit } from "./actions";
 import { pointAnchor, rowAnchor } from "./anchors";
 import { spaceActions } from "./commands";
 import type { ColumnState } from "./columnState";
@@ -76,6 +77,14 @@ function openMenuAtFocus(props: JobListProps, focus: string | null) {
   }
 }
 
+/** Edit… is an engine action: nothing while the list is dimmed, and a toast when too many are selected. */
+function runEdit(props: JobListProps, selectedCount: number, ids: string[]) {
+  if (!isAvailable("edit", props.isDimmed())) {
+    return undefined;
+  }
+  return sizeLimit("edit", selectedCount).isDisabled ? showOverCap() : props.onAction("edit", ids);
+}
+
 function run(props: JobListProps, keys: Keys, intent: KeyIntent) {
   const selected = [...keys.selection().selected];
   const rows = selected.flatMap((id) => props.table.row(id) ?? []);
@@ -89,11 +98,11 @@ function run(props: JobListProps, keys: Keys, intent: KeyIntent) {
     case "enter":
       return props.onEnter();
     case "reveal":
-      return props.onAction("reveal", openableIds(rows));
+      return sizeLimit("reveal", selected.length).isDisabled ? showOverCap() : props.onAction("reveal", openableIds(rows));
     case "copy":
-      return props.onAction("copy", selected);
+      return sizeLimit("copy", selected.length).isDisabled ? showOverCap() : props.onAction("copy", selected);
     case "edit":
-      return props.onAction("edit", editableIds(rows));
+      return runEdit(props, selected.length, editableIds(rows));
     case "remove":
       return isAvailable("remove", props.isDimmed()) ? props.onAction("remove", selected) : undefined;
     case "menu":

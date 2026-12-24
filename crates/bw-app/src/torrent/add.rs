@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use bw_core::api::add::OnDuplicate;
+use bw_core::api::add::{AddStart, OnDuplicate};
 use bw_core::ids::QueueId;
 use bw_core::locator::Locator;
 use bw_core::ports::JobRecord;
@@ -14,7 +14,7 @@ use bw_core::torrent::{
 };
 
 use super::TorrentRefusal;
-use crate::add::{AddJob, Added, NewJob};
+use crate::add::{AddJob, Added, Batch, NewJob};
 use crate::{AppError, Engine};
 
 /// What a torrent job is added from.
@@ -171,6 +171,10 @@ impl Engine {
             };
             rows.push((NewJob::from(job), Some(row)));
         }
-        self.add_rows(rows, on_duplicate).await
+        let batch = Batch {
+            on_duplicate,
+            start: AddStart::Queued,
+        };
+        self.add_rows(rows, batch).await
     }
 }

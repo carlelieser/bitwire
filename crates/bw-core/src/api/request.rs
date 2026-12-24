@@ -13,7 +13,7 @@ use crate::response::ProbeResponse;
 /// They are stored encrypted; cookies, headers, and credentials go only to
 /// the input's own origin (scheme, host, and port).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RequestParams {
     /// Extra request headers, in order; a name may repeat.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -37,7 +37,12 @@ pub struct RequestParams {
 /// own origin. To an `http` input only with `allowUnencrypted`, as anyone
 /// on the way could read them.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(tag = "scheme", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "scheme",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
 pub enum CredentialsParams {
     /// Sent with HTTP Digest or Basic, as the server asks; Digest when it offers both.
     Password {

@@ -2,6 +2,7 @@
 //! per engine, WAL mode, `synchronous=NORMAL`, embedded forward-only
 //! migrations. Queries run on Tokio's blocking pool.
 
+mod add_keys;
 mod by_ids;
 mod checksums;
 mod codec;
@@ -34,6 +35,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
+use bw_core::add_key::{AddKey, HeldKey};
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::locator::Locator;
 use bw_core::log::JobLog;
@@ -221,6 +223,12 @@ impl StatePort for SqliteStore {
             .await
     }
 
+    async fn id_prefix_lengths(&self, ids: &[JobId]) -> Result<Vec<usize>, StateError> {
+        let ids = ids.to_vec();
+        self.run(move |connection| find::id_prefix_lengths(connection, &ids))
+            .await
+    }
+
     async fn count_jobs(&self, filter: &JobMatch) -> Result<u64, StateError> {
         let filter = filter.clone();
         self.run(move |connection| find::count(connection, &filter)).await
@@ -239,6 +247,12 @@ impl StatePort for SqliteStore {
     async fn jobs_sharing_hashes(&self, hashes: &[InfoHashes]) -> Result<Vec<JobRecord>, StateError> {
         let hashes = hashes.to_vec();
         self.run(move |connection| torrent_hashes::sharing(connection, &hashes))
+            .await
+    }
+
+    async fn held_keys(&self, keys: &[AddKey]) -> Result<Vec<HeldKey>, StateError> {
+        let keys = keys.to_vec();
+        self.run(move |connection| add_keys::held(connection, &keys))
             .await
     }
 

@@ -9,9 +9,9 @@ import type { CategoryEditor } from "./editor";
 import { restoreBlock } from "./restore";
 import type { Removing } from "./sectionState";
 
-/** What happens to the downloads of a removed category, as the engine does it: each takes the category the rules give it, the category chosen by hand is forgotten, and a download that sorting put in the category's folder is put in its new category's folder. */
-const FORGOTTEN_MANY = "A category you chose by hand for them is forgotten, and those that sorting put in its folder move to the folder of the category they get.";
-const FORGOTTEN_ONE = "A category you chose by hand for it is forgotten, and if sorting put it in its folder, it moves to the folder of the category it gets.";
+/** What happens to the downloads of a removed category, as the engine does it: each takes the category the rules give it, the category chosen by hand is forgotten, and a file already saved stays where it is (FEATURES F-3.3), while a download not yet started that sorting put in the category's folder goes to its new category's folder. */
+const FORGOTTEN_MANY = "A category you chose by hand for them is forgotten. Files already saved stay where they are; those not yet started that sorting put in its folder go to the folder of the category they get.";
+const FORGOTTEN_ONE = "A category you chose by hand for it is forgotten. A file already saved stays where it is; if it hasn't started and sorting put it in this folder, it goes to the folder of the category it gets.";
 
 export function removalBody(target: Removing): string {
   if (target.count === 0) {

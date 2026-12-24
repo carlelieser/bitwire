@@ -1,6 +1,7 @@
 //! `StatePort`: records read back exactly, batches are atomic, deleting a
 //! job takes its resources, request context, last response, and torrent
-//! along, and jobs are found by search and filters.
+//! along, jobs are found by search and filters, and add keys go with
+//! their jobs.
 
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::locator::Locator;
@@ -31,6 +32,7 @@ pub async fn run(state: &dyn StatePort) {
     super::queues::run(state).await;
     super::by_ids::run(state).await;
     super::removal_work::run(state).await;
+    super::add_keys::run(state).await;
     super::removal_files::run(state).await;
 }
 

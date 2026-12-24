@@ -8,6 +8,7 @@
 //! }
 //! ```
 
+pub mod add_keys;
 pub mod by_ids;
 pub mod checksums;
 pub mod clock;

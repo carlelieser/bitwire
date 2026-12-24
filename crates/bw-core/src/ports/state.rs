@@ -7,6 +7,7 @@ use super::records::{
 use super::{
     FileState, FoundJobs, JobCounts, JobCursor, JobMatch, JobPage, JobQuery, RemovalWork, StateError,
 };
+use crate::add_key::{AddKey, Fingerprint, HeldKey};
 use crate::checksum::Checksum;
 use crate::ids::{JobId, QueueId, ResourceId};
 use crate::locator::Locator;
@@ -91,6 +92,13 @@ pub trait StatePort: Send + Sync {
     /// sorted at, without reading the jobs.
     async fn list_job_ids(&self, query: &JobQuery) -> Result<JobPage<JobCursor>, StateError>;
 
+    /// For each of `ids`, how many leading characters tell that job apart
+    /// from every other job (see
+    /// [`distinguishing_length`](crate::id_prefix::distinguishing_length)),
+    /// read from its two neighbours in the primary key's order, never
+    /// walked; an id of no job gets its length as if it were stored.
+    async fn id_prefix_lengths(&self, ids: &[JobId]) -> Result<Vec<usize>, StateError>;
+
     /// How many jobs `filter` matches in all.
     async fn count_jobs(&self, filter: &JobMatch) -> Result<u64, StateError>;
 
@@ -106,6 +114,10 @@ pub trait StatePort: Send + Sync {
     /// of `hashes`, by position, then id, with their checksums; found by
     /// an index of the hashes, never by reading every job.
     async fn jobs_sharing_hashes(&self, hashes: &[InfoHashes]) -> Result<Vec<JobRecord>, StateError>;
+
+    /// The keys of `keys` a job holds, each with its job and fingerprint,
+    /// in no set order.
+    async fn held_keys(&self, keys: &[AddKey]) -> Result<Vec<HeldKey>, StateError>;
 
     /// The log of a job that exists, oldest first; with `after`, only
     /// entries after that `seq`.
@@ -171,6 +183,14 @@ pub enum StateWrite {
     /// Removes a job with its resources, segment maps, request context,
     /// last response, torrent, and log; not the file work its removal owes.
     DeleteJob(JobId),
+    /// Gives a job the add key of the row that added it, and that row's
+    /// fingerprint. The job must exist and no other job may hold the key;
+    /// the key goes with the job, and no later `PutJob` changes it.
+    PutAddKey {
+        job: JobId,
+        key: AddKey,
+        fingerprint: Fingerprint,
+    },
     /// Inserts or replaces the file work a removal owes a job.
     PutRemovalWork(RemovalWork),
     /// Records how far the work on file `ordinal` of a torrent's owed

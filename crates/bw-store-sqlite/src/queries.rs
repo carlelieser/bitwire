@@ -70,6 +70,7 @@ fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<(
         StateWrite::DeleteSetting(key) => {
             transaction.execute("DELETE FROM settings WHERE key = ?1", params![key])
         }
+        StateWrite::PutAddKey { job, key, fingerprint } => crate::add_keys::put(transaction, job, &key, fingerprint),
         StateWrite::PutRemovalWork(row) => crate::removal_work::put(transaction, &row),
         StateWrite::SetRemovalFile { job, ordinal, state } => {
             crate::removal_files::set(transaction, job, ordinal, &state)

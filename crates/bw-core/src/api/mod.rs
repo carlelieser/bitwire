@@ -19,6 +19,7 @@ pub mod job;
 pub mod listing;
 pub mod names;
 pub mod plugin;
+pub mod plugin_values;
 pub mod queue;
 pub mod remove;
 pub mod request;
@@ -27,7 +28,7 @@ pub mod settings;
 
 pub use envelope::{Id, Request, Response, RpcError};
 pub use error::{
-    ConnectionLimit, ErrorCause, ErrorData, ErrorKind, RefusalDetail, RefusedRule, SizeExceeded,
+    ConnectionLimit, ErrorCause, ErrorData, ErrorKind, InternalReason, RefusalDetail, RefusedRule, SizeExceeded,
 };
 pub use error_field::ErrorField;
 pub use frame::{FrameError, MAX_FRAME_LEN, frame_header, frame_len};

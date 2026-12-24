@@ -1,6 +1,7 @@
 // What can be done to the selected jobs, as pure rules over their rows
 // (FEATURES §5 "Job list").
 
+import { isWithinCap, OVER_CAP_TEXT } from "./byId";
 import { applicable, type Command } from "./commands";
 import type { Row } from "./table";
 
@@ -17,6 +18,15 @@ export function isEngineAction(action: JobAction): boolean {
 /** While the list is dimmed, only the actions that need no engine remain. */
 export function isAvailable(action: JobAction, isDimmed: boolean): boolean {
   return !isDimmed || !isEngineAction(action);
+}
+
+/** The actions that read each selected job from the engine, so a selection too large is not offered them (FEATURES F-5.1 "Selection and keyboard"). */
+const READING_ACTIONS: ReadonlySet<JobAction> = new Set(["copy", "open", "reveal", "edit", "restart"]);
+
+/** Whether `action` is offered for a selection of `count` jobs; `hint` says why not. */
+export function sizeLimit(action: JobAction, count: number): { isDisabled: boolean; hint?: string } {
+  const isOver = READING_ACTIONS.has(action) && !isWithinCap(count);
+  return isOver ? { isDisabled: true, hint: OVER_CAP_TEXT } : { isDisabled: false };
 }
 
 const isComplete = (row: Row) => row.job.state === "complete";
@@ -66,6 +76,9 @@ export interface MenuEntry {
   action: JobAction;
   ids: string[];
   targets?: QueueTarget[];
+  /** Listed but not chosen, for the reason in `hint`. */
+  isDisabled?: boolean;
+  hint?: string;
 }
 
 /** A queue the engine has. */
@@ -126,5 +139,9 @@ export function menuGroups(rows: readonly Row[], isDimmed = false, queues: reado
     ],
   ];
   const isListed = (entry: MenuEntry) => entry.ids.length > 0 && isAvailable(entry.action, isDimmed);
-  return groups.map((group) => group.filter(isListed)).filter((group) => group.length > 0);
+  const limited = (entry: MenuEntry): MenuEntry => {
+    const { isDisabled, hint } = sizeLimit(entry.action, rows.length);
+    return isDisabled ? { ...entry, isDisabled, hint: hint ?? "" } : entry;
+  };
+  return groups.map((group) => group.filter(isListed).map(limited)).filter((group) => group.length > 0);
 }
