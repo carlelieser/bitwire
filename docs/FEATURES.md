@@ -346,6 +346,21 @@ RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
 
 - HTTP/1.1 and HTTP/2 (multiplexed ranges on one connection when the server prefers it).
 - Default up to 8 connections per job, 16 per host, 64 global; all configurable.
+  The per-host and global limits count every request the engine sends
+  through a protocol adapter for a job or for `job.probe`: probes, range
+  requests and their retries, and sidecar checksum lookups
+  ([ARCHITECTURE §7.2](ARCHITECTURE.md#72-segmentation)). A request counts
+  against the host of the link it was sent for, redirects included.
+  BitTorrent's tracker announces and peers, and plugins' own requests, have
+  bounds of their own and do not count.
+  A job that wants a connection on a host and holds none there, with or
+  without a speed limit, gets the next one to come free: until it does, no
+  other job takes more there, so it waits at most until a range of another
+  job on the host ends.
+  A limit changed while the engine runs applies at once: a raised one lets
+  waiting requests through, and a lowered one holds back every request not
+  yet sent, one that already has its place under the other limit
+  included, while requests already open go on until they end.
 - Dynamic re-segmentation and slow-connection replacement ([ARCHITECTURE §7.2](ARCHITECTURE.md#72-segmentation)).
 - Adaptive connection count with per-host learning.
 - **Accept:** NFR-P1 on the benchmark harness; a server limiting 1 MB/s per
@@ -367,6 +382,7 @@ RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
 
 - Exponential backoff with full jitter, base 1 s, cap 5 min. A source is retried up to `retry.max_attempts` times after its first try (default 10, a range of 0 to 50), so 0 tries it once and 10 sends it at most 11 requests.
 - Honors `Retry-After`. A request already under way goes on, but no connection sends a new one while the job or its host is quiet: one asking for a file piece by piece (F-4.1) ends before its next piece instead, and the rest of its range waits in line, holding no connection, until the period is over; the job's own period lasts at least the 250 ms retry gap (NFR-R3), even after `Retry-After: 0`. 429/503 reduce the host's connection budget. A job held back by a host's quiet period before its probe shows as `Waiting` with `retryAt` set to when the period ends ("Waiting · retry in 30 s"); a longer reply from another job moves that time.
+- A quiet period lives as long as the engine runs: the engine keeps it in memory, and a restart starts with every host and job free to send, as it queues each interrupted job again with no `retryAt` (ARCHITECTURE §8.1). A host that still wants quiet says so again in reply to the next request.
 - A `Retry-After` is honored up to `retry.max_after` (default 1 h, a range of 1 s to 24 h). A longer one is cut to that limit: the job and the host wait the limit, then the job tries again, and a new `Retry-After` starts a new wait that counts as an attempt.
 - The retries above are automatic and come before a job fails. A job that has failed stays `Failed` until a person's action retries it: **Retry**, or another action that queues it again, such as **Update link…** or a sign-in begun from its alert (§5 "Plugins"); the engine never retries a failed job on its own.
 - **Retry** on a failed job starts it at once, ignoring its host's quiet period for that attempt only; the period still holds back other jobs. A new `Retry-After` in reply to the retried attempt quiets the host as usual.
@@ -449,8 +465,10 @@ Bearer), TLS insecure opt-out (explicit, per host).
   not be sent either; one that refuses the credentials sent, with
   `sign_in_rejected`. Each carries `challenge { origin, schemes, realm?
   }`: the origin that asked, the schemes offered that Bitwire answers,
-  and the server's realm, its own text cut to 128 characters without
-  control characters, shown and never acted on. A `407` comes
+  and the server's realm, its own text cleaned by the rule for invisible
+  characters (ARCHITECTURE §12.3), cut to 128 characters, cleaned again so
+  the cut parts no joiner from what it joins, and trimmed; shown and never
+  acted on. A `407` comes
   from a proxy, which the job's credentials never go to:
   `proxy_sign_in_needed`, for the proxy settings (F-2.5). After
   `job.update` gives new credentials, `job.retry` resumes from the part.
@@ -578,10 +596,12 @@ User-editable.
   `categories.user` holds at most 64 of the person's own, each with a
   name, extensions, and an optional folder. A name is 1 to 64 characters
   that are a folder's name as they are (no `/` or `\`, control
-  characters, trailing dots or spaces, or device names such as `CON`).
+  characters, trailing dots or spaces, device names such as `CON`, or
+  names shaped like a Windows short name such as `REPORT~1`).
   Within a list ids are each used once, and across both lists names are,
-  compared in NFC and ignoring case, so no two categories share a default
-  folder; a person's name that repeats a built-in one is refused at the
+  compared as the folders' names a volume that ignores case and
+  normalization would hold as one (`NameFolding::STRICTEST`, ARCHITECTURE
+  §6.4), so no two categories share a default folder; a person's name that repeats a built-in one is refused at the
   person's entry. Each is replaced whole, like other
   list settings; **Restore built-in categories** is `settings.reset` of
   `categories.builtin`, which keeps the person's.
@@ -844,6 +864,14 @@ Free-form tags on jobs; filter and rules can match on tags.
   `filename*` first) → last URL path segment, percent-decoded → `download`.
   The URL is the one that answered, after redirects.
   Every candidate passes the sanitizer.
+- Every name Bitwire chooses for a file or folder, from a server, a link, a
+  torrent, a magnet link, a template, or a plugin, leaves out the characters
+  the rule for untrusted text leaves out (ARCHITECTURE §12.3 "Invisible
+  characters", PLUGINS §7.5), with the same
+  exceptions where they join, so no file Bitwire writes carries a bidi
+  override or an invisible character. Files placed before this keep their
+  names; clients show every name through that rule, isolated from the text
+  around it.
 - Files appear at their final name only when complete and verified.
 - Conflict policy when the name exists: rename (`name (1).ext`, default),
   overwrite, skip, fail. The add dialog warns when the target already exists.
@@ -1577,7 +1605,7 @@ are not updated until scrolled into view.
    | Part | Behavior |
    | --- | --- |
    | Who receives it | First, always: "Bitwire will send this to {link origin}.", the origin of the job's link, which is where the engine sends the credentials. When the origin that asked is that link's `https` upgrade, a second line: "{origin} asked for it: the same site over https." The origin that asked is shown only then |
-   | The server's words | The `challenge`'s realm, which the server chooses and so may imitate Bitwire's own text or a site's origin: on a muted line of its own after who receives it, labelled "The site calls this:", in a monospace box, never bold and never inside a sentence; as text, never markup. Every invisible formatting character (Unicode category Cf: bidirectional controls, zero-width characters, word joiner, byte order mark, soft hyphen), control character, and line or paragraph separator is left out, and at most 128 characters are shown; a realm with nothing left shows no line |
+   | The server's words | The `challenge`'s realm, which the server chooses and so may imitate Bitwire's own text or a site's origin: on a muted line of its own after who receives it, labelled "The site calls this:", in a monospace box, never bold and never inside a sentence; as text, never markup. Every invisible formatting character (Unicode category Cf: bidirectional controls, zero-width characters, word joiner, byte order mark, soft hyphen), control character, and line or paragraph separator is left out, except a joiner where it joins letters or an emoji, and the tags of a flag emoji (ARCHITECTURE §12.3); at most 128 characters are shown; a realm with nothing left shows no line |
    | Fields | The Advanced section's **Sign-in** field (below, "Advanced"), as the add dialog and the editor show it, kept to the schemes offered: **User name** and **Password** when `basic` or `digest` is offered (a password answers either, the engine picking the strongest); **Token** when `bearer` is offered. When both kinds are offered its segmented choice, "Sign in with", offers **User name and password** (first, and chosen at the start) and **Bearer token**; a kind not offered is not shown, and only the chosen kind is sent. The password and the token are secret fields (DESIGN §4.6), and what is typed is sent as typed, untrimmed, as there. The first field has the focus as the sheet opens |
    | `http` link | The field's warning, "This link uses http, so anyone on the network could read the sign-in. It is sent only if you choose Allow sending it unencrypted.", shown once, in the sheet's description rather than under the field, and the field's box **Allow sending it unencrypted**, which must be on before **Sign in** is enabled; it sends `allowUnencrypted: true`. While it is off, under the field: "Sign in stays off until “Allow sending it unencrypted” is on." |
    | **Sign in** | Disabled until the sign-in is whole: a user name and a password, or a token; `Enter` in the user name with no password yet moves to the password, as in the add dialog. It sends `job.update` with `credentials` and, once that is accepted, `job.retry`, as one action. A refused update retries nothing. The sheet closes when both are accepted |
@@ -1915,7 +1943,7 @@ window's page starts loading, so a reloaded or crashed page leaves no stale menu
 The shell does not trust it: it cleans each text as the window does
 (PLUGINS §7.5; both read the `texts` cases of `api/plugin-ui-cases.json`),
 leaving out control and invisible formatting characters (the bidirectional
-marks, isolates, and joiners among them) and line breaks, trimming it, and
+marks and isolates among them) and line breaks, except a joiner where it joins letters or an emoji, and the tags of a flag emoji (ARCHITECTURE §12.3), trimming it, and
 cutting what is left at 80 characters; it drops an action with an empty label or a token that is not
 a generation, a `.`, and an index (`3.0`), a repeated token, and a plugin
 left with no name or no action, and lists no more than 32. `&` shows as a letter on
@@ -2175,8 +2203,8 @@ digits, up to 16, is left out and named under the field), and **Folder** (blank,
 or a full path, with **Choose…**). **Save** (**Add** for a new category) is off
 while a name or folder is wrong. The window checks what the engine checks, and
 says it under the field before sending: a name that is not 1 to 64 characters,
-cannot be a folder's name, or that another category has (in NFC, ignoring case,
-across both lists), and a folder that is not a full path, which it says as
+cannot be a folder's name, or that another category has (as the engine folds
+it, across both lists), and a folder that is not a full path, which it says as
 "Enter a full path." and not as a folder that does not exist: a full path is
 one the engine reads as such, so a drive (`C:\Media`) or `\\` on Windows and
 one from the root (`/Volumes/Media`) everywhere else, by the platform the
@@ -2951,11 +2979,14 @@ when the dialog opens and kept current from `settings.changed` and
   row under (the one typed, else the probe's, else the link's last path
   segment, which is empty when the path ends in a slash) the engine's rules
   (F-3.3), after the engine's own cleaning of a name: its last path component,
-  with control and bidi-override characters, leading whitespace, and trailing
-  dots and whitespace removed, cut at 255 bytes, and `download` when nothing is
-  left, so `report.pdf ` is Documents, `movie.mkv.` Video, and a link ending
-  `/files.zip/` Other. (The `_` the engine puts before a Windows device name
-  changes no extension and is not applied.) The name's extension first (the extensions in the settings, which a person
+  with control and invisible formatting characters (Unicode category Cf:
+  bidirectional controls, zero-width characters, the word joiner, the byte
+  order mark) and line and paragraph separators, except a joiner where it joins letters or an emoji, and the tags of a flag emoji (ARCHITECTURE §12.3),
+  leading whitespace, and trailing dots and whitespace removed, cut at 255
+  bytes, and `download` when nothing is left, so `report.pdf ` is Documents, `movie.mkv.` Video, and a link ending
+  `/files.zip/` Other. (The `_` the engine puts before a Windows device name,
+  and for the `~` of a name shaped like a Windows short name such as
+  `REPORT~1.PDF`, changes no extension and is not applied.) The name's extension first (the extensions in the settings, which a person
   can edit for a built-in category too), the person's categories before the
   built-in ones, then, once the probe has answered, the media type it reports, else Other.
   `job.probe` reports a media type and no category, so the window applies the
