@@ -1,5 +1,6 @@
 //! A SOCKS5 `CONNECT` (RFC 1928), without a sign-in. Every read has a
-//! length the protocol fixes.
+//! length the protocol fixes. A close before the proxy's first byte is an
+//! unreachable proxy; a close after it, an answer cut short.
 
 use std::net::IpAddr;
 
@@ -15,9 +16,10 @@ const CONNECT: u8 = 1;
 const IPV4: u8 = 1;
 const NAME: u8 = 3;
 const IPV6: u8 = 4;
-/// The reply "connection not allowed by ruleset": the proxy's policy,
-/// which a retry does not change.
-const NOT_ALLOWED: u8 = 2;
+/// The replies a retry does not change: "connection not allowed by
+/// ruleset", the proxy's policy, and "command not supported" and "address
+/// type not supported", what the proxy can do.
+const FATAL_REPLIES: [u8; 3] = [2, 7, 8];
 
 /// The reply codes after success, as RFC 1928 §6 words them.
 const REPLIES: [&str; 8] = [
@@ -44,11 +46,11 @@ pub(super) async fn handshake(
     port: u16,
 ) -> Result<Box<dyn TunnelIo>, ProxyFailure> {
     stream.write_all(&[VERSION, 1, NO_SIGN_IN]).await.map_err(lost)?;
-    let mut method = [0; 2];
-    stream.read_exact(&mut method).await.map_err(lost)?;
-    match method {
+    let version = stream.read_u8().await.map_err(lost)?;
+    match [version, stream.read_u8().await.map_err(cut)?] {
         [VERSION, NO_SIGN_IN] => {}
         [VERSION, NO_METHOD] => return Err(ProxyFailure::SignInNeeded),
+        [VERSION, _] => return Err(ProxyFailure::Forbidden("it chose a method Bitwire did not offer".to_owned())),
         _ => return Err(ProxyFailure::Garbled("did not answer in SOCKS5")),
     }
     stream
@@ -56,26 +58,41 @@ pub(super) async fn handshake(
         .await
         .map_err(lost)?;
     let mut reply = [0; 4];
-    stream.read_exact(&mut reply).await.map_err(lost)?;
+    stream.read_exact(&mut reply).await.map_err(cut)?;
     let [VERSION, code, 0, kind] = reply else {
         return Err(ProxyFailure::Garbled("did not answer in SOCKS5"));
     };
     if code != 0 {
-        let reason = REPLIES
-            .get(usize::from(code) - 1)
-            .copied()
-            .unwrap_or("an unknown reply");
-        return Err(match code {
-            NOT_ALLOWED => ProxyFailure::Forbidden(reason.to_owned()),
-            _ => ProxyFailure::Refused(reason.to_owned()),
-        });
+        return Err(refusal(code));
     }
     skip_bound_address(&mut stream, kind).await?;
     Ok(stream)
 }
 
+/// The failure for the reply `code`, fatal when a retry cannot change it.
+fn refusal(code: u8) -> ProxyFailure {
+    let reason = REPLIES
+        .get(usize::from(code) - 1)
+        .copied()
+        .unwrap_or("an unknown reply")
+        .to_owned();
+    if FATAL_REPLIES.contains(&code) {
+        return ProxyFailure::Forbidden(reason);
+    }
+    ProxyFailure::Refused(reason)
+}
+
 fn lost(error: std::io::Error) -> ProxyFailure {
     ProxyFailure::Unreachable(error.into())
+}
+
+/// A read after the proxy's first byte: a close there ends an answer
+/// halfway, which only a proxy that is there can do.
+fn cut(error: std::io::Error) -> ProxyFailure {
+    if error.kind() == std::io::ErrorKind::UnexpectedEof {
+        return ProxyFailure::Garbled("ended its answer before its end");
+    }
+    lost(error)
 }
 
 fn request(destination: &Destination, port: u16) -> Result<Vec<u8>, ProxyFailure> {
@@ -106,10 +123,52 @@ async fn skip_bound_address(stream: &mut Box<dyn TunnelIo>, kind: u8) -> Result<
     let length = match kind {
         IPV4 => 4,
         IPV6 => 16,
-        NAME => usize::from(stream.read_u8().await.map_err(lost)?),
+        NAME => usize::from(stream.read_u8().await.map_err(cut)?),
         _ => return Err(ProxyFailure::Garbled("did not answer in SOCKS5")),
     };
     let mut bound = vec![0; length + 2];
-    stream.read_exact(&mut bound).await.map_err(lost)?;
+    stream.read_exact(&mut bound).await.map_err(cut)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use tokio::io::{AsyncWriteExt, duplex};
+
+    use super::{Destination, ProxyFailure, handshake};
+
+    /// The handshake's failure when the proxy's answers are `answers`, then
+    /// its end of the stream closes.
+    async fn failure_after(answers: &[u8]) -> ProxyFailure {
+        let (client, mut proxy) = duplex(1024);
+        proxy.write_all(answers).await.expect("the proxy answers");
+        proxy.shutdown().await.expect("the proxy closes");
+        let destination = Destination::Name("files.example".to_owned());
+        match handshake(Box::new(client), &destination, 443).await {
+            Ok(_) => panic!("the handshake must fail"),
+            Err(failure) => failure,
+        }
+    }
+
+    #[tokio::test]
+    async fn what_the_proxy_cannot_do_is_not_retried() {
+        let unsupported_command = failure_after(&[5, 0, 5, 7, 0, 1]).await;
+        let unsupported_address = failure_after(&[5, 0, 5, 8, 0, 1]).await;
+        let unoffered_method = failure_after(&[5, 2]).await;
+
+        assert!(matches!(unsupported_command, ProxyFailure::Forbidden(_)));
+        assert!(matches!(unsupported_address, ProxyFailure::Forbidden(_)));
+        assert!(matches!(unoffered_method, ProxyFailure::Forbidden(_)));
+    }
+
+    #[tokio::test]
+    async fn a_close_before_any_answer_is_unreachable_and_after_one_a_cut_answer() {
+        let before = failure_after(&[]).await;
+        let within_the_method = failure_after(&[5]).await;
+        let within_the_reply = failure_after(&[5, 0, 5]).await;
+
+        assert!(matches!(before, ProxyFailure::Unreachable(_)));
+        assert!(matches!(within_the_method, ProxyFailure::Garbled(_)));
+        assert!(matches!(within_the_reply, ProxyFailure::Garbled(_)));
+    }
 }

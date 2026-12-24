@@ -23,8 +23,9 @@ pub(crate) enum ProxyFailure {
     /// It would not connect to the target this time: `CONNECT`'s status,
     /// or SOCKS5's reply.
     Refused(String),
-    /// Its policy forbids the target, so no retry can change it: `CONNECT`
-    /// answered `403`, or SOCKS5 "not allowed by ruleset".
+    /// It will not connect for a reason no retry changes: `CONNECT`
+    /// answered `403`, or SOCKS5 answered "not allowed by ruleset", "command
+    /// not supported", "address type not supported", or a method not offered.
     Forbidden(String),
     /// It answered with something other than its protocol.
     Garbled(&'static str),

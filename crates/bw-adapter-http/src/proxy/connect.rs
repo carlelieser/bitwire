@@ -1,6 +1,7 @@
 //! An HTTP `CONNECT` tunnel (RFC 9110 §9.3.6). The proxy always looks
 //! up the target's name. Its answer is read to the end of its header
-//! and no further, within a bound.
+//! and no further, within a bound. A close before its first byte is an
+//! unreachable proxy; a close after it, an answer cut short.
 
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
@@ -42,6 +43,9 @@ async fn read_head(reader: &mut BufReader<Box<dyn TunnelIo>>) -> Result<Vec<u8>,
     loop {
         let start = head.len();
         let read = limited.read_until(b'\n', &mut head).await.map_err(lost)?;
+        if head.is_empty() {
+            return Err(ProxyFailure::Unreachable("it closed the connection before answering".into()));
+        }
         let line = &head[start..];
         if read == 0 || !line.ends_with(b"\n") {
             return Err(ProxyFailure::Garbled(
@@ -74,6 +78,7 @@ mod tests {
     use tokio::io::{AsyncReadExt, AsyncWriteExt, duplex};
 
     use super::handshake;
+    use crate::proxy::ProxyFailure;
 
     #[tokio::test]
     async fn bytes_the_proxy_sends_after_its_header_reach_the_tunnel() {
@@ -92,5 +97,36 @@ mod tests {
             .expect("the tunnel reads to its end");
 
         assert_eq!(first, b"first bytes");
+    }
+
+    #[tokio::test]
+    async fn the_request_names_the_target_in_its_line_and_its_host() {
+        let (client, mut proxy) = duplex(1024);
+        proxy
+            .write_all(b"HTTP/1.1 200 OK\r\n\r\n")
+            .await
+            .expect("the proxy answers");
+
+        let tunnel = handshake(Box::new(client), "files.example:443")
+            .await
+            .expect("the tunnel opens");
+        drop(tunnel);
+        let mut sent = Vec::new();
+        proxy.read_to_end(&mut sent).await.expect("the proxy reads the request");
+
+        assert_eq!(
+            String::from_utf8_lossy(&sent),
+            "CONNECT files.example:443 HTTP/1.1\r\nHost: files.example:443\r\n\r\n"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_close_before_any_answer_is_an_unreachable_proxy() {
+        let (client, mut proxy) = duplex(1024);
+        proxy.shutdown().await.expect("the proxy closes");
+
+        let failed = handshake(Box::new(client), "files.example:443").await;
+
+        assert!(matches!(failed, Err(ProxyFailure::Unreachable(_))));
     }
 }
