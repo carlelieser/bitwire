@@ -63,8 +63,16 @@ fn where_the_engine_listens_is_logged_from_the_home_folder_and_shown_in_full() {
     let home = tempfile::tempdir().expect("home");
     let config = config_in(home.path());
     let socket = config.roots().endpoint().full().to_path_buf();
+    let listening = Listening::of(&config);
 
-    assert_two_forms(&Listening::of(&config), home.path(), &socket);
+    assert_two_forms(&listening, home.path(), &socket);
+    let logged = listening.to_string();
+    let name = socket.file_name().expect("a name").to_string_lossy();
+    assert!(
+        !logged.contains(name.as_ref()),
+        "the log names the endpoint: {logged}"
+    );
+    assert!(logged.contains(paths::ENDPOINT_RECORD), "{logged}");
 }
 
 #[test]
