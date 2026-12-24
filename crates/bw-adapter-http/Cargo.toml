@@ -12,6 +12,11 @@ publish.workspace = true
 # No doc examples to run (CONTRIBUTING.md, Tests).
 doctest = false
 
+[features]
+# Lets tests reach a tracker over an injected network and trust their own
+# roots (`TrackerClient::over`); a release build has neither.
+test-support = []
+
 [dependencies]
 async-trait = "0.1"
 base64 = "0.22"
@@ -31,12 +36,13 @@ percent-encoding = "2"
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
 rustls-platform-verifier = "0.6"
 sha2 = "0.11"
-tokio = { version = "1", features = ["macros"] }
+tokio = { version = "1", features = ["macros", "net", "rt", "sync"] }
 tower-service = "0.3"
 url = "2"
 zeroize = "1"
 
 [dev-dependencies]
+bw-adapter-http = { path = ".", features = ["test-support"] }
 bw-testkit.workspace = true
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "test-util"] }
 

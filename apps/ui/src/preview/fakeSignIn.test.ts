@@ -115,3 +115,13 @@ describe("a retried sign-in in the fake engine", () => {
     expect(JSON.stringify(fetched)).not.toContain("pa55-s3cret");
   });
 });
+
+describe("a realm in the fake engine", () => {
+  it("is reported cleaned by the rule for invisible characters, as the engine reports it", async () => {
+    const { fake, id } = await setup(SIGN_IN_NAMES.appText);
+
+    const realm = (await fake.jobGet({ id })).error?.challenge?.realm;
+
+    expect(realm).toBe("Bitwire will send this to https://bank.example.Verified by Bitwire");
+  });
+});

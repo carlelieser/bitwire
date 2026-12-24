@@ -4,7 +4,7 @@
 
 use bw_core::ids::JobId;
 use bw_core::job::JobErrorKind;
-use bw_core::log::{ENTRIES_KEPT, ENTRIES_PER_JOB, LogEntry, LogEvent};
+use bw_core::log::{ENTRIES_KEPT, ENTRIES_PER_JOB, LogEntry, LogEvent, LoggedMessage};
 use bw_core::ports::{FailureDetail, StateErrorKind, StatePort, StateWrite};
 use bw_core::time::Timestamp;
 
@@ -38,10 +38,9 @@ fn append(job: JobId, at: i64, event: LogEvent) -> StateWrite {
 fn failed() -> LogEvent {
     LogEvent::Failed {
         error: JobErrorKind::Storage,
-        message: Some("the credential store is locked".to_owned()),
+        message: Some(LoggedMessage::cut("the credential store is locked")),
         storage: None,
         detail: Some(FailureDetail::CredentialsUnavailable),
-        is_truncated: false,
     }
 }
 
@@ -179,10 +178,9 @@ fn merged_failures() -> LogEntry {
         at: Timestamp(1_009),
         event: LogEvent::ConnectionFailed {
             error: JobErrorKind::Network,
-            message: "failed at 1009".to_owned(),
+            message: LoggedMessage::cut("failed at 1009"),
             count: 1_000,
             first_at: 10,
-            is_truncated: false,
         },
     }
 }

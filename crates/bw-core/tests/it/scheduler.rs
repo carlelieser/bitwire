@@ -3,7 +3,6 @@ use bw_core::job::{PauseReason, State};
 use bw_core::locator::Locator;
 use bw_core::ports::{JobRecord, QueueRecord};
 use bw_core::scheduler::admit;
-use bw_core::time::Timestamp;
 
 const MAIN: QueueId = QueueId::from_parts(1, 1);
 const NIGHT: QueueId = QueueId::from_parts(1, 2);
@@ -22,39 +21,15 @@ fn queue(id: QueueId, max_active: u16) -> QueueRecord {
 
 fn job(n: u128, queue: QueueId, state: State) -> JobRecord {
     JobRecord {
-        id: JobId::from_parts(2, n),
-        queue,
         name: format!("job {n}"),
-        input: Locator::parse("https://example.com/file").expect("fixture URL"),
         state,
-        directory: None,
-        total_bytes: None,
-        completed_bytes: 0,
-        created_at: Timestamp(0),
-        completed_at: None,
-        error_message: None,
-        error_detail: None,
-        error_challenge: None,
-        context_revision: 0,
-        disk_full: None,
-        mime: None,
-        has_ranges: None,
-        started_at: None,
-        retry_at: None,
-        elapsed_seconds: 0,
         position: i64::try_from(n).expect("small n"),
-        checksums: Vec::new(),
-        mismatch_restarts: 0,
-        max_connections: None,
-        download_limit: None,
-        ignores_content_digest: false,
-        has_seen_content_digest: false,
         category: bw_core::category::OTHER.to_owned(),
-        is_category_chosen: false,
-        is_folder_by_category: false,
-        is_file_replaced: false,
-        truncated: Vec::new(),
-        conflict: Default::default(),
+        ..JobRecord::queued(
+            JobId::from_parts(2, n),
+            queue,
+            Locator::parse("https://example.com/file").expect("fixture URL"),
+        )
     }
 }
 

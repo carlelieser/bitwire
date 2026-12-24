@@ -1,6 +1,7 @@
 use std::fmt;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use async_trait::async_trait;
 use bytes::Bytes;
@@ -48,8 +49,27 @@ pub trait StoragePort: Send + Sync {
     /// the file in the Trash, and with `NotFound` when the Trash no longer
     /// holds it.
     async fn restore(&self, trashed: &str, file: &TargetPath) -> Result<(), StorageError>;
+    /// Opens the finished file at `placed` below the job's `folder` to
+    /// read, as a seeding torrent does. `placed` is names joined by `/`,
+    /// as a torrent's placed paths are stored; an empty name, `.`, `..`, or
+    /// a name holding `\`, `:`, or NUL fails with `NotFound`. No link is
+    /// followed in any component below `folder` (`folder` itself may be
+    /// one), and only a regular file opens: a link, FIFO, device, or
+    /// socket fails with `NotFound`, like a missing file, without waiting
+    /// on it, and a folder with `IsFolder`. A hard link is a regular file
+    /// and opens. The file's size, modification time, and identity come back
+    /// with the handle, as opened: the caller keeps them from an open just
+    /// after it finished the file and, when any differs at a later open,
+    /// rechecks the file's pieces before sending any. The identity catches
+    /// a replacement that kept the size and modification time.
+    /// The handle reads and closes; `write_at`, `finalize`, and `discard`
+    /// refuse it with `PermissionDenied` and leave the file as it is.
+    async fn open_finished(&self, folder: &Path, placed: &str) -> Result<FinishedFile, StorageError>;
     /// Whether a finished file already has the name `file`; parts do not count.
     async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError>;
+    /// How many bytes long the part of `target` is, as a resumed job finds
+    /// it; `None` when there is none.
+    async fn part_size(&self, target: &TargetPath) -> Result<Option<u64>, StorageError>;
     /// Whether the name `file` is a folder, which no policy replaces. A
     /// link is not followed, so a link to a folder is not one.
     async fn is_folder(&self, file: &TargetPath) -> Result<bool, StorageError>;
@@ -74,6 +94,47 @@ pub enum Trashed {
     Restorable(String),
     /// Not by Bitwire: the Trash did not say where it put the file.
     Final,
+}
+
+/// A finished file [`StoragePort::open_finished`] opened, and what it was
+/// as it opened.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FinishedFile {
+    pub handle: PartHandle,
+    pub size: u64,
+    pub modified: SystemTime,
+    pub identity: FileIdentity,
+}
+
+/// Which file a name held, as the platform tells files apart, with when
+/// the file's metadata last changed, which a replacement cannot set back:
+/// on Unix the device, inode, and change time (`st_ctime`); on Windows the
+/// volume serial number, the 128-bit file id (`FILE_ID_INFO`), and
+/// `FILE_BASIC_INFO.ChangeTime`, the time of the last change to the file's
+/// data or metadata, which stands in for the change time. Opaque: two are
+/// equal only for the same file, unchanged; kept as its bytes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct FileIdentity([u8; 32]);
+
+impl FileIdentity {
+    pub const fn from_bytes(bytes: [u8; 32]) -> Self {
+        Self(bytes)
+    }
+
+    pub const fn to_bytes(self) -> [u8; 32] {
+        self.0
+    }
+}
+
+/// The names of `placed`, a path below a folder as `open_finished` takes
+/// it; `None` when one is empty, `.`, `..`, or holds `\`, `:`, or NUL.
+pub fn placed_names(placed: &str) -> Option<Vec<&str>> {
+    let names: Vec<&str> = placed.split('/').collect();
+    let is_plain = |name: &&str| {
+        let is_relative = !matches!(*name, "" | "." | "..");
+        is_relative && !name.contains(['\\', ':', '\0'])
+    };
+    names.iter().all(is_plain).then_some(names)
 }
 
 /// The room a volume has left, and the name people know it by.

@@ -8,6 +8,7 @@ import { addRefusal } from "./addRefusal";
 import { createEntries, createSelection, type FindJob } from "./entries";
 import { createFolderField } from "./folderField";
 import { blocksAdding, type Entry, toAdd } from "./model";
+import { createPathRefusals, type PathRefusals } from "./pathRefusal";
 import { nextWhere, type RowReader } from "./rows";
 import { sizeShare } from "./space";
 import { createTally } from "./tally";
@@ -25,7 +26,7 @@ export interface PluginRows {
 export type PluginsFor = (rows: PluginRows) => AddPlugins;
 
 /** Puts a refused add where it belongs: under a plugin's field, under a row's own field, or in the dialog's alert. */
-function refuser(plugins: AddPlugins, list: ReturnType<typeof createEntries>, setFailure: (message: string | null) => void) {
+function refuser({ plugins, paths }: { plugins: AddPlugins; paths: PathRefusals }, list: ReturnType<typeof createEntries>, setFailure: (message: string | null) => void) {
   return (error: unknown) => {
     if (plugins.refuse(error)) {
       setFailure(null);
@@ -39,6 +40,10 @@ function refuser(plugins: AddPlugins, list: ReturnType<typeof createEntries>, se
     if (refusal.category !== undefined) {
       list.refuseCategory(refusal.category.input, CATEGORY_REFUSED);
     }
+    const pathRow = refusal.path === undefined ? undefined : list.row(refusal.path.input);
+    if (pathRow !== undefined) {
+      paths.refuse(pathRow);
+    }
   };
 }
 
@@ -50,11 +55,13 @@ export function createAddForm(api: EngineApi, initial: string, findJob: FindJob,
   const field = createFolderField(() => list.forgetOverwrites());
   const [failure, setFailure] = createSignal<string | null>(null);
   const [isSubmitting, setSubmitting] = createSignal(false);
-  const isBlocked = (entry: Entry) => blocksAdding(entry) || plugins.blocker(entry) !== undefined;
-  const tally = createTally(list, (entry) => ({ toAdd: toAdd([entry]).length, blocked: isBlocked(entry) ? 1 : 0, ...sizeShare(entry) }));
+  const paths = createPathRefusals(field.folder);
+  const isBlocked = (entry: Entry) => blocksAdding(entry) || paths.isRefused(entry) || plugins.blocker(entry) !== undefined;
+  const contribution = (entry: Entry) => ({ toAdd: toAdd([entry]).length, blocked: isBlocked(entry) ? 1 : 0, pathRefused: paths.isRefused(entry) ? 1 : 0, ...sizeShare(entry) });
+  const tally = createTally(list, contribution);
   const isReady = () => tally.amount("toAdd") > 0 && tally.amount("blocked") === 0 && !plugins.blocksShared();
   const canSubmit = () => isReady() && field.isFolderValid() && !isSubmitting();
-  const refuse = refuser(plugins, list, setFailure);
+  const refuse = refuser({ plugins, paths }, list, setFailure);
   const send = async (isPaused: boolean, chosenQueue: () => Promise<string | undefined>): Promise<Added | undefined> => {
     setSubmitting(true);
     try {
@@ -75,7 +82,7 @@ export function createAddForm(api: EngineApi, initial: string, findJob: FindJob,
   };
   /** The next row after `after` that keeps Download disabled. */
   const nextBlocked = (after: string | undefined) => nextWhere(list, after, isBlocked);
-  return { ...list, ...selection, ...field, failure, canSubmit, send, plugins, tally, nextBlocked, count: () => list.order().length };
+  return { ...list, ...selection, ...field, failure, canSubmit, send, plugins, paths, tally, nextBlocked, count: () => list.order().length };
 }
 
 export type AddForm = ReturnType<typeof createAddForm>;

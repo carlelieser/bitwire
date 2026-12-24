@@ -1,34 +1,41 @@
 //! The worst case of every field of every reply that carries job data,
 //! built from the bounds' own constants (ARCHITECTURE §9.2), each within
-//! the bound the table gives it. Lists are counted, not built: one entry
-//! at its worst, times the most a list holds.
+//! the bound the table gives it. A job's texts that a person or a client
+//! gave are built far past their bounds, as a job stored before them may
+//! hold, so a view that forgot a cut would pass its bound. Lists are
+//! counted, not built: one entry at its worst, times the most a list holds.
 
 use std::path::PathBuf;
 
+use bw_core::api::ErrorCause;
 use bw_core::api::MAX_FRAME_LEN;
 use bw_core::api::commands::{ConnectionStatus, ConnectionView};
-use bw_core::api::job::{JobView, ProbeResult, PublishedChecksum};
+use bw_core::api::job::{JobLogView, JobView, MAX_LOG_BYTES, ProbeResult, PublishedChecksum};
 use bw_core::api::listing::{MAX_LISTED_BYTES, encoded_len};
+use bw_core::api::settings::MAX_CONNECTIONS_PER_JOB;
+use bw_core::bounded::{Label, Message, OriginText};
 use bw_core::checksum::{
     Algorithm, Checksum, ChecksumOrigin, MAX_ALGORITHM_NAME_BYTES, MAX_CHECKSUMS, MAX_DIGEST_BYTES,
 };
 use bw_core::filename::MAX_NAME_BYTES;
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State};
 use bw_core::locator::Locator;
-use bw_core::ports::{AuthChallenge, AuthScheme, DiskFull, JobRecord};
+use bw_core::log::{ENTRIES_PER_JOB, JobLog, LogEntry, LoggedEntry};
+use bw_core::ports::{AuthChallenge, AuthScheme, DiskFull, FailureDetail, JobRecord};
 use bw_core::response::{self, ProbeResponse, ResponseHeader};
 use bw_core::segment::MAX_SHOWN_RANGES;
 use bw_core::text_bounds::{
-    JobText, MAX_DIRECTORY_BYTES, MAX_INPUT_BYTES, MAX_LABEL_BYTES, MAX_MESSAGE_BYTES, MAX_ORIGIN_BYTES,
-    MAX_VIEW_BYTES,
+    CutTexts, JobText, MAX_DIRECTORY_BYTES, MAX_INPUT_BYTES, MAX_LABEL_BYTES, MAX_MESSAGE_BYTES,
+    MAX_ORIGIN_BYTES, MAX_VIEW_BYTES,
 };
+use bw_core::time::Timestamp;
 
 use crate::support::records::record;
 
 /// The most characters of a category's id (bw-app's settings refuse more).
 const CATEGORY_ID_CHARS: usize = 64;
 /// The most connections a job holds: one per permit (`connections.per_job`).
-const MAX_CONNECTIONS: usize = 32;
+const MAX_CONNECTIONS: usize = MAX_CONNECTIONS_PER_JOB as usize;
 const KIB: usize = 1024;
 
 /// The worst text to escape: every byte a control character, six bytes as JSON.
@@ -46,31 +53,35 @@ fn longest_checksum(index: usize) -> Checksum {
     Checksum::whole_file(Algorithm::Other(name), &hex, ChecksumOrigin::Header).expect("a checksum")
 }
 
-/// A job with every text at its bound, as hard to escape as can be, in `state`.
+/// How far past its bound a link or folder of a job stored before the
+/// bounds is built: enough that showing it whole passes the view's bound.
+const PAST: usize = 4;
+
+/// A challenge from the longest origin, offering every scheme.
+fn worst_challenge() -> AuthChallenge {
+    AuthChallenge {
+        origin: OriginText::cut(control(MAX_ORIGIN_BYTES + 1)),
+        schemes: vec![AuthScheme::Basic, AuthScheme::Digest, AuthScheme::Bearer],
+        realm: Some(control(AuthChallenge::MAX_REALM_CHARS)),
+    }
+}
+
+/// A job with every text past its bound, as hard to escape as can be, in
+/// `state`: the given texts cut as they were stored, the link and folder
+/// as a job stored before the bounds may hold them.
 fn worst(state: State) -> JobRecord {
-    let root_len = root().as_os_str().len();
     let mut job = JobRecord {
         name: control(MAX_NAME_BYTES),
-        input: Locator::from_path(&root().join(control(MAX_INPUT_BYTES - root_len))).expect("a path"),
-        directory: Some(root().join(control(MAX_DIRECTORY_BYTES - root_len))),
-        error_message: Some(control(MAX_MESSAGE_BYTES)),
-        error_challenge: Some(AuthChallenge {
-            origin: control(MAX_ORIGIN_BYTES),
-            schemes: vec![AuthScheme::Basic, AuthScheme::Digest, AuthScheme::Bearer],
-            realm: Some(control(AuthChallenge::MAX_REALM_CHARS)),
-        }),
+        input: Locator::from_path(&root().join(control(PAST * MAX_INPUT_BYTES))).expect("a path"),
+        directory: Some(root().join(control(PAST * MAX_DIRECTORY_BYTES))),
+        error_message: Some(Message::cut(control(MAX_MESSAGE_BYTES + 1))),
+        error_challenge: Some(worst_challenge()),
         disk_full: Some(DiskFull {
-            volume: control(MAX_LABEL_BYTES),
+            volume: Label::cut(control(MAX_LABEL_BYTES + 1)),
             needed_bytes: Some(u64::MAX),
         }),
-        mime: Some(control(MAX_LABEL_BYTES)),
+        mime: Some(Label::cut(control(MAX_LABEL_BYTES + 1))),
         category: control(CATEGORY_ID_CHARS),
-        truncated: vec![
-            JobText::ErrorMessage,
-            JobText::Mime,
-            JobText::DiskFullVolume,
-            JobText::Origin,
-        ],
         ..record(state)
     };
     job.checksums = (0..MAX_CHECKSUMS).map(longest_checksum).collect();
@@ -101,6 +112,7 @@ fn the_largest_view_of_a_failed_or_paused_job_is_within_its_bound() {
             "{state:?}: {} bytes",
             encoded_len(&view)
         );
+        assert!(view.cut.contains(JobText::Input) && view.cut.contains(JobText::Directory));
     }
 }
 
@@ -117,7 +129,7 @@ fn largest_response_bytes() -> usize {
         status: 599,
         headers: Vec::new(),
         omitted_headers: u32::MAX,
-        answered_by: Some(control(MAX_ORIGIN_BYTES)),
+        answered_by: Some(OriginText::cut(control(MAX_ORIGIN_BYTES + 1))),
     };
     encoded_len(&bare) + response::MAX_HEADERS * (encoded_len(&header) + 1)
 }
@@ -167,17 +179,68 @@ fn a_probes_reply_is_within_its_bound() {
             ),
             url: control(MAX_INPUT_BYTES + ".sha512".len()),
         }),
-        truncated: vec![JobText::Name, JobText::Mime],
+        cut: cut(&[JobText::Name, JobText::Mime]),
     };
 
     assert!(encoded_len(&reply) <= 400 * KIB);
 }
 
+/// `texts` named as cut, as a reply lists them.
+fn cut(texts: &[JobText]) -> CutTexts {
+    let mut cut = CutTexts::default();
+    texts.iter().for_each(|text| cut.note(*text, true));
+    cut
+}
+
+/// A job's whole log, each entry a connection failure with the longest
+/// reason, as hard to escape as can be.
+fn worst_log() -> JobLog {
+    let entry = |seq| LoggedEntry {
+        seq,
+        entry: LogEntry::connection_failed(
+            Timestamp(i64::MAX),
+            JobErrorKind::Network,
+            control(MAX_MESSAGE_BYTES + 1),
+        ),
+    };
+    JobLog {
+        entries: (1..=ENTRIES_PER_JOB).map(entry).collect(),
+        has_earlier: false,
+    }
+}
+
+#[test]
+fn a_jobs_log_shows_its_newest_entries_within_its_bound() {
+    let log = worst_log();
+
+    let view = JobLogView::from(&log);
+
+    assert!(
+        encoded_len(&view) <= MAX_LOG_BYTES,
+        "{} bytes",
+        encoded_len(&view)
+    );
+    assert_eq!(view.entries.last().map(|entry| entry.seq), Some(ENTRIES_PER_JOB));
+    assert!(view.has_earlier, "the entries left out are said to be");
+}
+
+#[test]
+fn a_probes_failure_in_error_data_is_within_its_bound() {
+    let cause = ErrorCause {
+        kind: JobErrorKind::AuthRequired,
+        status: Some(u16::MAX),
+        detail: Some(FailureDetail::CredentialsUnavailable),
+        challenge: Some(worst_challenge()),
+    };
+
+    assert!(encoded_len(&cause) <= 32 * KIB, "{} bytes", encoded_len(&cause));
+}
+
 #[test]
 fn a_job_get_with_every_include_fits_a_message() {
-    let parts = [MAX_VIEW_BYTES, 600 * KIB, 360 * KIB, 64 * KIB];
+    let parts = [MAX_VIEW_BYTES, 600 * KIB, 360 * KIB, 64 * KIB, MAX_LOG_BYTES];
 
-    assert!(parts.iter().sum::<usize>() <= 3 * KIB * KIB);
-    const _: () = assert!(3 * 1024 * 1024 < MAX_FRAME_LEN);
+    assert!(parts.iter().sum::<usize>() <= 4 * KIB * KIB);
+    const _: () = assert!(4 * 1024 * 1024 < MAX_FRAME_LEN);
     const _: () = assert!(MAX_VIEW_BYTES < MAX_LISTED_BYTES);
 }

@@ -10,7 +10,7 @@ use rusqlite::{Connection, Row, Transaction, params};
 
 use crate::codec::{corrupt, from_sql_int, to_sql_int};
 
-const COLUMNS: &str = "job_id, algorithm, expected, actual, scope, origin, verified_at, resource_id";
+pub const COLUMNS: &str = "job_id, algorithm, expected, actual, scope, origin, verified_at, resource_id";
 
 /// Replaces the job's rows with `checksums`, in order.
 pub fn put(transaction: &Transaction<'_>, job: JobId, checksums: &[Checksum]) -> rusqlite::Result<()> {
@@ -77,7 +77,7 @@ pub fn joined(row: &Row<'_>, first: usize) -> rusqlite::Result<Option<Checksum>>
 }
 
 /// The checksum in `COLUMNS` from column `first` on.
-fn checksum_from_row(row: &Row<'_>, first: usize) -> rusqlite::Result<Checksum> {
+pub fn checksum_from_row(row: &Row<'_>, first: usize) -> rusqlite::Result<Checksum> {
     let scope: String = row.get(first + 4)?;
     let origin: String = row.get(first + 5)?;
     Ok(Checksum {

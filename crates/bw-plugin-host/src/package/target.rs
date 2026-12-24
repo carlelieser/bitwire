@@ -24,6 +24,12 @@ pub struct Target {
     pub origin: Origin,
 }
 
+/// A pre-release part is ignored, so a `-dev` or `-rc` build of a release
+/// takes the plugins that release takes (PLUGINS §3.1).
+fn numbers(version: &Version) -> (u64, u64, u64) {
+    (version.major, version.minor, version.patch)
+}
+
 impl Target {
     /// Refuses a manifest built for another `bitwire:plugin` version, one
     /// needing a newer engine, or a reserved id from outside the engine.
@@ -40,7 +46,7 @@ impl Target {
             );
             return Err(PackageError::new(PackageErrorKind::ApiMismatch, reason));
         }
-        if info.min_engine > self.engine {
+        if numbers(&info.min_engine) > numbers(&self.engine) {
             let reason = format!(
                 "it needs engine {} or newer; this is {}",
                 info.min_engine, self.engine

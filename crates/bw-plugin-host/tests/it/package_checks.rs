@@ -56,3 +56,41 @@ fn locale_tags_are_unique_ignoring_case() {
     let error = support::read(&with_manifest(RESOLVER_MANIFEST, &twice)).expect_err("refused");
     assert_eq!(error.kind, PackageErrorKind::DuplicateFile);
 }
+
+fn needing(min_engine: &str) -> Vec<u8> {
+    let manifest = RESOLVER_MANIFEST.replace(
+        "min-engine = \"0.0.0\"",
+        &format!("min-engine = \"{min_engine}\""),
+    );
+    with_manifest(&manifest, &[])
+}
+
+fn engine(version: &str) -> Target {
+    Target {
+        engine: version.parse().expect("a version"),
+        ..support::target()
+    }
+}
+
+fn accepts(engine_version: &str, min_engine: &str) -> bool {
+    Package::read(&needing(min_engine), &engine(engine_version)).is_ok()
+}
+
+#[test]
+fn a_dev_engine_takes_the_plugins_its_release_takes() {
+    assert!(accepts("0.1.0-dev", "0.1.0"));
+    assert!(!accepts("0.1.0-dev", "0.1.1"));
+    assert!(!accepts("0.1.0-dev", "0.2.0-dev"));
+}
+
+#[test]
+fn an_rc_engine_takes_the_plugins_its_release_takes() {
+    assert!(accepts("0.1.0-rc.1", "0.1.0"));
+}
+
+#[test]
+fn a_pre_release_min_engine_is_compared_by_its_numbers() {
+    assert!(accepts("0.1.0", "0.1.0-rc.1"));
+    assert!(accepts("0.1.0-dev", "0.1.0-rc.1"));
+    assert!(!accepts("0.1.0", "0.1.1-rc.1"));
+}

@@ -48,7 +48,7 @@ pub fn with_found(existing: &[Checksum], found: &[Checksum], origin: ChecksumOri
             .find(|old| old.origin == origin && is_same(old, new));
         earlier.unwrap_or(new).clone()
     });
-    kept.chain(fresh).take(MAX_CHECKSUMS).collect()
+    capped(kept.chain(fresh))
 }
 
 /// `existing` with those `found` that it lacks added: after a mismatch the
@@ -57,12 +57,7 @@ pub fn with_added(existing: &[Checksum], found: &[Checksum]) -> Vec<Checksum> {
     let fresh = found
         .iter()
         .filter(|new| !existing.iter().any(|old| is_same(old, new)));
-    existing
-        .iter()
-        .chain(fresh)
-        .take(MAX_CHECKSUMS)
-        .cloned()
-        .collect()
+    capped(existing.iter().chain(fresh).cloned())
 }
 
 /// `existing` with `pieces`, each replacing one of the same range and
@@ -82,5 +77,14 @@ pub fn with_pieces(existing: &[Checksum], pieces: Vec<Checksum>) -> Vec<Checksum
         .filter(|checksum| !is_replaced(checksum))
         .cloned()
         .collect();
-    kept.into_iter().chain(pieces).take(MAX_CHECKSUMS).collect()
+    capped(kept.into_iter().chain(pieces))
+}
+
+/// The first [`MAX_CHECKSUMS`] of `checksums`, whole-file ones before
+/// pieces, each kind in its order: range checking reads only whole-file
+/// ones, so pieces only fill what those leave.
+fn capped(checksums: impl Iterator<Item = Checksum>) -> Vec<Checksum> {
+    let (whole, pieces): (Vec<_>, Vec<_>) =
+        checksums.partition(|checksum| checksum.scope == ChecksumScope::WholeFile);
+    whole.into_iter().chain(pieces).take(MAX_CHECKSUMS).collect()
 }

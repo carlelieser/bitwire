@@ -1,5 +1,6 @@
 use std::fmt;
 
+use bw_core::api::ConnectionLimit;
 use bw_core::api::job::JobState;
 use bw_core::api::settings::SettingLayer;
 use bw_core::category::CategoryRefusal;
@@ -7,10 +8,12 @@ use bw_core::ids::{JobId, QueueId, RemovalId};
 use bw_core::job::State;
 use bw_core::limit_rules::LimitRefusal;
 use bw_core::path::PathError;
-use bw_core::ports::{AdapterFailure, StateError, StorageError};
+use bw_core::ports::{AdapterFailure, PluginRefusal, StateError, StorageError};
 use bw_core::request_rules::RequestRefusal;
+use bw_core::retention::RetentionRule;
 use bw_core::setting_rules::SettingRefusal;
 use bw_core::text_bounds::TooLong;
+use bw_core::time::Timestamp;
 
 /// Why a use case was refused or could not run. `Display` is the reason
 /// alone, for people: the kind travels as the variant, and on the wire as
@@ -33,9 +36,9 @@ pub enum AppError {
     RequestOption(RequestRefusal),
     /// A link or folder longer than a job's may be.
     TooLong(TooLong),
-    /// The folder category sorting would put a new job in is longer than a
-    /// job's may be; `row` is the job's place in an add of several.
-    SortedFolderTooLong {
+    /// A new job's file path, its folder and name together, is longer than
+    /// a job's folder may be; `row` is the job's place in an add of several.
+    PathTooLong {
         refusal: TooLong,
         row: Option<usize>,
     },
@@ -54,6 +57,8 @@ pub enum AppError {
     },
     /// A speed limit that is not one.
     Limit(LimitRefusal),
+    /// A `history.retention` that is not one.
+    Retention(RetentionRule),
     /// A setting's value outside what the setting allows.
     Setting(SettingRefusal),
     /// A file of this name is already in the folder.
@@ -70,6 +75,16 @@ pub enum AppError {
     Adapter(AdapterFailure),
     Storage(StorageError),
     State(StateError),
+    /// A `plugin.*` call the plugin port refused.
+    Plugin(PluginRefusal),
+    /// The engine is stopping, so the work did not begin.
+    Stopping,
+    /// `job.probe` sent nothing: every connection this limit allows stayed
+    /// in use for as long as it waits.
+    ConnectionsInUse(ConnectionLimit),
+    /// `job.probe` sent nothing: the host is quiet after a `Retry-After`
+    /// until this time.
+    HostBusy(Timestamp),
     /// The request context could not be sealed: the credential store is
     /// unavailable, or the key is missing; the failure's detail says which.
     Credentials(AdapterFailure),
@@ -85,6 +100,12 @@ impl From<LimitRefusal> for AppError {
 impl From<PathError> for AppError {
     fn from(error: PathError) -> Self {
         Self::InvalidInput(format!("the file's path {}", error.reason()))
+    }
+}
+
+impl From<PluginRefusal> for AppError {
+    fn from(refusal: PluginRefusal) -> Self {
+        Self::Plugin(refusal)
     }
 }
 
@@ -107,7 +128,7 @@ impl fmt::Display for AppError {
             ),
             Self::InvalidInput(reason) | Self::InvalidPolicy(reason) => formatter.write_str(reason),
             Self::RequestOption(refusal) => write!(formatter, "{refusal}"),
-            Self::TooLong(refusal) | Self::SortedFolderTooLong { refusal, .. } => {
+            Self::TooLong(refusal) | Self::PathTooLong { refusal, .. } => {
                 write!(formatter, "{refusal}")
             }
             Self::Category(refusal) => write!(formatter, "{refusal}"),
@@ -115,6 +136,7 @@ impl fmt::Display for AppError {
                 write!(formatter, "{key} is set by {origin}, which takes precedence")
             }
             Self::Limit(refusal) => write!(formatter, "{refusal}"),
+            Self::Retention(rule) => write!(formatter, "history.retention {rule}"),
             Self::Setting(refusal) => {
                 let reason = crate::settings::allowed_reason(&refusal.allowed);
                 write!(formatter, "{} {reason}", refusal.key)
@@ -127,8 +149,20 @@ impl fmt::Display for AppError {
             Self::Adapter(failure) => write!(formatter, "{failure}"),
             Self::Storage(error) => write!(formatter, "{error}"),
             Self::State(error) => write!(formatter, "{error}"),
+            Self::Plugin(refusal) => write!(formatter, "{refusal}"),
             Self::Credentials(error) => write!(formatter, "{error}"),
+            Self::Stopping => formatter.write_str("the engine is stopping"),
+            Self::ConnectionsInUse(limit) => formatter.write_str(in_use(*limit)),
+            Self::HostBusy(_) => formatter.write_str("the host asked to wait"),
         }
+    }
+}
+
+/// Why a probe found no connection free under `limit`.
+fn in_use(limit: ConnectionLimit) -> &'static str {
+    match limit {
+        ConnectionLimit::Host => "every connection the host's limit allows stayed in use",
+        ConnectionLimit::Global => "every connection the global limit allows stayed in use",
     }
 }
 
@@ -144,14 +178,14 @@ impl AppError {
     }
 
     /// The refusal of the add at `row`, which names the row when it is an
-    /// input no protocol takes or the folder its category gives it.
+    /// input no protocol takes or a file path too long.
     pub(crate) fn at_row(self, row: usize) -> Self {
         match self {
             Self::Unsupported { input, .. } => Self::Unsupported {
                 input,
                 row: Some(row),
             },
-            Self::SortedFolderTooLong { refusal, .. } => Self::SortedFolderTooLong {
+            Self::PathTooLong { refusal, .. } => Self::PathTooLong {
                 refusal,
                 row: Some(row),
             },

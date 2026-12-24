@@ -3,9 +3,10 @@
 
 use std::time::Duration;
 
+use bw_core::bounded::Message;
 use bw_core::ids::JobId;
 use bw_core::job::{Event, PauseReason};
-use bw_core::log::LogEvent;
+use bw_core::log::{LogEvent, LoggedMessage};
 use bw_core::ports::{AdapterFailure, ClockPort, JobRecord, NetEnvPort};
 use tokio::sync::watch;
 
@@ -23,7 +24,6 @@ const NETWORK_POLL: Duration = Duration::from_secs(2);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Stop {
     Pause,
-    Remove,
 }
 
 /// Why an attempt ended before the job completed.
@@ -53,12 +53,7 @@ impl From<AdapterFailure> for Halt {
 }
 
 pub(crate) async fn run(shared: &Shared, id: JobId, mut stop: watch::Receiver<Option<Stop>>) {
-    let mut attempt = Attempt {
-        shared,
-        id,
-        stop: &mut stop,
-        is_quiet_waived: shared.caps.take_quiet_waiver(id),
-    };
+    let mut attempt = Attempt::new(shared, id, &mut stop);
     let mut attempts = 0;
     loop {
         let outcome = attempt.run().await;
@@ -84,7 +79,7 @@ pub(crate) async fn run(shared: &Shared, id: JobId, mut stop: watch::Receiver<Op
         }
         attempts = if has_progressed { 1 } else { attempts + 1 };
         let backoff = Backoff::from(&*shared.settings.get());
-        let Some(delay) = backoff.delay(&failure, attempts) else {
+        let Some(delay) = backoff.delay(&failure, attempts, &*shared.random) else {
             return fail(shared, id, failure).await;
         };
         if !wait(&mut attempt, delay, failure).await {
@@ -108,7 +103,7 @@ async fn fail(shared: &Shared, id: JobId, failure: AdapterFailure) {
         event: Event::Fatal(failure.kind),
         command: "job actor",
         edit: |job: &mut JobRecord| {
-            job.error_message = Some(failure.message);
+            job.error_message = Some(Message::cut(failure.message));
             job.error_detail = failure.detail;
             job.error_challenge = failure.challenge.map(|challenge| *challenge);
         },
@@ -139,9 +134,7 @@ async fn wait_for_network(attempt: &mut Attempt<'_>) -> bool {
         _ = stopped(attempt.stop) => return false,
         () = until_online(net_env, &*jobs.clock) => {}
     }
-    jobs.apply(attempt.id, Event::WaitEnded, "network up")
-        .await
-        .is_ok()
+    attempt.start_again(Event::WaitEnded, "network up").await.is_ok()
 }
 
 async fn until_online(net_env: &dyn NetEnvPort, clock: &dyn ClockPort) {
@@ -157,9 +150,8 @@ async fn wait(attempt: &mut Attempt<'_>, delay: Duration, failure: AdapterFailur
     let retry_at = wall_after(&*jobs.clock, delay);
     let retrying = LogEvent::Retrying {
         error: failure.kind,
-        message: failure.message,
+        message: LoggedMessage::cut(failure.message),
         retry_at: retry_at.0,
-        is_truncated: false,
     };
     let change = Change {
         event: Event::Stalled,
@@ -176,7 +168,5 @@ async fn wait(attempt: &mut Attempt<'_>, delay: Duration, failure: AdapterFailur
         _ = stopped(attempt.stop) => return false,
         () = jobs.clock.sleep(delay) => {}
     }
-    jobs.apply(attempt.id, Event::WaitEnded, "job actor")
-        .await
-        .is_ok()
+    attempt.start_again(Event::WaitEnded, "job actor").await.is_ok()
 }

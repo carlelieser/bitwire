@@ -73,7 +73,7 @@ describe("JobSync", () => {
     const sync = new JobSync(new EngineApi(engine), table, { changed: () => undefined });
 
     const started = sync.start(engine);
-    engine.listener({ method: "job.state", params: { seq: 1, id: "j1", previous: "queued", job: job("j1", "active") } });
+    engine.listener({ method: "job.state", params: { seq: 1, id: "j1", previous: "queued", current: "active", job: job("j1", "active") } });
     engine.open();
     await started;
 

@@ -30,6 +30,11 @@ impl Coverage {
         }
     }
 
+    /// Where the last range written ends; 0 when none is.
+    pub fn claimed_end(&self) -> u64 {
+        self.complete().last().map_or(0, |range| range.end)
+    }
+
     /// The ranges written, in order.
     pub fn complete(&self) -> Vec<Range<u64>> {
         match self {

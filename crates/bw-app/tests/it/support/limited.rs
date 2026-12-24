@@ -40,6 +40,7 @@ impl Parts {
     async fn start(self, settings: Settings) -> Limited {
         let events = Arc::new(Events::default());
         let ports = Ports {
+            plugins: std::sync::Arc::new(bw_testkit::fakes::NoPlugins::default()),
             state: self.port.clone(),
             storage: self.storage.clone(),
             protocols: vec![self.protocol.clone()],
@@ -48,6 +49,7 @@ impl Parts {
             net_env: Arc::new(FakeNetEnv::default()),
             verifiers: vec![Arc::new(FnvVerifier::default())],
             credentials: Arc::new(MemoryCredentials::default()),
+            random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
         };
         let engine = Engine::start(ports, settings, Layers::default())
             .await

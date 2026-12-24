@@ -16,7 +16,7 @@ async fn settled(peer: &mut Peer, input: &str, state: &str) -> Value {
     let id = add(peer, input, None).await;
     loop {
         let event = peer.notification_named("job.state").await;
-        if event["id"] == id && event["job"]["state"] == state {
+        if event["id"] == id && event["current"] == state {
             return id;
         }
     }
@@ -45,7 +45,7 @@ async fn finished_jobs_are_cleared_and_the_rest_stay() {
         .ok("job.remove", json!({ "filter": { "state": "complete" } }))
         .await;
 
-    assert_eq!(removed["removed"], json!([finished]));
+    assert_eq!(removed["ids"], json!([finished]));
     assert_eq!(ids(&peer.ok("job.list", json!({})).await), [running]);
 }
 

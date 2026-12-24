@@ -5,6 +5,7 @@ use std::path::{Component, Path, PathBuf};
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use unicase::UniCase;
 use unicode_normalization::UnicodeNormalization;
 
 use crate::filename::{MAX_NAME_BYTES, cut_to};
@@ -103,18 +104,48 @@ pub struct NameFolding {
 }
 
 impl NameFolding {
+    /// The coarsest folding, for names whose volume is not known (a
+    /// category's default folder): case and normalization both ignored, so
+    /// it joins every pair NTFS or APFS holds as one.
+    pub const STRICTEST: Self = Self {
+        is_case_insensitive: true,
+        is_normalization_insensitive: true,
+    };
+
     /// The form of `name` that every name the volume holds as the same one
-    /// shares.
+    /// shares. Ignoring case, it is at least as coarse as both NTFS, which
+    /// upper-cases each character alone (`ı` and `i` are both `I`), and
+    /// APFS, which applies full Unicode case folding (`ß` is `ss`, final
+    /// `ς` is `σ`): each character is upper-cased alone, then the whole is
+    /// folded.
     pub fn key(self, name: &str) -> String {
-        let composed: String = if self.is_normalization_insensitive {
-            name.nfc().collect()
+        if name.is_ascii() {
+            return self.ascii_key(name);
+        }
+        let decomposed: String = if self.is_normalization_insensitive {
+            name.nfd().collect()
         } else {
             name.to_owned()
         };
-        if self.is_case_insensitive {
-            composed.to_lowercase()
+        let cased = if self.is_case_insensitive {
+            decomposed.chars().map(upper_alone).map(folded).collect()
         } else {
-            composed
+            decomposed
+        };
+        if self.is_normalization_insensitive {
+            cased.nfc().collect()
+        } else {
+            cased
+        }
+    }
+
+    /// An ASCII name's key: it has no other Unicode form, and folding it
+    /// is lowering it.
+    fn ascii_key(self, name: &str) -> String {
+        if self.is_case_insensitive {
+            name.to_ascii_lowercase()
+        } else {
+            name.to_owned()
         }
     }
 
@@ -125,7 +156,30 @@ impl NameFolding {
     }
 }
 
-/// An open part file, issued by `StoragePort::prepare`.
+/// `character`'s upper case when that is one character, else itself.
+fn upper_alone(character: char) -> char {
+    let mut upper = character.to_uppercase();
+    match (upper.next(), upper.next()) {
+        (Some(alone), None) => alone,
+        _ => character,
+    }
+}
+
+/// `character`'s full Unicode case folding. `unicase` 2.9 gives a fold of
+/// three characters in the wrong order (`ﬃ` as `iff`), and lowering the
+/// upper case gives every such fold, so those take that path.
+fn folded(character: char) -> String {
+    let mut buffer = [0; 4];
+    let folded = UniCase::unicode(&*character.encode_utf8(&mut buffer)).to_folded_case();
+    if folded.chars().nth(2).is_some() {
+        character.to_uppercase().flat_map(char::to_lowercase).collect()
+    } else {
+        folded
+    }
+}
+
+/// An open part file, issued by `StoragePort::prepare`, or a finished file
+/// opened to read by `StoragePort::open_finished`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct PartHandle(u64);
 

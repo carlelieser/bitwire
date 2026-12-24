@@ -6,8 +6,7 @@ use std::time::{Duration, Instant};
 
 use bw_core::checksum::{Checksum, with_added};
 use bw_core::job::JobErrorKind;
-use bw_core::ports::{AdapterFailure, ByteStream, ContentDigests, JobRecord, Retry};
-use bw_core::request::RangeRequest;
+use bw_core::ports::{AdapterFailure, ContentDigests, JobRecord, Retry};
 
 use super::Fetch;
 use super::content_check::{ContentCheck, Opened};
@@ -15,8 +14,18 @@ use super::received::Received;
 use super::response::Connection;
 use super::segment::{Hold, Segment};
 use crate::actor::Halt;
+use crate::caps::Permit;
+use crate::gateway::{Ask, Response};
 use crate::halt::protocol_failure;
 use crate::live::ConnectionStatus;
+
+/// What a running connection holds: its segment, what it read, and its
+/// place under the caps, until it ends.
+pub(super) struct Lane {
+    pub hold: Hold,
+    pub read: Arc<Received>,
+    pub permit: Permit,
+}
 
 /// What the coordinator knows about a running connection.
 #[derive(Debug)]
@@ -77,20 +86,20 @@ impl Link {
 /// Fetches the segment, one request at a time: the whole of it, or, once
 /// the job has seen a content digest, one piece at a time, so a dropped
 /// response costs at most a piece and each piece that passes counts.
-/// A `Retry-After` in reply to a piece quiets the job, and its host, at
-/// once, before another connection asks for its next piece; otherwise the
-/// coordinator does when it handles the failure, as without pieces.
-pub(super) async fn run(fetch: Arc<Fetch>, hold: Hold, read: Arc<Received>) -> Result<(), Halt> {
-    let fetched = fetch_segment(&fetch, &hold, &read).await;
-    if let Err(Halt::Failure { failure, .. }) = &fetched
-        && is_by_piece(&fetch)
-    {
+/// A `Retry-After` quiets the job, and its host, before the lane, and so
+/// the connection's permit, is let go: no request waiting for that permit,
+/// nor another connection asking for its next piece, sends before it.
+pub(super) async fn run(fetch: Arc<Fetch>, mut lane: Lane) -> Result<(), Halt> {
+    let fetched = fetch_segment(&fetch, &mut lane).await;
+    if let Err(Halt::Failure { failure, .. }) = &fetched {
         fetch.quiet.hold_back(failure, fetch.clock.now());
     }
+    drop(lane);
     fetched
 }
 
-async fn fetch_segment(fetch: &Fetch, hold: &Hold, read: &Received) -> Result<(), Halt> {
+async fn fetch_segment(fetch: &Fetch, lane: &mut Lane) -> Result<(), Halt> {
+    let Lane { hold, read, permit } = lane;
     let segment = hold.segment();
     let connection = Connection { fetch, segment, read };
     // Bytes kept from the start are a recheck's, asked for whole at first.
@@ -117,10 +126,12 @@ async fn fetch_segment(fetch: &Fetch, hold: &Hold, read: &Received) -> Result<()
             // Kept from a split until the headers show whether a check covers it.
             hold.keep(asked.end);
         }
-        let stream = open(fetch, &asked).await?;
-        let opened = connection.opened(hold, stream.content_digests(), &asked).await?;
+        let mut response = open(fetch, permit, &asked).await?;
+        let opened = connection
+            .opened(hold, response.content_digests(), &asked)
+            .await?;
         let Opened::Read(check) = opened else { continue };
-        connection.copy(stream, asked.start, check).await?;
+        connection.copy(&mut *response, asked.start, check).await?;
         if segment.is_done() {
             return Ok(());
         }
@@ -201,14 +212,13 @@ fn is_beyond_a_piece(fetch: &Fetch, check: &ContentCheck) -> bool {
     check.covered() > fetch.piece
 }
 
-async fn open(fetch: &Fetch, asked: &Range<u64>) -> Result<Box<dyn ByteStream>, Halt> {
-    let request = request(fetch, asked);
-    fetch.protocol.open(request).await.map_err(protocol_failure)
+async fn open<'p>(fetch: &Fetch, permit: &'p mut Permit, asked: &Range<u64>) -> Result<Response<'p>, Halt> {
+    let ask = ask(fetch, asked);
+    fetch.protocol.open(permit, ask).await.map_err(protocol_failure)
 }
 
-fn request(fetch: &Fetch, asked: &Range<u64>) -> RangeRequest {
-    RangeRequest {
-        source: fetch.source.clone(),
+fn ask(fetch: &Fetch, asked: &Range<u64>) -> Ask {
+    Ask {
         context: fetch.context.clone(),
         options: fetch.options.clone(),
         range: asked.clone(),

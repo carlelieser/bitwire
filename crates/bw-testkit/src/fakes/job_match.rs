@@ -23,9 +23,8 @@ pub fn matches(job: &JobRecord, filter: &JobMatch) -> bool {
 }
 
 /// The page of `jobs` that `query` reads, in its order.
-pub fn page(jobs: &[JobRecord], query: &JobQuery) -> Vec<JobRecord> {
+pub fn page<'a>(jobs: impl Iterator<Item = &'a JobRecord>, query: &JobQuery) -> Vec<JobRecord> {
     let mut found: Vec<&JobRecord> = jobs
-        .iter()
         .filter(|job| query.is_after_cursor(job))
         .filter(|job| matches(job, &query.filter))
         .collect();
@@ -35,12 +34,12 @@ pub fn page(jobs: &[JobRecord], query: &JobQuery) -> Vec<JobRecord> {
 
 /// The page of `jobs` a list of `query` shows: at most its limit, the
 /// cursor after the last when more follow, and its total when it has one.
-pub fn listed(jobs: &[JobRecord], query: &JobQuery) -> JobPage<JobRecord> {
+pub fn listed<'a>(jobs: impl Iterator<Item = &'a JobRecord> + Clone, query: &JobQuery) -> JobPage<JobRecord> {
     let one_more = JobQuery {
         limit: query.limit.saturating_add(1),
         ..query.clone()
     };
-    let mut items = page(jobs, &one_more);
+    let mut items = page(jobs.clone(), &one_more);
     let has_more = items.len() > query.limit;
     items.truncate(query.limit);
     let next = items
@@ -66,7 +65,7 @@ pub fn as_ids(page: JobPage<JobRecord>, order: JobOrder) -> JobPage<JobCursor> {
 }
 
 /// How many of `jobs` `filter` matches.
-pub fn count(jobs: &[JobRecord], filter: &JobMatch) -> u64 {
-    let matching = jobs.iter().filter(|job| matches(job, filter));
+pub fn count<'a>(jobs: impl Iterator<Item = &'a JobRecord>, filter: &JobMatch) -> u64 {
+    let matching = jobs.filter(|job| matches(job, filter));
     u64::try_from(matching.count()).expect("job count fits u64")
 }

@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use async_trait::async_trait;
 use bw_core::path::{ConflictPolicy, FinalPath, NameFolding, PartHandle, TargetPath};
-use bw_core::ports::{FreeSpace, Preallocate, StorageError, StoragePort, Trashed};
+use bw_core::ports::{FinishedFile, FreeSpace, Preallocate, StorageError, StoragePort, Trashed};
 use bw_testkit::fakes::MemoryStorage;
 use bytes::Bytes;
 use tokio::sync::watch;
@@ -130,6 +130,10 @@ impl StoragePort for HeldReads {
         self.inner.exists(file).await
     }
 
+    async fn part_size(&self, target: &TargetPath) -> Result<Option<u64>, StorageError> {
+        self.inner.part_size(target).await
+    }
+
     async fn is_folder(&self, file: &TargetPath) -> Result<bool, StorageError> {
         self.inner.is_folder(file).await
     }
@@ -144,5 +148,9 @@ impl StoragePort for HeldReads {
 
     async fn free_space(&self, folder: &Path) -> Result<FreeSpace, StorageError> {
         self.inner.free_space(folder).await
+    }
+
+    async fn open_finished(&self, folder: &Path, placed: &str) -> Result<FinishedFile, StorageError> {
+        self.inner.open_finished(folder, placed).await
     }
 }

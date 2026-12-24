@@ -3,9 +3,12 @@
 import type { Accessor } from "solid-js";
 
 import type { LiveCategories } from "../categories/list";
+import { keptAtAdd } from "../category/kept";
 import { Button, FieldMessage } from "../components";
 import type { FsFreeSpaceParams, QueueView } from "../engine/rpc.gen";
 import type { AddForm } from "./form";
+import { type NameState, previewOf } from "./namePreview";
+import { PATH_TOO_LONG_REASON } from "./pathRefusal";
 import { folderSource } from "./queues";
 import type { SortedFolders } from "./sorted";
 
@@ -33,8 +36,22 @@ export function spaceQuestion(form: AddForm, context: FolderContext): FsFreeSpac
   return { ...(directory === "" ? {} : { directory }), ...(queue === undefined ? {} : { queue: queue.id }) };
 }
 
-/** What the folder field says: an invalid path first, then a picker failure, then the source of the folder. */
-function folderMessage(form: AddForm, context: FolderContext): { severity: "info" | "danger"; text: string } {
+/** Where a row whose category's folder is too long saves instead, and what the field says of it. */
+interface Kept {
+  text: string;
+  folder: string;
+}
+
+/** What the folder field says of the row shown whose category's folder is too long: where it saves instead, the folder given else the download folder (P-40). */
+export function keptSource(form: AddForm, names: NameState, categories: LiveCategories): Kept | undefined {
+  const entry = form.selected();
+  const kept = entry === undefined ? undefined : previewOf(names, entry.input)?.folderKept;
+  const folder = form.folder().trim() || categories.downloadFolder;
+  return kept === undefined ? undefined : { text: keptAtAdd(kept.category, categories.items, folder), folder };
+}
+
+/** What the folder field says: an invalid path first, then a picker failure, then a row's path too long, then the source of the folder. */
+function folderMessage(form: AddForm, context: FolderContext, kept: Kept | undefined): { severity: "info" | "danger"; text: string } {
   const failure = form.folderFailure();
   if (!form.isFolderValid()) {
     return { severity: "danger", text: "Enter a full folder path." };
@@ -42,7 +59,10 @@ function folderMessage(form: AddForm, context: FolderContext): { severity: "info
   if (failure !== undefined) {
     return { severity: "danger", text: failure };
   }
-  return { severity: "info", text: folderSource(form.folder(), context.queue, sortedFor(form, context)) };
+  if (form.tally.amount("pathRefused") > 0) {
+    return { severity: "danger", text: PATH_TOO_LONG_REASON };
+  }
+  return { severity: "info", text: kept?.text ?? folderSource(form.folder(), context.queue, sortedFor(form, context)) };
 }
 
 /** The folder the field would use when empty, so the dialog shows where the files go. */
@@ -58,9 +78,9 @@ function folderPlaceholder(form: AddForm, context: FolderContext): string {
   return categories.isLoaded ? categories.downloadFolder : "";
 }
 
-export function FolderField(props: { form: AddForm; context: Accessor<FolderContext>; onChoose: () => void }) {
-  const isValid = () => props.form.isFolderValid();
-  const message = () => folderMessage(props.form, props.context());
+export function FolderField(props: { form: AddForm; context: Accessor<FolderContext>; kept: () => Kept | undefined; onChoose: () => void }) {
+  const message = () => folderMessage(props.form, props.context(), props.kept());
+  const isValid = () => props.form.isFolderValid() && props.form.tally.amount("pathRefused") === 0;
   return (
     <div class="bw-field">
       <label for="add-folder">Folder</label>
@@ -69,7 +89,7 @@ export function FolderField(props: { form: AddForm; context: Accessor<FolderCont
           id="add-folder"
           class="bw-input"
           spellcheck={false}
-          placeholder={folderPlaceholder(props.form, props.context())}
+          placeholder={props.kept()?.folder ?? folderPlaceholder(props.form, props.context())}
           value={props.form.folder()}
           aria-invalid={!isValid()}
           aria-describedby="add-folder-message"

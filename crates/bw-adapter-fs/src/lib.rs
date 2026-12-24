@@ -8,6 +8,7 @@
 mod allocate;
 mod claim;
 mod finalize;
+mod finished;
 mod folder;
 mod folding;
 mod io;
@@ -15,33 +16,34 @@ mod io;
 mod movers;
 mod noreplace;
 mod part;
+mod parts;
 mod relocate;
 mod space;
 mod trash;
 mod writer;
 
-use std::collections::HashMap;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::Arc;
 
 use async_trait::async_trait;
 use bw_core::path::{ConflictPolicy, FinalPath, NameFolding, PartHandle, TargetPath};
-use bw_core::ports::{FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort, Trashed};
+use bw_core::ports::{
+    FinishedFile, FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort, Trashed,
+};
 use bytes::Bytes;
 
-use crate::io::{storage_error, unknown_part};
+use crate::io::storage_error;
 use crate::noreplace::Mover;
-use crate::part::{open_part, part_path, read_range};
+use crate::part::{open_part, part_path, part_size, read_range};
+use crate::parts::Parts;
 use crate::trash::Trash;
-use crate::writer::{Pool, Queue};
+use crate::writer::Pool;
 
 /// Part files on the local filesystem.
 #[derive(Debug)]
 pub struct FsStorage {
-    next_part: AtomicU64,
-    parts: Mutex<HashMap<u64, Arc<OpenPart>>>,
+    parts: Parts,
     writers: Pool,
     trash: Trash,
     mover: Mover,
@@ -60,12 +62,6 @@ impl Default for FsOptions {
     }
 }
 
-#[derive(Debug)]
-struct OpenPart {
-    pub(crate) target: PathBuf,
-    pub(crate) queue: Arc<Queue>,
-}
-
 impl Default for FsStorage {
     fn default() -> Self {
         Self::new()
@@ -79,8 +75,7 @@ impl FsStorage {
 
     pub fn with_options(options: FsOptions) -> Self {
         Self {
-            next_part: AtomicU64::new(0),
-            parts: Mutex::default(),
+            parts: Parts::default(),
             writers: Pool::new(options.writer_threads),
             trash: Trash::System,
             mover: Mover::Native,
@@ -100,27 +95,6 @@ impl FsStorage {
     pub fn with_trash_folder(mut self, folder: PathBuf) -> Self {
         self.trash = Trash::Folder(folder);
         self
-    }
-
-    fn lock(&self) -> MutexGuard<'_, HashMap<u64, Arc<OpenPart>>> {
-        self.parts.lock().expect("part table lock")
-    }
-
-    fn get(&self, part: &PartHandle, operation: &'static str) -> Result<Arc<OpenPart>, StorageError> {
-        self.lock()
-            .get(&part.id())
-            .cloned()
-            .ok_or_else(|| unknown_part(operation))
-    }
-
-    fn take(&self, part: PartHandle, operation: &'static str) -> Result<Arc<OpenPart>, StorageError> {
-        self.lock()
-            .remove(&part.id())
-            .ok_or_else(|| unknown_part(operation))
-    }
-
-    fn is_open(&self, target: &Path) -> bool {
-        self.lock().values().any(|part| part.target == target)
     }
 }
 
@@ -149,7 +123,7 @@ impl StoragePort for FsStorage {
         preallocate: Preallocate,
     ) -> Result<PartHandle, StorageError> {
         let target = target.as_path().to_owned();
-        if self.is_open(&target) {
+        if self.parts.is_open(&target) {
             return Err(StorageError {
                 kind: StorageErrorKind::AlreadyExists,
                 operation: "prepare",
@@ -158,24 +132,30 @@ impl StoragePort for FsStorage {
             });
         }
         let part = blocking("prepare", move || open_part(&target, size, preallocate)).await?;
-        let id = self.next_part.fetch_add(1, Ordering::Relaxed) + 1;
-        self.lock().insert(id, Arc::new(part));
-        Ok(PartHandle::new(id))
+        Ok(self.parts.insert(part))
     }
 
     async fn write_at(&self, part: &PartHandle, offset: u64, data: Bytes) -> Result<(), StorageError> {
-        let part = self.get(part, "write_at")?;
+        let part = self.parts.get(part, "write_at")?;
+        if part.is_finished {
+            return Err(finished::read_only("write_at", &part.target));
+        }
         self.writers.write(&part.queue, offset, data).await
     }
 
     async fn read_at(&self, part: &PartHandle, range: Range<u64>) -> Result<Bytes, StorageError> {
-        let queue = Arc::clone(&self.get(part, "read_at")?.queue);
+        let queue = Arc::clone(&self.parts.get(part, "read_at")?.queue);
         queue.drain().await?;
         blocking("read_at", move || read_range(&queue, range)).await
     }
 
     async fn flush(&self, part: &PartHandle) -> Result<(), StorageError> {
-        let queue = Arc::clone(&self.get(part, "flush")?.queue);
+        let part = self.parts.get(part, "flush")?;
+        // Nothing was written, and Windows syncs only a handle that writes.
+        if part.is_finished {
+            return Ok(());
+        }
+        let queue = Arc::clone(&part.queue);
         queue.drain().await?;
         blocking("flush", move || {
             queue
@@ -188,13 +168,13 @@ impl StoragePort for FsStorage {
 
     /// Writes what is queued, then lets go of the part.
     async fn close(&self, handle: PartHandle) -> Result<(), StorageError> {
-        self.take(handle, "close")?.queue.drain().await
+        self.parts.take(handle, "close")?.queue.drain().await
     }
 
     /// Releases the handle either way; a part that could not be placed stays
     /// on disk, and `prepare` reopens it.
     async fn finalize(&self, handle: PartHandle, policy: ConflictPolicy) -> Result<FinalPath, StorageError> {
-        let part = self.take(handle, "finalize")?;
+        let part = self.parts.take_part(handle, "finalize")?;
         part.queue.drain().await?;
         let mover = self.mover;
         let placed = blocking("finalize", move || {
@@ -207,7 +187,7 @@ impl StoragePort for FsStorage {
     }
 
     async fn discard(&self, handle: PartHandle) -> Result<(), StorageError> {
-        let queue = Arc::clone(&self.take(handle, "discard")?.queue);
+        let queue = Arc::clone(&self.parts.take_part(handle, "discard")?.queue);
         queue.forget();
         // A write already underway may fail as the file goes; that is moot.
         let _ = queue.drain().await;
@@ -219,7 +199,7 @@ impl StoragePort for FsStorage {
 
     async fn relocate(&self, from: &TargetPath, to: &TargetPath) -> Result<(), StorageError> {
         let (from, to) = (from.as_path().to_owned(), to.as_path().to_owned());
-        if self.is_open(&from) || self.is_open(&to) {
+        if self.parts.is_open(&from) || self.parts.is_open(&to) {
             return Err(relocate::taken(&to, "a part of this file is open"));
         }
         blocking("relocate", move || relocate::move_part(&from, &to)).await
@@ -236,12 +216,29 @@ impl StoragePort for FsStorage {
         blocking("restore", move || trash.give_back(&trashed, &file, mover)).await
     }
 
+    async fn open_finished(&self, folder: &Path, placed: &str) -> Result<FinishedFile, StorageError> {
+        let (folder, placed) = (folder.to_owned(), placed.to_owned());
+        let opened = blocking("open_finished", move || finished::open_finished(&folder, &placed));
+        let opened = opened.await?;
+        Ok(FinishedFile {
+            handle: self.parts.insert(opened.part),
+            size: opened.size,
+            modified: opened.modified,
+            identity: opened.identity,
+        })
+    }
+
     async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError> {
         let file = file.as_path().to_owned();
         blocking("exists", move || {
             claim::is_held(&file).map_err(|error| storage_error("exists", &file, &error))
         })
         .await
+    }
+
+    async fn part_size(&self, target: &TargetPath) -> Result<Option<u64>, StorageError> {
+        let part = part_path(target.as_path());
+        blocking("part_size", move || part_size(&part)).await
     }
 
     async fn is_folder(&self, file: &TargetPath) -> Result<bool, StorageError> {
