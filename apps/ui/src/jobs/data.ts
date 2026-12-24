@@ -23,9 +23,11 @@ export function createJobsData(transport: EngineTransport, sidebar: SidebarState
   const api = new EngineApi(transport);
   const table = new JobTable();
   const refresh = createRefresh();
-  const [failure, setFailure] = createSignal<string | null>(null);
+  const [loadFailure, setFailure] = createSignal<string | null>(null);
+  const [countsFailure, setCountsFailure] = createSignal<string | null>(null);
   const [isLoaded, setLoaded] = createSignal(false);
   const listeners = new Set<AppliedListener>();
+  const failure = () => loadFailure() ?? countsFailure();
   const sync = new JobSync(api, table, (change, notification) => {
     refresh.markDirty();
     if (notification !== null) {
@@ -43,7 +45,10 @@ export function createJobsData(transport: EngineTransport, sidebar: SidebarState
   const queueNames = createMemo(() => new Map((queues() ?? []).map((queue) => [queue.id, queue.name])));
   const liveCategories = createLiveCategories(api, transport, (error) => setFailure(`Bitwire couldn't load your categories: ${reasonOf(error)}`));
   const categoryLabels = createMemo(() => categoryNames(liveCategories().items));
-  const counts = createLiveCounts(api, transport, link, (error) => setFailure(`Bitwire couldn't load your download counts: ${reasonOf(error)}`));
+  const counts = createLiveCounts(api, transport, link, {
+    failed: (error) => setCountsFailure(`Bitwire couldn't load your download counts: ${reasonOf(error)}`),
+    recovered: () => setCountsFailure(null),
+  });
   const viewCount = () => {
     const current = counts();
     return current === null ? undefined : countOf(current, sidebar.view());
