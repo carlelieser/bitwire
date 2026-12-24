@@ -1,6 +1,7 @@
-import { createSignal, For, Show } from "solid-js";
+import { createSignal, For, Match, Show, Switch } from "solid-js";
 
-import { Button, toasts } from "../components";
+import { Button, toasts, Value } from "../components";
+import { message } from "../i18n";
 import type { Shell } from "../shell";
 import { canCheck, createUpdates, resultText } from "../update/status";
 import type { Connection } from "./connection";
@@ -24,11 +25,19 @@ export function StartFailed(props: { failure: FailedConnection; shell: Shell; on
   };
   return (
     <div class="start-failed" role="alert">
-      <h1 class="title">{isNewerData() ? props.failure.cause : "Bitwire couldn't start the engine."}</h1>
+      <h1 class="title">{isNewerData() ? <Value>{props.failure.cause}</Value> : message("engine-start-failed-title")}</h1>
       <Show when={!isNewerData()}>
-        <p>{props.failure.cause}</p>
+        <p>
+          <Value>{props.failure.cause}</Value>
+        </p>
       </Show>
-      <Show when={refusal()}>{(why) => <p>{why()}</p>}</Show>
+      <Show when={refusal()}>
+        {(why) => (
+          <p>
+            <Value>{why()}</Value>
+          </p>
+        )}
+      </Show>
       <Show when={isNewerData()}>
         <UpdateResult updates={updates} />
       </Show>
@@ -44,7 +53,7 @@ export function StartFailed(props: { failure: FailedConnection; shell: Shell; on
         </For>
         <Show when={isNewerData() && updates.status().kind === "ready"}>
           <Button variant="primary" onClick={() => void updates.install()}>
-            Restart to update
+            {message("engine-restart-to-update")}
           </Button>
         </Show>
       </div>
@@ -52,11 +61,18 @@ export function StartFailed(props: { failure: FailedConnection; shell: Shell; on
   );
 }
 
-/** What the check found, or why it came to nothing. */
+/** What the check found, or why it came to nothing: the shell's reason, as a value. */
 function UpdateResult(props: { updates: ReturnType<typeof createUpdates> }) {
   return (
-    <Show when={props.updates.problem() ?? resultText(props.updates.status())}>
-      {(text) => <p role="status">{text()}</p>}
-    </Show>
+    <Switch>
+      <Match when={props.updates.problem()}>
+        {(problem) => (
+          <p role="status">
+            <Value>{problem()}</Value>
+          </p>
+        )}
+      </Match>
+      <Match when={resultText(props.updates.status())}>{(text) => <p role="status">{text()}</p>}</Match>
+    </Switch>
   );
 }

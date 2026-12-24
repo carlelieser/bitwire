@@ -25,4 +25,11 @@ describe("a report never carries the host's folders", () => {
   it("keeps the last two folders of a build kept elsewhere", () => {
     expect(buildLabel("/srv/out/abcdef12/linux-arm64/")).toBe("abcdef12/linux-arm64");
   });
+
+  it("names the earlier build without the host's folders, and only when one is set", () => {
+    const withOlder = renderReport({ ...IDENTITY, olderBuild: "/Users/someone/Projects/bitwire-qa/builds/0123abcd/linux-arm64" }, []);
+    expect(withOlder).toContain("made: builds/0123abcd/linux-arm64");
+    expect(withOlder).not.toContain("/Users/");
+    expect(renderReport(IDENTITY, [])).not.toContain("Earlier build");
+  });
 });

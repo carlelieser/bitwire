@@ -8,6 +8,7 @@ import { render } from "solid-js/web";
 
 import { AddWindow } from "../add/AddWindow";
 import { App } from "../App";
+import { startLocale } from "../i18n";
 import { LimitWindow } from "../limits/LimitWindow";
 import { engineGateway } from "../plugins/engineGateway";
 import { SettingsWindow } from "../settings/SettingsWindow";
@@ -28,6 +29,7 @@ if (root === null) {
 }
 const query = parseQuery(location.search);
 seedStorage(localStorage, query);
+startLocale({ locale: query.locale }, document.documentElement);
 document.documentElement.dataset["bitwirePreview"] = query.scenario;
 document.title = `bitwire-preview: ${query.scenario}`;
 
