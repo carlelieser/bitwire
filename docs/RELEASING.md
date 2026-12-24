@@ -2,7 +2,7 @@
 
 The **Release** workflow (`.github/workflows/release.yml`) builds the desktop
 bundle on all six targets in [ARCHITECTURE §15](ARCHITECTURE.md#15-build-and-release).
-Each bundle holds the app, `bitwired`, and `bitwire`.
+Each bundle holds the app, `bitwired`, `bitwire`, and `bitwire-nmhost`.
 
 | Platform      | Packages                |
 | ------------- | ----------------------- |
