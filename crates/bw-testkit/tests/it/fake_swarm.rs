@@ -108,7 +108,7 @@ fn a_piece_shared_with_a_skipped_file_waits_for_a_part_store() {
         .session
         .set_file_priorities(&[FilePriority::Low, FilePriority::High]);
     assert!(
-        joined.session.next_event().now_or_never().is_none(),
+        matches!(event(joined.session.as_mut()), SwarmEvent::Stats(_)),
         "no part, so nothing more to fetch"
     );
     assert_eq!(joined.swarm.told(JOB).priorities.len(), 2);
@@ -162,12 +162,13 @@ fn a_finished_session_uploads_under_its_rate_and_records_what_it_was_told() {
         (6_000, joined.torrent.total_size())
     );
     joined.session.set_rates(None, Some(0));
-    assert!(
-        joined.session.next_event().now_or_never().is_none(),
-        "a rate of 0 uploads nothing"
-    );
+    let SwarmEvent::Stats(stats) = event(joined.session.as_mut()) else {
+        panic!("no stats while held");
+    };
+    assert_eq!(stats.uploaded, 6_000, "a rate of 0 uploads nothing");
     assert!(joined.swarm.told(JOB).is_live);
-    joined.session.leave().now_or_never().expect("leaves at once");
+    let left = joined.session.leave().now_or_never().expect("leaves at once");
+    left.expect("flushes");
     let told = joined.swarm.told(JOB);
     assert_eq!((told.joins, told.is_live), (1, false));
     assert_eq!(told.rates, [(None, None), (None, Some(1_000)), (None, Some(0))]);
