@@ -1,6 +1,6 @@
 //! One announce to a UDP tracker (BEP 15): connect unless a connection id
 //! from the last minute is kept, then announce, each sent again with a
-//! longer wait when nothing comes back, all within one deadline.
+//! longer wait when nothing comes back, all within the announce's deadline.
 
 use std::net::SocketAddr;
 use std::time::Duration;
@@ -10,11 +10,6 @@ use url::{Host, Url};
 
 use super::network::TrackerSocket;
 use super::{TrackerClient, unreachable};
-
-/// The whole announce, lookup included: every try's wait.
-pub(super) fn deadline() -> Duration {
-    (0..udp::MAX_TRIES).map(udp::timeout).sum()
-}
 
 #[derive(Clone, Copy)]
 struct Attempt {
