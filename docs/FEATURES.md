@@ -586,8 +586,9 @@ Details the table leaves open.
   256 trackers and 64 web seeds at most; `x.pe` keeps at most 64 peers
   given as an IP address and port, since a host name would be looked up
   before the job runs, and the swarm is given only those on a public
-  address at port 1024 or above and off the blocked ports, as for a
-  tracker's peers; `so` (BEP 53)
+  address at port 1024 or above, and off the blocked ports once the
+  swarm's port filter is built (TODO), as a tracker's peers already are;
+  `so` (BEP 53)
   selects files by index and range: only a link's first `so` is read, it
   keeps at most 256 indices and ranges, kept as ranges however many files
   they cover, and one that is not indices and ranges within 500,000 files
