@@ -72,7 +72,8 @@ async function runWel01(context: ScenarioContext): Promise<boolean> {
   const isOnce = !secondText.includes("Skip setup");
   if (isBuilt) record.verify(WEL.once, { isMet: isOnce, observed: secondText, evidence: secondShots });
   else record.notBuilt({ ...WEL.once, docRefs: [...WEL.once.docRefs, NOT_BUILT] }, { observed: `no welcome flow on the first launch; the second shows:\n${secondText}`, evidence: secondShots });
-  return isBuilt && defaults.isDefault;
+  // P-68: while the flow is not built, the goal is the main window with the documented defaults.
+  return (isBuilt || isEmptyState) && defaults.isDefault;
 }
 
 export const WELCOME_SCENARIOS: Scenario[] = [

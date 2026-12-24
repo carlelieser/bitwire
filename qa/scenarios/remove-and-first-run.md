@@ -84,5 +84,5 @@ to `qa-base`.
   3. Quit and start the app again — wait: main window, bound 10 s.
      - Check 3.1 [D2]: no welcome flow.
 - While F-5.1's Welcome flow carries its status clause (P-68: "This is not built yet: until it is, every launch, the first included, opens on the main window, and Settings → General has no way to run the flow.", carried by #244), checks 1.1 and 3.1 score NOT BUILT when no flow shows. Check 2.1 is still scored, because the clause says the first launch opens on the main window. Check 2.2 is still scored too: the defaults hold without the flow.
-- Goal: the person lands in the main window with documented defaults.
+- Goal: the person lands in the main window with documented defaults; while the flow is not built (P-68), on the All view's first-run empty state.
 - Keyboard-alone variant: `Tab` to **Skip setup**, `Enter`.

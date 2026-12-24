@@ -88,7 +88,7 @@ from the home folder, with stdout, stderr and the exit status kept apart.
   refuses it with exit 2, and FAIL at S2 when it refuses it any other way
   (P-42). The checks that needed a download made by `bitwire add` are
   BLOCKED when `add` is missing, unless already NOT BUILT.
-- Goal: every check met.
+- Goal: every check met, a NOT BUILT check aside (P-42).
 - Keyboard-alone variant: not applicable (C2, no window but step 7).
 - Not here: the CLI side of the P-38 torrent gate (`bitwire add` with a
   magnet). P-42 keeps it out of the torrent gate scenario while `add` is

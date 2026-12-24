@@ -188,7 +188,8 @@ async function runCli01(context: ScenarioContext): Promise<boolean> {
   blocked([CLI1.empty, CLI1.all, CLI1.control, CLI1.refuse, CLI1.removed], reason);
   await stepConfig(context);
   if (!isMissing("limit")) await stepLimit(context);
-  return context.record.checks.every((check) => check.verdict === "PASS");
+  // P-42: a command the status clause says is not built does not keep the goal from being reached.
+  return context.record.checks.every((check) => check.verdict === "PASS" || check.verdict === "NOT BUILT");
 }
 
 export const CLI_SCENARIOS: Scenario[] = [
