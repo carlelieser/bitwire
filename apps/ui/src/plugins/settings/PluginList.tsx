@@ -39,7 +39,7 @@ export function createToggle(plugins: Plugins, toast: (message: string) => void)
   return { isPending: (id: string) => pending().has(id), toggle };
 }
 
-function Row(props: { entry: PluginEntry; toggle: ReturnType<typeof createToggle>; onOpen: () => void }) {
+function Row(props: { plugins: Plugins; entry: PluginEntry; toggle: ReturnType<typeof createToggle>; onOpen: () => void }) {
   const status = () => statusRow(props.entry.plugin);
   const noteId = () => `plugin-note-${props.entry.plugin.id}`;
   return (
@@ -56,7 +56,9 @@ function Row(props: { entry: PluginEntry; toggle: ReturnType<typeof createToggle
         </span>
         <Show when={status().note}>{(note) => <FieldMessage id={noteId()} severity={note().severity} text={note().text} />}</Show>
       </div>
-      <Switch label={`Turn on ${props.entry.plugin.name}`} isOn={status().isOn} disabled={status().isSwitchDisabled || props.toggle.isPending(props.entry.plugin.id)} onChange={(isOn) => void props.toggle.toggle(props.entry, isOn)} />
+      <Show when={props.plugins.gateway.has("toggle")}>
+        <Switch label={`Turn on ${props.entry.plugin.name}`} isOn={status().isOn} disabled={status().isSwitchDisabled || props.toggle.isPending(props.entry.plugin.id)} onChange={(isOn) => void props.toggle.toggle(props.entry, isOn)} />
+      </Show>
     </li>
   );
 }
@@ -115,12 +117,12 @@ export function PluginList(props: PluginListProps) {
       <Match when={view().kind === "loaded" && view()}>
         {(loaded) => (
           <>
-            <Show when={(loaded() as { canSideload: boolean }).canSideload}>
+            <Show when={(loaded() as { canSideload: boolean }).canSideload && props.plugins.gateway.has("install")}>
               <InstallButton plugins={props.plugins} choosePackage={props.choosePackage} />
             </Show>
             <ul class="plugin-list" aria-label="Installed plugins">
               <For each={props.plugins.entries()} fallback={<li class="settings-empty">No plugins installed.</li>}>
-                {(entry) => <Row entry={entry} toggle={props.toggle} onOpen={() => props.onOpen(entry.plugin.id)} />}
+                {(entry) => <Row plugins={props.plugins} entry={entry} toggle={props.toggle} onOpen={() => props.onOpen(entry.plugin.id)} />}
               </For>
             </ul>
           </>

@@ -118,6 +118,8 @@ Running downloads keep the settings they started with, except speed limits, whic
 | Item | Waiting on | Target |
 | --- | --- | --- |
 | Drops of `.torrent` and `.metalink` files (the web view cannot pass a file's path), and of links on the macOS menu bar icon | Torrent and metalink adapters; a tray library with drop events | v0.2 |
+| The "Same link as an earlier row" line, and asking about checked rows only (FEATURES §5 "Add dialog", the duplicate status) | Add dialog, after #248 | MVP |
+| The dialog's retry of a `job.checkDuplicates` the engine refused for one row (it asks again without that row, three times at most; `add/duplicateAsk.ts`), deleted once the engine answers each row for itself (A-129) | The engine's per-row answer to `job.checkDuplicates` | MVP |
 
 ### Detail pane
 
@@ -126,6 +128,8 @@ Running downloads keep the settings they started with, except speed limits, whic
 | Sources tab | Source data in the API | Unscheduled |
 | Post-processing rows | Post-processing (F-4.4) | v0.2 |
 | **Answer…** and **Turn on {plugin}** | Plugins | v0.2 |
+| The plugin page's **Settings** tab, **Update to {version}…**, and **Run now** (FEATURES F-6.2) | Plugins, after #250 | v0.2 |
+| The main and add windows on the real plugin gateway, and the old gateway removed: they move in the PR that first adds `plugin.ui` or `job.planSteps` | `plugin.ui` or `job.planSteps` | v0.2 |
 
 ## Not verified yet
 

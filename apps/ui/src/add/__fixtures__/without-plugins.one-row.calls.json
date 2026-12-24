@@ -6,6 +6,14 @@
     }
   ],
   [
+    "job.checkDuplicates",
+    {
+      "inputs": [
+        "https://github.com/acme/tool/releases/tag/v2.iso"
+      ]
+    }
+  ],
+  [
     "queue.list",
     null
   ],

@@ -18,7 +18,7 @@ async function open(link: string, intercept?: Intercept) {
   vi.setSystemTime(NOW_MS);
   const { api, calls, transport } = await fakeApi("request-options", intercept);
   render(() => (
-    <AddDialog api={api} transport={transport} isStandalone={false} initial={link} findJob={() => undefined} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={() => undefined} chooseFolder={async () => null} />
+    <AddDialog api={api} transport={transport} isStandalone={false} initial={link} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={() => undefined} chooseFolder={async () => null} />
   ));
   await settleReads();
   return { user: person(), calls };

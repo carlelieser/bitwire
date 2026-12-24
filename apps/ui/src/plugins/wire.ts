@@ -75,7 +75,7 @@ export interface PluginListResult {
 
 /** One thing a package adds to Bitwire, as the install review lists it (PLUGINS §2). */
 export interface PluginExtension {
-  kind: "resolver" | "protocol" | "postProcessor" | "verifier" | "signer" | "events" | "scheduled" | "ui";
+  kind: "resolver" | "protocol" | "postProcessor" | "verifier" | "signer" | "notifier" | "events" | "scheduled" | "ui";
   name: string;
   /** `scheduled`: how often it runs, in seconds. */
   intervalSeconds?: number;

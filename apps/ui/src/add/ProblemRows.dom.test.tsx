@@ -18,7 +18,7 @@ async function open() {
   const { api } = await fakeApi("all");
   let form: AddForm | undefined;
   render(() => {
-    form = createAddForm(api, Array.from({ length: ROWS }, (_, index) => link(index)).join("\n"), { findJob: () => undefined });
+    form = createAddForm(api, Array.from({ length: ROWS }, (_, index) => link(index)).join("\n"));
     return <EntryList form={form} sizeBase={1000} />;
   });
   Object.defineProperty(screen.getByRole("list"), "clientHeight", { configurable: true, value: 240 });

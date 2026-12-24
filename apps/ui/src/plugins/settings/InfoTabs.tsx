@@ -18,6 +18,8 @@ interface CapabilityItemProps {
   plugin: PluginView;
   capability: CapabilityView;
   isBusy: boolean;
+  /** Whether the engine serves `plugin.grant` and `plugin.revoke`. */
+  canChange: boolean;
   onChange: (isGrant: boolean) => void;
 }
 
@@ -51,12 +53,12 @@ function CapabilityItem(props: CapabilityItemProps) {
         <span class="plugin-capability-title">{row().title}</span>
         <span class="plugin-list-meta">{[row().scope, row().risk].filter((part) => part !== "").join(" · ")}</span>
       </div>
-      <Show when={row().state === "granted"}>
+      <Show when={props.canChange && row().state === "granted"}>
         <Button isBusy={props.isBusy} label={`Revoke ${row().title}`} onClick={() => props.onChange(false)}>
           Revoke
         </Button>
       </Show>
-      <Show when={row().state === "revoked"}>
+      <Show when={props.canChange && row().state === "revoked"}>
         <Button isBusy={props.isBusy} label={`Allow ${row().title}`} onClick={allow}>
           Allow
         </Button>
@@ -81,11 +83,16 @@ export function PermissionsTab(props: { plugins: Plugins; plugin: PluginView; to
     }
   };
   return (
-    <ul class="plugin-capabilities" aria-label="Permissions">
-      <For each={props.plugin.capabilities} fallback={<li class="settings-empty">{props.plugin.name} asks for no permissions.</li>}>
-        {(capability) => <CapabilityItem plugin={props.plugin} capability={capability} isBusy={pending().has(capability.name)} onChange={(isGrant) => void change(capability.name, isGrant)} />}
-      </For>
-    </ul>
+    <>
+      <ul class="plugin-capabilities" aria-label="Permissions">
+        <For each={props.plugin.capabilities} fallback={<li class="settings-empty">{props.plugin.name} asks for no permissions.</li>}>
+          {(capability) => <CapabilityItem plugin={props.plugin} capability={capability} canChange={props.plugins.gateway.has("permissions")} isBusy={pending().has(capability.name)} onChange={(isGrant) => void change(capability.name, isGrant)} />}
+        </For>
+      </ul>
+      <Show when={!props.plugins.gateway.has("permissions")}>
+        <p class="plugin-list-meta">{`This Bitwire engine can't change permissions. Update Bitwire, or remove ${props.plugin.name} to take them all away.`}</p>
+      </Show>
+    </>
   );
 }
 
@@ -104,7 +111,7 @@ function Counters(props: { calls: number; faults: number; peak: number; dropped:
   );
 }
 
-function Tasks(props: { tasks: readonly ShownTask[]; onRun: (task: ShownTask) => void }) {
+function Tasks(props: { tasks: readonly ShownTask[]; canRun: boolean; onRun: (task: ShownTask) => void }) {
   return (
     <ul class="plugin-tasks" aria-label="Scheduled tasks">
       <For each={props.tasks}>
@@ -114,9 +121,11 @@ function Tasks(props: { tasks: readonly ShownTask[]; onRun: (task: ShownTask) =>
               <span class="plugin-capability-title">{task.label}</span>
               <span class="plugin-list-meta">{`Last run ${task.lastRunAt === undefined ? "never" : at(task.lastRunAt)} · Next ${task.nextRunAt === undefined ? "not scheduled" : at(task.nextRunAt)}`}</span>
             </div>
-            <Button label={`Run ${task.label} now`} onClick={() => props.onRun(task)}>
-              Run now
-            </Button>
+            <Show when={props.canRun}>
+              <Button label={`Run ${task.label} now`} onClick={() => props.onRun(task)}>
+                Run now
+              </Button>
+            </Show>
           </li>
         )}
       </For>
@@ -152,7 +161,7 @@ export function ActivityTab(props: { plugins: Plugins; plugin: PluginView; toast
         {(found) => (
           <>
             <Counters calls={found().calls} faults={found().faults} peak={found().peakMemoryBytes} dropped={found().droppedEvents} />
-            <Tasks tasks={found().tasks} onRun={(task) => void runNow(task)} />
+            <Tasks tasks={found().tasks} canRun={props.plugins.gateway.has("run")} onRun={(task) => void runNow(task)} />
             <Log entries={found().entries} />
           </>
         )}

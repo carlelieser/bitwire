@@ -64,7 +64,7 @@ fn not_zip(error: ZipError) -> PackageError {
 /// `locales/` folder entry.
 fn checked_path(zip: &mut Zip<'_>, index: usize) -> Result<Option<String>, PackageError> {
     let file = zip.by_index_raw(index).map_err(not_zip)?;
-    let name = file.name().to_owned();
+    let name = file.name().map_err(not_zip)?.into_owned();
     if file.encrypted() {
         return Err(PackageError::new(
             PackageErrorKind::Encrypted,

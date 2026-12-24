@@ -80,14 +80,17 @@ fn data_before_or_after_the_archive_is_refused() {
 
 #[test]
 fn an_archive_comment_is_refused() {
-    let commented = written(|zip| zip.set_comment("hello"), SimpleFileOptions::default());
+    let commented = written(
+        |zip| zip.set_comment("hello").expect("set comment"),
+        SimpleFileOptions::default(),
+    );
     assert_eq!(refusal(&commented), PackageErrorKind::NotZip);
 }
 
 #[test]
 fn a_zip64_end_record_is_refused() {
     let zip64 = written(
-        |zip| zip.set_zip64_comment(Some("x")),
+        |zip| zip.set_raw_zip64_extensible_data_sector(Box::default()),
         SimpleFileOptions::default(),
     );
     assert_eq!(refusal(&zip64), PackageErrorKind::NotZip);
@@ -101,4 +104,27 @@ fn a_zip64_end_record_is_refused() {
 fn zip64_sizes_on_an_entry_are_read() {
     let large = written(|_| {}, SimpleFileOptions::default().large_file(true));
     crate::support::read(&large).expect("an entry's zip64 extra field is accepted");
+}
+
+/// The central record of `name` declaring `size` unpacked bytes.
+fn declare_size(mut archive: Vec<u8>, name: &[u8], size: u32) -> Vec<u8> {
+    let at = (0..archive.len() - 46)
+        .find(|at| archive[*at..].starts_with(b"PK\x01\x02") && archive[at + 46..].starts_with(name))
+        .expect("central record");
+    archive[at + 24..at + 28].copy_from_slice(&size.to_le_bytes());
+    archive
+}
+
+#[test]
+fn a_symlink_declaring_a_huge_size_is_refused_before_it_is_read() {
+    let stored = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    let linked = written(
+        |zip| {
+            zip.add_symlink("README.md", "/etc/passwd", stored)
+                .expect("add symlink")
+        },
+        SimpleFileOptions::default(),
+    );
+    let archive = declare_size(linked, b"README.md", u32::MAX - 1);
+    assert_eq!(refusal(&archive), PackageErrorKind::UnsafePath);
 }

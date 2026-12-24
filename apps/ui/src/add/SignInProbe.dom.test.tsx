@@ -13,7 +13,7 @@ const SECRET = "pa55-s3cret-w0rd";
 async function open(link: string) {
   const { api, calls, transport } = await fakeApi("request-options");
   render(() => (
-    <AddDialog api={api} transport={transport} isStandalone={false} initial={link} findJob={() => undefined} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={() => undefined} chooseFolder={async () => null} />
+    <AddDialog api={api} transport={transport} isStandalone={false} initial={link} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={() => undefined} chooseFolder={async () => null} />
   ));
   await settleReads();
   return { user: person(), calls };
