@@ -123,9 +123,10 @@ pub struct ErrorData {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub field: Option<ErrorField>,
     /// `invalid_input` with a request option's or a category's `field`, a
-    /// job's `downloadLimit`, or `data.allowed`: where in the params the
-    /// refused value is, such as `inputs[1].options.headers[0].value`,
-    /// `categories.user[2].name`, or a setting's key; never the value.
+    /// job's `downloadLimit`, or `data.allowed`, and `invalid_params` with
+    /// `field` `key`: where in the params the refused value is, such as
+    /// `inputs[1].options.headers[0].value`, `categories.user[2].name`,
+    /// `inputs[3].key`, or a setting's key; never the value.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
     /// `invalid_input`: the rule the refused speed limit or
