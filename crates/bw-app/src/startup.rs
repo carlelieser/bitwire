@@ -37,10 +37,17 @@ pub(crate) async fn default_queue(jobs: &Jobs) -> Result<QueueId, AppError> {
     Ok(id)
 }
 
+/// Recovers the stored jobs: those a previous run left mid-transfer queue
+/// again, and those whose category is gone go back to the rules.
+pub(crate) async fn recover(jobs: &Jobs, settings: &Settings) -> Result<(), AppError> {
+    requeue_interrupted(jobs).await?;
+    regain_unknown(jobs, settings).await
+}
+
 /// Work in flight ended with the previous process; such jobs queue again
 /// and resume from their last checkpoint. This is recovery, not a
 /// transition. A job the engine did not log as stopped was interrupted.
-pub(crate) async fn requeue_interrupted(jobs: &Jobs) -> Result<(), AppError> {
+async fn requeue_interrupted(jobs: &Jobs) -> Result<(), AppError> {
     let interrupted = jobs
         .state
         .jobs(None)
@@ -74,7 +81,7 @@ async fn was_stopped(jobs: &Jobs, job: &JobRecord) -> Result<bool, AppError> {
 /// Hands back to the rules each job whose category `settings` no longer
 /// has: one a layer or the policy dropped, or a stored list left out as
 /// it loaded.
-pub(crate) async fn regain_unknown(jobs: &Jobs, settings: &Settings) -> Result<(), AppError> {
+async fn regain_unknown(jobs: &Jobs, settings: &Settings) -> Result<(), AppError> {
     let held = jobs.hold().await;
     let mut writes = Vec::new();
     for mut job in jobs.state.jobs(None).await? {

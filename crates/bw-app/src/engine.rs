@@ -22,7 +22,7 @@ use crate::contexts::Contexts;
 use crate::gateway::Gateway;
 use crate::jobs::Jobs;
 use crate::settings::{Layers, LiveSettings};
-use crate::startup::{default_queue, regain_unknown, requeue_interrupted};
+use crate::startup::{default_queue, recover};
 use crate::undo::Removals;
 use crate::{AppError, Ports, Settings};
 use crate::{limits, link_logins, retention, schedule};
@@ -125,8 +125,7 @@ impl Engine {
         let jobs = Arc::new(Jobs::new(ports.state, ports.events, ports.clock));
         let settings = LiveSettings::load(&jobs, settings, layers).await?;
         let default_queue = default_queue(&jobs).await?;
-        requeue_interrupted(&jobs).await?;
-        regain_unknown(&jobs, &settings.get()).await?;
+        recover(&jobs, &settings.get()).await?;
         let (kick, kicks) = mpsc::unbounded_channel();
         limits::configure(&jobs, &settings).await?;
         let shared = Shared {
