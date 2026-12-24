@@ -133,7 +133,7 @@ pub fn run() {
     let given = unsafe { activation::take_activation_token() };
     let context = tauri::generate_context!();
     #[cfg(target_os = "linux")]
-    if activation::hand_over(&context.config().identifier, &given) {
+    if is_handed_over(&context.config().identifier, &given) {
         return;
     }
     let builder = with_commands(with_state(tauri::Builder::default()))
@@ -166,6 +166,19 @@ pub fn run() {
         .build(context)
         .expect("the Bitwire window failed to start")
         .run(on_run_event);
+}
+
+/// Writes this start's line when it refused its token, then hands the start
+/// over to a running instance if there is one.
+#[cfg(target_os = "linux")]
+fn is_handed_over(identifier: &str, given: &activation::Given) -> bool {
+    if let Some(line) = activation::start_line(given) {
+        // Before the hand-over: a second start ends in the single-instance
+        // plugin's exit(0), which runs no destructors. stderr is unbuffered,
+        // so the line is out; a buffered log writer (#260) must flush here.
+        eprintln!("bitwire: {line}");
+    }
+    activation::hand_over(identifier, given)
 }
 
 /// The app menu's Settings… item, else the tray menu's items.

@@ -81,9 +81,18 @@ fn a_hand_over_not_answered_in_2_s_gives_way_to_the_plugins_call() {
     assert_eq!(PATIENCE, Duration::from_secs(2));
 }
 
+/// 64 times, each on a fresh runtime and clock: were the select not biased,
+/// tokio would poll a random branch first, and the 2 s branch would win
+/// about half of them.
 #[test]
 fn a_hand_over_answered_as_the_time_runs_out_is_taken() {
-    assert_eq!(hand_over_to_one_answering_after(PATIENCE), (true, vec![PATIENCE]));
+    for run in 0..64 {
+        assert_eq!(
+            hand_over_to_one_answering_after(PATIENCE),
+            (true, vec![PATIENCE]),
+            "run {run}"
+        );
+    }
 }
 
 #[test]

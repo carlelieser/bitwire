@@ -84,6 +84,14 @@ impl Before {
     }
 }
 
+/// The line a start writes when it refused the token it was given (A-114):
+/// only the process that refused one says `rejected`. It is written before
+/// the process knows whether it is the first start; a second one then hands
+/// nothing over, so the running instance's raise line says `token=false`.
+pub fn start_line(given: &Given) -> Option<&'static str> {
+    matches!(given, Given::Rejected).then_some("debug window.start token=rejected")
+}
+
 /// The line the check 500 ms after a token raise writes when it asks for
 /// attention.
 pub fn attention_line(label: &str, trigger: Trigger) -> String {

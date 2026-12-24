@@ -45,10 +45,9 @@ impl WindowActivator<tauri::Wry> for System {
         window.set_focus()
     }
 
-    /// Nothing to set here; `true` for a window without focus, as the line
-    /// reports it.
-    fn ask_for_attention(&self, window: &WebviewWindow) -> tauri::Result<bool> {
-        Ok(!window.is_focused().unwrap_or(false))
+    /// Nothing is asked here, so the line says `has_urgency_hint=false`.
+    fn ask_for_attention(&self, _window: &WebviewWindow) -> tauri::Result<bool> {
+        Ok(false)
     }
 
     fn stop_asking_for_attention(&self, _window: &WebviewWindow) -> tauri::Result<()> {
