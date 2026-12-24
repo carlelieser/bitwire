@@ -116,8 +116,11 @@ QA-SET-00's. Categories is built (the line stopped naming it in #227).
 - Documentation: D1 P-52 (QA-QB4), to be `FEATURES.md` §F-5.1 Settings, Window: "opening it while it is open brings it to the front with focus, by the system's activation request where focus is guarded (Wayland's `xdg-activation`), and asks for attention if even that is refused."
 - Fixtures: FX-SMALL.
 - Steps:
-  1. `Ctrl+,`; click the main window's title bar; add FX-SMALL with the add dialog's defaults — wait: Completed, bound 60 s. Click the main window's title bar; `Ctrl+,` — wait: Settings has the keyboard focus, bound 5 s.
-     - Check 1.1 [D1]: Settings has the keyboard focus and is in front (frame); there is still one Settings window.
+  1. `Ctrl+,`; add FX-SMALL in the main window with the add dialog's defaults — wait: Completed, bound 60 s. Then `Ctrl+,` with no click first — wait: Settings has the keyboard focus, bound 5 s.
+     - Check 1.1 [D1]: Settings has the keyboard focus and is in front (frame).
+  2. Click the main window's title bar and then inside its list; `Ctrl+,` — wait: as in step 1.
+     - Check 2.1 [D1]: Settings has the keyboard focus and is in front (frame).
+- Recorded with each check for A-114, as evidence and not scored: the focus each of the two web views reports before and after the key, and GNOME Shell's window list when the session lets a script read it. The urgency hint and a transient parent cannot be read from outside the app on Wayland; the frames show whether the dock marks the app.
 - Goal: Settings is in front.
 
 ## QA-SET-01: Add a category of my own and have downloads sorted into it
