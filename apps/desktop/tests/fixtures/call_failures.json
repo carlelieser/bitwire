@@ -12,6 +12,10 @@
     "text": "The engine's reply made no sense: missing field `jobs`."
   },
   {
+    "failure": { "kind": "tooLarge", "bytes": 20500000, "limit": 16777216 },
+    "text": "This is too much to send to the engine at once: 19.6 MiB, more than the 16.0 MiB it takes."
+  },
+  {
     "failure": {
       "kind": "engine",
       "error": { "code": 1104, "message": "retry.base is longer than retry.cap", "data": { "kind": "invalid_input" } }

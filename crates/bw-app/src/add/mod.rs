@@ -5,22 +5,23 @@ mod fingerprint;
 mod keys;
 mod preview;
 mod record;
+mod writes;
 pub use preview::{PreviewRow, RowAnswer};
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use bw_core::add_key::AddKey;
-use bw_core::api::add::OnDuplicate;
+use bw_core::api::add::{AddStart, OnDuplicate};
 use bw_core::checksum::Checksum;
-use bw_core::ids::{JobId, QueueId, ResourceId};
+use bw_core::ids::{JobId, QueueId};
+use bw_core::job::{PauseReason, State};
 use bw_core::locator::Locator;
-use bw_core::log::LogEvent;
 use bw_core::path::ConflictPolicy;
-use bw_core::ports::{ClockPort, DomainEvent, JobRecord, ResourceRecord, SealedContext, StateWrite};
+use bw_core::ports::{DomainEvent, JobRecord, SealedContext};
 use bw_core::request::RequestContext;
 
-use crate::{AppError, Engine, category, fresh, history, jobs, log};
+use crate::{AppError, Engine, category};
 
 /// A new download.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -97,6 +98,25 @@ fn unsealed(contexts: &HashMap<JobId, (usize, RequestContext)>, extras: &Extras)
     positions
 }
 
+/// What one add does as a whole: with an input an existing job has, and
+/// how its jobs begin.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Batch {
+    pub on_duplicate: OnDuplicate,
+    pub start: AddStart,
+}
+
+/// The state a job of an add begins in.
+fn begun(start: AddStart) -> State {
+    match start {
+        AddStart::Queued => State::Queued,
+        AddStart::Paused => State::Paused {
+            reason: PauseReason::User,
+            resume_step: None,
+        },
+    }
+}
+
 /// The records of an add's rows, what they store beside them, and their
 /// contexts by job, each with its row's position.
 type Recorded = (Vec<JobRecord>, Extras, HashMap<JobId, (usize, RequestContext)>);
@@ -143,6 +163,17 @@ impl Engine {
         adds: Vec<impl Into<NewJob>>,
         on_duplicate: OnDuplicate,
     ) -> Result<Added, AppError> {
+        let batch = Batch {
+            on_duplicate,
+            start: AddStart::Queued,
+        };
+        self.add_batch(adds, batch).await
+    }
+
+    /// As [`add_all`](Self::add_all), each job begun as `batch.start` says
+    /// in the write that stores it.
+    pub async fn add_batch(&self, adds: Vec<impl Into<NewJob>>, batch: Batch) -> Result<Added, AppError> {
+        let on_duplicate = batch.on_duplicate;
         let _adding = self.core.adding.lock().await;
         let news = adds.into_iter().map(|add| record::checked(add.into()));
         let news = news.collect::<Result<Vec<_>, _>>()?;
@@ -154,6 +185,9 @@ impl Engine {
         let (mut records, mut extras, contexts) = self.row_records(rows).await?;
         let repeat = |id: &JobId| extras.positions.get(id).is_some_and(|row| repeats.contains(row));
         records.retain(|record| !repeat(&record.id));
+        records
+            .iter_mut()
+            .for_each(|record| record.state = begun(batch.start));
         let skipped = if on_duplicate == OnDuplicate::Add {
             Vec::new()
         } else {
@@ -233,7 +267,8 @@ impl Engine {
         for record in records.iter_mut() {
             category::keep_known(record, &settings);
         }
-        held.commit(new_writes(records, extras, &*jobs.clock)).await?;
+        held.commit(writes::new_writes(records, extras, &*jobs.clock))
+            .await?;
         drop(held);
         for record in records.iter() {
             jobs.events.publish(DomainEvent::JobAdded {
@@ -244,43 +279,4 @@ impl Engine {
         self.core.kick();
         Ok(())
     }
-}
-
-/// The writes that store new `records`: each with its log entry, the
-/// resource of a chosen name, and its sealed context.
-fn new_writes(records: &[JobRecord], extras: &Extras, clock: &dyn ClockPort) -> Vec<StateWrite> {
-    let mut writes: Vec<StateWrite> = records
-        .iter()
-        .flat_map(|record| {
-            let added = log::note(record.id, record.created_at, LogEvent::Added);
-            jobs::stored(record, &[]).into_iter().chain([added])
-        })
-        .collect();
-    let chosen = records.iter().filter(|record| extras.named.contains(&record.id));
-    writes.extend(chosen.map(|record| {
-        StateWrite::PutResource(ResourceRecord {
-            id: fresh::id(clock, ResourceId::from_parts),
-            job: record.id,
-            name: record.name.clone(),
-            size: None,
-            validator: None,
-        })
-    }));
-    let sealed = records
-        .iter()
-        .filter_map(|record| extras.sealed.get(&record.id).map(|sealed| (record.id, sealed)));
-    writes.extend(sealed.map(|(job, sealed)| StateWrite::PutRequestContext {
-        job,
-        sealed: sealed.clone(),
-    }));
-    let keyed = records
-        .iter()
-        .filter_map(|record| Some((record.id, extras.keys.get(&record.id)?)));
-    writes.extend(keyed.map(|(job, keyed)| StateWrite::PutAddKey {
-        job,
-        key: keyed.key.clone(),
-        fingerprint: keyed.fingerprint,
-    }));
-    writes.push(history::started());
-    writes
 }

@@ -1,7 +1,7 @@
 //! `job.add`: one job per input, with the shared options and each entry's
 //! own, all added or none.
 
-use bw_app::{AddJob, Engine, NewJob, check_connections};
+use bw_app::{AddJob, Batch, Engine, NewJob, check_connections};
 use bw_core::api::RpcError;
 use bw_core::api::add::{AddEntry, AddInput, AddOptions, AddParams};
 use bw_core::api::request::OptionsChange;
@@ -19,6 +19,7 @@ use crate::queues::queue_id;
 use crate::request::{limit_refused, refused, request_change, request_context, within};
 use crate::{Bounds, Outcome, parse};
 
+mod plugin;
 mod result;
 mod rows;
 
@@ -33,12 +34,7 @@ pub(crate) const OVERWRITE_NEEDS_NAME: &str =
 /// Checks every input before adding any, so one bad input adds nothing.
 pub async fn add(engine: &Engine, params: Value, bounds: &Bounds) -> Outcome {
     let params: AddParams = parse(params)?;
-    if params.inputs.is_empty() {
-        return Err(invalid_params("inputs must not be empty"));
-    }
-    if params.inputs.len() > bounds.max_add_rows {
-        return Err(too_many_rows(bounds.max_add_rows));
-    }
+    check_shape(&params, bounds)?;
     let own = params.inputs.iter().map(|input| match input {
         AddInput::Entry(entry) => entry.category.as_ref(),
         AddInput::Input(_) => None,
@@ -60,14 +56,31 @@ pub async fn add(engine: &Engine, params: Value, bounds: &Bounds) -> Outcome {
         };
         let options = format!("inputs[{index}].options");
         let mut new = new_job(job, input, &shared).map_err(|error| error.within(&options))?;
+        new.context.plugin = plugin::values(input, &params.options);
         new.key = row_key(index, input)?;
         adds.push(new);
     }
+    let batch = Batch {
+        on_duplicate: params.on_duplicate,
+        start: params.options.start,
+    };
     let added = engine
-        .add_all(adds, params.on_duplicate)
+        .add_batch(adds, batch)
         .await
         .map_err(|error| add_refused(error, &params.inputs))?;
     add_result(engine, &added, bounds.listing)
+}
+
+/// Refuses a call of no inputs or more than the bounds take, and plugin
+/// values past theirs, before any input is read.
+fn check_shape(params: &AddParams, bounds: &Bounds) -> Result<(), RpcError> {
+    if params.inputs.is_empty() {
+        return Err(invalid_params("inputs must not be empty"));
+    }
+    if params.inputs.len() > bounds.max_add_rows {
+        return Err(too_many_rows(bounds.max_add_rows));
+    }
+    plugin::check(params)
 }
 
 /// The checksum the user gave and the one `job.probe` found published.

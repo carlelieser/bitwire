@@ -3,6 +3,8 @@
 // by the ones `pnpm gen:rpc` writes into `engine/rpc.gen.ts`, and the cases in
 // `api/plugin-ui-cases.json` keep both sides reading the same shapes.
 
+import type { AddEntry, FieldValue } from "../engine/rpc.gen";
+
 /** A capability a manifest names (PLUGINS §4). */
 export type CapabilityName = "network" | "sockets" | "credentials" | "storage" | "files.read" | "files.write" | "files.fs" | "exec" | "engine.jobs" | "notify";
 
@@ -239,20 +241,14 @@ export interface PlanStepsResult {
   rows: { steps: PlannedStep[] }[];
 }
 
-/** A section's values by field id, as `job.add` sends them. */
-export type PluginValues = Record<string, unknown>;
+/** A section's values by field id, as `job.add` sends them: the engine's own type. */
+export type PluginValues = Record<string, FieldValue>;
 
 /** Values by extension, `plugin:<id>/<name>`. */
 export type ExtensionValues = Record<string, PluginValues>;
 
-/** What a `job.add` entry carries for plugins: its resolver's answers, its own steps' options, and the probed facts its row was planned with, the advice its rules are judged on (FEATURES F-3.6). */
-export interface AddEntryPluginFields {
-  answers?: ExtensionValues;
-  stepOptions?: ExtensionValues;
-  mime?: string;
-  suggestedName?: string;
-  size?: number;
-}
+/** What a `job.add` entry carries for plugins: its resolver's answers, its own steps' options, and the probed facts its row was planned with, the advice its rules are judged on (FEATURES F-3.6). The engine's own fields. */
+export type AddEntryPluginFields = Pick<AddEntry, "answers" | "stepOptions" | "mime" | "suggestedName" | "size">;
 
 /** Where a plugin's option source is asked from (PLUGINS §6 `options-request`). */
 export type OptionSurface = "settings" | "form" | `addDialog/${string}` | `stepOptions/${string}`;
