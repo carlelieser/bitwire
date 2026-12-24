@@ -39,7 +39,10 @@ impl Session {
     /// The same session, setting the panic hook's switch from each answer
     /// that carries the settings.
     pub(super) fn keeping(self, crash_reports: Option<Switch>) -> Self {
-        Self { crash_reports, ..self }
+        Self {
+            crash_reports,
+            ..self
+        }
     }
 
     /// The settings an answer carried: the panic hook follows them.

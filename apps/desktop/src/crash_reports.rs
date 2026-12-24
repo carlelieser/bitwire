@@ -64,7 +64,10 @@ impl Keeping {
 /// none when it has no data folder.
 pub fn reports() -> Option<Reports> {
     let data_dir = link::data_dir()?;
-    Some(Reports::in_data_dir(&data_dir, std::sync::Arc::new(|| TokioClock.wall())))
+    Some(Reports::in_data_dir(
+        &data_dir,
+        std::sync::Arc::new(|| TokioClock.wall()),
+    ))
 }
 
 /// Installs the shell's panic hook, off until the engine's setting is heard.

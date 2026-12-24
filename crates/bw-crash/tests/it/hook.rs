@@ -45,9 +45,19 @@ fn a_panic_writes_one_report_of_the_fixed_fields() {
     assert_eq!(report.arch, std::env::consts::ARCH);
     assert_eq!(report.process, Process::Engine);
     let location = report.location.expect("a place in Bitwire's source");
-    assert_eq!((location.file.as_str(), location.line), ("crates/bw-crash/tests/it/support.rs", line));
-    let symbols: Vec<&str> = report.backtrace.iter().filter_map(|frame| frame.symbol.as_deref()).collect();
-    assert!(symbols.iter().any(|symbol| symbol.contains("panic_with")), "{symbols:?}");
+    assert_eq!(
+        (location.file.as_str(), location.line),
+        ("crates/bw-crash/tests/it/support.rs", line)
+    );
+    let symbols: Vec<&str> = report
+        .backtrace
+        .iter()
+        .filter_map(|frame| frame.symbol.as_deref())
+        .collect();
+    assert!(
+        symbols.iter().any(|symbol| symbol.contains("panic_with")),
+        "{symbols:?}"
+    );
 }
 
 #[test]
@@ -59,7 +69,13 @@ fn the_message_is_never_written_nor_the_path_and_link_in_it() {
     panic_with("could not open /Users/someone/Downloads/secret.iso from https://example.com/secret.iso");
 
     let text = only_report(&reports);
-    for secret in ["could not open", "/Users/someone", "secret.iso", "example.com", "https"] {
+    for secret in [
+        "could not open",
+        "/Users/someone",
+        "secret.iso",
+        "example.com",
+        "https",
+    ] {
         assert!(!text.contains(secret), "{secret} in {text}");
     }
 }

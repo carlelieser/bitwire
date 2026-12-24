@@ -51,7 +51,11 @@ async fn a_patch_turns_them_on_for_good_and_tells_the_engines_process() {
     let reset = fixture.engine.reset_settings(Some(vec![KEY.to_owned()])).await;
     assert_eq!(reset.map(|view| view.crash_reports).ok(), Some(false));
     assert!(!*told.borrow(), "told at the reset");
-    fixture.engine.patch_settings(&keeping(true)).await.expect("patch");
+    fixture
+        .engine
+        .patch_settings(&keeping(true))
+        .await
+        .expect("patch");
     drop(fixture);
     let restarted = Fixture::start_on(state, GatedProtocol::open()).await;
     assert!(restarted.engine.settings().crash_reports, "stored");

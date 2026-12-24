@@ -22,7 +22,10 @@ impl Clock {
 pub fn installed(data_dir: &Path) -> (Reports, Switch, Clock) {
     let clock = Clock::default();
     let read = clock.clone();
-    let reports = Reports::in_data_dir(data_dir, Arc::new(move || Timestamp(read.0.load(Ordering::SeqCst))));
+    let reports = Reports::in_data_dir(
+        data_dir,
+        Arc::new(move || Timestamp(read.0.load(Ordering::SeqCst))),
+    );
     let switch = bw_crash::install(reports.clone(), Process::Engine);
     (reports, switch, clock)
 }
@@ -46,7 +49,12 @@ pub fn only_report(reports: &Reports) -> String {
 
 /// An object's keys, sorted.
 pub fn keys(value: &Value) -> Vec<&str> {
-    let mut keys: Vec<&str> = value.as_object().expect("an object").keys().map(String::as_str).collect();
+    let mut keys: Vec<&str> = value
+        .as_object()
+        .expect("an object")
+        .keys()
+        .map(String::as_str)
+        .collect();
     keys.sort_unstable();
     keys
 }

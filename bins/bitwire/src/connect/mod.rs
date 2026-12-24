@@ -146,7 +146,9 @@ impl<L: Launch> Connect for LocalEngine<L> {
                 .expect("the log")
                 .push(format!("connected to {endpoint}"));
         }
-        Ok(session.logging(self.log.clone()).keeping(self.crash_reports.clone()))
+        Ok(session
+            .logging(self.log.clone())
+            .keeping(self.crash_reports.clone()))
     }
 
     fn detail(&self) -> Vec<String> {
