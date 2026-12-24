@@ -127,3 +127,4 @@ mod verify_changes;
 mod verify_restart;
 mod verify_shapes;
 mod verify_stop;
+mod view_order;
