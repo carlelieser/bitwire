@@ -83,6 +83,7 @@ async fn jobs_stored_before_the_order_are_placed_as_stored_and_not_yet_ageing() 
             job.ages_from, None,
             "job {n} starts ageing at the first trusted pass"
         );
+        assert_eq!(job.ageing_at, None, "job {n} has no believed ageing start");
         assert_eq!(
             job.completed_at,
             completed_at.map(Timestamp),

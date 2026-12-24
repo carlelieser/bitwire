@@ -59,11 +59,12 @@ impl Jobs {
             return Ok(Vec::new());
         }
         let mut last = self.last_completion().await?;
-        let ages_from = self.ageing_start(now);
+        let ageing_at = self.ageing_start(now);
         for job in jobs.iter_mut().filter(|job| is_complete(job)) {
             last += 1;
             job.completion = Some(last);
-            job.ages_from = ages_from.map(|at| job.completed_at.map_or(at, |completed| at.max(completed)));
+            job.ages_from = ageing_at.map(|at| job.completed_at.map_or(at, |completed| at.max(completed)));
+            job.ageing_at = ageing_at;
         }
         let order = StateWrite::PutSetting {
             key: COMPLETIONS_SETTING.to_owned(),

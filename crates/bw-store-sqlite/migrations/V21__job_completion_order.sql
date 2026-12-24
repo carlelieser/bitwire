@@ -5,9 +5,12 @@
 -- not by a completion time that clock wrote, and have no ageing start: the
 -- first retention pass that trusts a time starts them ageing then. The
 -- partial indexes serve the retention pass, which reads only complete jobs.
+-- `ageing_at` is the believed time a job's ageing started, before its own
+-- completion time is applied: only a lost `history.highest` reads it.
 
 ALTER TABLE jobs ADD COLUMN completion_seq INTEGER;
 ALTER TABLE jobs ADD COLUMN ages_from INTEGER;
+ALTER TABLE jobs ADD COLUMN ageing_at INTEGER;
 
 UPDATE jobs SET completion_seq = ordered.seq
 FROM (

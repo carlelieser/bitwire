@@ -1,4 +1,5 @@
 //! The retention pass's queries are served by the partial indexes on
+//! complete jobs, and the rebuild of a lost `history.highest` reads only
 //! complete jobs, in a history of 100k rows (FEATURES F-3.4): no query
 //! scans the table or sorts outside an index.
 
@@ -33,8 +34,8 @@ fn long_history(path: &std::path::Path) -> Connection {
     {
         let mut insert = transaction
             .prepare(
-                "INSERT INTO jobs (id, queue_id, name, input, state, created_at, completed_at, completion_seq, ages_from)
-                 VALUES (?1, 'q', 'a.bin', 'https://example.com/a.bin', ?2, 0, ?3, ?3, ?3)",
+                "INSERT INTO jobs (id, queue_id, name, input, state, created_at, completed_at, completion_seq, ages_from, ageing_at)
+                 VALUES (?1, 'q', 'a.bin', 'https://example.com/a.bin', ?2, 0, ?3, ?3, ?3, ?3)",
             )
             .expect("insert");
         for n in 0..ROWS {
@@ -83,4 +84,6 @@ fn the_pass_reads_complete_jobs_through_their_indexes() {
     assert_served_by(&connection, history::COUNT_AGED_BEFORE, "jobs_complete_age");
     assert_served_by(&connection, history::COUNT_UNAGED, "jobs_complete_age");
     assert_served_by(&connection, history::COUNT_BEYOND_NEWEST, "jobs_complete_order");
+    // No index of its own: a scan of the complete jobs, and no other row.
+    assert_served_by(&connection, history::LATEST_AGEING_START, "jobs_by_stored_state");
 }

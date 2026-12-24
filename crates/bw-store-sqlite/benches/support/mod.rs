@@ -54,6 +54,7 @@ pub fn job(n: u64, jobs: u64) -> JobRecord {
         completed_at: None,
         completion: None,
         ages_from: None,
+        ageing_at: None,
         error_message: None,
         error_detail: None,
         error_challenge: None,

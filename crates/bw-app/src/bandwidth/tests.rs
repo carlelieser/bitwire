@@ -121,6 +121,7 @@ fn record(n: u64, queue: QueueId, download_limit: Option<u64>) -> JobRecord {
         completed_at: None,
         completion: None,
         ages_from: None,
+        ageing_at: None,
         error_message: None,
         error_detail: None,
         error_challenge: None,

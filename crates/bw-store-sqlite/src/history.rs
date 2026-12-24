@@ -50,12 +50,17 @@ pub const BEYOND_NEWEST: &str = concat!(
 pub const UNAGED: &str = concat!("SELECT id, completion_seq, ages_from ", unaged!(), " ORDER BY id");
 
 /// Starts at most `?2` complete jobs not yet ageing and placed no later
-/// than `?3` ageing at `?1`, or their completion time where that is later.
+/// than `?3` ageing at `?1`, or their completion time where that is later,
+/// noting `?1` as the believed time their ageing started.
 pub const START_AGEING: &str = concat!(
-    "UPDATE jobs SET ages_from = MAX(?1, COALESCE(completed_at, ?1)) WHERE rowid IN (SELECT rowid ",
+    "UPDATE jobs SET ages_from = MAX(?1, COALESCE(completed_at, ?1)), ageing_at = ?1 WHERE rowid IN (SELECT rowid ",
     unaged!(),
     " AND completion_seq <= ?3 LIMIT ?2)"
 );
+
+/// The latest believed time a complete job started to age at. A scan of
+/// the complete jobs, run only at a start that lost `history.highest`.
+pub const LATEST_AGEING_START: &str = "SELECT MAX(ageing_at) FROM jobs WHERE state = 'complete'";
 
 /// How many rows each of the three reads.
 pub const COUNT_AGED_BEFORE: &str = concat!("SELECT COUNT(*) ", aged_before!());
@@ -96,11 +101,7 @@ pub(crate) fn highest_completion(connection: &Connection) -> rusqlite::Result<Op
 }
 
 pub(crate) fn latest_ageing_start(connection: &Connection) -> rusqlite::Result<Option<Timestamp>> {
-    let latest: Option<i64> = connection.query_row(
-        "SELECT MAX(ages_from) FROM jobs INDEXED BY jobs_complete_age WHERE state = 'complete'",
-        [],
-        |row| row.get(0),
-    )?;
+    let latest: Option<i64> = connection.query_row(LATEST_AGEING_START, [], |row| row.get(0))?;
     Ok(latest.map(Timestamp))
 }
 

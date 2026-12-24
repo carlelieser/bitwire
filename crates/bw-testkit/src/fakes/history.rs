@@ -26,18 +26,18 @@ pub(super) fn history(jobs: &[JobRecord], cut: HistoryCut) -> Vec<HistoryEntry> 
     placed
 }
 
-/// The latest time a complete job of `jobs` ages from.
+/// The latest believed time a complete job of `jobs` started to age at.
 pub(super) fn latest_ageing_start(jobs: &[JobRecord]) -> Option<Timestamp> {
     let is_complete = |job: &&JobRecord| job.state == State::Complete;
     jobs.iter()
         .filter(is_complete)
-        .filter_map(|job| job.ages_from)
+        .filter_map(|job| job.ageing_at)
         .max()
 }
 
 /// Starts at most `limit` of the complete jobs of `jobs` not yet ageing
 /// that `ageing` takes ageing, at its time or their completion time where
-/// that is later.
+/// that is later, noting its time as the one believed.
 pub(super) fn start_ageing(jobs: &mut [JobRecord], ageing: Ageing, limit: u32) -> u64 {
     let is_taken = |entry: HistoryEntry| entry.ages_from.is_none() && entry.completion <= ageing.through;
     let is_unaged = |job: &&mut JobRecord| entry(job).is_some_and(is_taken);
@@ -49,6 +49,7 @@ pub(super) fn start_ageing(jobs: &mut [JobRecord], ageing: Ageing, limit: u32) -
         .take(usize::try_from(limit).unwrap_or(usize::MAX))
     {
         job.ages_from = Some(job.completed_at.map_or(at, |completed| completed.max(at)));
+        job.ageing_at = Some(at);
         started += 1;
     }
     started

@@ -101,6 +101,10 @@ pub struct JobRecord {
     /// When the job started to age in the history, by the time the engine
     /// trusts (FEATURES F-3.4); `None` while the engine trusts none yet.
     pub ages_from: Option<Timestamp>,
+    /// The believed time its ageing started, before its own completion
+    /// time was applied to `ages_from`; written with it, and read only to
+    /// rebuild a lost `history.highest`.
+    pub ageing_at: Option<Timestamp>,
     /// When the run in progress began; `None` while the job holds no queue slot.
     pub started_at: Option<Timestamp>,
     /// When the next attempt starts; `Some` only while the job is `Waiting`.

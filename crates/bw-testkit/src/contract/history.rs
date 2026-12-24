@@ -40,6 +40,7 @@ fn completed(n: u64, order: u64, ages_from: Option<i64>) -> JobRecord {
     job.completed_at = Some(Timestamp(5_000_000 - i64::try_from(order).expect("small")));
     job.completion = Some(order);
     job.ages_from = ages_from.map(Timestamp);
+    job.ageing_at = job.ages_from;
     job
 }
 
@@ -113,20 +114,26 @@ async fn cut_by_age_is_strict_and_oldest_first(state: &dyn StatePort, jobs: &[Jo
     );
 }
 
-/// The latest a complete job ages from; a failed job that ages later
-/// than any is not one.
+/// The latest believed time a complete job started to age at: of one
+/// placed before the newest, not its later completion time, and not of a
+/// failed job that ages later than any.
 async fn latest_ageing_start_is_of_complete_jobs(state: &dyn StatePort) {
     let mut failed = completed(730, 50, Some(400));
     failed.state = State::Failed(Failure {
         kind: JobErrorKind::Network,
         failed_step: None,
     });
-    commit(state, vec![StateWrite::put_job(failed.clone())]).await;
+    let earlier = completed(731, 2, Some(350));
+    let mut ahead = completed(732, 3, Some(500));
+    ahead.ageing_at = Some(Timestamp(320));
+    let extra = [failed, earlier, ahead];
+    commit(state, extra.iter().cloned().map(StateWrite::put_job).collect()).await;
 
     let latest = state.latest_ageing_start().await.expect("latest");
 
-    assert_eq!(latest, Some(Timestamp(300)), "of 701, the latest complete job");
-    commit(state, vec![StateWrite::DeleteJob(failed.id)]).await;
+    assert_eq!(latest, Some(Timestamp(350)), "of 731, placed second");
+    let deletes = extra.iter().map(|job| StateWrite::DeleteJob(job.id));
+    commit(state, deletes.collect()).await;
 }
 
 async fn cut_by_count_keeps_the_newest(state: &dyn StatePort) {
@@ -201,18 +208,20 @@ async fn ageing_starts_a_batch_at_a_time(state: &dyn StatePort) {
             .job(JobId::from_parts(n, u128::from(n)))
             .await
             .expect("read");
-        read.expect("stored").ages_from
+        let job = read.expect("stored");
+        (job.ages_from, job.ageing_at)
     };
     assert_eq!(
         ages(704).await,
-        Some(Timestamp(4_999_993)),
-        "its later completion"
+        (Some(Timestamp(4_999_993)), Some(at)),
+        "its later completion, from the time believed"
     );
-    assert_eq!(ages(720).await, Some(at));
-    assert_eq!(ages(722).await, Some(at));
-    assert_eq!(ages(723).await, None, "a failed job does not age");
-    assert_eq!(ages(724).await, None, "placed after the place given");
-    assert_eq!(ages(705).await, Some(Timestamp(100)), "already ageing");
+    assert_eq!(ages(720).await, (Some(at), Some(at)));
+    assert_eq!(ages(722).await, (Some(at), Some(at)));
+    assert_eq!(ages(723).await, (None, None), "a failed job does not age");
+    assert_eq!(ages(724).await, (None, None), "placed after the place given");
+    let already = Some(Timestamp(100));
+    assert_eq!(ages(705).await, (already, already), "already ageing");
     let deletes = extra.iter().map(|job| StateWrite::DeleteJob(job.id));
     commit(state, deletes.collect()).await;
 }

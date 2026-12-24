@@ -28,6 +28,7 @@ fn compacted_size(path: &Path) -> u64 {
 const TO_SCHEMA_18: &str = "
     DROP INDEX jobs_complete_order; DROP INDEX jobs_complete_age;
     ALTER TABLE jobs DROP COLUMN completion_seq; ALTER TABLE jobs DROP COLUMN ages_from;
+    ALTER TABLE jobs DROP COLUMN ageing_at;
     DELETE FROM refinery_schema_history WHERE version = 21;
     DELETE FROM settings WHERE key = 'history.completions';
     DELETE FROM refinery_schema_history WHERE version = 20;
