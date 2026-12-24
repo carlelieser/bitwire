@@ -41,7 +41,13 @@ async fn changed() -> (Arc<MemoryState>, Fixture) {
         ..Setup::default()
     };
     let fixture = Fixture::start_with(setup, GatedProtocol::open()).await;
-    let change = SettingsPatch {
+    fixture.engine.patch_settings(&every_key()).await.expect("patch");
+    (state, fixture)
+}
+
+/// A stored value for every key.
+fn every_key() -> SettingsPatch {
+    SettingsPatch {
         connections_per_job: Some(4),
         connections_per_host: Some(6),
         connections_global: Some(100),
@@ -70,9 +76,7 @@ async fn changed() -> (Arc<MemoryState>, Fixture) {
         sort_by_category: Some(true),
         categories_builtin: Some(reversed_builtins()),
         categories_user: Some(vec![isos()]),
-    };
-    fixture.engine.patch_settings(&change).await.expect("patch");
-    (state, fixture)
+    }
 }
 
 #[tokio::test(start_paused = true)]
