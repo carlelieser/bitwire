@@ -34,8 +34,16 @@ export class EngineReader {
     return JSON.parse(output) as T;
   }
 
+  /** Every job, page by page (`job.list` serves at most 1,000 a page). */
   async jobs(): Promise<JobView[]> {
-    return (await this.call<{ jobs: JobView[] }>("job.list", { limit: 1000 })).jobs;
+    const all: JobView[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await this.call<{ jobs: JobView[]; nextCursor?: string }>("job.list", { limit: 1000, ...(cursor ? { cursor } : {}) });
+      all.push(...page.jobs);
+      cursor = page.nextCursor;
+    } while (cursor);
+    return all;
   }
 
   job(id: string, include: string[] = []): Promise<JobView> {
