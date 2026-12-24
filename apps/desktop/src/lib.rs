@@ -17,6 +17,8 @@ pub mod limit_window;
 pub mod link;
 pub mod notify;
 pub mod opened;
+#[cfg(all(feature = "qa-webdriver", target_os = "macos"))]
+pub mod qa_webdriver;
 pub mod session;
 pub mod settings_file;
 pub mod settings_window;
@@ -136,6 +138,11 @@ pub fn run() {
         .on_menu_event(|app, event| tray::on_menu(app, event.id().as_ref()));
     #[cfg(target_os = "macos")]
     let builder = builder.menu(settings_window::menu);
+    #[cfg(all(feature = "qa-webdriver", target_os = "macos"))]
+    let builder = qa_webdriver::with_server(builder, std::env::args_os()).unwrap_or_else(|error| {
+        eprintln!("bitwire: {error}");
+        std::process::exit(2)
+    });
     builder
         .build(tauri::generate_context!())
         .expect("the Bitwire window failed to start")

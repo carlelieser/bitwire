@@ -10,4 +10,4 @@ mod view;
 
 pub use change::{Emitted, MAX_OPS, Op};
 pub use key::{LiveBy, LiveSort, Member, Reading, ViewQuery, ViewSort};
-pub use view::{Seen, View};
+pub use view::{Moved, Seen, View};

@@ -1,6 +1,8 @@
 //! The integration tests: one test binary for the crate, one module per
 //! file (CONTRIBUTING.md, "Tests").
 
+mod add_fingerprint;
+mod add_key_rows;
 mod bulk;
 mod caps;
 mod categories;
@@ -150,3 +152,4 @@ mod view_cases;
 mod view_live;
 mod view_model;
 mod view_order;
+mod view_window;
