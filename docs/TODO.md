@@ -108,8 +108,8 @@ Running downloads keep the settings they started with, except speed limits, whic
 | Item | Waiting on | Target |
 | --- | --- | --- |
 | Publish packages and feeds from the release workflow; they are uploaded as workflow artifacts | The real signing key | Phase 5 |
-| `nightly` channel; ARCHITECTURE §15 names it, but nothing defines its feed file, its version numbers (they must be MSI-safe and order against `0.2.0-1` and `0.2.0`), which releases reach it, what switching to or from it does, or its settings label | Those rules in [RELEASING](RELEASING.md) and FEATURES | After v1.0 |
-| Release notes in the update UI (plain text, FEATURES F-5.1): the feed (ARCHITECTURE §15, RELEASING) has no `notes` field yet | A feed field in [RELEASING](RELEASING.md), and the offer | Unscheduled |
+| `nightly` channel; ARCHITECTURE §15 names it, but nothing defines its feed file, its version numbers (they must be MSI-safe and order against `0.2.0-1` and `0.2.0`), which releases reach it, what switching to or from it does, or its settings label | Those rules in [RELEASING](RELEASING.md) and FEATURES | After v0.3 |
+| Release notes in the update UI (plain text, FEATURES F-5.1): the feed (ARCHITECTURE §15, RELEASING) has no `notes` field yet | A feed field in [RELEASING](RELEASING.md), and the offer | v0.1 |
 | Public benchmark suite (SPEC §8, 20 hosts): not in the repository; bench/ holds baselines only | A benchmark suite and its 20 hosts | v0.1 phase 5 |
 
 ### Add dialog
