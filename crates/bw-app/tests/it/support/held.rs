@@ -92,6 +92,10 @@ impl StoragePort for HeldStorage {
         self.inner.flush(part).await
     }
 
+    async fn size(&self, part: &PartHandle) -> Result<u64, StorageError> {
+        self.inner.size(part).await
+    }
+
     async fn close(&self, part: PartHandle) -> Result<(), StorageError> {
         self.inner.close(part).await
     }

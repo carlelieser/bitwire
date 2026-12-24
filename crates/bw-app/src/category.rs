@@ -3,9 +3,10 @@
 //! placed it, its folder, which follows the category until the file is
 //! first named.
 
-use bw_core::category::{Categories, Category, CategoryRefusal};
+use bw_core::category::{Categories, Category, CategoryRefusal, FolderKept};
 use bw_core::ids::JobId;
 use bw_core::ports::{DomainEvent, JobMatch, JobOrder, JobQuery, JobRecord, Probe, StatePort};
+use bw_core::text_bounds::{self, JobText, TooLong};
 
 use crate::engine::Shared;
 use crate::{AppError, Engine, Settings};
@@ -26,13 +27,33 @@ pub(crate) fn assign(job: &mut JobRecord, categories: &Categories, media_type: O
     }
 }
 
-/// Puts a job that category sorting placed in its category's folder.
-pub(crate) fn place(job: &mut JobRecord, settings: &Settings) {
+/// Puts a job that category sorting placed in its category's folder;
+/// refuses a folder longer than a job's may be, and the job stays where it
+/// was.
+pub(crate) fn place(job: &mut JobRecord, settings: &Settings) -> Result<(), TooLong> {
+    if !job.is_folder_by_category {
+        return Ok(());
+    }
+    let Some(folder) = settings.categories.folder(&job.category, &settings.default_dir) else {
+        return Ok(());
+    };
+    text_bounds::check(JobText::Directory, &folder.display().to_string())?;
+    job.directory = Some(folder);
+    Ok(())
+}
+
+/// Puts a job that category sorting placed in its category's folder,
+/// unless that folder is longer than a job's may be: a job, added or being
+/// added, then keeps the folder it has without its category's, which is
+/// within the bound, and holds why until sorting places it (P-40).
+pub(crate) fn place_or_keep(job: &mut JobRecord, settings: &Settings) {
     if !job.is_folder_by_category {
         return;
     }
-    let folder = settings.categories.folder(&job.category, &settings.default_dir);
-    job.directory = folder.or_else(|| job.directory.take());
+    job.folder_kept = match place(job, settings) {
+        Ok(()) => None,
+        Err(_) => Some(FolderKept::too_long(&job.category)),
+    };
 }
 
 impl Shared {
@@ -45,7 +66,7 @@ impl Shared {
             let media_type = probe.mime.as_ref().map(ToString::to_string);
             placed.name = name.to_owned();
             assign(&mut placed, &settings.categories, media_type.as_deref());
-            place(&mut placed, &settings);
+            place_or_keep(&mut placed, &settings);
         }
         placed
     }
@@ -76,7 +97,7 @@ impl Engine {
             let media_type = job.mime.clone();
             assign(job, &settings.categories, media_type.as_deref());
             keep_known(job, &settings);
-            place(job, &settings);
+            place_or_keep(job, &settings);
             has_moved = job.category != was_in;
         };
         let jobs = &self.core.shared.jobs;
@@ -96,7 +117,7 @@ pub(crate) fn keep_known(job: &mut JobRecord, settings: &Settings) -> bool {
     job.is_category_chosen = false;
     let media_type = job.mime.clone();
     assign(job, &settings.categories, media_type.as_deref());
-    place(job, settings);
+    place_or_keep(job, settings);
     true
 }
 

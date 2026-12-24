@@ -9,9 +9,11 @@ use bw_core::api::add::AddInput;
 use bw_core::api::{ErrorData, ErrorKind, RpcError};
 use bw_core::locator::Locator;
 use bw_core::request_rules;
+use bw_core::text_bounds::{self, JobText};
 
 use crate::errors::app_error;
-use crate::jobs::{OPTIONS, locator};
+use crate::errors::too_long;
+use crate::jobs::{OPTIONS, locator_at};
 use crate::request::{app_error_within, refused};
 
 /// Each entry's input, in order, or the first refusal.
@@ -23,7 +25,7 @@ pub(super) fn links(inputs: &[AddInput]) -> Result<Vec<Locator>, RpcError> {
 /// The entry's input, refused at its own path when the login it holds could
 /// not be sent; the engine moves that login into the credentials.
 fn link(index: usize, input: &AddInput) -> Result<Locator, RpcError> {
-    let link = locator(input.input())?;
+    let link = locator_at(input.input(), &input_path(index, input))?;
     if let Err(refusal) = request_rules::take_login(link.clone()) {
         return Err(refused(refusal.at(&input_path(index, input))));
     }
@@ -48,13 +50,16 @@ pub(crate) fn supported(engine: &Engine, input: &Locator, path: &str) -> Result<
 /// it names the row of an input no protocol takes. The engine checks that
 /// row by row as it records them, so the path changes no refusal's order.
 pub(super) fn add_refused(error: AppError, inputs: &[AddInput]) -> RpcError {
-    let row = match &error {
-        AppError::Unsupported { row: Some(row), .. } => *row,
-        _ => return app_error(error),
-    };
-    match inputs.get(row) {
-        Some(input) => at_path(error, &input_path(row, input)),
-        None => app_error(error),
+    match error {
+        AppError::Unsupported { row: Some(row), .. } => match inputs.get(row) {
+            Some(input) => at_path(error, &input_path(row, input)),
+            None => app_error(error),
+        },
+        AppError::PathTooLong {
+            refusal,
+            row: Some(row),
+        } => too_long(refusal, &format!("inputs[{row}]")),
+        _ => app_error(error),
     }
 }
 
@@ -65,8 +70,12 @@ fn at_path(error: AppError, path: &str) -> RpcError {
     RpcError::with_data(data, error.to_string())
 }
 
-/// The call's folder, which must be absolute.
+/// The call's folder, which must be absolute and within a job's bound.
 pub(crate) fn directory(folder: Option<&str>) -> Result<Option<PathBuf>, RpcError> {
+    if let Some(text) = folder {
+        let path = format!("{OPTIONS}.directory");
+        text_bounds::check(JobText::Directory, text).map_err(|refusal| too_long(refusal, &path))?;
+    }
     let directory = folder.map(PathBuf::from);
     if directory.as_deref().is_some_and(|folder| !folder.is_absolute()) {
         return Err(RpcError::new(

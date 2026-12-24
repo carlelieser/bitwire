@@ -3,9 +3,8 @@
 //! and a purged job leaves none of it behind.
 
 use bw_core::ids::{JobId, QueueId};
-use bw_core::job::State;
 use bw_core::locator::Locator;
-use bw_core::log::{ENTRIES_KEPT, LogEntry, LogEvent};
+use bw_core::log::{ENTRIES_KEPT, LogEntry, LogEvent, LoggedOrigin};
 use bw_core::ports::{JobRecord, QueueRecord, StatePort, StateWrite};
 use bw_core::time::Timestamp;
 use bw_store_sqlite::SqliteStore;
@@ -29,43 +28,14 @@ fn queue() -> QueueRecord {
 
 fn queued() -> JobRecord {
     JobRecord {
-        id: JOB,
-        queue: QUEUE,
         name: "file.bin".into(),
-        input: Locator::parse("https://example.com/file.bin").expect("URL"),
-        state: State::Queued,
-        directory: None,
-        total_bytes: None,
-        completed_bytes: 0,
         created_at: Timestamp(1),
-        completed_at: None,
-        completion: None,
-        ages_from: None,
-        ageing_at: None,
-        error_message: None,
-        error_detail: None,
-        error_challenge: None,
-        context_revision: 0,
-        disk_full: None,
-        mime: None,
-        has_ranges: None,
-        started_at: None,
-        retry_at: None,
-        elapsed_seconds: 0,
-        position: 0,
-        checksums: Vec::new(),
-        mismatch_restarts: 0,
-        max_connections: None,
-        download_limit: None,
-        ignores_content_digest: false,
-        has_seen_content_digest: false,
         category: bw_core::category::OTHER.to_owned(),
-        is_category_chosen: false,
-        is_folder_by_category: false,
-        is_file_replaced: false,
-        seeding: None,
-        swarm: Default::default(),
-        conflict: Default::default(),
+        ..JobRecord::queued(
+            JOB,
+            QUEUE,
+            Locator::parse("https://example.com/file.bin").expect("URL"),
+        )
     }
 }
 
@@ -75,7 +45,7 @@ fn redirected() -> StateWrite {
         entry: LogEntry {
             at: Timestamp(5),
             event: LogEvent::Redirected {
-                to: format!("https://{SECRET}/file.bin"),
+                to: LoggedOrigin::cut(format!("https://{SECRET}/file.bin")),
             },
         },
     }

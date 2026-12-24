@@ -80,7 +80,7 @@ impl Attempt<'_> {
             return Ok(());
         }
         let mut placed = job.record.clone();
-        category::place(&mut placed, &self.shared.settings.get());
+        category::place_or_keep(&mut placed, &self.shared.settings.get());
         if has_root_folder(torrent) {
             self.check_root(&placed).await?;
         }

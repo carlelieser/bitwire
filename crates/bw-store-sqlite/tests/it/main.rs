@@ -8,6 +8,7 @@ mod checkpoint_writes;
 mod completion_migration;
 mod conflict;
 mod counts_agreement;
+mod cut;
 mod erased;
 mod find_agreement;
 mod find_cursor;

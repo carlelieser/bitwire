@@ -2,14 +2,14 @@ import { createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { EngineError } from "../engine/errors";
-import { EngineApi, type JobPreviewNamesParams, type NamePreview, type PreviewNamesResult } from "../engine/rpc.gen";
+import { EngineApi, type JobPreviewNamesParams, type RowPreview, type PreviewNamesResult } from "../engine/rpc.gen";
 import { NAME_DELAY_MS, createNamePreview, previewOf } from "./namePreview";
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 
 const row = (name: string): JobPreviewNamesParams => ({ inputs: [{ input: "https://files.example/a.zip", name }] });
-const saveAs = (name: string): NamePreview => ({ kind: "save_as", name, numbered: true });
+const saveAs = (name: string): RowPreview => ({ kind: "save_as", name, numbered: true });
 
 /** An engine whose answers wait until the test lets each go, in any order. */
 function gatedEngine() {
@@ -21,7 +21,7 @@ function gatedEngine() {
       return new Promise((resolve, reject) => answers.push((result) => (result instanceof Error ? reject(result) : resolve(result))));
     },
   });
-  return { api, asked, answer: (index: number, name: NamePreview | Error) => answers[index]?.(name instanceof Error ? name : { names: [name] }) };
+  return { api, asked, answer: (index: number, name: RowPreview | Error) => answers[index]?.(name instanceof Error ? name : { names: [name] }) };
 }
 
 function watched(question: () => JobPreviewNamesParams | undefined, api: EngineApi, settings: () => unknown = () => undefined) {

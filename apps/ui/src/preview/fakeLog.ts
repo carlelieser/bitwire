@@ -43,7 +43,8 @@ function derived(job: JobView): LogEntryView[] {
     events.push({ kind: "completed" });
   } else if (job.state === "failed") {
     const detail = job.error?.detail === undefined ? {} : { detail: job.error.detail };
-    events.push({ kind: "failed", error: "network", ...(job.error?.message === undefined ? {} : { message: job.error.message }), ...detail });
+    const error = job.error?.kind === "internal" ? "internal" : "network";
+    events.push({ kind: "failed", error, ...(job.error?.message === undefined ? {} : { message: job.error.message }), ...detail });
   }
   return events.map((event, index) => entryOf(index + 1, job.createdAt + index * 2, event));
 }

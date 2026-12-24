@@ -6,6 +6,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
+pub use crate::logged::{LoggedMessage, LoggedOrigin};
+
 use crate::job::{JobErrorKind, PauseReason};
 use crate::ports::{FailureDetail, StorageFault};
 use crate::time::Timestamp;
@@ -35,7 +37,8 @@ pub enum LogEvent {
     /// The probe was redirected; `to` is where the redirects ended, its
     /// scheme, host, and port alone.
     Redirected {
-        to: String,
+        #[serde(flatten)]
+        to: LoggedOrigin,
     },
     /// The probe succeeded and bytes are on their way.
     #[serde(rename_all = "camelCase")]
@@ -50,7 +53,8 @@ pub enum LogEvent {
     #[serde(rename_all = "camelCase")]
     ConnectionFailed {
         error: JobErrorKind,
-        message: String,
+        #[serde(flatten)]
+        message: LoggedMessage,
         count: u32,
         first_at: i64,
     },
@@ -58,7 +62,8 @@ pub enum LogEvent {
     #[serde(rename_all = "camelCase")]
     Retrying {
         error: JobErrorKind,
-        message: String,
+        #[serde(flatten)]
+        message: LoggedMessage,
         retry_at: i64,
     },
     /// The network is down; the job waits for it.
@@ -87,8 +92,8 @@ pub enum LogEvent {
     /// one a client words itself adds `detail`.
     Failed {
         error: JobErrorKind,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        message: Option<String>,
+        #[serde(flatten)]
+        message: Option<LoggedMessage>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         storage: Option<StorageFault>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -136,7 +141,7 @@ impl LogEntry {
     pub fn connection_failed(at: Timestamp, error: JobErrorKind, message: String) -> Self {
         let event = LogEvent::ConnectionFailed {
             error,
-            message,
+            message: LoggedMessage::cut(message),
             count: 1,
             first_at: at.0,
         };

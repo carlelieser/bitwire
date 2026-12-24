@@ -8,7 +8,7 @@
 use base64::Engine;
 use http::HeaderMap;
 
-use bw_core::checksum::{Algorithm, Checksum, ChecksumOrigin, ChecksumScope, Digest};
+use bw_core::checksum::{self, Algorithm, Checksum, ChecksumOrigin, ChecksumScope, Digest, MAX_CHECKSUMS};
 
 /// The obsolete fields' base64 is read as byte sequences are.
 use crate::dictionary::{self, BYTE_SEQUENCE};
@@ -32,7 +32,11 @@ pub(crate) fn whole_file(headers: &HeaderMap) -> Vec<Checksum> {
         Some(value) => dictionary(&value),
         None => joined(headers, "digest").map_or_else(Vec::new, |value| obsolete_digest(&value)),
     };
-    digests.into_iter().map(whole_file_checksum).collect()
+    digests
+        .into_iter()
+        .take(MAX_CHECKSUMS)
+        .map(whole_file_checksum)
+        .collect()
 }
 
 /// Digests of this response's content: `Content-Digest`, else `Content-MD5`.
@@ -88,11 +92,9 @@ fn sized(algorithm: Algorithm, encoded: &str) -> Option<(Algorithm, Digest)> {
     sized_bytes(algorithm, BYTE_SEQUENCE.decode(encoded).ok()?)
 }
 
-/// `bytes` as a digest, if they are as long as the algorithm's.
+/// `bytes` as a digest, if they fit the algorithm and the bounds.
 fn sized_bytes(algorithm: Algorithm, bytes: Vec<u8>) -> Option<(Algorithm, Digest)> {
-    let has_right_length = algorithm.digest_len().is_none_or(|length| length == bytes.len());
-    let is_named = !algorithm.name().is_empty();
-    (has_right_length && is_named).then(|| (algorithm, Digest::from_bytes(bytes)))
+    checksum::fits(&algorithm, bytes.len()).then(|| (algorithm, Digest::from_bytes(bytes)))
 }
 
 fn whole_file_checksum((algorithm, expected): (Algorithm, Digest)) -> Checksum {
@@ -112,6 +114,7 @@ mod tests {
     use super::*;
 
     use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD};
+    use bw_core::checksum::{MAX_ALGORITHM_NAME_BYTES, MAX_DIGEST_BYTES};
     use http::HeaderValue;
 
     fn headers(fields: &[(&'static str, &str)]) -> HeaderMap {
@@ -254,5 +257,25 @@ mod tests {
             ("content-digest", &format!("sha-256=:{sha256}:")),
         ]));
         assert_eq!(both, [(Algorithm::Sha256, Digest::from_bytes(vec![4u8; 32]))]);
+    }
+
+    #[test]
+    fn a_digest_or_name_past_its_bound_is_skipped_and_at_most_the_bound_are_kept() {
+        let longest = STANDARD.encode([1u8; MAX_DIGEST_BYTES]);
+        let longer = STANDARD.encode([1u8; MAX_DIGEST_BYTES + 1]);
+        let long_name = "x".repeat(MAX_ALGORITHM_NAME_BYTES + 1);
+        let bounded = repr_digests(&format!(
+            "xxh=:{longest}:, yyh=:{longer}:, {long_name}=:{longest}:"
+        ));
+        let many: Vec<String> = (0..=MAX_CHECKSUMS)
+            .map(|index| format!("h{index}=:{longest}:"))
+            .collect();
+
+        let names: Vec<_> = bounded
+            .iter()
+            .map(|checksum| checksum.algorithm.name().to_owned())
+            .collect();
+        assert_eq!(names, ["xxh"]);
+        assert_eq!(repr_digests(&many.join(", ")).len(), MAX_CHECKSUMS);
     }
 }

@@ -46,10 +46,18 @@ has decided yet.
 | --- | --- | --- |
 | Capture scope for the browser extension; every connection gets admin access today | Browser extension | Phase 3 |
 | `job.forget`: check log files and telemetry for traces | Log files, telemetry | Phase 5 |
+| `job.input` error 1105 (A-94) | Its follow-up PR | Unscheduled |
+| log `skippedCount` for logAfter gaps: dense entry seq as cursor, exact count, UI words from the PO (A-94) | Its follow-up PR; the UI words from the product owner | Unscheduled |
 
 Job data the API doesn't report, which the detail pane needs:
 
 - [ ] Sources; jobs have no source records (multi-source) yet
+
+## CLI
+
+| Item | Waiting on | Target |
+| --- | --- | --- |
+| The CLI's commands other than `config` (F-5.2): `add`, `ls`, `show`, `pause`, `resume`, `retry`, `rm`, `mv`, `limit`, `get`, `watch`, `queue`, `engine`, `integrate`, and `completions` | CLI, ROADMAP v0.1 phase 4 | MVP |
 
 ## Settings
 

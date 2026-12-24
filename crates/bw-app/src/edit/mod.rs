@@ -60,6 +60,7 @@ impl JobChange {
         if let Some(directory) = &self.directory {
             job.directory = Some(directory.clone());
             job.is_folder_by_category = false;
+            job.folder_kept = None;
         }
         if let Some(checksum) = &self.checksum {
             job.checksums.retain(|kept| kept.origin != ChecksumOrigin::User);

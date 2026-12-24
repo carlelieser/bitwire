@@ -74,6 +74,8 @@ function everyKind(start: number): LogEvent[] {
     { kind: "failed", error: "storage", message: "keychain locked", detail: "credentials_unavailable" },
     { kind: "retried" },
     { kind: "failed", error: "storage", message: "bad key", detail: "credentials_unreadable" },
+    { kind: "retried" },
+    { kind: "failed", error: "internal", message: "the swarm job does not fit its torrent" },
   ];
 }
 

@@ -11,6 +11,7 @@ use bw_core::ports::StateWrite;
 use tokio::sync::watch;
 
 use super::Jobs;
+use crate::log;
 use crate::progress::Progress;
 
 /// The running jobs' progress, and how many there are, which the
@@ -79,7 +80,7 @@ impl Waiting {
 
     pub fn writes(&self, job: JobId) -> impl Iterator<Item = StateWrite> {
         let entries = self.entries.clone().into_iter();
-        entries.map(move |entry| StateWrite::AppendLog { job, entry })
+        entries.map(move |entry| log::note(job, entry.at, entry.event))
     }
 
     pub fn restore(self) {
