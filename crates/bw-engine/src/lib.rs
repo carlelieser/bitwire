@@ -22,7 +22,8 @@ use bw_core::location::{self, Location, Surroundings};
 use bw_core::paths::{self, Endpoint};
 use bw_core::ports::{PolicyPort, StateError, StateErrorKind};
 use bw_rpc::{Bounds, Listener, ServerConfig};
-use bw_store_sqlite::SqliteStore;
+/// The engine's own database, which a test opens to give an engine jobs.
+pub use bw_store_sqlite::SqliteStore;
 use tokio::sync::{broadcast, watch};
 use tokio::task::JoinHandle;
 

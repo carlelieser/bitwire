@@ -19,6 +19,8 @@ export type Fixture = {
 /** The fixture table; ids and sizes match qa/fixtures/README.md. */
 export const FIXTURES: readonly Fixture[] = [
   { id: "FX-SMALL", path: "/files/small.bin", seed: 1, size: 1_500_000, behaviour: { kind: "file" } },
+  // 1 KiB, for scenarios that need many downloads at once (QA-LSU-02 adds 1,001 of it, told apart by a query).
+  { id: "FX-TINY", path: "/files/tiny.bin", seed: 9, size: 1_024, behaviour: { kind: "file" } },
   {
     id: "FX-LARGE",
     path: "/files/large.bin",
