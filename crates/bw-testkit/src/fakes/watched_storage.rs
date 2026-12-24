@@ -57,8 +57,7 @@ impl WatchedStorage {
         self.is_failing.store(true, Ordering::SeqCst);
     }
 
-    /// Makes every later flush fail, as an `fsync` that reports an I/O
-    /// error does.
+    /// Makes every later flush fail, as a disk that went away does.
     pub fn fail_flushes(&self) {
         self.is_flush_failing.store(true, Ordering::SeqCst);
     }
@@ -130,7 +129,7 @@ impl StoragePort for WatchedStorage {
                 kind: StorageErrorKind::Other,
                 operation: "flush",
                 path: None,
-                message: "the device reported an I/O error".to_owned(),
+                message: "the disk went away".to_owned(),
             });
         }
         self.inner.flush(part).await

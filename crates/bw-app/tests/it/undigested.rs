@@ -94,11 +94,12 @@ fn requests(protocol: &Served) -> Vec<(Duration, u64)> {
 }
 
 /// The second range is answered `503` with `Retry-After: 30` after the
-/// first connection finished. That connection takes half of the refused
-/// range at once, as the reply is not handled yet, and the other half is
-/// asked for again 30 s later in the same attempt.
+/// first connection finished. The reply quiets the job before its
+/// connection lets go, so the finished connection takes no half of the
+/// refused range; with no connection left running the attempt ends, and
+/// the next one, 30 s later, asks for the range on two connections.
 #[tokio::test(start_paused = true)]
-async fn a_retry_after_retries_the_refused_range_within_the_attempt() {
+async fn a_retry_after_holds_back_every_range_until_it_ends() {
     let protocol = Arc::new(Served::new(body(8 * UNIT), Vec::new()));
     protocol.busy_at.lock().expect("busy").push(4 * UNIT);
     let setup = Setup {
@@ -112,9 +113,9 @@ async fn a_retry_after_retries_the_refused_range_within_the_attempt() {
     let zero = Duration::ZERO;
     assert_eq!(
         requests(&protocol),
-        [(zero, 0), (zero, 4), (zero, 6), (BUSY_FOR, 4)]
+        [(zero, 0), (zero, 4), (BUSY_FOR, 4), (BUSY_FOR, 6)]
     );
-    assert_eq!(protocol.probes(), 1, "the attempt ended");
+    assert_eq!(protocol.probes(), 2, "the attempt ended");
     assert_eq!(placed(&fixture).as_deref(), Some(&body(8 * UNIT)[..]));
 }
 

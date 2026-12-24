@@ -1,0 +1,22 @@
+# A resolver plugin built by a real toolchain, for the plugin host's tests
+# (PLUGINS §12). Built for wasm32-wasip2 by the tests that need it, into
+# target/plugin-fixture; kept out of the workspace, so the normal build
+# never compiles it.
+
+[package]
+name = "bitwire-plugin-fixture"
+version = "0.0.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+wit-bindgen = "0.57"
+
+[profile.release]
+opt-level = "s"
+
+[workspace]

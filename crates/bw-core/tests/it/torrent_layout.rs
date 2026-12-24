@@ -18,7 +18,7 @@ fn layout(paths: &[&[&str]]) -> Vec<Vec<String>> {
                 .filter_map(|component| clean_component(component.as_bytes()))
                 .collect();
             let full: Vec<String> = std::iter::once("t".to_owned()).chain(cleaned).collect();
-            (full.len() > 1).then(|| layout.place(&full))
+            (full.len() > 1).then(|| layout.place(&full)).flatten()
         })
         .collect();
     let folders = layout.folders();
@@ -52,13 +52,28 @@ fn device_names_control_and_bidi_characters_are_made_safe() {
 
 #[test]
 fn a_component_that_names_nothing_is_left_out() {
-    for nothing in ["", ".", "..", "  ", " .. "] {
+    for nothing in [
+        "",
+        ".",
+        "..",
+        "  ",
+        " .. ",
+        "...",
+        "\u{202E}",
+        "\u{200B}",
+        ". \u{200B}.",
+    ] {
         assert_eq!(clean_component(nothing.as_bytes()), None, "{nothing:?}");
     }
     assert_eq!(
         clean_component(b"\xff\xfeok").as_deref(),
         Some("\u{fffd}\u{fffd}ok")
     );
+}
+
+#[test]
+fn an_empty_path_has_no_place() {
+    assert_eq!(Layout::default().place(&[]), None);
 }
 
 #[test]
@@ -176,7 +191,7 @@ proptest! {
             let raw: Vec<&[u8]> = path.iter().map(String::as_bytes).collect();
             let kept = path.iter().filter_map(|component| clean_component(component.as_bytes()));
             let full: Vec<String> = std::iter::once("t".to_owned()).chain(kept).collect();
-            let expected = (full.len() > 1).then(|| cleaned.place(&full));
+            let expected = (full.len() > 1).then(|| cleaned.place(&full)).flatten();
             prop_assert_eq!(listed.place_listed("t", &raw), expected, "{:?}", path);
         }
         prop_assert_eq!(listed.folders(), cleaned.folders());

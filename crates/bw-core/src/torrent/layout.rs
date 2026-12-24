@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use crate::filename::sanitize;
+use crate::filename::sanitize_named;
 use crate::path::{NameFolding, numbered};
 
 /// Characters a Windows volume refuses or reads as something else, such as
@@ -23,7 +23,8 @@ const FOLDING: NameFolding = NameFolding {
 };
 
 /// One path component as the torrent sent it, made safe; `None` when it
-/// names no folder or file (empty, `.`, or `..`), so it is left out.
+/// names no folder or file (empty, `.`, `..`, or nothing once the file-name
+/// rule has cleaned it), so it is left out.
 pub fn clean_component(raw: &[u8]) -> Option<String> {
     let text: String = String::from_utf8_lossy(raw)
         .chars()
@@ -35,9 +36,7 @@ pub fn clean_component(raw: &[u8]) -> Option<String> {
             }
         })
         .collect();
-    let trimmed = text.trim();
-    let names_nothing = matches!(trimmed, "" | "." | "..");
-    (!names_nothing).then(|| sanitize(trimmed))
+    sanitize_named(text.trim())
 }
 
 /// A folder of a layout: its parent, by its index among the layout's
@@ -119,16 +118,11 @@ pub struct Layout {
 
 impl Layout {
     /// The place of a file whose cleaned path, from the job's folder, is
-    /// `path`, which is not empty.
-    pub fn place(&mut self, path: &[String]) -> Placed {
-        let Some((name, folders)) = path.split_last() else {
-            return Placed {
-                folder: 0,
-                name: String::new(),
-            };
-        };
+    /// `path`; `None` for an empty path, which names no file.
+    pub fn place(&mut self, path: &[String]) -> Option<Placed> {
+        let (name, folders) = path.split_last()?;
         let folder = folders.iter().fold(0, |parent, given| self.folder(parent, given));
-        self.file(folder, name)
+        Some(self.file(folder, name))
     }
 
     /// The place of a file a torrent lists at `listed` below its folder
@@ -157,7 +151,10 @@ impl Layout {
     fn place_cleaned(&mut self, root: &str, listed: &[&[u8]]) -> Option<Placed> {
         let cleaned = listed.iter().filter_map(|raw| clean_component(raw));
         let path: Vec<String> = std::iter::once(root.to_owned()).chain(cleaned).collect();
-        (path.len() > 1).then(|| self.place(&path))
+        if path.len() == 1 {
+            return None;
+        }
+        self.place(&path)
     }
 
     fn file(&mut self, folder: u32, name: &str) -> Placed {

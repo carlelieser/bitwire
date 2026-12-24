@@ -113,3 +113,14 @@ fn a_ratio_limit_is_at_most_a_hundred() {
     assert_eq!(Ratio::from_thousandths(100_001), Ratio::MAX);
     assert_eq!(Ratio::from_thousandths(99_999).thousandths(), 99_999);
 }
+
+#[test]
+fn stored_priorities_of_another_length_are_refused() {
+    let torrent = hybrid();
+    let (normal, skip) = (FilePriority::Normal, FilePriority::Skip);
+    for priorities in [vec![normal], vec![normal, skip, normal, normal]] {
+        let stored = Selection::from_priorities(&torrent, priorities.clone());
+        assert_eq!(stored, None, "{priorities:?}");
+    }
+    assert!(Selection::from_priorities(&torrent, vec![normal, skip, normal]).is_some());
+}
