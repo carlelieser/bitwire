@@ -7,6 +7,7 @@ use std::fmt;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 
+use bw_core::net::is_blocked_port;
 use bw_core::special_addresses::is_globally_reachable;
 use bw_core::torrent::announce::{TrackerError, TrackerErrorKind};
 use tokio::sync::Semaphore;
@@ -70,13 +71,19 @@ impl Guard {
 }
 
 /// Refuses `url` when it holds a user name or password, which no sign-in
-/// goes with, or its host is an address that is not public; a name is
-/// checked when it is looked up.
+/// goes with, its port is another service's, or its host is an address
+/// that is not public; a name is checked when it is looked up.
 pub(super) fn check(url: &Url) -> Result<(), TrackerError> {
     if !url.username().is_empty() || url.password().is_some() {
         return Err(TrackerError::new(
             TrackerErrorKind::Unsupported,
             "a tracker URL may not hold a user name or password",
+        ));
+    }
+    if let Some(port) = url.port_or_known_default().filter(|port| is_blocked_port(*port)) {
+        return Err(TrackerError::new(
+            TrackerErrorKind::Unsupported,
+            format!("port {port} is used by another service"),
         ));
     }
     let address = match url.host() {

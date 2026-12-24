@@ -18,5 +18,6 @@ mod sign_in_origins;
 mod silence;
 mod support;
 mod tracker_lookups;
+mod tracker_rules;
 mod transport;
 mod udp_trackers;
