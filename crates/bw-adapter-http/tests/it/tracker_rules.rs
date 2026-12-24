@@ -37,7 +37,11 @@ fn a_tracker_on_a_blocked_port_is_refused_before_any_lookup() {
 
     for (url, port) in cases {
         let expected = format!("port {port} is used by another service");
-        assert_eq!(refusal(&client, url), (TrackerErrorKind::Unsupported, expected), "{url}");
+        assert_eq!(
+            refusal(&client, url),
+            (TrackerErrorKind::Unsupported, expected),
+            "{url}"
+        );
     }
 
     assert!(network.lookups().is_empty(), "nothing was looked up");
@@ -51,7 +55,11 @@ fn a_tracker_the_special_address_table_refuses_is_not_contacted() {
     network.name("bench.test", &[benchmarking]);
     let (client, _clock) = on(&network);
 
-    for url in ["udp://[3fff::1]:6969", "udp://[2001:2::1]:6969", "udp://bench.test:6969"] {
+    for url in [
+        "udp://[3fff::1]:6969",
+        "udp://[2001:2::1]:6969",
+        "udp://bench.test:6969",
+    ] {
         assert_eq!(refusal(&client, url).0, TrackerErrorKind::NotPublic, "{url}");
     }
 
