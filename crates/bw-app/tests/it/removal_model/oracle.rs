@@ -165,9 +165,11 @@ impl Oracle {
         is_listed || is_held_name || on_disk.into_iter().any(|path| is_key(&path))
     }
     /// Jobs removal `undo` holds now, as far as the model knows: restorable,
-    /// not back, and of the process running.
+    /// not back, and of the process running. A job a call adding to `undo`
+    /// took is held from the take, before that call answers.
     pub fn held(&self, undo: RemovalId) -> usize {
-        let held = self.taken.iter().filter(|one| one.undo == Some(undo));
+        let into = |one: &Taken| one.undo.or_else(|| one.call().and_then(|call| self.undo_of(call)));
+        let held = self.taken.iter().filter(|one| into(one) == Some(undo));
         held.filter(|one| is_held(one)).count()
     }
 
