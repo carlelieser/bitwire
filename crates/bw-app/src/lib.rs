@@ -84,7 +84,7 @@ use bw_core::ports::{
 use bw_core::request::RequestOptions;
 use bw_core::retention::Retention;
 
-pub use add::{AddJob, Added, NewJob, PreviewRow, RowAnswer};
+pub use add::{AddJob, Added, Batch, NewJob, PreviewRow, RowAnswer};
 pub use bulk::{BATCH, Bulk, Refused, Skip, Skipped};
 pub use capture::BrowserConnection;
 pub use duplicates::Duplicate;

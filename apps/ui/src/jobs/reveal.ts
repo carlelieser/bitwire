@@ -3,28 +3,41 @@
 
 import { createSignal } from "solid-js";
 
-import type { JobView } from "../engine/rpc.gen";
+import { toasts, type ToastQueue } from "../components/toasts";
+import type { EngineApi, JobView } from "../engine/rpc.gen";
 import type { SidebarState } from "../sidebar/state";
 import { ALL, isInView } from "../sidebar/views";
-import type { JobTable } from "./table";
+import { readAllById, readFailedText } from "./byId";
 
-export function createReveal(sidebar: SidebarState, table: JobTable) {
+export function createReveal(sidebar: SidebarState, api: Pick<EngineApi, "jobList">, queue: ToastQueue = toasts) {
   const [ids, setIds] = createSignal<string[]>([]);
-  const show = (wanted: string[], jobs: readonly JobView[]) => {
+  /** Counts the shows, so the answer to an older one is dropped. */
+  let turn = 0;
+  const show = (jobs: readonly JobView[]) => {
     if (!jobs.every((job) => isInView(sidebar.view(), job))) {
       sidebar.select(ALL);
     }
-    setIds(wanted);
+    setIds(jobs.map((job) => job.id));
+  };
+  /** Reads the jobs the shell or a plugin named; one that is gone is left out. */
+  const showNamed = async (named: string[]) => {
+    const mine = ++turn;
+    try {
+      const jobs = await readAllById(api, named);
+      if (mine === turn) {
+        show(jobs);
+      }
+    } catch (error) {
+      if (mine === turn) {
+        queue.show({ message: readFailedText("show", named.length, error) });
+      }
+    }
   };
   return {
     ids,
-    /** Jobs the engine just returned, which the table may not hold yet. */
-    showJobs: (jobs: readonly JobView[]) => show(jobs.map((job) => job.id), jobs),
-    showId: (id: string) => show([id], known(table, [id])),
-    showIds: (ids: string[]) => show(ids, known(table, ids)),
+    /** Jobs the engine just returned, which need no read. */
+    showJobs: (jobs: readonly JobView[]) => (turn += 1, show(jobs)),
+    showId: (id: string) => showNamed([id]),
+    showIds: showNamed,
   };
-}
-
-function known(table: JobTable, ids: readonly string[]): JobView[] {
-  return ids.flatMap((id) => table.row(id)?.job ?? []);
 }

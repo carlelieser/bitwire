@@ -3,7 +3,7 @@
 // the steps its plan holds, what their predicates read, and how the values
 // go with `job.add`. Pure.
 
-import type { AddInput } from "../engine/rpc.gen";
+import type { AddInput, FieldValue } from "../engine/rpc.gen";
 import { type PluginEntry, RUNNING } from "./contributions";
 import type { JobFacts } from "./evaluate";
 import { extensionOf, urlParts } from "./facts";
@@ -125,15 +125,28 @@ export function rowFacts(row: RowFactsInput): JobFacts {
   return { queue: row.queue ?? "", tags: [], meta: {}, ...urlParts(row.input), ...known };
 }
 
-/** A section and the values it sends. */
+/** A section and the values its form holds. */
 export interface SentSection {
   section: Section;
-  values: PluginValues;
+  values: Readonly<Record<string, unknown>>;
 }
+
+const isText = (value: unknown): value is string => typeof value === "string";
+
+/** Whether a form's value is one the engine takes: a string, a finite number, a boolean, a list of strings, or a map of strings. */
+function isWireValue(value: unknown): value is FieldValue {
+  if (isText(value) || typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value))) {
+    return true;
+  }
+  return Array.isArray(value) ? value.every(isText) : isObject(value) && Object.values(value).every(isText);
+}
+
+/** The values the engine takes; a form's checks refuse any other before Download. */
+const wireValues = (values: Readonly<Record<string, unknown>>): PluginValues => Object.fromEntries(Object.entries(values).filter((entry): entry is [string, FieldValue] => isWireValue(entry[1])));
 
 /** Each section that sends something, by extension. */
 export function valuesByExtension(sent: readonly SentSection[]): ExtensionValues {
-  return Object.fromEntries(sent.filter((each) => Object.keys(each.values).length > 0).map((each) => [each.section.extension, each.values]));
+  return Object.fromEntries(sent.map((each) => [each.section.extension, wireValues(each.values)] as const).filter(([, values]) => Object.keys(values).length > 0));
 }
 
 /** What a row's `job.add` entry carries: its own sections' values, and the facts it was planned with whether or not any section sends a value, so the add judges the rules on what the plan was asked. */

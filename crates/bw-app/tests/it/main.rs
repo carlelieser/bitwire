@@ -3,6 +3,7 @@
 
 mod add_fingerprint;
 mod add_key_rows;
+mod add_paused;
 mod bulk;
 mod caps;
 mod capture_connected;

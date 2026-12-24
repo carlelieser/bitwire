@@ -6,13 +6,13 @@
 import { fireEvent, render, screen } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
 
-import type { JobView } from "../engine/rpc.gen";
 import { MAX_DIRECTORY_BYTES } from "../preview/fakePaths";
 import { NEARLY_TOO_LONG } from "../preview/longPathJobs";
 import { fakeApi } from "../request/fakeApi";
 import { LiveCategoriesWindow } from "../testing/liveCategories";
 import { person, settleReads } from "../testing/user";
 import { AddDialog } from "./AddDialog";
+import type { AddedJobs } from "./submit";
 import { NAME_DELAY_MS } from "./namePreview";
 import { PATH_TOO_LONG, PATH_TOO_LONG_REASON } from "./pathRefusal";
 
@@ -21,7 +21,7 @@ const DEEP = "https://files.example/backup.deep";
 
 async function open(text: string) {
   const { api, transport } = await fakeApi("long-paths");
-  const onAdded = vi.fn<(jobs: JobView[], notice: string | undefined) => void>();
+  const onAdded = vi.fn<(added: AddedJobs, notice: string | undefined) => void>();
   render(() => (
     <LiveCategoriesWindow api={api} transport={transport}>
       <AddDialog api={api} transport={transport} isStandalone initial={text} findJob={() => undefined} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={onAdded} chooseFolder={async () => null} />
@@ -50,8 +50,8 @@ describe("a row whose category's folder would be too long", () => {
     await user.click(download());
     await settleReads();
 
-    const [jobs] = onAdded.mock.calls[0] ?? [];
-    expect(jobs?.[0]).toMatchObject({ directory: "/Users/preview/Downloads", folderKept: { reason: "tooLong", category: "deep" } });
+    const [added] = onAdded.mock.calls[0] ?? [];
+    expect(added?.jobs[0]).toMatchObject({ directory: "/Users/preview/Downloads", folderKept: { reason: "tooLong", category: "deep" } });
   });
 });
 
@@ -126,7 +126,7 @@ describe("rows of which one has a path too long", () => {
     await user.click(download());
     await settleReads();
 
-    const [jobs] = onAdded.mock.calls[0] ?? [];
-    expect(jobs?.map((job) => job.name)).toEqual(["a.pdf"]);
+    const [added] = onAdded.mock.calls[0] ?? [];
+    expect(added?.jobs.map((job) => job.name)).toEqual(["a.pdf"]);
   });
 });
