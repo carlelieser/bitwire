@@ -55,7 +55,9 @@ fn parsed(block: &str) -> (IpAddr, u8) {
 fn ends(block: &str) -> [IpAddr; 2] {
     let (network, prefix_len) = parsed(block);
     let width = if network.is_ipv4() { 32 } else { 128 };
-    let host_mask = u128::MAX.checked_shr(128 - (width - u32::from(prefix_len))).unwrap_or(0);
+    let host_mask = u128::MAX
+        .checked_shr(128 - (width - u32::from(prefix_len)))
+        .unwrap_or(0);
     let first = bits(network) & !host_mask;
     [like(network, first), like(network, first | host_mask)]
 }
@@ -102,15 +104,26 @@ fn assert_allowed(address: IpAddr, ranges: &[AddressRange]) {
 /// The address just after or just before `address` in its own family.
 fn beside(address: IpAddr, is_after: bool) -> Option<IpAddr> {
     let value = bits(address);
-    let next = if is_after { value.checked_add(1) } else { value.checked_sub(1) }?;
+    let next = if is_after {
+        value.checked_add(1)
+    } else {
+        value.checked_sub(1)
+    }?;
     let is_ipv4_overflow = address.is_ipv4() && next > u128::from(u32::MAX);
     (!is_ipv4_overflow).then(|| like(address, next))
 }
 
 #[test]
 fn the_table_holds_every_registry_block_that_is_not_globally_reachable() {
-    let table: Vec<_> = NOT_GLOBALLY_REACHABLE.iter().chain(EMBEDDING_IPV4).map(key).collect();
-    let registry: Vec<_> = REGISTRY_NOT_GLOBALLY_REACHABLE.iter().map(|block| parsed(block)).collect();
+    let table: Vec<_> = NOT_GLOBALLY_REACHABLE
+        .iter()
+        .chain(EMBEDDING_IPV4)
+        .map(key)
+        .collect();
+    let registry: Vec<_> = REGISTRY_NOT_GLOBALLY_REACHABLE
+        .iter()
+        .map(|block| parsed(block))
+        .collect();
 
     for block in &registry {
         assert!(table.contains(block), "{block:?} is in the table");
@@ -172,7 +185,10 @@ fn the_exported_ranges_are_refused_and_the_addresses_beside_them_allowed() {
     for range in &ranges {
         assert_refused(range.first, &ranges);
         assert_refused(range.last, &ranges);
-        for beside in [beside(range.first, false), beside(range.last, true)].into_iter().flatten() {
+        for beside in [beside(range.first, false), beside(range.last, true)]
+            .into_iter()
+            .flatten()
+        {
             assert_allowed(beside, &ranges);
         }
     }
@@ -185,10 +201,19 @@ fn the_exported_ranges_are_sorted_and_disjoint_within_each_family() {
     for pair in ranges.windows(2) {
         let (before, after) = (&pair[0], &pair[1]);
         let is_same_family = before.last.is_ipv4() == after.first.is_ipv4();
-        assert!(!is_same_family || bits(before.last) < bits(after.first), "{before:?} precedes {after:?}");
+        assert!(
+            !is_same_family || bits(before.last) < bits(after.first),
+            "{before:?} precedes {after:?}"
+        );
     }
-    assert!(ranges.first().is_some_and(|range| range.first.is_ipv4()), "IPv4 comes first");
-    assert!(ranges.last().is_some_and(|range| range.last.is_ipv6()), "IPv6 comes last");
+    assert!(
+        ranges.first().is_some_and(|range| range.first.is_ipv4()),
+        "IPv4 comes first"
+    );
+    assert!(
+        ranges.last().is_some_and(|range| range.last.is_ipv6()),
+        "IPv6 comes last"
+    );
 }
 
 #[test]

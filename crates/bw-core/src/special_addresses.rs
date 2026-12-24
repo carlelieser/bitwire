@@ -43,8 +43,12 @@ pub fn refused_ranges() -> Vec<AddressRange> {
         }));
     }
     let ipv6 = spans::merged(ipv6);
-    let ipv4_ranges = ipv4.iter().map(|span| range_of(IpAddr::V4(Ipv4Addr::UNSPECIFIED), span));
-    let ipv6_ranges = ipv6.iter().map(|span| range_of(IpAddr::V6(Ipv6Addr::UNSPECIFIED), span));
+    let ipv4_ranges = ipv4
+        .iter()
+        .map(|span| range_of(IpAddr::V4(Ipv4Addr::UNSPECIFIED), span));
+    let ipv6_ranges = ipv6
+        .iter()
+        .map(|span| range_of(IpAddr::V6(Ipv6Addr::UNSPECIFIED), span));
     ipv4_ranges.chain(ipv6_ranges).collect()
 }
 
@@ -67,7 +71,11 @@ fn refused_blocks() -> impl Iterator<Item = &'static SpecialBlock> {
 fn refused_spans(is_ipv4: bool) -> Vec<Span> {
     let of_family = |block: &&SpecialBlock| block.prefix.network().is_ipv4() == is_ipv4;
     let refused = refused_blocks().filter(of_family).map(span_of).collect();
-    let holes = GLOBALLY_REACHABLE_INSIDE.iter().filter(of_family).map(span_of).collect();
+    let holes = GLOBALLY_REACHABLE_INSIDE
+        .iter()
+        .filter(of_family)
+        .map(span_of)
+        .collect();
     spans::without(spans::merged(refused), &spans::merged(holes))
 }
 
