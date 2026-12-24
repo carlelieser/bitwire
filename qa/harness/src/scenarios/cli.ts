@@ -147,16 +147,24 @@ async function commandsMissing(context: ScenarioContext, names: string[]): Promi
   return { missing: names.filter((_, index) => shown[index]?.code !== 0), shown };
 }
 
-/** Records a missing command's checks as FAIL (S2: the command's whole use is gone) with what the CLI said. */
+const STATUS = `${F52}: "Of these, only \`config\` is built yet (see [TODO](TODO.md)): until the others are, \`bitwire\` refuses them as unrecognized subcommands, exit \`2\`."`;
+
+/**
+ * A missing command's checks are NOT BUILT while F-5.2's status clause stands and the CLI refuses the command with
+ * exit 2 as that clause says (P-42); any other refusal is a FAIL at S2, since the command's whole use is gone.
+ */
 async function recordMissing(context: ScenarioContext, found: { missing: string[]; shown: CliResult[] }): Promise<void> {
   const said = await note(context, "commands", found.shown);
-  const observed = `these F-5.2 commands do not exist: ${found.missing.join(", ")}\n\n${found.shown.filter((r) => r.code !== 0).map(describeCli).join("\n\n")}`;
   const owned: [string, CheckSpec[]][] = [["add", [CLI1.added, CLI1.skipped]], ["ls", [CLI1.empty, CLI1.all]], ["pause", [CLI1.control]], ["resume", [CLI1.control]], ["rm", [CLI1.refuse, CLI1.removed]], ["limit", [CLI1.limit]]];
   const recorded = new Set<string>();
   for (const [name, specs] of owned) {
-    if (!found.missing.includes(name)) continue;
+    const result = found.shown.find((shown) => shown.command === `bitwire ${name} --help`);
+    if (!found.missing.includes(name) || result === undefined) continue;
+    const observed = `\`bitwire ${name}\` is not built:\n\n${describeCli(result)}`;
     for (const check of specs.filter((c) => !recorded.has(c.id))) {
-      context.record.verify({ ...check, severityIfFail: "S2" }, { isMet: false, observed, evidence: said });
+      const docked = { ...check, docRefs: [...check.docRefs, STATUS], severityIfFail: "S2" as const };
+      if (result.code === 2) context.record.notBuilt(docked, { observed, evidence: said });
+      else context.record.verify(docked, { isMet: false, observed: `${observed}\n\nthe status clause says exit 2`, evidence: said });
       recorded.add(check.id);
     }
   }
