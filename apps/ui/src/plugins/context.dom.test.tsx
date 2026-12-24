@@ -8,7 +8,7 @@ import { GatedPlugins } from "../testing/gatedPlugins";
 import { ManualScheduler } from "../testing/manualScheduler";
 import { settleReads } from "../testing/user";
 import { type Plugins, PluginsProvider, usePlugins } from "./context";
-import { engineGateway } from "./engineGateway";
+import { noGateway } from "./engineGateway";
 
 function Reader(props: { onRead: (plugins: Plugins | undefined) => void }) {
   props.onRead(usePlugins());
@@ -52,13 +52,13 @@ describe("PluginsProvider", () => {
   });
 });
 
-describe("engineGateway", () => {
+describe("noGateway", () => {
   it("reports no plugins, no job fields, and names the method it lacks", async () => {
-    const gateway = engineGateway();
+    const gateway = noGateway();
     expect(gateway.isAvailable).toBe(false);
     expect(gateway.jobFields({} as never)).toEqual({});
     gateway.listen(() => undefined)();
-    await expect(gateway.list()).rejects.toThrow("plugin.list is not in this engine's API yet");
+    await expect(gateway.list()).rejects.toThrow("plugin.list is not served by this engine");
     await expect(gateway.answer("j1", {})).rejects.toThrow("job.answer");
   });
 });

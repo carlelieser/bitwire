@@ -57,8 +57,7 @@ export function JobsView(props: JobsViewProps) {
   const search = createJobSearch(data, { input: props.searchInput, isDimmed: props.isDimmed, view: props.sidebar.view });
   const isMac = /mac/i.test(navigator.platform);
   const base = sizeBase(navigator.platform);
-  const findJob = (input: string) => table.withInput(input)?.job;
-  const { session: adder, route, isDropOver } = createAddFlow({ api, shell: props.shell, findJob, isMac, isSkipping: props.skipAddDialog });
+  const { session: adder, route, isDropOver } = createAddFlow({ api, shell: props.shell, isMac, isSkipping: props.skipAddDialog });
   const reveal = createReveal(props.sidebar, api);
   const added = ({ ids, jobs }: AddedJobs, notice: string | undefined) => {
     adder.close();
@@ -96,7 +95,7 @@ export function JobsView(props: JobsViewProps) {
       </ListAndDetails>
       <DropHint isOver={isDropOver} />
       <PaletteHost context={palette} />
-      <JobSheets api={api} transport={props.transport} shell={props.shell} dialogs={dialogs} adder={adder} queueNames={data.queueNames} findJob={findJob} onAdded={added} sizeBase={base} isMac={isMac} />
+      <JobSheets api={api} transport={props.transport} shell={props.shell} dialogs={dialogs} adder={adder} queueNames={data.queueNames} onAdded={added} sizeBase={base} isMac={isMac} />
     </CategoriesProvider>
   );
 }

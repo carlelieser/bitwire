@@ -40,17 +40,19 @@ export interface Added {
 /**
  * The call the engine refused, which added nothing, and the calls before it,
  * which did: `failed` are the refused call's rows, `sent` the rows of the calls
- * that were added, which must not be sent again.
+ * that were added, which must not be sent again, and `ids` the jobs they made.
  */
 export class AddFailure extends Error {
   readonly failed: readonly Entry[];
   readonly sent: readonly Entry[];
+  readonly ids: readonly string[];
 
-  constructor(cause: unknown, failed: readonly Entry[], sent: readonly Entry[] = []) {
+  constructor(cause: unknown, failed: readonly Entry[], sent: readonly Entry[] = [], ids: readonly string[] = []) {
     super("job.add failed", { cause });
     this.name = "AddFailure";
     this.failed = failed;
     this.sent = sent;
+    this.ids = ids;
   }
 }
 
@@ -118,7 +120,7 @@ async function sendTreatment(api: EngineApi, treatment: Treatment, tally: Tally)
     try {
       tally.take(chunk.rows, await api.jobAdd({ inputs: chunk.inputs, options, onDuplicate }));
     } catch (error: unknown) {
-      throw new AddFailure(error, chunk.rows, tally.sent);
+      throw new AddFailure(error, chunk.rows, tally.sent, tally.ids);
     }
   }
 }

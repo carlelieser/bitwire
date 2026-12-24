@@ -72,7 +72,7 @@ export function UpdateButton(props: { plugins: Plugins; entry: PluginEntry; toas
   };
   const start = (offer: Offer) => (needsReview(offer) ? setReviewing(reviewedOf(offer)) : update(offer.version));
   return (
-    <Show when={props.entry.plugin.update}>
+    <Show when={props.plugins.gateway.has("update") ? props.entry.plugin.update : undefined}>
       {(offered) => (
         <>
           <Button isBusy={isBusy()} onClick={() => start(offered())}>
