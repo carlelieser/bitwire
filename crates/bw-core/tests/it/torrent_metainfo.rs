@@ -1,7 +1,7 @@
 //! Torrents of each version parse to their info hashes, files, and piece
 //! layout; torrents that break BEP 3 or BEP 52 are refused with the reason.
 
-use bw_core::torrent::{FileSpan, Metainfo, MetainfoErrorKind, TorrentVersion};
+use bw_core::torrent::{FileSpan, Metainfo, MetainfoErrorKind, TorrentVersion, limits};
 use bw_testkit::torrent::{Bencode, TorrentBuilder, Version};
 
 const PIECE: u64 = 16 * 1024;
@@ -227,7 +227,7 @@ fn refuses_sizes_past_what_a_file_system_holds() {
 
 #[test]
 fn refuses_input_past_the_size_bound_before_reading_it() {
-    let oversized = vec![b'd'; 32 * 1024 * 1024 + 1];
+    let oversized = vec![b'd'; limits::MAX_METAINFO_BYTES + 1];
     assert_eq!(refusal(&oversized), MetainfoErrorKind::TooLarge);
 }
 
@@ -272,4 +272,22 @@ fn files_deep_in_one_folder_share_its_folders_in_every_version() {
         assert_eq!(names, expected, "{version:?}");
         assert_eq!(torrent.path(0).len(), 50, "{version:?}");
     }
+}
+
+#[test]
+fn reasons_name_the_bounds_they_hold() {
+    let reasons = [
+        MetainfoErrorKind::TooLarge,
+        MetainfoErrorKind::PathTooDeep,
+        MetainfoErrorKind::TooManyFiles,
+    ]
+    .map(MetainfoErrorKind::reason);
+    assert_eq!(
+        reasons,
+        [
+            "the torrent is larger than 10,000,000 bytes",
+            "a file in the torrent is nested more than 64 folders deep",
+            "the torrent has more than 500,000 files",
+        ]
+    );
 }
