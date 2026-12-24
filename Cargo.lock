@@ -505,6 +505,7 @@ dependencies = [
  "bw-testkit",
  "clap",
  "rustix",
+ "serde",
  "serde_json",
  "tempfile",
  "tokio",

@@ -25,6 +25,11 @@ export class Recorder {
     this.add(spec, "UNCLEAR", observation);
   }
 
+  /** Records a check whose feature the docs say is not built yet (criteria §2); it is left out of the score. */
+  notBuilt(spec: CheckSpec, observation: Observation): void {
+    this.add(spec, "NOT BUILT", observation);
+  }
+
   /** Blocks every listed check not yet recorded, naming the step or environment fault that stopped them. */
   blockRemaining(specs: CheckSpec[], reason: string): void {
     const done = new Set(this.checks.map((check) => check.id));
