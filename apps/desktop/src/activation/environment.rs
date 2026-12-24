@@ -14,8 +14,12 @@ use super::start::{Given, taken};
 /// nothing started later (the engine, a browser, a viewer) inherits a spent
 /// token. `DESKTOP_STARTUP_ID` is still set here: GTK 3.24 copies it in the
 /// constructor `stash_startup_id` (gdk/gdk.c) before `main`, and unsets it
-/// only in `gdk_get_desktop_startup_id`, which it calls when it opens its
-/// display; that returns the copy. `tests/start_environment.rs` holds this.
+/// only in `gdk_get_desktop_startup_id`, which
+/// `gdk_wayland_display_make_default` and `gdk_x11_display_make_default`
+/// call when GTK opens its display. Built with constructors, GTK then keeps
+/// the copy, and uses it when the window is focused or presented; a GTK
+/// built without them is out of scope. GTK 3.24 never reads
+/// `XDG_ACTIVATION_TOKEN`. `tests/start_environment.rs` holds this.
 ///
 /// # Safety
 ///

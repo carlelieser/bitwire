@@ -170,6 +170,7 @@ pub fn run() {
 
 /// Writes this start's line when it refused its token, then hands the start
 /// over to a running instance if there is one.
+/// It acts, though named as a question: `true` once a running instance took the start.
 #[cfg(target_os = "linux")]
 fn is_handed_over(identifier: &str, given: &activation::Given) -> bool {
     if let Some(line) = activation::start_line(given) {

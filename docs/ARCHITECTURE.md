@@ -2909,15 +2909,24 @@ deltas rather than full snapshots:
   3.24 (`gdk/gdk.c`, the gtk-3-24 branch) copies `DESKTOP_STARTUP_ID` in
   the library constructor `stash_startup_id` before `main`, and unsets it
   only in `gdk_get_desktop_startup_id`, which
-  `gdk_wayland_display_make_default` calls when GTK opens its display,
-  after this read. That function returns the copy without reading the
-  environment again, so the copy goes with the window's first map. The test
-  target `start_environment` (Linux only, without libtest, since its
-  threads would break the take's contract) holds this. It re-runs itself
-  with the variables set, takes the token as each process's first
-  statement, and checks that GDK is loaded and GTK not initialised, that
+  `gdk_wayland_display_make_default` and `gdk_x11_display_make_default`
+  call when GTK opens its display, after this read. When GTK is built with
+  constructors (`GDK_USE_CONSTRUCTORS`, as with GCC and Clang), that
+  function returns the copy without reading the environment again, so GDK
+  keeps the id on its display. On Wayland it uses that id as its
+  `xdg_activation_v1` token when the window is focused or presented
+  (`gdk_wayland_window_focus`, `gdk_wayland_window_set_startup_id`), not
+  when it is mapped. GTK 3.24 never reads `XDG_ACTIVATION_TOKEN`. A GTK
+  built without constructors, or a 3.24 release older than
+  `stash_startup_id`, would stash the id only at display open and so lose
+  it to this removal; either is out of scope (A-114). The test target
+  `start_environment` (Linux only, without libtest, since its threads would
+  break the take's contract) holds this. It re-runs itself with the
+  variables set and takes the token as each process's first statement. It
+  checks that GDK is loaded and has no default display yet, that
   `DESKTOP_STARTUP_ID` alone gives a token, and that `env` started from it
-  sees neither variable. A token is opaque: 1 to 1,024 bytes of
+  sees neither variable. It loads GTK's libraries but not WebKitGTK's, so
+  its one-thread check does not stand for a debug start of the app. A token is opaque: 1 to 1,024 bytes of
   UTF-8 with no control character (U+0000–001F, U+007F, U+0080–009F), and
   nothing else is checked, since GNOME's startup ids carry the launcher
   entry's name, which may hold spaces and letters outside ASCII. An empty
@@ -2935,7 +2944,8 @@ deltas rather than full snapshots:
   variable holds a refused token writes `bitwire: debug window.start
   token=rejected` to stderr before it hands over, since a second start ends
   in the plugin's `exit(0)`, which runs no destructors; a buffered writer
-  must flush it first. It hands nothing over, so the running instance's
+  must flush it first. The line has no `window` field, because the start
+  has no window yet. It hands nothing over, so the running instance's
   line for it says `token=false`. The running instance takes every argument that
   starts with `--activation-token=` out before anything reads the
   arguments, so it is never logged or taken as a link. It takes the last
