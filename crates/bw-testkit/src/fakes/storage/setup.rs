@@ -15,7 +15,9 @@ impl MemoryStorage {
     pub fn crash(&self) {
         let mut state = self.lock();
         let parts: Vec<_> = state.parts.drain().map(|(_, part)| part).collect();
-        let kept = parts.into_iter().filter(|part| !part.is_unlinked && !part.is_finished);
+        let kept = parts
+            .into_iter()
+            .filter(|part| !part.is_unlinked && !part.is_finished);
         for part in kept {
             state.closed.insert(part.target, part.flushed);
         }
