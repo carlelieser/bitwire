@@ -106,3 +106,46 @@ async fn a_batch_lets_go_only_of_the_marks_it_still_holds() {
     assert_eq!(removed.jobs.done, [running]);
     assert_eq!(fixture.storage.files(), none, "no file is left with no job");
 }
+
+/// Both orders, so the batch halts first the job that judges its file and
+/// waits for the unmark in one, and the job that waits for it in the other.
+#[tokio::test(start_paused = true)]
+async fn a_batch_ends_while_its_first_job_waits_for_the_other_to_judge_its_file() {
+    batch_of_two_judging(false).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_batch_ends_while_its_last_job_waits_for_the_other_to_judge_its_file() {
+    batch_of_two_judging(true).await;
+}
+
+async fn batch_of_two_judging(is_reversed: bool) {
+    let (fixture, port) = gated(GatedProtocol::held()).await;
+    let first = fixture.engine.add(add_to(URL, None)).await.expect("add").id;
+    let second = fixture.engine.add(add_to(OTHER, None)).await.expect("add").id;
+    fixture.wait_for_state(first, State::Active).await;
+    fixture.wait_for_state(second, State::Active).await;
+    let mut ids = vec![first, second];
+    if is_reversed {
+        ids.reverse();
+    }
+    let engine = fixture.engine.clone();
+
+    // The batch marks both and waits at its read while both transfers end:
+    // one judges its file and waits for the unmark, and the other waits
+    // for it to be done judging.
+    port.hold_next_read_of(first);
+    let batch = ids.clone();
+    let removing = tokio::spawn(async move { engine.remove_jobs(&batch, TRASH).await });
+    port.read_held().await;
+    fixture.protocol.release();
+    idle().await;
+    port.release();
+    idle().await;
+
+    assert!(removing.is_finished(), "the batch ends with nothing left to wait for");
+    let removed = removing.await.expect("task").expect("remove");
+    assert_eq!(removed.jobs.done, ids);
+    let none = Vec::<std::path::PathBuf>::new();
+    assert_eq!(fixture.storage.files(), none, "no file is left with no job");
+}
