@@ -88,7 +88,7 @@ impl Model {
     /// Moves the window: the change pending is told against the old one,
     /// and the rows the move brings in are read, as `view.window` answers.
     pub fn set_window(&mut self, offset: usize, count: usize) {
-        let change = self.view.set_window(offset, count);
+        let change = self.view.set_window(offset, count).closed;
         if change.is_some() {
             self.count("window with a change pending");
         }
