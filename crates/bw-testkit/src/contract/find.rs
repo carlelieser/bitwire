@@ -4,6 +4,7 @@
 //! counts.
 
 use bw_core::checksum::{Checksum, ChecksumOrigin};
+use bw_core::id_prefix::IdPrefix;
 use bw_core::ids::QueueId;
 use bw_core::job::{Failure, JobErrorKind, JobState, PauseReason, State};
 use bw_core::ports::{
@@ -23,6 +24,7 @@ pub async fn run(state: &dyn StatePort) {
     words_start_words_in_any_case_and_accent(state, &jobs).await;
     query_syntax_is_read_as_words(state, &jobs).await;
     filters_keep_only_their_jobs(state, &jobs).await;
+    an_id_prefix_keeps_the_jobs_that_start_with_it(state, &jobs).await;
 }
 
 /// The four jobs searched, by id: complete, failed, paused, and one aside.
@@ -200,6 +202,26 @@ async fn filters_keep_only_their_jobs(state: &dyn StatePort, jobs: &[JobRecord])
             .await
             .is_empty()
     );
+}
+
+async fn an_id_prefix_keeps_the_jobs_that_start_with_it(state: &dyn StatePort, jobs: &[JobRecord]) {
+    let texts: Vec<String> = jobs.iter().map(|job| job.id.to_string()).collect();
+    let prefixed = |text: &str, states: &[JobState]| JobMatch {
+        id_prefix: Some(IdPrefix::parse(text).expect("an id prefix")),
+        states: states.to_vec(),
+        queue: Some(SEARCHED),
+        ..JobMatch::default()
+    };
+    let cases: [(JobMatch, &[usize]); 5] = [
+        (prefixed(&texts[0][..4], &[]), &[0, 1, 2]),
+        (prefixed(&texts[1], &[]), &[1]),
+        (prefixed(&texts[1][..10].to_lowercase(), &[]), &[1]),
+        (prefixed(&texts[1], &[JobState::Complete]), &[]),
+        (prefixed("7ZZZ", &[]), &[]),
+    ];
+    for (filter, expected) in cases {
+        assert_found(state, filter, &picked(jobs, expected)).await;
+    }
 }
 
 /// `filter` finds `expected` and counts as many.
