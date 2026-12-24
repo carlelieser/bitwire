@@ -141,7 +141,10 @@ async fn a_restore_lists_the_first_views_and_brings_back_every_job() {
 /// jobs whose removal moved their files to it.
 async fn removed_without_files(listing: Listing) -> (Peer, Vec<Value>, Value) {
     let setup = Setup {
-        bounds: Bounds { listing },
+        bounds: Bounds {
+            listing,
+            ..Bounds::default()
+        },
         ..Setup::default()
     };
     let storage = MemoryStorage::default().with_final_trash();
