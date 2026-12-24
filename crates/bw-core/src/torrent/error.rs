@@ -80,7 +80,7 @@ fn grouped(number: usize) -> String {
     let digits = number.to_string();
     let mut written = String::with_capacity(digits.len() + digits.len() / 3);
     for (index, digit) in digits.chars().enumerate() {
-        let is_group_start = (digits.len() - index) % 3 == 0;
+        let is_group_start = (digits.len() - index).is_multiple_of(3);
         if index > 0 && is_group_start {
             written.push(',');
         }
