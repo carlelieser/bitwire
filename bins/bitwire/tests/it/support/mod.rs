@@ -6,10 +6,13 @@ use std::sync::Arc;
 #[cfg(unix)]
 pub mod fake;
 pub mod launcher;
+#[cfg(unix)]
+pub mod library;
 pub mod schema;
 
-use bitwire::{Connect, Console, Failure, GlobalArgs, LocalEngine, Session};
-use bw_engine::{Engine, EngineConfig, NoPolicy, TomlPolicy};
+use bitwire::{Connect, Console, Failure, GlobalArgs, LocalEngine, Session, Terminal};
+use bw_core::ports::{StatePort, StateWrite};
+use bw_engine::{Engine, EngineConfig, NoPolicy, SqliteStore, TomlPolicy};
 use tempfile::TempDir;
 
 /// What a run printed and ended with.
@@ -57,10 +60,16 @@ pub struct Running {
 
 impl Running {
     pub async fn start(setup: Setup) -> Self {
+        Self::start_with(setup, Vec::new()).await
+    }
+
+    /// Starts an engine whose database already holds `writes`.
+    pub async fn start_with(setup: Setup, writes: Vec<StateWrite>) -> Self {
         let dir = tempfile::tempdir().expect("temp dir");
         let data = dir.path().join("data");
         std::fs::create_dir_all(&data).expect("create data dir");
         std::fs::write(data.join("config.toml"), setup.file).expect("write config.toml");
+        seed(&data, writes).await;
         let mut config = EngineConfig::for_data_dir(data);
         config.download_dir = dir.path().join("downloads");
         if setup.is_listening_elsewhere {
@@ -160,10 +169,27 @@ impl Connect for Unreachable {
     }
 }
 
+async fn seed(data: &std::path::Path, writes: Vec<StateWrite>) {
+    if writes.is_empty() {
+        return;
+    }
+    let store = SqliteStore::open(&bw_core::paths::database(data)).expect("open the database");
+    store.commit(writes).await.expect("seed the database");
+}
+
 pub async fn run_with<C: Connect>(args: &[&str], connector: impl FnOnce(&GlobalArgs) -> C) -> Ran {
+    run_on(args, Terminal::default(), connector).await
+}
+
+/// A run whose stdout is `terminal`.
+pub async fn run_on<C: Connect>(
+    args: &[&str],
+    terminal: Terminal,
+    connector: impl FnOnce(&GlobalArgs) -> C,
+) -> Ran {
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let code = {
-        let mut console = Console::new(&mut out, &mut err);
+        let mut console = Console::new(&mut out, &mut err).with_terminal(terminal);
         let args = std::iter::once("bitwire")
             .chain(args.iter().copied())
             .map(Into::into);
