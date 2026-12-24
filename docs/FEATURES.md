@@ -2534,6 +2534,22 @@ since nothing changes.
 | Keep history | Select: Forever, Days…, Items… (number field for the last two); a value that would remove downloads now asks first (Confirmation dialogs) | Forever | `history.retention` |
 | Clear completed | Button, confirmation dialog | — | — |
 
+**Keep history** is a select and, for Days… and Items…, a number field beside it
+(1 to 36,500 days; 1 to 1,000,000 downloads). Choosing Days… or Items… with no
+number yet sends nothing until one is entered, applied on `Enter` or when the
+field is left; with a number already there, choosing the other unit applies at
+once, and so does Forever. A value that would remove no download, now or once
+the clock is confirmed, is set without asking. A value fixed by a variable, a
+flag, or the policy disables both controls, with the note of who fixes it. The
+window words a refusal from `data.field` and `data.rule`, never from the
+engine's message, under the row, and the field keeps what was typed:
+
+| Rule | Message |
+| --- | --- |
+| `notARetention` | "Enter a number of days or downloads, or choose Forever." |
+| `notACount` | "Enter a whole number." |
+| `tooLarge`, `tooSmall` | "Enter a number of {days or downloads} from {min} to {max}." ({min} and {max} from `range`, in the system's number format) |
+
 **Connections**
 
 | Setting | Control | Range | Default | Key |
@@ -3221,7 +3237,7 @@ is deleted.
 | `Delete` on a mixed selection | "Remove {n} downloads?" | "{k} are still downloading and will be cancelled." | Both above, same defaults | **Keep** / **Remove** |
 | Re-download | "Download {name} again?" / "Download {n} downloads again?" | "The {size} already downloaded will be discarded." | — | **Keep** / **Download again** |
 | Clear completed | "Clear {n} completed downloads?" | "The files stay on disk." | — | **Keep** / **Clear** |
-| Keep history, to a value that removes downloads now or once the clock is confirmed | "Keep history for {value}?" ({value} as the setting reads back: "30 days", "1 day", "500 downloads", "1 download") | "{n} downloads will be removed from history. The files stay."; one: "1 download will be removed from history. The file stays."; while the engine watches the clock (`pending`), a second sentence: "{p} more will be removed once Bitwire has confirmed this computer's clock, after about {m} minutes of running."; one: "1 more will be…"; with none now: "No downloads are removed now. {p} will be removed once Bitwire has confirmed this computer's clock, after about {m} minutes of running. The files stay." ({n} is `count` and {p} is `pending.count` less `count`, from `history.countExpired` for the new value; {m} is `pending.remainingSeconds` in whole minutes, rounded up; none now and none pending: the value is set at once, with no dialog) | — | **Keep** / **Remove** |
+| Keep history, to a value that removes downloads now or once the clock is confirmed | "Remove downloads older than {n} days from history?" ("…older than 1 day…"), or "Remove all but the last {n} downloads from history?" ("Remove all but the last download from history?"), from the new value | "{n} downloads will be removed from history. The files stay."; one: "1 download will be removed from history. The file stays."; while the engine watches the clock (`pending`), a second sentence: "{p} more will be removed once Bitwire has confirmed this computer's clock, after about {m} minutes of running."; one: "1 more will be…"; with none now: "No downloads are removed now. {p} will be removed once Bitwire has confirmed this computer's clock, after about {m} minutes of running. The files stay." ({n} is `count` and {p} is `pending.count` less `count`, from `history.countExpired` for the new value; {m} is `pending.remainingSeconds` in whole minutes, rounded up (one is written "1 minute"); none now and none pending: the value is set at once, with no dialog) | — | **Keep current setting** / **Remove from history** |
 | Delete queue | "Delete the queue {name}?" | "Its {n} downloads move to the {default} queue."; one: "Its 1 download moves to the {default} queue."; none: "It has no downloads." ({default} is the Default queue's current name) | — | **Keep** / **Delete queue** |
 | Remove category | "Remove {name}?" | "{n} downloads in it will go to the category their names give them. A category you chose by hand for them is forgotten. Files already saved stay where they are; those not yet started that sorting put in its folder go to the folder of the category they get."; one: "1 download in it will go to the category its name gives it. A category you chose by hand for it is forgotten. A file already saved stays where it is; if it hasn't started and sorting put it in this folder, it goes to the folder of the category it gets."; none: "No downloads are in it."; past the first page of 1,000: "More than 1,000 downloads in it will go to the category their names give them." | — | **Keep** / **Remove** |
 | Restore built-in categories | "Restore the built-in categories?" | "Their names, extensions, and folders go back to Bitwire's. Your own categories stay."; when one of the person's categories has the name of a built-in one's default: "Restore unavailable until you rename {names} in Your categories: it has (they have) the name of a built-in category this would restore." and **Restore** is off; when that list is fixed by a variable, a flag, or the policy: "Restore unavailable: {names} in Your categories has (have) the name of a built-in category this would restore, and that list can't be changed here. {who fixes it}" | — | **Keep** / **Restore** |
