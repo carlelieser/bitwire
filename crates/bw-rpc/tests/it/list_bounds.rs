@@ -6,6 +6,8 @@
 use std::sync::Arc;
 
 use bw_core::api::listing::{Listing, MAX_LISTED, encoded_len};
+use bw_core::ids::JobId;
+use bw_core::ports::{StatePort, StateWrite};
 use bw_rpc::Bounds;
 use bw_testkit::fakes::{MemoryState, MemoryStorage};
 use serde_json::{Value, json};
@@ -115,6 +117,45 @@ async fn a_page_cut_short_costs_one_more_read_and_one_whole_costs_none() {
     assert_eq!(cut["nextCursor"], whole["nextCursor"]);
     assert_eq!(after_cut - before, 2);
     assert_eq!(state.job_list_reads() - after_cut, 1);
+}
+
+/// A job that grows between the read that was cut short and the read for
+/// as many as fitted is measured again, so the page stays within the
+/// bytes at one more read, each read asking for fewer.
+#[tokio::test(start_paused = true)]
+async fn a_page_whose_jobs_grow_between_reads_is_measured_again() {
+    let (mut peer, state) = bounded(MAX_LISTED, 2_000).await;
+    let ids = add_held(&mut peer, 9).await;
+    let one = view_bytes(&mut peer, &ids[0]).await;
+    let first: JobId = ids[0].as_str().and_then(|id| id.parse().ok()).expect("id");
+    let mut grown = state.job(first).await.expect("read").expect("job");
+    grown.name = format!("{}.bin", "x".repeat(2 * one));
+    state.after_next_list(vec![StateWrite::PutJob(Box::new(grown))]);
+
+    let before = state.job_list_reads();
+    let page = peer.ok("job.list", json!({ "limit": 100 })).await;
+
+    assert!(
+        encoded_len(&page["jobs"]) <= 2_000,
+        "{} bytes",
+        encoded_len(&page["jobs"])
+    );
+    assert_eq!(state.job_list_reads() - before, 3);
+    assert_eq!(page["jobs"][0]["id"], ids[0]);
+}
+
+/// The cut landing on the last job ends the list there: no empty page
+/// follows it.
+#[tokio::test(start_paused = true)]
+async fn a_cut_on_the_last_job_leaves_no_page_after_it() {
+    let (mut peer, _) = bounded(3, usize::MAX).await;
+    let ids = add_held(&mut peer, 9).await;
+
+    let pages = pages(&mut peer, json!({ "limit": 100 })).await;
+
+    assert_eq!(ids_of(&pages), ids);
+    assert_eq!(pages.len(), 3);
+    assert!(pages[2].get("nextCursor").is_none_or(Value::is_null));
 }
 
 #[tokio::test(start_paused = true)]
