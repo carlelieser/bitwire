@@ -93,6 +93,7 @@ Running downloads keep the settings they started with, except speed limits, whic
 | Staged rollout of stable releases (10%, 50%, 100% over 72 h), halted when crashes rise | A crash rate from people's machines, so a telemetry destination (none, by the PM's decision) | Unscheduled |
 | `nightly` channel; ARCHITECTURE §15 names it, but nothing defines its feed file, its version numbers (they must be MSI-safe and order against `0.2.0-1` and `0.2.0`), which releases reach it, what switching to or from it does, or its settings label | Those rules in [RELEASING](RELEASING.md) and FEATURES | Unscheduled |
 | Release notes in the update UI: the feed (ARCHITECTURE §15, RELEASING) has no notes field, and FEATURES does not say where notes show or whether they are plain text or Markdown | A feed field and those rules in [RELEASING](RELEASING.md) and FEATURES | Unscheduled |
+| Public benchmark suite (SPEC §8, 20 hosts): not in the repository; bench/ holds baselines only | A benchmark suite and its 20 hosts | Unscheduled |
 
 ### Add dialog
 
