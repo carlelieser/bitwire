@@ -32,9 +32,12 @@ fn policy_of(values: Value) -> Option<ManagedPolicy> {
     })
 }
 
+/// The config file's folder, which no refusal names.
+const FILE_FOLDER: &str = "S3NT1NEL-settings";
+
 fn file_of(values: Value) -> Option<ConfigFile> {
     Some(ConfigFile {
-        path: support::folder().join("config.toml"),
+        path: support::folder().join(FILE_FOLDER).join("config.toml"),
         values: object(values),
         ..ConfigFile::default()
     })
@@ -160,6 +163,15 @@ async fn layers_that_disagree_without_a_policy_refuse_the_start_naming_both_keys
     for named in ["retry.base", "retry.cap", "config.toml", "--set"] {
         assert!(reason.contains(named), "{named}: {reason}");
     }
+    let folder = support::folder().display().to_string();
+    assert!(
+        !reason.contains(FILE_FOLDER),
+        "the file is named by its path: {reason}"
+    );
+    assert!(
+        !reason.contains(&folder),
+        "the file is named by its path: {reason}"
+    );
 }
 
 #[tokio::test(start_paused = true)]
