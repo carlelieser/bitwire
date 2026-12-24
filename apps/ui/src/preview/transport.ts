@@ -2,7 +2,7 @@
 // notifications the shell gives the real one.
 
 import { LinkError } from "../engine/errors";
-import type { EngineChange, EngineInfo, EngineNotification, EngineTransport } from "../engine/transport";
+import { type EngineChange, type EngineInfo, type EngineNotification, type EngineTransport, resyncOnReconnect } from "../engine/transport";
 import type { FakeEngine } from "./engine";
 import { refused } from "./refusals";
 import type { ConnectionPlan } from "./scenario";
@@ -80,7 +80,8 @@ export class FakeTransport implements EngineTransport {
   }
 
   listen(listener: Listener): () => void {
-    return this.engine.bus.listen(listener);
+    const stops = [this.engine.bus.listen(listener), resyncOnReconnect((heard) => this.watch(heard), listener)];
+    return () => stops.forEach((stop) => stop());
   }
 
   private isRecovered(): boolean {
