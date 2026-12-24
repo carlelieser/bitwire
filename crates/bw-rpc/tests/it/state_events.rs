@@ -93,8 +93,11 @@ async fn a_job_that_failed_before_its_first_change_was_told_is_told_failed_once(
     };
     let config = boot(Arc::default(), Arc::default(), setup).await;
     let mut slow = Connection::open(&config).await;
-    slow.call("events.subscribe", json!({ "kinds": ["job.added", "job.state", "queue.changed"] }))
-        .await;
+    slow.call(
+        "events.subscribe",
+        json!({ "kinds": ["job.added", "job.state", "queue.changed"] }),
+    )
+    .await;
     let mut adder = Connection::open(&config).await;
     adder
         .call("events.subscribe", json!({ "kinds": ["job.state"] }))
@@ -107,13 +110,20 @@ async fn a_job_that_failed_before_its_first_change_was_told_is_told_failed_once(
         .map(|index| format!("https://example.com/{index}.bin"))
         .collect();
     adder
-        .call("job.add", json!({ "inputs": fillers, "options": { "queue": held["id"] } }))
+        .call(
+            "job.add",
+            json!({ "inputs": fillers, "options": { "queue": held["id"] } }),
+        )
         .await;
 
     let added = adder.call("job.add", json!({ "inputs": [URL] })).await;
     let id = added["jobs"][0]["id"].clone();
-    adder.states_until(&id, |told| told["params"]["job"]["state"] == "failed").await;
-    adder.call("queue.create", json!({ "name": "After", "maxActive": 1 })).await;
+    adder
+        .states_until(&id, |told| told["params"]["job"]["state"] == "failed")
+        .await;
+    adder
+        .call("queue.create", json!({ "name": "After", "maxActive": 1 }))
+        .await;
     let told = slow
         .states_until(&id, |told| told["params"]["queue"]["name"] == "After")
         .await;
