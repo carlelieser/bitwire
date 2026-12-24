@@ -20,6 +20,7 @@ mod plugin_kv_tests;
 mod plugin_state;
 mod plugins;
 mod queries;
+mod removal_work;
 mod responses;
 mod search_index;
 
@@ -32,8 +33,8 @@ use bw_core::locator::Locator;
 use bw_core::log::JobLog;
 use bw_core::ports::{
     Ageing, FoundJobs, HistoryCut, HistoryEntry, HostProfile, JobBelongings, JobCounts, JobCursor, JobMatch,
-    JobPage, JobQuery, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind,
-    StatePort, StateWrite,
+    JobPage, JobQuery, JobRecord, QueueRecord, RemovalWork, ResourceRecord, SealedContext, StateError,
+    StateErrorKind, StatePort, StateWrite,
 };
 use bw_core::response::ProbeResponse;
 use bw_core::time::Timestamp;
@@ -229,6 +230,11 @@ impl StatePort for SqliteStore {
         after: Option<u64>,
     ) -> Result<Option<(JobRecord, JobLog)>, StateError> {
         self.run(move |connection| log::with_job(connection, job, after))
+            .await
+    }
+
+    async fn removal_work(&self, limit: usize) -> Result<Vec<RemovalWork>, StateError> {
+        self.run(move |connection| removal_work::first(connection, limit))
             .await
     }
 

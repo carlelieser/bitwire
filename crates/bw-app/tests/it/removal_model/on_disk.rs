@@ -4,6 +4,7 @@
 
 use std::path::Path;
 
+use bw_core::job::State;
 use bw_testkit::fakes::StorageOp;
 
 use super::oracle::Oracle;
@@ -35,14 +36,16 @@ pub fn op(oracle: &mut Oracle, op: &StorageOp) -> Result<(), String> {
 /// A listed job's part became its file. Two faults of main, outside
 /// removals, are noted to be excused: a pause that lands while the file is
 /// placed leaves the job paused and its file on disk, and a file numbered
-/// at the finalize can take a name another job has.
+/// at the finalize can take a name another job has. Only an unfinished job
+/// places a file: a finished one back from Undo keeps its resource's name,
+/// which may be the part's.
 fn placed(oracle: &mut Oracle, op: &StorageOp) {
     let (Ok(()), Some(to)) = (op.outcome, &op.to) else {
         return;
     };
     let owner = oracle.rows.jobs.values().find(|job| {
         let part = oracle.rows.part(job.id).map(|part| spec::path_in(job, part));
-        part.as_deref() == Some(op.path.as_path())
+        job.state != State::Complete && part.as_deref() == Some(op.path.as_path())
     });
     let Some(owner) = owner.map(|job| job.id) else {
         return;
@@ -55,6 +58,10 @@ fn placed(oracle: &mut Oracle, op: &StorageOp) {
 
 /// The removal work `op` is, if any: a move to the Trash must be one.
 fn work(oracle: &mut Oracle, op: &StorageOp) -> Result<(), String> {
+    if super::owed::at_start(oracle, op)? {
+        oracle.coverage.storage(op);
+        return Ok(());
+    }
     if op.operation == "trash" {
         not_back_yet(oracle, op)?;
     }
