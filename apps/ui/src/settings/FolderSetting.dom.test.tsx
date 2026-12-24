@@ -1,20 +1,18 @@
 import { fireEvent, render, screen } from "@solidjs/testing-library";
-import { createRoot } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 
-import { EngineApi } from "../engine/rpc.gen";
 import { FakeEngine } from "../preview/engine";
 import { SCENARIOS } from "../preview/scenario";
 import { FakeTransport } from "../preview/transport";
+import { settingsOf } from "../testing/engineSettings";
 import { person } from "../testing/user";
-import { createEngineSettings } from "./engine";
 import { FolderSetting } from "./EngineFields";
 
 describe("the download folder setting under an input method", () => {
   it("applies the typed folder on an ordinary Enter and not on the Enter that ends a composition", async () => {
     const transport = new FakeTransport(new FakeEngine(SCENARIOS.all, 1_800_000_000), { kind: "up" });
     await transport.connect();
-    const settings = createRoot(() => createEngineSettings(new EngineApi(transport), transport, () => true));
+    const settings = settingsOf(transport);
     await vi.advanceTimersByTimeAsync(0);
     render(() => <FolderSetting engine={settings} label="Download folder" chooseFolder={async () => null} />);
     const field = screen.getByLabelText("Download folder") as HTMLInputElement;
@@ -32,7 +30,7 @@ describe("the download folder setting under an input method", () => {
   it("words a folder the engine refuses without the setting's key", async () => {
     const transport = new FakeTransport(new FakeEngine(SCENARIOS.all, 1_800_000_000), { kind: "up" });
     await transport.connect();
-    const settings = createRoot(() => createEngineSettings(new EngineApi(transport), transport, () => true));
+    const settings = settingsOf(transport);
     await vi.advanceTimersByTimeAsync(0);
     render(() => <FolderSetting engine={settings} label="Download folder" chooseFolder={async () => null} />);
     const field = screen.getByLabelText("Download folder");

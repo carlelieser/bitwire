@@ -34,6 +34,8 @@ class StillObserver {
 function asShellConnects(transport: FakeTransport): FakeTransport {
   return Object.assign(Object.create(transport) as FakeTransport, {
     connect: async () => ({ ...(await transport.connect()) }),
+    /** Counts its attempts on the transport itself, as the shell's restart does. */
+    restart: async () => ({ ...(await transport.restart()) }),
   });
 }
 

@@ -229,6 +229,7 @@ describe("a folder that fails its check", () => {
     await press("Skip");
 
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("A later step");
+    expect(screen.getByRole("button", { name: "Done" })).toHaveProperty("disabled", false);
   });
 });
 
@@ -259,6 +260,7 @@ describe("a mark the settings report as fixed", () => {
     await press("Done");
 
     expect(patch).toHaveBeenCalledExactlyOnceWith({ "storage.default_dir": CHOSEN });
+    expect("welcome.version" in (patch.mock.calls[0]?.[0] ?? {})).toBe(false);
     expect(screen.queryByRole("alert")).toBeNull();
     expect(onFinish).toHaveBeenCalledOnce();
   });

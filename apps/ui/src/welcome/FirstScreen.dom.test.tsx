@@ -1,8 +1,9 @@
-import { screen } from "@solidjs/testing-library";
+import { fireEvent, screen } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { toasts } from "../components";
 import { SLOW_AFTER_MS, STARTING_AFTER_MS } from "../engine/connection";
+import { RECONNECT_DELAYS_MS } from "../engine/reconnect";
 import { SCENARIOS } from "../preview/scenario";
 import { firstRunSettings } from "../preview/welcomeSettings";
 import { mountMainWindow, mountMainWindowConnecting } from "../testing/mainWindow";
@@ -42,6 +43,18 @@ describe("the engine connection, before the window's content", () => {
     expect(screen.getByText("Engine stopped. Reconnecting…")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Restart engine" })).toBeTruthy();
   });
+
+  it("restarts the engine when Restart engine is pressed over the flow", async () => {
+    await mountMainWindow({ ...SCENARIOS.welcome, connection: { kind: "drops", afterMs: 3_000 } });
+    await vi.advanceTimersByTimeAsync(3_100);
+
+    fireEvent.click(screen.getByRole("button", { name: "Restart engine" }));
+
+    expect(screen.getByText("Restarting engine…")).toBeTruthy();
+    await settleReads();
+    expect(screen.queryByText("Engine stopped. Reconnecting…")).toBeNull();
+    expect(welcome()).not.toBeNull();
+  });
 });
 
 describe("the gate when the answer does not come", () => {
@@ -55,6 +68,27 @@ describe("the gate when the answer does not come", () => {
     expect(isWindowShown()).toBe(true);
 
     await vi.advanceTimersByTimeAsync(60_000);
+    expect(welcome()).toBeNull();
+    expect(isWindowShown()).toBe(true);
+  });
+
+  it("keeps the window across Start failed and Restart engine, though the engine then answers that setup is due", async () => {
+    let isFirstRead = true;
+    /** The three automatic reconnects fail, and the fourth try, the person's, answers. */
+    const connection = { kind: "drops", afterMs: 1_000, recoversOn: RECONNECT_DELAYS_MS.length + 1 } as const;
+    await mountMainWindow({ ...SCENARIOS.welcome, connection }, (engine) => {
+      const read = engine.settingsGet.bind(engine);
+      engine.settingsGet = () => (isFirstRead ? ((isFirstRead = false), new Promise(() => undefined)) : read());
+    });
+    await vi.advanceTimersByTimeAsync(1_100);
+    expect(isWindowShown()).toBe(true);
+    await vi.advanceTimersByTimeAsync(RECONNECT_DELAYS_MS.reduce((sum, delay) => sum + delay, 0) + 100);
+    expect(screen.getByRole("button", { name: "Restart engine" })).toBeTruthy();
+    expect(isWindowShown()).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Restart engine" }));
+    await settleReads();
+
     expect(welcome()).toBeNull();
     expect(isWindowShown()).toBe(true);
   });
@@ -81,7 +115,7 @@ describe("a mark the settings report as fixed", () => {
     expect(isWindowShown()).toBe(true);
   });
 
-  it("below it shows the flow, and Done closes it for the run with no write of the mark", async () => {
+  it("below it shows the flow, and Skip setup closes it for the run with no write of the mark", async () => {
     const { engine } = await mountMainWindow(SCENARIOS["welcome-fixed"]);
     const patch = vi.spyOn(engine, "settingsPatch");
     expect(welcome()).not.toBeNull();
@@ -92,6 +126,21 @@ describe("a mark the settings report as fixed", () => {
     expect(patch).not.toHaveBeenCalled();
     expect(welcome()).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
+    expect(isWindowShown()).toBe(true);
+  });
+});
+
+describe("a mark the settings report as fixed, finished with Done", () => {
+  it("closes the flow for the run with no write", async () => {
+    const { engine } = await mountMainWindow(SCENARIOS["welcome-fixed"]);
+    const patch = vi.spyOn(engine, "settingsPatch");
+
+    await person().click(screen.getByRole("button", { name: "Get started" }));
+    await person().click(screen.getByRole("button", { name: "Done" }));
+    await settleReads();
+
+    expect(patch).not.toHaveBeenCalled();
+    expect(welcome()).toBeNull();
     expect(isWindowShown()).toBe(true);
   });
 });
@@ -136,13 +185,42 @@ describe("leaving the flow", () => {
     expect(document.activeElement).toBe(document.querySelector("main.content"));
   });
 
-  it("shows no such toast when the flow itself finishes", async () => {
+  it("shows no such toast when the flow itself finishes with Skip setup", async () => {
     await mountMainWindow(SCENARIOS.welcome);
 
     await person().click(screen.getByRole("button", { name: "Skip setup" }));
     await settleReads();
 
     expect(screen.queryByText(SET_UP_ELSEWHERE)).toBeNull();
+  });
+
+  it("shows no such toast when the flow itself finishes with Done", async () => {
+    await mountMainWindow(SCENARIOS.welcome);
+
+    await person().click(screen.getByRole("button", { name: "Get started" }));
+    await person().click(screen.getByRole("button", { name: "Done" }));
+    await settleReads();
+
+    expect(welcome()).toBeNull();
+    expect(screen.queryByText(SET_UP_ELSEWHERE)).toBeNull();
+  });
+
+  it("still closes with the toast when another client sets the mark after this flow's own write was refused", async () => {
+    let isRefusing = true;
+    const { engine } = await mountMainWindow(SCENARIOS.welcome, (fake) => {
+      const write = fake.settingsPatch.bind(fake);
+      fake.settingsPatch = (params) => (isRefusing ? Promise.reject(new Error("the settings are read-only")) : write(params));
+    });
+    await person().click(screen.getByRole("button", { name: "Skip setup" }));
+    await settleReads();
+    expect(screen.getByRole("alert")).toBeTruthy();
+    isRefusing = false;
+
+    await engine.settingsPatch({ "welcome.version": 1 });
+    await settleReads();
+
+    expect(welcome()).toBeNull();
+    expect(screen.getByText(SET_UP_ELSEWHERE)).toBeTruthy();
   });
 });
 
@@ -156,6 +234,22 @@ describe("a request for the add dialog during the flow", () => {
     await settleReads();
 
     expect(screen.getByText("Add downloads")).toBeTruthy();
+  });
+
+  it("opens the dialog once: a later reconnect does not open it again", async () => {
+    const { showAdd, reconnect } = await mountMainWindow(SCENARIOS.welcome);
+    showAdd();
+    await person().click(screen.getByRole("button", { name: "Skip setup" }));
+    await settleReads();
+    expect(screen.getByText("Add downloads")).toBeTruthy();
+    await person().keyboard("{Escape}");
+    await settleReads();
+    expect(screen.queryByText("Add downloads")).toBeNull();
+
+    await reconnect();
+    await settleReads();
+
+    expect(screen.queryByText("Add downloads")).toBeNull();
   });
 
   it("opens nothing after the flow when none was made", async () => {

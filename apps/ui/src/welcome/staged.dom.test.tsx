@@ -1,11 +1,9 @@
-import { createRoot } from "solid-js";
 import { describe, expect, it } from "vitest";
 
-import { EngineApi } from "../engine/rpc.gen";
 import { FakeEngine } from "../preview/engine";
 import { SCENARIOS } from "../preview/scenario";
 import { FakeTransport } from "../preview/transport";
-import { createEngineSettings } from "../settings/engine";
+import { inTestRoot, settingsOf } from "../testing/engineSettings";
 import { settleReads } from "../testing/user";
 import { createStagedSettings } from "./staged";
 
@@ -13,9 +11,9 @@ async function start() {
   const engine = new FakeEngine(SCENARIOS.welcome, 1_800_000_000);
   const transport = new FakeTransport(engine, { kind: "up" });
   await transport.connect();
-  const settings = createRoot(() => createEngineSettings(new EngineApi(transport), transport, () => true));
+  const settings = settingsOf(transport);
   await settleReads();
-  return { engine, staged: createRoot(() => createStagedSettings(settings)) };
+  return { engine, staged: inTestRoot(() => createStagedSettings(settings)) };
 }
 
 describe("the settings a welcome step holds", () => {
@@ -51,10 +49,10 @@ describe("the settings a welcome step holds", () => {
     const engine = new FakeEngine(SCENARIOS["welcome-policy"], 1_800_000_000);
     const transport = new FakeTransport(engine, { kind: "up" });
     await transport.connect();
-    const settings = createRoot(() => createEngineSettings(new EngineApi(transport), transport, () => true));
+    const settings = settingsOf(transport);
     await settleReads();
 
-    const staged = createRoot(() => createStagedSettings(settings));
+    const staged = inTestRoot(() => createStagedSettings(settings));
 
     expect(staged.store.fixedBy("storage.default_dir")).toBe("Set by your organization's policy.");
     expect(staged.store.isEditable("storage.default_dir")).toBe(false);
