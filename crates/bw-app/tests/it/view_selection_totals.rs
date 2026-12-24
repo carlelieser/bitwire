@@ -5,10 +5,11 @@ use bw_app::views::{Emitted, Facts, SelectOp, Seen, Target, Totals, TotalsNews, 
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Failure, JobErrorKind, JobState, PauseReason, State};
 use bw_core::ports::{Direction, JobMatch, JobOrder, JobRecord};
+use bw_core::search::SearchText;
 use serde_json::{Value, json};
 
 use crate::support::view_jobs::{Jobs, id, job, lettered, open};
-use crate::support::view_selecting::{Pick, by_name, ids, ids_of, in_states, queued_by_name, range, select};
+use crate::support::view_selecting::{Pick, by_name, counts, ids, ids_of, in_states, queued_by_name, range, select};
 
 const CASES: &str = include_str!("../../../../api/selection-totals-cases.json");
 
@@ -204,6 +205,29 @@ fn each_field_of_the_totals_is_news_of_its_kind() {
     assert_eq!(view.totals_news(), TotalsNews::Other);
     assert_eq!(told(&mut view).0.count, 2);
     assert_eq!(view.totals_news(), TotalsNews::None);
+}
+
+/// A-118 Q1: a selected job that stops matching for its name alone moves
+/// a count from the members to the outside rows, which is news.
+#[test]
+fn a_selected_job_leaving_by_its_name_is_news() {
+    let mut jobs = lettered(3);
+    let filter = JobMatch {
+        text: Some(SearchText::parse("a").expect("a short query")),
+        ..JobMatch::default()
+    };
+    let query = ViewQuery {
+        filter: filter.clone(),
+        ..every_job()
+    };
+    let mut view = open(&query, &jobs);
+    let before = select(&mut view, &jobs, Pick(SelectOp::Set, Target::All));
+    assert_eq!(counts(&before).2, 0);
+    jobs.get_mut(id(1)).name = "zz".to_owned();
+    view.refresh(jobs.seen(id(1), &filter));
+    assert_eq!(view.totals_news(), TotalsNews::Other);
+    let (count, members, _) = counts(&before);
+    assert_eq!(counts(&told(&mut view).0), (count, members - 1, 1));
 }
 
 /// A-121: the byte sums are exact and are cut to `u64::MAX` only when
