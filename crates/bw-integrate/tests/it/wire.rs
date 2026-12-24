@@ -10,7 +10,10 @@ fn states_and_refusals_are_typed_for_the_window() {
         reason: "no /proc".to_owned(),
     };
 
-    assert_eq!(to_value(LoginItemState::RequiresApproval).ok(), Some(json!("requiresApproval")));
+    assert_eq!(
+        to_value(LoginItemState::RequiresApproval).ok(),
+        Some(json!("requiresApproval"))
+    );
     assert_eq!(to_value(LoginItemState::Off).ok(), Some(json!("off")));
     assert_eq!(
         to_value(LoginItemError::AppImageUnknown).ok(),

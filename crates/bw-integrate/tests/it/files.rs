@@ -8,7 +8,9 @@ fn an_entry_is_written_whole_read_back_and_removed() {
 
     assert_eq!(SystemFiles.read(&file).expect("read"), None);
     SystemFiles.write(&file, "[Desktop Entry]\n").expect("write");
-    SystemFiles.write(&file, "[Desktop Entry]\nType=Application\n").expect("rewrite");
+    SystemFiles
+        .write(&file, "[Desktop Entry]\nType=Application\n")
+        .expect("rewrite");
 
     assert_eq!(
         SystemFiles.read(&file).expect("read"),

@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 
 use bw_integrate::login_item::{
-    App, FILE_NAME, LoginItemError, LoginItemPort, LoginItemState, Operation, XdgAutostart,
-    autostart_folder, exec,
+    App, FILE_NAME, LoginItemError, LoginItemPort, LoginItemState, Operation, XdgAutostart, autostart_folder,
+    exec,
 };
 
 use crate::support::{MemoryFiles, app};
@@ -130,14 +130,22 @@ fn the_entry_on_disk_is_the_truth() {
     };
 
     assert_eq!(read(None), Ok(LoginItemState::Off));
-    assert_eq!(read(Some("[Desktop Entry]\nExec=/x --hidden\n")), Ok(LoginItemState::On));
-    assert_eq!(read(Some("[Desktop Entry]\nHidden = true\n")), Ok(LoginItemState::Off));
+    assert_eq!(
+        read(Some("[Desktop Entry]\nExec=/x --hidden\n")),
+        Ok(LoginItemState::On)
+    );
+    assert_eq!(
+        read(Some("[Desktop Entry]\nHidden = true\n")),
+        Ok(LoginItemState::Off)
+    );
     assert_eq!(
         read(Some("[Desktop Entry]\nX-GNOME-Autostart-enabled=false\n")),
         Ok(LoginItemState::Off)
     );
     assert_eq!(
-        read(Some("[Desktop Entry]\nExec=/x\n[Desktop Action a]\nHidden=true\n")),
+        read(Some(
+            "[Desktop Entry]\nExec=/x\n[Desktop Action a]\nHidden=true\n"
+        )),
         Ok(LoginItemState::On)
     );
 }

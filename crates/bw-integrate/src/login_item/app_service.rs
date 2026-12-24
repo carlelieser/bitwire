@@ -71,7 +71,11 @@ impl<S: AppService> MainAppService<S> {
 }
 
 /// A change that finds it already made is no failure.
-fn settled(result: Result<(), ServiceError>, already: isize, operation: Operation) -> Result<(), LoginItemError> {
+fn settled(
+    result: Result<(), ServiceError>,
+    already: isize,
+    operation: Operation,
+) -> Result<(), LoginItemError> {
     match result {
         Err(error) if error.code != already => Err(LoginItemError::failed(operation, &error.reason)),
         _ => Ok(()),
@@ -93,7 +97,11 @@ impl<S: AppService> LoginItemPort for MainAppService<S> {
     }
 
     fn set(&self, is_on: bool) -> Result<LoginItemState, LoginItemError> {
-        if is_on { self.register()? } else { self.unregister()? }
+        if is_on {
+            self.register()?
+        } else {
+            self.unregister()?
+        }
         self.state()
     }
 }

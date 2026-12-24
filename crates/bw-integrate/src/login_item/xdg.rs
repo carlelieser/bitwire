@@ -119,11 +119,19 @@ impl<F: AutostartFiles> LoginItemPort for XdgAutostart<F> {
             .read(self.file()?)
             .map_err(|error| LoginItemError::failed(Operation::Read, &error))?;
         let is_on = contents.is_some_and(|contents| !is_turned_off(&contents));
-        Ok(if is_on { LoginItemState::On } else { LoginItemState::Off })
+        Ok(if is_on {
+            LoginItemState::On
+        } else {
+            LoginItemState::Off
+        })
     }
 
     fn set(&self, is_on: bool) -> Result<LoginItemState, LoginItemError> {
-        if is_on { self.write()? } else { self.remove()? }
+        if is_on {
+            self.write()?
+        } else {
+            self.remove()?
+        }
         self.state()
     }
 }

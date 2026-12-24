@@ -31,8 +31,8 @@ fn the_services_status_is_the_items_state() {
 
 #[test]
 fn turning_it_on_registers_and_surfaces_a_needed_approval() {
-    let service = FakeService::new(ServiceStatus::NotRegistered)
-        .registering(Ok(ServiceStatus::RequiresApproval));
+    let service =
+        FakeService::new(ServiceStatus::NotRegistered).registering(Ok(ServiceStatus::RequiresApproval));
 
     let state = MainAppService::new(service.clone()).set(true);
 

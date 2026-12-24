@@ -65,5 +65,8 @@ fn a_program_in_an_appimages_mount_is_told_from_an_installed_one() {
     assert!(in_appimage_mount(Path::new(MOUNTED), temp));
     assert!(!in_appimage_mount(Path::new("/usr/bin/bitwire-desktop"), temp));
     assert!(!in_appimage_mount(Path::new("/tmp/build/bitwire-desktop"), temp));
-    assert!(!in_appimage_mount(Path::new("/opt/.mount_x/bitwire-desktop"), temp));
+    assert!(!in_appimage_mount(
+        Path::new("/opt/.mount_x/bitwire-desktop"),
+        temp
+    ));
 }

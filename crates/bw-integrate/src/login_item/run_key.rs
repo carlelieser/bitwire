@@ -62,7 +62,9 @@ impl<R: RunValues> RunKey<R> {
     fn write(&self) -> Result<(), LoginItemError> {
         let command = command(&self.app.program.clone()?)?;
         let failed = |error: io::Error| LoginItemError::failed(Operation::Write, &error);
-        self.values.set_text(RUN_KEY, self.name(), &command).map_err(failed)?;
+        self.values
+            .set_text(RUN_KEY, self.name(), &command)
+            .map_err(failed)?;
         // The person asked for it here: Task Manager's earlier "disabled" no longer holds.
         self.values.remove(APPROVED_KEY, self.name()).map_err(failed)
     }
@@ -82,11 +84,19 @@ impl<R: RunValues> LoginItemPort for RunKey<R> {
         }
         let approval = self.values.bytes(APPROVED_KEY, self.name()).map_err(failed)?;
         let is_off = approval.is_some_and(|approval| is_turned_off(&approval));
-        Ok(if is_off { LoginItemState::Off } else { LoginItemState::On })
+        Ok(if is_off {
+            LoginItemState::Off
+        } else {
+            LoginItemState::On
+        })
     }
 
     fn set(&self, is_on: bool) -> Result<LoginItemState, LoginItemError> {
-        if is_on { self.write()? } else { self.remove()? }
+        if is_on {
+            self.write()?
+        } else {
+            self.remove()?
+        }
         self.state()
     }
 }
