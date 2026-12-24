@@ -10,6 +10,7 @@
 mod basics;
 mod checks;
 mod limits;
+mod naming;
 mod rules;
 mod store;
 
@@ -20,7 +21,8 @@ use std::sync::Arc;
 use bw_core::ids::JobId;
 use bw_core::path::{PartHandle, TargetPath};
 use bw_core::ports::{Preallocate, StoragePort, SwarmEvent, SwarmJob, SwarmPort, SwarmSession};
-use bw_core::torrent::{FilePriority, Metainfo, PieceSet};
+use bw_core::torrent::{FilePriority, Metainfo, PartStoreLayout, PieceSet, SlotTable};
+use bytes::Bytes;
 
 use crate::fakes::WatchedStorage;
 
@@ -116,8 +118,18 @@ impl Trial<'_> {
         prepared.await.expect("prepare")
     }
 
+    /// A new part store, which starts with its header as the core writes it.
     async fn part_store(&self) -> PartHandle {
-        self.prepare("store", 0).await
+        let store = self.prepare("store", 0).await;
+        let header = SlotTable::new(PartStoreLayout::of(self.suite.torrent())).header();
+        let storage = &self.suite.fixture.storage;
+        let written = storage.write_at(&store, 0, Bytes::from(header)).await;
+        written.expect("write the part store's header");
+        storage
+            .flush(&store)
+            .await
+            .expect("flush the part store's header");
+        store
     }
 
     fn job(&self, parts: &[Option<PartHandle>], part_store: Option<PartHandle>, have: PieceSet) -> SwarmJob {

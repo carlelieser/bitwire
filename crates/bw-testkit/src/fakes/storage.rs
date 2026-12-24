@@ -47,6 +47,8 @@ struct State {
 struct Part {
     target: PathBuf,
     data: Vec<u8>,
+    /// The bytes as the last flush left them, which a crash keeps.
+    flushed: Vec<u8>,
 }
 
 impl MemoryStorage {
@@ -59,6 +61,16 @@ impl MemoryStorage {
     /// the Trash holds it.
     pub fn trashed(&self, path: &Path) -> Option<Vec<u8>> {
         self.lock().trash.newest(path)
+    }
+
+    /// Stops as a crash does: every open part keeps only the bytes its
+    /// last flush made durable, and is closed.
+    pub fn crash(&self) {
+        let mut state = self.lock();
+        let parts: Vec<Part> = state.parts.drain().map(|(_, part)| part).collect();
+        for part in parts {
+            state.closed.insert(part.target, part.flushed);
+        }
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, State> {
@@ -117,6 +129,7 @@ impl StoragePort for MemoryStorage {
         let data = state.closed.remove(target.as_path()).unwrap_or_default();
         let part = Part {
             target: target.as_path().to_owned(),
+            flushed: data.clone(),
             data,
         };
         state.parts.insert(id, part);
@@ -147,7 +160,10 @@ impl StoragePort for MemoryStorage {
     }
 
     async fn flush(&self, part: &PartHandle) -> Result<(), StorageError> {
-        self.lock().part(part, "flush").map(|_| ())
+        let mut state = self.lock();
+        let part = state.part(part, "flush")?;
+        part.flushed.clone_from(&part.data);
+        Ok(())
     }
 
     async fn close(&self, part: PartHandle) -> Result<(), StorageError> {

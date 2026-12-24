@@ -1,7 +1,7 @@
 //! Fetching a piece into the job's parts and its part store. A fetch is
-//! kept in flight across events until each of its spans is written, so a
-//! `next_event` dropped mid-write loses nothing: the next one goes on with
-//! the same piece, bytes, and corruption.
+//! kept in flight across events until each of its spans is written and
+//! its slot named, so a `next_event` dropped mid-write loses nothing: the
+//! next one goes on with the same piece, bytes, and corruption.
 
 use bw_core::path::PartHandle;
 use bw_core::ports::SwarmEvent;
@@ -14,6 +14,8 @@ use super::session::FakeSession;
 pub(super) struct Fetch {
     pub piece: u32,
     is_corrupt: bool,
+    /// Some bytes of the piece go to the part store.
+    uses_store: bool,
     /// The spans of the piece written so far, in order.
     written: usize,
 }
@@ -45,13 +47,16 @@ impl FakeSession {
         self.job.parts.get(file).is_some_and(Option::is_some)
     }
 
-    /// Whether every byte of `piece` has a place: its file's part, or the
-    /// part store's slot for it.
+    /// Whether every byte of `piece` has a place: its file's part, or a
+    /// slot of the part store.
     fn is_holdable(&self, torrent: &Metainfo, piece: u64) -> bool {
+        let can_store = self.job.part_store.is_some()
+            && self
+                .slots
+                .as_ref()
+                .is_some_and(|slots| slots.layout().is_shared(piece));
         let spans = torrent.spans_of_piece(piece);
-        spans
-            .iter()
-            .all(|span| self.place_of(torrent, piece, span).is_some())
+        spans.iter().all(|span| self.has_part(span.file) || can_store)
     }
 
     /// The part and offset span `span` of `piece` is written at.
@@ -65,21 +70,15 @@ impl FakeSession {
             return Some((*part, span.range.start));
         }
         let store = self.job.part_store?;
-        let placed = self.layout.as_ref()?.place(torrent, piece, span)?;
+        let placed = self.slots.as_ref()?.place(torrent, piece, span)?;
         Some((store, placed.start))
     }
 
     pub(super) async fn fetch(&mut self, torrent: &Metainfo, piece: u32) -> SwarmEvent {
-        if self.in_flight.is_none() {
-            let is_corrupt =
-                self.context.seeded.script.corrupt.contains(&piece) && self.corrupted.insert(piece);
-            self.in_flight = Some(Fetch {
-                piece,
-                is_corrupt,
-                written: 0,
-            });
-        }
         let spans = torrent.spans_of_piece(u64::from(piece));
+        if self.in_flight.is_none() {
+            self.start(piece, &spans);
+        }
         while let Some(fetch) = self
             .in_flight
             .as_ref()
@@ -95,8 +94,33 @@ impl FakeSession {
                 fetch.written += 1;
             }
         }
+        let names_slot = self
+            .in_flight
+            .as_ref()
+            .is_some_and(|fetch| fetch.uses_store && !fetch.is_corrupt);
+        if names_slot && let Err(error) = self.name_slot(piece).await {
+            self.in_flight = None;
+            self.has_failed = true;
+            return SwarmEvent::StorageFailed(error);
+        }
         let is_corrupt = self.in_flight.take().is_some_and(|fetch| fetch.is_corrupt);
         self.finish_piece(torrent, piece, is_corrupt)
+    }
+
+    /// Puts `piece` in flight, taking a slot of the part store for it
+    /// when some of `spans` have no part.
+    fn start(&mut self, piece: u32, spans: &[FileSpan]) {
+        let is_corrupt = self.context.seeded.script.corrupt.contains(&piece) && self.corrupted.insert(piece);
+        let uses_store = spans.iter().any(|span| !self.has_part(span.file));
+        if let Some(slots) = self.slots.as_mut().filter(|_| uses_store) {
+            slots.take(u64::from(piece));
+        }
+        self.in_flight = Some(Fetch {
+            piece,
+            is_corrupt,
+            uses_store,
+            written: 0,
+        });
     }
 
     async fn write(

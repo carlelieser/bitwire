@@ -27,7 +27,7 @@ pub use info_hash::{InfoHashes, TorrentVersion, parse_v1, parse_v2};
 pub use layout::{Folder, Folders, Layout, Placed, clean_component};
 pub use magnet::{Magnet, MagnetErrorKind};
 pub use metainfo::{Metainfo, TorrentFile};
-pub use part_store::{PartStoreLayout, StoredSpan};
+pub use part_store::{DamagedHeader, PartStoreLayout, SlotTable, StoredSpan};
 pub use piece_set::PieceSet;
 pub use pieces::FileSpan;
 pub use seeding::{Ratio, SeedLimits, SeedProgress, SeedStop, Seeding};

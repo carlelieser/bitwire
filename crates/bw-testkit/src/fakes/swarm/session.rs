@@ -19,7 +19,7 @@ use bw_core::ports::{
     AdapterFailure, ClockPort, MAX_ADDED_PEERS, Retry, StorageError, StoragePort, SwarmEvent, SwarmJob,
     SwarmSession, SwarmStats,
 };
-use bw_core::torrent::{FilePriority, Metainfo, PartStoreLayout};
+use bw_core::torrent::{FilePriority, Metainfo, SlotTable};
 use bytes::Bytes;
 
 use super::fetch::Fetch;
@@ -46,7 +46,8 @@ pub(super) struct Settings {
 pub(crate) struct FakeSession {
     pub(super) job: SwarmJob,
     pub(super) context: Context,
-    pub(super) layout: Option<PartStoreLayout>,
+    /// The part store's slots, once read from its header.
+    pub(super) slots: Option<SlotTable>,
     pub(super) settings: Mutex<Settings>,
     pub(super) corrupted: HashSet<u32>,
     pub(super) in_flight: Option<Fetch>,
@@ -83,7 +84,7 @@ impl FakeSession {
         };
         let is_private = job.torrent.as_ref().is_some_and(|torrent| torrent.is_private());
         Self {
-            layout: job.torrent.as_deref().map(PartStoreLayout::of),
+            slots: None,
             settings: Mutex::new(settings),
             job,
             context,
@@ -113,6 +114,10 @@ impl FakeSession {
         let Some(torrent) = self.job.torrent.clone() else {
             return self.metadata();
         };
+        if let Err(error) = self.load_slots(&torrent).await {
+            self.has_failed = true;
+            return Some(SwarmEvent::StorageFailed(error));
+        }
         if let Some(event) = self.serve(&torrent).await {
             return Some(event);
         }

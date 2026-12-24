@@ -4,6 +4,7 @@
 mod contracts;
 mod fake_swarm;
 mod fake_swarm_peers;
+mod fake_swarm_store;
 mod fault_server;
 mod fuzz_smoke;
 mod manual_clock;

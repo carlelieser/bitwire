@@ -5,32 +5,32 @@
 //! so it can be seeded, and a file selected later takes its edge bytes
 //! from the store instead of keeping zeros.
 //!
-//! The store has one slot of a piece's length for each piece that holds
-//! bytes of two or more written files, in piece order; within a slot a
-//! byte sits where it sits in its piece. The layout depends on the torrent
-//! alone, never on which files are selected.
+//! The store starts with a header, then holds slots of a piece's length.
+//! Each piece that holds bytes of two or more written files may take one,
+//! the lowest free slot, when it is first written; the header names it
+//! once its bytes are flushed. Within a slot a byte sits where it sits in
+//! its piece. So the store grows only with the pieces written to it, and
+//! a slot the header does not name is free.
 
-use std::ops::Range;
+mod slots;
+
+pub use slots::{DamagedHeader, SlotTable, StoredSpan};
 
 use super::metainfo::Metainfo;
-use super::pieces::FileSpan;
+use super::selection::FilePriority;
 
-/// Where the part store of one torrent keeps each byte.
+/// The header's first bytes: a mark, then how many pieces it has room for.
+const HEADER_PREFIX: u64 = 8;
+/// The bytes the header gives each shared piece.
+const HEADER_ENTRY: u64 = 4;
+
+/// Which pieces of one torrent may need the part store, and how long its
+/// header is: the torrent decides both, never which files are selected.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PartStoreLayout {
     /// The pieces two or more written files share, ascending.
     shared: Vec<u64>,
     piece_length: u64,
-}
-
-/// Bytes of one file the part store holds for one shared piece.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct StoredSpan {
-    pub piece: u64,
-    /// Offsets within the part store.
-    pub store: Range<u64>,
-    /// Offsets within the file.
-    pub file: Range<u64>,
 }
 
 impl PartStoreLayout {
@@ -52,55 +52,44 @@ impl PartStoreLayout {
         Self { shared, piece_length }
     }
 
-    /// How many bytes the store spans once every slot is written.
-    pub fn len(&self) -> u64 {
-        self.shared.len() as u64 * self.piece_length
-    }
-
     /// Whether no piece needs the store.
     pub fn is_empty(&self) -> bool {
         self.shared.is_empty()
     }
 
-    /// Where piece `piece`'s slot starts; `None` for a piece that holds
-    /// bytes of one written file at most, which never needs the store.
-    pub fn slot(&self, piece: u64) -> Option<u64> {
-        let rank = self.shared.binary_search(&piece).ok()?;
-        Some(rank as u64 * self.piece_length)
+    /// How many bytes the header takes at the start of the store.
+    pub fn header_len(&self) -> u64 {
+        HEADER_PREFIX + HEADER_ENTRY * self.shared.len() as u64
     }
 
-    /// Where in the store the bytes of `span`, one span of piece `piece`
-    /// in `torrent`, go; `None` when the piece has no slot.
-    pub fn place(&self, torrent: &Metainfo, piece: u64, span: &FileSpan) -> Option<Range<u64>> {
-        let slot = self.slot(piece)?;
-        let file = torrent.files().get(span.file)?;
-        let within = file.offset + span.range.start - piece * self.piece_length;
-        let start = slot + within;
-        Some(start..start + (span.range.end - span.range.start))
+    /// The most the store needs while `priorities` hold: its header and a
+    /// slot for each piece that a selected file shares with a written file
+    /// that is not selected. The free-space check counts it beside the
+    /// selected bytes.
+    pub fn bound(&self, torrent: &Metainfo, priorities: &[FilePriority]) -> u64 {
+        let is_selected = |file: usize| {
+            priorities
+                .get(file)
+                .is_some_and(|priority| priority.is_selected())
+        };
+        let needs_slot = |piece: &&u64| {
+            let spans = torrent.spans_of_piece(**piece);
+            let has_selected = spans.iter().any(|span| is_selected(span.file));
+            let has_left_out = spans.iter().any(|span| !is_selected(span.file));
+            has_selected && has_left_out
+        };
+        let slots = self.shared.iter().filter(needs_slot).count() as u64;
+        self.header_len() + slots * self.piece_length
     }
 
-    /// The bytes of file `file` the store holds, one span per shared piece
-    /// of the file: what the core moves into the file's part when the file
-    /// is selected after those pieces were verified.
-    pub fn spans_of_file(&self, torrent: &Metainfo, file: usize) -> Vec<StoredSpan> {
-        let pieces = torrent.pieces_of_file(file);
-        let mut edges = vec![pieces.start, pieces.end.saturating_sub(1)];
-        edges.dedup();
-        edges
-            .into_iter()
-            .filter(|piece| pieces.contains(piece))
-            .filter_map(|piece| {
-                let span = torrent
-                    .spans_of_piece(piece)
-                    .into_iter()
-                    .find(|span| span.file == file)?;
-                let store = self.place(torrent, piece, &span)?;
-                Some(StoredSpan {
-                    piece,
-                    store,
-                    file: span.range,
-                })
-            })
-            .collect()
+    /// Whether piece `piece` holds bytes of two or more written files, so
+    /// it may take a slot.
+    pub fn is_shared(&self, piece: u64) -> bool {
+        self.rank(piece).is_some()
+    }
+
+    /// Piece `piece`'s place among the shared pieces, if it is one.
+    fn rank(&self, piece: u64) -> Option<usize> {
+        self.shared.binary_search(&piece).ok()
     }
 }

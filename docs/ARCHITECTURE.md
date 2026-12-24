@@ -543,19 +543,35 @@ pub struct SwarmJob {
   names); the core then leaves, lays the files out, and joins again. A
   skipped file selected later has no part, so the core joins again to
   give it one; other priority changes go through `set_file_priorities`.
-- **Part store.** A piece can hold bytes of a skipped file and of a
+- **Part store.** Pieces shared with files not selected take slots in
+  the part store as they are first written; its header names each slot
+  after the slot's data is flushed. It is never preallocated, and the
+  free-space check counts its bound, the shared pieces of the selection
+  at the piece length. A piece can hold bytes of a skipped file and of a
   selected one. The session then writes the skipped file's bytes into the
   part store, one part the core prepares in the job's folder and gives as
-  a handle (never a path); `bw_core::torrent::PartStoreLayout` says where
-  each byte goes: one slot of a piece's length for each piece two or more
-  written files share, in piece order, a byte at its offset in the piece.
-  The layout depends on the torrent alone. So `have` always means that
-  every byte of the piece is on disk, in its file's part or in the store
-  (padding aside), and the piece can be seeded. When a skipped file is
-  selected, the core prepares its part and moves into it the store's
-  bytes for its verified pieces (`PartStoreLayout::spans_of_file`) before
-  joining again; removing the job discards the store. A torrent whose
-  files all start on a piece (v2, a padded hybrid) never uses it.
+  a handle (never a path); the core writes the header of a new store
+  (`SlotTable::new(..).header()`). `bw_core::torrent::SlotTable` says
+  where each byte goes: after the header (`PartStoreLayout::header_len`),
+  slots of a piece's length; a piece two or more written files share
+  takes the lowest free slot when it is first written there, a byte at
+  its offset in the piece. The header is the mark `BWPS`, the number of
+  shared pieces as a little-endian 32-bit count, then one little-endian
+  32-bit entry per shared piece in piece order: 0 for no slot, else the
+  slot's index plus one. The order is §7.5's: the slot's bytes written
+  and flushed, then its header entry (`SlotTable::entry`) written and
+  flushed, then `PieceVerified`, so a checkpoint never claims a piece
+  whose slot is not named. A slot the header does not name after a crash
+  is free again, and its bytes are written over before use. So `have`
+  always means that every byte of the piece is on disk, in its file's
+  part or in the store (padding aside), and the piece can be seeded. The
+  bound is `PartStoreLayout::bound`: the header and one slot per piece a
+  selected file shares with a written file that is not. When a skipped
+  file is selected, the core prepares its part and moves into it the
+  store's bytes for its verified pieces (`SlotTable::spans_of_file`, from
+  the header as read) before joining again; removing the job discards the
+  store. A torrent whose files all start on a piece (v2, a padded hybrid)
+  never uses it.
 - **Session rules.** `next_event` is cancel-safe: dropping its future
   loses nothing. `Metadata`, `PieceVerified`, `Finished`, and
   `StorageFailed` are never dropped; `Stats` may be merged. `set_rates`

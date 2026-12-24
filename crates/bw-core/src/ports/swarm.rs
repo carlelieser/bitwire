@@ -101,9 +101,12 @@ pub struct SwarmJob {
     /// file that is not written (padding, a link) or was skipped.
     pub parts: Vec<Option<PartHandle>>,
     /// Where bytes of written files without a part go when a piece they
-    /// share with a file that has one is fetched, as
-    /// [`PartStoreLayout`](crate::torrent::PartStoreLayout) lays them out.
-    /// `None` only when every written file has a part.
+    /// share with a file that has one is fetched, in slots its header names
+    /// ([`SlotTable`](crate::torrent::SlotTable)); the core writes the
+    /// header of a new store. A piece takes a slot when first written, and
+    /// its slot is named, its bytes flushed first and the name flushed
+    /// after, before the piece is reported verified. `None` only when
+    /// every written file has a part.
     pub part_store: Option<PartHandle>,
     pub priorities: Vec<FilePriority>,
     /// The pieces verified before this session: every byte of each is on

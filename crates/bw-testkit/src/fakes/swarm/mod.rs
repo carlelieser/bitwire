@@ -7,6 +7,7 @@ mod contents;
 mod fetch;
 mod serve;
 mod session;
+mod store;
 
 use std::collections::{HashMap, VecDeque};
 use std::net::SocketAddr;

@@ -46,7 +46,7 @@ async fn fetches_every_piece_into_the_parts(suite: &Suite<'_>) {
             "file {file} holds other bytes"
         );
     }
-    trial.check_writes(&parts, None);
+    trial.check_writes(&parts, None).await;
 }
 
 async fn holding_every_piece_finishes_without_fetching(suite: &Suite<'_>) {
