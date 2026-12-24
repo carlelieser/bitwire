@@ -10,24 +10,25 @@ use bw_core::ports::{ClockPort, ResourceRecord, StateWrite};
 use super::Extras;
 use crate::{fresh, history, jobs, log};
 
+/// The writes that store one new job: its row, and its log entries, the
+/// pause too when it begins paused.
+fn job_writes(record: &JobRecord) -> impl Iterator<Item = StateWrite> {
+    let added = log::note(record.id, record.created_at, LogEvent::Added);
+    let paused = match record.state {
+        State::Paused { reason, .. } => Some(log::note(
+            record.id,
+            record.created_at,
+            LogEvent::Paused { reason },
+        )),
+        _ => None,
+    };
+    jobs::stored(record, &[]).into_iter().chain([added]).chain(paused)
+}
+
 /// The writes that store new `records`: each with its log entry, the
 /// resource of a chosen name, and its sealed context.
 pub(super) fn new_writes(records: &[JobRecord], extras: &Extras, clock: &dyn ClockPort) -> Vec<StateWrite> {
-    let mut writes: Vec<StateWrite> = records
-        .iter()
-        .flat_map(|record| {
-            let added = log::note(record.id, record.created_at, LogEvent::Added);
-            let paused = match record.state {
-                State::Paused { reason, .. } => Some(log::note(
-                    record.id,
-                    record.created_at,
-                    LogEvent::Paused { reason },
-                )),
-                _ => None,
-            };
-            jobs::stored(record, &[]).into_iter().chain([added]).chain(paused)
-        })
-        .collect();
+    let mut writes: Vec<StateWrite> = records.iter().flat_map(job_writes).collect();
     let chosen = records.iter().filter(|record| extras.named.contains(&record.id));
     writes.extend(chosen.map(|record| {
         StateWrite::PutResource(ResourceRecord {
