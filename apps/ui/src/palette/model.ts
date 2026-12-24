@@ -18,6 +18,8 @@ export interface Item {
   iconOf?: GroupName;
   /** The row offered when nothing matches: it is an action, not a match. */
   isFallback?: boolean;
+  /** A note in a group's place: shown, never chosen, and skipped by the arrow keys. */
+  isDisabled?: boolean;
   /** Other words that find the item. */
   aliases?: readonly string[];
   run: () => void;
@@ -29,8 +31,10 @@ export interface Sources {
   commands: readonly Item[];
   /** Plugins' global actions with placement `palette`, each prefixed by its plugin's name. */
   pluginActions?: readonly Item[];
-  /** Up to five jobs whose names match. */
-  downloads: (query: string) => Item[];
+  /** Up to five jobs the engine finds for the query, read when the text changes; none while the engine can't be asked or refuses. */
+  findDownloads: (query: string) => Promise<Item[]>;
+  /** The note that stands in the Downloads group's place while the engine is away. */
+  downloadsAway?: Item;
   /** The item that adds a link the person typed. */
   addLink: (url: string) => Item;
   /** The item that sets the limit the person typed, `null` for none; absent while the engine can't be asked. */
@@ -59,15 +63,27 @@ export function whenEmpty(sources: Sources, recent: readonly string[]): Item[] {
   return [...recents.map((item): Item => ({ ...item, group: "Recent" })), ...sources.commands.filter((item) => !listed.has(item.id)), ...(sources.pluginActions ?? [])];
 }
 
-/** A link first, then each group's matches in the spec's order; when nothing matches, the search fallback. */
-export function results(query: string, sources: Sources, recent: readonly string[]): Item[] {
+/** A link first, then each group's matches in the spec's order, with `downloads` the engine's answer for this query; when nothing matches, the search fallback. */
+export function results(query: string, sources: Sources, recent: readonly string[], downloads: readonly Item[]): Item[] {
   const text = queryOf(query);
   if (text === "") {
     return whenEmpty(sources, recent);
   }
   const top = [...(URL_PATTERN.test(text) ? [sources.addLink(text)] : []), ...typedLimit(text, sources)];
   const listed = new Set(top.map((item) => item.id));
-  const rest = [...rank(sources.selection, text, texts), ...sources.downloads(text), ...rank(sources.goTo, text, texts), ...rank(sources.commands, text, texts), ...rank(sources.pluginActions ?? [], text, texts)];
+  const rest = [...rank(sources.selection, text, texts), ...(sources.downloadsAway === undefined ? downloads : [sources.downloadsAway]), ...rank(sources.goTo, text, texts), ...rank(sources.commands, text, texts), ...rank(sources.pluginActions ?? [], text, texts)];
   const listing = [...top, ...rest.filter((item) => !listed.has(item.id))];
-  return listing.length === 0 ? [sources.searchDownloads(text)] : listing;
+  return listing.every((item) => item.isDisabled) ? [sources.searchDownloads(text), ...listing] : listing;
+}
+
+/** The index of the first item that can be chosen, from `from` by `step` and wrapping; -1 when none can. */
+export function nextEnabled(items: readonly Item[], from: number, step: 1 | -1): number {
+  const count = items.length;
+  for (let offset = 1; offset <= count; offset += 1) {
+    const index = (((from + offset * step) % count) + count) % count;
+    if (items[index]?.isDisabled !== true) {
+      return index;
+    }
+  }
+  return -1;
 }

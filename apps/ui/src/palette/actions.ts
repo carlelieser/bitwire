@@ -2,7 +2,7 @@
 
 import { toasts, type ToastQueue } from "../components/toasts";
 import type { EngineApi, JobsResult } from "../engine/rpc.gen";
-import { reasonOf } from "../engine/errors";
+import { endSentence, reasonOf } from "../engine/errors";
 import type { ClientSettingsStore } from "../settings/client";
 import { limitRefusal } from "../limits/refusal";
 import { limitParams } from "../limits/speedLimit";
@@ -25,12 +25,35 @@ function failing(queue: ToastQueue, what: string, call: () => Promise<unknown>, 
 
 const limitReason = (error: unknown) => limitRefusal(error) ?? reasonOf(error);
 
+/** The engine's newest matches for `query`. */
+function finding(api: EngineApi): Actions["findDownloads"] {
+  return async (query, limit) => (await api.jobList({ query, limit, sort: { by: "added", direction: "descending" } })).jobs;
+}
+
+/** Reads the one job again, as the palette shows its answer as of its read. */
+function showing(deps: ActionDeps, queue: ToastQueue): Actions["showDownload"] {
+  return async (id, name) => {
+    try {
+      const { jobs } = await deps.api.jobList({ ids: [id] });
+      if (jobs.length === 0) {
+        queue.show({ message: `${name} was removed from Bitwire.` });
+      } else {
+        deps.window.showJob(id);
+      }
+    } catch (error) {
+      queue.show({ message: `Bitwire couldn't show ${name}: ${endSentence(reasonOf(error))}` });
+    }
+  };
+}
+
 export function paletteActions(deps: ActionDeps): Actions {
   const queue = deps.queue ?? toasts;
   const { api, shell } = deps;
   const all = (call: () => Promise<JobsResult>) => async () => void (await call());
   return {
     ...deps.window,
+    findDownloads: finding(api),
+    showDownload: showing(deps, queue),
     openSettings: (section) => shell.openSettings(section).then(() => undefined, (error: unknown) => void queue.show({ message: reasonOf(error) })),
     pauseAll: failing(queue, "pause the downloads", all(() => api.enginePauseAll())),
     resumeAll: failing(queue, "resume the downloads", all(() => api.engineResumeAll())),

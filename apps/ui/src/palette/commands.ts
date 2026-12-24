@@ -8,8 +8,8 @@ import type { ClientSettings } from "../settings/client";
 import type { Counts } from "../sidebar/counts";
 import { ALL, STATE_ORDER, type View } from "../sidebar/views";
 import type { JobView } from "../engine/rpc.gen";
+import { endSentence, reasonOf } from "../engine/errors";
 import { formatRate } from "../limits/rate";
-import { rank } from "./match";
 import type { Item, Sources } from "./model";
 
 export const DOWNLOAD_MATCHES = 5;
@@ -18,9 +18,13 @@ export const DOWNLOAD_MATCHES = 5;
 export interface Actions {
   jobAction: (action: JobAction, ids: string[], queue?: string) => void;
   showJob: (id: string) => void;
+  /** Shows the download, or says it was removed since the palette read it. */
+  showDownload: (id: string, name: string) => Promise<void>;
   showView: (view: View) => void;
   openSettings: (section?: SectionId) => Promise<void>;
   add: (text: string) => void;
+  /** Up to `limit` jobs the engine finds for `query`, newest first; a refusal rejects. */
+  findDownloads: (query: string, limit: number) => Promise<JobView[]>;
   /** Fills the job list's search field with `text` and puts the focus in it. */
   searchDownloads: (text: string) => void;
   pauseAll: () => Promise<void>;
@@ -42,7 +46,6 @@ export interface PaletteContext {
   categoryNames: ReadonlyMap<string, string>;
   /** `null` until the list has loaded. */
   counts: Counts | null;
-  jobs: () => Iterable<JobView>;
   settings: ClientSettings;
   /** The engine's limit, `undefined` until it is known, and its presets, slowest first. */
   speedLimit: { current: number | null | undefined; presets: readonly number[] };
@@ -157,9 +160,18 @@ function commandItems(context: PaletteContext): Item[] {
   ];
 }
 
-function downloadItems(context: PaletteContext, query: string): Item[] {
-  const jobs = [...context.jobs()];
-  return rank(jobs, query, (job) => [job.name]).slice(0, DOWNLOAD_MATCHES).map((job) => ({ id: `job:${job.id}`, group: "Downloads", label: job.name, run: () => context.actions.showJob(job.id) }));
+const noteItem = (id: string, label: string): Item => ({ id: `downloads:${id}`, group: "Downloads", label, isDisabled: true, run: () => undefined });
+
+const DOWNLOADS_AWAY = "Downloads can't be searched while Bitwire's engine is disconnected.";
+
+/** A failed read is a row in the group's place; `createDownloads` drops it when the text has moved on. */
+async function downloadItems(context: PaletteContext, query: string): Promise<Item[]> {
+  try {
+    const jobs = await context.actions.findDownloads(query, DOWNLOAD_MATCHES);
+    return jobs.map((job) => ({ id: `job:${job.id}`, group: "Downloads", label: job.name, run: () => void context.actions.showDownload(job.id, job.name) }));
+  } catch (error) {
+    return [noteItem("failed", `Bitwire couldn't search your downloads: ${endSentence(reasonOf(error))}`)];
+  }
 }
 
 /** The typed `limit 5` or `limit off`, which stands for the listed item of the same limit. */
@@ -177,7 +189,8 @@ export function buildSources(context: PaletteContext): Sources {
     goTo: [...viewItems(context), ...settingsItems(context)],
     commands: commandItems(context),
     pluginActions: context.isDimmed ? [] : (context.pluginActions ?? []),
-    downloads: (query) => downloadItems(context, query),
+    findDownloads: (query) => downloadItems(context, query),
+    downloadsAway: context.isDimmed ? noteItem("away", DOWNLOADS_AWAY) : undefined,
     addLink: (url) => ({ id: "add-link", group: "Top", label: `Add ${url}`, run: () => context.actions.add(url) }),
     speedLimit: (rate) => typedLimit(context, rate),
     searchDownloads: (query) => ({ id: "search-downloads", group: "Top", iconOf: "Downloads", isFallback: true, label: `Search downloads for '${query}'`, run: () => context.actions.searchDownloads(query) }),
