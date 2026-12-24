@@ -2998,6 +2998,7 @@ is the empty list.
 | `engine.idle_exit`             | `"10m"`       | How long the engine runs idle before it exits ([§2](#2-system-context)): 1 minute to 24 hours, or `"never"`; `never` on headless installs |
 | `events.progress_interval`     | `"250ms"`     | Default `job.progress` batching                      |
 | `update.check`, `update.channel` | `true`, `"stable"` | Update checks                                 |
+| `welcome.version`              | `0`           | The welcome flow last finished or skipped (F-5.1) |
 | `telemetry.crash_reports`, `telemetry.usage` | `false` | Opt-in reporting                           |
 | `extract.max_ratio`, `extract.max_size` | `100`, `"64GiB"` | Archive-bomb limits for the `extract` step |
 | `extract.passwords`            | empty         | Global archive password list; values held in `CredentialPort`, config stores references |

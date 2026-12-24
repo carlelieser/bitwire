@@ -202,6 +202,9 @@ pub struct SettingsView {
     /// Whether a plugin may be installed from a file.
     #[serde(rename = "plugins.allow_sideload")]
     pub allow_sideload: bool,
+    /// The welcome flow last finished or skipped; 0 until one is.
+    #[serde(rename = "welcome.version")]
+    pub welcome_version: u32,
     /// The layer each setting above comes from, by its key.
     pub sources: SettingSources,
     /// The managed policy, when the machine has one.

@@ -127,6 +127,7 @@ mod settings_policy_ignored;
 mod settings_policy_text;
 mod settings_reset;
 mod settings_sources;
+mod settings_welcome;
 mod single_stream;
 mod stalled;
 mod start_warnings;

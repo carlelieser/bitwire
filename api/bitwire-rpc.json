@@ -4771,6 +4771,12 @@
           "update.check": {
             "description": "Whether the desktop app looks for updates by itself.",
             "type": "boolean"
+          },
+          "welcome.version": {
+            "description": "The welcome flow last finished or skipped; 0 until one is.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
@@ -4800,6 +4806,7 @@
           "tls.insecure_hosts",
           "engine.idle_exit",
           "plugins.allow_sideload",
+          "welcome.version",
           "sources"
         ],
         "type": "object"
@@ -6698,6 +6705,19 @@
           "schema": {
             "type": [
               "boolean",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "welcome.version",
+          "required": false,
+          "schema": {
+            "description": "The welcome flow last finished or skipped.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
               "null"
             ]
           }

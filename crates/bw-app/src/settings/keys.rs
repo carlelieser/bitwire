@@ -24,6 +24,7 @@ const RETRY_BASE: RangeInclusive<Duration> = Duration::from_millis(100)..=Durati
 const RETRY_CAP: RangeInclusive<Duration> = Duration::from_secs(1)..=Duration::from_secs(86_400);
 const RETRY_MAX_AFTER: RangeInclusive<Duration> = Duration::from_secs(1)..=Duration::from_secs(86_400);
 const IDLE_EXIT: RangeInclusive<Duration> = Duration::from_secs(60)..=Duration::from_secs(86_400);
+const WELCOME_VERSION: RangeInclusive<u32> = 0..=u32::MAX;
 
 pub(crate) use bw_core::api::settings::SettingKind as Kind;
 
@@ -257,6 +258,14 @@ pub(crate) const KEYS: &[Key] = &[
         kind: Kind::Switch,
         set: |settings, value| {
             settings.allow_sideload = value.as_bool().ok_or("must be true or false")?;
+            Ok(())
+        },
+    },
+    Key {
+        name: "welcome.version",
+        kind: Kind::Number,
+        set: |settings, value| {
+            settings.welcome_version = count(value, &WELCOME_VERSION)?;
             Ok(())
         },
     },

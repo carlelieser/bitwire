@@ -203,6 +203,9 @@ pub struct Settings {
     /// `plugins.allow_sideload`: whether a plugin may be installed from a
     /// file (PLUGINS §9.2).
     pub allow_sideload: bool,
+    /// `welcome.version`: the welcome flow last finished or skipped, kept
+    /// here for the desktop app, which shows the flow (FEATURES F-5.1).
+    pub welcome_version: u32,
     pub tuning: Tuning,
 }
 
@@ -240,6 +243,7 @@ impl Settings {
             limit_presets: DEFAULT_LIMIT_PRESETS.to_vec(),
             idle_exit: Some(Duration::from_secs(600)),
             allow_sideload: true,
+            welcome_version: 0,
             tuning: Tuning::default(),
         }
     }
