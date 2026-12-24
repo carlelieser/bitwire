@@ -1,11 +1,15 @@
 //! A volume's name key joins every pair of names NTFS or APFS holds as one.
 //! The oracles are written here from what each file system does, not from
 //! the key: NTFS upper-cases each UTF-16 unit alone through its `$UpCase`
-//! table; APFS folds the decomposed name with full Unicode case folding,
-//! modelled here by lower-, upper-, then lower-casing it.
+//! table, which is Unicode's Simple_Uppercase_Mapping on the BMP and leaves
+//! each surrogate, so every supplementary character, as it is; APFS folds
+//! the decomposed name with full Unicode case folding, taken here from
+//! `icu_casemap`.
 
 use bw_core::path::NameFolding;
+use icu_casemap::CaseMapper;
 use proptest::prelude::*;
+use proptest::test_runner::RngSeed;
 use unicode_normalization::UnicodeNormalization;
 
 const IGNORES_CASE: NameFolding = NameFolding {
@@ -18,22 +22,18 @@ const APFS: NameFolding = NameFolding {
 };
 
 fn ntfs_form(name: &str) -> String {
+    let mapper = CaseMapper::new();
     name.chars()
-        .map(|character| {
-            let upper: Vec<char> = character.to_uppercase().collect();
-            if upper.len() == 1 { upper[0] } else { character }
+        .map(|character| match u16::try_from(u32::from(character)) {
+            Ok(_) => mapper.simple_uppercase(character),
+            Err(_) => character,
         })
         .collect()
 }
 
 fn apfs_form(name: &str) -> String {
     let decomposed: String = name.nfd().collect();
-    decomposed
-        .to_lowercase()
-        .to_uppercase()
-        .to_lowercase()
-        .nfd()
-        .collect()
+    CaseMapper::new().fold_string(&decomposed).nfd().collect()
 }
 
 #[test]
@@ -75,18 +75,34 @@ fn only_a_normalization_blind_volume_joins_composed_and_decomposed_forms() {
     assert_ne!(IGNORES_CASE.key("\u{e9}"), IGNORES_CASE.key("e\u{301}"));
 }
 
+#[test]
+fn the_strictest_folding_joins_composed_and_decomposed_forms() {
+    assert_eq!(
+        NameFolding::STRICTEST.key("\u{c5}"),
+        NameFolding::STRICTEST.key("a\u{30a}")
+    );
+}
+
 fn tricky() -> impl Strategy<Value = String> {
-    let pieces = prop::sample::select(vec![
-        "a", "S", "s", "\u{17f}", "\u{df}", "\u{1e9e}", "\u{3c2}", "\u{3a3}", "\u{3c3}", "\u{b5}", "\u{3bc}",
-        "\u{3d0}", "\u{392}", "\u{1e9b}", "\u{1e60}", "\u{131}", "I", "\u{130}", "\u{212a}", "\u{212b}",
-        "\u{e5}", "a\u{30a}", "\u{1f0}", "J\u{30c}", "\u{fb00}", "\u{fb03}", "ffi", "\u{1fb7}", "\u{1f80}",
-        "\u{345}", "\u{390}", ".",
-    ]);
+    let mut pieces = vec![
+        "a", "A", "S", "s", "\u{17f}", "\u{df}", "\u{1e9e}", "\u{3c2}", "\u{3a3}", "\u{3c3}", "\u{b5}",
+        "\u{3bc}", "\u{3d0}", "\u{392}", "\u{1e9b}", "\u{1e60}", "\u{131}", "I", "\u{130}", "\u{212a}",
+        "\u{212b}", "\u{e5}", "a\u{30a}", "\u{1f0}", "J\u{30c}", "\u{fb00}", "\u{fb03}", "ffi", "\u{1fb7}",
+        "\u{1f80}", "\u{345}", "\u{390}", "\u{1fb3}", "\u{1fbc}", ".",
+    ];
+    pieces.extend(["\u{10428}", "\u{10400}", "\u{ab70}", "\u{13a0}"]);
+    let pieces = prop::sample::select(pieces);
     let tricky = prop::collection::vec(pieces, 0..8).prop_map(|pieces| pieces.concat());
     prop_oneof![tricky, "\\PC{0,12}"]
 }
 
 proptest! {
+    #![proptest_config(ProptestConfig {
+        rng_seed: RngSeed::Fixed(0x00f0_1d5e),
+        failure_persistence: None,
+        ..ProptestConfig::default()
+    })]
+
     #[test]
     fn a_name_and_its_ntfs_form_share_a_key(name in tricky()) {
         let form = ntfs_form(&name);

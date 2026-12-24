@@ -7,6 +7,7 @@ use bw_core::checksum::Digest;
 use bw_core::filename::sanitize;
 use bw_core::job::{Event, JobErrorKind, PauseReason, ResumeScope, State, StepIndex, transition};
 use bw_core::locator::Locator;
+use bw_core::text::invisible;
 
 /// Every target by name; the names match `fuzz/fuzz_targets/*.rs`.
 /// A fuzz target: takes arbitrary bytes, panics on a broken property.
@@ -131,22 +132,24 @@ const DEVICE_NAMES: [&str; 32] = [
     "LPT\u{b3}",
 ];
 
+/// Invisible characters no context keeps; the joiners are kept where they
+/// join, which `invisible::keep` decides.
 const INVISIBLE: [char; 13] = [
-    '\u{ad}', '\u{200b}', '\u{200c}', '\u{200d}', '\u{200e}', '\u{200f}', '\u{2060}', '\u{2061}', '\u{2062}',
+    '\u{ad}', '\u{200b}', '\u{200e}', '\u{200f}', '\u{2028}', '\u{2029}', '\u{2060}', '\u{2061}', '\u{2062}',
     '\u{2063}', '\u{2064}', '\u{feff}', '\u{180e}',
 ];
 
-/// Whether `name` is `NAME~N.EXT` as Windows writes a long name's short one.
+/// Whether `name` is `NAME~N.EXT` as Windows writes a long name's short
+/// one: one to six characters of any script, `~`, digits, and an extension
+/// of at most three characters.
 fn is_short_name(name: &str) -> bool {
-    let (stem, extension) = name.split_once('.').unwrap_or((name, ""));
+    let (stem, extension) = name.rsplit_once('.').unwrap_or((name, ""));
     let Some((before, number)) = stem.rsplit_once('~') else {
         return false;
     };
     let is_numbered = !number.is_empty() && number.chars().all(|digit| digit.is_ascii_digit());
-    let is_short = stem.len() <= 8 && extension.len() <= 3;
-    let is_alias = is_numbered && is_short;
-    let is_plain = !before.is_empty() && !extension.contains('.');
-    is_alias && is_plain && name.is_ascii()
+    let is_head = (1..=6).contains(&before.chars().count());
+    is_numbered && is_head && extension.chars().count() <= 3
 }
 
 /// A sanitized name is a single plain component that is safe on every
@@ -179,6 +182,11 @@ pub fn filename(data: &[u8]) {
     );
     assert!(!DEVICE_NAMES.contains(&stem.as_str()), "device name {cleaned:?}");
     assert!(!cleaned.contains(INVISIBLE), "invisible character in {cleaned:?}");
+    assert_eq!(
+        invisible::keep(&cleaned),
+        cleaned,
+        "rule not idempotent on {cleaned:?}"
+    );
     assert!(!is_short_name(&cleaned), "short name {cleaned:?}");
     assert_eq!(sanitize(&cleaned), cleaned, "not a fixed point");
 }
