@@ -4,6 +4,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use async_trait::async_trait;
+use bw_core::add_key::{AddKey, HeldKey};
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::locator::Locator;
 use bw_core::log::JobLog;
@@ -166,6 +167,10 @@ impl StatePort for MemoryState {
 
     async fn host_profile(&self, host: &str) -> Result<Option<HostProfile>, StateError> {
         self.read(|data| data.hosts.get(host).copied())
+    }
+
+    async fn held_keys(&self, keys: &[AddKey]) -> Result<Vec<HeldKey>, StateError> {
+        self.read(|data| data.held_keys(keys))
     }
 
     async fn job_log(&self, job: JobId, after: Option<u64>) -> Result<JobLog, StateError> {

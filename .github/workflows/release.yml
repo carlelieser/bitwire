@@ -52,6 +52,8 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
         run: cargo xtask release-check --tag "$GITHUB_REF_NAME"
+      - name: No QA feature in the build
+        run: cargo xtask check-release-features
       - name: Install WebKitGTK and packaging tools (Linux)
         if: runner.os == 'Linux'
         run: |

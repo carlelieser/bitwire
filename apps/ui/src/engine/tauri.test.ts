@@ -6,7 +6,14 @@ import { TauriTransport } from "./tauri";
 const invoke = vi.hoisted(() => vi.fn<(command: string, args?: unknown) => Promise<unknown>>());
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
-vi.mock("@tauri-apps/api/event", () => ({ listen: () => Promise.resolve(() => undefined) }));
+const heard = vi.hoisted(() => new Map<string, (event: { payload: unknown }) => void>());
+
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: (name: string, handler: (event: { payload: unknown }) => void) => {
+    heard.set(name, handler);
+    return Promise.resolve(() => undefined);
+  },
+}));
 
 describe("TauriTransport.call", () => {
   it("rejects with the engine's error, its code, message, and data unchanged", async () => {
@@ -24,5 +31,21 @@ describe("TauriTransport.call", () => {
     invoke.mockRejectedValueOnce({ kind: "notConnected" });
 
     await expect(new TauriTransport().call("job.list")).rejects.toEqual(new LinkError({ kind: "notConnected" }));
+  });
+});
+
+describe("TauriTransport.listen", () => {
+  const info = { engine: "0", apiVersion: 1, dataDir: "/data" };
+
+  it("passes the engine's events on, and adds a resync when the engine connects anew", () => {
+    const received: string[] = [];
+    new TauriTransport().listen((notification) => received.push(notification.method));
+
+    heard.get("engine-event")?.({ payload: { method: "job.added", params: {} } });
+    heard.get("engine-state")?.({ payload: { kind: "restarting" } });
+    expect(received).toEqual(["job.added"]);
+
+    heard.get("engine-state")?.({ payload: { kind: "connected", info } });
+    expect(received).toEqual(["job.added", "events.resync"]);
   });
 });
