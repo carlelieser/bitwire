@@ -35,6 +35,7 @@ fn a_page_not_loaded_by_10_s_shows_the_window_anyway() {
 fn a_page_loaded_at_2_s_shows_the_window_once_and_the_wait_then_does_nothing() {
     let started = normal();
     before_first_appearance(started.app.handle());
+    tauri::async_runtime::block_on(started.clock.sleeping(1));
     let (first, mut waits, mut raises) = (started.first(), Vec::new(), Vec::new());
     let loaded_at_2_s = async {
         started.clock.sleep(Duration::from_secs(2)).await;
