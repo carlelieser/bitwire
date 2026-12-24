@@ -3,7 +3,8 @@
 use bw_app::AppError;
 use bw_core::api::settings::SettingLocked;
 use bw_core::api::{ErrorCause, ErrorData, ErrorField, ErrorKind, RpcError};
-use bw_core::ports::{PluginRefusal, PluginRefusalKind};
+use bw_core::ports::{AdapterFailure, PluginRefusal, PluginRefusalKind};
+use bw_core::text_bounds::TooLong;
 
 pub fn invalid_params(message: impl Into<String>) -> RpcError {
     RpcError::new(ErrorKind::InvalidParams, message)
@@ -17,6 +18,8 @@ fn error_kind(error: &AppError) -> ErrorKind {
         AppError::Duplicate(_) => ErrorKind::Duplicate,
         AppError::NotAllowed { .. } => ErrorKind::InvalidState,
         AppError::InvalidInput(_)
+        | AppError::TooLong(_)
+        | AppError::PathTooLong { .. }
         | AppError::InvalidPolicy(_)
         | AppError::RequestOption(_)
         | AppError::Category(_)
@@ -79,14 +82,7 @@ fn job_error(error: AppError) -> RpcError {
 /// The typed facts `error` carries beyond its kind.
 fn fill(data: &mut ErrorData, error: &AppError) {
     match error {
-        AppError::Adapter(failure) | AppError::Credentials(failure) => {
-            data.error = Some(ErrorCause {
-                kind: failure.kind,
-                status: failure.status,
-                detail: failure.detail,
-                challenge: failure.challenge.as_deref().cloned(),
-            });
-        }
+        AppError::Adapter(failure) | AppError::Credentials(failure) => data.error = Some(cause(failure)),
         AppError::Duplicate(job) => data.job_id = Some(job.to_string()),
         AppError::NameTaken(name) => data.taken_name = Some(name.clone()),
         AppError::Storage(storage) => data.storage = Some(storage.kind),
@@ -124,8 +120,35 @@ fn refused_value(error: &AppError, data: &mut ErrorData) {
             data.path = Some(refusal.key.clone());
             data.allowed = Some(refusal.allowed.clone());
         }
+        AppError::TooLong(refusal) | AppError::PathTooLong { refusal, .. } => {
+            *data = too_long_data(*refusal);
+        }
         AppError::ConnectionsInUse(limit) => data.limit = Some(*limit),
         AppError::HostBusy(retry_at) => data.retry_at = Some(retry_at.0),
         _ => {}
     }
+}
+
+/// Why a call that reached the source failed, as a failed job says it.
+fn cause(failure: &AdapterFailure) -> ErrorCause {
+    ErrorCause {
+        kind: failure.kind,
+        status: failure.status,
+        detail: failure.detail,
+        challenge: failure.challenge.as_deref().cloned(),
+    }
+}
+
+/// A link or folder past its bound, at `path` in the params.
+pub fn too_long(refusal: TooLong, path: &str) -> RpcError {
+    let mut data = too_long_data(refusal);
+    data.path = Some(path.to_owned());
+    RpcError::with_data(data, refusal.to_string())
+}
+
+fn too_long_data(refusal: TooLong) -> ErrorData {
+    let mut data = ErrorData::of(ErrorKind::InvalidInput);
+    data.field = ErrorField::of_text(refusal.text);
+    data.size = Some(refusal.into());
+    data
 }

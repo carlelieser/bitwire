@@ -109,43 +109,18 @@ impl ByteStream for Chunks {
 
 fn record(n: u64, queue: QueueId, download_limit: Option<u64>) -> JobRecord {
     JobRecord {
-        id: JobId::from_parts(n, 1),
-        queue,
         name: format!("{n}.bin"),
-        input: Locator::parse("https://example.com/file.bin").expect("fixture URL"),
         state: State::Active,
-        directory: None,
         total_bytes: Some(LENGTH),
-        completed_bytes: 0,
         created_at: Timestamp(1),
-        completed_at: None,
-        completion: None,
-        ages_from: None,
-        ageing_at: None,
-        error_message: None,
-        error_detail: None,
-        error_challenge: None,
-        context_revision: 0,
-        disk_full: None,
-        mime: None,
         has_ranges: Some(true),
-        started_at: None,
-        retry_at: None,
-        elapsed_seconds: 0,
-        position: 0,
-        checksums: Vec::new(),
-        mismatch_restarts: 0,
-        max_connections: None,
         download_limit,
-        ignores_content_digest: false,
-        has_seen_content_digest: false,
         category: "other".to_owned(),
-        is_category_chosen: false,
-        is_folder_by_category: false,
-        is_file_replaced: false,
-        seeding: None,
-        swarm: Default::default(),
-        conflict: Default::default(),
+        ..JobRecord::queued(
+            JobId::from_parts(n, 1),
+            queue,
+            Locator::parse("https://example.com/file.bin").expect("fixture URL"),
+        )
     }
 }
 

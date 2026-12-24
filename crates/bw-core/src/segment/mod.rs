@@ -1,6 +1,7 @@
 //! Which blocks of a resource are on disk (ARCHITECTURE §5, §7.2).
 
 mod plan;
+mod shown;
 
 use std::fmt;
 use std::ops::Range;
@@ -8,6 +9,7 @@ use std::ops::Range;
 use roaring::RoaringBitmap;
 
 pub use plan::{Halves, initial, split};
+pub use shown::{MAX_SHOWN_RANGES, Shown, ShownBound, shown};
 
 /// Progress is tracked in blocks of this many bytes; the last block of a
 /// resource may be shorter.

@@ -3,9 +3,10 @@
 
 use std::time::Duration;
 
+use bw_core::bounded::Message;
 use bw_core::ids::JobId;
 use bw_core::job::{Event, PauseReason};
-use bw_core::log::LogEvent;
+use bw_core::log::{LogEvent, LoggedMessage};
 use bw_core::ports::{AdapterFailure, ClockPort, JobRecord, NetEnvPort};
 use tokio::sync::watch;
 
@@ -102,7 +103,7 @@ async fn fail(shared: &Shared, id: JobId, failure: AdapterFailure) {
         event: Event::Fatal(failure.kind),
         command: "job actor",
         edit: |job: &mut JobRecord| {
-            job.error_message = Some(failure.message);
+            job.error_message = Some(Message::cut(failure.message));
             job.error_detail = failure.detail;
             job.error_challenge = failure.challenge.map(|challenge| *challenge);
         },
@@ -149,7 +150,7 @@ async fn wait(attempt: &mut Attempt<'_>, delay: Duration, failure: AdapterFailur
     let retry_at = wall_after(&*jobs.clock, delay);
     let retrying = LogEvent::Retrying {
         error: failure.kind,
-        message: failure.message,
+        message: LoggedMessage::cut(failure.message),
         retry_at: retry_at.0,
     };
     let change = Change {

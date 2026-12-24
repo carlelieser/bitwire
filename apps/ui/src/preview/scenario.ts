@@ -10,6 +10,7 @@ import { integrityJobs } from "./integrityJobs";
 import type { Listing } from "./fakeListing";
 import { type SampleJobs, sampleJobs } from "./jobs";
 import { logJobs } from "./logJobs";
+import { longPathJobs, withDeepCategory } from "./longPathJobs";
 import { manyJobs } from "./manyJobs";
 import { pluginJobs } from "./pluginJobs";
 import { signInJobs } from "./signInJobs";
@@ -113,6 +114,12 @@ export const SCENARIOS = {
     jobs: categoryFieldJobs,
     settings: withCategoryFolders,
     retiredCategories: [RETIRED.id],
+  },
+  "long-paths": {
+    ...EVERYTHING,
+    description: "Sorting by category is on, and Deep archives, a category of your own for .deep files, has a folder past a job's bound: a .deep link adds to the download folder and says why, as the finished kept-backup.deep does in its detail pane. A folder that a file's name takes past the bound is `bitwirePreview.nearlyTooLong`; paste it into the add dialog's Folder field.",
+    jobs: longPathJobs,
+    settings: withDeepCategory,
   },
   "published-checksums": {
     ...EVERYTHING,

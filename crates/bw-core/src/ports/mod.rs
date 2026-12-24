@@ -17,6 +17,7 @@ mod plugin_state;
 mod plugins;
 mod policy;
 mod protocol;
+mod queued;
 mod random;
 mod records;
 mod removal_work;

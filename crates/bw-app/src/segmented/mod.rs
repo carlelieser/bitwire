@@ -36,7 +36,7 @@ use self::adapt::Adapt;
 use self::link::{Lane, Link};
 use self::pending::Pending;
 pub(crate) use self::quiet::Quiet;
-pub(crate) use self::range_checks::{RangeChecks, with_pieces};
+pub(crate) use self::range_checks::RangeChecks;
 use self::replace::Handover;
 use self::retrying::Retrying;
 use crate::Tuning;
