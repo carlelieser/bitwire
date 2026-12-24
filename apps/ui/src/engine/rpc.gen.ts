@@ -25,6 +25,13 @@ export interface AddEntry {
   checksum?: string;
   input: string;
   /**
+   * 128 random bits as 32 hex digits, new for each row. A job that holds
+   * it answers the row as the same add, when the row is the one that
+   * added it, and refuses it with `data.field: "key"` when it is not.
+   * Free again once its job is forgotten.
+   */
+  key?: string;
+  /**
    * The media type its probe found: advice the rules are judged on
    * (FEATURES F-3.6 "Facts at the add").
    */
@@ -162,6 +169,12 @@ export interface AddResult {
    * the existing job keeps its own. Absent when none.
    */
   requestOptionsNotApplied?: number[];
+  /**
+   * The inputs whose key a job already held for the same row, each with
+   * that job's id: the same add, sent again, which added nothing. Absent
+   * when none.
+   */
+  sameAdd?: SameAdd[];
   /**
    * The first existing jobs `onDuplicate: "skip"` left in place, listed
    * as `jobs` is.
@@ -630,9 +643,10 @@ export interface ErrorData {
   maxRows?: number;
   /**
    * `invalid_input` with a request option's or a category's `field`, a
-   * job's `downloadLimit`, or `data.allowed`: where in the params the
-   * refused value is, such as `inputs[1].options.headers[0].value`,
-   * `categories.user[2].name`, or a setting's key; never the value.
+   * job's `downloadLimit`, or `data.allowed`, and `invalid_params` with
+   * `field` `key`: where in the params the refused value is, such as
+   * `inputs[1].options.headers[0].value`, `categories.user[2].name`,
+   * `inputs[3].key`, or a setting's key; never the value.
    */
   path?: string;
   /**
@@ -678,7 +692,7 @@ export interface ErrorData {
  * gave it. Each value is named on its own, so fields of other methods and
  * settings join the list as they are, whatever their spelling.
  */
-export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "history.retention" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "conflict" | "credentials" | "answers" | "query" | "category" | "categories.builtin" | "categories.user" | "cursor" | "ids" | "idPrefix" | "input" | "directory" | "host";
+export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "history.retention" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "conflict" | "credentials" | "answers" | "query" | "category" | "categories.builtin" | "categories.user" | "cursor" | "ids" | "idPrefix" | "input" | "key" | "directory" | "host";
 
 /**
  * Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
@@ -1495,6 +1509,11 @@ export interface PreviewInput {
    */
   input: string;
   /**
+   * The row's add key, as `job.add` takes it, so a row sends the same
+   * fields to both. Never read here, and never refused.
+   */
+  key?: string;
+  /**
    * The media type `job.probe` found, which category sorting places a
    * file by once its name has no extension the categories know.
    */
@@ -1948,6 +1967,20 @@ export interface RpcError {
    * `code` and `data`, which the message never repeats.
    */
   message: string;
+}
+
+/**
+ * An input answered with the job its key already added.
+ */
+export interface SameAdd {
+  /**
+   * The job's id.
+   */
+  id: string;
+  /**
+   * Its index in `inputs`.
+   */
+  index: number;
 }
 
 /**
