@@ -23,10 +23,25 @@ pub fn page(name: Option<&str>) -> String {
     }
 }
 
-/// Opens the settings window, or brings the open one forward, from outside
-/// a window (the tray, the macOS app menu).
+/// Opens the settings window, or brings the open one forward, from the tray.
 pub fn open<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     open_at(app, None, &Activation::by(Trigger::Tray))
+}
+
+/// The macOS app menu's Settings… item, apart from the tray's.
+pub const APP_MENU_ITEM: &str = "app-settings";
+
+/// Opens the settings from the app menu when `id` is its item; `false` for
+/// any other item.
+pub fn on_app_menu<R: Runtime>(app: &AppHandle<R>, id: &str) -> bool {
+    if id != APP_MENU_ITEM {
+        return false;
+    }
+    if let Err(error) = open_at(app, None, &Activation::by(Trigger::Menu)) {
+        let cause = format!("Bitwire can't open the settings: {error}.");
+        crate::complaint::show(app, &cause, Trigger::Menu);
+    }
+    true
 }
 
 /// Opens the settings window on a section; an open one is told to show it.
@@ -85,7 +100,7 @@ pub fn menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     use tauri::menu::{Menu, MenuItem};
 
     let menu = Menu::default(app)?;
-    let settings = MenuItem::with_id(app, LABEL, "Settings…", true, Some("Cmd+,"))?;
+    let settings = MenuItem::with_id(app, APP_MENU_ITEM, "Settings…", true, Some("Cmd+,"))?;
     if let Some(submenu) = menu.items()?.first().and_then(|item| item.as_submenu()) {
         // After "About Bitwire" and its separator.
         submenu.insert(&settings, 2)?;

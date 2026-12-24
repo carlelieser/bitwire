@@ -69,9 +69,10 @@ fn with_state(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry>
         .manage(session::Connection::new(link::Folders::per_user()))
         .manage(tray::Tray::default())
         .manage(window::Dock::default())
-        .manage(activation::Activator::new(std::sync::Arc::new(
-            activation::System,
-        )))
+        .manage(activation::Activator::new(
+            std::sync::Arc::new(activation::System),
+            std::sync::Arc::new(link::TokioClock),
+        ))
         .manage(add::Pending::default())
         .manage(update::Updates::default())
         .manage(notify::Alerts::new(
@@ -120,8 +121,7 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
 /// running unless they asked to stop it.
 pub fn run() {
     let context = tauri::generate_context!();
-    #[cfg(target_os = "linux")]
-    if activation::hand_over(&context.config().identifier) {
+    if is_handed_over(&context.config().identifier) {
         return;
     }
     let builder = with_commands(with_state(tauri::Builder::default()))
@@ -142,7 +142,12 @@ pub fn run() {
         .on_page_load(|webview, payload| {
             tray::plugins::on_page_load(webview.app_handle(), webview.label(), payload.event());
         })
-        .on_menu_event(|app, event| tray::on_menu(app, event.id().as_ref()));
+        .on_menu_event(|app, event| {
+            let id = event.id().as_ref();
+            if !settings_window::on_app_menu(app, id) {
+                tray::on_menu(app, id);
+            }
+        });
     #[cfg(target_os = "macos")]
     let builder = builder.menu(settings_window::menu);
     #[cfg(all(feature = "qa-webdriver", target_os = "macos"))]
@@ -154,6 +159,22 @@ pub fn run() {
         .build(context)
         .expect("the Bitwire window failed to start")
         .run(on_run_event);
+}
+
+/// Takes this start's activation token out of the environment, first thing
+/// while the process has one thread (ARCHITECTURE §10.1), and hands it to a
+/// running instance; `true` when one took it, so this start ends.
+#[cfg(target_os = "linux")]
+fn is_handed_over(identifier: &str) -> bool {
+    let token = activation::take_token(&mut activation::ProcessEnvironment::new());
+    activation::hand_over(identifier, token.as_deref())
+}
+
+/// Takes the token out of the environment, which nothing here reads.
+#[cfg(not(target_os = "linux"))]
+fn is_handed_over(_identifier: &str) -> bool {
+    drop(activation::take_token(&mut activation::ProcessEnvironment::new()));
+    false
 }
 
 /// What the shell does as the run goes: on quitting, removes the

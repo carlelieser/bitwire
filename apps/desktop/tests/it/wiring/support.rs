@@ -79,12 +79,16 @@ impl WindowActivator<MockRuntime> for StillWindows {
         Ok(())
     }
 
+    fn is_active(&self, _window: &WebviewWindow<MockRuntime>) -> bool {
+        false
+    }
+
     fn set_attention(&self, _window: &WebviewWindow<MockRuntime>, _is_wanted: bool) -> tauri::Result<()> {
         Ok(())
     }
 
-    fn observe(&self, _window: &WebviewWindow<MockRuntime>) -> Option<Observed> {
-        None
+    fn observe(&self, _window: &WebviewWindow<MockRuntime>) -> Observed {
+        Observed::Unknown
     }
 
     fn report(&self, _line: &str) {}
@@ -96,7 +100,7 @@ pub fn app(desk: &Arc<FakeDesk>, data_dir: &Path) -> App<MockRuntime> {
     app.manage(Connection::new(Some(Folders::in_data(data_dir.to_owned()))));
     app.manage(Tray::default());
     app.manage(Dock::default());
-    app.manage(Activator::new(Arc::new(StillWindows)));
+    app.manage(Activator::new(Arc::new(StillWindows), Arc::new(ManualClock::new())));
     app.manage(Updates::default());
     app.manage(clipboard::Watching::default());
     let desk: Arc<dyn Desk<MockRuntime>> = Arc::clone(desk) as _;

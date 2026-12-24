@@ -100,8 +100,8 @@ fn stop_asking_for_attention<R: Runtime>(window: &Window<R>) {
     let Some(window) = window.app_handle().get_webview_window(window.label()) else {
         return;
     };
-    if let Err(error) = activation::on_focused(&window) {
-        eprintln!("bitwire: can't stop a window asking for attention: {error}");
+    if activation::on_focused(&window).is_err() {
+        eprintln!("bitwire: the {} window can't stop asking for attention", window.label());
     }
 }
 

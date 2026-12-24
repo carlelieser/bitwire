@@ -13,22 +13,32 @@ pub enum Parent {
     Window(String),
 }
 
-/// What the system says of a window.
+/// What the system says of a window's transient parent.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Observed {
-    pub urgency_hint: bool,
-    pub transient_for: Parent,
+pub enum Observed {
+    /// The system cannot tell, as off Linux.
+    Unknown,
+    /// Asking it failed.
+    Failed,
+    TransientFor(Parent),
+}
+
+/// What the attempt did.
+pub struct After {
+    pub is_raised: bool,
+    /// Whether it asked for attention.
+    pub has_urgency_hint: bool,
 }
 
 /// The windows' state as the attempt starts.
 pub struct Before {
     /// Each open window's label and whether it is active, by label.
     active: Vec<(String, Option<bool>)>,
-    observed: Option<Observed>,
+    observed: Observed,
 }
 
 impl Before {
-    pub fn of<R: Runtime>(window: &WebviewWindow<R>, observed: Option<Observed>) -> Self {
+    pub fn of<R: Runtime>(window: &WebviewWindow<R>, observed: Observed) -> Self {
         let mut active: Vec<(String, Option<bool>)> = window
             .webview_windows()
             .into_iter()
@@ -38,20 +48,20 @@ impl Before {
         Self { active, observed }
     }
 
-    pub fn line(&self, label: &str, activation: &Activation, is_done: bool) -> String {
-        let (urgency_hint, transient_for) = match &self.observed {
-            Some(observed) => (
-                observed.urgency_hint.to_string(),
-                parent_name(&observed.transient_for),
-            ),
-            None => (UNKNOWN.to_owned(), UNKNOWN),
+    pub fn line(&self, label: &str, activation: &Activation, after: &After) -> String {
+        let transient_for = match &self.observed {
+            Observed::Unknown => UNKNOWN,
+            Observed::Failed => FAILED,
+            Observed::TransientFor(Parent::None) => "none",
+            Observed::TransientFor(Parent::Window(label)) => label,
         };
         format!(
-            "debug window.raise window={label} trigger={} token={} active={} urgency_hint={urgency_hint} transient_for={transient_for} outcome={}",
+            "debug window.raise window={label} trigger={} token={} active={} has_urgency_hint={} transient_for={transient_for} outcome={}",
             activation.trigger.name(),
             activation.token.is_some(),
             self.active_list(),
-            if is_done { "ok" } else { "failed" },
+            after.has_urgency_hint,
+            if after.is_raised { "ok" } else { "failed" },
         )
     }
 
@@ -71,10 +81,4 @@ impl Before {
 }
 
 const UNKNOWN: &str = "unknown";
-
-fn parent_name(parent: &Parent) -> &str {
-    match parent {
-        Parent::None => "none",
-        Parent::Window(label) => label,
-    }
-}
+const FAILED: &str = "error";

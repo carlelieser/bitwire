@@ -1,18 +1,23 @@
 //! On Linux GTK turns a window's startup id into an `xdg-activation` request
-//! on Wayland and into startup notification on X11. A second start hands its
+//! on Wayland and into startup notification on X11, and the urgency hint into
+//! the window manager's hint on X11 (GTK 3.24's Wayland backend ignores it;
+//! mutter announces a refused activation itself). A second start hands its
 //! token to the running instance over the single-instance plugin's own call
-//! on the session bus, since the plugin passes on no environment.
+//! on the session bus.
 
+use async_trait::async_trait;
 use gtk::glib::object::Cast as _;
 use gtk::prelude::GtkWindowExt as _;
 use tauri::{Manager as _, WebviewWindow};
 use zbus::Connection;
 
+use super::hand_over::{Handed, SessionBus, hand_over_within};
 use super::report::{Observed, Parent};
-use super::start::{from_environment, with_token};
+use super::start::{bus_address, with_token};
+use crate::link::TokioClock;
 
 /// The single-instance plugin's interface and method
-/// (tauri-plugin-single-instance 2.5, `platform_impl/linux.rs`).
+/// (tauri-plugin-single-instance 2.5.5, `platform_impl/linux.rs`).
 const INTERFACE: &str = "org.SingleInstance.DBus";
 const METHOD: &str = "ExecuteCallback";
 /// A transient parent that is none of the app's labelled windows.
@@ -30,19 +35,27 @@ pub fn present(window: &WebviewWindow, token: Option<&str>) -> tauri::Result<()>
     })
 }
 
-pub fn observe(window: &WebviewWindow) -> Option<Observed> {
-    on_main(window, |window| {
+/// A window it cannot ask about counts as not active, so it asks for attention.
+pub fn is_active(window: &WebviewWindow) -> bool {
+    on_main(window, |window| Ok(window.gtk_window()?.is_active())).unwrap_or(false)
+}
+
+pub fn set_urgency_hint(window: &WebviewWindow, is_wanted: bool) -> tauri::Result<()> {
+    on_main(window, move |window| {
+        window.gtk_window()?.set_urgency_hint(is_wanted);
+        Ok(())
+    })
+}
+
+pub fn observe(window: &WebviewWindow) -> Observed {
+    let parent = on_main(window, |window| {
         let gtk = window.gtk_window()?;
-        let transient_for = match gtk.transient_for() {
+        Ok(match gtk.transient_for() {
             None => Parent::None,
             Some(parent) => Parent::Window(label_of(window, &parent)),
-        };
-        Ok(Observed {
-            urgency_hint: gtk.is_urgency_hint(),
-            transient_for,
         })
-    })
-    .ok()
+    });
+    parent.map_or(Observed::Failed, Observed::TransientFor)
 }
 
 fn label_of(window: &WebviewWindow, parent: &gtk::Window) -> String {
@@ -71,29 +84,40 @@ fn on_main<T: Send + 'static>(
 
 /// Hands this start's arguments and activation token to the running
 /// instance of the app with this identifier. `false` when there is no token
-/// or none took them: the plugin's own check follows, without the token.
-pub fn hand_over(identifier: &str) -> bool {
-    let Some(token) = from_environment(|name| std::env::var(name).ok()) else {
+/// or none took them in time: the plugin's own call follows, without it.
+pub fn hand_over(identifier: &str, token: Option<&str>) -> bool {
+    let Some(token) = token else {
         return false;
     };
     let argv: Vec<String> = std::env::args_os()
         .map(|argument| argument.to_string_lossy().into_owned())
         .collect();
-    let argv = with_token(argv, Some(&token));
-    // As the plugin sends it; the running instance does not read it.
     let cwd = std::env::current_dir().unwrap_or_default();
-    let cwd = cwd.to_string_lossy().into_owned();
-    tauri::async_runtime::block_on(call(identifier, argv, cwd)).is_ok()
+    let handed = Handed {
+        address: bus_address(identifier),
+        argv: with_token(argv, Some(token)),
+        cwd: cwd.to_string_lossy().into_owned(),
+    };
+    tauri::async_runtime::block_on(hand_over_within(&Session, &TokioClock, handed))
 }
 
-async fn call(identifier: &str, argv: Vec<String>, cwd: String) -> zbus::Result<()> {
-    let name = format!("{identifier}.SingleInstance");
-    let path = format!("/{}", name.replace('.', "/").replace('-', "_"));
+/// The user's session bus.
+struct Session;
+
+#[async_trait]
+impl SessionBus for Session {
+    async fn execute_callback(&self, handed: Handed) -> Result<(), String> {
+        call(handed).await.map_err(|error| error.to_string())
+    }
+}
+
+async fn call(handed: Handed) -> zbus::Result<()> {
     let session = Connection::session().await?;
+    let Handed { address, argv, cwd } = handed;
     session
         .call_method(
-            Some(name.as_str()),
-            path.as_str(),
+            Some(address.name.as_str()),
+            address.path.as_str(),
             Some(INTERFACE),
             METHOD,
             &(argv, cwd),
