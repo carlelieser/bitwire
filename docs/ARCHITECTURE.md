@@ -2550,7 +2550,7 @@ Conventions:
   for the query alone. A client that shows a list it cannot hold uses a view
   (below) instead.
 - `view.open`, `view.window`, `view.update`, `view.select`, and
-  `view.close` (ADR-0013) serve a list a client shows.
+  `view.close` serve a list a client shows (not built yet; ADR-0013).
   - `view.open { query, window, anchor? }` takes `job.list`'s query, its
     sorts plus `progress`, `speed`, `eta`, and `connections`, and a window
     `{ offset, count }` of at most 500 rows. It answers `{ view, version,
@@ -2573,7 +2573,8 @@ Conventions:
     `{ ids }` (1 to 1,000), a range `{ from, to }` named by two job ids and
     taken in the view's order as it is when the engine reads it, `"all"`
     (every member), or `"none"`. It answers the selection's `{ count,
-    matchCount, outsideCount, totalBytes?, completedBytes, states[] }`.
+    matchCount, outsideCount, totalBytes, completedBytes, states[] }`,
+    added up as api/selection-totals-cases.json shows.
   - A sort by a live value keeps the value each member had when the view
     opened or its query changed, and a job that comes to match sorts
     before them. A live value is taken from the job and the engine's
@@ -2809,7 +2810,8 @@ deltas rather than full snapshots:
   subscriber for what only the sidebar needs.
 - `view.changed { view, base, version, total, outsideCount, ops, jobs,
   selection? }` and `view.reset { view, version, total, outsideCount,
-  offset, ids, jobs }` keep a view's window current (not built yet; ADR-0013).
+  offset, ids, jobs, selection }` keep a view's window current (not built
+  yet; ADR-0013).
   - One actor per view subscribes to domain events before it reads its
     snapshot. It reads the snapshot in rounds of 4,000 index entries,
     yielding the store between rounds. It applies an event about a job by
@@ -2820,7 +2822,8 @@ deltas rather than full snapshots:
     has `version` = `base` + 1, and a client applies one only when `base`
     is its version.
   - `ops` are `insert { at, id }`, `remove { at }`, and `move { from, to }`,
-    each against the list as the previous op left it. `jobs` are the jobs
+    each against the list as the previous op left it. Positions count the
+    outside rows first, then the members. `jobs` are the jobs
     that entered the window, and those in it before and after that
     changed, moved or not (each job once); a change that moved nothing but
     changed rows in the window is sent with no `ops`, and a change that
