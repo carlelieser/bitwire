@@ -59,7 +59,10 @@ impl LogFile {
     /// when the disk refuses it.
     pub fn write(&self, line: &dyn LogLine) {
         let text = self.text(line);
-        let _writing = self.writing.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _writing = self
+            .writing
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if self.append(text.as_bytes()).is_err() {
             self.failures.fetch_add(1, Ordering::Relaxed);
         }

@@ -124,7 +124,13 @@ fn lines_past_the_limit_rotate_into_four_older_files_at_most() {
         .map(|entry| entry.expect("entry").file_name().to_string_lossy().into_owned())
         .collect();
     names.sort();
-    let files = ["engine.log", "engine.log.1", "engine.log.2", "engine.log.3", "engine.log.4"];
+    let files = [
+        "engine.log",
+        "engine.log.1",
+        "engine.log.2",
+        "engine.log.3",
+        "engine.log.4",
+    ];
     assert_eq!(names, files);
     let mut lines = Vec::new();
     for file in files.iter().rev() {
@@ -133,7 +139,9 @@ fn lines_past_the_limit_rotate_into_four_older_files_at_most() {
         assert!(text.ends_with('\n'), "{file} ends inside a line: {text:?}");
         lines.extend(text.lines().map(str::to_owned));
     }
-    let kept: Vec<String> = (35..60).map(|number| format!("{TIME} warning: line {number}")).collect();
+    let kept: Vec<String> = (35..60)
+        .map(|number| format!("{TIME} warning: line {number}"))
+        .collect();
     assert_eq!(lines, kept);
 }
 
