@@ -36,6 +36,8 @@ jobs:
         run: cargo xtask check-test-time
       - name: No QA feature in a release build
         run: cargo xtask check-release-features
+      - name: Release bundle holds every binary
+        run: cargo xtask check-bundled-binaries
 
   deny:
     name: Licenses, advisories, sources
