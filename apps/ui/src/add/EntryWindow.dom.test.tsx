@@ -24,7 +24,7 @@ async function open(count: number) {
   const { api } = await fakeApi("all");
   let form: AddForm | undefined;
   render(() => {
-    form = createAddForm(api, links(count), () => undefined);
+    form = createAddForm(api, links(count), { findJob: () => undefined });
     return <EntryList form={form} sizeBase={1000} />;
   });
   Object.defineProperty(screen.getByRole("list"), "clientHeight", { configurable: true, value: LIST_HEIGHT });

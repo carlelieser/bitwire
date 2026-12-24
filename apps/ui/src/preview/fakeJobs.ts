@@ -1,28 +1,22 @@
 // The fake engine's downloads: what each job method does to them.
 
-import type { AddEntry, AddResult, ChecksumView, ConflictPolicy, JobAddParams, JobGetParams, JobListParams, JobMoveParams, JobProbeParams, JobView, ListResult, NotAdded, ProbeResult, RequestView } from "../engine/rpc.gen";
+import type { AddEntry, AddResult, ConflictPolicy, JobAddParams, JobGetParams, JobListParams, JobMoveParams, JobProbeParams, JobView, ListResult, ProbeResult, RequestView } from "../engine/rpc.gen";
 import type { EventBus } from "./events";
-import { checkKeychain, checkKeychainAdd, RecoveringKeychain } from "./fakeKeychain";
-import { cleared, givenChecksums, withoutFailedPieces, withUser } from "./fakeChecksums";
-import { hasFile, isStillBlocked } from "./fakeConflicts";
+import { checkKeychain, RecoveringKeychain } from "./fakeKeychain";
+import { cleared, withoutFailedPieces, withUser } from "./fakeChecksums";
+import { isStillBlocked } from "./fakeConflicts";
 import { listPage } from "./fakeList";
 import { detailOf } from "./jobs";
 import { positionOf } from "./fakeSort";
 import { placed } from "./order";
 import { factsAtAdd, probeOf } from "./probes";
-import { type Planned, checkProbe, checkUpdate, planAdd, updatedView, withoutLogin } from "./fakeRequest";
+import { type Planned, checkProbe, checkUpdate, updatedView } from "./fakeRequest";
 import type { JobChanges, Selection, Taken } from "./fakeJobTypes";
-import { BUILTIN_CATEGORIES, type CategoryList, categoryChange, categoryFields, checkAddCategories, checkCategory, withCategory } from "./categories";
+import { BUILTIN_CATEGORIES, type CategoryList, categoryChange, categoryFields, checkCategory } from "./categories";
 import { MAX_COMMAND_IDS } from "../jobs/chunked";
 import { refused } from "./refusals";
-import { pathRefusal, type Placed } from "./fakePaths";
-
-/** Where `job.add` puts a job: its queue, the checksums it came with, and the folder asked for. */
-interface Placement {
-  queue: string;
-  checksums: ChecksumView[];
-  directory: string | undefined;
-}
+import type { Placed } from "./fakePaths";
+import { addJobs, type Placement } from "./fakeAdd";
 
 const PAUSABLE: ReadonlySet<string> = new Set(["queued", "waiting", "starting", "resolving", "active", "verifying", "post_processing"]);
 
@@ -124,46 +118,9 @@ export class FakeJobs {
 
   /** `job.add`; a job without its own policy takes `conflict`, the setting as it is now, and `skip` leaves out a file's name. */
   add(params: JobAddParams, conflict: ConflictPolicy = "rename"): AddResult {
-    checkAddCategories(params.inputs, params.options?.category, this.categories());
-    const entries = params.inputs.map((given): AddEntry => withCategory(withoutLogin(typeof given === "string" ? { input: given } : given), params.options?.category));
-    const checksums = new Map(entries.map((entry) => [entry.input, givenChecksums(entry)] as const));
-    const added: JobView[] = [];
-    const skipped: JobView[] = [];
-    const policy = params.onDuplicate ?? "error";
-    const queue = params.options?.queue ?? this.defaultQueue;
-    const unsupported = entries.find((entry) => entry.input.includes("unsupported"));
-    if (unsupported !== undefined) {
-      throw refused({ kind: "unsupported_locator" }, `no adapter downloads ${unsupported.input}`);
-    }
-    const plans = planAdd(params.inputs, params.options);
-    const notApplied: number[] = [];
-    const notAdded: NotAdded[] = [];
-    checkKeychainAdd(entries.map((entry) => entry.input));
-    entries.forEach((entry, index) => {
-      const refusal = pathRefusal(params.options?.directory, entry.name ?? factsAtAdd(entry.input).suggestedName ?? entry.input, index);
-      if (refusal !== undefined) {
-        throw refusal;
-      }
-    });
-    for (const [index, entry] of entries.entries()) {
-      const existing = this.all().find((job) => job.input === entry.input);
-      const plan = { conflict, ...plans[index] };
-      if (plan.conflict === "skip" && hasFile(this.all(), entry.name, params.options?.directory)) {
-        notAdded.push({ index, reason: "file_exists" });
-      } else if (existing === undefined || policy === "add") {
-        added.push(this.create(entry, { queue, checksums: checksums.get(entry.input) ?? [], directory: params.options?.directory }, plan));
-      } else if (policy === "skip") {
-        skipped.push(existing);
-        notApplied.push(...(plan.request === undefined ? [] : [index]));
-      } else if (policy === "replace") {
-        this.remove([existing.id]);
-        added.push(this.create(entry, { queue, checksums: checksums.get(entry.input) ?? [], directory: params.options?.directory }, plan));
-      } else {
-        throw refused({ kind: "duplicate", jobId: existing.id }, `job ${existing.id} already downloads this`);
-      }
-    }
-    return { jobs: added, ...(skipped.length === 0 ? {} : { skipped }), ...(notApplied.length === 0 ? {} : { requestOptionsNotApplied: notApplied }), ...(notAdded.length === 0 ? {} : { notAdded }) };
+    return addJobs(this, params, conflict);
   }
+
 
   pause(selection: Selection): JobView[] {
     return this.select(selection)
@@ -305,7 +262,8 @@ export class FakeJobs {
     }
   }
 
-  private create(given: AddEntry, placement: Placement, plan: Planned): JobView {
+  /** A job `job.add` makes, announced at once. */
+  create(given: AddEntry, placement: Placement, plan: Planned): JobView {
     const { input } = given;
     const { queue, checksums } = placement;
     const probe = factsAtAdd(input);
@@ -320,10 +278,13 @@ export class FakeJobs {
     const { folder: directory, folderKept } = placement.directory === undefined ? this.folderFor(queue, sorted.category) : { folder: placement.directory, folderKept: undefined };
     const conflict = plan.conflict ?? "rename";
     const place = { ...(directory === undefined ? {} : { directory }), ...(folderKept === undefined ? {} : { folderKept }) };
-    const entry: JobView = { id, queue, name, input, state: "queued", completedBytes: 0, createdAt: Math.floor(Date.now() / 1000), position: this.orderOf().length, conflict, ...known, ...limits, ...sorted, ...place };
+    const begun = placement.isPaused ? { state: "paused" as const, pausedReason: "user" as const } : { state: "queued" as const };
+    const entry: JobView = { id, queue, name, input, ...begun, completedBytes: 0, createdAt: Math.floor(Date.now() / 1000), position: this.jobs.size, conflict, ...known, ...limits, ...sorted, ...place };
     this.jobs.set(id, entry);
     this.keepRequest(id, plan.request);
-    this.starting.add(id);
+    if (!placement.isPaused) {
+      this.starting.add(id);
+    }
     this.bus.emit("job.added", { job: entry });
     return entry;
   }
