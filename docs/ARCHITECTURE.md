@@ -505,7 +505,8 @@ pub trait SwarmSession: Send {
     fn set_rates(&self, down: Option<u64>, up: Option<u64>);
     fn set_file_priorities(&self, priorities: &[FilePriority]);
     fn add_peers(&self, peers: &[SocketAddr]);       // at most MAX_ADDED_PEERS (200) a call
-    async fn leave(self: Box<Self>);
+    fn allow_discovery(&self);                       // DHT, PEX, LSD from now on, unless private
+    async fn leave(self: Box<Self>) -> Result<(), StorageError>;
 }
 
 pub struct SwarmJob {
@@ -518,6 +519,7 @@ pub struct SwarmJob {
     pub have: PieceSet,                     // BEP 3 bitfield of pieces wholly on disk
     pub down: Option<u64>,
     pub up: Option<u64>,
+    pub is_discovery_allowed: bool,         // DHT, PEX, LSD from the join
 }
 ```
 
@@ -562,6 +564,23 @@ pub struct SwarmJob {
   and lets go of the storage before the drop returns. A private torrent's
   session (BEP 27) never uses DHT, PEX, or LSD and connects only to peers
   given through `add_peers`.
+- **Stats.** An active session sends `Stats` at least once a second on
+  its clock, even when nothing changed.
+- **Before metadata.** A magnet link with trackers joins with only them
+  and its `x.pe` peers; the core allows DHT, PEX and LSD
+  (`allow_discovery`) once every tracker has answered its first announce
+  without a usable peer, or 60 s after the job started, whichever is
+  first, and at once when metadata shows the torrent is not private. A
+  magnet link with no tracker may use them from the start. A session
+  whose torrent is private never uses DHT, PEX or LSD; when a `Metadata`
+  shows it is, the session stops them at once and closes connections to
+  peers found through them.
+- **Join and leave.** `join` refuses, with a `ProtocolError` that is never
+  retried (`SwarmJob::check`), a job whose parts or priorities are not one
+  per file of its torrent or whose torrent does not carry its
+  `info_hashes`. `leave` returns the `StorageError` of a flush that
+  failed; the core then fails the job, and the stored bitfield stays the
+  one of the last flush that succeeded.
 - **Failures.** `Failed` carries a `ProtocolError` with its retry advice,
   as `ProtocolPort` does; `StorageFailed` carries the `StorageError` the
   session hit writing or reading a part, so `NoSpace` pauses the job with
@@ -569,15 +588,18 @@ pub struct SwarmJob {
 - **Tests.** `bw_testkit::contract::swarm` is the suite every `SwarmPort`
   passes, through the port alone and with every wait bounded by a count of
   events; the fixture gives the swarm's peers and a `Leecher` that asks
-  sessions for pieces. `bw_testkit::fakes::FakeSwarm` passes it with
+  sessions for pieces. A wait that sees 30 `Stats` without its event
+  fails and names the event. `bw_testkit::fakes::FakeSwarm` passes it with
   scripted swarms (corrupt pieces, failures, uploads, lying metadata) that
-  move one step per event.
+  move one step per event, its quiet sessions' `Stats` following its
+  clock, and checks a seeded torrent's contents against its piece hashes.
 
 - **Storage.** The torrent adapter implements libtorrent's `disk_interface`
   on top of `StoragePort`, so every byte is written and read through the core.
-- **Progress.** `PieceVerified` ranges are merged into the same `SegmentMap`;
-  the piece hashes are the resource's checksums, so `Verifying` only confirms
-  the map is full.
+- **Progress.** A swarm job's progress is its piece bitfield (`PieceSet`,
+  `SwarmJob::have`): each `PieceVerified` sets its piece, and the piece
+  hashes are the resource's checksums, so `Verifying` only confirms the
+  bitfield is full.
 - **Bandwidth.** The swarm owns its own pacing. The core recomputes the job's
   share of its download and upload buckets every second and applies it with
   `set_rates` ([§7.4](#74-bandwidth-control)).
