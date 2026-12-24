@@ -2969,6 +2969,11 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
   (default 5 × 10 MB). Secrets and cookies are redacted by type, not by regex.
   In the log file a mark is named by its key, never its text. The RPC
   error-text rule (§9.3) is for RPC errors, not the log.
+- The log file is not built yet. When it is, it takes the log form of the
+  engine's lines (their `Display`, with the home folder as `~`) and
+  `Engine::warnings()`, never the `terminal()` form or the refusal's line
+  stderr shows; the desktop's lines reach it where `logged::write_to`
+  sends them now.
 - `engine.diagnostics` RPC returns a redacted bundle for bug reports.
 - Prometheus endpoint (`/metrics`) in remote mode.
 - Engine and library code never prints: its stderr may be a pipe whose
@@ -3132,9 +3137,9 @@ message, never its text; a value it holds that is refused is named by its
 key, the line and column of the key, and the rule, never the value, which
 is the person's (a list's entry by its place in the list). Its own `bitwired: <reason>` line and
 its notices, such as a `config.toml` it does not read, come after. Both
-the marked line and its own write each path in full, as stderr is the
-person's own terminal; the log's copy of the refusal writes the home
-folder as `~` (FEATURES F-7.3). A client tells the refusal by its kind
+the marked line and its own write each path in full, as a message to the
+person names the file it is about; the log's copy of the refusal writes
+the home folder as `~` (FEATURES F-7.3). The engine's standard error is a terminal only when a person starts `bitwired` themselves. When the app or the CLI starts the engine, the starting process reads it, keeping its first 8 KiB to explain a failed start, and discards the rest. A client tells the refusal by its kind
 and never reads a path out of the reason. The
 line is JSON, so a line break in the reason is escaped and the reason
 never starts a line of its own; a reason longer than 1,024 characters is
