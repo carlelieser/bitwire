@@ -152,8 +152,9 @@ export interface AuthChallenge {
   origin: string;
   /**
    * The server's name for what it protects: its own text, to show as it
-   * is and never to act on. At most [`AuthChallenge::MAX_REALM_CHARS`]
-   * characters, without control characters; absent when it gave none.
+   * is and never to act on. Cleaned by the rule for untrusted text
+   * (ARCHITECTURE §12.3) and cut to [`AuthChallenge::MAX_REALM_CHARS`]
+   * characters ([`AuthChallenge::shown_realm`]); absent when it gave none.
    */
   realm?: string;
   /**
