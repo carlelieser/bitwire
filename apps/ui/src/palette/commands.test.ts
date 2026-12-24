@@ -18,6 +18,7 @@ function context(jobs: JobView[], changes: Partial<PaletteContext> = {}) {
   const actions: Actions = {
     jobAction: record("jobAction"),
     showJob: record("showJob"),
+    showDownload: recordAsync("showDownload"),
     showView: record("showView"),
     openSettings: recordAsync("openSettings"),
     add: record("add"),
@@ -168,16 +169,13 @@ describe("downloads", () => {
 
     expect(calls[0]).toEqual(["findDownloads", "ubuntu", DOWNLOAD_MATCHES]);
     expect(labels(found)).toEqual(jobs.slice(0, DOWNLOAD_MATCHES).map((entry) => entry.name));
-    expect(calls[1]).toEqual(["showJob", "j0"]);
+    expect(calls[1]).toEqual(["showDownload", "j0", "ubuntu-0.iso"]);
   });
 
-  it("asks nothing while the engine is away, and offers a note that cannot be chosen in the group's place", async () => {
-    const { built, calls } = context([job("a", "active", "ubuntu.iso")], { isDimmed: true });
+  it("offers a note that cannot be chosen in the group's place while the engine is away", () => {
+    const { built } = context([job("a", "active", "ubuntu.iso")], { isDimmed: true });
     const sources = buildSources(built);
 
-    expect(await sources.findDownloads("ubuntu")).toEqual([]);
-
-    expect(calls).toEqual([]);
     expect(sources.downloadsAway).toMatchObject({ group: "Downloads", label: "Downloads can't be searched while Bitwire's engine is disconnected.", isDisabled: true });
   });
 

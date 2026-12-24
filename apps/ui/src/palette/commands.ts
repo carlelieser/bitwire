@@ -18,6 +18,8 @@ export const DOWNLOAD_MATCHES = 5;
 export interface Actions {
   jobAction: (action: JobAction, ids: string[], queue?: string) => void;
   showJob: (id: string) => void;
+  /** Shows the download, or says it was removed since the palette read it. */
+  showDownload: (id: string, name: string) => Promise<void>;
   showView: (view: View) => void;
   openSettings: (section?: SectionId) => Promise<void>;
   add: (text: string) => void;
@@ -164,12 +166,9 @@ const DOWNLOADS_AWAY = "Downloads can't be searched while Bitwire's engine is di
 
 /** A failed read is a row in the group's place; `createDownloads` drops it when the text has moved on. */
 async function downloadItems(context: PaletteContext, query: string): Promise<Item[]> {
-  if (context.isDimmed) {
-    return [];
-  }
   try {
     const jobs = await context.actions.findDownloads(query, DOWNLOAD_MATCHES);
-    return jobs.map((job) => ({ id: `job:${job.id}`, group: "Downloads", label: job.name, run: () => context.actions.showJob(job.id) }));
+    return jobs.map((job) => ({ id: `job:${job.id}`, group: "Downloads", label: job.name, run: () => void context.actions.showDownload(job.id, job.name) }));
   } catch (error) {
     return [noteItem("failed", `Bitwire couldn't search your downloads: ${endSentence(reasonOf(error))}`)];
   }

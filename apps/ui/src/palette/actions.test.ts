@@ -8,14 +8,15 @@ import { paletteActions } from "./actions";
 function setup(api: Partial<EngineApi>, shell: { openSettings?: (section?: string) => Promise<void>; checkForUpdate?: () => Promise<void> } = {}) {
   const queue = new ToastQueue();
   const patches: unknown[] = [];
+  const shown: string[] = [];
   const actions = paletteActions({
     api: api as EngineApi,
     shell: { openSettings: () => Promise.resolve(), checkForUpdate: () => Promise.resolve(), ...shell },
     client: { patch: (changes) => void patches.push(changes) },
     queue,
-    window: { jobAction: () => undefined, showJob: () => undefined, showView: () => undefined, add: () => undefined, searchDownloads: () => undefined, restartEngine: () => undefined },
+    window: { jobAction: () => undefined, showJob: (id) => void shown.push(id), showView: () => undefined, add: () => undefined, searchDownloads: () => undefined, restartEngine: () => undefined },
   });
-  return { actions, queue, patches };
+  return { actions, queue, patches, shown };
 }
 
 describe("paletteActions", () => {
@@ -27,6 +28,35 @@ describe("paletteActions", () => {
 
     expect(reads).toEqual([{ query: "ubuntu", limit: 5, sort: { by: "added", direction: "descending" } }]);
     expect(found.map((entry) => entry.id)).toEqual(["j1"]);
+  });
+
+  it("shows a download the engine still holds, reading it by id", async () => {
+    const reads: unknown[] = [];
+    const { actions, queue, shown } = setup({ jobList: (params: unknown) => (reads.push(params), Promise.resolve({ jobs: [{ id: "j1", name: "a.iso" }] })) } as unknown as Partial<EngineApi>);
+
+    await actions.showDownload("j1", "a.iso");
+
+    expect(reads).toEqual([{ ids: ["j1"] }]);
+    expect(shown).toEqual(["j1"]);
+    expect(queue.items).toEqual([]);
+  });
+
+  it("says a download was removed, and shows nothing, when the engine no longer holds it", async () => {
+    const { actions, queue, shown } = setup({ jobList: () => Promise.resolve({ jobs: [] }) } as unknown as Partial<EngineApi>);
+
+    await actions.showDownload("j1", "a.iso");
+
+    expect(shown).toEqual([]);
+    expect(queue.items.map((toast) => toast.message)).toEqual(["a.iso was removed from Bitwire."]);
+  });
+
+  it("says why a download could not be shown when the read fails", async () => {
+    const { actions, queue, shown } = setup({ jobList: () => Promise.reject(new Error("the engine is busy.")) } as unknown as Partial<EngineApi>);
+
+    await actions.showDownload("j1", "a.iso");
+
+    expect(shown).toEqual([]);
+    expect(queue.items.map((toast) => toast.message)).toEqual(["Bitwire couldn't show a.iso: the engine is busy."]);
   });
 
   it("rejects with the engine's refusal and shows no toast", async () => {

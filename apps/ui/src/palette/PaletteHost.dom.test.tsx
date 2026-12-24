@@ -14,6 +14,7 @@ function Host() {
     jobAction: () => undefined,
     setSpeedLimit: () => Promise.resolve(),
     showJob: () => undefined,
+    showDownload: () => Promise.resolve(),
     showView: () => undefined,
     openSettings: () => Promise.resolve(),
     add: () => setAdding(true),

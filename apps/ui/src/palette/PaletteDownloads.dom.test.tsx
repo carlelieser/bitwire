@@ -1,8 +1,9 @@
 import { fireEvent, render, screen } from "@solidjs/testing-library";
+import { createSignal } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 
 import type { JobView } from "../engine/rpc.gen";
-import { SEARCH_DEBOUNCE_MS, SEARCH_MAX_WAIT_MS } from "../jobs/search";
+import { SEARCH_DEBOUNCE_MS, SEARCH_MAX_WAIT_MS } from "../jobs/pause";
 import { DEFAULTS } from "../settings/client";
 import { person, settle, settleReads } from "../testing/user";
 import type { Actions, PaletteContext } from "./commands";
@@ -17,13 +18,15 @@ function pendingReads() {
   return { reads, findDownloads };
 }
 
-function mountPalette(findDownloads: Actions["findDownloads"], changes: Partial<PaletteContext> = {}) {
+function mountPalette(findDownloads: Actions["findDownloads"], isAway = false) {
+  window.HTMLElement.prototype.scrollIntoView = () => undefined;
   const none = () => Promise.resolve();
   const calls: string[] = [];
   const actions: Actions = {
     jobAction: () => undefined,
     setSpeedLimit: none,
     showJob: () => undefined,
+    showDownload: (id, name) => (calls.push(`show:${id}:${name}`), none()),
     showView: () => undefined,
     openSettings: none,
     add: () => undefined,
@@ -31,16 +34,18 @@ function mountPalette(findDownloads: Actions["findDownloads"], changes: Partial<
     findDownloads,
     pauseAll: none,
     resumeAll: none,
-    patchSettings: () => undefined,
+    patchSettings: (changes) => void calls.push(`patch:${JSON.stringify(changes)}`),
     restartEngine: () => undefined,
     checkForUpdates: none,
   };
-  const context: PaletteContext = { isDimmed: false, isMac: true, selection: [], queueNames: new Map(), categoryNames: new Map(), counts: null, settings: DEFAULTS, speedLimit: { current: null, presets: [] }, actions, ...changes };
-  render(() => <PaletteHost context={() => context} />);
-  return calls;
+  const [isDimmed, setDimmed] = createSignal(isAway);
+  const context = (): PaletteContext => ({ isDimmed: isDimmed(), isMac: true, selection: [], queueNames: new Map(), categoryNames: new Map(), counts: null, settings: DEFAULTS, speedLimit: { current: null, presets: [] }, actions });
+  render(() => <PaletteHost context={context} />);
+  return { calls, setDimmed };
 }
 
 const options = () => screen.queryAllByRole("option").map((option) => option.textContent);
+const selected = () => screen.queryAllByRole("option").filter((option) => option.getAttribute("aria-selected") === "true").map((option) => option.textContent);
 const pause = () => vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
 
 async function openPalette() {
@@ -67,14 +72,17 @@ describe("the palette's downloads read", () => {
     const { reads, findDownloads } = pendingReads();
     mountPalette(findDownloads);
     const user = await openPalette();
-    const step = SEARCH_DEBOUNCE_MS - 50;
+    const gap = SEARCH_MAX_WAIT_MS / 10;
+    expect(gap).toBeLessThan(SEARCH_DEBOUNCE_MS);
 
-    for (let elapsed = 0; elapsed + step < SEARCH_MAX_WAIT_MS; elapsed += step) {
+    for (let elapsed = 0; elapsed + gap < SEARCH_MAX_WAIT_MS; elapsed += gap) {
       await user.keyboard("a");
-      await vi.advanceTimersByTimeAsync(step);
+      await vi.advanceTimersByTimeAsync(gap);
     }
+    await user.keyboard("a");
+    await vi.advanceTimersByTimeAsync(gap - 1);
     expect(reads).toEqual([]);
-    await vi.advanceTimersByTimeAsync(SEARCH_MAX_WAIT_MS);
+    await vi.advanceTimersByTimeAsync(1);
 
     expect(reads).toHaveLength(1);
   });
@@ -122,24 +130,103 @@ describe("the palette's downloads read", () => {
 
     expect(reads).toEqual([]);
   });
+
+  it("closes the palette and asks the window to show the chosen download, as of its read", async () => {
+    const { reads, findDownloads } = pendingReads();
+    const { calls } = mountPalette(findDownloads);
+    const user = await openPalette();
+    await user.keyboard("ub");
+    await pause();
+    reads[0]?.answer([job("j1", "ub.iso")]);
+    await settleReads();
+
+    await user.click(screen.getByRole("option", { name: "ub.iso" }));
+    settle();
+
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(calls).toEqual(["show:j1:ub.iso"]);
+  });
+});
+
+describe("the highlighted row", () => {
+  it("stays the same row when a late answer inserts rows above it, and Enter runs that row", async () => {
+    const { reads, findDownloads } = pendingReads();
+    const { calls } = mountPalette(findDownloads);
+    const user = await openPalette();
+    await user.keyboard("theme");
+    await user.keyboard("{ArrowDown}");
+    const before = selected();
+    expect(before).toEqual(["Theme: Dark"]);
+    await pause();
+
+    reads[0]?.answer([job("j1", "theme-song.mp3")]);
+    await settleReads();
+    expect(options()[0]).toBe("theme-song.mp3");
+    expect(selected()).toEqual(before);
+    await user.keyboard("{Enter}");
+    settle();
+
+    expect(calls).toEqual(['patch:{"theme":"dark"}']);
+  });
+
+  it("moves to the first row when the highlighted row vanishes, and Enter does nothing until a key moves it", async () => {
+    const { reads, findDownloads } = pendingReads();
+    const { calls, setDimmed } = mountPalette(findDownloads);
+    const user = await openPalette();
+    await user.keyboard("ab");
+    await pause();
+    reads[0]?.answer([job("j1", "ab-one.iso"), job("j2", "ab-two.iso")]);
+    await settleReads();
+    await user.keyboard("{ArrowDown}");
+    expect(selected()).toEqual(["ab-two.iso"]);
+
+    setDimmed(true);
+    await settleReads();
+    expect(selected()).toEqual(["Search downloads for 'ab'"]);
+    await user.keyboard("{Enter}");
+    settle();
+    expect(calls).toEqual([]);
+    await user.keyboard("{ArrowDown}");
+    await user.keyboard("{Enter}");
+    settle();
+
+    expect(calls).toEqual(["search:ab"]);
+  });
 });
 
 describe("a read that fails", () => {
   const FAILED = "Bitwire couldn't search your downloads: The search is too long.";
+  const status = () => screen.getByRole("status").textContent;
 
-  it("shows a row that cannot be chosen for the text in the field", async () => {
+  it("shows a row that cannot be chosen for the text in the field, and the count leaves it out", async () => {
     const { reads, findDownloads } = pendingReads();
-    const calls = mountPalette(findDownloads);
+    const { calls } = mountPalette(findDownloads);
     const user = await openPalette();
-    await user.keyboard("zz");
+    await user.keyboard("theme");
     await pause();
     reads[0]?.refuse("The search is too long.");
     await settleReads();
 
-    expect(options()).toEqual(["Search downloads for 'zz'", FAILED]);
+    expect(options()).toContain(FAILED);
+    expect(status()).toBe("2 results");
     fireEvent.click(screen.getByRole("option", { name: FAILED }));
     expect(calls).toEqual([]);
     expect(screen.getByRole("option", { name: FAILED }).getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("is skipped by the arrow keys when it sits between rows that can be chosen", async () => {
+    const { reads, findDownloads } = pendingReads();
+    mountPalette(findDownloads);
+    const user = await openPalette();
+    await user.keyboard("theme");
+    await pause();
+    reads[0]?.refuse("The search is too long.");
+    await settleReads();
+    expect(selected()).toEqual(["Theme: Light"]);
+
+    await user.keyboard("{ArrowUp}");
+
+    expect(selected()).toEqual(["Theme: Dark"]);
   });
 
   it("shows nothing for a text typed past", async () => {
@@ -154,17 +241,38 @@ describe("a read that fails", () => {
 
     expect(options()).not.toContain(FAILED);
   });
+
+  it("is tried again when typing goes on", async () => {
+    const { reads, findDownloads } = pendingReads();
+    mountPalette(findDownloads);
+    const user = await openPalette();
+    await user.keyboard("zz");
+    await pause();
+    reads[0]?.refuse("The search is too long.");
+    await settleReads();
+
+    await user.keyboard("y");
+    await pause();
+    reads[1]?.answer([job("j1", "zzy.iso")]);
+    await settleReads();
+
+    expect(reads.map((read) => read.query)).toEqual(["zz", "zzy"]);
+    expect(options()).toContain("zzy.iso");
+    expect(options()).not.toContain(FAILED);
+  });
 });
 
 describe("while the engine is away", () => {
   const AWAY = "Downloads can't be searched while Bitwire's engine is disconnected.";
 
-  it("shows one note that cannot be chosen, skipped by the arrow keys, beside the search row", async () => {
-    window.HTMLElement.prototype.scrollIntoView = () => undefined;
-    const calls = mountPalette(() => Promise.reject(new Error("never asked")), { isDimmed: true });
+  it("shows one note that cannot be chosen, skipped by the arrow keys, beside the search row, and reads nothing", async () => {
+    const { reads, findDownloads } = pendingReads();
+    const { calls } = mountPalette(findDownloads, true);
     const user = await openPalette();
     await user.keyboard("ubu");
+    await vi.advanceTimersByTimeAsync(SEARCH_MAX_WAIT_MS);
 
+    expect(reads).toEqual([]);
     expect(options()).toEqual(["Search downloads for 'ubu'", AWAY]);
     const note = screen.getByRole("option", { name: AWAY });
     const search = screen.getByRole("option", { name: "Search downloads for 'ubu'" });
@@ -180,5 +288,44 @@ describe("while the engine is away", () => {
     await user.keyboard("{Enter}");
     settle();
     expect(calls).toEqual(["search:ubu"]);
+  });
+
+  it("reads the text shown when the engine returns, with no edit", async () => {
+    const { reads, findDownloads } = pendingReads();
+    const { setDimmed } = mountPalette(findDownloads, true);
+    const user = await openPalette();
+    await user.keyboard("ubu");
+    await vi.advanceTimersByTimeAsync(SEARCH_MAX_WAIT_MS);
+    expect(reads).toEqual([]);
+
+    setDimmed(false);
+    await pause();
+    reads[0]?.answer([job("j1", "ubuntu.iso")]);
+    await settleReads();
+
+    expect(reads.map((read) => read.query)).toEqual(["ubu"]);
+    expect(options()).toContain("ubuntu.iso");
+  });
+
+  it("replaces a failure from a dropped connection once the engine returns, and drops a read that answers while away", async () => {
+    const { reads, findDownloads } = pendingReads();
+    const { setDimmed } = mountPalette(findDownloads);
+    const user = await openPalette();
+    await user.keyboard("ubu");
+    await pause();
+    setDimmed(true);
+    await settleReads();
+    reads[0]?.refuse("The engine connection closed.");
+    await settleReads();
+    expect(options().filter((label) => label?.startsWith("Bitwire couldn't"))).toEqual([]);
+    expect(options()).toContain(AWAY);
+
+    setDimmed(false);
+    await pause();
+    reads[1]?.answer([job("j1", "ubuntu.iso")]);
+    await settleReads();
+
+    expect(options()).toContain("ubuntu.iso");
+    expect(options()).not.toContain(AWAY);
   });
 });
