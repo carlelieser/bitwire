@@ -1294,8 +1294,8 @@ implementations where available.
 | `request_ctx`   | Encrypted request contexts                            |
 | `job_responses` | The last probe's redacted response (§5), one row per job, read only by `job.get` with `include: request`; deleted with its job |
 | `host_profiles` | Learned per-host connection/speed data                |
-| `plugins`       | Installed plugins (PLUGINS §8) from schema v20: the manifest and `.bwx` package as installed, its digest, whether its signature was verified, why it is disabled (`user`, `faults`, `failed`; none while enabled), granted capabilities, and settings (JSON). Listing plugins never reads the package column. Schema v1's placeholder, which no engine wrote, is replaced |
-| `plugin_kv`     | Per-plugin key-value store (PLUGINS §3.2, §6 `kv`): bytes per key, with an optional expiry; deleted with its plugin. An expired key reads as absent and counts for nothing; a write drops the plugin's expired keys and checks its quota (key bytes, value bytes and 64 bytes per row of its live keys) in one transaction, and a refused write still drops them, so instances writing at once cannot overrun it |
+| `plugins`       | Installed plugins (PLUGINS §8) from schema v20: the manifest and `.bwx` package as installed, its digest, whether its signature was verified, why it is disabled (`user`, `faults`, `failed`; none while enabled), granted capabilities, settings (JSON), and, from schema v21, `kv_bytes`, the running total of its `plugin_kv` rows. Listing plugins never reads the package column. Schema v1's placeholder, which no engine wrote, is replaced |
+| `plugin_kv`     | Per-plugin key-value store (PLUGINS §3.2, §6 `kv`): bytes per key, with an optional expiry; deleted with its plugin. An expired key reads as absent and counts for nothing; a write drops the plugin's expired keys and checks its quota (key bytes, value bytes and 64 bytes per row of its live keys) against `plugins.kv_bytes`, which it keeps, in one transaction, and a refused write still drops them, so instances writing at once cannot overrun it and no write reads the plugin's other rows; expired keys are found through `plugin_kv_by_expiry` |
 | `tokens`        | Remote access tokens (SHA-256 hashes, scope, label)   |
 | `settings`      | Key/value settings with schema version; also the engine's own marks (`queues.default`, `history.started`, `history.seen`, `history.highest`, `history.pending`, `history.read`, `history.ageing`, `history.completions`); a start that cannot read `history.read` counts as one behind the last reading (FEATURES F-3.4); a start that cannot read `history.highest` rebuilds it from the latest of `history.seen`, the time `history.ageing` holds, and the latest `ageing_at` of a complete job, writes it back, and reports it in the engine log, so the floor is never lowered past what the store still shows was believed |
 | `events`        | Bounded audit log (ring, default 10k rows)            |
@@ -1339,7 +1339,13 @@ job, though none is written yet.
   never its path, query, fragment, or credentials. A failure's message is
   the reason alone and names no file-system path: a failure on disk is
   `error: storage` with `storage { kind, file? }`, the storage error kind
-  and the file's name without its folder.
+  and the file's name without its folder. A plugin's log line is also
+  shown by the one rule for text someone else chose (`bw_core::text::shown`,
+  PLUGINS §7.5: Cc, Cf, Zl and Zp left out, ends trimmed), so it cannot
+  start a forged line or reorder one. Redacting a plugin's log
+  lines the same way is best effort and not a security boundary: a
+  plugin can write a secret it holds in any form, so a plugin's log is
+  shown only to someone who may read that plugin's data (PLUGINS §3.2).
 - **Stored shape.** `data` holds the entry's kind and fields as JSON in
   the shape `job.get` sends, so that shape is a stored format: a kind or
   field is never renamed or removed and keeps its meaning, a field added
@@ -2591,8 +2597,8 @@ negotiation.
 **Rollback.** Reinstalling the previous release is the rollback path; the
 database is restored from the pre-migration backup
 ([§8.1](#81-engine-state-sqlite)). The `stable` channel is rolled out in
-stages (10%, 50%, 100% over 72 h) and halted when crash-free sessions drop
-below the SPEC §8 target.
+stages (10%, 50%, 100% over 72 h); a release candidate whose soak misses a
+SPEC §8 target is not released.
 
 ## 16. Architecture decision records
 

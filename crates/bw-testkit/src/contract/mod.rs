@@ -19,6 +19,8 @@ pub mod history;
 pub mod hosts;
 pub mod log;
 mod plugin_kv;
+mod plugin_kv_listing;
+mod plugin_kv_totals;
 pub mod plugins;
 pub mod protocol;
 pub mod queues;
