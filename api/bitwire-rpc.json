@@ -5,6 +5,16 @@
         "additionalProperties": false,
         "description": "An input with the options only its own job takes.",
         "properties": {
+          "answers": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/FieldValue"
+              },
+              "type": "object"
+            },
+            "description": "The add dialog's answers for the resolver `job.probe` named, keyed\n`plugin:<id>/<name>` (PLUGINS §7.5). Stored sealed; only that\nresolver reads them, and answers for another reach no plugin.",
+            "type": "object"
+          },
           "category": {
             "description": "Its category's id, in place of the shared one.",
             "type": [
@@ -21,6 +31,13 @@
           },
           "input": {
             "type": "string"
+          },
+          "mime": {
+            "description": "The media type its probe found: advice the rules are judged on\n(FEATURES F-3.6 \"Facts at the add\").",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "name": {
             "description": "The file's name, instead of the one the server suggests.",
@@ -42,6 +59,32 @@
           },
           "publishedChecksum": {
             "description": "A checksum `job.probe` found published next to the URL, written as\n`checksum` is; kept with the sidecar file as its origin.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "size": {
+            "description": "The size its probe found, in bytes, as advice like `mime`.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "stepOptions": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/FieldValue"
+              },
+              "type": "object"
+            },
+            "description": "Options for its `resource` and `job` steps, by step, laid over the\noptions its rule's step carries. Stored sealed.",
+            "type": "object"
+          },
+          "suggestedName": {
+            "description": "The name its probe found, as advice like `mime`.",
             "type": [
               "string",
               "null"
@@ -162,6 +205,16 @@
           "start": {
             "$ref": "#/components/schemas/AddStart",
             "description": "How every job of the call begins; `queued` when absent."
+          },
+          "stepOptions": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/FieldValue"
+              },
+              "type": "object"
+            },
+            "description": "Options for the call's `batch` steps, by step (PLUGINS §5.3): one\nset for the batch, kept sealed by every job of the call.",
+            "type": "object"
           },
           "userAgent": {
             "description": "Replaces Bitwire's own `User-Agent`.",
@@ -1625,6 +1678,32 @@
             "type": "string"
           }
         ]
+      },
+      "FieldValue": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        ],
+        "description": "A field's value, as the add dialog sends it: `string`, `text`, `url`,\nand `select` a string, `number` a number, `bool` a boolean, `list` and\n`multiselect` a list of strings, `map` an object of strings."
       },
       "FolderKept": {
         "description": "The job stayed in its folder: `category`'s folder, which is not kept,\nwas the one too long.",

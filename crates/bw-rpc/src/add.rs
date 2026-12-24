@@ -19,6 +19,7 @@ use crate::queues::queue_id;
 use crate::request::{limit_refused, refused, request_change, request_context, within};
 use crate::{Bounds, Outcome, parse};
 
+mod plugin;
 mod result;
 mod rows;
 
@@ -33,12 +34,7 @@ pub(crate) const OVERWRITE_NEEDS_NAME: &str =
 /// Checks every input before adding any, so one bad input adds nothing.
 pub async fn add(engine: &Engine, params: Value, bounds: &Bounds) -> Outcome {
     let params: AddParams = parse(params)?;
-    if params.inputs.is_empty() {
-        return Err(invalid_params("inputs must not be empty"));
-    }
-    if params.inputs.len() > bounds.max_add_rows {
-        return Err(too_many_rows(bounds.max_add_rows));
-    }
+    check_shape(&params, bounds)?;
     let own = params.inputs.iter().map(|input| match input {
         AddInput::Entry(entry) => entry.category.as_ref(),
         AddInput::Input(_) => None,
@@ -59,7 +55,9 @@ pub async fn add(engine: &Engine, params: Value, bounds: &Bounds) -> Outcome {
             queue,
         };
         let options = format!("inputs[{index}].options");
-        adds.push(new_job(job, input, &shared).map_err(|error| error.within(&options))?);
+        let mut new = new_job(job, input, &shared).map_err(|error| error.within(&options))?;
+        new.context.plugin = plugin::values(input, &params.options);
+        adds.push(new);
     }
     let batch = Batch {
         on_duplicate: params.on_duplicate,
@@ -70,6 +68,18 @@ pub async fn add(engine: &Engine, params: Value, bounds: &Bounds) -> Outcome {
         .await
         .map_err(|error| add_refused(error, &params.inputs))?;
     add_result(engine, &added, bounds.listing)
+}
+
+/// Refuses a call of no inputs or more than the bounds take, and plugin
+/// values past theirs, before any input is read.
+fn check_shape(params: &AddParams, bounds: &Bounds) -> Result<(), RpcError> {
+    if params.inputs.is_empty() {
+        return Err(invalid_params("inputs must not be empty"));
+    }
+    if params.inputs.len() > bounds.max_add_rows {
+        return Err(too_many_rows(bounds.max_add_rows));
+    }
+    plugin::check(params)
 }
 
 /// The checksum the user gave and the one `job.probe` found published.

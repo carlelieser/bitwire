@@ -9,6 +9,12 @@ export interface RpcCaller {
  */
 export interface AddEntry {
   /**
+   * The add dialog's answers for the resolver `job.probe` named, keyed
+   * `plugin:<id>/<name>` (PLUGINS §7.5). Stored sealed; only that
+   * resolver reads them, and answers for another reach no plugin.
+   */
+  answers?: Record<string, Record<string, FieldValue>>;
+  /**
    * Its category's id, in place of the shared one.
    */
   category?: string;
@@ -18,6 +24,11 @@ export interface AddEntry {
    */
   checksum?: string;
   input: string;
+  /**
+   * The media type its probe found: advice the rules are judged on
+   * (FEATURES F-3.6 "Facts at the add").
+   */
+  mime?: string;
   /**
    * The file's name, instead of the one the server suggests.
    */
@@ -32,6 +43,19 @@ export interface AddEntry {
    * `checksum` is; kept with the sidecar file as its origin.
    */
   publishedChecksum?: string;
+  /**
+   * The size its probe found, in bytes, as advice like `mime`.
+   */
+  size?: number;
+  /**
+   * Options for its `resource` and `job` steps, by step, laid over the
+   * options its rule's step carries. Stored sealed.
+   */
+  stepOptions?: Record<string, Record<string, FieldValue>>;
+  /**
+   * The name its probe found, as advice like `mime`.
+   */
+  suggestedName?: string;
 }
 
 /**
@@ -98,6 +122,11 @@ export interface AddOptions {
    * How every job of the call begins; `queued` when absent.
    */
   start?: AddStart;
+  /**
+   * Options for the call's `batch` steps, by step (PLUGINS §5.3): one
+   * set for the batch, kept sealed by every job of the call.
+   */
+  stepOptions?: Record<string, Record<string, FieldValue>>;
   /**
    * Replaces Bitwire's own `User-Agent`.
    */
@@ -676,6 +705,13 @@ export interface ExtensionView {
  * itself (FEATURES §5 "Engine errors").
  */
 export type FailureDetail = "unresolved_host" | "untrusted_certificate" | "credentials_unavailable" | "credentials_unreadable" | "conflict_skip" | "conflict_fail" | "folder_in_the_way" | "sign_in_needed" | "sign_in_not_sent" | "sign_in_rejected" | "proxy_sign_in_needed";
+
+/**
+ * A field's value, as the add dialog sends it: `string`, `text`, `url`,
+ * and `select` a string, `number` a number, `bool` a boolean, `list` and
+ * `multiselect` a list of strings, `map` an object of strings.
+ */
+export type FieldValue = string | number | boolean | string[] | Record<string, string>;
 
 /**
  * The job stayed in its folder: `category`'s folder, which is not kept,

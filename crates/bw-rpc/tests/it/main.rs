@@ -2,6 +2,7 @@
 //! file (CONTRIBUTING.md, "Tests").
 
 mod add_bounds;
+mod add_plugin_values;
 mod add_refusals;
 mod add_start;
 mod bulk;

@@ -1668,10 +1668,24 @@ Every object a method's params hold (`job.add`'s `options` and entries,
 the request options, and every other object schema in
 `api/bitwire-rpc.json`'s params, which bw-rpc's `openrpc` test checks)
 refuses a field the engine does not know (`invalid_params`, `data.path`
-naming it where it was given, such as `options.startAt`), so a client can
-add a field to an object and never have an engine that predates it act as
-if it were absent; a method's top-level params do not refuse one yet. The API version changes
-only when a field is removed, renamed, or changes meaning.
+naming it where it was given, such as `options.startAt` or
+`options.credentials.zz`, and a message that gives the reason only), so a
+client can add a field to an object and never have an engine that predates
+it act as if it were absent; a method's top-level params do not refuse one
+yet. The API version changes only when a field is removed, renamed, or
+changes meaning.
+`job.add` takes the plugin values PLUGINS §7.5 defines: an entry's
+`answers` and `stepOptions`, the call's `options.stepOptions`, each a map
+from `plugin:<id>/<name>` to field values, and an entry's facts `mime`,
+`suggestedName`, and `size`. A map names at most 64 extensions and holds
+at most 32 KiB of keys and values; an extension's values hold at most 64
+fields; a string at most 1,024 bytes; a list or a map value at most 64
+items. A key that is not an extension id, or a value past a bound, is
+`invalid_params` with `data.path` at the map, the extension, or the field
+(`inputs[0].answers["plugin:<id>/<name>"]["<field id>"]`) and no
+`data.field`. The values are stored sealed with each job's request
+context, the call's with every job of the call, and are never logged,
+shown, or sent to a site; a resolver reads only the answers keyed by it.
 
 | Namespace  | Methods                                                                                      | Scope     | Since |
 | ---------- | -------------------------------------------------------------------------------------------- | --------- | ----- |
