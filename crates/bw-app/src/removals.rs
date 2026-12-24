@@ -12,7 +12,7 @@ use bw_core::path::TargetPath;
 use bw_core::ports::Trashed;
 
 use crate::AppError;
-use crate::claims::{Claim, claims_at};
+use crate::claims::Claim;
 use crate::undo::Removed;
 
 #[derive(Debug, Default)]
@@ -163,13 +163,13 @@ impl Removals {
     }
 
     /// What removed jobs hold while Undo can bring them back: a torrent
-    /// job's folder and part store too.
+    /// job's folder, part store and placed files too.
     pub fn held_claims(&self, now: Instant) -> Result<Vec<Claim>, AppError> {
         let mut open = self.lock();
         close_by(&mut open, now);
         let mut claims = Vec::new();
         for removed in open.values().flat_map(|held| &held.jobs) {
-            claims.extend(claims_at(&removed.target, &removed.job)?);
+            claims.extend(removed.claims()?);
         }
         Ok(claims)
     }

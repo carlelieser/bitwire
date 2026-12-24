@@ -20,7 +20,7 @@ use bw_core::torrent::{FilePriority, Metainfo, PartStoreLayout, Selection, Store
 use super::add::fresh_progress;
 use crate::actor::Halt;
 use crate::category;
-use crate::claims::placed_at;
+use crate::claims::{placed_at, torrent_folder};
 use crate::engine::Shared;
 use crate::halt::{app_failure, file_exists, invalid_target, state_failure, storage_halt};
 use crate::transfer::Attempt;
@@ -67,11 +67,7 @@ impl Attempt<'_> {
     }
 
     fn folder_of(&self, record: &JobRecord) -> PathBuf {
-        let settings = self.shared.settings.get();
-        record
-            .directory
-            .clone()
-            .unwrap_or_else(|| settings.default_dir.clone())
+        torrent_folder(record, &self.shared.settings.get())
     }
 
     /// Places the files below the job's folder once, keeping where they
@@ -85,6 +81,7 @@ impl Attempt<'_> {
         }
         let mut placed = job.record.clone();
         category::place_or_keep(&mut placed, &self.shared.settings.get());
+        let _naming = self.shared.naming.lock().await;
         let root = self.shared.free_target(&placed, &placed.name).await;
         let root = root.map_err(invalid_target)?;
         let name = root.as_path().file_name().unwrap_or_default();

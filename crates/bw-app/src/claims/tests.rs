@@ -1,29 +1,12 @@
-//! The indexed look-up of claims against the plain scan it replaced, which
-//! stays here as the oracle.
+//! The indexed look-up of claims against a plain scan, which stays here
+//! as the oracle. Claims fold every component by the strictest rule,
+//! whatever the volume (ARCHITECTURE §7.5).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use bw_core::path::{NameFolding, TargetPath};
 
 use super::{Claim, Claims};
-
-const EXACT: NameFolding = NameFolding {
-    is_case_insensitive: false,
-    is_normalization_insensitive: false,
-};
-const CASE: NameFolding = NameFolding {
-    is_case_insensitive: true,
-    is_normalization_insensitive: false,
-};
-const NORMALIZATION: NameFolding = NameFolding {
-    is_case_insensitive: false,
-    is_normalization_insensitive: true,
-};
-const BOTH: NameFolding = NameFolding {
-    is_case_insensitive: true,
-    is_normalization_insensitive: true,
-};
-const FOLDINGS: [NameFolding; 4] = [EXACT, CASE, NORMALIZATION, BOTH];
 
 const COMPOSED: &str = "caf\u{e9}.txt";
 const DECOMPOSED: &str = "cafe\u{301}.txt";
@@ -37,15 +20,20 @@ fn target(folder_name: &str, name: &str) -> TargetPath {
     TargetPath::new(folder(folder_name).join(name)).expect("an absolute path")
 }
 
-/// Whether `target`, or its part, has a name a held target or its part
-/// has: the look-up as it was before the index.
-fn scanned(held: &[TargetPath], target: &TargetPath, folding: NameFolding) -> bool {
-    let part = target.part_path();
-    held.iter().any(|held| {
-        let is_its_part = folding.is_same(&held.part_path(), target.as_path());
-        folding.is_same(held.as_path(), target.as_path())
-            || is_its_part
-            || folding.is_same(held.as_path(), &part)
+fn key(path: &Path) -> Vec<String> {
+    NameFolding::STRICTEST.path_key(path)
+}
+
+/// Whether `target`, or its part, is a held file or its part, or inside a
+/// held tree, or a tree that holds one: the look-up as a scan.
+fn scanned(held: &[Claim], wanted: &Claim) -> bool {
+    let (own, part) = (key(wanted.path().as_path()), key(&wanted.path().part_path()));
+    held.iter().any(|claim| {
+        let (other, other_part) = (key(claim.path().as_path()), key(&claim.path().part_path()));
+        let is_named = own == other || own == other_part || part == other;
+        let is_in_held = matches!(claim, Claim::Tree(_)) && own.starts_with(&other);
+        let holds_held = matches!(wanted, Claim::Tree(_)) && other.starts_with(&own);
+        is_named || is_in_held || holds_held
     })
 }
 
@@ -53,8 +41,8 @@ fn insert(claims: &mut Claims, target: TargetPath) {
     claims.insert(vec![Claim::File(target)]);
 }
 
-fn holds(claims: &mut Claims, target: &TargetPath, folding: NameFolding) -> bool {
-    claims.holds(&[Claim::File(target.clone())], folding)
+fn holds(claims: &Claims, target: &TargetPath) -> bool {
+    claims.holds(&[Claim::File(target.clone())])
 }
 
 fn claims_of(targets: &[TargetPath]) -> Claims {
@@ -66,28 +54,19 @@ fn claims_of(targets: &[TargetPath]) -> Claims {
 }
 
 #[test]
-fn composed_and_decomposed_names_are_one_name_only_where_the_volume_folds_them() {
-    let mut claims = claims_of(&[target("a", COMPOSED)]);
-    let decomposed = target("a", DECOMPOSED);
+fn composed_and_decomposed_names_are_one_name_on_any_volume() {
+    let claims = claims_of(&[target("a", COMPOSED)]);
 
-    assert!(holds(&mut claims, &decomposed, NORMALIZATION));
-    assert!(holds(&mut claims, &decomposed, BOTH));
-    assert!(!holds(&mut claims, &decomposed, EXACT));
-    assert!(!holds(&mut claims, &decomposed, CASE));
+    assert!(holds(&claims, &target("a", DECOMPOSED)));
+    assert!(holds(&claims, &target("a", "CAF\u{c9}.txt")));
 }
 
 #[test]
-fn one_claims_answers_for_two_volumes_that_fold_names_apart() {
-    let mut claims = claims_of(&[target("a", "Report.pdf")]);
-    let lower = target("a", "report.pdf");
+fn folders_spelled_in_another_case_are_one_folder() {
+    let claims = claims_of(&[target("Downloads", "report.pdf")]);
 
-    assert!(!holds(&mut claims, &lower, EXACT));
-    assert!(holds(&mut claims, &lower, CASE));
-    insert(&mut claims, target("a", "notes.txt"));
-
-    assert!(holds(&mut claims, &target("a", "NOTES.txt"), CASE));
-    assert!(!holds(&mut claims, &target("a", "NOTES.txt"), EXACT));
-    assert!(holds(&mut claims, &target("a", "notes.txt"), EXACT));
+    assert!(holds(&claims, &target("downloads", "REPORT.pdf")));
+    assert!(!holds(&claims, &target("uploads", "report.pdf")));
 }
 
 #[test]
@@ -95,24 +74,25 @@ fn releasing_one_of_two_targets_of_one_folded_name_keeps_the_name_held() {
     let upper = target("a", "Report.pdf");
     let lower = target("a", "report.pdf");
     let mut claims = claims_of(&[upper.clone(), lower.clone()]);
-    assert!(holds(&mut claims, &target("a", "REPORT.pdf"), CASE));
+    assert!(holds(&claims, &target("a", "REPORT.pdf")));
 
     claims.release(&upper);
 
-    assert!(holds(&mut claims, &target("a", "REPORT.pdf"), CASE));
+    assert!(holds(&claims, &target("a", "REPORT.pdf")));
     claims.release(&lower);
-    assert!(!holds(&mut claims, &target("a", "REPORT.pdf"), CASE));
+    assert!(!holds(&claims, &target("a", "REPORT.pdf")));
 }
 
 #[test]
-fn a_release_before_any_look_up_is_seen_by_the_first_one() {
-    let held = target("a", "file.bin");
-    let mut claims = claims_of(&[held.clone(), target("a", "other.bin")]);
+fn releasing_a_path_two_jobs_hold_gives_up_one_claim() {
+    let shared = target("a", "file.bin");
+    let mut claims = claims_of(&[shared.clone(), shared.clone()]);
 
-    claims.release(&held);
+    claims.release(&shared);
 
-    assert!(!holds(&mut claims, &held, EXACT));
-    assert!(holds(&mut claims, &target("a", "other.bin"), EXACT));
+    assert!(holds(&claims, &shared));
+    claims.release(&shared);
+    assert!(!holds(&claims, &shared));
 }
 
 #[test]
@@ -125,13 +105,13 @@ fn a_name_is_held_by_a_part_and_a_part_by_a_name() {
         .to_string_lossy()
         .into_owned();
 
-    assert!(holds(&mut claims, &target("a", &part_name), EXACT));
+    assert!(holds(&claims, &target("a", &part_name)));
     insert(&mut claims, target("b", &part_name));
-    assert!(holds(&mut claims, &target("b", "file.bin"), EXACT));
-    assert!(!holds(&mut claims, &target("c", "file.bin"), EXACT));
+    assert!(holds(&claims, &target("b", "file.bin")));
+    assert!(!holds(&claims, &target("c", "file.bin")));
 }
 
-/// Names that fold together in some ways and not others, and part names.
+/// Names that fold together, and part names.
 const NAMES: [&str; 8] = [
     "a.bin",
     "A.bin",
@@ -143,9 +123,14 @@ const NAMES: [&str; 8] = [
     "b.bin",
 ];
 
-fn random_target(random: &mut fastrand::Rng) -> TargetPath {
-    let folder_name = ["a", "b"][random.usize(..2)];
-    target(folder_name, NAMES[random.usize(..NAMES.len())])
+fn random_claim(random: &mut fastrand::Rng) -> Claim {
+    let folder_name = ["a", "A", "b", "a/a.bin", "A/A.BIN"][random.usize(..5)];
+    let target = target(folder_name, NAMES[random.usize(..NAMES.len())]);
+    if random.bool() {
+        Claim::Tree(target)
+    } else {
+        Claim::File(target)
+    }
 }
 
 #[test]
@@ -153,28 +138,24 @@ fn the_index_answers_as_the_scan_over_random_claims_and_releases() {
     let mut random = fastrand::Rng::with_seed(0x00c1_a1b5);
     for _ in 0..200 {
         let mut claims = Claims::default();
-        let mut held: Vec<TargetPath> = Vec::new();
+        let mut held: Vec<Claim> = Vec::new();
         for _ in 0..40 {
-            let target = random_target(&mut random);
+            let claim = random_claim(&mut random);
             match random.usize(..3) {
                 0 => {
-                    insert(&mut claims, target.clone());
-                    held.push(target);
+                    claims.insert(vec![claim.clone()]);
+                    held.push(claim);
                 }
                 1 => {
-                    claims.release(&target);
-                    if let Some(index) = held.iter().position(|kept| *kept == target) {
+                    claims.release(claim.path());
+                    if let Some(index) = held.iter().rposition(|kept| kept.path() == claim.path()) {
                         held.swap_remove(index);
                     }
                 }
                 _ => {
-                    let folding = FOLDINGS[random.usize(..FOLDINGS.len())];
-                    let expected = scanned(&held, &target, folding);
-                    assert_eq!(
-                        holds(&mut claims, &target, folding),
-                        expected,
-                        "{target:?} under {folding:?}, holding {held:?}"
-                    );
+                    let expected = scanned(&held, &claim);
+                    let found = claims.holds(std::slice::from_ref(&claim));
+                    assert_eq!(found, expected, "{claim:?}, holding {held:?}");
                 }
             }
         }

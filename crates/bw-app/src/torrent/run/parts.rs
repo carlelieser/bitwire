@@ -10,7 +10,7 @@ use bw_core::ports::{JobRecord, Preallocate, StateError, StateErrorKind, Storage
 use bw_core::torrent::{FilePriority, Metainfo, PartStoreLayout, TorrentRecord};
 
 use crate::AppError;
-use crate::claims::{part_store_of, placed_at};
+use crate::claims::{part_store_of, placed_at, placed_where, torrent_folder};
 use crate::engine::Shared;
 
 /// Where each file of `torrent` goes below the job's folder, its first
@@ -166,42 +166,29 @@ pub(crate) struct TorrentData {
     pub files: Vec<TargetPath>,
     /// Each skipped file's place, where a part it kept may be.
     pub skipped: Vec<TargetPath>,
-    pub store: TargetPath,
+    /// Its part store; none while it has not laid its files out.
+    pub store: Option<TargetPath>,
 }
 
-/// Where the data of `job`, whose torrent is `torrent`, is.
+/// Where the data of `job`, whose torrent is `torrent`, is. One that never
+/// laid its files out opened no part, so nothing on disk is its own, even
+/// where another job's part has its names now.
 pub(crate) fn data_of(
     shared: &Shared,
     job: &JobRecord,
     torrent: &TorrentRecord,
 ) -> Result<TorrentData, AppError> {
-    let folder = folder_of(shared, job);
-    Ok(TorrentData {
-        files: targets_where(&folder, torrent, |priority| priority.is_selected())?,
-        skipped: targets_where(&folder, torrent, |priority| !priority.is_selected())?,
-        store: store_target(&folder, job)?,
-    })
-}
-
-fn folder_of(shared: &Shared, job: &JobRecord) -> std::path::PathBuf {
-    job.directory
-        .clone()
-        .unwrap_or_else(|| shared.settings.get().default_dir.clone())
-}
-
-/// Where each file of the torrent whose priority `is_wanted` was placed
-/// below `folder`.
-fn targets_where(
-    folder: &Path,
-    torrent: &TorrentRecord,
-    is_wanted: impl Fn(&FilePriority) -> bool,
-) -> Result<Vec<TargetPath>, AppError> {
-    let selected = torrent.placed.iter().zip(&torrent.priorities);
-    let mut files = Vec::new();
-    for (placed, priority) in selected {
-        if is_wanted(priority) && !placed.is_empty() {
-            files.push(placed_at(folder, placed)?);
-        }
+    if torrent.placed.is_empty() {
+        return Ok(TorrentData {
+            files: Vec::new(),
+            skipped: Vec::new(),
+            store: None,
+        });
     }
-    Ok(files)
+    let folder = torrent_folder(job, &shared.settings.get());
+    Ok(TorrentData {
+        files: placed_where(&folder, torrent, |priority| priority.is_selected())?,
+        skipped: placed_where(&folder, torrent, |priority| !priority.is_selected())?,
+        store: Some(store_target(&folder, job)?),
+    })
 }
