@@ -1,6 +1,8 @@
 //! The panic hook: a report while the switch is on, of fixed fields only,
 //! and the hook before it run once all the same.
 
+use std::path::Path;
+
 use bw_crash::{Channel, Process, Report};
 use serde_json::Value;
 
@@ -101,19 +103,43 @@ fn nothing_of_the_person_is_written_neither_the_message_nor_a_folder() {
         let holding: Vec<&&str> = written.iter().filter(|text| text.contains(&secret)).collect();
         assert!(holding.is_empty(), "{secret} in {holding:?}");
     }
-    assert_no_user_name(&written);
+    let users = user_names();
+    assert!(!users.is_empty(), "no name of the user's known to look for");
+    assert_no_user_name(&written, &users);
 }
 
-/// No string of `written` is the user's name, or has it as a folder: a
+/// The names the user is known by here, of three letters or more: the
+/// system's user name, and the last folder of the home.
+fn user_names() -> Vec<String> {
+    let last_folder = |home: String| Some(Path::new(&home).file_name()?.to_str()?.to_owned());
+    let named = ["USER", "USERNAME"].map(|name| std::env::var(name).ok());
+    let homes = ["HOME", "USERPROFILE"].map(|name| std::env::var(name).ok().and_then(last_folder));
+    let names = named.into_iter().chain(homes).flatten();
+    names.filter(|name| name.len() >= 3).collect()
+}
+
+/// No string of `written` is one of `users`, or has one as a folder: a
 /// name alone is matched whole, as a short one such as `dev` can be part
 /// of a symbol.
-fn assert_no_user_name(written: &[&str]) {
-    let users = ["USER", "USERNAME"].map(|name| std::env::var(name).ok());
-    for user in users.into_iter().flatten().filter(|user| user.len() >= 3) {
+fn assert_no_user_name(written: &[&str], users: &[String]) {
+    for user in users {
         let is_named = |text: &&&str| text.split(['/', '\\']).any(|name| name == user);
         let holding: Vec<&&str> = written.iter().filter(is_named).collect();
         assert!(holding.is_empty(), "{user} in {holding:?}");
     }
+}
+
+#[test]
+#[should_panic(expected = "carol in")]
+fn the_check_for_the_users_name_finds_one_given_it() {
+    let users = ["carol".to_owned()];
+    assert_no_user_name(&["main", r"C:\Users\carol\bitwire.exe"], &users);
+}
+
+#[test]
+fn the_check_for_the_users_name_passes_a_name_inside_a_word() {
+    let users = ["carol".to_owned()];
+    assert_no_user_name(&["carolina", "/opt/caroline/bitwire"], &users);
 }
 
 #[test]

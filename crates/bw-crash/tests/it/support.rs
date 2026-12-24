@@ -87,6 +87,14 @@ pub fn report_of(process: Process) -> Report {
     }
 }
 
+/// The reports of `data_dir`, this run's lock held there from 1970 on, as
+/// the hook holds it once installed.
+pub fn held(data_dir: &Path) -> Reports {
+    let reports = Reports::in_data_dir(data_dir);
+    reports.hold_run(Timestamp(0)).expect("the run's lock");
+    reports
+}
+
 /// The name of this process's report of `seconds` that took name
 /// `counter`.
 pub fn ours(seconds: i64, counter: u64) -> String {
@@ -101,7 +109,7 @@ pub fn from_an_earlier_run(folder: &Path, seconds: i64) {
     std::fs::write(folder.join(format!("{seconds}-1-0.json")), text).expect("write");
 }
 
-/// The names in `folder`, sorted.
+/// The names in `folder`, sorted, runs' locks aside.
 pub fn names_in(folder: &Path) -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(folder)
         .expect("read the folder")
@@ -112,6 +120,7 @@ pub fn names_in(folder: &Path) -> Vec<String> {
                 .to_string_lossy()
                 .into_owned()
         })
+        .filter(|name| !name.ends_with(".lock"))
         .collect();
     names.sort_unstable();
     names

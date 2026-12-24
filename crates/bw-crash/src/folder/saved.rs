@@ -13,7 +13,9 @@ pub struct Saved {
     pub time: Timestamp,
     /// The id of the process that wrote it.
     pub pid: u32,
-    counter: u64,
+    /// How many names that process took before this one: within a second,
+    /// a process's reports are in the order of their counters.
+    pub counter: u64,
     name: String,
 }
 
@@ -59,14 +61,15 @@ impl Saved {
         &self.name
     }
 
-    /// Newest second first; within a second, in the order written.
+    /// Newest second first; within a second, by process, and then in the
+    /// order that process wrote them.
     pub(super) fn is_listed_before(&self, other: &Self) -> std::cmp::Ordering {
         let order = |saved: &Self| (saved.pid, saved.counter);
         other.time.cmp(&self.time).then(order(self).cmp(&order(other)))
     }
 }
 
-fn number<T: std::str::FromStr>(text: &str) -> Option<T> {
+pub(super) fn number<T: std::str::FromStr>(text: &str) -> Option<T> {
     let is_digits = !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
     text.parse().ok().filter(|_| is_digits)
 }

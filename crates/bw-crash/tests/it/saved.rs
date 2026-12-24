@@ -5,7 +5,7 @@
 use bw_core::time::Timestamp;
 use bw_crash::{KEPT, Location, Process, Report, Reports, Saved};
 
-use crate::support::{from_an_earlier_run, names_in, ours, report_of};
+use crate::support::{from_an_earlier_run, held, names_in, ours, report_of};
 
 /// `names`, sorted as [`names_in`] gives them.
 fn sorted(names: impl IntoIterator<Item = String>) -> Vec<String> {
@@ -21,7 +21,7 @@ fn a_report_removes_the_oldest_of_an_earlier_run_beyond_ten() {
     for second in 20..30 {
         from_an_earlier_run(&folder, second);
     }
-    let reports = Reports::in_data_dir(dir.path());
+    let reports = held(dir.path());
 
     reports
         .keep(&report_of(Process::Engine), Timestamp(30))
@@ -39,7 +39,7 @@ fn a_report_of_a_clock_set_back_is_kept_over_newer_ones_of_an_earlier_run() {
     for second in 20..30 {
         from_an_earlier_run(&folder, second);
     }
-    let reports = Reports::in_data_dir(dir.path());
+    let reports = held(dir.path());
 
     reports
         .keep(&report_of(Process::Engine), Timestamp(5))
@@ -52,8 +52,7 @@ fn a_report_of_a_clock_set_back_is_kept_over_newer_ones_of_an_earlier_run() {
 #[test]
 fn a_report_is_named_by_its_time_and_process_and_listed_newest_first() {
     let dir = tempfile::tempdir().expect("temp dir");
-    let reports = Reports::in_data_dir(dir.path());
-    std::fs::create_dir(dir.path().join("crashes")).expect("folder");
+    let reports = held(dir.path());
     std::fs::write(dir.path().join("crashes/notes.txt"), "not a report").expect("write");
 
     for second in [1_766_590_212, 1_766_590_300] {
@@ -101,7 +100,7 @@ fn listed(reports: &Reports) -> Vec<Report> {
 #[test]
 fn of_two_reports_of_one_process_in_one_second_the_first_is_kept() {
     let dir = tempfile::tempdir().expect("temp dir");
-    let reports = Reports::in_data_dir(dir.path());
+    let reports = held(dir.path());
     let first = not_fatal_from("crates/a.rs");
 
     reports.keep(&first, Timestamp(5)).expect("kept");
@@ -115,7 +114,7 @@ fn of_two_reports_of_one_process_in_one_second_the_first_is_kept() {
 #[test]
 fn of_two_crashes_in_one_second_both_are_kept_and_the_first_is_listed_first() {
     let dir = tempfile::tempdir().expect("temp dir");
-    let reports = Reports::in_data_dir(dir.path());
+    let reports = held(dir.path());
     let first = report_of(Process::Engine);
     let second = Report {
         location: Some(Location {
@@ -137,7 +136,7 @@ fn a_name_another_file_holds_is_passed_over_never_written_over() {
     let folder = dir.path().join("crashes");
     std::fs::create_dir(&folder).expect("folder");
     std::fs::write(folder.join(ours(5, 0)), "another program's").expect("write");
-    let reports = Reports::in_data_dir(dir.path());
+    let reports = held(dir.path());
 
     reports
         .keep(&report_of(Process::Engine), Timestamp(5))
@@ -155,7 +154,7 @@ fn a_report_half_written_before_never_holds_up_one() {
     std::fs::create_dir(&folder).expect("folder");
     let left = format!("{}.partial", ours(5, 0));
     std::fs::write(folder.join(&left), "{\"vers").expect("write");
-    let reports = Reports::in_data_dir(dir.path());
+    let reports = held(dir.path());
 
     reports
         .keep(&report_of(Process::Engine), Timestamp(5))
@@ -174,7 +173,7 @@ fn a_report_half_written_goes_once_ten_are_newer() {
     for second in 20..29 {
         from_an_earlier_run(&folder, second);
     }
-    let reports = Reports::in_data_dir(dir.path());
+    let reports = held(dir.path());
 
     reports
         .keep(&report_of(Process::Engine), Timestamp(30))
@@ -190,8 +189,10 @@ fn a_report_makes_no_data_folder_that_is_gone() {
     let gone = dir.path().join("data");
     let reports = Reports::in_data_dir(&gone);
 
+    let is_held = reports.hold_run(Timestamp(0));
     let kept = reports.keep(&report_of(Process::Engine), Timestamp(1));
 
+    assert!(is_held.is_err());
     assert!(kept.is_err());
     assert!(!gone.exists());
 }
@@ -202,7 +203,7 @@ fn the_folder_and_its_reports_are_the_owners_alone() {
     use std::os::unix::fs::PermissionsExt;
 
     let dir = tempfile::tempdir().expect("temp dir");
-    let reports = Reports::in_data_dir(dir.path());
+    let reports = held(dir.path());
 
     reports
         .keep(&report_of(Process::Engine), Timestamp(1))
