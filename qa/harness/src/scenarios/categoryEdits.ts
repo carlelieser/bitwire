@@ -16,18 +16,19 @@ const spec = (id: string, docRefs: string[], expected: string, severityIfFail: C
 const SECTION = "FEATURES §F-5.1 Settings, Categories";
 const EDITABLE = `${SECTION}: "Built-ins are editable, not deletable; **Restore built-in categories** resets them."`;
 const KEEPS = 'FEATURES §F-3.3 When: "A change to the categories leaves jobs in the category they have; a job whose category is removed takes the one the rules give it then."';
-const REMOVE_ROW = 'FEATURES §F-5.1 Confirmation dialogs, Remove category: "Remove {name}?"; one: "1 download in it will go to the category its name gives it. A category you chose by hand for it is forgotten, and if sorting put it in its folder, it moves to the folder of the category it gets."; **Keep** / **Remove**';
+const REMOVE_ROW = 'P-52 (QA-QB5), to be FEATURES §F-5.1 Confirmation dialogs, Remove category: "Remove {name}?"; one: "1 download in it will go to the category its name gives it. A category you chose by hand for it is forgotten. A file already saved stays where it is; if it hasn\'t started and sorting put it in this folder, it goes to the folder of the category it gets."; **Keep** / **Remove**';
+const FINISHED = 'FEATURES §F-3.3 By hand: "A finished job takes a new category, and no other change."';
 const RESTORE_ROW = 'FEATURES §F-5.1 Confirmation dialogs, Restore built-in categories: "Restore the built-in categories?"; "Their names, extensions, and folders go back to Bitwire\'s. Your own categories stay."; **Keep** / **Restore**';
 const SAFE = 'FEATURES §F-5.1 Confirmation dialogs: "The safe button is the default and answers `Enter` and `Esc`"';
 
 const BINS = "/home/qa/Bins";
-const ONE_DOWNLOAD = "1 download in it will go to the category its name gives it. A category you chose by hand for it is forgotten, and if sorting put it in its folder, it moves to the folder of the category it gets.";
+const ONE_DOWNLOAD = "1 download in it will go to the category its name gives it. A category you chose by hand for it is forgotten. A file already saved stays where it is; if it hasn't started and sorting put it in this folder, it goes to the folder of the category it gets.";
 const RESTORE_BODY = "Their names, extensions, and folders go back to Bitwire's. Your own categories stay.";
 
 const SET03 = {
   renamed: spec("1.1", [EDITABLE, KEEPS], "the row reads Images of disks; file.iso's job is still in disk_images and its file is still in /home/qa/Downloads/Disk images", "S2"),
   asks: spec("2.1", [REMOVE_ROW, SAFE], "the dialog is titled Remove Raw data?, has the one-download text exactly and Keep and Remove, with Keep focused", "S3"),
-  moved: spec("3.1", [KEEPS, REMOVE_ROW], "Raw data is gone; small.bin's job is in other, and its file is in /home/qa/Downloads/Other with the fixture's SHA-256 and no longer in /home/qa/Bins", "S2"),
+  moved: spec("3.1", [KEEPS, FINISHED, REMOVE_ROW], "Raw data is gone; small.bin's job is in other; its file is still in /home/qa/Bins with the fixture's SHA-256, and no small.bin is anywhere else", "S1"),
   restoreAsks: spec("4.1", [RESTORE_ROW], "the dialog has the Restore title and text exactly, and Keep and Restore", "S3"),
   restored: spec("5.1", [EDITABLE, RESTORE_ROW], "the row reads Disk images again, and Your categories is as it was", "S2"),
 };
@@ -92,12 +93,13 @@ async function stepRemove(context: ScenarioContext): Promise<boolean> {
   await waitFor("Raw data gone from Your categories", 5_000, async () => ((await categoryLists(app)).user.every((item) => item.name !== "Raw data") ? true : undefined));
   const small = await waitForJob(context, "small.bin", { label: "category is not raw-data", boundMs: 10_000, isMet: (job) => job.category !== "raw-data" }).catch(() => waitForState(context, "small.bin", "complete", 5_000));
   const shots = await context.evidence.step("step3-removed", app);
-  const other = `${context.config.guest.downloadsDir}/Other/small.bin`;
-  const sha256 = await waitFor("small.bin in the Other folder", 10_000, () => guestSha256(context.guest, other)).catch(() => undefined);
-  const found = await context.guest.exec("find /home/qa -maxdepth 4 -name 'small.bin*' 2>/dev/null || true");
-  const isMoved = small.category === "other" && sha256 === expectedDigest(fixtureById("FX-SMALL")) && !found.includes(`${BINS}/small.bin`);
-  context.record.verify(SET03.moved, { isMet: isMoved, observed: `${describeNames(await categoryLists(app))}\n${other}: ${sha256 ?? "missing"}\nfiles found:\n${found}\njob: ${JSON.stringify(small)}`, evidence: shots });
-  return isMoved;
+  await app.browser.pause(3_000);
+  const kept = `${BINS}/small.bin`;
+  const sha256 = await guestSha256(context.guest, kept);
+  const found = (await context.guest.exec("find /home/qa -maxdepth 4 -name 'small.bin*' 2>/dev/null || true")).trim();
+  const isKept = small.category === "other" && sha256 === expectedDigest(fixtureById("FX-SMALL")) && found === kept;
+  context.record.verify(SET03.moved, { isMet: isKept, observed: `${describeNames(await categoryLists(app))}\n${kept}: ${sha256 ?? "missing"}\nfiles found 3 s after Remove:\n${found}\njob: ${JSON.stringify(small)}`, evidence: shots });
+  return isKept;
 }
 
 async function stepRestore(context: ScenarioContext): Promise<boolean> {
@@ -122,9 +124,9 @@ async function stepRestore(context: ScenarioContext): Promise<boolean> {
 async function runSet03(context: ScenarioContext): Promise<boolean> {
   await prepare(context);
   await stepRename(context);
-  const isMoved = await stepRemove(context);
+  const isKept = await stepRemove(context);
   const isRestored = await stepRestore(context);
-  return isMoved && isRestored;
+  return isKept && isRestored;
 }
 
 export const CATEGORY_EDIT_SCENARIOS: Scenario[] = [

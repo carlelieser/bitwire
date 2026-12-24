@@ -14,7 +14,9 @@ leave their check unscored until ruled.
 | QA-D2 | S2 | Linux | 2026-12-24T0558 · QA-WEL-01 2.2 | Privacy settings (usage statistics, crash reports) do not exist: absent from `settings.get`, and nowhere in the engine, desktop or UI code | PM: MVP feature to build |
 | QA-D3 | S3 | Linux | 2026-12-24T0623 · QA-ADD-03 3.2 | With every row a skipped duplicate, **Download** is disabled with no line saying why | Sent to lead |
 | QA-D4 | S2 | Linux | 2026-12-24T1131 · QA-CLI-01 2.1–5.2, 7.1 | The CLI has only `config`: `add`, `ls`, `pause`, `resume`, `rm` and `limit` are unknown subcommands | P-42: closes when the F-5.2 status clause merges; its checks then score NOT BUILT |
-| QA-DB1 | S3 | Linux | 2026-12-24T1241 · QA-SET-00 1.1 | Settings lists Categories between Downloads and Connections; FEATURES lists it after Limits | Sent to Lead B |
+| QA-DB1 | S3 | Linux | 2026-12-24T1241 · QA-SET-00 1.1 | Settings lists Categories between Downloads and Connections; FEATURES lists it after Limits | Lead B: accepted, the list changes (`fix/settings-section-order`) |
+| QA-DB2 | S3 | Linux | 2026-12-24T1257 · QA-SET-03 2.1 | The Remove category dialog says a finished download's file "moves to the folder of the category it gets"; it stays, which P-52 rules is right, so the sentence is wrong | Lead B: `fix/remove-category-wording` |
+| QA-DB3 | S3 | Linux (GNOME Wayland) | 2026-12-24T1245, T1249 · QA-SET-03 setup; QA-SET-40 1.2 not yet run | `Ctrl+,` with Settings open behind the main window brings nothing forward and asks for no attention | Lead B: `fix/linux-window-activation` (A-114) |
 
 ### QA-D1: no welcome flow on first launch
 
@@ -84,6 +86,38 @@ leave their check unscored until ruled.
   and `.text.txt`.
 - Either the list or the sentence is to change; nothing else depends on it.
 
+### QA-DB2: the Remove category dialog promises a move that does not happen
+
+- Doc: P-52 (QA-QB5), the text FEATURES §F-5.1 Confirmation dialogs takes for
+  Remove category: "A file already saved stays where it is; if it hasn't
+  started and sorting put it in this folder, it goes to the folder of the
+  category it gets." FEATURES §F-3.3: "A finished job takes a new category,
+  and no other change."
+- Observed (main 216b7b73): the dialog reads "…and if sorting put it in its
+  folder, it moves to the folder of the category it gets." After **Remove**
+  the job's category is `other` and `/home/qa/Bins/small.bin` is where it
+  was. The engine is right; the sentence is not. Nothing is lost.
+- Steps: sorting on; add a category "Raw data" (bin, `/home/qa/Bins`);
+  download `small.bin`; **Remove** on Raw data; **Remove**.
+- Severity S3 by criteria §4: wording that misstates what happened.
+- Evidence: run 2026-12-24T1257, `QA-SET-03/step2-remove-dialog.*` and
+  `step3-removed.*`. That run scored the old expectation; the scenario now
+  expects P-52's text and the file left in place, and is to be run again.
+
+### QA-DB3: an open Settings window is not brought forward
+
+- Doc: P-52 (QA-QB4), to be FEATURES §F-5.1 Settings, Window: "opening it
+  while it is open brings it to the front with focus, by the system's
+  activation request where focus is guarded (Wayland's `xdg-activation`), and
+  asks for attention if even that is refused."
+- Observed (main 216b7b73, Ubuntu 26.04.1, GNOME on Wayland): with Settings
+  open and the main window in front of it, `Ctrl+,` in the main window
+  changes nothing on screen; Settings stays behind.
+- Steps: `Ctrl+,`; click the main window so it covers Settings; `Ctrl+,`.
+- Evidence: runs 2026-12-24T1245 and T1249 (both harness-blocked for this
+  reason), `QA-SET-03/failure.frame.png`. QA-SET-40 check 1.2 scores it from
+  the next run. Tray and menu triggers are not yet exercised.
+
 ## Open questions
 
 | Id | To | Run · check | Question | Status |
@@ -94,8 +128,8 @@ leave their check unscored until ruled.
 | QA-QB1 | Architect | — · QA-CRH-02 | How can QA make the engine and the desktop shell crash on purpose, and what proves that nothing was sent? | Ruled in A-100 |
 | QA-QB2 | Product | 2026-12-24T1229 · QA-SET-40 2.6, 3.1 | Settings → Limits has no "Yield to other apps" and `settings.get` no `limits.auto`, while F-2.12, which it belongs to, is `v1`. MVP or v1? | Ruled in P-51: v1, left out until built (#232) |
 | QA-QB3 | Product | 2026-12-24T1235 · QA-ADP-01 | F-6.1 said adapters are "Visible to users only as a list under Settings → Advanced → Adapters"; main has no such list. MVP, or drop the sentence? | Ruled in P-51: no list; sentence rewritten (#232) |
-| QA-QB4 | Product | 2026-12-24T1245, T1249 · QA-SET-03 setup | With Settings open behind the main window, `Ctrl+,` in the main window brings nothing forward on GNOME Wayland. FEATURES says only "single instance; opened by `⌘,` / `Ctrl+,`, the tray, or the app menu". Should it come to the front? | Open |
-| QA-QB5 | Product | 2026-12-24T1257 · QA-SET-03 3.1 | Removing a category with a finished download that sorting put in its folder: the dialog says the file "moves to the folder of the category it gets"; the job's category changes and the file stays. F-3.3 Folder reads as if a named file never moves. Which is intended? | Open |
+| QA-QB4 | Product | 2026-12-24T1245, T1249 · QA-SET-03 setup | With Settings open behind the main window, `Ctrl+,` in the main window brings nothing forward on GNOME Wayland. FEATURES says only "single instance; opened by `⌘,` / `Ctrl+,`, the tray, or the app menu". Should it come to the front? | Ruled in P-52: yes, on every platform; QA-DB3 |
+| QA-QB5 | Product | 2026-12-24T1257 · QA-SET-03 3.1 | Removing a category with a finished download that sorting put in its folder: the dialog says the file "moves to the folder of the category it gets"; the job's category changes and the file stays. F-3.3 Folder reads as if a named file never moves. Which is intended? | Ruled in P-52: the file stays, the dialog\'s sentence changes; QA-DB2 |
 
 ## Not defects (checked against the docs)
 

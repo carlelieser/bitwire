@@ -1,6 +1,7 @@
 import { chooseSection, openSettings, sectionList, settingsHandles, type SectionView } from "../app/settings.ts";
 import { waitForMainWindow } from "../app/screens.ts";
 import { press, typeText } from "../app/ui.ts";
+import { checkRaise } from "./steps/settingsRaise.ts";
 import type { Scenario, ScenarioContext } from "../run/context.ts";
 import type { CheckSpec } from "../run/recorder.ts";
 import { waitFor } from "../run/wait.ts";
@@ -30,6 +31,7 @@ const SECTION_SPECS = new Map(
 
 const SET40 = {
   window: spec("1.1", [`${SETTINGS}, Window: "Separate, 760 × 560 pt, centered, single instance; opened by \`⌘,\` / \`Ctrl+,\`, the tray, or the app menu"`], "Ctrl+, opens a separate settings window, and a second Ctrl+, opens no other", "S2"),
+  raise: spec("1.2", ['P-52 (QA-QB4), to be FEATURES §F-5.1 Settings, Window: "opening it while it is open brings it to the front with focus, by the system\'s activation request where focus is guarded (Wayland\'s `xdg-activation`), and asks for attention if even that is refused."'], "with Settings open behind the main window, Ctrl+, in the main window gives Settings the keyboard focus within 5 s", "S3"),
   restore: spec("2.8", [RESET], "every section ends with Restore defaults", "S3"),
   engine: spec("3.1", [`${SETTINGS}, Accept: "every control's change is observable through \`settings.get\` within 1 s"`], "each engine key's value in settings.get equals the documented default its control shows", "S2"),
 };
@@ -122,6 +124,7 @@ async function runSet40(context: ScenarioContext): Promise<boolean> {
   record.verify(SET40.restore, { isMet: withoutRestore.length === 0, observed: withoutRestore.length ? `no Restore defaults in: ${withoutRestore.join(", ")}` : "every section ends with Restore defaults", evidence: [] });
   const engineWrong = await engineDifferences(context);
   record.verify(SET40.engine, { isMet: engineWrong.differences.length === 0, observed: `${engineWrong.differences.join("; ") || "every key at its documented default"}\n${engineWrong.shown}`, evidence: [] });
+  await checkRaise(context, SET40.raise);
   return isAllDefault;
 }
 

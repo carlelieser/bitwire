@@ -44,6 +44,7 @@ QA-SET-00's. Categories is built (the line stopped naming it in #227).
 - Steps:
   1. `Ctrl+,` on the real keyboard with the main window focused — wait: a second window, bound 10 s.
      - Check 1.1 [D1]: a separate Settings window opens; pressing `Ctrl+,` again opens no third window.
+     - Check 1.2 (run last, so a window left behind disturbs no other check) [P-52, QA-QB4; to be FEATURES §F-5.1 Settings, Window: "opening it while it is open brings it to the front with focus, by the system's activation request where focus is guarded (Wayland's `xdg-activation`), and asks for attention if even that is refused."]: click the main window's title bar so Settings is behind it, press `Ctrl+,` — wait: Settings has the keyboard focus, bound 5 s. Added 2026-12-24 after P-52.
   2. Open each section in turn; record its text and each control's value as the app exposes it (role, name, value).
      - Check 2.1 [D2, D10]: General's values are D2's; rows D10 names as waiting are absent, and no other row of the table is missing.
      - Check 2.2 [D3]: Appearance.
@@ -170,7 +171,7 @@ QA-SET-00's. Categories is built (the line stopped naming it in #227).
 - Tier: MVP.
 - Documentation:
   - D1 `FEATURES.md` §F-5.1 Settings, **Categories**: "Built-ins are editable, not deletable; **Restore built-in categories** resets them."
-  - D2 `FEATURES.md` §F-5.1 Confirmation dialogs, Remove category: title "Remove {name}?"; "1 download in it will go to the category its name gives it. A category you chose by hand for it is forgotten, and if sorting put it in its folder, it moves to the folder of the category it gets."; none: "No downloads are in it."
+  - D2 `FEATURES.md` §F-5.1 Confirmation dialogs, Remove category: title "Remove {name}?"; "1 download in it will go to the category its name gives it. A category you chose by hand for it is forgotten. A file already saved stays where it is; if it hasn't started and sorting put it in this folder, it goes to the folder of the category it gets." (P-52's text, which FEATURES takes in `fix/remove-category-wording`; main still has the earlier sentence); none: "No downloads are in it."
   - D3 same table, Restore built-in categories: "Restore the built-in categories?"; "Their names, extensions, and folders go back to Bitwire's. Your own categories stay."
   - D4 `FEATURES.md` §F-3.3 When: "A change to the categories leaves jobs in the category they have; a job whose category is removed takes the one the rules give it then."
   - D5 `FEATURES.md` §F-5.1 Settings, **Categories**: "**Remove** reads how many downloads are in the category and asks (below); while it reads, the row is busy ("Counting…") and every **Remove** is off"
@@ -181,7 +182,7 @@ QA-SET-00's. Categories is built (the line stopped naming it in #227).
   2. **Remove** on "Raw data" — wait: the dialog, bound 10 s.
      - Check 2.1 [D2]: title "Remove Raw data?", the one-download text exactly, buttons as the table gives (recorded); the safe choice has focus (DESIGN confirmation rules).
   3. Confirm — wait: the row is gone, bound 5 s.
-     - Check 3.1 [D2, D4]: `small.bin`'s job is in `other`; within 10 s its file is in `/home/qa/Downloads/Other`, where the dialog's text says it moves, with the same SHA-256, and no longer in `/home/qa/Bins`. Held UNCLEAR while QA-QB5 is open (the dialog and F-3.3 Folder disagree about a finished file).
+     - Check 3.1 [D2, D4]: `small.bin`'s job is in `other`; 3 s later its file is still in `/home/qa/Bins` with the same SHA-256 and no `small.bin` is anywhere else ("A finished job takes a new category, and no other change.", F-3.3). Changed 2026-12-24: the check first asked for the file in `/home/qa/Downloads/Other`, as the dialog then said; P-52 (QA-QB5) ruled that a saved file never moves and gave the dialog new words.
   4. **Restore built-in categories** — wait: the dialog, bound 5 s.
      - Check 4.1 [D3]: the title and text exactly.
   5. **Restore** — wait: the row, bound 5 s.
