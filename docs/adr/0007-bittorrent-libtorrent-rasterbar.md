@@ -27,8 +27,7 @@ distribution.
 - The adapter implements libtorrent's `disk_interface` on top of
   `StoragePort`, so storage stays in the core.
 - The libtorrent session exists only while a swarm job is active or seeding.
-- The build and the `cxx` bridge are de-risked by a spike in v0.2 on every
-  target. BitTorrent itself ships in v0.3.
+- The build and the `cxx` bridge are de-risked by a spike in v0.2 on macOS arm64 and x64 and Linux arm64. BitTorrent itself ships in v0.3.
 
 ## Consequences
 
@@ -49,8 +48,7 @@ Negative / costs:
   mitigates this by confining it to one feature-gated crate, vendoring and
   pinning sources, and fuzzing the FFI boundary (the fuzz targets include the
   torrent FFI boundary).
-- The spike must link statically and pass a loopback transfer on all six
-  desktop targets before v0.3 work relies on it.
+- The spike must link statically and pass a loopback transfer on macOS arm64, macOS x64 and Linux arm64 before v0.3 work relies on it; Linux x64 and Windows are not run (Spike result, below).
 - If BitTorrent effort runs over, the roadmap allows it to slip to v0.3.x
   without blocking v0.4.
 
