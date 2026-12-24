@@ -500,6 +500,7 @@ adapter may therefore also return a `SwarmPort` (ADR-0004):
 pub trait SwarmPort: Send + Sync {
     async fn join(&self, job: SwarmJob, storage: Arc<dyn StoragePort>)
         -> Result<Box<dyn SwarmSession>, ProtocolError>;
+    fn listen_port(&self) -> Option<u16> { None }    // what trackers are told; None: none
 }
 
 #[async_trait]
@@ -753,6 +754,16 @@ pub struct SwarmJob {
   Re-download empties the bitfield but keeps the selection and the totals
   sent and received, and a torrent job's link cannot be replaced
   (`job.refreshSource` refuses it), since it names the torrent.
+- **Trackers.** While a session is joined, the job's announcer (`bw-app`
+  `torrent::announce`) runs beside it on the engine's clock through
+  `TrackerPort`, as FEATURES F-2.10 "Announces" sets out: it hands the
+  peers trackers return to `add_peers`, and gives `x.pe` peers once at
+  join to a torrent not known to be private. A tracker's failure only
+  changes that tracker's backoff: it never fails or retries the job.
+  `SwarmPort::listen_port` says which port to announce; an adapter that
+  listens on none, or does not say, has nothing announced for it.
+  `Engine::torrent_trackers` reads each tracker by origin with what it
+  last said while the job runs.
 - **Move guard.** Moving or renaming a torrent job is to move every
   placed file, its parts, and its part store as one claim set through
   `edit::relocate`, keeping the bitfield; FEATURES F-2.10 gains the rule
@@ -920,7 +931,8 @@ struct that implements the same trait (see
   positional writes. Each job gets a bounded write queue (16 MiB);
   backpressure from a slow disk throttles network reads instead of growing
   memory.
-- **`Checkpointer` task** runs once per second: for every job with new
+- **`Checkpointer` task** runs once per second while a job writes (with
+  none it sets no timer, so an idle engine never wakes): for every job with new
   blocks it syncs the part file, then commits all changed segment maps in one
   SQLite transaction. The write queue is drained first.
 - **`StateWriter` thread** is the only SQLite writer; reads use a small
