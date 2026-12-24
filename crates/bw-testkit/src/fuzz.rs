@@ -7,6 +7,7 @@ use bw_core::checksum::Digest;
 use bw_core::filename::sanitize;
 use bw_core::job::{Event, JobErrorKind, PauseReason, ResumeScope, State, StepIndex, transition};
 use bw_core::locator::Locator;
+use bw_core::text::invisible;
 
 /// Every target by name; the names match `fuzz/fuzz_targets/*.rs`.
 /// A fuzz target: takes arbitrary bytes, panics on a broken property.
@@ -98,10 +99,60 @@ pub fn job_events(data: &[u8]) {
     }
 }
 
-const DEVICE_NAMES: [&str; 22] = [
-    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
-    "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+const DEVICE_NAMES: [&str; 32] = [
+    "CON",
+    "PRN",
+    "AUX",
+    "NUL",
+    "CONIN$",
+    "CONOUT$",
+    "COM0",
+    "COM1",
+    "COM2",
+    "COM3",
+    "COM4",
+    "COM5",
+    "COM6",
+    "COM7",
+    "COM8",
+    "COM9",
+    "COM\u{b9}",
+    "COM\u{b2}",
+    "COM\u{b3}",
+    "LPT0",
+    "LPT1",
+    "LPT2",
+    "LPT3",
+    "LPT4",
+    "LPT5",
+    "LPT6",
+    "LPT7",
+    "LPT8",
+    "LPT9",
+    "LPT\u{b9}",
+    "LPT\u{b2}",
+    "LPT\u{b3}",
 ];
+
+/// Invisible characters no context keeps; the joiners are kept where they
+/// join, which `invisible::keep` decides.
+const INVISIBLE: [char; 13] = [
+    '\u{ad}', '\u{200b}', '\u{200e}', '\u{200f}', '\u{2028}', '\u{2029}', '\u{2060}', '\u{2061}', '\u{2062}',
+    '\u{2063}', '\u{2064}', '\u{feff}', '\u{180e}',
+];
+
+/// Whether `name` is `NAME~N.EXT` as Windows writes a long name's short
+/// one: one to six characters of any script, `~`, digits, and an extension
+/// of at most three characters.
+fn is_short_name(name: &str) -> bool {
+    let (stem, extension) = name.rsplit_once('.').unwrap_or((name, ""));
+    let Some((before, number)) = stem.rsplit_once('~') else {
+        return false;
+    };
+    let is_numbered = !number.is_empty() && number.chars().all(|digit| digit.is_ascii_digit());
+    let is_head = (1..=6).contains(&before.chars().count());
+    is_numbered && is_head && extension.chars().count() <= 3
+}
 
 /// A sanitized name is a single plain component that is safe on every
 /// platform, and sanitizing it again changes nothing.
@@ -132,6 +183,13 @@ pub fn filename(data: &[u8]) {
         "trailing dot or space in {cleaned:?}"
     );
     assert!(!DEVICE_NAMES.contains(&stem.as_str()), "device name {cleaned:?}");
+    assert!(!cleaned.contains(INVISIBLE), "invisible character in {cleaned:?}");
+    assert_eq!(
+        invisible::keep(&cleaned),
+        cleaned,
+        "rule not idempotent on {cleaned:?}"
+    );
+    assert!(!is_short_name(&cleaned), "short name {cleaned:?}");
     assert_eq!(sanitize(&cleaned), cleaned, "not a fixed point");
 }
 

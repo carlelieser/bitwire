@@ -8,6 +8,7 @@ use std::future::{Future, poll_fn};
 use std::task::Poll;
 use std::time::Duration;
 
+use bw_testkit::fakes::PausedClock;
 use tokio::sync::watch;
 
 /// Longer than any wait a test sets up.
@@ -24,6 +25,28 @@ pub async fn within<T>(future: impl Future<Output = T>) -> Option<T> {
 /// has done all it would do now: paused time moves on only then.
 pub async fn idle() {
     tokio::time::sleep(Duration::from_millis(1)).await;
+}
+
+/// Turns of the other tasks [`settled`] lets run before it gives up.
+const SPINS: usize = 1_000;
+/// Turns in a row with the clock unread that show every task waits.
+const STILL: usize = 100;
+
+/// [`idle`], failing rather than hanging when a task never waits: paused
+/// time moves only once every task waits, so a task that runs on, as two
+/// that keep waking each other do, would hold [`idle`] for ever. Every
+/// such loop in the engine reads `clock` as it turns.
+pub async fn settled(clock: &PausedClock) {
+    let mut still = 0;
+    for _ in 0..SPINS {
+        let before = clock.reads();
+        tokio::task::yield_now().await;
+        still = if clock.reads() == before { still + 1 } else { 0 };
+        if still == STILL {
+            return idle().await;
+        }
+    }
+    panic!("a task kept running without waiting, past {SPINS} turns");
 }
 
 /// The changes a test looks again after.
