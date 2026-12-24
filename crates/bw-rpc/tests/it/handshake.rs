@@ -20,6 +20,17 @@ async fn hello_with_the_token_grants_admin() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn hello_ignores_a_field_of_the_client_it_does_not_know() {
+    let mut peer = Peer::start().await;
+    let mut params = hello(TOKEN, &[1]);
+    params["client"]["zzUnknown"] = json!(true);
+
+    let response = peer.call("api.hello", params).await;
+
+    assert_eq!(response.result.expect("a result")["version"], 1);
+}
+
+#[tokio::test(start_paused = true)]
 async fn hello_lists_the_methods_the_router_serves_sorted() {
     let mut peer = Peer::start().await;
 

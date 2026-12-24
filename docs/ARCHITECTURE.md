@@ -1674,8 +1674,9 @@ refuses a field the engine does not know (`invalid_params`, `data.path`
 naming it where it was given, such as `options.startAt` or
 `options.credentials.zz`, and a message that gives the reason only), so a
 client can add a field to an object and never have an engine that predates
-it act as if it were absent; a method's top-level params do not refuse one
-yet. The API version changes only when a field is removed, renamed, or
+it act as if it were absent, except api.hello's client, which ignores fields
+it does not know, so clients of every version reach negotiation; a method's
+top-level params do not refuse one yet. The API version changes only when a field is removed, renamed, or
 changes meaning.
 `job.add` takes the plugin values PLUGINS §7.5 defines: an entry's
 `answers` and `stepOptions`, the call's `options.stepOptions`, each a map

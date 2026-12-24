@@ -21,7 +21,8 @@ pub enum Scope {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
+/// Ignores fields it does not know, so a client of any version reaches negotiation.
+#[schemars(extend("additionalProperties" = true))]
 pub struct ClientInfo {
     pub name: String,
     pub version: String,

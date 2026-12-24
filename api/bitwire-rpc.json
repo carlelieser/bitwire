@@ -776,7 +776,8 @@
         "type": "object"
       },
       "ClientInfo": {
-        "additionalProperties": false,
+        "additionalProperties": true,
+        "description": "Ignores fields it does not know, so a client of any version reaches negotiation.",
         "properties": {
           "name": {
             "type": "string"

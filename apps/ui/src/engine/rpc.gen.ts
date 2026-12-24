@@ -361,6 +361,9 @@ export interface ChecksumView {
   verifiedAt?: number;
 }
 
+/**
+ * Ignores fields it does not know, so a client of any version reaches negotiation.
+ */
 export interface ClientInfo {
   name: string;
   version: string;
