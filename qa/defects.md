@@ -13,6 +13,7 @@ leave their check unscored until ruled.
 | QA-D1 | S2 | Linux | 2026-12-24T0558 · QA-WEL-01 1.1 | No welcome flow: the first launch opens straight on the main window | PM: MVP feature to build |
 | QA-D2 | S2 | Linux | 2026-12-24T0558 · QA-WEL-01 2.2 | Privacy settings (usage statistics, crash reports) do not exist: absent from `settings.get`, and nowhere in the engine, desktop or UI code | PM: MVP feature to build |
 | QA-D3 | S3 | Linux | 2026-12-24T0623 · QA-ADD-03 3.2 | With every row a skipped duplicate, **Download** is disabled with no line saying why | Sent to lead |
+| QA-D4 | S2 | Linux | 2026-12-24T1131 · QA-CLI-01 2.1–5.2, 7.1 | The CLI has only `config`: `add`, `ls`, `pause`, `resume`, `rm` and `limit` are unknown subcommands | Sent to lead |
 
 ### QA-D1: no welcome flow on first launch
 
@@ -39,6 +40,22 @@ leave their check unscored until ruled.
   false); no `telemetry` setting anywhere in `crates/`, `apps/desktop` or
   `apps/ui` at a3b39064.
 - Evidence: `QA-WEL-01` check 2.2 in `report.md`; `guest-state.tgz`.
+
+### QA-D4: the CLI's job commands do not exist
+
+- Doc: FEATURES §F-5.2 CLI (MVP, current), Commands table: `add`, `ls`,
+  `pause`, `resume`, `rm`, `limit` and the others. FEATURES has no status
+  clause for them and `docs/TODO.md` has no line, so a FAIL by criteria §2.
+  ROADMAP places "CLI, completions" in phase 4.
+- Reproduce: Linux build of main 4e95327a; `bitwire add --help` (or `ls`,
+  `pause`, `resume`, `rm`, `limit`).
+- Expected: each command exists; `bitwire add <url>` prints `Added <id>
+  <name>  <size> → <folder>`.
+- Observed: `error: unrecognized subcommand 'add'`, the usage line, exit 2,
+  for each of the six. `config show|get|set|reset` work, and so does
+  `--no-spawn` with no engine (exit 3, the two documented lines).
+- Evidence: `QA-CLI-01/commands.txt` and the report's check 2.1.
+
 
 ### QA-D3: disabled Download with no reason given
 
@@ -78,3 +95,9 @@ leave their check unscored until ruled.
 - After a confirmation dialog closes, focus goes to the page body rather than
   back to the row, so a second `Delete` does nothing until the row is clicked.
   To be checked against DESIGN's focus rules by a keyboard scenario.
+- In run 2026-12-24T1057 (QA-INT-01 step 2), `Shift+F10` meant for the job
+  list's header opened the web view's own menu (**Back**, **Forward**,
+  **Stop**, **Reload**) at the window's top left instead of the header
+  menu; the next run passed. The harness did not then confirm the header
+  title had the focus, and now does. Whether the web view's own menu should
+  ever show is a question for product if it is seen again.
