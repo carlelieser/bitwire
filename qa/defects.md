@@ -101,9 +101,7 @@ leave their check unscored until ruled.
   menu; the next run passed. The harness did not then confirm the header
   title had the focus, and now does. Whether the web view's own menu should
   ever show is a question for product if it is seen again.
-- (from QA B) On GNOME Wayland, `Ctrl+,` does not bring an open Settings
-  window to the front from behind the main window, and closing Settings
-  with WebDriver's closeWindow leaves the app unable to open it again; a
-  real `Alt+F4` closes it cleanly. Harness facts for now; to be scored
-  against DESIGN or FEATURES by a Settings scenario before either is
-  reported.
+- (from QA B) Settings windows on GNOME Wayland: product ruled both in
+  P-52; `Ctrl+,` not raising an open Settings window is defect QA-DB3 (QA
+  B's list). A WebDriver closeWindow on Settings is not used by the
+  harness; real `Alt+F4` closes it.
