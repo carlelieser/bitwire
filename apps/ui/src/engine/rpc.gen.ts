@@ -765,6 +765,12 @@ export interface JobView {
    */
   createdAt: number;
   /**
+   * The texts shown cut to their bound (ARCHITECTURE §9.2): of a job
+   * stored before the bounds, or what a server or the engine wrote.
+   * Absent when none was cut.
+   */
+  cut?: JobText[];
+  /**
    * The folder its files go to, fixed when the job was added; one
    * category sorting chose follows the category until the file is named.
    */
@@ -862,12 +868,6 @@ export interface JobView {
    */
   targetConnections?: number;
   totalBytes?: number;
-  /**
-   * The texts shown cut to their bound (ARCHITECTURE §9.2): of a job
-   * stored before the bounds, or what a server or the engine wrote.
-   * Absent when none was cut.
-   */
-  truncated?: JobText[];
 }
 
 /**

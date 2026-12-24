@@ -1814,6 +1814,13 @@
             "format": "int64",
             "type": "integer"
           },
+          "cut": {
+            "description": "The texts shown cut to their bound (ARCHITECTURE §9.2): of a job\nstored before the bounds, or what a server or the engine wrote.\nAbsent when none was cut.",
+            "items": {
+              "$ref": "#/components/schemas/JobText"
+            },
+            "type": "array"
+          },
           "directory": {
             "description": "The folder its files go to, fixed when the job was added; one\ncategory sorting chose follows the category until the file is named.",
             "type": [
@@ -1999,13 +2006,6 @@
               "integer",
               "null"
             ]
-          },
-          "truncated": {
-            "description": "The texts shown cut to their bound (ARCHITECTURE §9.2): of a job\nstored before the bounds, or what a server or the engine wrote.\nAbsent when none was cut.",
-            "items": {
-              "$ref": "#/components/schemas/JobText"
-            },
-            "type": "array"
           }
         },
         "required": [
