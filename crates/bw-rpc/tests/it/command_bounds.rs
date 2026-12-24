@@ -161,7 +161,7 @@ async fn removed_without_files(listing: Listing) -> (Peer, Vec<Value>, Value) {
     let mut ids: Vec<Value> = Vec::new();
     while ids.len() < 3 {
         let event = peer.notification_named("job.state").await;
-        if event["job"]["state"] == "complete" {
+        if event["job"]["state"] == "complete" && !ids.contains(&event["id"]) {
             ids.push(event["id"].clone());
         }
     }
