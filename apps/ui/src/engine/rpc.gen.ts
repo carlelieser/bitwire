@@ -580,7 +580,7 @@ export type Include = "segments" | "connections" | "request" | "log";
 /**
  * Stable kinds a failed job reports in `error.kind` (ARCHITECTURE §9.3).
  */
-export type JobErrorKind = "network" | "http_status" | "tls" | "auth_required" | "link_expired" | "remote_changed" | "no_source" | "checksum_mismatch" | "storage" | "signature_invalid" | "post_process" | "archive_password" | "archive_incomplete" | "scan_rejected" | "plugin_fault" | "host_key_unknown" | "file_exists";
+export type JobErrorKind = "network" | "http_status" | "tls" | "auth_required" | "link_expired" | "remote_changed" | "no_source" | "checksum_mismatch" | "storage" | "signature_invalid" | "post_process" | "archive_password" | "archive_incomplete" | "scan_rejected" | "plugin_fault" | "host_key_unknown" | "file_exists" | "internal";
 
 export interface JobErrorView {
   /**

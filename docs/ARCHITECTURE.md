@@ -2115,7 +2115,10 @@ A failed job carries `error { kind, message, detail?, challenge?, source_id? }` 
 `remote_changed`, `no_source`, `checksum_mismatch`, `storage`,
 `signature_invalid`, `post_process`, `archive_password`,
 `archive_incomplete`, `scan_rejected`, `plugin_fault`, `host_key_unknown`,
-`file_exists` (a file has the job's name under `skip` or `fail`).
+`file_exists` (a file has the job's name under `skip` or `fail`),
+`internal` (Bitwire itself failed: a bug, or damage to its own records,
+such as a swarm job the core built that does not fit its torrent; never
+retried, and never what a plugin reports).
 `detail` says what the failure was beyond its kind, when the engine could
 tell: `unresolved_host`, `untrusted_certificate`, for `file_exists` the
 policy that kept the file (`conflict_skip`, `conflict_fail`) or a folder

@@ -123,7 +123,8 @@ pub struct SwarmJob {
 impl SwarmJob {
     /// The refusal `SwarmPort::join` gives a job that does not fit its
     /// torrent: parts or priorities not one per file (none without
-    /// metadata), or a torrent that does not carry `info_hashes`.
+    /// metadata), or a torrent that does not carry `info_hashes`. The core
+    /// builds the job from its own record, so the refusal is `internal`.
     pub fn check(&self) -> Result<(), ProtocolError> {
         let files = self.torrent.as_ref().map_or(0, |torrent| torrent.files().len());
         let is_counted = self.parts.len() == files && self.priorities.len() == files;
@@ -135,7 +136,7 @@ impl SwarmJob {
             return Ok(());
         }
         let failure = AdapterFailure::new(
-            JobErrorKind::RemoteChanged,
+            JobErrorKind::Internal,
             Retry::Fatal,
             "the swarm job does not fit its torrent",
         );

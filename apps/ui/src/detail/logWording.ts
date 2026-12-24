@@ -80,6 +80,9 @@ function failedText(entry: Failed): string {
   if (detail !== undefined) {
     return `Failed: ${detail}`;
   }
+  if (entry.error === "internal") {
+    return entry.message === undefined ? "Failed: a problem in Bitwire" : `Failed: a problem in Bitwire (${entry.message})`;
+  }
   if (entry.storage === undefined) {
     return entry.message === undefined ? "Failed" : `Failed: ${entry.message}`;
   }

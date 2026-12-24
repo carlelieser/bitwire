@@ -4,6 +4,7 @@
 
 use std::sync::Arc;
 
+use bw_core::job::JobErrorKind;
 use bw_core::ports::{ProtocolError, Retry, StoragePort, SwarmEvent, SwarmJob};
 use bw_core::torrent::{FilePriority, InfoHashes, PieceSet};
 
@@ -40,6 +41,11 @@ fn assert_refused(error: Option<ProtocolError>, case: &str) {
         failure.retry,
         Retry::Fatal,
         "a misfit job's {case} refusal is retried"
+    );
+    assert_eq!(
+        failure.kind,
+        JobErrorKind::Internal,
+        "a misfit job's {case} refusal blames another than Bitwire"
     );
 }
 

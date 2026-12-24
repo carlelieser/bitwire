@@ -21,6 +21,15 @@ describe("problem", () => {
     expect(fix("a_kind_from_a_newer_engine")).toBe("retry");
   });
 
+  it("says a failure of Bitwire's own is not its source's, keeping the engine's message for the Log", () => {
+    const failed = problem({ state: "failed", error: { kind: "internal", message: "the swarm job does not fit its torrent" } }, 1000);
+
+    expect(failed).toEqual({
+      text: "This download failed because of a problem in Bitwire, not in its source. Retry it; if it fails again, remove it and add it again. Please report the problem, with the file from Settings → Advanced → Export diagnostics.",
+      action: { label: "Retry", does: "retry" },
+    });
+  });
+
   it("says what the engine said about failures without words of their own", () => {
     const text = (error: { kind: string; message?: string }) => problem({ state: "failed", error }, 1000)?.text;
 
