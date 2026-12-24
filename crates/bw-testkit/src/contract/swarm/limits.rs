@@ -7,7 +7,7 @@ use bw_core::ports::{StorageErrorKind, SwarmEvent};
 use bw_core::torrent::PieceSet;
 use futures_util::FutureExt as _;
 
-use super::{Suite, fetch_all, next};
+use super::{Suite, next};
 
 pub(super) async fn run(suite: &Suite<'_>) {
     a_download_rate_of_zero_fetches_nothing(suite).await;
@@ -31,7 +31,7 @@ async fn a_download_rate_of_zero_fetches_nothing(suite: &Suite<'_>) {
     }
     assert!(trial.storage.writes().is_empty(), "wrote at a download rate of 0");
     session.set_rates(None, None);
-    let verified = fetch_all(session.as_mut(), suite.piece_count()).await;
+    let verified = trial.fetch_all(session.as_mut(), &parts, None).await;
     session.leave().await.expect("leave");
     assert!(
         verified.is_full(),
@@ -70,7 +70,7 @@ async fn a_dropped_event_loses_nothing(suite: &Suite<'_>) {
         }
     }
     trial.storage.release();
-    let verified = fetch_all(session.as_mut(), suite.piece_count()).await;
+    let verified = trial.fetch_all(session.as_mut(), &parts, None).await;
     session.leave().await.expect("leave");
     assert!(verified.is_full(), "a dropped next_event lost a piece");
 }

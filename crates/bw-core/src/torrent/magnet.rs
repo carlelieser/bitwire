@@ -25,6 +25,9 @@ pub enum MagnetErrorKind {
     ConflictingInfoHashes,
 }
 
+// `TooLong`'s reason names the bound in words.
+const _: () = assert!(MAX_MAGNET_BYTES == 64 * 1024);
+
 impl MagnetErrorKind {
     pub fn reason(self) -> &'static str {
         match self {

@@ -19,7 +19,7 @@ use bw_core::ports::{
     AdapterFailure, ClockPort, MAX_ADDED_PEERS, Retry, StorageError, StoragePort, SwarmEvent, SwarmJob,
     SwarmSession, SwarmStats,
 };
-use bw_core::torrent::{FilePriority, Metainfo, PartStoreLayout};
+use bw_core::torrent::{FilePriority, Metainfo, SlotTable};
 use bytes::Bytes;
 
 use super::fetch::Fetch;
@@ -46,10 +46,17 @@ pub(super) struct Settings {
 pub(crate) struct FakeSession {
     pub(super) job: SwarmJob,
     pub(super) context: Context,
-    pub(super) layout: Option<PartStoreLayout>,
+    /// The part store's slots, once read from its header.
+    pub(super) slots: Option<SlotTable>,
     pub(super) settings: Mutex<Settings>,
     pub(super) corrupted: HashSet<u32>,
     pub(super) in_flight: Option<Fetch>,
+    /// Pieces whose fetch stalled, left unfinished.
+    pub(super) stalled: HashSet<u32>,
+    /// An event to send before any other.
+    pub(super) pending: Option<SwarmEvent>,
+    /// A piece reported verified whose parts are still to be flushed.
+    pub(super) durable_due: Option<u32>,
     pub(super) stats: SwarmStats,
     pub(super) verified: u32,
     pub(super) has_stats_due: bool,
@@ -83,12 +90,15 @@ impl FakeSession {
         };
         let is_private = job.torrent.as_ref().is_some_and(|torrent| torrent.is_private());
         Self {
-            layout: job.torrent.as_deref().map(PartStoreLayout::of),
+            slots: None,
             settings: Mutex::new(settings),
             job,
             context,
             corrupted: HashSet::new(),
             in_flight: None,
+            stalled: HashSet::new(),
+            pending: None,
+            durable_due: None,
             stats,
             verified: 0,
             has_stats_due: false,
@@ -104,6 +114,9 @@ impl FakeSession {
     }
 
     async fn step(&mut self) -> Option<SwarmEvent> {
+        if let Some(event) = self.pending.take() {
+            return Some(event);
+        }
         if std::mem::take(&mut self.has_stats_due) {
             return Some(SwarmEvent::Stats(self.stats));
         }
@@ -113,6 +126,13 @@ impl FakeSession {
         let Some(torrent) = self.job.torrent.clone() else {
             return self.metadata();
         };
+        if let Err(event) = self.load_slots(&torrent).await {
+            self.has_failed = true;
+            return Some(event);
+        }
+        if let Some(event) = self.make_durable(&torrent).await {
+            return Some(event);
+        }
         if let Some(event) = self.serve(&torrent).await {
             return Some(event);
         }
@@ -121,6 +141,9 @@ impl FakeSession {
         }
         if let Some(piece) = self.next_piece(&torrent) {
             return Some(self.fetch_or_hold(&torrent, piece).await);
+        }
+        if !self.stalled.is_empty() {
+            return None;
         }
         if !std::mem::replace(&mut self.has_finished, true) {
             return Some(SwarmEvent::Finished);
