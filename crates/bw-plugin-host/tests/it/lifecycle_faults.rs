@@ -9,11 +9,12 @@ use crate::support::lifecycle::Plugins;
 use bw_core::api::plugin::PluginStatus;
 use bw_core::plugin::PluginId;
 use bw_core::ports::{ClockPort, DisabledReason, PluginStatePort, PluginsPort};
-use bw_plugin_host::activity::CRASH_LOOP_FAULTS;
 use bw_plugin_host::host::FaultKind;
 
 const INIT: &str = "lifecycle@1.0.0-rc.1|init";
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
+/// Faults in 10 minutes that turn a plugin off (PLUGINS §5 "Faults").
+const CRASH_LOOP_FAULTS: usize = 5;
 
 async fn disabled(plugins: &Plugins) -> Option<DisabledReason> {
     plugins

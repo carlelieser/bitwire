@@ -31,7 +31,7 @@ async fn the_fixture_installs_starts_and_stops_at_exit() {
 }
 
 #[tokio::test]
-async fn the_fixture_is_removed_after_its_on_uninstall() {
+async fn uninstalling_the_fixture_removes_it() {
     for profile in Profile::ALL {
         let plugins = Plugins::new();
         plugins.install(&component(profile), "").await.expect("installed");
