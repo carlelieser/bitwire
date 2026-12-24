@@ -8,6 +8,7 @@ mod credentials;
 mod deadline;
 mod environment;
 mod exit_code;
+mod forget_scan;
 mod idle_exit;
 mod insecure_hosts;
 mod link_logins;
