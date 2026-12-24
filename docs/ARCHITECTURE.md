@@ -546,58 +546,87 @@ pub struct SwarmJob {
   give it one; other priority changes go through `set_file_priorities`.
 - **Part store.** Pieces shared with files not selected take slots in
   the part store as they are first written; its header names each slot
-  after the slot's data is flushed. It is never preallocated, and the
-  free-space check counts its bound, the shared pieces of the selection
-  at the piece length. A piece can hold bytes of a skipped file and of a
-  selected one. The session then writes the skipped file's bytes into the
-  part store, one part the core prepares in the job's folder and gives as
-  a handle (never a path). `bw_core::torrent::SlotTable` says where each
-  byte goes: after the header's room (`PartStoreLayout::header_len`, ten
-  bytes and four per shared piece), slots of a piece's length; a piece two
-  or more written files share takes the lowest free slot when it is first
-  written there, a byte at its offset in the piece.
+  before any of the slot's bytes are written. It is never preallocated,
+  and the free-space check counts its bound, the shared pieces of the
+  selection at the piece length. A piece can hold bytes of a skipped file
+  and of a selected one. The session then writes the skipped file's bytes
+  into the part store, one part the core prepares in the job's folder and
+  gives as a handle (never a path). `bw_core::torrent::SlotTable` says
+  where each byte goes: after the header's room
+  (`PartStoreLayout::header_len`, ten bytes and four per shared piece),
+  slots of a piece's length; a piece two or more written files share
+  takes the next slot when it is first written there, a byte at its
+  offset in the piece.
   - *Header.* Little-endian throughout: the mark `BWPS`; the version, a
     u16, = 1; the count of named slots, a u32; then `count` entries of a
     u32 piece index each, entry *i* the piece slot *i* holds, in slot
     order. Slots are named in order, so the named slots are the lowest
-    `count`. On load the store is damaged unless the mark matches, the
-    version is 1, the store holds all `10 + 4 × count` bytes of the header
-    within its room, the indexes are distinct and each a piece two written
-    files share (so below the torrent's piece count), and each named slot
-    starts before the store's end. A store whose first ten bytes are
-    missing or zero has no header. Fewer, zero, or other bytes after the
-    header are not read.
+    `count`, and the count is the commit point. On load the store is
+    damaged unless the mark matches, the version is 1, the store holds at
+    least `10 + 4 × count` bytes and the entries fit the header's room, and
+    the indexes are distinct and each a piece two written files share (so
+    below the torrent's piece count). Bytes past the counted entries are a
+    torn append of an entry not yet counted: they are ignored, and the next
+    entry is written over them at `10 + 4 × count`. The file is not cut
+    back there, as slots follow the header's room.
   - *Join.* The session reads the header before its first slot
-    (`SwarmJob::store_slots`). Every verified piece with bytes of a file
-    that has no part must have a named slot. A slot named for a piece
-    that is not verified is kept: the crash between the name's flush and
-    the checkpoint leaves one, and the piece is fetched again into it. A
-    store with no header is new only while no piece of the job is
-    verified; the session then writes the empty header and flushes it
-    before any slot. Any other misfit, and an unknown version, is damage
-    to Bitwire's own records: the session fails with `Failed`, kind
-    `internal`, never retried, and the store is never read in part, guessed
-    at, or rewritten.
+    (`SwarmJob::store_slots`), from the store's size (`StoragePort::size`)
+    and its first bytes up to the header's room. The rule, whole:
+    - no valid header (the store is absent, has size 0, or holds fewer
+      than ten bytes, as a creation cut short): new only if no piece of the
+      job is verified, and the session then writes the empty header and
+      flushes it before any slot; with a piece verified, `internal`;
+    - ten bytes or more with a wrong mark (zeros too), an unknown version,
+      or entries failing the checks above: damage, `internal`, whatever
+      the record holds;
+    - every verified piece with bytes of a file that has no part must have
+      a named slot that starts before the store's end, else `internal`;
+    - a slot named for a piece that is not verified is kept: a crash
+      between the name's flush and `Durable` leaves one, and the piece is
+      fetched again into it;
+    - a size or read that fails is `storage` (`StorageFailed`).
+
+    Damage fails the session with `Failed`, kind `internal`, never
+    retried, and the store is never read in part, guessed at, or
+    rewritten.
   - *Creation.* The core creates a store exclusively (`create_new`),
     writes the empty header (`SlotTable::new(..).header()`), flushes the
     file, then flushes its folder (fsync on the directory, as finalize
-    does), and only then records it or joins with it. A crash between any
-    two steps leaves no store, an empty one, or one with an empty header,
-    each read at join as new, or as damaged when a piece is verified.
-  - *Naming.* §7.5's order, per slot: the slot's bytes written and
-    flushed; its entry (`SlotTable::name`) written and flushed; the count
-    raised to take it in, written and flushed; then `PieceVerified`. No
-    byte of a slot is written after its entry, and a slot is named once.
-    So a checkpoint never claims a piece whose slot is not named. A slot
-    the header does not name after a crash is free again, and its bytes
-    are written over before use; a piece that hashed wrong gives its
-    unnamed slot back. So `have` always means that every byte of the piece
-    is on disk, in its file's part or in the store (padding aside), and
-    the piece can be seeded.
+    does), and only then the record claims it and the core joins with it.
+    A crash between any two steps leaves no store, an empty one, or one
+    with an empty header.
+  - *A leftover store.* The store's path is the job's own, so a file
+    there that the record does not claim is this job's, left by a crash
+    between creation and the claim. `create_new` stays the first attempt;
+    "exists" leads to adopting the file, never to a failure, and the file
+    is never deleted. If the record holds no verified piece, the core
+    resets it (truncates it to 0, writes the empty header, flushes the
+    file, fsyncs the folder), then the record claims it. If the record
+    holds verified pieces but claims no store, the record contradicts
+    itself: `internal`.
+  - *Naming.* §7.5's order, per slot, when its piece is first written:
+    the slot is taken (`SlotTable::take`); its entry is written and
+    flushed; the count is raised to take it in, written and flushed; only
+    then does any byte of the piece enter the slot. Within a session a
+    slot is named once, and the contract checks the order per session; a
+    slot named in an earlier session is written again when its piece is
+    fetched again (*Join*). So no byte lands in a slot the header does not
+    name: after a crash a slot is either counted or holds none of its
+    piece's bytes, and one not counted is taken again. A piece that hashed
+    wrong keeps its slot and is fetched into it again.
+  - *Verified apart from naming.* `Durable` for a piece needs only its
+    own slot named and its own bytes flushed, never anything of another
+    slot, so a stalled piece holds its slot and blocks no other. A piece
+    that stops being wanted keeps its named slot; after a reopen it is a
+    named slot of a piece not verified, kept, and fetched into again if
+    wanted. The cost: one named slot, a piece's length, per piece ever
+    started, kept until the job ends. So `have` always means that every
+    byte of the piece is on disk, in its file's part or in the store
+    (padding aside), and the piece can be seeded.
   - *Bound.* `PartStoreLayout::bound`: the header and one slot per piece a
     selected file shares with a written file that is not. Slots are never
     given back, so it bounds the store's growth under a selection, not its
-    size after the selection changed.
+    size after the selection changed or after pieces stopped being wanted.
   - When a skipped file is selected, the core prepares its part and moves
     into it the store's bytes for its verified pieces
     (`SlotTable::spans_of_file`, from the header as read) before joining
@@ -606,9 +635,14 @@ pub struct SwarmJob {
     hybrid) never uses it.
 - **Durable.** A piece is recorded verified only once its bytes are
   durable (A-90). `PieceVerified` says a piece hashed right and is
-  written; the session then flushes every part holding its bytes and
-  sends `Durable { pieces }`, which the core alone records from
-  (`SwarmEvent::durable_pieces`). A crash between the hash and that flush
+  written; the session then flushes every part holding its bytes and,
+  only once that flush has returned, sends `Durable { pieces }`, which the
+  core alone records from (`SwarmEvent::durable_pieces`). A piece is
+  reported durable only after it was reported verified in the same
+  session, and never once it failed there; a piece of `have` is not
+  reported again. The contract reads the storage's log when the event
+  arrives, so an event sent before its flush returns is a fault even when
+  the log happens to show the flush. A crash between the hash and that flush
   costs a fetch, never a piece recorded whose bytes are gone; the part
   store's check at join is the second line. The libtorrent adapter sends
   it after `flush_cache` and its `cache_flushed_alert`, then an fsync of
