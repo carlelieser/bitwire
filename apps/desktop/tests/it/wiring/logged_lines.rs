@@ -4,19 +4,20 @@
 
 use std::io::{self, Write};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
 
 use bitwire_desktop::notify::content::Switches;
 use bitwire_desktop::notify::wording::AddedJob;
 use bitwire_desktop::{logged, notify, tray};
+use tokio::sync::Notify;
 
 use super::support::{FakeDesk, app};
 
 const SENTINEL: &str = "S3NT1NEL";
 
-/// The lines the shell writes, once `logged` writes here.
+/// The lines the shell writes, once `logged` writes here, and a signal
+/// each write gives.
 #[derive(Clone, Default)]
-struct Captured(Arc<Mutex<Vec<u8>>>);
+struct Captured(Arc<Mutex<Vec<u8>>>, Arc<Notify>);
 
 impl Captured {
     fn start() -> Self {
@@ -32,6 +33,18 @@ impl Captured {
             .map(str::to_owned)
             .collect()
     }
+
+    /// Once a whole line is written.
+    async fn line_written(&self) {
+        while !self
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains(&b'\n')
+        {
+            self.1.notified().await;
+        }
+    }
 }
 
 impl Write for Captured {
@@ -40,6 +53,7 @@ impl Write for Captured {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .extend_from_slice(bytes);
+        self.1.notify_one();
         Ok(bytes.len())
     }
 
@@ -85,12 +99,7 @@ async fn the_tray_logs_the_step_it_cannot_take_never_the_sentence_why() {
     let app = app(&desk, &data_dir);
 
     let following = tokio::spawn(tray::follow(app.handle().clone(), data_dir));
-    for _ in 0..200 {
-        if !captured.lines().is_empty() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(25)).await;
-    }
+    captured.line_written().await;
     following.abort();
 
     let lines = captured.lines();
