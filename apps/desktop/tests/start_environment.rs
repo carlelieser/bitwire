@@ -1,6 +1,6 @@
-//! A start takes its activation token while it has one thread, before GTK is
-//! initialised, and nothing it starts inherits either variable (ARCHITECTURE
-//! §10.1). It holds what a reading cannot:
+//! A start takes its activation token while it has one thread, before GDK
+//! has opened a display, and nothing it starts inherits either variable
+//! (ARCHITECTURE §10.1). It holds what a reading cannot:
 //! - `take_activation_token`'s debug assertion of one thread, after GTK's
 //!   library constructors have run;
 //! - that GTK 3.24's constructor leaves `DESKTOP_STARTUP_ID` set for `run`
@@ -17,7 +17,8 @@
 
 #![allow(
     unsafe_code,
-    reason = "take_activation_token is unsafe; each process calls it first, while it has one thread"
+    reason = "take_activation_token is unsafe; each process calls it first, while it has one thread. \
+              GDK's default display is read through its C binding, which opens nothing"
 )]
 
 use std::io::Write as _;
@@ -117,7 +118,7 @@ mod linux {
                 let output = command.output().expect("this test re-run as a child");
                 let said = String::from_utf8_lossy(&output.stdout);
                 let expected =
-                    format!("token={token}\ngdk=loaded\ngtk=3\ngtk_initialized=false\ninherited=none\n");
+                    format!("token={token}\ngdk=loaded\ngtk=3\ngdk_display=none\ninherited=none\n");
                 (!output.status.success() || said != expected).then(|| {
                     format!(
                         "{case}: expected {expected:?}, the child said {said:?} ({}), stderr: {}",
@@ -138,8 +139,8 @@ mod linux {
         ExitCode::SUCCESS
     }
 
-    /// What this process took, whether GTK's library is loaded but not
-    /// initialised, and which variable a child of it inherits.
+    /// What this process took, whether GTK's library is loaded with no
+    /// display open yet, and which variable a child of it inherits.
     pub fn child(given: &Given) -> ExitCode {
         let token = match given {
             Given::Token(_) => "true",
@@ -147,10 +148,10 @@ mod linux {
             Given::None => "false",
         };
         let said = format!(
-            "token={token}\ngdk={}\ngtk={}\ngtk_initialized={}\ninherited={}\n",
+            "token={token}\ngdk={}\ngtk={}\ngdk_display={}\ninherited={}\n",
             if is_gdk_loaded() { "loaded" } else { "missing" },
             gtk::major_version(),
-            gtk::is_initialized(),
+            if has_default_display() { "open" } else { "none" },
             inherited()
         );
         match std::io::stdout().write_all(said.as_bytes()) {
@@ -163,6 +164,14 @@ mod linux {
     /// loaded with this process, so its constructor ran before `main`.
     fn is_gdk_loaded() -> bool {
         std::fs::read_to_string("/proc/self/maps").is_ok_and(|maps| maps.contains("libgdk-3"))
+    }
+
+    /// Whether GDK has a default display: none until GTK opens one, which is
+    /// when it unsets `DESKTOP_STARTUP_ID`.
+    fn has_default_display() -> bool {
+        // SAFETY: takes no argument and only reads GDK's display manager; it
+        // needs no GTK initialisation and opens no display.
+        !unsafe { gtk::gdk::ffi::gdk_display_get_default() }.is_null()
     }
 
     /// The token variables a child of this process sees, or `none`.
