@@ -2,6 +2,8 @@
 
 use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewUrl, WebviewWindowBuilder};
 
+use crate::activation::{self, Activation, Trigger};
+
 /// The front end shows the settings in the window with this label.
 pub const LABEL: &str = "settings";
 
@@ -21,19 +23,39 @@ pub fn page(name: Option<&str>) -> String {
     }
 }
 
-/// Opens the settings window, or brings the open one forward.
+/// Opens the settings window, or brings the open one forward, from the tray.
 pub fn open<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
-    open_at(app, None)
+    open_at(app, None, &Activation::by(Trigger::Tray))
+}
+
+/// The macOS app menu's Settings… item, apart from the tray's.
+pub const APP_MENU_ITEM: &str = "app-settings";
+
+/// Opens the settings from the app menu when `id` is its item; `false` for
+/// any other item.
+pub fn on_app_menu<R: Runtime>(app: &AppHandle<R>, id: &str) -> bool {
+    if id != APP_MENU_ITEM {
+        return false;
+    }
+    if let Err(error) = open_at(app, None, &Activation::by(Trigger::Menu)) {
+        let cause = format!("Bitwire can't open the settings: {error}.");
+        crate::complaint::show(app, &cause, Trigger::Menu);
+    }
+    true
 }
 
 /// Opens the settings window on a section; an open one is told to show it.
-pub fn open_at<R: Runtime>(app: &AppHandle<R>, name: Option<&str>) -> tauri::Result<()> {
+pub fn open_at<R: Runtime>(
+    app: &AppHandle<R>,
+    name: Option<&str>,
+    activation: &Activation,
+) -> tauri::Result<()> {
     if let Some(window) = app.get_webview_window(LABEL) {
         window.unminimize()?;
         if let Some(section) = section(name) {
             app.emit_to(LABEL, SHOW_SECTION, section)?;
         }
-        return window.set_focus();
+        return activation::bring_forward(&window, activation);
     }
     WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App(page(name).into()))
         .title("Settings")
@@ -44,10 +66,32 @@ pub fn open_at<R: Runtime>(app: &AppHandle<R>, name: Option<&str>) -> tauri::Res
     Ok(())
 }
 
+/// What in a window asked for the settings.
+#[derive(Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InAppTrigger {
+    Menu,
+    Shortcut,
+}
+
+impl From<InAppTrigger> for Trigger {
+    fn from(trigger: InAppTrigger) -> Self {
+        match trigger {
+            InAppTrigger::Menu => Self::Menu,
+            InAppTrigger::Shortcut => Self::Shortcut,
+        }
+    }
+}
+
 // Async, because creating a window in a blocking command deadlocks on Windows.
 #[tauri::command]
-pub async fn open_settings(app: AppHandle, section: Option<String>) -> Result<(), String> {
-    open_at(&app, section.as_deref()).map_err(|error| format!("Bitwire can't open the settings: {error}."))
+pub async fn open_settings(
+    app: AppHandle,
+    section: Option<String>,
+    trigger: InAppTrigger,
+) -> Result<(), String> {
+    open_at(&app, section.as_deref(), &Activation::by(trigger.into()))
+        .map_err(|error| format!("Bitwire can't open the settings: {error}."))
 }
 
 /// The standard app menu with **Settings…** where macOS puts it.
@@ -56,7 +100,7 @@ pub fn menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     use tauri::menu::{Menu, MenuItem};
 
     let menu = Menu::default(app)?;
-    let settings = MenuItem::with_id(app, LABEL, "Settings…", true, Some("Cmd+,"))?;
+    let settings = MenuItem::with_id(app, APP_MENU_ITEM, "Settings…", true, Some("Cmd+,"))?;
     if let Some(submenu) = menu.items()?.first().and_then(|item| item.as_submenu()) {
         // After "About Bitwire" and its separator.
         submenu.insert(&settings, 2)?;
