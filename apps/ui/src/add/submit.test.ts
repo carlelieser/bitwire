@@ -1,7 +1,7 @@
 import { createRoot } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { EngineError } from "../engine/errors";
+import { EngineError, LinkError } from "../engine/errors";
 import type { JobAddParams, JobEvent, JobListParams } from "../engine/rpc.gen";
 import { type Call, fakeApi, type Intercept, type Reply } from "../request/fakeApi";
 import { inputBytes } from "./chunks";
@@ -26,17 +26,20 @@ const adds = (calls: Call[]) => calls.filter(([method]) => method === "job.add")
 const methods = (calls: Call[]) => calls.map(([method]) => method);
 const sizeOf = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
 
-/** The engine refusing the `nth` `job.add` (from 0) with `data`. */
-function refusingAddWith(nth: number, data: object): Intercept {
+/** The `nth` `job.add` (from 0) failing with `error`. */
+function failingAdd(nth: number, error: Error): Intercept {
   let seen = 0;
   return (method) => {
     if (method !== "job.add") {
       return undefined;
     }
     seen += 1;
-    return seen - 1 === nth ? new EngineError({ code: 1104, message: "the engine's own words", data: data as never }) : undefined;
+    return seen - 1 === nth ? error : undefined;
   };
 }
+
+/** The engine refusing the `nth` `job.add` (from 0) with `data`. */
+const refusingAddWith = (nth: number, data: object) => failingAdd(nth, new EngineError({ code: 1104, message: "the engine's own words", data: data as never }));
 
 /** The engine refusing the `nth` `job.add` (from 0) as it does a row's option, naming `inputs[row]`. */
 const refusingAdd = (nth: number, row: number) => refusingAddWith(nth, { kind: "invalid_input", field: "userAgent", path: `inputs[${row}].options.userAgent` });
@@ -211,6 +214,30 @@ describe("a refused later call", () => {
     expect(await form.send(false, async () => undefined)).toBeUndefined();
 
     expect(form.entries().filter((entry) => form.paths.isRefused(entry)).map((entry) => entry.input)).toEqual([rows[4]]);
+    expect(form.failure()).toBeNull();
+  });
+
+  it("holds the row a later call's category refusal names refused, under its Category", async () => {
+    const { api } = await fakeApi("empty", refusingAddWith(1, { kind: "invalid_input", field: "category", path: "inputs[1].category" }));
+    const rows = links(7);
+    const form = createRoot(() => createAddForm(api, rows.join("\n"), { findJob: () => undefined, limits: SMALL }));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(await form.send(false, async () => undefined)).toBeUndefined();
+
+    expect(form.entries().filter((entry) => entry.categoryRefusal !== undefined).map((entry) => entry.input)).toEqual([rows[4]]);
+    expect(form.failure()).toBeNull();
+  });
+
+  it("unchecks the one row of a later call too large to send, saying why there", async () => {
+    const { api } = await fakeApi("empty", failingAdd(2, new LinkError({ kind: "tooLarge", bytes: 17 * MEBIBYTE, limit: 16 * MEBIBYTE })));
+    const rows = links(7);
+    const form = createRoot(() => createAddForm(api, rows.join("\n"), { findJob: () => undefined, limits: SMALL }));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(await form.send(false, async () => undefined)).toBeUndefined();
+
+    expect(form.entries().filter((entry) => entry.sizeRefusal !== undefined).map((entry) => [entry.input, entry.isChecked])).toEqual([[rows[6], false]]);
     expect(form.failure()).toBeNull();
   });
 
