@@ -77,6 +77,7 @@ arm64 builds are exercised.
 | QA-APP-17 | Launcher-started app, second launcher start: the token arrives (Linux) | C3 |
 | QA-APP-18 | Shell-started app, second launcher start: the token arrives (Linux) | C3 |
 | QA-APP-19 | Launcher-started app whose entry name has no space, second launcher start: the token arrives (Linux) | C3 |
+| QA-APP-20 | A handed-over token's shape: a control character is refused, a space and é are not (Linux) | C3 |
 | QA-PAL-01 | Open, read, move, and close the palette | C2 |
 | QA-PAL-02 | Run commands from the palette | C2 |
 | QA-PAL-03 | Find a download, add a link, and search from the palette | C2 |
