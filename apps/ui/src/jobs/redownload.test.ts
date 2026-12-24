@@ -1,14 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import { EngineApi, type JobState, type JobView } from "../engine/rpc.gen";
+import { ToastQueue } from "../components/toasts";
 import type { EngineTransport } from "../engine/transport";
 import { actionRunner, createRedownload } from "./hooks";
 import { redownloadDialog } from "./redownload";
-import type { Shell } from "../shell";
-import { JobTable, type Row } from "./table";
 
-function row(id: string, completedBytes: number): Row {
-  return { job: { id, name: `${id}.zip`, state: "failed" as JobState, completedBytes } as JobView, speed: 0, connections: 0, revision: 0 };
+function row(id: string, completedBytes: number): JobView {
+  return { id, name: `${id}.zip`, state: "failed" as JobState, completedBytes } as JobView;
 }
 
 describe("redownloadDialog", () => {
@@ -31,41 +30,90 @@ describe("redownloadDialog", () => {
 
 function setup() {
   const calls: { method: string; params: unknown }[] = [];
-  const transport = { call: (method: string, params: unknown) => (calls.push({ method, params }), Promise.resolve({ jobs: [] })) } as unknown as EngineTransport;
-  const api = new EngineApi(transport);
-  const table = new JobTable();
-  const jobs = [row("a", 5).job, row("b", 7).job];
-  table.load(jobs);
-  return { api, table, calls };
+  const jobs = [row("a", 5), row("b", 7)];
+  const transport = {
+    call: (method: string, params: { ids?: string[] }) => (calls.push({ method, params }), Promise.resolve({ jobs: method === "job.list" ? jobs.filter((job) => params.ids?.includes(job.id)) : [] })),
+  } as unknown as EngineTransport;
+  return { api: new EngineApi(transport), calls };
+}
+
+/** An engine whose reads wait to be answered. */
+function gated() {
+  const reads: ((jobs: JobView[]) => void)[] = [];
+  const transport = { call: () => new Promise((resolve) => reads.push((jobs) => resolve({ jobs }))) } as unknown as EngineTransport;
+  return { api: new EngineApi(transport), answer: (index: number, jobs: JobView[]) => reads[index]?.(jobs) };
 }
 
 describe("the re-download question", () => {
-  it("sends nothing until it is confirmed", () => {
-    const { api, table, calls } = setup();
-    const redownload = createRedownload(api, table);
-    redownload.ask(["a", "b"]);
+  it("reads the jobs by id when asked and restarts only when confirmed", async () => {
+    const { api, calls } = setup();
+    const redownload = createRedownload(api);
+    await redownload.ask(["a", "b"]);
 
-    expect(redownload.rows()?.map((one) => one.job.id)).toEqual(["a", "b"]);
-    expect(calls).toEqual([]);
+    expect(redownload.jobs()?.map((job) => job.id)).toEqual(["a", "b"]);
+    expect(calls).toEqual([{ method: "job.list", params: { ids: ["a", "b"], limit: 250 } }]);
 
-    redownload.confirm(redownload.rows() ?? []);
-    expect(calls).toEqual([{ method: "job.retry", params: { ids: ["a", "b"], isRestart: true } }]);
+    redownload.confirm(redownload.jobs() ?? []);
+    expect(calls[1]).toEqual({ method: "job.retry", params: { ids: ["a", "b"], isRestart: true } });
   });
 
-  it("sends nothing when it is dismissed", () => {
-    const { api, table, calls } = setup();
-    const redownload = createRedownload(api, table);
-    redownload.ask(["a"]);
+  it("leaves out a job gone since it was selected and asks about the rest", async () => {
+    const { api } = setup();
+    const redownload = createRedownload(api);
+    await redownload.ask(["a", "gone", "b"]);
+
+    expect(redownload.jobs()?.map((job) => job.id)).toEqual(["a", "b"]);
+  });
+
+  it("says so in a toast, and asks nothing, when every job is gone", async () => {
+    const { api } = setup();
+    const queue = new ToastQueue();
+    const redownload = createRedownload(api, queue);
+    await redownload.ask(["gone"]);
+
+    expect(redownload.jobs()).toBeNull();
+    expect(queue.items.map((toast) => toast.message)).toEqual(["The selected downloads were removed, so there's nothing to download again."]);
+  });
+
+  it("shows only the answer to the newest ask when an older one answers last", async () => {
+    const { api, answer } = gated();
+    const redownload = createRedownload(api, new ToastQueue());
+    const older = redownload.ask(["a"]);
+    const newer = redownload.ask(["b"]);
+    answer(1, [row("b", 7)]);
+    await newer;
+    answer(0, [row("a", 5)]);
+    await older;
+
+    expect(redownload.jobs()?.map((job) => job.id)).toEqual(["b"]);
+  });
+
+  it("shows nothing when the question was closed while its read was out", async () => {
+    const { api, answer } = gated();
+    const queue = new ToastQueue();
+    const redownload = createRedownload(api, queue);
+    const asked = redownload.ask(["a"]);
+    redownload.close();
+    answer(0, [row("a", 5)]);
+    await asked;
+
+    expect([redownload.jobs(), queue.items]).toEqual([null, []]);
+  });
+
+  it("sends nothing when it is dismissed", async () => {
+    const { api, calls } = setup();
+    const redownload = createRedownload(api);
+    await redownload.ask(["a"]);
     redownload.close();
 
-    expect(redownload.rows()).toBeNull();
-    expect(calls).toEqual([]);
+    expect(redownload.jobs()).toBeNull();
+    expect(calls.map((call) => call.method)).toEqual(["job.list"]);
   });
 
   it("asks for every entry point that runs the restart action, and leaves retry alone", () => {
     const { api, calls } = setup();
     const asked: string[][] = [];
-    const run = actionRunner(api, {} as Shell, { remove: () => undefined, redownload: (ids) => asked.push(ids), edit: () => undefined, addChecksum: () => undefined, copy: () => undefined });
+    const run = actionRunner(api, { files: () => undefined, remove: () => undefined, redownload: (ids) => asked.push(ids), edit: () => undefined, addChecksum: () => undefined, copy: () => undefined });
     run("restart", ["a"]);
     run("retry", ["b"]);
 

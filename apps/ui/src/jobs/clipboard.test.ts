@@ -2,9 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import type { JobView } from "../engine/rpc.gen";
 import { urlCopy } from "./clipboard";
-import type { Row } from "./table";
 
-const row = (input: string): Row => ({ job: { input } as JobView, speed: 0, connections: 0, revision: 0 });
+const row = (input: string) => ({ input }) as JobView;
 
 describe("urlCopy", () => {
   it("copies one URL as it is", () => {

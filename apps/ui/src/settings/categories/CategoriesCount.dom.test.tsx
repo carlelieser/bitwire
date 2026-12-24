@@ -56,27 +56,24 @@ describe("Settings Categories: counting the downloads before a removal", () => {
     expect(removeFonts().closest("li")?.getAttribute("aria-busy")).toBeNull();
   });
 
-  it("reads one page of 1,000, and says more than that when there is another", async () => {
+  it("reads one page of 1,000 ids, and says more than that when there is another", async () => {
     const { user, engine } = await openCategories();
-    const real = await engine.jobList({ category: "fonts" });
-    const job = real.jobs[0];
     const held = holdCount(engine);
 
     await user.click(removeFonts());
-    held.answer({ jobs: Array.from({ length: 1000 }, () => job as NonNullable<typeof job>), nextCursor: "next" });
+    held.answer({ jobs: [], ids: Array.from({ length: 1000 }, (_, index) => `j${index}`), nextCursor: "next" });
     await flush();
 
-    expect(held.calls).toEqual([{ category: "fonts", limit: 1000 }]);
+    expect(held.calls).toEqual([{ category: "fonts", fields: "ids", limit: 1000 }]);
     expect(within(screen.getByRole("alertdialog")).getByText("More than 1,000 downloads in it will go to the category their names give them. A category you chose by hand for them is forgotten. Files already saved stay where they are; those not yet started that sorting put in its folder go to the folder of the category they get.")).toBeTruthy();
   });
 
   it("gives an exact count when the first page is all there is", async () => {
     const { user, engine } = await openCategories();
-    const job = (await engine.jobList({ category: "fonts" })).jobs[0];
     const held = holdCount(engine);
 
     await user.click(removeFonts());
-    held.answer({ jobs: Array.from({ length: 1000 }, () => job as NonNullable<typeof job>) });
+    held.answer({ jobs: [], ids: Array.from({ length: 1000 }, (_, index) => `j${index}`) });
     await flush();
 
     expect(within(screen.getByRole("alertdialog")).getByText(/^1,000 downloads in it will go to the category their names give them\. /)).toBeTruthy();

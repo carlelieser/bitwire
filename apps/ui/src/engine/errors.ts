@@ -5,7 +5,19 @@
 import type { ErrorData, RpcError } from "./rpc.gen";
 
 /** Why a call never got the engine's answer, as the shell says it. */
-export type LinkFailure = { kind: "notConnected" } | { kind: "closed"; cause: string } | { kind: "badReply"; cause: string };
+export type LinkFailure =
+  | { kind: "notConnected" }
+  | { kind: "closed"; cause: string }
+  | { kind: "badReply"; cause: string }
+  /** The call is larger than one message holds; it was not sent, and the connection stays. */
+  | { kind: "tooLarge"; bytes: number; limit: number };
+
+const MEBIBYTE = 1024 * 1024;
+
+/** `bytes` in MiB to one decimal, as the shell writes them. */
+function mebibytes(bytes: number): string {
+  return `${(bytes / MEBIBYTE).toFixed(1)} MiB`;
+}
 
 /** What the shell's `engine_call` rejects with. */
 export type CallFailure = { kind: "engine"; error: RpcError } | LinkFailure;
@@ -32,6 +44,8 @@ function linkText(failure: LinkFailure): string {
       return `The engine connection closed: ${failure.cause}.`;
     case "badReply":
       return `The engine's reply made no sense: ${failure.cause}.`;
+    case "tooLarge":
+      return `This is too much to send to the engine at once: ${mebibytes(failure.bytes)}, more than the ${mebibytes(failure.limit)} it takes.`;
   }
 }
 
@@ -61,10 +75,15 @@ function isEngineFailure(value: unknown): value is { kind: "engine"; error: RpcE
 /** The kinds of link failure that carry a cause. */
 const WITH_CAUSE: ReadonlySet<unknown> = new Set(["closed", "badReply"]);
 
+function isTooLarge(value: unknown): boolean {
+  const hasSizes = typeof field(value, "bytes") === "number" && typeof field(value, "limit") === "number";
+  return field(value, "kind") === "tooLarge" && hasSizes;
+}
+
 function isLinkFailure(value: unknown): value is LinkFailure {
   const kind = field(value, "kind");
   const hasCause = WITH_CAUSE.has(kind) && typeof field(value, "cause") === "string";
-  return kind === "notConnected" || hasCause;
+  return kind === "notConnected" || hasCause || isTooLarge(value);
 }
 
 /**
