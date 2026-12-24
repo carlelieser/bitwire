@@ -55,7 +55,7 @@ pub(crate) struct Jobs {
     loading: Mutex<()>,
     /// Lines for the engine's log, sent as they happen.
     pub warnings: broadcast::Sender<String>,
-    /// The first receiver of `warnings`, until the engine takes it.
+    /// The receiver made with `warnings`, for the first `Engine::warnings`.
     pub(crate) first_warnings: std::sync::Mutex<Option<broadcast::Receiver<String>>>,
     lock: Mutex<()>,
     running: Running,

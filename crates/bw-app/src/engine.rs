@@ -97,8 +97,6 @@ pub(crate) struct Core {
     pub(crate) activity: watch::Sender<()>,
     /// Lines for the engine's log, sent as they happen.
     pub(crate) warnings: broadcast::Sender<String>,
-    /// The receiver made with `warnings`, for the first `Engine::warnings`.
-    first_warnings: Mutex<Option<broadcast::Receiver<String>>>,
 }
 
 /// The running engine. Cloning shares it.
@@ -145,12 +143,6 @@ impl Engine {
             placing: tokio::sync::Mutex::default(),
             removals: Removals::default(),
         };
-        let first_warnings = shared
-            .jobs
-            .first_warnings
-            .lock()
-            .expect("first warnings lock")
-            .take();
         let core = Arc::new(Core {
             warnings: shared.jobs.warnings.clone(),
             shared,
@@ -161,7 +153,6 @@ impl Engine {
             retention: Arc::default(),
             retention_pass: tokio::sync::Mutex::default(),
             activity: watch::Sender::new(()),
-            first_warnings: Mutex::new(first_warnings),
         });
         run_beside(&core, kicks, default_queue);
         core.kick();
@@ -175,6 +166,8 @@ impl Engine {
     pub fn warnings(&self) -> broadcast::Receiver<String> {
         let first = self
             .core
+            .shared
+            .jobs
             .first_warnings
             .lock()
             .expect("first warnings lock")
