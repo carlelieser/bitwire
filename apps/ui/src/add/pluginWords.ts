@@ -21,10 +21,14 @@ export const sharedLabel = (shared: { section: Section; rows: number }) => `${sh
 
 const ROWS_OF: Readonly<Record<Batch, string>> = { skip: "", replace: " that replace a download", add: " added again" };
 
-/** Whose rows a shared section applies to: a later call's says which they are. */
-export function appliesTo(rows: number, batch: Batch, isLater: boolean): string {
-  const count = rows === 1 ? "1 row" : `${rows} rows`;
-  return `Applies to ${count}${isLater ? ROWS_OF[batch] : ""}`;
+/** What a shared section says when its rows are more than one call takes. */
+export const SPLIT_NOTE = "These rows are more than one add takes, so they are added in several batches, and this step runs once for each, with these options.";
+
+/** Whose rows a shared section applies to: a later call's says which they are, and rows of several calls say so. */
+export function appliesTo(shared: { rows: number; batch: Batch; isLater: boolean }, isSplit: boolean): string {
+  const count = shared.rows === 1 ? "1 row" : `${shared.rows.toLocaleString("en-US")} rows`;
+  const applies = `Applies to ${count}${shared.isLater ? ROWS_OF[shared.batch] : ""}`;
+  return isSplit ? `${applies}. ${SPLIT_NOTE}` : applies;
 }
 
 /** What a row's own section tells its option sources of the row: no more than its extension is given anyway. */

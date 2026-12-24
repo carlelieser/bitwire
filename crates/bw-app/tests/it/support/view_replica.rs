@@ -31,7 +31,7 @@ impl Model {
         let at = &format!("seed {}, {step}", self.seed());
         let before = self.in_window(&self.replica);
         match change {
-            Some(Emitted::Reset { version }) => self.reset(at, step, version),
+            Some(Emitted::Reset { version, .. }) => self.reset(at, step, version),
             change => {
                 assert_ne!(step, FLOOD, "{at}: no reset");
                 let told = self.apply(at, change);
@@ -69,6 +69,7 @@ impl Model {
             ops,
             entered,
             changed,
+            ..
         }) = change
         else {
             return Told {

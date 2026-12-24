@@ -47,6 +47,10 @@ pub struct PreviewInput {
     /// `name`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub conflict: Option<ConflictPolicy>,
+    /// The row's add key, as `job.add` takes it, so a row sends the same
+    /// fields to both. Never read here, and never refused.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
 }
 
 /// What every row takes unless it has its own, as `job.add`'s options.

@@ -13,6 +13,7 @@ mod list;
 #[cfg(test)]
 mod list_tests;
 mod named;
+mod neighbours;
 mod order;
 mod page;
 #[cfg(test)]
@@ -38,6 +39,7 @@ use self::states::{StateColumn, add_states};
 use crate::codec::{from_sql_int, to_sql_int};
 
 pub use self::list::{list_job_ids, list_jobs};
+pub use self::neighbours::id_prefix_lengths;
 
 /// A text search, or filters, keeping more jobs than this walk the order's
 /// index as `walk` lets them; ones keeping fewer read their jobs and sort
@@ -179,7 +181,7 @@ fn sorted(filter: &JobMatch) -> Option<Conditions> {
 /// primary key; `None` when its text has no words.
 fn filtered(filter: &JobMatch) -> Option<Conditions> {
     let terms = search_terms(filter)?;
-    if !filter.ids.is_empty() {
+    if named::is_named(filter) {
         return Some(named::conditions_of(filter));
     }
     let mut conditions = conditions(filter, None);
@@ -211,7 +213,7 @@ fn page_filtered(
     let Some(terms) = search_terms(filter) else {
         return Ok(None);
     };
-    if !filter.ids.is_empty() {
+    if named::is_named(filter) {
         return Ok(Some(named::page(filter, order)));
     }
     let is_index_read = match &terms {

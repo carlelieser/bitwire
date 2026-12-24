@@ -35,7 +35,7 @@ export function ListTop(props: ListTopProps) {
   const clearFilters = () => (search.clearFilters(), props.focus.focusField());
   const isShowingResults = () => search.phase() === "results";
   const isEmptyViewShown = () => {
-    const isKnown = data.counts() !== null && isEmptyKnown(props.view, data.hasHadJobs());
+    const isKnown = data.isLoaded() && data.counts() !== null && isEmptyKnown(props.view, data.hasHadJobs());
     return !search.isActive() && isKnown && rows() === 0;
   };
   const members = () => (data.refresh.revision(), data.table.members);

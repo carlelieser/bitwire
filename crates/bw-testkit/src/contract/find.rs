@@ -4,6 +4,7 @@
 //! counts.
 
 use bw_core::checksum::{Checksum, ChecksumOrigin};
+use bw_core::id_prefix::IdPrefix;
 use bw_core::ids::QueueId;
 use bw_core::job::{Failure, JobErrorKind, JobState, PauseReason, State};
 use bw_core::ports::{
@@ -23,6 +24,8 @@ pub async fn run(state: &dyn StatePort) {
     words_start_words_in_any_case_and_accent(state, &jobs).await;
     query_syntax_is_read_as_words(state, &jobs).await;
     filters_keep_only_their_jobs(state, &jobs).await;
+    an_id_prefix_keeps_the_jobs_that_start_with_it(state, &jobs).await;
+    a_prefix_length_tells_a_job_apart_from_every_other(state, &jobs).await;
 }
 
 /// The four jobs searched, by id: complete, failed, paused, and one aside.
@@ -200,6 +203,52 @@ async fn filters_keep_only_their_jobs(state: &dyn StatePort, jobs: &[JobRecord])
             .await
             .is_empty()
     );
+}
+
+async fn an_id_prefix_keeps_the_jobs_that_start_with_it(state: &dyn StatePort, jobs: &[JobRecord]) {
+    let texts: Vec<String> = jobs.iter().map(|job| job.id.to_string()).collect();
+    let prefixed = |text: &str, states: &[JobState]| JobMatch {
+        id_prefix: Some(IdPrefix::parse(text).expect("an id prefix")),
+        states: states.to_vec(),
+        queue: Some(SEARCHED),
+        ..JobMatch::default()
+    };
+    let cases: [(JobMatch, &[usize]); 5] = [
+        (prefixed(&texts[0][..4], &[]), &[0, 1, 2]),
+        (prefixed(&texts[1], &[]), &[1]),
+        (prefixed(&texts[1][..10].to_lowercase(), &[]), &[1]),
+        (prefixed(&texts[1], &[JobState::Complete]), &[]),
+        (prefixed("7ZZZ", &[]), &[]),
+    ];
+    for (filter, expected) in cases {
+        assert_found(state, filter, &picked(jobs, expected)).await;
+    }
+}
+
+/// Each length leaves exactly the job at its prefix among all the stored
+/// jobs, and one character less leaves more.
+async fn a_prefix_length_tells_a_job_apart_from_every_other(state: &dyn StatePort, jobs: &[JobRecord]) {
+    let stored: Vec<String> = state
+        .jobs(None)
+        .await
+        .expect("jobs")
+        .iter()
+        .map(|job| job.id.to_string())
+        .collect();
+    let ids: Vec<_> = jobs.iter().map(|job| job.id).collect();
+    let lengths = state.id_prefix_lengths(&ids).await.expect("prefix lengths");
+    assert_eq!(lengths.len(), ids.len());
+    for (id, length) in ids.iter().zip(lengths) {
+        let text = id.to_string();
+        let sharing = |length: usize| {
+            stored
+                .iter()
+                .filter(|other| other.starts_with(&text[..length]))
+                .count()
+        };
+        assert_eq!(sharing(length), 1, "{text} at {length}");
+        assert!(length == 1 || sharing(length - 1) > 1, "{text} at {length}");
+    }
 }
 
 /// `filter` finds `expected` and counts as many.

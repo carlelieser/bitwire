@@ -13,7 +13,10 @@ import { nextWhere, type RowReader } from "./rows";
 import { sizeShare } from "./space";
 import { createTally } from "./tally";
 import { type AddPlugins, NO_PLUGINS } from "./pluginForms";
-import { type Added, submit } from "./submit";
+import { callShare, isSplit as isCallSplit } from "./callSize";
+import type { Batch } from "./pluginRows";
+import { type Added, AddFailure, DEFAULT_LIMITS, type Limits, submit } from "./submit";
+import { torrentRows } from "./torrentGate";
 
 /** What the dialog's plugin sections are made over: its rows, the one shown, and probing one again. */
 export interface PluginRows {
@@ -32,6 +35,12 @@ function refuser({ plugins, paths }: { plugins: AddPlugins; paths: PathRefusals 
       setFailure(null);
       return;
     }
+    const torrents = torrentRows(error);
+    if (torrents !== undefined) {
+      setFailure(null);
+      torrents.forEach(list.markUnavailable);
+      return;
+    }
     const refusal = addRefusal(error);
     setFailure(refusal.alert ?? null);
     if (refusal.row !== undefined) {
@@ -40,6 +49,9 @@ function refuser({ plugins, paths }: { plugins: AddPlugins; paths: PathRefusals 
     if (refusal.category !== undefined) {
       list.refuseCategory(refusal.category.input, CATEGORY_REFUSED);
     }
+    if (refusal.tooLarge !== undefined) {
+      list.refuseSize(refusal.tooLarge.input, refusal.tooLarge.text);
+    }
     const pathRow = refusal.path === undefined ? undefined : list.row(refusal.path.input);
     if (pathRow !== undefined) {
       paths.refuse(pathRow);
@@ -47,11 +59,63 @@ function refuser({ plugins, paths }: { plugins: AddPlugins; paths: PathRefusals 
   };
 }
 
-export function createAddForm(api: EngineApi, initial: string, findJob: FindJob, pluginsFor?: PluginsFor) {
+/** What the add form is made with besides its engine and text; `limits` are for tests. */
+export interface AddFormOptions {
+  findJob: FindJob;
+  pluginsFor?: PluginsFor | undefined;
+  limits?: Limits | undefined;
+}
+
+/** What sending the rows works with. */
+interface Sender {
+  list: ReturnType<typeof createEntries>;
+  plugins: AddPlugins;
+  paths: PathRefusals;
+  folder: () => string;
+  limits: Limits;
+  setFailure: (message: string | null) => void;
+  setSubmitting: (isSubmitting: boolean) => void;
+}
+
+/**
+ * Download and Add paused: the added jobs, or nothing when the add stopped.
+ * A failed call puts its refusal where it belongs, and the rows of the
+ * calls added before it leave, so Download again sends none of them twice.
+ */
+function createSend(api: EngineApi, deps: Sender) {
+  const { list, plugins, limits, setFailure } = deps;
+  const refuse = refuser({ plugins, paths: deps.paths }, list, setFailure);
+  const failed = (error: unknown) => {
+    if (error instanceof AddFailure) {
+      list.drop(error.sent.map((entry) => entry.input));
+    }
+    refuse(error);
+  };
+  return async (isPaused: boolean, chosenQueue: () => Promise<string | undefined>): Promise<Added | undefined> => {
+    deps.setSubmitting(true);
+    try {
+      if (!(await plugins.prepare(toAdd(list.entries())))) {
+        return undefined;
+      }
+      const submission = { entries: list.entries(), folder: deps.folder(), isPaused, pluginFields: plugins.fieldsOf, callFields: plugins.callFields, limits };
+      const added = await submit(api, { ...submission, queue: await chosenQueue() });
+      setFailure(null);
+      list.scrub();
+      return added;
+    } catch (error: unknown) {
+      failed(error);
+      return undefined;
+    } finally {
+      deps.setSubmitting(false);
+    }
+  };
+}
+
+export function createAddForm(api: EngineApi, initial: string, options: AddFormOptions) {
+  const { findJob, pluginsFor } = options;
   const list = createEntries(api, initial, findJob);
   const selection = createSelection(list);
-  const shown = selection.selected;
-  const plugins = pluginsFor?.({ rows: list, shown, reprobe: list.retry }) ?? NO_PLUGINS;
+  const plugins = pluginsFor?.({ rows: list, shown: selection.selected, reprobe: list.retry }) ?? NO_PLUGINS;
   const field = createFolderField(() => list.forgetOverwrites());
   const [failure, setFailure] = createSignal<string | null>(null);
   const [isSubmitting, setSubmitting] = createSignal(false);
@@ -59,30 +123,16 @@ export function createAddForm(api: EngineApi, initial: string, findJob: FindJob,
   const isBlocked = (entry: Entry) => blocksAdding(entry) || paths.isRefused(entry) || plugins.blocker(entry) !== undefined;
   const contribution = (entry: Entry) => ({ toAdd: toAdd([entry]).length, blocked: isBlocked(entry) ? 1 : 0, pathRefused: paths.isRefused(entry) ? 1 : 0, ...sizeShare(entry) });
   const tally = createTally(list, contribution);
+  const limits = options.limits ?? DEFAULT_LIMITS;
+  // Only plugins' batch steps care how many calls a Download makes, so without plugins no row's bytes are counted.
+  const calls = pluginsFor === undefined ? undefined : createTally(list, (entry) => callShare(entry, plugins.fieldsOf));
+  const isSplit = (batch: Batch) => calls !== undefined && isCallSplit(calls, batch, limits);
   const isReady = () => tally.amount("toAdd") > 0 && tally.amount("blocked") === 0 && !plugins.blocksShared();
   const canSubmit = () => isReady() && field.isFolderValid() && !isSubmitting();
-  const refuse = refuser({ plugins, paths }, list, setFailure);
-  const send = async (isPaused: boolean, chosenQueue: () => Promise<string | undefined>): Promise<Added | undefined> => {
-    setSubmitting(true);
-    try {
-      if (!(await plugins.prepare(toAdd(list.entries())))) {
-        return undefined;
-      }
-      const submission = { entries: list.entries(), folder: field.folder(), isPaused, pluginFields: plugins.fieldsOf, callFields: plugins.callFields };
-      const added = await submit(api, { ...submission, queue: await chosenQueue() });
-      setFailure(null);
-      list.scrub();
-      return added;
-    } catch (error: unknown) {
-      refuse(error);
-      return undefined;
-    } finally {
-      setSubmitting(false);
-    }
-  };
+  const send = createSend(api, { list, plugins, paths, folder: field.folder, limits, setFailure, setSubmitting });
   /** The next row after `after` that keeps Download disabled. */
   const nextBlocked = (after: string | undefined) => nextWhere(list, after, isBlocked);
-  return { ...list, ...selection, ...field, failure, canSubmit, send, plugins, paths, tally, nextBlocked, count: () => list.order().length };
+  return { ...list, ...selection, ...field, failure, canSubmit, send, plugins, paths, tally, isSplit, nextBlocked, count: () => list.order().length };
 }
 
 export type AddForm = ReturnType<typeof createAddForm>;

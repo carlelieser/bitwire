@@ -2,7 +2,12 @@
 //! file (CONTRIBUTING.md, "Tests").
 
 mod add_bounds;
+mod add_key_inputs;
+mod add_key_resends;
+mod add_keys;
+mod add_plugin_values;
 mod add_refusals;
+mod add_start;
 mod bulk;
 mod categories;
 mod checksums;
@@ -23,6 +28,8 @@ mod kept_folder;
 mod last_response;
 mod limits;
 mod list;
+mod list_bounds;
+mod list_id_prefix;
 mod list_ids;
 mod list_sort;
 mod log;
@@ -45,4 +52,5 @@ mod state_events;
 mod stop;
 mod support;
 mod text_bounds;
+mod torrent_gate;
 mod undo;

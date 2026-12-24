@@ -32,6 +32,7 @@ pub mod view_jobs;
 pub mod view_model;
 pub mod view_oracle;
 mod view_replica;
+pub mod view_selecting;
 mod view_steps;
 mod wait;
 

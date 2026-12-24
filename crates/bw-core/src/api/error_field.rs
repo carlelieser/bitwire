@@ -72,11 +72,18 @@ pub enum ErrorField {
     /// `job.list`'s `ids`: empty, past its bound, or not job ids.
     #[serde(rename = "ids")]
     Ids,
+    /// `job.list`'s `idPrefix`: not 4 to 26 characters of a job id.
+    #[serde(rename = "idPrefix")]
+    IdPrefix,
     /// A job's link: an input of `job.add`, `job.previewNames`, or
     /// `job.checkDuplicates`, or the `input` of `job.probe` or
     /// `job.refreshSource`.
     #[serde(rename = "input")]
     Input,
+    /// A `job.add` row's `key`: not 32 hex digits, given by an earlier
+    /// row, or held by a job another row added.
+    #[serde(rename = "key")]
+    Key,
     /// A job's or a queue's folder.
     #[serde(rename = "directory")]
     Directory,

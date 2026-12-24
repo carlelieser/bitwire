@@ -136,7 +136,7 @@ describe("submitting before the queues load", () => {
 
   function openDialog(api: EngineApi) {
     return createRoot(() => ({
-      form: createAddForm(api, "https://a.example/x", () => undefined),
+      form: createAddForm(api, "https://a.example/x", { findJob: () => undefined }),
       queues: createQueues(api, storageWith({ "add-dialog-queue": "q2" })),
     }));
   }

@@ -108,14 +108,18 @@ impl StoragePort for FsStorage {
     ) -> Result<PartHandle, StorageError> {
         let target = target.as_path().to_owned();
         if self.parts.is_open(&target) {
-            return Err(StorageError {
-                kind: StorageErrorKind::AlreadyExists,
-                operation: "prepare",
-                path: Some(part_path(&target)),
-                message: "another open part already writes to this target".to_owned(),
-            });
+            return Err(already_open("prepare", &target));
         }
         let part = blocking("prepare", move || open_part(&target, size, preallocate)).await?;
+        Ok(self.parts.insert(part))
+    }
+
+    async fn create_part(&self, target: &TargetPath, head: Bytes) -> Result<PartHandle, StorageError> {
+        let target = target.as_path().to_owned();
+        if self.parts.is_open(&target) {
+            return Err(already_open("create_part", &target));
+        }
+        let part = blocking("create_part", move || part::create_part(&target, &head)).await?;
         Ok(self.parts.insert(part))
     }
 
@@ -261,5 +265,15 @@ impl StoragePort for FsStorage {
     async fn free_space(&self, folder: &Path) -> Result<FreeSpace, StorageError> {
         let folder = folder.to_owned();
         blocking("free_space", move || space::of(&folder)).await
+    }
+}
+
+/// The refusal of a second open part for one target.
+fn already_open(operation: &'static str, target: &Path) -> StorageError {
+    StorageError {
+        kind: StorageErrorKind::AlreadyExists,
+        operation,
+        path: Some(part_path(target)),
+        message: "another open part already writes to this target".to_owned(),
     }
 }
