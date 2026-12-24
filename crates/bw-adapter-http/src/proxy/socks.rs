@@ -15,6 +15,9 @@ const CONNECT: u8 = 1;
 const IPV4: u8 = 1;
 const NAME: u8 = 3;
 const IPV6: u8 = 4;
+/// The reply "connection not allowed by ruleset": the proxy's policy,
+/// which a retry does not change.
+const NOT_ALLOWED: u8 = 2;
 
 /// The reply codes after success, as RFC 1928 §6 words them.
 const REPLIES: [&str; 8] = [
@@ -62,7 +65,10 @@ pub(super) async fn handshake(
             .get(usize::from(code) - 1)
             .copied()
             .unwrap_or("an unknown reply");
-        return Err(ProxyFailure::Refused(reason.to_owned()));
+        return Err(match code {
+            NOT_ALLOWED => ProxyFailure::Forbidden(reason.to_owned()),
+            _ => ProxyFailure::Refused(reason.to_owned()),
+        });
     }
     skip_bound_address(&mut stream, kind).await?;
     Ok(stream)

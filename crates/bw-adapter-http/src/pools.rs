@@ -17,7 +17,7 @@ use url::Url;
 
 use bw_core::insecure_hosts::InsecureHosts;
 use bw_core::ports::ClockPort;
-use bw_core::proxy::ProxySettings;
+use bw_core::proxy::{ProxySettings, Route};
 use bw_core::request::RequestOptions;
 
 use crate::client::{SetupError, tls, verifier};
@@ -29,20 +29,29 @@ type Pool = Client<HttpsConnector<Connector>, Empty<Bytes>>;
 
 /// Two clients with a connection pool each, so a connection made without
 /// checking the certificate never carries a request to a host that is not
-/// listed, and the reverse.
+/// listed, and the reverse; and the proxy settings they connect under.
 #[derive(Clone)]
-pub(crate) struct HttpClient {
+pub(crate) struct HttpClient(Arc<Pools>);
+
+struct Pools {
     verified: Pool,
     unchecked: Pool,
+    proxy: ProxySettings,
 }
 
 impl HttpClient {
     /// The client for one hop to `url`.
     pub(crate) fn for_hop(&self, insecure_hosts: &InsecureHosts, url: &Url) -> &Pool {
         if insecure_hosts.covers(url) {
-            return &self.unchecked;
+            return &self.0.unchecked;
         }
-        &self.verified
+        &self.0.verified
+    }
+
+    /// Whether connections for `url` go through a proxy.
+    pub(crate) fn is_proxied(&self, url: &Url) -> bool {
+        let route = url.host().map(|host| self.0.proxy.route_for(&host));
+        matches!(route, Some(Route::Through(_)))
     }
 }
 
@@ -116,10 +125,11 @@ impl Clients {
             clock: Arc::clone(&self.clock),
             read_timeout: made.read_timeout,
         };
-        HttpClient {
+        HttpClient(Arc::new(Pools {
             verified: pool(self.verified.clone(), connector.clone()),
             unchecked: pool(self.unchecked.clone(), connector),
-        }
+            proxy: made.proxy.clone(),
+        }))
     }
 }
 

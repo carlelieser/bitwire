@@ -93,6 +93,17 @@ pub(crate) fn silent(url: &Url, timeout: Duration) -> AdapterFailure {
     )
 }
 
+/// The proxy on the way to `url` sent nothing for `timeout` before the
+/// connection was made.
+pub(crate) fn silent_proxy(url: &Url, timeout: Duration) -> AdapterFailure {
+    let message = format!(
+        "request to {} failed: {}",
+        host(url),
+        ProxyFailure::Silent(timeout)
+    );
+    proxy::as_failure(&ProxyFailure::Silent(timeout), message)
+}
+
 /// A hop to a host longer than any name can be: refused before a lookup,
 /// which could never resolve it, and without quoting it.
 pub(crate) fn host_too_long() -> AdapterFailure {

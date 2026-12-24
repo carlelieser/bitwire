@@ -20,9 +20,12 @@ pub(crate) enum ProxyFailure {
     Tls(BoxError),
     /// It asked for a sign-in, which this version cannot give.
     SignInNeeded,
-    /// It would not connect to the target: `CONNECT`'s status, or SOCKS5's
-    /// reply.
+    /// It would not connect to the target this time: `CONNECT`'s status,
+    /// or SOCKS5's reply.
     Refused(String),
+    /// Its policy forbids the target, so no retry can change it: `CONNECT`
+    /// answered `403`, or SOCKS5 "not allowed by ruleset".
+    Forbidden(String),
     /// It answered with something other than its protocol.
     Garbled(&'static str),
 }
@@ -49,7 +52,9 @@ impl fmt::Display for ProxyFailure {
             ),
             Self::Tls(_) => formatter.write_str("TLS with the proxy failed"),
             Self::SignInNeeded => formatter.write_str("the proxy asked for a sign-in"),
-            Self::Refused(reason) => write!(formatter, "the proxy would not connect: {reason}"),
+            Self::Refused(reason) | Self::Forbidden(reason) => {
+                write!(formatter, "the proxy would not connect: {reason}")
+            }
             Self::Garbled(reason) => write!(formatter, "the proxy {reason}"),
         }
     }
@@ -64,18 +69,28 @@ impl Error for ProxyFailure {
     }
 }
 
-/// The job's failure for `proxy`; `message` names what failed.
+/// The job's failure for `proxy`; `message` names what failed. Every
+/// failure carries a detail that names the proxy, so it is never taken for
+/// the target's.
 pub(crate) fn as_failure(proxy: &ProxyFailure, message: String) -> AdapterFailure {
-    match proxy {
-        ProxyFailure::Unreachable(_) | ProxyFailure::Silent(_) => {
-            AdapterFailure::new(JobErrorKind::Network, Retry::Transient, message)
-                .with_detail(FailureDetail::ProxyUnreachable)
-        }
-        ProxyFailure::Tls(_) => AdapterFailure::new(JobErrorKind::Tls, Retry::Fatal, message),
-        ProxyFailure::SignInNeeded => AdapterFailure::new(JobErrorKind::AuthRequired, Retry::Fatal, message)
-            .with_detail(FailureDetail::ProxySignInNeeded),
-        ProxyFailure::Refused(_) | ProxyFailure::Garbled(_) => {
-            AdapterFailure::new(JobErrorKind::Network, Retry::Transient, message)
-        }
-    }
+    let (kind, retry, detail) = match proxy {
+        ProxyFailure::Unreachable(_) | ProxyFailure::Silent(_) => (
+            JobErrorKind::Network,
+            Retry::Transient,
+            FailureDetail::ProxyUnreachable,
+        ),
+        ProxyFailure::Tls(_) => (JobErrorKind::Tls, Retry::Fatal, FailureDetail::Proxy),
+        ProxyFailure::SignInNeeded => (
+            JobErrorKind::AuthRequired,
+            Retry::Fatal,
+            FailureDetail::ProxySignInNeeded,
+        ),
+        ProxyFailure::Forbidden(_) => (JobErrorKind::Network, Retry::Fatal, FailureDetail::ProxyRefused),
+        ProxyFailure::Refused(_) | ProxyFailure::Garbled(_) => (
+            JobErrorKind::Network,
+            Retry::Transient,
+            FailureDetail::ProxyRefused,
+        ),
+    };
+    AdapterFailure::new(kind, retry, message).with_detail(detail)
 }

@@ -23,6 +23,7 @@ pub(super) async fn handshake(
     match status_of(&status_line) {
         Some(200..=299) => Ok(Box::new(reader)),
         Some(407) => Err(ProxyFailure::SignInNeeded),
+        Some(403) => Err(ProxyFailure::Forbidden("it answered 403".to_owned())),
         Some(status) => Err(ProxyFailure::Refused(format!("it answered {status}"))),
         None => Err(ProxyFailure::Garbled("did not answer in HTTP")),
     }
@@ -66,4 +67,26 @@ fn status_of(line: &[u8]) -> Option<u16> {
     (is_http && is_three_digits)
         .then(|| status.parse().ok())
         .flatten()
+}
+
+#[cfg(test)]
+mod tests {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt, duplex};
+
+    use super::handshake;
+
+    #[tokio::test]
+    async fn bytes_the_proxy_sends_after_its_header_reach_the_tunnel() {
+        let (client, mut proxy) = duplex(1024);
+        let answer = b"HTTP/1.1 200 Connection established\r\n\r\nfirst bytes";
+        proxy.write_all(answer).await.expect("the proxy answers");
+
+        let mut tunnel = handshake(Box::new(client), "files.example:443")
+            .await
+            .expect("the tunnel opens");
+        let mut first = [0; 11];
+        tunnel.read_exact(&mut first).await.expect("the bytes arrive");
+
+        assert_eq!(&first, b"first bytes");
+    }
 }

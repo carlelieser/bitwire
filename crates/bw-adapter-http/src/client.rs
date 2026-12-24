@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use http::{HeaderValue, Response, StatusCode, header};
 use hyper::body::Incoming;
+use hyper_util::client::legacy::connect::capture_connection;
 use rustls::ClientConfig;
 use rustls::client::danger::ServerCertVerifier;
 use rustls::crypto::CryptoProvider;
@@ -133,17 +134,28 @@ impl Exchange<'_> {
         }
     }
 
+    /// A wait that runs out before the connection is made is the proxy's
+    /// when the connection goes through one, whichever bound runs out
+    /// first.
     async fn send(
         &self,
         url: &Url,
         authorization: Option<&HeaderValue>,
     ) -> Result<Response<Incoming>, AdapterFailure> {
-        let request = build(self.plan, url, authorization)?;
+        let mut request = build(self.plan, url, authorization)?;
+        let connection = capture_connection(&mut request);
         let pool = self.client.for_hop(self.plan.insecure_hosts, url);
-        self.patience
-            .wait(url, pool.request(request))
-            .await?
-            .map_err(|error| failure::from_transport(url, &error))
+        let answered = self.patience.wait(url, pool.request(request)).await;
+        let answered = answered.map_err(|silent| {
+            let is_connecting = connection.connection_metadata().is_none();
+            match self.patience.read_timeout {
+                Some(timeout) if is_connecting && self.client.is_proxied(url) => {
+                    failure::silent_proxy(url, timeout)
+                }
+                _ => silent,
+            }
+        })?;
+        answered.map_err(|error| failure::from_transport(url, &error))
     }
 }
 
