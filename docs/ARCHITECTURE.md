@@ -1682,13 +1682,19 @@ changes meaning.
 `job.add` takes the plugin values PLUGINS §7.5 defines: an entry's
 `answers` and `stepOptions`, the call's `options.stepOptions`, each a map
 from `plugin:<id>/<name>` to field values, and an entry's facts `mime`,
-`suggestedName`, and `size`. A map names at most 64 extensions and holds
-at most 32 KiB of keys and values; an extension's values hold at most 64
-fields; a string at most 1,024 bytes; a list or a map value at most 64
-items. A key that is not an extension id, or a value past a bound, is
-`invalid_params` with `data.path` at the map, the extension, or the field
-(`inputs[0].answers["plugin:<id>/<name>"]["<field id>"]`) and no
-`data.field`. The values are stored sealed with each job's request
+`suggestedName`, and `size`. The bounds are PLUGINS §7.5's: an entry's
+`answers` names at most 1 extension, the one resolver its dialog asked,
+and an entry's or the call's `stepOptions` at most 16; an extension's
+values hold at most 64 fields; a string, a list item, or a map value's key
+or value at most 4,096 characters, counted as Unicode scalar values; a
+list or a map value at most 1,000 items; a field id at most 1,024 bytes.
+A key that is not an extension id, too many keys, or a value past a
+bound, is `invalid_params` with `data.path` at the map, the extension, or
+the field (`inputs[0].answers["plugin:<id>/<name>"]["<field id>"]`) and
+no `data.field`. The facts are held to `job.probe`'s bounds:
+`suggestedName` at most 255 bytes, `mime` at most 1 KiB, and `size` an
+unsigned integer; past one is `invalid_params` with `data.path` at it
+(`inputs[0].mime`). The values are stored sealed with each job's request
 context, the call's with every job of the call, and are never logged,
 shown, or sent to a site; a resolver reads only the answers keyed by it.
 
@@ -1981,7 +1987,8 @@ Conventions:
   secrets' single origin; (3) each row's own options, in row order: its
   request options, the secrets it may not send to its input, its
   plugin `answers`, then its `stepOptions`, its checksums, `overwrite`
-  without a name, its key's form; (4) the keys: one an earlier row gave,
+  without a name, its key's form, its facts (`suggestedName`, `mime`,
+  then `size`); (4) the keys: one an earlier row gave,
   then, in row order, one a job holds for another row; (5) the engine's
   check of each row the keys left to add, in row order: its name, its
   input (`unsupported_locator` with `data.path` `inputs[N]`, or
@@ -2031,6 +2038,12 @@ Conventions:
     changed is answered as the same add. The form is part of the stored
     format: a change to it keeps a fingerprint stored in the old form
     matching its row.
+  - The form also holds `facts`, the row's `mime`, `size`, and
+    `suggestedName`, each left out when not sent, and left out whole
+    when none is; and `paused`, `true` when the add starts its jobs
+    paused, left out otherwise. So a row sent again with other facts, or
+    another start, is refused for its key, and a row with neither keeps
+    the form it had before they counted.
   - `job.update` leaves the fingerprint as the add stored it, so a row
     sent again still matches. The key goes with its job's row:
     `job.remove` frees it too, and `job.restore` brings the job back

@@ -2,6 +2,7 @@
 //! file (CONTRIBUTING.md, "Tests").
 
 mod bridge_symbols;
+mod bundled_binaries;
 mod check_layers;
 mod check_test_time;
 mod feed;
