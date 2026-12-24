@@ -223,11 +223,13 @@ impl Session {
         }
         let version = select_version(&params.versions)
             .ok_or_else(|| RpcError::new(ErrorKind::VersionUnsupported, "no common API version"))?;
-        self.scope = Some(Scope::Admin);
+        let scope = Scope::Admin;
+        self.scope = Some(scope);
         reply(&HelloResult {
             version,
             engine: self.config.engine_version.clone(),
-            scope: Scope::Admin,
+            scope,
+            methods: catalog::served(scope),
         })
     }
 }

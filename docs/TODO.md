@@ -35,6 +35,8 @@ has decided yet.
 | Demote the source of a chunk that fails its `Content-Digest` | Multi-source jobs (F-2.2) | Unscheduled |
 | Replace the `trash` crate: 5.4.2 (December 2026) is its last release, and an advisory for that would fail `cargo deny` | A maintained library, or our own code | Unscheduled |
 | Skip host-profile writes for private jobs | Private jobs | Unscheduled |
+| Torrents on main: the adapter's part store meeting the store contract; until then `job.add` refuses torrent and magnet inputs | Store-contract PR after #188 | v0.3 |
+| A torrent's finished files are compared at join and rechecked before serving (A-93 f11) | The seeding PR | v0.3 |
 | Send tracker announces through the configured proxy (HTTP(S) announces as HTTP jobs do; UDP announces through SOCKS5 `UDP ASSOCIATE`, or skipped behind an HTTP proxy); until then they go direct | Proxies (F-2.5), its last slice | MVP |
 | Tell a metered connection from the system, so seeding pauses on one (F-2.10); until then `NetEnvPort::is_metered` is false on every system and seeding never pauses for it | Network awareness (F-2.12), which reads metered state on Windows, macOS, and NetworkManager | v1 |
 | Set libtorrent's `port_filter` from A-3's blocked-port table (`bw_core::net::BLOCKED_PORTS`) for DHT, PEX, LSD and magnet `x.pe` peers (A-93); only a tracker's peers are held to the table now | The torrent adapter's session, before the torrent gate (A-89) lifts | Before the torrent gate lifts |
@@ -98,6 +100,14 @@ Running downloads keep the settings they started with, except speed limits, whic
 | Advanced: diagnostics, experimental flags | Their features | With each feature |
 | Sections for Proxies, Browser integration, Privacy, and Plugins | Their features | With each feature |
 
+### Bringing a window forward
+
+| Item | Waiting on | Target |
+| --- | --- | --- |
+| From inside the app on Linux (FEATURES F-5.1 *Settings*, the Window row): a menu item or shortcut asks for an `xdg-activation` token with its own input's serial, so an open window comes forward where focus is guarded; until it is, it may stay behind without asking for attention | #261 (slice 2 of A-114) | Unscheduled |
+| A notification click on Linux takes the notification server's `ActivationToken` and raises the window with it; until it does, it asks for attention, as the tray does | #259 | Unscheduled |
+| The `window.raise` line (ARCHITECTURE §10.1) becomes an info line of the log file; until it does, it goes to the shell's stderr, with no switch | #260 (the log file, feat/log-file) | Unscheduled |
+
 ### Tray and menu bar
 
 | Item | Waiting on | Target |
@@ -118,6 +128,8 @@ Running downloads keep the settings they started with, except speed limits, whic
 | Item | Waiting on | Target |
 | --- | --- | --- |
 | Drops of `.torrent` and `.metalink` files (the web view cannot pass a file's path), and of links on the macOS menu bar icon | Torrent and metalink adapters; a tray library with drop events | v0.2 |
+| The "Same link as an earlier row" line, and asking about checked rows only (FEATURES §5 "Add dialog", the duplicate status) | Add dialog, after #248 | MVP |
+| The dialog's retry of a `job.checkDuplicates` the engine refused for one row (it asks again without that row, three times at most; `add/duplicateAsk.ts`), deleted once the engine answers each row for itself (A-129) | The engine's per-row answer to `job.checkDuplicates` | MVP |
 
 ### Detail pane
 
@@ -126,6 +138,8 @@ Running downloads keep the settings they started with, except speed limits, whic
 | Sources tab | Source data in the API | Unscheduled |
 | Post-processing rows | Post-processing (F-4.4) | v0.2 |
 | **Answer…** and **Turn on {plugin}** | Plugins | v0.2 |
+| The plugin page's **Settings** tab, **Update to {version}…**, and **Run now** (FEATURES F-6.2) | Plugins, after #250 | v0.2 |
+| The main and add windows on the real plugin gateway, and the old gateway removed: they move in the PR that first adds `plugin.ui` or `job.planSteps` | `plugin.ui` or `job.planSteps` | v0.2 |
 
 ## Not verified yet
 
@@ -140,6 +154,7 @@ Running downloads keep the settings they started with, except speed limits, whic
 - [ ] The Recycle Bin on a developer's Windows machine: a developer's own Recycle Bin cannot be redirected, so the test runs only on CI runners, where it shows a file leaves its folder, is listed by the Recycle Bin under the handle Bitwire keeps, and comes back to its name through Bitwire's restore folder; no run outside CI
 - [ ] Unseen failures after a restart: tests cover the stored set and the first job load, but the real tray and its "{n} failed downloads" entry were not checked after a real quit and start
 - [ ] The desktop app on Windows, including the tray, taskbar progress, and badges, and on Linux the taskbar progress and badges, and what the tray does when clicked: it was run on macOS; a QA run on one Linux guest (arm64) ran the app and read its tray menu
+- [ ] An open window brought to the front on Linux (ARCHITECTURE §10.1): the activation token's path from a second start, its removal from the arguments, which environment variables a start removes, the hand-over's 2 s limit, and the call for attention without one or after 500 ms without focus are tested on Tauri's mock runtime with a fake activator and a manual clock, and the removal itself by the Linux-only test target `start_environment`, which has not run yet; GTK's `set_startup_id` and `present` and the hand-over on the session bus were built and linted on Linux, and QA B ran the launcher, a shell start, the tray, and a notification click (it asks for attention and does not raise the window) on GNOME Wayland, but not a notification's action buttons, a click in GNOME's notification list after the banner has gone, or any KDE or X11 desktop; the start's `take_activation_token`, its `window.start` line, the `start_environment` test, and the focus check and urgency hint in one main-thread step were not yet built for Linux
 - [ ] The tray's **Plugins** submenu on every system: the menu is built and cleaned by code that every system runs in tests, and drawn through the same Tauri menu calls as the rest of the tray, but no system has shown it: not the macOS menu bar, a Windows tray, or a Linux StatusNotifierItem host, so how a disabled plugin-name line, a long label, or `&` in a label looks was not seen, nor was a click on an item brought to the main window
 - [ ] The clipboard monitor and OS notifications with their buttons on Windows and Linux: built, with their logic tested, but never run. On macOS the packaged debug app ran once: it started the engine, a localhost download finished while its window was not in front, and the shell asked for notification permission, whose prompt the system log shows was displayed and was left unanswered; so no Bitwire notification or its buttons, no clipboard read (the monitor stayed off), no paste alert, and none of the Settings notices were seen in the real app
 - [ ] Windows toasts answered from the Action Center (ARCHITECTURE §13): the per-user registration and its removal by both installers, the COM activator, the run Windows starts for a job's toast after Bitwire quit, the elevated run that registers no activator, and toasts built with the `windows` crate are written, with their XML, activation arguments, registry values, and uninstall steps tested on every OS; no toast was shown, timed out, or activated on Windows, and no installer with the uninstall steps was built or run

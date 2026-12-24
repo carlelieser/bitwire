@@ -35,8 +35,6 @@ const LIST_CHANGES: ReadonlySet<string> = new Set(["installed", "uninstalled", "
 /** Statuses in which the plugin runs: one awaiting approval of an update still runs its old version (PLUGINS §4). */
 export const RUNNING: ReadonlySet<PluginView["status"]> = new Set(["enabled", "updateNeedsApproval"]);
 
-const hasContribution = (plugin: PluginView) => plugin.hasUi && RUNNING.has(plugin.status);
-
 /** A description that fails its check turns its plugin's contribution off alone. */
 function described(plugin: PluginView, document: unknown, saved: PluginSettingsResult): PluginEntry {
   const checked = checkDescription(document);
@@ -107,6 +105,7 @@ export class PluginContributions {
   private listed(list: PluginListResult, read: number): void {
     this.nextRetry = createBackoff();
     const plugins = list.plugins.map(cleanPluginView);
+    const hasContribution = (plugin: PluginView) => this.gateway.has("description") && plugin.hasUi && RUNNING.has(plugin.status);
     const entries = plugins.map((plugin) => (hasContribution(plugin) ? { plugin, isLoading: true } : { plugin }));
     this.set({ kind: "loaded", entries, canSideload: list.canSideload });
     plugins.filter(hasContribution).forEach((plugin) => this.describe(plugin, { read, backoff: createBackoff() }));

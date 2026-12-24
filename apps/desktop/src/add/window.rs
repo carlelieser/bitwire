@@ -5,6 +5,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewUrl, WebviewWindow, Web
 use super::ADD_DOWNLOAD;
 use super::place::{Display, centered, display_at};
 use super::route::{Destination, MainWindow, Pending, destination};
+use crate::activation::{Activation, Trigger, bring_forward};
 use crate::window as main_window;
 
 /// The front end shows the add dialog in the window with this label.
@@ -22,28 +23,28 @@ fn main_state<R: Runtime>(app: &AppHandle<R>) -> Option<MainWindow> {
 }
 
 /// Opens the add dialog with `text` in it, where the main window's state says.
-pub fn open<R: Runtime>(app: &AppHandle<R>, text: &str) -> tauri::Result<()> {
+pub fn open<R: Runtime>(app: &AppHandle<R>, text: &str, trigger: Trigger) -> tauri::Result<()> {
     match destination(main_state(app)) {
-        Destination::Sheet => open_in_main(app, text),
+        Destination::Sheet => open_in_main(app, text, trigger),
         Destination::Standalone => {
             app.state::<Pending>().push(Destination::Standalone, text);
-            open_standalone(app)
+            open_standalone(app, trigger)
         }
     }
 }
 
 /// Brings the main window forward and gives the text to its dialog, whatever
 /// state the window was in.
-pub fn open_in_main<R: Runtime>(app: &AppHandle<R>, text: &str) -> tauri::Result<()> {
+pub fn open_in_main<R: Runtime>(app: &AppHandle<R>, text: &str, trigger: Trigger) -> tauri::Result<()> {
     app.state::<Pending>().push(Destination::Sheet, text);
-    main_window::show(app);
+    main_window::show(app, &Activation::by(trigger));
     app.emit_to(main_window::MAIN, ADD_DOWNLOAD, ())
 }
 
-fn open_standalone<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
+fn open_standalone<R: Runtime>(app: &AppHandle<R>, trigger: Trigger) -> tauri::Result<()> {
     if let Some(window) = app.get_webview_window(LABEL) {
         window.unminimize()?;
-        window.set_focus()?;
+        bring_forward(&window, &Activation::by(trigger))?;
         return app.emit_to(LABEL, ADD_DOWNLOAD, ());
     }
     let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::default())

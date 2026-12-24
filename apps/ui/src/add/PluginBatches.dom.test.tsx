@@ -6,7 +6,6 @@
 import { cleanup, screen, within } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { JobView } from "../engine/rpc.gen";
 import { person, settleReads } from "../testing/user";
 import { download, MEDIA_DOC, OTHER, open, PACK, PLAIN, plan, plannedWith, RELEASE, RELEASES_DOC, section, sent, TAG, view } from "./pluginHarness";
 import { PROBE_DELAY_MS } from "./prober";
@@ -57,8 +56,7 @@ describe("several rows' plugin fields", () => {
   });
 
   it("shows a batch step once for each call, saying whose rows a later one has, and sends each with its call", async () => {
-    const existing = { id: "j1", state: "paused" } as JobView;
-    const opened = await open(`${RELEASE}\n${OTHER}`, BOTH, DOCS, { findJob: (input) => (input === OTHER ? existing : undefined) });
+    const opened = await open(`${RELEASE}\n${OTHER}`, BOTH, DOCS, { existing: [OTHER] });
     const user = person();
     await user.click(within(row(1)).getByRole("radio", { name: "Add again" }));
     await plan(opened, () => [PACK]);

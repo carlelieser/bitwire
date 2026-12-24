@@ -51,7 +51,8 @@ export interface AddEntry {
    */
   publishedChecksum?: string;
   /**
-   * The size its probe found, in bytes, as advice like `mime`.
+   * The size its probe found, in bytes, as advice like `mime`. Anything
+   * but an unsigned integer is refused with `data.path` at it.
    */
   size?: number;
   /**
@@ -362,6 +363,14 @@ export interface ChecksumView {
 }
 
 /**
+ * Ignores fields it does not know, so a client of any version reaches negotiation.
+ */
+export interface ClientInfo {
+  name: string;
+  version: string;
+}
+
+/**
  * What a job does when a file already has its name (`storage.conflict`,
  * FEATURES F-4.2). Two jobs never share a name under any policy.
  */
@@ -613,6 +622,11 @@ export interface ErrorData {
    */
   capability?: CapabilityName;
   /**
+   * `invalid_input`: which refusal it is, where the code alone does not
+   * say; front ends match it and word it themselves.
+   */
+  detail?: RefusalDetail;
+  /**
    * A probe that reached the source and failed.
    */
   error?: ErrorCause;
@@ -620,6 +634,11 @@ export interface ErrorData {
    * `invalid_input` and `invalid_params`: the parameter that was refused.
    */
   field?: ErrorField;
+  /**
+   * `invalid_input` with `detail` `torrents_unavailable`: the index of
+   * every magnet or `.torrent` input in the call, rising.
+   */
+  inputs?: number[];
   /**
    * `duplicate`: the job that already has the input.
    */
@@ -755,6 +774,26 @@ export interface FreeSpaceResult {
 export interface GroupCount {
   count: number;
   id: string;
+}
+
+/**
+ * `api.hello` result.
+ */
+export interface HelloResult {
+  /**
+   * The engine's own version.
+   */
+  engine: string;
+  /**
+   * The sorted names of every method the engine serves on this
+   * connection's scope, taken from the router's own table; at most 256.
+   */
+  methods: string[];
+  scope: Scope;
+  /**
+   * The selected API version.
+   */
+  version: number;
 }
 
 /**
@@ -1678,6 +1717,11 @@ export interface QueueView {
 }
 
 /**
+ * Which `invalid_input` refusal it is, beyond the code.
+ */
+export type RefusalDetail = "torrents_unavailable";
+
+/**
  * What refused the batch of a `failed` job.
  */
 export type RefusedBy = "store" | "disk" | "engine";
@@ -1990,6 +2034,11 @@ export interface SameAdd {
 }
 
 /**
+ * What a connection may call (ARCHITECTURE §9.1).
+ */
+export type Scope = "capture" | "read" | "control" | "admin";
+
+/**
  * A secret: stored encrypted, never logged or reported back.
  */
 export type Secret = string;
@@ -2210,6 +2259,18 @@ export type UpdateChannel = "stable" | "beta";
  * so every sideloaded package is `unsigned`, whatever it carries.
  */
 export type Verification = "verified" | "signed" | "unsigned";
+
+/**
+ * `api.hello` params.
+ */
+export interface ApiHelloParams {
+  client: ClientInfo;
+  token: string;
+  /**
+   * API versions the client speaks.
+   */
+  versions: number[];
+}
 
 /**
  * `engine.setLimits` params.
@@ -2856,6 +2917,13 @@ export class EngineApi {
 
   constructor(caller: RpcCaller) {
     this.caller = caller;
+  }
+
+  /**
+   * Opens the session: checks the token, selects the API version, and lists the methods this connection's scope may call.
+   */
+  apiHello(params: ApiHelloParams): Promise<HelloResult> {
+    return this.caller.call("api.hello", params) as Promise<HelloResult>;
   }
 
   /**

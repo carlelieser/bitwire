@@ -12,7 +12,7 @@ async function open(chooseFolder: () => Promise<string | null> = async () => nul
   const { api, calls, transport } = await fakeApi("category-field");
   render(() => (
     <LiveCategoriesWindow api={api} transport={transport}>
-      <AddDialog api={api} transport={transport} isStandalone initial={LINK} findJob={() => undefined} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={() => undefined} chooseFolder={chooseFolder} />
+      <AddDialog api={api} transport={transport} isStandalone initial={LINK} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={() => undefined} chooseFolder={chooseFolder} />
     </LiveCategoriesWindow>
   ));
   await settleReads();

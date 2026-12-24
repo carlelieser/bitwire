@@ -2,7 +2,7 @@
 // `EngineMethods` is the generated client's own shape, so a method or a
 // parameter the schema adds or changes fails the type check here.
 
-import type { EngineApi, EngineStatus, FreeSpaceResult, JobErrorView, JobListParams, JobsResult, JobView, PreviewInput, QueueView, SettingsView } from "../engine/rpc.gen";
+import type { EngineApi, EngineStatus, FreeSpaceResult, HelloResult, JobErrorView, JobListParams, JobsResult, JobView, PreviewInput, QueueView, SettingsView } from "../engine/rpc.gen";
 import { itemsOf } from "../categories/list";
 import { categoryFolder } from "../category/match";
 import { categoryFields } from "./categories";
@@ -22,10 +22,13 @@ import { FakeSettings } from "./fakeSettings";
 import { FakeSignIns } from "./fakeSignIn";
 import { isSignInRequest } from "../signin/ask";
 import { FakeUndo } from "./fakeUndo";
-import { checkDuplicates } from "./fakeDuplicates";
+import { checkDuplicates, failCheck } from "./fakeDuplicates";
 import { jobCounts } from "./fakeCounts";
 import { previewNames } from "./fakeNames";
 import { fakeEnginePlugins } from "./fakeEnginePlugins";
+import { pluginEngineMethods } from "./fakePluginEngine";
+import { FakePlugins } from "./fakePlugins";
+import { MAIN_PLUGIN_METHODS } from "./pluginMethods";
 import { type Placed, sortedOrKept } from "./fakePaths";
 import { probeWaitMs } from "./probes";
 import { refused } from "./refusals";
@@ -49,6 +52,8 @@ export class FakeEngine implements EngineMethods {
   private readonly settings: FakeSettings;
   /** Whether the scenario's engine runs plugins, so probe answers name them and adds check their values. */
   private readonly hasPlugins: boolean;
+  /** What `api.hello` lists. */
+  readonly methods: readonly string[];
   private readonly simulation: Simulation;
   private readonly undo: FakeUndo;
   private readonly space: Scenario["space"];
@@ -59,10 +64,16 @@ export class FakeEngine implements EngineMethods {
   private readonly listing: Listing;
   private readonly clockWatch: ClockWatch | undefined;
   private failedCountReads: number;
+  private readonly duplicateCheck: Scenario["duplicateCheck"];
+  private duplicateChecks = 0;
 
   constructor(scenario: Scenario, now: number) {
     const sample = scenario.jobs(now);
     this.hasPlugins = scenario.hasPlugins === true;
+    this.methods = scenario.pluginMethods ?? MAIN_PLUGIN_METHODS;
+    if (scenario.hasEnginePlugins === true) {
+      Object.assign(this, pluginEngineMethods(new FakePlugins(), this.bus));
+    }
     this.pluginSignIns = new Set(sample.pluginSignIns ?? []);
     const queueList = scenario.queues();
     this.jobs = new FakeJobs(sample.jobs, this.bus, queueList.find((queue) => queue.isDefault)?.id ?? "");
@@ -88,6 +99,7 @@ export class FakeEngine implements EngineMethods {
     this.probeMs = scenario.probeMs;
     this.clockWatch = scenario.clockWatch;
     this.failedCountReads = scenario.failedCountReads ?? 0;
+    this.duplicateCheck = scenario.duplicateCheck;
   }
 
   /** Waits as long as the scenario says a probe takes, and as the engine waits for a busy host's connections. */
@@ -111,6 +123,8 @@ export class FakeEngine implements EngineMethods {
     this.simulation.tick(now);
     this.logs.tick(now);
   }
+
+  apiHello = async (): Promise<HelloResult> => ({ version: 1, engine: VERSION, scope: "admin", methods: [...this.methods] });
 
   engineStatus = async (): Promise<EngineStatus> => {
     const states = this.jobs.all().map((entry) => entry.state);
@@ -181,7 +195,11 @@ export class FakeEngine implements EngineMethods {
     }
     return jobCounts(this.jobs.all());
   };
-  jobCheckDuplicates: EngineApi["jobCheckDuplicates"] = async (params) => checkDuplicates(this.jobs.all(), params);
+  jobCheckDuplicates: EngineApi["jobCheckDuplicates"] = async (params) => {
+    this.duplicateChecks += 1;
+    failCheck(this.duplicateCheck, this.duplicateChecks);
+    return checkDuplicates(this.jobs.all(), params);
+  };
   jobProbe: EngineApi["jobProbe"] = async (params) => {
     await this.probeTime(params.input);
     const probe = this.jobs.probe(params, this.settings.get()["checksum.sidecar_discovery"]);

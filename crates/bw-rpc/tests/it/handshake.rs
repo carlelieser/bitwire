@@ -13,10 +13,40 @@ async fn hello_with_the_token_grants_admin() {
     let response = peer.call("api.hello", hello(TOKEN, &[1])).await;
 
     assert_eq!(response.id, Some(Id::Number(1)));
-    assert_eq!(
-        response.result,
-        Some(json!({ "version": 1, "engine": "9.9.9", "scope": "admin" }))
-    );
+    let result = response.result.expect("a result");
+    assert_eq!(result["version"], 1);
+    assert_eq!(result["engine"], "9.9.9");
+    assert_eq!(result["scope"], "admin");
+}
+
+#[tokio::test(start_paused = true)]
+async fn hello_ignores_a_field_of_the_client_it_does_not_know() {
+    let mut peer = Peer::start().await;
+    let mut params = hello(TOKEN, &[1]);
+    params["client"]["zzUnknown"] = json!(true);
+
+    let response = peer.call("api.hello", params).await;
+
+    assert_eq!(response.result.expect("a result")["version"], 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn hello_lists_the_methods_the_router_serves_sorted() {
+    let mut peer = Peer::start().await;
+
+    let response = peer.call("api.hello", hello(TOKEN, &[1])).await;
+
+    let listed = response.result.expect("a result")["methods"].clone();
+    let mut table: Vec<String> = bw_rpc::openrpc_document()["methods"]
+        .as_array()
+        .expect("methods")
+        .iter()
+        .map(|method| method["name"].as_str().expect("a name").to_owned())
+        .collect();
+    table.sort();
+    assert_eq!(listed, json!(table));
+    assert!(table.len() <= bw_core::api::MAX_HELLO_METHODS);
+    assert!(table.iter().any(|name| name == "plugin.list"));
 }
 
 #[tokio::test(start_paused = true)]

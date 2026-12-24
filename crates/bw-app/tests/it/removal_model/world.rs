@@ -199,6 +199,7 @@ impl World {
             verifiers: vec![Arc::new(FnvVerifier::default())],
             credentials: Arc::new(MemoryCredentials::default()),
             random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
+            trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
         };
         self.ledger.note(Entry::Started);
         let engine = Engine::start(ports, settings(), Layers::default()).await;

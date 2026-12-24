@@ -171,8 +171,31 @@ fn every_object_a_method_takes_refuses_a_field_it_does_not_know() {
     let open: Vec<_> = found
         .iter()
         .filter(|(_, schema)| schema["additionalProperties"] != Value::Bool(false))
-        .map(|(place, _)| place)
+        .map(|(place, _)| place.as_str())
         .collect();
     assert!(!found.is_empty());
-    assert!(open.is_empty(), "these take unknown fields: {open:?}");
+    let unexpected: Vec<_> = open
+        .iter()
+        .filter(|place| {
+            !OPEN_TO_UNKNOWN_FIELDS
+                .iter()
+                .any(|(name, _)| place.starts_with(name))
+        })
+        .collect();
+    assert!(unexpected.is_empty(), "these take unknown fields: {unexpected:?}");
+}
+
+/// The objects that ignore a field they do not know, and why.
+const OPEN_TO_UNKNOWN_FIELDS: [(&str, &str); 1] =
+    [("ClientInfo", "the handshake must greet clients of any version")];
+
+#[test]
+fn only_api_hello_s_client_ignores_a_field_it_does_not_know() {
+    let names: Vec<_> = OPEN_TO_UNKNOWN_FIELDS.iter().map(|(name, _)| *name).collect();
+    assert_eq!(names, ["ClientInfo"]);
+    let document = bw_rpc::openrpc_document();
+    assert_eq!(
+        document["components"]["schemas"]["ClientInfo"]["additionalProperties"],
+        Value::Bool(true)
+    );
 }

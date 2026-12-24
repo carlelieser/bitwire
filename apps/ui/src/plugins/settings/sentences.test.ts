@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { CapabilityView } from "../wire";
-import { capabilitySentence, understanding } from "./sentences";
+import { capabilitySentence, extensionLine, understanding } from "./sentences";
 
 const capability = (name: CapabilityView["name"], scope: CapabilityView["scope"], risk: CapabilityView["risk"] = "medium"): CapabilityView => ({ name, scope, risk, isOptional: false, state: "granted" });
 
@@ -25,5 +25,11 @@ describe("capability sentences", () => {
   it("name every high-risk capability in the I understand line, and none without one", () => {
     expect(understanding([capability("exec", { programs: ["ffprobe"] }, "high"), capability("notify", {}, "low"), capability("files.fs", {}, "high")])).toBe("I understand this plugin can run programs on this computer: ffprobe and access folders you choose");
     expect(understanding([capability("notify", {}, "low")])).toBeUndefined();
+  });
+});
+
+describe("what a package adds", () => {
+  it("says a notifier as FEATURES' install review does", () => {
+    expect(extensionLine({ kind: "notifier", name: "alerts" })).toBe("Sends alerts about your downloads: alerts");
   });
 });

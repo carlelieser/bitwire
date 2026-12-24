@@ -162,6 +162,10 @@ impl StoragePort for WatchedStorage {
         self.inner.prepare(target, size, mode).await
     }
 
+    async fn create_part(&self, target: &TargetPath, head: Bytes) -> Result<PartHandle, StorageError> {
+        self.inner.create_part(target, head).await
+    }
+
     async fn write_at(&self, part: &PartHandle, offset: u64, data: Bytes) -> Result<(), StorageError> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         let waiting = Waiting::new(&self.waiting);

@@ -10,6 +10,7 @@ import { type Scenario, SCENARIOS } from "../preview/scenario";
 import { createFakeShell } from "../preview/shell";
 import { FakeTransport } from "../preview/transport";
 import { createClientSettingsFor } from "../settings/apply";
+import type { SettingsTrigger } from "../shell";
 import { settleReads } from "./user";
 
 const NOW = 1_800_000_000;
@@ -46,11 +47,13 @@ export async function mountMainWindow(scenario: Scenario = SCENARIOS.all, prepar
   const link = new FakeTransport(engine, scenario.connection);
   const transport = asShellConnects(link);
   const shellCalls: string[] = [];
-  const { shell } = createFakeShell({ desktop: scenario.desktop, leftOver: scenario.leftOver, channel: CHANNEL, addText: "", updateResult: scenario.updateResult, openSettings: () => undefined }, shellCalls);
+  const settingsOpened: [string | undefined, SettingsTrigger | undefined][] = [];
+  const openSettings = (section?: string, trigger?: SettingsTrigger) => void settingsOpened.push([section, trigger]);
+  const { shell } = createFakeShell({ desktop: scenario.desktop, leftOver: scenario.leftOver, channel: CHANNEL, addText: "", updateResult: scenario.updateResult, openSettings }, shellCalls);
   render(() => <App transport={transport} shell={shell} client={createClientSettingsFor(shell)} />);
   await settleReads();
   await redrawn();
   /** The engine goes away and comes back: the window gets a new session, as after the shell's reconnect. */
   const reconnect = async () => void (await link.restart());
-  return { engine, transport, reconnect, shellCalls };
+  return { engine, transport, reconnect, shellCalls, settingsOpened };
 }
