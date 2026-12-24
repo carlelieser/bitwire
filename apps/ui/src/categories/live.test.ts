@@ -46,7 +46,7 @@ function open() {
   const dispose = { run: () => undefined as void };
   const categories = createRoot((stop) => {
     dispose.run = stop;
-    return createLiveCategories(fake.api, fake.transport, (error) => failures.push(error));
+    return createLiveCategories(fake.api, fake.transport, { failed: (error) => failures.push(error), recovered: () => undefined });
   });
   const names = () => categories().items.map((item) => item.name);
   return { ...fake, categories, names, failures, dispose: dispose.run };

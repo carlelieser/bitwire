@@ -1,6 +1,7 @@
 import { screen } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
 
+import type { FakeEngine } from "../preview/engine";
 import { SCENARIOS } from "../preview/scenario";
 import { mountMainWindow, redrawn } from "../testing/mainWindow";
 
@@ -8,7 +9,7 @@ const QUEUES_GONE = "Bitwire couldn't load your queues: the queues are gone";
 const banner = () => screen.queryByText(QUEUES_GONE)?.closest(".bw-banner") ?? null;
 
 /** The queues fail to read the first and third time, and answer the second. */
-function queuesFailAtFirstAndThird(engine: Parameters<Parameters<typeof mountMainWindow>[1]>[0]) {
+function queuesFailAtFirstAndThird(engine: FakeEngine) {
   const answer = engine.queueList;
   let reads = 0;
   engine.queueList = async () => {
@@ -25,11 +26,11 @@ describe("the banner of a failed load", () => {
     const { engine } = await mountMainWindow(SCENARIOS.all, queuesFailAtFirstAndThird);
     expect(banner()?.getAttribute("role")).toBe("status");
 
-    await engine.queueCreate({ name: "Nightly" });
+    await engine.queueCreate({ name: "Nightly", maxActive: 1 });
     await redrawn();
     expect(banner()).toBeNull();
 
-    await engine.queueCreate({ name: "Weekly" });
+    await engine.queueCreate({ name: "Weekly", maxActive: 1 });
     await redrawn();
     expect(banner()?.getAttribute("role")).toBe("status");
   });
@@ -40,7 +41,7 @@ describe("the banner of a failed load", () => {
     search.focus();
     expect(banner()?.querySelector("a, button, input, select, textarea, [tabindex]")).toBeNull();
 
-    await engine.queueCreate({ name: "Nightly" });
+    await engine.queueCreate({ name: "Nightly", maxActive: 1 });
     await redrawn();
 
     expect(banner()).toBeNull();
