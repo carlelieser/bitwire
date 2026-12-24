@@ -1,7 +1,7 @@
 //! `job.add`: one job per input, with the shared options and each entry's
 //! own, all added or none.
 
-use bw_app::{AddJob, Batch, Engine, NewJob, check_connections};
+use bw_app::{AddJob, Batch, Engine, Facts, NewJob, check_connections};
 use bw_core::api::RpcError;
 use bw_core::api::add::{AddEntry, AddInput, AddOptions, AddParams};
 use bw_core::api::request::OptionsChange;
@@ -19,6 +19,7 @@ use crate::queues::queue_id;
 use crate::request::{limit_refused, refused, request_change, request_context, within};
 use crate::{Bounds, Outcome, parse};
 
+mod facts;
 mod plugin;
 mod result;
 mod rows;
@@ -58,6 +59,7 @@ pub async fn add(engine: &Engine, params: Value, bounds: &Bounds) -> Outcome {
         let mut new = new_job(job, input, &shared).map_err(|error| error.within(&options))?;
         new.context.plugin = plugin::values(input, &params.options);
         new.key = row_key(index, input)?;
+        new.facts = facts::of(index, input)?;
         adds.push(new);
     }
     let batch = Batch {
@@ -200,6 +202,7 @@ fn new_job(job: AddJob, input: &AddInput, shared: &Shared) -> Result<NewJob, Ent
         download_limit: own.download_limit,
         category: category.or_else(|| shared.category.clone()),
         key: None,
+        facts: Facts::default(),
     })
 }
 
