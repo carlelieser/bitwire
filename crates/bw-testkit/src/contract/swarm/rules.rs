@@ -8,7 +8,7 @@ use bw_core::job::JobErrorKind;
 use bw_core::ports::{ProtocolError, Retry, StoragePort, SwarmEvent, SwarmJob};
 use bw_core::torrent::{FilePriority, InfoHashes, PieceSet};
 
-use super::{Suite, fetch_all, next};
+use super::{Suite, next};
 
 pub(super) async fn run(suite: &Suite<'_>) {
     a_job_that_does_not_fit_its_torrent_is_refused(suite).await;
@@ -72,7 +72,7 @@ async fn allowing_discovery_keeps_the_peers_given(suite: &Suite<'_>) {
     let first = next(session.as_mut(), "a piece").await;
     assert!(matches!(first, SwarmEvent::PieceVerified(_)), "{first:?}");
     session.allow_discovery();
-    let verified = fetch_all(session.as_mut(), suite.piece_count()).await;
+    let verified = trial.fetch_all(session.as_mut(), &parts, None).await;
     session.leave().await.expect("leave");
     assert_eq!(
         verified.count() + 1,

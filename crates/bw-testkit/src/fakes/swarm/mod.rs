@@ -47,6 +47,22 @@ pub struct Script {
     /// A session joined for metadata gets an info dictionary of another
     /// torrent, as a lying peer sends.
     pub sends_wrong_metadata: bool,
+    /// When a session names a part store slot.
+    pub naming: SlotNaming,
+}
+
+/// When a session names a part store slot. Only `InOrder` keeps §7.5's
+/// order; the others are the faults of a broken adapter, which the
+/// contract suite must refuse.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SlotNaming {
+    /// Once every byte of the slot is written and flushed.
+    #[default]
+    InOrder,
+    /// Halfway through writing the slot's bytes, then the rest.
+    MidSlot,
+    /// Before the first span is written, then again in order.
+    EarlyAndAgain,
 }
 
 pub(crate) struct Seeded {

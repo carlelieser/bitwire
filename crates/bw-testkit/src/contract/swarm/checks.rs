@@ -82,7 +82,7 @@ impl Trial<'_> {
 
     /// Whether some bytes of `piece` belong to a file without a part, so
     /// they go to the part store.
-    pub(super) fn uses_store(&self, parts: &[Option<PartHandle>], piece: u32) -> bool {
+    pub(super) fn is_stored(&self, parts: &[Option<PartHandle>], piece: u32) -> bool {
         let spans = self.suite.torrent().spans_of_piece(u64::from(piece));
         spans.iter().any(|span| parts[span.file].is_none())
     }
@@ -90,9 +90,12 @@ impl Trial<'_> {
     /// The slots the part store's header names now.
     pub(super) async fn slots(&self, store: PartHandle) -> SlotTable {
         let layout = PartStoreLayout::of(self.suite.torrent());
-        let header = self.storage.read_at(&store, 0..layout.header_len()).await;
-        let header = header.expect("read the part store's header");
-        SlotTable::read(layout, &header).expect("the part store's header")
+        let storage = &self.suite.fixture.storage;
+        let size = storage.size(&store).await.expect("the part store's size");
+        let head = storage.read_at(&store, 0..size.min(layout.header_len())).await;
+        let head = head.expect("read the part store's header");
+        let slots = SlotTable::read(layout, &head, size).expect("the part store's header");
+        slots.expect("a part store with a header")
     }
 
     /// Every write landed inside a part the session was given: within its

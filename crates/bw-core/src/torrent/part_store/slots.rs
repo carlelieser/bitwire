@@ -1,25 +1,24 @@
-//! The part store's slot table: which slot each shared piece holds, as
-//! the header names it, and the slots taken since it was read.
+//! The part store's slot table: which piece each slot holds, as the header
+//! names it, and the slots taken since it was read.
 
-use std::fmt;
+use std::collections::HashMap;
 use std::ops::Range;
 
 use super::super::metainfo::Metainfo;
 use super::super::pieces::FileSpan;
-use super::{HEADER_ENTRY, HEADER_PREFIX, PartStoreLayout};
-
-/// What a part store's header starts with.
-const MARK: [u8; 4] = *b"BWPS";
+use super::header::{self, COUNT_AT, HEADER_ENTRY, HEADER_PREFIX};
+use super::{DamagedHeader, PartStoreLayout};
 
 /// The slots of one torrent's part store.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SlotTable {
     layout: PartStoreLayout,
-    /// The slot of each shared piece, by its rank among them.
-    slots: Vec<Option<u32>>,
-    is_taken: Vec<bool>,
-    /// The lowest slot no piece holds.
-    next_free: u32,
+    /// The piece each slot holds, lowest slot first; `None` for a free one.
+    slots: Vec<Option<u64>>,
+    /// The slot of each piece that holds one.
+    by_piece: HashMap<u64, usize>,
+    /// How many slots, the lowest ones, the header names.
+    named: usize,
 }
 
 /// Bytes of one file the part store holds for one shared piece.
@@ -32,57 +31,63 @@ pub struct StoredSpan {
     pub file: Range<u64>,
 }
 
-/// A header that is not one of this torrent's part store.
+/// Bytes of the header to write at an offset of the store.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct DamagedHeader;
-
-impl fmt::Display for DamagedHeader {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("the part store's header does not fit its torrent")
-    }
+pub struct HeaderWrite {
+    pub offset: u64,
+    pub bytes: [u8; 4],
 }
 
-impl std::error::Error for DamagedHeader {}
+/// The writes that name a slot: its entry, flushed, then the count that
+/// takes the entry in, flushed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Naming {
+    pub entry: HeaderWrite,
+    pub count: HeaderWrite,
+}
 
 impl SlotTable {
     /// The table of a store no piece was written to.
     pub fn new(layout: PartStoreLayout) -> Self {
-        let count = layout.shared.len();
         Self {
             layout,
-            slots: vec![None; count],
-            is_taken: vec![false; count],
-            next_free: 0,
+            slots: Vec::new(),
+            by_piece: HashMap::new(),
+            named: 0,
         }
     }
 
-    /// The slots `header`, the store's first `header_len` bytes, names; a
-    /// slot it does not name is free.
-    pub fn read(layout: PartStoreLayout, header: &[u8]) -> Result<Self, DamagedHeader> {
+    /// The slots a store names: `head` is its first bytes, up to the
+    /// header's room, and `size` how many it holds. `None` when it has no
+    /// header yet; a header that is there is refused whole if any part of
+    /// it does not fit, never read in part.
+    pub fn read(layout: PartStoreLayout, head: &[u8], size: u64) -> Result<Option<Self>, DamagedHeader> {
+        let Some(pieces) = header::parse(&layout, head)? else {
+            return Ok(None);
+        };
         let mut table = Self::new(layout);
-        let count = table.slots.len();
-        let (prefix, entries) = header
-            .split_at_checked(HEADER_PREFIX as usize)
-            .ok_or(DamagedHeader)?;
-        let is_ours = prefix[..4] == MARK && prefix[4..] == to_bytes(count)?;
-        if !is_ours || entries.len() != count * HEADER_ENTRY as usize {
-            return Err(DamagedHeader);
-        }
-        for (rank, entry) in entries.chunks_exact(HEADER_ENTRY as usize).enumerate() {
-            let value = u32::from_le_bytes(entry.try_into().map_err(|_| DamagedHeader)?);
-            if let Some(slot) = value.checked_sub(1) {
-                table.hold(rank, slot)?;
+        for piece in pieces {
+            if !table.layout.is_shared(piece) {
+                return Err(DamagedHeader::NotShared(piece));
             }
+            if table.by_piece.contains_key(&piece) {
+                return Err(DamagedHeader::Twice(piece));
+            }
+            if table.layout.slot_start(table.slots.len()) >= size {
+                return Err(DamagedHeader::PastEnd(piece));
+            }
+            table.by_piece.insert(piece, table.slots.len());
+            table.slots.push(Some(piece));
         }
-        Ok(table)
+        table.named = table.slots.len();
+        Ok(Some(table))
     }
 
-    /// The whole header naming the slots taken: what a new store starts
-    /// with.
+    /// The whole header naming the slots named: what a new store starts
+    /// with, as no slot is named in it.
     pub fn header(&self) -> Vec<u8> {
-        let count = to_bytes(self.slots.len()).expect("a bounded piece count");
-        let entries = self.slots.iter().flat_map(|slot| entry(*slot));
-        MARK.into_iter().chain(count).chain(entries).collect()
+        let named: Vec<u64> = self.slots[..self.named].iter().flatten().copied().collect();
+        header::write(&named)
     }
 
     pub fn layout(&self) -> &PartStoreLayout {
@@ -91,36 +96,79 @@ impl SlotTable {
 
     /// Where piece `piece`'s slot starts, once it has one.
     pub fn slot(&self, piece: u64) -> Option<u64> {
-        let slot = self.slots[self.layout.rank(piece)?]?;
-        Some(self.layout.header_len() + u64::from(slot) * self.layout.piece_length)
+        let slot = *self.by_piece.get(&piece)?;
+        Some(self.layout.slot_start(slot))
+    }
+
+    /// Whether the header names piece `piece`'s slot.
+    pub fn is_named(&self, piece: u64) -> bool {
+        self.by_piece.get(&piece).is_some_and(|slot| *slot < self.named)
     }
 
     /// Piece `piece`'s slot, taking the lowest free one when it has none;
     /// `None` for a piece that holds bytes of one written file at most,
     /// which never needs the store.
     pub fn take(&mut self, piece: u64) -> Option<u64> {
-        let rank = self.layout.rank(piece)?;
-        if self.slots[rank].is_none() {
-            let free = self.next_free;
-            self.hold(rank, free).expect("a free slot is in range");
+        if !self.layout.is_shared(piece) {
+            return None;
+        }
+        if !self.by_piece.contains_key(&piece) {
+            let free = self.slots[self.named..].iter().position(Option::is_none);
+            let slot = free.map_or(self.slots.len(), |free| self.named + free);
+            if slot == self.slots.len() {
+                self.slots.push(None);
+            }
+            self.slots[slot] = Some(piece);
+            self.by_piece.insert(piece, slot);
         }
         self.slot(piece)
     }
 
-    /// The header's bytes that name piece `piece`'s slot, and their offset
-    /// in the store; `None` while it has no slot. They are written once the
-    /// slot's bytes are flushed, and flushed before the piece is reported
-    /// verified.
-    pub fn entry(&self, piece: u64) -> Option<(u64, [u8; 4])> {
-        let rank = self.layout.rank(piece)?;
-        let slot = self.slots[rank]?;
-        let offset = HEADER_PREFIX + HEADER_ENTRY * rank as u64;
-        Some((offset, entry(Some(slot))))
+    /// Frees piece `piece`'s slot while the header does not name it, as
+    /// when its bytes hashed wrong.
+    pub fn release(&mut self, piece: u64) {
+        let Some(&slot) = self.by_piece.get(&piece) else {
+            return;
+        };
+        if slot >= self.named {
+            self.by_piece.remove(&piece);
+            self.slots[slot] = None;
+        }
+    }
+
+    /// Names piece `piece`'s slot when it is the lowest one the header does
+    /// not name, and gives the writes that make it so; `None` otherwise.
+    /// The session writes them once the slot's bytes are flushed, each
+    /// flushed in turn, before the piece is reported verified.
+    pub fn name(&mut self, piece: u64) -> Option<Naming> {
+        let slot = *self.by_piece.get(&piece)?;
+        if slot != self.named {
+            return None;
+        }
+        self.named += 1;
+        self.named_by(piece)
+    }
+
+    /// The writes that named piece `piece`'s slot, once the header names
+    /// it.
+    pub fn named_by(&self, piece: u64) -> Option<Naming> {
+        let slot = *self.by_piece.get(&piece).filter(|slot| **slot < self.named)?;
+        let count = u32::try_from(slot + 1).expect("fewer slots than files");
+        Some(Naming {
+            entry: HeaderWrite {
+                offset: HEADER_PREFIX + HEADER_ENTRY * slot as u64,
+                bytes: header::entry(piece),
+            },
+            count: HeaderWrite {
+                offset: COUNT_AT,
+                bytes: count.to_le_bytes(),
+            },
+        })
     }
 
     /// How many slots pieces hold.
     pub fn taken(&self) -> usize {
-        self.slots.iter().flatten().count()
+        self.by_piece.len()
     }
 
     /// Where in the store the bytes of `span`, one span of piece `piece`
@@ -157,29 +205,4 @@ impl SlotTable {
             })
             .collect()
     }
-
-    /// Gives the shared piece of rank `rank` slot `slot`, which no other
-    /// piece may hold.
-    fn hold(&mut self, rank: usize, slot: u32) -> Result<(), DamagedHeader> {
-        let taken = self.is_taken.get_mut(slot as usize).ok_or(DamagedHeader)?;
-        if std::mem::replace(taken, true) {
-            return Err(DamagedHeader);
-        }
-        self.slots[rank] = Some(slot);
-        while self.is_taken.get(self.next_free as usize) == Some(&true) {
-            self.next_free += 1;
-        }
-        Ok(())
-    }
-}
-
-/// A header entry: 0 for no slot, else the slot plus one.
-fn entry(slot: Option<u32>) -> [u8; 4] {
-    slot.map_or(0, |slot| slot + 1).to_le_bytes()
-}
-
-fn to_bytes(count: usize) -> Result<[u8; 4], DamagedHeader> {
-    u32::try_from(count)
-        .map(u32::to_le_bytes)
-        .map_err(|_| DamagedHeader)
 }

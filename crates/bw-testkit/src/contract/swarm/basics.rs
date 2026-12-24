@@ -8,7 +8,7 @@ use bw_core::ports::{StoragePort as _, SwarmEvent};
 use bw_core::torrent::{InfoHashes, Metainfo, PieceSet};
 
 use super::checks::{pieces, to_index};
-use super::{Suite, Trial, fetch_all, next};
+use super::{Suite, Trial, next};
 
 pub(super) async fn run(suite: &Suite<'_>) {
     fetches_every_piece_into_the_parts(suite).await;
@@ -28,7 +28,7 @@ async fn fetches_every_piece_into_the_parts(suite: &Suite<'_>) {
     let mut session = trial
         .join(trial.job(&parts, None, PieceSet::empty(suite.piece_count())))
         .await;
-    let verified = fetch_all(session.as_mut(), suite.piece_count()).await;
+    let verified = trial.fetch_all(session.as_mut(), &parts, None).await;
     session.leave().await.expect("leave");
     assert!(
         verified.is_full(),
@@ -87,7 +87,7 @@ async fn holding_some_pieces_fetches_only_the_rest(suite: &Suite<'_>) {
     let parts = trial.parts(&[]).await;
     let have = write_first_half(&trial, &parts).await;
     let mut session = trial.join(trial.job(&parts, None, have.clone())).await;
-    let verified = fetch_all(session.as_mut(), suite.piece_count()).await;
+    let verified = trial.fetch_all(session.as_mut(), &parts, None).await;
     session.leave().await.expect("leave");
     let missing: Vec<u32> = (0..suite.piece_count())
         .filter(|piece| !have.contains(*piece))
@@ -122,7 +122,7 @@ async fn joining_again_fetches_only_what_is_missing(suite: &Suite<'_>) {
     }
     session.leave().await.expect("leave");
     let mut session = trial.join(trial.job(&parts, None, have.clone())).await;
-    let verified = fetch_all(session.as_mut(), count).await;
+    let verified = trial.fetch_all(session.as_mut(), &parts, None).await;
     session.leave().await.expect("leave");
     for piece in verified.iter() {
         assert!(have.insert(piece), "piece {piece} fetched by both sessions");

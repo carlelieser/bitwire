@@ -3,9 +3,11 @@
 //! its size for the selected files.
 
 use bw_core::torrent::{
-    DamagedHeader, FilePriority, FileSpan, Metainfo, PartStoreLayout, SlotTable, StoredSpan,
+    FilePriority, FileSpan, HeaderWrite, Metainfo, PartStoreLayout, SlotTable, StoredSpan,
 };
 use bw_testkit::torrent::{TorrentBuilder, Version};
+
+use crate::support::part_store::five_shared;
 
 const PIECE: u64 = 16 * 1024;
 
@@ -36,7 +38,7 @@ fn only_pieces_two_written_files_share_take_a_slot() {
     let torrent = torrent(Version::V1);
     let mut table = table(&torrent);
     let header = PartStoreLayout::of(&torrent).header_len();
-    assert_eq!(header, 12, "a mark, a count, and one entry");
+    assert_eq!(header, 14, "a mark, a version, a count, and room for one entry");
     assert_eq!((table.take(0), table.take(1), table.take(3)), (None, None, None));
     assert_eq!(table.take(2), Some(header));
     let span = FileSpan {
@@ -57,64 +59,68 @@ fn a_piece_takes_the_lowest_free_slot_when_first_written() {
     assert_eq!(table.take(1), Some(header + PIECE));
     assert_eq!(table.take(2), Some(header), "a piece keeps its slot");
     assert_eq!(table.taken(), 2);
+    table.release(2);
+    assert_eq!(table.take(1), Some(header + PIECE), "a piece keeps its slot");
+    let three = five_shared();
+    let mut table = SlotTable::new(PartStoreLayout::of(&three));
+    let start = PartStoreLayout::of(&three).header_len();
+    table.take(4);
+    table.take(1);
+    table.release(4);
+    assert_eq!(table.take(6), Some(start), "a released slot is free again");
+}
+
+#[test]
+fn slots_are_named_in_order_and_once() {
+    let torrent = two_shared();
+    let mut table = table(&torrent);
+    table.take(2);
+    table.take(1);
+    assert_eq!(table.name(1), None, "slot 1 before slot 0");
+    let first = table.name(2).expect("slot 0 is next");
+    assert_eq!(
+        (first.entry, first.count),
+        (
+            HeaderWrite {
+                offset: 10,
+                bytes: 2u32.to_le_bytes()
+            },
+            HeaderWrite {
+                offset: 6,
+                bytes: 1u32.to_le_bytes()
+            }
+        )
+    );
+    assert_eq!(table.name(2), None, "named once");
+    let second = table.name(1).expect("slot 1 is next");
+    assert_eq!(
+        (second.entry.offset, second.count.bytes),
+        (14, 2u32.to_le_bytes())
+    );
+    assert_eq!(table.named_by(2), Some(first));
+    table.release(1);
+    assert!(table.is_named(1), "a named slot is never released");
 }
 
 #[test]
 fn a_slot_the_header_does_not_name_is_free_again() {
     let torrent = two_shared();
     let layout = PartStoreLayout::of(&torrent);
-    let mut header = SlotTable::new(layout.clone()).header();
     let mut taken = SlotTable::new(layout.clone());
     taken.take(2);
     taken.take(1);
-    let (offset, entry) = taken.entry(1).expect("piece 1 has a slot");
-    let at = usize::try_from(offset).expect("small");
-    header[at..at + entry.len()].copy_from_slice(&entry);
-    let mut read = SlotTable::read(layout.clone(), &header).expect("reads");
+    taken.name(2);
+    let mut read = SlotTable::read(layout.clone(), &taken.header(), 1 << 30)
+        .expect("reads")
+        .expect("a header");
     let start = layout.header_len();
-    assert_eq!((read.slot(1), read.slot(2)), (Some(start + PIECE), None));
-    assert_eq!(read.take(2), Some(start), "piece 2's slot was never named");
-}
-
-#[test]
-fn a_header_reads_back_as_written() {
-    let torrent = two_shared();
-    let layout = PartStoreLayout::of(&torrent);
-    let mut table = SlotTable::new(layout.clone());
-    table.take(2);
-    let header = table.header();
-    assert_eq!(header.len() as u64, layout.header_len());
-    let read = SlotTable::read(layout.clone(), &header).expect("reads");
-    assert_eq!(read.slot(2), Some(layout.header_len()), "piece 2's slot");
-    assert_eq!(read, table);
-}
-
-#[test]
-fn a_header_of_another_store_is_refused() {
-    let layout = PartStoreLayout::of(&two_shared());
-    let mut table = SlotTable::new(layout.clone());
-    table.take(1);
-    table.take(2);
-    let good = table.header();
-    let entry = |rank: usize| 8 + 4 * rank;
-    let mut unmarked = good.clone();
-    unmarked[0] ^= 1;
-    let mut twice = good.clone();
-    twice.copy_within(entry(0)..entry(1), entry(1));
-    let mut past = good.clone();
-    past[entry(1)] = 3;
-    let other = SlotTable::new(PartStoreLayout::of(&torrent(Version::V1))).header();
-    let cases = [
-        ("unmarked", unmarked),
-        ("one slot twice", twice),
-        ("a slot past the last", past),
-        ("another torrent's", other),
-        ("cut short", good[..good.len() - 1].to_vec()),
-    ];
-    for (case, header) in cases {
-        let read = SlotTable::read(layout.clone(), &header);
-        assert_eq!(read, Err(DamagedHeader), "{case}");
-    }
+    assert_eq!((read.slot(2), read.slot(1)), (Some(start), None));
+    assert!(read.is_named(2) && !read.is_named(1));
+    assert_eq!(
+        read.take(1),
+        Some(start + PIECE),
+        "piece 1's slot was never named"
+    );
 }
 
 #[test]

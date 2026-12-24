@@ -9,6 +9,7 @@
 
 mod basics;
 mod checks;
+mod durable;
 mod limits;
 mod naming;
 mod rules;
@@ -165,31 +166,14 @@ impl Trial<'_> {
     }
 }
 
-/// The next event that is not `Stats`, which a check names as what it
-/// waits for.
+/// The next event that is neither `Stats` nor `Durable`, which a check
+/// names as what it waits for.
 async fn next(session: &mut dyn SwarmSession, awaited: &str) -> SwarmEvent {
     for _ in 0..MAX_STATS {
         match session.next_event().await {
-            SwarmEvent::Stats(_) => {}
+            SwarmEvent::Stats(_) | SwarmEvent::Durable { .. } => {}
             event => return event,
         }
     }
     panic!("no {awaited} after {MAX_STATS} Stats");
-}
-
-/// The pieces verified until `Finished`. A piece may fail and come again,
-/// but not without end.
-async fn fetch_all(session: &mut dyn SwarmSession, count: u32) -> PieceSet {
-    let mut verified = PieceSet::empty(count);
-    for _ in 0..=4 * count {
-        match next(session, "a piece or Finished").await {
-            SwarmEvent::PieceVerified(piece) => {
-                assert!(verified.insert(piece), "piece {piece} verified twice")
-            }
-            SwarmEvent::PieceFailed(_) => {}
-            SwarmEvent::Finished => return verified,
-            other => panic!("unexpected event while fetching: {other:?}"),
-        }
-    }
-    panic!("no Finished after {} pieces", verified.count());
 }

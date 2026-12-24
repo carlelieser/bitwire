@@ -51,6 +51,8 @@ pub(crate) struct FakeSession {
     pub(super) settings: Mutex<Settings>,
     pub(super) corrupted: HashSet<u32>,
     pub(super) in_flight: Option<Fetch>,
+    /// A piece reported verified whose parts are still to be flushed.
+    pub(super) durable_due: Option<u32>,
     pub(super) stats: SwarmStats,
     pub(super) verified: u32,
     pub(super) has_stats_due: bool,
@@ -90,6 +92,7 @@ impl FakeSession {
             context,
             corrupted: HashSet::new(),
             in_flight: None,
+            durable_due: None,
             stats,
             verified: 0,
             has_stats_due: false,
@@ -114,9 +117,12 @@ impl FakeSession {
         let Some(torrent) = self.job.torrent.clone() else {
             return self.metadata();
         };
-        if let Err(error) = self.load_slots(&torrent).await {
+        if let Err(event) = self.load_slots(&torrent).await {
             self.has_failed = true;
-            return Some(SwarmEvent::StorageFailed(error));
+            return Some(event);
+        }
+        if let Some(event) = self.make_durable(&torrent).await {
+            return Some(event);
         }
         if let Some(event) = self.serve(&torrent).await {
             return Some(event);

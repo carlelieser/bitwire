@@ -3,6 +3,10 @@
 //! returns a `SwarmPort` from `ProtocolPort::swarm`; storage, scheduling,
 //! bandwidth, and trackers stay with the core.
 
+mod store;
+
+pub use store::StoreSlots;
+
 use std::fmt;
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -102,11 +106,14 @@ pub struct SwarmJob {
     pub parts: Vec<Option<PartHandle>>,
     /// Where bytes of written files without a part go when a piece they
     /// share with a file that has one is fetched, in slots its header names
-    /// ([`SlotTable`](crate::torrent::SlotTable)); the core writes the
-    /// header of a new store. A piece takes a slot when first written, and
-    /// its slot is named, its bytes flushed first and the name flushed
-    /// after, before the piece is reported verified. `None` only when
-    /// every written file has a part.
+    /// ([`SlotTable`](crate::torrent::SlotTable)). The core creates it
+    /// with an empty header, flushed. A session reads it with
+    /// [`SwarmJob::store_slots`] before its first slot, and fails with
+    /// `Failed` and that `internal` refusal when it does not fit. A piece
+    /// takes a slot when first written, and slots are named in order,
+    /// each once its bytes are flushed ([`SlotTable::name`](crate::torrent::SlotTable::name)),
+    /// before the piece is reported verified. `None` only when every
+    /// written file has a part.
     pub part_store: Option<PartHandle>,
     pub priorities: Vec<FilePriority>,
     /// The pieces verified before this session: every byte of each is on
@@ -169,8 +176,17 @@ pub enum SwarmEvent {
     /// `Metainfo::from_fetched_info` against the job's hashes, which
     /// refuses one of another torrent.
     Metadata(Bytes),
-    /// A piece hashed right, and every byte of it is on disk.
+    /// A piece hashed right, and every byte of it is written; its bytes
+    /// may not be durable yet.
     PieceVerified(u32),
+    /// Pieces reported verified whose every byte a flush made durable,
+    /// sent after that flush. The core records a piece verified only from
+    /// this event ([`SwarmEvent::durable_pieces`]), so a crash between the
+    /// hash and the flush costs a fetch, never a piece claimed whose bytes
+    /// are gone.
+    Durable {
+        pieces: Vec<u32>,
+    },
     /// A piece hashed wrong; its bytes are fetched again.
     PieceFailed(u32),
     Stats(SwarmStats),
@@ -181,6 +197,17 @@ pub enum SwarmEvent {
     /// A write or read through the job's storage failed, so the session
     /// stopped; `NoSpace` pauses the job with `disk_full` as any job's.
     StorageFailed(StorageError),
+}
+
+impl SwarmEvent {
+    /// The pieces this event lets the core record as verified: those of
+    /// `Durable`, and none of any other event.
+    pub fn durable_pieces(&self) -> &[u32] {
+        match self {
+            Self::Durable { pieces } => pieces,
+            _ => &[],
+        }
+    }
 }
 
 /// Counts since the session joined, and what it is doing now.

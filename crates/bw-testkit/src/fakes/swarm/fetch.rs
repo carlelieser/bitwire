@@ -4,10 +4,12 @@
 //! next one goes on with the same piece, bytes, and corruption.
 
 use bw_core::path::PartHandle;
+use bw_core::ports::StorageError;
 use bw_core::ports::SwarmEvent;
-use bw_core::torrent::{FilePriority, FileSpan, Metainfo};
+use bw_core::torrent::{FilePriority, FileSpan, Metainfo, Naming};
 use bytes::Bytes;
 
+use super::SlotNaming;
 use super::session::FakeSession;
 
 /// A piece being written, and how far.
@@ -15,9 +17,13 @@ pub(super) struct Fetch {
     pub piece: u32,
     is_corrupt: bool,
     /// Some bytes of the piece go to the part store.
-    uses_store: bool,
+    is_stored: bool,
     /// The spans of the piece written so far, in order.
     written: usize,
+    /// The header writes naming its slot, once taken.
+    pub naming: Option<Naming>,
+    /// How many times its slot was named.
+    namings: u8,
 }
 
 impl FakeSession {
@@ -79,47 +85,114 @@ impl FakeSession {
         if self.in_flight.is_none() {
             self.start(piece, &spans);
         }
+        if let Err(error) = self.write_spans(torrent, piece, &spans).await {
+            self.in_flight = None;
+            self.has_failed = true;
+            return SwarmEvent::StorageFailed(error);
+        }
+        if self.is_naming_due(SlotNaming::EarlyAndAgain)
+            && let Err(error) = self.name_once(piece).await
+        {
+            self.in_flight = None;
+            self.has_failed = true;
+            return SwarmEvent::StorageFailed(error);
+        }
+        let is_corrupt = self.in_flight.take().is_some_and(|fetch| fetch.is_corrupt);
+        if is_corrupt && let Some(slots) = self.slots.as_mut() {
+            slots.release(u64::from(piece));
+        }
+        self.finish_piece(torrent, piece, is_corrupt)
+    }
+
+    /// Writes the spans of the fetch in flight not yet written, naming the
+    /// slot among them where a fault says so.
+    async fn write_spans(
+        &mut self,
+        torrent: &Metainfo,
+        piece: u32,
+        spans: &[FileSpan],
+    ) -> Result<(), StorageError> {
         while let Some(fetch) = self
             .in_flight
             .as_ref()
             .filter(|fetch| fetch.written < spans.len())
         {
             let (span, is_corrupt) = (&spans[fetch.written], fetch.is_corrupt);
-            if let Err(error) = self.write(torrent, piece, span, is_corrupt).await {
-                self.in_flight = None;
-                self.has_failed = true;
-                return SwarmEvent::StorageFailed(error);
+            let is_due = self.is_naming_due(SlotNaming::InOrder);
+            match self.slot_naming() {
+                SlotNaming::MidSlot if is_due && !self.has_part(span.file) => {
+                    self.write_named_midway(torrent, piece, span).await?;
+                }
+                SlotNaming::EarlyAndAgain if is_due => {
+                    self.name_once(piece).await?;
+                    self.write(torrent, piece, span, is_corrupt).await?;
+                }
+                _ => self.write(torrent, piece, span, is_corrupt).await?,
             }
             if let Some(fetch) = self.in_flight.as_mut() {
                 fetch.written += 1;
             }
         }
-        let names_slot = self
-            .in_flight
-            .as_ref()
-            .is_some_and(|fetch| fetch.uses_store && !fetch.is_corrupt);
-        if names_slot && let Err(error) = self.name_slot(piece).await {
-            self.in_flight = None;
-            self.has_failed = true;
-            return SwarmEvent::StorageFailed(error);
+        Ok(())
+    }
+
+    /// Writes the first half of `span`, names the slot, then writes the
+    /// rest: the fault of an adapter that names a slot too early.
+    async fn write_named_midway(
+        &mut self,
+        torrent: &Metainfo,
+        piece: u32,
+        span: &FileSpan,
+    ) -> Result<(), StorageError> {
+        let is_corrupt = self.in_flight.as_ref().is_some_and(|fetch| fetch.is_corrupt);
+        let middle = span.range.start + (span.range.end - span.range.start) / 2;
+        let head = FileSpan {
+            file: span.file,
+            range: span.range.start..middle,
+        };
+        self.write(torrent, piece, &head, is_corrupt).await?;
+        self.name_once(piece).await?;
+        let tail = FileSpan {
+            file: span.file,
+            range: middle..span.range.end,
+        };
+        self.write(torrent, piece, &tail, is_corrupt).await
+    }
+
+    /// Whether the slot of the fetch in flight is still to be named: it is
+    /// stored, hashed right, and was not named yet, or only early when
+    /// `again` is the scripted fault.
+    fn is_naming_due(&self, again: SlotNaming) -> bool {
+        let Some(fetch) = self.in_flight.as_ref() else {
+            return false;
+        };
+        let is_named_enough = fetch.namings > u8::from(self.slot_naming() == again);
+        fetch.is_stored && !fetch.is_corrupt && !is_named_enough
+    }
+
+    async fn name_once(&mut self, piece: u32) -> Result<(), StorageError> {
+        self.name_slot(piece).await?;
+        if let Some(fetch) = self.in_flight.as_mut() {
+            fetch.namings += 1;
         }
-        let is_corrupt = self.in_flight.take().is_some_and(|fetch| fetch.is_corrupt);
-        self.finish_piece(torrent, piece, is_corrupt)
+        Ok(())
     }
 
     /// Puts `piece` in flight, taking a slot of the part store for it
     /// when some of `spans` have no part.
     fn start(&mut self, piece: u32, spans: &[FileSpan]) {
         let is_corrupt = self.context.seeded.script.corrupt.contains(&piece) && self.corrupted.insert(piece);
-        let uses_store = spans.iter().any(|span| !self.has_part(span.file));
-        if let Some(slots) = self.slots.as_mut().filter(|_| uses_store) {
+        let is_stored = spans.iter().any(|span| !self.has_part(span.file));
+        if let Some(slots) = self.slots.as_mut().filter(|_| is_stored) {
             slots.take(u64::from(piece));
         }
         self.in_flight = Some(Fetch {
             piece,
             is_corrupt,
-            uses_store,
+            is_stored,
             written: 0,
+            naming: None,
+            namings: 0,
         });
     }
 
@@ -129,7 +202,7 @@ impl FakeSession {
         piece: u32,
         span: &FileSpan,
         is_corrupt: bool,
-    ) -> Result<(), bw_core::ports::StorageError> {
+    ) -> Result<(), StorageError> {
         let (part, offset) = self
             .place_of(torrent, u64::from(piece), span)
             .expect("a held piece has a place for every byte");
@@ -154,6 +227,7 @@ impl FakeSession {
             return SwarmEvent::PieceFailed(piece);
         }
         self.job.have.insert(piece);
+        self.durable_due = Some(piece);
         self.verified += 1;
         SwarmEvent::PieceVerified(piece)
     }

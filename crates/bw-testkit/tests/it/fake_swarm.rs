@@ -6,15 +6,19 @@
 use bw_core::ports::{StorageErrorKind, SwarmEvent};
 use bw_core::torrent::FilePriority;
 use bw_testkit::contract;
-use bw_testkit::fakes::{FakeSwarm, Script};
+use bw_testkit::fakes::{FakeSwarm, Script, SlotNaming};
 use bw_testkit::torrent::{TorrentBuilder, Version};
 use futures_util::FutureExt as _;
 
 use crate::support::swarm::{JOB, builder, contents, event, folder, join, pieces, read, storage};
 
 fn run_contract(builder: TorrentBuilder) {
+    run_contract_with(builder, Script::default());
+}
+
+fn run_contract_with(builder: TorrentBuilder, script: Script) {
     let swarm = FakeSwarm::default();
-    let torrent = swarm.seed(&builder.build(), &contents(), Script::default());
+    let torrent = swarm.seed(&builder.build(), &contents(), script);
     let fixture = contract::swarm::Fixture {
         torrent,
         contents: contents(),
@@ -35,6 +39,26 @@ fn the_fake_swarm_meets_the_contract_for_every_version() {
 #[test]
 fn the_fake_swarm_meets_the_contract_for_a_private_torrent() {
     run_contract(builder(Version::V1).private());
+}
+
+#[test]
+#[should_panic(expected = "piece 2's slot was written after it was named")]
+fn the_contract_refuses_a_swarm_that_writes_a_slot_after_naming_it() {
+    let script = Script {
+        naming: SlotNaming::MidSlot,
+        ..Script::default()
+    };
+    run_contract_with(builder(Version::V1), script);
+}
+
+#[test]
+#[should_panic(expected = "piece 2's slot was named before its bytes were written")]
+fn the_contract_refuses_a_swarm_that_names_a_slot_early_and_again() {
+    let script = Script {
+        naming: SlotNaming::EarlyAndAgain,
+        ..Script::default()
+    };
+    run_contract_with(builder(Version::V1), script);
 }
 
 #[test]

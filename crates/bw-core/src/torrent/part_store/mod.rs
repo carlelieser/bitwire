@@ -7,25 +7,32 @@
 //!
 //! The store starts with a header, then holds slots of a piece's length.
 //! Each piece that holds bytes of two or more written files may take one,
-//! the lowest free slot, when it is first written; the header names it
-//! once its bytes are flushed. Within a slot a byte sits where it sits in
-//! its piece. So the store grows only with the pieces written to it, and
-//! a slot the header does not name is free.
+//! the lowest free slot, when it is first written; the header names the
+//! slots in order, each once its bytes are flushed. Within a slot a byte
+//! sits where it sits in its piece. So the store grows only with the
+//! pieces written to it, and a slot the header does not name is free.
 
+mod damage;
+mod header;
 mod slots;
 
-pub use slots::{DamagedHeader, SlotTable, StoredSpan};
+pub use damage::DamagedHeader;
+pub use slots::{HeaderWrite, Naming, SlotTable, StoredSpan};
 
+use super::limits::{MAX_FILES, MAX_PIECE_LENGTH, MAX_PIECES};
 use super::metainfo::Metainfo;
 use super::selection::FilePriority;
+use header::{HEADER_ENTRY, HEADER_PREFIX};
 
-/// The header's first bytes: a mark, then how many pieces it has room for.
-const HEADER_PREFIX: u64 = 8;
-/// The bytes the header gives each shared piece.
-const HEADER_ENTRY: u64 = 4;
+// Shared pieces are fewer than files, so every offset in the store fits
+// in a u64, and every count and piece index in a u32.
+const _: () = assert!((MAX_FILES as u64) * (MAX_PIECE_LENGTH + HEADER_ENTRY) + HEADER_PREFIX < u64::MAX);
+const _: () = assert!(MAX_FILES < u32::MAX as usize);
+const _: () = assert!(MAX_PIECES < u32::MAX as u64);
 
-/// Which pieces of one torrent may need the part store, and how long its
-/// header is: the torrent decides both, never which files are selected.
+/// Which pieces of one torrent may need the part store, and how much room
+/// its header has: the torrent decides both, never which files are
+/// selected.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PartStoreLayout {
     /// The pieces two or more written files share, ascending.
@@ -57,15 +64,17 @@ impl PartStoreLayout {
         self.shared.is_empty()
     }
 
-    /// How many bytes the header takes at the start of the store.
+    /// The room the header has at the start of the store, enough to name a
+    /// slot for every shared piece; the slots start after it.
     pub fn header_len(&self) -> u64 {
         HEADER_PREFIX + HEADER_ENTRY * self.shared.len() as u64
     }
 
-    /// The most the store needs while `priorities` hold: its header and a
-    /// slot for each piece that a selected file shares with a written file
-    /// that is not selected. The free-space check counts it beside the
-    /// selected bytes.
+    /// How much the store may grow while `priorities` hold: its header and
+    /// a slot for each piece that a selected file shares with a written
+    /// file that is not selected. The free-space check counts it beside the
+    /// selected bytes. Slots are never given back, so after the selection
+    /// changes the store can be larger than this; it only bounds growth.
     pub fn bound(&self, torrent: &Metainfo, priorities: &[FilePriority]) -> u64 {
         let is_selected = |file: usize| {
             priorities
@@ -85,11 +94,11 @@ impl PartStoreLayout {
     /// Whether piece `piece` holds bytes of two or more written files, so
     /// it may take a slot.
     pub fn is_shared(&self, piece: u64) -> bool {
-        self.rank(piece).is_some()
+        self.shared.binary_search(&piece).is_ok()
     }
 
-    /// Piece `piece`'s place among the shared pieces, if it is one.
-    fn rank(&self, piece: u64) -> Option<usize> {
-        self.shared.binary_search(&piece).ok()
+    /// Where slot `slot` starts in the store.
+    fn slot_start(&self, slot: usize) -> u64 {
+        self.header_len() + slot as u64 * self.piece_length
     }
 }
