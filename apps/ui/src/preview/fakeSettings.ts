@@ -4,6 +4,7 @@ import type { SettingSource, SettingsPatchParams, SettingsView } from "../engine
 import { refuseIfNotAllowed } from "./fakeAllowed";
 import { checkDistinctNames, patchedCategories } from "./fakeCategories";
 import type { EventBus } from "./events";
+import { checkedRetention } from "./fakeHistory";
 import { checkedPresets, parsedRate, rateText } from "./fakeLimits";
 import { settingLocked, settingRefused } from "./refusals";
 import { SETTING_DEFAULTS, type SettingsKey } from "./settings";
@@ -89,11 +90,12 @@ export class FakeSettings {
     }
     const extensions = params["clipboard.extensions"];
     const hosts = params["tls.insecure_hosts"];
-    const { "limits.download": limit, "limits.presets": presets, ...rest } = params;
+    const { "limits.download": limit, "limits.presets": presets, "history.retention": retention, ...rest } = params;
     const hasCategories = "categories.builtin" in params || "categories.user" in params;
     const normalized = {
       ...rest,
       ...(hasCategories ? patchedCategories(params, this.view) : {}),
+      ...(retention === undefined ? {} : { "history.retention": checkedRetention(retention) }),
       ...(limit === undefined ? {} : { "limits.download": downloadLimit(limit) }),
       ...(presets === undefined ? {} : { "limits.presets": checkedPresets(presets) }),
       ...(extensions === undefined ? {} : { "clipboard.extensions": normalizeExtensions(extensions) }),
