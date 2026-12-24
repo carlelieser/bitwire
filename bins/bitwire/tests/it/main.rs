@@ -5,6 +5,7 @@ mod config_change;
 mod config_round_trip;
 mod config_show;
 mod console;
+mod crash_reports;
 mod detach;
 mod global_options;
 mod inherit;
