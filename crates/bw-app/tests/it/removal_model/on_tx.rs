@@ -24,13 +24,19 @@ pub fn landed(
         return Ok(());
     }
     let landed = oracle.rows.apply(writes);
+    if oracle.owed.apply(writes) {
+        oracle.coverage.count("owed cleared by a removal");
+    }
     let ids: Vec<JobId> = landed.removed.iter().map(|(job, _)| job.id).collect();
     for (record, part) in &landed.removed {
         took(oracle, (record, part.as_deref()), (&ids, now))?;
+        let one = oracle.taken.last().expect("just taken");
+        super::owed::check_took(oracle, one)?;
     }
     for record in &landed.added {
         came_back(oracle, record)?;
     }
+    super::owed::check_listed(oracle)?;
     changed(oracle, &landed);
     Ok(())
 }

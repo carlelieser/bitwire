@@ -9,8 +9,8 @@ use bw_core::locator::Locator;
 use bw_core::log::JobLog;
 use bw_core::ports::{
     Ageing, FoundJobs, HistoryCut, HistoryEntry, HostProfile, JobBelongings, JobCounts, JobCursor, JobMatch,
-    JobPage, JobQuery, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind,
-    StatePort, StateWrite,
+    JobPage, JobQuery, JobRecord, QueueRecord, RemovalWork, ResourceRecord, SealedContext, StateError,
+    StateErrorKind, StatePort, StateWrite,
 };
 use bw_core::response::ProbeResponse;
 use bw_core::time::Timestamp;
@@ -171,6 +171,14 @@ impl StatePort for MemoryState {
         self.read(|data| {
             let record = data.jobs.get(&job).map(|record| JobRecord::clone(record));
             record.map(|record| (record, data.log.of_job(job, after)))
+        })
+    }
+
+    async fn removal_work(&self, limit: usize) -> Result<Vec<RemovalWork>, StateError> {
+        self.read(|data| {
+            let mut rows: Vec<_> = data.removal_work.values().collect();
+            rows.sort_by_key(|(attempts, row)| (*attempts, row.job));
+            rows.into_iter().take(limit).map(|(_, row)| row.clone()).collect()
         })
     }
 

@@ -89,12 +89,15 @@ impl Model {
 
 /// Every job on the list is done, failed, or paused: none is left queued
 /// or in a run with every link able to finish and every retry due, but
-/// one whose own write the store refused, and those queued behind it.
+/// one whose own write the store refused, and those queued behind it. A
+/// queued one whose grant was refused stays first in line, so its queue
+/// waits behind it as behind one in a slot.
 fn stalled(oracle: &Oracle) -> Result<(), String> {
     let is_at_rest =
         |state: State| matches!(state, State::Complete | State::Failed(_) | State::Paused { .. });
     let jobs = oracle.rows.jobs.values();
-    let stranded = jobs.filter(|job| oracle.stranded.contains(&job.id) && spec::holds_slot(job.state));
+    let is_in_line = |state: State| spec::holds_slot(state) || state == State::Queued;
+    let stranded = jobs.filter(|job| oracle.stranded.contains(&job.id) && is_in_line(job.state));
     let blocked: HashSet<QueueId> = stranded.map(|job| job.queue).collect();
     let is_behind = |job: &JobRecord| job.state == State::Queued && blocked.contains(&job.queue);
     let is_stuck = |job: &&JobRecord| {
