@@ -1510,7 +1510,9 @@ engine's return. The read waits until those events pause for 150 ms, and
 at the latest 1 s after the first of them; until
 the first read comes an item shows no number, and a read that fails shows
 the last numbers and is tried again after 1 s, then 2 s, doubling up to
-30 s. A count the engine gives for a queue or category the window does not
+30 s; while reads fail, the window shows "Bitwire couldn't load your download
+counts: {reason}." above the list, and it goes as soon as a read answers. A
+count the engine gives for a queue or category the window does not
 list counts in no item. The selection at launch is the last view
 used; on first launch it is **All**. With nothing selected in the job list,
 the detail pane is hidden.
