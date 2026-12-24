@@ -103,16 +103,7 @@ impl Scene<'_> {
             return Some(Step::Refuse(Refusal::ClearOf(job)));
         };
         if self.oracle.rows.has(job) {
-            let removal = Removal {
-                data: bw_app::Data::Delete,
-                expect: None,
-            };
-            return Some(Step::Remove {
-                ids: vec![job],
-                removal,
-                into: None,
-                hold: None,
-            });
+            return Some(removing(job, bw_app::Data::Delete));
         }
         let one = self.oracle.taken.iter().rev().find(|one| one.id() == job)?;
         // Undo brings it back while it still owes the work the store kept.
@@ -124,29 +115,27 @@ impl Scene<'_> {
                 is_untrash_refused,
             });
         }
-        let name = &one.record.name;
-        let again = self.listed(|other| other.name == *name);
+        self.name_taken_again(job, &one.record.name, draw)
+    }
+
+    /// A new job on the name `job` had, finished, then removed with its
+    /// file kept, or a crash.
+    fn name_taken_again(&self, job: JobId, name: &str, draw: &mut Draw) -> Option<Step> {
+        let again = self.listed(|other| other.name == name);
+        // A job added again under a new id has no link of its own to finish.
+        let is_finishable = |other: JobId| self.world.link_of(other).is_some();
         match (again.first(), draw.chance(1, 2)) {
             (None, _) if self.oracle.taken.last().is_some_and(|one| one.id() != job) => Some(Step::Crash),
             (None, _) => Some(Step::AddAgain(job)),
-            (Some(other), _) if self.oracle.rows.get(*other)?.state != State::Complete => {
+            (Some(other), _)
+                if self.oracle.rows.get(*other)?.state != State::Complete && is_finishable(*other) =>
+            {
                 Some(Step::Finish {
                     job: *other,
                     hold: None,
                 })
             }
-            (Some(other), true) => {
-                let removal = Removal {
-                    data: bw_app::Data::Keep,
-                    expect: None,
-                };
-                Some(Step::Remove {
-                    ids: vec![*other],
-                    removal,
-                    into: None,
-                    hold: None,
-                })
-            }
+            (Some(other), true) => Some(removing(*other, bw_app::Data::Keep)),
             (Some(_), false) => Some(Step::Crash),
         }
     }
@@ -283,5 +272,16 @@ impl Scene<'_> {
             .collect();
         queued.sort_unstable();
         queued.into_iter().map(|(_, id)| id).collect()
+    }
+}
+
+/// A removal of `job` alone, with `data`, held nowhere.
+fn removing(job: JobId, data: bw_app::Data) -> Step {
+    let removal = Removal { data, expect: None };
+    Step::Remove {
+        ids: vec![job],
+        removal,
+        into: None,
+        hold: None,
     }
 }
