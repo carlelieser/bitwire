@@ -52,7 +52,17 @@ fn device_names_control_and_bidi_characters_are_made_safe() {
 
 #[test]
 fn a_component_that_names_nothing_is_left_out() {
-    for nothing in ["", ".", "..", "  ", " .. "] {
+    for nothing in [
+        "",
+        ".",
+        "..",
+        "  ",
+        " .. ",
+        "...",
+        "\u{202E}",
+        "\u{200B}",
+        ". \u{200B}.",
+    ] {
         assert_eq!(clean_component(nothing.as_bytes()), None, "{nothing:?}");
     }
     assert_eq!(

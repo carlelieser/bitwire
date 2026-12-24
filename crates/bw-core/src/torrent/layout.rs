@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use crate::filename::sanitize;
+use crate::filename::sanitize_named;
 use crate::path::{NameFolding, numbered};
 
 /// Characters a Windows volume refuses or reads as something else, such as
@@ -23,7 +23,8 @@ const FOLDING: NameFolding = NameFolding {
 };
 
 /// One path component as the torrent sent it, made safe; `None` when it
-/// names no folder or file (empty, `.`, or `..`), so it is left out.
+/// names no folder or file (empty, `.`, `..`, or nothing once the file-name
+/// rule has cleaned it), so it is left out.
 pub fn clean_component(raw: &[u8]) -> Option<String> {
     let text: String = String::from_utf8_lossy(raw)
         .chars()
@@ -35,9 +36,7 @@ pub fn clean_component(raw: &[u8]) -> Option<String> {
             }
         })
         .collect();
-    let trimmed = text.trim();
-    let names_nothing = matches!(trimmed, "" | "." | "..");
-    (!names_nothing).then(|| sanitize(trimmed))
+    sanitize_named(text.trim())
 }
 
 /// A folder of a layout: its parent, by its index among the layout's
