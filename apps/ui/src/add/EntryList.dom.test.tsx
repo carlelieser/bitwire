@@ -16,7 +16,7 @@ async function open() {
   const existing = { id: "j1", state: "paused" } as JobView;
   let form: ReturnType<typeof createAddForm> | undefined;
   render(() => {
-    form = createAddForm(api, `${KNOWN}\n${OTHER}`, (input) => (input === KNOWN ? existing : undefined));
+    form = createAddForm(api, `${KNOWN}\n${OTHER}`, { findJob: (input) => (input === KNOWN ? existing : undefined) });
     return <EntryList form={form} sizeBase={1000} />;
   });
   await settleReads();
@@ -53,7 +53,7 @@ describe("the entry list", () => {
     const link = "https://files.example/unknown-size.iso";
     let form: ReturnType<typeof createAddForm> | undefined;
     render(() => {
-      form = createAddForm(api, link, () => undefined);
+      form = createAddForm(api, link, { findJob: () => undefined });
       return <EntryList form={form} sizeBase={1000} />;
     });
     await settleReads();

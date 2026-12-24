@@ -23,7 +23,7 @@ async function open(text: string) {
       sizeBase={1000}
       isMac={false}
       onClose={() => void shell.closeAddWindow()}
-      onAdded={(jobs, notice) => reportAdded(shell, jobs, notice)}
+      onAdded={({ jobs }, notice) => reportAdded(shell, jobs, notice)}
       chooseFolder={async () => null}
     />
   ));

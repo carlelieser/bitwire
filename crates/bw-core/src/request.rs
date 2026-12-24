@@ -12,6 +12,7 @@ use zeroize::Zeroize;
 use crate::ids::{ResourceId, SourceId};
 use crate::insecure_hosts::InsecureHosts;
 use crate::locator::Locator;
+use crate::plugin::{FieldPairs, PluginValues};
 use crate::validator::Validator;
 
 /// A value that must never reach logs. `Debug` prints a placeholder, so
@@ -115,6 +116,10 @@ pub struct RequestContext {
     pub credentials: Option<Credentials>,
     /// Answers to a plugin's `needs-input` form, by field id.
     pub answers: Vec<(String, Secret)>,
+    /// What the add sent for the job's plugins. They go to plugins alone,
+    /// never to a site, so no origin binds them and they are kept with
+    /// what may reach any site.
+    pub plugin: PluginValues,
     /// The origin its secrets were given for, the only one they reach;
     /// with none they reach no site.
     pub origin: Option<url::Origin>,
@@ -149,6 +154,7 @@ impl RequestContext {
             user_agent,
             credentials,
             answers,
+            plugin,
             origin,
         } = self;
         let public = Self {
@@ -158,6 +164,7 @@ impl RequestContext {
             user_agent: user_agent.clone(),
             credentials: None,
             answers: Vec::new(),
+            plugin: plugin.clone(),
             origin: origin.clone(),
         };
         let kinds = [
@@ -188,9 +195,25 @@ impl RequestContext {
         !self.held_secrets().is_empty()
     }
 
-    /// Whether it holds nothing to send, wherever it is bound.
+    /// Whether it holds nothing to send or to keep, wherever it is bound.
     pub fn is_empty(&self) -> bool {
-        self.referrer.is_none() && self.user_agent.is_none() && !self.holds_secrets()
+        let is_unsent = self.referrer.is_none() && self.user_agent.is_none();
+        is_unsent && !self.holds_secrets() && self.plugin.is_empty()
+    }
+
+    /// What `request-context.answers` holds for `resolver`: the add
+    /// dialog's answers for it, each replaced by a `needs-input` answer of
+    /// the same field id, then that form's other answers (PLUGINS §5.2).
+    pub fn answers_for(&self, resolver: &str) -> FieldPairs {
+        let mut answers = self.plugin.answers_for(resolver);
+        answers.retain(|(id, _)| !self.answers.iter().any(|(given, _)| given == id));
+        answers.extend(self.answers.iter().cloned());
+        answers
+    }
+
+    /// What `step-input.options` holds for `step` from the add.
+    pub fn step_options_for(&self, step: &str) -> FieldPairs {
+        self.plugin.step_options_for(step)
     }
 }
 

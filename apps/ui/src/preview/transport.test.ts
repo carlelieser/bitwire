@@ -50,6 +50,17 @@ describe("FakeTransport", () => {
     await expect(transportFor("all").call("job.list")).rejects.toEqual(new LinkError({ kind: "notConnected" }));
   });
 
+  it("refuses a call too large for one message before sending it, and stays connected", async () => {
+    const transport = transportFor("empty");
+    await transport.connect();
+    const api = new EngineApi(transport);
+
+    const refusal = api.jobAdd({ inputs: [`https://files.example/a.bin?p=${"x".repeat(16 * 1024 * 1024)}`] });
+
+    await expect(refusal).rejects.toMatchObject({ failure: { kind: "tooLarge", limit: 16 * 1024 * 1024 } });
+    expect((await api.jobCounts()).all).toBe(0);
+  });
+
   it("refuses a start with the cause and reason", async () => {
     await expect(transportFor("start-failed-config").connect()).rejects.toEqual({ cause: "config.toml line 4: unknown key.", reason: "invalidConfiguration" });
   });
