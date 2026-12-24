@@ -2522,7 +2522,16 @@ Conventions:
   `invalid_params` with `data.field` `idPrefix`. It is read as a range of
   the primary key (the prefix padded with `0`s up to the prefix padded with
   `Z`s), so it reads only the jobs in the range, never walks, and runs no
-  probe; its page and `total` are bounded as any list's. A list
+  probe; its page and `total` are bounded as any list's.
+  `fields: "withPrefix"` answers with the page's jobs, each with
+  `idPrefixLength`: one more than the longer of the common prefixes the
+  job's id has with the ids before and after it in the primary key's
+  order, among every job in any state and in the history, so that many
+  leading characters of the id match that job alone at the time of the
+  read. It costs two index probes per job (the nearest smaller and
+  nearest larger id), never a walk. A job added later may share the
+  prefix, which a client resolving it with `idPrefix` sees as several
+  matches. A list
   with `ids` carries no `total`, as the client already holds the total of
   its list, and its search is tested on each named job, so it reads about
   as many jobs as it names however many the search matches. A client cannot apply a `query` itself,

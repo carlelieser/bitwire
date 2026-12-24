@@ -149,6 +149,7 @@ impl JobView {
             target_connections: None,
             host_connection_limit: None,
             log: None,
+            id_prefix_length: None,
             cut: shown.cut,
         }
     }

@@ -150,3 +150,28 @@ async fn a_prefix_out_of_bounds_or_outside_the_alphabet_is_refused() {
         Some(ErrorKind::InvalidParams)
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_list_with_prefixes_gives_each_job_the_length_that_tells_it_apart() {
+    let mut peer = seeded().await;
+
+    let page = peer.ok("job.list", json!({ "fields": "withPrefix" })).await;
+
+    let lengths: Vec<Value> = page["jobs"]
+        .as_array()
+        .expect("jobs")
+        .iter()
+        .map(|job| job["idPrefixLength"].clone())
+        .collect();
+    assert_eq!(ids(&page), [QUEUED, PAUSED, DONE, FAILED, ASIDE]);
+    assert_eq!(lengths, [26, 26, 26, 26, 3].map(Value::from));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_list_without_prefixes_carries_no_length() {
+    let mut peer = seeded().await;
+
+    let page = peer.ok("job.list", json!({})).await;
+
+    assert!(page["jobs"][0].get("idPrefixLength").is_none(), "{page}");
+}
