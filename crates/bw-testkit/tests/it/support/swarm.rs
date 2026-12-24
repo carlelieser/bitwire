@@ -111,13 +111,13 @@ pub fn join(script: Script, priorities: Vec<FilePriority>) -> Joined {
         .expect("joins at once")
 }
 
-/// Events up to the first that is not a piece or its stats; a session
-/// still fetching after 100 events fails the test.
+/// Events up to the first that is not a piece, its durability, or its
+/// stats; a session still fetching after 100 events fails the test.
 pub fn pieces(session: &mut dyn SwarmSession) -> (Vec<SwarmEvent>, SwarmEvent) {
     let mut seen = Vec::new();
     for _ in 0..100 {
         match event(session) {
-            SwarmEvent::Stats(_) => {}
+            SwarmEvent::Stats(_) | SwarmEvent::Durable { .. } => {}
             event @ (SwarmEvent::PieceVerified(_) | SwarmEvent::PieceFailed(_)) => seen.push(event),
             other => return (seen, other),
         }

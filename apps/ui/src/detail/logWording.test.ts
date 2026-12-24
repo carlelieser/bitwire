@@ -43,6 +43,8 @@ describe("describe", () => {
     ["completed", { kind: "completed" }, "Completed"],
     ["failed with a message", { kind: "failed", error: "network", message: "cdn1 closed the connection" }, "Failed: cdn1 closed the connection"],
     ["failed without one", { kind: "failed", error: "tls" }, "Failed"],
+    ["failed in Bitwire", { kind: "failed", error: "internal", message: "the swarm job does not fit its torrent" }, "Failed: a problem in Bitwire (the swarm job does not fit its torrent)"],
+    ["failed in Bitwire without a message", { kind: "failed", error: "internal" }, "Failed: a problem in Bitwire"],
     ["failed, disk full", { kind: "failed", error: "storage", message: "raw", storage: { kind: "no_space", file: "a.iso" } }, "Failed: couldn't write a.iso: the disk is full"],
     ["failed, no permission", { kind: "failed", error: "storage", storage: { kind: "permission_denied", file: "a.iso" } }, "Failed: couldn't write a.iso: Bitwire can't write to this folder"],
     ["failed, folder gone, no file", { kind: "failed", error: "storage", storage: { kind: "not_found" } }, "Failed: couldn't write the file: the folder is gone"],

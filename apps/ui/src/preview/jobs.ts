@@ -119,6 +119,7 @@ const FAILURES: readonly JobErrorView[] = [
   { kind: "no_source" },
   { kind: "checksum_mismatch" },
   { kind: "storage", message: "No space left on device" },
+  { kind: "internal", message: "the swarm job does not fit its torrent" },
   { kind: "storage", message: "the credential store could not be reached: User interaction is not allowed.", detail: "credentials_unavailable" },
   { kind: "storage", message: "the saved request context cannot be read: the key is missing", detail: "credentials_unreadable" },
   { kind: "auth_required", message: "files.example.com asked for a sign-in", detail: "sign_in_needed", challenge: { origin: "https://files.example.com", schemes: ["digest", "basic"], realm: "Ann's files" } },

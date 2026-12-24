@@ -55,6 +55,8 @@ impl State {
         let part = Part {
             target: file.to_owned(),
             data,
+            // Read only, so it is never written or kept by a crash.
+            flushed: Vec::new(),
             is_finished: true,
             is_unlinked: false,
         };

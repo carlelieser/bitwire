@@ -7,6 +7,7 @@ mod contents;
 mod fetch;
 mod serve;
 mod session;
+mod store;
 
 use std::collections::{HashMap, VecDeque};
 use std::net::SocketAddr;
@@ -46,6 +47,40 @@ pub struct Script {
     /// A session joined for metadata gets an info dictionary of another
     /// torrent, as a lying peer sends.
     pub sends_wrong_metadata: bool,
+    /// When a session names a part store slot.
+    pub naming: SlotNaming,
+    /// Pieces whose peers stop sending once the first span is written:
+    /// the fetch is left unfinished, holding its slot, while others go on,
+    /// and the session never finishes.
+    pub stalls: Vec<u32>,
+    /// A session reports each piece durable before it reports it
+    /// verified: the fault of a broken adapter, which the contract suite
+    /// must refuse.
+    pub reports_durable_first: bool,
+    /// A session reports each piece failed right after it reports it
+    /// verified: a fault the contract suite must refuse.
+    pub fails_after_verified: bool,
+    /// A session writes none of a piece's bytes that go to the part store,
+    /// yet reports the piece verified and durable: a fault the contract
+    /// suite must refuse.
+    pub skips_store_writes: bool,
+}
+
+/// When a session names a part store slot. Only `InOrder` keeps §7.5's
+/// order; the others are the faults of a broken adapter, which the
+/// contract suite must refuse.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SlotNaming {
+    /// When the piece is first written, before any of its bytes.
+    #[default]
+    InOrder,
+    /// Halfway through writing the slot's bytes, then the rest.
+    MidSlot,
+    /// In order, then again once every byte is written.
+    Twice,
+    /// The count first, before the entry it takes in, then the entry and
+    /// the count again in order.
+    CountAhead,
 }
 
 pub(crate) struct Seeded {

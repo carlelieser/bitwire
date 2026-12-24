@@ -61,6 +61,6 @@ pub use storage::{
     FileIdentity, FinishedFile, FreeSpace, Preallocate, StorageError, StorageErrorKind, StorageFault,
     StoragePort, Trashed, placed_names,
 };
-pub use swarm::{MAX_ADDED_PEERS, SwarmEvent, SwarmJob, SwarmPort, SwarmSession, SwarmStats};
+pub use swarm::{MAX_ADDED_PEERS, StoreSlots, SwarmEvent, SwarmJob, SwarmPort, SwarmSession, SwarmStats};
 pub use tracker::TrackerPort;
 pub use verify::{Hasher, SignatureCheck, Signer, VerifyError, VerifyPort};

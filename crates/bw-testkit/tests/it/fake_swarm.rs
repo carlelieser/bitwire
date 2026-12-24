@@ -6,15 +6,19 @@
 use bw_core::ports::{StorageErrorKind, SwarmEvent};
 use bw_core::torrent::FilePriority;
 use bw_testkit::contract;
-use bw_testkit::fakes::{FakeSwarm, Script};
+use bw_testkit::fakes::{FakeSwarm, Script, SlotNaming};
 use bw_testkit::torrent::{TorrentBuilder, Version};
 use futures_util::FutureExt as _;
 
 use crate::support::swarm::{JOB, builder, contents, event, folder, join, pieces, read, storage};
 
 fn run_contract(builder: TorrentBuilder) {
+    run_contract_with(builder, Script::default());
+}
+
+fn run_contract_with(builder: TorrentBuilder, script: Script) {
     let swarm = FakeSwarm::default();
-    let torrent = swarm.seed(&builder.build(), &contents(), Script::default());
+    let torrent = swarm.seed(&builder.build(), &contents(), script);
     let fixture = contract::swarm::Fixture {
         torrent,
         contents: contents(),
@@ -35,6 +39,66 @@ fn the_fake_swarm_meets_the_contract_for_every_version() {
 #[test]
 fn the_fake_swarm_meets_the_contract_for_a_private_torrent() {
     run_contract(builder(Version::V1).private());
+}
+
+#[test]
+#[should_panic(expected = "piece 2's slot was written before it was named")]
+fn the_contract_refuses_a_swarm_that_writes_a_slot_before_naming_it() {
+    let script = Script {
+        naming: SlotNaming::MidSlot,
+        ..Script::default()
+    };
+    run_contract_with(builder(Version::V1), script);
+}
+
+#[test]
+#[should_panic(expected = "piece 2's slot was named twice")]
+fn the_contract_refuses_a_swarm_that_names_a_slot_twice() {
+    let script = Script {
+        naming: SlotNaming::Twice,
+        ..Script::default()
+    };
+    run_contract_with(builder(Version::V1), script);
+}
+
+#[test]
+#[should_panic(expected = "was reported durable before it was verified")]
+fn the_contract_refuses_a_swarm_that_reports_a_piece_durable_before_verifying_it() {
+    let script = Script {
+        reports_durable_first: true,
+        ..Script::default()
+    };
+    run_contract_with(builder(Version::V1), script);
+}
+
+#[test]
+#[should_panic(expected = "count was raised before slot")]
+fn the_contract_refuses_a_swarm_that_writes_a_count_before_its_entry() {
+    let script = Script {
+        naming: SlotNaming::CountAhead,
+        ..Script::default()
+    };
+    run_contract_with(builder(Version::V1), script);
+}
+
+#[test]
+#[should_panic(expected = "failed after it was verified")]
+fn the_contract_refuses_a_swarm_that_fails_a_piece_after_verifying_it() {
+    let script = Script {
+        fails_after_verified: true,
+        ..Script::default()
+    };
+    run_contract_with(builder(Version::V1), script);
+}
+
+#[test]
+#[should_panic(expected = "was reported durable before its bytes were written")]
+fn the_contract_refuses_a_swarm_that_reports_unwritten_bytes_durable() {
+    let script = Script {
+        skips_store_writes: true,
+        ..Script::default()
+    };
+    run_contract_with(builder(Version::V1), script);
 }
 
 #[test]

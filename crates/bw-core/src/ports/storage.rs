@@ -25,6 +25,9 @@ pub trait StoragePort: Send + Sync {
     async fn write_at(&self, part: &PartHandle, offset: u64, data: Bytes) -> Result<(), StorageError>;
     async fn read_at(&self, part: &PartHandle, range: Range<u64>) -> Result<Bytes, StorageError>;
     async fn flush(&self, part: &PartHandle) -> Result<(), StorageError>;
+    /// How many bytes the part holds: the end of its furthest write, or
+    /// more where `prepare` reserved them.
+    async fn size(&self, part: &PartHandle) -> Result<u64, StorageError>;
     /// Releases the handle and keeps the part file; `prepare` on the same
     /// target reopens it with its bytes (a paused or interrupted job).
     async fn close(&self, part: PartHandle) -> Result<(), StorageError>;
