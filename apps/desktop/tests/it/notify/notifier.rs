@@ -2,9 +2,10 @@ use bitwire_desktop::notify::content::{Answer, Content, Effect, Kind, Response, 
 use std::sync::Arc;
 use std::time::Duration;
 
+use super::finished;
 use bitwire_desktop::notify::ids::is_valid;
 use bitwire_desktop::notify::notifier::{ANSWERABLE, MAX_WAITING, Notifier};
-use bitwire_desktop::notify::wording::{added, finished};
+use bitwire_desktop::notify::wording::added;
 use bw_core::ports::ClockPort;
 
 use super::job;

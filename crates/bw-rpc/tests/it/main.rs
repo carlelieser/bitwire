@@ -39,6 +39,7 @@ mod select;
 mod settings;
 mod shared_origins;
 mod sort_cases;
+mod state_events;
 mod stop;
 mod support;
 mod undo;

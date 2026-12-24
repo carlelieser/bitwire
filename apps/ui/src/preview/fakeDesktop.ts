@@ -93,15 +93,15 @@ function createCenter(deps: DesktopDeps) {
 
 /** The notification the shell posts for a job that finished or failed, before what activating it does. */
 function jobNotification(notification: EngineNotification): Omit<FakeNotification, "id" | "onActivated"> | undefined {
-  const { job, previous } = (notification.params ?? {}) as Partial<JobStateEvent>;
-  const isChange = notification.method === "job.state" && job !== undefined && job.state !== previous;
+  const { name, previous, current } = (notification.params ?? {}) as Partial<JobStateEvent>;
+  const isChange = notification.method === "job.state" && name !== undefined && current !== previous;
   if (!isChange) {
     return undefined;
   }
-  if (job.state === "complete") {
-    return { title: `${job.name} finished`, body: "", actions: ["Open", "Reveal"] };
+  if (current === "complete") {
+    return { title: `${name} finished`, body: "", actions: ["Open", "Reveal"] };
   }
-  return job.state === "failed" ? { title: `${job.name} failed`, body: "Failed", actions: ["Show"] } : undefined;
+  return current === "failed" ? { title: `${name} failed`, body: "Failed", actions: ["Show"] } : undefined;
 }
 
 function copiedNotification(links: CopiedLink[]): Omit<FakeNotification, "id" | "onActivated"> {
@@ -156,9 +156,9 @@ export function createFakeDesktop(deps: DesktopDeps): FakeDesktop {
     failClipboard: failures.send,
     hearEngine: (notification) => {
       const content = isAttended ? undefined : jobNotification(notification);
-      const { job } = (notification.params ?? {}) as Partial<JobStateEvent>;
-      if (content !== undefined && job !== undefined) {
-        center.post({ ...content, onActivated: show([job.id]) });
+      const { id } = (notification.params ?? {}) as Partial<JobStateEvent>;
+      if (content !== undefined && id !== undefined) {
+        center.post({ ...content, onActivated: show([id]) });
       }
     },
   };

@@ -50,9 +50,9 @@ async fn wait_until_finished(client: &mut Client, id: &str) -> JobState {
         let Event::JobState(change) = client.next_event().await.expect("event") else {
             continue;
         };
-        let is_final = matches!(change.job.state, JobState::Complete | JobState::Failed);
+        let is_final = matches!(change.current, JobState::Complete | JobState::Failed);
         if change.id == id && is_final {
-            return change.job.state;
+            return change.current;
         }
     }
 }

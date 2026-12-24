@@ -19,7 +19,7 @@ async fn failed_with(peer: &mut Peer, options: Value) -> Value {
     let id = peer.ok("job.add", params).await["jobs"][0]["id"].clone();
     loop {
         let event = peer.notification_named("job.state").await;
-        if event["id"] == id && event["job"]["state"] == "failed" {
+        if event["id"] == id && event["current"] == "failed" {
             return id;
         }
     }
