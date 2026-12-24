@@ -1663,50 +1663,78 @@ connects with the `capture` scope.
 The data folder, `rpc.token` and `rpc.endpoint` are set owner-only at creation,
 repaired at start, never loosened (`bw-private`). On Unix the folder is made
 with mode `0700` and each file with `0600`, given to the call that makes it, so
-the umask can only take bits away. On Windows each is made with a protected
-access list, given to `CreateDirectoryW` or `CreateFileW`: the user and SYSTEM
-have full access, and nothing is inherited from the folder above; files and
-folders later made in the data folder inherit those two entries. Paths given to
-those calls are made absolute, their separators, `.` and `..` resolved, then
-prefixed `\\?\` (a drive) or `\\?\UNC\` (a share), so a data folder deeper
-than 260 characters is made the same way. Both files are made anew at every
-engine start, an earlier one removed first, never opened in place. A folder
-made above the data folder gets the system's defaults.
+the umask can only take bits away. On Windows each is made with a security
+descriptor, given to `CreateDirectoryW` or `CreateFileW`, whose owner is the
+user (`O:<user SID>`), so an elevated run, whose objects may otherwise be
+owned by the Administrators group, still makes them the user's; and whose
+access list is protected: the user and SYSTEM have full access, and nothing is
+inherited from the folder above; files and folders later made in the data
+folder inherit those two entries. Paths given to those calls are made
+absolute, their separators, `.` and `..` resolved, then prefixed `\\?\` (a
+drive) or `\\?\UNC\` (a share), so a data folder deeper than 260 characters is
+made the same way. Both files are made anew at every engine start, an earlier
+one removed first, never opened in place. A folder made above the data folder
+gets the system's defaults.
 
-At every start the engine checks a data folder that is already there, the
-folder a link or junction names rather than the link itself:
+At every start the engine checks a data folder that is already there. A path
+that ends in a link (or, on Windows, a junction) owned by another user is
+refused, whatever it names. Any other link is resolved once, and the folder it
+names is the one checked; the engine uses that resolved path from then on, so
+a link re-pointed after the check is not followed. A folder ABOVE the data
+folder re-pointed between the check and a later step is not caught: closing
+that needs handle-relative opens, which v0.1 does not take. The endpoint is
+used as configured; on macOS, and on Linux without a runtime folder, it sits
+in the data folder by the configured path.
 
-- Another user's: the engine does not start, and changes nothing ("Bitwire
-  can't use its data folder, {path}, because it belongs to another user of this
-  computer.").
+- Another user's: the engine does not start, and changes nothing. On Unix the
+  owner is read even from a folder the user may not open. On Windows reading
+  the owner needs the same right as reading the access list, so a foreign
+  folder the user cannot read gets the repair refusal, with the system's
+  reason.
+- No owner at all (on Windows, likely FAT32 or exFAT): the drive refusal below.
 - The user's, and open to others: it is made owner-only, keeping its owner and
   taking nothing from the user: on Unix the group's and others' bits are
   dropped, on Windows the owner-only access list above is set on it
   (`SetNamedSecurityInfoW`, protected). The engine's log gets one line, with no
-  path. If the repair fails, the engine does not start ("Bitwire didn't start
-  because it couldn't make its data folder, {path}, private to your account:
-  {reason}.").
+  path. If the folder cannot be read, or the repair fails, the engine does not
+  start.
 - Owner-only already, or tighter: left as it is, and nothing is logged.
 
-What is made or repaired is then read back, the mode on Unix and the access
-list on Windows, and anything still open to others stops the start ("Bitwire
-didn't start because its data folder, {path}, is on a drive that can't keep it
-private to your account. Choose a folder on another drive."); a file that reads
-back open is removed. The refusals name the full path, as they are shown to the
-person; they are not logged. On macOS, and on Linux without a runtime folder,
-the socket sits in the data folder, and the listener also sets that folder to
-`0700` when it binds (`bw-rpc/src/listener.rs`), after the folder is made, which
-#310 moves to `bw-private`.
+What is made or repaired is then read back, the mode on Unix and the owner and
+access list on Windows, and anything still open to others, or not the user's,
+stops the start; a file that reads back so, or cannot be read back, is
+removed.
+
+A refused data folder ends `bitwired` with a status of its own
+(`bw_core::exit`): 80 `data_folder_foreign`, 81 `data_folder_not_private`,
+82 `data_folder_unkept`, marked as any refused start. Its stderr names the
+folder by its role and the code, with no path, as a service manager may keep
+it as a log; only when stderr is a terminal, a person who started `bitwired`
+themselves, does it add the path. The app and the CLI show the person the
+Product owner's sentence (P-83), naming the data folder they asked for:
+
+| Code | Sentence |
+| --- | --- |
+| `data_folder_foreign` | "Bitwire can't use its data folder, {path}, because it belongs to another user of this computer." |
+| `data_folder_not_private` | "Bitwire didn't start because it couldn't make its data folder, {path}, private to your account: {reason}." |
+| `data_folder_unkept` | "Bitwire didn't start because its data folder, {path}, is on a drive that can't keep it private to your account. Choose a folder on another drive." |
+
+On macOS, and on Linux without a runtime folder, the socket sits in the data
+folder, and the listener also sets that folder to `0700` when it binds
+(`bw-rpc/src/listener.rs`), after the folder is made, which #310 moves to
+`bw-private`.
 
 Known limits. FAT32 and exFAT keep no access list or mode, which the read-back
 catches: only a `--data-dir` on such a drive meets it, and the engine refuses
-it. An engine run elevated on Windows makes its objects owned by the
-Administrators group, not the user, so it refuses its own data folder as
-another's; Bitwire is not run elevated. Files are opened with `GENERIC_WRITE`
-alone, which some network shares do not honour as expected. On Windows, these
-are unverified on a real system (#285): that a repair's access list reaches
-files and folders already in the data folder, what a folder on FAT32 or exFAT
-reads back as, and that the security calls accept `\\?\` paths.
+it. A data folder an earlier elevated run left owned by the Administrators
+group is refused as another's. Files are opened with `GENERIC_WRITE` alone,
+which some network shares do not honour as expected. On Windows, these are
+unverified on a real system (#285): that an elevated run's objects may be
+owned by Administrators, and that `O:<user SID>` is accepted at creation
+without a privilege; that a repair's access list reaches files and folders
+already in the data folder; what a folder on FAT32 or exFAT reads back as;
+that the security calls accept `\\?\` paths; and that std sees a junction as a
+link, which the owner check of a link and the one-time resolution rest on.
 
 | Scope     | Allows                                                             |
 | --------- | ------------------------------------------------------------------ |
@@ -3213,7 +3241,7 @@ is the empty list.
 `bw_core::exit` status, and the first line it writes on stderr is the
 marked one, `bitwired: refused: {"kind": …, "reason": …}`: the kind
 (`already_running`, `newer_database`, `invalid_settings`,
-`invalid_policy`, or none) and the reason only, such as the file or
+`invalid_policy`, the three `data_folder_*` of §9.1, or none) and the reason only, such as the file or
 variable and the rule it breaks. Its own `bitwired: <reason>` line and
 its notices, such as a `config.toml` it does not read, come after. The
 line is JSON, so a line break in the reason is escaped and the reason
