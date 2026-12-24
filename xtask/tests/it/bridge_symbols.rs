@@ -35,7 +35,10 @@ fn a_symbol_named_twice_is_listed_once() {
 
 #[test]
 fn a_test_name_outside_bitwire_is_not_found() {
-    let names = ["_ZNSt11atomic_flag12test_and_setEv", "bitwire$cxxbridge1$Session$listen_port"];
+    let names = [
+        "_ZNSt11atomic_flag12test_and_setEv",
+        "bitwire$cxxbridge1$Session$listen_port",
+    ];
 
     assert_eq!(test_symbols(&table(&names)), Vec::<String>::new());
 }
@@ -48,7 +51,9 @@ fn write(path: &Path, bytes: &[u8]) {
 #[test]
 fn the_bridge_archive_and_the_adapter_library_are_scanned() {
     let profile = tempfile::tempdir().expect("a folder");
-    let archive = profile.path().join("build/bw-adapter-torrent-1a2b/out/libbw_torrent_bridge.a");
+    let archive = profile
+        .path()
+        .join("build/bw-adapter-torrent-1a2b/out/libbw_torrent_bridge.a");
     let library = profile.path().join("deps/libbw_adapter_torrent-3c4d.rlib");
     let other = profile.path().join("deps/libbw_core-5e6f.rlib");
     let shim = "bitwire$cxxbridge1$Session$test_refused";

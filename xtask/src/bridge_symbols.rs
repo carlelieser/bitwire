@@ -76,9 +76,9 @@ fn built_files(profile: &Path) -> Result<Vec<PathBuf>, String> {
             profile.display()
         ));
     }
-    let libraries = entries(&profile.join("deps"))?
-        .into_iter()
-        .filter(|file| has_prefix(file, LIBRARY) && file.extension().is_some_and(|extension| extension == "rlib"));
+    let libraries = entries(&profile.join("deps"))?.into_iter().filter(|file| {
+        has_prefix(file, LIBRARY) && file.extension().is_some_and(|extension| extension == "rlib")
+    });
     Ok(archives.into_iter().chain(libraries).collect())
 }
 

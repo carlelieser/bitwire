@@ -55,7 +55,11 @@ fn bits(address: IpAddr) -> u128 {
 /// The address just before or just after `address`, in its own family.
 fn beside(address: IpAddr, is_after: bool) -> Option<IpAddr> {
     let value = bits(address);
-    let next = if is_after { value.checked_add(1) } else { value.checked_sub(1) }?;
+    let next = if is_after {
+        value.checked_add(1)
+    } else {
+        value.checked_sub(1)
+    }?;
     match address {
         IpAddr::V4(_) => u32::try_from(next).ok().map(|next| IpAddr::V4(next.into())),
         IpAddr::V6(_) => Some(IpAddr::V6(next.into())),

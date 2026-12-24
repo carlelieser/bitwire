@@ -104,10 +104,18 @@ fn run_check_bridge_symbols(args: &[String]) -> Result<(), Failure> {
     };
     let found = bridge_symbols::check(&profile).map_err(|error| format!("check-bridge-symbols: {error}"))?;
     for (file, symbols) in &found {
-        eprintln!("check-bridge-symbols: {} holds {}", file.display(), symbols.join(", "));
+        eprintln!(
+            "check-bridge-symbols: {} holds {}",
+            file.display(),
+            symbols.join(", ")
+        );
     }
     if !found.is_empty() {
-        return Err(format!("check-bridge-symbols: {} file(s) hold test-only symbols", found.len()).into());
+        return Err(format!(
+            "check-bridge-symbols: {} file(s) hold test-only symbols",
+            found.len()
+        )
+        .into());
     }
     println!("check-bridge-symbols: ok");
     Ok(())
