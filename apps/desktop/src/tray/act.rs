@@ -7,6 +7,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use super::face::Action;
 use super::{Tray, menu};
+use crate::activation::{Activation, Trigger};
 use crate::{add, complaint, job_file, limit_window, session, settings_window, window};
 
 /// Asks the main window to select the job with this id.
@@ -22,7 +23,7 @@ pub fn on_menu<R: Runtime>(app: &AppHandle<R>, id: &str) {
     let id = id.to_owned();
     tauri::async_runtime::spawn(async move {
         if let Err(cause) = choose(&app, &id).await {
-            complaint::show(&app, &cause);
+            complaint::show(&app, &cause, Trigger::Tray);
         }
     });
 }
@@ -38,13 +39,12 @@ pub async fn choose<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<(), Stri
 
 async fn act<R: Runtime>(app: &AppHandle<R>, action: Action) -> Result<(), String> {
     match action {
-        Action::Show => window::show(app),
+        Action::Show => window::show(app, &Activation::by(Trigger::Tray)),
         Action::ShowJob(id) => forward(app, SHOW_JOB, &id)?,
         Action::ShowView(key) => forward(app, SHOW_VIEW, key)?,
         Action::Plugin(token) => forward(app, PLUGIN_ACTION, &token)?,
-        Action::Add => {
-            add::open(app, "").map_err(|error| format!("Bitwire can't open the add dialog: {error}."))?
-        }
+        Action::Add => add::open(app, "", Trigger::Tray)
+            .map_err(|error| format!("Bitwire can't open the add dialog: {error}."))?,
         Action::PauseAll => session::call(app, "engine.pauseAll").await?,
         Action::ResumeAll => session::call(app, "engine.resumeAll").await?,
         Action::OpenFile(id) => {
@@ -71,7 +71,7 @@ async fn act<R: Runtime>(app: &AppHandle<R>, action: Action) -> Result<(), Strin
 
 /// Brings the main window forward and tells it.
 fn forward<R: Runtime>(app: &AppHandle<R>, event: &str, detail: &str) -> Result<(), String> {
-    window::show(app);
+    window::show(app, &Activation::by(Trigger::Tray));
     tell(app, event, detail)
 }
 

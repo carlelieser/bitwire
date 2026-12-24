@@ -1681,13 +1681,19 @@ changes meaning.
 `job.add` takes the plugin values PLUGINS §7.5 defines: an entry's
 `answers` and `stepOptions`, the call's `options.stepOptions`, each a map
 from `plugin:<id>/<name>` to field values, and an entry's facts `mime`,
-`suggestedName`, and `size`. A map names at most 64 extensions and holds
-at most 32 KiB of keys and values; an extension's values hold at most 64
-fields; a string at most 1,024 bytes; a list or a map value at most 64
-items. A key that is not an extension id, or a value past a bound, is
-`invalid_params` with `data.path` at the map, the extension, or the field
-(`inputs[0].answers["plugin:<id>/<name>"]["<field id>"]`) and no
-`data.field`. The values are stored sealed with each job's request
+`suggestedName`, and `size`. The bounds are PLUGINS §7.5's: an entry's
+`answers` names at most 1 extension, the one resolver its dialog asked,
+and an entry's or the call's `stepOptions` at most 16; an extension's
+values hold at most 64 fields; a string, a list item, or a map value's key
+or value at most 4,096 characters, counted as Unicode scalar values; a
+list or a map value at most 1,000 items; a field id at most 1,024 bytes.
+A key that is not an extension id, too many keys, or a value past a
+bound, is `invalid_params` with `data.path` at the map, the extension, or
+the field (`inputs[0].answers["plugin:<id>/<name>"]["<field id>"]`) and
+no `data.field`. The facts are held to `job.probe`'s bounds:
+`suggestedName` at most 255 bytes, `mime` at most 1 KiB, and `size` an
+unsigned integer; past one is `invalid_params` with `data.path` at it
+(`inputs[0].mime`). The values are stored sealed with each job's request
 context, the call's with every job of the call, and are never logged,
 shown, or sent to a site; a resolver reads only the answers keyed by it.
 
@@ -1984,7 +1990,8 @@ Conventions:
   secrets' single origin; (3) each row's own options, in row order: its
   request options, the secrets it may not send to its input, its
   plugin `answers`, then its `stepOptions`, its checksums, `overwrite`
-  without a name, its key's form; (4) the keys: one an earlier row gave,
+  without a name, its key's form, its facts (`suggestedName`, `mime`,
+  then `size`); (4) the keys: one an earlier row gave,
   then, in row order, one a job holds for another row; (5) the engine's
   check of each row the keys left to add, in row order: its name, its
   input (`unsupported_locator` with `data.path` `inputs[N]`, or
@@ -2034,6 +2041,12 @@ Conventions:
     changed is answered as the same add. The form is part of the stored
     format: a change to it keeps a fingerprint stored in the old form
     matching its row.
+  - The form also holds `facts`, the row's `mime`, `size`, and
+    `suggestedName`, each left out when not sent, and left out whole
+    when none is; and `paused`, `true` when the add starts its jobs
+    paused, left out otherwise. So a row sent again with other facts, or
+    another start, is refused for its key, and a row with neither keeps
+    the form it had before they counted.
   - `job.update` leaves the fingerprint as the add stored it, so a row
     sent again still matches. The key goes with its job's row:
     `job.remove` frees it too, and `job.restore` brings the job back
@@ -2899,6 +2912,104 @@ deltas rather than full snapshots:
   screen by window label. The shell's own file-drop handler is off, so links
   and text dropped on a window reach the page as ordinary drops; files and
   links dropped on the macOS Dock icon arrive as the app's `Opened` event.
+- Bringing an open window forward (FEATURES F-5.1 *Settings*): the main,
+  settings, and standalone add windows go through one activator. A request
+  from inside the app, which holds focus (`⌘,` / `Ctrl+,`, the command
+  palette, the macOS app menu), gives the window focus with Tauri's
+  `set_focus` and asks for nothing. From outside, on Linux, it calls GTK's
+  `present` on the window, on the main thread, after `set_startup_id` with
+  the activation token of the input that asked when there is one; GTK turns
+  that into an `xdg-activation` request on Wayland and into startup
+  notification on X11. The packages' desktop entry carries
+  `StartupNotify=true` (`linux/bitwire.desktop`, the deb's and rpm's
+  `desktopTemplate`; the AppImage takes the deb's), without which the
+  launcher gives no token. On Linux the first statement of `run`, before
+  Tauri's generated context starts and joins its own thread, reads
+  `XDG_ACTIVATION_TOKEN`, else `DESKTOP_STARTUP_ID`, and removes each that
+  is set, empty or not, so nothing the shell starts (the engine, a browser,
+  a viewer) inherits a spent token. That is the crate's one `unsafe` call
+  (`take_activation_token`, whose contract is that no other thread is
+  alive; Linux debug builds assert `/proc/self/task` has one entry). GTK
+  3.24 (`gdk/gdk.c`, the gtk-3-24 branch) copies `DESKTOP_STARTUP_ID` in
+  the library constructor `stash_startup_id` before `main`, and unsets it
+  only in `gdk_get_desktop_startup_id`, which
+  `gdk_wayland_display_make_default` and `gdk_x11_display_make_default`
+  call when GTK opens its display, after this read. When GTK is built with
+  constructors (`GDK_USE_CONSTRUCTORS`, as with GCC and Clang), that
+  function returns the copy without reading the environment again, so GDK
+  keeps the id on its display. On Wayland it uses that id as its
+  `xdg_activation_v1` token when the window is focused or presented
+  (`gdk_wayland_window_focus`, `gdk_wayland_window_set_startup_id`), not
+  when it is mapped. GTK 3.24 never reads `XDG_ACTIVATION_TOKEN`. A GTK
+  built without constructors, or a 3.24 release older than
+  `stash_startup_id`, would stash the id only at display open and so lose
+  it to this removal; either is out of scope (A-114). The test target
+  `start_environment` (Linux only, without libtest, since its threads would
+  break the take's contract) holds this. It re-runs itself with the
+  variables set and takes the token as each process's first statement. It
+  checks that GDK is loaded and has no default display yet, that
+  `DESKTOP_STARTUP_ID` alone gives a token, and that `env` started from it
+  sees neither variable. It loads GTK's libraries but not WebKitGTK's, so
+  its one-thread check does not stand for a debug start of the app. A token is opaque: 1 to 1,024 bytes of
+  UTF-8 with no control character (U+0000–001F, U+007F, U+0080–009F), and
+  nothing else is checked, since GNOME's startup ids carry the launcher
+  entry's name, which may hold spaces and letters outside ASCII. An empty
+  value counts as none given; anything else that is not a token is
+  refused. The single-instance plugin passes on only the arguments and the
+  working folder, so a second start with a token makes the plugin's own
+  `ExecuteCallback` call on the session bus itself
+  (tauri-plugin-single-instance, pinned to the version whose name and path
+  it copies), with `--activation-token=<token>` added to its arguments as
+  one element; if that call fails or is not answered in 2 s, the plugin's
+  own call follows, without the token. An answer ready as the 2 s run out
+  is taken. One that comes after them may still reach the running
+  instance, which then raises the window twice, first with the token. Only
+  the process that refused a token says `rejected`. A start whose own
+  variable holds a refused token writes `bitwire: debug window.start
+  token=rejected` to stderr before it hands over, since a second start ends
+  in the plugin's `exit(0)`, which runs no destructors; a buffered writer
+  must flush it first. The line has no `window` field, because the start
+  has no window yet. It hands nothing over, so the running instance's
+  line for it says `token=false`. The running instance takes every argument that
+  starts with `--activation-token=` out before anything reads the
+  arguments, so it is never logged or taken as a link. It takes the last
+  token among them, since the hand-over appends its own after any typed
+  one, and a value that starts with `--` is a token like any other. Every
+  other argument passes on unchanged and in order. A request from outside
+  the app with no token (the tray, whose StatusNotifierItem calls reach the
+  shell through `tray-icon` without one; a notification; a start without
+  one, or with a refused one) also asks for attention. Each time it checks
+  focus, clears the window's urgency hint and sets it again, as one step on
+  the main thread, and asks for nothing if the window already has focus.
+  On X11 it sets the hint again; whether the window manager announces it
+  again, with the clear and the set in one main-loop turn, is not verified
+  (X11 not run). GTK 3.24's Wayland backend has
+  no hint, and on GNOME Wayland the desktop shows its own "is ready" notice
+  on each refused raise (seen three times in a row, QA-APP-15). A window
+  raised with a token that is not active 500 ms later asks for attention
+  the same way, off the async workers. Where GTK cannot be asked about the
+  window, the ask fails: the line says `has_urgency_hint=false`, and the
+  late check writes that it can't ask. Gaining focus clears the hint. On
+  macOS and Windows the window takes focus and asks for nothing, so the
+  line says `has_urgency_hint=false`. Each attempt writes one line
+  to the shell's stderr, `bitwire: debug window.raise` followed by:
+  - `window` (its label);
+  - `trigger` (`second_instance`, `tray`, `menu` for the command palette and
+    the macOS app menu, `shortcut`, `notification`, or `dock`);
+  - `token` (`true` when one came; `rejected` when the arguments carried
+    one that this process refused; `false` when none came or it was empty,
+    including when a second start refused its own and handed nothing over;
+    never its value);
+  - `active` (each open window's label and whether it is active);
+  - `has_urgency_hint` (whether the attempt asked for attention);
+  - `transient_for` (the parent's label, `other`, or `none`; `unknown`
+    where only GTK can tell, `error` where asking GTK failed);
+  - `outcome` (`ok` or `failed`, of the present or focus call).
+
+  When the 500 ms check asks for attention it writes
+  `bitwire: info window.attention window=<label> trigger=<trigger>
+  reason=no_focus_after_500ms` to the same stderr; it writes nothing when
+  the window is active by then. No line names a path, a link, or a token.
 - Front end (`apps/ui`): TypeScript + SolidJS (fine-grained reactivity keeps
   10k-row updates cheap), virtualized list, Fluent i18n.
 - Components (ADR-0012): Bitwire's own component layer in `apps/ui`, built
