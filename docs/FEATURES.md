@@ -527,11 +527,11 @@ segmented FTP where the server allows parallel sessions.
 Details the table leaves open.
 
 - **Untrusted metadata.** A `.torrent` file, and the info dictionary peers
-  send for a magnet link, is at most 32 MiB; a larger one, or a peer
-  announcing one, is refused before it is read. Bencode is read strictly:
-  nesting of at most 64, at most 3,000,000 values (libtorrent's own
-  default), and no form with a
-  second spelling (a leading zero, `-0`, a key twice in one dictionary).
+  send for a magnet link, is at most 10,000,000 bytes; a larger one, or a
+  peer announcing one, is refused before it is read. Bencode is read
+  strictly: nesting of at most 100, at most 3,000,000 values (libtorrent's
+  own defaults), and no form with a second spelling (a leading zero, `-0`,
+  a key twice in one dictionary).
   A torrent has at most 500,000 files, 64 folders above any file,
   3,000,000 path components and 32 MiB of path names over all its files
   (each file's path counted whole, though a v2 file tree names a folder

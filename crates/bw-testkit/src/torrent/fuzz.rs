@@ -24,7 +24,7 @@ pub fn bencode(data: &[u8]) {
 /// A torrent that parses lays out every written file inside its folder,
 /// under a name no other file shares, and its pieces cover its files.
 pub fn metainfo(data: &[u8]) {
-    for torrent in [Metainfo::parse(data), Metainfo::from_info(data)]
+    for torrent in [Metainfo::parse(data), Metainfo::from_stored_info(data)]
         .into_iter()
         .flatten()
     {
