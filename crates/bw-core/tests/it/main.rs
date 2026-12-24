@@ -34,6 +34,7 @@ mod text_rule;
 mod torrent_bencode;
 mod torrent_info_hash;
 mod torrent_layout;
+mod torrent_limits;
 mod torrent_metainfo;
 mod torrent_metainfo_bytes;
 mod torrent_metainfo_checks;
