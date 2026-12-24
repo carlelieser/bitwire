@@ -1,5 +1,6 @@
 use std::fmt;
 
+use bw_core::api::ConnectionLimit;
 use bw_core::api::job::JobState;
 use bw_core::api::settings::SettingLayer;
 use bw_core::category::CategoryRefusal;
@@ -11,6 +12,7 @@ use bw_core::ports::{AdapterFailure, StateError, StorageError};
 use bw_core::request_rules::RequestRefusal;
 use bw_core::retention::RetentionRule;
 use bw_core::setting_rules::SettingRefusal;
+use bw_core::time::Timestamp;
 
 /// Why a use case was refused or could not run. `Display` is the reason
 /// alone, for people: the kind travels as the variant, and on the wire as
@@ -64,6 +66,12 @@ pub enum AppError {
     Adapter(AdapterFailure),
     Storage(StorageError),
     State(StateError),
+    /// `job.probe` sent nothing: every connection this limit allows stayed
+    /// in use for as long as it waits.
+    ConnectionsInUse(ConnectionLimit),
+    /// `job.probe` sent nothing: the host is quiet after a `Retry-After`
+    /// until this time.
+    HostBusy(Timestamp),
     /// The request context could not be sealed: the credential store is
     /// unavailable, or the key is missing; the failure's detail says which.
     Credentials(AdapterFailure),
@@ -120,6 +128,13 @@ impl fmt::Display for AppError {
             Self::Storage(error) => write!(formatter, "{error}"),
             Self::State(error) => write!(formatter, "{error}"),
             Self::Credentials(error) => write!(formatter, "{error}"),
+            Self::ConnectionsInUse(ConnectionLimit::Host) => {
+                formatter.write_str("every connection the host's limit allows stayed in use")
+            }
+            Self::ConnectionsInUse(ConnectionLimit::Global) => {
+                formatter.write_str("every connection the global limit allows stayed in use")
+            }
+            Self::HostBusy(_) => formatter.write_str("the host asked to wait"),
         }
     }
 }

@@ -1,7 +1,7 @@
 //! The engine's use cases (`job.add`, `job.pause`, ...) and the scheduler
 //! task that starts queued jobs as slots free up.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
@@ -11,7 +11,7 @@ use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Event, PauseReason, ResumeScope};
 use bw_core::locator::{Handles, Locator};
 use bw_core::path::TargetPath;
-use bw_core::ports::{JobRecord, NetEnvPort, StoragePort, VerifyPort};
+use bw_core::ports::{JobRecord, NetEnvPort, RandomPort, StoragePort, VerifyPort};
 use tokio::sync::{broadcast, mpsc, watch};
 use tokio::task::JoinHandle;
 
@@ -36,6 +36,7 @@ pub(crate) struct Shared {
     pub checkpointer: Checkpointer,
     pub caps: ConnectionCaps,
     pub net_env: Arc<dyn NetEnvPort>,
+    pub random: Arc<dyn RandomPort>,
     pub verifiers: Vec<Arc<dyn VerifyPort>>,
     pub contexts: Contexts,
     /// Held from picking a job's file name to storing it, so no two jobs
@@ -82,7 +83,7 @@ pub(crate) struct Running {
 
 pub(crate) struct Core {
     pub(crate) shared: Shared,
-    running: Mutex<HashMap<JobId, Running>>,
+    running: Mutex<BTreeMap<JobId, Running>>,
     kick: mpsc::UnboundedSender<()>,
     /// Set by `Engine::stop`; no job starts after it.
     pub(crate) is_stopping: AtomicBool,
@@ -126,17 +127,17 @@ impl Engine {
         requeue_interrupted(&jobs).await?;
         regain_unknown(&jobs, &settings.get()).await?;
         let (kick, kicks) = mpsc::unbounded_channel();
-        let caps = ConnectionCaps::new(&settings.get(), Arc::clone(&jobs.clock));
         limits::configure(&jobs, &settings).await?;
         let shared = Shared {
+            caps: ConnectionCaps::new(&settings.get(), Arc::clone(&jobs.clock)),
             contexts: Contexts::new(ports.credentials, Arc::clone(&jobs.state)),
             jobs,
             storage: ports.storage,
             protocols: ports.protocols.into_iter().map(Gateway::new).collect(),
             settings,
             checkpointer: Checkpointer::default(),
-            caps,
             net_env: ports.net_env,
+            random: ports.random,
             verifiers: ports.verifiers,
             naming: tokio::sync::Mutex::default(),
             queues: tokio::sync::Mutex::default(),
@@ -146,7 +147,7 @@ impl Engine {
         let core = Arc::new(Core {
             warnings: shared.jobs.warnings.clone(),
             shared,
-            running: Mutex::new(HashMap::new()),
+            running: Mutex::new(BTreeMap::new()),
             kick,
             is_stopping: AtomicBool::new(false),
             adding: tokio::sync::Mutex::default(),
@@ -269,7 +270,7 @@ impl Core {
         self.lock_running().remove(&id)
     }
 
-    pub(crate) fn lock_running(&self) -> std::sync::MutexGuard<'_, HashMap<JobId, Running>> {
+    pub(crate) fn lock_running(&self) -> std::sync::MutexGuard<'_, BTreeMap<JobId, Running>> {
         self.running.lock().expect("running jobs lock")
     }
 }
