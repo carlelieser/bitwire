@@ -45,8 +45,7 @@ fn named(n: u64) -> (String, Locator) {
 }
 
 pub fn job(n: u64, jobs: u64) -> JobRecord {
-    let (name, input) = named(n);
-    let is_rare = n.is_multiple_of(1_000);
+    let ((name, input), is_rare) = (named(n), n.is_multiple_of(1_000));
     JobRecord {
         id: JobId::from_parts(n + 1, u128::from(n)),
         queue: if is_rare { RARE } else { MAIN },
