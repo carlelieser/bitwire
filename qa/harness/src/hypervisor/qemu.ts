@@ -10,7 +10,8 @@ import { QmpClient } from "./qmp.ts";
 
 const run = promisify(execFile);
 const POINTER_RANGE = 32767;
-/** How long a guest start waits for the host's load to fall (A-107) before the run fails. */
+/** How long a guest start waits for the host's CPU and memory to allow it (A-112) before the run fails. */
+const STOP_BOUND_ON_OVERLOAD_MS = 60_000;
 const START_HOLD_MS = 2 * 60 * 60_000;
 
 /** QEMU on HVF (ADR-0014): snapshots in the qcow2, input and screenshots over QMP. */
@@ -20,6 +21,7 @@ export class QemuHypervisor implements Hypervisor {
   private readonly load: LoadGate;
   private qmp: QmpClient | undefined;
   private pid: number | undefined;
+  private endWatch: (() => void) | undefined;
 
   constructor(vm: VmConfig, fixturePort: number, load: LoadGate) {
     this.vm = vm;
@@ -33,7 +35,7 @@ export class QemuHypervisor implements Hypervisor {
     await copyFile(join(this.vm.dir, `vars.${snapshot}.fd`), join(this.vm.dir, "vars.fd"));
   }
 
-  /** Starts the guest once the host's load allows it (A-107); `start.sh` gives it 4 vCPUs and 8 GB. */
+  /** Starts the guest once the host's CPU and memory allow it (A-112); `start.sh` gives it 4 vCPUs and 8 GB. */
   async start(): Promise<void> {
     await this.load.beforeStart(START_HOLD_MS);
     const args = [this.vm.dir, "test", String(this.vm.sshPort), String(this.fixturePort)];
@@ -42,11 +44,14 @@ export class QemuHypervisor implements Hypervisor {
     this.pid = child.pid;
     const socket = join(this.vm.dir, "qmp.sock");
     this.qmp = await waitFor("QMP socket accepts", 30_000, () => QmpClient.connect(socket).catch(() => undefined));
+    this.endWatch = this.load.watch(() => this.stop(STOP_BOUND_ON_OVERLOAD_MS));
   }
 
   async stop(boundMs: number): Promise<void> {
     const pid = this.pid;
     if (pid === undefined) return;
+    this.endWatch?.();
+    this.endWatch = undefined;
     await this.client().execute("system_powerdown");
     const isOff = await waitFor("guest powered off", boundMs, async () => (isRunning(pid) ? undefined : true)).catch(() => false);
     if (!isOff) {
