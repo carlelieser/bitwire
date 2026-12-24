@@ -52,7 +52,7 @@ async fn jobs_page(engine: &Engine, query: &JobQuery, has_prefix: bool) -> Resul
         let ids: Vec<JobId> = page.items.iter().map(|job| job.id).collect();
         let lengths = engine.id_prefix_lengths(&ids).await.map_err(app_error)?;
         for (job, length) in jobs.iter_mut().zip(lengths) {
-            job.id_prefix_length = u32::try_from(length).ok();
+            job.id_prefix_length = Some(u32::try_from(length).expect("an id is 26 characters"));
         }
     }
     Ok(ListResult {
