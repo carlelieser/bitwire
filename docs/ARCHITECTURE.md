@@ -2592,8 +2592,8 @@ negotiation.
 **Rollback.** Reinstalling the previous release is the rollback path; the
 database is restored from the pre-migration backup
 ([§8.1](#81-engine-state-sqlite)). The `stable` channel is rolled out in
-stages (10%, 50%, 100% over 72 h) and halted when crash-free sessions drop
-below the SPEC §8 target.
+stages (10%, 50%, 100% over 72 h); a release candidate whose soak misses a
+SPEC §8 target is not released.
 
 ## 16. Architecture decision records
 
