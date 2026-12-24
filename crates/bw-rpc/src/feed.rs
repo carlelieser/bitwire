@@ -10,12 +10,11 @@ use bw_core::api::events::{
     JobEvent, JobProgress, JobRemovedEvent, JobStateEvent, JobUpdatedEvent, LimitsEvent, ProgressEvent,
     ResyncEvent,
 };
-use bw_core::api::job::{JobErrorView, JobView};
+use bw_core::api::job::JobView;
 use bw_core::api::plugin::PluginChangedEvent;
 use bw_core::api::queue::QueueChangedEvent;
 use bw_core::api::settings::SettingsChangedEvent;
 use bw_core::ids::{JobId, QueueId};
-use bw_core::job::State;
 use bw_core::ports::DomainEvent;
 use serde::Serialize;
 use tokio::sync::{broadcast, mpsc};
@@ -97,14 +96,7 @@ impl Delivery {
                 let id = job.to_string();
                 self.send("job.removed", |seq| JobRemovedEvent { seq, id }).await
             }
-            DomainEvent::JobState {
-                job,
-                name,
-                previous,
-                current,
-                error,
-                ..
-            } => self.send_state(job, name, previous, current, error).await,
+            state @ DomainEvent::JobState { .. } => self.send_state(state).await,
             DomainEvent::QueueChanged { queue } => self.send_queue(queue, true).await,
             DomainEvent::QueueRemoved { queue } => self.send_queue(queue, false).await,
             DomainEvent::SettingsChanged => self.send_settings().await,
@@ -148,14 +140,18 @@ impl Delivery {
 
     /// The change as it happened, with the job as it is now (none once it
     /// is gone).
-    async fn send_state(
-        &mut self,
-        job: JobId,
-        name: String,
-        previous: State,
-        current: State,
-        error: Option<JobErrorView>,
-    ) -> Result<(), Closed> {
+    async fn send_state(&mut self, change: DomainEvent) -> Result<(), Closed> {
+        let DomainEvent::JobState {
+            job,
+            name,
+            previous,
+            current,
+            error,
+            ..
+        } = change
+        else {
+            return Ok(());
+        };
         let view = self.view(job).await;
         let event = |seq| JobStateEvent {
             seq,
