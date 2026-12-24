@@ -4,6 +4,8 @@ use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
+use crate::state::StateName;
+
 #[derive(Debug, Parser)]
 #[command(name = "bitwire", version, about = "Bitwire command-line client")]
 pub struct Cli {
@@ -35,8 +37,8 @@ pub struct GlobalArgs {
     pub color: Color,
 }
 
-/// `--color`. No command colors its output yet, so each choice prints the
-/// same; the commands that color, as `ls` and `get`, follow it.
+/// `--color`: the commands that color, as `ls`, follow it; `config` prints no
+/// color.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub enum Color {
     Auto,
@@ -46,6 +48,16 @@ pub enum Color {
 
 #[derive(Debug, Subcommand)]
 pub enum Command {
+    /// List downloads
+    #[command(
+        after_help = "Examples:\n  bitwire ls --state downloading\n  bitwire ls --all --queue night --json"
+    )]
+    Ls(LsArgs),
+    /// Show one download in detail
+    #[command(
+        after_help = "Examples:\n  bitwire show 01HF8Q2K\n  bitwire show 01HF8Q2K --log"
+    )]
+    Show(ShowArgs),
     /// Read and change the engine's settings
     Config {
         #[command(subcommand)]
@@ -79,4 +91,35 @@ pub enum ConfigCommand {
         after_help = "Examples:\n  bitwire config reset connections.per_job\n  bitwire config reset"
     )]
     Reset { keys: Vec<String> },
+}
+
+#[derive(Debug, Args)]
+pub struct LsArgs {
+    /// Only downloads in this state; repeat the option or separate states with commas
+    #[arg(long, value_enum, value_delimiter = ',', value_name = "STATE")]
+    pub state: Vec<StateName>,
+    /// Only downloads in this queue, by name
+    #[arg(long, value_name = "NAME")]
+    pub queue: Option<String>,
+    /// Include downloads that are over (completed and failed)
+    #[arg(long)]
+    pub all: bool,
+    /// Print at most this many downloads
+    #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
+    pub limit: Option<u32>,
+    /// Only downloads in this category
+    #[arg(long, value_name = "CATEGORY")]
+    pub category: Option<String>,
+    /// Only downloads whose name, link, or path has words starting with these
+    #[arg(long, value_name = "TEXT")]
+    pub search: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct ShowArgs {
+    /// A download's id, or 4 to 26 characters of its start
+    pub job: String,
+    /// Print the whole log, not its last 20 lines
+    #[arg(long)]
+    pub log: bool,
 }

@@ -6,9 +6,11 @@ use std::sync::Arc;
 #[cfg(unix)]
 pub mod fake;
 pub mod launcher;
+#[cfg(unix)]
+pub mod library;
 pub mod schema;
 
-use bitwire::{Connect, Console, Failure, GlobalArgs, LocalEngine, Session};
+use bitwire::{Connect, Console, Failure, GlobalArgs, LocalEngine, Session, Terminal};
 use bw_engine::{Engine, EngineConfig, NoPolicy, TomlPolicy};
 use tempfile::TempDir;
 
@@ -161,9 +163,18 @@ impl Connect for Unreachable {
 }
 
 pub async fn run_with<C: Connect>(args: &[&str], connector: impl FnOnce(&GlobalArgs) -> C) -> Ran {
+    run_on(args, Terminal::default(), connector).await
+}
+
+/// A run whose stdout is `terminal`.
+pub async fn run_on<C: Connect>(
+    args: &[&str],
+    terminal: Terminal,
+    connector: impl FnOnce(&GlobalArgs) -> C,
+) -> Ran {
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let code = {
-        let mut console = Console::new(&mut out, &mut err);
+        let mut console = Console::new(&mut out, &mut err).with_terminal(terminal);
         let args = std::iter::once("bitwire")
             .chain(args.iter().copied())
             .map(Into::into);
