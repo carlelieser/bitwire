@@ -1420,8 +1420,8 @@ licensed component (see [ARCHITECTURE §15](ARCHITECTURE.md#15-build-and-release
 
 Shown on first launch, before the main window's content. Every step has a
 default and a **Skip**; **Skip setup** on any step applies the defaults for
-the remaining steps. Re-runnable from Settings → General.
-It shows on the first launch with a new data folder; a data folder that already holds downloads or changed settings when this version first opens it counts as set up. Run again, it starts from the current values and changes only what is changed in it. A step with nothing to offer is left out, as the browser step is when no browser's extension can be installed yet.
+the remaining steps. Re-runnable from Settings → General. Restoring every setting to its default leaves the flow finished; only a new data folder shows it again on its own.
+It shows on the first launch with a new data folder; a data folder that already holds a download, a setting the person changed, a queue they created, or an installed plugin when this version first opens it counts as set up. Run again, it starts from the current values and changes only what is changed in it. A step with nothing to offer is left out, as the browser step is when no browser's extension can be installed yet.
 
 | Step | Contents                                                                 | Default                      |
 | ---- | ------------------------------------------------------------------------ | ---------------------------- |
