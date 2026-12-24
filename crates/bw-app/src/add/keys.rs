@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use bw_core::add_key::{AddKey, Fingerprint, HeldKey, KeyRefusal};
-use bw_core::api::add::OnDuplicate;
+use bw_core::api::add::{AddStart, OnDuplicate};
 use bw_core::ids::JobId;
 use bw_core::ports::JobRecord;
 
@@ -20,9 +20,9 @@ pub(super) struct Keyed {
     pub fingerprint: Fingerprint,
 }
 
-/// Each row's key with its fingerprint, in order; refuses a key an earlier
-/// row gave.
-pub(super) fn keyed(news: &[NewJob]) -> Result<Vec<Option<Keyed>>, AppError> {
+/// Each row's key with its fingerprint in an add whose jobs begin as
+/// `start` says, in order; refuses a key an earlier row gave.
+pub(super) fn keyed(news: &[NewJob], start: AddStart) -> Result<Vec<Option<Keyed>>, AppError> {
     let mut seen = HashSet::new();
     let rows = news.iter().enumerate();
     rows.map(|(row, new)| {
@@ -33,7 +33,7 @@ pub(super) fn keyed(news: &[NewJob]) -> Result<Vec<Option<Keyed>>, AppError> {
             let refusal = KeyRefusal::Repeated;
             return Err(AppError::AddKey { row, refusal });
         }
-        let fingerprint = fingerprint::of(new);
+        let fingerprint = fingerprint::of(new, start);
         Ok(Some(Keyed {
             key: key.clone(),
             fingerprint,
