@@ -2,11 +2,21 @@
 //! what to do with a folder that was already there. Pure, so it is tested
 //! on every system; each system's layer only reads the facts.
 
+/// Whose a folder, a file or a link is, as the system says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Owner {
+    /// The user Bitwire runs as.
+    User,
+    /// Another user, or a group such as Administrators.
+    Other,
+    /// None: the volume keeps no owner (likely FAT32 or exFAT on Windows).
+    Missing,
+}
+
 /// What the system says of a folder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Found {
-    /// It belongs to the user Bitwire runs as.
-    pub is_own: bool,
+    pub owner: Owner,
     /// Its mode or access list gives nobody else anything.
     pub is_private: bool,
 }
@@ -19,11 +29,19 @@ pub enum Verdict {
     Repair,
     /// Another user's: never used, never changed.
     Refuse,
+    /// No owner at all: its volume cannot keep it private.
+    Unkept,
 }
 
 pub fn decide(found: Found) -> Verdict {
     match found {
-        Found { is_own: false, .. } => Verdict::Refuse,
+        Found {
+            owner: Owner::Other, ..
+        } => Verdict::Refuse,
+        Found {
+            owner: Owner::Missing,
+            ..
+        } => Verdict::Unkept,
         Found { is_private: true, .. } => Verdict::Leave,
         Found {
             is_private: false, ..

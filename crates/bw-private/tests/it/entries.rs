@@ -13,6 +13,7 @@ fn the_user_and_system_have_full_access_and_nothing_is_inherited() {
     let list = owner_only_entries(&user());
 
     let expected = OwnerOnly {
+        owner: user(),
         is_protected: true,
         entries: [
             Entry {
@@ -29,19 +30,21 @@ fn the_user_and_system_have_full_access_and_nothing_is_inherited() {
 }
 
 #[test]
-fn a_folder_passes_its_entries_to_what_is_made_in_it() {
+fn a_folder_is_the_users_and_passes_its_entries_to_what_is_made_in_it() {
     let sddl = owner_only_entries(&user()).sddl(Object::Folder);
 
-    assert_eq!(sddl, format!("D:P(A;OICI;FA;;;{SID})(A;OICI;FA;;;SY)"));
+    assert_eq!(sddl, format!("O:{SID}D:P(A;OICI;FA;;;{SID})(A;OICI;FA;;;SY)"));
 }
 
 #[test]
 fn a_file_and_a_pipe_keep_their_entries_to_themselves() {
     let list = owner_only_entries(&user());
 
-    let expected = format!("D:P(A;;FA;;;{SID})(A;;FA;;;SY)");
-    assert_eq!(list.sddl(Object::File), expected);
-    assert_eq!(list.sddl(Object::Pipe), expected);
+    assert_eq!(
+        list.sddl(Object::File),
+        format!("O:{SID}D:P(A;;FA;;;{SID})(A;;FA;;;SY)")
+    );
+    assert_eq!(list.sddl(Object::Pipe), format!("D:P(A;;FA;;;{SID})(A;;FA;;;SY)"));
 }
 
 #[test]

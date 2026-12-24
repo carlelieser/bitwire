@@ -1,16 +1,22 @@
 //! What is owner-only, and what becomes of a folder already there: pure,
 //! so on every system, Windows access lists included.
 
-use bw_private::{Found, Verdict, decide, is_owner_only_list, is_owner_only_mode};
+use bw_private::{Found, Owner, Verdict, decide, is_owner_only_list, is_owner_only_mode};
 
 #[test]
 fn a_folder_is_left_repaired_or_refused_by_its_owner_and_access() {
-    let found = |is_own, is_private| Found { is_own, is_private };
+    let found = |owner, is_private| Found { owner, is_private };
 
-    assert_eq!(decide(found(true, true)), Verdict::Leave);
-    assert_eq!(decide(found(true, false)), Verdict::Repair);
-    assert_eq!(decide(found(false, false)), Verdict::Refuse);
-    assert_eq!(decide(found(false, true)), Verdict::Refuse);
+    assert_eq!(decide(found(Owner::User, true)), Verdict::Leave);
+    assert_eq!(decide(found(Owner::User, false)), Verdict::Repair);
+    assert_eq!(decide(found(Owner::Other, false)), Verdict::Refuse);
+    assert_eq!(decide(found(Owner::Other, true)), Verdict::Refuse);
+    assert_eq!(
+        decide(found(Owner::Missing, true)),
+        Verdict::Unkept,
+        "no owner: no volume keeps it"
+    );
+    assert_eq!(decide(found(Owner::Missing, false)), Verdict::Unkept);
 }
 
 #[test]

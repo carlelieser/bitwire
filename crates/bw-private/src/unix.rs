@@ -8,7 +8,7 @@ use std::io;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::Path;
 
-use crate::{Found, Maker, Object, is_owner_only_mode};
+use crate::{Found, Maker, Object, Owner, is_owner_only_mode};
 
 pub(crate) struct Native;
 
@@ -37,13 +37,19 @@ impl Maker for Native {
     fn folder(&self, path: &Path, mode: &u32) -> io::Result<Found> {
         let metadata = fs::metadata(path)?;
         Ok(Found {
-            is_own: metadata.uid() == effective_uid(),
+            owner: owner(metadata.uid()),
             is_private: is_owner_only_mode(metadata.mode(), *mode),
         })
     }
 
+    fn link_owner(&self, path: &Path) -> io::Result<Option<Owner>> {
+        let metadata = fs::symlink_metadata(path)?;
+        Ok(metadata.file_type().is_symlink().then(|| owner(metadata.uid())))
+    }
+
     fn is_private_file(&self, file: &File, mode: &u32) -> io::Result<bool> {
-        Ok(is_owner_only_mode(file.metadata()?.mode(), *mode))
+        let metadata = file.metadata()?;
+        Ok(owner(metadata.uid()) == Owner::User && is_owner_only_mode(metadata.mode(), *mode))
     }
 
     fn repair(&self, path: &Path, mode: &u32) -> io::Result<()> {
@@ -52,11 +58,21 @@ impl Maker for Native {
     }
 }
 
+/// A Unix owner is always there: a uid.
+fn owner(uid: u32) -> Owner {
+    if uid == effective_uid() {
+        Owner::User
+    } else {
+        Owner::Other
+    }
+}
+
 #[allow(unsafe_code, reason = "std gives no way to ask who the process runs as")]
 fn effective_uid() -> u32 {
+    // SAFETY: the signature is the C library's, which std already links:
+    // `uid_t` is 32 bits on every Unix Bitwire builds for, and POSIX says
+    // geteuid always succeeds and touches no memory, so it is safe to call.
     unsafe extern "C" {
-        // The C library std already links; `uid_t` is 32 bits on every
-        // Unix Bitwire builds for.
         safe fn geteuid() -> u32;
     }
     geteuid()

@@ -5,9 +5,10 @@
 use std::fs::File;
 use std::io;
 use std::os::windows::io::AsRawHandle;
-use std::ptr::null_mut;
+use std::os::windows::io::{FromRawHandle, OwnedHandle};
+use std::ptr::{null, null_mut};
 
-use windows_sys::Win32::Foundation::{ERROR_SUCCESS, WIN32_ERROR};
+use windows_sys::Win32::Foundation::{ERROR_SUCCESS, HANDLE, INVALID_HANDLE_VALUE, WIN32_ERROR};
 use windows_sys::Win32::Security::Authorization::{
     ConvertSecurityDescriptorToStringSecurityDescriptorW, GetNamedSecurityInfoW, GetSecurityInfo,
     SDDL_REVISION_1, SE_FILE_OBJECT, SetNamedSecurityInfoW,
@@ -15,6 +16,10 @@ use windows_sys::Win32::Security::Authorization::{
 use windows_sys::Win32::Security::{
     ACL, DACL_SECURITY_INFORMATION, GetSecurityDescriptorDacl, OWNER_SECURITY_INFORMATION,
     PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
+};
+use windows_sys::Win32::Storage::FileSystem::{
+    CreateFileW, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_DELETE,
+    FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING, READ_CONTROL,
 };
 use windows_sys::core::PWSTR;
 
@@ -46,8 +51,8 @@ pub(super) fn dacl_text(descriptor: PSECURITY_DESCRIPTOR) -> io::Result<String> 
 }
 
 /// The owner and the access list of the folder at `path`, a NUL-terminated
-/// verbatim path; a link is followed to the folder itself.
-pub(super) fn folder(path: &[u16]) -> io::Result<(UserSid, String)> {
+/// verbatim path with no link in it; no owner when the descriptor has none.
+pub(super) fn folder(path: &[u16]) -> io::Result<(Option<UserSid>, String)> {
     let mut owner: PSID = null_mut();
     let mut descriptor: PSECURITY_DESCRIPTOR = null_mut();
     // SAFETY: the path is NUL-terminated and outlives the call; the owner
@@ -67,21 +72,59 @@ pub(super) fn folder(path: &[u16]) -> io::Result<(UserSid, String)> {
     };
     succeeded(status)?;
     let _descriptor = Local(descriptor);
-    Ok((sid_text(owner)?, dacl_text(descriptor)?))
+    Ok((owner_text(owner)?, dacl_text(descriptor)?))
 }
 
-/// The access list of the open file.
-pub(super) fn file(file: &File) -> io::Result<String> {
+/// The owner and the access list of the open file.
+pub(super) fn file(file: &File) -> io::Result<(Option<UserSid>, String)> {
+    // The handle is open while `file` is borrowed, and opened with
+    // GENERIC_WRITE, which holds READ_CONTROL.
+    handle_security(
+        file.as_raw_handle(),
+        OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+    )
+}
+
+/// The owner of the link at `path` itself, not of what it names: the link
+/// is opened as a reparse point, for READ_CONTROL only.
+pub(super) fn link_owner(path: &[u16]) -> io::Result<Option<UserSid>> {
+    let flags = FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS;
+    let share = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
+    // SAFETY: the path is NUL-terminated and outlives the call; no security
+    // attributes or template are passed; OPEN_EXISTING makes nothing.
+    let handle = unsafe {
+        CreateFileW(
+            path.as_ptr(),
+            READ_CONTROL,
+            share,
+            null(),
+            OPEN_EXISTING,
+            flags,
+            null_mut(),
+        )
+    };
+    if handle == INVALID_HANDLE_VALUE {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: CreateFileW returned an open handle that nothing else owns.
+    let link = unsafe { OwnedHandle::from_raw_handle(handle) };
+    Ok(handle_security(link.as_raw_handle(), OWNER_SECURITY_INFORMATION)?.0)
+}
+
+/// The owner, and the access list when `information` asks for it, of the
+/// open `handle`, which must hold READ_CONTROL.
+fn handle_security(handle: HANDLE, information: u32) -> io::Result<(Option<UserSid>, String)> {
+    let mut owner: PSID = null_mut();
     let mut descriptor: PSECURITY_DESCRIPTOR = null_mut();
-    // SAFETY: the handle is open while `file` is borrowed, and opened with
-    // GENERIC_WRITE, which holds READ_CONTROL; `_descriptor` frees the
-    // result with LocalFree.
+    // SAFETY: the handle is open for the call; the owner pointer points into
+    // the descriptor, which `_descriptor` frees with LocalFree after both
+    // are read.
     let status = unsafe {
         GetSecurityInfo(
-            file.as_raw_handle(),
+            handle,
             SE_FILE_OBJECT,
-            DACL_SECURITY_INFORMATION,
-            null_mut(),
+            information,
+            &mut owner,
             null_mut(),
             null_mut(),
             null_mut(),
@@ -90,7 +133,21 @@ pub(super) fn file(file: &File) -> io::Result<String> {
     };
     succeeded(status)?;
     let _descriptor = Local(descriptor);
-    dacl_text(descriptor)
+    let list = if information & DACL_SECURITY_INFORMATION == 0 {
+        String::new()
+    } else {
+        dacl_text(descriptor)?
+    };
+    Ok((owner_text(owner)?, list))
+}
+
+/// A descriptor may have no owner, as on FAT32 or exFAT: then none, never a
+/// NULL handed on as a SID.
+fn owner_text(owner: PSID) -> io::Result<Option<UserSid>> {
+    if owner.is_null() {
+        return Ok(None);
+    }
+    sid_text(owner).map(Some)
 }
 
 /// Gives the folder at `path` the protected access list of `descriptor`,

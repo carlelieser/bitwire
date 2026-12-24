@@ -30,7 +30,7 @@ use windows_sys::Win32::Storage::FileSystem::{
 
 pub use sid::current_user_sid;
 
-use crate::{Found, Maker, Object, UserSid, is_owner_only_list, owner_only_entries, verbatim};
+use crate::{Found, Maker, Object, Owner, UserSid, is_owner_only_list, owner_only_entries, verbatim};
 
 /// The attributes a pipe is made with to be owner-only: `CreateNamedPipeW`'s
 /// last argument, or tokio's `create_with_security_attributes_raw`.
@@ -66,6 +66,15 @@ impl SecurityAttributes {
             user,
             expected,
         })
+    }
+
+    /// Whose a thing owned by `owner` is.
+    fn owner(&self, owner: Option<&UserSid>) -> Owner {
+        match owner {
+            Some(sid) if *sid == self.user => Owner::User,
+            Some(_) => Owner::Other,
+            None => Owner::Missing,
+        }
     }
 
     /// The `SECURITY_ATTRIBUTES`, valid while `self` lives.
@@ -122,13 +131,29 @@ impl Maker for Native {
     fn folder(&self, path: &Path, protection: &SecurityAttributes) -> io::Result<Found> {
         let (owner, list) = read::folder(&verbatim_wide(path)?)?;
         Ok(Found {
-            is_own: owner == protection.user,
+            owner: protection.owner(owner.as_ref()),
             is_private: is_owner_only_list(&list, &protection.expected),
         })
     }
 
+    fn link_owner(&self, path: &Path) -> io::Result<Option<Owner>> {
+        // std calls a junction a link too (a name-surrogate reparse point).
+        if !std::fs::symlink_metadata(path)?.file_type().is_symlink() {
+            return Ok(None);
+        }
+        let owner = read::link_owner(&verbatim_wide(path)?)?;
+        let user = current_user_sid()?;
+        Ok(Some(match owner {
+            Some(sid) if sid == user => Owner::User,
+            Some(_) => Owner::Other,
+            None => Owner::Missing,
+        }))
+    }
+
     fn is_private_file(&self, file: &File, protection: &SecurityAttributes) -> io::Result<bool> {
-        Ok(is_owner_only_list(&read::file(file)?, &protection.expected))
+        let (owner, list) = read::file(file)?;
+        let is_own = protection.owner(owner.as_ref()) == Owner::User;
+        Ok(is_own && is_owner_only_list(&list, &protection.expected))
     }
 
     fn repair(&self, path: &Path, protection: &SecurityAttributes) -> io::Result<()> {

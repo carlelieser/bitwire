@@ -73,6 +73,7 @@ fn token_user(token: &OwnedHandle) -> io::Result<Vec<u64>> {
 /// The text form of a valid SID, such as the process's user or a folder's
 /// owner.
 pub(super) fn sid_text(sid: PSID) -> io::Result<UserSid> {
+    debug_assert!(!sid.is_null(), "a NULL SID");
     let mut text: PWSTR = null_mut();
     // SAFETY: `sid` is a valid SID; the system writes one pointer to `text`.
     let is_converted = unsafe { ConvertSidToStringSidW(sid, &mut text) } != 0;

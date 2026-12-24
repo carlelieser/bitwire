@@ -46,6 +46,10 @@ pub struct Entry {
 /// list takes no entry from the folder above.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OwnerOnly {
+    /// Who a folder or file is made owned by: the user, even when Bitwire
+    /// runs elevated, whose objects the system would otherwise give to
+    /// Administrators. A pipe keeps the system's owner (#288).
+    pub owner: UserSid,
     pub is_protected: bool,
     pub entries: [Entry; 2],
 }
@@ -62,6 +66,7 @@ pub enum Object {
 /// The access list an owner-only thing of `user` is made with.
 pub fn owner_only_entries(user: &UserSid) -> OwnerOnly {
     OwnerOnly {
+        owner: user.clone(),
         is_protected: true,
         entries: [
             Entry {
@@ -77,9 +82,9 @@ pub fn owner_only_entries(user: &UserSid) -> OwnerOnly {
 }
 
 impl OwnerOnly {
-    /// The list as SDDL, the text Windows builds a security descriptor
-    /// from: `P` protects it, and on a folder `OICI` passes each entry to
-    /// the files and folders made in it.
+    /// The descriptor as SDDL, the text Windows builds one from: `O:` the
+    /// owner of a folder or file, `P` protects the list, and on a folder
+    /// `OICI` passes each entry to the files and folders made in it.
     pub fn sddl(&self, object: Object) -> String {
         let protection = if self.is_protected { "P" } else { "" };
         let inheritance = match object {
@@ -97,7 +102,11 @@ impl OwnerOnly {
                 )
             })
             .collect();
-        format!("D:{protection}{entries}")
+        let owner = match object {
+            Object::Folder | Object::File => format!("O:{}", self.owner.as_str()),
+            Object::Pipe => String::new(),
+        };
+        format!("{owner}D:{protection}{entries}")
     }
 }
 

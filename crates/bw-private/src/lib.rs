@@ -18,9 +18,9 @@ mod windows;
 
 use std::fs::File;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-pub use check::{Found, Verdict, decide, is_owner_only_list, is_owner_only_mode};
+pub use check::{Found, Owner, Verdict, decide, is_owner_only_list, is_owner_only_mode};
 pub use entries::{Access, Entry, Object, OwnerOnly, Trustee, UserSid, owner_only_entries};
 pub use long_path::{NotAbsolute, verbatim};
 #[cfg(unix)]
@@ -40,17 +40,28 @@ pub enum Folder {
     Repaired,
 }
 
+/// The folder [`ensure_dir_private`] checked: what it found and did, and
+/// its path with every link resolved, the one to use from then on, so a
+/// link re-pointed after the check is not followed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ensured {
+    pub folder: Folder,
+    pub path: PathBuf,
+}
+
 /// Why [`ensure_dir_private`] refused the folder.
 #[derive(Debug)]
 pub enum Refusal {
     /// It could not be made, or its protection could not be had.
     NotMade(io::Error),
-    /// It belongs to another user: never used, never changed.
+    /// It, or the link its path ends in, belongs to another user: never
+    /// used, never changed.
     ForeignOwner,
     /// It could not be read, or repaired.
     NotPrivate(io::Error),
-    /// Read back after it was made or repaired, it is still open to others:
-    /// its volume keeps no modes or access lists.
+    /// It has no owner, or read back after it was made or repaired it is
+    /// still open to others: its volume keeps no owners, modes or access
+    /// lists.
     NotKept,
 }
 
@@ -64,15 +75,18 @@ pub fn create_dir_private(path: &Path) -> io::Result<()> {
 /// Makes the folder `path` owner-only, or checks the one already there:
 /// one open to others is made owner-only when it is the user's and refused
 /// when it is not, and one that reads back open to others once made or
-/// repaired is refused.
-pub fn ensure_dir_private(path: &Path) -> Result<Folder, Refusal> {
+/// repaired is refused. A path that ends in a link of another user's is
+/// refused; any other link is resolved once, and the folder it names is
+/// the one checked and returned. A folder ABOVE re-pointed between the
+/// check and a later use is not caught: that needs handle-relative opens.
+pub fn ensure_dir_private(path: &Path) -> Result<Ensured, Refusal> {
     ensure_dir_with(&Native, path)
 }
 
 /// Makes the file `path` owner-only and opens it for writing. A file
 /// already there is refused (`AlreadyExists`) and left as it is: its access
-/// is not this crate's to vouch for. One that reads back open to others is
-/// removed and refused.
+/// is not this crate's to vouch for. One that reads back open to others, or
+/// another's, or cannot be read back, is removed and refused.
 pub fn create_file_private(path: &Path) -> io::Result<File> {
     create_file_with(&Native, path)
 }
@@ -85,9 +99,10 @@ trait Maker {
     fn protection(&self, object: Object) -> io::Result<Self::Protection>;
     fn make_dir(&self, path: &Path, protection: &Self::Protection) -> io::Result<()>;
     fn make_file(&self, path: &Path, protection: &Self::Protection) -> io::Result<File>;
-    /// The folder at `path`: a link is followed to the folder it names,
-    /// which is the one used.
+    /// The folder at `path`, a path with no link in it.
     fn folder(&self, path: &Path, protection: &Self::Protection) -> io::Result<Found>;
+    /// The owner of the link at `path` itself; none when it is no link.
+    fn link_owner(&self, path: &Path) -> io::Result<Option<Owner>>;
     fn is_private_file(&self, file: &File, protection: &Self::Protection) -> io::Result<bool>;
     /// Makes the user's folder owner-only, keeping its owner and taking
     /// nothing from the user.
@@ -99,17 +114,23 @@ fn create_dir_with(maker: &impl Maker, path: &Path) -> io::Result<()> {
     make_new_dir(maker, path, &protection).map(|_| ())
 }
 
-fn ensure_dir_with(maker: &impl Maker, path: &Path) -> Result<Folder, Refusal> {
+fn ensure_dir_with(maker: &impl Maker, path: &Path) -> Result<Ensured, Refusal> {
     let protection = maker.protection(Object::Folder).map_err(Refusal::NotMade)?;
     let is_new = make_new_dir(maker, path, &protection).map_err(Refusal::NotMade)?;
-    let found = maker.folder(path, &protection).map_err(Refusal::NotPrivate)?;
-    match (decide(found), is_new) {
-        (Verdict::Refuse, _) => Err(Refusal::ForeignOwner),
-        (Verdict::Leave, true) => Ok(Folder::Made),
-        (Verdict::Leave, false) => Ok(Folder::Kept),
-        (Verdict::Repair, true) => Err(Refusal::NotKept),
-        (Verdict::Repair, false) => repair_with(maker, path, &protection),
+    match maker.link_owner(path).map_err(Refusal::NotPrivate)? {
+        None | Some(Owner::User) => {}
+        Some(Owner::Other | Owner::Missing) => return Err(Refusal::ForeignOwner),
     }
+    let path = std::fs::canonicalize(path).map_err(Refusal::NotPrivate)?;
+    let found = maker.folder(&path, &protection).map_err(Refusal::NotPrivate)?;
+    let folder = match (decide(found), is_new) {
+        (Verdict::Refuse, _) => return Err(Refusal::ForeignOwner),
+        (Verdict::Unkept | Verdict::Repair, true) | (Verdict::Unkept, false) => return Err(Refusal::NotKept),
+        (Verdict::Leave, true) => Folder::Made,
+        (Verdict::Leave, false) => Folder::Kept,
+        (Verdict::Repair, false) => repair_with(maker, &path, &protection)?,
+    };
+    Ok(Ensured { folder, path })
 }
 
 fn repair_with<M: Maker>(maker: &M, path: &Path, protection: &M::Protection) -> Result<Folder, Refusal> {
@@ -117,7 +138,7 @@ fn repair_with<M: Maker>(maker: &M, path: &Path, protection: &M::Protection) -> 
     let found = maker.folder(path, protection).map_err(Refusal::NotPrivate)?;
     match decide(found) {
         Verdict::Leave => Ok(Folder::Repaired),
-        Verdict::Repair | Verdict::Refuse => Err(Refusal::NotKept),
+        Verdict::Repair | Verdict::Refuse | Verdict::Unkept => Err(Refusal::NotKept),
     }
 }
 
@@ -136,11 +157,13 @@ fn make_new_dir<M: Maker>(maker: &M, path: &Path, protection: &M::Protection) ->
 fn create_file_with(maker: &impl Maker, path: &Path) -> io::Result<File> {
     let protection = maker.protection(Object::File)?;
     let file = maker.make_file(path, &protection)?;
-    if maker.is_private_file(&file, &protection)? {
+    let is_private = maker.is_private_file(&file, &protection);
+    if matches!(is_private, Ok(true)) {
         return Ok(file);
     }
     drop(file);
     std::fs::remove_file(path)?;
+    is_private?;
     Err(io::Error::new(
         io::ErrorKind::PermissionDenied,
         "it reads back open to other users: its volume keeps no access settings",
