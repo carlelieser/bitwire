@@ -31,9 +31,10 @@ pub const MAX_TRACKER_ID_BYTES: usize = 64;
 pub const MIN_INTERVAL: Duration = Duration::from_secs(300);
 
 /// The longest announce interval kept from a reply, so a tracker cannot
-/// silence announces for good: an hour. BEP 3 and the clients it was
-/// checked against (libtorrent, Transmission) document no ceiling.
-pub const MAX_INTERVAL: Duration = Duration::from_secs(3600);
+/// stop announces for good: a day, loose enough never to override an
+/// ordinary one, as BEP 3 and the clients checked (libtorrent,
+/// Transmission) document no ceiling.
+pub const MAX_INTERVAL: Duration = Duration::from_secs(86_400);
 
 /// What a torrent of unknown size (a magnet link without its metadata)
 /// says it has left: one block, so trackers count it as downloading.
