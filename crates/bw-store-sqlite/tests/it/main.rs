@@ -27,3 +27,4 @@ mod search_index;
 mod search_migration;
 mod store;
 mod support;
+mod welcome_migration;

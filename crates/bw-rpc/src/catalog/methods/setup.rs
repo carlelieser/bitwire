@@ -97,7 +97,7 @@ pub const SETUP: [Method; 14] = [
         result: reference::<SettingsView>,
         ..method(
             "settings.reset",
-            "Puts the given settings back to the defaults; with no keys, every setting but the categories.",
+            "Puts the given settings back to the defaults; with no keys, every setting but the categories and `welcome.version`.",
             Scope::Admin,
         )
     },

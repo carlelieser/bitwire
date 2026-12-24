@@ -1,7 +1,7 @@
 //! [`GatedState`]'s reads and writes: each passes to the store it wraps,
 //! held, refused, or failed as the test set it up.
 
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use async_trait::async_trait;
 use bw_core::add_key::{AddKey, HeldKey};
@@ -90,7 +90,16 @@ impl StatePort for GatedState {
     }
 
     async fn setting(&self, key: &str) -> Result<Option<String>, StateError> {
-        self.inner.setting(key).await
+        let read = self.inner.setting(key).await;
+        let is_held = self
+            .holding_setting
+            .lock()
+            .expect("held setting")
+            .take_if(|held| held == key)
+            .is_some();
+        let is_holding = AtomicBool::new(is_held);
+        self.wait_if_held(&is_holding).await;
+        read
     }
 
     async fn history(&self, cut: HistoryCut) -> Result<Vec<HistoryEntry>, StateError> {

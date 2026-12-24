@@ -362,6 +362,14 @@ export interface ChecksumView {
 }
 
 /**
+ * Ignores fields it does not know, so a client of any version reaches negotiation.
+ */
+export interface ClientInfo {
+  name: string;
+  version: string;
+}
+
+/**
  * What a job does when a file already has its name (`storage.conflict`,
  * FEATURES F-4.2). Two jobs never share a name under any policy.
  */
@@ -755,6 +763,26 @@ export interface FreeSpaceResult {
 export interface GroupCount {
   count: number;
   id: string;
+}
+
+/**
+ * `api.hello` result.
+ */
+export interface HelloResult {
+  /**
+   * The engine's own version.
+   */
+  engine: string;
+  /**
+   * The sorted names of every method the engine serves on this
+   * connection's scope, taken from the router's own table; at most 256.
+   */
+  methods: string[];
+  scope: Scope;
+  /**
+   * The selected API version.
+   */
+  version: number;
 }
 
 /**
@@ -1990,6 +2018,11 @@ export interface SameAdd {
 }
 
 /**
+ * What a connection may call (ARCHITECTURE §9.1).
+ */
+export type Scope = "capture" | "read" | "control" | "admin";
+
+/**
  * A secret: stored encrypted, never logged or reported back.
  */
 export type Secret = string;
@@ -2140,6 +2173,10 @@ export interface SettingsView {
    * Whether the desktop app looks for updates by itself.
    */
   "update.check": boolean;
+  /**
+   * The welcome flow last finished or skipped; 0 until one is.
+   */
+  "welcome.version": number;
 }
 
 /**
@@ -2206,6 +2243,18 @@ export type UpdateChannel = "stable" | "beta";
  * so every sideloaded package is `unsigned`, whatever it carries.
  */
 export type Verification = "verified" | "signed" | "unsigned";
+
+/**
+ * `api.hello` params.
+ */
+export interface ApiHelloParams {
+  client: ClientInfo;
+  token: string;
+  /**
+   * API versions the client speaks.
+   */
+  versions: number[];
+}
 
 /**
  * `engine.setLimits` params.
@@ -2721,6 +2770,10 @@ export interface SettingsPatchParams {
   "tls.insecure_hosts"?: string[];
   "update.channel"?: UpdateChannel;
   "update.check"?: boolean;
+  /**
+   * The welcome flow last finished or skipped.
+   */
+  "welcome.version"?: number;
 }
 
 /**
@@ -2728,7 +2781,7 @@ export interface SettingsPatchParams {
  */
 export interface SettingsResetParams {
   /**
-   * The keys to reset, such as `connections.per_job`; every one but the categories when absent.
+   * The keys to reset, such as `connections.per_job`; every one but the categories and `welcome.version` when absent.
    */
   keys?: string[];
 }
@@ -2848,6 +2901,13 @@ export class EngineApi {
 
   constructor(caller: RpcCaller) {
     this.caller = caller;
+  }
+
+  /**
+   * Opens the session: checks the token, selects the API version, and lists the methods this connection's scope may call.
+   */
+  apiHello(params: ApiHelloParams): Promise<HelloResult> {
+    return this.caller.call("api.hello", params) as Promise<HelloResult>;
   }
 
   /**
@@ -3068,7 +3128,7 @@ export class EngineApi {
   }
 
   /**
-   * Puts the given settings back to the defaults; with no keys, every setting but the categories.
+   * Puts the given settings back to the defaults; with no keys, every setting but the categories and `welcome.version`.
    */
   settingsReset(params: SettingsResetParams = {}): Promise<SettingsView> {
     return this.caller.call("settings.reset", params) as Promise<SettingsView>;

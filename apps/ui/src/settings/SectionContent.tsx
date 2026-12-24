@@ -3,6 +3,7 @@
 import { type JSX, Match, Show, Switch } from "solid-js";
 
 import type { EngineApi } from "../engine/rpc.gen";
+import { BROWSER_SCHEDULER, type Scheduler } from "../engine/scheduler";
 import type { EngineConnection } from "../engine/session";
 import type { Shell } from "../shell";
 import { canRestore, type Stores } from "./actions";
@@ -29,6 +30,8 @@ export interface SectionsProps extends Stores {
   shell: Shell;
   connection: EngineConnection;
   dataDir: string | undefined;
+  /** Delayed work in a section; the browser's timers unless a test gives its own. */
+  scheduler?: Scheduler;
 }
 
 /** A section with the settings `section` lists, which a search may have narrowed. */
@@ -68,7 +71,7 @@ export function SectionContent(props: SectionsProps & { section: Section }) {
         <Match when={props.section.id === "downloads"}>
           {row("conflict", (label) => <ConflictSetting engine={props.engine} label={label} />)}
           {row("publishedChecksums", (label) => <EngineSwitchSetting engine={props.engine} setting="checksum.sidecar_discovery" label={label} />)}
-          {row("history", (label) => <HistorySetting engine={props.engine} api={props.api} label={label} />)}
+          {row("history", (label) => <HistorySetting engine={props.engine} api={props.api} label={label} scheduler={props.scheduler ?? BROWSER_SCHEDULER} />)}
           {row("clear", (label) => <ClearCompleted {...props} label={label} />)}
         </Match>
         <Match when={props.section.id === "categories"}>

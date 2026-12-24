@@ -230,7 +230,7 @@ impl Engine {
         self.core.shared.settings.view()
     }
 
-    /// Puts `keys`, or every setting but the category lists, back to its default.
+    /// Puts `keys`, or every setting but the category lists and `welcome.version`, back to its default.
     pub async fn reset_settings(&self, keys: Option<Vec<String>>) -> Result<SettingsView, AppError> {
         let shared = &self.core.shared;
         let before = self.download_limit();

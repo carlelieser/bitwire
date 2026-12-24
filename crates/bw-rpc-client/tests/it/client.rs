@@ -131,6 +131,7 @@ async fn a_settings_patch_sends_only_the_keys_it_sets() {
         "update.check": true, "update.channel": "stable", "tls.insecure_hosts": [],
         "checksum.sidecar_discovery": false, "history.retention": "forever",
         "limits.presets": ["1MB"], "engine.idle_exit": "10m", "plugins.allow_sideload": true,
+        "welcome.version": 0,
         "sources": { "connections.per_job": { "layer": "flag", "origin": "--set" } }
     });
     let reply = settings.clone();
