@@ -44,7 +44,10 @@ async fn filters(args: &LsArgs, session: &mut Session) -> Result<Value, Failure>
         (true, true) => Vec::new(),
     };
     if !named.is_empty() {
-        let states: Vec<&str> = named.iter().flat_map(|name| name.wire().iter().copied()).collect();
+        let states: Vec<&str> = named
+            .iter()
+            .flat_map(|name| name.wire().iter().copied())
+            .collect();
         filters["states"] = json!(states);
     }
     if let Some(name) = &args.queue {
@@ -62,11 +65,7 @@ async fn filters(args: &LsArgs, session: &mut Session) -> Result<Value, Failure>
 /// Every page of the list, or the first `limit` jobs of it: one call
 /// per page, following `nextCursor` to the end. The result has the first
 /// page's `total` and no cursor.
-async fn list_all(
-    session: &mut Session,
-    filters: &Value,
-    limit: Option<u32>,
-) -> Result<ListResult, Failure> {
+async fn list_all(session: &mut Session, filters: &Value, limit: Option<u32>) -> Result<ListResult, Failure> {
     let mut all = ListResult {
         jobs: Vec::new(),
         ids: None,

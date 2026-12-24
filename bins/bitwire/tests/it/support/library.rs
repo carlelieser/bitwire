@@ -27,7 +27,11 @@ pub fn night_queue() -> String {
 /// A job in the default queue; `bytes` is what is done and the total.
 pub fn job(id: &str, name: &str, state: State, bytes: (u64, Option<u64>)) -> JobView {
     let input = Locator::parse(&format!("https://example.com/{name}")).expect("a URL");
-    let mut record = JobRecord::queued(id.parse::<JobId>().expect("a job id"), QueueId::from_parts(1, 1), input);
+    let mut record = JobRecord::queued(
+        id.parse::<JobId>().expect("a job id"),
+        QueueId::from_parts(1, 1),
+        input,
+    );
     record.name = name.to_owned();
     record.state = state;
     (record.completed_bytes, record.total_bytes) = bytes;
@@ -75,14 +79,15 @@ fn answer(request: &Request, jobs: &[JobView], page: usize) -> Result<Value, Rpc
         "job.list" => Ok(list(&request.params, jobs, page)),
         "job.get" => get(&request.params, jobs),
         "queue.list" => Ok(queues()),
-        other => Err(RpcError::new(ErrorKind::Internal, format!("the fake has no {other}"))),
+        other => Err(RpcError::new(
+            ErrorKind::Internal,
+            format!("the fake has no {other}"),
+        )),
     }
 }
 
 fn queues() -> Value {
-    let queue = |id: String, name: &str, is_default: bool| {
-        json!({ "id": id, "name": name, "maxActive": 3, "isPaused": false, "isDefault": is_default })
-    };
+    let queue = |id: String, name: &str, is_default: bool| json!({ "id": id, "name": name, "maxActive": 3, "isPaused": false, "isDefault": is_default });
     json!({ "queues": [queue(default_queue(), "Default", true), queue(night_queue(), "night", false)] })
 }
 
@@ -95,7 +100,10 @@ fn get(params: &Value, jobs: &[JobView]) -> Result<Value, RpcError> {
 
 fn is_kept(job: &JobView, params: &Value) -> bool {
     let has = |key: &str, value: &str| {
-        params.get(key).and_then(Value::as_array).is_none_or(|list| list.iter().any(|item| item == value))
+        params
+            .get(key)
+            .and_then(Value::as_array)
+            .is_none_or(|list| list.iter().any(|item| item == value))
     };
     let state = serde_json::to_value(job.state).expect("state");
     let is_prefixed = params["idPrefix"]
@@ -108,7 +116,10 @@ fn is_kept(job: &JobView, params: &Value) -> bool {
 /// A page whose cursor is how many kept jobs came before it.
 fn list(params: &Value, jobs: &[JobView], page: usize) -> Value {
     let kept: Vec<&JobView> = jobs.iter().filter(|job| is_kept(job, params)).collect();
-    let start: usize = params["cursor"].as_str().and_then(|text| text.parse().ok()).unwrap_or(0);
+    let start: usize = params["cursor"]
+        .as_str()
+        .and_then(|text| text.parse().ok())
+        .unwrap_or(0);
     let asked = params["limit"].as_u64().map_or(page, |limit| limit as usize);
     let end = (start + asked.min(page)).min(kept.len());
     let with_prefix = params["fields"] == "withPrefix";
@@ -159,7 +170,11 @@ impl Held {
     pub async fn bitwire_on(&self, args: &[&str], terminal: bitwire::Terminal) -> super::Ran {
         let data = self.dir.path().join("data");
         let data = data.to_str().expect("UTF-8");
-        let args: Vec<&str> = args.iter().copied().chain(["--no-spawn", "--data-dir", data]).collect();
+        let args: Vec<&str> = args
+            .iter()
+            .copied()
+            .chain(["--no-spawn", "--data-dir", data])
+            .collect();
         super::run_on(&args, terminal, bitwire::LocalEngine::new).await
     }
 }

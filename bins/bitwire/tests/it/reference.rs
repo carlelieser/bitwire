@@ -14,9 +14,15 @@ const FOUR: &str = "01HG0A1B2C0000000000000004";
 const FIVE: &str = "01J2K3M4N50000000000000005";
 
 fn jobs() -> Vec<JobView> {
-    [(ONE, "one.iso"), (TWO, "two.iso"), (THREE, "three.iso"), (FOUR, "four.iso"), (FIVE, "five.iso")]
-        .map(|(id, name)| job(id, name, State::Queued, (0, Some(10))))
-        .to_vec()
+    [
+        (ONE, "one.iso"),
+        (TWO, "two.iso"),
+        (THREE, "three.iso"),
+        (FOUR, "four.iso"),
+        (FIVE, "five.iso"),
+    ]
+    .map(|(id, name)| job(id, name, State::Queued, (0, Some(10))))
+    .to_vec()
 }
 
 /// The name `show` prints for the job `reference` names.
@@ -47,7 +53,10 @@ async fn a_prefix_in_lower_case_names_the_same_job() {
     let held = Held::start(jobs(), 100);
 
     assert_eq!(named(&held, &THREE.to_lowercase()[..12]).await, "three.iso");
-    assert_eq!(held.seen.params_of("job.list")[0]["idPrefix"], THREE.to_lowercase()[..12]);
+    assert_eq!(
+        held.seen.params_of("job.list")[0]["idPrefix"],
+        THREE.to_lowercase()[..12]
+    );
 }
 
 #[tokio::test]
@@ -70,7 +79,14 @@ async fn a_prefix_of_several_jobs_exits_2_listing_them() {
 #[tokio::test]
 async fn a_prefix_of_eleven_or_more_jobs_lists_ten_and_says_there_are_more() {
     let many: Vec<JobView> = (1..=12)
-        .map(|number| job(&format!("01HF8Q2K3M00000000000000{number:02}"), "x.iso", State::Queued, (0, None)))
+        .map(|number| {
+            job(
+                &format!("01HF8Q2K3M00000000000000{number:02}"),
+                "x.iso",
+                State::Queued,
+                (0, None),
+            )
+        })
         .collect();
     let held = Held::start(many, 100);
 

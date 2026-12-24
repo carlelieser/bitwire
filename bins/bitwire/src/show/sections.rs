@@ -33,7 +33,11 @@ pub fn text(job: &JobView, context: &Context, is_log_full: bool) -> String {
 }
 
 fn indented(lines: &[String]) -> String {
-    let lines = if lines.is_empty() { &["none".to_owned()][..] } else { lines };
+    let lines = if lines.is_empty() {
+        &["none".to_owned()][..]
+    } else {
+        lines
+    };
     let shown: Vec<String> = lines.iter().map(|line| format!("  {line}")).collect();
     shown.join("\n")
 }
@@ -63,7 +67,10 @@ fn overview(job: &JobView, context: &Context) -> Vec<String> {
         rows.push(("Completed", utc(at)));
     }
     if let Some(error) = &job.error {
-        let reason = error.message.as_deref().map_or(String::new(), |text| format!(": {text}"));
+        let reason = error
+            .message
+            .as_deref()
+            .map_or(String::new(), |text| format!(": {text}"));
         rows.push(("Error", format!("{}{reason}", error.kind)));
     }
     pairs(rows)
@@ -95,7 +102,11 @@ fn checksums(job: &JobView) -> Vec<String> {
     let lines = job.checksums.iter().map(|checksum| {
         let status = serde_json::to_value(checksum.status).unwrap_or_default();
         let expected = &checksum.expected;
-        format!("{}  {}  {expected}", checksum.algorithm, status.as_str().unwrap_or("-"))
+        format!(
+            "{}  {}  {expected}",
+            checksum.algorithm,
+            status.as_str().unwrap_or("-")
+        )
     });
     lines.collect()
 }
@@ -112,7 +123,10 @@ fn request(job: &JobView) -> Vec<String> {
         rows.push(("Referrer", origin.clone()));
     }
     if !request.header_names.is_empty() {
-        rows.push(("Headers", format!("{} (values hidden)", request.header_names.join(", "))));
+        rows.push((
+            "Headers",
+            format!("{} (values hidden)", request.header_names.join(", ")),
+        ));
     }
     if let Some(cookies) = &request.cookies {
         rows.push(("Cookies", format!("{} (values hidden)", cookies.names.join(", "))));

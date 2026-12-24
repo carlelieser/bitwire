@@ -54,9 +54,7 @@ pub enum Command {
     )]
     Ls(LsArgs),
     /// Show one download in detail
-    #[command(
-        after_help = "Examples:\n  bitwire show 01HF8Q2K\n  bitwire show 01HF8Q2K --log"
-    )]
+    #[command(after_help = "Examples:\n  bitwire show 01HF8Q2K\n  bitwire show 01HF8Q2K --log")]
     Show(ShowArgs),
     /// Read and change the engine's settings
     Config {

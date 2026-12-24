@@ -37,7 +37,12 @@ fn jobs() -> Vec<JobView> {
         job(FIRST, "a.iso", State::Queued, (0, Some(512))),
         job(SECOND, "bb.iso", State::Active, (1_048_576, Some(2_097_152))),
         job(THIRD, "cccccc-long-name.iso", paused, (0, None)),
-        job(FOURTH, "d.iso", State::Complete, (4_724_464_026, Some(4_724_464_026))),
+        job(
+            FOURTH,
+            "d.iso",
+            State::Complete,
+            (4_724_464_026, Some(4_724_464_026)),
+        ),
         night,
     ]
 }
@@ -62,7 +67,19 @@ async fn lists_the_downloads_that_are_not_over_as_a_table() {
     assert_eq!((ran.code, ran.err.as_str()), (0, ""));
     assert_eq!(ran.out, DEFAULT_TABLE);
     let asked = states_asked(&held);
-    assert_eq!(asked, json!(["starting", "resolving", "active", "verifying", "post_processing", "queued", "waiting", "paused"]));
+    assert_eq!(
+        asked,
+        json!([
+            "starting",
+            "resolving",
+            "active",
+            "verifying",
+            "post_processing",
+            "queued",
+            "waiting",
+            "paused"
+        ])
+    );
 }
 
 #[tokio::test]
@@ -103,7 +120,12 @@ async fn limit_stops_at_that_many_downloads() {
     let ran = held.bitwire(&["ls", "--all", "--limit", "3"]).await;
 
     assert_eq!(ran.out.lines().count(), 4, "{}", ran.out);
-    let asked: Vec<Value> = held.seen.params_of("job.list").iter().map(|params| params["limit"].clone()).collect();
+    let asked: Vec<Value> = held
+        .seen
+        .params_of("job.list")
+        .iter()
+        .map(|params| params["limit"].clone())
+        .collect();
     assert_eq!(asked, [json!(3), json!(1)]);
 }
 
@@ -113,7 +135,10 @@ async fn no_downloads_say_so_on_stderr_and_print_nothing() {
 
     let ran = held.bitwire(&["ls"]).await;
 
-    assert_eq!((ran.code, ran.out.as_str(), ran.err.as_str()), (0, "", "No downloads.\n"));
+    assert_eq!(
+        (ran.code, ran.out.as_str(), ran.err.as_str()),
+        (0, "", "No downloads.\n")
+    );
 }
 
 #[tokio::test]
@@ -124,7 +149,11 @@ async fn state_asks_for_the_states_named() {
 
     assert_eq!(states_asked(&held), json!(["complete", "failed"]));
     assert_eq!(ran.out.lines().count(), 3, "{}", ran.out);
-    assert!(ran.out.contains("completed") && ran.out.contains("failed"), "{}", ran.out);
+    assert!(
+        ran.out.contains("completed") && ran.out.contains("failed"),
+        "{}",
+        ran.out
+    );
 }
 
 #[tokio::test]
@@ -152,10 +181,14 @@ async fn a_queue_that_does_not_exist_exits_1() {
 async fn category_and_search_go_to_the_engine() {
     let held = Held::start(jobs(), 100);
 
-    held.bitwire(&["ls", "--category", "video", "--search", "iso"]).await;
+    held.bitwire(&["ls", "--category", "video", "--search", "iso"])
+        .await;
 
     let asked = &held.seen.params_of("job.list")[0];
-    assert_eq!((&asked["category"], &asked["query"]), (&json!("video"), &json!("iso")));
+    assert_eq!(
+        (&asked["category"], &asked["query"]),
+        (&json!("video"), &json!("iso"))
+    );
 }
 
 #[tokio::test]
@@ -228,7 +261,10 @@ async fn no_downloads_in_json_are_an_empty_list() {
 
     let ran = held.bitwire(&["ls", "--json"]).await;
 
-    assert_eq!((ran.out.as_str(), ran.err.as_str()), ("{\"jobs\":[],\"total\":0}\n", ""));
+    assert_eq!(
+        (ran.out.as_str(), ran.err.as_str()),
+        ("{\"jobs\":[],\"total\":0}\n", "")
+    );
 }
 
 #[tokio::test]

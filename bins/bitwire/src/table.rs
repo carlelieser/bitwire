@@ -87,7 +87,9 @@ impl Table {
         let titles = self.columns.iter().map(|column| Cell::plain(column.title));
         let mut lines = vec![self.line(titles.collect(), &widths, layout, true)];
         for row in &self.rows {
-            let cells = row.iter().map(|cell| Cell::colored(cell.text.clone(), cell.color));
+            let cells = row
+                .iter()
+                .map(|cell| Cell::colored(cell.text.clone(), cell.color));
             lines.push(self.line(cells.collect(), &widths, layout, false));
         }
         lines.join("\n")

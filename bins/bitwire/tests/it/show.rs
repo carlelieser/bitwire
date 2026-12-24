@@ -29,7 +29,12 @@ fn failed_job() -> JobView {
         kind: JobErrorKind::Network,
         failed_step: None,
     };
-    let mut shown = job(ID, "big.iso", State::Failed(failure), (1_000_000_000, Some(4_724_464_026)));
+    let mut shown = job(
+        ID,
+        "big.iso",
+        State::Failed(failure),
+        (1_000_000_000, Some(4_724_464_026)),
+    );
     shown.queue = night_queue();
     shown.category = "other".to_owned();
     shown.directory = Some("/home/me/iso".to_owned());
@@ -60,7 +65,10 @@ fn failed_job() -> JobView {
 }
 
 fn held() -> Held {
-    let others = [job(TWIN, "twin.iso", State::Queued, (0, None)), job(OTHER, "other.iso", State::Queued, (0, None))];
+    let others = [
+        job(TWIN, "twin.iso", State::Queued, (0, None)),
+        job(OTHER, "other.iso", State::Queued, (0, None)),
+    ];
     Held::start([vec![failed_job()], others.to_vec()].concat(), 100)
 }
 
@@ -69,7 +77,12 @@ async fn prints_the_sections_with_the_last_20_log_lines() {
     let ran = held().bitwire(&["show", "01HF8Q2K3M0000000000000001"]).await;
 
     assert_eq!((ran.code, ran.err.as_str()), (0, ""));
-    let log_lines: Vec<&str> = ran.out.lines().skip_while(|line| *line != "Log").skip(1).collect();
+    let log_lines: Vec<&str> = ran
+        .out
+        .lines()
+        .skip_while(|line| *line != "Log")
+        .skip(1)
+        .collect();
     assert_eq!(log_lines.len(), 21, "the notice and 20 entries: {}", ran.out);
     assert_eq!(log_lines[0], "  (earlier entries are not shown)");
     assert!(log_lines[20].ends_with("warning  offline"), "{}", log_lines[20]);
@@ -106,7 +119,9 @@ Request
 
 #[tokio::test]
 async fn log_prints_every_entry() {
-    let ran = held().bitwire(&["show", "01HF8Q2K3M0000000000000001", "--log"]).await;
+    let ran = held()
+        .bitwire(&["show", "01HF8Q2K3M0000000000000001", "--log"])
+        .await;
 
     let log_lines = ran.out.lines().skip_while(|line| *line != "Log").skip(1).count();
     assert_eq!(log_lines, 25);
@@ -123,7 +138,10 @@ async fn json_is_the_engines_answer() {
     assert_eq!(violations_of_result("job.get", &document), Vec::<String>::new());
     assert_eq!(document["id"], OTHER);
     let asked = &held.seen.params_of("job.get")[0];
-    assert_eq!(asked["include"], serde_json::json!(["connections", "request", "log"]));
+    assert_eq!(
+        asked["include"],
+        serde_json::json!(["connections", "request", "log"])
+    );
 }
 
 #[tokio::test]
@@ -158,6 +176,11 @@ async fn the_ids_printed_ask_the_engine_once_for_their_lengths() {
 async fn a_log_line_has_its_time_level_and_event() {
     let ran = held().bitwire(&["show", ID, "--log"]).await;
 
-    let first = ran.out.lines().skip_while(|line| *line != "Log").nth(1).expect("an entry");
+    let first = ran
+        .out
+        .lines()
+        .skip_while(|line| *line != "Log")
+        .nth(1)
+        .expect("an entry");
     assert!(first.ends_with("info  added"), "{first}");
 }

@@ -34,9 +34,8 @@ pub async fn run(args: &ShowArgs, output: Output, connector: &impl Connect) -> R
 }
 
 fn decode(answer: Value) -> Result<JobView, Failure> {
-    serde_json::from_value(answer).map_err(|error| {
-        Failure::new(crate::exit::FAILURE, format!("bad reply from engine: {error}"))
-    })
+    serde_json::from_value(answer)
+        .map_err(|error| Failure::new(crate::exit::FAILURE, format!("bad reply from engine: {error}")))
 }
 
 /// The names the sections print beside what the job holds.

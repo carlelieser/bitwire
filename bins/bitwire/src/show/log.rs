@@ -12,7 +12,11 @@ pub fn lines(job: &JobView, is_full: bool) -> Vec<String> {
     let Some(log) = &job.log else {
         return Vec::new();
     };
-    let skipped = if is_full { 0 } else { log.entries.len().saturating_sub(TAIL) };
+    let skipped = if is_full {
+        0
+    } else {
+        log.entries.len().saturating_sub(TAIL)
+    };
     let mut lines: Vec<String> = Vec::new();
     if log.has_earlier || skipped > 0 {
         lines.push("(earlier entries are not shown)".to_owned());
@@ -29,5 +33,9 @@ fn line(entry: &LogEntryView) -> String {
         Some(message) => format!(": {message}"),
         None => String::new(),
     };
-    format!("{}  {}  {words}{reason}", utc(entry.at), level.as_str().unwrap_or("info"))
+    format!(
+        "{}  {}  {words}{reason}",
+        utc(entry.at),
+        level.as_str().unwrap_or("info")
+    )
 }
