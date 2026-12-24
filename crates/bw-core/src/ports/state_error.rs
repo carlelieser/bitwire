@@ -7,6 +7,9 @@ pub enum StateErrorKind {
     /// A write refers to a queue, job, or resource that does not exist, or
     /// deletes a queue that jobs are still in.
     MissingParent,
+    /// A write gives a record a value only one may hold, which another
+    /// holds, such as a job's add key.
+    Taken,
     /// The database was written by a newer engine.
     NewerSchema,
     /// The database's applied migrations, or this engine's, skip a
@@ -30,6 +33,7 @@ impl StateErrorKind {
             Self::SchemaGap => "schema_gap",
             Self::Corrupt => "corrupt",
             Self::InvalidQuery => "invalid_query",
+            Self::Taken => "taken",
             Self::Io => "io",
         }
     }

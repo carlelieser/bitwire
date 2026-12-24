@@ -2,6 +2,7 @@
 //! per engine, WAL mode, `synchronous=NORMAL`, embedded forward-only
 //! migrations. Queries run on Tokio's blocking pool.
 
+mod add_keys;
 mod by_ids;
 mod checksums;
 mod codec;
@@ -34,6 +35,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
+use bw_core::add_key::{AddKey, HeldKey};
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::locator::Locator;
 use bw_core::log::JobLog;
@@ -233,6 +235,12 @@ impl StatePort for SqliteStore {
     async fn jobs_with_inputs(&self, inputs: &[Locator]) -> Result<Vec<JobRecord>, StateError> {
         let inputs = inputs.to_vec();
         self.run(move |connection| jobs::with_inputs(connection, &inputs))
+            .await
+    }
+
+    async fn held_keys(&self, keys: &[AddKey]) -> Result<Vec<HeldKey>, StateError> {
+        let keys = keys.to_vec();
+        self.run(move |connection| add_keys::held(connection, &keys))
             .await
     }
 

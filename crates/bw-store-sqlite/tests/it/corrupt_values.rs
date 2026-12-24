@@ -3,6 +3,7 @@
 //! the value, which can hold a header, a sign-in name, or a file's name
 //! (FEATURES F-7.3).
 
+use bw_core::add_key::AddKey;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::ports::{
     HistoryCut, JobMatch, JobOrder, JobQuery, PluginStatePort, SortBy, StateError, StateErrorKind, StatePort,
@@ -36,7 +37,11 @@ enum Read {
     Plugins,
     Torrent,
     TorrentProgress,
+    HeldKeys,
 }
+
+/// An add key a damaged row holds, so the read selects it.
+const KEY: &str = "0123456789abcdef0123456789abcdef";
 
 /// A plugin row whose columns are whole, for a case to damage one.
 macro_rules! plugin {
@@ -164,6 +169,16 @@ const CASES: &[(&str, Read, &str)] = &[
         Read::TorrentProgress,
         "torrent_progress.have",
     ),
+    (
+        "UPDATE jobs SET add_key = '0123456789abcdef0123456789abcdef', add_fingerprint = x'00', id = ?1",
+        Read::HeldKeys,
+        "jobs.id",
+    ),
+    (
+        "UPDATE jobs SET add_key = '0123456789abcdef0123456789abcdef', add_fingerprint = CAST(?1 AS BLOB)",
+        Read::HeldKeys,
+        "jobs.add_fingerprint",
+    ),
 ];
 
 /// A page of every job, in `by`.
@@ -233,6 +248,10 @@ async fn read(store: &SqliteStore, id: JobId, read: Read) -> Result<(), StateErr
         Read::Plugins => store.plugins().await.map(drop),
         Read::Torrent => store.torrent(id).await.map(drop),
         Read::TorrentProgress => store.torrent_progress(id).await.map(drop),
+        Read::HeldKeys => {
+            let key = AddKey::parse(KEY).expect("a key");
+            store.held_keys(&[key]).await.map(drop)
+        }
     }
 }
 

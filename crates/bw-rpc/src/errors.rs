@@ -79,6 +79,10 @@ fn refused_value(error: &AppError, data: &mut ErrorData) {
         AppError::TooLong(refusal) | AppError::PathTooLong { refusal, .. } => {
             *data = too_long_data(*refusal);
         }
+        AppError::AddKey { row, .. } => {
+            data.field = Some(ErrorField::Key);
+            data.path = Some(crate::add::key_path(*row));
+        }
         AppError::ConnectionsInUse(limit) => data.limit = Some(*limit),
         AppError::HostBusy(retry_at) => data.retry_at = Some(retry_at.0),
         _ => {}

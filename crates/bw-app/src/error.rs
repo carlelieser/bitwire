@@ -1,5 +1,6 @@
 use std::fmt;
 
+use bw_core::add_key::KeyRefusal;
 use bw_core::api::job::JobState;
 use bw_core::api::settings::SettingLayer;
 use bw_core::api::{ConnectionLimit, ErrorKind};
@@ -68,6 +69,12 @@ pub enum AppError {
     NameTaken(String),
     /// This job already has the input.
     Duplicate(JobId),
+    /// The key of the add's row at `row`, which an earlier row gave or a
+    /// job holds for another row.
+    AddKey {
+        row: usize,
+        refusal: KeyRefusal,
+    },
     /// No protocol adapter handles the input; `row` is its place in an add
     /// of several.
     Unsupported {
@@ -132,6 +139,7 @@ impl fmt::Display for AppError {
             Self::InvalidInput(reason) | Self::InvalidPolicy(reason) => formatter.write_str(reason),
             Self::InvalidConfigFile(refusal) => write!(formatter, "{refusal}"),
             Self::RequestOption(refusal) => write!(formatter, "{refusal}"),
+            Self::AddKey { refusal, .. } => write!(formatter, "{refusal}"),
             Self::TooLong(refusal) | Self::PathTooLong { refusal, .. } => {
                 write!(formatter, "{refusal}")
             }
@@ -141,10 +149,7 @@ impl fmt::Display for AppError {
             }
             Self::Limit(refusal) => write!(formatter, "{refusal}"),
             Self::Retention(rule) => write!(formatter, "history.retention {rule}"),
-            Self::Setting(refusal) => {
-                let reason = crate::settings::allowed_reason(&refusal.allowed);
-                write!(formatter, "{} {reason}", refusal.key)
-            }
+            Self::Setting(refusal) => write_setting(formatter, refusal),
             Self::NameTaken(name) => {
                 write!(formatter, "a file named {name} already exists in this folder")
             }
@@ -160,6 +165,12 @@ impl fmt::Display for AppError {
             Self::HostBusy(_) => formatter.write_str("the host asked to wait"),
         }
     }
+}
+
+/// A setting refused, by its key and what it allows.
+fn write_setting(formatter: &mut fmt::Formatter<'_>, refusal: &SettingRefusal) -> fmt::Result {
+    let reason = crate::settings::allowed_reason(&refusal.allowed);
+    write!(formatter, "{} {reason}", refusal.key)
 }
 
 /// Why a probe found no connection free under `limit`.
@@ -200,6 +211,7 @@ impl AppError {
         match self {
             Self::UnknownJob(_) | Self::UnknownQueue(_) | Self::UnknownRemoval(_) => ErrorKind::NotFound,
             Self::Duplicate(_) => ErrorKind::Duplicate,
+            Self::AddKey { .. } => ErrorKind::InvalidParams,
             Self::NotAllowed { .. } => ErrorKind::InvalidState,
             Self::InvalidInput(_)
             | Self::TooLong(_)
