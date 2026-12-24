@@ -822,7 +822,11 @@ anywhere in its tree came from outside. A `..`, an absolute path, or an
 empty name fails with `NotFound`, and a link at any folder on the way or
 at the part's own name fails with `PermissionDenied`, wherever it
 points; so the torrent's own folder beneath the download folder is never
-a link, and a link there is `file_in_the_way` (§7.5). A new part is
+a link, and a link there is `file_in_the_way` (§7.5). A torrent fails
+only where it would open that part: a link at a skipped file's part is
+left alone as it resumes, never opened or followed, and that file's
+bytes go to the part store, while one at a wanted file's part stops the
+resume with `storage` (A-113). A new part is
 created exclusively (`create_new`), so it is never an existing hard
 link, and a name already there is a reopen; a reopened part with more
 than one link, read from the open handle (`nlink` on Unix,
@@ -838,7 +842,13 @@ with `AlreadyExists` except under `Rename`, which numbers around it. A
 refused finalize keeps the part, which `prepare` on the same target
 reopens with its bytes, as after `close`.
 `trash` takes a link itself, never what it points to, and refuses a
-folder with `IsFolder` (`is_folder` on the wire).
+folder with `IsFolder` (`is_folder` on the wire). `remove_dir_if_empty`
+removes a folder only when it holds nothing: it is a non-recursive
+removal, and the system's refusal of a folder that is not empty
+(`NotEmpty`, `not_empty` on the wire) is the check, so nothing in it is
+ever removed. One already gone needs nothing, and a link or a file at
+its name fails with `PermissionDenied`, never followed. No folder goes
+to the Trash (A-113).
 
 `trash` says how the file can come back: `Restorable` with a handle that
 names where the Trash put it and a stamp telling it from a later file the
@@ -1605,7 +1615,8 @@ implementations where available.
 | `segment_maps`  | Roaring bitmap per resource                           |
 | `checksums`     | Expected and computed digests, per job and in order, with the resource each covers (`NULL`: the job's only one) and its scope (the whole file, or the byte range of a failed content digest); written only when they change, never by a checkpoint |
 | `request_ctx`   | Encrypted request contexts                            |
-| `removal_work`  | File work a removal owes a job it took off the list (§9.2) from schema v23: the job's id, `trash` or `discard`, the target path, and `attempts`, the starts whose disk refused it. Written with the job's deletion, deleted once the work ends; the next start finishes what a crash or a stop left, reading rows by `attempts`, then id, and keeps a row the disk refuses for the start after, one attempt more |
+| `removal_work`  | File work a removal owes a job it took off the list (§9.2) from schema v23: the job's id, `trash`, `discard`, or `torrent`, the target path (a torrent's: the job's folder), and `attempts`, the starts whose disk refused it. Written with the job's deletion, deleted once the work ends; the next start finishes what a crash or a stop left, reading rows by `attempts`, then id, and keeps a row the disk refuses for the start after, one attempt more |
+| `removal_work_files` | A torrent removal's file work, one row a file (§9.2, A-113, schema v26): the job's id, the file's ordinal, its path as the system's own bytes tagged by their encoding, its `action` (`trash` or `delete`), its state (`pending`, `trashed`, `deleted`), and `trash_ref`, what the Trash named it. Written `pending` with its `removal_work` row, each set in a transaction of its own as its work returns, and deleted with that row |
 | `job_responses` | The last probe's redacted response (§5), one row per job, read only by `job.get` with `include: request`; deleted with its job |
 | `torrents`      | A torrent job's torrent (schema v24): the `.torrent` file's bytes, or the info dictionary peers sent for a magnet link (none until then), the magnet link the job was added with, whose trackers, peers, and `so` the job keeps while its input holds the hashes alone (FEATURES F-2.10), and where each file was placed below the job's folder, so a later change to how names are cleaned never moves a resumed torrent's files; written at the add and when metadata arrives, never by a checkpoint; one priority byte per file (`skip`, `low`, `normal`, `high`), set by the torrent's first write and afterwards rewritten alone when the selection changes, so a later torrent write never undoes a selection; deleted with its job |
 | `torrent_progress` | What a torrent job has done: the verified pieces as a BEP 3 bitfield with their count, each recorded only from the swarm port's `durable { pieces }` event, which follows a flush of its bytes to disk, the payload bytes sent and received over its life, which never go down, and the time it has seeded; written at checkpoints; deleted with its job. A torrent job's own options (`seedRatio`, `seedTime`, `uploadLimit`, `sequential`) and where it is with seeding (`seeding`) are in its options JSON, so the `jobs` table has no column for them |
@@ -2448,11 +2459,38 @@ Conventions:
   of each job it brings back, and rows the store would not delete go
   with the next removal's commit. A torrent job's file work (its
   selected files to the Trash, its parts and part store deleted, §6.3)
-  is not stored yet, as a row holds one path: a crash or a stop part-way
-  leaves the rest where it is. Each of its entries is dealt with on its
+  is journaled file by file (A-113): its `removal_work` row, of kind
+  `torrent`, stays the unit of work, its path the job's folder, and each
+  file has a row in `removal_work_files` (schema v26) with its ordinal,
+  its path as the system's own bytes tagged by their encoding (`u:` and
+  the bytes on Unix, `w:` and the UTF-16 units on Windows), its `action`
+  (`trash` or `delete`, set as the row is written by the removal's rule
+  for that file and never read from its name, which a person's file can
+  share), and its state: `pending`, `trashed` with what the Trash named
+  it (`trash_ref`), or `deleted`. Every file's row is written `pending`
+  in the transaction that takes the job off the list, and each is set in
+  a short transaction of its own once its file's work returns, so a crash
+  between the two leaves it `pending`. Then the folders of its files go,
+  deepest first, the torrent's own root last, each through
+  `remove_dir_if_empty` (§6.4), whose refusal of a folder that is not
+  empty is the check that nothing the torrent did not make is in it; the
+  job's folder itself never goes, and no folder goes to the Trash. A
+  start works through a torrent's pending files in ordinal order, each
+  checked at its path first, so a file already gone is done, doing the
+  row's `action`; then its folders, once empty; and deletes its row, with
+  the files' rows, only once no file is left `pending`. A refusal leaves
+  the row for the next start, one attempt more, as for any row. While the
+  engine runs, a file the disk refuses is reported as below, and its row
+  goes with the job's once the work ends, so no later start moves what
+  the person was told stayed; a stop that cuts the work short leaves the
+  rest owed. Undo stays in memory and brings back only the files that
+  went to the Trash: a file still `pending` never left, and one
+  `deleted` cannot come back. Each of its entries is dealt with on its
   own: one that is not the job's, as a link planted at a part's or a
   file's name is, is left as it is, never deleted, and the job is listed
-  in `dataKept`; the rest goes, and the removal succeeds. A crash after a batch's commit and
+  in `dataKept`; so is a folder left because it is not empty
+  (`not_empty`), which holds the person's own files or such a link; the
+  rest goes, and the removal succeeds. A crash after a batch's commit and
   before its file work ends, or a stop that passes its bound there,
   leaves those rows, and the next start works through them before any job
   runs: each file goes to the Trash and each part is deleted, and one
