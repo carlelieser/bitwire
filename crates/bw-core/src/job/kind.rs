@@ -47,6 +47,9 @@ impl JobState {
         Self::ALL.into_iter().find(|state| state.rank() == rank)
     }
 
+    /// How many states there are, one rank each.
+    pub const COUNT: usize = Self::ALL.len();
+
     const ALL: [Self; 10] = [
         Self::Queued,
         Self::Starting,

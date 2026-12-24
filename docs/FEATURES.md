@@ -1510,7 +1510,9 @@ engine's return. The read waits until those events pause for 150 ms, and
 at the latest 1 s after the first of them; until
 the first read comes an item shows no number, and a read that fails shows
 the last numbers and is tried again after 1 s, then 2 s, doubling up to
-30 s. A count the engine gives for a queue or category the window does not
+30 s; while reads fail, the window shows "Bitwire couldn't load your download
+counts: {reason}." above the list, and it goes as soon as a read answers. A
+count the engine gives for a queue or category the window does not
 list counts in no item. The selection at launch is the last view
 used; on first launch it is **All**. With nothing selected in the job list,
 the detail pane is hidden.
@@ -3367,6 +3369,8 @@ Restart engine, Check for updates); **Plugin actions** (v0.2: plugin
 global actions with placement `palette`, each prefixed by the plugin's
 name). Global actions with placement `tray` appear in a **Plugins** submenu
 of the tray menu.
+
+The Downloads group is read once typing has paused for 150 ms, and at the latest 1 s after the first keystroke of a run; an answer for an older text is never shown, and nothing says a read is under way. While the engine is away the group's place shows one row that can't be chosen, "Downloads can't be searched while Bitwire's engine is disconnected."; a failed read for the text in the field shows "Bitwire couldn't search your downloads: {reason}." there in the same way, and one for an older text shows nothing. The palette shows no toast for its search. The Downloads group is the answer as of its read and is not refreshed while the palette stays open; choosing a download that has since been removed shows the toast "{name} was removed from Bitwire.", and one Bitwire couldn't read then shows "Bitwire couldn't show {name}: {reason}.". A reason that doesn't end in a full stop gets one.
 
 Moving the Downloads group to the engine changes what a person sees, which
 the slice of the window that does it states in its notes: a query of some of

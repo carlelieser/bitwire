@@ -1,0 +1,23 @@
+{
+  "name": "@bitwire/extension",
+  "private": true,
+  "version": "0.1.0-dev",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "check": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
+    "test": "vitest run",
+    "build": "tsc --noEmit && vite build --mode chromium && vite build --mode firefox",
+    "smoke": "vite build --mode chromium && playwright test",
+    "lint": "vite build --mode firefox && web-ext lint --source-dir dist/firefox"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "24.19.5",
+    "smol-toml": "1.9.1",
+    "typescript": "7.0.2",
+    "vite": "8.4.2",
+    "vitest": "5.1.2",
+    "web-ext": "10.10.0"
+  }
+}
