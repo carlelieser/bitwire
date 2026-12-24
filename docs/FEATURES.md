@@ -2577,7 +2577,7 @@ with the reason and is not sent.
 | Limit download speed | Switch, number, unit (KB/s, MB/s) | Off | `limits.download` |
 | Limit upload speed | Same; shown once the torrent adapter is installed | Off | `limits.upload` |
 | Presets | Editable list; used by the tray and the status-bar popover | 1, 5, 10 MB/s | `limits.presets` |
-| Yield to other apps | Switch: "Slows downloads when other apps need the network." | Off | `limits.auto` |
+| Yield to other apps (`v1`, F-2.12; left out until built) | Switch: "Slows downloads when other apps need the network." | Off | `limits.auto` |
 
 Limit download speed is the same control as the queue sheet's. The switch and
 the unit apply when changed and the number on `Enter` or when left, like any
@@ -4038,7 +4038,7 @@ existing front ends and scripts work against Bitwire.
 ### F-6.1 Adapter architecture — `MVP` · FR-X1
 
 All built-in protocols, storage, and post-steps are adapters behind core
-ports. Visible to users only as a list under Settings → Advanced → Adapters.
+ports. The person never meets adapters as such: they see the protocols of F-2, and a plugin's adapters under that plugin in Settings → Plugins (F-6.2).
 
 - **Accept:** `xtask check-layers` passes; every built-in adapter passes its port's contract suite.
 
