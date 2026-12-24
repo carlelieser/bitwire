@@ -78,6 +78,12 @@ fn a_token_raise_the_window_has_not_answered_with_focus_by_500_ms_asks_for_atten
     assert_eq!(raised, [presented("main", Some("launcher-token"))]);
     assert_eq!(waits, [Duration::from_millis(500)]);
     assert_eq!(activator.told(), asked_anew("main"));
+    let lines = activator.lines();
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    assert_eq!(
+        lines[1],
+        "info window.attention window=main trigger=second_instance reason=no_focus_after_500ms"
+    );
 }
 
 #[test]
@@ -101,6 +107,11 @@ fn a_token_raise_the_window_answers_with_focus_asks_for_nothing() {
 
     assert_eq!(activator.told(), [attention("main", false)]);
     assert_eq!(FOCUS_PATIENCE, Duration::from_millis(500));
+    let lines = activator.lines();
+    assert!(
+        lines.iter().all(|line| line.starts_with("debug window.raise ")),
+        "{lines:?}"
+    );
 }
 
 #[test]

@@ -30,7 +30,9 @@ pub trait SessionBus: Send + Sync {
 
 /// Whether the running instance took the arguments within [`PATIENCE`].
 pub async fn hand_over_within(bus: &dyn SessionBus, clock: &dyn ClockPort, handed: Handed) -> bool {
+    // An answer ready as the time runs out is taken.
     tokio::select! {
+        biased;
         answer = bus.execute_callback(handed) => answer.is_ok(),
         () = clock.sleep(PATIENCE) => false,
     }

@@ -120,8 +120,20 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
 /// Opens the main window and runs until the user quits. The engine keeps
 /// running unless they asked to stop it.
 pub fn run() {
+    #[cfg(target_os = "linux")]
+    #[allow(
+        unsafe_code,
+        reason = "the start's one change to the environment, before any thread exists"
+    )]
+    // No other thread is alive here, so nothing can read or write the
+    // environment while it changes. This is the first statement of run,
+    // which main calls first. What ran before it, library constructors
+    // included, has finished and left no thread running, which the debug
+    // assertion on /proc/self/task checks.
+    let given = unsafe { activation::take_activation_token() };
     let context = tauri::generate_context!();
-    if is_handed_over(&context.config().identifier) {
+    #[cfg(target_os = "linux")]
+    if activation::hand_over(&context.config().identifier, &given) {
         return;
     }
     let builder = with_commands(with_state(tauri::Builder::default()))
@@ -142,12 +154,7 @@ pub fn run() {
         .on_page_load(|webview, payload| {
             tray::plugins::on_page_load(webview.app_handle(), webview.label(), payload.event());
         })
-        .on_menu_event(|app, event| {
-            let id = event.id().as_ref();
-            if !settings_window::on_app_menu(app, id) {
-                tray::on_menu(app, id);
-            }
-        });
+        .on_menu_event(on_menu_event);
     #[cfg(target_os = "macos")]
     let builder = builder.menu(settings_window::menu);
     #[cfg(all(feature = "qa-webdriver", target_os = "macos"))]
@@ -161,20 +168,12 @@ pub fn run() {
         .run(on_run_event);
 }
 
-/// Takes this start's activation token out of the environment, first thing
-/// while the process has one thread (ARCHITECTURE §10.1), and hands it to a
-/// running instance; `true` when one took it, so this start ends.
-#[cfg(target_os = "linux")]
-fn is_handed_over(identifier: &str) -> bool {
-    let token = activation::take_token(&mut activation::ProcessEnvironment::new());
-    activation::hand_over(identifier, token.as_deref())
-}
-
-/// Takes the token out of the environment, which nothing here reads.
-#[cfg(not(target_os = "linux"))]
-fn is_handed_over(_identifier: &str) -> bool {
-    drop(activation::take_token(&mut activation::ProcessEnvironment::new()));
-    false
+/// The app menu's Settings… item, else the tray menu's items.
+fn on_menu_event<R: Runtime>(app: &AppHandle<R>, event: tauri::menu::MenuEvent) {
+    let id = event.id().as_ref();
+    if !settings_window::on_app_menu(app, id) {
+        tray::on_menu(app, id);
+    }
 }
 
 /// What the shell does as the run goes: on quitting, removes the

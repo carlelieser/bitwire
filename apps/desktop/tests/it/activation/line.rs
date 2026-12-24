@@ -5,7 +5,7 @@ use std::sync::Arc;
 use bitwire_desktop::activation::{Activation, Observed, Parent, Trigger, with_token};
 use bitwire_desktop::{on_second_start, settings_window};
 
-use super::fakes::{FakeActivator, START, app, arguments, presented};
+use super::fakes::{FakeActivator, START, app, arguments, asked_anew, presented};
 
 #[test]
 fn each_raise_writes_one_line_with_every_field_and_never_the_token() {
@@ -110,4 +110,32 @@ fn the_app_menus_settings_item_is_the_menu_trigger() {
     let lines = activator.lines();
     assert_eq!(lines.len(), 1);
     assert!(lines[0].contains(" trigger=menu "), "{lines:?}");
+}
+
+#[test]
+fn a_token_given_and_refused_says_rejected_never_its_value_and_asks_for_attention() {
+    for refused in ["tab\tbetween", "delete\u{7f}after"] {
+        let activator = Arc::new(FakeActivator::default());
+        let app = app(&activator);
+
+        on_second_start(app.handle(), with_token(arguments(&[START]), Some(refused)));
+
+        let lines = activator.lines();
+        assert_eq!(lines.len(), 1, "{refused:?}");
+        assert!(lines[0].contains(" token=rejected "), "{lines:?}");
+        assert!(!lines[0].contains(refused), "{lines:?}");
+        let [cleared, set] = asked_anew("main");
+        assert_eq!(activator.told(), [presented("main", None), cleared, set]);
+    }
+}
+
+#[test]
+fn an_empty_token_argument_is_none_given() {
+    let activator = Arc::new(FakeActivator::default());
+    let app = app(&activator);
+
+    on_second_start(app.handle(), with_token(arguments(&[START]), Some("")));
+
+    let lines = activator.lines();
+    assert!(lines[0].contains(" token=false "), "{lines:?}");
 }

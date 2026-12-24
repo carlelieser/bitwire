@@ -82,6 +82,11 @@ fn a_hand_over_not_answered_in_2_s_gives_way_to_the_plugins_call() {
 }
 
 #[test]
+fn a_hand_over_answered_as_the_time_runs_out_is_taken() {
+    assert_eq!(hand_over_to_one_answering_after(PATIENCE), (true, vec![PATIENCE]));
+}
+
+#[test]
 fn a_hand_over_answered_in_time_is_taken() {
     assert_eq!(
         hand_over_to_one_answering_after(Duration::from_secs(1)),

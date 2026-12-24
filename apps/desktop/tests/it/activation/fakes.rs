@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use bitwire_desktop::Dock;
-use bitwire_desktop::activation::{ARGUMENT, Activator, Observed, WindowActivator};
+use bitwire_desktop::activation::{ARGUMENT, Activator, Observed, UrgencyHint, WindowActivator, ask_anew};
 use bitwire_desktop::tray::Tray;
 use bw_core::ports::ClockPort;
 use tauri::test::{MockRuntime, mock_builder, mock_context, noop_assets};
@@ -68,15 +68,15 @@ impl WindowActivator<MockRuntime> for FakeActivator {
         Ok(())
     }
 
-    fn is_active(&self, _window: &WebviewWindow<MockRuntime>) -> bool {
-        self.is_active.load(Ordering::SeqCst)
+    fn ask_for_attention(&self, window: &WebviewWindow<MockRuntime>) -> tauri::Result<bool> {
+        Ok(ask_anew(&Hint {
+            fake: self,
+            window: window.label(),
+        }))
     }
 
-    fn set_attention(&self, window: &WebviewWindow<MockRuntime>, is_wanted: bool) -> tauri::Result<()> {
-        self.tell(Told::Attention {
-            window: window.label().to_owned(),
-            is_wanted,
-        });
+    fn stop_asking_for_attention(&self, window: &WebviewWindow<MockRuntime>) -> tauri::Result<()> {
+        self.tell(attention(window.label(), false));
         Ok(())
     }
 
@@ -89,6 +89,23 @@ impl WindowActivator<MockRuntime> for FakeActivator {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push(line.to_owned());
+    }
+}
+
+/// The fake's window as the toolkit holds it: its focus, and each change
+/// of its urgency hint told.
+struct Hint<'a> {
+    fake: &'a FakeActivator,
+    window: &'a str,
+}
+
+impl UrgencyHint for Hint<'_> {
+    fn is_active(&self) -> bool {
+        self.fake.is_active.load(Ordering::SeqCst)
+    }
+
+    fn set_urgency_hint(&self, is_wanted: bool) {
+        self.fake.tell(attention(self.window, is_wanted));
     }
 }
 

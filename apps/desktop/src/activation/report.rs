@@ -3,7 +3,7 @@
 
 use tauri::{Manager, Runtime, WebviewWindow};
 
-use super::Activation;
+use super::{Activation, Given, Trigger};
 
 /// The window another one is transient for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -58,7 +58,11 @@ impl Before {
         format!(
             "debug window.raise window={label} trigger={} token={} active={} has_urgency_hint={} transient_for={transient_for} outcome={}",
             activation.trigger.name(),
-            activation.token.is_some(),
+            match activation.given {
+                Given::Token(_) => "true",
+                Given::Rejected => "rejected",
+                Given::None => "false",
+            },
             self.active_list(),
             after.has_urgency_hint,
             if after.is_raised { "ok" } else { "failed" },
@@ -78,6 +82,15 @@ impl Before {
             .collect();
         each.join(",")
     }
+}
+
+/// The line the check 500 ms after a token raise writes when it asks for
+/// attention.
+pub fn attention_line(label: &str, trigger: Trigger) -> String {
+    format!(
+        "info window.attention window={label} trigger={} reason=no_focus_after_500ms",
+        trigger.name()
+    )
 }
 
 const UNKNOWN: &str = "unknown";
