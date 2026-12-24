@@ -19,7 +19,11 @@ async fn a_speed_is_sent_in_bytes_per_second() {
         ("2MiB/s", 2_097_152),
         ("1.5G", 1_500_000_000),
         ("10k", 10_000),
-        ("1500", 1_500),
+        ("1.5Ki", 1_536),
+        ("2mB", 2_000_000),
+        ("5", 5_000_000),
+        ("0.5", 500_000),
+        ("5B", 5),
     ];
 
     for (text, bytes) in speeds {
@@ -52,6 +56,19 @@ async fn setting_prints_the_limit_and_off_removes_it() {
     assert_eq!(
         held.seen.params_of("engine.setLimits")[1],
         json!({ "download": null })
+    );
+}
+
+#[tokio::test]
+async fn off_is_read_in_either_case() {
+    let held = held();
+
+    let ran = held.bitwire(&["limit", "OFF"]).await;
+
+    assert_eq!((ran.code, ran.out.as_str()), (0, "Limit removed\n"));
+    assert_eq!(
+        held.seen.params_of("engine.setLimits"),
+        [json!({ "download": null })]
     );
 }
 
@@ -156,5 +173,91 @@ async fn a_queue_that_does_not_exist_exits_2() {
     assert_eq!(
         ran.err,
         "error: no queue named nowhere\nhint: run 'bitwire queue ls' to list them.\n"
+    );
+}
+
+#[tokio::test]
+async fn a_lower_case_b_is_refused_as_bits_with_the_speed_in_bytes() {
+    let held = held();
+    let speeds = [
+        ("5Mb", "5M or 5MB"),
+        ("512kib", "512Ki or 512KiB"),
+        ("1.5Gb/s", "1.5G or 1.5GB"),
+    ];
+
+    for (text, fix) in speeds {
+        let ran = held.bitwire(&["limit", text]).await;
+
+        assert_eq!((ran.code, ran.out.as_str()), (2, ""), "{text}");
+        assert_eq!(
+            ran.err,
+            format!(
+                "error: '{text}' is not a speed\nhint: Bitwire's speeds are in bytes: use {fix}, or off.\n"
+            )
+        );
+    }
+    assert!(held.seen.params_of("engine.setLimits").is_empty());
+}
+
+#[tokio::test]
+async fn a_limit_of_0_is_refused_before_the_engine_is_asked() {
+    let held = held();
+
+    for text in ["0", "0M", "0.0KiB"] {
+        let ran = held.bitwire(&["limit", text]).await;
+
+        assert_eq!((ran.code, ran.out.as_str()), (2, ""), "{text}");
+        assert_eq!(
+            ran.err,
+            "error: a limit of 0 would stop every download\n\
+             hint: use 'bitwire limit off' to remove the limit, or 'bitwire pause' to stop downloads.\n"
+        );
+    }
+    assert!(held.seen.params_of("engine.setLimits").is_empty());
+}
+
+#[tokio::test]
+async fn a_number_too_large_for_a_limit_is_out_of_range() {
+    let held = held();
+
+    for text in ["101G", "99999999999999999999"] {
+        let ran = held.bitwire(&["limit", text]).await;
+
+        assert_eq!((ran.code, ran.out.as_str()), (2, ""), "{text}");
+        assert_eq!(
+            ran.err,
+            format!("error: '{text}' is out of range\nhint: give a speed of at most 100 GB/s, or off.\n")
+        );
+    }
+    assert!(held.seen.params_of("engine.setLimits").is_empty());
+}
+
+/// The views `queue.list` answers with, as the OpenRPC schema has them.
+fn queue_view_schema() -> Value {
+    let text = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../api/bitwire-rpc.json"));
+    let root: Value = serde_json::from_str(text).expect("JSON");
+    root["components"]["schemas"]["QueueView"].clone()
+}
+
+/// `schema` without the keywords that only describe.
+fn rules_of(schema: &Value) -> Value {
+    match schema {
+        Value::Object(keywords) => keywords
+            .iter()
+            .filter(|(keyword, _)| !["description", "format", "title"].contains(&keyword.as_str()))
+            .map(|(keyword, rule)| (keyword.clone(), rules_of(rule)))
+            .collect(),
+        other => other.clone(),
+    }
+}
+
+#[tokio::test]
+async fn the_limits_document_holds_its_queues_as_queue_list_does() {
+    let text = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../api/cli/limit.json"));
+    let document: Value = serde_json::from_str(text).expect("JSON");
+
+    assert_eq!(
+        rules_of(&document["properties"]["queues"]["items"]),
+        rules_of(&queue_view_schema())
     );
 }

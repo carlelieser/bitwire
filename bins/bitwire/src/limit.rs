@@ -3,6 +3,7 @@
 //! `engine.setLimits`, a queue's through `queue.update`.
 
 use bw_core::api::queue::QueueView;
+use bw_core::bandwidth::RATES;
 use bw_core::units::parse_size;
 use serde_json::{Value, json};
 
@@ -14,7 +15,7 @@ use crate::failure::Failure;
 use crate::output::Ctx;
 use crate::queues;
 use crate::table::{Align, Cell, Column, Table};
-use crate::units::{iec, parse_rate};
+use crate::units::{Unread, iec, parse_rate};
 
 /// Bytes per second, or `None` for no limit.
 type Limit = Option<u64>;
@@ -36,10 +37,29 @@ fn parse(text: &str) -> Result<Limit, Failure> {
     if text.eq_ignore_ascii_case("off") {
         return Ok(None);
     }
-    parse_rate(text).map(Some).ok_or_else(|| {
-        Failure::new(exit::USAGE, format!("'{text}' is not a speed"))
-            .hint("give a number with a unit per second, such as 5M or 512Ki, or off.")
-    })
+    match parse_rate(text) {
+        Ok(0) => Err(Failure::new(exit::USAGE, "a limit of 0 would stop every download").hint(
+            "use 'bitwire limit off' to remove the limit, or 'bitwire pause' to stop downloads.",
+        )),
+        Ok(bytes) if bytes <= *RATES.end() => Ok(Some(bytes)),
+        Ok(_) | Err(Unread::TooLarge) => Err(out_of_range(text)),
+        Err(Unread::Bits { fix }) => Err(not_a_speed(text)
+            .hint(format!("Bitwire's speeds are in bytes: use {fix}, or off."))),
+        Err(Unread::NotASpeed) => {
+            Err(not_a_speed(text).hint("give a number with a unit per second, such as 5M or 512Ki, or off."))
+        }
+    }
+}
+
+fn not_a_speed(text: &str) -> Failure {
+    Failure::new(exit::USAGE, format!("'{text}' is not a speed"))
+}
+
+/// More than any limit can be (`bw_core::bandwidth::RATES`).
+fn out_of_range(text: &str) -> Failure {
+    let most = RATES.end() / 1_000_000_000;
+    Failure::new(exit::USAGE, format!("'{text}' is out of range"))
+        .hint(format!("give a speed of at most {most} GB/s, or off."))
 }
 
 fn speed(limit: Limit) -> String {

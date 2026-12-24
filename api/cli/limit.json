@@ -13,7 +13,7 @@
         "properties": {
           "id": { "type": "string" },
           "name": { "type": "string" },
-          "maxActive": { "type": "integer", "minimum": 0 },
+          "maxActive": { "type": "integer", "minimum": 0, "maximum": 65535 },
           "isPaused": { "type": "boolean" },
           "isDefault": { "type": "boolean" },
           "directory": { "type": ["string", "null"] },

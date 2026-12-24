@@ -199,7 +199,7 @@ async fn limit_sets_shows_and_clears_the_real_engines_limits() {
     let queue = server.bitwire(&["limit", "512Ki", "--queue", "night"]).await;
     let shown = server.bitwire(&["limit"]).await;
     let off = server.bitwire(&["limit", "off"]).await;
-    let refused = server.bitwire(&["limit", "10"]).await;
+    let refused = server.bitwire(&["limit", "10B"]).await;
 
     assert_eq!(set.out, "Limit set to 4.8 MiB/s\n", "{}", set.err);
     assert_eq!(
