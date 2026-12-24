@@ -6756,7 +6756,7 @@
           "name": "keys",
           "required": false,
           "schema": {
-            "description": "The keys to reset, such as `connections.per_job`; every one but the categories when absent.",
+            "description": "The keys to reset, such as `connections.per_job`; every one but the categories and `welcome.version` when absent.",
             "items": {
               "type": "string"
             },

@@ -2635,7 +2635,7 @@ export interface SettingsPatchParams {
  */
 export interface SettingsResetParams {
   /**
-   * The keys to reset, such as `connections.per_job`; every one but the categories when absent.
+   * The keys to reset, such as `connections.per_job`; every one but the categories and `welcome.version` when absent.
    */
   keys?: string[];
 }

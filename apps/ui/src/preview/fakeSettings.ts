@@ -10,9 +10,9 @@ import { SETTING_DEFAULTS, type SettingsKey } from "./settings";
 
 const DEFAULT_SOURCE: SettingSource = { layer: "default" };
 const ALL_KEYS = Object.keys(SETTING_DEFAULTS) as SettingsKey[];
-/** What the person made, not a preference: a reset of every key leaves it. */
-const PERSONS_DATA: ReadonlySet<string> = new Set(["categories.builtin", "categories.user"]);
-const PREFERENCES = ALL_KEYS.filter((key) => !PERSONS_DATA.has(key));
+/** What a reset of every key leaves, as the engine's `kept_by_reset_all`: the categories, and whether the welcome flow is finished. */
+const KEPT_BY_RESET_ALL: ReadonlySet<string> = new Set(["categories.builtin", "categories.user", "welcome.version"]);
+const PREFERENCES = ALL_KEYS.filter((key) => !KEPT_BY_RESET_ALL.has(key));
 
 /** A host name or a bracketed IPv6 address, as the engine keeps them. */
 const HOST = /^([a-z0-9_-]+(\.[a-z0-9_-]+)*|\[[0-9a-f:.]+\])$/;

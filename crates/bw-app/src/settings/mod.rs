@@ -180,15 +180,9 @@ impl LiveSettings {
     }
 }
 
-/// Whether `name` holds what the person made, not a preference: a reset of
-/// every key leaves it, and only a reset that names it clears it.
-fn is_persons_data(name: &str) -> bool {
-    matches!(name, "categories.builtin" | "categories.user")
-}
-
-/// Every key but the ones that hold the person's data.
+/// Every key a reset that names none clears: all but those it leaves.
 fn every_preference() -> Vec<String> {
-    let preferences = KEYS.iter().filter(|key| !is_persons_data(key.name));
+    let preferences = KEYS.iter().filter(|key| !key.kept_by_reset_all);
     preferences.map(|key| key.name.to_owned()).collect()
 }
 
@@ -215,13 +209,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_the_two_category_lists_are_the_persons_data() {
+    fn a_reset_of_every_key_leaves_the_categories_and_the_welcome_flow() {
         let kept: Vec<&str> = KEYS
             .iter()
+            .filter(|key| key.kept_by_reset_all)
             .map(|key| key.name)
-            .filter(|name| is_persons_data(name))
             .collect();
 
-        assert_eq!(kept, ["categories.builtin", "categories.user"]);
+        assert_eq!(kept, ["categories.builtin", "categories.user", "welcome.version"]);
     }
 }

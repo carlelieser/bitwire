@@ -12,6 +12,9 @@ pub(crate) use bw_core::api::settings::SettingKind as Kind;
 pub(crate) struct Key {
     pub name: &'static str,
     pub kind: Kind,
+    /// A reset of every key leaves it as it is; only a reset that names it
+    /// clears it.
+    pub kept_by_reset_all: bool,
     /// Checks `value` and puts it in effect.
     pub set: fn(&mut Settings, &Value) -> Result<(), Refusal>,
 }
