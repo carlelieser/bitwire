@@ -62,6 +62,11 @@ packages are uploaded as workflow artifacts. Nothing is published.
   WebDriver server QA drives the macOS app through
   ([ADR-0014](adr/0014-end-to-end-qa-in-vms.md)). The Release workflow runs
   it too.
+- [ ] Run `cargo xtask check-bundled-binaries`: the workflow builds and
+  stages, and the release Tauri config names, every binary
+  [ARCHITECTURE §15](ARCHITECTURE.md#15-build-and-release) puts in the
+  bundle (the list is `BUNDLED` in `xtask/src/bundled_binaries.rs`). The
+  Release workflow runs it too.
 
 ## Signing
 
