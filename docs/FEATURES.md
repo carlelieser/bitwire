@@ -550,13 +550,22 @@ Details the table leaves open.
   whose v1 and v2 file lists disagree, and a v2 piece layer that does not
   hash to its file's root, are refused. Each refusal names its reason, and
   the file it is about.
-  Text from a torrent, a tracker, or a peer that a client may show goes
-  through one rule (`bw_core::text`, the same as for text a plugin chose):
-  every character of general category Cc, Cf, Zl, or Zp is left out
-  (controls, bidi marks, embeddings, overrides, and isolates, zero-width
-  characters, the byte order mark, tag characters, and line and paragraph
-  separators), the ends are trimmed, and text cut to a length ends in
-  `…` within that length.
+  A torrent's names (its own, its files' and folders', and a magnet
+  link's `dn`) are cleaned as a server's file name is (NFR-S5, F-4.2).
+  Other text from a torrent, a tracker, or a peer that a client may show
+  goes through one rule (`bw_core::text`, ARCHITECTURE §12.3 "Invisible
+  characters", the same as for text a plugin chose): every character of
+  general category Cc, Cf, Zl, or Zp is left out (controls, bidi marks,
+  embeddings, overrides, and isolates, zero-width characters, the byte
+  order mark, tag characters, and line and paragraph separators), except
+  where it joins: a zero-width non-joiner where RFC 5892 Appendix A.1
+  allows it (after a virama, or between letters that join), a zero-width
+  joiner after a virama or where it joins an emoji sequence (UAX #29 rule
+  GB11), and the tag characters of an emoji flag tag sequence (UTS #51
+  ED-14a on U+1F3F4, alone or followed by U+FE0F, its tags shaped as a
+  subdivision id: two letters or three digits, then one to four letters
+  or digits) are kept; the ends are trimmed, and text cut to a length
+  ends in `…` within that length.
 - **Where files go.** A torrent's files go in a folder named after it
   inside the job's folder; a single-file torrent is that one file. Each
   path component is cleaned as a server's file name is (NFR-S5); `/`, `\`,
@@ -577,7 +586,8 @@ Details the table leaves open.
   256 trackers and 64 web seeds at most; `x.pe` keeps at most 64 peers
   given as an IP address and port, since a host name would be looked up
   before the job runs, and the swarm is given only those on a public
-  address at port 1024 or above, as for a tracker's peers; `so` (BEP 53)
+  address at port 1024 or above and off the blocked ports, as for a
+  tracker's peers; `so` (BEP 53)
   selects files by index and range: only a link's first `so` is read, it
   keeps at most 256 indices and ranges, kept as ranges however many files
   they cover, and one that is not indices and ranges within 500,000 files
@@ -607,13 +617,15 @@ Details the table leaves open.
   the job but not used yet. A tracker or web seed URL that holds a user
   name or password is left out, since no sign-in goes with it. A private
   torrent (BEP 27), whether read from a file or fetched from peers, gets
-  peers from its trackers only, never from DHT, PEX, or LSD. A tracker's
-  `interval` and `min interval`, over HTTP or UDP, are each held from
-  5 minutes, libtorrent's documented `min_announce_interval`, to an hour,
-  Bitwire's own ceiling since BEP 3, BEP 15, and the clients checked
-  (libtorrent, Transmission) set none, so a tracker can neither make the
-  engine announce in a loop nor silence it for good; once held, an
-  `interval` shorter than the `min interval` is raised to it. At most 200 peers are
+  peers from its trackers only, never from DHT, PEX, or LSD. The next
+  announce follows the tracker's `interval`, held between 300 s
+  (libtorrent's `min_announce_interval`) and 86,400 s, so a tracker can
+  neither make the engine announce in a loop nor stop it announcing; its
+  `min interval`, held the same way and counted from its last successful
+  reply, is the soonest the engine announces to it of its own accord; a
+  retry after a failure follows the backoff. Once both are held, an
+  `interval` shorter than the `min interval` is raised to it; a UDP
+  interval of 0 is held to 300 s like any other. At most 200 peers are
   asked for, over HTTP or UDP; a UDP reply longer than 200 IPv6 peers
   is refused, the same on every system. A UDP announce carries its
   tracker URL's path and query as URL data (BEP 41), so a passkey there
