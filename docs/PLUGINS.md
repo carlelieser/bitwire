@@ -2223,7 +2223,7 @@ fn run() -> Result<(), PluginError> {
 ## 13. First-party plugins
 
 Shipped and maintained by the Bitwire team, both to dogfood the API and to
-keep the core small. Installed on demand, not bundled.
+keep the core small. Until the registry ships (v0.3), the v0.2 plugins come with Bitwire and stay off until the person installs them from Settings → Plugins; from then on they are offered from the registry like any plugin.
 
 | Plugin                    | Kinds                                                     | Milestone |
 | ------------------------- | --------------------------------------------------------- | --------- |
