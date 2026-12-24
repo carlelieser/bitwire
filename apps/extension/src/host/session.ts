@@ -96,7 +96,11 @@ class NativeHostSession implements HostSession {
     resolve(settle(reply.value.outcome));
   }
 
-  /** A port that closes before any reply never reached a host: the browser found none (A-102 A6). */
+  /**
+   * A port that closes before any reply never reached a host: the browser found none (A-102 A6).
+   * Marked for the protocol PR: a host that starts and exits looks the same here; A-127 splits
+   * missing from failed by the host's first `hello` and the browser's own error text.
+   */
   private handleDisconnect(reason: string | undefined): void {
     this.closeWith(this.hasReplied ? { kind: "disconnected", reason } : { kind: "host_missing", reason });
   }
