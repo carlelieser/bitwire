@@ -87,7 +87,8 @@ export function createKeepHistory(engine: EngineSettingsStore, api: Pick<EngineA
     commit: (text: string) => {
       const unit = picked() ?? kept().unit;
       const next = keptValue(unit, text);
-      if (unit === "forever" || text.trim() === "") {
+      // The field is left for the open question, which is not a new value to settle.
+      if (unit === "forever" || text.trim() === "" || asked() !== undefined) {
         return;
       }
       setTyped(text);
@@ -112,6 +113,8 @@ export function createKeepHistory(engine: EngineSettingsStore, api: Pick<EngineA
     },
     /** Sent while the question stays open: it closes when the engine has taken the value, and shows the refusal when not. */
     confirm: async (next: string) => {
+      // Cleared as the retry starts, so the old refusal is not shown while it runs and a repeated one is a new alert.
+      setAskedProblem(undefined);
       setConfirming(true);
       const refusal = await apply(next);
       setConfirming(false);

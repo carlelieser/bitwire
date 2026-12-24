@@ -1,4 +1,4 @@
-import { screen } from "@solidjs/testing-library";
+import { screen, within } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";
 
 import { asked, field, flush, kept, open, pick, trigger } from "../testing/keepHistorySession";
@@ -101,5 +101,19 @@ describe("the Keep history number field", () => {
     expect(document.activeElement).toBe(trigger());
     expect(trigger().textContent).toContain("Forever");
     expect(screen.queryByRole("spinbutton")).toBeNull();
+  });
+
+  it("saves an unsaved edit as the field is left for a + button, which then steps the text beyond it", async () => {
+    const session = await open("history-retention-stored");
+    await session.user.clear(field("Days to keep"));
+    await session.user.type(field("Days to keep"), "399");
+
+    await session.user.click(screen.getByRole("button", { name: "Increase Days to keep" }));
+    await flush();
+
+    expect(session.count).toHaveBeenCalledTimes(1);
+    expect(session.count).toHaveBeenCalledWith({ retention: "399d" });
+    expect(within(asked() as HTMLElement).getByRole("heading").textContent).toBe("Remove downloads older than 399 days from history?");
+    expect(field("Days to keep").value).toBe("400");
   });
 });

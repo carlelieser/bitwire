@@ -89,4 +89,19 @@ describe("when the Keep history question opens", () => {
     await flush();
     expect(document.activeElement).toBe(field("Days to keep"));
   });
+
+  it("reads once and opens one question when the field is left while the count is still being read", async () => {
+    const session = await open("history-retention-stored");
+    let release: () => void = () => undefined;
+    session.count.mockImplementationOnce(() => new Promise((resolve) => (release = () => resolve({ count: 1 }))));
+    await session.user.click(field("Days to keep"));
+    await session.user.keyboard("{ArrowDown}{Enter}");
+
+    await session.user.tab();
+    release();
+    await flush();
+
+    expect(session.count).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByRole("alertdialog")).toHaveLength(1);
+  });
 });

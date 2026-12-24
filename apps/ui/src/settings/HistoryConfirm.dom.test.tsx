@@ -74,6 +74,37 @@ describe("confirming the Keep history question", () => {
     expect(asked()).toBeNull();
   });
 
+  it("takes the refusal away when Remove is pressed again, and shows a repeated one as a new alert", async () => {
+    const session = await question();
+    session.patch.mockRejectedValueOnce(new Error("The engine left."));
+    await session.user.click(remove());
+    await flush();
+    const first = within(asked() as HTMLElement).getByRole("alert");
+    let refuse: () => void = () => undefined;
+    session.patch.mockImplementationOnce(() => new Promise((_resolve, reject) => (refuse = () => reject(new Error("The engine left.")))));
+
+    await session.user.click(remove());
+
+    expect(within(asked() as HTMLElement).queryByRole("alert")).toBeNull();
+    refuse();
+    await flush();
+    const second = within(asked() as HTMLElement).getByRole("alert");
+    expect(second.textContent).toBe("The engine left.");
+    expect(second).not.toBe(first);
+  });
+
+  it("keeps the focus inside the question, with both buttons on, after a refusal", async () => {
+    const session = await question();
+    session.patch.mockRejectedValueOnce(new Error("The engine left."));
+
+    await session.user.click(remove());
+    await flush();
+
+    expect(remove().disabled).toBe(false);
+    expect(keep().disabled).toBe(false);
+    expect((asked() as HTMLElement).contains(document.activeElement)).toBe(true);
+  });
+
   it("shows no earlier refusal on a question opened later", async () => {
     const session = await question();
     session.patch.mockRejectedValueOnce(new Error("The engine left."));
