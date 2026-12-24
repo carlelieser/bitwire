@@ -1,12 +1,28 @@
 import type { Scenario } from "../run/context.ts";
 import { ADD_SCENARIOS } from "./add.ts";
+import { CATEGORY_SCENARIOS } from "./categories.ts";
+import { CATEGORY_EDIT_SCENARIOS } from "./categoryEdits.ts";
+import { CATEGORY_REFUSAL_SCENARIOS } from "./categoryRefusals.ts";
 import { CLI_SCENARIOS } from "./cli.ts";
+import { LAUNCHER_START_SCENARIOS } from "./launcherStart.ts";
 import { LIST_SCENARIOS } from "./list.ts";
+import { LIST_COUNT_SCENARIOS } from "./listCounts.ts";
 import { CONTROL_SCENARIOS } from "./control.ts";
+import { HISTORY_SCENARIOS } from "./history.ts";
 import { INTEGRITY_SCENARIOS } from "./integrity.ts";
+import { FIRST_START_LINK_SCENARIOS } from "./firstStartLink.ts";
+import { NOTIFICATION_CLICK_SCENARIOS } from "./notificationClick.ts";
+import { OVER_CAP_SCENARIOS } from "./overCap.ts";
+import { REPEATED_RAISE_SCENARIOS } from "./repeatedRaise.ts";
+import { CHILD_ENVIRONMENT_SCENARIOS } from "./childEnvironment.ts";
+import { LAUNCHER_FIRST_SCENARIOS } from "./launcherFirst.ts";
+import { OPEN_BEHIND_SCENARIOS } from "./openWhileBehind.ts";
 import { REMOVE_SCENARIOS } from "./remove.ts";
 import { RETRY_SCENARIOS } from "./retry.ts";
+import { SETTINGS_SCENARIOS } from "./settings.ts";
+import { SETTINGS_RAISE_SCENARIOS } from "./settingsRaise.ts";
 import { WELCOME_SCENARIOS } from "./welcome.ts";
+import { WINDOW_RAISE_SCENARIOS } from "./windowRaise.ts";
 
 /** The catalogue in qa/scenarios/, in run order; QA-WEL-01 first, as every other scenario assumes its first launch. */
 export const SCENARIOS: readonly Scenario[] = [
@@ -18,4 +34,20 @@ export const SCENARIOS: readonly Scenario[] = [
   ...REMOVE_SCENARIOS,
   ...CLI_SCENARIOS,
   ...LIST_SCENARIOS,
+  ...LIST_COUNT_SCENARIOS,
+  ...SETTINGS_SCENARIOS,
+  ...SETTINGS_RAISE_SCENARIOS,
+  ...WINDOW_RAISE_SCENARIOS,
+  ...LAUNCHER_START_SCENARIOS,
+  ...OPEN_BEHIND_SCENARIOS,
+  ...LAUNCHER_FIRST_SCENARIOS,
+  ...CHILD_ENVIRONMENT_SCENARIOS,
+  ...REPEATED_RAISE_SCENARIOS,
+  ...OVER_CAP_SCENARIOS,
+  ...FIRST_START_LINK_SCENARIOS,
+  ...NOTIFICATION_CLICK_SCENARIOS,
+  ...HISTORY_SCENARIOS,
+  ...CATEGORY_SCENARIOS,
+  ...CATEGORY_REFUSAL_SCENARIOS,
+  ...CATEGORY_EDIT_SCENARIOS,
 ];
