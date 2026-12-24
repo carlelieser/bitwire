@@ -12,8 +12,10 @@ use super::start::{Given, taken};
 
 /// Reads this start's activation token and removes both variables, so
 /// nothing started later (the engine, a browser, a viewer) inherits a spent
-/// token. `DESKTOP_STARTUP_ID` is still set here: GTK copies it in a library
-/// constructor before `main` but unsets it only when it opens its display.
+/// token. `DESKTOP_STARTUP_ID` is still set here: GTK 3.24 copies it in the
+/// constructor `stash_startup_id` (gdk/gdk.c) before `main`, and unsets it
+/// only in `gdk_get_desktop_startup_id`, which it calls when it opens its
+/// display; that returns the copy. `tests/start_environment.rs` holds this.
 ///
 /// # Safety
 ///
@@ -22,7 +24,10 @@ pub unsafe fn take_activation_token() -> Given {
     debug_assert_eq!(
         threads(),
         1,
-        "the environment changes only while one thread is alive"
+        "take_activation_token changes the environment, so it must run while this process has one thread; \
+         found these: {}. Code or a library constructor that ran before it started them: move the take \
+         before that code, or, if a constructor started them, report the names (ARCHITECTURE §10.1)",
+        thread_names()
     );
     let taken = taken(|name| std::env::var_os(name).map(|value| value.into_vec()));
     for name in taken.to_remove {
@@ -35,4 +40,19 @@ pub unsafe fn take_activation_token() -> Given {
 /// How many threads this process has now.
 fn threads() -> usize {
     std::fs::read_dir("/proc/self/task").map_or(0, Iterator::count)
+}
+
+/// The names of this process's threads, for the assertion's message.
+fn thread_names() -> String {
+    let Ok(tasks) = std::fs::read_dir("/proc/self/task") else {
+        return "unknown".to_owned();
+    };
+    let names: Vec<String> = tasks
+        .filter_map(Result::ok)
+        .map(|task| {
+            std::fs::read_to_string(task.path().join("comm"))
+                .map_or_else(|_| "?".to_owned(), |name| name.trim().to_owned())
+        })
+        .collect();
+    names.join(", ")
 }
