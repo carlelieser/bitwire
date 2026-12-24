@@ -1595,6 +1595,11 @@
             "const": "proxy_sign_in_needed",
             "description": "A proxy asked for a sign-in (`407`); proxies sign in with their own\nsettings (F-2.5), never with the job's credentials.",
             "type": "string"
+          },
+          {
+            "const": "proxy_unreachable",
+            "description": "The proxy could not be reached: refused, not found, or silent\n(F-2.5).",
+            "type": "string"
           }
         ]
       },
@@ -3677,6 +3682,46 @@
         ],
         "type": "object"
       },
+      "ProxyKind": {
+        "description": "How the engine talks to a manual proxy (`proxy.manual.kind`).",
+        "oneOf": [
+          {
+            "const": "http",
+            "description": "HTTP `CONNECT` over plain TCP.",
+            "type": "string"
+          },
+          {
+            "const": "https",
+            "description": "HTTP `CONNECT` over TLS to the proxy.",
+            "type": "string"
+          },
+          {
+            "const": "socks5",
+            "description": "SOCKS5 (RFC 1928).",
+            "type": "string"
+          }
+        ]
+      },
+      "ProxyMode": {
+        "description": "Where the engine takes its proxy from (`proxy.mode`).",
+        "oneOf": [
+          {
+            "const": "system",
+            "description": "The operating system's proxy settings, including a PAC script.",
+            "type": "string"
+          },
+          {
+            "const": "manual",
+            "description": "The proxy `proxy.manual.*` names.",
+            "type": "string"
+          },
+          {
+            "const": "none",
+            "description": "Every connection goes direct.",
+            "type": "string"
+          }
+        ]
+      },
       "PublishedChecksum": {
         "description": "A checksum published next to a download.",
         "properties": {
@@ -4725,6 +4770,48 @@
             ],
             "description": "The managed policy, when the machine has one."
           },
+          "proxy.bypass": {
+            "description": "What goes direct, in canonical form and in order: hosts, `*.domain`\nor `.domain`, addresses, and CIDR ranges.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "proxy.manual.host": {
+            "description": "The manual proxy's host name or IP address; absent until set.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "proxy.manual.kind": {
+            "$ref": "#/components/schemas/ProxyKind"
+          },
+          "proxy.manual.port": {
+            "description": "The manual proxy's port; absent until set.",
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "proxy.manual.remote_dns": {
+            "description": "Whether a SOCKS5 proxy looks up the names of targets.",
+            "type": "boolean"
+          },
+          "proxy.manual.user": {
+            "description": "The user name the manual proxy signs in with; absent until set.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "proxy.mode": {
+            "$ref": "#/components/schemas/ProxyMode",
+            "description": "Where connections take their proxy from."
+          },
           "resume.on_remote_change": {
             "$ref": "#/components/schemas/RemoteChange"
           },
@@ -4803,6 +4890,10 @@
           "update.check",
           "update.channel",
           "tls.insecure_hosts",
+          "proxy.mode",
+          "proxy.manual.kind",
+          "proxy.manual.remote_dns",
+          "proxy.bypass",
           "engine.idle_exit",
           "plugins.allow_sideload",
           "sources"
@@ -6573,6 +6664,97 @@
             "type": [
               "boolean",
               "null"
+            ]
+          }
+        },
+        {
+          "name": "proxy.bypass",
+          "required": false,
+          "schema": {
+            "description": "At most 256 entries; the whole list, replacing the one in effect.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "proxy.manual.host",
+          "required": false,
+          "schema": {
+            "description": "At most 253 bytes, or an IP address; `null` unsets it.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-clearable": true
+          }
+        },
+        {
+          "name": "proxy.manual.kind",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProxyKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "name": "proxy.manual.port",
+          "required": false,
+          "schema": {
+            "description": "1 to 65535; `null` unsets it.",
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ],
+            "x-clearable": true
+          }
+        },
+        {
+          "name": "proxy.manual.remote_dns",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "proxy.manual.user",
+          "required": false,
+          "schema": {
+            "description": "At most 256 bytes; `null` unsets it.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-clearable": true
+          }
+        },
+        {
+          "name": "proxy.mode",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProxyMode"
+              },
+              {
+                "type": "null"
+              }
             ]
           }
         },

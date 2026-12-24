@@ -658,7 +658,7 @@ export interface ExtensionView {
  * What went wrong, beyond the kind, for a client to word the failure
  * itself (FEATURES §5 "Engine errors").
  */
-export type FailureDetail = "unresolved_host" | "untrusted_certificate" | "credentials_unavailable" | "credentials_unreadable" | "conflict_skip" | "conflict_fail" | "folder_in_the_way" | "sign_in_needed" | "sign_in_not_sent" | "sign_in_rejected" | "proxy_sign_in_needed";
+export type FailureDetail = "unresolved_host" | "untrusted_certificate" | "credentials_unavailable" | "credentials_unreadable" | "conflict_skip" | "conflict_fail" | "folder_in_the_way" | "sign_in_needed" | "sign_in_not_sent" | "sign_in_rejected" | "proxy_sign_in_needed" | "proxy_unreachable";
 
 /**
  * The job stayed in its folder: `category`'s folder, which is not kept,
@@ -1518,6 +1518,16 @@ export interface ProgressEvent {
 }
 
 /**
+ * How the engine talks to a manual proxy (`proxy.manual.kind`).
+ */
+export type ProxyKind = "http" | "https" | "socks5";
+
+/**
+ * Where the engine takes its proxy from (`proxy.mode`).
+ */
+export type ProxyMode = "system" | "manual" | "none";
+
+/**
  * A checksum published next to a download.
  */
 export interface PublishedChecksum {
@@ -2012,6 +2022,32 @@ export interface SettingsView {
    * The managed policy, when the machine has one.
    */
   policy?: PolicyView;
+  /**
+   * What goes direct, in canonical form and in order: hosts, `*.domain`
+   * or `.domain`, addresses, and CIDR ranges.
+   */
+  "proxy.bypass": string[];
+  /**
+   * The manual proxy's host name or IP address; absent until set.
+   */
+  "proxy.manual.host"?: string;
+  "proxy.manual.kind": ProxyKind;
+  /**
+   * The manual proxy's port; absent until set.
+   */
+  "proxy.manual.port"?: number;
+  /**
+   * Whether a SOCKS5 proxy looks up the names of targets.
+   */
+  "proxy.manual.remote_dns": boolean;
+  /**
+   * The user name the manual proxy signs in with; absent until set.
+   */
+  "proxy.manual.user"?: string;
+  /**
+   * Where connections take their proxy from.
+   */
+  "proxy.mode": ProxyMode;
   "resume.on_remote_change": RemoteChange;
   "retry.base": string;
   "retry.cap": string;
@@ -2605,6 +2641,25 @@ export interface SettingsPatchParams {
    */
   "limits.presets"?: string[];
   "plugins.allow_sideload"?: boolean;
+  /**
+   * At most 256 entries; the whole list, replacing the one in effect.
+   */
+  "proxy.bypass"?: string[];
+  /**
+   * At most 253 bytes, or an IP address; `null` unsets it.
+   */
+  "proxy.manual.host"?: string | null;
+  "proxy.manual.kind"?: ProxyKind;
+  /**
+   * 1 to 65535; `null` unsets it.
+   */
+  "proxy.manual.port"?: number | null;
+  "proxy.manual.remote_dns"?: boolean;
+  /**
+   * At most 256 bytes; `null` unsets it.
+   */
+  "proxy.manual.user"?: string | null;
+  "proxy.mode"?: ProxyMode;
   "resume.on_remote_change"?: RemoteChange;
   "retry.base"?: string;
   "retry.cap"?: string;
