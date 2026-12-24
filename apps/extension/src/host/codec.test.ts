@@ -46,6 +46,19 @@ describe("encodeRequest", () => {
     }
   });
 
+  it("accepts a frame of exactly 1 MiB and refuses one byte more", () => {
+    const empty: Request = { id: 1, type: "capture", inputs: [{ input: "" }] };
+    const overhead = new TextEncoder().encode(JSON.stringify(empty)).length;
+    const exact: Request = { ...empty, inputs: [{ input: "a".repeat(MAX_FRAME_BYTES - overhead) }] };
+    const over: Request = { ...empty, inputs: [{ input: "a".repeat(MAX_FRAME_BYTES - overhead + 1) }] };
+    expect(encodeRequest(exact).ok).toBe(true);
+    expect(encodeRequest(over)).toEqual({ ok: false, error: { kind: "too_large", bytes: MAX_FRAME_BYTES + 1 } });
+  });
+
+  it("accepts the id 0", () => {
+    expect(encodeRequest({ ...hello, id: 0 }).ok).toBe(true);
+  });
+
   it("counts a frame's size in UTF-8 bytes, not characters", () => {
     const filler = "é".repeat(MAX_FRAME_BYTES / 2 - 200);
     const fits = encodeRequest({ id: 1, type: "capture", inputs: [{ input: filler }] });
