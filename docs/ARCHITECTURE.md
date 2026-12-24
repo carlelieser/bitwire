@@ -148,11 +148,17 @@ depends on every adapter; the `bitwired` binary, the CLI's `--standalone`
 mode, and the mobile shells embed it. `cargo-deny` and a
 `cargo xtask check-layers` lint enforce this.
 
+Platform layer: `bw-private` creates folders, files and pipes owner-only;
+nothing else. It depends on no workspace crate, only std and, on Windows,
+`windows-sys`; `bw-core`, the adapters, `bw-rpc`, `bw-rpc-client` and
+`bw-engine` may depend on it.
+
 ## 4. Repository layout
 
 ```text
 bitwire/
 ├── crates/
+│   ├── bw-private/           Platform layer: owner-only folders, files and pipes
 │   ├── bw-core/              domain types, ports, state machines (no tokio, no I/O)
 │   ├── bw-app/               use cases: AddJob, Pause, Reorder, Verify, ...
 │   ├── bw-runtime/           async runtime glue, clocks, disk writer
@@ -1649,6 +1655,17 @@ the file where it is.
 The session token is written to `<data_dir>/rpc.token` (owner-only) and rotated
 on engine start. Local clients have `admin` scope, except `bitwire-nmhost`, which
 connects with the `capture` scope.
+
+The data folder, `rpc.token` and `rpc.endpoint` are owner-only from the moment
+they are made (`bw-private`), never made so afterwards. On Unix the folder is
+made with mode `0700` and each file with `0600`. On Windows each is made with a
+protected access list, given to `CreateDirectoryW` or `CreateFileW`: the user
+and SYSTEM have full access, and nothing is inherited from the folder above;
+files and folders later made in the data folder inherit those two entries. Both
+files are made anew at every engine start, an earlier one removed first, never
+opened in place. A data folder that already exists is left as it is, and a
+folder made above it gets the system's defaults. If the folder or either file
+cannot be made owner-only, the engine does not start and says why.
 
 | Scope     | Allows                                                             |
 | --------- | ------------------------------------------------------------------ |
