@@ -157,7 +157,7 @@ describe("JobSync", () => {
 
     const started = sync.start(engine);
     await settle();
-    engine.watcher({ kind: "connected", info: { engine: "0", apiVersion: 1, dataDir: "/data" } });
+    engine.watcher({ kind: "connected", info: { engine: "0", apiVersion: 1, dataDir: "/data", methods: [] } });
     await settle();
     expect(engine.listCalls).toHaveLength(2);
     sync.stop();
