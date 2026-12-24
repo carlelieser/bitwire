@@ -100,7 +100,7 @@ impl StatePort for ModelStore {
     }
 
     async fn id_prefix_lengths(&self, ids: &[JobId]) -> Result<Vec<usize>, StateError> {
-        self.inner.id_prefix_lengths(ids).await
+        self.read(self.shared.inner.id_prefix_lengths(ids)).await
     }
 
     async fn count_jobs(&self, filter: &JobMatch) -> Result<u64, StateError> {
