@@ -69,23 +69,23 @@ describe("a request for a download during the flow", () => {
 
 describe("the settings shortcut", () => {
   it("opens the settings after the flow, once", async () => {
-    const { openedSettings } = await mountMainWindow(SCENARIOS.welcome);
+    const { settingsOpened } = await mountMainWindow(SCENARIOS.welcome);
 
     settingsShortcut();
     settingsShortcut();
     await settleReads();
-    expect(openedSettings).toEqual([]);
+    expect(settingsOpened).toEqual([]);
     await skipSetup();
 
-    expect(openedSettings).toEqual([undefined]);
+    expect(settingsOpened).toEqual([[undefined, "shortcut"]]);
   });
 
   it("opens the settings at once when the main window shows", async () => {
-    const { openedSettings } = await mountMainWindow(SCENARIOS.all);
+    const { settingsOpened } = await mountMainWindow(SCENARIOS.all);
 
     settingsShortcut();
     await settleReads();
 
-    expect(openedSettings).toEqual([undefined]);
+    expect(settingsOpened).toEqual([[undefined, "shortcut"]]);
   });
 });

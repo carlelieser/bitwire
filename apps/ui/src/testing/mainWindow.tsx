@@ -10,6 +10,7 @@ import { type Scenario, SCENARIOS } from "../preview/scenario";
 import { createFakeShell } from "../preview/shell";
 import { FakeTransport } from "../preview/transport";
 import { createClientSettingsFor } from "../settings/apply";
+import type { SettingsTrigger } from "../shell";
 import { settleReads } from "./user";
 
 const NOW = 1_800_000_000;
@@ -46,7 +47,7 @@ interface Mounting {
   isConnecting: boolean;
 }
 
-/** `shellCalls` is what the fake shell was asked to do, such as `openJobFile {id}`; `openedSettings` is the sections it was asked to open the settings at. `prepare` runs on the engine and the cleared local storage before the window opens. */
+/** `shellCalls` is what the fake shell was asked to do, such as `openJobFile {id}`; `settingsOpened` is each section and trigger it was asked to open the settings at. `prepare` runs on the engine and the cleared local storage before the window opens. */
 export function mountMainWindow(scenario: Scenario = SCENARIOS.all, prepare: (engine: FakeEngine) => void = () => undefined) {
   return mount({ scenario, prepare, isConnecting: false });
 }
@@ -66,12 +67,13 @@ async function mount({ scenario, prepare, isConnecting }: Mounting) {
   /** An engine that has not answered `api.hello` yet. */
   const transport = isConnecting ? Object.assign(Object.create(connected) as FakeTransport, { connect: () => new Promise<never>(() => undefined) }) : connected;
   const shellCalls: string[] = [];
-  const openedSettings: (string | undefined)[] = [];
-  const { shell, showAdd, showView, showJob } = createFakeShell({ desktop: scenario.desktop, leftOver: scenario.leftOver, channel: CHANNEL, addText: "", updateResult: scenario.updateResult, openSettings: (section) => void openedSettings.push(section) }, shellCalls);
+  const settingsOpened: [string | undefined, SettingsTrigger | undefined][] = [];
+  const openSettings = (section?: string, trigger?: SettingsTrigger) => void settingsOpened.push([section, trigger]);
+  const { shell, showAdd, showView, showJob } = createFakeShell({ desktop: scenario.desktop, leftOver: scenario.leftOver, channel: CHANNEL, addText: "", updateResult: scenario.updateResult, openSettings }, shellCalls);
   render(() => <App transport={transport} shell={shell} client={createClientSettingsFor(shell)} />);
   await settleReads();
   await redrawn();
   /** The engine goes away and comes back: the window gets a new session, as after the shell's reconnect. */
   const reconnect = async () => void (await link.restart());
-  return { engine, transport, reconnect, shellCalls, openedSettings, showAdd, showView, showJob };
+  return { engine, transport, reconnect, shellCalls, settingsOpened, showAdd, showView, showJob };
 }

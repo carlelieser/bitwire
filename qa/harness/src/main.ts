@@ -84,6 +84,7 @@ const identity: RunIdentity = {
   snapshot: config.vm.snapshot,
   harnessCommit: execFileSync("git", ["rev-parse", "--short=8", "HEAD"]).toString().trim(),
   build: values.build,
+  ...(config.olderBuildDir ? { olderBuild: config.olderBuildDir } : {}),
   startedAt,
   beside: guests.beside(),
 };

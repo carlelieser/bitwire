@@ -13,7 +13,7 @@ use bw_core::ports::{
 };
 use bw_core::response::ProbeResponse;
 use bw_core::time::Timestamp;
-use bw_core::torrent::{TorrentProgress, TorrentRecord};
+use bw_core::torrent::{InfoHashes, TorrentProgress, TorrentRecord};
 
 use super::store::ModelStore;
 
@@ -118,6 +118,10 @@ impl StatePort for ModelStore {
 
     async fn jobs_with_inputs(&self, inputs: &[Locator]) -> Result<Vec<JobRecord>, StateError> {
         self.read(self.shared.inner.jobs_with_inputs(inputs)).await
+    }
+
+    async fn jobs_sharing_hashes(&self, hashes: &[InfoHashes]) -> Result<Vec<JobRecord>, StateError> {
+        self.read(self.shared.inner.jobs_sharing_hashes(hashes)).await
     }
 
     async fn job_log(&self, job: JobId, after: Option<u64>) -> Result<JobLog, StateError> {

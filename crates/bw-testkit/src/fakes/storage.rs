@@ -10,6 +10,7 @@ use bw_core::ports::{
 };
 use bytes::Bytes;
 
+mod create;
 mod finished;
 mod gate;
 mod journal;
@@ -117,6 +118,10 @@ impl StoragePort for MemoryStorage {
         };
         state.parts.insert(id, part);
         Ok(PartHandle::new(id))
+    }
+
+    async fn create_part(&self, target: &TargetPath, head: Bytes) -> Result<PartHandle, StorageError> {
+        self.lock().create_part(target.as_path(), &head)
     }
 
     async fn write_at(&self, part: &PartHandle, offset: u64, data: Bytes) -> Result<(), StorageError> {
@@ -235,10 +240,9 @@ impl StoragePort for MemoryStorage {
         let refused = state.fail_if_asked("part_size", path);
         state.note("part_size", path, &refused);
         refused?;
-        let open = state
-            .parts
-            .values()
-            .find(|part| !part.is_unlinked && part.target == path);
+        // A finished file opened for reading is no part.
+        let is_part = |part: &&Part| !(part.is_unlinked || part.is_finished) && part.target == path;
+        let open = state.parts.values().find(is_part);
         let data = open.map(|part| &part.data).or_else(|| state.closed.get(path));
         Ok(data.map(|data| data.len() as u64))
     }

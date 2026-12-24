@@ -28,6 +28,8 @@ pub struct Removed {
     pub(crate) target: TargetPath,
     /// How its file left for the Trash, when it did.
     pub(crate) trashed: Option<Trashed>,
+    /// A torrent's files, each with how it left for the Trash.
+    pub(crate) files: Vec<(TargetPath, Trashed)>,
     /// Its batch has dealt with its data, so a restore may take it.
     pub(crate) is_settled: bool,
 }
@@ -62,6 +64,7 @@ impl Removed {
             log: belongings.log,
             target,
             trashed: None,
+            files: Vec::new(),
             is_settled: false,
         }
     }

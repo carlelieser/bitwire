@@ -104,7 +104,7 @@ function FirstScreen(props: FirstScreenProps) {
 /** ⌘, or Ctrl+, opens the settings, after the welcome flow when it is open; on macOS the app menu also has it. */
 function createSettingsShortcut(shell: Shell, gate: Accessor<WelcomeGate>) {
   const isMac = /mac/i.test(navigator.platform);
-  const open = afterFlow(gate, () => void shell.openSettings());
+  const open = afterFlow(gate, () => void shell.openSettings(undefined, "shortcut"));
   const onKey = (event: KeyboardEvent) => {
     if (event.key === "," && (isMac ? event.metaKey : event.ctrlKey)) {
       event.preventDefault();
