@@ -1,39 +1,10 @@
 //! Named view cases (frozen live keys, T1-c, M13) and its cost at scale,
 //! counted in work, never timed.
 
-use bw_app::views::{
-    Emitted, LiveBy, LiveSort, MAX_OPS, Op, Reading, Totals, TotalsNews, View, ViewQuery, ViewSort,
-};
-use bw_core::job::JobState;
-use bw_core::ports::{Direction, JobMatch, JobOrder, SortBy};
+use bw_app::views::{Emitted, MAX_OPS, Op, Reading, Totals, TotalsNews, View};
+use bw_core::ports::JobMatch;
 
-use crate::support::view_jobs::{Jobs, at_speed, id, job, lettered, open, state};
-
-pub(crate) fn by_name() -> ViewQuery {
-    let order = JobOrder {
-        by: SortBy::Name,
-        direction: Direction::Ascending,
-    };
-    ViewQuery {
-        filter: JobMatch::default(),
-        sort: ViewSort::Stored(order),
-    }
-}
-
-pub(crate) fn by_speed() -> ViewQuery {
-    let live = LiveSort {
-        by: LiveBy::Speed,
-        direction: Direction::Descending,
-    };
-    let filter = JobMatch {
-        states: vec![JobState::Queued],
-        ..JobMatch::default()
-    };
-    ViewQuery {
-        filter,
-        sort: ViewSort::Live(live),
-    }
-}
+use crate::support::view_jobs::{Jobs, at_speed, by_name, by_speed, id, job, lettered, open, state};
 
 fn ops(emitted: Option<Emitted>) -> Vec<Op> {
     match emitted {
@@ -211,7 +182,6 @@ fn moving_the_window_sends_the_pending_change_against_the_old_one() {
     assert_eq!(view.set_window(0, 2).closed, None);
     jobs.get_mut(id(2)).name = "z".to_owned();
     view.refresh(jobs.seen(id(2), &JobMatch::default()));
-    let old = view.rows(0, 2);
     let expected = Emitted::Changed {
         base: 1,
         version: 2,
@@ -221,10 +191,9 @@ fn moving_the_window_sends_the_pending_change_against_the_old_one() {
         selection: Totals::default(),
         news: TotalsNews::None,
     };
-    assert_eq!(view.set_window(1, 2).closed, Some(expected));
-    let ids = view.rows(1, 2);
-    let brought: Vec<_> = ids.iter().filter(|id| !old.contains(id)).copied().collect();
-    assert_eq!((ids, brought), (vec![id(3), id(4)], vec![id(4)]));
+    let moved = view.set_window(1, 2);
+    assert_eq!(moved.closed, Some(expected));
+    assert_eq!((moved.ids, moved.entered), (vec![id(3), id(4)], vec![id(4)]));
     assert_eq!(view.take(), None);
     jobs.get_mut(id(4)).completed_bytes = 1;
     view.refresh(jobs.seen(id(4), &JobMatch::default()));

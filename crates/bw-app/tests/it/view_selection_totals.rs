@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use crate::support::view_jobs::{Jobs, id, job, lettered, open};
 use crate::support::view_selecting::{
-    Pick, by_name, counts, ids, ids_of, in_states, queued_by_name, range, select,
+    Pick, name_order, counts, ids, ids_of, in_states, queued_by_name, range, select,
 };
 
 const CASES: &str = include_str!("../../../../api/selection-totals-cases.json");
@@ -89,7 +89,7 @@ fn totals_add_up_as_the_cases_file_shows() {
     for case in &cases {
         let about = case["about"].as_str().expect("about");
         let jobs = jobs_of(case);
-        let mut view = open(&in_states(Vec::new(), by_name()), &jobs);
+        let mut view = open(&in_states(Vec::new(), name_order()), &jobs);
         let totals = select(&mut view, &jobs, Pick(SelectOp::Set, Target::All));
         assert_eq!(written(&totals), expected(case), "{about}");
     }
@@ -110,7 +110,7 @@ fn sized() -> (Jobs, View) {
 }
 
 fn every_job() -> ViewQuery {
-    in_states(Vec::new(), by_name())
+    in_states(Vec::new(), name_order())
 }
 
 /// Totals with no outside row, as hand-written: count, sizes, bytes done,
@@ -176,7 +176,7 @@ fn the_totals_follow_each_change_to_the_selected_jobs() {
     let query = ViewQuery {
         sort: ViewSort::Stored(JobOrder {
             direction: Direction::Descending,
-            ..by_name()
+            ..name_order()
         }),
         ..every_job()
     };

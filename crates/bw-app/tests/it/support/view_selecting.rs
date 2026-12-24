@@ -15,10 +15,10 @@ pub struct Pick(pub SelectOp, pub Target);
 
 /// The queued jobs, by name.
 pub fn queued_by_name() -> ViewQuery {
-    in_states(vec![JobState::Queued], by_name())
+    in_states(vec![JobState::Queued], name_order())
 }
 
-pub fn by_name() -> JobOrder {
+pub fn name_order() -> JobOrder {
     JobOrder {
         by: SortBy::Name,
         direction: Direction::Ascending,

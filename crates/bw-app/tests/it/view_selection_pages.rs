@@ -4,9 +4,8 @@
 use bw_app::views::{MAX_PAGE, Op, PageLimit, SelectOp, SelectedPage, StaleCursor, Target};
 use bw_core::ids::JobId;
 
-use crate::support::view_jobs::{Jobs, at_speed, id, job, lettered, open};
+use crate::support::view_jobs::{Jobs, at_speed, by_speed, id, job, lettered, open};
 use crate::support::view_selecting::{Pick, change, ids, ids_of, limit, queued_by_name, select, start};
-use crate::view_cases::by_speed;
 
 fn page(numbers: &[u64], next: Option<u64>) -> SelectedPage {
     SelectedPage {

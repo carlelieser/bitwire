@@ -1,9 +1,11 @@
 //! The window moves and resets the view reports (A-86).
 
-use bw_app::views::{Emitted, Totals, TotalsNews};
+use std::ops::RangeInclusive;
 
-use crate::support::view_jobs::{at_speed, id, lettered, open};
-use crate::view_cases::{by_name, by_speed};
+use bw_app::views::{Emitted, Totals, TotalsNews};
+use bw_core::ids::JobId;
+
+use crate::support::view_jobs::{Jobs, at_speed, by_name, by_speed, id, job, lettered, open};
 
 /// A-86: a window moved by half its size has exactly the new half as
 /// entered.
@@ -50,4 +52,51 @@ fn a_change_after_a_reset_is_told_against_the_reset_window() {
         news: TotalsNews::None,
     };
     assert_eq!(view.take(), Some(expected));
+}
+
+/// Jobs named `001` to `{count}`, which the view by name lists in order.
+fn numbered(count: u64) -> Jobs {
+    let mut jobs = Jobs::default();
+    for number in 1..=count {
+        jobs.put(job(number, &format!("{number:03}")), Default::default());
+    }
+    jobs
+}
+
+fn span(numbers: RangeInclusive<u64>) -> Vec<JobId> {
+    numbers.map(id).collect()
+}
+
+/// A-135 Q3: an offset past the end lands at `total - count`, and the
+/// reply's offset says where.
+#[test]
+fn an_offset_past_the_end_lands_on_the_last_full_window() {
+    let mut view = open(&by_name(), &numbered(120));
+    let moved = view.set_window(1_000, 50);
+    assert_eq!(moved.offset, 70);
+    assert_eq!(moved.ids, span(71..=120));
+    assert_eq!(moved.entered, span(71..=120));
+}
+
+/// A-135 Q3: a window of no rows is empty, wherever it is.
+#[test]
+fn a_window_of_no_rows_is_empty() {
+    let mut view = open(&by_name(), &numbered(4));
+    view.set_window(0, 2);
+    let moved = view.set_window(1, 0);
+    assert_eq!((moved.offset, moved.ids, moved.entered), (1, vec![], vec![]));
+    let moved = view.set_window(9, 0);
+    assert_eq!((moved.offset, moved.ids, moved.entered), (4, vec![], vec![]));
+}
+
+/// A window larger than the list, from as far out as an offset goes,
+/// lands at the top and shows every row; one of two at the far end shows
+/// the last two.
+#[test]
+fn a_window_from_the_far_end_lands_within_the_list() {
+    let mut view = open(&by_name(), &numbered(4));
+    let moved = view.set_window(usize::MAX, usize::MAX);
+    assert_eq!((moved.offset, moved.ids), (0, span(1..=4)));
+    let moved = view.set_window(usize::MAX, 2);
+    assert_eq!((moved.offset, moved.ids, moved.entered), (2, span(3..=4), vec![]));
 }

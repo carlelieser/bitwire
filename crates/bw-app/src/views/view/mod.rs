@@ -36,6 +36,8 @@ pub enum Seen<'a> {
 pub struct Moved {
     /// The change that was pending, told against the old window.
     pub closed: Option<Emitted>,
+    /// Where the window landed: the offset asked for, or the last full
+    /// window's when that is past the end.
     pub offset: usize,
     /// The new window's ids, in order.
     pub ids: Vec<JobId>,
@@ -125,20 +127,23 @@ impl View {
     }
 
     /// Takes the change pending against the window it was made in, then
-    /// makes the `count` rows from `offset` on the window. The result holds
+    /// makes the `count` rows from `offset` on the window, an offset past
+    /// the end landing at the last full window (A-135). The result holds
     /// that change, as [`take`](Self::take) gives it, and what a
-    /// `view.window` reply needs: the new window's ids, and which of them
-    /// the old window did not show.
+    /// `view.window` reply needs: where the window landed, its ids, and
+    /// which of them the old window did not show.
     pub fn set_window(&mut self, offset: usize, count: usize) -> Moved {
         let closed = self.take();
         let shown: HashSet<JobId> = self.began.iter().copied().collect();
-        self.window = offset..offset.saturating_add(count);
+        let rows = self.outside.len() + self.members.len();
+        let landed = offset.min(rows.saturating_sub(count));
+        self.window = landed..landed.saturating_add(count);
         self.began = self.window_rows();
         let ids = self.began.clone();
         let entered = ids.iter().copied().filter(|id| !shown.contains(id)).collect();
         Moved {
             closed,
-            offset,
+            offset: landed,
             ids,
             entered,
         }
