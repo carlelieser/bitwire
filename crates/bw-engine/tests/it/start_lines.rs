@@ -3,13 +3,14 @@
 //! the refusal a client reads write each own path in full. Neither quotes
 //! `config.toml`, whose content is the person's.
 
+use std::io;
 use std::path::Path;
 use std::sync::Arc;
 
 use bw_core::exit::Refusal;
 use bw_core::location::{Surroundings, locate};
 use bw_core::own_path::{Home, OwnLine};
-use bw_core::paths;
+use bw_core::paths::{self, Endpoint};
 use bw_engine::{Engine, EngineConfig, Listening, NoPolicy, OldConfig, StartError};
 
 const SENTINEL: &str = "S3NT1NEL";
@@ -76,6 +77,39 @@ fn where_the_engine_listens_is_logged_from_the_home_folder_and_shown_in_full() {
         "the log names the endpoint: {logged}"
     );
     assert!(logged.contains(paths::ENDPOINT_RECORD), "{logged}");
+}
+
+/// A pipe's name and a runtime socket's are a hash of the data folder's
+/// path (A-141): a start that cannot listen names the endpoint's record in
+/// the log, and the endpoint in full on stderr.
+#[test]
+fn a_start_that_cannot_listen_is_logged_by_the_endpoints_record() {
+    const HASH: &str = "0123456789abcdef";
+    let home = tempfile::tempdir().expect("home");
+    let pipe = Endpoint::Pipe(format!(r"\\.\pipe\bitwire-{HASH}"));
+    let run = home.path().join("run").join("bitwire");
+    let socket = Endpoint::Socket(run.join(format!("rpc-{HASH}.sock")));
+
+    for endpoint in [pipe, socket] {
+        let surroundings = Surroundings {
+            listening: Some(endpoint),
+            ..Surroundings::default()
+        };
+        let location = locate(&surroundings, Some(&home.path().join("data"))).expect("a location");
+        let config = EngineConfig::for_home(location, Home::new(Some(home.path().to_path_buf())));
+        let error = StartError::Io {
+            action: "listen on",
+            path: config.roots().endpoint(),
+            source: io::Error::from(io::ErrorKind::PermissionDenied),
+        };
+
+        for logged in [error.to_string(), format!("{error:?}"), format!("{config:?}")] {
+            assert!(!logged.contains(HASH), "the log names the endpoint: {logged}");
+        }
+        assert!(error.to_string().contains(paths::ENDPOINT_RECORD), "{error}");
+        let shown = error.terminal().to_string();
+        assert!(shown.contains(HASH), "stderr names the endpoint in full: {shown}");
+    }
 }
 
 #[test]

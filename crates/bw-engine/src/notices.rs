@@ -15,31 +15,17 @@ use crate::EngineConfig;
 /// names the record that holds it, never the endpoint, whose name outside
 /// the data folder is a hash of that folder's path, so of the account
 /// name (A-141).
-pub struct Listening {
-    endpoint: OwnPath,
-    record: OwnPath,
-}
+pub struct Listening(OwnPath);
 
 impl Listening {
     pub fn of(config: &EngineConfig) -> Self {
-        let roots = config.roots();
-        Self {
-            endpoint: roots.endpoint(),
-            record: roots.data().join(paths::ENDPOINT_RECORD),
-        }
+        Self(config.roots().endpoint())
     }
 }
 
 impl OwnLine for Listening {
     fn write_line(&self, formatter: &mut fmt::Formatter<'_>, form: Form) -> fmt::Result {
-        match form {
-            Form::Logged => write!(
-                formatter,
-                "listening on the endpoint {} records",
-                self.record.shown(form)
-            ),
-            Form::Full => write!(formatter, "listening on {}", self.endpoint.shown(form)),
-        }
+        write!(formatter, "listening on {}", self.0.shown(form))
     }
 }
 

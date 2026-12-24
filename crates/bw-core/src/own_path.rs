@@ -14,7 +14,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use crate::location::Location;
-use crate::paths::Endpoint;
+use crate::paths::{self, Endpoint};
 
 mod style;
 #[cfg(test)]
@@ -54,6 +54,9 @@ pub struct Roots {
     data: PathBuf,
     config: PathBuf,
     endpoint: PathBuf,
+    /// The file the engine writes its endpoint to, which the log names in
+    /// the endpoint's place.
+    record: PathBuf,
     home: Home,
 }
 
@@ -70,6 +73,7 @@ impl Roots {
             data: location.data().to_path_buf(),
             config: location.config().to_path_buf(),
             endpoint,
+            record: paths::endpoint_record(location.data()),
             home,
         }
     }
@@ -84,14 +88,21 @@ impl Roots {
         self.own(&self.config)
     }
 
-    /// Where the engine listens: its socket, or its pipe's name.
+    /// Where the engine listens: its socket, or its pipe's name, in full.
+    /// The log names the record that holds it instead, as a pipe's or a
+    /// runtime socket's name is a hash of the data folder's path, so of
+    /// the account name (A-141).
     pub fn endpoint(&self) -> OwnPath {
-        self.own(&self.endpoint)
+        OwnPath {
+            logged_as: Some(self.record.clone()),
+            ..self.own(&self.endpoint)
+        }
     }
 
     fn own(&self, path: &Path) -> OwnPath {
         OwnPath {
             path: path.to_path_buf(),
+            logged_as: None,
             home: self.home.clone(),
         }
     }
@@ -113,6 +124,8 @@ impl fmt::Debug for Roots {
 #[derive(Clone, PartialEq, Eq)]
 pub struct OwnPath {
     path: PathBuf,
+    /// For the endpoint, the record the log names in its place.
+    logged_as: Option<PathBuf>,
     home: Home,
 }
 
@@ -123,6 +136,7 @@ impl OwnPath {
     pub fn join(&self, name: &'static str) -> Self {
         Self {
             path: self.path.join(name),
+            logged_as: self.logged_as.clone(),
             home: self.home.clone(),
         }
     }
@@ -138,7 +152,15 @@ impl OwnPath {
     }
 
     fn logged(&self) -> String {
-        let path = self.path.to_string_lossy();
+        match &self.logged_as {
+            Some(record) => format!("the endpoint {} records", self.home_marked(record)),
+            None => self.home_marked(&self.path),
+        }
+    }
+
+    /// `path` with the home folder as its mark.
+    fn home_marked(&self, path: &Path) -> String {
+        let path = path.to_string_lossy();
         let home = self.home.0.as_deref().map(Path::to_string_lossy);
         home.and_then(|home| in_home(&path, &home, Style::HOST))
             .unwrap_or_else(|| path.into_owned())

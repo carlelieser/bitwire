@@ -2,7 +2,7 @@ use std::path::{MAIN_SEPARATOR, PathBuf};
 
 use super::{Form, Home, Roots, Style, in_home};
 use crate::location::{Surroundings, locate};
-use crate::paths;
+use crate::paths::{self, Endpoint};
 
 /// The comparison is a pure function of the style, so every style is
 /// tested on every platform (A-123 R5).
@@ -110,9 +110,44 @@ fn an_own_path_is_logged_from_the_home_mark_and_shown_in_full() {
     assert_eq!(database.full(), home.join("x").join("bitwire.db"));
     let full = home.join("x").join("bitwire.db").display().to_string();
     assert_eq!(database.shown(Form::Full).to_string(), full);
-    if cfg!(not(windows)) {
-        let endpoint = format!("{mark}{MAIN_SEPARATOR}x{MAIN_SEPARATOR}rpc.sock", mark = mark());
-        assert_eq!(roots.endpoint().to_string(), endpoint);
+    let record = format!(
+        "{mark}{MAIN_SEPARATOR}x{MAIN_SEPARATOR}rpc.endpoint",
+        mark = mark()
+    );
+    assert_eq!(
+        roots.endpoint().to_string(),
+        format!("the endpoint {record} records")
+    );
+}
+
+/// A pipe's name and a runtime socket's are a hash of the data folder's
+/// path, so of the account name (A-141): the log names the record.
+#[test]
+fn the_endpoint_is_logged_by_its_record_never_its_hashed_name() {
+    const HASH: &str = "0123456789abcdef";
+    let home = std::env::temp_dir().join("h0me-of-al");
+    let pipe = Endpoint::Pipe(format!(r"\\.\pipe\bitwire-{HASH}"));
+    let socket = Endpoint::Socket(home.join("run").join("bitwire").join(format!("rpc-{HASH}.sock")));
+
+    for endpoint in [pipe, socket] {
+        let surroundings = Surroundings {
+            listening: Some(endpoint),
+            ..Surroundings::default()
+        };
+        let location = locate(&surroundings, Some(&home.join("x"))).expect("a location");
+        let roots = Roots::new(&location, Home::new(Some(home.clone())));
+
+        for logged in [
+            roots.endpoint().to_string(),
+            roots.endpoint().shown(Form::Logged).to_string(),
+            format!("{:?}", roots.endpoint()),
+            format!("{roots:?}"),
+        ] {
+            assert!(!logged.contains(HASH), "the log names the endpoint: {logged}");
+            assert!(logged.contains(paths::ENDPOINT_RECORD), "{logged}");
+        }
+        let full = roots.endpoint().shown(Form::Full).to_string();
+        assert!(full.contains(HASH), "stderr names the endpoint in full: {full}");
     }
 }
 

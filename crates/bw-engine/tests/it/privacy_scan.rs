@@ -13,12 +13,17 @@
 mod stage;
 
 use std::path::Path;
+use std::sync::Arc;
 
 use bw_app::{AppError, NewJob};
 use bw_core::ids::JobId;
 use bw_core::job::State;
+use bw_core::location::{Surroundings, locate};
+use bw_core::own_path::{Home, OwnLine};
 use bw_core::path::ConflictPolicy;
+use bw_core::paths::{self, Endpoint};
 use bw_core::request::{Credentials, Login, RequestContext, Secret};
+use bw_engine::{Engine, EngineConfig, Listening, NoPolicy, StartError};
 
 use self::stage::{NAME, Run, SENTINEL, SERVED, SIGNED, Scene, add, raw, user};
 
@@ -191,4 +196,62 @@ async fn nothing_of_a_job_or_the_home_folder_reaches_the_log() {
         !unread.contains(SENTINEL),
         "a store error quotes a value: {unread}"
     );
+}
+
+/// The hash a runtime socket is named by.
+fn hash_of(endpoint: &Endpoint) -> String {
+    let Endpoint::Socket(path) = endpoint else {
+        panic!("a socket: {endpoint:?}");
+    };
+    let name = path.file_stem().expect("a name").to_string_lossy();
+    name.strip_prefix("rpc-").expect("a hashed name").to_owned()
+}
+
+/// A runtime socket is named by a hash of the data folder's path, so of
+/// the home folder's (A-141). The engine listens on one, then cannot make
+/// its folder: no log line names the hash, and stderr names it in full.
+#[tokio::test(flavor = "multi_thread")]
+async fn no_log_line_names_the_endpoint_by_its_hash_of_the_home_folder() {
+    // The home is the temporary folder itself: a socket's path is short.
+    let root = tempfile::tempdir().expect("a folder");
+    let home = root.path().to_path_buf();
+    let (data, run) = (home.join("data"), home.join("run"));
+    let endpoint = paths::runtime_socket(&data, &run);
+    let hash = hash_of(&endpoint);
+    let surroundings = Surroundings {
+        listening: Some(endpoint),
+        ..Surroundings::default()
+    };
+    let location = locate(&surroundings, Some(&data)).expect("a location");
+    let mut config =
+        EngineConfig::for_home(location, Home::new(Some(home.clone()))).with_policy(Arc::new(NoPolicy));
+    config.download_dir = home.join("downloads");
+    let engine = Engine::start(config.clone())
+        .await
+        .expect("an engine on its runtime socket");
+    let mut lines = vec![
+        Listening::of(&config).to_string(),
+        format!("{config:?}"),
+        format!("{:?}", config.roots()),
+    ];
+    engine.shutdown().await;
+    std::fs::remove_dir_all(run.join("bitwire")).expect("the socket's folder");
+    std::fs::write(run.join("bitwire"), "").expect("a file where the socket's folder goes");
+
+    let refused = Engine::start(config)
+        .await
+        .err()
+        .expect("no folder for the socket");
+
+    assert!(matches!(refused, StartError::Io { .. }), "{refused:?}");
+    let shown = refused.terminal().to_string();
+    assert!(
+        shown.contains(&hash),
+        "stderr names the endpoint in full: {shown}"
+    );
+    lines.extend([refused.to_string(), format!("{refused:?}")]);
+    assert_private(&lines, &home);
+    for line in &lines {
+        assert!(!line.contains(&hash), "a line names the endpoint's hash: {line}");
+    }
 }

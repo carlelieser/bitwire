@@ -106,12 +106,17 @@ pub fn endpoint(data_dir: &Path, runtime_dir: Option<&Path>) -> Endpoint {
     }
     let uses_runtime_dir = cfg!(not(target_os = "macos"));
     match runtime_dir.filter(|_| uses_runtime_dir) {
-        Some(runtime_dir) => {
-            let name = format!("rpc-{:016x}.sock", fnv1a(&data_dir.to_string_lossy()));
-            Endpoint::Socket(runtime_dir.join("bitwire").join(name))
-        }
+        Some(runtime_dir) => runtime_socket(data_dir, runtime_dir),
         None => Endpoint::Socket(data_dir.join("rpc.sock")),
     }
+}
+
+/// The socket of the engine of `data_dir` in `runtime_dir`, which
+/// [`endpoint`] gives where a runtime folder is used: one per data folder,
+/// named by a hash of its path.
+pub fn runtime_socket(data_dir: &Path, runtime_dir: &Path) -> Endpoint {
+    let name = format!("rpc-{:016x}.sock", fnv1a(&data_dir.to_string_lossy()));
+    Endpoint::Socket(runtime_dir.join("bitwire").join(name))
 }
 
 /// A hash that is the same in every build, unlike `DefaultHasher`.
