@@ -125,6 +125,16 @@ describe("settings", () => {
     expect(events.map((event) => event.method)).toEqual(["settings.changed"]);
   });
 
+  it("leaves the welcome flow finished when every key is reset, and clears it when it is named", async () => {
+    const { engine } = start();
+    await engine.settingsPatch({ "welcome.version": 1 });
+
+    const all = await engine.settingsReset({});
+
+    expect(all["welcome.version"]).toBe(1);
+    expect((await engine.settingsReset({ keys: ["welcome.version"] }))["welcome.version"]).toBe(0);
+  });
+
   it("resets everything except what a variable or flag fixes", async () => {
     const view = await start().engine.settingsReset({});
 

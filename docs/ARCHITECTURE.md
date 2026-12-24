@@ -1500,7 +1500,7 @@ implementations where available.
 | `plugins`       | Installed plugins (PLUGINS §8) from schema v20: the manifest and `.bwx` package as installed, its digest, whether its signature was verified, why it is disabled (`user`, `faults`, `failed`; none while enabled), granted capabilities, settings (JSON), and, from schema v21, `kv_bytes`, the running total of its `plugin_kv` rows. Listing plugins never reads the package column. Schema v1's placeholder, which no engine wrote, is replaced |
 | `plugin_kv`     | Per-plugin key-value store (PLUGINS §3.2, §6 `kv`): bytes per key, with an optional expiry; deleted with its plugin. An expired key reads as absent and counts for nothing; a write drops the plugin's expired keys and checks its quota (key bytes, value bytes and 64 bytes per row of its live keys) against `plugins.kv_bytes`, which it keeps, in one transaction, and a refused write still drops them, so instances writing at once cannot overrun it and no write reads the plugin's other rows; expired keys are found through `plugin_kv_by_expiry` |
 | `tokens`        | Remote access tokens (SHA-256 hashes, scope, label)   |
-| `settings`      | Key/value settings with schema version; also the engine's own marks (`queues.default`, `history.started`, `history.seen`, `history.highest`, `history.pending`, `history.read`, `history.ageing`, `history.completions`); a start that cannot read `history.read` counts as one behind the last reading (FEATURES F-3.4); a start that cannot read `history.highest` rebuilds it from the latest of `history.seen`, the time `history.ageing` holds, and the latest `ageing_at` of a complete job, writes it back, and reports it in the engine log, so the floor is never lowered past what the store still shows was believed |
+| `settings`      | Key/value settings with schema version; also the engine's own marks (`queues.default`, `contexts.key_id`, `history.started`, `history.seen`, `history.highest`, `history.pending`, `history.read`, `history.ageing`, `history.completions`, `capture.connected`), which the store lists as `ENGINE_MARKS`; a test that drives a first start, a download with a request context, a browser connection and a stop fails when the engine writes a key that is neither a setting nor listed there, and another when a listed key is a setting; `capture.connected` holds a JSON map from each browser whose extension has connected to this engine (`chrome`, `edge`, `brave`, `vivaldi`, `opera`, `chromium`, `firefox`, or `other` for any it does not name) to `{ lastAt, extensionId }`: the wall time of its last connection, and the extension id the browser gave (a Chromium extension's 32 letters `a` to `p`, or a Firefox add-on's id as Firefox takes one: a GUID in braces, or `name@domain` of letters, digits, `-`, `.`, and `_`, at most 80 characters; any other is refused and not quoted back); it keeps at most 16 entries, dropping the one with the oldest `lastAt`, for the welcome flow's browser step (FEATURES F-5.1), and one the store cannot read counts as none, which the engine log reports at each read, until the next connection rewrites it; schema v26 gives a data folder that already holds a job, a setting row whose key is none of the marks the engine writes whatever the person does (`queues.default`, `history.seen`, `history.highest`, `history.pending`, `history.read`, `history.ageing`, `history.completions`; so `history.started`, `contexts.key_id` and `capture.connected`, which mark a download once added, a request context sealed for one and a browser's extension connected, count as use), a queue other than the default one `queues.default` names, or an installed plugin `welcome.version` 1, so no one who used Bitwire before sees the welcome flow, and a new data folder keeps the key absent; that list of marks is frozen with the migration (`ENGINE_MARKS_AT_V26`), and a later mark grows `ENGINE_MARKS` only; a start that cannot read `history.read` counts as one behind the last reading (FEATURES F-3.4); a start that cannot read `history.highest` rebuilds it from the latest of `history.seen`, the time `history.ageing` holds, and the latest `ageing_at` of a complete job, writes it back, and reports it in the engine log, so the floor is never lowered past what the store still shows was believed |
 | `events`        | Bounded audit log (ring, default 10k rows)            |
 
 **Job log.** Every entry in `events` today belongs to a job and makes up
@@ -3134,6 +3134,7 @@ is the empty list.
 | `engine.idle_exit`             | `"10m"`       | How long the engine runs idle before it exits ([§2](#2-system-context)): 1 minute to 24 hours, or `"never"`; `never` on headless installs |
 | `events.progress_interval`     | `"250ms"`     | Default `job.progress` batching                      |
 | `update.check`, `update.channel` | `true`, `"stable"` | Update checks                                 |
+| `welcome.version`              | `0`           | The welcome flow last finished or skipped (F-5.1) |
 | `telemetry.crash_reports`, `telemetry.usage` | `false` | Opt-in reporting                           |
 | `extract.max_ratio`, `extract.max_size` | `100`, `"64GiB"` | Archive-bomb limits for the `extract` step |
 | `extract.passwords`            | empty         | Global archive password list; values held in `CredentialPort`, config stores references |
@@ -3178,9 +3179,11 @@ refuses it when it names the key; a reset of every key resets the others
 and leaves it as the policy sets it. A reset of every key also leaves
 `categories.builtin` and `categories.user` as they are, since categories are
 the person's own data, like queues and downloads; a reset that names one of
-them still resets it. A policy is read at start only, as
-`config.toml` is: a change applies after the engine restarts. A policy that
-exists and cannot be read (not TOML, not a property list, a value of
+them still resets it. It leaves `welcome.version` as it is too, so
+restoring every setting leaves the welcome flow finished; a reset that
+names it clears it. A policy is read at start only, as `config.toml` is:
+a change applies after the engine restarts. A policy that exists and
+cannot be read (not TOML, not a property list, a value of
 another type), or that names a value its key refuses, refuses the start
 with the reason naming the file or key, and the exit status 79, which the
 shell tells apart from an invalid setting (78) to say that an administrator
@@ -3330,7 +3333,7 @@ stay pure Rust.
 - Packages: `.dmg` (Developer ID signed, notarized), `.msi` (Authenticode
   signed) + `winget`, `.AppImage`, `.deb`, `.rpm`, Homebrew cask, Docker image
   for the headless engine.
-- Channels: `stable`, `beta`, `nightly`.
+- Channels: `stable` and `beta`. A `nightly` channel is out of scope through v0.3.
 - SBOM (CycloneDX) and SLSA provenance attached to each release.
 - Third-party licenses: every bundled component keeps its own license, listed
   in `THIRD_PARTY_LICENSES` inside each package. UnRAR is freeware that allows
@@ -3350,11 +3353,14 @@ checkpoints. Headless installs update through their package manager or image
 tag. Clients of a different version keep working through `api.hello`
 negotiation.
 
+Release notes are plain text: the update offer shows the first 12 lines of a version's notes and links to the release's page (FEATURES F-5.1); Markdown is not rendered.
+
 **Rollback.** Reinstalling the previous release is the rollback path; the
 database is restored from the pre-migration backup
-([§8.1](#81-engine-state-sqlite)). The `stable` channel is rolled out in
-stages (10%, 50%, 100% over 72 h); a release candidate whose soak misses a
-SPEC §8 target is not released.
+([§8.1](#81-engine-state-sqlite)). A `stable` release reaches
+everyone at once: a staged rollout is out of scope, since its trigger, a crash
+rate from people's machines, cannot exist (SPEC §8). A release candidate whose
+soak misses a SPEC §8 target is not released.
 
 ## 16. Architecture decision records
 
