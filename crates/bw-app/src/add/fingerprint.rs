@@ -1,0 +1,82 @@
+//! The canonical form of a `job.add` row as the engine read it, whose
+//! SHA-256 is stored with its key (ARCHITECTURE §9.2). The form is part of
+//! the stored format: a change to it must still match fingerprints stored
+//! in the old one.
+
+use std::collections::BTreeMap;
+
+use bw_core::add_key::Fingerprint;
+use bw_core::request::{Login, RequestContext};
+use serde_json::{Value, json};
+
+use super::NewJob;
+
+/// The fingerprint of `new`, its link already without a login.
+pub(super) fn of(new: &NewJob) -> Fingerprint {
+    let form = Value::from_iter(row_form(new));
+    Fingerprint::of(form.to_string().as_bytes())
+}
+
+/// The row's fields, sorted by name, those it does not give left out.
+fn row_form(new: &NewJob) -> BTreeMap<String, Value> {
+    let checksums = new.checksums.iter().map(|checksum| {
+        let (origin, algorithm) = (checksum.origin.name(), &checksum.algorithm);
+        format!("{origin}:{algorithm}:{}", checksum.expected.to_hex())
+    });
+    let fields = [
+        ("input", Some(json!(new.job.input.to_string()))),
+        (
+            "directory",
+            new.job
+                .directory
+                .as_ref()
+                .map(|folder| json!(folder.to_string_lossy())),
+        ),
+        ("queue", new.job.queue.map(|queue| json!(queue.to_string()))),
+        ("name", new.name.as_ref().map(|name| json!(name))),
+        ("category", new.category.as_ref().map(|category| json!(category))),
+        ("conflict", new.conflict.map(|policy| json!(policy))),
+        ("maxConnections", new.max_connections.map(|count| json!(count))),
+        ("downloadLimit", new.download_limit.map(|limit| json!(limit))),
+        ("checksums", Some(json!(checksums.collect::<Vec<_>>()))),
+        ("request", Some(Value::from_iter(request_form(&new.context)))),
+    ];
+    let given = fields
+        .into_iter()
+        .filter_map(|(name, value)| Some((name.to_owned(), value?)));
+    given.collect()
+}
+
+/// The request options, each secret by whether it is given alone, so no
+/// value the store seals is kept in the clear, even hashed.
+fn request_form(context: &RequestContext) -> BTreeMap<String, Value> {
+    let headers = context.headers.iter().map(|(name, _)| json!(name));
+    let answers = context.answers.iter().map(|(field, _)| json!(field));
+    let scheme = context
+        .credentials
+        .as_ref()
+        .map(|credentials| match credentials.login {
+            Login::Password { .. } => "password",
+            Login::Bearer(_) => "bearer",
+        });
+    let is_unencrypted = context
+        .credentials
+        .as_ref()
+        .map(|credentials| credentials.can_send_unencrypted);
+    let fields = [
+        ("headers", Some(Value::from_iter(headers))),
+        ("answers", Some(Value::from_iter(answers))),
+        ("cookies", context.cookies.as_ref().map(|_| json!(true))),
+        ("referrer", context.referrer.as_ref().map(|_| json!(true))),
+        ("userAgent", context.user_agent.as_ref().map(|agent| json!(agent))),
+        ("credentials", scheme.map(|scheme| json!(scheme))),
+        (
+            "allowUnencrypted",
+            is_unencrypted.map(|is_allowed| json!(is_allowed)),
+        ),
+    ];
+    let given = fields
+        .into_iter()
+        .filter_map(|(name, value)| Some((name.to_owned(), value?)));
+    given.collect()
+}

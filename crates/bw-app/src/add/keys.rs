@@ -1,0 +1,71 @@
+//! The add keys of `job.add` rows (ARCHITECTURE §9.2): a row whose key a
+//! job holds is answered with that job when it is the row that added it,
+//! and refused when it is not.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use bw_core::add_key::{AddKey, Fingerprint, HeldKey, KeyRefusal};
+use bw_core::ids::JobId;
+
+use super::{NewJob, fingerprint};
+use crate::{AppError, Engine};
+
+/// A row's key and its fingerprint.
+#[derive(Clone, Debug)]
+pub(super) struct Keyed {
+    pub key: AddKey,
+    pub fingerprint: Fingerprint,
+}
+
+/// Each row's key with its fingerprint, in order; refuses a key an earlier
+/// row gave.
+pub(super) fn keyed(news: &[NewJob]) -> Result<Vec<Option<Keyed>>, AppError> {
+    let mut seen = HashSet::new();
+    let rows = news.iter().enumerate();
+    rows.map(|(row, new)| {
+        let Some(key) = &new.key else {
+            return Ok(None);
+        };
+        if !seen.insert(key) {
+            let refusal = KeyRefusal::Repeated;
+            return Err(AppError::AddKey { row, refusal });
+        }
+        let fingerprint = fingerprint::of(new);
+        Ok(Some(Keyed {
+            key: key.clone(),
+            fingerprint,
+        }))
+    })
+    .collect()
+}
+
+impl Engine {
+    /// The rows whose key a job holds for the same row, by position, each
+    /// with that job; refuses, in row order, a key a job holds for another.
+    pub(super) async fn same_adds(
+        &self,
+        keyed: &[Option<Keyed>],
+    ) -> Result<BTreeMap<usize, JobId>, AppError> {
+        let keys: Vec<AddKey> = keyed.iter().flatten().map(|keyed| keyed.key.clone()).collect();
+        if keys.is_empty() {
+            return Ok(BTreeMap::new());
+        }
+        let held = self.core.shared.jobs.state.held_keys(&keys).await?;
+        let held: HashMap<AddKey, HeldKey> = held.into_iter().map(|held| (held.key.clone(), held)).collect();
+        let mut same = BTreeMap::new();
+        for (row, keyed) in keyed.iter().enumerate() {
+            let Some(keyed) = keyed else {
+                continue;
+            };
+            let Some(holder) = held.get(&keyed.key) else {
+                continue;
+            };
+            if holder.fingerprint != keyed.fingerprint {
+                let refusal = KeyRefusal::Reused;
+                return Err(AppError::AddKey { row, refusal });
+            }
+            same.insert(row, holder.job);
+        }
+        Ok(same)
+    }
+}

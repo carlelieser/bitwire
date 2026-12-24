@@ -77,6 +77,10 @@ pub enum ErrorField {
     /// `job.refreshSource`.
     #[serde(rename = "input")]
     Input,
+    /// A `job.add` row's `key`: not 32 hex digits, given by an earlier
+    /// row, or held by a job another row added.
+    #[serde(rename = "key")]
+    Key,
     /// A job's or a queue's folder.
     #[serde(rename = "directory")]
     Directory,

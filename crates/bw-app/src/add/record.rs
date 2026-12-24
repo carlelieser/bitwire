@@ -1,15 +1,18 @@
 //! The job record an add makes of one input, before its name is settled.
 
 use bw_core::ids::JobId;
+use bw_core::limit_rules::{LimitField, check_limit};
 use bw_core::locator::Locator;
 use bw_core::ports::JobRecord;
+use bw_core::request_rules::{self, RequestRefusal};
 use bw_core::text_bounds::{self, JobText};
 
 use super::{AddJob, NewJob};
 use crate::edit::valid_name;
 use crate::engine::absolute;
+use crate::request::check_connections;
 use crate::untouched::untouched;
-use crate::{AppError, Engine, category, fresh, name};
+use crate::{AppError, Engine, category, fresh, link_logins, name};
 
 impl Engine {
     /// The job `add` asks for, without its position, and its id when the
@@ -76,4 +79,25 @@ fn check_path(record: &JobRecord) -> Result<(), AppError> {
     let path = folder.join(&record.name).display().to_string();
     text_bounds::check(JobText::Directory, &path)
         .map_err(|refusal| AppError::PathTooLong { refusal, row: None })
+}
+
+/// `new` with its login moved out of its link, refused when an option is
+/// not one it may send.
+pub(super) fn checked(new: NewJob) -> Result<NewJob, AppError> {
+    let new = login_moved(new).map_err(AppError::RequestOption)?;
+    request_rules::check(&new.context).map_err(AppError::RequestOption)?;
+    request_rules::check_sent_to(&new.context, &new.job.input).map_err(AppError::RequestOption)?;
+    check_connections(new.max_connections).map_err(AppError::RequestOption)?;
+    check_limit(new.download_limit, LimitField::DownloadLimit)?;
+    Ok(new)
+}
+
+/// `new` with the user name and password its link holds moved into its
+/// credentials, unless it has its own, and gone from the link it stores
+/// and reports.
+fn login_moved(mut new: NewJob) -> Result<NewJob, RequestRefusal> {
+    let (input, login) = request_rules::take_login(new.job.input)?;
+    new.job.input = input;
+    link_logins::adopt(&mut new.context, login);
+    Ok(new)
 }
