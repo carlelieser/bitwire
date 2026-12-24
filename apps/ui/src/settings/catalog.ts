@@ -45,7 +45,7 @@ export const SECTIONS: readonly Section[] = [
       system: "Open system notification settings",
     },
   },
-  { id: "downloads", label: "Downloads", settings: { conflict: "When a file already exists", publishedChecksums: "Look for published checksums", clear: "Clear completed" } },
+  { id: "downloads", label: "Downloads", settings: { conflict: "When a file already exists", publishedChecksums: "Look for published checksums", history: "Keep history", clear: "Clear completed" } },
   { id: "categories", label: "Categories", settings: { builtin: "Built-in categories", user: "Your categories" } },
   {
     id: "connections",

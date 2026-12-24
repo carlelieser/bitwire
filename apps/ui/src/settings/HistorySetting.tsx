@@ -1,0 +1,65 @@
+// **Keep history** (FEATURES §5 "Settings", Downloads): forever, a number of
+// days, or a number of downloads, over `history.retention`.
+
+import { Show } from "solid-js";
+
+import { ConfirmDialog, Select, Stepper } from "../components";
+import type { EngineApi } from "../engine/rpc.gen";
+import type { EngineSettingsStore } from "./engine";
+import { createKeepHistory, type KeepHistory } from "./keepHistory";
+import { removalBody, removalTitle } from "./removal";
+import { KEEP_BOUNDS, KEEP_CHOICES, type KeepUnit, RETENTION_KEY } from "./retention";
+import { Row } from "./Row";
+
+/** Moves to the number once a unit that needs one is chosen, after the list has given the focus back. */
+function focusCount(row: HTMLElement | undefined): void {
+  setTimeout(() => row?.querySelector("input")?.focus(), 0);
+}
+
+function Count(props: { history: KeepHistory; unit: Exclude<KeepUnit, "forever">; isEditable: boolean; describedBy: string | undefined }) {
+  const bounds = () => KEEP_BOUNDS[props.unit];
+  const number = () => {
+    const count = Number(props.history.text());
+    return Number.isInteger(count) && count >= bounds().min ? count : bounds().min;
+  };
+  return (
+    <Stepper
+      label={bounds().label}
+      text={props.history.text()}
+      value={number()}
+      min={bounds().min}
+      max={bounds().max}
+      disabled={!props.isEditable}
+      isInvalid={props.describedBy !== undefined}
+      describedBy={props.describedBy}
+      onInput={props.history.edit}
+      onCommit={props.history.commit}
+    />
+  );
+}
+
+export function HistorySetting(props: { engine: EngineSettingsStore; api: Pick<EngineApi, "historyCountExpired">; label: string }) {
+  const history = createKeepHistory(props.engine, props.api);
+  const messageId = `${RETENTION_KEY}-message`;
+  const describedBy = () => (history.problem() === undefined ? undefined : messageId);
+  const isEditable = () => props.engine.isEditable(RETENTION_KEY);
+  let controls: HTMLDivElement | undefined;
+  const choose = (unit: KeepUnit) => {
+    if (history.choose(unit)) {
+      focusCount(controls);
+    }
+  };
+  return (
+    <Row label={props.label} messageId={messageId} problem={history.problem()} fixedBy={props.engine.fixedBy(RETENTION_KEY)}>
+      <div class="setting-keep" ref={controls}>
+        <Select<KeepUnit> label={props.label} value={history.unit()} options={KEEP_CHOICES} disabled={!isEditable()} describedBy={describedBy()} invalid={describedBy() !== undefined} onChange={choose} />
+        <Show when={history.unit() !== "forever" && history.unit()} keyed>
+          {(unit) => <Count history={history} unit={unit as Exclude<KeepUnit, "forever">} isEditable={isEditable()} describedBy={describedBy()} />}
+        </Show>
+      </div>
+      <Show when={history.asked()} keyed>
+        {(asked) => <ConfirmDialog title={removalTitle(asked.value)} body={removalBody(asked.removal)} keep="Keep" confirm="Remove" onClose={history.keep} onConfirm={() => void history.confirm(asked.value)} />}
+      </Show>
+    </Row>
+  );
+}
