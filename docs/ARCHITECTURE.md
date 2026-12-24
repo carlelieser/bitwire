@@ -3009,26 +3009,50 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
     and the CLI's `main`, the shell's event loop), which nothing catches.
     A report with `fatal: false` is written at most once per place in the
     source per run of a process, so a panic caught in a loop cannot push
-    out the reports kept; a fatal one is written unless its folder cannot
-    be written.
+    out the reports kept, and at most 10 in all per run: past them each is
+    only counted, and the count is the warning `N more not written` that
+    the diagnostics summary's warnings give (`bw_crash::Reports::warning`;
+    no summary is made yet). A fatal one is written past them all the
+    same, unless its folder cannot be written.
   - A report is `<data_dir>/crashes/<time>-<pid>-<counter>.json`: `<time>`
     in seconds since 1970 (UTC) by the system clock, read by the hook as
     each panic is written (the writer takes the time as an argument),
     `<pid>` the id of the process that wrote it, and `<counter>` how many
     names that process took before it. A report is made new under a
-    `.partial` name no file holds, then renamed to a name no file holds, so
-    it never replaces another: a name another file has, left over or held
-    open by another program, is passed over. Of two reports not known to be
-    fatal of one run in one second the first stays; a fatal one is written
-    beside any report of its second, so a later panic, such as one in a
-    destructor while the crash unwinds, never replaces it, and the run's
-    first crash is listed before the panics that followed it. The threads of
-    a process write one at a time. After each write the oldest files beyond
-    10, reports and half-written ones alike, are removed, never one of the
-    current run's reports, whatever the clock said when it was written.
+    `.partial` name no file holds, then renamed to its name once it is
+    whole, after a check that no file holds that name: a name another file
+    has, left over or held open by another program, is passed over. The
+    check and the rename are two steps, and std's rename replaces a file
+    silently on unix and on Windows, so a report replaces none only while
+    no other running process has its id and writes to the same folder; two
+    containers on one data volume can, and then one's report can replace
+    the other's. A hard link that refuses to replace would close that gap,
+    but FAT and exFAT volumes have no hard links (A-125). Of two reports
+    not known to be fatal of one run in one second the first stays; a fatal
+    one is written beside any report of its second, so a later panic, such
+    as one in a destructor while the crash unwinds, never replaces it, and
+    the run's first crash is listed before the panics that followed it. The
+    threads of a process write one at a time.
+  - Each process that installs the hook holds `run-<pid>-<start>.lock` in
+    the `crashes` folder, `<start>` the second it started (UTC), with std's
+    `File::try_lock`, for as long as it runs; folder and lock are made as
+    the hook is installed, whether the setting is on or off, and the lock
+    holds nothing (A-125). A held lock, not whether a process of that id
+    runs, tells a running process, as an id is used again once its process
+    is gone. A process that cannot make or hold its lock, such as an engine
+    started before its data folder exists, writes no report in that run.
+    After each write the oldest files beyond 10, reports and half-written
+    ones alike, are removed, never a running process's report: the current
+    run's, whatever the clock said when it was written, and each whose
+    process's lock is held and that is not older than that lock's start
+    second, so a report of an earlier process that had the same id still
+    goes. Those reports take their places among the 10 first. A lock that
+    pruning, or a process taking its own lock, can take is a run that is
+    over, and is removed. So the folder holds at most 10 reports from
+    finished runs, plus, per running process, at most 10 and one fatal.
   - The `crashes` folder is made with the owner's permissions alone (0700
-    on unix, as the data folder is) and each report is 0600. On Windows
-    the folder inherits the data folder's access. A data folder that is
+    on unix, as the data folder is) and each report and lock is 0600. On
+    Windows the folder inherits the data folder's access. A data folder that is
     gone is not made again from inside a panic, and the report is dropped.
   - Its fields are fixed by type: `version`; `channel`, `beta` for a
     version with a pre-release part and `stable` for a plain one, as the
@@ -3073,7 +3097,8 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
     in native code, such as libtorrent's C++, is not a panic and writes
     nothing.
   - `bw-crash` lists a data folder's reports newest second first and,
-    within a second, in the order written, and reads one back exactly as
+    within a second, by process and then in the order that process wrote
+    them (its `counter`), and reads one back exactly as
     written, for the shell to offer at the next launch;
     the shell reads them there itself, with no engine method (A-125).
 - Prometheus endpoint (`/metrics`) in remote mode.
