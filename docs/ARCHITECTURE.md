@@ -3323,7 +3323,7 @@ stay pure Rust.
 - Packages: `.dmg` (Developer ID signed, notarized), `.msi` (Authenticode
   signed) + `winget`, `.AppImage`, `.deb`, `.rpm`, Homebrew cask, Docker image
   for the headless engine.
-- Channels: `stable`, `beta`, `nightly`.
+- Channels: `stable` and `beta`. A `nightly` channel is out of scope through v0.3.
 - SBOM (CycloneDX) and SLSA provenance attached to each release.
 - Third-party licenses: every bundled component keeps its own license, listed
   in `THIRD_PARTY_LICENSES` inside each package. UnRAR is freeware that allows
@@ -3343,11 +3343,14 @@ checkpoints. Headless installs update through their package manager or image
 tag. Clients of a different version keep working through `api.hello`
 negotiation.
 
+Release notes are plain text: the update offer shows the first 12 lines of a version's notes and links to the release's page (FEATURES F-5.1); Markdown is not rendered.
+
 **Rollback.** Reinstalling the previous release is the rollback path; the
 database is restored from the pre-migration backup
-([§8.1](#81-engine-state-sqlite)). The `stable` channel is rolled out in
-stages (10%, 50%, 100% over 72 h); a release candidate whose soak misses a
-SPEC §8 target is not released.
+([§8.1](#81-engine-state-sqlite)). A `stable` release reaches
+everyone at once: a staged rollout is out of scope, since its trigger, a crash
+rate from people's machines, cannot exist (SPEC §8). A release candidate whose
+soak misses a SPEC §8 target is not released.
 
 ## 16. Architecture decision records
 
