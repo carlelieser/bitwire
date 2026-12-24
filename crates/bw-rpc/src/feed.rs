@@ -96,7 +96,12 @@ impl Delivery {
                 let id = job.to_string();
                 self.send("job.removed", |seq| JobRemovedEvent { seq, id }).await
             }
-            DomainEvent::JobState { job, previous, .. } => self.send_state(job, previous).await,
+            DomainEvent::JobState {
+                job,
+                previous,
+                current,
+                ..
+            } => self.send_state(job, previous, current).await,
             DomainEvent::QueueChanged { queue } => self.send_queue(queue, true).await,
             DomainEvent::QueueRemoved { queue } => self.send_queue(queue, false).await,
             DomainEvent::SettingsChanged => self.send_settings().await,
@@ -133,10 +138,15 @@ impl Delivery {
             .await
     }
 
-    async fn send_state(&mut self, job: JobId, previous: State) -> Result<(), Closed> {
+    /// A change the job has since left is not sent: the change after it is,
+    /// and tells the job as it is.
+    async fn send_state(&mut self, job: JobId, previous: State, current: State) -> Result<(), Closed> {
         let Some(view) = self.view(job).await else {
             return Ok(());
         };
+        if view.state != current.into() {
+            return Ok(());
+        }
         let event = |seq| JobStateEvent {
             seq,
             id: job.to_string(),
