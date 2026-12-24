@@ -14,7 +14,7 @@ use serde_json::{Map, Value, json};
 
 use crate::catalog::{self, Method};
 
-/// Every method callable after `api.hello`, with shared types under
+/// Every method, `api.hello` first, with shared types under
 /// `components.schemas`. `x-error` is the shape of every refused call;
 /// OpenRPC lists errors only as fixed code and message pairs.
 pub fn document() -> Value {

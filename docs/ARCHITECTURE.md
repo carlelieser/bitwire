@@ -1787,8 +1787,11 @@ connects with the `capture` scope.
 JSON-RPC 2.0. Local IPC frames each message with a 4-byte big-endian length
 (max 16 MiB); WebSocket carries one message per text frame. The first call on
 a connection **MUST** be `api.hello { token, client, versions }`; the engine
-answers with the selected API version (currently `1`), its own version, and
-the connection's scope, or fails with `version_unsupported`.
+answers with the selected API version (currently `1`), its own version, the
+connection's scope, and `methods`, or fails with `version_unsupported`.
+`methods` is the sorted names of every method the engine serves on this
+connection's scope, taken from the router's own table (generated, so it
+cannot drift). At most 256 entries.
 Every object a method's params hold (`job.add`'s `options` and entries,
 the request options, and every other object schema in
 `api/bitwire-rpc.json`'s params, which bw-rpc's `openrpc` test checks)
@@ -1796,8 +1799,9 @@ refuses a field the engine does not know (`invalid_params`, `data.path`
 naming it where it was given, such as `options.startAt` or
 `options.credentials.zz`, and a message that gives the reason only), so a
 client can add a field to an object and never have an engine that predates
-it act as if it were absent; a method's top-level params do not refuse one
-yet. The API version changes only when a field is removed, renamed, or
+it act as if it were absent, except api.hello's client, which ignores fields
+it does not know, so clients of every version reach negotiation; a method's
+top-level params do not refuse one yet. The API version changes only when a field is removed, renamed, or
 changes meaning.
 `job.add` takes the plugin values PLUGINS §7.5 defines: an entry's
 `answers` and `stepOptions`, the call's `options.stepOptions`, each a map

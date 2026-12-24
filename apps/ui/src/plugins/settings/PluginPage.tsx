@@ -55,7 +55,9 @@ function Header(props: PluginPageProps) {
       <Show when={signIn()}>
         {(actionId) => <Button onClick={() => void props.plugins.runner.run({ pluginId: plugin().id, pluginName: plugin().name, actionId: actionId(), label: "Sign in", jobIds: [] })}>Sign in</Button>}
       </Show>
-      <Switch label={`Turn on ${plugin().name}`} isOn={status().isOn} disabled={status().isSwitchDisabled || props.toggle.isPending(plugin().id)} onChange={(isOn) => void props.toggle.toggle(props.entry, isOn)} />
+      <Show when={props.plugins.gateway.has("toggle")}>
+        <Switch label={`Turn on ${plugin().name}`} isOn={status().isOn} disabled={status().isSwitchDisabled || props.toggle.isPending(plugin().id)} onChange={(isOn) => void props.toggle.toggle(props.entry, isOn)} />
+      </Show>
     </header>
   );
 }
@@ -108,13 +110,25 @@ function savedSecrets(entry: PluginEntry): string {
 }
 
 export function PluginPage(props: PluginPageProps) {
-  const [tab, setTab] = createSignal<TabId>("settings");
+  const [chosen, setTab] = createSignal<TabId>("settings");
   const formKey = createMemo(() => props.entry.description !== undefined && savedSecrets(props.entry));
   const settings = (): JSX.Element => (
     <Show when={formKey()} keyed fallback={<p class="settings-empty">{props.entry.problem === undefined ? `Turn on ${props.entry.plugin.name} to change its settings.` : `${props.entry.plugin.name} sent settings Bitwire can't show.`}</p>}>
       {(_key) => <Show when={props.entry.description}>{(description) => <SettingsTab plugins={props.plugins} entry={props.entry} description={description()} onOpenPermissions={() => setTab("permissions")} {...(props.chooseFolder === undefined ? {} : { chooseFolder: props.chooseFolder })} />}</Show>}
     </Show>
   );
+  const tabs = createMemo(() => {
+    const has = props.plugins.gateway.has.bind(props.plugins.gateway);
+    const all: { value: TabId; label: string; isShown: boolean; content: () => JSX.Element }[] = [
+      { value: "settings", label: "Settings", isShown: has("settingsTab"), content: settings },
+      { value: "permissions", label: "Permissions", isShown: true, content: () => <PermissionsTab plugins={props.plugins} plugin={props.entry.plugin} toast={props.toast} /> },
+      { value: "activity", label: "Activity", isShown: has("activity"), content: () => <ActivityTab plugins={props.plugins} plugin={props.entry.plugin} toast={props.toast} /> },
+      { value: "about", label: "About", isShown: true, content: () => <AboutTab plugin={props.entry.plugin} /> },
+    ];
+    return all.filter((each) => each.isShown);
+  });
+  /** The tab chosen, or the first there is when a part went away under it. */
+  const tab = () => (tabs().some((each) => each.value === chosen()) ? chosen() : (tabs()[0]?.value ?? "about"));
   return (
     <div class="plugin-page">
       <button type="button" class="bw-link-button plugin-back" onClick={() => props.onBack()}>
@@ -122,20 +136,12 @@ export function PluginPage(props: PluginPageProps) {
         Back
       </button>
       <Header {...props} />
-      <Tabs
-        label={`${props.entry.plugin.name} tabs`}
-        value={tab()}
-        onChange={setTab}
-        tabs={[
-          { value: "settings", label: "Settings", content: settings },
-          { value: "permissions", label: "Permissions", content: () => <PermissionsTab plugins={props.plugins} plugin={props.entry.plugin} toast={props.toast} /> },
-          { value: "activity", label: "Activity", content: () => <ActivityTab plugins={props.plugins} plugin={props.entry.plugin} toast={props.toast} /> },
-          { value: "about", label: "About", content: () => <AboutTab plugin={props.entry.plugin} /> },
-        ]}
-      />
+      <Tabs label={`${props.entry.plugin.name} tabs`} value={tab()} onChange={setTab} tabs={tabs()} />
       <footer class="plugin-page-footer">
         <UpdateButton plugins={props.plugins} entry={props.entry} toast={props.toast} />
-        <UninstallButton plugins={props.plugins} entry={props.entry} onDone={props.onBack} />
+        <Show when={props.plugins.gateway.has("uninstall")}>
+          <UninstallButton plugins={props.plugins} entry={props.entry} onDone={props.onBack} />
+        </Show>
       </footer>
     </div>
   );
