@@ -1455,7 +1455,7 @@ licensed component (see [ARCHITECTURE §15](ARCHITECTURE.md#15-build-and-release
 
 #### Welcome flow
 
-The flow is built only in part: steps 3 (Browser integration), 4 (Startup) and 5 (Privacy) are not built yet, and until they are it shows without them.
+The flow is built only in part: steps 3 (Browser integration), 4 (Startup) and 5 (Privacy) are not built yet, and until they are it shows without them; it can't be run again from Settings → General yet.
 
 Shown on first launch, before the main window's content. Every step has a
 default and a **Skip**. A step's choices apply when **Continue** (or **Done**, on the last step) is pressed; **Skip** leaves its settings as they were when the step opened, **Back** returns without applying them, and **Skip setup** skips every remaining step, so on a first run each keeps its default. Re-runnable from Settings → General. Restoring every setting to its default leaves the flow finished; only a new data folder shows it again on its own.
@@ -1470,6 +1470,10 @@ It shows on the first launch with a new data folder; a data folder in which a do
 | 5. Privacy | **Keep crash reports** switch, with a plain description of what a report holds and that nothing is sent (F-7.3) | Off |
 
 Finishing the first run lands on the **All** view with its first-run empty state; finishing a re-run returns to the view the person was on.
+
+While the engine has not said whether the data folder is set up, the window shows its skeleton, with the connection banner and status text as the window has them. When the answer cannot be read, or the engine stops first, the main window shows and the flow shows again at the next start. Once the main window shows it stays, even if the mark is cleared meanwhile. A mark that a variable, a flag or the policy fixes is final and the flow never writes it: fixed at the current version or above, there is no flow; fixed below it, the flow shows and **Done**, **Skip** and **Skip setup** close it for this run without writing the mark (a step's held choices are still written, in one write, without it). A settings answer without the mark counts as set up. If the mark is set from another window while the flow is open, the flow closes to the main window, nothing from the flow is saved, and a toast says "Bitwire was set up from another window, so setup closed."
+
+If the engine refuses the last write (from **Continue**, **Done** or **Skip setup**), the step stays and shows "Bitwire couldn't save your setup: {reason}." with **Try again**, which sends the same write once more, **Open Bitwire anyway**, which opens the main window and keeps nothing from the flow, and the line "Setup will show again the next time Bitwire starts." A folder the engine refuses reads "Choose a folder that exists and that Bitwire can save to."; a path that is not full reads "Enter a full folder path." **Continue** and **Done** wait while a field holds text that fails its check, with the field's message showing; clearing the folder field returns it to the folder in effect. Each step shows "Step {n} of {m}" under its title, {m} counting the steps that are built, and focus moves to the step's title when it opens. Finishing moves focus to the main window. A request for the add dialog made while the flow shows opens it after the flow.
 
 Step texts: 1: "Welcome to Bitwire", "Downloads that resume, run on schedule, and keep going when the window is closed.", **Get started**, **Skip setup**. 2: "Where should downloads go?", with Settings → General's folder row and sorting switch. 4: "Start with your computer", with Settings' **Launch at login** switch and "Bitwire keeps scheduled and active downloads running while its window is closed."; a refused change shows "Bitwire couldn't change the login item: {reason}." under the switch, which goes back. Buttons **Back**, **Skip**, **Skip setup**, **Continue**, and **Done** on the last step.
 
