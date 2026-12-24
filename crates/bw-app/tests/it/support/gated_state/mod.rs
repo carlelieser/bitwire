@@ -1,5 +1,5 @@
-//! A state store over [`MemoryState`] that can hold one read of a job, or
-//! of the queues, after it read the records, so a test can land a change
+//! A state store over [`MemoryState`] that can hold one read of a job, of
+//! the queues, or of a setting, after it read the records, so a test can land a change
 //! between a read and what the reader does with it, can refuse the
 //! batches a test picks, and can fail reads of the queues.
 
@@ -23,6 +23,8 @@ pub struct GatedState {
     /// The job whose next read is held, whichever reads come first.
     holding_job: Mutex<Option<JobId>>,
     is_holding_queues: AtomicBool,
+    /// The setting whose next read is held.
+    holding_setting: Mutex<Option<String>>,
     is_holding_history: AtomicBool,
     is_holding_ageing: AtomicBool,
     /// How many jobs each batch that started jobs ageing started.
@@ -44,6 +46,7 @@ impl GatedState {
             is_holding: AtomicBool::new(false),
             holding_job: Mutex::new(None),
             is_holding_queues: AtomicBool::new(false),
+            holding_setting: Mutex::new(None),
             is_holding_history: AtomicBool::new(false),
             is_holding_ageing: AtomicBool::new(false),
             ageing: Mutex::default(),
@@ -74,6 +77,13 @@ impl GatedState {
     pub fn hold_next_queues_read(&self) {
         self.is_released.send_replace(false);
         self.is_holding_queues.store(true, Ordering::SeqCst);
+    }
+
+    /// The next read of the setting `key` reads it, then waits for
+    /// [`Self::release`] before it hands it over.
+    pub fn hold_next_read_of_setting(&self, key: &str) {
+        self.is_released.send_replace(false);
+        self.holding_setting.lock().expect("held setting").replace(key.to_owned());
     }
 
     /// How many reads of jobs, their resources, and their belongings

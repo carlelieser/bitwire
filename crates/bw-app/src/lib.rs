@@ -86,6 +86,7 @@ use bw_core::retention::Retention;
 
 pub use add::{AddJob, Added, NewJob, PreviewRow, RowAnswer};
 pub use bulk::{BATCH, Bulk, Refused, Skip, Skipped};
+pub use capture::BrowserConnection;
 pub use duplicates::Duplicate;
 pub use edit::JobChange;
 pub use engine::Engine;
