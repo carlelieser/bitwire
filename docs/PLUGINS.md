@@ -1460,10 +1460,20 @@ below), and the document and the field's other values stay as they are.
 | A `list` entry, a `map` key, a `map` value, with a pattern or without (`itemTooLong`, `keyTooLong`, `valueTooLong`) | 4,096 characters each |
 
 **Text.** Labels and every other plugin string are text, never markup.
-The client leaves out invisible formatting (Unicode category Cf), control
-characters, lone surrogates, and, outside multi-line text, line and
-paragraph separators; then it cuts the text, counted in code points, and
-ends a cut one with "…": labels, titles, choices, submit labels, and
+The client leaves out every character of general category Cc, Cf, Zl, or Zp
+(controls, bidi marks, embeddings, overrides, and isolates, zero-width
+characters, the byte order mark, tag characters, and line and paragraph
+separators), except where it joins: a zero-width non-joiner where RFC 5892
+Appendix A.1 allows it (after a virama, or between letters that join), a
+zero-width joiner after a virama or where it joins an emoji sequence
+(UAX #29 rule GB11), and the tags of an emoji flag tag sequence (UTS #51
+ED-14a on U+1F3F4, alone or followed by U+FE0F, its tags shaped as a subdivision id: two letters or
+three digits, then one to four letters or digits) are kept (ARCHITECTURE
+§12.3). It also leaves out lone surrogates, and multi-line text keeps its
+line breaks, line and paragraph separators among them, as line feeds. The
+ends are trimmed; then it cuts the text, counted in code points, and ends
+a cut one with "…", leaving out a joiner the cut parts from what it joins:
+labels, titles, choices, submit labels, and
 column headings at 80; descriptions, a form's `message`, and toasts at
 500; an `info` field's text (its `description`) and the README at 4,000; a metadata value in a column or
 panel at 200. The engine resolves `@` labels from the plugin's Fluent files

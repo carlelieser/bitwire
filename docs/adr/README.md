@@ -50,3 +50,4 @@ Negative / costs:
 | 0011 | [UI components from `shadcn-solid`; TanStack Virtual for long lists](0011-shadcn-solid-components.md) | Superseded by [ADR-0012](0012-own-component-layer-on-kobalte.md) |
 | 0012 | [UI components are Bitwire's own layer on Kobalte primitives; TanStack Virtual for long lists](0012-own-component-layer-on-kobalte.md) | Accepted |
 | 0013 | [The job list is a view the engine holds](0013-engine-held-list-views.md) | Accepted |
+| 0014 | [End-to-end QA drives the real app in VMs](0014-end-to-end-qa-in-vms.md) | Accepted |

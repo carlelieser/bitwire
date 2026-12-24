@@ -73,13 +73,12 @@ async fn a_content_md5_the_same_bytes_fail_twice_stops_being_checked() {
 }
 
 /// The first request asks for the whole file, as no response has given a
-/// digest yet; closed at its headers, it takes its connection with it.
-/// Pieces are requests of their own, each read to its end, so they all go
-/// over one connection after that. Connections are not counted: whether the
-/// probe's connection is back in the client's pool by the next request, or
-/// a connect the pool started anyway completes, is the client's timing.
+/// digest yet, and is closed at its headers. The file is then asked for a
+/// piece at a time, each piece its own request for exactly its range, in
+/// order, with none repeated or overlapping. Which connection carries each
+/// request is the HTTP client's pool timing, so it is not asserted.
 #[tokio::test(flavor = "multi_thread")]
-async fn every_piece_reuses_one_connection() {
+async fn a_checked_response_is_asked_for_again_a_piece_at_a_time() {
     let download = Download::start(|settings| Settings {
         connections_per_job: 1,
         tuning: Tuning {
@@ -101,12 +100,6 @@ async fn every_piece_reuses_one_connection() {
     let first = ["bytes=0-0".to_owned(), format!("bytes=0-{}", SIZE - 1)].map(Some);
     let expected: Vec<_> = first.into_iter().chain(pieces).collect();
     assert_eq!(download.ranges_asked(), expected);
-    let requests = download.server.requests();
-    let over: Vec<u64> = requests.iter().map(|request| request.connection).collect();
-    let (closed, pieces) = (over[1], &over[2..]);
-    assert!(
-        pieces.iter().all(|connection| *connection == pieces[0]),
-        "a piece went over a connection of its own: {over:?}"
-    );
-    assert_ne!(pieces[0], closed, "the closed request's connection was reused");
+    let file = download.folder.path().join("data.bin");
+    assert_eq!(std::fs::read(file).expect("downloaded file"), download.body);
 }

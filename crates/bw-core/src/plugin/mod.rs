@@ -1,11 +1,9 @@
 //! Plugin vocabulary shared by the host, the store, and the API
-//! (PLUGINS.md): ids, extension kinds and names, capabilities, and how
-//! text a plugin chose is shown.
+//! (PLUGINS.md): ids, extension kinds and names, and capabilities.
 
 mod capability;
 mod extension;
 mod id;
-pub mod text;
 
 pub use capability::{Capability, Risk};
 pub use extension::{ExtensionKind, ExtensionName, ExtensionNameError, MAX_EXTENSION_NAME_BYTES};

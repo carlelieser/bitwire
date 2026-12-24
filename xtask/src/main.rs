@@ -5,11 +5,13 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 
 use xtask::bench::{self, Results};
-use xtask::{feed, test_time};
+use xtask::{feed, test_time, version};
 
 const USAGE: &str = "usage:
   cargo xtask check-layers [--manifest-path <path>]
   cargo xtask check-test-time
+  cargo xtask check-version
+  cargo xtask release-check [--tag <tag>]
   cargo xtask bench [--record <machine>] [--compare <machine>]
   cargo xtask fuzz [<target>] [--seconds <n>]
   cargo xtask update-feed <packages> <output> [--url <base>]";
@@ -19,6 +21,8 @@ fn main() -> ExitCode {
     let result = match args.split_first() {
         Some((task, rest)) if task == "check-layers" => run_check_layers(rest),
         Some((task, [])) if task == "check-test-time" => run_check_test_time(),
+        Some((task, [])) if task == "check-version" => run_check_version(),
+        Some((task, rest)) if task == "release-check" => run_release_check(rest),
         Some((task, rest)) if task == "bench" => run_bench(rest),
         Some((task, rest)) if task == "fuzz" => run_fuzz(rest),
         Some((task, rest)) if task == "update-feed" => run_update_feed(rest),
@@ -78,6 +82,26 @@ fn run_check_test_time() -> Result<(), Failure> {
         return Err(format!("check-test-time: {} finding(s)", findings.len()).into());
     }
     println!("check-test-time: ok");
+    Ok(())
+}
+
+fn run_check_version() -> Result<(), Failure> {
+    version::check_version(env!("CARGO_PKG_VERSION"))?;
+    println!("check-version: ok");
+    Ok(())
+}
+
+/// Without `--tag`, prints the tag this version needs.
+fn run_release_check(args: &[String]) -> Result<(), Failure> {
+    let version = env!("CARGO_PKG_VERSION");
+    match args {
+        [] => println!("release-check: this version needs the tag v{version}"),
+        [flag, tag] if flag == "--tag" => {
+            version::release_check(tag, version)?;
+            println!("release-check: ok");
+        }
+        _ => return Err(Failure::Usage),
+    }
     Ok(())
 }
 
