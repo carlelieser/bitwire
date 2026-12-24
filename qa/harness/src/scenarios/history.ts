@@ -20,8 +20,8 @@ const FORM = 'FEATURES §F-3.4 Retention: "`forever`, `<N>d` (1 to 36500 days), 
 const ASKS = 'FEATURES §F-5.1 Confirmation dialogs, Keep history: "Remove all but the last download from history?"; one: "1 download will be removed from history. The file stays."; **Keep current setting** / **Remove from history**';
 const SAFE = 'FEATURES §F-5.1 Confirmation dialogs: "The safe button is the default and answers `Enter` and `Esc`"';
 
-const KEY = "history.retention";
-const COUNT_FIELD = ".setting-keep input";
+export const KEY = "history.retention";
+export const COUNT_FIELD = ".setting-keep input";
 
 const SET44 = {
   starts: spec("1.1", [ROW], "Keep history shows Forever with no number field, and history.retention is forever", "S3"),
@@ -32,7 +32,7 @@ const SET44 = {
   removed: spec("6.1", [ASKS, FORM], "Remove from history sets history.retention to 1 item; one download is left in the engine's list, and both files are still on disk with their fixtures' SHA-256", "S1"),
 };
 
-type Seen = { shown: string; hasNumber: boolean; number: string; retention: unknown; jobs: string[]; message: string };
+export type Seen = { shown: string; hasNumber: boolean; number: string; retention: unknown; jobs: string[]; message: string };
 
 /** Runs in the Settings window: the Keep history row as it shows. */
 function readRow(): { shown: string; hasNumber: boolean; number: string; message: string } {
@@ -46,25 +46,25 @@ function readRow(): { shown: string; hasNumber: boolean; number: string; message
   };
 }
 
-async function see(context: ScenarioContext): Promise<Seen> {
+export async function see(context: ScenarioContext): Promise<Seen> {
   const app = await context.launchedApp();
   const engine = engineOf(context);
   return { ...(await app.browser.execute(readRow)), retention: (await engine.settings())[KEY], jobs: (await engine.jobs()).map((job) => job.name).sort() };
 }
 
-const describe = (seen: Seen) => `select: ${seen.shown}; number field: ${seen.hasNumber ? `"${seen.number}"` : "none"}; under the row: ${seen.message || "(nothing)"}\nhistory.retention: ${JSON.stringify(seen.retention)}\nengine's downloads: ${seen.jobs.join(", ") || "none"}`;
+export const describe = (seen: Seen) => `select: ${seen.shown}; number field: ${seen.hasNumber ? `"${seen.number}"` : "none"}; under the row: ${seen.message || "(nothing)"}\nhistory.retention: ${JSON.stringify(seen.retention)}\nengine's downloads: ${seen.jobs.join(", ") || "none"}`;
 
 const isConfirmShown = (machine: Machine) => machine.app.browser.$(".bw-confirm").isExisting();
 
 /** Types a number over the field on the real keyboard and presses Enter. */
-async function enterCount(machine: Machine, count: string): Promise<void> {
+export async function enterCount(machine: Machine, count: string): Promise<void> {
   await machine.app.browser.$(COUNT_FIELD).click();
   await press(machine.hypervisor, ["ctrl", "a"]);
   await typeText(machine.hypervisor, count);
   await press(machine.hypervisor, ["ret"]);
 }
 
-async function prepare(context: ScenarioContext): Promise<Machine> {
+export async function prepare(context: ScenarioContext): Promise<Machine> {
   const app = await context.launchedApp();
   const machine = { app, hypervisor: context.hypervisor };
   await waitForMainWindow(app, 30_000);

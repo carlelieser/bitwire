@@ -155,6 +155,35 @@ QA-SET-00's. Categories is built (the line stopped naming it in #227).
 - Goal: the history is shortened only after a yes, and no file is touched.
 - Not covered yet: Days… (needs the clock and the `pending` texts), the refusal messages under the row, a value fixed by a variable, flag or policy, and the retention note on Completed (TODO).
 
+## QA-SET-45: Keep history: when the number is saved, and the question while a change is under way
+
+- Journey: change the number with the buttons and the keyboard, back out of the question, and confirm it while the engine is slow to answer.
+- Tier: MVP. Added 2026-12-24 with #287 (main 091691b6), which closed #254.
+- Documentation:
+  - D1 `FEATURES.md` §F-5.1 Settings, Downloads, Keep history: "the number is saved on `Enter` or when the field loses focus, never per arrow step or click of its + and − buttons, which put the focus in the field; `Esc` restores the saved value."
+  - D2 same: "a value that would remove downloads now asks first (Confirmation dialogs)"
+  - D3 same: "**Keep current setting** closes it and restores the saved value"
+  - D4 `FEATURES.md` §F-5.1 Confirmation dialogs, Keep history: "Remove all but the last download from history?"
+- Fixtures: FX-SMALL, FX-SIDECAR.
+- Preconditions: both downloaded and Completed; Settings → Downloads open; **Items…** chosen and `5`, `Enter` typed, so `history.retention` is `5 items` (nothing asks: two downloads).
+- Steps:
+  1. Click **+** — wait: 1 s.
+     - Check 1.1 [D1]: the field shows 6 and has the focus; `history.retention` is still `5 items`.
+     `Tab` — wait: `history.retention` is `6 items`, bound 1 s.
+     - Check 1.2 [D1]: it is, and no dialog shows.
+  2. Click the field, `Ctrl+A`, type `9`, then `Esc` — wait: 1 s.
+     - Check 2.1 [D1]: the field showed 9 before `Esc` and shows 6 after; `history.retention` is `6 items`.
+  3. `Ctrl+A`, type `1`, then `Enter` and `Tab` with nothing between — wait: 1.5 s.
+     - Check 3.1 [D2, D4]: one dialog, titled "Remove all but the last download from history?"; `history.retention` is still `6 items`.
+  4. **Keep current setting** — wait: the dialog closes, bound 5 s; then 0.5 s.
+     - Check 4.1 [D3]: no dialog; the field shows 6; `history.retention` is `6 items`. Recorded, not judged: whether the focus is back in the number field.
+  5. Click the field, `Ctrl+A`, type `1`, then click **+** — wait: 1.5 s.
+     - Check 5.1 [D1, D2, D4]: the click left the field, so the typed 1 is asked about: one dialog with the same title, still open; `history.retention` is still `6 items`.
+  6. In the guest, hold the engine (`kill -STOP` on `bitwired`). **Remove from history** — wait: 1 s; record the dialog. `Esc` — wait: 1 s; record the dialog. Let the engine run (`kill -CONT`) — wait: the dialog closes, bound 5 s, and `history.retention` is `1 item`, bound 5 s.
+     - Check 6.1 [D2]: after the engine runs again the dialog is closed, `history.retention` is `1 item` and one download is listed. Recorded, not judged: while the engine was held, whether **Keep current setting** was off and whether `Esc` left the dialog open, and where the focus was (run T2050: both buttons off, the dialog stayed, the focus on the page body; issue #380).
+- Goal: nothing is saved by a button, the question is asked once, and a change that is slow to land still lands.
+- Not covered: a value the engine refuses after the question is answered (the alert at the top of the question, and a second refusal announced again): no way was found to make the engine refuse a value it had just counted for, from the real window. The arrow keys in the field. Days….
+
 ## QA-SET-01: Add a category of my own and have downloads sorted into it
 
 - Journey: make a category for a kind of file and see new downloads land in its folder.
