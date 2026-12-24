@@ -127,16 +127,15 @@ impl Engine {
         requeue_interrupted(&jobs).await?;
         regain_unknown(&jobs, &settings.get()).await?;
         let (kick, kicks) = mpsc::unbounded_channel();
-        let caps = ConnectionCaps::new(&settings.get(), Arc::clone(&jobs.clock));
         limits::configure(&jobs, &settings).await?;
         let shared = Shared {
+            caps: ConnectionCaps::new(&settings.get(), Arc::clone(&jobs.clock)),
             contexts: Contexts::new(ports.credentials, Arc::clone(&jobs.state)),
             jobs,
             storage: ports.storage,
             protocols: ports.protocols.into_iter().map(Gateway::new).collect(),
             settings,
             checkpointer: Checkpointer::default(),
-            caps,
             net_env: ports.net_env,
             random: ports.random,
             verifiers: ports.verifiers,
