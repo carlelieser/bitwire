@@ -73,13 +73,13 @@ export const DEFAULT_SECTIONS: DefaultSection[] = [
   {
     label: "Limits",
     docRefs: [
-      `${SETTINGS}, Limits: "Limit download speed | Switch, number, unit (KB/s, MB/s) | Off"; "Presets | Editable list; used by the tray and the status-bar popover | 1, 5, 10 MB/s"; "Yield to other apps | Switch: "Slows downloads when other apps need the network." | Off"`,
+      `${SETTINGS}, Limits: "Limit download speed | Switch, number, unit (KB/s, MB/s) | Off"; "Presets | Editable list; used by the tray and the status-bar popover | 1, 5, 10 MB/s""`,
+      `${SETTINGS}, Limits: "Yield to other apps (\`v1\`, F-2.12; left out until built)"`,
       `${SETTINGS}, Limits: "Presets lists each as "5 MB/s" with **Remove**, and a field with **Add**"`,
     ],
     rows: [
       { label: "Limit download speed", shown: "Off", values: OFF },
       { label: "Presets", shown: "1 MB/s, 5 MB/s, 10 MB/s", texts: ["1 MB/s", "5 MB/s", "10 MB/s"] },
-      { label: "Yield to other apps", shown: 'Off, with "Slows downloads when other apps need the network."', values: OFF, texts: ["Slows downloads when other apps need the network."] },
     ],
   },
   {
@@ -144,7 +144,6 @@ const ENGINE_DEFAULTS: Record<string, unknown> = {
   "connections.per_host": 16,
   "connections.global": 64,
   "retry.max_attempts": 10,
-  "limits.auto": false,
 };
 
 /** Compares `settings.get` with the documented defaults; `shown` is the whole answer, for the record. */

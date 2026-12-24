@@ -125,11 +125,11 @@ async function runSet40(context: ScenarioContext): Promise<boolean> {
   return isAllDefault;
 }
 
-const ADAPTERS = 'FEATURES §F-6.1: "All built-in protocols, storage, and post-steps are adapters behind core ports. Visible to users only as a list under Settings → Advanced → Adapters."';
+const ADAPTERS = 'FEATURES §F-6.1: "All built-in protocols, storage, and post-steps are adapters behind core ports. The person never meets adapters as such: they see the protocols of F-2, and a plugin\'s adapters under that plugin in Settings → Plugins (F-6.2)."';
 
 const ADP01 = {
-  list: spec("1.1", [ADAPTERS], "Settings → Advanced shows a list titled Adapters naming the built-in adapters", "S3"),
-  only: spec("1.2", [ADAPTERS], 'searching the settings for "adapter" finds the Advanced section and no other', "S3"),
+  list: spec("1.1", [ADAPTERS], "Settings → Advanced shows no list of adapters", "S3"),
+  only: spec("1.2", [ADAPTERS], 'searching the settings for "adapter" finds no section', "S3"),
 };
 
 async function runAdp01(context: ScenarioContext): Promise<boolean> {
@@ -138,15 +138,15 @@ async function runAdp01(context: ScenarioContext): Promise<boolean> {
   const view = (await readSections(context, ["Advanced"])).get("Advanced");
   const text = view?.text ?? "";
   const hasList = /\bAdapters\b/.test(text);
-  context.record.verify(ADP01.list, { isMet: hasList, observed: hasList ? text : `no Adapters list; Advanced shows:\n${text}`, evidence: ["section-advanced.frame.png", "section-advanced.window.png", "section-advanced.text.txt"] });
+  context.record.verify(ADP01.list, { isMet: !hasList, observed: `${hasList ? "an Adapters list" : "no Adapters list"}; Advanced shows:\n${text}`, evidence: ["section-advanced.frame.png", "section-advanced.window.png", "section-advanced.text.txt"] });
   const found = await searchFor(context, "adapter");
   const shots = await context.evidence.step("step1-search-adapter", app);
-  context.record.verify(ADP01.only, { isMet: JSON.stringify(found) === '["Advanced"]', observed: `sections found for "adapter": ${found.join(", ") || "none"}\n${await app.text()}`, evidence: shots });
-  return hasList;
+  context.record.verify(ADP01.only, { isMet: found.length === 0, observed: `sections found for "adapter": ${found.join(", ") || "none"}\n${await app.text()}`, evidence: shots });
+  return !hasList && found.length === 0;
 }
 
 export const SETTINGS_SCENARIOS: Scenario[] = [
   { id: "QA-SET-00", title: "The sections the Settings window has", checks: Object.values(SET00), run: runSet00 },
   { id: "QA-SET-40", title: "Every section shows the documented defaults", checks: [SET40.window, ...SECTION_SPECS.values(), SET40.restore, SET40.engine], run: runSet40 },
-  { id: "QA-ADP-01", title: "The adapter list", checks: Object.values(ADP01), run: runAdp01 },
+  { id: "QA-ADP-01", title: "Adapters are not shown as such", checks: Object.values(ADP01), run: runAdp01 },
 ];

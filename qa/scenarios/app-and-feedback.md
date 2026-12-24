@@ -85,13 +85,14 @@ as in [add.md](add.md); Teardown: revert the VM to `qa-base`.
      - Check 7.1 [D6]: no modal alert dialog appeared except a destructive confirmation.
 - Goal: each kind of message appears in its documented place and form.
 
-## QA-ADP-01: The adapter list
+## QA-ADP-01: Adapters are not shown as such
 
-- Journey: see which protocols this build handles.
+- Journey: look for the engine's inner parts in Settings and find none.
 - Criticality: C3.
-- Documentation: D1 `FEATURES.md` §F-6.1: "All built-in protocols, storage, and post-steps are adapters behind core ports. Visible to users only as a list under Settings → Advanced → Adapters."; D2 same, Accept: "`xtask check-layers` passes; every built-in adapter passes its port's contract suite." (a build check, not observable in the window: not scored by QA).
+- Documentation: D1 `FEATURES.md` §F-6.1: "All built-in protocols, storage, and post-steps are adapters behind core ports. The person never meets adapters as such: they see the protocols of F-2, and a plugin's adapters under that plugin in Settings → Plugins (F-6.2)."; D2 same, Accept: "`xtask check-layers` passes; every built-in adapter passes its port's contract suite." (a build check, not observable in the window: not scored by QA).
+- Changed 2026-12-24: D1 used to say adapters were "Visible to users only as a list under Settings → Advanced → Adapters", and the checks looked for that list. P-51 (QA-QB3) dropped the list and #232 rewrote the sentence; the checks follow it. The plugin half of D1 is scored with Settings → Plugins (QA-SET-30) when that section is built.
 - Steps:
   1. Settings → Advanced — wait: the section, bound 5 s.
-     - Check 1.1 [D1]: a list titled Adapters shows the built-in adapters; its entries are recorded (HTTP(S) at least, as F-2.1 is built).
-     - Check 1.2 [D1]: adapters are named nowhere else in the window (the settings search for "adapter" finds only this list).
-- Goal: the list exists and names what the build can do.
+     - Check 1.1 [D1]: no list of adapters is shown.
+     - Check 1.2 [D1]: the settings search for "adapter" finds no section.
+- Goal: nothing in Settings names an adapter.

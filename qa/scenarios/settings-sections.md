@@ -36,7 +36,7 @@ QA-SET-00's. Categories is built (the line stopped naming it in #227).
   - D4 **Notifications**: "a switch per event, all on by default — Download finished, Download failed, Added while the window is hidden, Clipboard link detected"
   - D5 **Downloads** table: When a file already exists "Rename"; Look for published checksums "Off".
   - D6 **Connections** table: Per download 8; Per server 16; Total 64; Smallest segment "1 MiB"; Silent server timeout "30 s"; Show stalled after "10 s"; Retries per source 10; Longest requested wait "1 h".
-  - D7 **Limits** table: Limit download speed "Off"; Presets "1, 5, 10 MB/s"; Yield to other apps "Off", with "Slows downloads when other apps need the network."
+  - D7 **Limits** table: Limit download speed "Off"; Presets "1, 5, 10 MB/s". "Yield to other apps (`v1`, F-2.12; left out until built)" is not expected (P-51 answered QA-QB2, #232; the check asked for the row before that).
   - D8 **Advanced** table: Reserve disk space up front "Automatic"; If the server's file changes "Restart"; Skip certificate checks for "Empty" ("No hosts."), under "Downloads from these hosts aren't protected against tampering."; Stop engine when idle "10 min"; Data folder "Read-only path, **Reveal**".
   - D9 Reset: "Each section ends with **Restore defaults**, behind a confirmation dialog"
   - D10 `docs/TODO.md` Settings window: "General: open at login, language"; "Downloads: history retention; only **When a file already exists**, **Look for published checksums** and **Clear completed** are there"; "Advanced: diagnostics, experimental flags".
@@ -50,7 +50,7 @@ QA-SET-00's. Categories is built (the line stopped naming it in #227).
      - Check 2.3 [D4]: Notifications: four switches, all on.
      - Check 2.4 [D5, D10]: Downloads.
      - Check 2.5 [D6]: Connections, each value and unit.
-     - Check 2.6 [D7]: Limits, with the description under Yield to other apps exactly.
+     - Check 2.6 [D7]: Limits.
      - Check 2.7 [D8, D10]: Advanced; the Data folder shown is the engine's data folder in the guest.
      - Check 2.8 [D9]: every section ends with **Restore defaults**.
   3. Compare with the engine: `settings.get`.
@@ -132,9 +132,9 @@ QA-SET-00's. Categories is built (the line stopped naming it in #227).
      - Check 3.1 [D2]: **Your categories** lists "Raw data", `bin`, `/home/qa/Bins`, with **Edit…** and **Remove**.
      - Check 3.2 [D4]: `settings.get` `categories.user` holds one entry, id `raw-data`.
   4. Add FX-SMALL and FX-SIDECAR with the add dialog's defaults — wait: both Completed, bound 60 s.
-     - Check 4.1 [D5, D6]: `small.bin` is in `/home/qa/Bins` with the fixture's SHA-256; its Category reads "Raw data".
+     - Check 4.1 [D5, D6]: `small.bin` is in `/home/qa/Bins` with the fixture's SHA-256; its job's category in the engine is `raw-data`.
      - Check 4.2 [D5, D6, D7]: `file.iso` is in `/home/qa/Downloads/Disk images`.
-     - Check 4.3: the sidebar's categories list "Raw data" (`FEATURES.md` §F-5.1 Sidebar; sentence quoted when the scenario's harness code is written).
+     - Check 4.3: the sidebar's categories list "Raw data" (`FEATURES.md` §F-5.1 table, Sidebar: "All, states, queues, categories, tags (v1)").
 - Goal: the new category exists, and a matching download lands in its folder.
 - Keyboard-alone variant: the sheet opened, filled and saved by keyboard; `Enter` in the empty Extensions field saves it [D3].
 
