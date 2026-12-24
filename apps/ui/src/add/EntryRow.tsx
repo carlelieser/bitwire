@@ -85,9 +85,6 @@ export function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBas
       <Show when={props.form.count() > 1 && isOverwritten(props.entry) && !isReplaceRuledOut(preview())}>
         <div class="add-entry-note">{`Overwrite is on: an existing ${name()} is replaced.`}</div>
       </Show>
-      <Show when={props.entry.isAfterLostReply === true}>
-        <div class="add-entry-note">{props.entry.duplicate === undefined ? "The reply to its add was lost. Check it to send it again." : "The reply to its add was lost, and it is in downloads now. Choose what to do with it."}</div>
-      </Show>
       <PluginNotes notes={props.form.plugins.notes(props.entry)} />
       <Show when={props.entry.duplicate?.choice === "skip" && entryOptions(props.entry.request) !== undefined}>
         <div class="add-entry-note">Its options won't be applied while it is skipped.</div>

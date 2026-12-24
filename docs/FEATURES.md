@@ -3664,13 +3664,11 @@ has succeeded, whatever happens after: the dialog closes, the window selects
 the new jobs by their ids, and when their views could not be read back the
 toast says how many were added ("Added {n} downloads.").
 
-When the connection closes before a call is answered, the engine may have
-stored that call's jobs, so the dialog sends nothing again until it has
-asked (`job.checkDuplicates`, 500 rows a call) which of that call's rows the
-engine now has. Each it has becomes a duplicate of that job set to **Skip**,
-whatever it was set to, and says so under its name, so sending it again is
-the person's choice; the rest are sent again as they were. When that
-question fails too, the call's rows are unchecked instead. A row whose link
+When the connection closes before a call is answered, the alert says so, the
+rows of the calls added before it leave the dialog, and that call's rows stay
+as they were; the engine may have stored them, so **Download** may add them
+again until the dialog sends each row's add key, so a resend is answered as
+the same add (TODO). A row whose link
 is longer than the engine takes (64 KiB) is neither probed nor sent; and a
 row whose call alone is larger than one message (16 MiB), which the shell
 refuses before sending it, is unchecked and says why, so the other rows can
@@ -3845,9 +3843,6 @@ by the name `/Volumes` lists.
 | The key for cookies and headers can't be read (`data.error.detail: credentials_unreadable`) | Inline alert, error | Top of the dialog | "Bitwire can't keep new cookies and headers: the system keychain holds their key in a form it can't read." | **Retry** | Dialog stays open; input kept |
 | Engine rejects the add | Inline alert, error | Top of the dialog | The engine's reason, e.g. "storage.default_dir is not an existing folder", or the window's wording when the call never got an answer, e.g. "Bitwire isn't connected to the engine." | **Retry** | Dialog stays open; input kept, less the rows of earlier calls of the same Download, which were added |
 | Added, main window visible | None | — | — | — | Dialog closes; new jobs are selected and scrolled into view |
-| The reply to an add was lost (the connection closed before a `job.add` was answered), and asking again found rows the engine has | Inline alert, error; row note, info, under each such row | Top of the dialog; the row's note under its name | "The engine connection closed before the add was answered. {n} rows are already in downloads; choose what to do with each." ("1 row is"); the row: "The reply to its add was lost, and it is in downloads now. Choose what to do with it." | **Retry**; the row's Skip, Add again, Replace, set to **Skip** | Dialog stays open; the rows of earlier calls leave it; the note goes once the row is chosen for or checked |
-| The reply to an add was lost, and asking again found none of its rows | Inline alert, error | Top of the dialog | "The engine connection closed before the add was answered. Nothing of it was added; Download sends it again." | **Retry** | Dialog stays open; input kept, less the rows of earlier calls |
-| The reply to an add was lost, and the engine couldn't be asked again | Inline alert, error; row note, info | Top of the dialog; under each of the call's rows | "The engine connection closed before the add was answered, and Bitwire couldn't check what it added. The {n} rows it may have added are unchecked; check them to send them again." ("The row it may have added is"); the row: "The reply to its add was lost. Check it to send it again." | **Retry** | The call's rows unchecked |
 | A link longer than the engine takes (64 KiB, ARCHITECTURE §9.2) | Row status, error | Status column, the reason on the second line | "Too large", "Links may be at most 64 KiB." | — | Row unchecked and never probed; Download disabled while it is checked |
 | A row whose call alone is larger than one message (16 MiB), refused before it is sent | Row status, error | Status column, the reason on the second line | "Too large", with "This is too much to send to the engine at once: {size}, more than the {limit} it takes." | — | Row unchecked, so the other rows can be sent; checking it again lets it be tried again. A call of several rows refused so says it in the alert |
 | Added, but the new jobs could not be read back | Toast | Bottom-center of the main window | "Added {n} downloads." ("Added 1 download."), before any other notice of the add | — | Dialog closes; the new jobs are selected by id, and show as the list reads them |

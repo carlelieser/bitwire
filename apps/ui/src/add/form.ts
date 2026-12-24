@@ -13,7 +13,6 @@ import { nextWhere, type RowReader } from "./rows";
 import { sizeShare } from "./space";
 import { createTally } from "./tally";
 import { type AddPlugins, NO_PLUGINS } from "./pluginForms";
-import { isLostReply, lostReplyAlert, recheck } from "./lostReply";
 import { callShare, isSplit as isCallSplit } from "./callSize";
 import type { Batch } from "./pluginRows";
 import { type Added, AddFailure, DEFAULT_LIMITS, type Limits, submit } from "./submit";
@@ -53,13 +52,6 @@ function refuser({ plugins, paths }: { plugins: AddPlugins; paths: PathRefusals 
   };
 }
 
-/** After a lost reply: asks the engine which of the call's rows it has, and puts them back to the person's choice. */
-async function afterLostReply(api: EngineApi, list: ReturnType<typeof createEntries>, failure: AddFailure): Promise<string> {
-  const found = await recheck(api, failure.failed);
-  list.afterLostReply(failure.failed.map((entry) => entry.input), found.kind === "found" ? found.jobs : undefined);
-  return lostReplyAlert(found, failure.failed.length);
-}
-
 /** What the add form is made with besides its engine and text; `limits` are for tests. */
 export interface AddFormOptions {
   findJob: FindJob;
@@ -80,21 +72,17 @@ interface Sender {
 
 /**
  * Download and Add paused: the added jobs, or nothing when the add stopped.
- * A refused call puts its refusal where it belongs; a lost reply asks the
- * engine what it has first. Either way the rows of the calls added leave.
+ * A failed call puts its refusal where it belongs, and the rows of the
+ * calls added before it leave, so Download again sends none of them twice.
  */
 function createSend(api: EngineApi, deps: Sender) {
   const { list, plugins, limits, setFailure } = deps;
   const refuse = refuser({ plugins, paths: deps.paths }, list, setFailure);
-  const failed = async (error: unknown) => {
+  const failed = (error: unknown) => {
     if (error instanceof AddFailure) {
       list.drop(error.sent.map((entry) => entry.input));
     }
-    if (isLostReply(error)) {
-      setFailure(await afterLostReply(api, list, error));
-    } else {
-      refuse(error);
-    }
+    refuse(error);
   };
   return async (isPaused: boolean, chosenQueue: () => Promise<string | undefined>): Promise<Added | undefined> => {
     deps.setSubmitting(true);
@@ -108,7 +96,7 @@ function createSend(api: EngineApi, deps: Sender) {
       list.scrub();
       return added;
     } catch (error: unknown) {
-      await failed(error);
+      failed(error);
       return undefined;
     } finally {
       deps.setSubmitting(false);

@@ -6,7 +6,7 @@ import { AUTOMATIC } from "../category/match";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
 import { blankDraft, hasWholeSignIn, type RequestDraft } from "../request/model";
 import { type OptionField, type RequestRefusals, withoutRefusal } from "../request/refusal";
-import { checking, type DuplicateChoice, type DuplicateOf, type Entry, isAwaitingSignIn, isLinkTooLong, parseInputs, probed, publishedChecksum, refusedStatus, type Status } from "./model";
+import { checking, type DuplicateChoice, type Entry, isAwaitingSignIn, isLinkTooLong, parseInputs, probed, publishedChecksum, refusedStatus, type Status } from "./model";
 import { createProber, PROBE_DELAY_MS, type Update } from "./prober";
 import { createRowStore, type RowReader, type RowStore } from "./rows";
 
@@ -23,10 +23,10 @@ function entryEdits(update: Update) {
     update(input, (entry) => {
       const { sizeRefusal, ...rest } = entry;
       const kept = isLinkTooLong(input) ? { sizeRefusal } : {};
-      return { ...rest, ...kept, isChecked: !entry.isChecked, isHeldBack: false, isAfterLostReply: false };
+      return { ...rest, ...kept, isChecked: !entry.isChecked, isHeldBack: false };
     });
   const choose = (input: string, choice: DuplicateChoice) =>
-    update(input, (entry) => (entry.duplicate === undefined ? entry : { ...entry, duplicate: { ...entry.duplicate, choice }, isAfterLostReply: false }));
+    update(input, (entry) => (entry.duplicate === undefined ? entry : { ...entry, duplicate: { ...entry.duplicate, choice } }));
   /** Overwrite replaces the file of the typed name, so a cleared name lets go of it. */
   const setName = (input: string, name: string) => update(input, (entry) => ({ ...entry, name, ...(name.trim() === "" ? { isOverwriting: false } : {}) }));
   const setOverwrite = (input: string, isOverwriting: boolean) => update(input, (entry) => ({ ...entry, isOverwriting }));
@@ -64,22 +64,7 @@ function rowActions(rows: RowStore, cancel: (input: string) => boolean) {
     const statusOf = (entry: Entry): Status => (isStale ? { kind: "refused" } : refusedStatus(entry));
     rows.update(input, (entry) => ({ ...entry, status: statusOf(entry), refusals }));
   };
-  /**
-   * The rows of an add whose reply was lost, as asking again found them: a row
-   * the engine now has is a duplicate of that job, set to Skip until chosen
-   * again; when the engine could not be asked, every row is unchecked.
-   */
-  const afterLostReply = (inputs: readonly string[], found: ReadonlyMap<string, DuplicateOf> | undefined) =>
-    inputs.forEach((input) =>
-      rows.update(input, (entry) => {
-        if (found === undefined) {
-          return { ...entry, isChecked: false, isAfterLostReply: true };
-        }
-        const job = found.get(input);
-        return job === undefined ? entry : { ...entry, duplicate: { of: job, choice: "skip" }, isAfterLostReply: true };
-      }),
-    );
-  return { scrub, refuse, forgetOverwrites, afterLostReply };
+  return { scrub, refuse, forgetOverwrites };
 }
 
 /** The row whose name and checksum show: the one picked, or the only one. */

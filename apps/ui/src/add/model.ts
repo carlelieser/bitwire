@@ -69,8 +69,6 @@ export interface Entry {
   duplicate?: { of: DuplicateOf; choice: DuplicateChoice };
   /** Why the row can't be sent as it is: its link is longer than the engine takes, or its call was too large to send. */
   sizeRefusal?: string;
-  /** Set when the reply to the add that sent this row was lost, until the row is chosen for or checked again. */
-  isAfterLostReply?: boolean;
   /** The Advanced section's options for this row; their values are secrets and live only while the dialog is open. */
   request: RequestDraft;
   refusals: RequestRefusals;

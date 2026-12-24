@@ -75,6 +75,7 @@ Running downloads keep the settings they started with, except speed limits, whic
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
+| The add dialog after a lost reply (FEATURES "Add dialog"): send each row's add key, and send the call's rows again with the same keys, so a resend never adds a job twice; until then the alert says the connection closed and Download may add the call's rows again | Add keys in the engine (#226, A-37) | v0.1 |
 | Welcome flow (FEATURES F-5.1): not built; until it is, the first launch opens on the main window | MVP build | MVP |
 | Crash reports (FEATURES F-7.3): not built; until they are, Bitwire saves none | MVP build | MVP |
 | Private jobs (FEATURES F-7.3, `--private`): not built; until they are, every job keeps its history | MVP build | MVP |
