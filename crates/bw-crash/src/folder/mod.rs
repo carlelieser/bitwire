@@ -15,6 +15,11 @@ use bw_core::time::Timestamp;
 
 use crate::Report;
 
+mod saved;
+
+use saved::PARTIAL;
+pub use saved::Saved;
+
 /// The most reports a folder keeps; the oldest goes first.
 pub const KEPT: usize = 10;
 
@@ -36,24 +41,11 @@ thread_local! {
 }
 
 const FOLDER: &str = "crashes";
-const EXTENSION: &str = ".json";
-/// A report being written, renamed to its name once it is whole.
-const PARTIAL: &str = ".partial";
 
 /// The crash reports of one data folder.
 #[derive(Clone, Debug)]
 pub struct Reports {
     folder: PathBuf,
-}
-
-/// A report in the folder.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Saved {
-    pub time: Timestamp,
-    /// The id of the process that wrote it.
-    pub pid: u32,
-    counter: u64,
-    name: String,
 }
 
 /// What this process wrote.
@@ -68,7 +60,7 @@ impl Run {
     fn wrote(&self, folder: &Path, name: &str) -> bool {
         self.written
             .iter()
-            .any(|(into, saved)| into == folder && saved.name == name)
+            .any(|(into, saved)| into == folder && saved.name() == name)
     }
 
     fn wrote_at(&self, folder: &Path, time: Timestamp) -> bool {
@@ -91,60 +83,6 @@ impl Drop for WritingHere {
     fn drop(&mut self) {
         IS_WRITING_HERE.set(false);
     }
-}
-
-impl Saved {
-    fn new(time: Timestamp, pid: u32, counter: u64) -> Self {
-        let seconds = time.0.max(0);
-        Self {
-            time: Timestamp(seconds),
-            pid,
-            counter,
-            name: format!("{seconds}-{pid}-{counter}{EXTENSION}"),
-        }
-    }
-
-    /// The report a file of the folder is, by its name; none for any
-    /// other file.
-    fn named(name: &str) -> Option<Self> {
-        let mut parts = name.strip_suffix(EXTENSION)?.split('-');
-        let (Some(time), Some(pid), Some(counter), None) =
-            (parts.next(), parts.next(), parts.next(), parts.next())
-        else {
-            return None;
-        };
-        let saved = Self::new(Timestamp(number(time)?), number(pid)?, number(counter)?);
-        // Digits as this module writes them, with no zero before them.
-        (saved.name == name).then_some(saved)
-    }
-
-    /// A report or one half written, by its file's name.
-    fn of_file(name: &str) -> Option<Self> {
-        let Some(finished) = name.strip_suffix(PARTIAL) else {
-            return Self::named(name);
-        };
-        let partial = Self::named(finished)?;
-        Some(Self {
-            name: name.to_owned(),
-            ..partial
-        })
-    }
-
-    /// The file's name, such as `1766590212-4120-0.json`.
-    pub fn name(&self) -> &str {
-        &self.name
-    }
-
-    /// Newest second first; within a second, in the order written.
-    fn is_listed_before(&self, other: &Self) -> std::cmp::Ordering {
-        let order = |saved: &Self| (saved.pid, saved.counter);
-        other.time.cmp(&self.time).then(order(self).cmp(&order(other)))
-    }
-}
-
-fn number<T: std::str::FromStr>(text: &str) -> Option<T> {
-    let is_digits = !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
-    text.parse().ok().filter(|_| is_digits)
 }
 
 impl Reports {
@@ -175,7 +113,7 @@ impl Reports {
 
     /// A saved report's text, exactly as it was written.
     pub fn text(&self, saved: &Saved) -> io::Result<String> {
-        fs::read_to_string(self.folder.join(&saved.name))
+        fs::read_to_string(self.folder.join(saved.name()))
     }
 
     /// Writes `report` as one of `at` under a name no file holds, then
@@ -210,12 +148,12 @@ impl Reports {
         for _ in 0..NAMES_TRIED {
             let saved = Saved::new(at, std::process::id(), run.next);
             run.next += 1;
-            let path = self.folder.join(&saved.name);
+            let path = self.folder.join(saved.name());
             // A name the system cannot tell is free is taken.
             if path.try_exists().unwrap_or(true) {
                 continue;
             }
-            let partial = self.folder.join(format!("{}{PARTIAL}", saved.name));
+            let partial = self.folder.join(format!("{}{PARTIAL}", saved.name()));
             let written = private_file(&partial).and_then(|file| {
                 write_whole(file, text)
                     .and_then(|()| fs::rename(&partial, &path))
@@ -241,7 +179,7 @@ impl Reports {
             let Some(saved) = name.to_str().and_then(Saved::of_file) else {
                 continue;
             };
-            if run.wrote(&self.folder, &saved.name) {
+            if run.wrote(&self.folder, saved.name()) {
                 ours += 1;
             } else {
                 others.push(saved);
@@ -250,7 +188,7 @@ impl Reports {
         others.sort_by(Saved::is_listed_before);
         let mut removed = Ok(());
         for old in others.iter().skip(KEPT.saturating_sub(ours)) {
-            removed = removed.and(gone(fs::remove_file(self.folder.join(&old.name))));
+            removed = removed.and(gone(fs::remove_file(self.folder.join(old.name()))));
         }
         removed
     }
