@@ -1,12 +1,18 @@
-/* The welcome flow (FEATURES F-5.1; DESIGN §2). Every value comes from a token. */
+/* The welcome flow (FEATURES F-5.1; DESIGN §2). Values come from tokens; the step's width is its reading measure. */
 
 .welcome {
   display: flex;
-  justify-content: center;
+  flex-direction: column;
   height: 100%;
-  padding: var(--space-6);
   overflow-y: auto;
   background: var(--surface-1);
+}
+
+.welcome-body {
+  display: flex;
+  flex: 1;
+  justify-content: center;
+  padding: var(--space-6);
 }
 
 .welcome-step {
@@ -50,16 +56,15 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
-@media (max-width: 520px) {
-  .welcome {
-    padding: var(--space-4);
-  }
+.welcome-refused {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
 
-  .welcome .setting {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-1);
-  }
+.welcome-refused p {
+  margin: 0;
 }

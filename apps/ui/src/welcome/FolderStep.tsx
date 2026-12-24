@@ -7,7 +7,13 @@ import type { StepProps } from "./step";
 export function FolderStep(props: StepProps) {
   return (
     <>
-      <FolderSetting engine={props.settings} label={labelOf("general", "folder")} chooseFolder={props.shell.chooseFolder} />
+      <FolderSetting
+        engine={props.settings}
+        label={labelOf("general", "folder")}
+        chooseFolder={props.shell.chooseFolder}
+        onProblem={(problem) => props.reportProblem("folder", problem)}
+        onEmptied={() => props.unstage("storage.default_dir")}
+      />
       <EngineSwitchSetting engine={props.settings} setting="storage.sort_by_category" label={labelOf("general", "sortByCategory")} />
     </>
   );

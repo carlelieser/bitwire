@@ -1,7 +1,7 @@
 // Whether the main window shows the welcome flow (FEATURES F-5.1): decided
 // from `welcome.version`, which the engine keeps per data folder (A-71).
 
-import { type Accessor, createMemo } from "solid-js";
+import { type Accessor, createMemo, createSignal } from "solid-js";
 
 import type { Connection } from "../engine/connection";
 import type { EngineSettingsStore } from "../settings/engine";
@@ -12,8 +12,12 @@ export const WELCOME_VERSION = 1;
 /** `unread`: the value is not known yet; `flow`: the flow shows; `window`: the main window shows. */
 export type WelcomeGate = "unread" | "flow" | "window";
 
+export const MISSING_MARK_WARNING = "settings view has no welcome.version; treated as set up";
+
 export interface GateFacts {
-  /** `undefined` until the engine has answered. */
+  /** The engine has answered with its settings. */
+  hasView: boolean;
+  /** `undefined` when the answer has no `welcome.version`. */
   version: number | undefined;
   hasReadFailed: boolean;
   /** The engine is away, so no answer is coming. */
@@ -21,19 +25,39 @@ export interface GateFacts {
 }
 
 export function gateFor(facts: GateFacts): WelcomeGate {
-  if (facts.version !== undefined) {
-    return facts.version < WELCOME_VERSION ? "flow" : "window";
+  if (facts.hasView) {
+    return facts.version !== undefined && facts.version < WELCOME_VERSION ? "flow" : "window";
   }
   return facts.hasReadFailed || facts.isStopped ? "window" : "unread";
 }
 
-/** Once the main window shows, it stays: a later read or a reset of the mark never swaps it for the flow. */
-export function createWelcomeGate(settings: EngineSettingsStore, connection: Accessor<Connection>): Accessor<WelcomeGate> {
-  return createMemo<WelcomeGate>(
-    (previous) =>
-      previous === "window"
-        ? previous
-        : gateFor({ version: settings.view()?.["welcome.version"], hasReadFailed: settings.failure() !== undefined, isStopped: connection().kind === "stopped" }),
-    "unread",
-  );
+/**
+ * The gate once the window is up: once the main window shows it stays, a
+ * later read or a reset of the mark never swaps it for the flow. A mark the
+ * settings report as fixed is final: the flow never writes it (ARCHITECTURE §8.1).
+ */
+export function createWelcomeGate(settings: EngineSettingsStore, connection: Accessor<Connection>) {
+  const [isLeft, setIsLeft] = createSignal(false);
+  const [isEnding, setIsEnding] = createSignal(false);
+  const decide = (): WelcomeGate => {
+    const view = settings.view();
+    const facts = { hasView: view !== undefined, version: view?.["welcome.version"], hasReadFailed: settings.failure() !== undefined, isStopped: connection().kind === "stopped" };
+    if (facts.hasView && facts.version === undefined) {
+      console.warn(MISSING_MARK_WARNING);
+    }
+    return gateFor(facts);
+  };
+  const gate = createMemo<WelcomeGate>((previous) => (previous === "window" || isLeft() ? "window" : decide()), "unread");
+  return {
+    gate,
+    /** Whether a variable, a flag or the policy fixes the mark, so it is never written. */
+    isMarkFixed: () => settings.fixedBy("welcome.version") !== undefined,
+    /** Whether the flow itself is ending, so its closing is not another client's doing. */
+    isEnding,
+    setEnding: setIsEnding,
+    /** Shows the main window now, writing nothing; the flow shows again at the next start unless the mark was written. */
+    leave: () => (setIsEnding(true), setIsLeft(true)),
+  };
 }
+
+export type WelcomeGateStore = ReturnType<typeof createWelcomeGate>;

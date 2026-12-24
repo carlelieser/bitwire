@@ -5,7 +5,7 @@
 import { createSignal } from "solid-js";
 
 import type { SettingsPatchParams, SettingsView } from "../engine/rpc.gen";
-import type { EngineSettingsStore } from "../settings/engine";
+import type { EngineSettingsStore, SettingsKey } from "../settings/engine";
 
 export function createStagedSettings(engine: EngineSettingsStore) {
   const [pending, setPending] = createSignal<SettingsPatchParams>({});
@@ -13,12 +13,17 @@ export function createStagedSettings(engine: EngineSettingsStore) {
     const current = engine.view();
     return current === undefined ? undefined : ({ ...current, ...pending() } as SettingsView);
   };
+  const hold = async (changes: SettingsPatchParams) => {
+    setPending((held) => ({ ...held, ...changes }));
+    return undefined;
+  };
   const store: EngineSettingsStore = {
     ...engine,
     view,
-    patch: async (changes) => {
-      setPending((held) => ({ ...held, ...changes }));
-      return undefined;
+    patch: hold,
+    tryPatch: hold,
+    reset: async () => {
+      throw new Error("A welcome step cannot reset settings: its choices wait for Continue.");
     },
   };
   return {
@@ -27,5 +32,11 @@ export function createStagedSettings(engine: EngineSettingsStore) {
     pending,
     /** Drops the held changes, as Skip and Back do. */
     discard: () => setPending({}),
+    /** Drops what is held for one setting, so its control shows the engine's value again. */
+    unstage: (key: SettingsKey) =>
+      setPending((held) => {
+        const { [key]: _dropped, ...rest } = held;
+        return rest;
+      }),
   };
 }

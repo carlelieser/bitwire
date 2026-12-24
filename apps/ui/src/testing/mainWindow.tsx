@@ -37,20 +37,22 @@ function asShellConnects(transport: FakeTransport): FakeTransport {
   });
 }
 
-/** `shellCalls` is what the fake shell was asked to do, such as `openJobFile {id}`. `prepare` runs on the engine and the cleared local storage before the window opens. */
-export async function mountMainWindow(scenario: Scenario = SCENARIOS.all, prepare: (engine: FakeEngine) => void = () => undefined) {
+/** `isConnecting` leaves the connection pending for good. `shellCalls` is what the fake shell was asked to do, such as `openJobFile {id}`. `prepare` runs on the engine and the cleared local storage before the window opens. */
+export async function mountMainWindow(scenario: Scenario = SCENARIOS.all, prepare: (engine: FakeEngine) => void = () => undefined, isConnecting = false) {
   vi.stubGlobal("ResizeObserver", StillObserver);
   localStorage.clear();
   const engine = new FakeEngine(scenario, NOW);
   prepare(engine);
   const link = new FakeTransport(engine, scenario.connection);
-  const transport = asShellConnects(link);
+  const connected = asShellConnects(link);
+  /** An engine that has not answered `api.hello` yet. */
+  const transport = isConnecting ? Object.assign(Object.create(connected) as FakeTransport, { connect: () => new Promise<never>(() => undefined) }) : connected;
   const shellCalls: string[] = [];
-  const { shell } = createFakeShell({ desktop: scenario.desktop, leftOver: scenario.leftOver, channel: CHANNEL, addText: "", updateResult: scenario.updateResult, openSettings: () => undefined }, shellCalls);
+  const { shell, showAdd } = createFakeShell({ desktop: scenario.desktop, leftOver: scenario.leftOver, channel: CHANNEL, addText: "", updateResult: scenario.updateResult, openSettings: () => undefined }, shellCalls);
   render(() => <App transport={transport} shell={shell} client={createClientSettingsFor(shell)} />);
   await settleReads();
   await redrawn();
   /** The engine goes away and comes back: the window gets a new session, as after the shell's reconnect. */
   const reconnect = async () => void (await link.restart());
-  return { engine, transport, reconnect, shellCalls };
+  return { engine, transport, reconnect, shellCalls, showAdd };
 }

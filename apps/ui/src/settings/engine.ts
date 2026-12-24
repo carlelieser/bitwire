@@ -7,6 +7,7 @@ import { reasonOf } from "../engine/errors";
 import { lockedNote } from "../engine/locked";
 import { limitRefusal } from "../limits/refusal";
 import { allowedRefusal } from "./allowed";
+import { folderRefusal } from "./folderRefusal";
 import { retentionRefusal } from "./retention";
 import { resetRefusal } from "./categories/restore";
 import type { EngineApi, SettingSource, SettingsChangedEvent, SettingsPatchParams, SettingsView } from "../engine/rpc.gen";
@@ -57,9 +58,13 @@ export function createEngineSettings(api: EngineApi, transport: EngineTransport,
       return error;
     }
   };
-  const change = async (call: Promise<SettingsView>): Outcome => {
+  const change = async (call: Promise<SettingsView>, changes: SettingsPatchParams): Outcome => {
     const error = await attempt(call);
-    return error === undefined ? undefined : (limitRefusal(error) ?? retentionRefusal(error) ?? allowedRefusal(error) ?? reasonOf(error));
+    if (error === undefined) {
+      return undefined;
+    }
+    const folder = "storage.default_dir" in changes ? folderRefusal(error) : undefined;
+    return folder ?? limitRefusal(error) ?? retentionRefusal(error) ?? allowedRefusal(error) ?? reasonOf(error);
   };
   const isReady = () => isConnected() && view() !== undefined;
   return {
@@ -73,7 +78,7 @@ export function createEngineSettings(api: EngineApi, transport: EngineTransport,
     isPolicyLocked: (key: SettingsKey) => view()?.sources?.[key]?.layer === "policy",
     /** Whether `key` can be changed now. */
     isEditable: (key: SettingsKey) => isReady() && fixedBy(view()?.sources?.[key]) === undefined,
-    patch: (changes: SettingsPatchParams) => change(api.settingsPatch(changes)),
+    patch: (changes: SettingsPatchParams) => change(api.settingsPatch(changes), changes),
     /** The refusal itself, for a section that words it from the engine's data; `undefined` when the engine did as asked. */
     tryPatch: (changes: SettingsPatchParams) => attempt(api.settingsPatch(changes)),
     /** Every setting but the category lists and `welcome.version` when no keys are given. */

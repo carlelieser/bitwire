@@ -18,3 +18,9 @@ export function firstRunPolicySettings(): SettingsView {
   const fixed = { "storage.default_dir": "/Volumes/Shared/Downloads", "storage.sort_by_category": true } as const;
   return { ...settings, ...fixed, sources: { ...settings.sources, "storage.default_dir": POLICY_SOURCE, "storage.sort_by_category": POLICY_SOURCE } };
 }
+
+/** A first run where the managed policy fixes the mark at 0: the flow shows, and is closed for the run without writing it. */
+export function firstRunPolicyMarkSettings(): SettingsView {
+  const settings = firstRunSettings();
+  return { ...settings, sources: { ...settings.sources, "welcome.version": POLICY_SOURCE } };
+}

@@ -4,6 +4,9 @@
 import { onMount, Show } from "solid-js";
 
 import { Button, InlineAlert } from "../components";
+import type { Connection } from "../engine/connection";
+import { ConnectionBanner } from "../engine/ConnectionBanner";
+import { endSentence } from "../engine/errors";
 import type { EngineSettingsStore } from "../settings/engine";
 import type { Shell } from "../shell";
 import { createWelcome, type Welcome } from "./createWelcome";
@@ -15,37 +18,68 @@ export interface WelcomeFlowProps {
   steps: readonly WelcomeStepSpec[];
   engine: EngineSettingsStore;
   shell: Shell;
-  /** Called once the flow is finished or skipped and its mark is written. */
+  connection: Connection;
+  onRestartEngine: () => void;
+  /** The mark is fixed by a variable, a flag or the policy, so the flow never writes it. */
+  isMarkFixed: () => boolean;
+  /** Called once the flow has ended and its writes are done. */
   onFinish: () => void;
+  /** Called with `true` as a write that ends the flow starts, and with `false` if it is refused. */
+  onEnding: (isEnding: boolean) => void;
+  /** **Open Bitwire anyway**: the main window, with nothing written. */
+  onLeave: () => void;
 }
 
 export function WelcomeFlow(props: WelcomeFlowProps) {
-  const flow = createWelcome({ stepCount: () => props.steps.length, engine: props.engine, onFinish: props.onFinish });
+  const flow = createWelcome({ stepCount: () => props.steps.length, engine: props.engine, isMarkFixed: props.isMarkFixed, onFinish: props.onFinish, onEnding: props.onEnding });
   return (
     <div class="welcome">
-      <Show when={props.steps[flow.index()]} keyed>
-        {(step) => <StepView step={step} flow={flow} shell={props.shell} total={props.steps.length} />}
-      </Show>
+      <ConnectionBanner connection={props.connection} onRestart={props.onRestartEngine} />
+      <div class="welcome-body">
+        <Show when={props.steps[flow.index()]} keyed>
+          {(step) => <StepView step={step} flow={flow} shell={props.shell} onLeave={props.onLeave} />}
+        </Show>
+      </div>
     </div>
   );
 }
 
 /** A step is a new element, so focus starts on its title and a screen reader hears it with the progress. */
-function StepView(props: { step: WelcomeStepSpec; flow: Welcome; shell: Shell; total: number }) {
+function StepView(props: { step: WelcomeStepSpec; flow: Welcome; shell: Shell; onLeave: () => void }) {
   let title: HTMLHeadingElement | undefined;
   onMount(() => title?.focus());
   return (
     <section class="welcome-step" aria-labelledby="welcome-title">
       <p id="welcome-progress" class="welcome-progress">
-        Step <span class="numeric">{props.flow.index() + 1}</span> of <span class="numeric">{props.total}</span>
+        Step <span class="numeric">{props.flow.index() + 1}</span> of <span class="numeric">{props.flow.total()}</span>
       </p>
       <h1 id="welcome-title" class="welcome-title" tabindex="-1" aria-describedby="welcome-progress" ref={title}>
         {props.step.title}
       </h1>
-      <props.step.Content settings={props.flow.settings} shell={props.shell} />
-      <Show when={props.flow.error()}>{(reason) => <InlineAlert severity="danger">{reason()}</InlineAlert>}</Show>
+      <props.step.Content settings={props.flow.settings} shell={props.shell} reportProblem={props.flow.reportProblem} unstage={props.flow.unstage} />
+      <Show when={props.flow.error()}>{(reason) => <Refused reason={reason()} flow={props.flow} onLeave={props.onLeave} />}</Show>
       <Buttons step={props.step} flow={props.flow} />
     </section>
+  );
+}
+
+/** The engine refused a write: why, and the two ways on. */
+function Refused(props: { reason: string; flow: Welcome; onLeave: () => void }) {
+  return (
+    <div class="welcome-refused">
+      <InlineAlert severity="danger">
+        <p>Bitwire couldn't save your setup: {endSentence(props.reason)}</p>
+        <p>Setup will show again the next time Bitwire starts.</p>
+      </InlineAlert>
+      <div class="welcome-actions-end">
+        <Button disabled={props.flow.isBusy()} onClick={() => void props.flow.tryAgain()}>
+          Try again
+        </Button>
+        <Button disabled={props.flow.isBusy()} onClick={props.onLeave}>
+          Open Bitwire anyway
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -67,7 +101,7 @@ function Buttons(props: { step: WelcomeStepSpec; flow: Welcome }) {
             Skip
           </Button>
         </Show>
-        <Button variant="primary" isBusy={props.flow.isBusy()} onClick={() => void props.flow.next()}>
+        <Button variant="primary" disabled={props.flow.isHeld()} isBusy={props.flow.isBusy()} onClick={() => void props.flow.next()}>
           {forward()}
         </Button>
       </div>

@@ -71,17 +71,36 @@ export function ChoiceSetting<Key extends KeysOf<string>>(props: ChoiceSettingPr
   );
 }
 
-export function FolderSetting(props: { engine: EngineSettingsStore; label: string; chooseFolder: (current: string) => Promise<string | null> }) {
+export interface FolderSettingProps {
+  engine: EngineSettingsStore;
+  label: string;
+  chooseFolder: (current: string) => Promise<string | null>;
+  /** Told the row's message whenever it changes, `undefined` when there is none. */
+  onProblem?: (problem: string | undefined) => void;
+  /** Called, instead of refusing, when the field is emptied; the row then shows the value in effect again. */
+  onEmptied?: () => void;
+}
+
+export function FolderSetting(props: FolderSettingProps) {
   const draft = createDraft({
     current: () => props.engine.view()?.["storage.default_dir"] ?? "",
-    check: (text) => (isAbsoluteFolder(text) ? { value: text.trim() } : { problem: "Enter a full path, starting from the drive or root folder." }),
+    check: (text) => (isAbsoluteFolder(text) ? { value: text.trim() } : { problem: "Enter a full folder path." }),
     send: (folder) => props.engine.patch({ "storage.default_dir": folder }),
   });
   createEffect(on(props.engine.resets, draft.clear, { defer: true }));
+  createEffect(() => props.onProblem?.(draft.problem()));
+  const commit = async (text: string) => {
+    if (props.onEmptied !== undefined && text.trim() === "") {
+      props.onEmptied();
+      draft.clear();
+      return;
+    }
+    await draft.commit(text);
+  };
   const choose = async () => {
     const folder = await props.chooseFolder(draft.text());
     if (folder !== null) {
-      await draft.commit(folder);
+      await commit(folder);
     }
   };
   const messageId = "storage.default_dir-message";
@@ -98,8 +117,8 @@ export function FolderSetting(props: { engine: EngineSettingsStore; label: strin
           disabled={!props.engine.isEditable("storage.default_dir")}
           value={draft.text()}
           onInput={(event) => draft.edit(event.currentTarget.value)}
-          onBlur={(event) => void draft.commit(event.currentTarget.value)}
-          onKeyDown={(event) => event.key === "Enter" && !isComposingKey(event) && void draft.commit(event.currentTarget.value)}
+          onBlur={(event) => void commit(event.currentTarget.value)}
+          onKeyDown={(event) => event.key === "Enter" && !isComposingKey(event) && void commit(event.currentTarget.value)}
         />
         <Button disabled={!props.engine.isEditable("storage.default_dir")} onClick={() => void choose()}>
           Choose…

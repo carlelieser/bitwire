@@ -2,13 +2,17 @@
 
 import type { Component } from "solid-js";
 
-import type { EngineSettingsStore } from "../settings/engine";
+import type { EngineSettingsStore, SettingsKey } from "../settings/engine";
 import type { Shell } from "../shell";
 
 export interface StepProps {
   /** The settings the step's controls read and write; what they write waits for Continue. */
   settings: EngineSettingsStore;
   shell: Shell;
+  /** A control says its text fails its check (`undefined`: it passes), and Continue waits while any does. */
+  reportProblem: (control: string, problem: string | undefined) => void;
+  /** Drops what the step holds for a setting, so its control shows the value in effect again. */
+  unstage: (key: SettingsKey) => void;
 }
 
 export interface WelcomeStepSpec {

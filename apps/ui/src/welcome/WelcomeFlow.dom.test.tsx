@@ -1,49 +1,16 @@
-import { render, screen } from "@solidjs/testing-library";
-import { createRoot } from "solid-js";
-import { describe, expect, it, vi } from "vitest";
+import { screen } from "@solidjs/testing-library";
+import { describe, expect, it } from "vitest";
 
-import { EngineApi, type SettingsView } from "../engine/rpc.gen";
-import { FakeEngine } from "../preview/engine";
-import { type Scenario, SCENARIOS } from "../preview/scenario";
-import { createFakeShell } from "../preview/shell";
-import { FakeTransport } from "../preview/transport";
-import { createEngineSettings } from "../settings/engine";
+import { SCENARIOS } from "../preview/scenario";
 import { person, settleReads } from "../testing/user";
+import { CHOSEN, chooseFolder, DEFAULT_FOLDER, openFlow, valuesOtherThanMark } from "../testing/welcomeFlow";
 import type { WelcomeStepSpec } from "./step";
 import { BUILT_STEPS } from "./steps";
-import { WelcomeFlow } from "./WelcomeFlow";
-
-const CHANNEL = { postMessage: () => undefined, addEventListener: () => undefined, removeEventListener: () => undefined };
-const CHOSEN = "/Users/preview/Downloads/Chosen";
-const DEFAULT_FOLDER = "/Users/preview/Downloads";
 
 const stubStep = (id: string, title: string): WelcomeStepSpec => ({ id, title, Content: () => <p>{title} content</p>, hasSkip: true });
 const THREE_STEPS = [...BUILT_STEPS, stubStep("later", "A later step")];
+const open = openFlow;
 
-async function open(steps: readonly WelcomeStepSpec[] = BUILT_STEPS, scenario: Scenario = SCENARIOS.welcome) {
-  const engine = new FakeEngine(scenario, 1_800_000_000);
-  const transport = new FakeTransport(engine, scenario.connection);
-  await transport.connect();
-  const settings = createRoot(() => createEngineSettings(new EngineApi(transport), transport, () => true));
-  await settleReads();
-  const { shell } = createFakeShell({ desktop: scenario.desktop, leftOver: null, channel: CHANNEL, addText: "", updateResult: scenario.updateResult, openSettings: () => undefined }, []);
-  const onFinish = vi.fn();
-  render(() => <WelcomeFlow steps={steps} engine={settings} shell={shell} onFinish={onFinish} />);
-  const patch = vi.spyOn(engine, "settingsPatch");
-  const press = async (name: string) => {
-    await person().click(screen.getByRole("button", { name }));
-    await settleReads();
-  };
-  const read = async (): Promise<SettingsView> => engine.settingsGet();
-  return { engine, press, read, onFinish, patch };
-}
-
-/** Every setting's value but the mark. */
-function valuesOtherThanMark(view: SettingsView): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(view).filter(([key]) => key !== "welcome.version" && key !== "sources"));
-}
-
-const chooseFolder = () => person().click(screen.getByRole("button", { name: "Choose…" }));
 const titleIs = (text: string) => expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(text);
 
 describe("the welcome flow's first step", () => {
@@ -138,19 +105,6 @@ describe("the download folder step", () => {
     expect((await read())["storage.default_dir"]).toBe(DEFAULT_FOLDER);
   });
 
-  it("checks a typed folder as Settings does", async () => {
-    const { press, patch } = await open();
-    await press("Get started");
-
-    const field = screen.getByLabelText("Download folder");
-    await person().clear(field);
-    await person().type(field, "relative/folder[Enter]");
-
-    expect(screen.getByText("Enter a full path, starting from the drive or root folder.")).toBeTruthy();
-    await press("Done");
-    expect(patch).toHaveBeenCalledWith({ "welcome.version": 1 });
-  });
-
   it("writes the sorting under its own key", async () => {
     const { press, read } = await open();
     await press("Get started");
@@ -161,29 +115,13 @@ describe("the download folder step", () => {
     expect((await read())["storage.sort_by_category"]).toBe(true);
   });
 
-  it("keeps the person on the step with the engine's reason when the folder is refused, and applies nothing", async () => {
-    const { press, read, onFinish } = await open();
-    await press("Get started");
-    await person().click(screen.getByRole("switch", { name: "Sort into category folders" }));
-    const field = screen.getByLabelText("Download folder");
-    await person().clear(field);
-    await person().type(field, "/Users/preview/missing[Enter]");
-
-    await press("Done");
-
-    expect(screen.getByRole("alert").textContent).toContain("is not an existing folder");
-    titleIs("Where should downloads go?");
-    const view = await read();
-    expect([view["storage.default_dir"], view["storage.sort_by_category"], view["welcome.version"]]).toEqual([DEFAULT_FOLDER, false, 0]);
-    expect(onFinish).not.toHaveBeenCalled();
-  });
-
   it("disables the controls the policy fixes, and Done writes only the mark", async () => {
     const { press, patch } = await open(BUILT_STEPS, SCENARIOS["welcome-policy"]);
     await press("Get started");
 
     expect(screen.getByLabelText("Download folder")).toHaveProperty("disabled", true);
     expect(screen.getByRole("switch", { name: "Sort into category folders" })).toHaveProperty("disabled", true);
+    expect(screen.getAllByText("Set by your organization's policy.")).toHaveLength(2);
     await press("Done");
 
     expect(patch).toHaveBeenCalledWith({ "welcome.version": 1 });
@@ -214,6 +152,10 @@ describe("Skip, Back and Skip setup", () => {
 
     titleIs("Welcome to Bitwire");
     expect(patch).not.toHaveBeenCalled();
+    await press("Get started");
+    expect((screen.getByLabelText("Download folder") as HTMLInputElement).value).toBe(DEFAULT_FOLDER);
+    await press("Done");
+    expect(patch).toHaveBeenCalledExactlyOnceWith({ "welcome.version": 1 });
   });
 
   it("Skip on the last step finishes with the mark alone", async () => {

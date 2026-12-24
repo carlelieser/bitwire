@@ -35,7 +35,7 @@ import {
   withSidecarDiscovery,
 } from "./settings";
 import type { DesktopPlan } from "./fakeDesktop";
-import { firstRunPolicySettings, firstRunSettings } from "./welcomeSettings";
+import { firstRunPolicyMarkSettings, firstRunPolicySettings, firstRunSettings } from "./welcomeSettings";
 import type { QueueView, SettingsView } from "../engine/rpc.gen";
 
 const GB = 1_000_000_000;
@@ -110,7 +110,7 @@ const watching = () => ({ ...sampleSettings(), "clipboard.enabled": true });
 
 export const SCENARIOS = {
   all: EVERYTHING,
-  empty: { ...EVERYTHING, description: "First run: no downloads, and none ever added.", jobs: () => ({ jobs: [], retrying: [], held: [] }), leftOver: null, hasHadJobs: false },
+  empty: { ...EVERYTHING, description: "No downloads, and none ever added.", jobs: () => ({ jobs: [], retrying: [], held: [] }), leftOver: null, hasHadJobs: false },
   welcome: {
     ...EVERYTHING,
     description: "First run: the welcome flow over a data folder nobody has set up, every setting at its default. Step 2 refuses a folder with `missing` or `read-only` in its path, as the engine does for one that is not there or not writable. Finishing lands on All with its first-run empty state.",
@@ -124,6 +124,14 @@ export const SCENARIOS = {
     description: "First run, and the managed policy fixes the download folder and sorting by category: step 2 shows both controls disabled with the policy's note.",
     jobs: () => ({ jobs: [], retrying: [], held: [] }),
     settings: firstRunPolicySettings,
+    leftOver: null,
+    hasHadJobs: false,
+  },
+  "welcome-fixed": {
+    ...EVERYTHING,
+    description: "First run, and the managed policy fixes the welcome mark at 0: the flow shows, and Done, Skip and Skip setup close it for the run without writing the mark, which the engine would refuse.",
+    jobs: () => ({ jobs: [], retrying: [], held: [] }),
+    settings: firstRunPolicyMarkSettings,
     leftOver: null,
     hasHadJobs: false,
   },
