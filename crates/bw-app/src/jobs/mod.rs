@@ -8,25 +8,30 @@ use bw_core::checksum::Checksum;
 use bw_core::ids::JobId;
 use bw_core::job::{Event, State, transition};
 use bw_core::log::{JobLog, LogEvent};
-use bw_core::ports::{ClockPort, DomainEvent, EventSink, JobRecord, StatePort, StateWrite};
+use bw_core::ports::{ClockPort, EventSink, JobRecord, StatePort, StateWrite};
 use bw_core::scheduler::holds_slot;
 use bw_core::time::Timestamp;
 use bw_core::trusted_time::{Reading, TrustedTime};
 use tokio::sync::{Mutex, broadcast};
 
+use crate::AppError;
 use crate::bandwidth::{Bandwidth, Paced};
 use crate::gateway::Gateway;
 use crate::progress::Progress;
-use crate::{AppError, log};
 
 mod arrange;
 mod completion;
 mod held;
+mod many;
+mod placing;
+mod removing;
 mod running;
+mod staged;
 mod trust;
 
 pub(crate) use arrange::Edit;
 pub use arrange::Placement;
+pub(crate) use placing::Placed;
 use running::{Running, Waiting};
 
 /// Warnings kept for a log writer that falls behind.
@@ -59,6 +64,8 @@ pub(crate) struct Jobs {
     pub(crate) first_warnings: std::sync::Mutex<Option<broadcast::Receiver<String>>>,
     lock: Mutex<()>,
     running: Running,
+    removing: removing::Removing,
+    placing: placing::Placing,
 }
 
 impl Jobs {
@@ -75,6 +82,8 @@ impl Jobs {
             first_warnings: std::sync::Mutex::new(Some(first_warnings)),
             lock: Mutex::new(()),
             running: Running::default(),
+            removing: removing::Removing::default(),
+            placing: placing::Placing::default(),
         }
     }
 
@@ -122,38 +131,11 @@ impl Jobs {
         change: Change<impl FnOnce(&mut JobRecord)>,
     ) -> Result<JobRecord, AppError> {
         let _guard = self.lock.lock().await;
-        let mut job = self.get(id).await?;
-        let previous = job.state;
-        let current = allowed(&job, change.event, change.command)?;
-        if previous != current {
-            forget_the_last_state(&mut job);
-        }
-        let before = job.checksums.clone();
-        (change.edit)(&mut job);
-        job.state = current;
-        let (at, placed) = self.stamp_change(&mut job, previous).await?;
-        let logged = log::transition(change.event, previous, &job);
-        let waiting = Waiting::take(self.progress(id));
-        let mut writes = change.extra;
-        writes.extend(stored(&job, &before));
-        writes.extend(placed);
-        writes.extend(waiting.writes(id));
-        let notes = change.notes.into_iter().chain(logged);
-        writes.extend(notes.map(|event| log::note(id, at, event)));
-        if let Err(error) = self.state.commit(writes).await {
-            waiting.restore();
-            return Err(error.into());
-        }
-        self.bandwidth.follow(&job);
-        if previous != current {
-            self.events.publish(DomainEvent::JobState {
-                job: id,
-                previous,
-                current,
-                at,
-            });
-        }
-        Ok(job)
+        let job = self.get(id).await?;
+        let now = self.reading();
+        let staged = self.staged(job, change, now)?;
+        let mut stored = self.store(vec![staged], now).await?;
+        Ok(stored.remove(0))
     }
 
     /// Changes fields other than the state, with `extra` writes in the same batch.

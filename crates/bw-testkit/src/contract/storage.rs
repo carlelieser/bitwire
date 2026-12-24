@@ -16,6 +16,7 @@ pub async fn run(storage: &dyn StoragePort, root: &Path) {
     a_closed_part_reopens_with_its_bytes(storage, root).await;
     finalize::run(storage, root).await;
     discarded_parts_are_unknown(storage, root).await;
+    a_part_says_how_long_it_is(storage, root).await;
     a_closed_part_moves_with_its_bytes(storage, root).await;
     trash::run(storage, root).await;
     only_a_finished_file_takes_a_name(storage, root).await;
@@ -95,6 +96,22 @@ async fn discarded_parts_are_unknown(storage: &dyn StoragePort, root: &Path) {
         .await
         .expect_err("write to discarded part");
     assert_eq!(error.kind, StorageErrorKind::UnknownPart);
+}
+
+async fn a_part_says_how_long_it_is(storage: &dyn StoragePort, root: &Path) {
+    let sized = target(root, "sized.iso");
+    let size = async || storage.part_size(&sized).await.expect("part_size");
+    assert_eq!(size().await, None, "no part yet");
+    let part = part_with(storage, &sized, b"seven b").await;
+    storage.close(part).await.expect("close");
+    assert_eq!(size().await, Some(7));
+
+    let part = storage
+        .prepare(&sized, None, Preallocate::None)
+        .await
+        .expect("prepare");
+    storage.discard(part).await.expect("discard");
+    assert_eq!(size().await, None, "a discarded part is gone");
 }
 
 async fn a_closed_part_moves_with_its_bytes(storage: &dyn StoragePort, root: &Path) {

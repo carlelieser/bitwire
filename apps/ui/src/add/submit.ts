@@ -90,8 +90,11 @@ export async function submit(api: EngineApi, submission: Submission): Promise<Ad
       throw new AddFailure(error, rows);
     }
   }
-  if (submission.isPaused && ids.length > 0) {
-    await api.jobPause({ ids });
+  if (!submission.isPaused || ids.length === 0) {
+    return { jobs, addedCount, notApplied, notAdded };
   }
-  return { jobs, addedCount, notApplied, notAdded };
+  const paused = await api.jobPause({ ids });
+  // A job the pause skipped, and every job past those a result lists, is as the add left it; events bring the rest.
+  const pausedById = new Map(paused.jobs.map((job) => [job.id, job]));
+  return { jobs: jobs.map((job) => pausedById.get(job.id) ?? job), addedCount, notApplied, notAdded };
 }

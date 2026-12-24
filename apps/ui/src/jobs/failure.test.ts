@@ -37,7 +37,7 @@ describe("commandRunner", () => {
 
   it("shows nothing when the command succeeds", async () => {
     const queue = new ToastQueue();
-    commandRunner(engineThat(() => Promise.resolve({ jobs: [] })), queue)("retry", ["a"]);
+    commandRunner(engineThat(() => Promise.resolve({ jobs: [], changedCount: 1, skippedCount: 0 })), queue)("retry", ["a"]);
     await settled();
 
     expect(queue.items).toEqual([]);
