@@ -108,7 +108,6 @@ async function goTo(context: ScenarioContext): Promise<void> {
 
 async function pauseAll(context: ScenarioContext): Promise<void> {
   const machine = await machineOf(context);
-  await focusWindow(machine, 10_000);
   await addThroughDialog(context, [fixtureUrl("FX-LARGE")], "large");
   await waitForProgress(context, "large.bin", 0.02, 30_000);
   const typed = await run(context, "pause all");

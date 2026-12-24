@@ -68,11 +68,11 @@ Command palette:
 
 - Journey: reach a download or start one from the palette.
 - Documentation: C6, C7, C8; D1 "**Downloads** (up to 5 jobs; choosing one selects it and opens the detail pane"; D2 "a query of some of a name's letters, such as "ubnt", no longer finds ubuntu.iso (a word of the query must start a word of the job, so "ubu" and "ubuntu" still do), and a host matches the jobs from that host"; D3 "Choosing it, by `Enter` or a click, closes the palette, gives focus back as for any item, then replaces whatever the field held with that text and puts the focus in the field, so the next key edits the search."
-- Fixtures: FX-SMALL, FX-CD, FX-SIDECAR, completed.
+- Fixtures: FX-SMALL, FX-CD, FX-SIDECAR, added one at a time in that order and completed, so the newest is not in doubt.
 - Steps:
   1. `Ctrl+K`, type `sma`.
      - Check 1.1 [C6, D1]: a **Downloads** group lists `small.bin`.
-  2. `Enter` on it — wait: the detail pane, bound 3 s.
+  2. Move the highlight to it with the arrow keys if it is elsewhere (where it is after typing is recorded; question QA-QB9), `Enter` — wait: the detail pane, bound 3 s.
      - Check 2.1 [D1]: `small.bin` is selected and the detail pane shows it.
   3. `Ctrl+K`, type `mll`.
      - Check 3.1 [D2]: no download is found (letters inside a word do not match).
