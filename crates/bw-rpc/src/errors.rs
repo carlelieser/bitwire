@@ -28,12 +28,20 @@ fn error_kind(error: &AppError) -> ErrorKind {
         AppError::Unsupported { .. } => ErrorKind::UnsupportedLocator,
         AppError::Storage(_) | AppError::Credentials(_) => ErrorKind::Storage,
         AppError::State(_) => ErrorKind::Internal,
+        AppError::ConnectionsInUse(_) => ErrorKind::ConnectionsInUse,
+        AppError::HostBusy(_) => ErrorKind::HostBusy,
     }
 }
 
 pub fn app_error(error: AppError) -> RpcError {
     let mut data = ErrorData::of(error_kind(&error));
-    match &error {
+    fill(&mut data, &error);
+    RpcError::with_data(data, error.to_string())
+}
+
+/// The typed facts `error` carries beyond its kind.
+fn fill(data: &mut ErrorData, error: &AppError) {
+    match error {
         AppError::Adapter(failure) | AppError::Credentials(failure) => {
             data.error = Some(ErrorCause {
                 kind: failure.kind,
@@ -51,9 +59,8 @@ pub fn app_error(error: AppError) -> RpcError {
                 layer: *layer,
             });
         }
-        _ => refused_value(&error, &mut data),
+        _ => refused_value(error, data),
     }
-    RpcError::with_data(data, error.to_string())
 }
 
 /// The typed data of a refused value: where it is, and the rule it broke
@@ -80,6 +87,8 @@ fn refused_value(error: &AppError, data: &mut ErrorData) {
             data.path = Some(refusal.key.clone());
             data.allowed = Some(refusal.allowed.clone());
         }
+        AppError::ConnectionsInUse(limit) => data.limit = Some(*limit),
+        AppError::HostBusy(retry_at) => data.retry_at = Some(retry_at.0),
         _ => {}
     }
 }

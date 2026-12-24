@@ -1,21 +1,20 @@
 //! The limiter's buckets, and the jobs whose transfers run under them.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::num::NonZeroU64;
 use std::time::Instant;
 
+use super::credit::Unused;
+use crate::version::Version;
 use bw_core::bandwidth::{Bucket, piece};
 use bw_core::ids::{JobId, QueueId};
-use tokio::sync::watch;
-
-use super::credit::Unused;
 
 pub(super) struct Tree {
     pub global: Bucket,
     /// Kept while their queue exists, limited or not, so a piece reserved
     /// under one limit is never owed again under the next.
-    pub queues: HashMap<QueueId, Bucket>,
-    pub jobs: HashMap<JobId, Member>,
+    pub queues: BTreeMap<QueueId, Bucket>,
+    pub jobs: BTreeMap<JobId, Member>,
 }
 
 /// A job whose transfer runs.
@@ -31,7 +30,7 @@ pub(super) struct Member {
     pub waits: u64,
     /// Counts the changes to the levels above the job: what it paid under
     /// another count is void, and its waiting pieces look again on each.
-    pub version: watch::Sender<u64>,
+    pub version: Version,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -107,7 +106,7 @@ impl Tree {
 
     /// The count of changes to the levels above `job`, while it runs.
     pub fn version(&self, job: JobId) -> Option<u64> {
-        self.jobs.get(&job).map(|member| *member.version.borrow())
+        self.jobs.get(&job).map(|member| member.version.get())
     }
 
     pub fn bucket(&self, level: Level) -> Option<&Bucket> {

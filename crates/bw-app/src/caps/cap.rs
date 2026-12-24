@@ -4,9 +4,10 @@
 use std::sync::{Arc, Mutex};
 
 use bw_core::ids::JobId;
-use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use super::shares::{Claim, Shares};
+use crate::version::Changes;
 
 /// A semaphore whose size can change while permits are out.
 pub(super) struct Cap {
@@ -74,7 +75,7 @@ impl Cap {
         self.shares.claim(job)
     }
 
-    pub fn changes(&self) -> watch::Receiver<u64> {
+    pub fn changes(&self) -> Changes {
         self.shares.changes()
     }
 
