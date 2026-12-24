@@ -35,6 +35,8 @@ pub fn host_of(url: &str) -> &str {
 /// How the server answers a held request.
 pub(super) enum Answer {
     Serve,
+    /// Serves it as the other host's answer, after a redirect.
+    Redirect,
     Fail,
     /// `429 Too Many Requests` with `Retry-After`.
     Busy(Duration),
@@ -45,6 +47,8 @@ pub(super) struct Ledger {
     pub next_id: u64,
     pub held: Vec<(Held, oneshot::Sender<Answer>)>,
     pub open: HashMap<String, usize>,
+    /// Requests open for each link.
+    pub open_urls: HashMap<String, usize>,
     pub peak_per_host: usize,
     pub peak: usize,
     /// Every request in the order it arrived.
@@ -82,6 +86,7 @@ impl Ledger {
             self.breaches.push(format!("{} to a quiet host", held.url));
         }
         *self.open.entry(host).or_default() += 1;
+        *self.open_urls.entry(held.url.clone()).or_default() += 1;
         self.peak_per_host = self.peak_per_host.max(on_host + 1);
         self.peak = self.peak.max(self.open_now());
         self.arrived.push(held.clone());
@@ -92,6 +97,7 @@ impl Ledger {
 pub(super) struct Open {
     pub ledger: Arc<Mutex<Ledger>>,
     pub host: String,
+    pub url: String,
 }
 
 impl Drop for Open {
@@ -99,6 +105,11 @@ impl Drop for Open {
         let mut ledger = self.ledger.lock().expect("lock");
         let open = ledger.open.get_mut(&self.host).expect("counted on arrival");
         *open -= 1;
+        let by_url = ledger.open_urls.get_mut(&self.url).expect("counted on arrival");
+        *by_url -= 1;
+        if *by_url == 0 {
+            ledger.open_urls.remove(&self.url);
+        }
         ledger.held.retain(|(_, answer)| !answer.is_closed());
         ledger.changes.report();
     }

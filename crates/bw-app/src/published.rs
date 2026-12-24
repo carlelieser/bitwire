@@ -30,6 +30,7 @@ impl Engine {
     pub async fn published_checksum(&self, input: &Locator) -> Option<Published> {
         let clock = &*self.core.shared.jobs.clock;
         tokio::select! {
+            biased;
             published = self.look_up(input) => published,
             () = clock.sleep(SIDECAR_DEADLINE) => None,
         }

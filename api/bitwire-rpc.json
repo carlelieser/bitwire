@@ -546,6 +546,14 @@
           }
         ]
       },
+      "ConnectionLimit": {
+        "description": "A connection limit (FEATURES F-2.1): the host's, or the global one.",
+        "enum": [
+          "host",
+          "global"
+        ],
+        "type": "string"
+      },
       "ConnectionStatus": {
         "description": "Where a connection is in its life.",
         "oneOf": [
@@ -1041,6 +1049,17 @@
             "$ref": "#/components/schemas/ErrorKind",
             "description": "Repeats the code's name."
           },
+          "limit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConnectionLimit"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`connections_in_use`: the connection limit still full."
+          },
           "locked": {
             "anyOf": [
               {
@@ -1078,6 +1097,14 @@
               }
             ],
             "description": "`invalid_params`: the limit a refused `job.list` query went past."
+          },
+          "retryAt": {
+            "description": "`host_busy`: when the host's quiet period ends, in Unix seconds.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "rule": {
             "anyOf": [
@@ -1234,7 +1261,9 @@
           "plugin",
           "capability_denied",
           "busy",
-          "superseded"
+          "superseded",
+          "connections_in_use",
+          "host_busy"
         ],
         "type": "string"
       },

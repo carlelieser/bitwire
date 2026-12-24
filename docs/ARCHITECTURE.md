@@ -880,7 +880,9 @@ its places in that order, so the two caps cannot hold each other up. A
 job's probe lets go of its place as the probe returns, before the job
 plans its ranges, so it never waits on its own connections, which then
 queue like any other request. A pause, stop, or removal while a job's
-request waits for its place ends the wait at once.
+request waits for its place ends the wait at once, as the client hanging
+up or the engine's stop ends a `job.probe`'s ([§9.2](#92-protocol)),
+which waits at most 5 seconds.
 
 While a job wants a place under a cap and holds none there (it waits in
 line for one, or its probe returned and its first range has not opened),
@@ -1730,7 +1732,21 @@ Conventions:
   ([§7.5](#75-disk-io)). Such an input seals nothing and makes no key.
 - `job.probe` takes the same request options under `options`, checked and
   sent as `job.add` sends them, bound to the probed input's origin, and
-  never stored.
+  never stored. Its probe takes a connection under the host's and the
+  global limits as a job's does ([§7.2](#72-segmentation)), waiting in line
+  at most 5 seconds on the engine's clock (`PROBE_WAIT`), and none while
+  the host is quiet after a `Retry-After`, before the wait or after it;
+  then it sends nothing and answers `connections_in_use` (1503,
+  `data.limit`: `host` or `global`, the limit still full) or `host_busy`
+  (1504, `data.retryAt`), which a client may try again later; a host that
+  goes quiet while the probe waits ends the wait with `host_busy`. It is
+  answered apart from the rest of its connection, as `job.previewNames`
+  is: on a task of its own, so a probe waiting for a busy host holds up no
+  `job.pause` or other call made after it, its response matched by id. A
+  connection runs two probes at once, as many as the add dialog keeps out,
+  and two more wait their turn in order behind them; a probe sent past
+  those is read once one is answered. Every probe of a connection ends,
+  answering nothing, as the client hangs up or the engine stops serving.
   From v0.2 its answer also names the resolver the adapter registry
   selects first for the input when it is a running plugin's (`plugin`
   `{ id, extension }`), by `match`, `extensions`, `magnet`, or the probed
@@ -1812,7 +1828,7 @@ Conventions:
   call reserves nothing, writes nothing, and takes no lock the add takes. It
   is advice: a file or a job can take the name before the add, which decides
   again, and a client states it so. Duplicates are not looked at. It is
-  the one call answered apart from the rest of its connection: the server
+  answered apart from the rest of its connection, as `job.probe` is: the server
   answers it on a task of its own, so its checks of the disk, which no
   timeout bounds (the engine has no storage timeout), hold up no
   `job.add`, Pause, or other call made after it on the same connection;
@@ -2120,6 +2136,8 @@ but never quotes a value, as params may hold cookies and tokens.
 | 1402 | `capability_denied`   | Plugin lacks a required capability                   |
 | 1501 | `busy`                | Engine is shutting down or migrating                 |
 | 1502 | `superseded`          | A newer call of the same kind on the connection replaced this one before it ran (`job.previewNames`) |
+| 1503 | `connections_in_use`  | `job.probe` sent nothing: every connection the host's or the global limit allows stayed in use for 5 seconds on the engine's clock (`data.limit`: `host` or `global`) |
+| 1504 | `host_busy`           | `job.probe` sent nothing: the host is quiet after a `Retry-After` until `data.retryAt` |
 
 A failed job carries `error { kind, message, detail?, challenge?, source_id? }` with one of:
 `network`, `http_status`, `tls`, `auth_required`, `link_expired`,

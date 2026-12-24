@@ -67,7 +67,7 @@ export function dayLabel(at: number, zone?: string, locale?: string): string {
 }
 
 /** A time in a message: the clock time, with the date when it is not today. */
-function momentText(at: number, wording: Wording): string {
+export function momentText(at: number, wording: Pick<Wording, "zone" | "locale" | "now">): string {
   const isToday = dayKey(at, wording.zone) === dayKey(wording.now, wording.zone);
   return isToday ? clockTime(at, wording.zone) : `${dayLabel(at, wording.zone, wording.locale)} ${clockTime(at, wording.zone)}`;
 }
