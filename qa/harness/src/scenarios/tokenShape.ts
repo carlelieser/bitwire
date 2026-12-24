@@ -5,7 +5,7 @@ import { waitFor } from "../run/wait.ts";
 import { openFilesWindow, SESSION } from "./steps/launcher.ts";
 import { raiseField, raiseLines } from "./steps/raiseLog.ts";
 
-const RULE = "A-114 (ARCHITECTURE §10.1, #251): an activation token is opaque, 1 to 1,024 bytes of UTF-8 with no control characters, so a space and \"é\" are accepted; a refused one logs `token=rejected`, and `token=false` only when none was given";
+const RULE = "A-114 (ARCHITECTURE §10.1, #251): an activation token is opaque, 1 to 1,024 bytes of UTF-8 with no control characters, so a space and \"é\" are accepted; a refused one logs `token=rejected`, and `token=false` only when none was given; a variable set but empty means none given";
 
 interface Case { check: CheckSpec; label: string; printf: string; want: string }
 
