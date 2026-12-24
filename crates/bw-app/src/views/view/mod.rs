@@ -35,6 +35,8 @@ pub struct View {
     seq: u64,
     /// The indexes of the rows the client reads job data for.
     window: Range<usize>,
+    /// The window's ids as the pending batch began.
+    began: Vec<JobId>,
 }
 
 impl View {
@@ -48,6 +50,7 @@ impl View {
             pending: Pending::default(),
             seq: 0,
             window: 0..0,
+            began: Vec::new(),
         };
         view.take_in(members);
         view
@@ -78,20 +81,28 @@ impl View {
         members.into_iter().map(Entry::id).collect()
     }
 
-    /// Makes the `count` rows from `offset` on the ones whose changes in
-    /// place are told.
-    pub fn set_window(&mut self, offset: usize, count: usize) {
+    /// Takes the change pending against the window it was made in, then
+    /// makes the `count` rows from `offset` on the window; returns that
+    /// change, as [`take`](Self::take) does.
+    pub fn set_window(&mut self, offset: usize, count: usize) -> Option<Emitted> {
+        let closed = self.take();
         self.window = offset..offset.saturating_add(count);
+        self.began = self.window_rows();
+        closed
     }
 
     /// The change gathered since the last one taken, with the version it
     /// leads to; `None` when nothing in the list or its window changed.
     pub fn take(&mut self) -> Option<Emitted> {
-        let (ops, changed) = match self.pending.take() {
+        let now = self.window_rows();
+        let began = std::mem::replace(&mut self.began, now.clone());
+        let (ops, matched) = match self.pending.take() {
             Batch::Reset => return Some(Emitted::Reset { version: self.bump() }),
-            Batch::Ops { ops, in_place } => (ops, self.in_window(&in_place)),
+            Batch::Ops { ops, matched } => (ops, matched),
         };
-        if ops.is_empty() && changed.is_empty() {
+        let (entered, changed) = told(&began, now, &matched);
+        let is_empty = ops.is_empty() && entered.is_empty();
+        if is_empty && changed.is_empty() {
             return None;
         }
         let base = self.version;
@@ -100,31 +111,18 @@ impl View {
             base,
             version,
             ops,
+            entered,
             changed,
         })
+    }
+
+    fn window_rows(&self) -> Vec<JobId> {
+        self.rows(self.window.start, self.window.len())
     }
 
     fn bump(&mut self) -> u64 {
         self.version += 1;
         self.version
-    }
-
-    /// The members of `ids` in the window, in their order.
-    fn in_window(&self, ids: &HashSet<JobId>) -> Vec<JobId> {
-        let sort = self.query.sort;
-        let mut found: Vec<(usize, JobId)> = ids
-            .iter()
-            .filter_map(|id| {
-                let entry = self.held.get(id)?;
-                let at = self
-                    .members
-                    .index_of(entry, |left, right| sort.compare(left, right));
-                Some((at.expect("a held member is in the list"), *id))
-            })
-            .filter(|(at, _)| self.window.contains(at))
-            .collect();
-        found.sort_unstable();
-        found.into_iter().map(|(_, id)| id).collect()
     }
 
     fn next_seq(&mut self) -> u64 {
@@ -154,4 +152,14 @@ impl View {
     fn push(&mut self, op: Op) {
         self.pending.push(op);
     }
+}
+
+/// The rows of the window `now` that were not in it as the batch `began`,
+/// and those in it then and now that the batch read as matching; each in
+/// window order.
+fn told(began: &[JobId], now: Vec<JobId>, matched: &HashSet<JobId>) -> (Vec<JobId>, Vec<JobId>) {
+    let was_in: HashSet<&JobId> = began.iter().collect();
+    let (stayed, entered): (Vec<JobId>, Vec<JobId>) = now.into_iter().partition(|id| was_in.contains(id));
+    let changed = stayed.into_iter().filter(|id| matched.contains(id)).collect();
+    (entered, changed)
 }

@@ -3,6 +3,7 @@
 
 use bw_app::views::{LiveBy, LiveSort, Reading, View, ViewQuery, ViewSort};
 use bw_core::ids::JobId;
+use bw_core::job::State;
 use bw_core::ports::{Direction, JobMatch, JobRecord};
 
 use crate::support::view_jobs::{Jobs, at_speed, job};
@@ -37,52 +38,64 @@ fn ids(numbers: &[u64]) -> Vec<JobId> {
     numbers.iter().map(|number| id(*number)).collect()
 }
 
+/// `record`, done.
+fn finished(mut record: JobRecord) -> JobRecord {
+    record.state = State::Complete;
+    record
+}
+
+/// A size of 0 is known: none until the job completes, whole after.
 #[test]
 fn arrivals_lead_latest_first_and_unknown_trails_in_either_direction() {
-    for (direction, known) in BOTH.into_iter().zip([[3, 1], [1, 3]]) {
+    for (direction, known) in BOTH.into_iter().zip([[6, 3, 1, 7], [7, 1, 3, 6]]) {
         let mut jobs = Jobs::default();
         jobs.put(sized(1, Some(10), 5), Reading::default());
         jobs.put(sized(2, None, 5), Reading::default());
         jobs.put(sized(3, Some(10), 2), Reading::default());
         jobs.put(sized(6, Some(0), 0), Reading::default());
+        jobs.put(finished(sized(7, Some(0), 0)), Reading::default());
         let query = query(LiveBy::Progress, direction);
         let mut view = View::open(query.clone(), &jobs.members(&query.filter));
         for (number, done) in [(4, 0), (5, 10)] {
             jobs.put(sized(number, Some(10), done), Reading::default());
             view.refresh(jobs.seen(id(number), &query.filter));
         }
-        let expected = ids(&[5, 4, known[0], known[1], 6, 2]);
+        let expected = [ids(&[5, 4]), ids(&known), ids(&[2])].concat();
         assert_eq!(view.rows(0, 99), expected, "{direction:?}");
     }
 }
 
+/// Bytes past the size count as done: jobs 4 and 5 tie at the whole.
 #[test]
-fn progress_counts_parts_per_million() {
+fn progress_counts_parts_per_million_up_to_the_whole() {
     let mut jobs = Jobs::default();
     jobs.put(sized(1, Some(1_000), 333), Reading::default());
     jobs.put(sized(2, Some(3), 1), Reading::default());
-    jobs.put(sized(3, Some(5), 9), Reading::default());
+    jobs.put(sized(4, Some(5), 5), Reading::default());
+    jobs.put(sized(5, Some(5), 9), Reading::default());
     assert_eq!(
         rows(LiveBy::Progress, Direction::Ascending, &jobs),
-        ids(&[1, 2, 3])
+        ids(&[1, 2, 5, 4])
     );
 }
 
 #[test]
-fn eta_counts_whole_seconds_and_is_unknown_without_speed_or_size() {
+fn eta_counts_whole_seconds_and_is_unknown_without_speed_size_or_bytes_left() {
     let mut jobs = Jobs::default();
     jobs.put(sized(1, Some(8), 0), at_speed(4));
     jobs.put(sized(2, Some(11), 0), at_speed(4));
     jobs.put(sized(3, Some(5), 0), at_speed(1));
     jobs.put(sized(4, Some(5), 0), Reading::default());
     jobs.put(sized(5, None, 0), at_speed(4));
+    jobs.put(sized(6, Some(0), 0), at_speed(4));
+    jobs.put(finished(sized(7, Some(9), 9)), at_speed(4));
     assert_eq!(
         rows(LiveBy::Eta, Direction::Ascending, &jobs),
-        ids(&[2, 1, 3, 5, 4])
+        ids(&[2, 1, 3, 6, 5, 4, 7])
     );
     assert_eq!(
         rows(LiveBy::Eta, Direction::Descending, &jobs),
-        ids(&[3, 2, 1, 5, 4])
+        ids(&[3, 2, 1, 6, 5, 4, 7])
     );
 }
 

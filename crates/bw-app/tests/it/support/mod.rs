@@ -7,7 +7,9 @@ pub mod flowing;
 mod gated;
 pub mod gated_state;
 pub mod held;
+pub mod held_host;
 pub mod held_reads;
+pub mod hosted;
 pub mod idle;
 pub mod limited;
 pub mod names;
@@ -46,7 +48,7 @@ pub use breaking::{Break, Breaking, Request};
 pub use bw_testkit::fakes::PausedClock;
 pub use gated::GatedProtocol;
 pub use records::active_job;
-pub use wait::{Watch, idle, within};
+pub use wait::{Watch, idle, settled, within};
 
 pub const URL: &str = "https://example.com/files/file.bin";
 /// One segment-map block.

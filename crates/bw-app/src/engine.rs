@@ -11,7 +11,7 @@ use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Event, PauseReason, ResumeScope};
 use bw_core::locator::{Handles, Locator};
 use bw_core::path::TargetPath;
-use bw_core::ports::{JobRecord, NetEnvPort, ProtocolPort, StoragePort, VerifyPort};
+use bw_core::ports::{JobRecord, NetEnvPort, StoragePort, VerifyPort};
 use tokio::sync::{broadcast, mpsc, watch};
 use tokio::task::JoinHandle;
 
@@ -19,6 +19,7 @@ use crate::actor::Stop;
 use crate::caps::ConnectionCaps;
 use crate::checkpoint::{self, Checkpointer};
 use crate::contexts::Contexts;
+use crate::gateway::Gateway;
 use crate::jobs::Jobs;
 use crate::settings::{Layers, LiveSettings};
 use crate::startup::{default_queue, regain_unknown, requeue_interrupted};
@@ -30,7 +31,7 @@ use crate::{limits, link_logins, schedule};
 pub(crate) struct Shared {
     pub jobs: Arc<Jobs>,
     pub storage: Arc<dyn StoragePort>,
-    pub protocols: Vec<Arc<dyn ProtocolPort>>,
+    pub protocols: Vec<Gateway>,
     pub settings: LiveSettings,
     pub checkpointer: Checkpointer,
     pub caps: ConnectionCaps,
@@ -54,17 +55,17 @@ pub(crate) struct Shared {
 
 impl Shared {
     /// The adapter with the strongest claim on the job's input.
-    pub fn protocol_for(&self, job: &JobRecord) -> Option<Arc<dyn ProtocolPort>> {
+    pub fn protocol_for(&self, job: &JobRecord) -> Option<Gateway> {
         self.protocol_for_input(&job.input)
     }
 
-    pub fn protocol_for_input(&self, input: &Locator) -> Option<Arc<dyn ProtocolPort>> {
+    pub fn protocol_for_input(&self, input: &Locator) -> Option<Gateway> {
         let claims = self
             .protocols
             .iter()
             .map(|protocol| (protocol.handles(input), protocol));
         let (claim, protocol) = claims.max_by_key(|(claim, _)| *claim)?;
-        (claim != Handles::No).then(|| Arc::clone(protocol))
+        (claim != Handles::No).then(|| protocol.clone())
     }
 
     pub fn target(&self, job: &JobRecord, file_name: &str) -> Result<TargetPath, AppError> {
@@ -91,6 +92,8 @@ pub(crate) struct Core {
     pub(crate) activity: watch::Sender<()>,
     /// Lines for the engine's log, sent as they happen.
     pub(crate) warnings: broadcast::Sender<String>,
+    /// The receiver made with `warnings`, for the first `Engine::warnings`.
+    first_warnings: Mutex<Option<broadcast::Receiver<String>>>,
 }
 
 /// Warnings kept for a log writer that falls behind.
@@ -123,13 +126,13 @@ impl Engine {
         requeue_interrupted(&jobs).await?;
         regain_unknown(&jobs, &settings.get()).await?;
         let (kick, kicks) = mpsc::unbounded_channel();
-        let caps = ConnectionCaps::new(&settings.get());
+        let caps = ConnectionCaps::new(&settings.get(), Arc::clone(&jobs.clock));
         limits::configure(&jobs, &settings).await?;
         let shared = Shared {
             contexts: Contexts::new(ports.credentials, Arc::clone(&jobs.state)),
             jobs,
             storage: ports.storage,
-            protocols: ports.protocols,
+            protocols: ports.protocols.into_iter().map(Gateway::new).collect(),
             settings,
             checkpointer: Checkpointer::default(),
             caps,
@@ -140,6 +143,7 @@ impl Engine {
             placing: tokio::sync::Mutex::default(),
             removals: Removals::default(),
         };
+        let (warnings, first_warnings) = broadcast::channel(WARNINGS_KEPT);
         let core = Arc::new(Core {
             shared,
             running: Mutex::new(HashMap::new()),
@@ -147,17 +151,26 @@ impl Engine {
             is_stopping: AtomicBool::new(false),
             adding: tokio::sync::Mutex::default(),
             activity: watch::Sender::new(()),
-            warnings: broadcast::Sender::new(WARNINGS_KEPT),
+            warnings,
+            first_warnings: Mutex::new(Some(first_warnings)),
         });
         run_beside(&core, kicks);
         core.kick();
         Ok(Self { core, default_queue })
     }
 
-    /// The warnings the engine has from now on, one line each, for the
-    /// process that runs it to write to its log.
+    /// The engine's warnings, one line each, for the process that runs it
+    /// to write to its log. The first call holds every line since the
+    /// engine was created, up to the last `WARNINGS_KEPT`; a later call
+    /// holds the lines from then on.
     pub fn warnings(&self) -> broadcast::Receiver<String> {
-        self.core.warnings.subscribe()
+        let first = self
+            .core
+            .first_warnings
+            .lock()
+            .expect("first warnings lock")
+            .take();
+        first.unwrap_or_else(|| self.core.warnings.subscribe())
     }
 
     /// Whether a verifier computes `algorithm`, so checksums in it are enforced.

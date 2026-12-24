@@ -3,6 +3,7 @@
 use std::cmp::Ordering;
 
 use bw_core::ids::JobId;
+use bw_core::job::State;
 use bw_core::ports::{Direction, JobCursor, JobMatch, JobOrder, JobRecord};
 use bw_core::time::Timestamp;
 
@@ -114,21 +115,31 @@ impl LiveBy {
     fn value(self, member: Member<'_>) -> Option<u64> {
         let job = member.job;
         let speed = member.reading.bytes_per_second;
-        let size = job.total_bytes.filter(|total| *total > 0);
         match self {
-            Self::Progress => {
-                let total = u128::from(size?);
-                let done = u128::from(job.completed_bytes).min(total);
-                u64::try_from(done * PPM / total).ok()
-            }
+            Self::Progress => progress(job),
             Self::Speed => Some(speed),
             Self::Eta => {
-                let left = job.total_bytes?.saturating_sub(job.completed_bytes);
-                (speed > 0).then(|| left / speed)
+                let size = job.total_bytes?;
+                let left = size - job.completed_bytes.min(size);
+                let has_left = left > 0;
+                (has_left && speed > 0).then(|| left / speed)
             }
             Self::Connections => Some(u64::from(member.reading.connections)),
         }
     }
+}
+
+/// Parts per million of a known size done, never above the whole; a size
+/// of 0 is none until the job completes and the whole once it has.
+fn progress(job: &JobRecord) -> Option<u64> {
+    let size = u128::from(job.total_bytes?);
+    let is_complete = matches!(job.state, State::Complete);
+    let parts = match (size, is_complete) {
+        (0, true) => PPM,
+        (0, false) => 0,
+        _ => u128::from(job.completed_bytes).min(size) * PPM / size,
+    };
+    Some(u64::try_from(parts).expect("at most a million"))
 }
 
 impl ViewSort {
