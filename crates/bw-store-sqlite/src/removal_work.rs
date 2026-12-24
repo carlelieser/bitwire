@@ -1,5 +1,5 @@
 //! File work removals owe the jobs they took off the list, one row a job
-//! (schema v23), with a torrent's files in rows of their own (schema v27).
+//! (schema v23), with a torrent's files in rows of their own (schema v28).
 
 use std::path::PathBuf;
 

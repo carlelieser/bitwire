@@ -1,4 +1,4 @@
--- Schema v27: a torrent removal's file work, one row a file (ARCHITECTURE
+-- Schema v28: a torrent removal's file work, one row a file (ARCHITECTURE
 -- §9.2, A-113). Its `removal_work` row, of kind `torrent`, stays the unit
 -- of work, its `path` the job's folder; these rows are written in the same
 -- transaction, `pending`, and each is set to `trashed` (with `trash_ref`,

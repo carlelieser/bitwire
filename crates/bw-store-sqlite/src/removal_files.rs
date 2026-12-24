@@ -1,4 +1,4 @@
-//! A torrent removal's file work, one row a file (schema v27, A-113): its
+//! A torrent removal's file work, one row a file (schema v28, A-113): its
 //! path as the system's own bytes, tagged by their encoding, what the
 //! removal does with it, and how far that got.
 
