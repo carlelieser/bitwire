@@ -54,42 +54,17 @@ fn is_rare(n: u64) -> bool {
 
 pub fn job(n: u64, jobs: u64) -> JobRecord {
     JobRecord {
-        id: JobId::from_parts(n + 1, u128::from(n)),
-        queue: if is_rare(n) { RARE } else { MAIN },
         name: format!("{}-{n}.iso", word(n)),
-        input: link(n),
         state: state(n, jobs),
-        directory: None,
         total_bytes: (!n.is_multiple_of(13)).then_some((n % 1_000) * 1_000_000),
-        completed_bytes: 0,
         created_at: Timestamp(FIRST_ADDED + i64::try_from(n).expect("small") * 60),
-        completed_at: None,
-        completion: None,
-        ages_from: None,
-        ageing_at: None,
-        error_message: None,
-        error_detail: None,
-        error_challenge: None,
-        context_revision: 0,
-        disk_full: None,
-        mime: None,
-        has_ranges: None,
-        started_at: None,
-        retry_at: None,
-        elapsed_seconds: 0,
         position: i64::try_from(n).expect("small"),
-        checksums: Vec::new(),
-        mismatch_restarts: 0,
-        max_connections: None,
-        download_limit: None,
-        ignores_content_digest: false,
-        has_seen_content_digest: false,
         category: if is_rare(n) { RARE_CATEGORY } else { OTHER }.to_owned(),
-        is_category_chosen: false,
-        is_folder_by_category: false,
-        folder_kept: None,
-        is_file_replaced: false,
-        conflict: Default::default(),
+        ..JobRecord::queued(
+            JobId::from_parts(n + 1, u128::from(n)),
+            if is_rare(n) { RARE } else { MAIN },
+            link(n),
+        )
     }
 }
 

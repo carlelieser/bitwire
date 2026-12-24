@@ -14,6 +14,7 @@ mod find_agreement;
 mod find_cursor;
 mod history_plan;
 mod ids_search;
+mod kept_options;
 mod last_response;
 mod log;
 mod plugin_migration;

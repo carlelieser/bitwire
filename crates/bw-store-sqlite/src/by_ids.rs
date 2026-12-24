@@ -9,7 +9,7 @@ use rusqlite::{Connection, params_from_iter};
 
 use crate::checksums::{self, COLUMNS};
 use crate::jobs::{JOB_COLUMNS, job_from_row};
-use crate::{log, queries, responses};
+use crate::{log, queries, responses, torrents};
 
 /// Ids per statement, well under SQLite's least limit on variables (999).
 const CHUNK: usize = 500;
@@ -63,6 +63,8 @@ fn belongings_of(connection: &Connection, job: JobId) -> rusqlite::Result<JobBel
         segment_maps,
         request_context: queries::request_context(connection, job)?,
         last_response: responses::get(connection, job)?,
+        torrent: torrents::get(connection, job)?,
+        torrent_progress: torrents::get_progress(connection, job)?,
         log: log::of_job(connection, job, None)?.entries,
     })
 }

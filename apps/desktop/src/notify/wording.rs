@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-use bw_core::api::job::{JobErrorView, JobView};
+use bw_core::api::job::JobErrorView;
 use serde::Deserialize;
 
 use super::content::{Action, Content, Effect};
@@ -53,25 +53,25 @@ fn show(ids: Vec<String>) -> Effect {
 }
 
 /// "{name} finished", with **Open** and **Reveal**.
-pub fn finished(job: &JobView) -> Content {
+pub fn finished(id: &str, name: &str) -> Content {
     Content {
-        title: format!("{} finished", job.name),
+        title: format!("{name} finished"),
         body: String::new(),
         actions: vec![
-            button(OPEN, Effect::OpenJob { id: job.id.clone() }),
-            button(REVEAL, Effect::RevealJob { id: job.id.clone() }),
+            button(OPEN, Effect::OpenJob { id: id.to_owned() }),
+            button(REVEAL, Effect::RevealJob { id: id.to_owned() }),
         ],
-        effect: show(vec![job.id.clone()]),
+        effect: show(vec![id.to_owned()]),
     }
 }
 
 /// "{name} failed" over the State column's text, with **Show**.
-pub fn failed(job: &JobView) -> Content {
+pub fn failed(id: &str, name: &str, error: Option<&JobErrorView>) -> Content {
     Content {
-        title: format!("{} failed", job.name),
-        body: failure_text(job.error.as_ref()),
-        actions: vec![button(SHOW, show(vec![job.id.clone()]))],
-        effect: show(vec![job.id.clone()]),
+        title: format!("{name} failed"),
+        body: failure_text(error),
+        actions: vec![button(SHOW, show(vec![id.to_owned()]))],
+        effect: show(vec![id.to_owned()]),
     }
 }
 

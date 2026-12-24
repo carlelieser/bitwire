@@ -54,6 +54,23 @@ impl Capability {
         }
     }
 
+    /// What the capability lets a plugin do, in the words the desktop app
+    /// titles it with (`apps/ui/src/plugins/settings/rows.ts`), lower case.
+    pub fn action(self) -> &'static str {
+        match self {
+            Self::Network => "connect to the internet",
+            Self::Sockets => "open network connections",
+            Self::Credentials => "use saved credentials",
+            Self::Storage => "keep its own data",
+            Self::FilesRead => "read downloaded files",
+            Self::FilesWrite => "change downloaded files",
+            Self::FilesFs => "use folders you choose",
+            Self::Exec => "run programs",
+            Self::EngineJobs => "see and manage downloads",
+            Self::Notify => "show notifications",
+        }
+    }
+
     pub fn from_name(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|capability| capability.name() == name)
     }

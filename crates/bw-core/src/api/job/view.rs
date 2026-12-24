@@ -58,25 +58,36 @@ impl Texts {
     }
 }
 
+impl JobErrorView {
+    /// What `job` failed with, its message within its bound; none unless
+    /// it is failed.
+    pub fn of(job: &JobRecord) -> Option<Self> {
+        Self::shown(job, &mut Shown::default())
+    }
+
+    fn shown(job: &JobRecord, shown: &mut Shown) -> Option<Self> {
+        let State::Failed(Failure { kind, .. }) = job.state else {
+            return None;
+        };
+        Some(Self {
+            kind: kind.name().to_owned(),
+            message: job
+                .error_message
+                .as_ref()
+                .map(|message| shown.given(JobText::ErrorMessage, message)),
+            detail: job.error_detail,
+            challenge: job.error_challenge.clone().inspect(|challenge| {
+                shown.given(JobText::Origin, &challenge.origin);
+            }),
+        })
+    }
+}
+
 /// Why a paused job waits, or what a failed one failed with.
 fn reason(job: &JobRecord, shown: &mut Shown) -> (Option<PausedReason>, Option<JobErrorView>) {
     match job.state {
         State::Paused { reason, .. } => (Some(reason), None),
-        State::Failed(Failure { kind, .. }) => (
-            None,
-            Some(JobErrorView {
-                kind: kind.name().to_owned(),
-                message: job
-                    .error_message
-                    .as_ref()
-                    .map(|message| shown.given(JobText::ErrorMessage, message)),
-                detail: job.error_detail,
-                challenge: job.error_challenge.clone().inspect(|challenge| {
-                    shown.given(JobText::Origin, &challenge.origin);
-                }),
-            }),
-        ),
-        _ => (None, None),
+        _ => (None, JobErrorView::shown(job, shown)),
     }
 }
 

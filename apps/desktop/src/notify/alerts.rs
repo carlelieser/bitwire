@@ -16,12 +16,16 @@ pub fn job_alert(event: &Request, is_attended: impl FnOnce() -> bool) -> Option<
         return None;
     }
     let change: JobStateEvent = serde_json::from_value(event.params.clone()).ok()?;
-    if change.job.state == change.previous {
+    if change.current == change.previous {
         return None;
     }
-    let alert = match change.job.state {
-        JobState::Complete => (Kind::Finished, wording::finished(&change.job)),
-        JobState::Failed => (Kind::Failed, wording::failed(&change.job)),
+    // The change carries what the wording needs; the job may be gone by now.
+    let alert = match change.current {
+        JobState::Complete => (Kind::Finished, wording::finished(&change.id, &change.name)),
+        JobState::Failed => (
+            Kind::Failed,
+            wording::failed(&change.id, &change.name, change.error.as_ref()),
+        ),
         _ => return None,
     };
     (!is_attended()).then_some(alert)
