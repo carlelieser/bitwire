@@ -21,8 +21,12 @@ use super::{BODY, PATH, failure, serving};
 /// A name no system resolves: only [`Lookups`] knows it.
 pub const TARGET: &str = "files.example";
 
-/// Knows [`TARGET`] and `localhost` as `127.0.0.1` and no other name, and
-/// records every name it is asked for.
+/// An address on no network a test reaches (RFC 5737).
+pub const PUBLIC: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 1);
+
+/// Knows [`TARGET`] and `localhost` as `127.0.0.1`, and the names under
+/// `localhost` as [`PUBLIC`], as a resolver that should not be asked
+/// might; no other name. Records every name it is asked for.
 #[derive(Debug, Default)]
 pub struct Lookups {
     asked: Mutex<Vec<String>>,
@@ -40,6 +44,9 @@ impl NameLookup for Lookups {
         self.asked.lock().expect("lookups lock").push(host.to_owned());
         if host == TARGET || host == "localhost" {
             return Ok(vec![IpAddr::V4(Ipv4Addr::LOCALHOST)]);
+        }
+        if host.ends_with(".localhost") {
+            return Ok(vec![IpAddr::V4(PUBLIC)]);
         }
         Err(io::ErrorKind::NotFound.into())
     }

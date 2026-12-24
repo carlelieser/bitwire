@@ -2,11 +2,13 @@
 //! proxy a plain-http target's requests go in absolute form and an
 //! `https` target's through a `CONNECT` tunnel, its TLS checked against
 //! its own name; SOCKS5 tunnels with and without remote DNS; bypassed and
-//! loopback hosts go direct.
+//! loopback hosts go direct, loopback names to loopback without a lookup.
 
 use std::net::SocketAddr;
+use std::time::Duration;
 
 use bw_core::proxy::{Bypass, ProxyKind, ProxySettings, ProxyUse};
+use bw_core::request::RequestOptions;
 use bw_testkit::server::{Asked, Handshake, ProxyAnswer, ProxyProtocol};
 use url::Host;
 
@@ -175,4 +177,44 @@ async fn a_loopback_host_goes_direct() {
 
     assert_eq!(body.expect("the download completes"), BODY);
     assert!(through.proxy.asked().is_empty(), "{:?}", through.proxy.asked());
+}
+
+#[tokio::test]
+async fn a_loopback_name_goes_to_loopback_without_a_lookup() {
+    let through = Through::start(ProxyProtocol::Http, ProxyAnswer::Tunnel).await;
+    let options = RequestOptions {
+        proxy: through.manual(ProxyKind::Http),
+        // Bounds the wait should a lookup send the request to its answer.
+        read_timeout: Some(Duration::from_secs(5)),
+        ..RequestOptions::default()
+    };
+
+    let named = through.download_with(through.target_as("localhost"), options.clone()).await;
+    let under = through.download_with(through.target_as("app.localhost"), options).await;
+
+    assert_eq!(named.expect("localhost is reached"), BODY);
+    assert_eq!(under.expect("app.localhost is reached"), BODY);
+    assert!(through.proxy.asked().is_empty(), "{:?}", through.proxy.asked());
+    assert!(through.lookups.asked().is_empty(), "{:?}", through.lookups.asked());
+}
+
+#[tokio::test]
+async fn a_proxy_named_under_localhost_is_reached_without_a_lookup() {
+    let through = Through::start(ProxyProtocol::Http, ProxyAnswer::Tunnel).await;
+    let mut proxy = through.manual(ProxyKind::Http);
+    if let ProxyUse::Manual(manual) = &mut proxy.using {
+        manual.host = Host::Domain("proxy.localhost".to_owned());
+    }
+    let options = RequestOptions {
+        proxy,
+        // Bounds the wait should a lookup send the request to its answer.
+        read_timeout: Some(Duration::from_secs(5)),
+        ..RequestOptions::default()
+    };
+
+    let body = through.download_with(through.target(), options).await;
+
+    assert_eq!(body.expect("the proxy is reached"), BODY);
+    assert_eq!(through.proxy.asked(), [Asked::Absolute(through.target().to_string())]);
+    assert!(through.lookups.asked().is_empty(), "{:?}", through.lookups.asked());
 }

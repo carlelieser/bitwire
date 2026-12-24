@@ -4,15 +4,17 @@
 use std::fmt;
 use std::future::Future;
 use std::io;
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::pin::Pin;
 use std::str::FromStr;
 use std::sync::Arc;
 use std::task::{Context, Poll};
 
 use async_trait::async_trait;
+use bw_core::proxy::is_loopback_name;
 use hyper_util::client::legacy::connect::dns::{GaiResolver, Name};
 use tower_service::Service;
+use url::Host;
 
 /// The name lookups of the HTTP adapter's connections. Injected so that a
 /// test can see which names were looked up.
@@ -36,7 +38,8 @@ impl NameLookup for SystemLookup {
     }
 }
 
-/// Looks names up through a [`NameLookup`], for hyper's connector.
+/// Looks names up through a [`NameLookup`], for hyper's connector; a
+/// loopback name is never looked up.
 #[derive(Clone)]
 pub(crate) struct Resolver(Arc<dyn NameLookup>);
 
@@ -71,6 +74,9 @@ impl Service<Name> for Resolver {
     }
 
     fn call(&mut self, name: Name) -> Lookup {
+        if is_loopback_name(&Host::Domain(name.as_str())) {
+            return Box::pin(std::future::ready(Ok(loopback())));
+        }
         let lookup = Arc::clone(&self.0);
         Box::pin(async move {
             let addresses = lookup.lookup(name.as_str()).await.map_err(Unresolved)?;
@@ -78,4 +84,14 @@ impl Service<Name> for Resolver {
             Ok(sockets.collect::<Vec<_>>().into_iter())
         })
     }
+}
+
+/// This machine, `127.0.0.1` and then `::1`: the addresses of `localhost`
+/// and of every name under it, never looked up, since a resolver that
+/// answered another address would send the request there, past the proxy
+/// (RFC 6761 §6.3).
+fn loopback() -> Addresses {
+    let addresses = [IpAddr::V4(Ipv4Addr::LOCALHOST), IpAddr::V6(Ipv6Addr::LOCALHOST)];
+    let sockets: Vec<SocketAddr> = addresses.into_iter().map(|address| SocketAddr::new(address, 0)).collect();
+    sockets.into_iter()
 }

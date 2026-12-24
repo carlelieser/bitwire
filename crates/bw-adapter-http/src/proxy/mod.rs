@@ -1,6 +1,7 @@
 //! Where each connection goes (FEATURES F-2.5): straight to its target,
 //! or through the manual proxy, decided on the target's name or address
-//! before any lookup. Through an HTTP or HTTPS proxy, a plain-http
+//! before any lookup; `localhost` and the names under it, a target's or
+//! the proxy's own, are this machine and never looked up. Through an HTTP or HTTPS proxy, a plain-http
 //! target's requests go in absolute form and an `https` target gets a
 //! `CONNECT` tunnel; SOCKS5 tunnels both. The proxy's own address is the
 //! person's choice and is not checked; reaching it and a tunnel's

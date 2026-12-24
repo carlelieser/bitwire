@@ -12,7 +12,7 @@ use url::Host;
 
 use crate::text_bounds::MAX_HOST_BYTES;
 
-pub use bypass::{Bypass, InvalidBypass, MAX_BYPASS_ENTRIES, is_loopback};
+pub use bypass::{Bypass, InvalidBypass, MAX_BYPASS_ENTRIES, is_loopback, is_loopback_name};
 
 /// Where the engine takes its proxy from (`proxy.mode`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

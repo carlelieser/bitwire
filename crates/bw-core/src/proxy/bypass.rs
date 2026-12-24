@@ -88,8 +88,14 @@ impl fmt::Debug for Bypass {
 pub fn is_loopback<S: AsRef<str>>(target: &Host<S>) -> bool {
     match address_of(target) {
         Some(address) => address.is_loopback(),
-        None => name_of(target).is_some_and(|name| is_under(name, "localhost")),
+        None => is_loopback_name(target),
     }
+}
+
+/// Whether `target` is `localhost` or a name under it, which RFC 6761
+/// §6.3 reserves for this machine whatever a resolver answers.
+pub fn is_loopback_name<S: AsRef<str>>(target: &Host<S>) -> bool {
+    name_of(target).is_some_and(|name| is_under(name, "localhost"))
 }
 
 fn matches<S: AsRef<str>>(entry: &Entry, target: &Host<S>) -> bool {
