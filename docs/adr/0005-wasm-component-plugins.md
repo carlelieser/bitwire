@@ -74,15 +74,18 @@ epoch ticks, or run on a runtime or thread pool of the plugin host's own.
 Decision: plugin calls share the engine's runtime and yield at every
 epoch tick. The epoch ticks every 10 ms from a thread of its own while a
 call is in flight, started with the first and stopped and joined with
-the last or when the plugin host drops, so no thread exists while no
-plugin call runs and none is left at engine exit. The thread only moves
+the last, so no thread exists while no plugin call runs. Once the plugin
+host drops, a new call is refused, and the thread ticks on only until
+the last call already in flight ends, at most that call's timeout, so
+no call in flight is left without ticks. The thread only moves
 the epoch; whether a call has timed out is decided on the injected clock.
 It sits behind a small port (`EpochTicker`), and tests tick by hand
 instead of running the thread. Tokio fires a timer only when a worker gets back to it,
 so a tick source on the runtime would stop while guests held every
 worker. Each yield looks at the call's timeout before the guest runs
 again. A call therefore holds a worker for at most one tick and one
-instruction; Wasmtime checks the epoch only at function entries and loop
+instruction, and ends after its timeout within one tick plus the
+runtime's timer latency; Wasmtime checks the epoch only at function entries and loop
 headers, and the longest instruction, a `memory.fill` or `memory.copy`
 of the whole memory, took 22 ms at the 256 MiB host maximum (PLUGINS §5).
 

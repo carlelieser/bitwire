@@ -32,17 +32,19 @@ for the file minus its size.
 - Documentation:
   - D1 `FEATURES.md` §F-2.2: "Resumes across pause, app restart, crash, sleep/wake, network change."
   - D2 `FEATURES.md` §F-5.1 Engine connection: "Downloads resume from their last checkpoint."
+  - D3 `FEATURES.md` §F-5.1 Tray and menu bar, Lifecycle: "| **Stop downloads and quit** | `engine.pauseAll`, engine stop, UI exit; listed only while jobs are active |"
 - Fixtures: FX-LARGE.
 - Steps:
   1. Add FX-LARGE — wait: progress above 20 %, bound 30 s.
-  2. Quit the app through its menu (macOS menu bar **Quit**, tray **Quit** elsewhere) and confirm that the engine process ended — wait: no `bitwired` process in the guest, bound 15 s.
-     - Check 2.1: no file at the final path; the part file exists.
-  3. Start the app — wait: Completed, bound 180 s.
-     - Check 3.1 [D1, D2]: the job reappears and completes without a user action; first request after restart has `Range` past byte 0; bytes fetched again ≤ 16 MB per connection.
+  2. Open the tray menu (right-click the icon; menu bar on macOS) and choose **Stop downloads and quit** — wait: no app and no `bitwired` process in the guest, bound 15 s.
+     - Check 2.1 [D3]: the menu lists **Stop downloads and quit**; no file at the final path; the part file exists.
+  3. Start the app — wait: the job listed Paused, bound 10 s; select it and press `Space` — wait: Completed, bound 180 s.
+     - Check 3.1 [D1, D2, D3]: the job is listed Paused after the restart (D3 paused it) and completes after `Space`; every request after it starts past byte 0; bytes fetched again ≤ 16 MB per connection.
      - Check 3.2: the file's SHA-256 is the fixture's.
 - Goal: a correct file with progress kept across the restart.
-- Keyboard-alone variant: quit by `⌘Q` (macOS) or the tray menu by keyboard where the platform allows; otherwise noted as pointer-only with the reason.
-- Note: whether quitting stops the engine is defined by FEATURES §F-5.1 Tray and menu bar; if the engine keeps running after **Quit**, step 2 records it and the check is scored against that section.
+- Keyboard-alone variant: the menu bar by keyboard on macOS; the tray menu has no keyboard path on Windows and Linux, noted as pointer-only.
+- Note: **Quit Bitwire** keeps the engine running until its jobs finish (D3's table, "the engine finishes active and scheduled jobs"), so it is not an engine restart; this scenario uses **Stop downloads and quit**, which stops the engine.
+- Harness note (Linux): when GNOME's indicator does not open the menu for the harness's pointer, the harness records the right-click's frame and the menu's items as the app publishes them (`com.canonical.dbusmenu`), then activates the item with the message the shell sends for a click; the report says so.
 
 ## QA-RES-02: The engine dies mid-download
 
@@ -70,11 +72,11 @@ for the file minus its size.
   - D1 `FEATURES.md` §F-2.3: "A job that has failed stays `Failed` until a person's action retries it"
   - D2 `FEATURES.md` §F-3.2: "| Retry             | Re-queues a `Failed` job, keeping verified progress"
   - D3 `FEATURES.md` §F-2.3: "Exponential backoff with full jitter, base 1 s, cap 5 min, default 10 attempts per source."
-- Fixtures: FX-500 (switch on after 30 % of the file is sent, answering `500` to every request until switched off).
+- Fixtures: FX-500 (once 30 % of the file is sent, the responses under way are cut and every request answers `500` until switched off).
 - Preconditions add: in Settings, **Retries per source** set to 2 (setting key `retry.max_attempts`, FEATURES §F-5.1 Settings), so the failure comes in bounded time; the value is read back with `settings.get` into the evidence.
 - Steps:
   1. Add FX-500 — wait: state Failed, bound 120 s.
-     - Check 1.1 [D3]: the server log shows exactly 3 requests for the failing source before the failure (the first try and 2 retries; P-22), the gaps growing as the backoff says (base 1 s, full jitter: each gap ≤ its cap).
+     - Check 1.1 [D3, P-32]: the engine tries the source again exactly 2 times before Failed (its `retrying` log entries; connections failing together are one failed try), each wait within its backoff cap (base 1 s, full jitter: the k-th wait ≤ 2^k s, plus 1 s for whole-second times). The server's requests are recorded, not scored: P-32 makes no promise on their number.
      - Check 1.2 [D1]: no request for the file arrives between the Failed state and the Retry in step 2.
   2. Switch FX-500 off; choose **Retry** on the row — wait: Completed, bound 120 s.
      - Check 2.1 [D2]: requests after Retry start past the bytes completed before the failure; bytes fetched again ≤ 16 MB per connection.
@@ -89,9 +91,9 @@ for the file minus its size.
 - Documentation:
   - D1 `FEATURES.md` §F-2.3: "A job held back by a host's quiet period before its probe shows as `Waiting` with `retryAt` set to when the period ends (\"Waiting · retry in 30 s\")"
   - D2 `FEATURES.md` §F-2.3 Accept: "a `Retry-After: 30` reply produces no request to that host for 30 s"
-- Fixtures: FX-503.
+- Fixtures: FX-503 (armed after the add dialog's probe, so the `503` answers the job's own request; the dialog's probe failing is QA-ADD-02's case).
 - Steps:
-  1. Add FX-503 — wait: state Waiting, bound 10 s.
+  1. Type the FX-503 URL in the add dialog — wait: the row probed, bound 5 s; the harness arms FX-503; press **Download** — wait: state Waiting, bound 10 s.
      - Check 1.1 [D1]: the row's state line reads "Waiting · retry in" followed by a whole number of seconds ≤ 30.
   2. Wait: Completed, bound 90 s.
      - Check 2.1 [D2]: in the server log, the first request after the `503` is ≥ 30 s after it (server clock).

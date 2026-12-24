@@ -2,7 +2,9 @@
 
 use async_trait::async_trait;
 use bw_core::plugin::PluginId;
-use bw_core::ports::{KvKey, KvSet, KvWrite, PluginRecord, PluginStatePort, StateError, StateErrorKind};
+use bw_core::ports::{
+    KvKey, KvListing, KvSet, KvWrite, PluginRecord, PluginStatePort, StateError, StateErrorKind,
+};
 use bw_core::time::Timestamp;
 
 use crate::{SqliteStore, plugin_kv, plugins};
@@ -64,9 +66,9 @@ impl PluginStatePort for SqliteStore {
             .await
     }
 
-    async fn kv_keys(&self, key: &KvKey, now: Timestamp) -> Result<Vec<String>, StateError> {
-        let key = key.clone();
-        self.run(move |connection| plugin_kv::keys(connection, &key, now))
+    async fn kv_keys(&self, listing: &KvListing, now: Timestamp) -> Result<Vec<String>, StateError> {
+        let listing = listing.clone();
+        self.run(move |connection| plugin_kv::keys(connection, &listing, now))
             .await
     }
 

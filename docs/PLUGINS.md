@@ -114,20 +114,32 @@ The host reads a package strictly:
   `api` version.
 - Before it is validated or compiled, `plugin.wasm` is read for how much
   code it holds, across all its core modules, and refused as
-  `code-too-large` past any of: 20,000 functions, 1 MiB in one function
-  body, 10,000 locals in one function, 16 MiB of code in all. A resolver
+  `code-too-large` past any of: 15,000 functions, 1 MiB in one function
+  body, 10,000 locals in one function, 1,000,000 locals across all its
+  functions, 16 MiB of code in all. A component
+  counts toward the function limit every core function and core import,
+  and each canonical function, a `canon lower` three times for the code
+  Wasmtime generates for it. A resolver
   built by rustc and wit-bindgen (`crates/bw-plugin-host/fixtures/resolver`,
   which the plugin host's tests build for `wasm32-wasip2` on demand into
   `target/plugin-fixture`)
-  holds 586 functions, 51 KiB in its largest, 1,145 locals in one
-  function and 187 KiB of code at debug, and 255, 7 KiB, 46 and 63 KiB at
-  release; the limits leave at least 8 times the most it needs. At each
-  limit, Wasmtime 51 compiled the component in 1.9 s with 141 MiB at peak
-  (functions), 0.10 s and 42 MiB (one function's bytes), 0.03 s and
-  23 MiB (locals), and 2.3 s and 29 MiB (code in all); the fixture took
-  0.28 s and 45 MiB at debug, 0.15 s and 18 MiB at release (Apple M1 Max,
-  one run each, an optimized build with the host's Wasmtime
-  configuration, while other builds ran: load average 4 to 7).
+  counts 688 functions, 51 KiB in its largest, 1,145 locals in one
+  function, 3,752 locals in all and 187 KiB of code at debug, and 357,
+  7 KiB, 46, 581 and 63 KiB at release; the limits leave at least 8
+  times the most it needs. At each limit, Wasmtime 51 compiled the component in 0.10 s with 42 MiB at
+  peak (one function's bytes), 0.03 s and 23 MiB (locals), and 2.3 s and
+  29 MiB (code in all); the fixture took 0.28 s and 45 MiB at debug,
+  0.15 s and 18 MiB at release (load average 4 to 7). At the function
+  limit it took 0.59 s and 105 MiB for 15,000 core functions, 0.31 s and
+  71 MiB for 3,749 lowerings of distinct imports into one module, and
+  1.7 s and 116 MiB for 2,499 lowerings of functions another component
+  lifts, each needing a fused adapter, the costliest way to reach it
+  (load average 13 to 16). With every limit reached at once (15,000
+  functions through 1,000 such lowerings and 8,998 core functions,
+  16 MiB of code, 1 MiB in one body, 10,000 locals in one function and
+  1,000,000 in all) it took 1.8 s and 151 MiB (load average 9 to 10).
+  Apple M1 Max, one run each, an optimized build
+  with the host's Wasmtime configuration, while other builds ran.
 - The manifest's `api` and `min-engine` are checked, and an id in the
   reserved `bitwire.*` namespace is refused for any package that does not
   ship with the engine, as the package is read: no step holds a package
@@ -191,7 +203,10 @@ timeout  = "10s"               # per call
   sideloaded package may not use it.
 - `api` must equal the `bitwire:plugin` version the engine implements while
   the package is a release candidate ([§10](#10-versioning-and-compatibility));
-  `min-engine` is compared with the engine's own version.
+  `min-engine` is compared with the engine's own version by major,
+  minor, and patch alone: a pre-release part on either side is
+  ignored, so a `-dev` or `-rc` build of a release takes the plugins
+  that release takes.
 - A key the format does not define is refused, and so is a key of another
   extension kind (`interval` on a resolver). Strings hold at most 1,024
   bytes and lists at most 64 items; there are at most 64 extensions.
@@ -283,6 +298,14 @@ each between drains, one log line per line.
   (`host-error.invalid`) before it reaches the store. A write first drops
   the plugin's expired keys, and they stay dropped when the write is then
   refused for the quota (`host-error.quota-exceeded`).
+- `kv.list-keys` pages through the keys of a prefix in byte order: the
+  keys after `after` only, at most `limit` of them, and a reply stops before its
+  keys' bytes pass 64 KiB. An empty list means there are no more. The
+  store reads a page by range on the plugin and key, so a page costs the
+  same however many keys lie outside it, and each key returned costs the
+  call fuel at what its row counts against the quota: its bytes and 64.
+  `limit` must be 1 to 1,000; any other value is refused (`invalid`).
+- Host work is checked against the fuel left but not yet taken from it, so a call can spend up to about twice its fuel; its timeout still holds.
 
 ## 4. Capabilities
 
@@ -428,22 +451,24 @@ Rules:
   advances Wasmtime's epoch every 10 ms so a running guest yields; the
   timeout itself is measured on the engine's clock. The thread only
   ticks; it sits behind the host's epoch-ticker port (tests tick by hand),
-  is started with the first call in flight and stopped with the last or
-  when the host drops, so no thread ticks while no plugin call runs, and
-  a call made after the host dropped is refused. A guest yields to the engine's
+  is started with the first call in flight and stopped with the last, so
+  no thread ticks while no plugin call runs. Once the host drops, a new
+  call is refused, and the thread ticks on only until the last call
+  already in flight ends, which that call's timeout bounds. A guest yields to the engine's
   runtime at its first epoch check (a function entry or a loop header)
   after each tick. At each yield the call's timeout, measured on the
   engine's injected clock, is looked at before the guest runs again. A
   call thus holds an engine thread for at most one tick and the
-  instruction it is running, and ends no later than its first epoch check
-  after its timeout, at most one tick and one instruction late. One
+  instruction it is running, and ends at its first epoch check after its
+  timeout is seen, within one tick plus the runtime's timer latency. One
   instruction runs to its end: the longest is a `memory.fill` or
   `memory.copy` of the whole memory, measured at 22 ms for 256 MiB, the
   host maximum, and 5 ms for the 64 MiB default (first touch of the
   pages; 5 ms and 1.5 ms after; Apple M1 Max). A host import costs 1,000 units of fuel,
   `log.write` and the `kv` imports one more per byte they take or hand
-  back, and the guest also yields every 100,000 units. A component may
-  create at most 64 instances, 64 tables of 2²⁰ elements, and 16
+  back (`kv.list-keys` 64 more for each key, [§3.2](#32-limits)), and
+  the guest also yields every 100,000 units. A component may create at
+  most 64 instances, 64 tables of 2²⁰ elements, and 16
   memories; a store holds at most 1,024 resources (streams, pollables);
   one `get-random-bytes` call returns at most 64 KiB; the native stack is
   512 KiB, and deeper recursion traps. A resolver built by a real
@@ -451,7 +476,8 @@ Rules:
 - **Host memory outside the cap**: the memory cap counts the guest's
   memories and tables; the host also holds, per plugin, its compiled
   code, bounded by the code limits of [§3](#3-package-format) (at most
-  141 MiB while compiling, measured at the limits); per store, at most
+  151 MiB while compiling, measured once, on an Apple M1 Max under load, at every limit at once); per store,
+  at most
   1,024 resources and 1,024 component-model handles (Wasmtime's default
   of 100,000 lowered to the resources' count); and, per import call, the
   arguments it lifts out of the guest: at most 65,792 bytes, a `kv.set`
@@ -1010,7 +1036,7 @@ interface kv {
     get: func(key: string) -> result<option<list<u8>>, host-error>;
     set: func(key: string, value: list<u8>, ttl-seconds: option<u32>) -> result<_, host-error>;
     delete: func(key: string) -> result<_, host-error>;
-    list-keys: func(prefix: string) -> result<list<string>, host-error>;
+    list-keys: func(prefix: string, after: option<string>, limit: u32) -> result<list<string>, host-error>;
 }
 
 interface credentials {
@@ -1439,10 +1465,20 @@ below), and the document and the field's other values stay as they are.
 | A `list` entry, a `map` key, a `map` value, with a pattern or without (`itemTooLong`, `keyTooLong`, `valueTooLong`) | 4,096 characters each |
 
 **Text.** Labels and every other plugin string are text, never markup.
-The client leaves out invisible formatting (Unicode category Cf), control
-characters, lone surrogates, and, outside multi-line text, line and
-paragraph separators; then it cuts the text, counted in code points, and
-ends a cut one with "…": labels, titles, choices, submit labels, and
+The client leaves out every character of general category Cc, Cf, Zl, or Zp
+(controls, bidi marks, embeddings, overrides, and isolates, zero-width
+characters, the byte order mark, tag characters, and line and paragraph
+separators), except where it joins: a zero-width non-joiner where RFC 5892
+Appendix A.1 allows it (after a virama, or between letters that join), a
+zero-width joiner after a virama or where it joins an emoji sequence
+(UAX #29 rule GB11), and the tags of an emoji flag tag sequence (UTS #51
+ED-14a on U+1F3F4, alone or followed by U+FE0F, its tags shaped as a subdivision id: two letters or
+three digits, then one to four letters or digits) are kept (ARCHITECTURE
+§12.3). It also leaves out lone surrogates, and multi-line text keeps its
+line breaks, line and paragraph separators among them, as line feeds. The
+ends are trimmed; then it cuts the text, counted in code points, and ends
+a cut one with "…", leaving out a joiner the cut parts from what it joins:
+labels, titles, choices, submit labels, and
 column headings at 80; descriptions, a form's `message`, and toasts at
 500; an `info` field's text (its `description`) and the README at 4,000; a metadata value in a column or
 panel at 200. The engine resolves `@` labels from the plugin's Fluent files

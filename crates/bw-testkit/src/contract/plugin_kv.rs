@@ -8,7 +8,7 @@
 use bw_core::ports::{KV_ROW_OVERHEAD_BYTES, KvKey, KvSet, PluginStatePort, StateErrorKind};
 use bw_core::time::Timestamp;
 
-use super::plugins::{NOW, entry, held, id, key, put, record, write};
+use super::plugins::{NOW, entry, held, id, key, listed, put, record, write};
 
 const PLUGIN: &str = "dev.contract.kv";
 const OTHER: &str = "dev.contract.kv-other";
@@ -90,15 +90,15 @@ async fn keys_list_by_prefix(state: &dyn PluginStatePort) {
         set(state, write(PLUGIN, name, b"1")).await;
     }
     set(state, write(OTHER, "feed/z", b"1")).await;
-    let keys = state.kv_keys(&key(PLUGIN, "feed/"), now).await.expect("keys");
+    let keys = listed(state, PLUGIN, "feed/", now).await;
     assert_eq!(
         keys,
         vec!["feed/a", "feed/b", "feed/é"],
         "by prefix, in byte order"
     );
-    let literal = state.kv_keys(&key(PLUGIN, "feed%"), now).await.expect("keys");
+    let literal = listed(state, PLUGIN, "feed%", now).await;
     assert_eq!(literal, vec!["feed%"], "a prefix is not a pattern");
-    let every = state.kv_keys(&key(PLUGIN, ""), now).await.expect("keys");
+    let every = listed(state, PLUGIN, "", now).await;
     assert_eq!(every.len(), 5);
     for name in every {
         state.kv_delete(&key(PLUGIN, &name)).await.expect("delete");
@@ -120,10 +120,7 @@ async fn expired_keys_are_absent(state: &dyn PluginStatePort) {
         None,
         "expired at its instant"
     );
-    let keys = state
-        .kv_keys(&key(PLUGIN, ""), Timestamp(now.0 + 60))
-        .await
-        .expect("keys");
+    let keys = listed(state, PLUGIN, "", Timestamp(now.0 + 60)).await;
     assert!(keys.is_empty(), "expired keys are not listed");
     state.kv_delete(&key(PLUGIN, "seen")).await.expect("delete");
 }

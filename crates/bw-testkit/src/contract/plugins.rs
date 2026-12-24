@@ -5,7 +5,8 @@
 
 use bw_core::plugin::{Capability, PluginId};
 use bw_core::ports::{
-    DisabledReason, KvEntry, KvKey, KvSet, KvWrite, PluginRecord, PluginStatePort, StateErrorKind,
+    DisabledReason, KvEntry, KvKey, KvListing, KvSet, KvWrite, MAX_KV_LISTED_KEYS, PluginRecord,
+    PluginStatePort, StateErrorKind,
 };
 use bw_core::time::Timestamp;
 
@@ -17,6 +18,7 @@ pub async fn run(state: &dyn PluginStatePort) {
     a_package_stays_until_replaced(state).await;
     super::plugin_kv::run(state).await;
     super::plugin_kv_totals::run(state).await;
+    super::plugin_kv_listing::run(state).await;
     removing_a_plugin_removes_its_store(state).await;
 }
 
@@ -57,6 +59,18 @@ pub(super) fn entry(plugin: &str, name: &str, value: &[u8]) -> KvEntry {
 /// `entry` held to `quota` at `now`.
 pub(super) fn held(entry: KvEntry, quota: u64, now: Timestamp) -> KvWrite {
     KvWrite::new(entry, quota, now).expect("within the key and value limits")
+}
+
+/// The plugin's live keys at `now` that start with `prefix`, all of them
+/// in one page.
+pub(super) async fn listed(
+    state: &dyn PluginStatePort,
+    plugin: &str,
+    prefix: &str,
+    now: Timestamp,
+) -> Vec<String> {
+    let listing = KvListing::new(key(plugin, prefix), None, MAX_KV_LISTED_KEYS).expect("a listing");
+    state.kv_keys(&listing, now).await.expect("keys")
 }
 
 pub(super) fn write(plugin: &str, name: &str, value: &[u8]) -> KvWrite {

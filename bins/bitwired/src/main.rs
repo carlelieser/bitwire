@@ -20,7 +20,9 @@ use std::time::Duration;
 use bw_core::paths::{self, Endpoint};
 use bw_engine::{Engine, EngineConfig};
 use bw_rpc_client::location;
-use tokio::sync::broadcast::{self, error::RecvError};
+use warnings::write_warnings;
+
+mod warnings;
 
 const USAGE: &str = "usage: bitwired [--data-dir <path>] [--config-dir <path>] [--download-dir <path>] [--set <key>=<value>]...";
 
@@ -142,7 +144,9 @@ async fn serve() -> ExitCode {
         Endpoint::Pipe(name) => name.clone(),
     };
     say(format_args!("listening on {endpoint}"));
-    tokio::spawn(log_warnings(engine.warnings()));
+    tokio::spawn(write_warnings(engine.warnings(), |line| {
+        say(format_args!("warning: {line}"));
+    }));
     tokio::select! {
         () = wait_for_stop_signal() => {}
         () = engine.stop_requested() => {}
@@ -160,16 +164,6 @@ fn say(line: std::fmt::Arguments<'_>) {
 
 fn write_line(line: std::fmt::Arguments<'_>) {
     let _ = writeln!(std::io::stderr().lock(), "{line}");
-}
-
-async fn log_warnings(mut warnings: broadcast::Receiver<String>) {
-    loop {
-        match warnings.recv().await {
-            Ok(warning) => say(format_args!("warning: {warning}")),
-            Err(RecvError::Lagged(missed)) => say(format_args!("warning: {missed} more warnings")),
-            Err(RecvError::Closed) => return,
-        }
-    }
 }
 
 async fn wait_for_stop_signal() {

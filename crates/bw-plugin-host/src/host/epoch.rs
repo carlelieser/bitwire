@@ -3,7 +3,8 @@
 //! async runtime at each move, so a call's timeout fires even when its
 //! guest spends little fuel per unit of time (`memory.copy`, host
 //! imports). The ticker starts with the first call in flight and stops
-//! with the last, or when the host drops; the timeout itself is measured
+//! with the last; once the host drops it refuses new calls and stops when
+//! the last call already in flight ends. The timeout itself is measured
 //! on the injected clock.
 //!
 //! The engine's ticker is a thread of its own: Tokio fires its timers only
@@ -81,6 +82,34 @@ impl Default for ThreadTicker {
     }
 }
 
+/// How the ticking thread waits before each tick: true to tick, false to
+/// stop. The thread parks; the crate's tests count instead.
+trait Wait {
+    fn wait(&self, every: Duration) -> bool;
+}
+
+/// Ticks `epoch` after each wait of `every`, until `wait` says to stop.
+fn tick_until_stopped(epoch: &Epoch, wait: &impl Wait, every: Duration) {
+    while wait.wait(every) {
+        epoch.tick();
+    }
+}
+
+/// The thread's wait: parked for `every`, or until woken to stop.
+struct Parked {
+    is_stopped: Arc<AtomicBool>,
+}
+
+impl Wait for Parked {
+    fn wait(&self, every: Duration) -> bool {
+        if self.is_stopped.load(Ordering::SeqCst) {
+            return false;
+        }
+        std::thread::park_timeout(every);
+        !self.is_stopped.load(Ordering::SeqCst)
+    }
+}
+
 /// The ticking thread; dropping it stops the thread and waits for it,
 /// which is at once, as the thread is woken from its wait.
 struct TickThread {
@@ -102,16 +131,13 @@ impl Drop for TickThread {
 impl EpochTicker for ThreadTicker {
     fn start(&self, epoch: Epoch) -> io::Result<Box<dyn Send + Sync>> {
         let is_stopped = Arc::new(AtomicBool::new(false));
-        let stop = Arc::clone(&is_stopped);
+        let wait = Parked {
+            is_stopped: Arc::clone(&is_stopped),
+        };
         let interval = self.interval;
         let thread = std::thread::Builder::new()
             .name("plugin-epoch".to_owned())
-            .spawn(move || {
-                while !stop.load(Ordering::SeqCst) {
-                    std::thread::park_timeout(interval);
-                    epoch.tick();
-                }
-            })?;
+            .spawn(move || tick_until_stopped(&epoch, &wait, interval))?;
         Ok(Box::new(TickThread {
             is_stopped,
             thread: Some(thread),
@@ -168,12 +194,15 @@ impl Ticker {
         self.lock().ticking.is_some()
     }
 
-    /// Stops the ticker for good, calls in flight or not; the host calls
-    /// it as it drops, so no tick thread outlives the host.
+    /// Refuses every later call; the host calls it as it drops. A call
+    /// already in flight keeps its ticks until it ends, bounded by its
+    /// timeout, and the last to end stops the ticker.
     pub fn close(&self) {
         let mut running = self.lock();
         running.is_closed = true;
-        running.ticking = None;
+        if running.calls == 0 {
+            running.ticking = None;
+        }
     }
 
     fn lock(&self) -> MutexGuard<'_, Running> {
@@ -191,5 +220,57 @@ impl Drop for InFlight {
         if running.calls == 0 {
             running.ticking = None;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+
+    use super::*;
+
+    /// Lets the loop tick `left` times, and keeps what it was asked to wait.
+    struct Counted {
+        left: RefCell<u32>,
+        asked: RefCell<Vec<Duration>>,
+    }
+
+    impl Wait for Counted {
+        fn wait(&self, every: Duration) -> bool {
+            self.asked.borrow_mut().push(every);
+            let mut left = self.left.borrow_mut();
+            let is_ticking = *left > 0;
+            *left = left.saturating_sub(1);
+            is_ticking
+        }
+    }
+
+    #[test]
+    fn the_loop_ticks_after_each_wait_until_told_to_stop() {
+        let epoch = Epoch::new(Engine::default());
+        let wait = Counted {
+            left: RefCell::new(3),
+            asked: RefCell::default(),
+        };
+
+        tick_until_stopped(&epoch, &wait, EPOCH_TICK);
+
+        assert_eq!(epoch.ticks(), 3);
+        assert_eq!(*wait.asked.borrow(), vec![EPOCH_TICK; 4]);
+    }
+
+    #[test]
+    fn the_thread_s_wait_goes_on_until_it_is_stopped() {
+        let is_stopped = Arc::new(AtomicBool::new(false));
+        let wait = Parked {
+            is_stopped: Arc::clone(&is_stopped),
+        };
+
+        let goes_on = wait.wait(Duration::ZERO);
+        is_stopped.store(true, Ordering::SeqCst);
+        let goes_on_stopped = wait.wait(Duration::ZERO);
+
+        assert!(goes_on, "an unstopped wait ticks again");
+        assert!(!goes_on_stopped, "a stopped wait ends the loop");
     }
 }

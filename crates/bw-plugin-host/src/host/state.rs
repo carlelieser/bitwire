@@ -58,6 +58,9 @@ pub struct HostState {
     pub(super) log: CallLog,
     /// Fuel the call's host work cost so far, charged against its budget.
     pub(super) charged: u64,
+    /// Set while a call runs: still set at the next call, the last one
+    /// was dropped part way and the guest was cut off where it stood.
+    is_in_call: bool,
     epoch: Epoch,
     /// The epoch's tick count when the guest last yielded.
     yielded_at: u64,
@@ -79,6 +82,7 @@ impl HostState {
             ports,
             limiter: Limiter::new(sandbox.memory),
             charged: 0,
+            is_in_call: false,
             yielded_at: sandbox.epoch.ticks(),
             epoch: sandbox.epoch,
             output,
@@ -90,7 +94,18 @@ impl HostState {
     pub(super) fn begin_call(&mut self, source: &str) {
         self.log = CallLog::new(Arc::clone(&self.ports.logs), self.plugin.clone(), source);
         self.charged = 0;
+        self.is_in_call = true;
         self.yielded_at = self.epoch.ticks();
+    }
+
+    /// Ends the call [`Self::begin_call`] started, however it ended.
+    pub(super) fn end_call(&mut self) {
+        self.is_in_call = false;
+    }
+
+    /// Whether a call began and never ended.
+    pub(super) fn is_in_call(&self) -> bool {
+        self.is_in_call
     }
 
     /// At an epoch deadline: yields once per tick since the last yield,
@@ -107,8 +122,12 @@ impl HostState {
 
     /// Charges host work on `bytes` against the call's fuel, a unit a byte.
     pub(super) fn charge(&mut self, bytes: usize) {
-        let bytes = u64::try_from(bytes).unwrap_or(u64::MAX);
-        self.charged = self.charged.saturating_add(bytes);
+        self.charge_fuel(u64::try_from(bytes).unwrap_or(u64::MAX));
+    }
+
+    /// Charges `fuel` units of host work against the call's fuel.
+    pub(super) fn charge_fuel(&mut self, fuel: u64) {
+        self.charged = self.charged.saturating_add(fuel);
     }
 
     /// Writes one line to the plugin log through the call's bounds.
@@ -118,7 +137,7 @@ impl HostState {
     }
 
     /// Counts a finished call, faulted or not, in the plugin's activity.
-    pub(super) fn end_call(&mut self, is_fault: bool) {
+    pub(super) fn record_call(&mut self, is_fault: bool) {
         let call = CallRecord {
             at: self.ports.clock.now(),
             memory: self.limiter.used(),

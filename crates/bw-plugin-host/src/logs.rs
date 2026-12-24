@@ -9,8 +9,10 @@ use bw_core::text::shown;
 use bw_core::time::Timestamp;
 use url::Url;
 
-/// The longest message kept, in bytes; a longer one is cut at a character.
+/// The longest message kept, in bytes; a longer one is cut at a character
+/// and ends in `…`.
 pub const MAX_LINE_BYTES: usize = 2048;
+const ELLIPSIS: char = '…';
 /// Lines one call may write; past it, one line says how many were dropped.
 pub const LINES_PER_CALL: usize = 100;
 /// Lines kept per plugin, oldest dropped first.
@@ -125,7 +127,18 @@ impl CallLog {
 pub fn redacted(message: &str) -> String {
     let words: Vec<String> = message.split(' ').map(redacted_word).collect();
     let line = shown(&words.join(" "));
-    cut(&line, MAX_LINE_BYTES).to_owned()
+    cut_marked(&line, MAX_LINE_BYTES)
+}
+
+/// `text` within `limit` bytes; a cut one ends in `…`, which fits within
+/// the limit too, as all cut text ends.
+fn cut_marked(text: &str, limit: usize) -> String {
+    if text.len() <= limit {
+        return text.to_owned();
+    }
+    let mut kept = cut(text, limit.saturating_sub(ELLIPSIS.len_utf8())).to_owned();
+    kept.push(ELLIPSIS);
+    kept
 }
 
 fn redacted_word(word: &str) -> String {

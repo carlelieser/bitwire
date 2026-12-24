@@ -18,8 +18,15 @@ fn unshown_characters_are_left_out_and_long_lines_are_cut() {
     assert_eq!(redacted("a\nb\u{1b}[31mc"), "ab[31mc");
     let long = "é".repeat(MAX_LINE_BYTES);
     let cut = redacted(&long);
-    assert!(cut.len() <= MAX_LINE_BYTES);
-    assert!(cut.chars().all(|c| c == 'é'), "cut on a character boundary");
+    let kept = cut.strip_suffix('…').expect("a cut line ends in an ellipsis");
+    assert!(cut.len() <= MAX_LINE_BYTES, "the ellipsis fits within the limit");
+    assert_eq!(
+        kept,
+        "é".repeat((MAX_LINE_BYTES - 3) / 2),
+        "cut on a character boundary"
+    );
+    let fits = "a".repeat(MAX_LINE_BYTES);
+    assert_eq!(redacted(&fits), fits, "a line at the limit is not cut");
 }
 
 #[test]

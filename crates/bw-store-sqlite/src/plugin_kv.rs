@@ -6,9 +6,10 @@
 //! expired keys stay dropped when the write is refused.
 
 use bw_core::plugin::PluginId;
-use bw_core::ports::{KvKey, KvSet, KvWrite, kv_row_bytes};
+use bw_core::ports::{KvKey, KvListing, KvSet, KvWrite, kv_row_bytes};
 use bw_core::time::Timestamp;
-use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use rusqlite::types::{ToSqlOutput, ValueRef};
+use rusqlite::{Connection, OptionalExtension, ToSql, Transaction, params};
 
 use crate::codec::{from_sql_int, to_sql_int};
 
@@ -108,18 +109,48 @@ pub fn delete(connection: &mut Connection, key: &KvKey) -> rusqlite::Result<()> 
     transaction.commit()
 }
 
-/// Keys starting with the prefix in `key`, compared as bytes, so `%` and
-/// `_` in a prefix are not patterns.
-pub fn keys(connection: &mut Connection, prefix: &KvKey, now: Timestamp) -> rusqlite::Result<Vec<String>> {
-    let mut statement = connection.prepare(&format!(
-        "SELECT key FROM plugin_kv WHERE plugin_id = ?1 AND {LIVE}
-         AND substr(CAST(key AS BLOB), 1, length(CAST(?3 AS BLOB))) = CAST(?3 AS BLOB)
-         ORDER BY CAST(key AS BLOB)"
-    ))?;
-    let rows = statement.query_map(params![prefix.plugin.as_str(), now.0, prefix.key], |row| {
-        row.get(0)
-    })?;
-    rows.collect()
+/// Text bound as raw bytes: a prefix's end need not be UTF-8, and SQLite
+/// compares text byte by byte under the key's binary collation.
+struct TextBytes<'a>(&'a [u8]);
+
+impl ToSql for TextBytes<'_> {
+    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
+        Ok(ToSqlOutput::Borrowed(ValueRef::Text(self.0)))
+    }
+}
+
+/// The read behind one listing: a range on the table's `(plugin_id, key)`
+/// key, from the listing's start (`?3`) to below its prefix's end (`?5`),
+/// so `%` and `_` in a prefix are not patterns and no key outside the
+/// page's range is read.
+pub(crate) fn listing_query(listing: &KvListing) -> String {
+    let from = if listing.start().1 { ">=" } else { ">" };
+    let below = if listing.end().is_some() {
+        "AND key < ?5"
+    } else {
+        ""
+    };
+    format!(
+        "SELECT key FROM plugin_kv WHERE plugin_id = ?1 AND key {from} ?3 {below} AND {LIVE}
+         ORDER BY key LIMIT ?4"
+    )
+}
+
+pub fn keys(
+    connection: &mut Connection,
+    listing: &KvListing,
+    now: Timestamp,
+) -> rusqlite::Result<Vec<String>> {
+    let mut statement = connection.prepare(&listing_query(listing))?;
+    let (plugin, start, limit) = (listing.plugin().as_str(), listing.start().0, listing.limit());
+    let end = listing.end();
+    let end = end.as_deref().map(TextBytes);
+    let mut values: Vec<&dyn ToSql> = vec![&plugin, &now.0, &start, &limit];
+    if let Some(end) = &end {
+        values.push(end);
+    }
+    let rows = statement.query_map(values.as_slice(), |row| row.get(0))?;
+    listing.page(rows)
 }
 
 pub fn bytes(connection: &mut Connection, plugin: &PluginId) -> rusqlite::Result<u64> {

@@ -35,8 +35,9 @@ pub use job_query::{
 };
 pub use net_env::NetEnvPort;
 pub use plugin_state::{
-    DisabledReason, KV_ROW_OVERHEAD_BYTES, KvEntry, KvKey, KvLimit, KvSet, KvWrite, MAX_KV_KEY_BYTES,
-    MAX_KV_VALUE_BYTES, PluginRecord, PluginStatePort, kv_row_bytes,
+    DisabledReason, KV_ROW_OVERHEAD_BYTES, KvEntry, KvKey, KvLimit, KvListing, KvSet, KvWrite,
+    MAX_KV_KEY_BYTES, MAX_KV_LISTED_BYTES, MAX_KV_LISTED_KEYS, MAX_KV_VALUE_BYTES, PluginRecord,
+    PluginStatePort, kv_row_bytes,
 };
 pub use plugins::{Grant, PluginInstall, PluginRefusal, PluginRefusalKind, PluginsPort};
 pub use policy::{ManagedPolicy, PolicyError, PolicyPort};

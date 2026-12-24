@@ -2,7 +2,7 @@
 //! plugins place in the tray. The main window sends them; a native menu never
 //! trusts what a web view says, so every text is cleaned and cut here again.
 
-use bw_core::plugin::text::shown_within;
+use bw_core::text;
 use serde::{Deserialize, Serialize};
 use tauri::ipc::{InvokeBody, Request};
 use tauri::webview::PageLoadEvent;
@@ -132,12 +132,12 @@ pub fn is_token(text: &str) -> bool {
 }
 
 /// A label as the window shows it (`shownText` there; both read the cases of
-/// `texts` in api/plugin-ui-cases.json): without controls, invisible
-/// formatting, and line and paragraph separators, trimmed, and cut after the
-/// cleaning, at `MAX_TEXT` characters, with an ellipsis. A text is never more
-/// than the body it came in, which `MAX_BODY` bounds.
+/// `texts` in api/plugin-ui-cases.json): the rule every client applies to
+/// text from someone else ([`text::shown`]), cut after the cleaning, at
+/// `MAX_TEXT` characters, with an ellipsis. A text is never more than the
+/// body it came in, which `MAX_BODY` bounds.
 fn plain(raw: &str) -> String {
-    shown_within(raw, MAX_TEXT)
+    text::shown_within(raw, MAX_TEXT)
 }
 
 /// Why a list of actions was not taken.

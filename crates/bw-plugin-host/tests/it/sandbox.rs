@@ -6,7 +6,8 @@
 use std::time::Duration;
 
 use crate::support::guest::{DATA, Guest, RESULT, byte, word};
-use crate::support::host::{Harness, request};
+use crate::support::host::{Harness, expire, request};
+use crate::support::timing::{backstop, poll_once};
 use bw_plugin_host::host::bindings::bitwire::plugin::types::PluginError;
 use bw_plugin_host::host::{FaultKind, HostConfig};
 
@@ -78,15 +79,36 @@ async fn a_call_that_never_returns_times_out_on_the_engine_clock() {
     let mut instance = harness.start(&guest.build(), "", &[]).await.expect("starts");
     let request = request();
 
-    // The call and the clock run together: the clock moves only once the
-    // call waits on its 10 s timeout.
-    let (answer, ()) = tokio::join!(
-        instance.resolve(&request),
-        harness.expire(Duration::from_secs(10))
-    );
+    // The clock moves only once the call waits on its 10 s timeout.
+    let answer = {
+        let mut resolve = std::pin::pin!(instance.resolve(&request));
+        assert!(poll_once(&mut resolve).await.is_pending(), "the call yields");
+        expire(&harness.clock, Duration::from_secs(10));
+        resolve.await
+    };
 
     assert_eq!(answer.expect_err("timed out").kind, FaultKind::Timeout);
     assert!(instance.is_discarded());
+}
+
+#[tokio::test]
+async fn a_call_dropped_before_it_settles_discards_its_instance() {
+    // Were the guest run again, it would spin to its small fuel budget
+    // and end out of fuel.
+    let harness = Harness::with_config(backstop(4_000_000));
+    let guest = Guest::new().body("resolver@1.0.0-rc.1|resolve", SPIN);
+    let mut instance = harness.start(&guest.build(), "", &[]).await.expect("starts");
+    let request = request();
+    {
+        let mut resolve = std::pin::pin!(instance.resolve(&request));
+        assert!(poll_once(&mut resolve).await.is_pending(), "the call yields");
+    }
+
+    let is_discarded = instance.is_discarded();
+    let again = instance.resolve(&request).await;
+
+    assert!(is_discarded, "the cut-off call discarded the instance");
+    assert_eq!(again.expect_err("discarded").kind, FaultKind::Discarded);
 }
 
 #[tokio::test]
@@ -97,12 +119,11 @@ async fn the_manifest_timeout_is_capped_at_the_kind_maximum() {
     let mut instance = harness.start(&guest.build(), tail, &[]).await.expect("starts");
     let request = request();
 
-    let (answer, ()) = tokio::join!(
-        instance.resolve(&request),
-        harness.expire(Duration::from_secs(60))
-    );
+    let mut resolve = std::pin::pin!(instance.resolve(&request));
+    assert!(poll_once(&mut resolve).await.is_pending(), "the call yields");
+    expire(&harness.clock, Duration::from_secs(60));
 
-    assert_eq!(answer.expect_err("timed out").kind, FaultKind::Timeout);
+    assert_eq!(resolve.await.expect_err("timed out").kind, FaultKind::Timeout);
 }
 
 #[tokio::test]

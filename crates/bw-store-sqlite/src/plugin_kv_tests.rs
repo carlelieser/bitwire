@@ -1,11 +1,13 @@
-//! The plans of what a key-value write reads, over a plugin with 10,000
-//! rows on the bundled SQLite: each finds its rows by a key, so a write
-//! costs the same however many rows the plugin holds.
+//! The plans of what a key-value write or listing reads, over a plugin
+//! with 10,000 rows on the bundled SQLite: each finds its rows by a key or
+//! a range of keys, so it costs the same however many rows the plugin
+//! holds.
 
+use bw_core::ports::{KvKey, KvListing};
 use rusqlite::Connection;
 
 use crate::SqliteStore;
-use crate::plugin_kv::{EXPIRED, REPLACED, TOTAL};
+use crate::plugin_kv::{EXPIRED, REPLACED, TOTAL, listing_query};
 
 const ROWS: u32 = 10_000;
 
@@ -54,5 +56,31 @@ fn a_write_reads_no_row_of_the_plugin_but_those_it_changes() {
     assert_eq!(
         plan(&connection, TOTAL),
         ["SEARCH plugins USING INDEX sqlite_autoindex_plugins_1 (id=?)"]
+    );
+}
+
+#[test]
+fn a_listing_reads_only_the_range_of_its_page() {
+    let store = SqliteStore::in_memory().expect("open");
+    let connection = store.connection.lock().expect("connection");
+    filled(&connection);
+    let listing = |prefix: &str, after: Option<&str>| {
+        let prefix = KvKey {
+            plugin: "dev.p".parse().expect("id"),
+            key: prefix.to_owned(),
+        };
+        KvListing::new(prefix, after.map(str::to_owned), 1_000).expect("a listing")
+    };
+
+    let after = plan(&connection, &listing_query(&listing("00", Some("0042"))));
+    let every = plan(&connection, &listing_query(&listing("", None)));
+
+    assert_eq!(
+        after,
+        ["SEARCH plugin_kv USING PRIMARY KEY (plugin_id=? AND key>? AND key<?)"]
+    );
+    assert_eq!(
+        every,
+        ["SEARCH plugin_kv USING PRIMARY KEY (plugin_id=? AND key>?)"]
     );
 }

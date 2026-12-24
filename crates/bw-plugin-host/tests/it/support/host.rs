@@ -146,14 +146,18 @@ impl Harness {
     pub fn log(&self) -> Vec<LogLine> {
         self.logs.lines(&id())
     }
+}
 
-    /// Moves the clock past `timeout` once the call is waiting on it.
-    pub async fn expire(&self, timeout: Duration) {
-        self.clock
-            .sleeping(|sleeper| sleeper.due - sleeper.started == timeout)
-            .await;
-        self.clock.advance(timeout);
-    }
+/// Moves `clock` past `timeout`, which a call must already wait on: with
+/// no such sleep pending, the timeout was never armed, and the test fails
+/// at once rather than wait for it.
+pub fn expire(clock: &ManualClock, timeout: Duration) {
+    let is_armed = clock
+        .sleepers()
+        .iter()
+        .any(|sleeper| sleeper.due - sleeper.started == timeout);
+    assert!(is_armed, "no call waits on a {timeout:?} timeout");
+    clock.advance(timeout);
 }
 
 pub fn id() -> PluginId {

@@ -18,6 +18,7 @@ mod edit;
 mod engine;
 mod error;
 mod fresh;
+mod gateway;
 mod halt;
 mod history;
 mod hosts;
@@ -50,6 +51,7 @@ mod unbound;
 mod undo;
 mod untouched;
 mod verify;
+pub mod views;
 mod written;
 
 use std::path::PathBuf;

@@ -39,8 +39,12 @@ pub trait PluginStatePort: Send + Sync {
 
     async fn kv_delete(&self, key: &KvKey) -> Result<(), StateError>;
 
-    /// The plugin's live keys that start with `prefix`, in byte order.
-    async fn kv_keys(&self, key: &KvKey, now: Timestamp) -> Result<Vec<String>, StateError>;
+    /// One page of the plugin's keys live at `now`: those of the
+    /// listing's prefix after its `after` key, in byte order, at most its
+    /// limit and stopping before their bytes pass [`MAX_KV_LISTED_BYTES`].
+    /// The store reads them by range on the plugin and key, so a page
+    /// costs the same however many keys the plugin holds outside it.
+    async fn kv_keys(&self, listing: &KvListing, now: Timestamp) -> Result<Vec<String>, StateError>;
 
     /// What the plugin's rows count against its quota, as kept with each
     /// write: every stored row, one that expired counted until a write
@@ -101,7 +105,7 @@ pub struct PluginRecord {
     pub updated_at: Timestamp,
 }
 
-/// A key in one plugin's store; for [`PluginStatePort::kv_keys`], the prefix.
+/// A key in one plugin's store; in a [`KvListing`], the prefix.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KvKey {
     pub plugin: PluginId,
@@ -120,6 +124,85 @@ pub const KV_ROW_OVERHEAD_BYTES: u64 = 64;
 pub fn kv_row_bytes(key_bytes: usize, value_bytes: usize) -> u64 {
     let stored = u64::try_from(key_bytes.saturating_add(value_bytes)).unwrap_or(u64::MAX);
     stored.saturating_add(KV_ROW_OVERHEAD_BYTES)
+}
+
+/// The most keys one listing returns (PLUGINS §3.2).
+pub const MAX_KV_LISTED_KEYS: u32 = 1_000;
+/// The most key bytes one listing returns (PLUGINS §3.2).
+pub const MAX_KV_LISTED_BYTES: usize = 64 << 10;
+
+/// One page of a plugin's keys to list: those starting with a prefix,
+/// after a key, at most a limit of them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KvListing {
+    prefix: KvKey,
+    after: Option<String>,
+    limit: u32,
+}
+
+impl KvListing {
+    /// Keys of `prefix`'s plugin starting with its key, after `after`,
+    /// `limit` of them at most; `limit` is 1 to [`MAX_KV_LISTED_KEYS`].
+    pub fn new(prefix: KvKey, after: Option<String>, limit: u32) -> Result<Self, KvLimit> {
+        if prefix.key.len() > MAX_KV_KEY_BYTES {
+            return Err(KvLimit::KeyTooLong);
+        }
+        if !(1..=MAX_KV_LISTED_KEYS).contains(&limit) {
+            return Err(KvLimit::ListingLimit);
+        }
+        Ok(Self { prefix, after, limit })
+    }
+
+    pub fn plugin(&self) -> &PluginId {
+        &self.prefix.plugin
+    }
+
+    pub fn prefix(&self) -> &str {
+        &self.prefix.key
+    }
+
+    pub fn limit(&self) -> u32 {
+        self.limit
+    }
+
+    /// Where the page starts: past `after`, or at the prefix when `after`
+    /// sorts before it; true when the start itself may be listed.
+    pub fn start(&self) -> (&str, bool) {
+        match self.after.as_deref() {
+            Some(after) if after >= self.prefix() => (after, false),
+            _ => (self.prefix(), true),
+        }
+    }
+
+    /// The bytes every key of the prefix sorts below: the prefix with its
+    /// last byte raised, which need not be UTF-8; none for the empty
+    /// prefix, which every key starts with.
+    pub fn end(&self) -> Option<Vec<u8>> {
+        let mut end = self.prefix.key.as_bytes().to_vec();
+        while end.last() == Some(&u8::MAX) {
+            end.pop();
+        }
+        let last = end.last_mut()?;
+        *last += 1;
+        Some(end)
+    }
+
+    /// `keys`, in the store's order from [`Self::start`], cut to the page:
+    /// at most the limit, and none whose bytes would pass
+    /// [`MAX_KV_LISTED_BYTES`] with those before it.
+    pub fn page<E>(&self, keys: impl IntoIterator<Item = Result<String, E>>) -> Result<Vec<String>, E> {
+        let mut page = Vec::new();
+        let mut bytes = 0_usize;
+        for key in keys.into_iter().take(self.limit as usize) {
+            let key = key?;
+            bytes = bytes.saturating_add(key.len());
+            if bytes > MAX_KV_LISTED_BYTES {
+                break;
+            }
+            page.push(key);
+        }
+        Ok(page)
+    }
 }
 
 /// A value to store under a key, before its limits are checked.
@@ -144,6 +227,8 @@ pub struct KvWrite {
 pub enum KvLimit {
     KeyTooLong,
     ValueTooLarge,
+    /// A listing's limit outside 1 to [`MAX_KV_LISTED_KEYS`].
+    ListingLimit,
 }
 
 impl fmt::Display for KvLimit {
@@ -151,6 +236,7 @@ impl fmt::Display for KvLimit {
         match self {
             Self::KeyTooLong => write!(formatter, "a key is at most {MAX_KV_KEY_BYTES} bytes"),
             Self::ValueTooLarge => write!(formatter, "a value is at most {MAX_KV_VALUE_BYTES} bytes"),
+            Self::ListingLimit => write!(formatter, "a listing returns 1 to {MAX_KV_LISTED_KEYS} keys"),
         }
     }
 }

@@ -4,7 +4,7 @@ members = ["crates/*", "bins/*", "apps/desktop", "xtask"]
 exclude = ["fuzz", "xtask/tests/fixtures", "crates/bw-plugin-host/fixtures/resolver"]
 
 [workspace.package]
-version = "0.0.0"
+version = "0.1.0-dev"
 edition = "2024"
 rust-version = "1.97"
 license = "MIT"

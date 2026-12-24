@@ -16,7 +16,7 @@ pub const MAX_SCOPE_ITEMS: usize = 64;
 /// and Zp left out and the ends trimmed, so a name cannot pose as
 /// another, then cut to `limit` characters, a cut ending in `…`.
 pub fn bounded(text: &str, limit: usize) -> String {
-    crate::plugin::text::shown_within(text, limit)
+    crate::text::shown_within(text, limit)
 }
 
 /// Up to [`MAX_SCOPE_ITEMS`] of `items`, each bounded.

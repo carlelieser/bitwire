@@ -1,9 +1,10 @@
 //! `bitwire:plugin/kv`: the plugin's own store, under `storage` (PLUGINS
-//! §3.2, §4). Keys and values are checked against their limits before
-//! anything reaches the store.
+//! §3.2, §4). Keys, values and listings are checked against their limits
+//! before anything reaches the store; a listing is charged for each key at
+//! what its row counts against the quota.
 
 use bw_core::plugin::Capability;
-use bw_core::ports::{KvEntry, KvKey, KvLimit, KvSet, KvWrite};
+use bw_core::ports::{KvEntry, KvKey, KvLimit, KvListing, KvSet, KvWrite, kv_row_bytes};
 use bw_core::time::Timestamp;
 
 use super::super::bindings::bitwire::plugin::kv::Host;
@@ -82,14 +83,19 @@ impl Host for HostState {
         Ok(deleted.map_err(|error| Self::failed(&error)))
     }
 
-    async fn list_keys(&mut self, prefix: String) -> Answer<Vec<String>> {
+    async fn list_keys(&mut self, prefix: String, after: Option<String>, limit: u32) -> Answer<Vec<String>> {
         let prefix = match self.kv_key(prefix) {
             Ok(prefix) => prefix,
             Err(error) => return Ok(Err(error)),
         };
-        let keys = self.ports.state.kv_keys(&prefix, self.ports.clock.wall()).await;
+        let listing = match KvListing::new(prefix, after, limit) {
+            Ok(listing) => listing,
+            Err(limit) => return Ok(Err(HostError::Invalid(limit.to_string()))),
+        };
+        let keys = self.ports.state.kv_keys(&listing, self.ports.clock.wall()).await;
         if let Ok(keys) = &keys {
-            self.charge(keys.iter().map(String::len).sum());
+            let rows = keys.iter().map(|key| kv_row_bytes(key.len(), 0));
+            self.charge_fuel(rows.fold(0, u64::saturating_add));
         }
         Ok(keys.map_err(|error| Self::failed(&error)))
     }

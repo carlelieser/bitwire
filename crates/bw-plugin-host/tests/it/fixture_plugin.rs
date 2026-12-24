@@ -11,7 +11,7 @@ use bw_plugin_host::logs::Level;
 
 use crate::support::fixture::{Profile, asking, component};
 use crate::support::host::{Harness, NOW, id};
-use crate::support::timing::timed_out;
+use crate::support::timing::{backstop, timed_out};
 
 const STORAGE: &str = "[capabilities]\nstorage = {}";
 
@@ -59,7 +59,9 @@ async fn the_fixture_starts_and_reaches_its_imports_at_each_profile() {
 #[tokio::test]
 async fn the_fixture_s_loop_stops_at_its_timeout() {
     for profile in Profile::ALL {
-        let harness = Harness::new();
+        // No fuel yields: only epoch ticks make the loop yield, and a loop
+        // that missed one would run out of its fuel instead.
+        let harness = Harness::with_config(backstop(20_000_000));
         let mut instance = started(&harness, profile).await;
 
         let kind = timed_out(&harness, &mut instance, &asking("loop")).await;

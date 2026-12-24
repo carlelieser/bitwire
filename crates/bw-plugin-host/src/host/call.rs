@@ -16,12 +16,25 @@ use crate::activity::{CRASH_LOOP_FAULTS, FAULT_WINDOW};
 /// The instance's store, or none once a fault discarded it.
 pub type Slot = Option<Store<HostState>>;
 
+/// Whether the instance may run again: it has a store, and no call on it
+/// was dropped before it settled (PLUGINS §5).
+pub fn is_runnable(slot: &Slot) -> bool {
+    slot.as_ref().is_some_and(|store| !store.data().is_in_call())
+}
+
 /// Readies the store for a call to `source`: its fuel refilled, its epoch
-/// deadline one tick away, and its log and host work counted afresh.
+/// deadline one tick away, and its log and host work counted afresh. A
+/// store whose last call was dropped part way is discarded instead.
 pub fn prepare<'a>(slot: &'a mut Slot, source: &str, fuel: u64) -> Result<&'a mut Store<HostState>, Fault> {
-    let store = slot
-        .as_mut()
-        .ok_or_else(|| Fault::new(FaultKind::Discarded, "an earlier fault discarded this instance"))?;
+    if !is_runnable(slot) {
+        *slot = None;
+    }
+    let store = slot.as_mut().ok_or_else(|| {
+        Fault::new(
+            FaultKind::Discarded,
+            "an earlier fault or unfinished call discarded this instance",
+        )
+    })?;
     if store.data().is_crash_looping() {
         let reason = format!("it faulted {CRASH_LOOP_FAULTS} times in {FAULT_WINDOW:?}");
         return Err(Fault::new(FaultKind::CrashLoop, reason));
@@ -101,6 +114,7 @@ impl Guard {
 /// never runs again. A call that never ran leaves the instance as it was.
 pub fn settle<T>(slot: &mut Slot, outcome: Outcome<T>) -> Result<T, Fault> {
     let hit = slot.as_mut().and_then(|store| {
+        store.data_mut().end_call();
         store.data_mut().drain_output();
         store.data().limiter.hit()
     });
@@ -122,6 +136,6 @@ pub fn settle<T>(slot: &mut Slot, outcome: Outcome<T>) -> Result<T, Fault> {
 
 fn finish(slot: &mut Slot, is_fault: bool) {
     if let Some(store) = slot.as_mut() {
-        store.data_mut().end_call(is_fault);
+        store.data_mut().record_call(is_fault);
     }
 }
