@@ -4,6 +4,7 @@
 use std::path::Path;
 
 use bw_core::api::settings::RemoteChange;
+use bw_core::category::FolderKept;
 use bw_core::filename::sanitize;
 use bw_core::ids::{ResourceId, SourceId};
 use bw_core::job::{JobErrorKind, State};
@@ -16,6 +17,7 @@ use crate::actor::Halt;
 use crate::fresh;
 use crate::halt::{app_failure, file_exists, invalid_target, state_failure, storage_halt};
 use crate::progress::Coverage;
+use crate::stored_file::{is_unchanged, remote_changed};
 use crate::transfer::Attempt;
 
 /// What this attempt downloads and where.
@@ -28,6 +30,8 @@ pub(crate) struct Plan {
     /// The name a job under `Skip` checks while it fetches, to stop once a
     /// file takes it.
     pub watched: Option<TargetPath>,
+    /// Why category sorting left the job in its folder, if it did.
+    pub folder_kept: Option<FolderKept>,
 }
 
 /// What a previous attempt left: the resource as stored, and its id.
@@ -70,12 +74,12 @@ impl Attempt<'_> {
         let resume = self.resume_with(stored.as_ref(), job, probe)?;
         let coverage = self.coverage(job, probe.size, resume).await?;
         let stored_name = stored.map(|stored| stored.name);
-        let (file_name, target) = match name_to_settle(job, stored_name.as_deref(), probe) {
+        let (file_name, target, folder_kept) = match name_to_settle(job, stored_name.as_deref(), probe) {
             Some(wanted) => self.free_name(job, &wanted, probe).await?,
             None => {
                 let name = stored_name.unwrap_or_default();
                 let target = self.shared.target(job, &name);
-                (name, target.map_err(invalid_target)?)
+                (name, target.map_err(invalid_target)?, job.folder_kept.clone())
             }
         };
         self.refuse_known_clash(job, &target).await?;
@@ -94,6 +98,7 @@ impl Attempt<'_> {
             target,
             coverage,
             can_split: probe.has_ranges && probe.size.is_some(),
+            folder_kept,
         })
     }
 
@@ -127,24 +132,27 @@ impl Attempt<'_> {
             coverage: Coverage::Blocks(map),
             can_split: false,
             watched: None,
+            folder_kept: job.folder_kept.clone(),
         }))
     }
 
     /// The name a job's file takes in the folder it goes to: `wanted`,
-    /// numbered when a file or another job holds it.
+    /// numbered when a file or another job holds it; and why sorting kept
+    /// the job's folder, if it did.
     async fn free_name(
         &self,
         job: &JobRecord,
         wanted: &str,
         probe: &Probe,
-    ) -> Result<(String, TargetPath), Halt> {
+    ) -> Result<(String, TargetPath, Option<FolderKept>), Halt> {
+        let placed = self.shared.placed(job, wanted, probe);
         let target = self
             .shared
-            .free_target(&self.shared.placed(job, wanted, probe), wanted)
+            .free_target(&placed, wanted)
             .await
             .map_err(invalid_target)?;
         let name = target.as_path().file_name().unwrap_or_default();
-        Ok((name.to_string_lossy().into_owned(), target))
+        Ok((name.to_string_lossy().into_owned(), target, placed.folder_kept))
     }
 
     /// Fails a job under `Skip` or `Fail` whose name a file has, before it
@@ -226,6 +234,7 @@ impl Attempt<'_> {
         let resource = plan.resource.clone();
         let completed_bytes = plan.coverage.completed_bytes();
         let folder = plan.target.as_path().parent().map(Path::to_path_buf);
+        let folder_kept = plan.folder_kept.clone();
         let mut is_renamed = false;
         let update = |job: &mut JobRecord| {
             is_renamed = job.name != resource.name || job.is_folder_by_category;
@@ -235,6 +244,7 @@ impl Attempt<'_> {
             if job.is_folder_by_category {
                 job.directory = folder;
                 job.is_folder_by_category = false;
+                job.folder_kept = folder_kept;
             }
         };
         let writes = vec![StateWrite::PutResource(plan.resource.clone())];
@@ -270,30 +280,5 @@ pub(crate) fn too_large(error: &bw_core::segment::SegmentMapError) -> Halt {
         JobErrorKind::Storage,
         Retry::Fatal,
         error.to_string(),
-    ))
-}
-
-/// Whether the probe confirms the stored file: a validator on both sides
-/// that matches, and the same size.
-fn is_unchanged(stored: &ResourceRecord, probe: &Probe) -> bool {
-    stored.validator.is_some() && stored.validator == probe.validator && stored.size == probe.size
-}
-
-/// The failure for a stored file the probe does not confirm.
-fn remote_changed(stored: &ResourceRecord, probe: &Probe) -> Halt {
-    let is_different = stored.size != probe.size
-        || matches!(
-            (&stored.validator, &probe.validator),
-            (Some(saved), Some(current)) if saved != current
-        );
-    let reason = if is_different {
-        "the file changed on the server"
-    } else {
-        "the file cannot be verified against the server"
-    };
-    Halt::from(AdapterFailure::new(
-        JobErrorKind::RemoteChanged,
-        Retry::Fatal,
-        reason,
     ))
 }

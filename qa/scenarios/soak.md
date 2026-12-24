@@ -38,7 +38,9 @@ completed or not) is recorded with evidence, as for any check.
      - Wait: the main window shows "Connected ·", bound 30 s.
      - Record the pids of `bitwire-desktop` and `bitwired`.
      - Check n.1 [D2]: the job log has no `interrupted` entry newer than
-       session n−1's start. If it has one, session n−1 is not crash-free.
+       session n−1's start, and the engine's pid is session n−1's unless
+       session n−1 asked it to stop. If either fails, session n−1 is not
+       crash-free.
   2. Run workload W((n−1) mod 10 + 1) from the plan's rotation, through the
      real window as its catalogue scenario does.
      - Wait: that workload's own condition and bound.
@@ -46,12 +48,14 @@ completed or not) is recorded with evidence, as for any check.
        did not change.
      - Check n.3 [D3]: every job the workload started reached Completed (or
        Verified) with no retry made by the harness.
-  3. Quit the way the plan's rotation says for session n.
-     - Wait: no `bitwire-desktop` and no `bitwired` process in the guest.
-       The bound is 15 s, or `engine.idle_exit` + 30 s after **Quit
-       Bitwire**.
-     - Check n.4 [D2, D5]: both processes ended after the quit and not
-       before; no new OS crash record names a Bitwire binary.
+  3. Quit from the tray the way the plan's rotation says for session n.
+     - Wait: after **Stop downloads and quit**, no `bitwire-desktop` and no
+       `bitwired`, bound 15 s. After **Quit Bitwire**, no `bitwire-desktop`,
+       bound 15 s; on a session that waits for the idle exit, then no
+       `bitwired`, bound 90 s (`engine.idle_exit` is 1 min).
+     - Check n.4 [D2, D5]: the processes ended after the quit and not
+       before; no new OS crash record names a Bitwire binary. A wait past
+       its bound is a hang.
 - Result [D4]:
   - crash-free sessions = sessions with checks n.1 (read at session n+1),
     n.2 and n.4 met, over N;

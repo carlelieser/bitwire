@@ -48,7 +48,7 @@ describe("the all scenario", () => {
   it("has every error kind the UI words", () => {
     const kinds = sample.flatMap((entry) => names(entry.error?.kind));
 
-    expect(kinds).toEqual(expect.arrayContaining(["network", "http_status", "tls", "auth_required", "link_expired", "remote_changed", "no_source", "checksum_mismatch", "storage"]));
+    expect(kinds).toEqual(expect.arrayContaining(["network", "http_status", "tls", "auth_required", "link_expired", "remote_changed", "no_source", "checksum_mismatch", "storage", "internal"]));
   });
 
   it("shows every connection status on one job", () => {

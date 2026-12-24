@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, URL, folder};
 use bw_app::AddJob;
+use bw_core::bounded::Label;
 use bw_core::job::{PauseReason, State};
 use bw_core::locator::Locator;
 use bw_core::ports::{DiskFull, JobRecord};
@@ -11,7 +12,7 @@ const AVAILABLE: u64 = 100_000;
 
 fn shortfall() -> DiskFull {
     DiskFull {
-        volume: "Backup".to_owned(),
+        volume: Label::cut("Backup"),
         needed_bytes: Some(4 * BLOCK - AVAILABLE),
     }
 }
@@ -19,7 +20,7 @@ fn shortfall() -> DiskFull {
 /// The volume, without the room it lacks.
 fn volume_only() -> DiskFull {
     DiskFull {
-        volume: "Backup".to_owned(),
+        volume: Label::cut("Backup"),
         needed_bytes: None,
     }
 }

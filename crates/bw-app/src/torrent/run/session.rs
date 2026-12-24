@@ -187,8 +187,12 @@ fn figures(tally: &Tally, swarm: &dyn SwarmPort) -> Figures {
 
 fn handle(tally: &mut Tally, event: SwarmEvent) -> Next {
     match event {
-        SwarmEvent::PieceVerified(piece) => {
-            tally.verified(piece);
+        // A piece counts once its bytes are durable, never on its hash
+        // alone (§6.3, "Durable").
+        SwarmEvent::Durable { pieces } => {
+            for piece in pieces {
+                tally.verified(piece);
+            }
             if tally.is_done() { Next::Done } else { Next::Go }
         }
         SwarmEvent::Stats(stats) => {
@@ -199,9 +203,10 @@ fn handle(tally: &mut Tally, event: SwarmEvent) -> Next {
         SwarmEvent::Finished => Next::Halt(unfinished(tally)),
         SwarmEvent::Failed(error) => Next::Halt(protocol_failure(error)),
         SwarmEvent::StorageFailed(error) => Next::Halt(storage_halt(error)),
-        // A piece that hashed wrong is fetched again; metadata is only
-        // asked for by a job without it.
-        SwarmEvent::PieceFailed(_) | SwarmEvent::Metadata(_) => Next::Go,
+        // A piece that hashed right waits for its `Durable`; one that
+        // hashed wrong is fetched again; metadata is only asked for by a
+        // job without it.
+        SwarmEvent::PieceVerified(_) | SwarmEvent::PieceFailed(_) | SwarmEvent::Metadata(_) => Next::Go,
     }
 }
 

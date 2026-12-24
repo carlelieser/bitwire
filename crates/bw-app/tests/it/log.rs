@@ -13,7 +13,7 @@ use async_trait::async_trait;
 use bw_app::{AppError, Data, Settings};
 use bw_core::ids::JobId;
 use bw_core::job::{JobErrorKind, State};
-use bw_core::log::{LogEvent, LogLevel};
+use bw_core::log::{LogEvent, LogLevel, LoggedMessage};
 use bw_core::ports::{AdapterFailure, ClockPort, Retry, StatePort};
 use bw_core::time::Timestamp;
 use bw_testkit::fakes::MemoryState;
@@ -49,7 +49,7 @@ async fn a_waiting_job_logs_why_and_until_when_at_the_clock_time() {
     let last = log.entries.last().expect("entries").entry.clone();
     let retrying = LogEvent::Retrying {
         error: JobErrorKind::HttpStatus,
-        message: "HTTP 503".to_owned(),
+        message: LoggedMessage::cut("HTTP 503"),
         retry_at: NOW + 30,
     };
     assert_eq!(last.event, retrying);

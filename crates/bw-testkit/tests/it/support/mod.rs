@@ -1,7 +1,9 @@
 //! What the tests share: a raw TCP client for the fault server, so its
 //! faults are observed exactly as sent, a way to run a test's steps while
-//! a reply comes in, and a swarm job's setup (`swarm`).
+//! a reply comes in, a swarm job's setup (`swarm`), and its part store
+//! across crashes (`part_store`).
 
+pub mod part_store;
 pub mod swarm;
 
 use std::future::Future;

@@ -1,6 +1,7 @@
 //! The pause a full disk causes, with what the detail pane needs to say
 //! which volume ran out and by how much.
 
+use bw_core::bounded::Label;
 use bw_core::ids::JobId;
 use bw_core::job::{Event, PauseReason};
 use bw_core::ports::{DiskFull, JobRecord};
@@ -35,7 +36,7 @@ async fn shortfall(shared: &Shared, id: JobId) -> Option<DiskFull> {
         .map(|remaining| remaining.saturating_sub(space.available_bytes))
         .filter(|needed| *needed > 0);
     Some(DiskFull {
-        volume: space.volume,
+        volume: Label::cut(space.volume),
         needed_bytes,
     })
 }

@@ -56,6 +56,7 @@ mod segmented;
 mod settings;
 mod space;
 mod startup;
+mod stored_file;
 mod torrent;
 mod transfer;
 mod unbound;
@@ -82,7 +83,7 @@ use bw_core::ports::{
 use bw_core::request::RequestOptions;
 use bw_core::retention::Retention;
 
-pub use add::{AddJob, Added, NewJob, PreviewRow};
+pub use add::{AddJob, Added, NewJob, PreviewRow, RowAnswer};
 pub use bulk::{BATCH, Bulk, Refused, Skip, Skipped};
 pub use duplicates::Duplicate;
 pub use edit::JobChange;
