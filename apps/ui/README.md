@@ -35,6 +35,7 @@ with these query parameters:
 | `add` | `1` opens the add dialog | off |
 | `skip` | `1` starts with *Skip the add dialog* on | off |
 | `text` | What the add window starts with, as the Dock icon or the tray would send it | empty |
+| `locale` | `en-US`, or a test locale: `en-XA` (accented, 40% longer, bracketed) or `ar-XB` (right to left) | `en-US` |
 
 Example: `/preview.html?window=main&scenario=low-space&theme=dark&view=state:waiting&add=1`.
 
@@ -181,6 +182,45 @@ in `docs/TODO.md`. The figures are not a CI gate.
 The refresh that runs four times a second used to redraw every visible row; it
 cost about 5 ms of script in a scrolling page. It now redraws only the rows whose
 job changed (`src/jobs/rowSignals.ts`) and costs about 1.7 ms.
+
+## Strings and the catalogue
+
+Every string the person reads is a Fluent message in `locales/en-US/` at the
+repository root, one `.ftl` file per folder of `src` (`engine.ftl` for
+`src/engine`), each id starting with that folder's name. A screen calls
+`message(id, args)` from `src/i18n`; never at a module's top level, since the
+window's language is set just before the first render. A value put on screen
+on its own (a name, path, host, or the engine's reason) goes through `Value`
+from the component layer; a value placed in a sentence is an argument, which
+Fluent sets apart as its own direction run. Numbers and dates passed as
+arguments format in the system's region; counts use the message's plural
+forms. In development and tests a missing message or argument throws; a
+release build falls back to en-US, then shows the message's id.
+
+`pnpm test` fails a string written in a screen, and a physical `left` or
+`right` in a stylesheet, beyond the counts in
+`src/i18n/literals.allowlist.json` and `src/i18n/physicalCss.allowlist.json`.
+A count may only fall: a file with fewer than its count fails until the count
+is lowered, and a file with none leaves the list.
+
+To extract a screen (the Start failed screen, `src/engine/`, is the example to
+copy):
+
+1. Move each string into its folder's `.ftl`, with a comment naming each
+   argument and what it holds. Counts become plural forms, never code branches.
+2. Replace it with `message(id, args)`; a label in a table becomes a function
+   that calls `message` when the screen draws.
+3. Show values with `Value`, `kind="link"` for hosts and links.
+4. Turn the screen's physical sides into logical ones (`margin-inline-start`,
+   `inset-inline-end`, `text-align: start`).
+5. Lower or remove the files' entries in both allowlists.
+6. Open the screen in the preview with `&locale=en-XA` and `&locale=ar-XB`, in
+   light and dark: in en-XA every word but the values is bracketed and
+   accented and nothing clips; in ar-XB the layout mirrors.
+
+The test locales are generated from en-US by the catalogue plugin in
+`vite.config.ts` for the dev server and the tests only. `vite build` leaves
+them out and fails if their bracket reaches `dist/`.
 
 ## Testing components
 

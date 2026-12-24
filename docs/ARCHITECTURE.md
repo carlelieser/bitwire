@@ -2886,6 +2886,26 @@ deltas rather than full snapshots:
   links dropped on the macOS Dock icon arrive as the app's `Opened` event.
 - Front end (`apps/ui`): TypeScript + SolidJS (fine-grained reactivity keeps
   10k-row updates cheap), virtualized list, Fluent i18n.
+- Strings and direction (DESIGN §2 *Language, formats, and direction*): the
+  catalogue is Fluent `.ftl` files in one folder, `locales/<locale>/` at the
+  repository root, for the UI and later the shell's tray, menus, and
+  notifications. The UI formats with `@fluent/bundle`; the build bundles the
+  catalogue, and it is loaded before the first render. A missing message fails
+  a test, and a release build falls back to en-US. The text's language is
+  en-US in v0.1; the format locale is separate: numbers and dates format
+  through `Intl` in the system's regional setting, which the shell is to pass
+  at start (until it does, the web view's own). Fluent's isolation stays on,
+  so a value placed in a sentence is its own direction run; a value shown on
+  its own goes through the `Value` component (`dir="auto"`, or `dir="ltr"` for
+  hosts and links). `<html lang dir>` follows the locale, and stylesheets use
+  logical sides. The test locales en-XA (accented, 40% longer, bracketed) and
+  ar-XB (English under right-to-left marks) are generated from en-US by the
+  build, never committed, served by the dev server and to the tests only, and
+  chosen with `?locale=`; a release build that holds one fails. Two UI tests
+  keep new work in step: one parses every screen file with the TypeScript
+  compiler's parser and fails text written outside the catalogue, one fails a
+  physical left or right in a stylesheet, each beyond a per-file allowlist
+  that may only shrink.
 - Components (ADR-0012): Bitwire's own component layer in `apps/ui`, built
   on Kobalte's unstyled, accessible primitives and styled with CSS
   custom-property tokens for light/dark/system themes and
