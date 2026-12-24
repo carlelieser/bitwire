@@ -48,7 +48,7 @@ async fn one_refused_input_adds_no_jobs() {
     let unsupported = peer
         .call(
             "job.add",
-            json!({ "inputs": [URL, "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"] }),
+            json!({ "inputs": [URL, "gopher://nowhere.invalid/file.bin"] }),
         )
         .await;
     let listed = peer.ok("job.list", json!({})).await;
