@@ -50,12 +50,12 @@ function StepView(props: { step: WelcomeStepSpec; flow: Welcome; shell: Shell; o
   onMount(() => title?.focus());
   return (
     <section class="welcome-step" aria-labelledby="welcome-title">
-      <p id="welcome-progress" class="welcome-progress">
-        Step <span class="numeric">{props.flow.index() + 1}</span> of <span class="numeric">{props.flow.total()}</span>
-      </p>
       <h1 id="welcome-title" class="welcome-title" tabindex="-1" aria-describedby="welcome-progress" ref={title}>
         {props.step.title}
       </h1>
+      <p id="welcome-progress" class="welcome-progress">
+        Step <span class="numeric">{props.flow.index() + 1}</span> of <span class="numeric">{props.flow.total()}</span>
+      </p>
       <props.step.Content settings={props.flow.settings} shell={props.shell} reportProblem={props.flow.reportProblem} unstage={props.flow.unstage} />
       <Show when={props.flow.error()}>{(reason) => <Refused reason={reason()} flow={props.flow} onLeave={props.onLeave} />}</Show>
       <Buttons step={props.step} flow={props.flow} />

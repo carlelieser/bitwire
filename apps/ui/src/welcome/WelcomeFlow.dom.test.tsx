@@ -31,6 +31,13 @@ describe("the welcome flow's first step", () => {
     expect(document.getElementById("welcome-progress")?.textContent).toBe("Step 1 of 2");
   });
 
+  it("draws the progress under the title", async () => {
+    await open();
+
+    const title = screen.getByRole("heading", { level: 1 });
+    expect(title.nextElementSibling?.id).toBe("welcome-progress");
+  });
+
   it("writes nothing when Get started goes on", async () => {
     const { press, read, patch } = await open();
 
