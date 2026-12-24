@@ -26,6 +26,7 @@ use crate::owed_work::{OwedAtStart, finish_owed_work};
 use crate::removals::Removals;
 use crate::settings::{Layers, LiveSettings};
 use crate::startup::{default_queue, regain_unknown, requeue_interrupted};
+use crate::torrent::Announcing;
 use crate::{AppError, Ports, Settings};
 use crate::{limits, link_logins, retention, schedule};
 
@@ -55,6 +56,7 @@ pub(crate) struct Shared {
     /// against checksums older than the job's.
     pub placing: tokio::sync::Mutex<()>,
     pub removals: Removals,
+    pub announcing: Arc<Announcing>,
     /// What this start did with the file work removals still owed.
     pub owed_at_start: OwedAtStart,
 }
@@ -181,6 +183,7 @@ impl Engine {
             placing: tokio::sync::Mutex::default(),
             removals: Removals::default(),
             owed_at_start: started.owed,
+            announcing: Arc::new(Announcing::new(ports.trackers)),
         };
         let core = Arc::new(Core::new(shared, kick));
         let warnings = started.warnings.into_iter();

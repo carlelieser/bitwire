@@ -4,6 +4,7 @@
 
 mod finish;
 mod parts;
+mod root;
 mod session;
 mod store;
 mod tally;
@@ -23,12 +24,13 @@ use crate::actor::Halt;
 use crate::category;
 use crate::claims::{placed_at, torrent_folder};
 use crate::engine::Shared;
-use crate::halt::{
-    app_failure, file_exists, invalid_target, names_exhausted, root_in_the_way, state_failure, storage_halt,
-};
+use crate::halt::{app_failure, file_exists, invalid_target, names_exhausted, state_failure, storage_halt};
+use crate::torrent::announce::{AnnounceSources, parse_stored};
 use crate::transfer::Attempt;
 use parts::{Opening, Parts, PrepareError};
 pub(crate) use parts::{PartPlace, TorrentData, data_of};
+use root::has_root_folder;
+use session::Joining;
 use tally::Tally;
 
 /// What one attempt works on.
@@ -48,7 +50,9 @@ impl Attempt<'_> {
         let Some(stored) = torrent.metainfo.clone() else {
             return Err(fatal("the torrent's metadata is not known yet"));
         };
-        let metainfo = Arc::new(stored.parse().map_err(|error| fatal(&error.to_string()))?);
+        let (metainfo, sources) = parse_stored(&stored).map_err(|error| fatal(&error.to_string()))?;
+        let sources = AnnounceSources::of(&torrent, Some((&metainfo, &sources)), &metainfo.info_hashes());
+        let metainfo = Arc::new(metainfo);
         let progress = progress.unwrap_or_else(|| fresh_progress(&metainfo));
         store::check_record(&torrent, &metainfo, &progress)?;
         let folder = self.folder_of(&record);
@@ -63,7 +67,10 @@ impl Attempt<'_> {
         self.check_skip(&job, &tally).await?;
         self.check_room(&job, &tally).await?;
         let mut parts = self.open_parts(&job, &tally).await?;
-        match self.swarm_run(swarm, &mut tally, &parts).await {
+        match self
+            .swarm_run(Joining { swarm, sources }, &mut tally, &parts)
+            .await
+        {
             Ok(()) => self.finish_torrent(&mut job, &mut tally, parts).await,
             Err(halt) => Err(self.release_torrent(halt, &mut tally, &mut parts).await),
         }
@@ -117,35 +124,6 @@ impl Attempt<'_> {
             .map_err(app_failure)?;
         job.folder = self.folder_of(&job.record);
         Ok(())
-    }
-
-    /// Applies the job's policy to what is already at its root folder: a
-    /// link or a non-folder fails it under every policy, so nothing is
-    /// written through or over it; a folder fails it under `Skip` and
-    /// `Fail`, is numbered around under `Rename`, and is written into
-    /// under `Overwrite`.
-    async fn check_root(&self, placed: &JobRecord) -> Result<(), Halt> {
-        if !self.root_folder(placed).await? {
-            return Ok(());
-        }
-        match placed.conflict.policy {
-            policy @ (ConflictPolicy::Skip | ConflictPolicy::Fail) => Err(file_exists(policy)),
-            ConflictPolicy::Rename | ConflictPolicy::Overwrite => Ok(()),
-        }
-    }
-
-    /// Whether a folder is at the job's root; a link or a non-folder there
-    /// fails it under every policy.
-    async fn root_folder(&self, placed: &JobRecord) -> Result<bool, Halt> {
-        let storage = self.shared.storage.as_ref();
-        let root = placed_at(&self.folder_of(placed), &placed.name).map_err(invalid_target)?;
-        if !storage.exists(&root).await.map_err(storage_halt)? {
-            return Ok(false);
-        }
-        match storage.is_folder(&root).await.map_err(storage_halt)? {
-            true => Ok(true),
-            false => Err(root_in_the_way()),
-        }
     }
 
     /// Under **Skip**, fails before fetching when the job's root or any
@@ -265,12 +243,6 @@ fn priorities_of(torrent: &TorrentRecord, metainfo: &Metainfo) -> Vec<FilePriori
         return Selection::all(metainfo).priorities().to_vec();
     }
     torrent.priorities.clone()
-}
-
-/// Whether the torrent's files lie below a folder named after it, rather
-/// than being one file of that name.
-fn has_root_folder(torrent: &Metainfo) -> bool {
-    (0..torrent.files().len()).any(|index| torrent.path(index).len() > 1)
 }
 
 /// Closes `parts`, which keep their bytes, and passes on why.

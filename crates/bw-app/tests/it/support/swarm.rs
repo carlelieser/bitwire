@@ -10,7 +10,9 @@ use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::ports::{JobRecord, ProtocolPort, StoragePort};
-use bw_testkit::fakes::{FakeSwarm, FnvVerifier, MemoryState, MemoryStorage, RecordingSink, Script};
+use bw_testkit::fakes::{
+    FakeSwarm, FakeTracker, FnvVerifier, MemoryState, MemoryStorage, RecordingSink, Script,
+};
 use bw_testkit::torrent::{TorrentBuilder, Version};
 
 use super::{GatedProtocol, Setup, URL, Watch, folder, settings};
@@ -18,11 +20,19 @@ use super::{GatedProtocol, Setup, URL, Watch, folder, settings};
 /// More changes than any torrent job in these tests makes on its way.
 const MOST_CHANGES: usize = 5_000;
 
+/// The swarm, the tracker and any other protocols an engine runs with.
+struct Protocols {
+    swarm: Option<Arc<FakeSwarm>>,
+    tracker: Arc<FakeTracker>,
+    others: Vec<Arc<dyn ProtocolPort>>,
+}
+
 pub struct SwarmFixture {
     pub engine: Engine,
     pub state: Arc<MemoryState>,
     pub storage: Arc<MemoryStorage>,
     pub swarm: Arc<FakeSwarm>,
+    pub tracker: Arc<FakeTracker>,
     pub events: Arc<RecordingSink>,
     woke: tokio::sync::watch::Receiver<u64>,
 }
@@ -35,20 +45,43 @@ impl SwarmFixture {
     /// An engine on `setup` over `swarm`, which may hold torrents already;
     /// with none, a swarm whose idle sessions wait on the engine's clock.
     pub async fn start_with(setup: Setup, swarm: Option<Arc<FakeSwarm>>) -> Self {
-        Self::start_over(setup, swarm, Vec::new()).await
+        let tracker = Arc::new(FakeTracker::on(setup.clock.clone()));
+        Self::start_tracked(setup, swarm, tracker).await
     }
 
     /// An engine on `setup` that also downloads [`super::URL`] over HTTP.
     pub async fn beside_http(setup: Setup) -> Self {
         let http: Arc<dyn ProtocolPort> = Arc::new(GatedProtocol::open());
-        Self::start_over(setup, None, vec![http]).await
+        let tracker = Arc::new(FakeTracker::on(setup.clock.clone()));
+        let protocols = Protocols {
+            swarm: None,
+            tracker,
+            others: vec![http],
+        };
+        Self::start_over(setup, protocols).await
     }
 
-    async fn start_over(
+    /// An engine on `setup` over `swarm`, or a swarm on its clock,
+    /// announcing to `tracker`.
+    pub async fn start_tracked(
         setup: Setup,
         swarm: Option<Arc<FakeSwarm>>,
-        others: Vec<Arc<dyn ProtocolPort>>,
+        tracker: Arc<FakeTracker>,
     ) -> Self {
+        let protocols = Protocols {
+            swarm,
+            tracker,
+            others: Vec::new(),
+        };
+        Self::start_over(setup, protocols).await
+    }
+
+    async fn start_over(setup: Setup, protocols: Protocols) -> Self {
+        let Protocols {
+            swarm,
+            tracker,
+            others,
+        } = protocols;
         let swarm = swarm.unwrap_or_else(|| Arc::new(FakeSwarm::with_clock(setup.clock.clone())));
         let events = Arc::new(RecordingSink::default());
         let mut protocols: Vec<Arc<dyn ProtocolPort>> = vec![swarm.clone()];
@@ -64,6 +97,7 @@ impl SwarmFixture {
             verifiers: vec![Arc::new(FnvVerifier::default())],
             credentials: setup.credentials,
             random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
+            trackers: tracker.clone(),
         };
         let engine = Engine::start(ports, setup.settings, setup.layers)
             .await
@@ -73,13 +107,14 @@ impl SwarmFixture {
             state: setup.state,
             storage: setup.storage,
             swarm,
+            tracker,
             events,
             woke: setup.woke,
         }
     }
 
-    /// Stops the engine and starts another on the same state, storage, and
-    /// swarm, as a restart does.
+    /// Stops the engine and starts another on the same state, storage,
+    /// swarm, and tracker, as a restart does.
     pub async fn restart(self, settings: bw_app::Settings) -> Self {
         self.engine.stop().await;
         let setup = Setup {
@@ -88,7 +123,7 @@ impl SwarmFixture {
             settings,
             ..Setup::default()
         };
-        Self::start_with(setup, Some(self.swarm)).await
+        Self::start_tracked(setup, Some(self.swarm), self.tracker).await
     }
 
     /// Seeds the torrent `builder` makes and returns its bytes.
@@ -119,6 +154,7 @@ impl SwarmFixture {
             self.state.commits(),
             self.events.published(),
             self.woke.clone(),
+            self.tracker.changes(),
         ])
     }
 

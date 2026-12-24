@@ -81,7 +81,7 @@ use bw_core::insecure_hosts::InsecureHosts;
 use bw_core::path::ConflictPolicy;
 use bw_core::ports::{
     ClockPort, CredentialPort, EventSink, NetEnvPort, Preallocate, ProtocolPort, RandomPort, StatePort,
-    StoragePort, VerifyPort,
+    StoragePort, TrackerPort, VerifyPort,
 };
 use bw_core::request::RequestOptions;
 use bw_core::retention::Retention;
@@ -105,7 +105,7 @@ pub use remove_many::RemovedJobs;
 pub use request::{RequestChange, check_connections};
 pub use retention::Pace;
 pub use settings::{ConfigFile, Layers, refusal_of};
-pub use torrent::{NewTorrent, TorrentRefusal, TorrentSource};
+pub use torrent::{NewTorrent, TorrentRefusal, TorrentSource, TrackerOutcome, TrackerView};
 pub use tuning::Tuning;
 pub use undo::Restored;
 
@@ -125,6 +125,8 @@ pub struct Ports {
     pub random: Arc<dyn RandomPort>,
     /// The plugins the engine runs (PLUGINS §8).
     pub plugins: Arc<dyn bw_core::ports::PluginsPort>,
+    /// Announces torrents to their trackers (FEATURES F-2.10).
+    pub trackers: Arc<dyn TrackerPort>,
 }
 
 /// What the clipboard monitor offers until `clipboard.extensions` says otherwise.
