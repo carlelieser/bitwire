@@ -6,7 +6,8 @@ use std::panic::AssertUnwindSafe;
 
 /// Runs `body`, which `what` names; a panic in it ends here instead of in
 /// the system's code, and the caller goes on to answer the system. Its
-/// crash report, if one is kept, is of a panic the app survived.
+/// crash report, if one is kept, is of a panic caught, not known to be
+/// fatal.
 pub fn contained(what: &str, body: impl FnOnce()) {
     if bw_crash::caught(AssertUnwindSafe(body)).is_err() {
         eprintln!("bitwire: {what} panicked; the system is answered all the same");

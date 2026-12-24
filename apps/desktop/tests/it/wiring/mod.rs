@@ -12,12 +12,13 @@ mod plugins;
 mod support;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use bitwire_desktop::notify::content::{Answer, Effect, Kind, Response, Switches};
 use bitwire_desktop::session;
 use bitwire_desktop::{clipboard, crash_reports, notify, on_run_event};
 use serde_json::json;
-use support::{FakeDesk, app, connect, engine, engine_events, told_of};
+use support::{FakeDesk, app, connect, engine, engine_events, engine_with, told_of};
 use tauri::{Manager, RunEvent};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -108,6 +109,27 @@ async fn the_crash_report_hook_follows_the_engines_settings_once_connected() {
     told_of(&mut events, |event| event["method"] == "settings.changed").await;
 
     assert!(app.state::<crash_reports::Keeping>().is_on());
+    running.engine.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_crash_report_hook_follows_a_setting_already_on_when_it_connects() {
+    let running = engine_with(&[("telemetry.crash_reports", "true")]).await;
+    let desk = Arc::new(FakeDesk::default());
+    let app = app(&desk, &running.data_dir);
+
+    connect(&app).await;
+
+    // The shell asks for the settings once connected, and no event says
+    // it has its answer: wait for the switch, a bounded time.
+    let keeping = app.state::<crash_reports::Keeping>();
+    let learned = tokio::time::timeout(Duration::from_secs(10), async {
+        while !keeping.is_on() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await;
+    assert!(learned.is_ok(), "the hook is still off");
     running.engine.shutdown().await;
 }
 

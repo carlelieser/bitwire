@@ -87,10 +87,19 @@ pub struct Running {
 }
 
 pub async fn engine() -> Running {
+    engine_with(&[]).await
+}
+
+/// An engine started with `flags`, its `--set <key>=<value>` layer.
+pub async fn engine_with(flags: &[(&str, &str)]) -> Running {
     let dir = tempfile::tempdir().expect("temp dir");
     let data_dir = dir.path().join("data");
     let mut config = EngineConfig::for_data_dir(data_dir.clone()).with_policy(Arc::new(NoPolicy));
     config.download_dir = dir.path().join("downloads");
+    config.settings_flags = flags
+        .iter()
+        .map(|&(key, value)| (key.to_owned(), value.to_owned()))
+        .collect();
     let engine = Engine::start(config).await.expect("engine");
     Running {
         engine,

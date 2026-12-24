@@ -40,7 +40,10 @@ async fn crash_reports_are_off_by_default_and_usage_statistics_are_no_setting() 
         .engine
         .reset_settings(Some(vec!["telemetry.usage".to_owned()]))
         .await;
-    assert!(reset.is_err(), "not a setting: {reset:?}");
+    assert!(
+        matches!(&reset, Err(AppError::InvalidInput(reason)) if reason == "telemetry.usage is not a setting"),
+        "{reset:?}"
+    );
 }
 
 #[tokio::test(start_paused = true)]
