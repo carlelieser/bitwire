@@ -2914,15 +2914,20 @@ deltas rather than full snapshots:
   at start (until it does, the web view's own). Fluent's isolation stays on,
   so a value placed in a sentence is its own direction run; a value shown on
   its own goes through the `Value` component (`dir="auto"`, or `dir="ltr"` for
-  hosts and links). `<html lang dir>` follows the locale, and stylesheets use
+  hosts and links). `<html lang>` is `en` for en-US (P-80) and the test
+  locale's own tag otherwise, `dir` follows the locale, and stylesheets use
   logical sides. The test locales en-XA (accented, 40% longer, bracketed) and
   ar-XB (English under right-to-left marks) are generated from en-US by the
   build, never committed, served by the dev server and to the tests only, and
   chosen with `?locale=`; a release build that holds one fails. Two UI tests
-  keep new work in step: one parses every screen file with the TypeScript
-  compiler's parser and fails text written outside the catalogue, one fails a
-  physical left or right in a stylesheet, each beyond a per-file allowlist
-  that may only shrink.
+  hold new work to this, each beyond a per-file count that may only fall: one
+  parses every screen `.tsx` with the TypeScript compiler's parser and fails
+  text written outside the catalogue as JSX text, a child expression, or a
+  person-facing attribute or prop; one fails a physical left or right in a
+  stylesheet. The literal check does not see `.ts` modules or templates with
+  substitutions yet (`apps/ui/README.md`, *What the checks see*), so an empty
+  allowlist does not alone finish NFR-C4's string half: an en-XA pass over
+  every screen and state does (P-108).
 - Components (ADR-0012): Bitwire's own component layer in `apps/ui`, built
   on Kobalte's unstyled, accessible primitives and styled with CSS
   custom-property tokens for light/dark/system themes and

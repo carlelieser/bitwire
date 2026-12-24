@@ -197,11 +197,47 @@ arguments format in the system's region; counts use the message's plural
 forms. In development and tests a missing message or argument throws; a
 release build falls back to en-US, then shows the message's id.
 
-`pnpm test` fails a string written in a screen, and a physical `left` or
-`right` in a stylesheet, beyond the counts in
-`src/i18n/literals.allowlist.json` and `src/i18n/physicalCss.allowlist.json`.
+### What the checks see
+
+`pnpm test` fails these beyond the counts in `src/i18n/literals.allowlist.json`
+(81 files, 348 strings when it started) and `src/i18n/physicalCss.allowlist.json`
+(13 files, 39 declarations):
+
+- In a screen's `.tsx`: JSX text with a letter; a string or plain template
+  between braces among an element's children; a string or plain template given
+  to an attribute or prop named in `PERSON_FACING` (`src/i18n/literals.ts`:
+  `title`, `aria-label`, `aria-description`, `placeholder`, `alt`, `label`,
+  `keep`, `confirm`, `body`, `legend`, `hint`, `description`, `message`); each
+  also as a branch of `?:`, `&&`, `||` or `??`.
+- In a stylesheet: a property naming left or right (margins, paddings,
+  borders, radii, insets, `left`, `right`); `float`, `clear` or `text-align`
+  set to left or right; a four-value `margin`, `padding` or `inset` whose right
+  and left differ; a `translateX` by anything but zero (allowlisted where the
+  motion is meant to be physical).
+
 A count may only fall: a file with fewer than its count fails until the count
-is lowered, and a file with none leaves the list.
+is lowered, and a file with none leaves the list. A count is not a list of
+strings, so a file that extracts one string and writes a new one stays within
+its count; review catches that, not the test.
+
+The literal check reads each file with TypeScript 7's compiler API
+(`typescript/unstable/sync`). `typescript` is pinned exactly, so an upgrade is
+a pull request of its own, and the test fails if a screen file on disk comes
+back unparsed or not as TSX, or if a canary file holding every failing form
+passes.
+
+What the literal check does not see yet, for the next pull request, before
+any extraction: strings in `.ts` modules (table labels, refusals, toasts,
+menus; about 674 when the scaffold landed), templates with substitutions
+(about 104 more in `.tsx`), string values of object properties such as
+`label:`, and props not on the list. So an empty allowlist does not by itself
+finish the work. Issue #321 is done when all three hold: the literal allowlist
+is empty; QA's en-XA pass over every screen and state shows no text outside
+the brackets, apart from the values P-80 never translates (names, links,
+hosts, paths, keys, ids, versions, log lines); and every count in that pass
+uses the catalogue's plural form, with no "(s)". The right-to-left half of
+NFR-C4 stays with the mirroring work. Screenshot tests of the test locales are
+issue #394; until they land, that pass is done by eye in the preview.
 
 To extract a screen (the Start failed screen, `src/engine/`, is the example to
 copy):
@@ -213,7 +249,8 @@ copy):
 3. Show values with `Value`, `kind="link"` for hosts and links.
 4. Turn the screen's physical sides into logical ones (`margin-inline-start`,
    `inset-inline-end`, `text-align: start`).
-5. Lower or remove the files' entries in both allowlists.
+5. Lower or remove the files' entries in both allowlists, and move the
+   folder's `.ts` strings too, though no check counts them yet.
 6. Open the screen in the preview with `&locale=en-XA` and `&locale=ar-XB`, in
    light and dark: in en-XA every word but the values is bracketed and
    accented and nothing clips; in ar-XB the layout mirrors.
