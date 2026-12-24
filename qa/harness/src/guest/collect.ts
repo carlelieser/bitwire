@@ -11,4 +11,6 @@ export async function collectGuestState(guest: Guest, evidenceDir: string): Prom
   await guest.fetch(STATE_ARCHIVE, join(evidenceDir, "guest-state.tgz"));
   await guest.exec("journalctl --user -b --no-pager -o short-precise > /tmp/qa-journal.txt 2>&1; true");
   await guest.fetch("/tmp/qa-journal.txt", join(evidenceDir, "guest-journal.txt"));
+  await guest.exec("touch /tmp/qa-app.stderr");
+  await guest.fetch("/tmp/qa-app.stderr", join(evidenceDir, "app-stderr.txt"));
 }

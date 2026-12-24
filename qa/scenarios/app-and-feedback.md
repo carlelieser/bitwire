@@ -96,3 +96,35 @@ as in [add.md](add.md); Teardown: revert the VM to `qa-base`.
      - Check 1.1 [D1]: no list of adapters is shown.
      - Check 1.2 [D1]: the settings search for "adapter" finds no section.
 - Goal: nothing in Settings names an adapter.
+
+## QA-APP-10: Opening Bitwire again brings its window forward
+
+- Journey: Bitwire is running behind another app; open it again and get its window, or at least a call for attention.
+- Platform: Linux (GNOME on Wayland). Criticality C2. Added 2026-12-24 for #251 (branch head 64e8aca0, not on `main` yet).
+- Documentation:
+  - D1 `FEATURES.md` §F-5.1 Settings, Window (#251): "opening it while it is open brings it to the front with focus, by the system's activation request where focus is guarded (Wayland's `xdg-activation`), and asks for attention if even that is refused. The same holds for the main window and the standalone add window."
+  - D2 `ARCHITECTURE.md` §10.1 (#251): "A second start reads `XDG_ACTIVATION_TOKEN`, else `DESKTOP_STARTUP_ID`, once."
+  - D3 same: "A request from outside the app with no token (the tray, …; a notification; a start without one) also sets the window's urgency hint, which the window's gaining focus clears."
+  - D4 same: "Each attempt writes one line to the shell's stderr, `bitwire: debug window.raise` followed by `window` …, `trigger` …, `token` (whether one came, never its value), `active` …, `urgency_hint` and `transient_for` …, and `outcome`"
+  - D5 P-67: starting Bitwire again (launcher, terminal, or `--open`), the tray and a notification click each bring the window to the front, or ask for attention where the desktop gives no token, and both pass.
+- Setup the guest needs, which a package would bring: two launcher entries QA writes, "Bitwire QA" without `StartupNotify` and "Bitwire QN" with `StartupNotify=true`, both running a start script that notes whether each token variable is set (never its value) and then becomes the app.
+- Before each trigger: a new Files window is opened and the main window has been without the keyboard focus for 2 s; the raise line must read `active=main:false`, or the check proves nothing.
+- Steps and checks (wait after each trigger: the main window has the keyboard focus, bound 5 s):
+  1. `bitwire-desktop` started again from a shell (SSH, no token). Check 1.1 [D1, D3, D4, D5]: in front, or the line reads `token=false outcome=ok` and GNOME's notice shows in the picture; `trigger=second_instance`.
+  2. The same with `--open <FX-SMALL's link>`. Check 2.1: as 1.1.
+  3. Super, the entry's name, Enter, for "Bitwire QA". Check 3.1 [D1, D2, D4, D5]: if the launcher set a token variable, in front and `token=true`; if not, as 1.1.
+     The same for "Bitwire QN". Check 3.2: as 3.1.
+  4. The tray menu's **Open Bitwire**, sent as the menu's "clicked" message. Check 4.1: as 1.1 with `trigger=tray`.
+- The notice ("… is ready") is read from the framebuffer picture by the person scoring; the harness cannot read GNOME Shell's window list.
+- Not covered: a notification click; KDE; X11.
+
+## QA-APP-11: Started from the launcher, a second start hands its activation token on
+
+- Platform: Linux (GNOME on Wayland). Criticality C3. Added 2026-12-24 for #251. Not under WebDriver: the app is started by the launcher itself.
+- Documentation: D1, D2 of QA-APP-10; D6 `ARCHITECTURE.md` §10.1 (#251): "From outside, on Linux, it calls GTK's `present` on the window, after `set_startup_id` with the activation token of the input that asked when there is one; GTK turns that into an `xdg-activation` request on Wayland".
+- Setup: a launcher entry "Bitwire QT" with `StartupNotify=true` whose start script runs the app with `WAYLAND_DEBUG=1` and its stderr in a file.
+- Steps:
+  1. Start it from the launcher — wait: the engine process runs, bound 60 s.
+     - Check 1.1 [D2]: the engine process's environment (`/proc/<pid>/environ`) holds neither `XDG_ACTIVATION_TOKEN` nor `DESKTOP_STARTUP_ID`. The shell's own environment is reported too.
+  2. Open a Files window; start the entry again — wait: a new `window.raise` line, bound 10 s.
+     - Check 2.1 [D1, D6]: the line reads `trigger=second_instance token=true`, and the protocol trace holds a new `xdg_activation_v1 … activate` request. Token values are cut from the report.
