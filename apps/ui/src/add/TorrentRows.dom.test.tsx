@@ -20,7 +20,7 @@ async function open(lines: string[], intercept?: Intercept) {
   const { api, calls } = await fakeApi("all", intercept);
   let form: AddForm | undefined;
   render(() => {
-    form = createAddForm(api, lines.join("\n"), { findJob: () => undefined });
+    form = createAddForm(api, lines.join("\n"));
     return <EntryList form={form} sizeBase={1000} />;
   });
   await settleReads();

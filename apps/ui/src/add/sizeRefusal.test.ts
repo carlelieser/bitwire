@@ -18,7 +18,7 @@ const send = (form: ReturnType<typeof createAddForm>) => form.send(false, async 
 /** A dialog of `rows` over the fake engine, its probes answered. */
 async function dialogOf(rows: readonly string[], intercept?: Intercept) {
   const { api, calls } = await fakeApi("empty", intercept);
-  const form = createRoot(() => createAddForm(api, rows.join("\n"), { findJob: () => undefined, limits: SMALL }));
+  const form = createRoot(() => createAddForm(api, rows.join("\n"), { limits: SMALL }));
   await vi.advanceTimersByTimeAsync(0);
   return { api, calls, form };
 }

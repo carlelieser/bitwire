@@ -12,7 +12,8 @@ import type { Listing } from "./fakeListing";
 import { type SampleJobs, sampleJobs } from "./jobs";
 import { logJobs } from "./logJobs";
 import { longPathJobs, withDeepCategory } from "./longPathJobs";
-import { manyJobs } from "./manyJobs";
+import { manyJobs, manyLinks } from "./manyJobs";
+import { duplicateScenarios } from "./duplicateScenarios";
 import { retentionScenarios } from "./retentionScenarios";
 import { pluginJobs } from "./pluginJobs";
 import { FULL_PLUGIN_METHODS, MAIN_PLUGIN_METHODS } from "./pluginMethods";
@@ -82,12 +83,8 @@ export interface Scenario {
   clockWatch?: ClockWatch;
   /** The first this many reads of `job.counts` fail, as an engine that is not ready does. */
   failedCountReads?: number;
-}
-
-/** 10,000 links of every size the fake engine knows, and some it refuses. */
-function manyLinks(): string {
-  const kinds = ["small.zip", "big.iso", "unknown-size.bin", "broken.tar", "huge.mkv"];
-  return Array.from({ length: 10_000 }, (_, index) => `https://files.example/batch/${index + 1}-${kinds[index % kinds.length]}`).join("\n");
+  /** How `job.checkDuplicates` goes wrong: refused (for the first `first` calls, or every call when absent), or as if the engine were away. */
+  duplicateCheck?: { kind: "refused"; first?: number } | { kind: "away" };
 }
 
 const LEFT_OVER: LeftOver = { found: "/Users/preview/Library/Application Support/Bitwire/config.toml", readFrom: "/Users/preview/.config/bitwire/config.toml" };
@@ -249,6 +246,7 @@ export const SCENARIOS = {
     description: "Variables set the download limit and the presets, so the window cannot change them.",
     settings: withLimits("5MB", ["500KB", "5MB"], { layer: "environment", origin: "BITWIRE_LIMITS_DOWNLOAD" }),
   },
+  ...duplicateScenarios(EVERYTHING),
   ...retentionScenarios(EVERYTHING),
   "start-failed-newer": {
     ...EVERYTHING,

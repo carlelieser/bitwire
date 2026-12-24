@@ -39,7 +39,7 @@ const page = () => document.body.innerHTML.replace(/cl-\d+/g, "cl");
 
 async function run(initial: string, wrap: Wrap) {
   const { api, calls, transport } = await fakeApi("all");
-  render(() => wrap(() => <AddDialog api={api} transport={transport} initial={initial} findJob={() => undefined} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={() => undefined} chooseFolder={async () => null} />));
+  render(() => wrap(() => <AddDialog api={api} transport={transport} initial={initial} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={() => undefined} chooseFolder={async () => null} />));
   await settleReads();
   const user = person();
   if (initial.includes("\n")) {

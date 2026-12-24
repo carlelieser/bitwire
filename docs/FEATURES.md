@@ -3730,18 +3730,21 @@ state for the status text. A `repeat` answer is two checked rows the dialog
 lists apart that the engine takes for one link (they differ only in the
 login or the way the URL is written): the later row shows the info line
 "Same link as an earlier row" in the place of the duplicate line, has no
-choice, and is left out of the add, which keeps the first. Unchecking the
-first of them leaves the other a row of its own, which the next answer then
-shows as it is, fresh or a duplicate of a job. A repeat row's own login,
-typed in its link or in its Sign-in field, and its other Advanced options go
-with it: the add reports its place in `requestOptionsNotApplied`, so the row
-says "Its options won't be applied while it repeats an earlier row." and the
-toast "Options not applied to {names}: already in downloads." follows the
-add, as for a skipped duplicate. A login that should be used goes with the
-row that is kept, or the earlier row is unchecked. The call is `read` scope,
-so the answer shows once the engine is reached; until then the row shows no
-status and the add decides, as it always does. The choice **Skip**, **Add again**, or
-**Replace** is sent as `onDuplicate`.
+choice, and is left out of the add, which keeps the first, but not yet: until
+it is built, every row is asked about, checked or not, and a link given twice
+in one add shows no line; the add makes one download of it, from the first
+of its rows. Unchecking the first of them leaves the other a row of its own,
+which the next answer then shows as it is, fresh or a duplicate of a job. A
+repeat row's own login, typed in its link or in its Sign-in field, and its
+other Advanced options go with it: the add reports its place in
+`requestOptionsNotApplied`, so the row says "Its options won't be applied
+while it repeats an earlier row." and the toast "Options not applied to
+{names}: already in downloads." follows the add, as for a skipped duplicate.
+A login that should be used goes with the row that is kept, or the earlier
+row is unchecked. The call is `read` scope, so the answer shows once the
+engine is reached; until then the row shows no status and the add decides,
+as it always does. The choice **Skip**, **Add again**, or **Replace** is
+sent as `onDuplicate`.
 
 The checked rows go in one `job.add` while they fit in one, each row's
 Advanced values as its entry's own options (ARCHITECTURE §9.2), so those
@@ -3922,6 +3925,7 @@ by the name `/Volumes` lists.
 | Rows that keep Download disabled (options or a category refused, options not valid, a checksum not recognized, a plugin's values refused or not valid, a path too long) | Inline alert, error | Below the list | "{n} rows need a change before Download."; one: "1 row needs a change before Download." | **Show next**: selects the next such row after the selected one (round to the first), scrolls it into view, and moves focus to its checkbox, however far outside the drawn rows it is | Disabled |
 | Sign-in required (probe failed with `auth_required`) | Row status | Status column, the server's answer ("401 Unauthorized") on the second line; the row's Advanced section opens on the Sign-in field | "Sign-in required" | **Sign in** (probes again with the typed sign-in, as does focus leaving its fields once whole) | Row unchecked until the probe succeeds with the sign-in, which checks it |
 | Duplicate of an existing job (the engine decides, `job.checkDuplicates`: links are compared as it stores them, without the login either holds) | Row status, info | Second line under the name | "Already in downloads ({state})", {state} the State column's name for the job's state in lowercase, without its detail ("completed", "paused") | Segmented control: **Skip** (default), **Add again**, **Replace** | Skipped rows excluded |
+| The duplicate check failed (`job.checkDuplicates` refused) | Inline alert, info | Below the list | "Bitwire couldn't check these links against your downloads, so one you already have may be added again." | — | Enabled; the check runs again at once when the rows change or the engine returns, and otherwise after 1 s, doubling up to 30 s; any failure other than the engine being away shows this alert; it goes when a check answers |
 | Overwrite not yet possible (no name typed) | Field message, info | Under the Overwrite checkbox, which is disabled | "Type the name of the file to replace." | — | — |
 | Overwrite checked | Field message, info | Under the Overwrite checkbox | "If {name} exists in {folder}, it goes to the Trash when the download is complete." ({folder} is the folder the row will be saved to, resolved as in "Folder resolution"; "the folder it is saved to" while that cannot be known); not shown while the row's name line says the name is numbered around another download's or a folder has it, since nothing is then replaced | — | — |
 | Overwrite checked, among several rows | Row note | Under the row in the list, selected or not | "Overwrite is on: an existing {name} is replaced."; not shown while the row's name line says the name is numbered or a folder has it | — | — |
