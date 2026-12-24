@@ -208,6 +208,10 @@ its name or `all-features` in:
 A config made while a workflow runs, or a repository variable, is out of
 its sight.
 
+## Dependencies
+
+A dev-only tool (an npm devDependency or a CLI used only to build or test) may carry MPL-2.0 or another weak copyleft licence when nothing of it ships in a release. Anything that ships follows deny.toml's list.
+
 ## Checks
 
 GitHub CI is off, so these run on your machine before a pull request
@@ -231,4 +235,6 @@ cargo clippy -p bitwire-desktop --features qa-webdriver --all-targets --locked -
 cargo nextest run -p bitwire-desktop --features qa-webdriver --locked --no-fail-fast
 ```
 
-and, in `apps/ui`, `pnpm check`, `pnpm test` and `pnpm build`.
+and, in `apps/ui`, `pnpm check`, `pnpm test` and `pnpm build`; and, in
+`apps/extension`, `pnpm check`, `pnpm test`, `pnpm build`, `pnpm lint` and
+`pnpm smoke`.
