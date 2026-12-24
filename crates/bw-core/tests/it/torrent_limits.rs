@@ -12,4 +12,5 @@ fn the_bounds_are_the_decided_numbers() {
     assert_eq!(limits::MAX_PIECES, 2_097_152);
     assert_eq!(limits::MAX_PATH_COMPONENTS, 3_000_000);
     assert_eq!(limits::MAX_PATH_BYTES, 32 * 1024 * 1024);
+    assert_eq!(limits::MAX_SELECTED_RANGES, 256);
 }
