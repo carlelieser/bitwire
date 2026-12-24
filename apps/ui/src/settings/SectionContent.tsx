@@ -13,6 +13,7 @@ import { ConflictSetting } from "./ConflictSetting";
 import { NotificationSwitch, PermissionNotice, SystemSettingsLink } from "./NotificationFields";
 import { DurationSetting } from "./DurationSetting";
 import { ChoiceSetting, EngineSwitchSetting, FolderSetting, NumberSetting } from "./EngineFields";
+import { HistorySetting } from "./HistorySetting";
 import { InsecureHostsSetting } from "./InsecureHosts";
 import { DownloadLimitSetting, PresetsSetting } from "./LimitFields";
 import { LeftOverNotice, TrayNotice } from "./Notices";
@@ -67,6 +68,7 @@ export function SectionContent(props: SectionsProps & { section: Section }) {
         <Match when={props.section.id === "downloads"}>
           {row("conflict", (label) => <ConflictSetting engine={props.engine} label={label} />)}
           {row("publishedChecksums", (label) => <EngineSwitchSetting engine={props.engine} setting="checksum.sidecar_discovery" label={label} />)}
+          {row("history", (label) => <HistorySetting engine={props.engine} api={props.api} label={label} />)}
           {row("clear", (label) => <ClearCompleted {...props} label={label} />)}
         </Match>
         <Match when={props.section.id === "categories"}>
