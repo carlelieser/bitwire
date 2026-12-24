@@ -602,16 +602,14 @@ Details the table leaves open.
 - **Logs.** A tracker's URL is logged as its origin alone, since a private
   tracker's path or query holds the user's passkey; peer addresses are
   never logged.
-- **Peer identity.** Peers and trackers see which client and release
-  they talk to, as with every BitTorrent client, so trackers that admit
-  only known clients admit Bitwire: the peer id starts `-BV` followed by
-  the major, minor, and patch versions (one character each, `0`–`9` then
-  `A`–`Z`) and `0` for a release or `Z` for a pre-release, as `-BV0300-`
-  for 0.3.0, and ends in 12 random characters. Each connection to a peer
-  draws its own; a torrent's trackers see one id in every announce until
-  the engine starts again, which draws a new one. The client name in the
-  extension handshake is `Bitwire 0.3.0`, and HTTP announces send
-  `User-Agent: Bitwire/0.3.0`. Neither hides the swarm library: the
+- **Peer identity.** Peers see which client and release they talk to, as
+  with every BitTorrent client: the peer id starts `-BV` followed by the
+  major, minor, and patch versions (one character each, `0`–`9` then
+  `A`–`Z`) and `0` for a release or `Z` for any other build (from main, a
+  branch, or a local checkout; `-BV010Z-` for 0.1.0-dev), and ends in 12
+  random characters, drawn again for each connection. The client name in
+  the extension handshake is `Bitwire` and the full version, as
+  `Bitwire 0.1.0-dev`. It does not hide the swarm library: the
   extension handshake lists libtorrent's own extensions (`lt_donthave`,
   `upload_only`, `ut_holepunch`), and every DHT message carries
   libtorrent's version field (`LT` and its release), which libtorrent
@@ -634,15 +632,16 @@ Details the table leaves open.
   does, but at most one BEP 44 item of each kind (immutable, mutable)
   for strangers, so the user's machine is no store for others' data.
 - **Peer addresses.** A peer is dialled, or accepted, only at a public
-  address: never loopback, link-local, site-local (`fec0::/10`),
-  private-network (`10/8`, `172.16/12`, `192.168/16`, `100.64/10`,
-  `fc00::/7`), local-use NAT64 (`64:ff9b:1::/48`), IPv4-compatible
-  (`::/96`), documentation (`192.0.2/24`, `198.51.100/24`,
-  `203.0.113/24`, `2001:db8::/32`), benchmarking (`198.18/15`),
-  unspecified, multicast, or broadcast, and never on a port below 1024,
-  wherever the address came from (tracker, DHT, PEX, LSD, a magnet link's
-  `x.pe`); an IPv4-mapped IPv6 address (`::ffff:a.b.c.d`) is judged as
-  the IPv4 address it carries.
+  address: never one in a block that IANA's IPv4 and IPv6 Special-Purpose
+  Address Registries mark not Globally Reachable (loopback, link-local,
+  private-network, shared, documentation, benchmarking, local-use NAT64,
+  unspecified, broadcast, and the rest), nor 6to4 (`2002::/16`),
+  IPv4-compatible (`::/96`), site-local (`fec0::/10`), or multicast, and
+  never on a port below 1024, wherever the address came from (tracker,
+  DHT, PEX, LSD, a magnet link's `x.pe`). An IPv4 address carried in IPv6,
+  IPv4-mapped (`::ffff:a.b.c.d`) or NAT64 (`64:ff9b::a.b.c.d`), is judged
+  as that IPv4 address. The blocks are one table, rechecked against the
+  registries at each release (ARCHITECTURE §12.3).
   Two cases allow local addresses for one torrent, from any source: its
   tracker is itself at a local address (a tracker on the user's network
   hands out the user's network), or the user turned on
