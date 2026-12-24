@@ -118,7 +118,7 @@ describe("two checks in flight that both fail", () => {
     asked[0]?.refuse(refusal());
     await settle();
 
-    heard.change({ kind: "connected", info: { engine: "x", apiVersion: 1, dataDir: "/" } });
+    heard.change({ kind: "connected", info: { engine: "x", apiVersion: 1, dataDir: "/", methods: [] } });
 
     expect(form.duplicates.isRefused()).toBe(true);
     expect(scheduler.pending).toBe(1);
