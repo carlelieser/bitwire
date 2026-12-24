@@ -36,6 +36,8 @@ async fn crash_reports_are_off_by_default_and_usage_statistics_are_no_setting() 
     assert_eq!(view.get("telemetry.usage"), None);
     assert_eq!(view["sources"].get("telemetry.usage"), None);
     assert!(!*fixture.engine.crash_reports().borrow());
+    let reset = fixture.engine.reset_settings(Some(vec!["telemetry.usage".to_owned()])).await;
+    assert!(reset.is_err(), "not a setting: {reset:?}");
 }
 
 #[tokio::test(start_paused = true)]
@@ -62,20 +64,25 @@ async fn a_patch_turns_them_on_for_good_and_tells_the_engines_process() {
     assert!(*restarted.engine.crash_reports().borrow(), "told at the start");
 }
 
-#[tokio::test(start_paused = true)]
-async fn a_policy_locks_them() {
-    let Value::Object(values) = json!({ KEY: true }) else {
+/// The engine's layers with a policy that sets `telemetry.crash_reports`.
+fn locked(is_on: bool) -> Layers {
+    let Value::Object(values) = json!({ KEY: is_on }) else {
         unreachable!("an object");
     };
+    Layers {
+        policy: Some(ManagedPolicy {
+            origin: "/etc/bitwire/policy.toml".to_owned(),
+            values,
+            ..ManagedPolicy::default()
+        }),
+        ..Layers::default()
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_policy_locks_them() {
     let setup = Setup {
-        layers: Layers {
-            policy: Some(ManagedPolicy {
-                origin: "/etc/bitwire/policy.toml".to_owned(),
-                values,
-                ..ManagedPolicy::default()
-            }),
-            ..Layers::default()
-        },
+        layers: locked(true),
         ..Setup::default()
     };
     let fixture = Fixture::start_with(setup, GatedProtocol::open()).await;
@@ -87,4 +94,28 @@ async fn a_policy_locks_them() {
     assert_eq!(view.sources[KEY].layer, SettingLayer::Policy);
     assert!(matches!(refused, Err(AppError::Locked { .. })), "{refused:?}");
     assert!(*fixture.engine.crash_reports().borrow());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_policy_that_locks_them_off_overrides_a_stored_choice() {
+    let state = Arc::new(MemoryState::default());
+    let fixture = Fixture::start_on(Arc::clone(&state), GatedProtocol::open()).await;
+    fixture
+        .engine
+        .patch_settings(&keeping(true))
+        .await
+        .expect("patch");
+    drop(fixture);
+    let setup = Setup {
+        state,
+        layers: locked(false),
+        ..Setup::default()
+    };
+
+    let locked_off = Fixture::start_with(setup, GatedProtocol::open()).await;
+
+    let view = locked_off.engine.settings();
+    assert!(!view.crash_reports);
+    assert_eq!(view.sources[KEY].layer, SettingLayer::Policy);
+    assert!(!*locked_off.engine.crash_reports().borrow(), "told at the start");
 }
