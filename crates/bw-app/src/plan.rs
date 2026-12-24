@@ -7,9 +7,9 @@ use bw_core::api::settings::RemoteChange;
 use bw_core::category::FolderKept;
 use bw_core::filename::sanitize;
 use bw_core::ids::{ResourceId, SourceId};
-use bw_core::job::JobErrorKind;
+use bw_core::job::{JobErrorKind, State};
 use bw_core::path::{ConflictPolicy, TargetPath};
-use bw_core::ports::{AdapterFailure, JobRecord, Probe, ResourceRecord, Retry, StateWrite};
+use bw_core::ports::{AdapterFailure, DomainEvent, JobRecord, Probe, ResourceRecord, Retry, StateWrite};
 use bw_core::request::SourceRef;
 use bw_core::segment::SegmentMap;
 
@@ -17,6 +17,7 @@ use crate::actor::Halt;
 use crate::fresh;
 use crate::halt::{app_failure, file_exists, invalid_target, state_failure, storage_halt};
 use crate::progress::Coverage;
+use crate::stored_file::{is_unchanged, remote_changed};
 use crate::transfer::Attempt;
 
 /// What this attempt downloads and where.
@@ -82,6 +83,7 @@ impl Attempt<'_> {
             }
         };
         self.refuse_known_clash(job, &target).await?;
+        let coverage = self.trusted(coverage, &target, probe.size).await?;
         let resource = ResourceRecord {
             id,
             job: self.id,
@@ -121,6 +123,9 @@ impl Attempt<'_> {
             return Ok(None);
         };
         let target = self.shared.target(job, &resource.name).map_err(invalid_target)?;
+        if !self.has_part_of(&target, size).await? {
+            return Ok(None);
+        }
         Ok(Some(Plan {
             resource,
             target,
@@ -230,7 +235,9 @@ impl Attempt<'_> {
         let completed_bytes = plan.coverage.completed_bytes();
         let folder = plan.target.as_path().parent().map(Path::to_path_buf);
         let folder_kept = plan.folder_kept.clone();
+        let mut is_renamed = false;
         let update = |job: &mut JobRecord| {
+            is_renamed = job.name != resource.name || job.is_folder_by_category;
             job.name.clone_from(&resource.name);
             job.total_bytes = resource.size;
             job.completed_bytes = completed_bytes;
@@ -241,11 +248,17 @@ impl Attempt<'_> {
             }
         };
         let writes = vec![StateWrite::PutResource(plan.resource.clone())];
-        self.shared
-            .jobs
-            .update(self.id, update, writes)
-            .await
-            .map_err(app_failure)?;
+        let jobs = &self.shared.jobs;
+        let stored = jobs.update(self.id, update, writes).await.map_err(app_failure)?;
+        // A job starting shows its name as it goes active; one paused
+        // meanwhile sends no later event.
+        if is_renamed && stored.state != State::Starting {
+            let job = self.id;
+            jobs.events.publish(DomainEvent::JobUpdated {
+                job,
+                has_moved: false,
+            });
+        }
         Ok(())
     }
 }
@@ -262,35 +275,10 @@ pub(crate) fn name_to_settle(job: &JobRecord, stored: Option<&str>, probe: &Prob
     }
 }
 
-fn too_large(error: &bw_core::segment::SegmentMapError) -> Halt {
+pub(crate) fn too_large(error: &bw_core::segment::SegmentMapError) -> Halt {
     Halt::from(AdapterFailure::new(
         JobErrorKind::Storage,
         Retry::Fatal,
         error.to_string(),
-    ))
-}
-
-/// Whether the probe confirms the stored file: a validator on both sides
-/// that matches, and the same size.
-fn is_unchanged(stored: &ResourceRecord, probe: &Probe) -> bool {
-    stored.validator.is_some() && stored.validator == probe.validator && stored.size == probe.size
-}
-
-/// The failure for a stored file the probe does not confirm.
-fn remote_changed(stored: &ResourceRecord, probe: &Probe) -> Halt {
-    let is_different = stored.size != probe.size
-        || matches!(
-            (&stored.validator, &probe.validator),
-            (Some(saved), Some(current)) if saved != current
-        );
-    let reason = if is_different {
-        "the file changed on the server"
-    } else {
-        "the file cannot be verified against the server"
-    };
-    Halt::from(AdapterFailure::new(
-        JobErrorKind::RemoteChanged,
-        Retry::Fatal,
-        reason,
     ))
 }

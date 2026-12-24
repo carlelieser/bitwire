@@ -8,6 +8,7 @@
 //! }
 //! ```
 
+pub mod by_ids;
 pub mod checksums;
 pub mod clock;
 pub mod contexts;

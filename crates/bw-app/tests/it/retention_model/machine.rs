@@ -202,9 +202,7 @@ impl Machine {
             .remove(job.id, Data::KeepFinished)
             .await
             .map_err(|error| format!("remove: {error}"))?;
-        let undo = engine
-            .keep_for_undo(removed.into_iter().collect())
-            .ok_or("nothing to undo")?;
+        let undo = removed.ok_or("nothing to undo")?;
         let restored = engine
             .restore(undo)
             .await

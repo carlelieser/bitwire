@@ -8,6 +8,7 @@ use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, folder, idle, within}
 use bw_app::{AddJob, Data, Layers};
 use bw_core::api::settings::{CategorySetting, SettingsPatch};
 use bw_core::ids::JobId;
+use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::ports::ManagedPolicy;
 use bw_testkit::fakes::{MemoryState, MemoryStorage};
@@ -134,14 +135,16 @@ async fn a_stored_category_the_policy_overrides_hands_its_jobs_back_at_start() {
 
 #[tokio::test(start_paused = true)]
 async fn a_job_undo_puts_back_after_its_category_went_takes_one_from_the_rules() {
-    let fixture = Fixture::start(GatedProtocol::gated_at(BLOCK)).await;
+    let protocol = GatedProtocol::gated_at(BLOCK);
+    // The probe keeps the name, so the rules see an image whenever it runs.
+    protocol.suggest(UBUNTU, "ubuntu.iso");
+    let fixture = Fixture::start(protocol).await;
     let engine = &fixture.engine;
     engine.patch_settings(&user(vec![isos()])).await.expect("patch");
     let id = engine.add(ubuntu()).await.expect("add").id;
+    fixture.wait_for_state(id, State::Active).await;
     let removed = engine.remove(id, Data::Keep).await.expect("remove");
-    let removal = engine
-        .keep_for_undo(vec![removed.expect("the removal can be undone")])
-        .expect("kept");
+    let removal = removed.expect("the removal can be undone");
     engine.patch_settings(&user(Vec::new())).await.expect("patch");
 
     let restored = engine.restore(removal).await.expect("restore");

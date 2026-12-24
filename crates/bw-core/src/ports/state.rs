@@ -1,7 +1,8 @@
 use async_trait::async_trait;
 
 use super::records::{
-    Ageing, HistoryCut, HistoryEntry, HostProfile, JobRecord, QueueRecord, ResourceRecord, SealedContext,
+    Ageing, HistoryCut, HistoryEntry, HostProfile, JobBelongings, JobRecord, QueueRecord, ResourceRecord,
+    SealedContext,
 };
 use super::{FoundJobs, JobCounts, JobCursor, JobMatch, JobPage, JobQuery, StateError};
 use crate::checksum::Checksum;
@@ -25,6 +26,14 @@ pub trait StatePort: Send + Sync {
 
     /// Jobs by position, then id; optionally those of one queue.
     async fn jobs(&self, queue: Option<QueueId>) -> Result<Vec<JobRecord>, StateError>;
+
+    /// The jobs of `ids` that exist, with their checksums, in the order of
+    /// `ids`, in one read whatever their number.
+    async fn jobs_by_ids(&self, ids: &[JobId]) -> Result<Vec<JobRecord>, StateError>;
+
+    /// What the store keeps beside the row of each job of `ids` that
+    /// exists, in the order of `ids`, in one read.
+    async fn belongings(&self, ids: &[JobId]) -> Result<Vec<JobBelongings>, StateError>;
 
     async fn resources(&self, job: JobId) -> Result<Vec<ResourceRecord>, StateError>;
 

@@ -1,6 +1,7 @@
 //! Queues (F-3.1): created, changed, paused, and removed while the engine
 //! runs. The default queue always exists and cannot be removed.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use bw_core::ids::{JobId, QueueId};
@@ -10,6 +11,7 @@ use bw_core::ports::{DomainEvent, JobRecord, QueueRecord, StateWrite};
 use bw_core::text_bounds::{self, JobText};
 
 use crate::actor::Stop;
+use crate::bulk::{Bulk, Skip, Skipped};
 use crate::jobs::Placement;
 use crate::{AppError, Engine, fresh};
 
@@ -150,43 +152,53 @@ impl Engine {
     }
 
     /// Moves jobs to `placement` in `queue`, each keeping its state and
-    /// folder; changes none when an id or the queue is unknown.
+    /// folder; changes none when the queue is unknown, and skips ids of
+    /// no job.
     pub async fn move_jobs(
         &self,
         ids: &[JobId],
         queue: QueueId,
         placement: Placement,
-    ) -> Result<Vec<JobRecord>, AppError> {
+    ) -> Result<Bulk<JobRecord>, AppError> {
         self.queue(queue).await?;
         self.arrange(ids, placement, Some(queue)).await
     }
 
     /// Moves jobs within their queues, keeping their order among themselves.
-    pub async fn reorder(&self, ids: &[JobId], placement: Placement) -> Result<Vec<JobRecord>, AppError> {
+    pub async fn reorder(&self, ids: &[JobId], placement: Placement) -> Result<Bulk<JobRecord>, AppError> {
         self.arrange(ids, placement, None).await
     }
 
-    /// Returns the jobs `ids` names, as they now are, in that order.
+    /// The jobs `ids` names, as they now are, in that order, in one
+    /// transaction whatever their number, as every position is numbered
+    /// afresh.
     async fn arrange(
         &self,
         ids: &[JobId],
         placement: Placement,
         queue: Option<QueueId>,
-    ) -> Result<Vec<JobRecord>, AppError> {
+    ) -> Result<Bulk<JobRecord>, AppError> {
         let jobs = &self.core.shared.jobs;
-        let changed = jobs.arrange(ids, placement, queue).await?;
+        let (changed, missing) = jobs.arrange(ids, placement, queue).await?;
         for changed in &changed {
             let (job, has_moved) = (changed.job.id, changed.has_moved);
             jobs.events.publish(DomainEvent::JobUpdated { job, has_moved });
         }
         self.core.kick();
-        let mut named: Vec<JobRecord> = changed
+        let order: HashMap<JobId, usize> = ids.iter().enumerate().map(|(index, id)| (*id, index)).collect();
+        let mut named: Vec<(usize, JobRecord)> = changed
             .into_iter()
-            .map(|changed| changed.job)
-            .filter(|job| ids.contains(&job.id))
+            .filter_map(|changed| order.get(&changed.job.id).map(|index| (*index, changed.job)))
             .collect();
-        named.sort_by_key(|job| ids.iter().position(|id| *id == job.id));
-        Ok(named)
+        named.sort_by_key(|(index, _)| *index);
+        let gone = |job| Skipped {
+            job,
+            reason: Skip::Gone,
+        };
+        Ok(Bulk {
+            done: named.into_iter().map(|(_, job)| job).collect(),
+            skipped: missing.into_iter().map(gone).collect(),
+        })
     }
 
     async fn set_paused(&self, id: QueueId, is_paused: bool) -> Result<QueueRecord, AppError> {

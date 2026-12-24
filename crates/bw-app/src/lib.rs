@@ -6,6 +6,7 @@
 mod actor;
 mod add;
 mod bandwidth;
+mod bulk;
 mod caps;
 mod category;
 mod checkpoint;
@@ -31,6 +32,7 @@ mod link_logins;
 mod live;
 mod log;
 mod name;
+mod part_check;
 mod plan;
 mod progress;
 mod published;
@@ -38,8 +40,13 @@ mod queue_order;
 mod queues;
 mod quiet;
 mod random;
+mod removals;
 mod remove;
+mod remove_batch;
+mod remove_data;
+mod remove_many;
 mod request;
+mod restore;
 mod retention;
 mod retry;
 mod schedule;
@@ -47,6 +54,7 @@ mod segmented;
 mod settings;
 mod space;
 mod startup;
+mod stored_file;
 mod transfer;
 mod unbound;
 mod undo;
@@ -54,6 +62,7 @@ mod untouched;
 mod verify;
 mod version;
 pub mod views;
+mod whole;
 mod written;
 
 use std::path::PathBuf;
@@ -72,6 +81,7 @@ use bw_core::request::RequestOptions;
 use bw_core::retention::Retention;
 
 pub use add::{AddJob, Added, NewJob, PreviewRow};
+pub use bulk::{BATCH, Bulk, Refused, Skip, Skipped};
 pub use duplicates::Duplicate;
 pub use edit::JobChange;
 pub use engine::Engine;
@@ -82,11 +92,12 @@ pub use published::SIDECAR_DEADLINE;
 pub use queue_order::QueuePlacement;
 pub use queues::{NewQueue, QueueChange};
 pub use random::SystemRandom;
-pub use remove::Data;
+pub use remove::{Data, Group, Removal};
+pub use remove_many::RemovedJobs;
 pub use request::{RequestChange, check_connections};
 pub use retention::Pace;
 pub use settings::{ConfigFile, Layers, refusal_of};
-pub use undo::{Removed, Restored};
+pub use undo::Restored;
 
 /// The adapters the engine runs on, chosen by the composition root.
 #[derive(Clone)]
@@ -131,6 +142,9 @@ pub struct Settings {
     pub checkpoint_interval: Duration,
     /// How long `job.restore` can bring back what a `job.remove` took.
     pub undo_window: Duration,
+    /// How many jobs a bulk command decides and stores in one transaction
+    /// ([`BATCH`]).
+    pub batch_size: usize,
     /// `connections.per_job`: concurrent range requests per job.
     pub connections_per_job: usize,
     /// `connections.per_host` and `connections.global`: concurrent range
@@ -244,6 +258,7 @@ impl Settings {
             retry_max_after: Duration::from_secs(3_600),
             checkpoint_interval: Duration::from_secs(1),
             undo_window: Duration::from_secs(60),
+            batch_size: BATCH,
             connections_per_job: 8,
             connections_per_host: 16,
             connections_global: 64,

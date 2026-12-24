@@ -4,7 +4,7 @@
 
 import { toasts, type ToastQueue, type ToastSpec } from "../components/toasts";
 import type { EngineApi } from "../engine/rpc.gen";
-import { reasonOf } from "../engine/errors";
+import { EngineError, reasonOf } from "../engine/errors";
 import { UNDO } from "../components/undoKey";
 
 /** "Bitwire couldn't bring back 1 file from the Trash.", and so on for more. */
@@ -16,10 +16,15 @@ export function notBroughtBack(count: number): string {
 /** Brings back what one removal took; a toast tells what could not be done. */
 export async function undoRemoval(api: EngineApi, undo: string, queue: ToastQueue = toasts): Promise<void> {
   try {
-    const restored = await api.jobRestore({ undo });
-    const missing = restored.filesNotRestoredCount ?? restored.filesNotRestored.length;
+    const { filesNotRestored, filesNotRestoredCount, remainingCount, error } = await api.jobRestore({ undo });
+    const missing = filesNotRestoredCount ?? filesNotRestored.length;
     if (missing > 0) {
       queue.show({ message: notBroughtBack(missing) });
+    }
+    if ((remainingCount ?? 0) > 0) {
+      // The rest stay removed under the same Undo, which can bring them back.
+      const reason = error === undefined ? "some downloads didn't come back" : reasonOf(new EngineError(error));
+      queue.show({ message: `Bitwire couldn't undo: ${reason}`, action: { label: UNDO, onClick: () => void undoRemoval(api, undo, queue) } });
     }
   } catch (error) {
     queue.show({ message: `Bitwire couldn't undo: ${reasonOf(error)}` });
