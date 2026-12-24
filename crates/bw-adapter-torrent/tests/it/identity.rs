@@ -25,7 +25,9 @@ fn a_pre_release_ends_in_z() {
 
 #[test]
 fn a_part_no_character_holds_is_refused() {
-    for version in ["36.0.0", "0.100.0", "1.2", "1.2.3.4", "1..3", "1.2.x", "1.2.3-", "1.2.3-+b", ""] {
+    for version in [
+        "36.0.0", "0.100.0", "1.2", "1.2.3.4", "1..3", "1.2.x", "1.2.3-", "1.2.3-+b", "",
+    ] {
         assert_eq!(prefix(version), None, "{version:?}");
     }
 }

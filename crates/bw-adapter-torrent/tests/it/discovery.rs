@@ -1,5 +1,6 @@
 //! Discovery (A-42): a torrent not allowed DHT, PEX and LSD dials no peer
-//! that a peer exchange names, until the core allows them.
+//! that a peer exchange names, until the core allows them. The absence is
+//! watched only once the torrent has dialled a peer it was given.
 
 use std::net::SocketAddr;
 
@@ -105,7 +106,14 @@ async fn a_torrent_takes_peers_from_an_exchange_only_once_allowed() {
     let session = Session::start(&Settings::loopback(), clock())
         .await
         .expect("starts");
-    let id: TorrentId = leeching.add(&session, &[]).await;
+    let given = TcpListener::bind("127.0.0.1:0").await.expect("binds");
+    let id: TorrentId = leeching
+        .add(&session, &[given.local_addr().expect("bound")])
+        .await;
+    // The torrent dials the peer it was given: it is connecting peers.
+    within_ticks("dial of the given peer", given.accept())
+        .await
+        .expect("dialled");
     let port = session.listen_port().await.expect("listens");
     let info_hash = leeching.torrent.info_hashes().v1().expect("a v1 hash");
     let named = TcpListener::bind("127.0.0.1:0").await.expect("binds");
