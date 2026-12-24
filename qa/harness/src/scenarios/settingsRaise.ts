@@ -44,10 +44,11 @@ async function runSet43(context: ScenarioContext): Promise<boolean> {
   context.record.verify(SET43.afterAdd, { isMet: isRaised, observed: `Settings has the keyboard focus within 5 s: ${isRaised ? "yes" : "no"}\nbefore the key:\n${before}\nafter the key:\n${await windowState(context, app)}`, evidence: [...beforeShots, ...shots] });
   await machine.hypervisor.click(TITLE_BAR);
   await machine.hypervisor.click(LIST_AREA);
+  const hasMainFocus = await waitFor("main window has keyboard focus", 5_000, async () => ((await app.browser.execute(() => document.hasFocus())) ? true : undefined)).catch(() => false);
   const clicked = await windowState(context, app);
   const isRaisedAfterClick = await pressAndSee(machine, windows);
   const clickShots = await context.evidence.step("step2-after-click-and-shortcut", app);
-  context.record.verify(SET43.afterClick, { isMet: isRaisedAfterClick, observed: `Settings has the keyboard focus within 5 s: ${isRaisedAfterClick ? "yes" : "no"}\nafter the click, before the key:\n${clicked}\nafter the key:\n${await windowState(context, app)}`, evidence: clickShots });
+  context.record.verify(SET43.afterClick, { isMet: isRaisedAfterClick, observed: `Settings has the keyboard focus within 5 s: ${isRaisedAfterClick ? "yes" : "no"}\nmain window took the focus within 5 s of the clicks: ${hasMainFocus ? "yes" : "no"}\nafter the click, before the key:\n${clicked}\nafter the key:\n${await windowState(context, app)}`, evidence: clickShots });
   return isRaised;
 }
 
