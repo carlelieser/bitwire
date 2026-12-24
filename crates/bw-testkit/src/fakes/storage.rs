@@ -10,6 +10,7 @@ use bw_core::ports::{
 };
 use bytes::Bytes;
 
+mod create;
 mod finished;
 mod gate;
 mod journal;
@@ -117,6 +118,10 @@ impl StoragePort for MemoryStorage {
         };
         state.parts.insert(id, part);
         Ok(PartHandle::new(id))
+    }
+
+    async fn create_part(&self, target: &TargetPath, head: Bytes) -> Result<PartHandle, StorageError> {
+        self.lock().create_part(target.as_path(), &head)
     }
 
     async fn write_at(&self, part: &PartHandle, offset: u64, data: Bytes) -> Result<(), StorageError> {
