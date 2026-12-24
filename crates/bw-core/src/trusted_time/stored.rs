@@ -46,24 +46,24 @@ impl LastRead {
     }
 }
 
-/// The highest trusted time ever believed, as a start finds it.
+/// The highest trusted time ever believed, as a start finds it. A mark
+/// stored that cannot be read never reaches the core: where it is read,
+/// it is told apart from one absent and rebuilt with
+/// [`Stored::rebuilt_highest`] first.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum StoredHighest {
     /// None is stored, as before a first pass.
     #[default]
     Absent,
     At(Timestamp),
-    /// One is stored that cannot be read: it is rebuilt, as reading none
-    /// would lower the floor no job ages from before.
-    Unreadable,
 }
 
 impl StoredHighest {
-    /// The time, when one is stored and readable.
+    /// The time, when one is stored.
     pub fn time(self) -> Option<Timestamp> {
         match self {
             Self::At(time) => Some(time),
-            Self::Absent | Self::Unreadable => None,
+            Self::Absent => None,
         }
     }
 }
@@ -71,8 +71,9 @@ impl StoredHighest {
 impl Stored {
     /// What an unreadable `highest` is rebuilt as: the latest of the
     /// believed times the store still holds, `seen`, the time `ageing`
-    /// holds, and `latest_ageing_start`, the latest a complete job ages
-    /// from. No raw reading is among them: none was believed.
+    /// holds, and `latest_ageing_start`, the latest believed time a
+    /// complete job started to age at. No raw reading is among them: none
+    /// was believed.
     pub fn rebuilt_highest(&self, latest_ageing_start: Option<Timestamp>) -> Option<Timestamp> {
         let ageing = self.ageing.map(|ageing| ageing.at);
         [self.seen, ageing, latest_ageing_start]
@@ -86,7 +87,6 @@ impl Stored {
         match self.highest {
             StoredHighest::Absent => self.seen,
             StoredHighest::At(highest) => self.seen.max(Some(highest)),
-            StoredHighest::Unreadable => self.rebuilt_highest(None),
         }
     }
 }
