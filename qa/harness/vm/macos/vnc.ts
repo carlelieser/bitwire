@@ -11,7 +11,7 @@ const KEY_GAP_MS = 60;
 const [address, action, ...rest] = process.argv.slice(2);
 if (!address || !action) throw new Error("usage: vnc.ts <vnc url> shot <file> | click <x> <y> | keys <key>… | type <text>");
 const url = new URL(address);
-const client = await RfbClient.connect({ host: url.hostname, port: Number(url.port), password: decodeURIComponent(url.password) });
+const client = await RfbClient.connect({ host: url.hostname, port: Number(url.port), password: decodeURIComponent(url.password), pixelBytes: 8 });
 
 async function chord(keys: string[]): Promise<void> {
   for (const key of keys) client.key(keysymFor(key), true);

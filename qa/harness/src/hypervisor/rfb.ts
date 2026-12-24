@@ -11,10 +11,15 @@ const DESKTOP_SIZE = -223;
 const LAST_RECT = -224;
 const CURSOR = -239;
 const EXTENDED_DESKTOP_SIZE = -308;
-const ENCODINGS = [RAW_ENCODING, DESKTOP_SIZE, EXTENDED_DESKTOP_SIZE, CURSOR, LAST_RECT];
-const BYTES_PER_PIXEL = 4;
+const ENCODINGS = [RAW_ENCODING, DESKTOP_SIZE, EXTENDED_DESKTOP_SIZE, LAST_RECT];
+/** Bytes a pixel takes on the wire: 4 as RFB's 32-bit format, or 8 where the server sends 16-bit floats. */
+export type PixelBytes = 4 | 8;
 
-export type RfbAddress = { host: string; port: number; password: string };
+/**
+ * `pixelBytes` is 8 for Virtualization.framework's server (tart): it announces 32-bit pixels and sends each as four
+ * little-endian 16-bit floats, red first, whatever `SetPixelFormat` asks for (seen with tart 2.43.0, 2026-12-24).
+ */
+export type RfbAddress = { host: string; port: number; password: string; pixelBytes?: PixelBytes };
 export type Frame = { width: number; height: number; rgb: Buffer };
 
 /** The answer to a VNC password challenge: DES with each key byte's bits reversed (RFB §7.2.2). */
@@ -39,22 +44,32 @@ function pixelFormat(): Buffer {
   return message;
 }
 
+/** A 16-bit float channel (0 to 1, brighter values cut off) as a byte. */
+function halfToByte(half: number): number {
+  const exponent = (half >> 10) & 0x1f;
+  const fraction = half & 0x3ff;
+  const value = exponent === 0 ? (fraction / 1024) * 2 ** -14 : (1 + fraction / 1024) * 2 ** (exponent - 15);
+  return Math.max(0, Math.min(255, Math.round(value * 255)));
+}
+
 /** A small RFB 3.8 client: the guest's framebuffer, keys and pointer over the hypervisor's VNC server (ADR-0014). */
 export class RfbClient {
   private readonly socket: Socket;
   private readonly reader: ByteReader;
   private size = { width: 0, height: 0 };
   private pixels: Buffer = Buffer.alloc(0);
+  private readonly pixelBytes: PixelBytes;
 
-  private constructor(socket: Socket) {
+  private constructor(socket: Socket, pixelBytes: PixelBytes) {
     this.socket = socket;
+    this.pixelBytes = pixelBytes;
     this.reader = new ByteReader(socket);
   }
 
   static async connect(address: RfbAddress): Promise<RfbClient> {
     const socket = connect(address.port, address.host);
     await new Promise<void>((resolve, reject) => socket.once("connect", resolve).once("error", reject));
-    const client = new RfbClient(socket);
+    const client = new RfbClient(socket, address.pixelBytes ?? 4);
     await client.handshake(address.password);
     return client;
   }
@@ -163,7 +178,7 @@ export class RfbClient {
     const encoding = head.readInt32BE(8);
     if (encoding === LAST_RECT) return "last";
     if (encoding === CURSOR) {
-      await this.reader.read(width * height * BYTES_PER_PIXEL + Math.floor((width + 7) / 8) * height);
+      await this.reader.read(width * height * this.pixelBytes + Math.floor((width + 7) / 8) * height);
       return "news";
     }
     if (encoding === DESKTOP_SIZE || encoding === EXTENDED_DESKTOP_SIZE) {
@@ -173,15 +188,19 @@ export class RfbClient {
       return "news";
     }
     if (encoding !== RAW_ENCODING) throw new Error(`VNC rectangle in encoding ${encoding}, which was not asked for`);
-    this.copyPixels({ x, y, width, height }, await this.reader.read(width * height * BYTES_PER_PIXEL));
+    this.copyPixels({ x, y, width, height }, await this.reader.read(width * height * this.pixelBytes));
     return "pixels";
   }
 
   private copyPixels(area: { x: number; y: number; width: number; height: number }, pixels: Buffer): void {
     for (let row = 0; row < area.height; row += 1) {
       for (let column = 0; column < area.width; column += 1) {
-        const from = (row * area.width + column) * BYTES_PER_PIXEL;
+        const from = (row * area.width + column) * this.pixelBytes;
         const to = ((area.y + row) * this.size.width + area.x + column) * 3;
+        if (this.pixelBytes === 8) {
+          for (let channel = 0; channel < 3; channel += 1) this.pixels[to + channel] = halfToByte(pixels.readUInt16LE(from + channel * 2));
+          continue;
+        }
         this.pixels[to] = pixels[from + 2] ?? 0;
         this.pixels[to + 1] = pixels[from + 1] ?? 0;
         this.pixels[to + 2] = pixels[from] ?? 0;

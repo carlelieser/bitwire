@@ -100,7 +100,7 @@ export class TartHypervisor implements Hypervisor {
 
   private async vncAddress() {
     const match = VNC_URL.exec(await readFile(join(this.vm.dir, "run.log"), "utf8"));
-    return match ? { password: decodeURIComponent(match[1] ?? ""), host: match[2] ?? "", port: Number(match[3]) } : undefined;
+    return match ? { password: decodeURIComponent(match[1] ?? ""), host: match[2] ?? "", port: Number(match[3]), pixelBytes: 8 as const } : undefined;
   }
 
   private async tart(args: string[]): Promise<string> {

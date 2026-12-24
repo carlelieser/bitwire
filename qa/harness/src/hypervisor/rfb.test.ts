@@ -3,7 +3,11 @@ import { expect, test } from "vitest";
 import { answerChallenge, RfbClient } from "./rfb.ts";
 
 /** A VNC server of one 2x1 screen (a red and a blue pixel) that needs no password and records what the client sends. */
-async function fakeServer(): Promise<{ port: number; received: Buffer[]; close: () => void }> {
+const BGRX = [0, 0, 255, 0, 255, 0, 0, 0];
+/** The same two pixels as Virtualization.framework sends them: four 16-bit floats each, red first, 1.0 being 0x3c00. */
+const HALF_FLOATS = [0, 0x3c, 0, 0, 0, 0, 0, 0x3c, 0, 0, 0, 0, 0, 0x3c, 0, 0x3c];
+
+async function fakeServer(pixels: number[] = BGRX): Promise<{ port: number; received: Buffer[]; close: () => void }> {
   const received: Buffer[] = [];
   const serve = (socket: Socket) => {
     let step = 0;
@@ -15,7 +19,7 @@ async function fakeServer(): Promise<{ port: number; received: Buffer[]; close: 
       if (step === 2) socket.write(Buffer.from([0, 0, 0, 0]));
       if (step === 3) socket.write(Buffer.concat([Buffer.from([0, 2, 0, 1]), Buffer.alloc(16), Buffer.from([0, 0, 0, 1, 0x71])]));
       const isFrameRequest = data.includes(Buffer.from([3, 0, 0, 0, 0, 0, 0, 2, 0, 1]));
-      if (isFrameRequest) socket.write(Buffer.from([2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 2, 0, 1, 0, 0, 0, 0, 0, 0, 255, 0, 255, 0, 0, 0]));
+      if (isFrameRequest) socket.write(Buffer.from([2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 2, 0, 1, 0, 0, 0, 0, ...pixels]));
     });
   };
   const server = createServer(serve);
@@ -43,6 +47,15 @@ test("a frame is read as RGB after a bell, and keys and pointer moves are sent i
   const sent = Buffer.concat(server.received);
   expect(sent.includes(Buffer.from([4, 1, 0, 0, 0, 0, 0xff, 0x0d]))).toBe(true);
   expect(sent.includes(Buffer.from([5, 1, 1, 2, 0, 3]))).toBe(true);
+  client.close();
+  server.close();
+});
+
+test("a server that sends 16-bit float pixels is read as the same RGB", async () => {
+  const server = await fakeServer(HALF_FLOATS);
+  const client = await RfbClient.connect({ host: "127.0.0.1", port: server.port, password: "", pixelBytes: 8 });
+  const frame = await client.frame();
+  expect([...frame.rgb]).toEqual([255, 0, 0, 0, 0, 255]);
   client.close();
   server.close();
 });
