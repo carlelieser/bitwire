@@ -179,7 +179,7 @@ describe("the Permissions tab", () => {
 
     expect(screen.getByText("ntfy.sh · Medium risk")).toBeTruthy();
     expect(buttons(/^(Revoke|Allow)/)).toEqual([]);
-    expect(screen.getByText("Permissions can't be changed in this version of Bitwire. Removing ntfy takes them all away.")).toBeTruthy();
+    expect(screen.getByText("This Bitwire engine can't change permissions. Update Bitwire, or remove ntfy to take them all away.")).toBeTruthy();
   });
 
   it("draws the buttons and no such line when grant and revoke are served", async () => {
@@ -187,6 +187,6 @@ describe("the Permissions tab", () => {
     await openTab("Permissions");
 
     expect(buttons(/^Revoke/).length).toBe(1);
-    expect(screen.queryByText(/Permissions can't be changed/)).toBeNull();
+    expect(screen.queryByText(/can't change permissions/)).toBeNull();
   });
 });

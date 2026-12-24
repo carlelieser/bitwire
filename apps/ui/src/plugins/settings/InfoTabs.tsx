@@ -90,7 +90,7 @@ export function PermissionsTab(props: { plugins: Plugins; plugin: PluginView; to
         </For>
       </ul>
       <Show when={!props.plugins.gateway.has("permissions")}>
-        <p class="plugin-list-meta">{`Permissions can't be changed in this version of Bitwire. Removing ${props.plugin.name} takes them all away.`}</p>
+        <p class="plugin-list-meta">{`This Bitwire engine can't change permissions. Update Bitwire, or remove ${props.plugin.name} to take them all away.`}</p>
       </Show>
     </>
   );

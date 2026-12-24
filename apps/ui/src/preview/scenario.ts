@@ -311,7 +311,7 @@ export const SCENARIOS = {
   "plugins-engine-readonly": {
     ...EVERYTHING,
     description:
-      "As `plugins-engine-main`, with the engine listing neither `plugin.grant` nor `plugin.revoke`: a plugin's Permissions tab shows each permission's state with no buttons, and says they can't be changed in this version.",
+      "As `plugins-engine-main`, with the engine listing neither `plugin.grant` nor `plugin.revoke`: a plugin's Permissions tab shows each permission's state with no buttons, and says the engine can't change them.",
     hasEnginePlugins: true,
     pluginMethods: MAIN_PLUGIN_METHODS.filter((method) => method !== "plugin.grant" && method !== "plugin.revoke"),
   },
