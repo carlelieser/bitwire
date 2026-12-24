@@ -39,6 +39,7 @@ async fn session(scope: Scope) -> (Session, mpsc::Receiver<Vec<u8>>) {
         engine,
         events: Arc::new(move || events.subscribe()),
         shutdown: watch::Sender::new(false),
+        bounds: crate::Bounds::default(),
     };
     let (outbound, sent) = mpsc::channel(1);
     let mut session = Session::new(Arc::new(config), outbound);
