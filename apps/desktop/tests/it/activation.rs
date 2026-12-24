@@ -11,9 +11,9 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use bitwire_desktop::activation::{
-    ARGUMENT, Activation, Activator, BusAddress, Environment, FOCUS_PATIENCE, Handed, Observed, PATIENCE, Parent,
-    SINGLE_INSTANCE_VERSION, SessionBus, Trigger, VARIABLES, WindowActivator, bus_address, from_environment,
-    hand_over_within, second_start, take_token, with_token,
+    ARGUMENT, Activation, Activator, BusAddress, Environment, FOCUS_PATIENCE, Handed, Observed, PATIENCE,
+    Parent, SINGLE_INSTANCE_VERSION, SessionBus, Trigger, VARIABLES, WindowActivator, bus_address,
+    from_environment, hand_over_within, second_start, take_token, with_token,
 };
 use bitwire_desktop::tray::Tray;
 use bitwire_desktop::{Dock, on_second_start, on_window_event, settings_window};
@@ -174,11 +174,7 @@ fn x11s_startup_id_stands_in_when_there_is_no_wayland_token() {
 
 #[test]
 fn the_token_argument_is_taken_out_before_anything_reads_the_arguments() {
-    let start = second_start(arguments(&[
-        START,
-        "--activation-token=secret-token",
-        LINK,
-    ]));
+    let start = second_start(arguments(&[START, "--activation-token=secret-token", LINK]));
 
     assert_eq!(start.argv, arguments(&[START, LINK]));
     let token = Some("secret-token".to_owned());
@@ -195,7 +191,10 @@ fn every_other_argument_reaches_the_running_instance_unchanged_and_in_order() {
 
     assert_eq!(handed_over.argv, given);
     assert_eq!(through_the_plugin.argv, given);
-    assert_eq!(through_the_plugin.activation, Activation::by(Trigger::SecondInstance));
+    assert_eq!(
+        through_the_plugin.activation,
+        Activation::by(Trigger::SecondInstance)
+    );
 }
 
 #[test]
@@ -204,7 +203,10 @@ fn a_token_is_one_to_1024_printable_ascii_characters_and_anything_else_is_none()
     let none = Activation::by(Trigger::SecondInstance);
     let longest = "t".repeat(1024);
 
-    assert_eq!(token_of(&longest), Activation::new(Trigger::SecondInstance, Some(longest.clone())));
+    assert_eq!(
+        token_of(&longest),
+        Activation::new(Trigger::SecondInstance, Some(longest.clone()))
+    );
     assert_eq!(token_of(&"t".repeat(1025)), none);
     assert_eq!(token_of(""), none);
     assert_eq!(token_of("gnome\u{7}token"), none);
@@ -265,7 +267,14 @@ fn each_raise_without_a_token_asks_again_so_the_desktop_announces_it_again() {
     let [cleared_again, set_again] = asked_anew("main");
     assert_eq!(
         activator.told(),
-        [presented("main", None), cleared, set, presented("main", None), cleared_again, set_again]
+        [
+            presented("main", None),
+            cleared,
+            set,
+            presented("main", None),
+            cleared_again,
+            set_again
+        ]
     );
 }
 
@@ -287,7 +296,10 @@ fn a_token_raise_the_window_has_not_answered_with_focus_by_500_ms_asks_for_atten
     let activator = Arc::new(FakeActivator::default());
     let clock = Arc::new(ManualClock::new());
     let app = app_on(&activator, &clock);
-    on_second_start(app.handle(), with_token(arguments(&[START]), Some("launcher-token")));
+    on_second_start(
+        app.handle(),
+        with_token(arguments(&[START]), Some("launcher-token")),
+    );
     let raised = activator.told();
     let mut waits = Vec::new();
 
@@ -305,7 +317,10 @@ fn a_token_raise_the_window_answers_with_focus_asks_for_nothing() {
     let clock = Arc::new(ManualClock::new());
     let app = app_on(&activator, &clock);
     let window = app.get_webview_window("main").expect("main");
-    on_second_start(app.handle(), with_token(arguments(&[START]), Some("launcher-token")));
+    on_second_start(
+        app.handle(),
+        with_token(arguments(&[START]), Some("launcher-token")),
+    );
     assert_eq!(activator.told(), [presented("main", Some("launcher-token"))]);
 
     let activations = app.state::<Activator<MockRuntime>>();
@@ -437,10 +452,19 @@ fn an_in_app_raise_writes_its_line_too() {
 fn the_app_menus_settings_item_is_the_menu_trigger() {
     let activator = Arc::new(FakeActivator::default());
     let app = app(&activator);
-    assert!(!settings_window::on_app_menu(app.handle(), settings_window::LABEL));
-    assert!(settings_window::on_app_menu(app.handle(), settings_window::APP_MENU_ITEM));
+    assert!(!settings_window::on_app_menu(
+        app.handle(),
+        settings_window::LABEL
+    ));
+    assert!(settings_window::on_app_menu(
+        app.handle(),
+        settings_window::APP_MENU_ITEM
+    ));
 
-    assert!(settings_window::on_app_menu(app.handle(), settings_window::APP_MENU_ITEM));
+    assert!(settings_window::on_app_menu(
+        app.handle(),
+        settings_window::APP_MENU_ITEM
+    ));
 
     let lines = activator.lines();
     assert_eq!(lines.len(), 1);
@@ -525,7 +549,8 @@ fn a_hand_over_answered_in_time_is_taken() {
 
 #[test]
 fn the_hand_over_matches_the_locked_single_instance_plugin() {
-    let lock = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.lock")).expect("Cargo.lock");
+    let lock = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.lock"))
+        .expect("Cargo.lock");
     let entry = lock
         .split("[[package]]")
         .find(|entry| entry.contains("name = \"tauri-plugin-single-instance\"\n"))

@@ -25,8 +25,8 @@ pub use hand_over::{Handed, PATIENCE, SessionBus, hand_over_within};
 pub use linux::hand_over;
 pub use report::{Observed, Parent};
 pub use start::{
-    ARGUMENT, BusAddress, Environment, ProcessEnvironment, SecondStart, VARIABLES, bus_address, from_environment,
-    second_start, take_token, with_token,
+    ARGUMENT, BusAddress, Environment, ProcessEnvironment, SecondStart, VARIABLES, bus_address,
+    from_environment, second_start, take_token, with_token,
 };
 pub use system::System;
 
@@ -201,7 +201,10 @@ fn raise<R: Runtime>(
 
 /// Asks anew each time, clearing the hint first so the desktop announces it
 /// again; a window that has focus asks for nothing. `true` when it asked.
-fn ask_for_attention<R: Runtime>(system: &dyn WindowActivator<R>, window: &WebviewWindow<R>) -> tauri::Result<bool> {
+fn ask_for_attention<R: Runtime>(
+    system: &dyn WindowActivator<R>,
+    window: &WebviewWindow<R>,
+) -> tauri::Result<bool> {
     if system.is_active(window) {
         return Ok(false);
     }

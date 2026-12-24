@@ -100,7 +100,10 @@ pub fn app(desk: &Arc<FakeDesk>, data_dir: &Path) -> App<MockRuntime> {
     app.manage(Connection::new(Some(Folders::in_data(data_dir.to_owned()))));
     app.manage(Tray::default());
     app.manage(Dock::default());
-    app.manage(Activator::new(Arc::new(StillWindows), Arc::new(ManualClock::new())));
+    app.manage(Activator::new(
+        Arc::new(StillWindows),
+        Arc::new(ManualClock::new()),
+    ));
     app.manage(Updates::default());
     app.manage(clipboard::Watching::default());
     let desk: Arc<dyn Desk<MockRuntime>> = Arc::clone(desk) as _;

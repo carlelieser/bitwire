@@ -8,11 +8,14 @@ const DIR: &str = env!("CARGO_MANIFEST_DIR");
 
 #[test]
 fn the_linux_packages_entry_asks_the_launcher_for_an_activation_token() {
-    let config: Value =
-        serde_json::from_str(&std::fs::read_to_string(format!("{DIR}/tauri.conf.json")).expect("tauri.conf.json"))
-            .expect("JSON");
+    let config: Value = serde_json::from_str(
+        &std::fs::read_to_string(format!("{DIR}/tauri.conf.json")).expect("tauri.conf.json"),
+    )
+    .expect("JSON");
     let linux = &config["bundle"]["linux"];
-    let template = linux["deb"]["desktopTemplate"].as_str().expect("the deb's template");
+    let template = linux["deb"]["desktopTemplate"]
+        .as_str()
+        .expect("the deb's template");
 
     assert_eq!(linux["rpm"]["desktopTemplate"].as_str(), Some(template));
     let entry = std::fs::read_to_string(format!("{DIR}/{template}")).expect("the template");
