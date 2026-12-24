@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -58,5 +58,21 @@ describe("SharedGuests", () => {
     await a.enterAlone("run-a", 300);
     await a.observe();
     expect(a.beside()).toBe("alone");
+  });
+
+  it("waits for vm.lock held by the other session, and takes it once removed", async () => {
+    const root = await host();
+    await mkdir(join(root, "vm.lock"));
+    const a = SharedGuests.forVm(join(root, "vms", "linux"));
+    const entering = a.enterAlone("run-a", 2_000);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await rm(join(root, "vm.lock"), { recursive: true });
+    await expect(entering).resolves.toBeUndefined();
+  });
+
+  it("gives up when vm.lock stays held past the bound", async () => {
+    const root = await host();
+    await mkdir(join(root, "vm.lock"));
+    await expect(SharedGuests.forVm(join(root, "vms", "linux")).enterAlone("run-a", 300)).rejects.toThrow(/vm\.lock to be free/);
   });
 });

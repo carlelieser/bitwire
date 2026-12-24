@@ -5,6 +5,8 @@ import { waitFor } from "./wait.ts";
 /** A-51: the host keeps this much disk free with every guest's image present. */
 export const DISK_FLOOR_BYTES = 40 * 1024 ** 3;
 
+const LOCK_POLL_MS = 100;
+
 /**
  * The QA guests on this host (A-99): each running guest leaves a marker named after its VM folder in `vm-run/`,
  * and a run that must be alone (gate, timing, a build in a guest) holds `vm.lock`, made with mkdir.
@@ -35,11 +37,10 @@ export class SharedGuests {
     await this.writeMarker(runDir);
   }
 
-  /** Starts a run that must be alone: takes `vm.lock`, then waits for the other guest's run to end. */
+  /** Starts a run that must be alone: waits, within the bound, to take `vm.lock`, then for the other guest's run to end. */
   async enterAlone(runDir: string, boundMs: number): Promise<void> {
-    await mkdir(this.lock).catch((error: NodeJS.ErrnoException) => {
-      throw new Error(`preflight: ${this.lock} is already held (${error.code})`);
-    });
+    const isTaken = async () => mkdir(this.lock).then(() => true, () => undefined);
+    await waitFor(`${this.lock} to be free`, boundMs, async () => (await isTaken()) ?? (await pause(LOCK_POLL_MS), undefined));
     await writeFile(join(this.lock, "owner"), `${this.name} ${process.pid} ${runDir}\n`);
     await waitFor("the other guest's run to end", boundMs, async () => ((await this.others()).length === 0 ? true : undefined));
     await this.writeMarker(runDir);
@@ -100,4 +101,8 @@ function isRunning(pid: number): boolean {
   } catch (error) {
     return (error as NodeJS.ErrnoException).code === "EPERM";
   }
+}
+
+function pause(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
