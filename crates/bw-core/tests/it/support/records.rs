@@ -19,6 +19,9 @@ pub fn record(state: State) -> JobRecord {
         completed_bytes: 4,
         created_at: Timestamp(1_700_000_000),
         completed_at: None,
+        completion: None,
+        ages_from: None,
+        ageing_at: None,
         error_message: None,
         error_detail: None,
         error_challenge: None,
@@ -42,5 +45,6 @@ pub fn record(state: State) -> JobRecord {
         category: bw_core::category::OTHER.to_owned(),
         is_category_chosen: false,
         is_folder_by_category: false,
+        folder_kept: None,
     }
 }

@@ -223,6 +223,10 @@ impl ClockPort for TickingClock {
         Timestamp(self.wall.fetch_add(1, Ordering::SeqCst))
     }
 
+    fn since_boot(&self) -> Duration {
+        self.paused.since_boot()
+    }
+
     async fn sleep(&self, duration: Duration) {
         self.paused.sleep(duration).await;
     }

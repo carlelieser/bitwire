@@ -61,7 +61,7 @@ pub enum JobText {
 }
 
 impl JobText {
-    /// Its name in params and in a view's `truncated`.
+    /// Its name in params and in a view's `cut`.
     pub fn name(self) -> &'static str {
         match self {
             Self::Input => "input",

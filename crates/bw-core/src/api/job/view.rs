@@ -10,14 +10,14 @@ use crate::text_bounds::{JobText, cut};
 /// The texts of one view, each within its bound, and which were cut.
 #[derive(Default)]
 struct Shown {
-    truncated: Vec<JobText>,
+    cut: Vec<JobText>,
 }
 
 impl Shown {
     fn text(&mut self, text: JobText, value: &str) -> String {
         let (kept, is_cut) = cut(text, value);
-        if is_cut && !self.truncated.contains(&text) {
-            self.truncated.push(text);
+        if is_cut && !self.cut.contains(&text) {
+            self.cut.push(text);
         }
         kept.to_owned()
     }
@@ -98,7 +98,7 @@ impl JobView {
         // What was cut as it was stored, then what a job stored before the
         // bounds holds past them, cut as it is shown.
         let mut shown = Shown {
-            truncated: job.truncated.clone(),
+            cut: job.truncated.clone(),
         };
         let texts = Texts::of(job, &mut shown);
         Self {
@@ -113,6 +113,7 @@ impl JobView {
             directory: texts.directory,
             category: job.category.clone(),
             is_category_chosen: job.is_category_chosen,
+            folder_kept: job.folder_kept.clone(),
             total_bytes: job.total_bytes,
             completed_bytes: job.completed_bytes,
             mime: texts.mime,
@@ -134,7 +135,7 @@ impl JobView {
             target_connections: None,
             host_connection_limit: None,
             log: None,
-            truncated: shown.truncated,
+            cut: shown.cut,
         }
     }
 }

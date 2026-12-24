@@ -5,6 +5,7 @@
 import { engineData, reasonOf } from "../engine/errors";
 import type { FailureDetail } from "../engine/rpc.gen";
 import { failureWords } from "../request/credentials";
+import type { Busy } from "./model";
 
 /** Reason phrases (RFC 9110 §15, RFC 6585, RFC 7725) of the statuses that fail a download. */
 const STATUS_PHRASES: Readonly<Record<number, string>> = {
@@ -50,6 +51,15 @@ const DETAILS: Readonly<Partial<Record<FailureDetail, string>>> = {
 /** Whether the server asked the probe for a sign-in, which a sign-in typed for the row may answer. */
 export function isSignInNeeded(error: unknown): boolean {
   return engineData(error)?.error?.kind === "auth_required";
+}
+
+/** Why the engine sent no probe (`connections_in_use`, `host_busy`); `undefined` for any other failure. */
+export function busyOf(error: unknown): Busy | undefined {
+  const data = engineData(error);
+  if (data?.kind === "connections_in_use" && data.limit !== undefined) {
+    return { kind: "connections", limit: data.limit };
+  }
+  return data?.kind === "host_busy" && data.retryAt !== undefined ? { kind: "quiet", retryAt: data.retryAt } : undefined;
 }
 
 /** The second line of a failed row. */

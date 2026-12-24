@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "release/*"]
   pull_request:
 
 permissions:
@@ -29,6 +29,9 @@ jobs:
         run: cargo fmt --all --check
       - name: Layer rules
         run: cargo xtask check-layers
+      - name: Version is a pre-release
+        if: github.ref_name == 'main' || startsWith(github.ref_name, 'release/') || github.base_ref == 'main' || startsWith(github.base_ref, 'release/')
+        run: cargo xtask check-version
       - name: No real time in tests
         run: cargo xtask check-test-time
 

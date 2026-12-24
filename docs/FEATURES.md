@@ -346,6 +346,25 @@ RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
 
 - HTTP/1.1 and HTTP/2 (multiplexed ranges on one connection when the server prefers it).
 - Default up to 8 connections per job, 16 per host, 64 global; all configurable.
+  The per-host and global limits count every request the engine sends
+  through a protocol adapter for a job or for `job.probe`: probes, range
+  requests and their retries, and sidecar checksum lookups
+  ([ARCHITECTURE §7.2](ARCHITECTURE.md#72-segmentation)). A request counts
+  against the host of the link it was sent for, redirects included.
+  BitTorrent's tracker announces and peers, and plugins' own requests, have
+  bounds of their own and do not count.
+  `job.probe` waits for a connection at most 5 seconds on the engine's
+  clock, and not at all while the host is quiet after a `Retry-After`; then
+  it sends nothing and answers that the connections are in use, or that
+  the host is quiet.
+  A job that wants a connection on a host and holds none there, with or
+  without a speed limit, gets the next one to come free: until it does, no
+  other job takes more there, so it waits at most until a range of another
+  job on the host ends.
+  A limit changed while the engine runs applies at once: a raised one lets
+  waiting requests through, and a lowered one holds back every request not
+  yet sent, one that already has its place under the other limit
+  included, while requests already open go on until they end.
 - Dynamic re-segmentation and slow-connection replacement ([ARCHITECTURE §7.2](ARCHITECTURE.md#72-segmentation)).
 - Adaptive connection count with per-host learning.
 - **Accept:** NFR-P1 on the benchmark harness; a server limiting 1 MB/s per
@@ -365,8 +384,9 @@ RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
 
 ### F-2.3 Retries and backoff — `MVP` · FR-T5, NFR-R3
 
-- Exponential backoff with full jitter, base 1 s, cap 5 min, default 10 attempts per source.
+- Exponential backoff with full jitter, base 1 s, cap 5 min. A download tries a failing source again up to `retry.max_attempts` times after its first try (default 10, a range of 0 to 50), so 0 tries it once; a try may use several connections at once (F-2.1), and those failing together are one failed try.
 - Honors `Retry-After`. A request already under way goes on, but no connection sends a new one while the job or its host is quiet: one asking for a file piece by piece (F-4.1) ends before its next piece instead, and the rest of its range waits in line, holding no connection, until the period is over; the job's own period lasts at least the 250 ms retry gap (NFR-R3), even after `Retry-After: 0`. 429/503 reduce the host's connection budget. A job held back by a host's quiet period before its probe shows as `Waiting` with `retryAt` set to when the period ends ("Waiting · retry in 30 s"); a longer reply from another job moves that time.
+- A quiet period lives as long as the engine runs: the engine keeps it in memory, and a restart starts with every host and job free to send, as it queues each interrupted job again with no `retryAt` (ARCHITECTURE §8.1). A host that still wants quiet says so again in reply to the next request.
 - A `Retry-After` is honored up to `retry.max_after` (default 1 h, a range of 1 s to 24 h). A longer one is cut to that limit: the job and the host wait the limit, then the job tries again, and a new `Retry-After` starts a new wait that counts as an attempt.
 - The retries above are automatic and come before a job fails. A job that has failed stays `Failed` until a person's action retries it: **Retry**, or another action that queues it again, such as **Update link…** or a sign-in begun from its alert (§5 "Plugins"); the engine never retries a failed job on its own.
 - **Retry** on a failed job starts it at once, ignoring its host's quiet period for that attempt only; the period still holds back other jobs. A new `Retry-After` in reply to the retried attempt quiets the host as usual.
@@ -449,8 +469,10 @@ Bearer), TLS insecure opt-out (explicit, per host).
   not be sent either; one that refuses the credentials sent, with
   `sign_in_rejected`. Each carries `challenge { origin, schemes, realm?
   }`: the origin that asked, the schemes offered that Bitwire answers,
-  and the server's realm, its own text cut to 128 characters without
-  control characters, shown and never acted on. A `407` comes
+  and the server's realm, its own text cleaned by the rule for invisible
+  characters (ARCHITECTURE §12.3), cut to 128 characters, cleaned again so
+  the cut parts no joiner from what it joins, and trimmed; shown and never
+  acted on. A `407` comes
   from a proxy, which the job's credentials never go to:
   `proxy_sign_in_needed`, for the proxy settings (F-2.5). After
   `job.update` gives new credentials, `job.retry` resumes from the part.
@@ -494,7 +516,7 @@ segmented FTP where the server allows parallel sessions.
 | ------------------------ | ------------------------------------------------------------ |
 | Formats                  | `.torrent` v1, v2, hybrid; magnet links                      |
 | Discovery                | Trackers (HTTP, UDP), DHT, PEX, LSD                          |
-| Transport                | TCP, uTP, encryption preferred                               |
+| Transport                | TCP, uTP, encryption preferred (obfuscation, see below)      |
 | File selection           | Pick files and per-file priority before/after start          |
 | Seeding                  | Ratio and time limits (default ratio 1.0); pauses on metered networks |
 | Sequential mode          | Optional, for preview                                        |
@@ -502,6 +524,146 @@ segmented FTP where the server allows parallel sessions.
 | Binding                  | Optional bind to a network interface (e.g. VPN) with kill switch |
 
 - No DHT, tracker, or peer traffic occurs unless a torrent job is active or seeding.
+- No port mapping: Bitwire asks no router to forward a port (no UPnP, no
+  NAT-PMP); a person who wants incoming connections through a router
+  forwards the listen port there.
+
+Details the table leaves open.
+
+- **Encryption is obfuscation.** "Encryption preferred" is BitTorrent's
+  message stream encryption (MSE/PE): it hides the protocol from simple
+  traffic shaping, not what is sent from anyone on the path. It
+  authenticates no peer, and the swarm library draws its keys from a
+  generator that is not cryptographically secure (ADR-0007, "No
+  OpenSSL"). The UI never calls a torrent's traffic private or secure.
+
+- **Untrusted metadata.** A `.torrent` file, and the info dictionary peers
+  send for a magnet link, is at most 10,000,000 bytes; a larger one, or a
+  peer announcing one, is refused before it is read. Bencode is read
+  strictly: nesting of at most 100, at most 3,000,000 values (libtorrent's
+  own defaults), and no form with a second spelling (a leading zero, `-0`,
+  a key twice in one dictionary).
+  A torrent has at most 500,000 files, 64 folders above any file,
+  3,000,000 path components and 32 MiB of path names over all its files
+  (each file's path counted whole, though a v2 file tree names a folder
+  once), and 2,097,152 pieces of a power-of-two size from 16 KiB to 512 MiB; a hybrid
+  whose v1 and v2 file lists disagree, and a v2 piece layer that does not
+  hash to its file's root, are refused. Each refusal names its reason, and
+  the file it is about.
+- **Where files go.** A torrent's files go in a folder named after it
+  inside the job's folder; a single-file torrent is that one file. Each
+  path component is cleaned as a server's file name is (NFR-S5); `/`, `\`,
+  `<`, `>`, `:`, `"`, `|`, `?`, and `*` become `_` on every platform, so a
+  layout is the same everywhere and never names an NTFS stream; `.`, `..`,
+  and empty components are left out, and a path left with none is refused.
+  Names are compared as a volume that ignores case and Unicode form would:
+  a later file whose name an earlier file or folder has, or a folder whose
+  name a file has, is numbered as **Rename** numbers (`name (1).ext`), and
+  folders whose names differ only so are one folder. Padding files are
+  never written, and neither are symlinks (BEP 47), which could lead out
+  of the job's folder.
+- **Magnet links.** A magnet link of at most 64 KiB names one torrent by
+  one v1 hash (`urn:btih:`, hex or base32), one v2 hash (`urn:btmh:`), or
+  both; two different hashes of one version are refused. `dn` is cleaned
+  as a file name is; `tr` keeps `http`, `https`, and `udp` trackers and
+  `ws` `http` and `https` URLs, each at most 2,048 bytes, without repeats,
+  256 trackers and 64 web seeds at most; `x.pe` keeps at most 64 peers
+  given as an IP address and port, since a host name would be looked up
+  before the job runs; `so` (BEP 53) selects files by index and range:
+  only a link's first `so` is read, it keeps at most 256 indices and
+  ranges, kept as ranges however many files they cover, and one that is
+  not indices and ranges within 500,000 files selects nothing, so every
+  file downloads.
+- **One input per torrent.** A torrent job's input is its magnet link with
+  only its hashes (`magnet:?xt=urn:btih:…&xt=urn:btmh:…`), whether it was
+  added from a file or from a link, so one torrent added twice is a
+  duplicate (F-1.1). The trackers and peers it was given with are kept
+  with the job.
+- **Priorities.** Each file is **Skip**, **Low**, **Normal** (the default),
+  or **High**; at least one file must download. A magnet link's `so`
+  selects its files at Normal and skips the rest.
+  A skipped file's bytes in a piece it shares with a downloading file are
+  kept in the job's part store, not written into the skipped file, so the
+  piece can be seeded; selecting the file later moves them into it.
+- **Share ratio.** Uploaded bytes over downloaded bytes, or over the size
+  of the selected files for a job that downloaded nothing (its files were
+  already on disk). A job seeds until its ratio reaches the limit
+  (`torrent.seed_ratio`, 1.0) or it has seeded for the time limit
+  (`torrent.seed_time`, none), whichever comes first; time held on a
+  metered network does not count.
+- **Trackers and web seeds.** The engine announces to trackers itself,
+  through the same proxy, TLS, and private-network rules as HTTP jobs
+  (F-2.5, F-2.6), and hands the peers they return to the swarm; the swarm
+  library makes no request of its own (ADR-0007). Web seeds are kept with
+  the job but not used yet. A tracker or web seed URL that holds a user
+  name or password is left out, since no sign-in goes with it. A private
+  torrent (BEP 27), whether read from a file or fetched from peers, gets
+  peers from its trackers only, never from DHT, PEX, or LSD.
+- **Metadata from peers.** The info dictionary peers send for a magnet
+  link is hashed as sent and compared with every hash the link names
+  before it is decoded; one that lacks a hash the link names (a v1-only
+  dictionary for a hybrid link) is refused.
+- **Logs.** A tracker's URL is logged as its origin alone, since a private
+  tracker's path or query holds the user's passkey; peer addresses are
+  never logged.
+- **Peer identity.** Peers see which client and release they talk to, as
+  with every BitTorrent client: the peer id starts `-BV` followed by the
+  major, minor, and patch versions (one character each, `0`–`9` then
+  `A`–`Z`) and `0` for a release or `Z` for any other build (from main, a
+  branch, or a local checkout; `-BV010Z-` for 0.1.0-dev), and ends in 12
+  random characters, drawn again for each connection. The client name in
+  the extension handshake is `Bitwire` and the full version, as
+  `Bitwire 0.1.0-dev`. It does not hide the swarm library: the
+  extension handshake lists libtorrent's own extensions (`lt_donthave`,
+  `upload_only`, `ut_holepunch`), and every DHT message carries
+  libtorrent's version field (`LT` and its release), which libtorrent
+  sets with no setting to change it. UPnP and NAT-PMP are off: no port is
+  opened on the user's router.
+
+- **Listening.** While a torrent job is active the swarm listens for
+  peers on one TCP and uTP port (`torrent.listen_port`, default 0: the
+  system picks a free one each time the swarm starts, and trackers are
+  told the port it got) on every interface, IPv4 and IPv6. Once Binding
+  is built, a job bound to an interface listens and connects on that
+  interface alone, and with its kill switch on sends nothing while the
+  interface is down; until then the setting has no effect on torrents.
+- **DHT.** The DHT starts empty with each swarm, so nothing of an earlier
+  session's routing is kept, and bootstraps from
+  `router.bittorrent.com:6881`, `dht.transmissionbt.com:6881`,
+  `router.utorrent.com:6881`, and `dht.libtorrent.org:25401`, whose names
+  the swarm library looks up through the system resolver (not the
+  proxy). It stores peers for other nodes' torrents, as every DHT node
+  does, but at most one BEP 44 item of each kind (immutable, mutable)
+  for strangers, so the user's machine is no store for others' data.
+- **Peer addresses.** A peer is dialled, or accepted, only at a public
+  address: never one in a block that IANA's IPv4 and IPv6 Special-Purpose
+  Address Registries mark not Globally Reachable (loopback, link-local,
+  private-network, shared, documentation, benchmarking, local-use NAT64,
+  unspecified, broadcast, and the rest), nor 6to4 (`2002::/16`),
+  IPv4-compatible (`::/96`), site-local (`fec0::/10`), or multicast, and
+  never on a port below 1024, wherever the address came from (tracker,
+  DHT, PEX, LSD, a magnet link's `x.pe`). An IPv4 address carried in IPv6,
+  IPv4-mapped (`::ffff:a.b.c.d`) or NAT64 (`64:ff9b::a.b.c.d`), is judged
+  as that IPv4 address. The blocks are one table, rechecked against the
+  registries at each release (ARCHITECTURE §12.3).
+  Two cases allow local addresses for one torrent, from any source: its
+  tracker is itself at a local address (a tracker on the user's network
+  hands out the user's network), or the user turned on
+  `torrent.allow_local_peers` (off). Privileged ports stay refused in
+  both. LSD is off unless local peers are allowed, since it finds only
+  them.
+- **Proxies.** Proxy settings are not built yet (F-2.5); until they are,
+  all swarm traffic goes direct. Once built: trackers go through the
+  proxy as HTTP jobs do. Peer and
+  DHT traffic goes through a manual SOCKS5 proxy (`proxy.manual`), with
+  host names resolved by it; through it no peer can connect in, so the
+  swarm then neither listens nor runs LSD, and uTP and the DHT go through
+  its UDP relay. A manual HTTP or HTTPS proxy carries peer connections by
+  `CONNECT`, over TCP alone; the DHT and uTP are then off, since such a
+  proxy carries no UDP. With the system proxy (including PAC), whose
+  choice the swarm library cannot follow, peer traffic goes direct, and
+  the job's detail says "Peers connect directly, not through the proxy".
+  Proxy credentials go to the proxy only, as for HTTP jobs.
 - **Accept:** v1, v2, and hybrid test torrents complete and verify against
   libtorrent, Transmission, and qBittorrent peers; under a global cap the
   combined HTTP + torrent rate stays within ±5%; with the bound interface
@@ -578,10 +740,12 @@ User-editable.
   `categories.user` holds at most 64 of the person's own, each with a
   name, extensions, and an optional folder. A name is 1 to 64 characters
   that are a folder's name as they are (no `/` or `\`, control
-  characters, trailing dots or spaces, or device names such as `CON`).
+  characters, trailing dots or spaces, device names such as `CON`, or
+  names shaped like a Windows short name such as `REPORT~1`).
   Within a list ids are each used once, and across both lists names are,
-  compared in NFC and ignoring case, so no two categories share a default
-  folder; a person's name that repeats a built-in one is refused at the
+  compared as the folders' names a volume that ignores case and
+  normalization would hold as one (`NameFolding::STRICTEST`, ARCHITECTURE
+  §6.4), so no two categories share a default folder; a person's name that repeats a built-in one is refused at the
   person's entry. Each is replaced whole, like other
   list settings; **Restore built-in categories** is `settings.reset` of
   `categories.builtin`, which keeps the person's.
@@ -625,7 +789,11 @@ User-editable.
   category's folder; until the file is first named after the probe, the
   folder follows the category, so a file the probe shows to be a PDF goes
   to Documents. A folder the person chose, at add or in `job.update`, is
-  never replaced.
+  never replaced. When the category's folder would make the job's path
+  longer than a folder may be, the job stays in the folder it has, and the
+  job says so: its details show, at its folder, that it stayed there
+  because the category's folder path would be too long, and the add
+  dialog's folder source says the same when it can know it before the add.
 - **Earlier jobs.** Jobs stored before categories existed get theirs from
   the built-in rules, by name and stored media type, when the engine opens
   the database.
@@ -661,7 +829,211 @@ User-editable.
   states given, date is the time added, size is the total size, and a job
   of unknown size is outside any size bound. Category is one category's
   jobs, by its id (F-3.3); an id that names no category is refused.
-- Retention: keep forever / N days / N items; "clear completed" action.
+- Retention (`history.retention`): `forever`, `<N>d` (1 to 36500 days), or
+  `<N> items` (1 to 1000000; `1 item` too), in any case; it reads back in
+  that form, `1 item` for one. A refused value carries `data.field`
+  `history.retention` and the rule it broke in `data.rule`, for a client
+  to word: `notARetention` (none of the forms), `notACount` (the count is
+  not a whole number), or `tooLarge` / `tooSmall` with the `range` it may
+  keep (`unit` `days` or `items`, `min`, `max`). `history.countExpired
+  { retention }` answers `{ count, pending? }`, removing none, by the same
+  selection the pass acts on now, after writing the ageing starts a hold
+  owes as the pass does first: `count`, how many finished downloads
+  that value would remove now (for days while a wall clock reading is
+  watched, by the lower bound below); and while one is watched, for days,
+  `pending { count, remainingSeconds }`: `count`, how many it would remove
+  in all were the watched wall clock's current reading the time, and
+  `remainingSeconds`, the engine's running time still to watch it. The
+  count is an estimate of what goes when the watch ends: the engine then
+  believes the reading it first watched plus the running time watched
+  (below), which is the current reading plus `remainingSeconds` less the
+  time the engine was off since it first watched, so more or fewer may go
+  then. Items never carry `pending`. Settings asks before a value that
+  removes downloads now or once the clock is confirmed (Confirmation
+  dialogs). Only `Complete` jobs age: a failed job stays
+  until the person retries or removes it, and a job that is not finished is
+  never touched. Days count from when the job started to age (`ages_from`),
+  which is set only by a hold (below) or, while the engine trusts the time
+  through a hold, as the job completes. A hold owes every complete job not
+  yet ageing whose place in the completion order was handed out before
+  the hold's reading was first watched or followed an ageing start: the
+  time the hold believes, `history.highest` (the highest trusted time the
+  engine ever believed), or the job's own completion time, whichever is
+  latest. A job that completes later, as while a watch is under way, waits
+  for the next hold: a watch resumed across a long shutdown believes its
+  first reading plus the running time watched, which can be far before a
+  download that finished late in it. What a hold owes is kept in
+  `history.ageing` (the time and the last place it covers) until it is
+  written, so a stop or a crash in between leaves it to the next start's
+  pass. A hold that believes a time more than 2 minutes behind
+  `history.highest`, as one of a clock that restored a stale time at boot
+  does, owes nothing: a job it would owe may have completed long after
+  `history.highest`, in a run that ended while a reading was watched, so
+  it waits for a hold not behind it. A job that completes while a hold
+  not behind `history.highest` by more than 2 minutes, whose wall clock
+  reading was within 2 minutes of the time it believes, and not of a watch
+  a start went on with from `history.pending` (that believes a time behind
+  the real one by the time the engine was off, which a clock that stood
+  still meanwhile reads in step with), was reached in this run, no reading
+  is watched, and the wall clock is in step with the
+  trusted time starts to age at once: at the wall clock, never later than
+  the trusted time nor earlier than `history.highest` or its own
+  completion time; at a time more than 2 minutes behind
+  `history.highest` it waits for a hold. So a clock that read 2020 for a
+  while and was then set right never makes the downloads of that while
+  look old, and after a genuine backward correction the jobs that complete
+  until the trusted time is back at `history.highest` wait for the first
+  hold not behind it, in that run or, if it ends first, a later one, and
+  start to age at `history.highest`: a delay of the correction's size and
+  up to the hour of running time that hold comes within, never a
+  deletion. A job is out when it started to age more than N days
+  ago. Items keep the N most recently completed by the order jobs
+  completed in, which only moves forward whatever the clock reads: a
+  job's place is handed out as it completes, in the same write, and never
+  again, even once the newest job is removed, unless the store cannot
+  read `history.completions`: the order then goes on after the highest
+  place a job holds or the clock marks name, which the engine log
+  reports, so a removed newest job's place above those can be handed out
+  again. The completion time shown
+  stays the wall clock's. History from before the upgrade that keeps
+  this order takes its place in it in the order its jobs were stored,
+  never by the completion time a wall clock wrote then, and starts ageing
+  at the first hold, which stamps each job with the time it owes, so it
+  is removed no sooner than its completion time would have it. The pass
+  stamps them under any policy, `forever` included, 10,000 to a write
+  under the jobs lock, and a stop ends it between writes; the next
+  start's pass stamps the rest. A first start on a date in the past that
+  is held (an hour offline on a flat clock battery) so never makes that
+  history look old once the clock is right. One on a date in the future
+  that is held removes nothing: the history from before the upgrade ages
+  from that date, the clock set right reads behind `history.highest`, and
+  the downloads that complete then wait, and start to age at
+  `history.highest`, so the cost is a delay of the error's size.
+  The engine applies the policy as it starts, every 15 minutes, and when the
+  setting changes, and removes the jobs it has run out for the way a
+  person's removal from history does: `job.removed` is sent for each, the
+  sealed request context, search words, and log go, and the file on disk is
+  never touched. Such a removal cannot be undone. Jobs go 100 at a time with
+  a second between batches, so a long history does not hold the engine; a
+  change of the setting ends the pass under way before its next job and
+  starts another. Jobs go in the order they started to age, and one that
+  is gone by the time the pass reaches it is skipped. A job the store
+  fails to remove is skipped too and tried again at each pass, so it never
+  holds back the rest; the engine's log reports it with its id once as it
+  starts failing, and again only after it was removed or left the jobs
+  past the policy in between.
+  The pass is not work for idle exit (ARCHITECTURE §2): it never keeps the
+  engine running, and a stop, idle exit's included, waits for the job it
+  is removing and ends the pass there; the jobs left go at the next
+  start's pass. A person's removal and the pass never both remove a job: whichever
+  reaches it first removes it, and the other finds it gone, so a person's
+  removal of a job the pass removed fails as an unknown job and offers no
+  Undo. Undo of a person's removal brings a complete job back as if it had
+  just completed: last in the completion order, and ageing as a job that
+  completes then does, at once or from a later hold, so the next pass does
+  not take it straight out again,
+  and a pass under way does not either: the pass removes a job only while it
+  still holds the place in the order and the ageing start the pass listed it
+  with, checked under the jobs lock through the removal.
+- The history ages by the time the engine trusts, never by the wall clock
+  alone. While the engine runs, the trusted time moves with the time that
+  passes on a clock that keeps counting while the machine sleeps
+  (`CLOCK_BOOTTIME` on Linux, `mach_continuous_time` on macOS, the
+  interrupt time on Windows). At each pass, a wall clock within 2 minutes
+  of the trusted time plus the time that passed is in step: the history
+  ages by it, or by the trusted time plus the time that passed where that
+  is earlier, and the trusted time moves only at a hold (below), so a
+  clock that gains a little at each pass never carries it ahead.
+  A wall clock behind that is followed down at once, since ageing by an
+  earlier time removes less, and is aged by as in step again as soon as
+  it is back in step; one that keeps step with itself behind it for an hour was put
+  right, and becomes the trusted time. A wall clock ahead of it by more
+  than 2 minutes is watched before it is believed, as one that jumped
+  while the engine ran is. The first reading of each run is watched
+  whatever it reads, since the time the engine was off is not known: a
+  clock that stood still while it was off, as one that restores at boot
+  the time it last saved does, reads in step with the time last believed. The engine
+  keeps the watched reading in `history.pending` (the reading first
+  watched, the wall time it is next expected at, the running time
+  watched so far, and the last place in the completion order handed out
+  as it was first read), so the next start goes on watching it. While the engine
+  runs, each pass adds the running time since the last while the wall
+  clock stays within 2 minutes of the reading plus the time that passed;
+  across a shutdown only "not behind it" can be checked, so at a start the
+  wall clock must not read more than 2 minutes behind the time the reading
+  is next expected at, nor behind the last run's floor (below). Until a run has added running time to the watch, a
+  wall clock off the reading it resumed from, as when the network steps a
+  clock that a dual-boot machine kept in local time, is checked again the
+  same way and goes on from its new reading with the time watched before;
+  once the run has added time, it must keep step, except that a wall
+  clock stepped back from it while still more than 2 minutes ahead of the
+  lower bound (below), as the network steps a clock that read ahead at the
+  start, is watched from its new reading from nothing, keeping the place
+  in the completion order the watch began at: no running time before the
+  step was watched on the reading stepped to. A clock ahead at every start
+  and set right early in each run so is held only in a run that keeps step
+  for an hour after it was set right; until then the history ages by the
+  lower bound, which falls behind the real time by the time the engine was
+  off since the last hold, and the downloads of those runs start to age at
+  that hold: late by up to all of that time, never early. A wall clock that reads behind the reading
+  beyond that drops it, as one that starts before it syncs or on a
+  firmware date does, and the next reading ahead is watched from nothing. The
+  last run's floor is the latest of the watched reading's next expected
+  time, the trusted time as that run ended, and the last wall clock
+  reading the engine acted on, kept in `history.read`: every reading the
+  engine takes and acts on, at a pass, a mark, a stop, a completion, an
+  Undo, or a count, is written there in the same write as what it stamps,
+  the count's before it acts, so a crash never leaves a reading acted on
+  unstored. A run's first reading more than 2 minutes behind that floor
+  drops any watch stored and is watched, but no running time is added to
+  it while the wall clock keeps step with it in that run, and a stop
+  stores none of it: a clock whose error began at such a start, as a
+  firmware date at every start, is never believed in that run and removes
+  nothing by its reading. Once the wall clock leaves it, as when the
+  network sets it, the new reading is taken as any other. The next start,
+  if not behind the floor that run left, watches its own first reading
+  from nothing, so a download of the run behind waits for the hold an
+  hour into it: the cost is lateness of up to the rest of that run, the
+  time off after it, and that hour, never a deletion. A clock stuck N
+  days ahead across restarts is so believed an hour into the first run
+  that does not start behind the last, and removes by its reading from
+  then: a download that aged on a right clock goes up to N days early,
+  as a clock wrong at every start that keeps step can. Once a reading
+  has kept step for an hour of running time in all, over as many runs as
+  that takes, the engine believes the reading it first watched plus the
+  running time watched since, or what the reading it goes on from expects
+  where that is earlier, never what the wall clock reads at the time:
+  a start can be checked only for not being behind the last run, so a start
+  that reads a year ahead must not inherit the time watched before it. A
+  wall clock still more than 2 minutes ahead of that belief is watched
+  anew, from its reading then. Each of these is a hold: a watched reading
+  kept for an hour, a wall clock followed down for an hour, and a wall
+  clock in step with the trusted time followed from one reading of a run
+  for an hour, which believes that reading plus the running time since,
+  or the wall clock where that is earlier, and is then followed anew from
+  the wall clock: each such hold gains the trusted time at most the 2
+  minutes the reading may lead it by, so a clock that gains r seconds an
+  hour carries it ahead by at most the lesser of r and 2 minutes an hour
+  while it stays in step. A reading followed down or
+  in step is not stored, so its hour passes within one run. While a
+  reading is watched, days age by the lower bound, the time last believed
+  plus the running time since, which is never later than the real time,
+  so the history ages by less, never more; items go by the completion
+  order and are never held. A first start with no `history.seen` watches
+  its first reading the same way and stores it, as does one whose
+  `history.seen` or `history.pending` cannot be read, which the engine log
+  reports; neither is read as the wall clock. A start whose `history.read`
+  cannot be read, which the log reports too, is taken as one behind the
+  last reading, since reading none would lower its floor: it resumes no
+  stored watch, its run never believes the clock it starts with, and the
+  next start watches its own first reading for an hour. `history.seen` keeps the
+  trusted time after each pass. Every stop, idle exit's included, takes in
+  the wall clock as passes do, after the pass under way, so a run's running
+  time counts to its end; and while a reading is watched the engine stores
+  the belief every minute between passes (a write of these marks, not a
+  pass), so a crash loses at most the minute since. A mark that has the
+  reading believed runs a pass at once.
+- "Clear completed" action.
 - The 100 ms bound holds up to 100,000 jobs, the history size search
   supports. A filter that keeps 2,000 jobs or fewer reads its own index
   and sorts what it keeps. One that keeps more walks the order's index,
@@ -691,7 +1063,7 @@ User-editable.
   that word reads only those jobs and tests the word on each, about
   0.6 ms over 100k jobs and over 1M, and a list of ids carries no total
   (store benchmark, release build, macOS, one run on 2026-12-22).
-- **Accept:** search over 100k history rows returns in < 100 ms; rows past the retention policy are gone within one hour.
+- **Accept:** search over 100k history rows returns in < 100 ms; no download is removed before it is due by the real time unless a wrong wall clock whose error did not begin at a start more than 2 minutes behind the last reading the engine acted on kept step for a full hour of running time: a clock wrong at every start that then keeps step for that hour cannot be told from a right one, so it is believed and retention removes by its reading: one ahead early by at most its error while it is in force, and once the wall clock is followed down from it nothing it lets go is early; one behind only a download that started to age at a time that clock read while the download was listed, never before `history.highest`, early by at most how far that time is before the download completed; once the wall clock reads right again in a run and stays right for the rest of it, every download listed starts to age, while that run lasts, within 3 hours 15 minutes the machine is awake after the later of its completion and the moment the clock was right again plus the largest error ahead of any wrong wall clock that kept step for an hour before, and goes at the first pass after its days and 2 minutes from then; that moment is the run's first reading or the reading that set the clock right, never a first reading more than 2 minutes behind the last reading the engine acted on nor a later reading of that run that keeps its error: such a run never believes the clock it starts with, even a right one, so for a clock right from such a start the bound counts from the first reading of the next run that does not start behind, a delay of up to the rest of that run and the time off after it, never a deletion; while the engine runs, in a run that does not start more than 2 minutes behind the last reading the engine acted on, and the wall clock keeps step with the trusted time, a download that completes once the run has held a reading in step with the clock (an hour into a run that starts with no watch stored, at most two into one that goes on with a stored watch) ages at once and is gone at the first pass after it is due, within 15 minutes, and one that completed earlier in the run starts to age at the hold of the clock followed in step after that, at most three hours into the run, and goes at the first pass after it is due by that start: on a machine left running from a start with no watch stored, a download at the first pass, 15 minutes in, goes 2 hours after it was due, and one 75 minutes in 15 minutes after; after a forward jump, a first start, or a start after a shutdown, rows past the policy by the lower bound are gone at the next pass and the rest once the reading has kept step for an hour of running time in all, across restarts none of which starts behind the last reading the engine acted on; for a person who runs Bitwire a little each day, a watch cycle is the real time the sessions take to run the hour a reading is watched for, and a download goes less than three watch cycles after it was due by the real time (the cycle it completed in, the next, whose hold starts it ageing, and the one whose hold finds it due), a job already ageing less than two: at 20 minutes a day under `7d` a reading is held every third session, and a download that completes as the first session starts goes in the fifteenth, 7 days and 20 minutes after it was due; at 13 minutes a day holds come in the fifth, tenth, fourteenth, and nineteenth sessions, and such a download goes in the nineteenth, 11 days and 6 minutes after it was due; `<N> items` goes by the completion order at every pass, the first after a restart included; a wall clock wrong at a start and set right in that run before it kept step for an hour, or reset at every start to a firmware date behind the last reading the engine acted on, is never believed and removes nothing by its reading.
 
 ### F-3.5 Scheduler — `v0.2` · FR-O4
 
@@ -758,7 +1130,7 @@ Free-form tags on jobs; filter and rules can match on tags.
   obsolete but still common `Digest` and `Content-MD5` headers, Metalink
   (v0.2), sidecar files (`.sha256`, `SHA256SUMS`) discovered next to the URL
   (opt-in).
-- Status shown in list: unverified / verified / mismatch, in the job list's
+- Status shown in list: "Unverified", "Verified", or "Mismatch", in the job list's
   Checksum column ([Job list](#job-list)). A job with no checksum the
   engine can compute shows none.
 - **Server digests.** `Repr-Digest` and `Digest` describe the whole file;
@@ -844,6 +1216,14 @@ Free-form tags on jobs; filter and rules can match on tags.
   `filename*` first) → last URL path segment, percent-decoded → `download`.
   The URL is the one that answered, after redirects.
   Every candidate passes the sanitizer.
+- Every name Bitwire chooses for a file or folder, from a server, a link, a
+  torrent, a magnet link, a template, or a plugin, leaves out the characters
+  the rule for untrusted text leaves out (ARCHITECTURE §12.3 "Invisible
+  characters", PLUGINS §7.5), with the same
+  exceptions where they join, so no file Bitwire writes carries a bidi
+  override or an invisible character. Files placed before this keep their
+  names; clients show every name through that rule, isolated from the text
+  around it.
 - Files appear at their final name only when complete and verified.
 - Conflict policy when the name exists: rename (`name (1).ext`, default),
   overwrite, skip, fail. The add dialog warns when the target already exists.
@@ -961,20 +1341,23 @@ licensed component (see [ARCHITECTURE §15](ARCHITECTURE.md#15-build-and-release
 Shown on first launch, before the main window's content. Every step has a
 default and a **Skip**; **Skip setup** on any step applies the defaults for
 the remaining steps. Re-runnable from Settings → General.
+It shows on the first launch with a new data folder; a data folder that already holds downloads or changed settings when this version first opens it counts as set up. Run again, it starts from the current values and changes only what is changed in it. A step with nothing to offer is left out, as the browser step is when no browser's extension can be installed yet.
 
 | Step | Contents                                                                 | Default                      |
 | ---- | ------------------------------------------------------------------------ | ---------------------------- |
 | 1. Welcome | Product name, one-line description, **Get started**                | —                            |
 | 2. Download folder | Folder picker; option to sort into category subfolders (F-3.3) | OS Downloads folder; sorting off |
-| 3. Browser integration | Detected browsers, each with an install link to its extension store page and a status (installed, not installed, needs repair) | Nothing installed |
+| 3. Browser integration | Detected browsers, each with an install link to its extension store page and a status (installed, not installed, needs repair); a browser is listed only when its extension can be installed (in its store, or from Bitwire) | Nothing installed |
 | 4. Startup | **Launch at login** toggle; explains that the engine keeps scheduled and active downloads running while the window is closed | Off |
-| 5. Privacy | Separate toggles for usage statistics and crash reports, each with a plain-language description and a link to what is sent (F-7.3) | Both off |
+| 5. Privacy | **Keep crash reports** switch, with a plain description of what a report holds and that nothing is sent (F-7.3) | Off |
 
 Finishing lands on the **All** view with its first-run empty state.
 
 - **Accept:** each step is completable by keyboard alone; choosing **Skip
   setup** on step 1 leaves every setting at the defaults above; the flow does
   not appear on the second launch.
+
+This flow is not built yet: until it is, the first launch opens on the main window.
 
 #### Sidebar
 
@@ -1084,9 +1467,6 @@ bar and, when blocking, as a banner above the job list:
 | Start failed                    | Full-window error: cause in one sentence (database locked by another process, migration failed, data directory not writable, …), **Restart engine**, **View log**, **Copy diagnostics**, and the cause's action below | No automatic retry |
 | Engine stopped mid-session      | Banner: "Engine stopped. Reconnecting…" with **Restart engine**; job list keeps its last data, dimmed; job actions disabled | Restart after 1 s, 2 s, 4 s; after 3 failures within 60 s, show **Start failed** |
 | Reconnected                     | Banner clears; status bar shows connected                                           | Jobs resume per F-2.2 |
-
-With crash reports enabled, an engine crash offers the report preview
-(F-7.3) after reconnecting.
 
 **Restart engine** runs, in order: `engine.shutdown`; after 5 s, SIGTERM
 (Windows: `TerminateProcess`) to the process holding `engine.lock`; after 5
@@ -1492,8 +1872,8 @@ on those jobs only. Inapplicable actions are hidden, not disabled.
 | Situation | Component | Text | Action |
 | --- | --- | --- | --- |
 | Action failed for some of the selection | Toast | "Couldn't pause 3 of 12 downloads." | **Details** (sheet listing each job and its reason) |
-| Remove with files kept | Toast | "Removed {n} downloads." | **Undo** |
-| Remove with files moved to the Trash | Toast | "Moved {n} files to the Trash." | **Undo** |
+| Remove with files kept | Toast | "Removed {n} downloads."; one: "Removed 1 download." | **Undo** |
+| Remove with files moved to the Trash | Toast | "Moved {n} files to the Trash."; one: "Moved 1 file to the Trash." | **Undo** |
 | Engine disconnected | Engine connection banner | — | — |
 | Job completes while the window is hidden or unfocused | OS notification | "{name} finished" | **Open**, **Reveal** |
 | Job fails while the window is hidden or unfocused | OS notification | "{name} failed", body the State column text | **Show** |
@@ -1577,7 +1957,7 @@ are not updated until scrolled into view.
    | Part | Behavior |
    | --- | --- |
    | Who receives it | First, always: "Bitwire will send this to {link origin}.", the origin of the job's link, which is where the engine sends the credentials. When the origin that asked is that link's `https` upgrade, a second line: "{origin} asked for it: the same site over https." The origin that asked is shown only then |
-   | The server's words | The `challenge`'s realm, which the server chooses and so may imitate Bitwire's own text or a site's origin: on a muted line of its own after who receives it, labelled "The site calls this:", in a monospace box, never bold and never inside a sentence; as text, never markup. Every invisible formatting character (Unicode category Cf: bidirectional controls, zero-width characters, word joiner, byte order mark, soft hyphen), control character, and line or paragraph separator is left out, and at most 128 characters are shown; a realm with nothing left shows no line |
+   | The server's words | The `challenge`'s realm, which the server chooses and so may imitate Bitwire's own text or a site's origin: on a muted line of its own after who receives it, labelled "The site calls this:", in a monospace box, never bold and never inside a sentence; as text, never markup. Every invisible formatting character (Unicode category Cf: bidirectional controls, zero-width characters, word joiner, byte order mark, soft hyphen), control character, and line or paragraph separator is left out, except a joiner where it joins letters or an emoji, and the tags of a flag emoji (ARCHITECTURE §12.3); at most 128 characters are shown; a realm with nothing left shows no line |
    | Fields | The Advanced section's **Sign-in** field (below, "Advanced"), as the add dialog and the editor show it, kept to the schemes offered: **User name** and **Password** when `basic` or `digest` is offered (a password answers either, the engine picking the strongest); **Token** when `bearer` is offered. When both kinds are offered its segmented choice, "Sign in with", offers **User name and password** (first, and chosen at the start) and **Bearer token**; a kind not offered is not shown, and only the chosen kind is sent. The password and the token are secret fields (DESIGN §4.6), and what is typed is sent as typed, untrimmed, as there. The first field has the focus as the sheet opens |
    | `http` link | The field's warning, "This link uses http, so anyone on the network could read the sign-in. It is sent only if you choose Allow sending it unencrypted.", shown once, in the sheet's description rather than under the field, and the field's box **Allow sending it unencrypted**, which must be on before **Sign in** is enabled; it sends `allowUnencrypted: true`. While it is off, under the field: "Sign in stays off until “Allow sending it unencrypted” is on." |
    | **Sign in** | Disabled until the sign-in is whole: a user name and a password, or a token; `Enter` in the user name with no password yet moves to the password, as in the add dialog. It sends `job.update` with `credentials` and, once that is accepted, `job.retry`, as one action. A refused update retries nothing. The sheet closes when both are accepted |
@@ -1915,7 +2295,7 @@ window's page starts loading, so a reloaded or crashed page leaves no stale menu
 The shell does not trust it: it cleans each text as the window does
 (PLUGINS §7.5; both read the `texts` cases of `api/plugin-ui-cases.json`),
 leaving out control and invisible formatting characters (the bidirectional
-marks, isolates, and joiners among them) and line breaks, trimming it, and
+marks and isolates among them) and line breaks, except a joiner where it joins letters or an emoji, and the tags of a flag emoji (ARCHITECTURE §12.3), trimming it, and
 cutting what is left at 80 characters; it drops an action with an empty label or a token that is not
 a generation, a `.`, and an index (`3.0`), a repeated token, and a plugin
 left with no name or no action, and lists no more than 32. `&` shows as a letter on
@@ -2067,7 +2447,7 @@ policy), with the note of who fixes it after it. Changing the value to
 Overwrite asks first (Confirmation dialogs); a value fixed to it asks nothing,
 since nothing changes.
 | Look for published checksums | Switch | Off | `checksum.sidecar_discovery` |
-| Keep history | Select: Forever, Days…, Items… (number field for the last two) | Forever | `history.retention` |
+| Keep history | Select: Forever, Days…, Items… (number field for the last two); a value that would remove downloads now asks first (Confirmation dialogs) | Forever | `history.retention` |
 | Clear completed | Button, confirmation dialog | — | — |
 
 **Connections**
@@ -2175,8 +2555,8 @@ digits, up to 16, is left out and named under the field), and **Folder** (blank,
 or a full path, with **Choose…**). **Save** (**Add** for a new category) is off
 while a name or folder is wrong. The window checks what the engine checks, and
 says it under the field before sending: a name that is not 1 to 64 characters,
-cannot be a folder's name, or that another category has (in NFC, ignoring case,
-across both lists), and a folder that is not a full path, which it says as
+cannot be a folder's name, or that another category has (as the engine folds
+it, across both lists), and a folder that is not a full path, which it says as
 "Enter a full path." and not as a folder that does not exist: a full path is
 one the engine reads as such, so a drive (`C:\Media`) or `\\` on Windows and
 one from the root (`/Volumes/Media`) everywhere else, by the platform the
@@ -2239,10 +2619,7 @@ when something fixes that list.
 
 **Privacy**
 
-| Setting | Control | Default | Key |
-| --- | --- | --- | --- |
-| Share usage statistics | Switch, "What's sent" link | Off | `telemetry.usage` |
-| Send crash reports | Switch, "What's sent" link | Off | `telemetry.crash_reports` |
+Bitwire sends no usage statistics and no crash reports (F-7.3).
 
 **Plugins** (v0.2; Browse v0.3)
 
@@ -2760,6 +3137,7 @@ is deleted.
 | `Delete` on a mixed selection | "Remove {n} downloads?" | "{k} are still downloading and will be cancelled." | Both above, same defaults | **Keep** / **Remove** |
 | Re-download | "Download {name} again?" / "Download {n} downloads again?" | "The {size} already downloaded will be discarded." | — | **Keep** / **Download again** |
 | Clear completed | "Clear {n} completed downloads?" | "The files stay on disk." | — | **Keep** / **Clear** |
+| Keep history, to a value that removes downloads now or once the clock is confirmed | "Keep history for {value}?" ({value} as the setting reads back: "30 days", "1 day", "500 downloads", "1 download") | "{n} downloads will be removed from history. The files stay."; one: "1 download will be removed from history. The file stays."; while the engine watches the clock (`pending`), a second sentence: "{p} more will be removed once Bitwire has confirmed this computer's clock, after about {m} minutes of running."; one: "1 more will be…"; with none now: "No downloads are removed now. {p} will be removed once Bitwire has confirmed this computer's clock, after about {m} minutes of running. The files stay." ({n} is `count` and {p} is `pending.count` less `count`, from `history.countExpired` for the new value; {m} is `pending.remainingSeconds` in whole minutes, rounded up; none now and none pending: the value is set at once, with no dialog) | — | **Keep** / **Remove** |
 | Delete queue | "Delete the queue {name}?" | "Its {n} downloads move to the {default} queue."; one: "Its 1 download moves to the {default} queue."; none: "It has no downloads." ({default} is the Default queue's current name) | — | **Keep** / **Delete queue** |
 | Remove category | "Remove {name}?" | "{n} downloads in it will go to the category their names give them. A category you chose by hand for them is forgotten, and those that sorting put in its folder move to the folder of the category they get."; one: "1 download in it will go to the category its name gives it. A category you chose by hand for it is forgotten, and if sorting put it in its folder, it moves to the folder of the category it gets."; none: "No downloads are in it."; past the first page of 1,000: "More than 1,000 downloads in it will go to the category their names give them." | — | **Keep** / **Remove** |
 | Restore built-in categories | "Restore the built-in categories?" | "Their names, extensions, and folders go back to Bitwire's. Your own categories stay."; when one of the person's categories has the name of a built-in one's default: "Restore unavailable until you rename {names} in Your categories: it has (they have) the name of a built-in category this would restore." and **Restore** is off; when that list is fixed by a variable, a flag, or the policy: "Restore unavailable: {names} in Your categories has (have) the name of a built-in category this would restore, and that list can't be changed here. {who fixes it}" | — | **Keep** / **Restore** |
@@ -2781,10 +3159,10 @@ After confirming:
 
 | Action | Toast | Action |
 | --- | --- | --- |
-| Remove, file kept | "Removed {n} downloads." | **Undo** |
-| Remove, file to Trash | "Moved {n} files to the Trash." | **Undo** (restores rows and files) |
-| Remove, some files to Trash (others replaced) | "Removed {n} downloads. Moved {k} files to the Trash." | **Undo** |
-| Clear completed | "Cleared {n} downloads." | **Undo** |
+| Remove, file kept | "Removed {n} downloads."; one: "Removed 1 download." | **Undo** |
+| Remove, file to Trash | "Moved {n} files to the Trash."; one: "Moved 1 file to the Trash." | **Undo** (restores rows and files) |
+| Remove, some files to Trash (others replaced) | "Removed {n} downloads. Moved {k} files to the Trash."; each count takes its own form ("Removed 1 download. Moved 1 file to the Trash.") | **Undo** |
+| Clear completed | "Cleared {n} downloads."; one: "Cleared 1 download." | **Undo** |
 | Cancel | None; partial data is deleted | — |
 
 **Undo** on these toasts:
@@ -2797,7 +3175,8 @@ After confirming:
 - It brings back every job the toast counts, with its id, state, queue, and
   place in the queue. A job that was running queues again; one whose queue
   was deleted meanwhile joins the Default queue. Until the removal is final,
-  no new or renamed download takes a removed job's file name.
+  no new or renamed download takes a removed job's file name. A finished
+  job comes back as just completed for the history's retention (F-3.4).
 - The rows come back unselected, and the selection stays as it is: the
   person may have selected other rows since.
 - Files moved to the Trash go back to the names they had, on every
@@ -2951,11 +3330,14 @@ when the dialog opens and kept current from `settings.changed` and
   row under (the one typed, else the probe's, else the link's last path
   segment, which is empty when the path ends in a slash) the engine's rules
   (F-3.3), after the engine's own cleaning of a name: its last path component,
-  with control and bidi-override characters, leading whitespace, and trailing
-  dots and whitespace removed, cut at 255 bytes, and `download` when nothing is
-  left, so `report.pdf ` is Documents, `movie.mkv.` Video, and a link ending
-  `/files.zip/` Other. (The `_` the engine puts before a Windows device name
-  changes no extension and is not applied.) The name's extension first (the extensions in the settings, which a person
+  with control and invisible formatting characters (Unicode category Cf:
+  bidirectional controls, zero-width characters, the word joiner, the byte
+  order mark) and line and paragraph separators, except a joiner where it joins letters or an emoji, and the tags of a flag emoji (ARCHITECTURE §12.3),
+  leading whitespace, and trailing dots and whitespace removed, cut at 255
+  bytes, and `download` when nothing is left, so `report.pdf ` is Documents, `movie.mkv.` Video, and a link ending
+  `/files.zip/` Other. (The `_` the engine puts before a Windows device name,
+  and for the `~` of a name shaped like a Windows short name such as
+  `REPORT~1.PDF`, changes no extension and is not applied.) The name's extension first (the extensions in the settings, which a person
   can edit for a built-in category too), the person's categories before the
   built-in ones, then, once the probe has answered, the media type it reports, else Other.
   `job.probe` reports a media type and no category, so the window applies the
@@ -3245,17 +3627,30 @@ they move between the job list's column titles; `Space` acts on the control
 focused, so moving to a treatment does not choose it.
 
 **Probing many rows.** The dialog keeps at most two `job.probe` calls out
-and sends the next as one answers: the engine answers a connection's calls
-one after another (ARCHITECTURE §9.2), so more would only wait on the
-connection ahead of the window's own calls, a Download or a Pause among
-them. Probes go in this order: first one the person asks for (**Retry**,
+and sends the next as one answers: the engine runs two of a connection's
+probes at once, apart from its other calls (ARCHITECTURE §9.2), so more
+would only wait behind them, and a Download or a Pause never waits on a
+probe. Probes go in this order: first one the person asks for (**Retry**,
 **Sign in**, an edited option); then the selected row and the rows drawn in
 the list, top to bottom, so a row scrolled into view or picked is probed
 next rather than after the rest of a paste; then the other rows waiting, in
 the order they came into the list. A row scrolled out of view goes back to
 its place in that order, and a scroll reorders only the rows it draws. A
 row removed while waiting is not probed, and none is sent once the dialog
-closes. A waiting row reads "Checking…".
+closes. A waiting row reads "Checking…". A row's probe waits at most 5
+seconds for a free connection to its server under the per-host and global
+limits (F-2.1); when none frees in that time the row says that Bitwire's
+connections to that server are in use by other downloads and that its
+details are read when it starts, as info, with **Retry**. The row stays
+checked and **Download** stays enabled. When the global limit is the one
+in use, the row says that all of Bitwire's connections are in use by
+other downloads instead, and names no server as the cause; when the
+server asked to wait, the row says until when, and that the download
+starts after that, as info with **Retry** as well. A row the dialog
+unchecked because its probe failed is checked again when a later probe
+succeeds or finds the connections in use or the server asking to wait,
+and its failure is no longer shown; a row the person unchecked stays
+unchecked whatever a probe answers.
 
 **Many rows.** The list draws only the rows in view and eight beyond them,
 as the job list does, so a paste of 10,000 links draws a screenful; each row
@@ -3275,15 +3670,18 @@ by the name `/Volumes` lists.
 | --- | --- | --- | --- | --- | --- |
 | Not enough disk space | Inline alert, warning | Above the footer | "Not enough space on {volume}. Needs {total}, {free} free." Appends "Some sizes are unknown." when applicable | **Change folder** (opens the folder picker) | Enabled |
 | Free space can't be read | None | — | Nothing is shown and the Download button stays enabled | — | Enabled |
-| Invalid lines in input | Inline alert, warning | Above the list | "{n} lines aren't valid URLs and were skipped." | **Show lines** (expands the rejected lines inside the alert) | Enabled |
+| Invalid lines in input | Inline alert, warning | Above the list | "{n} lines aren't valid URLs and were skipped."; one: "1 line isn't a valid URL and was skipped." | **Show lines** (expands the rejected lines inside the alert) | Enabled |
 | Probing | Row status | Status column | Spinner, "Checking…" | — | Enabled; probing continues in the engine after adding |
 | Size unknown | Row status | Status column | "Size unknown", secondary color | — | Enabled |
 | Probe failed | Row status, error | Status column; reason on the second line: the HTTP status the server answered with its reason phrase ("404 Not Found"), "Couldn't resolve host", "Certificate not trusted", "keychain unavailable" or "saved cookies unreadable" for the credential store, else the engine's reason | "Failed" | **Retry** in the row | Row unchecked |
+| Server's connections in use (no free connection within 5 s under the per-host limit; probe answered `connections_in_use`, `limit` `host`) | Row status, info | Status column; "Other downloads use Bitwire's connections to this server; details come when it starts" on the second line | "Connections in use" | **Retry** in the row | Enabled; the row stays checked, and the download probes when it starts |
+| All connections in use (no free connection within 5 s under the global limit; probe answered `connections_in_use`, `limit` `global`) | Row status, info | Status column; "Other downloads use all of Bitwire's connections; details come when it starts" on the second line | "Connections in use" | **Retry** in the row | Enabled; the row stays checked, and the download probes when it starts |
+| Server asked to wait (probe answered `host_busy`: the host is quiet after a `Retry-After` until `retryAt`) | Row status, info | Status column; "Until {time}; the download starts then" on the second line, {time} as the Log tab's `host_busy` entry shows it | "Server asked to wait" | **Retry** in the row | Enabled; the row stays checked, and the download starts after that time |
 | Options refused | Row status, error; field message, error, under the field the engine names | Status column, with "See Advanced" on the second line | "Options refused" | — | Row stays checked; Download disabled until the field is edited |
 | An option typed that is not a valid value (connections, speed limit) | Row status, error; field message, error, under the field | Status column, with "See Advanced" on the second line | "Options not valid" | — | Row stays checked; Download disabled until the field is valid |
 | Rows that keep Download disabled (options or a category refused, options not valid, a checksum not recognized, a plugin's values refused or not valid) | Inline alert, error | Below the list | "{n} rows need a change before Download."; one: "1 row needs a change before Download." | **Show next**: selects the next such row after the selected one (round to the first), scrolls it into view, and moves focus to its checkbox, however far outside the drawn rows it is | Disabled |
 | Sign-in required (probe failed with `auth_required`) | Row status | Status column, the server's answer ("401 Unauthorized") on the second line; the row's Advanced section opens on the Sign-in field | "Sign-in required" | **Sign in** (probes again with the typed sign-in, as does focus leaving its fields once whole) | Row unchecked until the probe succeeds with the sign-in, which checks it |
-| Duplicate of an existing job (the engine decides, `job.checkDuplicates`: links are compared as it stores them, without the login either holds) | Row status, info | Second line under the name | "Already in downloads ({state})" | Segmented control: **Skip** (default), **Add again**, **Replace** | Skipped rows excluded |
+| Duplicate of an existing job (the engine decides, `job.checkDuplicates`: links are compared as it stores them, without the login either holds) | Row status, info | Second line under the name | "Already in downloads ({state})", {state} the State column's name for the job's state in lowercase, without its detail ("completed", "paused") | Segmented control: **Skip** (default), **Add again**, **Replace** | Skipped rows excluded |
 | Overwrite not yet possible (no name typed) | Field message, info | Under the Overwrite checkbox, which is disabled | "Type the name of the file to replace." | — | — |
 | Overwrite checked | Field message, info | Under the Overwrite checkbox | "If {name} exists in {folder}, it goes to the Trash when the download is complete." ({folder} is the folder the row will be saved to, resolved as in "Folder resolution"; "the folder it is saved to" while that cannot be known); not shown while the row's name line says the name is numbered around another download's or a folder has it, since nothing is then replaced | — | — |
 | Overwrite checked, among several rows | Row note | Under the row in the list, selected or not | "Overwrite is on: an existing {name} is replaced."; not shown while the row's name line says the name is numbered or a folder has it | — | — |
@@ -3403,7 +3801,10 @@ CLI never has a list of limits of its own.
   `true` or `false`, text that is not JSON) is refused before the engine
   sees it, with the reason as the hint. A value the engine refuses is worded
   from the refusal's typed data: a speed limit by `data.rule` (the range,
-  the most presets, a size per second); a choice, number, size, or duration
+  the most presets, a size per second); `history.retention` by
+  `data.rule` too (`expected from 1 to 36500 days`, `expected forever, a
+  number of days such as 30d, or a number of downloads such as 500 items`);
+  a choice, number, size, or duration
   by `data.allowed` (`expected one of …`, `expected a whole number from 1
   to 32`, `expected a size from 256KiB to 16MiB`, `expected a duration from
   100ms to 1h`), with sizes, speeds, and durations in units, never bytes;
@@ -3558,11 +3959,11 @@ binary. Credentials use the file vault; no browser integration is registered.
 
 ### F-7.3 Privacy controls — `MVP` · FR-D1
 
-- Usage statistics and crash reporting are separate opt-ins, off by default;
-  crash reports are previewed before sending.
+- **Crash reports** are an opt-in, off by default (`telemetry.crash_reports`). With them on, a crash saves a report on this computer, at most 10 kept, holding Bitwire's version, the system, and where in Bitwire it failed, and never a message, a path, a link, a file name, or anything about a download. The next launch shows the report exactly as saved, with **Save report…** and a link to report the problem. Nothing is sent anywhere. This is not built yet: until it is, Bitwire saves no crash report.
+- Bitwire collects no usage statistics and shows no switch for them while it has nowhere to send them. Should it gain a destination, sending statistics or crash reports becomes its own opt-in, off by default, with what is sent shown in plain words and a crash report shown in full before it goes.
 - "Forget job" removes its history row, request context, and audit events.
-  Log files identify jobs by id and host only.
-- Private jobs (`--private`): no history entry after completion, no host profile, no origin URL in the file marker.
+  The engine's and the app's log files identify a job by its id and host only, never its link's path, its name, or a file's name; a job's own log, shown in its Log tab, is the job's and is removed with it.
+- Private jobs (`--private`): no history entry after completion, no host profile, no origin URL in the file marker. This is not built yet: until it is, `--private` is not an option, and every job keeps its history.
 - **Accept:** after forgetting a job, its URL and filename appear nowhere in the database or logs; NFR-S7 verification passes.
 
 ---

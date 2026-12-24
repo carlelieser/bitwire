@@ -11,6 +11,7 @@ use bw_core::validator::{InfoHash, Validator};
 
 /// Runs the suite; `state` must start empty.
 pub async fn run(state: &dyn StatePort) {
+    super::history::run(state).await;
     super::records::run(state).await;
     super::checksums::run(state).await;
     super::contexts::run(state).await;
@@ -56,6 +57,9 @@ pub(super) fn job(n: u64, queue: QueueId, name: &str, url: &str) -> JobRecord {
         completed_bytes: n,
         created_at: Timestamp(1_700_000_000 + i64::try_from(n).expect("small n")),
         completed_at: None,
+        completion: None,
+        ages_from: None,
+        ageing_at: None,
         error_message: None,
         error_detail: None,
         error_challenge: None,
@@ -76,6 +80,7 @@ pub(super) fn job(n: u64, queue: QueueId, name: &str, url: &str) -> JobRecord {
         category: bw_core::category::OTHER.to_owned(),
         is_category_chosen: false,
         is_folder_by_category: false,
+        folder_kept: None,
         is_file_replaced: false,
         truncated: Vec::new(),
         conflict: Default::default(),

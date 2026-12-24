@@ -29,6 +29,19 @@ describe("the fake engine's command answers", () => {
     expect(answers[0]?.ids).toEqual(ids.slice(0, 3));
   });
 
+  it("list a restore's first views and ids, and count every job that came back", async () => {
+    const fake = bounded();
+    const ids = (await fake.jobAdd({ inputs: LINKS })).jobs.map((job) => job.id);
+    const removed = await fake.jobRemove({ ids, deleteData: false });
+
+    const restored = await fake.jobRestore({ undo: removed.undo ?? "" });
+
+    expect(restored.restoredCount).toBe(5);
+    expect(restored.ids).toEqual(ids.slice(0, 3));
+    expect(restored.jobs.map((job) => job.id)).toEqual(ids.slice(0, 2));
+    expect(restored.filesNotRestoredCount).toBe(0);
+  });
+
   it("stop the views before the one that would pass the bytes, brackets and commas counted", () => {
     const views = [{ id: "a" }, { id: "b" }, { id: "c" }] as JobView[];
     const exactly = JSON.stringify(views.slice(0, 2)).length;

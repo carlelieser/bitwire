@@ -12,6 +12,7 @@ export const SETTING_DEFAULTS: SettingsValues = {
   "categories.builtin": BUILTIN_CATEGORIES,
   "categories.user": [],
   "checksum.sidecar_discovery": false,
+  "history.retention": "forever",
   "clipboard.enabled": false,
   "clipboard.extensions": ["iso", "zip", "dmg", "exe", "msi", "7z", "rar"],
   "connections.global": 64,

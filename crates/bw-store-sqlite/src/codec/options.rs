@@ -2,13 +2,14 @@
 
 use std::path::PathBuf;
 
+use bw_core::category::FolderKept;
 use bw_core::path::ConflictPolicy;
 use bw_core::ports::{JobConflict, JobRecord};
 use bw_core::text_bounds::JobText;
 
 /// `{"directory": "...", "maxConnections": 4, "downloadLimit": 500000,
-/// "conflict": "...", "fileReplaced": true, "truncated": ["mime"]}`, all
-/// but `conflict` only when set. Directories arrive as JSON strings over RPC, so
+/// "conflict": "...", "fileReplaced": true, "folderKept": {...},
+/// "truncated": ["mime"]}`, all but `conflict` only when set. Directories arrive as JSON strings over RPC, so
 /// they are UTF-8.
 pub fn encode_options(job: &JobRecord) -> String {
     let mut options = serde_json::Map::new();
@@ -25,6 +26,10 @@ pub fn encode_options(job: &JobRecord) -> String {
     options.insert("conflict".to_owned(), encode_conflict(&job.conflict));
     if job.is_file_replaced {
         options.insert("fileReplaced".to_owned(), serde_json::Value::Bool(true));
+    }
+    if let Some(kept) = &job.folder_kept {
+        let kept = serde_json::to_value(kept).expect("a kept folder is JSON");
+        options.insert("folderKept".to_owned(), kept);
     }
     if !job.truncated.is_empty() {
         let cut = serde_json::to_value(&job.truncated).expect("text names are JSON strings");
@@ -114,4 +119,13 @@ pub fn decode_truncated(text: &str) -> Option<Vec<JobText>> {
         .iter()
         .filter_map(|name| serde_json::from_value(name.clone()).ok());
     Some(known.collect())
+}
+
+/// Why category sorting kept the job's folder; `None` when the JSON is
+/// damaged. A reason this version does not know reads as none, as it
+/// could not show it.
+pub fn decode_folder_kept(text: &str) -> Option<Option<FolderKept>> {
+    let options: serde_json::Value = serde_json::from_str(text).ok()?;
+    let kept = options.get("folderKept").cloned();
+    Some(kept.and_then(|kept| serde_json::from_value(kept).ok()))
 }

@@ -3,7 +3,7 @@
 // count and their bytes as a JSON array, with the count of them all and the
 // ids of the first 100,000 beside.
 
-import type { JobsResult, JobView } from "../engine/rpc.gen";
+import type { JobsResult, JobView, RestoreResult } from "../engine/rpc.gen";
 
 /** The bounds of one list; tests give smaller ones. */
 export interface Listing {
@@ -34,4 +34,9 @@ export function firstViews(jobs: readonly JobView[], listing: Listing): JobView[
 /** What a command that changed `jobs` answers. */
 export function jobsResult(jobs: readonly JobView[], listing: Listing): JobsResult {
   return { jobs: firstViews(jobs, listing), changedCount: jobs.length, ids: jobs.slice(0, listing.maxIds).map((job) => job.id) };
+}
+
+/** What `job.restore` answers of the jobs it brought back, before the files it could not. */
+export function restoreResult(jobs: readonly JobView[], listing: Listing): Pick<RestoreResult, "jobs" | "restoredCount" | "ids"> {
+  return { jobs: firstViews(jobs, listing), restoredCount: jobs.length, ids: jobs.slice(0, listing.maxIds).map((job) => job.id) };
 }

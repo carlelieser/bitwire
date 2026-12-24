@@ -53,12 +53,7 @@ impl From<AdapterFailure> for Halt {
 }
 
 pub(crate) async fn run(shared: &Shared, id: JobId, mut stop: watch::Receiver<Option<Stop>>) {
-    let mut attempt = Attempt {
-        shared,
-        id,
-        stop: &mut stop,
-        is_quiet_waived: shared.caps.take_quiet_waiver(id),
-    };
+    let mut attempt = Attempt::new(shared, id, &mut stop);
     let mut attempts = 0;
     loop {
         let outcome = attempt.run().await;
@@ -84,7 +79,7 @@ pub(crate) async fn run(shared: &Shared, id: JobId, mut stop: watch::Receiver<Op
         }
         attempts = if has_progressed { 1 } else { attempts + 1 };
         let backoff = Backoff::from(&*shared.settings.get());
-        let Some(delay) = backoff.delay(&failure, attempts) else {
+        let Some(delay) = backoff.delay(&failure, attempts, &*shared.random) else {
             return fail(shared, id, failure).await;
         };
         if !wait(&mut attempt, delay, failure).await {

@@ -6,7 +6,7 @@ use bw_app::{AppError, Data, Engine};
 use bw_core::api::engine::EngineStatus;
 use bw_core::api::job::{JobView, ProbeParams, ProbeResult, PublishedChecksum};
 use bw_core::api::listing::Listing;
-use bw_core::api::remove::{RemoveParams, RemoveResult, RestoreParams, RestoreResult};
+use bw_core::api::remove::{RemoveParams, RemoveResult, RestoreParams};
 use bw_core::api::{ErrorKind, RpcError};
 use bw_core::checksum::{Checksum, ChecksumOrigin, MAX_CHECKSUM_TEXT_BYTES};
 use bw_core::ids::JobId;
@@ -19,7 +19,7 @@ use bw_core::text_bounds::{self, JobText};
 use serde_json::Value;
 
 use crate::errors::{app_error, invalid_params, too_long};
-use crate::listed::jobs_result;
+use crate::listed::{jobs_result, restore_result};
 use crate::request::{app_error_within, refused, request_context};
 use crate::select::Selected;
 use crate::{Outcome, parse, reply};
@@ -102,21 +102,14 @@ pub async fn remove(engine: &Engine, params: Value) -> Outcome {
     reply(&RemoveResult { removed, undo })
 }
 
-pub async fn restore(engine: &Engine, params: Value) -> Outcome {
+pub async fn restore(engine: &Engine, params: Value, listing: Listing) -> Outcome {
     let params: RestoreParams = parse(params)?;
     let removal = params
         .undo
         .parse()
         .map_err(|_| invalid_params(format!("{:?} is not an undo id", params.undo)))?;
     let restored = engine.restore(removal).await.map_err(app_error)?;
-    reply(&RestoreResult {
-        jobs: restored.jobs.iter().map(|job| job_view(engine, job)).collect(),
-        files_not_restored: restored
-            .files_not_restored
-            .iter()
-            .map(ToString::to_string)
-            .collect(),
-    })
+    restore_result(engine, &restored, listing)
 }
 
 /// The job as clients see it; checksums no verifier computes show as unsupported.

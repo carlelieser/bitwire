@@ -10,6 +10,7 @@ pub use methods::METHODS;
 
 type SchemaFn = fn(&mut SchemaGenerator) -> Schema;
 
+#[derive(Clone, Copy)]
 pub struct Method {
     pub name: &'static str,
     pub summary: &'static str,

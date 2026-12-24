@@ -22,6 +22,9 @@ pub fn active_job(queue: QueueId) -> JobRecord {
         completed_bytes: 0,
         created_at: Timestamp(1),
         completed_at: None,
+        completion: None,
+        ages_from: None,
+        ageing_at: None,
         error_message: None,
         error_detail: None,
         error_challenge: None,
@@ -45,5 +48,6 @@ pub fn active_job(queue: QueueId) -> JobRecord {
         category: bw_core::category::OTHER.to_owned(),
         is_category_chosen: false,
         is_folder_by_category: false,
+        folder_kept: None,
     }
 }

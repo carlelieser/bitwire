@@ -12,12 +12,13 @@ use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 use crate::checksums;
 use crate::codec::{
     corrupt, decode_conflict, decode_directory, decode_download_limit, decode_file_replaced,
-    decode_max_connections, decode_state, decode_truncated, encode_locator, encode_options, encode_state,
+    decode_folder_kept, decode_max_connections, decode_state, decode_truncated, encode_locator, encode_options,
+    encode_state,
     from_sql_int, parsed, to_sql_int,
 };
 
-const PUT_JOB: &str = "INSERT INTO jobs (id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision, category, is_category_chosen, is_folder_by_category, error_challenge)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28)
+const PUT_JOB: &str = "INSERT INTO jobs (id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision, category, is_category_chosen, is_folder_by_category, error_challenge, completion_seq, ages_from, ageing_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31)
      ON CONFLICT (id) DO UPDATE SET
          queue_id = excluded.queue_id, name = excluded.name, input = excluded.input,
          state = excluded.state, total_bytes = excluded.total_bytes,
@@ -32,7 +33,9 @@ const PUT_JOB: &str = "INSERT INTO jobs (id, queue_id, name, input, state, total
          error_detail = excluded.error_detail, context_revision = excluded.context_revision,
          category = excluded.category, is_category_chosen = excluded.is_category_chosen,
          is_folder_by_category = excluded.is_folder_by_category,
-         error_challenge = excluded.error_challenge";
+         error_challenge = excluded.error_challenge,
+         completion_seq = excluded.completion_seq, ages_from = excluded.ages_from,
+         ageing_at = excluded.ageing_at";
 
 /// A write of a job whose indexed columns, and the columns triggers
 /// watch, hold what is stored: it sets only the others, so a checkpoint
@@ -42,10 +45,11 @@ const PUT_UNINDEXED: &str = "UPDATE jobs SET
          has_ranges = ?14, started_at = ?15, elapsed_seconds = ?16, disk_full_volume = ?17,
          disk_full_needed = ?18, retry_at = ?19, mismatch_restarts = ?20, has_seen_content_digest = ?22,
          error_detail = ?23, context_revision = ?24, is_category_chosen = ?26,
-         is_folder_by_category = ?27, error_challenge = ?28
+         is_folder_by_category = ?27, error_challenge = ?28, ageing_at = ?31
      WHERE id = ?1 AND queue_id IS ?2 AND name IS ?3 AND input IS ?4 AND state IS ?5
          AND total_bytes IS ?6 AND created_at IS ?8 AND position IS ?11
-         AND ignores_content_digest IS ?21 AND category IS ?25";
+         AND ignores_content_digest IS ?21 AND category IS ?25
+         AND completion_seq IS ?29 AND ages_from IS ?30";
 
 /// Writes `job`: only its unindexed columns when no indexed one changed,
 /// as at a checkpoint, else the whole row.
@@ -88,10 +92,13 @@ fn put_with(transaction: &Transaction<'_>, sql: &str, job: &JobRecord) -> rusqli
         job.is_category_chosen,
         job.is_folder_by_category,
         job.error_challenge.as_ref().map(encode_challenge),
+        job.completion.map(to_sql_int),
+        job.ages_from.map(|at| at.0),
+        job.ageing_at.map(|at| at.0),
     ])
 }
 
-pub const JOB_COLUMNS: &str = "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision, category, is_category_chosen, is_folder_by_category, error_challenge";
+pub const JOB_COLUMNS: &str = "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision, category, is_category_chosen, is_folder_by_category, error_challenge, completion_seq, ages_from, ageing_at";
 
 pub fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
     Ok(JobRecord {
@@ -111,6 +118,9 @@ pub fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
         has_ranges: row.get(13)?,
         created_at: Timestamp(row.get(7)?),
         completed_at: row.get::<_, Option<i64>>(8)?.map(Timestamp),
+        completion: row.get::<_, Option<i64>>(28)?.map(from_sql_int),
+        ages_from: row.get::<_, Option<i64>>(29)?.map(Timestamp),
+        ageing_at: row.get::<_, Option<i64>>(30)?.map(Timestamp),
         started_at: row.get::<_, Option<i64>>(14)?.map(Timestamp),
         elapsed_seconds: from_sql_int(row.get(15)?),
         retry_at: row.get::<_, Option<i64>>(18)?.map(Timestamp),
@@ -128,6 +138,7 @@ pub fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
         category: category(row)?,
         is_category_chosen: row.get(25)?,
         is_folder_by_category: row.get(26)?,
+        folder_kept: parsed(row, 9, "job options", decode_folder_kept)?,
     })
 }
 

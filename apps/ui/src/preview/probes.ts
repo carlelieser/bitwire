@@ -1,6 +1,6 @@
 // What the fake server says about a link, chosen by words in it.
 
-import type { ErrorCause, ProbeResult, RequestParams } from "../engine/rpc.gen";
+import type { ErrorCause, ErrorData, ProbeResult, RequestParams } from "../engine/rpc.gen";
 import { refused } from "./refusals";
 
 const MB = 1_000_000;
@@ -53,6 +53,24 @@ const FAILURES: readonly (readonly [string, ErrorCause, (host: string) => string
   ],
 ];
 
+/** How long the engine waits for a connection before it answers `connections_in_use`. */
+const PROBE_WAIT_MS = 5000;
+
+/** How long a quiet host asks to be left alone, in seconds. */
+const QUIET_S = 30;
+
+/** A probe the engine does not send, by a word in the link: its refusal's data, the engine's message, and how long the engine waits first. */
+const BUSY: readonly (readonly [string, () => ErrorData, string, number])[] = [
+  ["host-busy", () => ({ kind: "connections_in_use", limit: "host" }), "every connection the host's limit allows stayed in use", PROBE_WAIT_MS],
+  ["all-busy", () => ({ kind: "connections_in_use", limit: "global" }), "every connection the global limit allows stayed in use", PROBE_WAIT_MS],
+  ["host-quiet", () => ({ kind: "host_busy", retryAt: Math.floor(Date.now() / 1000) + QUIET_S }), "the host asked to wait", 0],
+];
+
+/** How long the engine holds a probe of `input` before it answers: a busy host's connections are waited for. */
+export function probeWaitMs(input: string): number {
+  return BUSY.find(([word]) => input.includes(word))?.[3] ?? 0;
+}
+
 /** The words of the links a probe gets past: the 403 with a cookie, the 401 with a sign-in. */
 const OPENED_BY: readonly (readonly [string, (options: RequestParams | undefined) => boolean])[] = [
   ["needs-cookie", (options) => (options?.cookies ?? "") !== ""],
@@ -61,6 +79,10 @@ const OPENED_BY: readonly (readonly [string, (options: RequestParams | undefined
 
 export function probeOf(input: string, isDiscovering = false, options?: RequestParams): ProbeResult {
   const isOpened = (word: string) => OPENED_BY.some(([opened, opens]) => opened === word && opens(options));
+  const busy = BUSY.find(([word]) => input.includes(word));
+  if (busy !== undefined) {
+    throw refused(busy[1](), busy[2]);
+  }
   const failure = FAILURES.find(([word]) => input.includes(word) && !isOpened(word));
   if (failure !== undefined) {
     const [, cause, message] = failure;
