@@ -22,8 +22,14 @@ fn main_state<R: Runtime>(app: &AppHandle<R>) -> Option<MainWindow> {
     })
 }
 
-/// Opens the add dialog with `text` in it, where the main window's state says.
+/// Opens the add dialog with `text` in it, where the main window's state
+/// says. Before the main window first shows, the dialog waits for it and
+/// opens as its sheet.
 pub fn open<R: Runtime>(app: &AppHandle<R>, text: &str, trigger: Trigger) -> tauri::Result<()> {
+    if main_window::waits_for_first_appearance(app) {
+        app.state::<Pending>().push(Destination::Sheet, text);
+        return app.emit_to(main_window::MAIN, ADD_DOWNLOAD, ());
+    }
     match destination(main_state(app)) {
         Destination::Sheet => open_in_main(app, text, trigger),
         Destination::Standalone => {

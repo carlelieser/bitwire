@@ -7,6 +7,7 @@
 
 pub mod activation;
 pub mod add;
+mod appearance;
 pub mod call_failure;
 pub mod clipboard;
 mod complaint;
@@ -30,9 +31,14 @@ mod tray_host;
 pub mod update;
 mod web_link;
 mod window;
-pub use window::{Dock, FirstAppearance, first_appear, on_second_start, on_window_event};
+pub use appearance::{FirstAppearance, PAGE_PATIENCE};
+pub use window::{
+    Dock, before_first_appearance, first_appear, is_first_showing_signal, is_main_open, on_first_load,
+    on_second_start, on_window_event, waits_for_first_appearance,
+};
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use tauri::{AppHandle, Manager, RunEvent, Runtime, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
@@ -121,12 +127,26 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
 /// Opens the main window and runs until the user quits. The engine keeps
 /// running unless they asked to stop it.
 pub fn run() {
+    #[cfg(target_os = "linux")]
+    #[allow(
+        unsafe_code,
+        reason = "the start's one change to the environment, before any thread exists"
+    )]
+    // No other thread is alive here, so nothing can read or write the
+    // environment while it changes. This is the first statement of run,
+    // which main calls first. What ran before it, library constructors
+    // included, has finished and left no thread running, which the debug
+    // assertion on /proc/self/task checks.
+    let given = unsafe { activation::take_activation_token() };
     let context = tauri::generate_context!();
-    let Some((is_hidden, token)) = this_start(&context.config().identifier) else {
+    #[cfg(target_os = "linux")]
+    if activation::hand_over(&context.config().identifier, &given) {
         return;
-    };
+    }
+    #[cfg(not(target_os = "linux"))]
+    let given = activation::Given::None;
     let builder = with_commands(with_state(tauri::Builder::default()))
-        .manage(window::FirstAppearance::new(is_hidden, token))
+        .manage(this_start(given))
         // First, so a second start ends before it does anything else.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _| {
             window::on_second_start(app, argv);
@@ -134,21 +154,10 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .setup(move |app| {
-            window::before_first_appearance(app.handle(), is_hidden);
-            update::start(app.handle());
-            notify::start(app.handle());
-            clipboard::start(app.handle());
-            Ok(tray::start(app.handle())?)
-        })
+        .setup(setup)
         .on_window_event(window::on_window_event)
         .on_page_load(on_page_load)
-        .on_menu_event(|app, event| {
-            let id = event.id().as_ref();
-            if !settings_window::on_app_menu(app, id) {
-                tray::on_menu(app, id);
-            }
-        });
+        .on_menu_event(on_menu_event);
     #[cfg(target_os = "macos")]
     let builder = builder.menu(settings_window::menu);
     #[cfg(all(feature = "qa-webdriver", target_os = "macos"))]
@@ -162,43 +171,39 @@ pub fn run() {
         .run(on_run_event);
 }
 
-/// The main window first shows once its page has loaded, when the desktop's
-/// tray is known.
+/// What the shell starts once the app is built.
+fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    window::before_first_appearance(app.handle());
+    update::start(app.handle());
+    notify::start(app.handle());
+    clipboard::start(app.handle());
+    Ok(tray::start(app.handle())?)
+}
+
+/// The main window first shows once its page has loaded.
 fn on_page_load(webview: &tauri::Webview, payload: &tauri::webview::PageLoadPayload<'_>) {
     let app = webview.app_handle().clone();
     tray::plugins::on_page_load(&app, webview.label(), payload.event());
-    let is_main_loaded =
-        webview.label() == window::MAIN && matches!(payload.event(), tauri::webview::PageLoadEvent::Finished);
-    if is_main_loaded {
-        tauri::async_runtime::spawn(async move { window::first_appear(&app, window::has_tray().await) });
+    if window::is_first_showing_signal(webview.label(), payload.event()) {
+        tauri::async_runtime::spawn(window::on_first_load(app, window::has_tray));
     }
 }
 
-/// Whether this start asked for no window, and its activation token, taken
-/// from the environment first thing while the process has one thread
-/// (ARCHITECTURE §10.1); `None` when a running instance took the start over.
-fn this_start(identifier: &str) -> Option<(bool, Option<String>)> {
-    let token = activation::take_token(&mut activation::ProcessEnvironment::new());
-    if is_handed_over(identifier, token.as_deref()) {
-        return None;
-    }
+/// This start's request for the main window: its arguments, read after
+/// any hand-over, and the activation token it was given.
+fn this_start(given: activation::Given) -> FirstAppearance {
     let argv: Vec<String> = std::env::args_os()
         .map(|argument| argument.to_string_lossy().into_owned())
         .collect();
-    Some((launch::is_hidden_start(&argv), token))
+    FirstAppearance::for_start(&argv, given, Arc::new(link::TokioClock))
 }
 
-/// Hands this start's arguments and activation token to a running
-/// instance; `true` when one took them, so this start ends.
-#[cfg(target_os = "linux")]
-fn is_handed_over(identifier: &str, token: Option<&str>) -> bool {
-    activation::hand_over(identifier, token)
-}
-
-/// No hand-over here: the single-instance plugin passes the arguments on.
-#[cfg(not(target_os = "linux"))]
-fn is_handed_over(_identifier: &str, _token: Option<&str>) -> bool {
-    false
+/// The app menu's Settings… item, else the tray menu's items.
+fn on_menu_event<R: Runtime>(app: &AppHandle<R>, event: tauri::menu::MenuEvent) {
+    let id = event.id().as_ref();
+    if !settings_window::on_app_menu(app, id) {
+        tray::on_menu(app, id);
+    }
 }
 
 /// What the shell does as the run goes: on quitting, removes the

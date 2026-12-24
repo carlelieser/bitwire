@@ -79,11 +79,11 @@ impl WindowActivator<MockRuntime> for StillWindows {
         Ok(())
     }
 
-    fn is_active(&self, _window: &WebviewWindow<MockRuntime>) -> bool {
-        false
+    fn ask_for_attention(&self, _window: &WebviewWindow<MockRuntime>) -> tauri::Result<bool> {
+        Ok(true)
     }
 
-    fn set_attention(&self, _window: &WebviewWindow<MockRuntime>, _is_wanted: bool) -> tauri::Result<()> {
+    fn stop_asking_for_attention(&self, _window: &WebviewWindow<MockRuntime>) -> tauri::Result<()> {
         Ok(())
     }
 
