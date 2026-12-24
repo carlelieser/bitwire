@@ -1,0 +1,15 @@
+{
+  "src/add/add.css": 3,
+  "src/app.css": 2,
+  "src/components/choices.css": 1,
+  "src/components/components.css": 5,
+  "src/components/toast.css": 2,
+  "src/detail/detail.css": 2,
+  "src/detail/log.css": 2,
+  "src/jobs/joblist.css": 4,
+  "src/jobs/listtitle.css": 1,
+  "src/jobs/search.css": 4,
+  "src/plugins/settings/pluginSettings.css": 1,
+  "src/settings/settings.css": 1,
+  "src/sidebar/sidebar.css": 4
+}
