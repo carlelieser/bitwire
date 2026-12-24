@@ -108,17 +108,21 @@ const EVERYTHING: Scenario = {
 /** The settings of the first scenario with the clipboard monitor on. */
 const watching = () => ({ ...sampleSettings(), "clipboard.enabled": true });
 
+/** The welcome flow over a data folder nobody has set up. */
+const FIRST_RUN: Scenario = {
+  ...EVERYTHING,
+  description: "First run: the welcome flow over a data folder nobody has set up, every setting at its default. Step 2 refuses a folder with `missing` or `read-only` in its path, as the engine does for one that is not there or not writable. Finishing lands on All with its first-run empty state.",
+  jobs: () => ({ jobs: [], retrying: [], held: [] }),
+  settings: firstRunSettings,
+  leftOver: null,
+  hasHadJobs: false,
+};
+
 export const SCENARIOS = {
   all: EVERYTHING,
   empty: { ...EVERYTHING, description: "No downloads, and none ever added.", jobs: () => ({ jobs: [], retrying: [], held: [] }), leftOver: null, hasHadJobs: false },
-  welcome: {
-    ...EVERYTHING,
-    description: "First run: the welcome flow over a data folder nobody has set up, every setting at its default. Step 2 refuses a folder with `missing` or `read-only` in its path, as the engine does for one that is not there or not writable. Finishing lands on All with its first-run empty state.",
-    jobs: () => ({ jobs: [], retrying: [], held: [] }),
-    settings: firstRunSettings,
-    leftOver: null,
-    hasHadJobs: false,
-  },
+  welcome: FIRST_RUN,
+  "welcome-engine-stops": { ...FIRST_RUN, description: "First run, and the engine stops 3 s in: the welcome flow stays, with the engine-stopped banner and Restart engine over it.", connection: { kind: "drops", afterMs: 3_000 } },
   "welcome-policy": {
     ...EVERYTHING,
     description: "First run, and the managed policy fixes the download folder and sorting by category: step 2 shows both controls disabled with the policy's note.",
