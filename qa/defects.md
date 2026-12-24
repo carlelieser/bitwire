@@ -15,8 +15,8 @@ leave their check unscored until ruled.
 | QA-D3 | S3 | Linux | 2026-12-24T0623 · QA-ADD-03 3.2 | With every row a skipped duplicate, **Download** is disabled with no line saying why | Sent to lead |
 | QA-D4 | S2 | Linux | 2026-12-24T1131 · QA-CLI-01 2.1–5.2, 7.1 | The CLI has only `config`: `add`, `ls`, `pause`, `resume`, `rm` and `limit` are unknown subcommands | P-42: closes when the F-5.2 status clause merges; its checks then score NOT BUILT |
 | QA-DB1 | S3 | Linux | 2026-12-24T1241 · QA-SET-00 1.1 | Settings lists Categories between Downloads and Connections; FEATURES lists it after Limits | Lead B: accepted, the list changes (`fix/settings-section-order`) |
-| QA-DB2 | S3 | Linux | 2026-12-24T1257 · QA-SET-03 2.1 | The Remove category dialog says a finished download's file "moves to the folder of the category it gets"; it stays, which P-52 rules is right, so the sentence is wrong | Lead B: `fix/remove-category-wording` |
-| QA-DB3 | S3 | Linux (GNOME Wayland) | 2026-12-24T1245, T1249 · QA-SET-03 setup; QA-SET-40 1.2 not yet run | `Ctrl+,` with Settings open behind the main window brings nothing forward and asks for no attention | Lead B: `fix/linux-window-activation` (A-114) |
+| QA-DB2 | S3 | Linux | 2026-12-24T1303 · QA-SET-03 2.1 | The Remove category dialog says a finished download's file "moves to the folder of the category it gets"; it stays, which P-52 rules is right, so the sentence is wrong | Lead B: `fix/remove-category-wording` |
+| QA-DB3 | S3 | Linux (GNOME Wayland) | 2026-12-24T1245, T1249 · QA-SET-03 setup; not seen in T1303 · QA-SET-40 1.2 | `Ctrl+,` with Settings open behind the main window brought nothing forward after downloads were added in the main window; from an empty main window it does come forward | Unconfirmed: QA-SET-43 narrows it; Lead B told |
 
 ### QA-D1: no welcome flow on first launch
 
@@ -101,8 +101,8 @@ leave their check unscored until ruled.
   download `small.bin`; **Remove** on Raw data; **Remove**.
 - Severity S3 by criteria §4: wording that misstates what happened.
 - Evidence: run 2026-12-24T1257, `QA-SET-03/step2-remove-dialog.*` and
-  `step3-removed.*`. That run scored the old expectation; the scenario now
-  expects P-52's text and the file left in place, and is to be run again.
+  `step3-removed.*`. Run 2026-12-24T1303 scored the changed scenario: 2.1 FAIL on
+  the sentence, 3.1 PASS with the file left in place.
 
 ### QA-DB3: an open Settings window is not brought forward
 
@@ -115,8 +115,13 @@ leave their check unscored until ruled.
   changes nothing on screen; Settings stays behind.
 - Steps: `Ctrl+,`; click the main window so it covers Settings; `Ctrl+,`.
 - Evidence: runs 2026-12-24T1245 and T1249 (both harness-blocked for this
-  reason), `QA-SET-03/failure.frame.png`. QA-SET-40 check 1.2 scores it from
-  the next run. Tray and menu triggers are not yet exercised.
+  reason), `QA-SET-03/failure.frame.png`: two downloads had been added through
+  the add dialog and both rows were selected.
+- Not seen in run 2026-12-24T1303, QA-SET-40 check 1.2: from an empty main
+  window Settings came forward with focus (`step1-settings-behind` and
+  `step1-settings-raised` frames). Guest: libgtk-3-0t64 3.24.52, WebKitGTK
+  2.52.6, gnome-shell 50.1. QA-SET-43 repeats the failing case; until it has
+  run this is unconfirmed. Tray and menu triggers are not yet exercised.
 
 ## Open questions
 

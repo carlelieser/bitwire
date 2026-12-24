@@ -109,6 +109,17 @@ QA-SET-00's. Categories is built (the line stopped naming it in #227).
      - Check 3.1 [D1]: Connections' controls are enabled with the values they had.
 - Goal: nothing can be changed that cannot be saved, and the person is told why.
 
+## QA-SET-43: Settings comes forward after work in the main window
+
+- Journey: get back to an open Settings window with the shortcut after downloading something.
+- Tier: MVP. Added 2026-12-24: runs T1245 and T1249 saw Settings stay behind in this case, while QA-SET-40 check 1.2 (an empty main window) passes.
+- Documentation: D1 P-52 (QA-QB4), to be `FEATURES.md` §F-5.1 Settings, Window: "opening it while it is open brings it to the front with focus, by the system's activation request where focus is guarded (Wayland's `xdg-activation`), and asks for attention if even that is refused."
+- Fixtures: FX-SMALL.
+- Steps:
+  1. `Ctrl+,`; click the main window's title bar; add FX-SMALL with the add dialog's defaults — wait: Completed, bound 60 s. Click the main window's title bar; `Ctrl+,` — wait: Settings has the keyboard focus, bound 5 s.
+     - Check 1.1 [D1]: Settings has the keyboard focus and is in front (frame); there is still one Settings window.
+- Goal: Settings is in front.
+
 ## QA-SET-01: Add a category of my own and have downloads sorted into it
 
 - Journey: make a category for a kind of file and see new downloads land in its folder.
