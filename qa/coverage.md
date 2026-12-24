@@ -1,6 +1,6 @@
 # QA coverage against the documentation
 
-One row per documented feature (FEATURES feature index) and per F-5.1 subsection. Built from `main` at the commit named in each run report. Verdicts are the last scored run per platform; `—` = not run yet. Linux: run 2026-12-24T0558 on main a3b39064 (report in `qa-runs/`, outside git). Defect ids are in [defects.md](defects.md). A row with no scenario is UNTESTED. Later-tier rows are NOT BUILT by [criteria §2](criteria.md#2-verdict-per-check) unless main says otherwise.
+One row per documented feature (FEATURES feature index) and per F-5.1 subsection. Built from `main` at the commit named in each run report. Verdicts are the last scored run per platform; `—` = not run yet. Linux: run 2026-12-24T0558 on main a3b39064 ([report](reports/2026-12-24T0558-linux-a3b39064.md); screenshots and logs in `qa-runs/`, outside git). Defect ids are in [defects.md](defects.md). A row with no scenario is UNTESTED. Later-tier rows are NOT BUILT by [criteria §2](criteria.md#2-verdict-per-check) unless main says otherwise.
 
 Finer coverage (each acceptance criterion and each message table row) is added as scenarios grow; partial coverage is stated in the Scenarios column.
 
