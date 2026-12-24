@@ -17,6 +17,7 @@ pub use self::params::{
 };
 use super::commands::{ConnectionView, SegmentsView};
 use super::request::RequestView;
+use crate::category::FolderKept;
 pub use crate::job::{JobState, PauseReason as PausedReason};
 use crate::path::ConflictPolicy;
 use crate::ports::{AuthChallenge, FailureDetail};
@@ -52,6 +53,10 @@ pub struct JobView {
     /// The person set the category; otherwise the job's name and media
     /// type give it.
     pub is_category_chosen: bool,
+    /// Category sorting left the job in its folder, as its category's
+    /// would be too long (ARCHITECTURE §9.2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder_kept: Option<FolderKept>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub total_bytes: Option<u64>,
     pub completed_bytes: u64,

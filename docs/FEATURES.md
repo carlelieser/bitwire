@@ -789,7 +789,11 @@ User-editable.
   category's folder; until the file is first named after the probe, the
   folder follows the category, so a file the probe shows to be a PDF goes
   to Documents. A folder the person chose, at add or in `job.update`, is
-  never replaced.
+  never replaced. When the category's folder would make the job's path
+  longer than a folder may be, the job stays in the folder it has, and the
+  job says so: its details show, at its folder, that it stayed there
+  because the category's folder path would be too long, and the add
+  dialog's folder source says the same when it can know it before the add.
 - **Earlier jobs.** Jobs stored before categories existed get theirs from
   the built-in rules, by name and stored media type, when the engine opens
   the database.

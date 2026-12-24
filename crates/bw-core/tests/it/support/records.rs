@@ -44,5 +44,6 @@ pub fn record(state: State) -> JobRecord {
         category: bw_core::category::OTHER.to_owned(),
         is_category_chosen: false,
         is_folder_by_category: false,
+        folder_kept: None,
     }
 }

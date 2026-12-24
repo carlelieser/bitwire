@@ -3,6 +3,7 @@
 use std::fmt;
 use std::path::PathBuf;
 
+use crate::category::FolderKept;
 use crate::checksum::Checksum;
 use crate::ids::{JobId, QueueId, ResourceId};
 use crate::job::State;
@@ -137,6 +138,9 @@ pub struct JobRecord {
     /// The folder is its category's and follows the category until the
     /// file is first named.
     pub is_folder_by_category: bool,
+    /// Category sorting left the job in its folder, as its category's
+    /// would be too long; until sorting places it or its folder is set.
+    pub folder_kept: Option<FolderKept>,
     /// Another job's download replaced this finished job's file: removing
     /// it with its data, Open, and Reveal leave the file alone.
     pub is_file_replaced: bool,

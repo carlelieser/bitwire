@@ -1785,7 +1785,11 @@ Conventions:
   category's folder, by default `storage.default_dir` and the category's
   name): an add whose placed folder would pass the bound is refused at
   its row, `data.path` `inputs[3]`, and a job already added that sorting
-  would move past it keeps the folder it has. A
+  would move past it keeps the folder it has; the job then holds
+  `folderKept { reason: "tooLong", category }` in its view until sorting
+  places it or its folder is set. `job.previewNames` places each row as
+  `job.add` does, so a row whose placed folder would pass the bound is
+  refused there the same way, at its row, before the add. A
   checksum or name past its bound is `invalid_input` too, quoted only
   when short. The arithmetic: escaped as JSON, a byte takes at most six
   (a control character), so the link takes at most 384 KiB, the folder

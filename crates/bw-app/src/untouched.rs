@@ -47,5 +47,6 @@ pub(crate) fn untouched(id: JobId, queue: QueueId, input: Locator) -> JobRecord 
         category: String::new(),
         is_category_chosen: false,
         is_folder_by_category: false,
+        folder_kept: None,
     }
 }

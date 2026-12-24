@@ -74,6 +74,7 @@ pub fn job(n: u64, jobs: u64) -> JobRecord {
         category: if is_rare { RARE_CATEGORY } else { OTHER }.to_owned(),
         is_category_chosen: false,
         is_folder_by_category: false,
+        folder_kept: None,
         is_file_replaced: false,
         conflict: Default::default(),
     }

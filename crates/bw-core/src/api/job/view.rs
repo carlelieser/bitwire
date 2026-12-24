@@ -106,6 +106,7 @@ impl JobView {
             directory: texts.directory,
             category: job.category.clone(),
             is_category_chosen: job.is_category_chosen,
+            folder_kept: job.folder_kept.clone(),
             total_bytes: job.total_bytes,
             completed_bytes: job.completed_bytes,
             mime: texts.mime,

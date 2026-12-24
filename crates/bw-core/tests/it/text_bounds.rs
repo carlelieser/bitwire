@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use bw_core::api::MAX_FRAME_LEN;
 use bw_core::api::job::JobView;
 use bw_core::api::listing::{MAX_LISTED_BYTES, encoded_len};
+use bw_core::category::FolderKept;
 use bw_core::checksum::{
     Algorithm, Checksum, ChecksumOrigin, ChecksumScope, MAX_ALGORITHM_NAME_BYTES, MAX_CHECKSUM_TEXT_BYTES,
     MAX_CHECKSUMS, MAX_DIGEST_BYTES, with_added, with_found, with_pieces,
@@ -229,3 +230,18 @@ fn whole_file_checksums_found_after_pieces_fill_a_job_are_all_kept() {
     }
 }
 
+#[test]
+fn a_job_sorting_left_in_its_folder_says_so_in_its_view() {
+    let job = JobRecord {
+        folder_kept: Some(FolderKept::too_long("documents")),
+        ..record(failed())
+    };
+
+    let view = wire(&job);
+
+    assert_eq!(
+        view["folderKept"],
+        json!({ "reason": "tooLong", "category": "documents" })
+    );
+    assert!(wire(&record(failed())).get("folderKept").is_none());
+}
