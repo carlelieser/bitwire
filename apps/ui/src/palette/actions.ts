@@ -2,7 +2,7 @@
 
 import { toasts, type ToastQueue } from "../components/toasts";
 import type { EngineApi, JobsResult } from "../engine/rpc.gen";
-import { endSentence, reasonOf } from "../engine/errors";
+import { reasonOf } from "../engine/errors";
 import type { ClientSettingsStore } from "../settings/client";
 import { limitRefusal } from "../limits/refusal";
 import { limitParams } from "../limits/speedLimit";
@@ -25,16 +25,9 @@ function failing(queue: ToastQueue, what: string, call: () => Promise<unknown>, 
 
 const limitReason = (error: unknown) => limitRefusal(error) ?? reasonOf(error);
 
-/** The engine's matches for `query`; a failure shows as a toast, as the list's search says it, and leaves none. */
-function finding(api: EngineApi, queue: ToastQueue): Actions["findDownloads"] {
-  return async (query, limit) => {
-    try {
-      return (await api.jobList({ query, limit })).jobs;
-    } catch (error) {
-      queue.show({ message: `Bitwire couldn't search your downloads: ${endSentence(reasonOf(error))}` });
-      return [];
-    }
-  };
+/** The engine's newest matches for `query`. */
+function finding(api: EngineApi): Actions["findDownloads"] {
+  return async (query, limit) => (await api.jobList({ query, limit, sort: { by: "added", direction: "descending" } })).jobs;
 }
 
 export function paletteActions(deps: ActionDeps): Actions {
@@ -43,7 +36,7 @@ export function paletteActions(deps: ActionDeps): Actions {
   const all = (call: () => Promise<JobsResult>) => async () => void (await call());
   return {
     ...deps.window,
-    findDownloads: finding(api, queue),
+    findDownloads: finding(api),
     openSettings: (section) => shell.openSettings(section).then(() => undefined, (error: unknown) => void queue.show({ message: reasonOf(error) })),
     pauseAll: failing(queue, "pause the downloads", all(() => api.enginePauseAll())),
     resumeAll: failing(queue, "resume the downloads", all(() => api.engineResumeAll())),

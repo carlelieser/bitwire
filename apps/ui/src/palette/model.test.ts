@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { type Item, results, type Sources } from "./model";
+import { type Item, nextEnabled, results, type Sources } from "./model";
 
 const item = (id: string, group: Item["group"], label: string, aliases: string[] = []): Item => ({ id, group, label, aliases, run: () => undefined });
 
@@ -81,5 +81,29 @@ describe("results", () => {
     expect(ids("pau")).not.toContain("search-downloads");
     expect(ids("https://example.com/file.zip")).not.toContain("search-downloads");
     expect(ids("")).not.toContain("search-downloads");
+  });
+});
+
+describe("a note in the Downloads group's place", () => {
+  const note = { ...item("downloads:away", "Downloads", "Downloads can't be searched"), isDisabled: true };
+
+  it("replaces the group while the engine is away, with the commands still matching", () => {
+    const away: Sources = { ...sources, downloadsAway: note };
+
+    const found = results("pau", away, [], pauseVideo).map((entry) => entry.id);
+
+    expect(found).toEqual(["selection:pause", "downloads:away", "go:paused", "pause-all"]);
+  });
+
+  it("still offers the search row when the note is all there is", () => {
+    const away: Sources = { ...sources, downloadsAway: note };
+
+    expect(results("zzzz", away, [], []).map((entry) => entry.id)).toEqual(["search-downloads", "downloads:away"]);
+  });
+
+  it("skips a note when stepping", () => {
+    const items = [item("a", "Commands", "a"), note, item("b", "Commands", "b")];
+
+    expect([nextEnabled(items, 0, 1), nextEnabled(items, 2, -1), nextEnabled(items, 2, 1), nextEnabled([note], 0, 1)]).toEqual([2, 0, 0, -1]);
   });
 });

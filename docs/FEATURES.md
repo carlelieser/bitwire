@@ -3319,6 +3319,8 @@ global actions with placement `palette`, each prefixed by the plugin's
 name). Global actions with placement `tray` appear in a **Plugins** submenu
 of the tray menu.
 
+The Downloads group is read once typing has paused for 150 ms, and at the latest 1 s after the first keystroke of a run; an answer for an older text is never shown, and nothing says a read is under way. While the engine is away the group's place shows one row that can't be chosen, "Downloads can't be searched while Bitwire's engine is disconnected."; a failed read for the text in the field shows "Bitwire couldn't search your downloads: {reason}" there in the same way, and one for an older text shows nothing. The palette shows no toast for its search.
+
 Moving the Downloads group to the engine changes what a person sees, which
 the slice of the window that does it states in its notes: a query of some of
 a name's letters, such as "ubnt", no longer finds ubuntu.iso (a word of the

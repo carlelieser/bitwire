@@ -170,11 +170,27 @@ describe("downloads", () => {
     expect(calls[1]).toEqual(["showJob", "j0"]);
   });
 
-  it("asks nothing while the engine is away", async () => {
+  it("asks nothing while the engine is away, and offers a note that cannot be chosen in the group's place", async () => {
     const { built, calls } = context([job("a", "active", "ubuntu.iso")], { isDimmed: true });
+    const sources = buildSources(built);
 
-    expect(await buildSources(built).findDownloads("ubuntu")).toEqual([]);
+    expect(await sources.findDownloads("ubuntu")).toEqual([]);
+
     expect(calls).toEqual([]);
+    expect(sources.downloadsAway).toMatchObject({ group: "Downloads", label: "Downloads can't be searched while Bitwire's engine is disconnected.", isDisabled: true });
+  });
+
+  it("offers no away note while the engine is there", () => {
+    expect(buildSources(context([]).built).downloadsAway).toBeUndefined();
+  });
+
+  it("turns a refused read into a note that cannot be chosen, naming the reason", async () => {
+    const { built } = context([], { actions: { ...context([]).built.actions, findDownloads: () => Promise.reject(new Error("The search is too long.")) } });
+
+    const found = await buildSources(built).findDownloads("x");
+
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ group: "Downloads", label: "Bitwire couldn't search your downloads: The search is too long.", isDisabled: true });
   });
 });
 

@@ -1,11 +1,11 @@
 import { ArrowRight, CircleCheck, Download, History, Plus, Puzzle, Zap } from "lucide-solid";
-import { createMemo, createSignal, For, onMount, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onMount, Show, untrack } from "solid-js";
 import { Dynamic } from "solid-js/web";
 
 import { CommandSurface } from "../components";
 import { isComposingKey } from "../components/composition";
 import { createDownloads } from "./downloads";
-import { type GroupName, type Item, results, type Sources } from "./model";
+import { type GroupName, type Item, nextEnabled, results, type Sources } from "./model";
 import "./palette.css";
 
 export interface PaletteProps {
@@ -34,7 +34,7 @@ function withHeadings(items: readonly Item[]): Row[] {
 /** The fallback row is the offer of a search, not a result of one. */
 function countText(items: readonly Item[]): string {
   const count = items.length;
-  return items.every((item) => item.isFallback) ? "No matches" : `${count} ${count === 1 ? "result" : "results"}`;
+  return items.every((item) => item.isFallback || item.isDisabled) ? "No matches" : `${count} ${count === 1 ? "result" : "results"}`;
 }
 
 /** Type a command or search downloads (FEATURES §5 "Command palette"). */
@@ -55,17 +55,23 @@ function PaletteBody(props: PaletteProps) {
   const items = createMemo(() => results(query(), props.sources(), props.recent(), downloads()));
   const rows = createMemo(() => withHeadings(items()));
   const optionId = (index: number) => `palette-option-${index}`;
-  const move = (step: number) => {
-    const count = items().length;
-    if (count > 0) {
-      setActive((current) => (current + step + count) % count);
-      document.getElementById(optionId(active()))?.scrollIntoView({ block: "nearest" });
+  createEffect(() => {
+    const current = items()[active()];
+    if (current === undefined || current.isDisabled === true) {
+      setActive(Math.max(nextEnabled(items(), -1, 1), 0));
+    }
+  });
+  const move = (step: 1 | -1) => {
+    const next = nextEnabled(items(), active(), step);
+    if (next >= 0) {
+      setActive(next);
+      document.getElementById(optionId(next))?.scrollIntoView({ block: "nearest" });
     }
   };
-  const choose = (item: Item | undefined) => item !== undefined && props.onChoose(item);
+  const choose = (item: Item | undefined) => item !== undefined && item.isDisabled !== true && props.onChoose(item);
   const onKeyDown = (event: KeyboardEvent) => {
-    const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
-    if (step !== 0) {
+    const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : undefined;
+    if (step !== undefined) {
       event.preventDefault();
       move(step);
     } else if (event.key === "Enter" && !isComposingKey(event)) {
@@ -101,7 +107,7 @@ function PaletteBody(props: PaletteProps) {
           {(row, index) => (
             <>
               <Show when={row.heading}>{(heading) => <li class="palette-heading" role="presentation">{heading()}</li>}</Show>
-              <li id={optionId(index())} class="palette-option" role="option" aria-selected={index() === active()} onMouseMove={() => setActive(index())} onClick={() => choose(row.item)}>
+              <li id={optionId(index())} class="palette-option" role="option" aria-selected={index() === active()} aria-disabled={row.item.isDisabled} onMouseMove={() => row.item.isDisabled !== true && setActive(index())} onClick={() => choose(row.item)}>
                 <GroupIcon group={row.item.iconOf ?? row.item.group} />
                 <span class="palette-label">{row.item.label}</span>
                 <Show when={row.item.hint}>{(hint) => <kbd class="palette-hint">{hint()}</kbd>}</Show>

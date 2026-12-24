@@ -8,6 +8,7 @@ import type { ClientSettings } from "../settings/client";
 import type { Counts } from "../sidebar/counts";
 import { ALL, STATE_ORDER, type View } from "../sidebar/views";
 import type { JobView } from "../engine/rpc.gen";
+import { endSentence, reasonOf } from "../engine/errors";
 import { formatRate } from "../limits/rate";
 import type { Item, Sources } from "./model";
 
@@ -20,7 +21,7 @@ export interface Actions {
   showView: (view: View) => void;
   openSettings: (section?: SectionId) => Promise<void>;
   add: (text: string) => void;
-  /** Up to `limit` jobs the engine finds for `query`; a refusal is reported and leaves none. */
+  /** Up to `limit` jobs the engine finds for `query`, newest first; a refusal rejects. */
   findDownloads: (query: string, limit: number) => Promise<JobView[]>;
   /** Fills the job list's search field with `text` and puts the focus in it. */
   searchDownloads: (text: string) => void;
@@ -157,12 +158,21 @@ function commandItems(context: PaletteContext): Item[] {
   ];
 }
 
+const noteItem = (id: string, label: string): Item => ({ id: `downloads:${id}`, group: "Downloads", label, isDisabled: true, run: () => undefined });
+
+const DOWNLOADS_AWAY = "Downloads can't be searched while Bitwire's engine is disconnected.";
+
+/** A failed read is a row in the group's place; `createDownloads` drops it when the text has moved on. */
 async function downloadItems(context: PaletteContext, query: string): Promise<Item[]> {
   if (context.isDimmed) {
     return [];
   }
-  const jobs = await context.actions.findDownloads(query, DOWNLOAD_MATCHES);
-  return jobs.map((job) => ({ id: `job:${job.id}`, group: "Downloads", label: job.name, run: () => context.actions.showJob(job.id) }));
+  try {
+    const jobs = await context.actions.findDownloads(query, DOWNLOAD_MATCHES);
+    return jobs.map((job) => ({ id: `job:${job.id}`, group: "Downloads", label: job.name, run: () => context.actions.showJob(job.id) }));
+  } catch (error) {
+    return [noteItem("failed", `Bitwire couldn't search your downloads: ${endSentence(reasonOf(error))}`)];
+  }
 }
 
 /** The typed `limit 5` or `limit off`, which stands for the listed item of the same limit. */
@@ -181,6 +191,7 @@ export function buildSources(context: PaletteContext): Sources {
     commands: commandItems(context),
     pluginActions: context.isDimmed ? [] : (context.pluginActions ?? []),
     findDownloads: (query) => downloadItems(context, query),
+    downloadsAway: context.isDimmed ? noteItem("away", DOWNLOADS_AWAY) : undefined,
     addLink: (url) => ({ id: "add-link", group: "Top", label: `Add ${url}`, run: () => context.actions.add(url) }),
     speedLimit: (rate) => typedLimit(context, rate),
     searchDownloads: (query) => ({ id: "search-downloads", group: "Top", iconOf: "Downloads", isFallback: true, label: `Search downloads for '${query}'`, run: () => context.actions.searchDownloads(query) }),

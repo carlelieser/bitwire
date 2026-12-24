@@ -19,22 +19,22 @@ function setup(api: Partial<EngineApi>, shell: { openSettings?: (section?: strin
 }
 
 describe("paletteActions", () => {
-  it("reads the engine's matches for the typed text", async () => {
+  it("reads the engine's newest matches for the typed text", async () => {
     const reads: unknown[] = [];
     const { actions } = setup({ jobList: (params: unknown) => (reads.push(params), Promise.resolve({ jobs: [{ id: "j1", name: "ubuntu.iso" }] })) } as unknown as Partial<EngineApi>);
 
     const found = await actions.findDownloads("ubuntu", 5);
 
-    expect(reads).toEqual([{ query: "ubuntu", limit: 5 }]);
+    expect(reads).toEqual([{ query: "ubuntu", limit: 5, sort: { by: "added", direction: "descending" } }]);
     expect(found.map((entry) => entry.id)).toEqual(["j1"]);
   });
 
-  it("leaves the group out and says why when the engine refuses the read", async () => {
+  it("rejects with the engine's refusal and shows no toast", async () => {
     const { actions, queue } = setup({ jobList: () => Promise.reject(new Error("The search is too long.")) } as unknown as Partial<EngineApi>);
 
-    expect(await actions.findDownloads("x", 5)).toEqual([]);
+    await expect(actions.findDownloads("x", 5)).rejects.toThrow("The search is too long.");
 
-    expect(queue.items.map((toast) => toast.message)).toEqual(["Bitwire couldn't search your downloads: The search is too long."]);
+    expect(queue.items).toEqual([]);
   });
 
   it("pauses and resumes everything through the engine", async () => {
