@@ -52,13 +52,54 @@ describe("fixture server", () => {
     expect(server?.records.at(-1)).toMatchObject({ path: "/files/small.bin", status: 206, bytesSent: 100 });
   });
 
-  it("answers FX-503 with Retry-After once, then the file", async () => {
+  it("counts as sent only what a client that stops reading could take", async () => {
     const base = await startServer();
+    const response = await fetch(`${base}/flaky/large.bin`);
+    const reader = response.body!.getReader();
+    await reader.read();
+    await reader.cancel();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(server?.records.at(-1)?.bytesSent ?? 0).toBeLessThan(20_000_000);
+  });
+
+  it("serves FX-503 normally until armed, then answers 503 with Retry-After once", async () => {
+    const base = await startServer();
+    expect((await fetch(`${base}/busy/small.bin`, { headers: { Range: "bytes=0-0" } })).status).toBe(206);
+    server?.armBusy();
     const first = await fetch(`${base}/busy/small.bin`);
     expect(first.status).toBe(503);
     expect(first.headers.get("retry-after")).toBe("30");
     const second = await fetch(`${base}/busy/small.bin`);
     expect(second.status).toBe(200);
+  });
+
+  it("paces FX-LARGE across connections, not per connection", async () => {
+    const base = await startServer();
+    const started = Date.now();
+    const ranges = ["bytes=0-999999", "bytes=1000000-1999999"];
+    await Promise.all(ranges.map(async (range) => (await fetch(`${base}/files/large.bin`, { headers: { Range: range } })).arrayBuffer()));
+    expect(Date.now() - started).toBeGreaterThanOrEqual(450);
+  });
+
+  it("cuts FX-500 once 30 % is sent, answers 500 until switched off, then serves it", async () => {
+    const base = await startServer();
+    const cut = await fetch(`${base}/flaky/large.bin`).then((r) => r.arrayBuffer()).then(() => "whole", () => "cut");
+    expect(cut).toBe("cut");
+    expect(server?.failingSince).toBeTypeOf("number");
+    expect((await fetch(`${base}/flaky/large.bin`, { headers: { Range: "bytes=0-9" } })).status).toBe(500);
+    server?.stopFailing();
+    expect((await fetch(`${base}/flaky/large.bin`, { headers: { Range: "bytes=0-9" } })).status).toBe(206);
+  });
+
+  it("forgets the log and every fault on reset", async () => {
+    const base = await startServer();
+    server?.armBusy();
+    await fetch(`${base}/busy/small.bin`);
+    server?.reset();
+    expect(server?.records).toEqual([]);
+    expect((await fetch(`${base}/busy/small.bin`)).status).toBe(200);
+    server?.armBusy();
+    expect((await fetch(`${base}/busy/small.bin`)).status).toBe(503);
   });
 
   it("publishes FX-SIDECAR's digest in its .sha256 file", async () => {

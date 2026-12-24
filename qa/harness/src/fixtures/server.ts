@@ -6,6 +6,9 @@ import { FIXTURES, type Fixture } from "./catalog.ts";
 import { fixtureBytes, fixtureDigest } from "./content.ts";
 
 export type RequestRecord = {
+  /** When the request arrived, host clock, ms. */
+  startedAt: number;
+  /** When the response ended. */
   at: number;
   connection: number;
   method: string;
@@ -28,9 +31,15 @@ export class FixtureServer {
   private readonly connections = new WeakMap<Socket, number>();
   private nextConnection = 1;
   private sentByPath = new Map<string, number>();
+  /** When a paced fixture may send its next piece, across all its connections (the pace is the file's, not a connection's). */
+  private pacedUntil = new Map<string, number>();
   private isFailing = false;
   private isFailArmed = true;
+  /** When FX-500 switched to failing (host clock, ms), if it has. */
+  failingSince: number | undefined;
+  private isBusyArmed = false;
   private busyAnswered = new Set<string>();
+  private openByPath = new Map<string, number>();
 
   constructor(logPath: string) {
     this.logPath = logPath;
@@ -50,6 +59,34 @@ export class FixtureServer {
     return new Promise((resolve) => this.server.close(() => resolve()));
   }
 
+  /** Forgets every fault's state and the request log, so each scenario starts from the documented fixtures. */
+  reset(): void {
+    this.records.length = 0;
+    this.sentByPath.clear();
+    this.pacedUntil.clear();
+    this.isFailing = false;
+    this.isFailArmed = true;
+    this.failingSince = undefined;
+    this.isBusyArmed = false;
+    this.busyAnswered.clear();
+    this.openByPath.clear();
+  }
+
+  /** From now on FX-503 answers its next request with 503 and Retry-After, once (after the add dialog's probe). */
+  armBusy(): void {
+    this.isBusyArmed = true;
+  }
+
+  /** Responses for the path still being sent. */
+  openRequestsFor(path: string): number {
+    return this.openByPath.get(path) ?? 0;
+  }
+
+  /** Requests for one path, oldest first. */
+  requestsFor(path: string): RequestRecord[] {
+    return this.records.filter((record) => record.path === path);
+  }
+
   /** Ends the FX-500 failure period; the file is then served normally. */
   stopFailing(): void {
     this.isFailing = false;
@@ -57,14 +94,17 @@ export class FixtureServer {
   }
 
   private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const startedAt = Date.now();
     const path = new URL(request.url ?? "/", "http://fixture").pathname;
+    this.openByPath.set(path, this.openRequestsFor(path) + 1);
     const sidecar = FIXTURES.find((fixture) => `${fixture.path}.sha256` === path && fixture.id === "FX-SIDECAR");
     const fixture = FIXTURES.find((candidate) => candidate.path === path);
     let sent = 0;
     if (sidecar) sent = this.sendText(response, `${fixtureDigest(sidecar.seed, sidecar.size)}  file.iso\n`);
     else if (!fixture || fixture.behaviour.kind === "notFound") this.sendStatus(response, 404);
     else sent = await this.sendFixture(fixture, request, response);
-    this.record(request, response.statusCode, sent, path);
+    this.openByPath.set(path, this.openRequestsFor(path) - 1);
+    this.record(request, { status: response.statusCode, bytesSent: sent, path, startedAt });
   }
 
   private async sendFixture(fixture: Fixture, request: IncomingMessage, response: ServerResponse): Promise<number> {
@@ -85,7 +125,7 @@ export class FixtureServer {
 
   private refusal(fixture: Fixture): { status: number; headers: Record<string, string> } | undefined {
     const behaviour = fixture.behaviour;
-    if (behaviour.kind === "busyOnce" && !this.busyAnswered.has(fixture.path)) {
+    if (behaviour.kind === "busyOnce" && this.isBusyArmed && !this.busyAnswered.has(fixture.path)) {
       this.busyAnswered.add(fixture.path);
       return { status: 503, headers: { "Retry-After": String(behaviour.retryAfterSeconds) } };
     }
@@ -117,21 +157,36 @@ export class FixtureServer {
     let sent = 0;
     for (let at = range.start; at < range.end; at += PIECE) {
       if (response.destroyed) break;
+      if (fixture.behaviour.kind === "failWhenSwitched" && this.isFailing) {
+        response.destroy();
+        break;
+      }
       const piece = fixtureBytes(fixture.seed, at, Math.min(range.end, at + PIECE));
       response.write(piece);
       sent += piece.length;
       this.countSent(fixture, piece.length);
-      if (fixture.behaviour.kind === "paced") await delay((piece.length / fixture.behaviour.bytesPerSecond) * 1000);
+      if (fixture.behaviour.kind === "paced") await this.pace(fixture.path, piece.length / fixture.behaviour.bytesPerSecond);
+      if (response.writableNeedDrain) await drained(response);
     }
-    response.end();
+    if (!response.destroyed) response.end();
     return sent;
+  }
+
+  private async pace(path: string, seconds: number): Promise<void> {
+    const slot = Math.max(Date.now(), this.pacedUntil.get(path) ?? 0) + seconds * 1000;
+    this.pacedUntil.set(path, slot);
+    await delay(slot - Date.now());
   }
 
   private countSent(fixture: Fixture, bytes: number): void {
     const total = (this.sentByPath.get(fixture.path) ?? 0) + bytes;
     this.sentByPath.set(fixture.path, total);
     const isPastFailPoint = total >= fixture.size * FAIL_FRACTION;
-    if (fixture.behaviour.kind === "failWhenSwitched" && this.isFailArmed && isPastFailPoint) this.isFailing = true;
+    const isSwitching = fixture.behaviour.kind === "failWhenSwitched" && this.isFailArmed && !this.isFailing;
+    if (isSwitching && isPastFailPoint) {
+      this.isFailing = true;
+      this.failingSince = Date.now();
+    }
   }
 
   private sendText(response: ServerResponse, text: string): number {
@@ -145,15 +200,13 @@ export class FixtureServer {
     response.end();
   }
 
-  private record(request: IncomingMessage, status: number, bytesSent: number, path: string): void {
+  private record(request: IncomingMessage, answer: Omit<RequestRecord, "at" | "connection" | "method" | "range">): void {
     const entry: RequestRecord = {
+      ...answer,
       at: Date.now(),
       connection: this.connections.get(request.socket) ?? 0,
       method: request.method ?? "",
-      path,
       range: request.headers.range ?? null,
-      status,
-      bytesSent,
     };
     this.records.push(entry);
     appendFileSync(this.logPath, `${JSON.stringify(entry)}\n`);
@@ -166,4 +219,20 @@ export function parseRange(header: string | undefined, size: number): Range & { 
   const start = Number(match[1]);
   const end = match[2] ? Math.min(size, Number(match[2]) + 1) : size;
   return { start, end, partial: true };
+}
+
+/**
+ * Waits until the client has taken what the socket holds, so `bytesSent` counts what the client could read and not
+ * a whole range queued in memory for a client that stopped reading (the measure of bytes fetched again).
+ */
+function drained(response: ServerResponse): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      response.off("drain", done);
+      response.off("close", done);
+      resolve();
+    };
+    response.once("drain", done);
+    response.once("close", done);
+  });
 }
