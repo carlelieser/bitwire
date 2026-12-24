@@ -92,6 +92,24 @@ async fn an_invalid_config_file_is_an_invalid_configuration_with_the_engines_mes
     );
 }
 
+/// A `config.toml` in the home folder that is not TOML is still the file
+/// to set aside: the window tells it by the refusal's kind, not by finding
+/// the file's path in the reason (A-123), and the reason, shown in full,
+/// quotes none of the file.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_config_file_in_the_home_folder_that_is_not_toml_is_an_invalid_configuration() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let data_dir = dir.path().join("data");
+    let path = write_config(&data_dir, "[connections]\nper_job = S3NT1NEL S3NT1NEL\n");
+    let home = format!("export HOME='{}'", dir.path().display());
+
+    let failure = refused(&Folders::in_data(data_dir), &launcher(dir.path(), &home)).await;
+
+    assert_eq!(failure.reason, Reason::InvalidConfiguration, "{failure}");
+    assert!(failure.cause.contains(&path.display().to_string()), "{failure}");
+    assert!(!failure.cause.contains("S3NT1NEL"), "{failure}");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_notice_said_after_the_refusal_is_not_taken_for_it() {
     let dir = tempfile::tempdir().expect("temp dir");
