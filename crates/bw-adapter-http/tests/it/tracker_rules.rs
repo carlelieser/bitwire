@@ -7,6 +7,7 @@ use std::net::IpAddr;
 use std::task::Poll;
 
 use bw_core::client::client_version;
+use bw_core::net::BLOCKED_PORTS;
 use bw_core::ports::TrackerPort;
 use bw_core::torrent::announce::TrackerErrorKind;
 use url::Url;
@@ -42,6 +43,27 @@ fn a_tracker_on_a_blocked_port_is_refused_before_any_lookup() {
             (TrackerErrorKind::Unsupported, expected),
             "{url}"
         );
+    }
+
+    assert!(network.lookups().is_empty(), "nothing was looked up");
+    assert!(network.binds().is_empty(), "nothing was sent");
+}
+
+#[test]
+fn every_blocked_port_is_refused_on_every_scheme() {
+    let network = FakeNetwork::new();
+    let (client, _clock) = on(&network);
+
+    for port in BLOCKED_PORTS {
+        for scheme in ["http", "https", "udp"] {
+            let url = format!("{scheme}://tracker.test:{port}/announce");
+            let expected = format!("port {port} is used by another service");
+            assert_eq!(
+                refusal(&client, &url),
+                (TrackerErrorKind::Unsupported, expected),
+                "{url}"
+            );
+        }
     }
 
     assert!(network.lookups().is_empty(), "nothing was looked up");
