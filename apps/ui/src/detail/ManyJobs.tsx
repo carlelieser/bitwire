@@ -1,7 +1,7 @@
 import { For, Index, Show } from "solid-js";
 
 import { Button, ProgressBar } from "../components";
-import { ACTION_LABELS } from "../jobs/actions";
+import { ACTION_LABELS, sizeLimit } from "../jobs/actions";
 import { applicable, type Command } from "../jobs/commands";
 import { formatSize, percent, type SizeBase, VIEW_LABELS } from "../jobs/format";
 import type { Row } from "../jobs/table";
@@ -41,7 +41,7 @@ export function ManyJobs(props: { rows: readonly Row[]; sizeBase: SizeBase; isDi
         </Index>
       </dl>
       <div class="actions">
-        <For each={commands()}>{(command) => <Button disabled={props.isDisabled} onClick={() => run(command)}>{ACTION_LABELS[command]}</Button>}</For>
+        <For each={commands()}>{(command) => <Button disabled={props.isDisabled || sizeLimit(command, props.rows.length).isDisabled} hint={sizeLimit(command, props.rows.length).hint} onClick={() => run(command)}>{ACTION_LABELS[command]}</Button>}</For>
       </div>
     </div>
   );

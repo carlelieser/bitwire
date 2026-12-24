@@ -23,6 +23,8 @@ export interface MenuItemSpec {
   /** Set for an item that switches something on or off; the menu reads it as a checkbox. */
   isChecked?: boolean;
   isDisabled?: boolean;
+  /** Says why the item is disabled, as a tooltip and to a screen reader. */
+  hint?: string;
 }
 
 export interface MenuProps {
@@ -112,7 +114,7 @@ function Leaf(props: { item: MenuItemSpec; onSelect: (id: string) => void }) {
     <Show
       when={props.item.isChecked !== undefined}
       fallback={
-        <DropdownMenu.Item class="bw-menu-item" data-menu-item={props.item.id} disabled={props.item.isDisabled} onSelect={() => props.onSelect(props.item.id)}>
+        <DropdownMenu.Item class="bw-menu-item" data-menu-item={props.item.id} disabled={props.item.isDisabled} title={props.item.hint} onSelect={() => props.onSelect(props.item.id)}>
           {props.item.label}
         </DropdownMenu.Item>
       }

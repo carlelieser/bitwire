@@ -34,7 +34,7 @@ export function menuModel(entries: readonly (readonly MenuEntry[])[]): MenuModel
       const label = ACTION_LABELS[entry.action];
       if (entry.targets === undefined) {
         choices.set(entry.action, { action: entry.action, ids: entry.ids });
-        return { id: entry.action, label };
+        return entry.isDisabled === true ? { id: entry.action, label, isDisabled: true, hint: entry.hint ?? "" } : { id: entry.action, label };
       }
       return { id: entry.action, label, items: queueItems(entry, choices) };
     }),

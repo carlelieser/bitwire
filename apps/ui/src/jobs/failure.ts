@@ -15,3 +15,13 @@ export function commandRunner(api: EngineApi, queue: ToastQueue = toasts) {
       .catch((error: unknown) => queue.show({ message: `Bitwire couldn't ${command} ${what}: ${reasonOf(error)}` }));
   };
 }
+
+/** Resumes every paused download, wherever it is listed; a failure shows as a toast. */
+export function resumeAllRunner(api: EngineApi, queue: ToastQueue = toasts) {
+  return () => {
+    api
+      .jobResume({ filter: { state: "paused" } })
+      .then((result) => showSkipped(queue, "resume", result, (result.changedCount ?? 0) + (result.skippedCount ?? 0)))
+      .catch((error: unknown) => queue.show({ message: `Bitwire couldn't resume the downloads: ${reasonOf(error)}` }));
+  };
+}

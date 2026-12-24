@@ -5,10 +5,9 @@ import type { EngineTransport } from "../engine/transport";
 import { actionRunner, createRedownload } from "./hooks";
 import { redownloadDialog } from "./redownload";
 import type { Shell } from "../shell";
-import { JobTable, type Row } from "./table";
 
-function row(id: string, completedBytes: number): Row {
-  return { job: { id, name: `${id}.zip`, state: "failed" as JobState, completedBytes } as JobView, speed: 0, connections: 0, revision: 0 };
+function row(id: string, completedBytes: number): JobView {
+  return { id, name: `${id}.zip`, state: "failed" as JobState, completedBytes } as JobView;
 }
 
 describe("redownloadDialog", () => {
@@ -31,35 +30,42 @@ describe("redownloadDialog", () => {
 
 function setup() {
   const calls: { method: string; params: unknown }[] = [];
-  const transport = { call: (method: string, params: unknown) => (calls.push({ method, params }), Promise.resolve({ jobs: [] })) } as unknown as EngineTransport;
-  const api = new EngineApi(transport);
-  const table = new JobTable();
-  const jobs = [row("a", 5).job, row("b", 7).job];
-  table.load(jobs);
-  return { api, table, calls };
+  const jobs = [row("a", 5), row("b", 7)];
+  const transport = {
+    call: (method: string, params: { ids?: string[] }) => (calls.push({ method, params }), Promise.resolve({ jobs: method === "job.list" ? jobs.filter((job) => params.ids?.includes(job.id)) : [] })),
+  } as unknown as EngineTransport;
+  return { api: new EngineApi(transport), calls };
 }
 
 describe("the re-download question", () => {
-  it("sends nothing until it is confirmed", () => {
-    const { api, table, calls } = setup();
-    const redownload = createRedownload(api, table);
-    redownload.ask(["a", "b"]);
+  it("reads the jobs by id when asked and restarts only when confirmed", async () => {
+    const { api, calls } = setup();
+    const redownload = createRedownload(api);
+    await redownload.ask(["a", "b"]);
 
-    expect(redownload.rows()?.map((one) => one.job.id)).toEqual(["a", "b"]);
-    expect(calls).toEqual([]);
+    expect(redownload.jobs()?.map((job) => job.id)).toEqual(["a", "b"]);
+    expect(calls).toEqual([{ method: "job.list", params: { ids: ["a", "b"], limit: 1000 } }]);
 
-    redownload.confirm(redownload.rows() ?? []);
-    expect(calls).toEqual([{ method: "job.retry", params: { ids: ["a", "b"], isRestart: true } }]);
+    redownload.confirm(redownload.jobs() ?? []);
+    expect(calls[1]).toEqual({ method: "job.retry", params: { ids: ["a", "b"], isRestart: true } });
   });
 
-  it("sends nothing when it is dismissed", () => {
-    const { api, table, calls } = setup();
-    const redownload = createRedownload(api, table);
-    redownload.ask(["a"]);
+  it("leaves out a job gone since it was selected and asks about the rest", async () => {
+    const { api } = setup();
+    const redownload = createRedownload(api);
+    await redownload.ask(["a", "gone", "b"]);
+
+    expect(redownload.jobs()?.map((job) => job.id)).toEqual(["a", "b"]);
+  });
+
+  it("sends nothing when it is dismissed", async () => {
+    const { api, calls } = setup();
+    const redownload = createRedownload(api);
+    await redownload.ask(["a"]);
     redownload.close();
 
-    expect(redownload.rows()).toBeNull();
-    expect(calls).toEqual([]);
+    expect(redownload.jobs()).toBeNull();
+    expect(calls.map((call) => call.method)).toEqual(["job.list"]);
   });
 
   it("asks for every entry point that runs the restart action, and leaves retry alone", () => {

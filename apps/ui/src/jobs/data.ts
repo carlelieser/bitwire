@@ -50,7 +50,6 @@ export function createJobsData(transport: EngineTransport, sidebar: SidebarState
     return current === null ? undefined : countOf(current, sidebar.view());
   };
   const hasHadJobs = createHistory(api, () => (counts()?.all ?? 0) > 0, (error) => setFailure(`Bitwire couldn't load your download history: ${reasonOf(error)}`));
-  const pausedIds = () => [...table.jobs()].filter((job) => job.state === "paused").map((job) => job.id);
   createEffect(() => sidebar.setQueues(queues()));
   createEffect(() => {
     const live = liveCategories();
@@ -65,7 +64,7 @@ export function createJobsData(transport: EngineTransport, sidebar: SidebarState
       refresh.now();
     }),
   );
-  return { api, table, refresh, onApplied, failure, queueNames, liveCategories, categories: () => liveCategories().items, categoryLabels, isCategoriesLoaded: () => liveCategories().isLoaded, counts, viewCount, pausedIds, hasHadJobs };
+  return { api, table, refresh, onApplied, failure, queueNames, liveCategories, categories: () => liveCategories().items, categoryLabels, isCategoriesLoaded: () => liveCategories().isLoaded, counts, viewCount, hasHadJobs };
 }
 
 export type JobsData = ReturnType<typeof createJobsData>;
