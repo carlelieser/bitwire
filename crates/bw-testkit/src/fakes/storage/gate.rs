@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use tokio::sync::watch;
 
@@ -6,6 +6,8 @@ use tokio::sync::watch;
 #[derive(Debug)]
 pub(super) struct Gate {
     is_set: AtomicBool,
+    /// Calls let through before the one held.
+    passing: AtomicUsize,
     /// Calls held now.
     held: watch::Sender<usize>,
     is_open: watch::Sender<bool>,
@@ -15,6 +17,7 @@ impl Default for Gate {
     fn default() -> Self {
         Self {
             is_set: AtomicBool::new(false),
+            passing: AtomicUsize::new(0),
             held: watch::Sender::new(0),
             is_open: watch::Sender::new(true),
         }
@@ -23,6 +26,12 @@ impl Default for Gate {
 
 impl Gate {
     pub(super) fn set(&self) {
+        self.set_after(0);
+    }
+
+    /// Holds the call after the next `passing`.
+    pub(super) fn set_after(&self, passing: usize) {
+        self.passing.store(passing, Ordering::SeqCst);
         self.is_open.send_replace(false);
         self.is_set.store(true, Ordering::SeqCst);
     }
@@ -40,6 +49,14 @@ impl Gate {
     }
 
     pub(super) async fn pass(&self) {
+        if !self.is_set.load(Ordering::SeqCst) {
+            return;
+        }
+        let passing = self.passing.load(Ordering::SeqCst);
+        if passing > 0 {
+            self.passing.store(passing - 1, Ordering::SeqCst);
+            return;
+        }
         if !self.is_set.swap(false, Ordering::SeqCst) {
             return;
         }

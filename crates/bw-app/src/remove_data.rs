@@ -6,7 +6,7 @@
 //! Undo no longer holds it. The work of both stays owed in the store, and
 //! the next start finishes it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use bw_core::ids::{JobId, RemovalId};
 use bw_core::path::{PartHandle, TargetPath};
@@ -17,7 +17,7 @@ use bw_core::ports::{
 
 use crate::Engine;
 use crate::remove_batch::BatchRemoved;
-use crate::remove_torrent::{TorrentWork, deal_with_torrent};
+use crate::remove_torrent::TorrentWork;
 
 /// What a removed job's data needs once the job is off the list.
 pub(crate) enum Work {
@@ -35,7 +35,7 @@ impl Work {
     fn is_on_disk(&self) -> bool {
         match self {
             Self::Trash(_) | Self::Discard(Some(_)) => true,
-            Self::Torrent(work) => !(work.trash.is_empty() && work.discard.is_empty()),
+            Self::Torrent(work) => !work.entries.is_empty(),
             Self::Nothing | Self::Discard(None) => false,
         }
     }
@@ -45,8 +45,7 @@ impl Work {
         let work = match self {
             Self::Trash(file) => FileWork::Trash(file.as_path().to_path_buf()),
             Self::Discard(Some(target)) => FileWork::Discard(target.as_path().to_path_buf()),
-            // A torrent's work is not kept owed yet: a crash part-way
-            // leaves the rest of its files where they are.
+            Self::Torrent(work) if self.is_on_disk() => work.owed(),
             Self::Nothing | Self::Discard(None) | Self::Torrent(_) => return None,
         };
         Some(RemovalWork { job, work })
@@ -74,6 +73,19 @@ pub(crate) enum Dealt {
     Final,
     /// A stop's bound passed while its data moved: where it is is unknown.
     Unknown,
+    /// Dealt with as it says, but the store missed how far a file got, so
+    /// the work stays owed and the next start finds it done (A-113).
+    Unrecorded(Box<Dealt>),
+}
+
+impl Dealt {
+    /// This, with the first refusal's kind when entries stayed.
+    pub(crate) fn kept_for(self, kept: Option<StorageErrorKind>) -> Self {
+        match kept {
+            Some(kind) => Self::Kept(Box::new(self), kind),
+            None => self,
+        }
+    }
 }
 
 impl Engine {
@@ -84,7 +96,14 @@ impl Engine {
         let mut dealt = HashMap::with_capacity(taken.len());
         let mut owed = Vec::new();
         for (id, work) in taken {
-            match self.deal_with_until_stop(work).await {
+            let outcome = match self.deal_with_until_stop(*id, work).await {
+                Ok(Dealt::Unrecorded(one)) => {
+                    owed.push(*id);
+                    Ok(*one)
+                }
+                outcome => outcome,
+            };
+            match outcome {
                 Ok(Dealt::Kept(one, kind)) => {
                     removed.data_kept.push((*id, kind));
                     removed.trashed += usize::from(one.has_trashed());
@@ -103,10 +122,16 @@ impl Engine {
             }
         }
         self.clear_owed(taken, &owed).await;
-        let removals = &self.core.shared.removals;
         let ids = taken.iter().map(|(id, _)| *id).collect();
-        removals.settle(undo, &ids, |removed| match dealt.remove(&removed.job.id) {
-            Some(Dealt::Final | Dealt::Unknown | Dealt::Kept(..)) => false,
+        self.settle_undo(undo, &ids, dealt);
+        removed
+    }
+
+    /// Keeps in `undo` the jobs whose files can come back, as `dealt` says.
+    fn settle_undo(&self, undo: RemovalId, ids: &HashSet<JobId>, mut dealt: HashMap<JobId, Dealt>) {
+        let removals = &self.core.shared.removals;
+        removals.settle(undo, ids, |removed| match dealt.remove(&removed.job.id) {
+            Some(Dealt::Final | Dealt::Unknown | Dealt::Kept(..) | Dealt::Unrecorded(_)) => false,
             Some(Dealt::Restorable(trashed)) => {
                 removed.trashed = trashed;
                 true
@@ -117,19 +142,18 @@ impl Engine {
             }
             None => true,
         });
-        removed
     }
 
     /// [`Engine::deal_with`] within a stop's bound: work on disk not begun
     /// by then leaves the data where it is, and the job is reported as kept.
-    async fn deal_with_until_stop(&self, work: &Work) -> Result<Dealt, Stayed> {
+    async fn deal_with_until_stop(&self, id: JobId, work: &Work) -> Result<Dealt, Stayed> {
         if !work.is_on_disk() {
-            return self.deal_with(work).await.map_err(Stayed::Refused);
+            return self.deal_with(id, work).await.map_err(Stayed::Refused);
         }
         if self.is_past_stop_bound() {
             return Err(Stayed::Unbegun);
         }
-        let dealt = self.until_stop(self.deal_with(work)).await;
+        let dealt = self.until_stop(self.deal_with(id, work)).await;
         dealt.unwrap_or(Ok(Dealt::Unknown)).map_err(Stayed::Refused)
     }
 
@@ -149,14 +173,14 @@ impl Engine {
         }
     }
 
-    async fn deal_with(&self, work: &Work) -> Result<Dealt, StorageErrorKind> {
+    async fn deal_with(&self, id: JobId, work: &Work) -> Result<Dealt, StorageErrorKind> {
         let storage = &*self.core.shared.storage;
         match work {
             Work::Nothing => Ok(Dealt::Restorable(None)),
             Work::Trash(file) => trash_file(storage, file).await.map(Dealt::Restorable),
             Work::Discard(None) => Ok(Dealt::Final),
             Work::Discard(Some(target)) => discard_part(storage, target).await.map(|()| Dealt::Final),
-            Work::Torrent(work) => deal_with_torrent(storage, work).await,
+            Work::Torrent(work) => Ok(self.deal_with_torrent(id, work).await),
         }
     }
 }
@@ -166,7 +190,7 @@ impl Dealt {
         match self {
             Self::Restorable(trashed) => trashed.is_some(),
             Self::RestorableFiles(files) => !files.is_empty(),
-            Self::Kept(dealt, _) => dealt.has_trashed(),
+            Self::Kept(dealt, _) | Self::Unrecorded(dealt) => dealt.has_trashed(),
             Self::Final | Self::Unknown => false,
         }
     }

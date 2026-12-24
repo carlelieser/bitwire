@@ -29,9 +29,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use bw_core::path::{ConflictPolicy, FinalPath, NameFolding, PartHandle, TargetPath};
-use bw_core::ports::{
-    Beneath, FinishedFile, FreeSpace, Preallocate, StorageError, StoragePort, Trashed,
-};
+use bw_core::ports::{Beneath, FinishedFile, FreeSpace, Preallocate, StorageError, StoragePort, Trashed};
 use bytes::Bytes;
 
 use crate::io::{blocking, storage_error};
@@ -244,6 +242,11 @@ impl StoragePort for FsStorage {
             modified: opened.modified,
             identity: opened.identity,
         })
+    }
+
+    async fn remove_dir_if_empty(&self, folder: &Path) -> Result<(), StorageError> {
+        let folder = folder.to_owned();
+        blocking("remove_dir_if_empty", move || folder::remove_if_empty(&folder)).await
     }
 
     async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError> {

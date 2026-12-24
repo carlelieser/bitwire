@@ -13,6 +13,7 @@ use bytes::Bytes;
 mod beneath;
 mod create;
 mod finished;
+mod folders;
 mod gate;
 mod inspect;
 mod journal;
@@ -61,6 +62,8 @@ struct State {
     folding: NameFolding,
     /// The operation whose next call fails.
     failing: Option<(&'static str, StorageErrorKind)>,
+    /// The operation every call of which fails once this many more pass.
+    failing_after: Option<(&'static str, usize)>,
     /// What the storage did, in order.
     ops: Vec<StorageOp>,
 }
@@ -248,6 +251,10 @@ impl StoragePort for MemoryStorage {
 
     async fn open_finished(&self, folder: &Path, placed: &str) -> Result<FinishedFile, StorageError> {
         self.lock().open_finished(folder, placed)
+    }
+
+    async fn remove_dir_if_empty(&self, folder: &Path) -> Result<(), StorageError> {
+        self.lock().remove_dir_if_empty(folder)
     }
 
     async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError> {

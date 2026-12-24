@@ -40,7 +40,9 @@ pub fn truncate_wal(connection: &Connection) -> rusqlite::Result<()> {
 fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<()> {
     match write {
         StateWrite::PutQueue(queue) => put_queue(transaction, &queue),
-        StateWrite::DeleteQueue(id) => transaction.execute("DELETE FROM queues WHERE id = ?1", [id.to_string()]),
+        StateWrite::DeleteQueue(id) => {
+            transaction.execute("DELETE FROM queues WHERE id = ?1", [id.to_string()])
+        }
         StateWrite::PutJob(job) => jobs::put(transaction, &job),
         StateWrite::PutChecksums { job, checksums } => {
             checksums::put(transaction, job, &checksums).map(|()| checksums.len())
@@ -56,31 +58,58 @@ fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<(
         StateWrite::AppendLog { job, entry } => log::append(transaction, job, &entry).map(|()| 1),
         StateWrite::PutLog { job, entries } => log::put(transaction, job, &entries).map(|()| entries.len()),
         StateWrite::PutTorrent { job, torrent } => torrents::put(transaction, job, &torrent),
-        StateWrite::PutTorrentProgress { job, progress } => torrents::put_progress(transaction, job, &progress),
+        StateWrite::PutTorrentProgress { job, progress } => {
+            torrents::put_progress(transaction, job, &progress)
+        }
         StateWrite::PutTorrentPriorities { job, priorities } => {
             torrents::put_priorities(transaction, job, &priorities)
         }
         StateWrite::PutResource(resource) => put_resource(transaction, &resource),
-        StateWrite::PutSegmentMap { resource, map } => transaction.execute(
-            "INSERT INTO segment_maps (resource_id, map) VALUES (?1, ?2)
-             ON CONFLICT (resource_id) DO UPDATE SET map = excluded.map",
-            params![resource.to_string(), map],
-        ),
-        StateWrite::PutSetting { key, value } => transaction.execute(
-            "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-            params![key, value],
-        ),
-        StateWrite::DeleteSetting(key) => transaction.execute("DELETE FROM settings WHERE key = ?1", params![key]),
+        StateWrite::PutSegmentMap { resource, map } => put_segment_map(transaction, resource, &map),
+        StateWrite::PutSetting { key, value } => put_setting(transaction, &key, &value),
+        StateWrite::DeleteSetting(key) => {
+            transaction.execute("DELETE FROM settings WHERE key = ?1", params![key])
+        }
         StateWrite::PutRemovalWork(row) => crate::removal_work::put(transaction, &row),
+        StateWrite::SetRemovalFile { job, ordinal, state } => {
+            crate::removal_files::set(transaction, job, ordinal, &state)
+        }
         StateWrite::DeleteRemovalWork(job) => crate::removal_work::delete(transaction, job),
         StateWrite::RefuseRemovalWork(job) => crate::removal_work::refuse(transaction, job),
-        StateWrite::PutHostProfile { host, profile } => transaction.execute(
-            "INSERT INTO host_profiles (host, profile, updated_at) VALUES (?1, ?2, ?3)
-             ON CONFLICT (host) DO UPDATE SET profile = excluded.profile, updated_at = excluded.updated_at",
-            params![host, encode_profile(&profile), profile.updated_at.0],
-        ),
+        StateWrite::PutHostProfile { host, profile } => put_host_profile(transaction, &host, &profile),
     }
     .map(|_| ())
+}
+
+fn put_host_profile(
+    transaction: &Transaction<'_>,
+    host: &str,
+    profile: &HostProfile,
+) -> rusqlite::Result<usize> {
+    transaction.execute(
+        "INSERT INTO host_profiles (host, profile, updated_at) VALUES (?1, ?2, ?3)
+         ON CONFLICT (host) DO UPDATE SET profile = excluded.profile, updated_at = excluded.updated_at",
+        params![host, encode_profile(profile), profile.updated_at.0],
+    )
+}
+
+fn put_segment_map(
+    transaction: &Transaction<'_>,
+    resource: ResourceId,
+    map: &[u8],
+) -> rusqlite::Result<usize> {
+    transaction.execute(
+        "INSERT INTO segment_maps (resource_id, map) VALUES (?1, ?2)
+         ON CONFLICT (resource_id) DO UPDATE SET map = excluded.map",
+        params![resource.to_string(), map],
+    )
+}
+
+fn put_setting(transaction: &Transaction<'_>, key: &str, value: &str) -> rusqlite::Result<usize> {
+    transaction.execute(
+        "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+        params![key, value],
+    )
 }
 
 fn put_queue(transaction: &Transaction<'_>, queue: &QueueRecord) -> rusqlite::Result<usize> {

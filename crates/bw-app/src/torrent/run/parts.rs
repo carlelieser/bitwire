@@ -3,11 +3,11 @@
 //! bytes of skipped files that share a piece with a selected one
 //! (ARCHITECTURE §6.3, "Part store").
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use bw_core::path::{PartHandle, TargetPath};
 use bw_core::ports::{
-    Beneath, JobRecord, Preallocate, StateError, StateErrorKind, StorageError, StoragePort,
+    Beneath, JobRecord, Preallocate, StateError, StateErrorKind, StorageError, StorageErrorKind, StoragePort,
 };
 use bw_core::torrent::{FilePriority, Metainfo, PartStoreLayout, TorrentRecord};
 
@@ -153,7 +153,13 @@ async fn open_file(
     let part = storage
         .prepare_beneath(&place, Some(file.size), opening.preallocate)
         .await;
-    part.map(Some).map_err(PrepareError::Storage)
+    match part {
+        // A link at a skipped file's part is not the torrent's, so it is
+        // left as it is, never followed, and the file's bytes go to the
+        // part store instead (A-113).
+        Err(error) if !is_selected && error.kind == StorageErrorKind::PermissionDenied => Ok(None),
+        part => part.map(Some).map_err(PrepareError::Storage),
+    }
 }
 
 /// Why parts could not be opened.
@@ -181,6 +187,8 @@ pub(crate) type PartPlace = (TargetPath, Beneath);
 
 /// Where a torrent job's data is.
 pub(crate) struct TorrentData {
+    /// The job's folder, which every place below is beneath.
+    pub folder: PathBuf,
     /// Each selected file's place below the job's folder.
     pub files: Vec<PartPlace>,
     /// Each skipped file's place, where a part it kept may be.
@@ -197,18 +205,20 @@ pub(crate) fn data_of(
     job: &JobRecord,
     torrent: &TorrentRecord,
 ) -> Result<TorrentData, AppError> {
+    let folder = torrent_folder(job, &shared.settings.get());
     if torrent.placed.is_empty() {
         return Ok(TorrentData {
+            folder,
             files: Vec::new(),
             skipped: Vec::new(),
             store: None,
         });
     }
-    let folder = torrent_folder(job, &shared.settings.get());
     Ok(TorrentData {
         files: places_where(&folder, torrent, |priority| priority.is_selected())?,
         skipped: places_where(&folder, torrent, |priority| !priority.is_selected())?,
         store: Some((store_target(&folder, job)?, store_beneath(&folder, job)?)),
+        folder,
     })
 }
 

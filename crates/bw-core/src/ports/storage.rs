@@ -92,6 +92,12 @@ pub trait StoragePort: Send + Sync {
     /// The handle reads and closes; `write_at`, `finalize`, and `discard`
     /// refuse it with `PermissionDenied` and leave the file as it is.
     async fn open_finished(&self, folder: &Path, placed: &str) -> Result<FinishedFile, StorageError>;
+    /// Removes the folder `folder` only when it holds nothing, never what
+    /// is in it: a folder holding anything fails with `NotEmpty` and
+    /// stays, and one already gone needs nothing. A link or a file at its
+    /// name fails with `PermissionDenied` and stays, never followed. The
+    /// Trash is never used for a folder (A-113).
+    async fn remove_dir_if_empty(&self, folder: &Path) -> Result<(), StorageError>;
     /// Whether a finished file already has the name `file`; parts do not count.
     async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError>;
     /// How many bytes long the part of `target` is, as a resumed job finds
@@ -219,6 +225,8 @@ pub enum StorageErrorKind {
     /// A part reopened has another name too, a hard link, so writing it
     /// would write that file; nothing is written (A-70).
     PartLinked,
+    /// A folder still holds something, so it was not removed (A-113).
+    NotEmpty,
     Other,
 }
 

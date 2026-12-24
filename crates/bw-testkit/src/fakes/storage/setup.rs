@@ -117,9 +117,21 @@ impl MemoryStorage {
         self.lock().failing = Some((operation, kind));
     }
 
+    /// Lets the next `passing` calls of `operation` through, then fails
+    /// every later one with `Other`, as a disk that stops taking them does.
+    pub fn fail_after(&self, operation: &'static str, passing: usize) {
+        self.lock().failing_after = Some((operation, passing));
+    }
+
     /// Holds the next `trash` call until [`Self::release_trash`].
     pub fn hold_next_trash(&self) {
         self.trash_gate.set();
+    }
+
+    /// Lets the next `passing` `trash` calls through, then holds the one
+    /// after until [`Self::release_trash`].
+    pub fn hold_trash_after(&self, passing: usize) {
+        self.trash_gate.set_after(passing);
     }
 
     /// Once a `trash` call waits at the hold.

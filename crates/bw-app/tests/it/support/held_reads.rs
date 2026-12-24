@@ -143,6 +143,10 @@ impl StoragePort for HeldReads {
         self.inner.restore(trashed, file).await
     }
 
+    async fn remove_dir_if_empty(&self, folder: &Path) -> Result<(), StorageError> {
+        self.inner.remove_dir_if_empty(folder).await
+    }
+
     async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError> {
         self.inner.exists(file).await
     }

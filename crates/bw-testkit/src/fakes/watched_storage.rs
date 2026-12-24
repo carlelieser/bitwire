@@ -251,6 +251,10 @@ impl StoragePort for WatchedStorage {
         self.inner.open_finished(folder, placed).await
     }
 
+    async fn remove_dir_if_empty(&self, folder: &Path) -> Result<(), StorageError> {
+        self.inner.remove_dir_if_empty(folder).await
+    }
+
     async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError> {
         self.inner.exists(file).await
     }

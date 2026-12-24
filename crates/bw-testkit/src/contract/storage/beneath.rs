@@ -3,7 +3,7 @@
 //! a link at a folder on the way or at the part's own name fails with
 //! `PermissionDenied`, wherever it points, and leaves nothing outside and
 //! nothing written through it (A-67). The folder itself may be a link
-//! (A-70).
+//! (A-70). A link at a folder's name is never removed as a folder (A-113).
 
 use std::path::Path;
 
@@ -119,6 +119,20 @@ async fn a_link_out_of_the_folder_is_refused(storage: &dyn StoragePort, sandbox:
     }
     assert_untouched(storage, sandbox.outside, "escaped.bin").await;
     assert_untouched(storage, sandbox.outside, "deeper").await;
+
+    let removed = storage.remove_dir_if_empty(&sandbox.root.join("away")).await;
+    let denied = Err(StorageErrorKind::PermissionDenied);
+    assert_eq!(
+        removed.map_err(|error| error.kind),
+        denied,
+        "a link was taken for a folder"
+    );
+    let again = refusals(storage, sandbox.root, "away/escaped.bin").await;
+    assert_eq!(
+        again[0],
+        Some(StorageErrorKind::PermissionDenied),
+        "the link stays"
+    );
 }
 
 async fn a_link_that_stays_beneath_is_refused(storage: &dyn StoragePort, sandbox: &Sandbox<'_>) {

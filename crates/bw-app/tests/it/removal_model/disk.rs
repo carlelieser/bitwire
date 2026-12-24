@@ -202,6 +202,10 @@ impl StoragePort for ModelDisk {
         self.plain(self.shared.inner.open_finished(folder, placed)).await
     }
 
+    async fn remove_dir_if_empty(&self, folder: &Path) -> Result<(), StorageError> {
+        self.plain(self.shared.inner.remove_dir_if_empty(folder)).await
+    }
+
     async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError> {
         self.plain(self.shared.inner.exists(file)).await
     }

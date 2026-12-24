@@ -6,8 +6,8 @@ use std::sync::Arc;
 use bw_core::checksum::Checksum;
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::ports::{
-    HostProfile, JobBelongings, JobRecord, QueueRecord, RemovalWork, ResourceRecord, SealedContext,
-    StateError, StateErrorKind, StateWrite,
+    FileState, FileWork, HostProfile, JobBelongings, JobRecord, QueueRecord, RemovalWork, ResourceRecord,
+    SealedContext, StateError, StateErrorKind, StateWrite,
 };
 use bw_core::response::ProbeResponse;
 use bw_core::torrent::{FilePriority, TorrentProgress, TorrentRecord};
@@ -91,6 +91,7 @@ impl Data {
             }
             StateWrite::DeleteSetting(key) => drop(self.settings.remove(&key)),
             StateWrite::PutRemovalWork(work) => drop(self.removal_work.insert(work.job, (0, work))),
+            StateWrite::SetRemovalFile { job, ordinal, state } => self.set_removal_file(job, ordinal, state),
             StateWrite::DeleteRemovalWork(job) => drop(self.removal_work.remove(&job)),
             StateWrite::RefuseRemovalWork(job) => self.refuse_removal_work(job),
             StateWrite::PutHostProfile { host, profile } => {
@@ -107,6 +108,15 @@ impl Data {
             .ok_or_else(|| missing("resource"))?;
         self.maps.insert(resource, map);
         Ok(())
+    }
+
+    fn set_removal_file(&mut self, job: JobId, ordinal: u32, state: FileState) {
+        let work = self.removal_work.get_mut(&job).map(|(_, row)| &mut row.work);
+        if let Some(FileWork::Torrent { files, .. }) = work
+            && let Some(file) = files.get_mut(ordinal as usize)
+        {
+            file.state = state;
+        }
     }
 
     fn refuse_removal_work(&mut self, job: JobId) {

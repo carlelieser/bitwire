@@ -5023,6 +5023,11 @@
             "const": "part_linked",
             "description": "A part reopened has another name too, a hard link, so writing it\nwould write that file; nothing is written (A-70).",
             "type": "string"
+          },
+          {
+            "const": "not_empty",
+            "description": "A folder still holds something, so it was not removed (A-113).",
+            "type": "string"
           }
         ]
       },
