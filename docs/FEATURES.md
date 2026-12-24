@@ -415,6 +415,8 @@ RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
 
 ### F-2.5 Proxies — `MVP` · FR-T11
 
+Proxies are decided as this section says, but not built yet (see [TODO](TODO.md)): until they are, every connection goes direct, and Settings has no Proxies section.
+
 - System proxy by default, including PAC/WPAD through the OS resolver
   (WinHTTP, CFNetwork, the XDG desktop portal; `*_PROXY` environment
   variables where no portal exists). Bitwire embeds no script engine.
@@ -1333,7 +1335,7 @@ Free-form tags on jobs; filter and rules can match on tags.
   case is ignored. A file that appears
   during the download meets the same policy at finalize
   ([ARCHITECTURE §7.5](ARCHITECTURE.md#75-disk-io)).
-- OS origin marker applied with the origin URL (NFR-S6); private jobs record no URL.
+- OS origin marker applied with the origin URL (NFR-S6); private jobs record no URL. This is not built yet (see [TODO](TODO.md)): until it is, Bitwire sets no origin marker.
 - **Accept:** no file exists at the final path at any point before
   verification; each conflict policy yields its documented result; the
   sanitizer fuzzer invariant holds (NFR-S5).
@@ -2453,7 +2455,7 @@ switch is on. A newer release downloads by itself; then the status bar says
 | --- | --- | --- |
 | Theme | Segmented: System, Light, Dark | System |
 | Density | Segmented: Comfortable, Compact | Comfortable |
-| Language | Select | System |
+| Language (`v1`, shown once Bitwire has a second language) | Select | System |
 | Show speed in menu bar | Switch, macOS only | Off |
 | Always show in Dock | Switch, macOS only | Off |
 
