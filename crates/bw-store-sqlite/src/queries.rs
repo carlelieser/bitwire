@@ -8,7 +8,7 @@ use crate::codec::{
     corrupt, decode_profile, decode_queue_policy, decode_validator, encode_profile, encode_queue_policy,
     encode_validator, from_sql_int, parsed, to_sql_int,
 };
-use crate::{checksums, jobs, log, responses};
+use crate::{checksums, jobs, log, responses, torrents};
 
 /// Applies `writes` in one transaction. One that deletes a sealed request
 /// context, alone, with its job, or to put another in its place, also
@@ -55,6 +55,11 @@ fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<(
         StateWrite::DeleteJob(id) => transaction.execute("DELETE FROM jobs WHERE id = ?1", [id.to_string()]),
         StateWrite::AppendLog { job, entry } => log::append(transaction, job, &entry).map(|()| 1),
         StateWrite::PutLog { job, entries } => log::put(transaction, job, &entries).map(|()| entries.len()),
+        StateWrite::PutTorrent { job, torrent } => torrents::put(transaction, job, &torrent),
+        StateWrite::PutTorrentProgress { job, progress } => torrents::put_progress(transaction, job, &progress),
+        StateWrite::PutTorrentPriorities { job, priorities } => {
+            torrents::put_priorities(transaction, job, &priorities)
+        }
         StateWrite::PutResource(resource) => put_resource(transaction, &resource),
         StateWrite::PutSegmentMap { resource, map } => transaction.execute(
             "INSERT INTO segment_maps (resource_id, map) VALUES (?1, ?2)
@@ -66,6 +71,9 @@ fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<(
             params![key, value],
         ),
         StateWrite::DeleteSetting(key) => transaction.execute("DELETE FROM settings WHERE key = ?1", params![key]),
+        StateWrite::PutRemovalWork(row) => crate::removal_work::put(transaction, &row),
+        StateWrite::DeleteRemovalWork(job) => crate::removal_work::delete(transaction, job),
+        StateWrite::RefuseRemovalWork(job) => crate::removal_work::refuse(transaction, job),
         StateWrite::PutHostProfile { host, profile } => transaction.execute(
             "INSERT INTO host_profiles (host, profile, updated_at) VALUES (?1, ?2, ?3)
              ON CONFLICT (host) DO UPDATE SET profile = excluded.profile, updated_at = excluded.updated_at",
@@ -148,7 +156,7 @@ pub fn queues(connection: &mut Connection) -> rusqlite::Result<Vec<QueueRecord>>
     rows.collect()
 }
 
-pub fn resources(connection: &mut Connection, job: JobId) -> rusqlite::Result<Vec<ResourceRecord>> {
+pub fn resources(connection: &Connection, job: JobId) -> rusqlite::Result<Vec<ResourceRecord>> {
     let mut statement = connection
         .prepare("SELECT id, job_id, name, size, validator FROM resources WHERE job_id = ?1 ORDER BY id")?;
     let rows = statement.query_map([job.to_string()], |row| {
@@ -163,7 +171,7 @@ pub fn resources(connection: &mut Connection, job: JobId) -> rusqlite::Result<Ve
     rows.collect()
 }
 
-pub fn segment_map(connection: &mut Connection, resource: ResourceId) -> rusqlite::Result<Option<Vec<u8>>> {
+pub fn segment_map(connection: &Connection, resource: ResourceId) -> rusqlite::Result<Option<Vec<u8>>> {
     connection
         .query_row(
             "SELECT map FROM segment_maps WHERE resource_id = ?1",
@@ -173,7 +181,7 @@ pub fn segment_map(connection: &mut Connection, resource: ResourceId) -> rusqlit
         .optional()
 }
 
-pub fn request_context(connection: &mut Connection, job: JobId) -> rusqlite::Result<Option<SealedContext>> {
+pub fn request_context(connection: &Connection, job: JobId) -> rusqlite::Result<Option<SealedContext>> {
     connection
         .query_row(
             "SELECT nonce, ciphertext FROM request_ctx WHERE job_id = ?1",

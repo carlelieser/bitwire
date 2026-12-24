@@ -5,6 +5,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use bw_core::api::settings::{CategorySetting, SettingSources, SettingsView};
+use bw_core::category::Category;
 use bw_core::ports::{StorageErrorKind, StoragePort};
 use bw_core::setting_rules::SettingRefusal;
 use bw_core::units::{format_duration, format_rate, format_size};
@@ -29,19 +30,10 @@ pub(crate) fn view(settings: &Settings, sources: SettingSources) -> SettingsView
         conflict: settings.conflict,
         default_dir: settings.default_dir.display().to_string(),
         sort_by_category: settings.sort_by_category,
-        categories_builtin: settings
-            .categories
-            .builtin
-            .iter()
-            .map(CategorySetting::from)
-            .collect(),
-        categories_user: settings
-            .categories
-            .user
-            .iter()
-            .map(CategorySetting::from)
-            .collect(),
+        categories_builtin: category_settings(&settings.categories.builtin),
+        categories_user: category_settings(&settings.categories.user),
         sidecar_discovery: settings.sidecar_discovery,
+        history_retention: settings.history_retention.to_string(),
         clipboard_enabled: settings.clipboard_enabled,
         clipboard_extensions: settings.clipboard_extensions.clone(),
         update_check: settings.update_check,
@@ -50,9 +42,14 @@ pub(crate) fn view(settings: &Settings, sources: SettingSources) -> SettingsView
         download_limit: settings.download_limit.map(format_rate),
         limit_presets: settings.limit_presets.iter().copied().map(format_rate).collect(),
         idle_exit: idle_exit_text(settings.idle_exit),
+        allow_sideload: settings.allow_sideload,
         sources,
         policy: None,
     }
+}
+
+fn category_settings(categories: &[Category]) -> Vec<CategorySetting> {
+    categories.iter().map(CategorySetting::from).collect()
 }
 
 /// `engine.idle_exit` as written: a duration, or `never`.
@@ -88,7 +85,8 @@ pub(crate) fn invalid(key: &str, reason: &str) -> AppError {
     AppError::InvalidInput(format!("{key} {reason}"))
 }
 
-/// A refused value of `key`; a speed limit's carries its field and rule.
+/// A refused value of `key`; a speed limit's and `history.retention`'s
+/// carry their rule.
 pub(crate) fn refused_value(key: &str, refusal: Refusal) -> AppError {
     match refusal {
         Refusal::Reason(reason) => invalid(key, &reason),
@@ -98,5 +96,6 @@ pub(crate) fn refused_value(key: &str, refusal: Refusal) -> AppError {
         }),
         Refusal::Limit(refusal) => AppError::Limit(refusal),
         Refusal::Category(refusal) => AppError::Category(refusal),
+        Refusal::Retention(rule) => AppError::Retention(rule),
     }
 }

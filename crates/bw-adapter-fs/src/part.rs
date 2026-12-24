@@ -9,9 +9,10 @@ use std::sync::Arc;
 use bw_core::ports::{Preallocate, StorageError, StorageErrorKind};
 use bytes::Bytes;
 
+use crate::allocate;
 use crate::io::{self, storage_error};
+use crate::parts::OpenPart;
 use crate::writer::Queue;
-use crate::{OpenPart, allocate};
 use bw_core::path::PART_EXTENSION;
 
 /// `<target>.bwpart`, in the target's directory.
@@ -47,6 +48,7 @@ pub(crate) fn open_part(
     Ok(OpenPart {
         target: target.to_owned(),
         queue: Arc::new(Queue::new(path, file)),
+        is_finished: false,
     })
 }
 
@@ -61,4 +63,14 @@ pub(crate) fn read_range(part: &Queue, range: Range<u64>) -> Result<Bytes, Stora
     io::read_at(&part.file, range.start, &mut buffer)
         .map_err(|error| storage_error("read_at", &part.path, &error))?;
     Ok(Bytes::from(buffer))
+}
+
+/// The length of the part file at `part`; `None` when there is none.
+pub(crate) fn part_size(part: &Path) -> Result<Option<u64>, StorageError> {
+    match std::fs::symlink_metadata(part) {
+        Ok(metadata) if metadata.is_file() => Ok(Some(metadata.len())),
+        Ok(_) => Ok(None),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(storage_error("part_size", part, &error)),
+    }
 }

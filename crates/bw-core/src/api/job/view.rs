@@ -2,24 +2,32 @@
 //! bound, and the cut ones named.
 
 use super::{ChecksumView, DiskFullView, JobErrorView, JobView, PausedReason};
+use crate::bounded::Bounded;
 use crate::checksum::Algorithm;
 use crate::job::{Failure, State};
 use crate::ports::{DiskFull, JobRecord};
-use crate::text_bounds::{JobText, cut};
+use crate::text_bounds::{CutTexts, JobText, cut};
 
 /// The texts of one view, each within its bound, and which were cut.
 #[derive(Default)]
 struct Shown {
-    truncated: Vec<JobText>,
+    cut: CutTexts,
 }
 
 impl Shown {
+    /// A text a person or a client gave, cut as it is shown: a job stored
+    /// before the bounds may hold one past them.
     fn text(&mut self, text: JobText, value: &str) -> String {
         let (kept, is_cut) = cut(text, value);
-        if is_cut && !self.truncated.contains(&text) {
-            self.truncated.push(text);
-        }
+        self.cut.note(text, is_cut);
         kept.to_owned()
+    }
+
+    /// A text a server or the system gave, within its bound since it was
+    /// stored; named when it was cut.
+    fn given<const MAX: usize>(&mut self, text: JobText, value: &Bounded<MAX>) -> String {
+        self.cut.note(text, value.is_cut());
+        value.as_str().to_owned()
     }
 }
 
@@ -42,7 +50,7 @@ impl Texts {
                 .directory
                 .as_ref()
                 .map(|folder| shown.text(JobText::Directory, &folder.display().to_string())),
-            mime: job.mime.as_deref().map(|mime| shown.text(JobText::Mime, mime)),
+            mime: job.mime.as_ref().map(|mime| shown.given(JobText::Mime, mime)),
             disk_full: job.disk_full.as_ref().map(|full| DiskFullView::new(full, shown)),
             paused_reason,
             error,
@@ -50,33 +58,43 @@ impl Texts {
     }
 }
 
+impl JobErrorView {
+    /// What `job` failed with, its message within its bound; none unless
+    /// it is failed.
+    pub fn of(job: &JobRecord) -> Option<Self> {
+        Self::shown(job, &mut Shown::default())
+    }
+
+    fn shown(job: &JobRecord, shown: &mut Shown) -> Option<Self> {
+        let State::Failed(Failure { kind, .. }) = job.state else {
+            return None;
+        };
+        Some(Self {
+            kind: kind.name().to_owned(),
+            message: job
+                .error_message
+                .as_ref()
+                .map(|message| shown.given(JobText::ErrorMessage, message)),
+            detail: job.error_detail,
+            challenge: job.error_challenge.clone().inspect(|challenge| {
+                shown.given(JobText::Origin, &challenge.origin);
+            }),
+        })
+    }
+}
+
 /// Why a paused job waits, or what a failed one failed with.
 fn reason(job: &JobRecord, shown: &mut Shown) -> (Option<PausedReason>, Option<JobErrorView>) {
     match job.state {
         State::Paused { reason, .. } => (Some(reason), None),
-        State::Failed(Failure { kind, .. }) => (
-            None,
-            Some(JobErrorView {
-                kind: kind.name().to_owned(),
-                message: job
-                    .error_message
-                    .as_deref()
-                    .map(|message| shown.text(JobText::ErrorMessage, message)),
-                detail: job.error_detail,
-                challenge: job.error_challenge.clone().map(|mut challenge| {
-                    challenge.origin = shown.text(JobText::Origin, &challenge.origin);
-                    challenge
-                }),
-            }),
-        ),
-        _ => (None, None),
+        _ => (None, JobErrorView::shown(job, shown)),
     }
 }
 
 impl DiskFullView {
     fn new(full: &DiskFull, shown: &mut Shown) -> Self {
         Self {
-            volume: shown.text(JobText::DiskFullVolume, &full.volume),
+            volume: shown.given(JobText::DiskFullVolume, &full.volume),
             needed_bytes: full.needed_bytes,
         }
     }
@@ -95,11 +113,7 @@ impl JobView {
     /// The view of `job`; a checksum whose algorithm `is_supported` refuses
     /// shows as unsupported.
     pub fn new(job: &JobRecord, is_supported: impl Fn(&Algorithm) -> bool) -> Self {
-        // What was cut as it was stored, then what a job stored before the
-        // bounds holds past them, cut as it is shown.
-        let mut shown = Shown {
-            truncated: job.truncated.clone(),
-        };
+        let mut shown = Shown::default();
         let texts = Texts::of(job, &mut shown);
         Self {
             id: job.id.to_string(),
@@ -113,6 +127,7 @@ impl JobView {
             directory: texts.directory,
             category: job.category.clone(),
             is_category_chosen: job.is_category_chosen,
+            folder_kept: job.folder_kept.clone(),
             total_bytes: job.total_bytes,
             completed_bytes: job.completed_bytes,
             mime: texts.mime,
@@ -134,7 +149,7 @@ impl JobView {
             target_connections: None,
             host_connection_limit: None,
             log: None,
-            truncated: shown.truncated,
+            cut: shown.cut,
         }
     }
 }

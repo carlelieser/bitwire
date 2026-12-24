@@ -3,14 +3,14 @@
 //! with a folder.
 
 mod builtin;
+mod kept;
 
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use unicode_normalization::UnicodeNormalization;
-
 use crate::filename::sanitize;
 use builtin::BUILTINS;
+pub use kept::{FolderKept, FolderKeptReason};
 
 /// The category of a job whose type no category claims.
 pub const OTHER: &str = "other";
@@ -73,18 +73,6 @@ impl Categories {
         let named = || download_folder.join(sanitize(&category.name));
         Some(category.folder.clone().unwrap_or_else(named))
     }
-}
-
-/// What tells a category's default folder apart from another's: its name
-/// as a file name, in NFC and case folded, so two names one folder would
-/// hold on a file system that ignores case are the same.
-pub fn folder_key(name: &str) -> String {
-    let folded: String = sanitize(name)
-        .chars()
-        .flat_map(char::to_uppercase)
-        .flat_map(char::to_lowercase)
-        .collect();
-    folded.nfc().collect()
 }
 
 /// The built-in categories as they ship.

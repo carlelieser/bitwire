@@ -1,7 +1,7 @@
 //! A state store over [`MemoryState`] that refuses the first batch
 //! storing a connection's failure, as a checkpoint whose commit fails
-//! once, holds log reads until the test lets them through, or fails the
-//! reads of one setting.
+//! once, or the first that only clears owed file work, holds log reads
+//! until the test lets them through, or fails the reads of one setting.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -11,10 +11,13 @@ use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::locator::Locator;
 use bw_core::log::{JobLog, LogEvent};
 use bw_core::ports::{
-    FoundJobs, HostProfile, JobCounts, JobCursor, JobMatch, JobPage, JobQuery, JobRecord, QueueRecord,
-    ResourceRecord, SealedContext, StateError, StateErrorKind, StatePort, StateWrite,
+    Ageing, FoundJobs, HistoryCut, HistoryEntry, HostProfile, JobBelongings, JobCounts, JobCursor, JobMatch,
+    JobPage, JobQuery, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind,
+    StatePort, StateWrite,
 };
 use bw_core::response::ProbeResponse;
+use bw_core::time::Timestamp;
+use bw_core::torrent::{TorrentProgress, TorrentRecord};
 use bw_testkit::fakes::MemoryState;
 use tokio::sync::Semaphore;
 
@@ -28,6 +31,7 @@ pub struct FaultyState {
     has_refused: AtomicBool,
     log_reads: Semaphore,
     is_response_corrupt: bool,
+    is_refusing_clear: AtomicBool,
 }
 
 impl FaultyState {
@@ -40,6 +44,7 @@ impl FaultyState {
             has_refused: AtomicBool::new(false),
             log_reads: Semaphore::new(OPEN),
             is_response_corrupt: false,
+            is_refusing_clear: AtomicBool::new(false),
         }
     }
 
@@ -52,6 +57,7 @@ impl FaultyState {
             has_refused: AtomicBool::new(false),
             log_reads: Semaphore::new(0),
             is_response_corrupt: false,
+            is_refusing_clear: AtomicBool::new(false),
         }
     }
 
@@ -65,6 +71,7 @@ impl FaultyState {
             has_refused: AtomicBool::new(false),
             log_reads: Semaphore::new(OPEN),
             is_response_corrupt: false,
+            is_refusing_clear: AtomicBool::new(false),
         }
     }
 
@@ -73,6 +80,15 @@ impl FaultyState {
     pub fn corrupting_last_responses(inner: Arc<MemoryState>) -> Self {
         Self {
             is_response_corrupt: true,
+            ..Self::refusing_setting(inner, "")
+        }
+    }
+
+    /// Refuses the first commit that only clears owed file work, as a
+    /// store that fails after the batch's own commit does.
+    pub fn refusing_a_clear(inner: Arc<MemoryState>) -> Self {
+        Self {
+            is_refusing_clear: AtomicBool::new(true),
             ..Self::refusing_setting(inner, "")
         }
     }
@@ -98,11 +114,21 @@ fn logs_a_connection_failure(write: &StateWrite) -> bool {
     )
 }
 
+fn only_clears(writes: &[StateWrite]) -> bool {
+    let is_clear = |write: &StateWrite| matches!(write, StateWrite::DeleteRemovalWork(_));
+    !writes.is_empty() && writes.iter().all(is_clear)
+}
+
 #[async_trait]
 impl StatePort for FaultyState {
     async fn commit(&self, writes: Vec<StateWrite>) -> Result<(), StateError> {
         let is_refused =
             writes.iter().any(logs_a_connection_failure) && self.is_refusing.load(Ordering::SeqCst);
+        let is_clear_refused = only_clears(&writes) && self.is_refusing_clear.swap(false, Ordering::SeqCst);
+        if is_clear_refused {
+            self.has_refused.store(true, Ordering::SeqCst);
+            return Err(StateError::new(StateErrorKind::Io, "disk I/O error"));
+        }
         if is_refused {
             self.is_refusing.store(false, Ordering::SeqCst);
             self.has_refused.store(true, Ordering::SeqCst);
@@ -121,6 +147,14 @@ impl StatePort for FaultyState {
 
     async fn jobs(&self, queue: Option<QueueId>) -> Result<Vec<JobRecord>, StateError> {
         self.inner.jobs(queue).await
+    }
+
+    async fn jobs_by_ids(&self, ids: &[JobId]) -> Result<Vec<JobRecord>, StateError> {
+        self.inner.jobs_by_ids(ids).await
+    }
+
+    async fn belongings(&self, ids: &[JobId]) -> Result<Vec<JobBelongings>, StateError> {
+        self.inner.belongings(ids).await
     }
 
     async fn resources(&self, job: JobId) -> Result<Vec<ResourceRecord>, StateError> {
@@ -150,6 +184,14 @@ impl StatePort for FaultyState {
 
     async fn host_profile(&self, host: &str) -> Result<Option<HostProfile>, StateError> {
         self.inner.host_profile(host).await
+    }
+
+    async fn torrent(&self, job: JobId) -> Result<Option<TorrentRecord>, StateError> {
+        self.inner.torrent(job).await
+    }
+
+    async fn torrent_progress(&self, job: JobId) -> Result<Option<TorrentProgress>, StateError> {
+        self.inner.torrent_progress(job).await
     }
 
     async fn find_jobs(&self, query: &JobQuery) -> Result<FoundJobs, StateError> {
@@ -190,8 +232,32 @@ impl StatePort for FaultyState {
         self.inner.job_with_log(job, after).await
     }
 
+    async fn history(&self, cut: HistoryCut) -> Result<Vec<HistoryEntry>, StateError> {
+        self.inner.history(cut).await
+    }
+
+    async fn count_history(&self, cut: HistoryCut) -> Result<u64, StateError> {
+        self.inner.count_history(cut).await
+    }
+
+    async fn highest_completion(&self) -> Result<Option<u64>, StateError> {
+        self.inner.highest_completion().await
+    }
+
+    async fn latest_ageing_start(&self) -> Result<Option<Timestamp>, StateError> {
+        self.inner.latest_ageing_start().await
+    }
+
+    async fn start_ageing(&self, ageing: Ageing, limit: u32) -> Result<u64, StateError> {
+        self.inner.start_ageing(ageing, limit).await
+    }
+
     async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError> {
         self.inner.request_context(job).await
+    }
+
+    async fn removal_work(&self, limit: usize) -> Result<Vec<bw_core::ports::RemovalWork>, StateError> {
+        self.inner.removal_work(limit).await
     }
 
     async fn purge(&self) -> Result<(), StateError> {

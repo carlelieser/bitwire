@@ -1,17 +1,33 @@
-//! `settings.get`, `settings.patch`, `settings.reset`, and
-//! `engine.setLimits`, which sets `limits.download`.
+//! `settings.get`, `settings.patch`, `settings.reset`,
+//! `engine.setLimits`, which sets `limits.download`, and
+//! `history.countExpired`, which counts what a `history.retention` would
+//! remove.
 
 use bw_app::{AppError, Engine};
-use bw_core::api::RpcError;
 use bw_core::api::engine::{EngineLimits, SetLimitsParams};
+use bw_core::api::history::CountExpiredParams;
 use bw_core::api::settings::{SettingsPatch, SettingsResetParams};
+use bw_core::api::{ErrorKind, RpcError};
 use bw_core::setting_rules::AllowedValues;
 use serde_json::Value;
 
 use crate::errors::app_error;
 use crate::{Outcome, parse, reply};
 
-pub fn get(engine: &Engine) -> Outcome {
+/// Answers a `settings.*` method.
+pub async fn call(engine: &Engine, method: &str, params: Value) -> Outcome {
+    match method {
+        "settings.get" => get(engine),
+        "settings.patch" => patch(engine, params).await,
+        "settings.reset" => reset(engine, params).await,
+        _ => Err(RpcError::new(
+            ErrorKind::Internal,
+            format!("{method} has no handler"),
+        )),
+    }
+}
+
+fn get(engine: &Engine) -> Outcome {
     reply(&engine.settings())
 }
 
@@ -19,7 +35,7 @@ pub fn get(engine: &Engine) -> Outcome {
 /// choice that is none or a number past the wire type, is refused as the
 /// key's own rule words it, with its typed data; any other stays a refusal
 /// of the params.
-pub async fn patch(engine: &Engine, params: Value) -> Outcome {
+async fn patch(engine: &Engine, params: Value) -> Outcome {
     let patch: SettingsPatch =
         parse(params.clone()).map_err(|error| refused_by_rule(&params).unwrap_or(error))?;
     let view = engine.patch_settings(&patch).await.map_err(app_error)?;
@@ -55,8 +71,14 @@ pub async fn set_limits(engine: &Engine, params: Value) -> Outcome {
     reply(&EngineLimits { download })
 }
 
-pub async fn reset(engine: &Engine, params: Value) -> Outcome {
+async fn reset(engine: &Engine, params: Value) -> Outcome {
     let params: SettingsResetParams = parse(params)?;
     let view = engine.reset_settings(params.keys).await.map_err(app_error)?;
     reply(&view)
+}
+
+pub async fn count_expired(engine: &Engine, params: Value) -> Outcome {
+    let params: CountExpiredParams = parse(params)?;
+    let counted = engine.count_expired(&params.retention).await.map_err(app_error)?;
+    reply(&counted)
 }

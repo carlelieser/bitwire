@@ -49,7 +49,7 @@ pub struct SegmentsView {
     /// Present when the exact ranges were more than 4,096 a list: both are
     /// read in cells of this many bytes, a cell complete only when all of
     /// it is and failed when any of it is.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, rename = "cellBytes", skip_serializing_if = "Option::is_none")]
     pub cell_bytes: Option<u64>,
 }
 

@@ -3,14 +3,20 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::api::listing::encoded_len;
 use crate::log::{JobLog, LogEvent, LogLevel, LoggedEntry};
+
+/// The most bytes of entries a log view holds, as JSON: the newest that
+/// fit; `hasEarlier` says any older were left out (ARCHITECTURE §9.2).
+pub const MAX_LOG_BYTES: usize = 1024 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct JobLogView {
     /// Oldest first.
     pub entries: Vec<LogEntryView>,
-    /// Older entries were dropped to keep the log within its bounds.
+    /// Older entries were dropped to keep the log within its bounds, or
+    /// left out to keep this view within [`MAX_LOG_BYTES`].
     pub has_earlier: bool,
 }
 
@@ -31,17 +37,29 @@ impl From<&LoggedEntry> for LogEntryView {
             seq: logged.seq,
             at: logged.entry.at.0,
             level: logged.entry.event.level(),
-            // An entry stored before the bounds is cut as it is shown.
-            event: logged.entry.event.clone().bounded(),
+            event: logged.entry.event.clone(),
         }
     }
 }
 
 impl From<&JobLog> for JobLogView {
+    /// The newest entries whose JSON fits [`MAX_LOG_BYTES`], oldest first.
     fn from(log: &JobLog) -> Self {
+        let mut room = MAX_LOG_BYTES;
+        let mut entries = Vec::new();
+        for logged in log.entries.iter().rev() {
+            let entry = LogEntryView::from(logged);
+            let len = encoded_len(&entry) + 1;
+            if len > room {
+                break;
+            }
+            room -= len;
+            entries.push(entry);
+        }
+        entries.reverse();
         Self {
-            entries: log.entries.iter().map(LogEntryView::from).collect(),
-            has_earlier: log.has_earlier,
+            has_earlier: log.has_earlier || entries.len() < log.entries.len(),
+            entries,
         }
     }
 }

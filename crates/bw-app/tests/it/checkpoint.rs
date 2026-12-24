@@ -71,39 +71,17 @@ fn default_queue() -> QueueRecord {
 /// A job a crash left active, halfway through.
 fn active_job(queue: QueueId) -> JobRecord {
     JobRecord {
-        id: JobId::from_parts(1, 2),
-        queue,
         name: "file.bin".to_owned(),
-        input: Locator::parse(URL).expect("fixture URL"),
         state: State::Active,
-        directory: None,
         total_bytes: Some(4 * BLOCK),
         completed_bytes: 2 * BLOCK,
         created_at: Timestamp(1),
-        completed_at: None,
-        error_message: None,
-        error_detail: None,
-        error_challenge: None,
-        context_revision: 0,
-        disk_full: None,
-        mime: None,
-        has_ranges: None,
-        started_at: None,
-        retry_at: None,
-        elapsed_seconds: 0,
-        position: 0,
-        checksums: Vec::new(),
-        mismatch_restarts: 0,
-        max_connections: None,
-        download_limit: None,
-        ignores_content_digest: false,
-        has_seen_content_digest: false,
         category: bw_core::category::OTHER.to_owned(),
-        is_category_chosen: false,
-        is_folder_by_category: false,
-        is_file_replaced: false,
-        truncated: Vec::new(),
-        conflict: Default::default(),
+        ..JobRecord::queued(
+            JobId::from_parts(1, 2),
+            queue,
+            Locator::parse(URL).expect("fixture URL"),
+        )
     }
 }
 

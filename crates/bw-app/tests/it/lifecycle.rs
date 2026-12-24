@@ -48,7 +48,11 @@ async fn pausing_all_holds_every_unfinished_job_and_resuming_all_releases_only_t
 
     let paused = fixture.engine.pause_all().await.expect("pause all");
 
-    assert_eq!(paused.iter().map(|job| job.id).collect::<Vec<_>>(), [running]);
+    assert_eq!(
+        paused.done.iter().map(|job| job.id).collect::<Vec<_>>(),
+        [running]
+    );
+    assert!(paused.skipped.is_empty());
     let job = fixture.engine.job(running).await.expect("job");
     assert_eq!(reason(job.state), Some(PauseReason::All));
     fixture.protocol.release();

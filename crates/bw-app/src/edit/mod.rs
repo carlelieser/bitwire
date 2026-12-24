@@ -59,6 +59,7 @@ impl JobChange {
         if let Some(directory) = &self.directory {
             job.directory = Some(directory.clone());
             job.is_folder_by_category = false;
+            job.folder_kept = None;
         }
         if let Some(checksum) = &self.checksum {
             job.checksums.retain(|kept| kept.origin != ChecksumOrigin::User);
@@ -86,6 +87,7 @@ impl Engine {
     /// the request options and connection limit it started with; the
     /// download limit and queue apply to it at once.
     pub async fn update_job(&self, id: JobId, mut change: JobChange) -> Result<JobRecord, AppError> {
+        self.core.shared.jobs.unless_removing(id, "job.update").await?;
         let job = self.job(id).await?;
         let category = change.category.take();
         refuse_finished(&job, &change)?;

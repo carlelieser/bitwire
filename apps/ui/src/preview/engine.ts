@@ -8,7 +8,10 @@ import { categoryFolder } from "../category/match";
 import { categoryFields } from "./categories";
 import { EventBus } from "./events";
 import { checkPluginValues, probePlugins } from "./fakeAddPlugins";
+import { removeResult, skippedAmong, skipsOf } from "./fakeBulk";
+import { countExpired } from "./fakeHistory";
 import { FakeJobs } from "./fakeJobs";
+import type { Selection } from "./fakeJobTypes";
 import { checkedRate, parsedRate, rateText } from "./fakeLimits";
 import { type Listing, LISTING, jobsResult } from "./fakeListing";
 import { FakeLogs } from "./fakeLog";
@@ -22,6 +25,9 @@ import { FakeUndo } from "./fakeUndo";
 import { checkDuplicates } from "./fakeDuplicates";
 import { jobCounts } from "./fakeCounts";
 import { previewNames } from "./fakeNames";
+import { fakeEnginePlugins } from "./fakeEnginePlugins";
+import { type Placed, sortedOrKept } from "./fakePaths";
+import { probeWaitMs } from "./probes";
 import { refused } from "./refusals";
 import type { Scenario } from "./scenario";
 import { Simulation } from "./simulation";
@@ -47,6 +53,7 @@ export class FakeEngine implements EngineMethods {
   private readonly undo: FakeUndo;
   private readonly space: Scenario["space"];
   private readonly hadJobsAtStart: boolean;
+  private now: number;
   private readonly probeMs: number | undefined;
   private readonly pluginSignIns: ReadonlySet<string>;
   private readonly listing: Listing;
@@ -69,19 +76,20 @@ export class FakeEngine implements EngineMethods {
       return [...view["categories.user"], ...view["categories.builtin"]];
     };
     this.jobs.categories = () => categories().filter((category) => !retired.has(category.id));
-    this.jobs.folderFor = (queue, category) => this.categoryFolder(queue, category);
+    this.jobs.folderFor = (queue, category) => sortedOrKept(this.categoryFolder(queue, category), category, this.settings.get()["storage.default_dir"]);
     this.simulation = new Simulation(this.jobs, this.bus, sample);
-    this.undo = new FakeUndo(this.jobs, scenario.undo);
+    this.listing = scenario.listing ?? LISTING;
+    this.undo = new FakeUndo(this.jobs, scenario.undo, this.listing);
     this.space = scenario.space;
     this.hadJobsAtStart = scenario.hasHadJobs;
+    this.now = now;
     this.probeMs = scenario.probeMs;
-    this.listing = scenario.listing ?? LISTING;
   }
 
-  /** Waits as long as the scenario says a probe takes. */
-  private probeTime(): Promise<void> {
-    const delay = this.probeMs;
-    return delay === undefined ? Promise.resolve() : new Promise((done) => setTimeout(done, delay));
+  /** Waits as long as the scenario says a probe takes, and as the engine waits for a busy host's connections. */
+  private probeTime(input: string): Promise<void> {
+    const delay = (this.probeMs ?? 0) + probeWaitMs(input);
+    return delay === 0 ? Promise.resolve() : new Promise((done) => setTimeout(done, delay));
   }
 
   /** A retried job the server asks again for a sign-in fails before it runs. */
@@ -94,6 +102,7 @@ export class FakeEngine implements EngineMethods {
 
   /** One second passes; `now` is Unix seconds. */
   tick(now: number): void {
+    this.now = now;
     this.answerSignIns();
     this.simulation.tick(now);
     this.logs.tick(now);
@@ -105,9 +114,19 @@ export class FakeEngine implements EngineMethods {
     return { hasHadJobs: this.hadJobsAtStart || this.jobs.hasAdded() || states.length > 0, pausedJobs: count("paused"), queuedJobs: count("queued"), runningJobs: count("active"), version: VERSION };
   };
 
-  enginePauseAll = async (): Promise<JobsResult> => jobsResult(this.jobs.pause({}), this.listing);
-  engineResumeAll = async (): Promise<JobsResult> => jobsResult(this.jobs.resume({}, this.queues.isPaused.bind(this.queues)), this.listing);
+  enginePauseAll = async (): Promise<JobsResult> => this.changed({}, this.jobs.pause({}));
+  engineResumeAll = async (): Promise<JobsResult> => this.changed({}, this.jobs.resume({}, this.queues.isPaused.bind(this.queues)));
   engineShutdown = async (): Promise<null> => null;
+  private readonly plugins = fakeEnginePlugins(() => this.settings.get()["plugins.allow_sideload"]);
+  pluginList = this.plugins.pluginList;
+  pluginInspect = this.plugins.pluginInspect;
+  pluginInstall = this.plugins.pluginInstall;
+  pluginUninstall = this.plugins.pluginUninstall;
+  pluginEnable = this.plugins.pluginEnable;
+  pluginDisable = this.plugins.pluginDisable;
+  pluginGrant = this.plugins.pluginGrant;
+  pluginRevoke = this.plugins.pluginRevoke;
+  pluginLogs = this.plugins.pluginLogs;
   engineSetLimits: EngineApi["engineSetLimits"] = async (params = {}) => {
     if (params.download !== undefined) {
       const download = params.download === null ? null : rateText(checkedRate(params.download, "download"));
@@ -154,7 +173,7 @@ export class FakeEngine implements EngineMethods {
   jobCounts: EngineApi["jobCounts"] = async () => jobCounts(this.jobs.all());
   jobCheckDuplicates: EngineApi["jobCheckDuplicates"] = async (params) => checkDuplicates(this.jobs.all(), params);
   jobProbe: EngineApi["jobProbe"] = async (params) => {
-    await this.probeTime();
+    await this.probeTime(params.input);
     const probe = this.jobs.probe(params, this.settings.get()["checksum.sidecar_discovery"]);
     return this.hasPlugins ? { ...probe, ...probePlugins(params.input) } : probe;
   };
@@ -165,11 +184,12 @@ export class FakeEngine implements EngineMethods {
     return this.jobs.add(params, this.settings.get()["storage.conflict"]);
   };
   jobPreviewNames: EngineApi["jobPreviewNames"] = async (params) => {
-    const folderOf = (row: PreviewInput) => params.options?.directory ?? this.previewFolder(params.options?.queue ?? this.jobs.defaultQueue, row);
-    return previewNames(this.jobs.all(), params, { policy: this.settings.get()["storage.conflict"], folderOf });
+    const given = params.options?.directory;
+    const placeOf = (row: PreviewInput): Placed => (given === undefined ? this.previewPlace(params.options?.queue ?? this.jobs.defaultQueue, row) : { folder: given });
+    return previewNames(this.jobs.all(), params, { policy: this.settings.get()["storage.conflict"], placeOf });
   };
-  jobPause: EngineApi["jobPause"] = async (params = {}) => jobsResult(this.jobs.pause(params), this.listing);
-  jobResume: EngineApi["jobResume"] = async (params = {}) => jobsResult(this.jobs.resume(params, (queue) => this.queues.isPaused(queue)), this.listing);
+  jobPause: EngineApi["jobPause"] = async (params = {}) => this.changed(params, this.jobs.pause(params));
+  jobResume: EngineApi["jobResume"] = async (params = {}) => this.changed(params, this.jobs.resume(params, (queue) => this.queues.isPaused(queue)));
   jobRemove: EngineApi["jobRemove"] = async (params = {}) => this.undo.remove(params);
   jobRestore: EngineApi["jobRestore"] = async (params) => this.undo.restore(params);
   jobUpdate: EngineApi["jobUpdate"] = async ({ id, ...changes }) => {
@@ -182,7 +202,7 @@ export class FakeEngine implements EngineMethods {
     for (const entry of this.jobs.select(params).filter((each) => each.state === "failed" && isSignInRequest(each.error) && !this.pluginSignIns.has(each.id))) {
       this.signIns.attempt(entry.id, entry.error as JobErrorView, entry.input);
     }
-    return jobsResult(this.jobs.retry(params, params.isRestart === true), this.listing);
+    return this.changed(params, this.jobs.retry(params, params.isRestart === true));
   };
   /** A link on another origin is refused while the job holds secrets, as the engine refuses it. */
   jobRefreshSource: EngineApi["jobRefreshSource"] = async ({ id, input }) => {
@@ -190,8 +210,21 @@ export class FakeEngine implements EngineMethods {
     checkMoved(job.request, job.input, input);
     return this.jobs.update(id, { input });
   };
-  jobForget: EngineApi["jobForget"] = async (params = {}) => ({ removed: this.jobs.remove(this.jobs.select(params).map((entry) => entry.id)) });
-  jobMove: EngineApi["jobMove"] = async (params = {}) => jobsResult(this.jobs.move(params), this.listing);
+  jobForget: EngineApi["jobForget"] = async (params = {}) => {
+    const removed = this.jobs.remove(this.jobs.select(params).map((entry) => entry.id));
+    const ids = new Set(removed);
+    return removeResult(removed, skipsOf(params, (id) => (ids.has(id) ? undefined : "gone")), this.listing);
+  };
+  jobMove: EngineApi["jobMove"] = async (params = {}) => this.changed(params, this.jobs.move(params));
+  /** What a command on `selection` that changed `jobs` answers, with the jobs it skipped. */
+  private changed(selection: Selection, jobs: JobView[]): JobsResult {
+    return { ...jobsResult(jobs, this.listing), ...skippedAmong(selection, jobs, this.existing()) };
+  }
+  /** Whether a job has the id, as the jobs are now. */
+  private existing(): (id: string) => boolean {
+    const ids = new Set(this.jobs.all().map((entry) => entry.id));
+    return (id) => ids.has(id);
+  }
 
   fsFreeSpace: EngineApi["fsFreeSpace"] = async () => this.freeSpace();
 
@@ -207,6 +240,8 @@ export class FakeEngine implements EngineMethods {
   settingsPatch: EngineApi["settingsPatch"] = async (params = {}) => this.regainCategories(this.settings.patch(params));
   settingsReset: EngineApi["settingsReset"] = async (params = {}) => this.regainCategories(this.settings.reset(params.keys));
 
+  historyCountExpired: EngineApi["historyCountExpired"] = async ({ retention }) => countExpired(this.jobs.all(), retention, this.now);
+
   eventsSubscribe: EngineApi["eventsSubscribe"] = async () => ({ subscription: 1 });
   eventsUnsubscribe: EngineApi["eventsUnsubscribe"] = async () => null;
 
@@ -220,10 +255,11 @@ export class FakeEngine implements EngineMethods {
     return view;
   }
 
-  /** The folder a previewed row goes to, as an add would place it: by its category, from its own, else its name and the type its probe found. */
-  private previewFolder(queue: string, row: PreviewInput): string | undefined {
+  /** Where a previewed row goes, as an add would place it: by its category, from its own, else its name and the type its probe found. */
+  private previewPlace(queue: string, row: PreviewInput): Placed {
     const name = row.name ?? row.suggestedName ?? "";
-    return this.categoryFolder(queue, categoryFields(row.category, { name, mime: row.mime }, this.jobs.categories()).category);
+    const { category } = categoryFields(row.category, { name, mime: row.mime }, this.jobs.categories());
+    return sortedOrKept(this.categoryFolder(queue, category), category);
   }
 
   /** The folder a job added with none goes to: its category's while sorting is on and its queue has no folder of its own. */

@@ -5,7 +5,7 @@
 //! to the name it ends with. No two rows a probe names clash with each
 //! other, so the order the probes finish in decides nothing.
 
-use crate::support::names::{POLICIES, Scene, done_to, from_link, named, numbered, save, start};
+use crate::support::names::{POLICIES, Scene, done_to, from_link, named, names, numbered, save, start};
 use bw_app::{NewJob, PreviewRow};
 use bw_core::api::add::OnDuplicate;
 use bw_core::api::names::NamePreview;
@@ -104,7 +104,7 @@ async fn preview_and_add(case: &Mixed, policy: ConflictPolicy) -> (Vec<NamePrevi
         }
     }
     let rows = case.rows.iter().map(|row| row.preview()).collect();
-    let preview = fixture.engine.preview_names(rows).await.expect("preview");
+    let preview = names(fixture.engine.preview_names(rows).await.expect("preview"));
     let adds = case.rows.iter().map(|row| row.job()).collect();
     let added = fixture.engine.add_all(adds, OnDuplicate::Add).await.expect("add");
     let mut observed = Vec::with_capacity(case.rows.len());

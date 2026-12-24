@@ -10,6 +10,7 @@ import { integrityJobs } from "./integrityJobs";
 import type { Listing } from "./fakeListing";
 import { type SampleJobs, sampleJobs } from "./jobs";
 import { logJobs } from "./logJobs";
+import { longPathJobs, withDeepCategory } from "./longPathJobs";
 import { manyJobs } from "./manyJobs";
 import { pluginJobs } from "./pluginJobs";
 import { signInJobs } from "./signInJobs";
@@ -114,6 +115,12 @@ export const SCENARIOS = {
     settings: withCategoryFolders,
     retiredCategories: [RETIRED.id],
   },
+  "long-paths": {
+    ...EVERYTHING,
+    description: "Sorting by category is on, and Deep archives, a category of your own for .deep files, has a folder past a job's bound: a .deep link adds to the download folder and says why, as the finished kept-backup.deep does in its detail pane. A folder that a file's name takes past the bound is `bitwirePreview.nearlyTooLong`; paste it into the add dialog's Folder field.",
+    jobs: longPathJobs,
+    settings: withDeepCategory,
+  },
   "published-checksums": {
     ...EVERYTHING,
     description: "Checksum discovery is on: a link with `published` in it has a .sha256 file beside it, which the add dialog offers.",
@@ -122,7 +129,7 @@ export const SCENARIOS = {
   },
   "request-options": { ...EVERYTHING, description: "Downloads with request options saved: all of them, headers only, a cookie only, none, one downloading, four with a sign-in (`options-signed-in`, `options-token-saved`, and two on an `http` link: `options-signed-in-http` with the sign-in allowed over it and `options-http` with none), and four whose keychain fails (`keychain-read-locked`, `-read-lost`, `-save-locked`, `-save-lost` in the name). The first has a 2.5 MB/s speed limit of its own and the downloading one 750 KB/s. A link with `needs-cookie` answers 403 until a cookie is given, one with `needs-sign-in` answers 401 until a sign-in is given, one with `limit-capped` refuses an own speed limit above 2 MB/s, one with `keychain-locked` or `keychain-unreadable` is refused as an add with a locked or an unreadable-key keychain is.", jobs: requestJobs },
   request: { ...EVERYTHING, description: "The Request tab, with these downloads: `options-all-saved` (every option saved), `options-headers-only`, `options-cookie-only`, `options-none`, `options-while-downloading`, `options-signed-in` and `options-token-saved` (a saved sign-in of each kind), `options-signed-in-http` and `options-http` (an `http` link, with a sign-in allowed over it or none), `options-finished` (a referrer, no **Edit…**), `options-slow-read` (every read takes 4 s: the loading line), `options-keychain-read-locked` and `options-keychain-read-lost` (reading the options fails and stays failed), `options-keychain-read-recovers` (a locked keychain: four reads fail, the fifth, **Retry** after the automatic ones, answers), and `options-keychain-save-locked` and `options-keychain-save-lost` (their reads answer; saving in the editor fails).", jobs: requestTabJobs },
-  "sign-in": { ...EVERYTHING, description: "Downloads a server asked a sign-in of, each way the engine reports it: a user name and password (Digest and Basic offered, or Bearer and Basic), a token (Bearer alone), refused once already, asked by another site than the link's (nothing offered), over an http link, over an http link the same host asks of over https, with nothing Bitwire answers, with realms that are markup, imitate the sheet's words, or look like a site, one the job's credentials may not go to, and a proxy's. A password or token of `wrong` is refused again after the retry; any other is taken.", jobs: signInJobs },
+  "sign-in": { ...EVERYTHING, description: "Downloads a server asked a sign-in of, each way the engine reports it: a user name and password (Digest and Basic offered, or Bearer and Basic), a token (Bearer alone), refused once already, asked by another site than the link's (nothing offered), over an http link, over an http link the same host asks of over https, with nothing Bitwire answers, with realms that are markup, imitate the sheet's words, look like a site, or have joiners that join Persian and Devanagari letters, an emoji sequence, and a Latin pair beside the flag of Scotland, one the job's credentials may not go to, and a proxy's. A password or token of `wrong` is refused again after the retry; any other is taken.", jobs: signInJobs },
   log: { ...EVERYTHING, description: "Logs on the Log tab: every entry kind, 500 entries over three days, evicted earlier entries, an empty log, and one gaining an entry a second.", jobs: logJobs },
   search: { ...EVERYTHING, description: "Search: 1,200 quarterly reports (a search for \"report\" reads two pages), 6,000 archives (a search for \"archive\" reads six pages, each taking 0.7 s, so the pages are seen arriving) and three running downloads, names with accents, `ß`, strokes, a host written in Unicode (`bücher`), and Chinese, Japanese, and Thai text; a search for \"slow\" answers after 4 s; a query of 17 words or 1,025 bytes is refused. `bitwirePreview.engine.queryReads` lists the reads.", jobs: searchJobs },
   "search-busy": { ...EVERYTHING, description: "The search scenario with an engine that is never quiet: four downloads change between running and paused ten times a second, so job.state events keep coming. A search reads nothing for them (see `bitwirePreview.engine.queryReads`).", jobs: busySearchJobs, progressEveryMs: BUSY_TICK_MS },
@@ -134,6 +141,7 @@ export const SCENARIOS = {
   "space-unreadable": { ...EVERYTHING, description: "The engine cannot read the volume's free space.", space: { kind: "unreadable" } },
   "undo-files-gone": { ...EVERYTHING, description: "Undo brings rows back, but the Trash was emptied of their files.", undo: "filesGone" },
   "undo-expired": { ...EVERYTHING, description: "Undo comes too late: the engine has made the removal final.", undo: "expired" },
+  "data-kept": { ...EVERYTHING, description: "The disk refuses every file and part a removal would move or delete: Remove to the Trash and Cancel say the data stayed in their folders, and **Undo** brings the downloads back.", undo: "dataKept" },
   "many-links": { ...EVERYTHING, description: "The add dialog starts with 10,000 links, each probed in 5 ms, two at a time as the dialog sends them: for the list's window, its keys, and its long tasks.", addText: manyLinks, probeMs: 5 },
   "many-jobs": { ...EVERYTHING, description: "10,000 downloads, 100 of them running and reporting progress every 250 ms: for measuring scrolling (`bitwirePreview.measureScroll`).", jobs: manyJobs, progressEveryMs: 250 },
   "engine-stops": { ...EVERYTHING, description: "The engine goes away after 3 s and never comes back.", connection: { kind: "drops", afterMs: 3_000 } },

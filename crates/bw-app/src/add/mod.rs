@@ -3,7 +3,7 @@
 mod existing;
 mod preview;
 mod record;
-pub use preview::PreviewRow;
+pub use preview::{PreviewRow, RowAnswer};
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;

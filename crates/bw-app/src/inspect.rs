@@ -1,12 +1,21 @@
 //! Read-only use cases: `job.get`, `job.list`, `job.probe`.
 
+use std::time::{Duration, Instant};
+
 use bw_core::ids::{JobId, ResourceId, SourceId};
 use bw_core::locator::Locator;
-use bw_core::ports::{JobCounts, JobCursor, JobPage, JobQuery, JobRecord, Probe, ProtocolError};
+use bw_core::ports::{ClockPort, JobCounts, JobCursor, JobPage, JobQuery, JobRecord, Probe, ProtocolError};
 use bw_core::request::{RequestContext, SourceRef};
 use bw_core::request_rules;
 
+use crate::caps::{HostCaps, Permit, Waiting};
+use crate::gateway::Probing;
+use crate::retry::wall_after;
 use crate::{AppError, Engine, fresh};
+
+/// How long `job.probe` waits for a connection to the host, on the
+/// engine's clock, before it answers that the connections are in use.
+const PROBE_WAIT: Duration = Duration::from_secs(5);
 
 impl Engine {
     pub async fn job(&self, id: JobId) -> Result<JobRecord, AppError> {
@@ -42,7 +51,10 @@ impl Engine {
     }
 
     /// What a download of `input` would be, without adding a job. The
-    /// probe carries `context`, refused as `job.add` would refuse it.
+    /// probe carries `context`, refused as `job.add` would refuse it, and
+    /// waits for a connection the host's caps allow at most
+    /// [`PROBE_WAIT`]; past it the connections are in use, and while the
+    /// host is quiet it is busy.
     pub async fn probe(&self, input: Locator, context: RequestContext) -> Result<Probe, AppError> {
         request_rules::check(&context).map_err(AppError::RequestOption)?;
         request_rules::check_sent_to(&context, &input).map_err(AppError::RequestOption)?;
@@ -58,8 +70,13 @@ impl Engine {
             locator: input,
             state: None,
         };
-        let options = shared.settings.get().request_options();
-        let probed = protocol.probe(&source, &context, options).await;
+        let probing = Probing {
+            context: &context,
+            options: shared.settings.get().request_options(),
+        };
+        let mut permit = probe_permit(clock, &shared.caps.for_source(&source)).await?;
+        let probed = protocol.probe(&mut permit, probing).await;
+        drop(permit);
         protocol.release(source.id);
         match probed {
             Ok(probe) => Ok(probe),
@@ -69,4 +86,29 @@ impl Engine {
             }
         }
     }
+}
+
+/// A connection for `job.probe` under `caps`, first come, first served,
+/// waiting at most [`PROBE_WAIT`] on the engine's clock, and none while the
+/// host is quiet: before the wait, as a reply quiets it during the wait,
+/// or after it.
+async fn probe_permit(clock: &dyn ClockPort, caps: &HostCaps) -> Result<Permit, AppError> {
+    let busy = |until: Instant| {
+        let delay = until.saturating_duration_since(clock.now());
+        AppError::HostBusy(wall_after(clock, delay))
+    };
+    if let Some(until) = caps.quiet_until(clock.now()) {
+        return Err(busy(until));
+    }
+    let waiting = Waiting::default();
+    let permit = tokio::select! {
+        biased;
+        until = caps.quieted() => return Err(busy(until)),
+        permit = caps.acquire_noting(waiting.clone()) => permit,
+        () = clock.sleep(PROBE_WAIT) => return Err(AppError::ConnectionsInUse(waiting.limit())),
+    };
+    if let Some(until) = caps.quiet_until(clock.now()) {
+        return Err(busy(until));
+    }
+    Ok(permit)
 }

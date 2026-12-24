@@ -8,6 +8,7 @@
 //! }
 //! ```
 
+pub mod by_ids;
 pub mod checksums;
 pub mod clock;
 pub mod contexts;
@@ -15,13 +16,17 @@ pub mod counts;
 pub mod credentials;
 pub mod events;
 pub mod find;
+pub mod history;
 pub mod hosts;
 pub mod log;
 mod plugin_kv;
+mod plugin_kv_listing;
+mod plugin_kv_totals;
 pub mod plugins;
 pub mod protocol;
 pub mod queues;
 pub mod records;
+pub mod removal_work;
 pub mod resolver;
 pub mod responses;
 pub mod search;
@@ -29,4 +34,6 @@ pub mod sort;
 pub mod sort_cases;
 pub mod state;
 pub mod storage;
+pub mod swarm;
+pub mod torrents;
 pub mod verify;

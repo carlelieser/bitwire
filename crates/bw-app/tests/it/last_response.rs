@@ -86,9 +86,7 @@ async fn removing_a_job_deletes_its_response_and_undo_brings_it_back() {
     let engine = &fixture.engine;
 
     let removed = engine.remove(id, Data::KeepFinished).await.expect("remove");
-    let removal = engine
-        .keep_for_undo(vec![removed.expect("can be undone")])
-        .expect("kept");
+    let removal = removed.expect("can be undone");
     assert_eq!(fixture.state.last_response(id).await.expect("read"), None);
 
     engine.restore(removal).await.expect("restore");

@@ -73,6 +73,7 @@ impl Stored {
         let events = Arc::new(RecordingSink::default());
         let clock = Arc::new(ManualClock::new(Timestamp(1_700_000_000)));
         let ports = Ports {
+            plugins: std::sync::Arc::new(bw_testkit::fakes::NoPlugins::default()),
             state: store.clone(),
             storage: Arc::new(FsStorage::new()),
             protocols: vec![Arc::new(HttpProtocol::new(clock.clone()).expect("client builds"))],
@@ -81,6 +82,7 @@ impl Stored {
             net_env: Arc::new(FakeNetEnv::default()),
             verifiers: Vec::new(),
             credentials: credentials.clone(),
+            random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
         };
         let settings = Settings::new(folder.path().to_owned());
         let engine = Engine::start(ports, settings, Layers::default())
