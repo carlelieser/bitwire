@@ -337,7 +337,7 @@
             "type": "string"
           },
           "realm": {
-            "description": "The server's name for what it protects: its own text, to show as it\nis and never to act on. At most [`AuthChallenge::MAX_REALM_CHARS`]\ncharacters, without control characters; absent when it gave none.",
+            "description": "The server's name for what it protects: its own text, to show as it\nis and never to act on. Cleaned by the rule for untrusted text\n(ARCHITECTURE §12.3) and cut to [`AuthChallenge::MAX_REALM_CHARS`]\ncharacters ([`AuthChallenge::shown_realm`]); absent when it gave none.",
             "type": [
               "string",
               "null"

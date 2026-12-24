@@ -542,7 +542,18 @@ decomposed Unicode forms as one. `bw-adapter-fs` learns case from the
 volume, looking up the deepest existing folder on the path with its
 letters' case swapped and comparing device and inode; normalization
 follows the platform (ignored on Apple file systems, compared bytewise
-elsewhere).
+elsewhere). Two names are one where their `NameFolding::key`s are equal:
+on a volume that ignores case the key upper-cases each character alone,
+as NTFS does through its `$UpCase` table, then applies full Unicode case
+folding, as APFS does, so it is at least as coarse as either (`ς` and
+`σ`, `ß` and `ss`, `ı` and `i` are one name); on one that ignores
+normalization it compares the composed form. A category's default folder,
+whose volume is not known, compares by the strictest folding
+(`NameFolding::STRICTEST`, both at once). Windows may also give a
+long name an 8.3 short name (`REPORT~1.PDF`) that opens the same file,
+and no other volume does; rather than learn those names, the sanitizer
+never lets a name take that shape (§12.3), so a new name never opens an
+existing file through its short name.
 
 `finalize` never replaces a file, under any policy: a taken name fails
 with `AlreadyExists` except under `Rename`, which numbers around it. A
@@ -734,6 +745,55 @@ idle conn D arrives → split the largest remaining range at its midpoint,
 A "connection" is one concurrent range request. Over HTTP/2 and HTTP/3 the
 adapter multiplexes requests on one transport connection and opens another
 only when adaptive probing shows it raises throughput.
+
+Every request the engine sends through a protocol adapter, for a job or
+for `job.probe`, counts as a connection under `connections.per_host` and
+`connections.global`: a job's probe, its range requests and their retries,
+a sidecar checksum lookup
+([FEATURES F-4.1](FEATURES.md#f-41-checksum-verification--mvp--fr-i1-fr-i2)),
+and `job.probe`'s probe. A request counts against the host of the link it
+was sent for, wherever a redirect takes it. Requests the engine does not
+send through an adapter for a job have bounds of their own and do not
+count: the BitTorrent slice's tracker announces and peer connections,
+which its swarm bounds ([§6.3](#63-swarmport)), and the requests plugins
+send over `bitwire:plugin/http`, which the plugin host bounds by its
+instance limits ([PLUGINS §3.2](PLUGINS.md#32-limits)).
+
+The engine reaches its protocol adapters, built-in or plugin, only through
+one gateway, which sends a probe or opens a range only under a permit: a
+place under both caps, granted for one source. The request goes to the
+permit's source, so a permit counts for one host, and the gateway borrows
+the permit for as long as the request or its response lasts, so one
+permit backs one request at a time. A reply with `Retry-After` quiets the
+host before the gateway hands the permit back, so no request waiting for
+that place sends before the quiet period is in force. Quiet periods are
+kept in memory and end with the engine; a restart starts every host free
+to send (FEATURES F-2.3). A request waits for its place first come,
+first served, behind every request, of any job or `job.probe`, that
+asked before it, so no job on a host waits for ever while others start.
+It waits for the host's cap and then the global one; every request takes
+its places in that order, so the two caps cannot hold each other up. A
+job's probe lets go of its place as the probe returns, before the job
+plans its ranges, so it never waits on its own connections, which then
+queue like any other request. A pause, stop, or removal while a job's
+request waits for its place ends the wait at once.
+
+While a job wants a place under a cap and holds none there (it waits in
+line for one, or its probe returned and its first range has not opened),
+no other job that holds a place there takes another, and one granted a
+place while it does gives the place back, unless enough places stand free
+for every such job. Each job keeps what it holds; the next place to come
+free, at the latest when another job's range ends, goes to the job
+without. A place counts for its job only once the request holds both:
+one held while the request waits for the other cap holds no job back. A
+lowered limit retires places as they come back, and a request holding
+the host's place while it waits for a global one gives its host place up
+as retired once the global one comes, then asks for both again, behind
+every request waiting by then; so no request is sent past a lowered
+limit, and those open go on. A job counts
+in the speed limiter's shares ([§7.4](#74-bandwidth-control)) from the
+start of its attempt, before its probe waits, so the jobs under a limit
+trim to make room for it.
 
 ### 7.3 Resume and validation
 
@@ -1234,8 +1294,8 @@ implementations where available.
 | `request_ctx`   | Encrypted request contexts                            |
 | `job_responses` | The last probe's redacted response (§5), one row per job, read only by `job.get` with `include: request`; deleted with its job |
 | `host_profiles` | Learned per-host connection/speed data                |
-| `plugins`       | Installed plugins (PLUGINS §8) from schema v20: the manifest and `.bwx` package as installed, its digest, whether its signature was verified, why it is disabled (`user`, `faults`, `failed`; none while enabled), granted capabilities, and settings (JSON). Listing plugins never reads the package column. Schema v1's placeholder, which no engine wrote, is replaced |
-| `plugin_kv`     | Per-plugin key-value store (PLUGINS §3.2, §6 `kv`): bytes per key, with an optional expiry; deleted with its plugin. An expired key reads as absent and counts for nothing; a write drops the plugin's expired keys and checks its quota (key bytes, value bytes and 64 bytes per row of its live keys) in one transaction, and a refused write still drops them, so instances writing at once cannot overrun it |
+| `plugins`       | Installed plugins (PLUGINS §8) from schema v20: the manifest and `.bwx` package as installed, its digest, whether its signature was verified, why it is disabled (`user`, `faults`, `failed`; none while enabled), granted capabilities, settings (JSON), and, from schema v21, `kv_bytes`, the running total of its `plugin_kv` rows. Listing plugins never reads the package column. Schema v1's placeholder, which no engine wrote, is replaced |
+| `plugin_kv`     | Per-plugin key-value store (PLUGINS §3.2, §6 `kv`): bytes per key, with an optional expiry; deleted with its plugin. An expired key reads as absent and counts for nothing; a write drops the plugin's expired keys and checks its quota (key bytes, value bytes and 64 bytes per row of its live keys) against `plugins.kv_bytes`, which it keeps, in one transaction, and a refused write still drops them, so instances writing at once cannot overrun it and no write reads the plugin's other rows; expired keys are found through `plugin_kv_by_expiry` |
 | `tokens`        | Remote access tokens (SHA-256 hashes, scope, label)   |
 | `settings`      | Key/value settings with schema version; also the engine's own marks (`queues.default`, `history.started`) |
 | `events`        | Bounded audit log (ring, default 10k rows)            |
@@ -1279,7 +1339,13 @@ job, though none is written yet.
   never its path, query, fragment, or credentials. A failure's message is
   the reason alone and names no file-system path: a failure on disk is
   `error: storage` with `storage { kind, file? }`, the storage error kind
-  and the file's name without its folder.
+  and the file's name without its folder. A plugin's log line is also
+  shown by the one rule for text someone else chose (`bw_core::text::shown`,
+  PLUGINS §7.5: Cc, Cf, Zl and Zp left out, ends trimmed), so it cannot
+  start a forged line or reorder one. Redacting a plugin's log
+  lines the same way is best effort and not a security boundary: a
+  plugin can write a secret it holds in any form, so a plugin's log is
+  shown only to someone who may read that plugin's data (PLUGINS §3.2).
 - **Stored shape.** `data` holds the entry's kind and fields as JSON in
   the shape `job.get` sends, so that shape is a stored format: a kind or
   field is never renamed or removed and keeps its meaning, a field added
@@ -1400,6 +1466,7 @@ the connection's scope, or fails with `version_unsupported`.
 | ---------- | -------------------------------------------------------------------------------------------- | --------- | ----- |
 | `api`      | `api.hello`                                                                                  | —         | v0.1  |
 | `job`      | `job.get`, `job.list`, `job.probe`                                                           | `read`    | v0.1  |
+| `view`     | `view.open`, `view.window`, `view.update`, `view.select`, `view.close` (the job list a client shows; `selection: { view }` on mutating job methods is scope `control`) | `read`    | v0.1  |
 | `job`      | `job.counts` (every sidebar count in one read), `job.checkDuplicates` (which inputs an add treats as duplicates) | `read`    | v0.1  |
 | `job`      | `job.previewNames` (what an add would name each row; tells which files exist, as `fs.*` does) | `admin`   | v0.1  |
 | `job`      | `job.planSteps` (which plugin steps the rules would give each row of an add)                  | `read`    | v0.2  |
@@ -1831,7 +1898,37 @@ Conventions:
   that shows a list with a query reads `job.list` again, debounced, when
   `job.*` events arrive. Filters it may apply itself, to the jobs it holds
   and to the events, with a query or without one, and then asks the engine
-  for the query alone.
+  for the query alone. A client that shows a list it cannot hold uses a view
+  (below) instead.
+- `view.open`, `view.window`, `view.update`, `view.select`, and
+  `view.close` (ADR-0013) serve a list a client shows.
+  - `view.open { query, window, anchor? }` takes `job.list`'s query, its
+    sorts plus `progress`, `speed`, `eta`, and `connections`, and a window
+    `{ offset, count }` of at most 500 rows. It answers `{ view, version,
+    total, outsideCount, offset, ids, jobs, selection }` and is refused as
+    `job.list` is.
+  - The engine holds the view: the ordered members of the query, the
+    selected jobs that no longer match (`outside`, shown before the
+    members), and the selection.
+  - `anchor`, a job id, opens the window at that job.
+  - `view.window { view, offset, count }` moves the window.
+  - `view.update { view, query }` changes the query, keeps the selection,
+    and puts the selected jobs that no longer match into `outside`; with a sort by a live value it takes each member's value
+    again, even when the query is unchanged, and the view is sent anew
+    (`view.reset`).
+  - `view.select { view, op, target }` sets, adds, removes, or toggles
+    `{ ids }` (1 to 1,000), a range `{ from, to }` named by two job ids and
+    taken in the view's order as it is when the engine reads it, `"all"`
+    (every member), or `"none"`. It answers the selection's `{ count,
+    matchCount, outsideCount, totalBytes?, completedBytes, states[] }`.
+  - A sort by a live value keeps the value each member had when the view
+    opened or its query changed, and a job that comes to match sorts
+    before them.
+  - A connection holds at most 4 views and the engine 32; one more is
+    `busy`. A view and its selection end with the connection.
+  - Mutating job methods take `selection: { view }` beside `ids` and
+    `filter`, and act on that view's selection as it is when the command
+    runs.
 - `job.counts` takes no params and answers the numbers the sidebar shows
   (FEATURES §5 "Sidebar"), whatever the list is searching or filtering:
   `all`, the jobs in each state (`states[]`, `{ state, count }`, the state
@@ -1978,7 +2075,8 @@ asked: not their link's, or `http` without `allowUnencrypted`),
 `proxy_sign_in_needed` (a `407`), and `challenge { origin, schemes,
 realm? }` says how the server asked: the origin that asked, `basic`,
 `digest`, `bearer` in its order, and its realm as text to show, at most
-128 characters. The job stores both with
+128 characters, cleaned by the rule for invisible characters (§12.3)
+before and after that cut (`AuthChallenge::shown_realm`). The job stores both with
 its failure.
 
 ### 9.4 Events
@@ -2020,9 +2118,29 @@ deltas rather than full snapshots:
   a job change no count. No `counts.changed` event exists: the events
   above already say when to read, and a notification would cost every
   subscriber for what only the sidebar needs.
+- `view.changed { view, base, version, total, outsideCount, ops, jobs,
+  selection? }` and `view.reset { view, version, total, outsideCount,
+  offset, ids, jobs }` keep a view's window current.
+  - One actor per view subscribes to domain events before it reads its
+    snapshot. It reads the snapshot in rounds of 4,000 index entries,
+    yielding the store between rounds. It applies an event about a job by
+    reading the job as it is now and testing it against the query, so
+    applying one twice changes nothing.
+  - It writes its replies and its notifications to the connection in one
+    sequence. A reply carries the version it reflects, each `view.changed`
+    has `version` = `base` + 1, and a client applies one only when `base`
+    is its version.
+  - `ops` are `insert { at, id }`, `remove { at }`, and `move { from, to }`,
+    each against the list as the previous op left it. `jobs` are the jobs
+    that entered the window or changed in it.
+  - Changes are sent at most every 100 ms on the engine clock. More than
+    1,000 ops, a full outbound queue that would need more, or the actor's
+    own lag on the event channel sends `view.reset` instead, so no change
+    is lost without a reset.
 - Subscribers declare filters (queue, job ids, event kinds). A slow
   subscriber's buffer is bounded (1,024 events); on overflow it receives
-  `events.resync` and must re-fetch with `job.list`. So a burst, such as
+  `events.resync` and must re-fetch with `job.list`; a view is kept current by its own
+  `view.reset` instead and needs no re-fetch. So a burst, such as
   the 10,000 `job.added` of one `job.add`, holds at most those 1,024
   events and the connection's 256 waiting messages for a subscriber that
   is not reading; its feed then sends `events.resync` and goes on with the
@@ -2179,7 +2297,10 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 - Engine and library code never prints: its stderr may be a pipe whose
   reader, the `bitwire` that started it, has ended. What it must say goes
   to `Engine::warnings()`, which the process running the engine writes
-  without failing (`bitwired` drops a line nobody reads). The workspace
+  without failing (`bitwired` drops a line nobody reads). The first
+  receiver of the engine's warnings holds every line since the engine was
+  created, so a warning a start writes is never lost before the host reads
+  it. The workspace
   lints deny `clippy::print_stdout`, `clippy::print_stderr`, and
   `clippy::dbg_macro` in every crate, binaries included, outside test
   functions and `#[cfg(test)]` code (`clippy.toml`); the binaries write
@@ -2191,7 +2312,7 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 
 | Threat                                  | Mitigation                                                                 |
 | --------------------------------------- | -------------------------------------------------------------------------- |
-| Malicious filename (`../../.bashrc`)    | Sanitizer: strip separators, control and bidi-override characters, reserved names (`CON`, `NUL`, `COM1`…), trailing dots/spaces; NFC-normalize; cap at 255 bytes |
+| Malicious filename (`../../.bashrc`)    | Sanitizer: the invisible characters of the text rule below, then separators, are stripped; the name is NFC-normalized; reserved names (`CON`, `NUL`, `COM0`–`COM9`, `COM¹`–`COM³`, `CONIN$`…, with any extension) and 8.3 short-name forms (`REPORT~1.PDF`: one to six characters of any script, `~` and digits, an extension of at most three) are tested on that form, a reserved name getting a `_` before it and a short-name form a `_` for its `~`, so it never opens the long-named file that short name stands for; trailing dots and spaces go; it is cut to 255 bytes at a character edge; and the rule runs again on its result until nothing changes, at most 8 times, past which the name is `download` |
 | Other local user controls engine        | Socket/pipe ACL + peer credential check + token                            |
 | Web page drives engine                  | No HTTP listener by default; remote mode requires TLS, token, and `Origin`/`Host` allowlist; deep links only prefill the add dialog |
 | Compromised browser extension           | `bitwire-nmhost` holds only the `capture` scope and accepts only the published extension IDs |
@@ -2205,6 +2326,36 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 | Decompression bomb in post-processing   | Extractor enforces ratio and size limits; runs on a capped worker          |
 | Command injection via `exec` steps      | Placeholders are passed as separate arguments; no shell is invoked         |
 | Executable payloads                     | OS origin marker applied (NFR-S6); optional scanner hand-off (FR-I5)       |
+
+**Invisible characters.** One rule, `bw_core::text::invisible`, removes
+every character of Unicode categories Cc, Cf, Zl, and Zp from untrusted
+text before it is shown and from every file name Bitwire chooses, with
+three exceptions where a character joins what is around it.
+- U+200C ZERO WIDTH NON-JOINER is kept where RFC 5892 Appendix A.1 allows
+  it: after a character of Canonical_Combining_Class 9, or between
+  joining letters by A.1's Joining_Type pattern.
+- U+200D ZERO WIDTH JOINER is kept after a character of
+  Canonical_Combining_Class 9 (RFC 5892 A.2), or inside an emoji ZWJ
+  sequence as UAX #29 rule GB11 joins one.
+- Tag characters U+E0020–U+E007F are kept inside a well-formed emoji tag
+  sequence on U+1F3F4, alone or followed by U+FE0F (UTS #51 ED-14a), its
+  tags shaped as a subdivision id: two lowercase letters or three digits,
+  then one to four lowercase letters or digits, ended by U+E007F CANCEL
+  TAG, so no other run of tags survives.
+
+The rule reads the text as given, before NFC. A cut, of shown text to its
+length or of a name to 255 bytes, that parts a joiner or a tag from what it
+joins leaves that character out too.
+
+The engine and the front end apply the same rule. Its tables (General
+Category Cc, Cf, Zl, Zp; Canonical_Combining_Class 9; Joining_Type;
+Extended_Pictographic; Grapheme_Cluster_Break=Extend) come from
+`icu_properties` (§13 records its version and Unicode's); a blessed
+engine test writes them to `api/text-rule.json`, from which the front
+end builds every class it uses, and both run the cases in
+`api/plugin-ui-cases.json`. Applying the rule twice changes nothing.
+Names already stored are not changed, and placed files are never
+renamed for it.
 
 **Insecure hosts.** An entry of `tls.insecure_hosts` is one exact host name
 or IP address, matched without regard to case and on any port; it does not
@@ -2367,6 +2518,7 @@ and where each value comes from.
 | Desktop        | Tauri 2, SolidJS, Vite               | Small binaries, native webview, fast UI      |
 | UI components  | Kobalte, TanStack Virtual            | Accessible, actively maintained Solid primitives; virtualized lists (ADR-0012) |
 | Serialization  | `serde`, `schemars`                  | API schema generation                        |
+| Unicode properties | `icu_properties` 2.4 with its compiled data (Unicode 18.0.0) | General_Category, Canonical_Combining_Class, Joining_Type, Extended_Pictographic, and Grapheme_Cluster_Break for the rule for invisible characters (§12.3), from the Unicode Consortium's ICU4X, already built in through `idna`; `api/text-rule.json` carries each of them to the front end, which uses none of its JavaScript engine's own `\p{…}` classes for the rule, so both read one Unicode version |
 | OS notifications | `objc2-user-notifications` 0.3 (macOS), `windows` 0.62 with `windows-registry` 0.6 (Windows), `zbus` 5 on `org.freedesktop.Notifications` (Linux) | Posted by the shell, which outlives a hidden window. Buttons and click activation: on macOS from the banner and Notification Center; on Linux wherever the notification server shows actions; on Windows from the toast and the Action Center. Windows hands an activation from the Action Center only to a registered COM activator ("Activating toast notifications from desktop apps", Microsoft Learn), so at each start the shell registers for the current user, as the Windows App SDK does for unpackaged apps: an AppUserModelID of its own (the bundle identifier with `.notifications`, `.notifications.debug` for debug builds) whose `CustomActivator` names a class whose `LocalServer32` is the running executable, and it registers that class with `CoRegisterClassObject`. Nothing depends on the installers' Start menu shortcut, so a build that was never installed notifies the same. macOS and Windows (`ToastNotifier.Setting`) report whether notifications are on; Linux cannot. `tauri-plugin-notification` has actions on mobile only |
 | Clipboard      | `objc2-app-kit` (macOS), `windows-sys` (Windows), `x11rb` with XFixes, `wl-clipboard-rs` on data-control, and GTK (Linux) | A change signal from the system on each: the change counts of macOS and Windows, XFixes selection events, data-control `selection` events, and GTK's owner-change while focused where the compositor has no data-control; the `NSPasteboard` detect methods before a macOS read |
 
@@ -2456,8 +2608,10 @@ through libtorrent; builds without it stay pure Rust.
 | Port contract    | Every adapter of a port passes the same suite                 | `bw-testkit::contract::<Port>`            |
 | Integration      | Engine + real adapters against a fault-injecting server       | `bw-testkit` server: drops, stalls, wrong ranges, changing ETag, 429, corrupt bytes |
 | Fuzz             | Header parsers, filename sanitizer, Metalink, playlists, torrent FFI boundary | `cargo-fuzz`              |
+| Model (views)    | `bw-app::views` order, selection and consistency              | Seeded model test against an independent recompute; every interleaving of writes with snapshot rounds for small lists; a wire replica compared with `job.list`; a mutation table in the PR |
 | API contract     | OpenRPC schema vs. server vs. generated TS client             | Schema snapshot + generated client tests  |
-| E2E              | Front-end flows, shell flows, extension capture               | Playwright against the web build with a real engine (all OSes); `tauri-driver` WebDriver (Windows, Linux); scripted smoke test (macOS); Playwright + `web-ext` for the extension |
+| E2E (web, extension) | Front-end flows against the web build, extension capture | Playwright against the web build with a real engine (all OSes); Playwright + `web-ext` for the extension |
+| E2E (desktop)        | The real desktop app and engine, shell flows included | In a VM per platform reverted to a clean snapshot each run (ADR-0014): W3C WebDriver (`tauri-driver` on Windows and Linux; on macOS an embedded server under the non-default `qa-webdriver` feature, never in a release build), OS-level steps by input the hypervisor sends, screenshots from the guest framebuffer; steps wait on stated conditions with bounds. arm64 guests only; x64 is not run |
 | Performance      | Throughput, CPU, RSS, cold start; tracked per commit          | `xtask bench` on dedicated runners; 5% regression gate |
 
 ## 15. Build and release
@@ -2491,8 +2645,8 @@ negotiation.
 **Rollback.** Reinstalling the previous release is the rollback path; the
 database is restored from the pre-migration backup
 ([§8.1](#81-engine-state-sqlite)). The `stable` channel is rolled out in
-stages (10%, 50%, 100% over 72 h) and halted when crash-free sessions drop
-below the SPEC §8 target.
+stages (10%, 50%, 100% over 72 h); a release candidate whose soak misses a
+SPEC §8 target is not released.
 
 ## 16. Architecture decision records
 
@@ -2513,3 +2667,5 @@ All records below are accepted unless marked superseded. Every ADR has a long-fo
 | [0010](adr/0010-mobile-tauri-shells.md) | Mobile clients are Tauri 2 mobile shells over the shared front end | A four-person team cannot maintain a second native UI; the engine links in-process on Android |
 | [0011](adr/0011-shadcn-solid-components.md) | UI components come from `shadcn-solid`; TanStack Virtual for long lists. **Superseded by 0012** | Accessible Solid components for WCAG 2.2 AA (NFR-C3); copied components stay ours to fix; CSS-variable tokens carry themes and densities across desktop, web, and mobile |
 | [0012](adr/0012-own-component-layer-on-kobalte.md) | UI components are Bitwire's own layer on Kobalte primitives; TanStack Virtual for long lists | `shadcn-solid` and other Solid ports of shadcn are outdated and unmaintained; Kobalte is actively maintained, provides WAI-ARIA behavior for WCAG 2.2 AA (NFR-C3), and is unstyled, so the look is fully ours. Wrapping it keeps screens independent of the library |
+| [0013](adr/0013-engine-held-list-views.md) | The job list is a view the engine holds, ordered and versioned | The client cannot infer which read saw which change, so the engine owns membership, order, selection, and lost events and sends versioned positional changes; a client holds only its window |
+| [0014](adr/0014-end-to-end-qa-in-vms.md) | End-to-end QA drives the real desktop app in a VM per platform, by W3C WebDriver and hypervisor input, with screenshots from the guest framebuffer | Evidence shows the real window from a known state without the developer's display or host permissions; Apple ships no WKWebView driver, so macOS uses an embedded server that no release build contains |

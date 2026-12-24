@@ -180,7 +180,7 @@ fn documents_named(name: &str) -> SettingsPatch {
 
 /// Patches that would give two categories one folder, or a name no
 /// folder has as it is, and where each is refused.
-fn shared_folders() -> [(SettingsPatch, &'static str); 7] {
+fn shared_folders() -> [(SettingsPatch, &'static str); 8] {
     let other_id = |name: &str| CategorySetting {
         id: "isos-2".to_owned(),
         ..isos(name)
@@ -192,6 +192,10 @@ fn shared_folders() -> [(SettingsPatch, &'static str); 7] {
         (user(vec![isos("CON")]), first),
         (
             user(vec![isos("Stra\u{df}e"), other_id("STRASSE")]),
+            "categories.user[1].name",
+        ),
+        (
+            user(vec![isos("Ma\u{1e9e}e"), other_id("masse")]),
             "categories.user[1].name",
         ),
         (user(vec![isos("Cafe\u{301}"), other_id("caf\u{e9}")]), first),

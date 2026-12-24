@@ -1,0 +1,45 @@
+#cloud-config
+hostname: qa-linux
+users:
+  - name: qa
+    gecos: QA
+    shell: /bin/bash
+    groups: [sudo, adm]
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    lock_passwd: false
+    plain_text_passwd: qa
+    ssh_authorized_keys: ["@QA_PUBLIC_KEY@"]
+ssh_pwauth: false
+package_update: true
+packages:
+  - ubuntu-desktop-minimal
+  - webkitgtk-webdriver
+  - qemu-guest-agent
+  - build-essential
+  - pkg-config
+  - curl
+  - git
+  - libwebkit2gtk-4.1-dev
+  - libayatana-appindicator3-dev
+  - librsvg2-dev
+  - libssl-dev
+  - libxdo-dev
+  - webkit2gtk-driver
+  - xdotool
+  - python3
+write_files:
+  - path: /etc/gdm3/custom.conf
+    content: |
+      [daemon]
+      AutomaticLoginEnable=true
+      AutomaticLogin=qa
+runcmd:
+  - apt-get remove -y gnome-initial-setup update-notifier
+  - su - qa -c 'mkdir -p ~/.config && echo yes > ~/.config/gnome-initial-setup-done'
+  - systemctl set-default graphical.target
+  - sudo -u qa gsettings set org.gnome.desktop.session idle-delay 0 || true
+  - su - qa -c 'curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.97.1'
+  - su - qa -c 'curl -fsSL https://deb.nodesource.com/setup_24.x -o /tmp/ns.sh' && bash /tmp/ns.sh && apt-get install -y nodejs
+  - corepack enable && su - qa -c 'corepack prepare pnpm@10.26.0 --activate'
+  - touch /var/lib/qa-provisioned
+  - poweroff
