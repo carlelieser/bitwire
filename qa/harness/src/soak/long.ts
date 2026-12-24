@@ -10,7 +10,8 @@ import { guestSeconds, isAlive, readPids, sampleProcesses, type Pids } from "./p
 import { emptyFinishedFiles, openSoakContext } from "./run.ts";
 import { checkingStart, quit, type Carry, type SessionRecord } from "./session.ts";
 import { renderSummary, type Tier } from "./summary.ts";
-import { removeWithUndo, sessionUrl } from "./workloads.ts";
+import { removeWithUndo, sessionUrl, waitForInput } from "./workloads.ts";
+import { waitFor } from "../run/wait.ts";
 
 const MINUTE = 60_000;
 const BATCH = ["FX-LARGE", "FX-SMALL", "FX-SMALL", "FX-SMALL", "FX-CD", "FX-SIDECAR"];
@@ -21,20 +22,30 @@ const MARKER = "?soak=L";
 
 type Plan = { hours: number; startedAt: number };
 
-/** Adds one batch through the add dialog; each link unique to the batch so none is a duplicate. */
-async function addBatch(context: ScenarioContext, batch: number): Promise<void> {
-  const links = BATCH.map((id, index) => sessionUrl(id, 0).replace("?soak=0", `${MARKER}${batch}-${index}`));
-  await addThroughDialog(context, links, `batch-${batch}`);
+/** The batch's links, each unique to the batch so none is a duplicate; the large file first. */
+function batchLinks(batch: number): string[] {
+  return BATCH.map((id, index) => sessionUrl(id, 0).replace("?soak=0", `${MARKER}${batch}-${index}`));
 }
 
-/** Pauses and resumes one running large download with `Space`, as QA-CTL-01 does. */
-async function pauseAndResumeOne(context: ScenarioContext): Promise<string> {
-  const running = (await engineOf(context).jobs()).find((job) => job.state === "downloading" && job.name.startsWith("large"));
-  if (!running) return "no large download running to pause";
+async function addBatch(context: ScenarioContext, batch: number): Promise<void> {
+  await addThroughDialog(context, batchLinks(batch), `batch-${batch}`);
+}
+
+/** Pauses and resumes the large download just added with `Space`, as QA-CTL-01 does, each state change awaited. */
+async function pauseAndResumeOne(context: ScenarioContext, batch: number): Promise<string> {
+  const input = batchLinks(batch)[0] ?? "";
+  const running = await waitFor(`${input} past 10 %`, 60_000, async () => {
+    const job = (await engineOf(context).jobs()).find((candidate) => candidate.input === input);
+    return job?.state === "downloading" && job.totalBytes && job.completedBytes > job.totalBytes / 10 ? job : undefined;
+  });
   await rowFor(await context.launchedApp(), running.name).click();
   await press(context.hypervisor, ["spc"]);
-  await new Promise((resolve) => setTimeout(resolve, 5_000));
+  await waitForInput(context, input, { state: "paused", boundMs: 5_000 });
   await press(context.hypervisor, ["spc"]);
+  await waitFor(`${input} running again`, 10_000, async () => {
+    const job = (await engineOf(context).jobs()).find((candidate) => candidate.input === input);
+    return job && job.state !== "paused" ? job : undefined;
+  });
   return `paused and resumed ${running.id}`;
 }
 
@@ -70,7 +81,7 @@ function dueAt(minute: number, plan: Plan): string[] {
 
 async function runDue(context: ScenarioContext, task: string, batch: number): Promise<string> {
   if (task === "batch") return addBatch(context, batch).then(() => `added batch ${batch}`);
-  if (task === "pause") return pauseAndResumeOne(context);
+  if (task === "pause") return pauseAndResumeOne(context, batch);
   if (task === "outage") return cutLink(context);
   if (task === "remove") return removeOne(context);
   return emptyFinishedFiles(context);
@@ -83,23 +94,23 @@ async function removeOne(context: ScenarioContext): Promise<string> {
   return `removed ${finished.id}, undid it, removed it to the Trash`;
 }
 
-/** The minute loop: due tasks, then a sample every 5 minutes; a task that fails is a hang, recorded with its minute. */
+/** The minute loop: a sample every 5 minutes, taken before that minute's tasks (so a link cut is not timed as the window), then the due tasks; a task that fails is a hang, recorded with its minute. */
 async function keepLoaded(context: ScenarioContext, plan: Plan, out: { log: string; pids: Pids }): Promise<string[]> {
   const hangs: string[] = [];
   let batch = 0;
   for (let minute = 0; minute < plan.hours * 60; minute += 1) {
     const tick = Date.now();
+    if (minute % 5 === 0) {
+      const taken = await sample(context, out.pids);
+      if (!taken.isAnswered || taken.answerMs > ANSWER_BOUND_MS) hangs.push(`minute ${minute}: the window answered in ${taken.answerMs} ms`);
+      await appendFile(out.log, `${JSON.stringify({ minute, sample: taken })}\n`);
+    }
     for (const task of dueAt(minute, plan)) {
       const done = await runDue(context, task, (batch += task === "batch" ? 1 : 0)).catch((error: Error) => {
         hangs.push(`minute ${minute}, ${task}: ${error.message}`);
         return `failed: ${error.message}`;
       });
       await appendFile(out.log, `${JSON.stringify({ minute, task, done })}\n`);
-    }
-    if (minute % 5 === 0) {
-      const taken = await sample(context, out.pids);
-      if (!taken.isAnswered || taken.answerMs > ANSWER_BOUND_MS) hangs.push(`minute ${minute}: the window answered in ${taken.answerMs} ms`);
-      await appendFile(out.log, `${JSON.stringify({ minute, sample: taken })}\n`);
     }
     await new Promise((resolve) => setTimeout(resolve, Math.max(0, MINUTE - (Date.now() - tick))));
   }
