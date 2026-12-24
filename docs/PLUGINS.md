@@ -1441,7 +1441,7 @@ changes nothing else.
 | `addDialog`, `stepOptions` | 16 each |
 | Fixed choices of a field | 500 |
 | `maxItems` of a `list` or `map` | 1,000; 100 when not given |
-| `maxLength` and `minLength` | 4,096 characters, also the length of any text field without one |
+| `maxLength` and `minLength` | 4,096 characters (Unicode scalar values), also the length of any text field without one |
 | Ids (`id`, `group`, `metaKey`, `action`, `optionsFrom`, `extension`, `credentialKey`) | `[A-Za-z0-9][A-Za-z0-9._-]{0,63}` |
 
 Two fields of one list, or two groups, columns, panels, or actions, with
