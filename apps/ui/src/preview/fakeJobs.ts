@@ -279,7 +279,7 @@ export class FakeJobs {
     const conflict = plan.conflict ?? "rename";
     const place = { ...(directory === undefined ? {} : { directory }), ...(folderKept === undefined ? {} : { folderKept }) };
     const begun = placement.isPaused ? { state: "paused" as const, pausedReason: "user" as const } : { state: "queued" as const };
-    const entry: JobView = { id, queue, name, input, ...begun, completedBytes: 0, createdAt: Math.floor(Date.now() / 1000), position: this.orderOf().length, conflict, ...known, ...limits, ...sorted, ...place };
+    const entry: JobView = { id, queue, name, input, ...begun, completedBytes: 0, createdAt: Math.floor(Date.now() / 1000), position: this.jobs.size, conflict, ...known, ...limits, ...sorted, ...place };
     this.jobs.set(id, entry);
     this.keepRequest(id, plan.request);
     if (!placement.isPaused) {
