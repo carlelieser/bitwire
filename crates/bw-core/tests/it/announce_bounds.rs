@@ -44,7 +44,12 @@ fn intervals_are_held_within_bounds() {
 /// is announced to no sooner than that, once both are held.
 #[test]
 fn the_interval_is_never_shorter_than_the_min_interval() {
-    let cases = [(600, 1200, 1200), (600, 7200, 7200), (600, 100_000, 86_400), (1800, 600, 1800)];
+    let cases = [
+        (600, 1200, 1200),
+        (600, 7200, 7200),
+        (600, 100_000, 86_400),
+        (1800, 600, 1800),
+    ];
     for (interval, min, kept) in cases {
         let body = format!("d8:intervali{interval}e12:min intervali{min}ee");
         let reply = http::read_reply(body.as_bytes()).expect("reply");

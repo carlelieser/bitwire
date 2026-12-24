@@ -37,7 +37,12 @@ fn peers_are_judged_by_the_special_purpose_table() {
 
 #[test]
 fn peers_on_a_blocked_port_are_dropped() {
-    for text in ["8.8.8.8:6667", "8.8.8.8:5060", "[2606:4700::1111]:10080", "8.8.8.8:2049"] {
+    for text in [
+        "8.8.8.8:6667",
+        "8.8.8.8:5060",
+        "[2606:4700::1111]:10080",
+        "8.8.8.8:2049",
+    ] {
         assert!(!is_peer_address(&peer(text)), "{text} is not usable");
     }
     for text in ["8.8.8.8:6670", "8.8.8.8:6881"] {

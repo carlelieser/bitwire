@@ -16,8 +16,8 @@ use bw_core::ports::{
     StateWrite,
 };
 use bw_core::response::ProbeResponse;
-use bw_core::torrent::{TorrentProgress, TorrentRecord};
 use bw_core::time::Timestamp;
+use bw_core::torrent::{TorrentProgress, TorrentRecord};
 use bw_testkit::fakes::MemoryState;
 use tokio::sync::Semaphore;
 
