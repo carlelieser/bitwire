@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, Match, onCleanup, Show, Switch } from "solid-js";
+import { createMemo, createSignal, Match, onCleanup, Show, Switch } from "solid-js";
 
 import { ToastHost, toasts } from "./components";
 import { isListDimmed } from "./engine/connection";
@@ -26,7 +26,7 @@ import { ALL, type View } from "./sidebar/views";
 import { type ClientSettingsStore, ROW_HEIGHTS } from "./settings/client";
 import type { Shell } from "./shell";
 import { UpdateNotice } from "./update/UpdateNotice";
-import { replayEarlyAddRequests, followFlowEnd } from "./welcome/beforeWindow";
+import { followFlowEnd, followLanding, replayEarlyAddRequests } from "./welcome/beforeWindow";
 import { createWelcomeGate, type WelcomeGateStore } from "./welcome/gate";
 import { BUILT_STEPS } from "./welcome/steps";
 import { WelcomeFlow } from "./welcome/WelcomeFlow";
@@ -116,13 +116,7 @@ function createSettingsShortcut(shell: Shell) {
 function Window(props: AppProps & { engine: EngineConnection; landing: View | undefined; isAfterFlow: boolean }) {
   let content: HTMLElement | undefined;
   const sidebar = createSidebarState(localStorage);
-  createEffect(() => props.isAfterFlow && content?.focus());
-  createEffect(() => {
-    const landed = props.landing;
-    if (landed !== undefined) {
-      sidebar.select(landed);
-    }
-  });
+  followLanding(sidebar, props, () => content);
   const searchInput = createSearchInput();
   onCleanup(props.shell.onShowView(sidebar.selectKey));
   reportShownView(sidebar.view, props.shell.viewShown);

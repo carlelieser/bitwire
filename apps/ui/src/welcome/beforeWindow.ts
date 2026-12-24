@@ -4,6 +4,8 @@
 import { type Accessor, createEffect, createSignal, on, onCleanup } from "solid-js";
 
 import { toasts } from "../components";
+import type { SidebarState } from "../sidebar/state";
+import type { View } from "../sidebar/views";
 import type { Shell } from "../shell";
 import type { WelcomeGate, WelcomeGateStore } from "./gate";
 
@@ -44,4 +46,14 @@ export function followFlowEnd(welcome: WelcomeGateStore): Accessor<boolean> {
     }),
   );
   return hasFollowedFlow;
+}
+
+/** After the flow the window shows `landing`, and focus goes to its content, which a person who just finished setup has not been in yet. */
+export function followLanding(sidebar: Pick<SidebarState, "select">, after: { landing: View | undefined; isAfterFlow: boolean }, content: () => HTMLElement | undefined): void {
+  createEffect(() => after.isAfterFlow && content()?.focus());
+  createEffect(() => {
+    if (after.landing !== undefined) {
+      sidebar.select(after.landing);
+    }
+  });
 }
