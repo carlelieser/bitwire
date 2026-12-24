@@ -9,6 +9,7 @@ use bw_core::limit_rules::LimitRefusal;
 use bw_core::path::PathError;
 use bw_core::ports::{AdapterFailure, StateError, StorageError};
 use bw_core::request_rules::RequestRefusal;
+use bw_core::retention::RetentionRule;
 use bw_core::setting_rules::SettingRefusal;
 
 /// Why a use case was refused or could not run. `Display` is the reason
@@ -45,6 +46,8 @@ pub enum AppError {
     },
     /// A speed limit that is not one.
     Limit(LimitRefusal),
+    /// A `history.retention` that is not one.
+    Retention(RetentionRule),
     /// A setting's value outside what the setting allows.
     Setting(SettingRefusal),
     /// A file of this name is already in the folder.
@@ -103,6 +106,7 @@ impl fmt::Display for AppError {
                 write!(formatter, "{key} is set by {origin}, which takes precedence")
             }
             Self::Limit(refusal) => write!(formatter, "{refusal}"),
+            Self::Retention(rule) => write!(formatter, "history.retention {rule}"),
             Self::Setting(refusal) => {
                 let reason = crate::settings::allowed_reason(&refusal.allowed);
                 write!(formatter, "{} {reason}", refusal.key)

@@ -31,6 +31,7 @@ mod queues;
 mod refresh_origins;
 mod request_options;
 mod request_update;
+mod retention;
 mod select;
 mod settings;
 mod shared_origins;
