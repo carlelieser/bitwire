@@ -3158,8 +3158,13 @@ After confirming:
 | Remove, file kept | "Removed {n} downloads."; one: "Removed 1 download." | **Undo** |
 | Remove, file to Trash | "Moved {n} files to the Trash."; one: "Moved 1 file to the Trash." | **Undo** (restores rows and files) |
 | Remove, some files to Trash (others replaced) | "Removed {n} downloads. Moved {k} files to the Trash."; each count takes its own form ("Removed 1 download. Moved 1 file to the Trash.") | **Undo** |
+| Remove to the Trash, some files would not go | "Removed {n} downloads. Moved {k} files to the Trash. {m} files stayed in their folders." ("1 file stayed in its folder." for one); with no file moved, "Removed {n} downloads. {m} files stayed in their folders." | **Undo** |
 | Clear completed | "Cleared {n} downloads."; one: "Cleared 1 download." | **Undo** |
 | Cancel | None; partial data is deleted | — |
+| Cancel, some partial data would not be deleted | "Canceled {n} downloads. The partial data of {m} downloads stayed in their folders." ("The partial data of 1 download stayed in its folder." for one) | **Undo** |
+
+Each count reads in the singular for one: "Removed 1 download.", "Moved 1
+file to the Trash.", "Canceled 1 download."
 
 **Undo** on these toasts:
 
@@ -3183,8 +3188,22 @@ After confirming:
   moved out), the row still comes back, and a second toast says "Bitwire
   couldn't bring back 1 file from the Trash." / "Bitwire couldn't bring
   back {n} files from the Trash.", with no action.
-- Cancel has none: partial data is deleted at once. Neither has **Forget
-  job** (F-7.3).
+- One **Undo** covers the whole removal, however many engine calls the
+  window split it into (an engine call takes at most 250,000 jobs; each
+  later call joins the first one's Undo). The engine brings the jobs back
+  1,000 at a time, each thousand at once; if one thousand cannot come
+  back (the database refuses, say), those before it stay back, the toast
+  "Bitwire couldn't undo: {reason}" says so, and the rest stay removed
+  under the same Undo, their names still kept for them, so **Undo**
+  again, while the removal is kept, brings back the rest.
+- A removed download whose file would not go to the Trash, or whose
+  partial data would not be deleted, is still removed; its data stays
+  where it was, the toast says how many stayed in their folders (never
+  why: the engine's reason is not shown), and **Undo** brings it back.
+- Cancel has none when its partial data is deleted at once; when some
+  would not be deleted, the toast above says so and offers **Undo**,
+  which brings back the canceled downloads whose data stayed. Neither has
+  **Forget job** (F-7.3).
 
 #### Command palette
 

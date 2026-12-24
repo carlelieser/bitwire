@@ -177,7 +177,7 @@ async fn the_log_leaves_with_its_job_and_comes_back_with_undo() {
 
     let removed = fixture.engine.remove(id, Data::Keep).await.expect("remove");
     let gone = fixture.state.job_log(id, None).await.expect("log");
-    let undo = fixture.engine.keep_for_undo(removed.into_iter().collect());
+    let undo = removed;
     fixture
         .engine
         .restore(undo.expect("undo"))

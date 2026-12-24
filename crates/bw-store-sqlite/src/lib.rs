@@ -2,6 +2,7 @@
 //! per engine, WAL mode, `synchronous=NORMAL`, embedded forward-only
 //! migrations. Queries run on Tokio's blocking pool.
 
+mod by_ids;
 mod checksums;
 mod codec;
 mod counts;
@@ -30,9 +31,9 @@ use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::locator::Locator;
 use bw_core::log::JobLog;
 use bw_core::ports::{
-    Ageing, FoundJobs, HistoryCut, HistoryEntry, HostProfile, JobCounts, JobCursor, JobMatch, JobPage,
-    JobQuery, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind, StatePort,
-    StateWrite,
+    Ageing, FoundJobs, HistoryCut, HistoryEntry, HostProfile, JobBelongings, JobCounts, JobCursor, JobMatch,
+    JobPage, JobQuery, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind,
+    StatePort, StateWrite,
 };
 use bw_core::response::ProbeResponse;
 use bw_core::time::Timestamp;
@@ -117,6 +118,17 @@ impl StatePort for SqliteStore {
 
     async fn jobs(&self, queue: Option<QueueId>) -> Result<Vec<JobRecord>, StateError> {
         self.run(move |connection| jobs::jobs(connection, queue)).await
+    }
+
+    async fn jobs_by_ids(&self, ids: &[JobId]) -> Result<Vec<JobRecord>, StateError> {
+        let ids = ids.to_vec();
+        self.run(move |connection| by_ids::jobs(connection, &ids)).await
+    }
+
+    async fn belongings(&self, ids: &[JobId]) -> Result<Vec<JobBelongings>, StateError> {
+        let ids = ids.to_vec();
+        self.run(move |connection| by_ids::belongings(connection, &ids))
+            .await
     }
 
     async fn resources(&self, job: JobId) -> Result<Vec<ResourceRecord>, StateError> {

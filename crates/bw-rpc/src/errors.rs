@@ -30,6 +30,7 @@ fn error_kind(error: &AppError) -> ErrorKind {
         AppError::Storage(_) | AppError::Credentials(_) => ErrorKind::Storage,
         AppError::State(_) => ErrorKind::Internal,
         AppError::Plugin(refusal) => plugin_kind(refusal.kind),
+        AppError::Stopping => ErrorKind::Busy,
         AppError::ConnectionsInUse(_) => ErrorKind::ConnectionsInUse,
         AppError::HostBusy(_) => ErrorKind::HostBusy,
     }

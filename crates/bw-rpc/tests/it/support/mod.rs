@@ -54,6 +54,9 @@ pub struct Peer {
     pub credentials: Arc<MemoryCredentials>,
     /// What `engine.shutdown` sets.
     pub shutdown: tokio::sync::watch::Receiver<bool>,
+    /// The engine's store, for a test that puts many jobs there at once.
+    pub state: Arc<MemoryState>,
+    config: Arc<ServerConfig>,
     /// The engine the server serves, to reach without a connection.
     pub engine: Engine,
 }
@@ -142,11 +145,12 @@ impl Peer {
         let protocol = Arc::new(Example::default());
         let storage = Arc::new(storage);
         let credentials = Arc::clone(&setup.credentials);
+        let state = Arc::clone(&setup.state);
         let config = boot(protocol.clone(), storage.clone(), setup).await;
         let shutdown = config.shutdown.subscribe();
         let engine = config.engine.clone();
         let (client, server) = tokio::io::duplex(64 * 1024);
-        tokio::spawn(serve_connection(server, config));
+        tokio::spawn(serve_connection(server, Arc::clone(&config)));
         Self {
             stream: client,
             next_id: 0,
@@ -155,8 +159,31 @@ impl Peer {
             storage,
             credentials,
             shutdown,
+            state,
+            config,
             engine,
         }
+    }
+
+    /// Another connection to the same engine, which has said hello.
+    pub async fn another(&self) -> Self {
+        let (client, server) = tokio::io::duplex(64 * 1024);
+        tokio::spawn(serve_connection(server, Arc::clone(&self.config)));
+        let mut peer = Self {
+            stream: client,
+            next_id: 0,
+            notifications: VecDeque::new(),
+            protocol: Arc::clone(&self.protocol),
+            storage: Arc::clone(&self.storage),
+            credentials: Arc::clone(&self.credentials),
+            shutdown: self.config.shutdown.subscribe(),
+            state: Arc::clone(&self.state),
+            config: Arc::clone(&self.config),
+            engine: self.engine.clone(),
+        };
+        let hello = peer.call("api.hello", hello(TOKEN, &[1])).await;
+        assert!(hello.error.is_none(), "hello failed: {hello:?}");
+        peer
     }
 
     /// A peer that has already said hello.

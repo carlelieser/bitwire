@@ -23,7 +23,6 @@ const NETWORK_POLL: Duration = Duration::from_secs(2);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Stop {
     Pause,
-    Remove,
 }
 
 /// Why an attempt ended before the job completed.
@@ -134,9 +133,7 @@ async fn wait_for_network(attempt: &mut Attempt<'_>) -> bool {
         _ = stopped(attempt.stop) => return false,
         () = until_online(net_env, &*jobs.clock) => {}
     }
-    jobs.apply(attempt.id, Event::WaitEnded, "network up")
-        .await
-        .is_ok()
+    attempt.start_again(Event::WaitEnded, "network up").await.is_ok()
 }
 
 async fn until_online(net_env: &dyn NetEnvPort, clock: &dyn ClockPort) {
@@ -170,7 +167,5 @@ async fn wait(attempt: &mut Attempt<'_>, delay: Duration, failure: AdapterFailur
         _ = stopped(attempt.stop) => return false,
         () = jobs.clock.sleep(delay) => {}
     }
-    jobs.apply(attempt.id, Event::WaitEnded, "job actor")
-        .await
-        .is_ok()
+    attempt.start_again(Event::WaitEnded, "job actor").await.is_ok()
 }

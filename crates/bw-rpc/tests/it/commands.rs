@@ -138,7 +138,7 @@ async fn jobs_are_renamed_reordered_and_forgotten() {
     assert!(position(&second).as_i64() < position(&first).as_i64());
 
     let forgotten = peer.ok("job.forget", json!({ "ids": [first] })).await;
-    assert_eq!(forgotten["removed"], json!([first]));
+    assert_eq!(forgotten["ids"], json!([first]));
     let gone = peer.call("job.get", json!({ "id": first })).await;
     assert_eq!(kind(&gone), Some(ErrorKind::NotFound));
 }
@@ -163,7 +163,6 @@ async fn bad_commands_are_refused_with_their_kind() {
     let mut peer = Peer::ready().await;
     let running = add(&mut peer, HANGING).await;
     let cases = [
-        ("job.retry", json!({ "ids": [running] }), ErrorKind::InvalidState),
         (
             "job.move",
             json!({ "ids": [running], "to": "top", "before": running }),
@@ -185,4 +184,10 @@ async fn bad_commands_are_refused_with_their_kind() {
         let refused = peer.call(method, params.clone()).await;
         assert_eq!(kind(&refused), Some(expected), "{method} {params}");
     }
+    let retried = peer.ok("job.retry", json!({ "ids": [running] })).await;
+    let not_failed = json!([{ "id": running, "reason": "not_allowed" }]);
+    assert_eq!(
+        retried["skipped"], not_failed,
+        "a job a command does not fit is skipped"
+    );
 }

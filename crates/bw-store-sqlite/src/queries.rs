@@ -148,7 +148,7 @@ pub fn queues(connection: &mut Connection) -> rusqlite::Result<Vec<QueueRecord>>
     rows.collect()
 }
 
-pub fn resources(connection: &mut Connection, job: JobId) -> rusqlite::Result<Vec<ResourceRecord>> {
+pub fn resources(connection: &Connection, job: JobId) -> rusqlite::Result<Vec<ResourceRecord>> {
     let mut statement = connection
         .prepare("SELECT id, job_id, name, size, validator FROM resources WHERE job_id = ?1 ORDER BY id")?;
     let rows = statement.query_map([job.to_string()], |row| {
@@ -163,7 +163,7 @@ pub fn resources(connection: &mut Connection, job: JobId) -> rusqlite::Result<Ve
     rows.collect()
 }
 
-pub fn segment_map(connection: &mut Connection, resource: ResourceId) -> rusqlite::Result<Option<Vec<u8>>> {
+pub fn segment_map(connection: &Connection, resource: ResourceId) -> rusqlite::Result<Option<Vec<u8>>> {
     connection
         .query_row(
             "SELECT map FROM segment_maps WHERE resource_id = ?1",
@@ -173,7 +173,7 @@ pub fn segment_map(connection: &mut Connection, resource: ResourceId) -> rusqlit
         .optional()
 }
 
-pub fn request_context(connection: &mut Connection, job: JobId) -> rusqlite::Result<Option<SealedContext>> {
+pub fn request_context(connection: &Connection, job: JobId) -> rusqlite::Result<Option<SealedContext>> {
     connection
         .query_row(
             "SELECT nonce, ciphertext FROM request_ctx WHERE job_id = ?1",
