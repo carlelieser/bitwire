@@ -2,8 +2,8 @@
 //!
 //! Ports are used as trait objects, so async methods go through
 //! `async_trait`. Further ports (`NotifyPort`, `PowerPort`,
-//! `RequestSignerPort`, `PostProcessPort`, `SwarmPort`) are added with
-//! their first adapters.
+//! `RequestSignerPort`, `PostProcessPort`) are added with their first
+//! adapters.
 
 mod clock;
 mod conflict;
@@ -20,6 +20,7 @@ mod resolver;
 mod state;
 mod state_error;
 mod storage;
+mod swarm;
 mod verify;
 
 pub use clock::ClockPort;
@@ -34,8 +35,9 @@ pub use job_query::{
 };
 pub use net_env::NetEnvPort;
 pub use plugin_state::{
-    DisabledReason, KV_ROW_OVERHEAD_BYTES, KvEntry, KvKey, KvLimit, KvSet, KvWrite, MAX_KV_KEY_BYTES,
-    MAX_KV_VALUE_BYTES, PluginRecord, PluginStatePort, kv_row_bytes,
+    DisabledReason, KV_ROW_OVERHEAD_BYTES, KvEntry, KvKey, KvLimit, KvListing, KvSet, KvWrite,
+    MAX_KV_KEY_BYTES, MAX_KV_LISTED_BYTES, MAX_KV_LISTED_KEYS, MAX_KV_VALUE_BYTES, PluginRecord,
+    PluginStatePort, kv_row_bytes,
 };
 pub use policy::{ManagedPolicy, PolicyError, PolicyPort};
 pub use protocol::{ByteStream, ContentDigests, Probe, ProtocolError, ProtocolPort};
@@ -47,4 +49,5 @@ pub use state_error::{StateError, StateErrorKind};
 pub use storage::{
     FreeSpace, Preallocate, StorageError, StorageErrorKind, StorageFault, StoragePort, Trashed,
 };
+pub use swarm::{MAX_ADDED_PEERS, SwarmEvent, SwarmJob, SwarmPort, SwarmSession, SwarmStats};
 pub use verify::{Hasher, SignatureCheck, Signer, VerifyError, VerifyPort};

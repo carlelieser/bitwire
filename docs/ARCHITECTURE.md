@@ -500,18 +500,106 @@ pub trait SwarmPort: Send + Sync {
 
 #[async_trait]
 pub trait SwarmSession: Send {
-    async fn next_event(&mut self) -> SwarmEvent;   // Metadata, PieceVerified, Stats, Finished, Failed
+    async fn next_event(&mut self) -> SwarmEvent;   // Metadata(Bytes), PieceVerified, PieceFailed,
+                                                    // Stats, Finished, Failed, StorageFailed
     fn set_rates(&self, down: Option<u64>, up: Option<u64>);
     fn set_file_priorities(&self, priorities: &[FilePriority]);
-    async fn leave(self: Box<Self>);
+    fn add_peers(&self, peers: &[SocketAddr]);       // at most MAX_ADDED_PEERS (200) a call
+    fn allow_discovery(&self);                       // DHT, PEX, LSD from now on, unless private
+    async fn leave(self: Box<Self>) -> Result<(), StorageError>;
+}
+
+pub struct SwarmJob {
+    pub job: JobId,
+    pub info_hashes: InfoHashes,
+    pub torrent: Option<Arc<Metainfo>>,     // info dictionary bytes + v2 piece layers
+    pub parts: Vec<Option<PartHandle>>,     // one per file; None: padding, link, skipped
+    pub part_store: Option<PartHandle>,     // edge bytes of files without a part
+    pub priorities: Vec<FilePriority>,
+    pub have: PieceSet,                     // BEP 3 bitfield of pieces wholly on disk
+    pub down: Option<u64>,
+    pub up: Option<u64>,
+    pub is_discovery_allowed: bool,         // DHT, PEX, LSD from the join
 }
 ```
 
+- **Joining.** `SwarmJob` is what a session needs to join and to join
+  again after leaving, and what the resume state keeps: the info hashes;
+  the torrent when its metadata is known (`Metainfo` owns the info
+  dictionary's bytes as they were hashed, v1's piece hashes within them,
+  and the v2 piece layers a `.torrent` gave; a v2 torrent fetched for a
+  magnet link has none, and its session gets them from peers each time
+  it joins); one part per file; the part store; the priorities; the pieces
+  already verified (`PieceSet`); and the starting rates. It never carries
+  trackers or web seeds: `Metainfo::parse_with_sources` returns them
+  apart (`Sources`), the engine announces to the trackers itself under the
+  HTTP request rules (FEATURES F-2.10), and hands the peers they return,
+  and a magnet link's `x.pe`, to `add_peers`; a call takes at most
+  `MAX_ADDED_PEERS` and ignores the rest. The core prepares the parts, so
+  it alone decides where bytes go. A job without metadata joins with no
+  parts: its first event is `Metadata`, the info dictionary as peers sent
+  it, which the core checks with `Metainfo::from_fetched_info` (hashed
+  before it is decoded, and refused unless it carries every hash the job
+  names); the core then leaves, lays the files out, and joins again. A
+  skipped file selected later has no part, so the core joins again to
+  give it one; other priority changes go through `set_file_priorities`.
+- **Part store.** A piece can hold bytes of a skipped file and of a
+  selected one. The session then writes the skipped file's bytes into the
+  part store, one part the core prepares in the job's folder and gives as
+  a handle (never a path); `bw_core::torrent::PartStoreLayout` says where
+  each byte goes: one slot of a piece's length for each piece two or more
+  written files share, in piece order, a byte at its offset in the piece.
+  The layout depends on the torrent alone. So `have` always means that
+  every byte of the piece is on disk, in its file's part or in the store
+  (padding aside), and the piece can be seeded. When a skipped file is
+  selected, the core prepares its part and moves into it the store's
+  bytes for its verified pieces (`PartStoreLayout::spans_of_file`) before
+  joining again; removing the job discards the store. A torrent whose
+  files all start on a piece (v2, a padded hybrid) never uses it.
+- **Session rules.** `next_event` is cancel-safe: dropping its future
+  loses nothing. `Metadata`, `PieceVerified`, `Finished`, and
+  `StorageFailed` are never dropped; `Stats` may be merged. `set_rates`
+  with `Some(0)` moves no payload in that direction (`None` is
+  unlimited). Dropping a session without `leave` stops all of its traffic
+  and lets go of the storage before the drop returns. A private torrent's
+  session (BEP 27) never uses DHT, PEX, or LSD and connects only to peers
+  given through `add_peers`.
+- **Stats.** An active session sends `Stats` at least once a second on
+  its clock, even when nothing changed.
+- **Before metadata.** A magnet link with trackers joins with only them
+  and its `x.pe` peers; the core allows DHT, PEX and LSD
+  (`allow_discovery`) once every tracker has answered its first announce
+  without a usable peer, or 60 s after the job started, whichever is
+  first, and at once when metadata shows the torrent is not private. A
+  magnet link with no tracker may use them from the start. A session
+  whose torrent is private never uses DHT, PEX or LSD; when a `Metadata`
+  shows it is, the session stops them at once and closes connections to
+  peers found through them.
+- **Join and leave.** `join` refuses, with a `ProtocolError` that is never
+  retried (`SwarmJob::check`), a job whose parts or priorities are not one
+  per file of its torrent or whose torrent does not carry its
+  `info_hashes`. `leave` returns the `StorageError` of a flush that
+  failed; the core then fails the job, and the stored bitfield stays the
+  one of the last flush that succeeded.
+- **Failures.** `Failed` carries a `ProtocolError` with its retry advice,
+  as `ProtocolPort` does; `StorageFailed` carries the `StorageError` the
+  session hit writing or reading a part, so `NoSpace` pauses the job with
+  `disk_full` like any other job.
+- **Tests.** `bw_testkit::contract::swarm` is the suite every `SwarmPort`
+  passes, through the port alone and with every wait bounded by a count of
+  events; the fixture gives the swarm's peers and a `Leecher` that asks
+  sessions for pieces. A wait that sees 30 `Stats` without its event
+  fails and names the event. `bw_testkit::fakes::FakeSwarm` passes it with
+  scripted swarms (corrupt pieces, failures, uploads, lying metadata) that
+  move one step per event, its quiet sessions' `Stats` following its
+  clock, and checks a seeded torrent's contents against its piece hashes.
+
 - **Storage.** The torrent adapter implements libtorrent's `disk_interface`
   on top of `StoragePort`, so every byte is written and read through the core.
-- **Progress.** `PieceVerified` ranges are merged into the same `SegmentMap`;
-  the piece hashes are the resource's checksums, so `Verifying` only confirms
-  the map is full.
+- **Progress.** A swarm job's progress is its piece bitfield (`PieceSet`,
+  `SwarmJob::have`): each `PieceVerified` sets its piece, and the piece
+  hashes are the resource's checksums, so `Verifying` only confirms the
+  bitfield is full.
 - **Bandwidth.** The swarm owns its own pacing. The core recomputes the job's
   share of its download and upload buckets every second and applies it with
   `set_rates` ([§7.4](#74-bandwidth-control)).
@@ -1296,8 +1384,8 @@ implementations where available.
 | `request_ctx`   | Encrypted request contexts                            |
 | `job_responses` | The last probe's redacted response (§5), one row per job, read only by `job.get` with `include: request`; deleted with its job |
 | `host_profiles` | Learned per-host connection/speed data                |
-| `plugins`       | Installed plugins (PLUGINS §8) from schema v20: the manifest and `.bwx` package as installed, its digest, whether its signature was verified, why it is disabled (`user`, `faults`, `failed`; none while enabled), granted capabilities, and settings (JSON). Listing plugins never reads the package column. Schema v1's placeholder, which no engine wrote, is replaced |
-| `plugin_kv`     | Per-plugin key-value store (PLUGINS §3.2, §6 `kv`): bytes per key, with an optional expiry; deleted with its plugin. An expired key reads as absent and counts for nothing; a write drops the plugin's expired keys and checks its quota (key bytes, value bytes and 64 bytes per row of its live keys) in one transaction, and a refused write still drops them, so instances writing at once cannot overrun it |
+| `plugins`       | Installed plugins (PLUGINS §8) from schema v20: the manifest and `.bwx` package as installed, its digest, whether its signature was verified, why it is disabled (`user`, `faults`, `failed`; none while enabled), granted capabilities, settings (JSON), and, from schema v21, `kv_bytes`, the running total of its `plugin_kv` rows. Listing plugins never reads the package column. Schema v1's placeholder, which no engine wrote, is replaced |
+| `plugin_kv`     | Per-plugin key-value store (PLUGINS §3.2, §6 `kv`): bytes per key, with an optional expiry; deleted with its plugin. An expired key reads as absent and counts for nothing; a write drops the plugin's expired keys and checks its quota (key bytes, value bytes and 64 bytes per row of its live keys) against `plugins.kv_bytes`, which it keeps, in one transaction, and a refused write still drops them, so instances writing at once cannot overrun it and no write reads the plugin's other rows; expired keys are found through `plugin_kv_by_expiry` |
 | `tokens`        | Remote access tokens (SHA-256 hashes, scope, label)   |
 | `settings`      | Key/value settings with schema version; also the engine's own marks (`queues.default`, `history.started`) |
 | `events`        | Bounded audit log (ring, default 10k rows)            |
@@ -1341,7 +1429,13 @@ job, though none is written yet.
   never its path, query, fragment, or credentials. A failure's message is
   the reason alone and names no file-system path: a failure on disk is
   `error: storage` with `storage { kind, file? }`, the storage error kind
-  and the file's name without its folder.
+  and the file's name without its folder. A plugin's log line is also
+  shown by the one rule for text someone else chose (`bw_core::text::shown`,
+  PLUGINS §7.5: Cc, Cf, Zl and Zp left out, ends trimmed), so it cannot
+  start a forged line or reorder one. Redacting a plugin's log
+  lines the same way is best effort and not a security boundary: a
+  plugin can write a secret it holds in any form, so a plugin's log is
+  shown only to someone who may read that plugin's data (PLUGINS §3.2).
 - **Stored shape.** `data` holds the entry's kind and fields as JSON in
   the shape `job.get` sends, so that shape is a stored format: a kind or
   field is never renamed or removed and keeps its meaning, a field added
@@ -2256,7 +2350,10 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 - Engine and library code never prints: its stderr may be a pipe whose
   reader, the `bitwire` that started it, has ended. What it must say goes
   to `Engine::warnings()`, which the process running the engine writes
-  without failing (`bitwired` drops a line nobody reads). The workspace
+  without failing (`bitwired` drops a line nobody reads). The first
+  receiver of the engine's warnings holds every line since the engine was
+  created, so a warning a start writes is never lost before the host reads
+  it. The workspace
   lints deny `clippy::print_stdout`, `clippy::print_stderr`, and
   `clippy::dbg_macro` in every crate, binaries included, outside test
   functions and `#[cfg(test)]` code (`clippy.toml`); the binaries write
@@ -2553,8 +2650,10 @@ A portable run must therefore skip it, which leaves its toasts answerable
 only on the screen as an elevated run's are, or undo it when it quits; the
 icon would then live in the portable folder.
 
-The `torrent` cargo feature pulls in Boost and OpenSSL (for HTTPS trackers)
-through libtorrent; builds without it stay pure Rust.
+The `torrent` cargo feature pulls in libtorrent and Boost's headers, and
+no OpenSSL: the engine announces to trackers itself over its own HTTPS
+stack, and the adapter never passes libtorrent a tracker or a web seed
+(ADR-0007, addendum). Builds without it stay pure Rust.
 
 ## 14. Testing strategy
 
@@ -2601,8 +2700,8 @@ negotiation.
 **Rollback.** Reinstalling the previous release is the rollback path; the
 database is restored from the pre-migration backup
 ([§8.1](#81-engine-state-sqlite)). The `stable` channel is rolled out in
-stages (10%, 50%, 100% over 72 h) and halted when crash-free sessions drop
-below the SPEC §8 target.
+stages (10%, 50%, 100% over 72 h); a release candidate whose soak misses a
+SPEC §8 target is not released.
 
 ## 16. Architecture decision records
 

@@ -1,0 +1,3 @@
+# The QA harness is its own pnpm project, apart from the product workspace at the
+# repository root: its dependencies and lockfile never enter the product's installs.
+packages: []
