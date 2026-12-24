@@ -1,6 +1,7 @@
 //! Tunnels through a manual proxy (F-2.5) to targets named by an IPv6
 //! address, a SOCKS5 reply that names the address it bound, and
-//! `tls.insecure_hosts` matched on the target, never the proxy.
+//! `tls.insecure_hosts` matched on the target, never the proxy; and a
+//! request in absolute form, which never names a user name or password.
 
 use std::net::{Ipv6Addr, SocketAddr};
 
@@ -9,7 +10,7 @@ use bw_core::job::JobErrorKind;
 use bw_core::ports::{FailureDetail, Retry};
 use bw_core::proxy::ProxyKind;
 use bw_core::request::RequestOptions;
-use bw_testkit::server::{Asked, ProxyAnswer, ProxyProtocol};
+use bw_testkit::server::{Asked, ProxyAnswer, ProxyProtocol, Redirect};
 
 use crate::support::BODY;
 use crate::support::proxies::{Serving, Setup, TARGET, Through};
@@ -94,5 +95,24 @@ async fn insecure_hosts_are_matched_on_the_target_not_the_proxy() {
         failure.message.starts_with(&format!("TLS with {TARGET} failed")),
         "{}",
         failure.message
+    );
+}
+
+#[tokio::test]
+async fn a_request_in_absolute_form_never_holds_a_login() {
+    let through = Through::start(ProxyProtocol::Http, ProxyAnswer::Tunnel).await;
+    let port = through.target().port().expect("port");
+    let path = through.target().path().to_owned();
+    let signed = format!("http://ann:secret@elsewhere.example:{port}{path}");
+    through.server.redirect("/moved", Redirect::new(302, signed));
+    let moved = through.target().join("/moved").expect("URL");
+
+    let body = through.download(moved.clone(), through.manual(ProxyKind::Http)).await;
+
+    assert_eq!(body.expect("the redirect is followed"), BODY);
+    let bare = format!("http://elsewhere.example:{port}{path}");
+    assert_eq!(
+        through.proxy.asked(),
+        [Asked::Absolute(moved.to_string()), Asked::Absolute(bare)]
     );
 }
