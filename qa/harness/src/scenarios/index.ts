@@ -1,5 +1,6 @@
 import type { Scenario } from "../run/context.ts";
 import { ADD_SCENARIOS } from "./add.ts";
+import { CATEGORY_SCENARIOS } from "./categories.ts";
 import { CLI_SCENARIOS } from "./cli.ts";
 import { LIST_SCENARIOS } from "./list.ts";
 import { CONTROL_SCENARIOS } from "./control.ts";
@@ -20,4 +21,5 @@ export const SCENARIOS: readonly Scenario[] = [
   ...CLI_SCENARIOS,
   ...LIST_SCENARIOS,
   ...SETTINGS_SCENARIOS,
+  ...CATEGORY_SCENARIOS,
 ];
