@@ -76,8 +76,16 @@ export class TartHypervisor implements Hypervisor {
   }
 
   async capture(path: string): Promise<void> {
-    const frame = await this.client().frame();
-    await writeFile(path, encodePng(frame, frame.rgb));
+    // A connection of its own for each picture: one try at a second frame on a connection got no answer (cause unknown).
+    const address = await this.vncAddress();
+    if (!address) throw new Error("tart guest: no VNC address in run.log");
+    const camera = await RfbClient.connect(address);
+    try {
+      const frame = await camera.frame();
+      await writeFile(path, encodePng(frame, frame.rgb));
+    } finally {
+      camera.close();
+    }
   }
 
   async keys(chord: KeyName[]): Promise<void> {
