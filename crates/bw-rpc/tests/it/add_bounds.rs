@@ -113,6 +113,25 @@ async fn views_stop_before_the_one_that_would_pass_the_listed_bytes() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn pausing_by_an_adds_ids_pauses_every_job_past_the_listed_views() {
+    let mut peer = bounded(listing(3, MAX_LISTED_BYTES)).await;
+    let queue = held_queue(&mut peer).await;
+    let added = peer
+        .ok(
+            "job.add",
+            json!({ "inputs": links(8), "options": { "queue": queue } }),
+        )
+        .await;
+
+    peer.ok("job.pause", json!({ "ids": added["ids"] })).await;
+    peer.ok("queue.resume", json!({ "id": queue })).await;
+
+    let counts = peer.ok("job.counts", json!({})).await;
+    assert_eq!(added["jobs"].as_array().map(Vec::len), Some(3));
+    assert_eq!(counts["states"], json!([{ "state": "paused", "count": 8 }]));
+}
+
+#[tokio::test(start_paused = true)]
 async fn more_inputs_than_a_call_takes_are_refused_and_add_nothing() {
     let mut peer = Peer::ready().await;
     let inputs = vec![""; MAX_ADD_ROWS + 1];

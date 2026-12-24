@@ -1674,6 +1674,8 @@ Conventions:
   version 1 and read as `0`, `[]`, and `0` from an engine that sends
   none, which lists every restored job in `jobs` and every id in
   `filesNotRestored`.
+- A client that adds paused pauses every job of the add by its `ids`,
+  never by the views listed in `jobs`.
 - No message the engine writes passes the frame limit. A reply that would
   (a `job.list` page of 1,000 jobs whose links are over 16 KB each, say)
   is answered with `internal` and the reason in its place, and the
