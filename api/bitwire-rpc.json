@@ -1762,6 +1762,11 @@
             "const": "file_exists",
             "description": "A file has the job's name and `storage.conflict` is `skip` or `fail`.",
             "type": "string"
+          },
+          {
+            "const": "internal",
+            "description": "Bitwire itself failed: a bug, or damage to its own records, such as\na job its core built that does not fit its torrent.",
+            "type": "string"
           }
         ]
       },

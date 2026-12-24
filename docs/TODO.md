@@ -53,6 +53,12 @@ Job data the API doesn't report, which the detail pane needs:
 
 - [ ] Sources; jobs have no source records (multi-source) yet
 
+## CLI
+
+| Item | Waiting on | Target |
+| --- | --- | --- |
+| The CLI's commands other than `config` (F-5.2): `add`, `ls`, `show`, `pause`, `resume`, `retry`, `rm`, `mv`, `limit`, `get`, `watch`, `queue`, `engine`, `integrate`, and `completions` | CLI, ROADMAP v0.1 phase 4 | MVP |
+
 ## Settings
 
 | Item | Waiting on | Target |

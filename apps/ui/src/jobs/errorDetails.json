@@ -8,5 +8,6 @@
   "no_source": "no working source",
   "checksum_mismatch": "checksum mismatch",
   "storage": "can't write the file",
-  "file_exists": "a file has this name"
+  "file_exists": "a file has this name",
+  "internal": "problem in Bitwire"
 }
