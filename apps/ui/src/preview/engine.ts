@@ -22,7 +22,7 @@ import { FakeSettings } from "./fakeSettings";
 import { FakeSignIns } from "./fakeSignIn";
 import { isSignInRequest } from "../signin/ask";
 import { FakeUndo } from "./fakeUndo";
-import { checkDuplicates } from "./fakeDuplicates";
+import { checkDuplicates, failCheck } from "./fakeDuplicates";
 import { jobCounts } from "./fakeCounts";
 import { previewNames } from "./fakeNames";
 import { fakeEnginePlugins } from "./fakeEnginePlugins";
@@ -64,6 +64,8 @@ export class FakeEngine implements EngineMethods {
   private readonly listing: Listing;
   private readonly clockWatch: ClockWatch | undefined;
   private failedCountReads: number;
+  private readonly duplicateCheck: Scenario["duplicateCheck"];
+  private duplicateChecks = 0;
 
   constructor(scenario: Scenario, now: number) {
     const sample = scenario.jobs(now);
@@ -97,6 +99,7 @@ export class FakeEngine implements EngineMethods {
     this.probeMs = scenario.probeMs;
     this.clockWatch = scenario.clockWatch;
     this.failedCountReads = scenario.failedCountReads ?? 0;
+    this.duplicateCheck = scenario.duplicateCheck;
   }
 
   /** Waits as long as the scenario says a probe takes, and as the engine waits for a busy host's connections. */
@@ -192,7 +195,11 @@ export class FakeEngine implements EngineMethods {
     }
     return jobCounts(this.jobs.all());
   };
-  jobCheckDuplicates: EngineApi["jobCheckDuplicates"] = async (params) => checkDuplicates(this.jobs.all(), params);
+  jobCheckDuplicates: EngineApi["jobCheckDuplicates"] = async (params) => {
+    this.duplicateChecks += 1;
+    failCheck(this.duplicateCheck, this.duplicateChecks);
+    return checkDuplicates(this.jobs.all(), params);
+  };
   jobProbe: EngineApi["jobProbe"] = async (params) => {
     await this.probeTime(params.input);
     const probe = this.jobs.probe(params, this.settings.get()["checksum.sidecar_discovery"]);

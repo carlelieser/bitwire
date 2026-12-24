@@ -5,8 +5,10 @@
 // row of a link is kept.
 
 import type { CheckDuplicatesResult, DuplicateRow, JobCheckDuplicatesParams, JobView } from "../engine/rpc.gen";
+import { LinkError } from "../engine/errors";
 import { linkWithoutLogin } from "../request/signIn";
 import { refused } from "./refusals";
+import type { Scenario } from "./scenario";
 
 /** As the add reads rows: 1 to 500 of them. */
 const MAX_ROWS = 500;
@@ -41,4 +43,14 @@ export function checkDuplicates(jobs: readonly JobView[], params: JobCheckDuplic
     return job === undefined ? { kind: "fresh" } : { kind: "existing", job: job.id, state: job.state };
   });
   return { duplicates };
+}
+
+/** How a scenario makes the `call`th check go wrong, when it does: refused, or as if the engine were away. */
+export function failCheck(plan: Scenario["duplicateCheck"], call: number): void {
+  if (plan?.kind === "away") {
+    throw new LinkError({ kind: "notConnected" });
+  }
+  if (plan?.kind === "refused" && call <= (plan.first ?? Infinity)) {
+    throw refused({ kind: "internal" }, "the duplicate check failed");
+  }
 }
