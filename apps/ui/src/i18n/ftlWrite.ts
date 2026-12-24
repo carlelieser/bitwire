@@ -22,13 +22,9 @@ function writePattern(pattern: Pattern, indent: string): string {
   return elements.map((element) => (typeof element === "string" ? writeText(element, indent) : writePlaceable(element, indent))).join("");
 }
 
-/** Text, with braces escaped and each later line indented; a line may not start with a character FTL reads as syntax. */
+/** Text, each later line indented. Fluent's parser keeps a brace or a line-leading `[`, `*` or `.` as a literal placeable, never as text, so text needs no escape. */
 function writeText(text: string, indent: string): string {
-  const escaped = text.replace(/[{}]/g, (brace) => `{ "${brace}" }`);
-  return escaped
-    .split("\n")
-    .map((line, index) => (index === 0 ? line : `${indent}${line.replace(/^[[*.]/, (mark) => `{ "${mark}" }`)}`))
-    .join("\n");
+  return text.replaceAll("\n", `\n${indent}`);
 }
 
 function writePlaceable(expression: Expression, indent: string): string {
