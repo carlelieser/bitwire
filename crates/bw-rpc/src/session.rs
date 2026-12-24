@@ -119,13 +119,17 @@ impl Session {
         self.call(method.name, request.params.clone()).await
     }
 
+    /// How much a result lists.
+    fn listing(&self) -> bw_core::api::listing::Listing {
+        self.config.bounds.listing
+    }
+
     async fn call(&mut self, method: &str, params: Value) -> Outcome {
         let engine = &self.config.engine;
-        let listing = self.config.bounds.listing;
         match method {
             "engine.status" => jobs::status(engine, &self.config.engine_version).await,
-            "engine.pauseAll" => commands::pause_all(engine, listing).await,
-            "engine.resumeAll" => commands::resume_all(engine, listing).await,
+            "engine.pauseAll" => commands::pause_all(engine, self.listing()).await,
+            "engine.resumeAll" => commands::resume_all(engine, self.listing()).await,
             "engine.setLimits" => settings::set_limits(engine, params).await,
             "engine.shutdown" => {
                 self.config.shutdown.send_replace(true);
@@ -137,15 +141,15 @@ impl Session {
             "job.checkDuplicates" => duplicates::check(engine, params).await,
             "job.probe" => jobs::probe(engine, params).await,
             "job.add" => add::add(engine, params, &self.config.bounds).await,
-            "job.pause" => jobs::pause(engine, params, listing).await,
-            "job.resume" => jobs::resume(engine, params, listing).await,
+            "job.pause" => jobs::pause(engine, params, self.listing()).await,
+            "job.resume" => jobs::resume(engine, params, self.listing()).await,
             "job.remove" => jobs::remove(engine, params).await,
-            "job.restore" => jobs::restore(engine, params, listing).await,
+            "job.restore" => jobs::restore(engine, params, self.listing()).await,
             "job.update" => commands::update(engine, params).await,
-            "job.retry" => commands::retry(engine, params, listing).await,
+            "job.retry" => commands::retry(engine, params, self.listing()).await,
             "job.refreshSource" => commands::refresh_source(engine, params).await,
             "job.forget" => commands::forget(engine, params).await,
-            "job.move" => queues::move_jobs(engine, params, listing).await,
+            "job.move" => queues::move_jobs(engine, params, self.listing()).await,
             "fs.freeSpace" => fs::free_space(engine, params).await,
             queue if queue.starts_with("queue.") => queues::call(engine, queue, params).await,
             "settings.get" => settings::get(engine),
