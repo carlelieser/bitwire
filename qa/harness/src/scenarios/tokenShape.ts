@@ -30,8 +30,7 @@ async function runApp20(context: ScenarioContext): Promise<boolean> {
   for (const item of CASES) {
     const before = (await raiseLines(context)).length;
     await context.guest.exec(`${SESSION} XDG_ACTIVATION_TOKEN="$(printf '${item.printf}')" timeout 20 /home/qa/app/bitwire-desktop >/dev/null 2>&1 || true`);
-    await new Promise((resolve) => setTimeout(resolve, 3_000));
-    const line = (await raiseLines(context)).slice(before).join(" / ") || "(no line)";
+    const line = await waitFor("a new window.raise line", 10_000, async () => (await raiseLines(context)).slice(before).join(" / ") || undefined).catch(() => "(no line within 10 s)");
     const isMet = raiseField(line, "token") === item.want;
     isAllMet &&= isMet;
     context.record.verify(item.check, { isMet, observed: `token given: ${item.label} (made up by the harness, not issued by GNOME)\n${line}`, evidence: await context.evidence.step(item.check.id) });

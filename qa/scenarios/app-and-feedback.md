@@ -183,9 +183,11 @@ as in [add.md](add.md); Teardown: revert the VM to `qa-base`.
 
 ## QA-APP-20: A handed-over token's shape
 
-- Platform: Linux (GNOME on Wayland). Criticality C3. Added 2026-12-24 for #251 (A-114).
+- Platform: Linux (GNOME on Wayland). Criticality C3. Added 2026-12-24 for #251 (A-114). Applies from the build that includes #251; on an earlier build its verdict is NOT BUILT, not FAIL.
 - Documentation: A-114 (`ARCHITECTURE.md` §10.1): an activation token is opaque, 1 to 1,024 bytes of UTF-8 with no control characters; a refused one logs `token=rejected`, and `token=false` only when none was given.
 - Setup: the app running under WebDriver, Files in front. The tokens are made up by the harness, not issued by GNOME, so the window is not expected to come forward; only the line is judged.
-- Steps: start `bitwire-desktop` from a shell three times with `XDG_ACTIVATION_TOKEN` set to: a value holding a tab; a value holding a space and "é"; the empty string — wait 3 s each for a `window.raise` line.
-  - Check 1.1: `token=rejected`. Check 1.2: `token=true`. Check 1.3: `token=false`.
+- Steps: start `bitwire-desktop` from a shell three times with `XDG_ACTIVATION_TOKEN` set to: a value holding a tab; a value holding a space and "é"; the empty string — wait: a new `window.raise` line, bound 10 s each.
+  - Check 1.1 (a tab): the line reads `token=rejected`.
+  - Check 1.2 (a space and "é"): `token=true`.
+  - Check 1.3 (empty): `token=false`. Whether an empty variable counts as none given or as refused is with the Architect; this line follows the ruling when it comes.
 - Stated gaps: a token over 1,024 bytes; bytes that are not UTF-8.

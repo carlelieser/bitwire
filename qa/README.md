@@ -86,7 +86,7 @@ arm64 builds are exercised.
 | QA-FBK-01 | Messages appear where the documentation puts them | C2 |
 | QA-ADP-01 | Adapters are not shown as such | C3 |
 
-QA-APP-10, 11 and 14 to 19 check Linux window activation against text that PR #251 adds (FEATURES §F-5.1 Settings, Window, under P-67; ARCHITECTURE §10.1). They apply from the build that includes #251; on an earlier build their verdict is NOT BUILT, not FAIL. The macOS base script records the restore image's SHA-256 beside it as a record, not a check: the image is Apple's, signed, and restored by Virtualization.framework.
+QA-APP-10, 11 and 14 to 20 check Linux window activation against text that PR #251 adds (FEATURES §F-5.1 Settings, Window, under P-67; ARCHITECTURE §10.1). They apply from the build that includes #251; on an earlier build their verdict is NOT BUILT, not FAIL. The macOS base script records the restore image's SHA-256 beside it as a record, not a check: the image is Apple's, signed, and restored by Virtualization.framework.
 
 ## Release soak
 
