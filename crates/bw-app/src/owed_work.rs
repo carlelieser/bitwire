@@ -4,10 +4,11 @@
 //! and the start moves those files to the Trash and deletes those parts
 //! before any job runs. A row whose path a listed job has, as the volume
 //! compares names, is skipped and goes: a later job took that name once
-//! the row outlived its work. A row the disk refuses stays for the next
-//! start, one attempt more, so it waits behind rows tried fewer times;
-//! rows past `MAX_STARTUP_WORK` wait too, so a start's cost is bounded and
-//! every row is reached in turn.
+//! the row outlived its work. A row whose path no job can have goes with
+//! its data untouched, since what cannot be named is never deleted. A row
+//! the disk refuses stays for the next start, one attempt more, so it
+//! waits behind rows tried fewer times; rows past `MAX_STARTUP_WORK` wait
+//! too, so a start's cost is bounded and every row is reached in turn.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -26,12 +27,15 @@ pub struct OwedAtStart {
     /// Rows whose file went to the Trash or whose part was deleted, or had
     /// gone already.
     pub done: usize,
-    /// Rows the disk refused, or whose path is not one a job can have;
-    /// the data stays where it is and the row waits for the next start.
+    /// Rows the disk refused; the data stays where it is and the row
+    /// waits for the next start.
     pub left: usize,
     /// Rows whose job is listed again, or whose path a listed job has; the
     /// data stays, and the row goes, as the path is that job's.
     pub skipped: usize,
+    /// Rows whose path is not one a job can have; the data stays, and the
+    /// row goes, as no later start could name it either.
+    pub invalid: usize,
     /// Whether rows past `MAX_STARTUP_WORK` wait for the next start.
     pub has_more: bool,
 }
@@ -40,7 +44,7 @@ impl OwedAtStart {
     /// The one line a start writes to the engine log when it leaves work
     /// or stops at its bound; none when it finished everything.
     pub fn warning(&self) -> Option<String> {
-        let is_finished = self.left == 0 && !self.has_more;
+        let is_finished = self.left == 0 && self.invalid == 0 && !self.has_more;
         if is_finished {
             return None;
         }
@@ -50,8 +54,9 @@ impl OwedAtStart {
         };
         Some(format!(
             "removal work at start: {} done, {} left (the disk refused it), {} skipped \
-             (another job now has the path){bound}; what is left runs again at the next start",
-            self.done, self.left, self.skipped
+             (another job now has the path), {} could not be named; their data is kept{bound}; \
+             what is left runs again at the next start",
+            self.done, self.left, self.skipped, self.invalid
         ))
     }
 
@@ -60,6 +65,7 @@ impl OwedAtStart {
             Outcome::Done => self.done += 1,
             Outcome::Left => self.left += 1,
             Outcome::Skipped => self.skipped += 1,
+            Outcome::Invalid => self.invalid += 1,
         }
     }
 }
@@ -94,10 +100,12 @@ enum Outcome {
     Done,
     Left,
     Skipped,
+    Invalid,
 }
 
 /// Works through the owed file work: takes off the store each row that is
-/// done or skipped, and counts one more attempt on each the disk refused.
+/// done, skipped, or names no path a job can have, and counts one more
+/// attempt on each the disk refused.
 pub(crate) async fn finish_owed_work(
     jobs: &Jobs,
     storage: &dyn StoragePort,
@@ -135,10 +143,13 @@ pub(crate) async fn finish_owed_work(
 }
 
 async fn outcome(listed: &mut Listed, storage: &dyn StoragePort, row: &RemovalWork) -> Outcome {
+    let Ok(target) = TargetPath::new(row.work.path().to_path_buf()) else {
+        return Outcome::Invalid;
+    };
     if listed.has(storage, row).await {
         return Outcome::Skipped;
     }
-    match work_through(storage, row).await {
+    match work_through(storage, &row.work, &target).await {
         Ok(()) => Outcome::Done,
         Err(()) => Outcome::Left,
     }
@@ -209,10 +220,9 @@ impl Listed {
     }
 }
 
-async fn work_through(storage: &dyn StoragePort, row: &RemovalWork) -> Result<(), ()> {
-    let target = TargetPath::new(row.work.path().to_path_buf()).map_err(drop)?;
-    match &row.work {
-        FileWork::Trash(_) => trash_file(storage, &target).await.map(drop).map_err(drop),
-        FileWork::Discard(_) => discard_part(storage, &target).await.map_err(drop),
+async fn work_through(storage: &dyn StoragePort, work: &FileWork, target: &TargetPath) -> Result<(), ()> {
+    match work {
+        FileWork::Trash(_) => trash_file(storage, target).await.map(drop).map_err(drop),
+        FileWork::Discard(_) => discard_part(storage, target).await.map_err(drop),
     }
 }

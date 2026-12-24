@@ -8,7 +8,7 @@ use bw_app::AddJob;
 use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::locator::Locator;
-use bw_core::ports::{MAX_STARTUP_WORK, StatePort};
+use bw_core::ports::{FileWork, MAX_STARTUP_WORK, RemovalWork, StatePort, StateWrite};
 
 use super::{Fixture, GatedProtocol, Setup, folder};
 
@@ -37,4 +37,14 @@ pub async fn finished(fixture: &Fixture, name: &str) -> (JobId, PathBuf) {
 pub async fn owed(fixture: &Fixture) -> Vec<JobId> {
     let rows = fixture.state.removal_work(MAX_STARTUP_WORK).await.expect("read");
     rows.into_iter().map(|row| row.job).collect()
+}
+
+/// Owes moving `file` to the Trash for a job no longer listed.
+pub async fn owe_trash(fixture: &Fixture, n: u64, file: PathBuf) {
+    let row = RemovalWork {
+        job: JobId::from_parts(n, u128::from(n)),
+        work: FileWork::Trash(file),
+    };
+    let rows = vec![StateWrite::PutRemovalWork(row)];
+    fixture.state.commit(rows).await.expect("seed");
 }

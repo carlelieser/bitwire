@@ -8,27 +8,16 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use crate::support::faulty_state::FaultyState;
-use crate::support::owed::{finished, owed, start_again};
+use crate::support::owed::{finished, owe_trash, owed, start_again};
 use crate::support::{Fixture, GatedProtocol, Setup, folder};
 use bw_app::{Data, OwedAtStart, Removal};
 use bw_core::ids::JobId;
-use bw_core::ports::{FileWork, RemovalWork, StatePort, StateWrite};
 use bw_testkit::fakes::MemoryState;
 
 const TRASH: Removal = Removal {
     data: Data::Delete,
     expect: None,
 };
-
-/// Owes moving `file` to the Trash for a job no longer listed.
-async fn owe_trash(fixture: &Fixture, n: u64, file: PathBuf) {
-    let row = RemovalWork {
-        job: JobId::from_parts(n, u128::from(n)),
-        work: FileWork::Trash(file),
-    };
-    let rows = vec![StateWrite::PutRemovalWork(row)];
-    fixture.state.commit(rows).await.expect("seed");
-}
 
 #[tokio::test(start_paused = true)]
 async fn a_row_the_disk_refuses_is_left_owed_and_named_in_the_warning() {
@@ -51,8 +40,41 @@ async fn a_row_the_disk_refuses_is_left_owed_and_named_in_the_warning() {
     assert_eq!(
         warning,
         "removal work at start: 0 done, 1 left (the disk refused it), 0 skipped \
-         (another job now has the path); what is left runs again at the next start"
+         (another job now has the path), 0 could not be named; their data is kept; \
+         what is left runs again at the next start"
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_row_whose_path_no_job_can_have_warns_once_and_goes_with_its_data_untouched() {
+    let fixture = Fixture::start(GatedProtocol::open()).await;
+    let nameless = PathBuf::from("relative/stuck.bin");
+    fixture.storage.put_file(&nameless, b"stuck");
+    owe_trash(&fixture, 1, nameless.clone()).await;
+
+    let again = start_again(&fixture).await;
+
+    let counted = OwedAtStart {
+        invalid: 1,
+        ..OwedAtStart::default()
+    };
+    assert_eq!(again.engine.owed_at_start(), counted);
+    let warning = again.engine.owed_at_start().warning().expect("a warning");
+    assert_eq!(
+        warning,
+        "removal work at start: 0 done, 0 left (the disk refused it), 0 skipped \
+         (another job now has the path), 1 could not be named; their data is kept; \
+         what is left runs again at the next start"
+    );
+    assert_eq!(owed(&again).await, Vec::<JobId>::new(), "the row goes");
+    let ops = fixture.storage.ops();
+    assert!(ops.iter().all(|op| op.path != nameless), "nothing touched it: {ops:?}");
+    assert!(fixture.storage.file(&nameless).is_some(), "its data stays");
+
+    let third = start_again(&again).await;
+
+    assert_eq!(third.engine.owed_at_start(), OwedAtStart::default());
+    assert_eq!(third.engine.owed_at_start().warning(), None, "it warns once");
 }
 
 #[tokio::test(start_paused = true)]
