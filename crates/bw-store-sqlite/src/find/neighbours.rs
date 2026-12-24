@@ -46,11 +46,8 @@ mod tests {
 
             let details: Vec<&str> = lines.iter().map(|(detail, _)| detail.as_str()).collect();
             assert_eq!(details.len(), 1, "{sql}: {details:?}");
-            assert!(
-                details[0].starts_with("SEARCH jobs USING INDEX sqlite_autoindex_jobs_1")
-                    || details[0].starts_with("SEARCH jobs USING PRIMARY KEY"),
-                "{sql}: {details:?}"
-            );
+            let searched = "SEARCH jobs USING COVERING INDEX sqlite_autoindex_jobs_1";
+            assert!(details[0].starts_with(searched), "{sql}: {details:?}");
         }
     }
 }
