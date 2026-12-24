@@ -7,6 +7,7 @@ use bw_core::path::TargetPath;
 use bw_core::ports::JobRecord;
 use bw_core::torrent::TorrentRecord;
 
+use super::Claim;
 use crate::engine::Shared;
 use crate::{AppError, Settings, category};
 
@@ -39,6 +40,13 @@ pub(crate) fn selected_files(folder: &Path, torrent: &TorrentRecord) -> Result<V
         }
     }
     Ok(files)
+}
+
+/// `torrent`'s selected files below `folder` as claims, so a file placed
+/// outside its root, as a renamed single file is, stays its own.
+pub(crate) fn file_claims(folder: &Path, torrent: &TorrentRecord) -> Result<Vec<Claim>, AppError> {
+    let files = selected_files(folder, torrent)?;
+    Ok(files.into_iter().map(Claim::File).collect())
 }
 
 /// Where a torrent job's files are, one per selected file it placed;

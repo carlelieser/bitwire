@@ -1,7 +1,8 @@
 //! The paths jobs hold, and when two of them would share one on disk
 //! (ARCHITECTURE §7.5). A job holds its file and that file's part; a
 //! torrent job holds its folder, with every path below it, and its part
-//! store, as one set (§6.3).
+//! store, as one set (§6.3). Paths are compared component by component,
+//! each folded by `NameFolding::STRICTEST`, whatever the volume.
 
 use std::path::Path;
 
@@ -28,19 +29,42 @@ impl Claim {
             Self::File(path) | Self::Tree(path) => path,
         }
     }
+}
 
-    /// Whether `self` and `other` would put two jobs on one path.
-    fn overlaps(&self, other: &Self, folding: NameFolding) -> bool {
-        let (one, two) = (self.path(), other.path());
-        let is_below_one = self.has_below(two.as_path(), folding);
-        let is_below_two = other.has_below(one.as_path(), folding);
-        files_overlap(one, two, folding) || is_below_one || is_below_two
+/// A claim with the folded keys of its path and of that path's part.
+struct Held {
+    claim: Claim,
+    key: Vec<String>,
+    part_key: Vec<String>,
+}
+
+impl Held {
+    fn of(claim: Claim) -> Self {
+        let path = claim.path();
+        Self {
+            key: key_of(path.as_path()),
+            part_key: key_of(&path.part_path()),
+            claim,
+        }
     }
 
-    /// Whether `path` is inside a tree this claims.
-    fn has_below(&self, path: &Path, folding: NameFolding) -> bool {
-        matches!(self, Self::Tree(root) if is_within(path, root.as_path(), folding))
+    /// Whether `self` and `other` would put two jobs on one path: one
+    /// name, either one's part, or either inside the other's tree.
+    fn overlaps(&self, other: &Self) -> bool {
+        let is_one_name = self.key == other.key;
+        let is_a_part = self.part_key == other.key || self.key == other.part_key;
+        let is_below = self.has_below(&other.key) || other.has_below(&self.key);
+        is_one_name || is_a_part || is_below
     }
+
+    /// Whether the path with `key` is this tree's root or inside it.
+    fn has_below(&self, key: &[String]) -> bool {
+        matches!(self.claim, Claim::Tree(_)) && key.starts_with(&self.key)
+    }
+}
+
+fn key_of(path: &Path) -> Vec<String> {
+    NameFolding::STRICTEST.path_key(path)
 }
 
 /// Whether a torrent job holds the tree at its name: its input is a
@@ -71,44 +95,36 @@ pub(crate) fn part_store_of(root: &TargetPath) -> Result<TargetPath, AppError> {
 /// The paths jobs hold.
 #[derive(Default)]
 pub(crate) struct Claims {
-    held: Vec<Claim>,
+    held: Vec<Held>,
 }
 
 impl Claims {
     pub(super) fn insert(&mut self, claims: Vec<Claim>) {
-        self.held.extend(claims);
+        self.held.extend(claims.into_iter().map(Held::of));
     }
 
-    /// Gives up the claims at `target`, as a job does once its plan names
-    /// its file anew.
+    /// Gives up one claim at `target`, as a job does once its plan names
+    /// its file anew; another job's claim at the same path stays.
     pub(crate) fn release(&mut self, target: &TargetPath) {
-        self.held.retain(|held| held.path() != target);
+        if let Some(index) = self.held.iter().rposition(|held| held.claim.path() == target) {
+            self.held.swap_remove(index);
+        }
     }
 
-    /// Whether any of `wanted` would share a path with a held claim, as
-    /// `folding` compares names.
-    pub(super) fn holds(&self, wanted: &[Claim], folding: NameFolding) -> bool {
-        let is_held = |claim: &Claim| self.held.iter().any(|held| held.overlaps(claim, folding));
+    /// Whether any of `wanted` would share a path with a held claim.
+    pub(super) fn holds(&self, wanted: &[Claim]) -> bool {
+        let is_held = |claim: &Claim| {
+            let wanted = Held::of(claim.clone());
+            self.held.iter().any(|held| held.overlaps(&wanted))
+        };
         wanted.iter().any(is_held)
     }
 
     /// The torrent folder held around `folder`, where no name is free
     /// however it is numbered.
-    pub(super) fn tree_over(&self, folder: &Path, folding: NameFolding) -> Option<&TargetPath> {
-        let is_over = |held: &&Claim| held.has_below(folder, folding);
-        self.held.iter().find(is_over).map(Claim::path)
+    pub(super) fn tree_over(&self, folder: &Path) -> Option<&TargetPath> {
+        let key = key_of(folder);
+        let is_over = |held: &&Held| held.has_below(&key);
+        self.held.iter().find(is_over).map(|held| held.claim.path())
     }
-}
-
-/// Whether `held` and `target`, or either one's part, are one name.
-fn files_overlap(held: &TargetPath, target: &TargetPath, folding: NameFolding) -> bool {
-    let is_its_part = folding.is_same(&held.part_path(), target.as_path());
-    folding.is_same(held.as_path(), target.as_path())
-        || is_its_part
-        || folding.is_same(held.as_path(), &target.part_path())
-}
-
-/// Whether `path` is `root` or below it.
-fn is_within(path: &Path, root: &Path, folding: NameFolding) -> bool {
-    path.ancestors().any(|ancestor| folding.is_same(ancestor, root))
 }

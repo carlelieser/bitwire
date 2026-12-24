@@ -14,7 +14,7 @@ use bw_core::path::TargetPath;
 use bw_core::ports::{DomainEvent, JobRecord, ResourceRecord, StateWrite, Trashed};
 use bw_core::scheduler::holds_slot;
 
-use crate::claims::{Claim, claims_at};
+use crate::claims::{Claim, claims_at, file_claims};
 use crate::{AppError, Engine, category, fresh, jobs};
 
 /// A removed job as Undo brings it back.
@@ -33,6 +33,20 @@ pub struct Removed {
     pub(crate) trashed: Option<Trashed>,
     /// A torrent's files, each with how it left for the Trash.
     pub(crate) files: Vec<(TargetPath, Trashed)>,
+}
+
+impl Removed {
+    /// What it holds: its name, and a torrent job's placed files.
+    fn claims(&self) -> Result<Vec<Claim>, AppError> {
+        let mut claims = claims_at(&self.target, &self.job)?;
+        let folder = self.target.as_path().parent().unwrap_or(self.target.as_path());
+        for write in &self.stored {
+            if let StateWrite::PutTorrent { torrent, .. } = write {
+                claims.extend(file_claims(folder, torrent)?);
+            }
+        }
+        Ok(claims)
+    }
 }
 
 /// What [`Engine::restore`] brought back.
@@ -80,7 +94,7 @@ impl Removals {
         close_by(&mut open, now);
         let mut claims = Vec::new();
         for removed in open.values().flat_map(|held| &held.jobs) {
-            claims.extend(claims_at(&removed.target, &removed.job)?);
+            claims.extend(removed.claims()?);
         }
         Ok(claims)
     }

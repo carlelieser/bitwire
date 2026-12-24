@@ -10,7 +10,7 @@ use bw_core::ports::{JobRecord, Preallocate, StateError, StateErrorKind, Storage
 use bw_core::torrent::{FilePriority, Layout, Metainfo, PartStoreLayout, TorrentFile};
 
 use crate::AppError;
-use crate::claims::{finished_files, part_store_of, placed_at, torrent_folder};
+use crate::claims::{part_store_of, placed_at, selected_files, torrent_folder};
 use crate::engine::Shared;
 
 /// Where each file of `torrent` goes below the job's folder, its first
@@ -161,11 +161,18 @@ fn needs_store(torrent: &Metainfo, parts: &Parts) -> bool {
 
 /// Deletes the parts a torrent job that is not running left on disk: its
 /// selected files' and its part store.
+/// One that never laid its files out opened no part, so nothing on disk is
+/// its own.
 pub(crate) async fn discard_stored(shared: &Shared, job: &JobRecord) -> Result<(), AppError> {
-    let Some(mut targets) = finished_files(shared, job).await? else {
+    let Some(torrent) = shared.jobs.state.torrent(job.id).await? else {
         return Ok(());
     };
-    targets.push(store_target(&torrent_folder(job, &shared.settings.get()), job)?);
+    if torrent.placed.is_empty() {
+        return Ok(());
+    }
+    let folder = torrent_folder(job, &shared.settings.get());
+    let mut targets = selected_files(&folder, &torrent)?;
+    targets.push(store_target(&folder, job)?);
     discard_parts(shared.storage.as_ref(), targets).await
 }
 

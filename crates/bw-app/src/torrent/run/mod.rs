@@ -77,6 +77,7 @@ impl Attempt<'_> {
         }
         let mut placed = job.record.clone();
         category::place(&mut placed, &self.shared.settings.get());
+        let _naming = self.shared.naming.lock().await;
         let root = self.shared.free_target(&placed, &placed.name).await;
         let root = root.map_err(invalid_target)?;
         let name = root.as_path().file_name().unwrap_or_default();

@@ -149,6 +149,14 @@ impl NameFolding {
         }
     }
 
+    /// The [`NameFolding::key`] of each component of `path`, so two paths
+    /// are one where their keys are equal, and one is inside the other
+    /// where its keys begin with the other's.
+    pub fn path_key(self, path: &Path) -> Vec<String> {
+        let key = |component: std::path::Component<'_>| self.key(&component.as_os_str().to_string_lossy());
+        path.components().map(key).collect()
+    }
+
     /// Whether `one` and `other` name the same entry of one folder.
     pub fn is_same(self, one: &Path, other: &Path) -> bool {
         let key = |path: &Path| path.file_name().map(|name| self.key(&name.to_string_lossy()));
