@@ -65,6 +65,7 @@ pub struct Model {
     pub is_limited: bool,
     pub coverage: Coverage,
     next: usize,
+    started: Instant,
 }
 
 impl Model {
@@ -89,6 +90,7 @@ impl Model {
             is_limited: false,
             coverage: Coverage::default(),
             next: 0,
+            started: Instant::now(),
         }
     }
 
@@ -147,6 +149,15 @@ impl Model {
             .hosted
             .call(move |engine| async move { engine.job(id).await });
         job.await.expect("job exists")
+    }
+
+    /// Every request the server saw: its link, whether a probe, and when
+    /// after the model started.
+    pub fn arrived(&self) -> Vec<(String, bool, Duration)> {
+        let arrived = self.hosted.server.arrived().into_iter();
+        arrived
+            .map(|held| (held.url, held.is_probe, held.at - self.started))
+            .collect()
     }
 
     pub fn is_at_a_limit(&self) -> bool {

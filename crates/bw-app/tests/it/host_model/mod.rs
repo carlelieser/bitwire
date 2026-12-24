@@ -25,16 +25,22 @@ use self::model::Model;
 use self::steps::{Kind, WEIGHTS};
 
 const STEPS: usize = 40;
-/// The seeds every run tries; `BITWIRE_HOST_MODEL_SEEDS=2000..4000` tries
-/// others instead, once.
+/// The seeds every run tries.
 const SEEDS: Range<u64> = 0..200;
+/// The seeds a sweep tries, on demand: `--run-ignored only`.
+const SWEPT_SEEDS: Range<u64> = 2000..4000;
 /// How often each kind of step and check must have run over [`SEEDS`].
 const AT_LEAST: usize = 10;
 /// The most paused time a seed may take: a seed stuck waiting fails here.
 const LONGEST: Duration = Duration::from_secs(600);
 
-/// Runs one seed, adding what it covered to `coverage`.
-async fn run(seed: u64, coverage: &mut Coverage) {
+/// Every request the server saw in a run: its link, whether a probe, and
+/// when after the start.
+type Arrived = Vec<(String, bool, Duration)>;
+
+/// Runs one seed, adding what it covered to `coverage`; returns what the
+/// server saw.
+async fn run(seed: u64, coverage: &mut Coverage) -> Arrived {
     let mut model = Model::start(seed).await;
     for _ in 0..STEPS {
         model.hosted.settled().await;
@@ -49,14 +55,25 @@ async fn run(seed: u64, coverage: &mut Coverage) {
     }
     model.finish().await;
     coverage.absorb(&model.coverage);
+    model.arrived()
 }
 
-fn seeds() -> Range<u64> {
-    let Ok(range) = std::env::var("BITWIRE_HOST_MODEL_SEEDS") else {
-        return SEEDS;
-    };
-    let (start, end) = range.split_once("..").expect("a range such as 2000..4000");
-    start.parse().expect("a seed")..end.parse().expect("a seed")
+/// Runs each of `seeds` within [`LONGEST`], adding what it covered to
+/// `coverage`; returns what [`run`] returns, by seed.
+fn run_all(seeds: impl IntoIterator<Item = u64>, coverage: &mut Coverage) -> Vec<Arrived> {
+    seeds.into_iter().map(|seed| run_alone(seed, coverage)).collect()
+}
+
+/// Runs `seed` on a runtime of its own, with time paused, so no task left
+/// from an earlier seed's engine takes turns in its run.
+fn run_alone(seed: u64, coverage: &mut Coverage) -> Arrived {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .start_paused(true)
+        .build()
+        .expect("a runtime");
+    let running = runtime.block_on(async { tokio::time::timeout(LONGEST, run(seed, coverage)).await });
+    running.unwrap_or_else(|_| panic!("seed {seed} ran past {LONGEST:?}"))
 }
 
 /// Seeds a sweep of 2000..4000 failed on, each once the model wrongly took
@@ -66,28 +83,33 @@ fn seeds() -> Range<u64> {
 /// probes sent back to the end of the line as their host's limit fell.
 const SWEPT: [u64; 3] = [2038, 2409, 2784];
 
-#[tokio::test(start_paused = true)]
-async fn the_seeds_a_sweep_failed_on_break_nothing() {
-    let mut coverage = Coverage::default();
-    for seed in SWEPT {
-        run(seed, &mut coverage).await;
+#[test]
+fn the_seeds_a_sweep_failed_on_break_nothing() {
+    run_all(SWEPT, &mut Coverage::default());
+}
+
+/// A seed decides its run: the same seed sends the same requests, in the
+/// same order, at the same times, so a seed that failed fails again.
+#[test]
+fn a_seed_replays_the_same_requests() {
+    let first = run_all(SWEPT, &mut Coverage::default());
+    let again = run_all(SWEPT, &mut Coverage::default());
+    for ((seed, first), again) in SWEPT.iter().zip(first).zip(again) {
+        assert_eq!(first, again, "seed {seed}");
     }
 }
 
-#[tokio::test(start_paused = true)]
-async fn no_order_of_steps_breaks_a_limit_a_quiet_period_or_a_turn() {
+#[test]
+fn no_order_of_steps_breaks_a_limit_a_quiet_period_or_a_turn() {
     let mut coverage = Coverage::default();
-    let seeds = seeds();
-    let is_every_run = seeds == SEEDS;
-    for seed in seeds {
-        let running = tokio::time::timeout(LONGEST, run(seed, &mut coverage));
-        running
-            .await
-            .unwrap_or_else(|_| panic!("seed {seed} ran past {LONGEST:?}"));
-    }
-    eprintln!("{coverage:?}");
-    if is_every_run {
-        let counts = coverage.counts();
-        assert!(counts.iter().all(|count| *count >= AT_LEAST), "{coverage:?}");
-    }
+    run_all(SEEDS, &mut coverage);
+    let counts = coverage.counts();
+    assert!(counts.iter().all(|count| *count >= AT_LEAST), "{coverage:?}");
+}
+
+/// The sweep that found [`SWEPT`], run on demand.
+#[test]
+#[ignore = "a sweep of 2,000 seeds, run on demand"]
+fn a_sweep_of_other_seeds_breaks_nothing() {
+    run_all(SWEPT_SEEDS, &mut Coverage::default());
 }
