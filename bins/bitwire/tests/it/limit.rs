@@ -2,7 +2,7 @@
 //! what it refuses before the engine is asked.
 
 use crate::support::library::{Held, night_queue};
-use crate::support::schema::violations_of_result;
+use crate::support::schema::{violations_of_cli, violations_of_result};
 use serde_json::{Value, json};
 
 fn held() -> Held {
@@ -80,7 +80,7 @@ async fn no_speed_with_a_queue_prints_that_queue() {
 
     let ran = held.bitwire(&["limit", "--queue", "night"]).await;
 
-    assert_eq!(ran.out, "LIMIT       SPEED\nqueue night  1.0 MiB/s\n");
+    assert_eq!(ran.out, "LIMIT        SPEED\nqueue night  1.0 MiB/s\n");
 }
 
 #[tokio::test]
@@ -96,6 +96,19 @@ async fn json_prints_the_engines_answer_or_the_limits_document() {
     assert_eq!(document["download"], 5_000_000);
     assert_eq!(document["queues"][1]["name"], "night");
     assert_eq!(document["queues"][1]["downloadLimit"], 1_048_576);
+    assert_eq!(violations_of_cli("limit", &document), Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn json_with_a_queue_leaves_out_the_engines_limit() {
+    let held = held();
+
+    let ran = held.bitwire(&["limit", "--queue", "night", "--json"]).await;
+
+    let document: Value = serde_json::from_str(&ran.out).expect("JSON");
+    assert_eq!(violations_of_cli("limit", &document), Vec::<String>::new());
+    assert!(document.get("download").is_none(), "{document}");
+    assert_eq!(document["queues"][0]["name"], "night");
 }
 
 #[tokio::test]

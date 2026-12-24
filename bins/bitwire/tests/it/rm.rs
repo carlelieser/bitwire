@@ -3,7 +3,7 @@
 
 use crate::support::changing::{ACTIVE, COMPLETE, jobs};
 use crate::support::library::Held;
-use crate::support::schema::violations_of_result;
+use crate::support::schema::{violations_of_cli, violations_of_result};
 use serde_json::{Value, json};
 
 fn held() -> Held {
@@ -16,7 +16,7 @@ async fn a_finished_download_goes_off_the_list_and_its_file_stays() {
 
     let ran = held.bitwire(&["rm", "01J2", "--yes"]).await;
 
-    assert_eq!((ran.code, ran.out.as_str(), ran.err.as_str()), (0, "Removed 01J20000 four.iso\n", ""));
+    assert_eq!((ran.code, ran.out.as_str(), ran.err.as_str()), (0, "Removed 01J2K3M4 four.iso\n", ""));
     assert_eq!(
         held.seen.params_of("job.remove"),
         [json!({ "ids": [COMPLETE], "expect": "finished" })]
@@ -62,7 +62,7 @@ async fn finished_and_unfinished_downloads_go_in_two_calls_and_print_in_the_orde
     let ran = held.bitwire(&["rm", "01J3", "01J2", "--cancel", "--trash", "--yes"]).await;
 
     assert_eq!(ran.code, 0, "{}", ran.err);
-    assert_eq!(ran.out, "Removed 01J30000 five.iso\nRemoved 01J20000 four.iso\n");
+    assert_eq!(ran.out, "Removed 01J30000 five.iso\nRemoved 01J2K3M4 four.iso\n");
     assert_eq!(
         held.seen.params_of("job.remove"),
         [
@@ -89,7 +89,7 @@ async fn on_a_terminal_it_asks_and_removes_on_yes() {
 
     let ran = held.bitwire_asked(&["rm", "01J2"], "y\n").await;
 
-    assert_eq!((ran.code, ran.out.as_str()), (0, "Removed 01J20000 four.iso\n"));
+    assert_eq!((ran.code, ran.out.as_str()), (0, "Removed 01J2K3M4 four.iso\n"));
     assert_eq!(ran.err, "Remove 1 download: keep finished files? [y/N] ");
 }
 
@@ -127,7 +127,7 @@ async fn a_partial_failure_removes_the_rest_and_exits_1() {
     let ran = held.bitwire(&["rm", "01J2", "01ZZ", "--yes"]).await;
 
     assert_eq!(ran.code, 1);
-    assert_eq!(ran.out, "Removed 01J20000 four.iso\n");
+    assert_eq!(ran.out, "Removed 01J2K3M4 four.iso\n");
     assert_eq!(ran.err, "error: no download matches 01ZZ\nRemoved 1 of 2.\n");
 }
 
@@ -140,6 +140,7 @@ async fn json_prints_one_remove_result_for_both_calls() {
     assert_eq!((ran.code, ran.err.as_str()), (0, ""));
     let document: Value = serde_json::from_str(&ran.out).expect("JSON");
     assert_eq!(violations_of_result("job.remove", &document), Vec::<String>::new());
+    assert_eq!(violations_of_cli("rm", &document), Vec::<String>::new());
     assert_eq!(document["removedCount"], 2);
     assert_eq!(document["ids"], json!([COMPLETE, ACTIVE]));
 }

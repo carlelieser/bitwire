@@ -1,0 +1,25 @@
+{
+  "title": "bitwire limit --json: the engine's limit and the queues",
+  "description": "`download` is the engine's limit in bytes per second, null for none, and is left out with --queue. `queues` are queue.list's views.",
+  "type": "object",
+  "required": ["queues"],
+  "properties": {
+    "download": { "type": ["integer", "null"], "minimum": 0 },
+    "queues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "maxActive", "isPaused", "isDefault"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "maxActive": { "type": "integer", "minimum": 0 },
+          "isPaused": { "type": "boolean" },
+          "isDefault": { "type": "boolean" },
+          "directory": { "type": ["string", "null"] },
+          "downloadLimit": { "type": ["integer", "null"], "minimum": 0 }
+        }
+      }
+    }
+  }
+}

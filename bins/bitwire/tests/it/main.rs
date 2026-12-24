@@ -8,6 +8,8 @@ mod console;
 #[cfg(unix)]
 mod control;
 mod detach;
+#[cfg(unix)]
+mod exit_codes;
 mod global_options;
 mod inherit;
 #[cfg(unix)]

@@ -1,14 +1,14 @@
-//! The commands that change downloads.
+//! The commands that change downloads: each takes jobs by reference, asks
+//! the engine once, and prints one line per job it changed.
 
 pub mod control;
+mod named;
 pub mod mv;
+mod report;
 pub mod rm;
 
-pub struct Verb {
-    pub method: &'static str,
-    pub done: &'static str,
-    pub participle: &'static str,
-}
+pub use self::named::{Named, resolve_all};
+pub use self::report::{Report, Verb, printed};
 
 pub const PAUSE: Verb = Verb {
     method: "job.pause",
@@ -24,4 +24,14 @@ pub const RETRY: Verb = Verb {
     method: "job.retry",
     done: "Retried",
     participle: "retried",
+};
+pub const MOVE: Verb = Verb {
+    method: "job.move",
+    done: "Moved",
+    participle: "moved",
+};
+pub const REMOVE: Verb = Verb {
+    method: "job.remove",
+    done: "Removed",
+    participle: "removed",
 };

@@ -3,6 +3,7 @@
 
 use std::io;
 
+use bw_core::api::{ErrorData, ErrorKind};
 use bw_rpc_client::ClientError;
 
 use crate::exit;
@@ -41,19 +42,34 @@ impl Failure {
     }
 }
 
-/// A connection that failed or went silent leaves the engine unavailable;
-/// any other failure is the engine's to word.
+/// The one place a failed call becomes an exit status (ARCHITECTURE
+/// §10.2): a connection that failed or went silent leaves the engine
+/// unavailable (`3`); a value or reference the engine refuses is the
+/// person's to change (`2`); any other failure is `1`.
+fn exit_of(error: &ClientError) -> u8 {
+    let ClientError::Rpc(rpc) = error else {
+        return match error {
+            ClientError::Io(_) => exit::ENGINE_UNAVAILABLE,
+            _ => exit::FAILURE,
+        };
+    };
+    let data = serde_json::from_value::<ErrorData>(rpc.data.clone()).ok();
+    match data.map(|data| data.kind) {
+        Some(ErrorKind::InvalidInput | ErrorKind::InvalidParams | ErrorKind::NotFound) => exit::USAGE,
+        _ => exit::FAILURE,
+    }
+}
+
+/// The wording is the engine's reason; a connection says what failed.
 impl From<ClientError> for Failure {
     fn from(error: ClientError) -> Self {
-        match error {
-            ClientError::Io(error) if error.kind() == io::ErrorKind::TimedOut => {
-                Self::new(exit::ENGINE_UNAVAILABLE, error.to_string())
+        let message = match &error {
+            ClientError::Io(io) if io.kind() != io::ErrorKind::TimedOut => {
+                format!("the connection to the engine failed: {io}")
             }
-            ClientError::Io(error) => Self::new(
-                exit::ENGINE_UNAVAILABLE,
-                format!("the connection to the engine failed: {error}"),
-            ),
-            other => Self::new(exit::FAILURE, other.to_string()),
-        }
+            ClientError::Io(io) => io.to_string(),
+            other => other.to_string(),
+        };
+        Self::new(exit_of(&error), message)
     }
 }

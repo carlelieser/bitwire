@@ -174,7 +174,7 @@ async fn limit_sets_shows_and_clears_the_real_engines_limits() {
     assert_eq!(set.out, "Limit set to 4.8 MiB/s\n", "{}", set.err);
     assert_eq!(queue.out, "Limit of queue Night set to 512.0 KiB/s\n", "{}", queue.err);
     assert!(shown.out.contains("all downloads  4.8 MiB/s"), "{}", shown.out);
-    assert!(shown.out.contains("queue Night     512.0 KiB/s"), "{}", shown.out);
+    assert!(shown.out.contains("queue Night    512.0 KiB/s"), "{}", shown.out);
     assert_eq!(off.out, "Limit removed\n", "{}", off.err);
     assert_eq!(refused.code, 2, "{}", refused.err);
     assert!(refused.err.starts_with("error: "), "{}", refused.err);
