@@ -2,7 +2,7 @@
 // `EngineMethods` is the generated client's own shape, so a method or a
 // parameter the schema adds or changes fails the type check here.
 
-import type { EngineApi, EngineStatus, FreeSpaceResult, JobErrorView, JobListParams, JobsResult, JobView, PreviewInput, QueueView, SettingsView } from "../engine/rpc.gen";
+import type { EngineApi, EngineStatus, FreeSpaceResult, HelloResult, JobErrorView, JobListParams, JobsResult, JobView, PreviewInput, QueueView, SettingsView } from "../engine/rpc.gen";
 import { itemsOf } from "../categories/list";
 import { categoryFolder } from "../category/match";
 import { categoryFields } from "./categories";
@@ -118,6 +118,8 @@ export class FakeEngine implements EngineMethods {
     this.simulation.tick(now);
     this.logs.tick(now);
   }
+
+  apiHello = async (): Promise<HelloResult> => ({ version: 1, engine: VERSION, scope: "admin", methods: [...this.methods] });
 
   engineStatus = async (): Promise<EngineStatus> => {
     const states = this.jobs.all().map((entry) => entry.state);

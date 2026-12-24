@@ -83,11 +83,16 @@ export function PermissionsTab(props: { plugins: Plugins; plugin: PluginView; to
     }
   };
   return (
-    <ul class="plugin-capabilities" aria-label="Permissions">
-      <For each={props.plugin.capabilities} fallback={<li class="settings-empty">{props.plugin.name} asks for no permissions.</li>}>
-        {(capability) => <CapabilityItem plugin={props.plugin} capability={capability} canChange={props.plugins.gateway.has("permissions")} isBusy={pending().has(capability.name)} onChange={(isGrant) => void change(capability.name, isGrant)} />}
-      </For>
-    </ul>
+    <>
+      <ul class="plugin-capabilities" aria-label="Permissions">
+        <For each={props.plugin.capabilities} fallback={<li class="settings-empty">{props.plugin.name} asks for no permissions.</li>}>
+          {(capability) => <CapabilityItem plugin={props.plugin} capability={capability} canChange={props.plugins.gateway.has("permissions")} isBusy={pending().has(capability.name)} onChange={(isGrant) => void change(capability.name, isGrant)} />}
+        </For>
+      </ul>
+      <Show when={!props.plugins.gateway.has("permissions")}>
+        <p class="plugin-list-meta">{`Permissions can't be changed in this version of Bitwire. Removing ${props.plugin.name} takes them all away.`}</p>
+      </Show>
+    </>
   );
 }
 

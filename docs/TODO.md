@@ -121,6 +121,8 @@ Running downloads keep the settings they started with, except speed limits, whic
 | Sources tab | Source data in the API | Unscheduled |
 | Post-processing rows | Post-processing (F-4.4) | v0.2 |
 | **Answer…** and **Turn on {plugin}** | Plugins | v0.2 |
+| The plugin page's **Settings** tab, **Update to {version}…**, **Run now**, and granting and revoking permissions (FEATURES F-6.2) | Plugins, after #250 | v0.2 |
+| The main and add windows on the real plugin gateway, and the old gateway removed: they move in the PR that first adds `plugin.ui` or `job.planSteps` | `plugin.ui` or `job.planSteps` | v0.2 |
 
 ## Not verified yet
 

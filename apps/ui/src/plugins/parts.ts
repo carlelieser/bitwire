@@ -10,8 +10,8 @@ export const PART_METHODS: Readonly<Record<PluginPart, readonly string[]>> = {
   uninstall: ["plugin.uninstall"],
   permissions: ["plugin.grant", "plugin.revoke"],
   activity: ["plugin.logs"],
-  description: ["plugin.ui", "plugin.getSettings"],
-  settingsTab: ["plugin.ui", "plugin.getSettings", "plugin.setSettings"],
+  description: ["plugin.ui", "plugin.getSettings", "plugin.invoke"],
+  settingsTab: ["plugin.ui", "plugin.getSettings", "plugin.setSettings", "plugin.options", "plugin.invoke"],
   update: ["plugin.update"],
   run: ["plugin.run"],
 };

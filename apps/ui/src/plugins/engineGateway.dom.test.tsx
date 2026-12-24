@@ -4,9 +4,12 @@ import { EngineError } from "../engine/errors";
 import type { EngineNotification } from "../engine/transport";
 import { engineGateway } from "./engineGateway";
 import { settleReads } from "../testing/user";
-import { MAIN_PLUGIN_METHODS, FULL_PLUGIN_METHODS } from "../preview/pluginMethods";
 
 afterEach(() => vi.restoreAllMocks());
+
+/** What main's engine lists for plugins, and what it will list with the rest built: written out here, apart from the preview's lists. */
+const MAIN_PLUGIN_METHODS = ["plugin.disable", "plugin.enable", "plugin.grant", "plugin.inspect", "plugin.install", "plugin.list", "plugin.logs", "plugin.revoke", "plugin.uninstall"];
+const FULL_PLUGIN_METHODS = [...MAIN_PLUGIN_METHODS, "plugin.getSettings", "plugin.invoke", "plugin.options", "plugin.run", "plugin.setSettings", "plugin.ui", "plugin.update"];
 
 const notFound = (method: string) => new EngineError({ code: -32601, message: `unknown method ${method}`, data: { kind: "method_not_found" } });
 

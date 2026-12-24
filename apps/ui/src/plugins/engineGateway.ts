@@ -29,7 +29,6 @@ function createHidden() {
     isHidden: (part: PluginPart) => hidden().has(part),
     /** Hides the parts that call `method`; the first time for a method it says so on the console. */
     hide: (method: string) => {
-
       setHidden((parts) => new Set([...parts, ...partsUsing(method)]));
       if (!warned.has(method)) {
         warned.add(method);
@@ -45,7 +44,7 @@ export function engineGateway(link: Link, methods: readonly string[]): PluginGat
   const served = new Set(methods);
   const hidden = createHidden();
   const has = (part: PluginPart) => isServed(served, part) && !hidden.isHidden(part);
-  /** A call the engine no longer answers hides its parts and never settles: nothing is shown for it. */
+  /** A call the engine no longer answers hides its parts and never settles: nothing is shown for it. Every caller sits inside a `has(part)` guard, so the busy state it leaves is never drawn. */
   const guarded = <Value,>(method: string, call: () => Promise<Value>): Promise<Value> =>
     call().catch((error: unknown) => {
       if (error instanceof EngineError && error.code === METHOD_NOT_FOUND) {

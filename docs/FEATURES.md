@@ -2965,7 +2965,7 @@ Optional capabilities carry an "Optional" chip, and one the device lacks
 "Not available on this device". The sheet also lists what the plugin adds,
 one line each: "Link resolver: {name}", "Downloads over {name}",
 "Processes finished downloads: {name}", "Verifies downloads: {name}",
-"Signs requests: {name}", "Event handler: {name}", "Background task
+"Signs requests: {name}", "Event handler: {name}", "Sends alerts about your downloads: {name}", "Background task
 {name}, every {interval}", and "Actions and settings in Bitwire". High-risk capabilities add an inline alert, warning, "High risk: {plugin}
 can {sentences}.", and **Install** stays disabled until "I understand this
 plugin can {sentences}" is checked. Buttons: **Cancel**, **Install**
@@ -4052,6 +4052,7 @@ columns, detail panels, actions, add-dialog fields, and sign-in flows.
 Details in [PLUGINS.md](PLUGINS.md).
 
 - A plugin that requires a capability this version of Bitwire does not provide cannot be installed; the install says it needs a newer version of Bitwire and names what it needs. A capability it asked for that this version does not provide shows as unavailable, and once an update provides it, it is granted only when the person approves it.
+- The plugin page's **Settings** tab, **Update to {version}…**, and **Run now** are decided but not yet built: until they are, the page shows Permissions, Activity, and About only, and leaves those out rather than showing them disabled. Until granting and revoking are built, the Permissions tab shows each permission's state with no buttons and, under the list, "Permissions can't be changed in this version of Bitwire. Removing {plugin} takes them all away."
 - **Accept:** the plugin fault-injection suite passes (NFR-R5, NFR-S4); a plugin's declarative settings render in the desktop app and through `bitwire plugin config`; an event handler receives `job.completed` for a finished job and nothing for a private one; a scheduled task runs on its interval and adds a job with `engine.jobs = "write"` but is denied `pause-job`; a host typed into a `url` field is reachable and a private address that was not is refused; a 4 GiB file uploads through `http` with a 64 MiB memory limit; a `batch` step runs once for a 5-job batch; a context action's `copy-text` effect reaches the clipboard.
 
 ### F-6.3 Plugin registry — `v0.3` · FR-X3

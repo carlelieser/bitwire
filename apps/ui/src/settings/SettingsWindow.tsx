@@ -29,12 +29,16 @@ export interface SettingsWindowProps {
 /** The window inside the plugins it shows. */
 export function SettingsWindow(props: SettingsWindowProps) {
   const connection = createConnection(props.transport);
-  /** The methods the engine listed when last connected, as one key: the window's plugins start again when the list changes. */
+  /**
+   * The methods the engine listed when last connected, as one key. The window's content is built again
+   * when the list changes, as its plugins are: they live in a provider above it, and a list that changes
+   * under a connected window means a different engine, whose settings are read afresh.
+   */
   const listed = createMemo<string>((previous) => {
     const current = connection.connection();
     return current.kind === "connected" ? current.info.methods.join(",") : previous;
   }, "");
-  const gatewayFor = (key: string) => props.plugins ?? (key === "" ? undefined : props.pluginsFor?.(key.split(",")));
+  const gatewayFor = (key: string) => props.plugins ?? (props.pluginsFor?.(key === "" ? [] : key.split(",")));
   return (
     <For each={[listed()]}>
       {(key) => (
