@@ -11,13 +11,15 @@ export interface ButtonProps {
   describedBy?: string | undefined;
   /** Its work is under way: it says so, keeps the focus, and takes no second press. */
   isBusy?: boolean;
+  /** Says why the button is disabled, as a tooltip and to a screen reader. */
+  hint?: string;
   children: JSX.Element;
 }
 
 /** Buttons are verbs that say the outcome (DESIGN §2). */
 export function Button(props: ButtonProps) {
   return (
-    <Primitive class="bw-button" data-variant={props.variant ?? "secondary"} disabled={props.disabled} aria-label={props.label} aria-describedby={props.describedBy} aria-busy={props.isBusy} onClick={() => props.isBusy !== true && props.onClick?.()}>
+    <Primitive class="bw-button" data-variant={props.variant ?? "secondary"} disabled={props.disabled} aria-label={props.label} aria-describedby={props.describedBy} aria-busy={props.isBusy} title={props.hint} onClick={() => props.isBusy !== true && props.onClick?.()}>
       {props.children}
     </Primitive>
   );

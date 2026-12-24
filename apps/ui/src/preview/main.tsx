@@ -49,7 +49,7 @@ function mountWindow(window: PreviewWindow, element: HTMLElement): void {
   const { shell, showAdd, sendToAdd, desktop, tray } = createFakeShell({ desktop: scenario.desktop, leftOver: scenario.leftOver, channel, addText: query.text || (scenario.addText?.() ?? ""), updateResult: scenario.updateResult, onOpenWebLink: (url) => plugins?.browserOpened(url), openSettings: (section) => void globalThis.open(previewHref(query, "settings") + (section === undefined ? "" : `&section=${section}`), "_blank") }, calls);
   transport.listen(desktop.hearEngine);
   setInterval(() => engine.tick(Math.floor(Date.now() / 1000)), scenario.progressEveryMs);
-  Object.assign(globalThis, { bitwirePreview: { shellCalls: calls, engine, sendToAdd, desktop, tray, measureScroll, plugins, nearlyTooLong: NEARLY_TOO_LONG } });
+  Object.assign(globalThis, { bitwirePreview: { shellCalls: calls, engine, transport, sendToAdd, desktop, tray, measureScroll, plugins, nearlyTooLong: NEARLY_TOO_LONG } });
   render(() => {
     const client = createClientSettingsFor(shell);
     if (window === "settings") {

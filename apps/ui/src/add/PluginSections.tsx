@@ -12,6 +12,7 @@ import { PluginSource } from "../components/PluginSource";
 import { FormFields } from "../plugins/FormFields";
 import type { Entry } from "./model";
 import type { AddPlugins, RowNotes, SectionView, SharedView } from "./pluginForms";
+import type { Batch } from "./pluginRows";
 import { appliesTo } from "./pluginWords";
 
 function PluginSection(props: { plugins: AddPlugins; each: SectionView; applies?: string }) {
@@ -48,10 +49,9 @@ export function RowPluginSections(props: { plugins: AddPlugins; entry: Entry }) 
   return <Index each={props.plugins.rowSections(props.entry)}>{(each) => <PluginSection plugins={props.plugins} each={each()} />}</Index>;
 }
 
-const appliesOf = (each: SharedView) => appliesTo(each.rows, each.batch, each.isLater);
-
-/** The sections of `batch` steps, each shown once for the rows of a call that run it. */
-export function SharedPluginSections(props: { plugins: AddPlugins }) {
+/** The sections of `batch` steps, each shown once for the rows of a call that run it, saying when those rows are several calls. */
+export function SharedPluginSections(props: { plugins: AddPlugins; isSplit: (batch: Batch) => boolean }) {
+  const appliesOf = (each: SharedView) => appliesTo(each, props.isSplit(each.batch));
   return <Index each={props.plugins.shared()}>{(each) => <PluginSection plugins={props.plugins} each={each()} applies={appliesOf(each())} />}</Index>;
 }
 

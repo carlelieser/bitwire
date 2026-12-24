@@ -1665,6 +1665,28 @@ JSON-RPC 2.0. Local IPC frames each message with a 4-byte big-endian length
 a connection **MUST** be `api.hello { token, client, versions }`; the engine
 answers with the selected API version (currently `1`), its own version, and
 the connection's scope, or fails with `version_unsupported`.
+Every object a method's params hold (`job.add`'s `options` and entries,
+the request options, and every other object schema in
+`api/bitwire-rpc.json`'s params, which bw-rpc's `openrpc` test checks)
+refuses a field the engine does not know (`invalid_params`, `data.path`
+naming it where it was given, such as `options.startAt` or
+`options.credentials.zz`, and a message that gives the reason only), so a
+client can add a field to an object and never have an engine that predates
+it act as if it were absent; a method's top-level params do not refuse one
+yet. The API version changes only when a field is removed, renamed, or
+changes meaning.
+`job.add` takes the plugin values PLUGINS §7.5 defines: an entry's
+`answers` and `stepOptions`, the call's `options.stepOptions`, each a map
+from `plugin:<id>/<name>` to field values, and an entry's facts `mime`,
+`suggestedName`, and `size`. A map names at most 64 extensions and holds
+at most 32 KiB of keys and values; an extension's values hold at most 64
+fields; a string at most 1,024 bytes; a list or a map value at most 64
+items. A key that is not an extension id, or a value past a bound, is
+`invalid_params` with `data.path` at the map, the extension, or the field
+(`inputs[0].answers["plugin:<id>/<name>"]["<field id>"]`) and no
+`data.field`. The values are stored sealed with each job's request
+context, the call's with every job of the call, and are never logged,
+shown, or sent to a site; a resolver reads only the answers keyed by it.
 
 | Namespace  | Methods                                                                                      | Scope     | Since |
 | ---------- | -------------------------------------------------------------------------------------------- | --------- | ----- |
@@ -1872,6 +1894,17 @@ Conventions:
   `job.remove` takes
   `deleteData`: `true` trashes finished files and deletes partial data, `false`
   keeps both, and by default only partial data is deleted.
+- `job.add`'s shared `options.start` says how every job of the call
+  begins: `queued` (the default) or `paused`. A paused add stores its jobs
+  `paused` (reason `user`) in the same write that adds them, logging
+  `added` then `paused`, so its view, its `job.added`, and the job are
+  paused from the first, and no job of it starts however soon its queue
+  has a slot; it is resumed as any paused job. The add dialog's **Add
+  paused** sends it, never a `job.pause` after the add (FEATURES "Add
+  dialog").
+  **Start at…** (v0.2) is a third value of the same option,
+  `{ "at": <Unix seconds> }`, set through the same place in the add, so a
+  job of it never runs before its time either.
 - `job.add`'s shared `options` also take the request options (F-2.6):
   `headers` (`[{ name, value }]`, in order, a name may repeat), `cookies`
   (the `Cookie` header's value), `userAgent` (replaces Bitwire's),
@@ -1980,7 +2013,10 @@ Conventions:
     `origin:algorithm:hex`, in order), and `request`. `request` holds
     `headers` and `answers` by name alone, `cookies` and `referrer` as
     `true` when given, `userAgent`, and `credentials` by its scheme with
-    `allowUnencrypted` (secret values count by name, not value). Header
+    `allowUnencrypted` (secret values count by name, not value), and,
+    when the row sends plugin values, `plugin`: `answers` and
+    `stepOptions`, each extension's field ids, sorted, without their
+    values. Header
     names are case-folded, as a sorted multiset: their order and case do
     not count, but a name given twice counts twice. Folders count as the
     system's bytes, never as text, so two folders the system tells apart
@@ -2133,13 +2169,13 @@ Conventions:
   worst case of every field at once from these constants, with the link
   and folder far past their bounds as a job stored before them may hold,
   and asserts each row but two: the listing row, which the listing's own
-  tests assert (`add_bounds` and `command_bounds` in bw-rpc's), and `job.progress`, whose
+  tests assert (`add_bounds`, `command_bounds` and `list_bounds` in bw-rpc's), and `job.progress`, whose
   entries hold no text:
 
   | Reply or event | What it holds | Bound |
   | --- | --- | --- |
   | a job's view: `job.get`, `job.update`, `job.refreshSource`, each listed view, `job.added`, `job.updated`, `job.state` | the texts above, escaped at most six bytes a byte; 16 checksums; `cut`, at most every text's name once | `MAX_VIEW_BYTES` (1,280 KiB) |
-  | `job.add`'s and a command's `jobs` | views by the listing rule | `MAX_LISTED_BYTES` (4 MiB) of views, plus `ids`: at most 100,000 (`MAX_LISTED_IDS`), or for `job.add` its rows, at most 10,000 |
+  | a `job.list` page, `job.add`'s and a command's `jobs` | views by the listing rule | `MAX_LISTED_BYTES` (4 MiB) of views, plus `ids`: at most 100,000 (`MAX_LISTED_IDS`), or for `job.add` its rows, at most 10,000 |
   | `job.get` `include: ["request"]` | the request options (64 KiB in all); `lastResponse`: at most 64 headers, names 128 bytes, values 256 bytes, `answeredBy` an origin | under 600 KiB escaped |
   | `include: ["segments"]` | `complete` and `failed`, at most 4,096 ranges each (`MAX_SHOWN_RANGES`); past it both are read in cells of `cellBytes`, a power of two of 64 KiB blocks | 2 × 4,096 pairs of numbers, under 360 KiB |
   | `include: ["connections"]` | one per open connection, each holding one of the job's connection permits, so at most 32 (`connections.per_job`, `MAX_CONNECTIONS_PER_JOB`); `host` an origin | under 64 KiB |
@@ -2151,6 +2187,17 @@ Conventions:
   So `job.get` with every include is under 4 MiB, well within a frame. The stored job is unchanged, so the engine still
   downloads the whole link; `cut` lets a client say a text is cut
   rather than show it as whole.
+- A `job.list` page of jobs follows the listing rule too: it ends before
+  the view that would pass 4 MiB, or `limit`, whichever comes first, and
+  gives `nextCursor`, so a page of many long links holds fewer jobs and the
+  next page follows on. The engine reads such a page again for as many jobs
+  as fitted, so its cursor is the one the store gives and no job is skipped
+  or read twice; a page cut short costs one more read, and a page whose jobs
+  changed in between is measured again, each read asking for fewer. A page
+  holds at least one job, which a view's bound lets a message hold. A page
+  of ids alone (`fields: "ids"`) is never cut for its bytes: 1,000 ids are
+  under 30 KB. So a client reads every job by following `nextCursor` until
+  it is absent, never by counting a page's jobs against `limit`.
 - `job.restore` answers by the same rule: `jobs`, the views of the first
   jobs it brought back, `restoredCount`, how many, and `ids`, the ids of
   the first 100,000, in the order they were removed; `filesNotRestored`
@@ -2163,14 +2210,17 @@ Conventions:
   version 1 and read as `0`, `[]`, and `0` from an engine that sends
   none, which lists every restored job in `jobs` and every id in
   `filesNotRestored`.
-- A client that adds paused pauses every job of the add by its `ids`,
-  never by the views listed in `jobs`.
 - No message the engine writes passes the frame limit. A reply that would
-  (a `job.list` page of 1,000 jobs whose stored views are 16 KB each, say)
-  is answered with `internal` and the reason in its place, and the
-  connection stays; a notification that would is replaced by
-  `events.resync` (§9.4). The engine closes a connection that sends a
-  larger message, as it cannot tell the call's id.
+  is answered with `internal`, `data.reason` `reply_too_large`, and
+  `data.size` `{ bytes, maxBytes }` in its place, and the connection stays;
+  as a page ends by its bytes, no read the engine answers is that large,
+  and the client that sees it asks for less. A notification that would is
+  replaced by `events.resync` (§9.4). The engine closes a connection that
+  sends a larger message, as it cannot tell the call's id, so a client
+  refuses such a call before sending it: `bw-rpc-client` answers it with
+  `ClientError::TooLarge`, the shell passes that to the window as the
+  `tooLarge` call failure with the call's size and the limit, and the
+  connection stays.
 - `job.probe` takes the same request options under `options`, checked and
   sent as `job.add` sends them, bound to the probed input's origin, and
   never stored. Its probe takes a connection under the host's and the
@@ -2571,7 +2621,12 @@ Conventions:
   8 ms over 1,000,000 (the run above).
 - `job.list` with `ids` also serves the totals of a selection: its jobs
   carry state, `totalBytes`, and `completedBytes` (FEATURES §5 "Two or more
-  jobs selected"), and 1,000 ids is a call's bound.
+  jobs selected"), and 1,000 ids is a call's bound. A read by ids pages as
+  any list does: its page ends by the listing rule, a set `nextCursor`
+  means more of the named jobs follow, and the client asks again with the
+  same `ids` and that cursor. An id that is in no page of the read names no
+  job (one removed, say); the read does not list the ids it left out, as
+  the cursor already says whether any are still to come.
 - `job.get` takes `include` (`segments`, `connections`, `request`, `log`).
   `request` adds `request { method?, lastResponse?, userAgent?,
   referrerOrigin?, headerNames, cookies? { count, names }, credentials?
@@ -2628,7 +2683,10 @@ refusals apart by `code` and `data`, never by the message;
 `api/bitwire-rpc.json` describes the error under `x-error`. An
 `invalid_params` message says where the params went wrong
 (`` `options.headers[0].value` is not valid``) and names a missing field,
-but never quotes a value, as params may hold cookies and tokens.
+but never quotes a value, as params may hold cookies and tokens. An
+`internal` error (`-32603`) carries `data.reason` when a client can do
+better than say so: `reply_too_large`, with `data.size`, for a reply past
+the frame limit (§9.2).
 
 | Code | Kind                  | Meaning                                              |
 | ---- | --------------------- | ---------------------------------------------------- |

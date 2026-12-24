@@ -3,7 +3,7 @@
 use bw_core::api::events::SubscribeParams;
 use bw_core::api::job::JobState;
 use bw_core::api::select::Selection;
-use bw_core::api::{ErrorKind, frame_header, frame_len};
+use bw_core::api::{ErrorKind, MAX_FRAME_LEN, frame_header, frame_len};
 use bw_rpc_client::{Client, ClientError, Event};
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
@@ -176,4 +176,27 @@ async fn removing_a_queue_accepts_a_null_result() {
     let request = script.await.expect("script");
     assert_eq!(request["method"], "queue.remove");
     assert_eq!(request["params"], json!({ "id": "q1" }));
+}
+
+#[tokio::test]
+async fn a_call_too_large_for_a_message_is_refused_unsent_and_the_connection_stays() {
+    let (client, mut engine) = pair();
+    let script = tokio::spawn(async move {
+        let request = engine.request().await;
+        engine
+            .send(json!({ "jsonrpc": "2.0", "id": request["id"], "result": job("j1", "queued") }))
+            .await;
+        request
+    });
+    let huge = "a".repeat(MAX_FRAME_LEN);
+
+    let refused = client.call("job.add", json!({ "inputs": [huge] })).await;
+    let after = client.call("job.get", json!({ "id": "j1" })).await;
+
+    assert!(
+        matches!(refused, Err(ClientError::TooLarge { len }) if len > MAX_FRAME_LEN),
+        "{refused:?}"
+    );
+    assert_eq!(after.expect("job.get")["id"], "j1");
+    assert_eq!(script.await.expect("script")["method"], "job.get");
 }

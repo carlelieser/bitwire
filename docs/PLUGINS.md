@@ -592,7 +592,9 @@ verifier understands is shown as "Unsupported algorithm" and not enforced.
   per output file.
 - A **batch** is the jobs one `job.add` call adds (F-1.5): a pasted list,
   an imported file, and a pattern's expansion are each one call, so one
-  batch. A `batch` step runs once for the jobs of the batch whose
+  batch, while they fit in one call (10,000 inputs, 12 MiB of them from the
+  add dialog); more is several calls, so several batches, and the step runs
+  once for each. A `batch` step runs once for the jobs of the batch whose
   pipeline holds it, with one set of options: the call's
   `options.stepOptions` for it, never an entry's ([§7.5](#75-client-contract)
   "The add dialog").
@@ -1706,7 +1708,14 @@ reach no plugin.
   "Add dialog"), each a batch of its own, so a batch step that rows of
   several such calls run shows a section for each call, the later ones
   saying whose rows they are ("Applies to {n} rows that replace a
-  download", "Applies to {n} rows added again").
+  download", "Applies to {n} rows added again"). When a call's rows are
+  more than one `job.add` takes (FEATURES F-1.5), they are several batches,
+  each taking the section's options, and the step runs once for each; the
+  section says so under its line, from the moment the rows are more than
+  one call takes until they are not: "These rows are more than one add
+  takes, so they are added in several batches, and this step runs once for
+  each, with these options." Whether they are is exact: more than 10,000
+  rows, or more than 12 MiB of their entries as the call would send them.
 - **Plugins not shown.** A plugin the probe or the plan names that
   `plugin.list` shows not running (the engine answered from a newer list
   than the client's) shows no section and sends nothing, and the row says

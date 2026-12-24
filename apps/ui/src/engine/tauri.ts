@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
 import { callError } from "./errors";
-import type { EngineChange, EngineInfo, EngineNotification, EngineTransport } from "./transport";
+import { type EngineChange, type EngineInfo, type EngineNotification, type EngineTransport, resyncOnReconnect } from "./transport";
 
 /** Reaches the engine through the desktop shell; the web view never opens the socket. */
 export class TauriTransport implements EngineTransport {
@@ -25,7 +25,8 @@ export class TauriTransport implements EngineTransport {
   }
 
   listen(listener: (notification: EngineNotification) => void): () => void {
-    return subscribe("engine-event", listener);
+    const stops = [subscribe("engine-event", listener), resyncOnReconnect((heard) => this.watch(heard), listener)];
+    return () => stops.forEach((stop) => stop());
   }
 }
 

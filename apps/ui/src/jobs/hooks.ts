@@ -1,17 +1,22 @@
 // The job view's timers and window-wide input.
 
-import { type Accessor, createMemo, createSignal, onCleanup } from "solid-js";
+import { createSignal, onCleanup } from "solid-js";
 
 import type { EngineApi, JobView } from "../engine/rpc.gen";
+import { toasts, type ToastQueue } from "../components/toasts";
 import { copier } from "../detail/copy";
+import type { EngineTransport } from "../engine/transport";
 import type { Shell } from "../shell";
-import { isAvailable, type JobAction } from "./actions";
+import { isAvailable, type JobAction, sizeLimit } from "./actions";
+import { createEdit } from "./editSession";
+import { allGoneText, readFailedText, readJobsById, showOverCap } from "./byId";
 import { type Command } from "./commands";
 import { urlCopy } from "./clipboard";
 import { commandRunner } from "./failure";
 import { planRemoval, type RemovalPlan } from "./removal";
-import { fileRunner, type MoveAction, moveRunner, removalRunner } from "./runners";
-import type { JobTable, Row } from "./table";
+import { createJobReader, type JobReader } from "./reader";
+import { type FileAction, fileReader, type MoveAction, moveRunner, removalRunner } from "./runners";
+import type { JobTable } from "./table";
 
 /** Visible rows refresh at 4 Hz (FEATURES §5 "Live updates"). */
 const REFRESH_MS = 250;
@@ -45,14 +50,15 @@ export interface Handlers {
   edit: (ids: string[]) => void;
   addChecksum: (ids: string[]) => void;
   copy: (ids: string[]) => void;
+  /** Opens or reveals the files. */
+  files: (action: FileAction, ids: string[]) => void;
 }
 
 const MOVES: ReadonlySet<JobAction> = new Set(["moveTop", "moveBottom", "moveToQueue"]);
 
 /** Sends each action where it is done: the engine, the shell for files, or `handlers` for the questions and the clipboard. */
-export function actionRunner(api: EngineApi, shell: Shell, handlers: Handlers) {
+export function actionRunner(api: EngineApi, handlers: Handlers) {
   const command = commandRunner(api);
-  const file = fileRunner(shell);
   const move = moveRunner(api);
   const ask: Partial<Record<JobAction, (ids: string[]) => void>> = {
     cancel: handlers.remove,
@@ -67,7 +73,9 @@ export function actionRunner(api: EngineApi, shell: Shell, handlers: Handlers) {
       return;
     }
     if (action === "open" || action === "reveal") {
-      void file(action, ids);
+      handlers.files(action, ids);
+    } else if (sizeLimit(action, ids.length).isDisabled) {
+      showOverCap();
     } else if (MOVES.has(action)) {
       void move(action as MoveAction, ids, queue);
     } else {
@@ -97,74 +105,73 @@ export function createRemoval(api: EngineApi, table: JobTable) {
   };
 }
 
-/** The questions and the clipboard copy the actions lead to, and what hands each its jobs. */
-export function createDialogs(api: EngineApi, table: JobTable, revision: Accessor<number>) {
-  const removal = createRemoval(api, table);
-  const redownload = createRedownload(api, table);
-  const edit = createEdit(table, revision);
-  const copy = copier();
-  const copyUrls = (ids: string[]) => {
-    const { text, what } = urlCopy(ids.flatMap((id) => table.row(id) ?? []));
-    void copy(text, what);
+/** Reads the jobs by id and puts their URLs on the clipboard, one per line. */
+export function urlCopier(reader: Pick<JobReader, "jobs">, copy: ReturnType<typeof copier> = copier(), queue: ToastQueue = toasts) {
+  return async (ids: string[]) => {
+    try {
+      const jobs = await reader.jobs(ids);
+      if (jobs.length === 0) {
+        queue.show({ message: allGoneText("copy") });
+        return;
+      }
+      const { text, what } = urlCopy(jobs);
+      await copy(text, what);
+    } catch (error) {
+      queue.show({ message: readFailedText("copy the URL of", ids.length, error) });
+    }
   };
-  const handlers: Handlers = { remove: removal.ask, redownload: redownload.ask, edit: edit.ask, addChecksum: edit.askChecksum, copy: copyUrls };
+}
+
+/** What the dialogs and the actions that read jobs need of the window. */
+export interface DialogDeps {
+  api: EngineApi;
+  transport: Pick<EngineTransport, "listen">;
+  table: JobTable;
+  shell: Shell;
+  isDimmed: () => boolean;
+}
+
+/** The questions and the clipboard copy the actions lead to, and what hands each its jobs. */
+export function createDialogs(window: DialogDeps) {
+  const { api, transport, table } = window;
+  const reader = createJobReader(api, table, window.isDimmed);
+  const removal = createRemoval(api, table);
+  const redownload = createRedownload(api);
+  const edit = createEdit(api, transport);
+  const handlers: Handlers = { remove: removal.ask, redownload: redownload.ask, edit: edit.ask, addChecksum: edit.askChecksum, copy: (ids) => void urlCopier(reader)(ids), files: (action, ids) => void fileReader(reader, window.shell)(action, ids) };
   return { removal, redownload, edit, handlers };
 }
 
-/** The field the edit sheet opens on. */
-export type EditFocus = "name" | "checksum";
-
-/** The edit sheet: the unfinished jobs it is about while it is open, as the table has them now, and the field it opens on. A job the table lost stays as it was last seen, and `gone` names it. */
-export function createEdit(table: JobTable, revision: Accessor<number>) {
-  const [ids, setIds] = createSignal<readonly string[] | null>(null);
-  const [focus, setFocus] = createSignal<EditFocus>("name");
-  const seen = new Map<string, JobView>();
-  const jobs = createMemo(
-    () => {
-      const asked = ids();
-      revision();
-      return asked === null ? null : asked.flatMap((id) => seenJob(table, seen, id));
-    },
-    null,
-    { equals: sameJobs },
-  );
-  const open = (opened: string[], field: EditFocus) => {
-    setFocus(field);
-    seen.clear();
-    setIds(opened);
-  };
-  const gone = createMemo(() => (revision(), (ids() ?? []).filter((id) => table.row(id) === undefined)), [], { equals: (before, after) => before.join() === after.join() });
+/** The re-download question: the jobs it is about while it is open, read by id when it is asked, and what confirming does. */
+export function createRedownload(api: EngineApi, queue: ToastQueue = toasts) {
+  const [jobs, setJobs] = createSignal<readonly JobView[] | null>(null);
+  const command = commandRunner(api, queue);
+  /** Counts the asks and closes, so an answer to an older one is dropped. */
+  let turn = 0;
   return {
     jobs,
-    gone,
-    focus,
-    ask: (opened: string[]) => open(opened, "name"),
-    askChecksum: (opened: string[]) => open(opened, "checksum"),
-    close: () => setIds(null),
-  };
-}
-
-function seenJob(table: JobTable, seen: Map<string, JobView>, id: string): JobView[] {
-  const job = table.row(id)?.job ?? seen.get(id);
-  if (job === undefined) {
-    return [];
-  }
-  seen.set(id, job);
-  return [job];
-}
-
-function sameJobs(before: readonly JobView[] | null, after: readonly JobView[] | null): boolean {
-  return before === after || (before !== null && after !== null && before.length === after.length && before.every((job, index) => job === after[index]));
-}
-
-/** The re-download question: the jobs it is about while it is open, and what confirming does. */
-export function createRedownload(api: EngineApi, table: JobTable) {
-  const [rows, setRows] = createSignal<readonly Row[] | null>(null);
-  const command = commandRunner(api);
-  return {
-    rows,
-    ask: (ids: string[]) => setRows(ids.flatMap((id) => table.row(id) ?? [])),
-    close: () => setRows(null),
-    confirm: (asked: readonly Row[]) => command("restart", asked.map((row) => row.job.id)),
+    ask: async (ids: string[]) => {
+      const mine = ++turn;
+      try {
+        const read = await readJobsById(api, ids);
+        if (mine !== turn) {
+          return;
+        }
+        if (read.length === 0) {
+          queue.show({ message: allGoneText("download again") });
+          return;
+        }
+        setJobs(read);
+      } catch (error) {
+        if (mine === turn) {
+          queue.show({ message: readFailedText("download again", ids.length, error) });
+        }
+      }
+    },
+    close: () => {
+      turn += 1;
+      setJobs(null);
+    },
+    confirm: (asked: readonly JobView[]) => command("restart", asked.map((job) => job.id)),
   };
 }
