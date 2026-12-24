@@ -1,13 +1,11 @@
 // The sections of the settings window and the settings in each, which the
 // search field filters.
 
-export type SectionId = "general" | "appearance" | "notifications" | "downloads" | "categories" | "connections" | "limits" | "plugins" | "advanced";
-
-const SECTION_IDS: readonly SectionId[] = ["general", "appearance", "notifications", "downloads", "categories", "connections", "limits", "plugins", "advanced"];
+export type SectionId = "general" | "appearance" | "notifications" | "downloads" | "connections" | "limits" | "categories" | "plugins" | "advanced";
 
 /** The section a name stands for, or `undefined` when it names none. */
 export function parseSection(name: string | null): SectionId | undefined {
-  return SECTION_IDS.find((id) => id === name);
+  return SECTIONS.find((section) => section.id === name)?.id;
 }
 
 export interface Section {
@@ -17,6 +15,12 @@ export interface Section {
   settings: Record<string, string>;
 }
 
+/**
+ * The sections, in the order of FEATURES F-5.1 "Settings": General, Appearance,
+ * Notifications, Downloads, Connections, Limits, Proxies, Browser integration,
+ * Categories, Privacy, Plugins, Remote access, Advanced. This array is the one
+ * place that order lives; a section not built yet slots in where that list puts it.
+ */
 export const SECTIONS: readonly Section[] = [
   {
     id: "general",
@@ -45,8 +49,7 @@ export const SECTIONS: readonly Section[] = [
       system: "Open system notification settings",
     },
   },
-  { id: "downloads", label: "Downloads", settings: { conflict: "When a file already exists", publishedChecksums: "Look for published checksums", clear: "Clear completed" } },
-  { id: "categories", label: "Categories", settings: { builtin: "Built-in categories", user: "Your categories" } },
+  { id: "downloads", label: "Downloads", settings: { conflict: "When a file already exists", publishedChecksums: "Look for published checksums", history: "Keep history", clear: "Clear completed" } },
   {
     id: "connections",
     label: "Connections",
@@ -62,6 +65,7 @@ export const SECTIONS: readonly Section[] = [
     },
   },
   { id: "limits", label: "Limits", settings: { download: "Limit download speed", presets: "Presets" } },
+  { id: "categories", label: "Categories", settings: { builtin: "Built-in categories", user: "Your categories" } },
   { id: "plugins", label: "Plugins", settings: { installed: "Installed plugins" } },
   {
     id: "advanced",
