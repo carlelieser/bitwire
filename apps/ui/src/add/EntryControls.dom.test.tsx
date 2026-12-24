@@ -5,7 +5,6 @@
 import { render, screen, within } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";
 
-import type { JobView } from "../engine/rpc.gen";
 import { fakeApi } from "../request/fakeApi";
 import { person, settleReads } from "../testing/user";
 import { EntryList } from "./EntryList";
@@ -13,14 +12,15 @@ import { type AddForm, createAddForm } from "./form";
 
 const ROWS = 30;
 const link = (index: number) => `https://files.example/f${index}-small.zip`;
-const job = { id: "01JOB", state: "completed" } as unknown as JobView;
 
 /** A list of 30 rows, each already in downloads, between two buttons. */
 async function open() {
-  const { api } = await fakeApi("all");
+  const { api, transport } = await fakeApi("all");
+  const links = Array.from({ length: ROWS }, (_, index) => link(index));
+  await transport.call("job.add", { inputs: links });
   let form: AddForm | undefined;
   render(() => {
-    form = createAddForm(api, Array.from({ length: ROWS }, (_, index) => link(index)).join("\n"), { findJob: () => job });
+    form = createAddForm(api, links.join("\n"));
     return (
       <>
         <button type="button">Before</button>

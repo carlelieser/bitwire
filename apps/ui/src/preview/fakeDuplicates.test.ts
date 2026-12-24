@@ -45,4 +45,18 @@ describe("the fake engine's duplicate check", () => {
     await expect(fake.jobCheckDuplicates({ inputs: rows(501) })).rejects.toMatchObject({ data: { kind: "invalid_params", maxRows: 500 } });
     expect((await fake.jobCheckDuplicates({ inputs: rows(500) })).duplicates).toHaveLength(500);
   });
+
+  it("refuses the check as its scenario says: the first calls, every call, or as away", async () => {
+    const inputs = ["https://example.com/files/a.bin"];
+    const first = new FakeEngine(SCENARIOS["duplicate-check-refused"], NOW);
+    const always = new FakeEngine(SCENARIOS["duplicate-check-refused-always"], NOW);
+    const away = new FakeEngine(SCENARIOS["duplicate-check-away"], NOW);
+
+    await expect(first.jobCheckDuplicates({ inputs })).rejects.toMatchObject({ data: { kind: "internal" } });
+    await expect(first.jobCheckDuplicates({ inputs })).rejects.toMatchObject({ data: { kind: "internal" } });
+    expect((await first.jobCheckDuplicates({ inputs })).duplicates).toEqual([{ kind: "fresh" }]);
+    await expect(always.jobCheckDuplicates({ inputs })).rejects.toMatchObject({ data: { kind: "internal" } });
+    await expect(always.jobCheckDuplicates({ inputs })).rejects.toMatchObject({ data: { kind: "internal" } });
+    await expect(away.jobCheckDuplicates({ inputs })).rejects.toMatchObject({ failure: { kind: "notConnected" } });
+  });
 });
