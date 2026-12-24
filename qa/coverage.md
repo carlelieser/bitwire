@@ -2,6 +2,22 @@
 
 One row per documented feature (FEATURES feature index) and per F-5.1 subsection. Built from `main` at the commit named in each run report. Verdicts are the last scored run per platform; `—` = not run yet. Linux: run 2026-12-24T1645 on main 64e8aca0, the whole catalogue, alone ([report](reports/2026-12-24T1645-linux-64e8aca0.md)), with QA-WEL-01 and QA-CLI-01 run again on the same build under the NOT BUILT scoring of P-68 and P-42 in run 2026-12-24T1824 ([report](reports/2026-12-24T1824-linux-64e8aca0.md)); earlier runs on 216b7b73, 4e95327a and a3b39064 are in `reports/`; screenshots and logs in `qa-runs/`, outside git). Defect ids are in [defects.md](defects.md). A row with no scenario is UNTESTED. Later-tier rows are NOT BUILT by [criteria §2](criteria.md#2-verdict-per-check) unless main says otherwise.
 
+Milestones (ROADMAP): the Tier column is the milestone a row belongs to. `MVP` is v0.1 and the release gate is v0.1's Release line; `v0.2` and `v0.3` are those milestones; `v0.4`, `v1` and `Later` are outside the managed scope and are not counted. A feature the docs say is not built reads NOT BUILT on every platform. Windows is parked until the first release (A-144): its rows do not count toward closing a milestone. Counts per milestone, from `pnpm -s coverage --write` in `qa/harness` (rows; rows with a verdict, NOT BUILT included; PASS rows; FAIL or PARTIAL rows):
+
+<!-- counts:start -->
+| Milestone | Platform | Rows | With a verdict | Passing | Failing |
+| --- | --- | --- | --- | --- | --- |
+| v0.1 | macOS | 36 | 1 | 0 | 0 |
+| v0.1 | Windows | 36 | 1 | 0 | 0 |
+| v0.1 | Linux | 36 | 24 | 17 | 4 |
+| v0.2 | macOS | 8 | 8 | 0 | 0 |
+| v0.2 | Windows | 8 | 8 | 0 | 0 |
+| v0.2 | Linux | 8 | 8 | 0 | 0 |
+| v0.3 | macOS | 4 | 4 | 0 | 0 |
+| v0.3 | Windows | 4 | 4 | 0 | 0 |
+| v0.3 | Linux | 4 | 4 | 0 | 0 |
+<!-- counts:end -->
+
 Finer coverage (each acceptance criterion and each message table row) is added as scenarios grow; partial coverage is stated in the Scenarios column.
 
 | Doc reference | Feature | Tier | On main (per docs) | Scenarios | macOS | Windows | Linux | Defects |
@@ -10,35 +26,35 @@ Finer coverage (each acceptance criterion and each message table row) is added a
 | FEATURES §F-1.2 | Clipboard monitor | MVP | current (MVP) | UNTESTED | — | — | — | — |
 | FEATURES §F-1.3 | Drag and drop | MVP | current (MVP) | UNTESTED | — | — | — | — |
 | FEATURES §F-1.4 | Browser capture | MVP | NOT BUILT (status clause, #231) | QA-EXT (to be written with the extension, P-44) | — | — | NOT BUILT | — |
-| FEATURES §F-1.5 | Batch and pattern add | v0.2 | pending (later tier) | — | — | — | — | — |
-| FEATURES §F-1.6 | Link resolvers | v0.2 | pending (later tier) | — | — | — | — | — |
+| FEATURES §F-1.5 | Batch and pattern add | v0.2 | pending (later tier) | — | NOT BUILT | NOT BUILT | NOT BUILT | — |
+| FEATURES §F-1.6 | Link resolvers | v0.2 | pending (later tier) | — | NOT BUILT | NOT BUILT | NOT BUILT | — |
 | FEATURES §F-1.7 | Feeds and watch folders | Later | pending (later tier) | — | — | — | — | — |
 | FEATURES §F-2.1 | Segmented HTTP(S) | MVP | current (MVP) | QA-ADD-01 (single connection path only) | — | — | PASS | — |
 | FEATURES §F-2.2 | Resume | MVP | current (MVP) | QA-CTL-01, QA-RES-01, QA-RES-02, QA-RTY-01 | — | — | PASS | — |
 | FEATURES §F-2.3 | Retries and backoff | MVP | current (MVP) | QA-RTY-01, QA-RTY-02, QA-NET-01 | — | — | PASS | — |
 | FEATURES §F-2.4 | Bandwidth limits | MVP | current (MVP) | UNTESTED | — | — | — | — |
-| FEATURES §F-2.5 | Proxies | MVP | current (MVP) | UNTESTED | — | — | — | — |
+| FEATURES §F-2.5 | Proxies | MVP | not built (F-2.5: "Proxies are decided as this section says, but not built yet"); #294 is slice 1 | UNTESTED | NOT BUILT | NOT BUILT | NOT BUILT | — |
 | FEATURES §F-2.6 | Custom request options | MVP | current (MVP) | UNTESTED | — | — | — | — |
 | FEATURES §F-2.7 | HTTP/3 | v0.4 | pending (later tier) | — | — | — | — | — |
-| FEATURES §F-2.8 | Mirrors and multi-source | v0.2 | pending (later tier) | — | — | — | — | — |
-| FEATURES §F-2.9 | FTP / FTPS / SFTP | v0.3 | pending (later tier) | — | — | — | — | — |
-| FEATURES §F-2.10 | BitTorrent | v0.3 | pending (later tier) | — | — | — | — | — |
-| FEATURES §F-2.11 | HLS / DASH | v0.3 | pending (later tier) | — | — | — | — | — |
+| FEATURES §F-2.8 | Mirrors and multi-source | v0.2 | pending (later tier) | — | NOT BUILT | NOT BUILT | NOT BUILT | — |
+| FEATURES §F-2.9 | FTP / FTPS / SFTP | v0.3 | pending (later tier) | — | NOT BUILT | NOT BUILT | NOT BUILT | — |
+| FEATURES §F-2.10 | BitTorrent | v0.3 | pending (later tier) | — | NOT BUILT | NOT BUILT | NOT BUILT | — |
+| FEATURES §F-2.11 | HLS / DASH | v0.3 | pending (later tier) | — | NOT BUILT | NOT BUILT | NOT BUILT | — |
 | FEATURES §F-2.12 | Network awareness | v1 | pending (later tier) | — | — | — | — | — |
 | FEATURES §F-2.13 | TLS client certificates | v1 | pending (later tier) | — | — | — | — | — |
 | FEATURES §F-3.1 | Queues | MVP | current (MVP) | UNTESTED | — | — | — | — |
 | FEATURES §F-3.2 | Job controls | MVP | current (MVP) | QA-CTL-01, QA-RTY-01, QA-REM-01, QA-REM-02, QA-CAN-01 (pause/resume, retry, remove, cancel only) | — | — | PASS | — |
 | FEATURES §F-3.3 | Categories | MVP | current (MVP) | QA-LST-01 (categories by extension, as the sidebar counts them); QA-SET-01, QA-SET-02, QA-SET-03 by QA B on main 216b7b73 (a person's category, the folder rule with sorting on, remove and restore; QA-SET-03 check 3.1 held for QA-QB5) | — | — | PASS | — |
 | FEATURES §F-3.4 | History and search | MVP | current (MVP) | QA-LST-01 (search by name in the job list only); QA-SET-44 by QA B on main bba7aaed, run 2026-12-24T1433 (keep history by item count and its confirmation; retention by days not covered) | — | — | PASS | — |
-| FEATURES §F-3.5 | Scheduler | v0.2 | pending (later tier) | — | — | — | — | — |
-| FEATURES §F-3.6 | Rules engine | v0.2 | pending (later tier) | — | — | — | — | — |
-| FEATURES §F-3.7 | Filename templates | v0.2 | pending (later tier) | — | — | — | — | — |
+| FEATURES §F-3.5 | Scheduler | v0.2 | pending (later tier) | — | NOT BUILT | NOT BUILT | NOT BUILT | — |
+| FEATURES §F-3.6 | Rules engine | v0.2 | pending (later tier) | — | NOT BUILT | NOT BUILT | NOT BUILT | — |
+| FEATURES §F-3.7 | Filename templates | v0.2 | pending (later tier) | — | NOT BUILT | NOT BUILT | NOT BUILT | — |
 | FEATURES §F-3.8 | Completion actions | v1 | pending (later tier) | — | — | — | — | — |
 | FEATURES §F-3.9 | Tags | v1 | pending (later tier) | — | — | — | — | — |
 | FEATURES §F-4.1 | Checksum verification | MVP | current (MVP) | QA-INT-01, QA-INT-02, QA-INT-03 | — | — | PASS | — |
 | FEATURES §F-4.2 | Naming and atomic finalize | MVP | current (MVP) | QA-ADD-01, QA-FIN-01 (rename policy only) | — | — | PASS | — |
 | FEATURES §F-4.3 | Signature verification | v1 | pending (later tier) | — | — | — | — | — |
-| FEATURES §F-4.4 | Post-processing pipeline | v0.2 | pending (later tier) | — | — | — | — | — |
+| FEATURES §F-4.4 | Post-processing pipeline | v0.2 | pending (later tier) | — | NOT BUILT | NOT BUILT | NOT BUILT | — |
 | FEATURES §F-5.1 | Desktop app | MVP | current (MVP) | QA-APP-01, QA-APP-02 (written, not yet run). QA-APP-10 to QA-APP-19 by QA B (Linux window activation, P-67 and ARCHITECTURE §10.1 as #251 writes them): run only on #251's branch heads, not on main, so no verdict here; on a build without #251 their checks are NOT BUILT, not FAIL. QA-APP-12 and QA-APP-13 are evidence for #286 | — | — | — | — |
 | FEATURES §F-5.1 Welcome flow | Desktop app: Welcome flow | MVP | current (MVP) | QA-WEL-01 | — | — | NOT BUILT (P-68 status clause, #244; the flow's checks 1.1 and 3.1; window size BLOCKED: VM display; the defaults check 2.2 FAIL is QA-D2, scored on F-7.3) | QA-D1 (#256) |
 | FEATURES §F-5.1 Sidebar | Desktop app: Sidebar | MVP | current (MVP) | QA-LST-01 (counts and choosing a view only); QA-LSU-01 by QA B on main ca1d9324 (counts against the engine after an add, a bulk remove and an engine restart: [T1454](reports/2026-12-24T1454-linux-ca1d9324.md), 4/4, with QA-LST-01 7/7) | — | — | PASS | — |
@@ -60,8 +76,8 @@ Finer coverage (each acceptance criterion and each message table row) is added a
 | FEATURES §F-5.5 | aria2 RPC shim | v0.4 | pending (later tier) | — | — | — | — | — |
 | FEATURES §F-5.6 | Mobile | Later | pending (later tier) | — | — | — | — | — |
 | FEATURES §F-6.1 | Adapter architecture | MVP | current (MVP) | QA-ADP-01 (that Settings names no adapter; the layer check and contract suites are build checks, not QA's) | — | — | PASS ([T1241](reports/2026-12-24T1241-linux-216b7b73.md)) | — |
-| FEATURES §F-6.2 | Plugins | v0.2 | pending (later tier) | — | — | — | — | — |
-| FEATURES §F-6.3 | Plugin registry | v0.3 | pending (later tier) | — | — | — | — | — |
+| FEATURES §F-6.2 | Plugins | v0.2 | pending (later tier) | — | NOT BUILT | NOT BUILT | NOT BUILT | — |
+| FEATURES §F-6.3 | Plugin registry | v0.3 | pending (later tier) | — | NOT BUILT | NOT BUILT | NOT BUILT | — |
 | FEATURES §F-7.1 | Import/export | v1 | pending (later tier) | — | — | — | — | — |
 | FEATURES §F-7.2 | Portable mode | v1 | pending (later tier) | — | — | — | — | — |
 | FEATURES §F-7.3 | Privacy controls | MVP | current (MVP) | QA-WEL-01 (defaults only) | — | — | FAIL | QA-D2 |
