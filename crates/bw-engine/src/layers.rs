@@ -71,28 +71,36 @@ fn read_file(own: &OwnPath) -> Result<Option<ConfigFile>, StartError> {
 /// Where each dotted key of `text` is written, as `dotted::flatten` names
 /// the keys: the line and column of its last part.
 fn positions(text: &str) -> BTreeMap<String, (usize, usize)> {
-    let mut found = BTreeMap::new();
+    let mut positions = Positions {
+        text,
+        found: BTreeMap::new(),
+    };
     if let Ok(table) = DeTable::parse(text) {
-        add_positions(text, "", table.get_ref(), &mut found);
+        positions.add("", table.get_ref());
     }
-    found
+    positions.found
 }
 
-fn add_positions(
-    text: &str,
-    prefix: &str,
-    table: &DeTable<'_>,
-    found: &mut BTreeMap<String, (usize, usize)>,
-) {
-    for (key, value) in table {
-        let name = match prefix {
-            "" => key.get_ref().to_string(),
-            _ => format!("{prefix}.{}", key.get_ref()),
-        };
-        match value.get_ref() {
-            DeValue::Table(inner) => add_positions(text, &name, inner, found),
-            _ => {
-                found.insert(name, line_and_column(text, key.span().start));
+/// The keys of `text` found so far, by where each is written.
+struct Positions<'t> {
+    text: &'t str,
+    found: BTreeMap<String, (usize, usize)>,
+}
+
+impl Positions<'_> {
+    /// Each key of `table`, under `prefix`, and those of its tables.
+    fn add(&mut self, prefix: &str, table: &DeTable<'_>) {
+        for (key, value) in table {
+            let name = match prefix {
+                "" => key.get_ref().to_string(),
+                _ => format!("{prefix}.{}", key.get_ref()),
+            };
+            match value.get_ref() {
+                DeValue::Table(inner) => self.add(&name, inner),
+                _ => {
+                    let at = line_and_column(self.text, key.span().start);
+                    self.found.insert(name, at);
+                }
             }
         }
     }
