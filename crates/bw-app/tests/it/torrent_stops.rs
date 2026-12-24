@@ -5,7 +5,7 @@ use bw_app::{Data, NewTorrent, TorrentSource};
 use bw_core::job::{PauseReason, State};
 use bw_core::path::TargetPath;
 use bw_core::ports::{StatePort, StoragePort};
-use bw_core::torrent::FilePriority;
+use bw_core::torrent::{FilePriority, Metainfo, PartStoreLayout};
 use bw_testkit::fakes::{MemoryStorage, Script};
 use bw_testkit::torrent::Version;
 
@@ -32,6 +32,39 @@ async fn a_volume_without_room_for_the_selected_bytes_pauses_before_joining() {
     };
     assert_eq!(paused.state, disk_full);
     assert_eq!(paused.disk_full.and_then(|full| full.needed_bytes), Some(20_000));
+    assert_eq!(fixture.swarm.told(job.id).joins, 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_room_counts_the_part_store_the_selection_may_grow() {
+    let storage = MemoryStorage::default().with_free_space(folder(), "Data", 50_000);
+    let setup = Setup {
+        storage: std::sync::Arc::new(storage),
+        ..Setup::default()
+    };
+    let fixture = SwarmFixture::start_with(setup, None).await;
+    let (builder, contents) = two_files(Version::V1);
+    let bytes = fixture.seed(&builder, &contents, Script::default());
+    let priorities = vec![FilePriority::Normal, FilePriority::Skip];
+    let torrent = Metainfo::parse(&bytes).expect("a torrent");
+    let bound = PartStoreLayout::of(&torrent).bound(&torrent, &priorities);
+    let new = NewTorrent {
+        priorities: Some(priorities),
+        ..NewTorrent::new(TorrentSource::File(bytes))
+    };
+
+    let job = fixture.add_new(new).await;
+    let paused = fixture.wait_for(job.id, |job| is_paused(job.state)).await;
+
+    // The selected 40,000 bytes fit; with the store's bound they do not.
+    assert!(40_000 + bound > 50_000, "the bound is {bound}");
+    assert!(matches!(
+        paused.state,
+        State::Paused {
+            reason: PauseReason::DiskFull,
+            ..
+        }
+    ));
     assert_eq!(fixture.swarm.told(job.id).joins, 0);
 }
 

@@ -51,13 +51,16 @@ impl TorrentWork {
             let is_trashed = data == Data::Delete && !job.is_file_replaced;
             return Self {
                 trash: if is_trashed { placed.files } else { Vec::new() },
-                discard: vec![placed.store],
+                discard: placed.skipped.into_iter().chain([placed.store]).collect(),
                 is_final: false,
             };
         }
         let discard = match data {
             Data::Keep => Vec::new(),
-            Data::KeepFinished | Data::Delete => placed.files.into_iter().chain([placed.store]).collect(),
+            Data::KeepFinished | Data::Delete => {
+                let parts = placed.files.into_iter().chain(placed.skipped);
+                parts.chain([placed.store]).collect()
+            }
         };
         Self {
             trash: Vec::new(),

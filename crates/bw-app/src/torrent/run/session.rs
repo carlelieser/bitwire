@@ -4,6 +4,7 @@
 
 use std::time::{Duration, Instant};
 
+use bw_core::ids::JobId;
 use bw_core::job::Event;
 use bw_core::ports::{DomainEvent, StateWrite, SwarmEvent, SwarmJob, SwarmPort, SwarmSession};
 
@@ -36,20 +37,10 @@ impl Attempt<'_> {
         if tally.is_done() {
             return Ok(());
         }
-        let joining = SwarmJob {
-            job: self.id,
-            info_hashes: tally.torrent.info_hashes(),
-            torrent: Some(std::sync::Arc::clone(&tally.torrent)),
-            parts: parts.files.clone(),
-            part_store: parts.store,
-            priorities: tally.priorities.clone(),
-            have: tally.progress.have.clone(),
-            down: None,
-            up: None,
-            // The torrent is known, so a public one may use them at once
-            // and a private one never does (§6.3, "Before metadata").
-            is_discovery_allowed: true,
-        };
+        let joining = swarm_job(self.id, tally, parts);
+        // The record and the store were checked before the parts opened,
+        // so a job that does not fit can only be a bug (A-89).
+        debug_assert!(joining.check().is_ok(), "{joining:?} does not fit its torrent");
         let storage = std::sync::Arc::clone(&self.shared.storage);
         let mut session = swarm.join(joining, storage).await.map_err(protocol_failure)?;
         tally.rejoined();
@@ -120,6 +111,25 @@ impl Attempt<'_> {
             verified_bytes: None,
         });
         Ok(())
+    }
+}
+
+/// The swarm job of the attempt at `job`, from what its tally and parts
+/// hold.
+pub(super) fn swarm_job(job: JobId, tally: &Tally, parts: &Parts) -> SwarmJob {
+    SwarmJob {
+        job,
+        info_hashes: tally.torrent.info_hashes(),
+        torrent: Some(std::sync::Arc::clone(&tally.torrent)),
+        parts: parts.files.clone(),
+        part_store: parts.store,
+        priorities: tally.priorities.clone(),
+        have: tally.progress.have.clone(),
+        down: None,
+        up: None,
+        // The torrent is known, so a public one may use them at once and a
+        // private one never does (§6.3, "Before metadata").
+        is_discovery_allowed: true,
     }
 }
 

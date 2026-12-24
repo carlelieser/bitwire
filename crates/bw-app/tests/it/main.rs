@@ -137,6 +137,7 @@ mod torrent_add;
 mod torrent_conflicts;
 mod torrent_run;
 mod torrent_stops;
+mod torrent_store;
 mod tuning;
 mod unchecked;
 mod undigested;
