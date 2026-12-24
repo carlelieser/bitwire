@@ -22,7 +22,10 @@ pub(super) struct Kept {
     is_file_replaced: bool,
 }
 
-const _: () = assert!(std::mem::size_of::<Kept>() <= 24, "a selected job keeps 24 bytes at most");
+const _: () = assert!(
+    std::mem::size_of::<Kept>() <= 24,
+    "a selected job keeps 24 bytes at most"
+);
 
 impl Kept {
     fn size(self) -> Option<u64> {

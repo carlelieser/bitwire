@@ -42,9 +42,15 @@ fn a_page_after_a_job_no_longer_selected_is_refused() {
     let first = view.selected_page(None, limit(1)).expect("a page");
     assert_eq!(first, page(&[1], Some(1)));
     select(&mut view, &jobs, Pick(SelectOp::Remove, ids(&[1])));
-    assert_eq!(view.selected_page(Some(id(1)), limit(1)), Err(StaleCursor { after: id(1) }));
+    assert_eq!(
+        view.selected_page(Some(id(1)), limit(1)),
+        Err(StaleCursor { after: id(1) })
+    );
     let gone = id(99);
-    assert_eq!(view.selected_page(Some(gone), limit(1)), Err(StaleCursor { after: gone }));
+    assert_eq!(
+        view.selected_page(Some(gone), limit(1)),
+        Err(StaleCursor { after: gone })
+    );
 }
 
 /// A-118 Q4: a page holds 1 to 1,000 ids.

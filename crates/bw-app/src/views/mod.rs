@@ -14,7 +14,7 @@ mod view;
 pub use change::{Emitted, MAX_OPS, Op};
 pub use key::{LiveBy, LiveSort, Member, Reading, ViewQuery, ViewSort};
 pub use selection::{
-    Facts, IdCountError, MAX_IDS, MAX_PAGE, PageLimit, PageLimitError, SelectIds, SelectOp, SelectedPage, StaleCursor, Target,
-    Totals, TotalsNews,
+    Facts, IdCountError, MAX_IDS, MAX_PAGE, PageLimit, PageLimitError, SelectIds, SelectOp, SelectedPage,
+    StaleCursor, Target, Totals, TotalsNews,
 };
 pub use view::{Moved, Seen, View};

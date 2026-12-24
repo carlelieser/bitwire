@@ -1,7 +1,7 @@
 //! What a view's selection adds up to (A-10 (c), A-108 A2 and A5), and
 //! what of it a change tells (A-118 Q1).
 
-use bw_app::views::{Emitted, Facts, SelectOp, Seen, Target, Totals, TotalsNews, View, ViewQuery, ViewSort};
+use bw_app::views::{Emitted, Facts, Seen, SelectOp, Target, Totals, TotalsNews, View, ViewQuery, ViewSort};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Failure, JobErrorKind, JobState, PauseReason, State};
 use bw_core::ports::{Direction, JobMatch, JobOrder, JobRecord};
@@ -9,7 +9,9 @@ use bw_core::search::SearchText;
 use serde_json::{Value, json};
 
 use crate::support::view_jobs::{Jobs, id, job, lettered, open};
-use crate::support::view_selecting::{Pick, by_name, counts, ids, ids_of, in_states, queued_by_name, range, select};
+use crate::support::view_selecting::{
+    Pick, by_name, counts, ids, ids_of, in_states, queued_by_name, range, select,
+};
 
 const CASES: &str = include_str!("../../../../api/selection-totals-cases.json");
 
@@ -113,7 +115,13 @@ fn every_job() -> ViewQuery {
 
 /// Totals with no outside row, as hand-written: count, sizes, bytes done,
 /// files replaced, states and queues.
-fn whole(count: u64, bytes: (u64, u64), replaced_count: u64, states: &[(JobState, u64)], queues: &[(usize, u64)]) -> Totals {
+fn whole(
+    count: u64,
+    bytes: (u64, u64),
+    replaced_count: u64,
+    states: &[(JobState, u64)],
+    queues: &[(usize, u64)],
+) -> Totals {
     Totals {
         count,
         match_count: count,
@@ -151,10 +159,16 @@ fn the_totals_follow_each_change_to_the_selected_jobs() {
     assert_eq!(told(&mut view).0, whole(3, (60, 0), 0, &states, &[(0, 3)]));
     jobs.get_mut(id(2)).queue = QUEUES[1].1;
     refresh(&mut view, &jobs, 2);
-    assert_eq!(told(&mut view).0, whole(3, (60, 0), 0, &states, &[(0, 2), (1, 1)]));
+    assert_eq!(
+        told(&mut view).0,
+        whole(3, (60, 0), 0, &states, &[(0, 2), (1, 1)])
+    );
     jobs.get_mut(id(3)).is_file_replaced = true;
     refresh(&mut view, &jobs, 3);
-    assert_eq!(told(&mut view).0, whole(3, (60, 0), 1, &states, &[(0, 2), (1, 1)]));
+    assert_eq!(
+        told(&mut view).0,
+        whole(3, (60, 0), 1, &states, &[(0, 2), (1, 1)])
+    );
     let totals = select(&mut view, &jobs, Pick(SelectOp::Remove, ids(&[2])));
     let states = [(queued, 1), (JobState::Active, 1)];
     assert_eq!(totals, whole(2, (40, 0), 1, &states, &[(0, 2)]));

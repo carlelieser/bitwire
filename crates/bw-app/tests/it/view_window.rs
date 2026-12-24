@@ -30,10 +30,13 @@ fn a_change_after_a_reset_is_told_against_the_reset_window() {
     assert_eq!(view.rows(0, 2), [id(4), id(3)]);
     jobs.set_reading(id(1), at_speed(10));
     assert!(view.update(query.clone(), &jobs.members(&query.filter)));
-    assert_eq!(view.take(), Some(Emitted::Reset {
+    assert_eq!(
+        view.take(),
+        Some(Emitted::Reset {
             version: 2,
             selection: Totals::default(),
-        }));
+        })
+    );
     assert_eq!(view.rows(0, 2), [id(1), id(4)]);
     jobs.get_mut(id(4)).completed_bytes = 3;
     view.refresh(jobs.seen(id(4), &query.filter));

@@ -30,7 +30,10 @@ pub enum Target {
     Ids(SelectIds),
     /// Every row from one job to the other in the view's order, outside
     /// rows included, both ends too; nothing when an end is not a row.
-    Range { from: JobId, to: JobId },
+    Range {
+        from: JobId,
+        to: JobId,
+    },
     /// Every member.
     All,
     None,
@@ -63,7 +66,10 @@ pub struct IdCountError {
 impl fmt::Display for IdCountError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let count = self.count;
-        write!(formatter, "selecting by ids takes 1 to {MAX_IDS} ids, not {count}")
+        write!(
+            formatter,
+            "selecting by ids takes 1 to {MAX_IDS} ids, not {count}"
+        )
     }
 }
 
@@ -97,7 +103,10 @@ pub struct PageLimitError {
 impl fmt::Display for PageLimitError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let limit = self.limit;
-        write!(formatter, "a page of the selection holds 1 to {MAX_PAGE} ids, not {limit}")
+        write!(
+            formatter,
+            "a page of the selection holds 1 to {MAX_PAGE} ids, not {limit}"
+        )
     }
 }
 
@@ -113,7 +122,10 @@ pub struct StaleCursor {
 impl fmt::Display for StaleCursor {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let after = self.after;
-        write!(formatter, "paging the selection after job {after}: it is no longer selected")
+        write!(
+            formatter,
+            "paging the selection after job {after}: it is no longer selected"
+        )
     }
 }
 

@@ -1,7 +1,9 @@
 //! Named view cases (frozen live keys, T1-c, M13) and its cost at scale,
 //! counted in work, never timed.
 
-use bw_app::views::{Emitted, LiveBy, LiveSort, MAX_OPS, Op, Reading, Totals, TotalsNews, View, ViewQuery, ViewSort};
+use bw_app::views::{
+    Emitted, LiveBy, LiveSort, MAX_OPS, Op, Reading, Totals, TotalsNews, View, ViewQuery, ViewSort,
+};
 use bw_core::job::JobState;
 use bw_core::ports::{Direction, JobMatch, JobOrder, SortBy};
 
