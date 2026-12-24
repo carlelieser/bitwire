@@ -1,5 +1,7 @@
 import type { Scenario } from "../run/context.ts";
 import { ADD_SCENARIOS } from "./add.ts";
+import { CLI_SCENARIOS } from "./cli.ts";
+import { LIST_SCENARIOS } from "./list.ts";
 import { CONTROL_SCENARIOS } from "./control.ts";
 import { INTEGRITY_SCENARIOS } from "./integrity.ts";
 import { REMOVE_SCENARIOS } from "./remove.ts";
@@ -14,4 +16,6 @@ export const SCENARIOS: readonly Scenario[] = [
   ...RETRY_SCENARIOS,
   ...INTEGRITY_SCENARIOS,
   ...REMOVE_SCENARIOS,
+  ...CLI_SCENARIOS,
+  ...LIST_SCENARIOS,
 ];

@@ -8,6 +8,7 @@ export type RunIdentity = {
   harnessCommit: string;
   build: string;
   startedAt: string;
+  beside: string;
 };
 
 const ARM64_NOTE = "Only arm64 builds are exercised; x64 Windows and Linux are not covered by this run (A-48 Q5).";
@@ -23,6 +24,7 @@ export function renderReport(identity: RunIdentity, results: ScenarioResult[]): 
     `- Build: ${identity.build}`,
     `- OS: ${identity.osVersion}; VM snapshot \`${identity.snapshot}\``,
     `- Harness: ${identity.harnessCommit}`,
+    `- Ran beside (A-99): ${identity.beside}`,
     `- ${ARM64_NOTE}`,
     `- ${METHOD_NOTE}`,
     "",
