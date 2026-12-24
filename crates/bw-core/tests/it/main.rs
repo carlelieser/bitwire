@@ -6,6 +6,7 @@ mod bandwidth;
 mod builtin_categories;
 mod categories;
 mod category_cases;
+mod client;
 mod credential_rules;
 mod event_wire;
 mod filename;

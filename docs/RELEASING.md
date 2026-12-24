@@ -11,6 +11,36 @@ Each bundle holds the app, `bitwired`, and `bitwire`.
 | Windows arm64 | NSIS `.exe` (WiX can't build ARM64) |
 | Linux         | `.deb`, `.rpm`, `.AppImage` |
 
+## Versions
+
+The workspace version decides what a build announces. Main carries the next release's version with `-dev`. A release commit sets the plain version or its `-rc.N`, and its tag is `v` and that version. A build whose version has a pre-release part announces `Z` as the fourth character of its peer-id prefix; only a plain version sends `0`.
+
+`cargo xtask release-check --tag <tag>` fails unless the tag is `v` and the
+workspace version. `cargo xtask check-version` fails when the workspace
+version has no pre-release part. Run `cargo xtask check-version` on the head
+before every push to main or to a `release/*` branch; CI is disabled, so
+nothing runs it for you. The Release workflow runs `release-check` on the tag.
+Patch releases come from release branches, which carry the next patch with
+`-dev` between releases.
+
+A release is cut on `release/X.Y`: the release commit sets the plain
+version and is followed, in the same push, by the commit that sets
+the next patch's `-dev`, so no branch head is ever a plain version.
+The tag names the release commit, and `release-check` fails unless
+that commit is on `release/X.Y`. `release/X.Y` is cut from main, the two
+commits go in one push or one PR, and main moves to the next minor `-dev` in
+its own PR.
+
+The Windows MSI takes a numeric version: `X.Y.Z-rc.N` is built as
+`X.Y.Z.N`, and a `-dev` dry run as `X.Y.Z.0`; every other bundle
+keeps the version as it is. The **Release** workflow sets it for the MSI
+alone, from `cargo xtask wix-config`. Windows Installer compares only the
+first three fields when it looks for an upgrade, so an rc and its release are
+one version to it. Whether Tauri's WiX template allows same-version upgrades
+is not verified: the first rc dry run must install the rc MSI, then the
+release's, and show a single install left. If it shows two, the template's
+`MajorUpgrade` needs `AllowSameVersionUpgrades`.
+
 ## Dry run
 
 Run **Release** from the Actions tab (or `gh workflow run release.yml`). The
