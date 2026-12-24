@@ -30,5 +30,6 @@ pub use error::{ConnectionLimit, ErrorCause, ErrorData, ErrorKind, RefusedRule, 
 pub use error_field::ErrorField;
 pub use frame::{FrameError, MAX_FRAME_LEN, frame_header, frame_len};
 pub use hello::{
-    API_VERSION, ClientInfo, HelloParams, HelloResult, MAX_HELLO_METHODS, SUPPORTED_VERSIONS, Scope, select_version,
+    API_VERSION, ClientInfo, HelloParams, HelloResult, MAX_HELLO_METHODS, SUPPORTED_VERSIONS, Scope,
+    select_version,
 };
