@@ -86,19 +86,29 @@ impl Model {
     }
 
     /// Moves the window: the change pending is told against the old one,
-    /// and the rows the move brings in are read, as `view.window` answers.
+    /// and the reply's window, landed within the list (A-135), and the rows
+    /// it brings in are those the replica shows.
     pub fn set_window(&mut self, offset: usize, count: usize) {
-        let change = self.view.set_window(offset, count).closed;
-        if change.is_some() {
+        let moved = self.view.set_window(offset, count);
+        if moved.closed.is_some() {
             self.count("window with a change pending");
         }
-        self.receive("window", change);
+        self.receive("window", moved.closed);
         let old = self.in_window(&self.replica);
-        self.window = (offset, count);
-        let brought = self.in_window(&self.replica);
-        if brought.iter().any(|id| !old.contains(id)) {
+        let landed = offset.min(self.replica.len().saturating_sub(count));
+        self.window = (landed, count);
+        let ids = self.in_window(&self.replica);
+        let entered: Vec<JobId> = ids.iter().filter(|id| !old.contains(id)).copied().collect();
+        if !entered.is_empty() {
             self.count("window brings rows in");
         }
+        let reply = (moved.offset, moved.ids, moved.entered);
+        assert_eq!(
+            reply,
+            (landed, ids, entered),
+            "seed {}: the window reply",
+            self.seed
+        );
     }
 
     /// A new job, of a random name, state, size, place, and transfer.

@@ -13,7 +13,7 @@ import { globalCall } from "../plugins/menu";
 import { contributors, paletteItems } from "../plugins/surfaces";
 
 export interface ContextDeps extends ActionDeps {
-  data: Pick<JobsData, "table" | "counts" | "queueNames" | "categoryLabels">;
+  data: Pick<JobsData, "counts" | "queueNames" | "categoryLabels">;
   chosen: Pick<SelectedJobs, "selected">;
   isDimmed: () => boolean;
   isMac: boolean;
@@ -48,7 +48,6 @@ export function createPaletteContext(deps: ContextDeps): () => PaletteContext {
     queueNames: deps.data.queueNames(),
     categoryNames: deps.data.categoryLabels(),
     counts: deps.data.counts(),
-    jobs: () => deps.data.table.jobs(),
     settings: deps.client.settings(),
     speedLimit: { current: deps.limit.current(), presets: deps.limit.presets() },
     actions,

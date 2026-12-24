@@ -136,7 +136,12 @@ export async function chooseFromRowMenu(context: ScenarioContext, row: Webdriver
  */
 export async function showColumn(context: ScenarioContext, label: string): Promise<void> {
   const app = await context.launchedApp();
-  await app.browser.execute(() => (document.querySelector('[role="columnheader"] button') as HTMLElement | null)?.focus());
+  const isFocused = await app.browser.execute(() => {
+    const title = document.querySelector<HTMLElement>('[role="columnheader"] button');
+    title?.focus();
+    return title !== null && document.activeElement === title;
+  });
+  if (!isFocused) throw new Error("the first column title did not take the focus, so Shift+F10 was not pressed");
   await press(context.hypervisor, ["shift", "f10"]);
   const item = await waitFor(`header menu lists ${label}`, 2_000, async () => {
     const candidate = await withText(await app.browser.$('[role="menu"]'), label, "menuitem");
