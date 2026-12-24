@@ -62,7 +62,8 @@ async fn add_connections(engine: &Engine, id: JobId, view: &mut JobView) -> Resu
     let open = engine.connections(id).await.map_err(app_error)?;
     let views = open.connections.iter().map(|connection| ConnectionView {
         status: status(connection.status),
-        // A host stored before the bounds is cut as it is shown.
+        // The host is read from the job's link; one from a link stored
+        // before links were bounded is cut as it is shown.
         host: open
             .host
             .as_deref()
