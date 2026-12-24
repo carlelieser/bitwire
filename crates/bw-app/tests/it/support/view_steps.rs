@@ -1,7 +1,7 @@
 //! The model's steps (A-1 "Test strategy"). Each returns the name it is
 //! counted under, and whether it did what it names.
 
-use bw_app::views::{MAX_OPS, ViewSort};
+use bw_app::views::{LiveBy, MAX_OPS, ViewSort};
 use bw_core::ids::JobId;
 use bw_core::ports::JobRecord;
 
@@ -85,7 +85,7 @@ impl Model {
 
     fn size_known(&mut self, id: JobId) -> bool {
         let is_unknown = self.jobs.get(id).expect("a job").total_bytes.is_none();
-        let size = self.rng.u64(0..50);
+        let size = self.size();
         self.edit(id, |_, job| job.total_bytes = Some(size));
         is_unknown
     }
@@ -148,6 +148,25 @@ impl Model {
 
     fn count_freeze(&mut self) {
         self.count("live freeze");
+        let ViewSort::Live(live) = self.view.query().sort else {
+            unreachable!("a freeze is of a live sort");
+        };
+        let filter = &self.view.query().filter;
+        let members = self.jobs.members(filter);
+        let has_zero = members.iter().any(|member| member.job.total_bytes == Some(0));
+        let has_done = members.iter().any(|member| {
+            let is_done = member
+                .job
+                .total_bytes
+                .is_some_and(|size| member.job.completed_bytes >= size);
+            is_done && member.reading.bytes_per_second > 0
+        });
+        if has_zero && live.by == LiveBy::Progress {
+            self.count("zero size at freeze");
+        }
+        if has_done && live.by == LiveBy::Eta {
+            self.count("nothing left at freeze");
+        }
         let (has_unknown, has_tie) = self.oracle.frozen_facts();
         if has_unknown {
             self.count("unknown at freeze");
@@ -165,6 +184,10 @@ impl Model {
         let end = shown.len().min(offset + count);
         let at = format!("seed {}, window {offset}+{count}", self.seed());
         assert_eq!(self.view.rows(offset, count), shown[offset..end], "{at}");
+        if self.rng.bool() {
+            let kind = self.rng.usize(..CHANGES.len());
+            self.change_job(kind);
+        }
         let count = self.rng.usize(1..=20);
         self.set_window(offset, count);
         ("window", true)

@@ -4,7 +4,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use bw_app::views::{LiveBy, LiveSort, Reading, View, ViewQuery, ViewSort};
+use bw_app::views::{LiveBy, LiveSort, Reading, Seen, View, ViewQuery, ViewSort};
 use bw_core::ids::JobId;
 use bw_core::job::JobState;
 use bw_core::ports::{Direction, JobMatch, JobOrder, SortBy};
@@ -40,6 +40,8 @@ pub struct Model {
     pub window: (usize, usize),
     /// The jobs refreshed since the last change was taken.
     pub touched: HashSet<JobId>,
+    /// Of those, the ones a refresh read as matching.
+    pub matched: HashSet<JobId>,
     /// How often each step kind and each event that matters happened.
     pub seen: HashMap<String, u64>,
 }
@@ -63,6 +65,7 @@ impl Model {
             version: 1,
             window: (0, 0),
             touched: HashSet::new(),
+            matched: HashSet::new(),
             seen: HashMap::new(),
         };
         let count = model.rng.usize(1..=20);
@@ -82,9 +85,20 @@ impl Model {
         *self.seen.entry(what.to_owned()).or_default() += 1;
     }
 
+    /// Moves the window: the change pending is told against the old one,
+    /// and the rows the move brings in are read, as `view.window` answers.
     pub fn set_window(&mut self, offset: usize, count: usize) {
-        self.view.set_window(offset, count);
+        let change = self.view.set_window(offset, count);
+        if change.is_some() {
+            self.count("window with a change pending");
+        }
+        self.receive("window", change);
+        let old = self.in_window(&self.replica);
         self.window = (offset, count);
+        let brought = self.in_window(&self.replica);
+        if brought.iter().any(|id| !old.contains(id)) {
+            self.count("window brings rows in");
+        }
     }
 
     /// A new job, of a random name, state, size, place, and transfer.
@@ -93,13 +107,22 @@ impl Model {
         let mut record = job(self.next, &name);
         self.next += 1;
         record.state = state(self.rng.usize(..));
-        record.total_bytes = self.rng.bool().then(|| self.rng.u64(0..50));
+        record.total_bytes = self.rng.bool().then(|| self.size());
         record.position = self.rng.i64(0..20);
         let id = record.id;
         let reading = self.reading();
         self.jobs.put(record, reading);
         self.refresh(id);
         id
+    }
+
+    /// A size, 0 at times, which a live sort tells apart.
+    pub fn size(&mut self) -> u64 {
+        if self.rng.u8(..8) == 0 {
+            0
+        } else {
+            self.rng.u64(1..50)
+        }
     }
 
     /// A transfer as measured, idle at times, with values that often tie.
@@ -119,6 +142,9 @@ impl Model {
     /// whether it arrived under a live sort.
     pub fn relay(&mut self, id: JobId) -> bool {
         let seen = self.jobs.seen(id, &self.view.query().filter);
+        if matches!(seen, Seen::Matched(_)) {
+            self.matched.insert(id);
+        }
         self.view.refresh(seen);
         self.touched.insert(id);
         self.oracle.observe(id, &self.jobs)

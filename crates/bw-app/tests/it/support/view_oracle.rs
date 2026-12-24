@@ -8,6 +8,7 @@ use std::collections::HashMap;
 
 use bw_app::views::{LiveBy, Reading, ViewQuery, ViewSort};
 use bw_core::ids::JobId;
+use bw_core::job::State;
 use bw_core::ports::{Direction, JobRecord};
 use bw_testkit::fakes::matches;
 
@@ -24,12 +25,17 @@ pub struct Oracle {
 /// A live value as A-10 encodes it, written apart from the view's own.
 fn value(by: LiveBy, job: &JobRecord, reading: Reading) -> Option<u64> {
     let speed = reading.bytes_per_second;
+    let is_complete = matches!(job.state, State::Complete);
     match (by, job.total_bytes) {
-        (LiveBy::Progress, Some(total)) if total > 0 => {
+        (LiveBy::Progress, Some(0)) => Some(if is_complete { 1_000_000 } else { 0 }),
+        (LiveBy::Progress, Some(total)) => {
             let done = job.completed_bytes.min(total);
             Some(u64::try_from(u128::from(done) * 1_000_000 / u128::from(total)).expect("ppm"))
         }
-        (LiveBy::Eta, Some(total)) if speed > 0 => Some(total.saturating_sub(job.completed_bytes) / speed),
+        (LiveBy::Eta, Some(total)) => {
+            let left = total.saturating_sub(job.completed_bytes);
+            (left > 0 && speed > 0).then(|| left / speed)
+        }
         (LiveBy::Speed, _) => Some(speed),
         (LiveBy::Connections, _) => Some(u64::from(reading.connections)),
         _ => None,

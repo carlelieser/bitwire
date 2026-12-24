@@ -10,7 +10,7 @@ const SEEDS: std::ops::Range<u64> = 0..300;
 const STEPS: usize = 60;
 const AT_LEAST: u64 = 20;
 
-const KINDS: [&str; 22] = [
+const KINDS: [&str; 27] = [
     "add",
     "remove",
     "rename",
@@ -32,7 +32,12 @@ const KINDS: [&str; 22] = [
     "tie at freeze",
     "arrival",
     "descending arrival",
-    "in place",
+    "changed in window",
+    "entered",
+    "window with a change pending",
+    "window brings rows in",
+    "zero size at freeze",
+    "nothing left at freeze",
 ];
 
 #[test]
