@@ -2,6 +2,7 @@
 // choosing each one does.
 
 import type { MenuItemSpec } from "../components";
+import { OVER_CAP_NOTE, OVER_CAP_TEXT } from "./byId";
 import { ACTION_LABELS, type JobAction, type MenuEntry } from "./actions";
 
 /** What choosing an item does. */
@@ -26,10 +27,20 @@ function queueItems(entry: MenuEntry, choices: Map<string, Choice>): MenuItemSpe
   });
 }
 
-/** One item per entry; Move to queue holds a submenu of the queues. */
+/** The items that a selection too large leaves unavailable, together, then the one line that says why. */
+function unavailableGroup(entries: readonly MenuEntry[]): MenuItemSpec[] {
+  const items = entries.map((entry): MenuItemSpec => ({ id: entry.action, label: ACTION_LABELS[entry.action], isUnavailable: true, describedBy: "bw-menu-cap-note", hint: entry.hint ?? OVER_CAP_TEXT }));
+  return [...items, { id: "cap-note", label: OVER_CAP_NOTE, isNote: true }];
+}
+
+const isRemoval = (entry: MenuEntry) => entry.action === "cancel" || entry.action === "remove";
+
+/** One item per entry; Move to queue holds a submenu of the queues. The unavailable items go before Cancel and Remove. */
 export function menuModel(entries: readonly (readonly MenuEntry[])[]): MenuModel {
   const choices = new Map<string, Choice>();
-  const groups = entries.map((group) =>
+  const unavailable = entries.flat().filter((entry) => entry.isDisabled === true);
+  const available = entries.map((group) => group.filter((entry) => entry.isDisabled !== true)).filter((group) => group.length > 0);
+  const groups = available.map((group) =>
     group.map((entry): MenuItemSpec => {
       const label = ACTION_LABELS[entry.action];
       if (entry.targets === undefined) {
@@ -39,5 +50,9 @@ export function menuModel(entries: readonly (readonly MenuEntry[])[]): MenuModel
       return { id: entry.action, label, items: queueItems(entry, choices) };
     }),
   );
+  if (unavailable.length > 0) {
+    const last = available.at(-1);
+    groups.splice(last?.some(isRemoval) === true ? groups.length - 1 : groups.length, 0, unavailableGroup(unavailable));
+  }
   return { groups, choices };
 }
