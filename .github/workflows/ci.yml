@@ -118,16 +118,14 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Type-check
         run: pnpm --filter @bitwire/extension check
-      - name: Test
-        run: pnpm --filter @bitwire/extension test
       - name: Build
         run: pnpm --filter @bitwire/extension build
       - name: Install Playwright's Chromium
         run: pnpm --filter @bitwire/extension exec playwright install --with-deps chromium
-      - name: Smoke
-        run: pnpm --filter @bitwire/extension smoke
+      - name: Test (unit tests and the smoke)
+        run: pnpm --filter @bitwire/extension test
       - name: Lint the Firefox build
-        run: pnpm --filter @bitwire/extension lint:firefox
+        run: pnpm --filter @bitwire/extension lint
 
   fuzz-bench:
     name: Fuzz and bench (Linux x64)

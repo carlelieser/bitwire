@@ -6,10 +6,11 @@
   "type": "module",
   "scripts": {
     "check": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "pnpm test:unit && pnpm test:smoke",
+    "test:unit": "vitest run",
+    "test:smoke": "vite build --mode chromium && playwright test",
     "build": "tsc --noEmit && vite build --mode chromium && vite build --mode firefox",
-    "smoke": "vite build --mode chromium && playwright test",
-    "lint:firefox": "vite build --mode firefox && web-ext lint --source-dir dist/firefox"
+    "lint": "vite build --mode firefox && web-ext lint --source-dir dist/firefox"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",
