@@ -15,7 +15,7 @@ use crate::{AppError, Engine, fresh};
 
 /// How long `job.probe` waits for a connection to the host, on the
 /// engine's clock, before it answers that the connections are in use.
-pub const PROBE_WAIT: Duration = Duration::from_secs(5);
+const PROBE_WAIT: Duration = Duration::from_secs(5);
 
 impl Engine {
     pub async fn job(&self, id: JobId) -> Result<JobRecord, AppError> {

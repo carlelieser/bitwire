@@ -71,7 +71,6 @@ pub use duplicates::Duplicate;
 pub use edit::JobChange;
 pub use engine::Engine;
 pub use error::AppError;
-pub use inspect::PROBE_WAIT;
 pub use jobs::Placement;
 pub use live::{ConnectionInfo, ConnectionStatus, OpenConnections, Segments};
 pub use published::SIDECAR_DEADLINE;
