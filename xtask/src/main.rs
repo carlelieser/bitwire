@@ -6,13 +6,14 @@ use std::process::{Command, ExitCode, Stdio};
 
 use xtask::bench::{self, Results};
 use xtask::vendor::{self, Origin, Outcome};
-use xtask::{bridge_symbols, feed, msi, release_git, test_time, version};
+use xtask::{bridge_symbols, feed, msi, release_features, release_git, test_time, version};
 
 mod fuzzing;
 
 const USAGE: &str = "usage:
   cargo xtask check-layers [--manifest-path <path>]
   cargo xtask check-test-time
+  cargo xtask check-release-features
   cargo xtask check-bridge-symbols [<profile folder>]
   cargo xtask check-version
   cargo xtask release-check [--tag <tag>]
@@ -27,6 +28,7 @@ fn main() -> ExitCode {
     let result = match args.split_first() {
         Some((task, rest)) if task == "check-layers" => run_check_layers(rest),
         Some((task, [])) if task == "check-test-time" => run_check_test_time(),
+        Some((task, [])) if task == "check-release-features" => run_check_release_features(),
         Some((task, rest)) if task == "check-bridge-symbols" => run_check_bridge_symbols(rest),
         Some((task, [])) if task == "check-version" => run_check_version(),
         Some((task, rest)) if task == "release-check" => run_release_check(rest),
@@ -91,6 +93,20 @@ fn run_check_test_time() -> Result<(), Failure> {
         return Err(format!("check-test-time: {} finding(s)", findings.len()).into());
     }
     println!("check-test-time: ok");
+    Ok(())
+}
+
+/// Fails when a release build would turn on a QA-only feature (ADR-0014).
+fn run_check_release_features() -> Result<(), Failure> {
+    let findings = release_features::check(&repo_root(), release_features::QA_FEATURES)
+        .map_err(|error| format!("check-release-features: {error}"))?;
+    for finding in &findings {
+        eprintln!("check-release-features: {finding}");
+    }
+    if !findings.is_empty() {
+        return Err(format!("check-release-features: {} finding(s)", findings.len()).into());
+    }
+    println!("check-release-features: ok");
     Ok(())
 }
 
