@@ -9,13 +9,16 @@
 use std::collections::HashMap;
 
 use bw_core::ids::{JobId, RemovalId};
+use bw_core::job::State;
 use bw_core::path::TargetPath;
 use bw_core::ports::{
-    FileWork, Preallocate, RemovalWork, StateWrite, StorageErrorKind, StoragePort, Trashed,
+    FileWork, JobRecord, Preallocate, RemovalWork, StateWrite, StorageErrorKind, StoragePort, Trashed,
 };
 
 use crate::Engine;
+use crate::remove::Data;
 use crate::remove_batch::BatchRemoved;
+use crate::torrent::TorrentData;
 
 /// What a removed job's data needs once the job is off the list.
 pub(crate) enum Work {
@@ -24,12 +27,57 @@ pub(crate) enum Work {
     Trash(TargetPath),
     /// Its part, when it has one, is deleted, which makes the removal final.
     Discard(Option<TargetPath>),
+    /// A torrent's files and parts (ARCHITECTURE §6.3).
+    Torrent(TorrentWork),
+}
+
+/// What a torrent job's removal does on disk: finished files go to the
+/// Trash, then the parts that are there are deleted.
+pub(crate) struct TorrentWork {
+    pub trash: Vec<TargetPath>,
+    pub discard: Vec<TargetPath>,
+    /// Whether deleting the parts makes the removal final, as it does for
+    /// a torrent that had not finished.
+    pub is_final: bool,
+}
+
+impl TorrentWork {
+    /// What removing `job` does with its torrent's data (ARCHITECTURE
+    /// §9.2): a finished one's part store goes with it, and its selected
+    /// files go to the Trash when asked and no other job took them; an
+    /// unfinished one's parts are deleted unless they are kept.
+    pub fn of(job: &JobRecord, placed: TorrentData, data: Data) -> Self {
+        if job.state == State::Complete {
+            let is_trashed = data == Data::Delete && !job.is_file_replaced;
+            return Self {
+                trash: if is_trashed { placed.files } else { Vec::new() },
+                discard: placed.skipped.into_iter().chain([placed.store]).collect(),
+                is_final: false,
+            };
+        }
+        let discard = match data {
+            Data::Keep => Vec::new(),
+            Data::KeepFinished | Data::Delete => {
+                let parts = placed.files.into_iter().chain(placed.skipped);
+                parts.chain([placed.store]).collect()
+            }
+        };
+        Self {
+            trash: Vec::new(),
+            is_final: !discard.is_empty(),
+            discard,
+        }
+    }
 }
 
 impl Work {
     /// Whether the data needs a call to the disk.
     fn is_on_disk(&self) -> bool {
-        matches!(self, Self::Trash(_) | Self::Discard(Some(_)))
+        match self {
+            Self::Trash(_) | Self::Discard(Some(_)) => true,
+            Self::Torrent(work) => !(work.trash.is_empty() && work.discard.is_empty()),
+            Self::Nothing | Self::Discard(None) => false,
+        }
     }
 
     /// The row that keeps this work owed in the store until it is done.
@@ -37,7 +85,9 @@ impl Work {
         let work = match self {
             Self::Trash(file) => FileWork::Trash(file.as_path().to_path_buf()),
             Self::Discard(Some(target)) => FileWork::Discard(target.as_path().to_path_buf()),
-            Self::Nothing | Self::Discard(None) => return None,
+            // A torrent's work is not kept owed yet: a crash part-way
+            // leaves the rest of its files where they are.
+            Self::Nothing | Self::Discard(None) | Self::Torrent(_) => return None,
         };
         Some(RemovalWork { job, work })
     }
@@ -55,6 +105,8 @@ enum Stayed {
 enum Dealt {
     /// Undo can bring the job back, with its file from the Trash if it went.
     Restorable(Option<Trashed>),
+    /// Undo can bring the torrent back, with the files that went to the Trash.
+    RestorableFiles(Vec<(TargetPath, Trashed)>),
     /// Its part is gone, so the removal is final.
     Final,
     /// A stop's bound passed while its data moved: where it is is unknown.
@@ -71,7 +123,7 @@ impl Engine {
         for (id, work) in taken {
             match self.deal_with_until_stop(work).await {
                 Ok(one) => {
-                    removed.trashed += usize::from(matches!(one, Dealt::Restorable(Some(_))));
+                    removed.trashed += usize::from(one.has_trashed());
                     owed.extend(matches!(one, Dealt::Unknown).then_some(*id));
                     dealt.insert(*id, one);
                 }
@@ -89,6 +141,10 @@ impl Engine {
             Some(Dealt::Final | Dealt::Unknown) => false,
             Some(Dealt::Restorable(trashed)) => {
                 removed.trashed = trashed;
+                true
+            }
+            Some(Dealt::RestorableFiles(files)) => {
+                removed.files = files;
                 true
             }
             None => true,
@@ -132,7 +188,39 @@ impl Engine {
             Work::Trash(file) => trash_file(storage, file).await.map(Dealt::Restorable),
             Work::Discard(None) => Ok(Dealt::Final),
             Work::Discard(Some(target)) => discard_part(storage, target).await.map(|()| Dealt::Final),
+            Work::Torrent(work) => deal_with_torrent(storage, work).await,
         }
+    }
+}
+
+impl Dealt {
+    fn has_trashed(&self) -> bool {
+        match self {
+            Self::Restorable(trashed) => trashed.is_some(),
+            Self::RestorableFiles(files) => !files.is_empty(),
+            Self::Final | Self::Unknown => false,
+        }
+    }
+}
+
+/// Moves a torrent's finished files to the Trash, then deletes the parts
+/// it left, making none where there is none.
+async fn deal_with_torrent(storage: &dyn StoragePort, work: &TorrentWork) -> Result<Dealt, StorageErrorKind> {
+    let mut trashed = Vec::with_capacity(work.trash.len());
+    for file in &work.trash {
+        if let Some(went) = trash_file(storage, file).await? {
+            trashed.push((file.clone(), went));
+        }
+    }
+    for target in &work.discard {
+        let size = storage.part_size(target).await.map_err(|error| error.kind)?;
+        if size.is_some() {
+            discard_part(storage, target).await?;
+        }
+    }
+    match work.is_final {
+        true => Ok(Dealt::Final),
+        false => Ok(Dealt::RestorableFiles(trashed)),
     }
 }
 

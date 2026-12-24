@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use bw_core::add_key::{AddKey, Fingerprint, HeldKey, KeyRefusal};
 use bw_core::api::add::{AddStart, OnDuplicate};
 use bw_core::ids::JobId;
+use bw_core::ports::JobRecord;
 
 use super::{NewJob, fingerprint};
 use crate::duplicates::earlier_rows;
@@ -69,6 +70,21 @@ impl Engine {
             same.insert(row, holder.job);
         }
         Ok(same)
+    }
+
+    /// The records a duplicate rule leaves out; `same` holds the rows an
+    /// earlier add with the same key answers.
+    pub(super) async fn skip_duplicates(
+        &self,
+        records: &mut Vec<JobRecord>,
+        on_duplicate: OnDuplicate,
+        same: &BTreeMap<usize, JobId>,
+    ) -> Result<Vec<JobRecord>, AppError> {
+        if on_duplicate == OnDuplicate::Add {
+            return Ok(Vec::new());
+        }
+        let answered = same.values().copied().collect();
+        self.settle_duplicates(records, on_duplicate, &answered).await
     }
 }
 

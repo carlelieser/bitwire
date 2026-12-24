@@ -100,6 +100,25 @@ impl InfoHashes {
         }
     }
 
+    /// The magnet link that names the torrent by its hashes alone, v1
+    /// first: a torrent job's input, whatever it was added from (FEATURES
+    /// F-2.10, "One input per torrent").
+    pub fn magnet(&self) -> String {
+        let v1 = self.v1_hex().map(|hex| format!("xt=urn:btih:{hex}"));
+        let v2 = self.v2_hex().map(|hex| format!("xt=urn:btmh:1220{hex}"));
+        let topics: Vec<String> = v1.into_iter().chain(v2).collect();
+        format!("magnet:?{}", topics.join("&"))
+    }
+
+    /// Whether `other` names the same info dictionary: both hash one
+    /// dictionary, so one equal hash makes the other equal too, and a
+    /// v1 link names the hybrid torrent its hash is of.
+    pub fn shares_a_hash(&self, other: &Self) -> bool {
+        let is_v1_shared = self.v1.is_some() && self.v1 == other.v1;
+        let is_v2_shared = self.v2.is_some() && self.v2 == other.v2;
+        is_v1_shared || is_v2_shared
+    }
+
     pub fn v1_hex(&self) -> Option<String> {
         self.v1.map(|hash| Digest::from_bytes(hash.to_vec()).to_hex())
     }

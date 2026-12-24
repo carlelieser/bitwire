@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use bw_core::ids::SourceId;
 use bw_core::locator::{Handles, Locator};
-use bw_core::ports::{ByteStream, Probe, ProtocolError, ProtocolPort};
+use bw_core::ports::{ByteStream, Probe, ProtocolError, ProtocolPort, SwarmPort};
 use bw_core::request::{RangeRequest, RequestContext, RequestOptions};
 use bw_core::validator::Validator;
 
@@ -78,6 +78,12 @@ impl Gateway {
 
     pub fn handles(&self, locator: &Locator) -> Handles {
         self.0.handles(locator)
+    }
+
+    /// The adapter's swarm, which paces its own peers rather than taking
+    /// permits (ARCHITECTURE §6.3).
+    pub fn swarm(&self) -> Option<&dyn SwarmPort> {
+        self.0.swarm()
     }
 
     /// Lets the adapter forget what it kept for `source`.
