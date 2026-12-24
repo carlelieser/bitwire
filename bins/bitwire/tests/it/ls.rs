@@ -173,13 +173,16 @@ async fn queue_is_found_by_name_ignoring_case() {
 }
 
 #[tokio::test]
-async fn a_queue_that_does_not_exist_exits_1() {
+async fn a_queue_that_does_not_exist_exits_2_with_a_hint() {
     let held = Held::start(jobs(), 100);
 
     let ran = held.bitwire(&["ls", "--queue", "day"]).await;
 
-    assert_eq!((ran.code, ran.out.as_str()), (1, ""));
-    assert_eq!(ran.err, "error: no queue is named day\n");
+    assert_eq!((ran.code, ran.out.as_str()), (2, ""));
+    assert_eq!(
+        ran.err,
+        "error: no queue named day\nhint: run 'bitwire queue ls' to list them.\n"
+    );
     assert!(held.seen.params_of("job.list").is_empty());
 }
 
@@ -259,6 +262,27 @@ async fn json_over_several_pages_is_one_list_with_every_job() {
     assert_eq!(document["jobs"].as_array().map(Vec::len), Some(5));
     assert_eq!(document["total"], 5);
     assert!(document.get("nextCursor").is_none());
+}
+
+#[tokio::test]
+async fn json_stopped_by_limit_keeps_the_cursor_after_its_last_job() {
+    let held = Held::start(jobs(), 2);
+
+    let ran = held.bitwire(&["ls", "--all", "--limit", "3", "--json"]).await;
+
+    let document: Value = serde_json::from_str(&ran.out).expect("JSON");
+    assert_eq!(violations_of_result("job.list", &document), Vec::<String>::new());
+    assert_eq!(document["jobs"].as_array().map(Vec::len), Some(3));
+    assert_eq!(document["nextCursor"], "3");
+}
+
+#[tokio::test]
+async fn a_limit_past_a_page_asks_for_the_most_a_page_holds() {
+    let held = Held::start(jobs(), 100);
+
+    held.bitwire(&["ls", "--limit", "5000"]).await;
+
+    assert_eq!(held.seen.params_of("job.list")[0]["limit"], 1_000);
 }
 
 #[tokio::test]

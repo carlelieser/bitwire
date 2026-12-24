@@ -3,7 +3,7 @@
 
 mod rows;
 
-use bw_core::api::job::ListResult;
+use bw_core::api::job::{ListResult, MAX_PAGE};
 use serde_json::{Value, json};
 
 use crate::cli::LsArgs;
@@ -13,9 +13,6 @@ use crate::failure::Failure;
 use crate::output::Output;
 use crate::queues;
 use crate::state::StateName;
-
-/// A page of `job.list` holds at most this many jobs.
-const MOST_PER_PAGE: u32 = 1_000;
 
 pub async fn run(args: &LsArgs, output: Output, connector: &impl Connect) -> Result<Printed, Failure> {
     let mut session = connector.connect().await?;
@@ -64,7 +61,8 @@ async fn filters(args: &LsArgs, session: &mut Session) -> Result<Value, Failure>
 
 /// Every page of the list, or the first `limit` jobs of it: one call
 /// per page, following `nextCursor` to the end. The result has the first
-/// page's `total` and no cursor.
+/// page's `total`, and the cursor after its last job when `limit` stopped
+/// it before the end.
 async fn list_all(session: &mut Session, filters: &Value, limit: Option<u32>) -> Result<ListResult, Failure> {
     let mut all = ListResult {
         jobs: Vec::new(),
@@ -74,9 +72,9 @@ async fn list_all(session: &mut Session, filters: &Value, limit: Option<u32>) ->
     };
     let mut cursor: Option<String> = None;
     loop {
-        let wanted = limit.map_or(MOST_PER_PAGE, |limit| {
+        let wanted = limit.map_or(MAX_PAGE, |limit| {
             let left = limit as usize - all.jobs.len();
-            u32::try_from(left).map_or(MOST_PER_PAGE, |left| left.min(MOST_PER_PAGE))
+            u32::try_from(left).map_or(MAX_PAGE, |left| left.min(MAX_PAGE))
         });
         let mut params = filters.clone();
         params["limit"] = json!(wanted);
@@ -89,7 +87,10 @@ async fn list_all(session: &mut Session, filters: &Value, limit: Option<u32>) ->
         let is_full = limit.is_some_and(|limit| all.jobs.len() >= limit as usize);
         match page.next_cursor {
             Some(next) if !is_full => cursor = Some(next),
-            _ => return Ok(all),
+            after => {
+                all.next_cursor = after;
+                return Ok(all);
+            }
         }
     }
 }

@@ -22,7 +22,8 @@ pub async fn id_named(session: &mut Session, name: &str) -> Result<String, Failu
     let found = queues
         .into_iter()
         .find(|(_, queue)| queue.to_lowercase() == wanted);
-    found
-        .map(|(id, _)| id)
-        .ok_or_else(|| Failure::new(exit::FAILURE, format!("no queue is named {name}")))
+    found.map(|(id, _)| id).ok_or_else(|| {
+        Failure::new(exit::USAGE, format!("no queue named {name}"))
+            .hint("run 'bitwire queue ls' to list them.")
+    })
 }
