@@ -7,8 +7,8 @@ use bw_core::ports::{Ageing, JobRecord, StateWrite};
 use bw_core::time::Timestamp;
 use bw_core::trusted_time::Reading;
 
+use super::Jobs;
 use super::trust::{quoted, read_write};
-use super::{Jobs, stamp};
 use crate::AppError;
 
 /// The last place handed out in the completion order. It only grows, so
@@ -16,25 +16,6 @@ use crate::AppError;
 const COMPLETIONS_SETTING: &str = "history.completions";
 
 impl Jobs {
-    /// Notes the change on `job` by the wall clock, and returns that time
-    /// with the writes that go with it. A job that has just completed takes
-    /// the place after every job that completed before; the jobs lock,
-    /// which the caller holds, keeps two from taking one place.
-    pub(super) async fn stamp_change(
-        &self,
-        job: &mut JobRecord,
-        previous: State,
-    ) -> Result<(Timestamp, Vec<StateWrite>), AppError> {
-        let now = self.reading();
-        stamp(job, previous, now.wall);
-        let placed = if previous == State::Complete {
-            Vec::new()
-        } else {
-            self.place_completed_at(std::slice::from_mut(job), now).await?
-        };
-        Ok((now.wall, placed))
-    }
-
     /// As [`Self::place_completed_at`], by the wall clock now.
     pub(crate) async fn place_as_completed(
         &self,
@@ -49,7 +30,7 @@ impl Jobs {
     /// writes that store the order's new end and `now` as the last reading
     /// acted on, for the batch that stores the jobs. The caller holds the
     /// jobs lock.
-    async fn place_completed_at(
+    pub(super) async fn place_completed_at(
         &self,
         jobs: &mut [JobRecord],
         now: Reading,

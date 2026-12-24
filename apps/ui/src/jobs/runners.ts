@@ -5,7 +5,9 @@ import { toasts, type ToastQueue } from "../components/toasts";
 import type { EngineApi, JobMoveParams } from "../engine/rpc.gen";
 import type { Shell } from "../shell";
 import { reasonOf } from "../engine/errors";
-import { isTrashable, type RemovalPlan, removalRequests, removalToast } from "./removal";
+import { cancelToast, keptNote, type RemovalPlan, removalRequests, removalToast } from "./removal";
+import { chunks, removeChunked, sendRuns } from "./chunked";
+import { showSkipped } from "./skipped";
 import { removedToast } from "./undo";
 
 export type FileAction = "open" | "reveal";
@@ -25,22 +27,20 @@ export function fileRunner(shell: Shell, queue: ToastQueue = toasts) {
   };
 }
 
-/** How many of the removed jobs had a file that went to the Trash. */
-function trashedCount(plan: RemovalPlan, removed: readonly string[], isTrashing: boolean): number {
-  const replaced = new Set(plan.finished.filter((row) => !isTrashable(row)).map((row) => row.job.id));
-  return isTrashing ? removed.filter((id) => !replaced.has(id)).length : 0;
-}
-
 /** Cancels the unfinished jobs and removes the finished ones as the person chose. */
 export function removalRunner(api: EngineApi, queue: ToastQueue = toasts) {
   return async (plan: RemovalPlan, checked: ReadonlySet<string>) => {
     for (const { isFinished, params } of removalRequests(plan, checked)) {
       try {
-        const { removed, undo } = await api.jobRemove(params);
-        const message = isFinished ? removalToast(removed.length, trashedCount(plan, removed, params.deleteData === true)) : undefined;
+        const result = await removeChunked(api, params);
+        const count = result.removedCount ?? 0;
+        const kept = result.dataKeptCount ?? result.dataKept?.length ?? 0;
+        const removed = removalToast(count, result.trashedCount ?? 0);
+        const message = isFinished ? removed && removed + keptNote(kept) : cancelToast(count, kept);
         if (message !== undefined) {
-          queue.show(removedToast(api, message, undo, queue));
+          queue.show(removedToast(api, message, result.undo, queue));
         }
+        showSkipped(queue, isFinished ? "remove" : "cancel", result, params.ids?.length ?? 0);
       } catch (error) {
         const count = params.ids?.length ?? 0;
         const what = count === 1 ? "the download" : `${count} downloads`;
@@ -64,10 +64,14 @@ export function moveParams(action: MoveAction, ids: string[], queue?: string): J
   }
 }
 
-/** Sends `job.move`; a refusal shows as a toast. */
+/** Sends `job.move`, in several calls when one takes too few ids: to the top, the last run goes first, so the runs keep their order; a refusal shows as a toast. */
 export async function sendMove(api: EngineApi, params: JobMoveParams, queue: ToastQueue = toasts): Promise<void> {
   try {
-    await api.jobMove(params);
+    const ids = params.ids ?? [];
+    const runs = params.ids === undefined ? [] : chunks(ids);
+    const ordered = params.to === "top" ? runs.reverse() : runs;
+    const moved = runs.length === 0 ? await api.jobMove(params) : await sendRuns(ordered, (run) => api.jobMove({ ...params, ids: run }));
+    showSkipped(queue, "move", moved, ids.length);
   } catch (error) {
     const count = params.ids?.length ?? 0;
     const what = count === 1 ? "the download" : `${count} downloads`;

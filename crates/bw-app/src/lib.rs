@@ -6,6 +6,7 @@
 mod actor;
 mod add;
 mod bandwidth;
+mod bulk;
 mod caps;
 mod category;
 mod checkpoint;
@@ -31,15 +32,23 @@ mod link_logins;
 mod live;
 mod log;
 mod name;
+mod owed_work;
+mod part_check;
 mod plan;
+mod plugins;
 mod progress;
 mod published;
 mod queue_order;
 mod queues;
 mod quiet;
 mod random;
+mod removals;
 mod remove;
+mod remove_batch;
+mod remove_data;
+mod remove_many;
 mod request;
+mod restore;
 mod retention;
 mod retry;
 mod schedule;
@@ -54,6 +63,7 @@ mod untouched;
 mod verify;
 mod version;
 pub mod views;
+mod whole;
 mod written;
 
 use std::path::PathBuf;
@@ -72,21 +82,24 @@ use bw_core::request::RequestOptions;
 use bw_core::retention::Retention;
 
 pub use add::{AddJob, Added, NewJob, PreviewRow};
+pub use bulk::{BATCH, Bulk, Refused, Skip, Skipped};
 pub use duplicates::Duplicate;
 pub use edit::JobChange;
 pub use engine::Engine;
 pub use error::AppError;
 pub use jobs::Placement;
 pub use live::{ConnectionInfo, ConnectionStatus, OpenConnections, Segments};
+pub use owed_work::OwedAtStart;
 pub use published::SIDECAR_DEADLINE;
 pub use queue_order::QueuePlacement;
 pub use queues::{NewQueue, QueueChange};
 pub use random::SystemRandom;
-pub use remove::Data;
+pub use remove::{Data, Group, Removal};
+pub use remove_many::RemovedJobs;
 pub use request::{RequestChange, check_connections};
 pub use retention::Pace;
 pub use settings::{ConfigFile, Layers, refusal_of};
-pub use undo::{Removed, Restored};
+pub use undo::Restored;
 
 /// The adapters the engine runs on, chosen by the composition root.
 #[derive(Clone)]
@@ -102,6 +115,8 @@ pub struct Ports {
     /// Holds the key that seals request contexts at rest.
     pub credentials: Arc<dyn CredentialPort>,
     pub random: Arc<dyn RandomPort>,
+    /// The plugins the engine runs (PLUGINS §8).
+    pub plugins: Arc<dyn bw_core::ports::PluginsPort>,
 }
 
 /// What the clipboard monitor offers until `clipboard.extensions` says otherwise.
@@ -131,6 +146,9 @@ pub struct Settings {
     pub checkpoint_interval: Duration,
     /// How long `job.restore` can bring back what a `job.remove` took.
     pub undo_window: Duration,
+    /// How many jobs a bulk command decides and stores in one transaction
+    /// ([`BATCH`]).
+    pub batch_size: usize,
     /// `connections.per_job`: concurrent range requests per job.
     pub connections_per_job: usize,
     /// `connections.per_host` and `connections.global`: concurrent range
@@ -179,6 +197,9 @@ pub struct Settings {
     /// `engine.idle_exit`: how long the engine runs with no client and no
     /// work before it exits; `None` is never.
     pub idle_exit: Option<Duration>,
+    /// `plugins.allow_sideload`: whether a plugin may be installed from a
+    /// file (PLUGINS §9.2).
+    pub allow_sideload: bool,
     pub tuning: Tuning,
 }
 
@@ -244,6 +265,7 @@ impl Settings {
             retry_max_after: Duration::from_secs(3_600),
             checkpoint_interval: Duration::from_secs(1),
             undo_window: Duration::from_secs(60),
+            batch_size: BATCH,
             connections_per_job: 8,
             connections_per_host: 16,
             connections_global: 64,
@@ -264,6 +286,7 @@ impl Settings {
             download_limit: None,
             limit_presets: DEFAULT_LIMIT_PRESETS.to_vec(),
             idle_exit: Some(Duration::from_secs(600)),
+            allow_sideload: true,
             tuning: Tuning::default(),
         }
     }

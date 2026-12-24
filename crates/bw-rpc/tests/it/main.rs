@@ -3,6 +3,7 @@
 
 mod add_bounds;
 mod add_refusals;
+mod bulk;
 mod categories;
 mod checksums;
 mod command_bounds;
@@ -27,6 +28,7 @@ mod log;
 mod names;
 mod openrpc;
 mod palette_search;
+mod plugins;
 mod probes;
 mod queues;
 mod refresh_origins;

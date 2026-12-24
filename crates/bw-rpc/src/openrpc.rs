@@ -4,6 +4,7 @@ use bw_core::api::events::{
     EVENT_KINDS, JobEvent, JobRemovedEvent, JobStateEvent, JobUpdatedEvent, LimitsEvent, ProgressEvent,
     ResyncEvent,
 };
+use bw_core::api::plugin::PluginChangedEvent;
 use bw_core::api::queue::QueueChangedEvent;
 use bw_core::api::settings::SettingsChangedEvent;
 use bw_core::api::{API_VERSION, RpcError};
@@ -11,7 +12,7 @@ use schemars::generate::SchemaSettings;
 use schemars::{Schema, SchemaGenerator};
 use serde_json::{Map, Value, json};
 
-use crate::catalog::{METHODS, Method};
+use crate::catalog::{self, Method};
 
 /// Every method callable after `api.hello`, with shared types under
 /// `components.schemas`. `x-error` is the shape of every refused call;
@@ -20,8 +21,7 @@ pub fn document() -> Value {
     let mut settings = SchemaSettings::draft2020_12();
     settings.definitions_path = "/components/schemas".into();
     let mut generator = SchemaGenerator::new(settings);
-    let methods: Vec<Value> = METHODS
-        .iter()
+    let methods: Vec<Value> = catalog::all()
         .map(|method| describe(method, &mut generator))
         .collect();
     let notifications = notifications(&mut generator);
@@ -66,6 +66,7 @@ fn notifications(generator: &mut SchemaGenerator) -> Vec<Value> {
             generator.subschema_for::<SettingsChangedEvent>(),
         ),
         ("engine.limits", generator.subschema_for::<LimitsEvent>()),
+        ("plugin.changed", generator.subschema_for::<PluginChangedEvent>()),
         ("events.resync", generator.subschema_for::<ResyncEvent>()),
     ];
     debug_assert_eq!(schemas.len(), EVENT_KINDS.len());

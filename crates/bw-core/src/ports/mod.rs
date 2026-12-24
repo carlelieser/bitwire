@@ -14,10 +14,12 @@ mod job_counts;
 mod job_query;
 mod net_env;
 mod plugin_state;
+mod plugins;
 mod policy;
 mod protocol;
 mod random;
 mod records;
+mod removal_work;
 mod resolver;
 mod state;
 mod state_error;
@@ -41,13 +43,15 @@ pub use plugin_state::{
     MAX_KV_KEY_BYTES, MAX_KV_LISTED_BYTES, MAX_KV_LISTED_KEYS, MAX_KV_VALUE_BYTES, PluginRecord,
     PluginStatePort, kv_row_bytes,
 };
+pub use plugins::{Grant, PluginInstall, PluginRefusal, PluginRefusalKind, PluginsPort};
 pub use policy::{ManagedPolicy, PolicyError, PolicyPort};
 pub use protocol::{ByteStream, ContentDigests, Probe, ProtocolError, ProtocolPort};
 pub use random::RandomPort;
 pub use records::{
-    Ageing, DiskFull, HistoryCut, HistoryEntry, HostProfile, JobRecord, QueueRecord, ResourceRecord,
-    SealedContext,
+    Ageing, DiskFull, HistoryCut, HistoryEntry, HostProfile, JobBelongings, JobRecord, QueueRecord,
+    ResourceRecord, SealedContext,
 };
+pub use removal_work::{FileWork, MAX_STARTUP_WORK, RemovalWork};
 pub use resolver::{Resolution, ResolveError, ResolveRequest, ResolvedResource, ResolverPort, StepRef};
 pub use state::{StatePort, StateWrite};
 pub use state_error::{StateError, StateErrorKind};

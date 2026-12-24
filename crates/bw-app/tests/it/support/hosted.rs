@@ -35,6 +35,7 @@ struct Fakes {
 impl Fakes {
     fn ports(&self) -> Ports {
         Ports {
+            plugins: Arc::new(bw_testkit::fakes::NoPlugins::default()),
             state: self.state.clone(),
             storage: self.storage.clone(),
             protocols: vec![self.server.clone()],

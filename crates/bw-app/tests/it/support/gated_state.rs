@@ -11,9 +11,9 @@ use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::locator::Locator;
 use bw_core::log::JobLog;
 use bw_core::ports::{
-    Ageing, FoundJobs, HistoryCut, HistoryEntry, HostProfile, JobCounts, JobCursor, JobMatch, JobPage,
-    JobQuery, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind, StatePort,
-    StateWrite,
+    Ageing, FoundJobs, HistoryCut, HistoryEntry, HostProfile, JobBelongings, JobCounts, JobCursor, JobMatch,
+    JobPage, JobQuery, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind,
+    StatePort, StateWrite,
 };
 use bw_core::response::ProbeResponse;
 use bw_core::time::Timestamp;
@@ -27,6 +27,8 @@ type Refusal = Box<dyn Fn(&StateWrite) -> bool + Send + Sync>;
 pub struct GatedState {
     pub inner: Arc<MemoryState>,
     is_holding: AtomicBool,
+    /// The job whose next read is held, whichever reads come first.
+    holding_job: Mutex<Option<JobId>>,
     is_holding_queues: AtomicBool,
     is_holding_history: AtomicBool,
     is_holding_ageing: AtomicBool,
@@ -38,6 +40,8 @@ pub struct GatedState {
     refused: Mutex<Option<Refusal>>,
     /// Reads of the queues still to fail.
     failing_queues_reads: AtomicUsize,
+    /// Reads of jobs and what belongs to them, each counted once.
+    job_reads: AtomicUsize,
 }
 
 impl GatedState {
@@ -45,6 +49,7 @@ impl GatedState {
         Self {
             inner,
             is_holding: AtomicBool::new(false),
+            holding_job: Mutex::new(None),
             is_holding_queues: AtomicBool::new(false),
             is_holding_history: AtomicBool::new(false),
             is_holding_ageing: AtomicBool::new(false),
@@ -53,6 +58,7 @@ impl GatedState {
             is_released: watch::Sender::new(false),
             refused: Mutex::new(None),
             failing_queues_reads: AtomicUsize::new(0),
+            job_reads: AtomicUsize::new(0),
         }
     }
 
@@ -63,11 +69,28 @@ impl GatedState {
         self.is_holding.store(true, Ordering::SeqCst);
     }
 
+    /// The next read of `job` reads the record, then waits for
+    /// [`Self::release`] before it hands it over.
+    pub fn hold_next_read_of(&self, job: JobId) {
+        self.is_released.send_replace(false);
+        self.holding_job.lock().expect("held job").replace(job);
+    }
+
     /// The next read of the queues reads them, then waits for
     /// [`Self::release`] before it hands them over.
     pub fn hold_next_queues_read(&self) {
         self.is_released.send_replace(false);
         self.is_holding_queues.store(true, Ordering::SeqCst);
+    }
+
+    /// How many reads of jobs, their resources, and their belongings
+    /// were made so far.
+    pub fn job_reads(&self) -> usize {
+        self.job_reads.load(Ordering::SeqCst)
+    }
+
+    fn count_read(&self) {
+        self.job_reads.fetch_add(1, Ordering::SeqCst);
     }
 
     /// The next read of the jobs past a policy reads them, then waits for
@@ -108,6 +131,11 @@ impl GatedState {
             .lock()
             .expect("refusal")
             .replace(Box::new(is_refused));
+    }
+
+    /// Stores every batch again.
+    pub fn accept_batches(&self) {
+        self.refused.lock().expect("refusal").take();
     }
 
     /// The next `count` reads of the queues fail, as a failing disk.
@@ -163,20 +191,54 @@ impl StatePort for GatedState {
     }
 
     async fn job(&self, id: JobId) -> Result<Option<JobRecord>, StateError> {
+        self.count_read();
         let read = self.inner.job(id).await;
+        let is_held = self
+            .holding_job
+            .lock()
+            .expect("held job")
+            .take_if(|held| *held == id)
+            .is_some();
+        if is_held {
+            self.is_holding.store(true, Ordering::SeqCst);
+        }
         self.wait_if_held(&self.is_holding).await;
         read
     }
 
     async fn jobs(&self, queue: Option<QueueId>) -> Result<Vec<JobRecord>, StateError> {
+        self.count_read();
         self.inner.jobs(queue).await
     }
 
+    async fn jobs_by_ids(&self, ids: &[JobId]) -> Result<Vec<JobRecord>, StateError> {
+        self.count_read();
+        let read = self.inner.jobs_by_ids(ids).await;
+        let is_held = self
+            .holding_job
+            .lock()
+            .expect("held job")
+            .take_if(|held| ids.contains(held))
+            .is_some();
+        if is_held {
+            self.is_holding.store(true, Ordering::SeqCst);
+        }
+        self.wait_if_held(&self.is_holding).await;
+        read
+    }
+
+    async fn belongings(&self, ids: &[JobId]) -> Result<Vec<JobBelongings>, StateError> {
+        self.count_read();
+        self.inner.belongings(ids).await
+    }
+
     async fn resources(&self, job: JobId) -> Result<Vec<ResourceRecord>, StateError> {
+        self.count_read();
         self.inner.resources(job).await
     }
 
     async fn segment_map(&self, resource: ResourceId) -> Result<Option<Vec<u8>>, StateError> {
+        self.count_read();
         self.inner.segment_map(resource).await
     }
 
@@ -259,6 +321,10 @@ impl StatePort for GatedState {
         after: Option<u64>,
     ) -> Result<Option<(JobRecord, JobLog)>, StateError> {
         self.inner.job_with_log(job, after).await
+    }
+
+    async fn removal_work(&self, limit: usize) -> Result<Vec<bw_core::ports::RemovalWork>, StateError> {
+        self.inner.removal_work(limit).await
     }
 
     async fn purge(&self) -> Result<(), StateError> {

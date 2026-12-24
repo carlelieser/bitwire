@@ -45,7 +45,7 @@ async fn finished_jobs_are_cleared_and_the_rest_stay() {
         .ok("job.remove", json!({ "filter": { "state": "complete" } }))
         .await;
 
-    assert_eq!(removed["removed"], json!([finished]));
+    assert_eq!(removed["ids"], json!([finished]));
     assert_eq!(ids(&peer.ok("job.list", json!({})).await), [running]);
 }
 

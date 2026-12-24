@@ -1,12 +1,13 @@
 //! [`super::MemoryState`]'s records, and how a write changes them.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 
 use bw_core::checksum::Checksum;
-use bw_core::ids::{JobId, ResourceId};
+use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::ports::{
-    HostProfile, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind,
-    StateWrite,
+    HostProfile, JobBelongings, JobRecord, QueueRecord, RemovalWork, ResourceRecord, SealedContext,
+    StateError, StateErrorKind, StateWrite,
 };
 use bw_core::response::ProbeResponse;
 
@@ -15,7 +16,9 @@ use super::super::log::MemoryLog;
 #[derive(Clone, Debug, Default)]
 pub(super) struct Data {
     pub(super) queues: Vec<QueueRecord>,
-    pub(super) jobs: Vec<JobRecord>,
+    /// Shared with the copy each commit makes, so a commit costs as its
+    /// writes do, not as every job does.
+    pub(super) jobs: HashMap<JobId, Arc<JobRecord>>,
     pub(super) resources: Vec<ResourceRecord>,
     pub(super) maps: HashMap<ResourceId, Vec<u8>>,
     pub(super) settings: HashMap<String, String>,
@@ -23,6 +26,8 @@ pub(super) struct Data {
     pub(super) contexts: HashMap<JobId, SealedContext>,
     pub(super) responses: HashMap<JobId, ProbeResponse>,
     pub(super) log: MemoryLog,
+    /// File work removals owe, by job, with how many times it was refused.
+    pub(super) removal_work: BTreeMap<JobId, (u32, RemovalWork)>,
 }
 
 fn missing(what: &str) -> StateError {
@@ -37,15 +42,26 @@ fn put<T>(records: &mut Vec<T>, record: T, same: impl Fn(&T) -> bool) {
 }
 
 impl Data {
+    pub(super) fn belongings(&self, job: JobId) -> JobBelongings {
+        let resources: Vec<ResourceRecord> =
+            self.resources.iter().filter(|r| r.job == job).cloned().collect();
+        let maps = resources
+            .iter()
+            .filter_map(|r| Some((r.id, self.maps.get(&r.id)?.clone())));
+        JobBelongings {
+            job,
+            segment_maps: maps.collect(),
+            resources,
+            request_context: self.contexts.get(&job).cloned(),
+            last_response: self.responses.get(&job).cloned(),
+            log: self.log.of_job(job, None).entries,
+        }
+    }
+
     pub(super) fn apply(&mut self, write: StateWrite) -> Result<(), StateError> {
         match write {
             StateWrite::PutQueue(queue) => put(&mut self.queues, queue.clone(), |q| q.id == queue.id),
-            StateWrite::DeleteQueue(id) => {
-                if self.jobs.iter().any(|job| job.queue == id) {
-                    return Err(missing("queue that no job is in"));
-                }
-                self.queues.retain(|queue| queue.id != id);
-            }
+            StateWrite::DeleteQueue(id) => self.delete_queue(id)?,
             StateWrite::PutJob(job) => self.put_job(*job)?,
             StateWrite::PutChecksums { job, checksums } => self.put_checksums(job, checksums)?,
             StateWrite::PutRequestContext { job, sealed } => self.put_context(job, sealed)?,
@@ -61,21 +77,41 @@ impl Data {
                 self.has_job(resource.job)?;
                 put(&mut self.resources, resource.clone(), |r| r.id == resource.id);
             }
-            StateWrite::PutSegmentMap { resource, map } => {
-                self.resources
-                    .iter()
-                    .find(|r| r.id == resource)
-                    .ok_or_else(|| missing("resource"))?;
-                self.maps.insert(resource, map);
-            }
+            StateWrite::PutSegmentMap { resource, map } => self.put_map(resource, map)?,
             StateWrite::PutSetting { key, value } => {
                 self.settings.insert(key, value);
             }
             StateWrite::DeleteSetting(key) => drop(self.settings.remove(&key)),
+            StateWrite::PutRemovalWork(work) => drop(self.removal_work.insert(work.job, (0, work))),
+            StateWrite::DeleteRemovalWork(job) => drop(self.removal_work.remove(&job)),
+            StateWrite::RefuseRemovalWork(job) => self.refuse_removal_work(job),
             StateWrite::PutHostProfile { host, profile } => {
                 self.hosts.insert(host, profile);
             }
         }
+        Ok(())
+    }
+
+    fn put_map(&mut self, resource: ResourceId, map: Vec<u8>) -> Result<(), StateError> {
+        self.resources
+            .iter()
+            .find(|r| r.id == resource)
+            .ok_or_else(|| missing("resource"))?;
+        self.maps.insert(resource, map);
+        Ok(())
+    }
+
+    fn refuse_removal_work(&mut self, job: JobId) {
+        if let Some((attempts, _)) = self.removal_work.get_mut(&job) {
+            *attempts += 1;
+        }
+    }
+
+    fn delete_queue(&mut self, id: QueueId) -> Result<(), StateError> {
+        if self.jobs.values().any(|job| job.queue == id) {
+            return Err(missing("queue that no job is in"));
+        }
+        self.queues.retain(|queue| queue.id != id);
         Ok(())
     }
 
@@ -97,10 +133,9 @@ impl Data {
             .find(|q| q.id == job.queue)
             .ok_or_else(|| missing("queue"))?;
         // Checksums are stored by their own write, as on disk.
-        let stored = self.jobs.iter().find(|j| j.id == job.id);
+        let stored = self.jobs.get(&job.id);
         let checksums = stored.map(|j| j.checksums.clone()).unwrap_or_default();
-        let id = job.id;
-        put(&mut self.jobs, JobRecord { checksums, ..job }, |j| j.id == id);
+        self.jobs.insert(job.id, Arc::new(JobRecord { checksums, ..job }));
         Ok(())
     }
 
@@ -112,18 +147,18 @@ impl Data {
                 .find(|r| r.id == resource)
                 .ok_or_else(|| missing("resource"))?;
         }
-        let job = self.jobs.iter_mut().find(|j| j.id == id);
-        job.ok_or_else(|| missing("job"))?.checksums = checksums;
+        let job = self.jobs.get_mut(&id).ok_or_else(|| missing("job"))?;
+        Arc::make_mut(job).checksums = checksums;
         Ok(())
     }
 
     fn has_job(&self, id: JobId) -> Result<(), StateError> {
-        let job = self.jobs.iter().find(|j| j.id == id);
+        let job = self.jobs.get(&id);
         job.map(|_| ()).ok_or_else(|| missing("job"))
     }
 
     fn delete_job(&mut self, id: JobId) {
-        self.jobs.retain(|job| job.id != id);
+        self.jobs.remove(&id);
         self.contexts.remove(&id);
         self.responses.remove(&id);
         self.log.remove(id);

@@ -11,6 +11,7 @@ use wasmtime::{AsContext, CallHook, Store, StoreHookState, Trap};
 use super::epoch::Ticker;
 use super::fault::{Fault, FaultKind};
 use super::state::{FUEL_PER_HOST_CALL, HostState};
+use crate::activity::{CRASH_LOOP_FAULTS, FAULT_WINDOW};
 
 /// The instance's store, or none once a fault discarded it.
 pub type Slot = Option<Store<HostState>>;
@@ -34,6 +35,10 @@ pub fn prepare<'a>(slot: &'a mut Slot, source: &str, fuel: u64) -> Result<&'a mu
             "an earlier fault or unfinished call discarded this instance",
         )
     })?;
+    if store.data().is_crash_looping() {
+        let reason = format!("it faulted {CRASH_LOOP_FAULTS} times in {FAULT_WINDOW:?}");
+        return Err(Fault::new(FaultKind::CrashLoop, reason));
+    }
     store
         .set_fuel(fuel)
         .map_err(|error| Fault::new(FaultKind::Trap, format!("{error:#}")))?;
@@ -114,13 +119,23 @@ pub fn settle<T>(slot: &mut Slot, outcome: Outcome<T>) -> Result<T, Fault> {
         store.data().limiter.hit()
     });
     let fault = match outcome {
-        Outcome::Returned(Ok(value)) => return Ok(value),
+        Outcome::Returned(Ok(value)) => {
+            finish(slot, false);
+            return Ok(value);
+        }
         Outcome::Returned(Err(error)) => Fault::of_error(&error, hit),
         Outcome::TimedOut(timeout) => {
             Fault::new(FaultKind::Timeout, format!("the call ran past {timeout:?}"))
         }
         Outcome::Unguarded(reason) => return Err(Fault::new(FaultKind::Unguarded, reason)),
     };
+    finish(slot, true);
     *slot = None;
     Err(fault)
+}
+
+fn finish(slot: &mut Slot, is_fault: bool) {
+    if let Some(store) = slot.as_mut() {
+        store.data_mut().record_call(is_fault);
+    }
 }

@@ -2,11 +2,13 @@
 //! needs and the schemas the OpenRPC document is built from.
 
 mod methods;
+mod plugin_methods;
 
 use bw_core::api::Scope;
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 
-pub use methods::METHODS;
+use methods::METHODS;
+use plugin_methods::PLUGIN_METHODS;
 
 type SchemaFn = fn(&mut SchemaGenerator) -> Schema;
 
@@ -41,8 +43,13 @@ const fn method(name: &'static str, summary: &'static str, scope: Scope) -> Meth
     }
 }
 
+/// Every method, in the order the OpenRPC document lists them.
+pub fn all() -> impl Iterator<Item = &'static Method> {
+    METHODS.iter().chain(PLUGIN_METHODS.iter())
+}
+
 pub fn find(name: &str) -> Option<&'static Method> {
-    METHODS.iter().find(|method| method.name == name)
+    all().find(|method| method.name == name)
 }
 
 /// Whether a connection granted `granted` may call `method`.

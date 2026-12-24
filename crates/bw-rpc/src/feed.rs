@@ -11,6 +11,7 @@ use bw_core::api::events::{
     ResyncEvent,
 };
 use bw_core::api::job::JobView;
+use bw_core::api::plugin::PluginChangedEvent;
 use bw_core::api::queue::QueueChangedEvent;
 use bw_core::api::settings::SettingsChangedEvent;
 use bw_core::ids::{JobId, QueueId};
@@ -106,6 +107,11 @@ impl Delivery {
             DomainEvent::QueueRemoved { queue } => self.send_queue(queue, false).await,
             DomainEvent::SettingsChanged => self.send_settings().await,
             DomainEvent::LimitsChanged => self.send_limits().await,
+            DomainEvent::PluginChanged { plugin, change } => {
+                let id = plugin.to_string();
+                self.send("plugin.changed", |seq| PluginChangedEvent { seq, id, change })
+                    .await
+            }
         }
     }
 
