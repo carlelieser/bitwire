@@ -1,0 +1,41 @@
+import { waitForMainWindow } from "../app/screens.ts";
+import type { Scenario, ScenarioContext } from "../run/context.ts";
+import type { CheckSpec } from "../run/recorder.ts";
+import { waitFor } from "../run/wait.ts";
+import { runCli } from "./steps/cli.ts";
+import { fixtureUrl } from "./steps/files.ts";
+import { waitForState } from "./steps/jobs.ts";
+import { openFilesWindow } from "./steps/launcher.ts";
+import { raiseField, raiseLines } from "./steps/raiseLog.ts";
+
+const CLAUSE = 'P-67 (FEATURES §F-5.1 Settings, Window, with #251): brings an open window to the front "starting Bitwire again (from the app launcher or a terminal), from the tray, or by clicking a Bitwire notification", or asks for attention where the desktop gives no token';
+/** The middle of GNOME's notification banner, under the top bar (1440 × 900 framebuffer). */
+const BANNER = { x: 752, y: 92 };
+
+const APP14: Record<"click", CheckSpec> = {
+  click: { id: "1.1", docRefs: [CLAUSE], expected: "with Files in front, a download finishes and its notification is clicked with the real pointer: the main window takes the keyboard focus within 5 s, or GNOME shows its attention notice; a window.raise line with trigger=notification is written", severityIfFail: "S3" },
+};
+
+async function runApp14(context: ScenarioContext): Promise<boolean> {
+  const app = await context.launchedApp();
+  await waitForMainWindow(app, 30_000);
+  await openFilesWindow(context);
+  await waitFor("the main window loses the keyboard focus", 20_000, async () => ((await app.browser.execute(() => document.hasFocus())) ? undefined : true));
+  const added = await runCli(context, ["add", fixtureUrl("FX-SMALL")]);
+  await waitForState(context, "small.bin", "complete", 60_000);
+  await new Promise((resolve) => setTimeout(resolve, 1_500));
+  const shots = await context.evidence.step("step1-banner", app);
+  const before = (await raiseLines(context)).length;
+  await context.hypervisor.click(BANNER);
+  const hasFocus = await waitFor("the main window has the keyboard focus", 5_000, async () => ((await app.browser.execute(() => document.hasFocus())) ? true : undefined)).catch(() => false);
+  shots.push(...(await context.evidence.step("step1-after-click", app)));
+  const line = (await raiseLines(context)).slice(before).at(-1) ?? "";
+  const observed = `bitwire add: exit ${added.code}\nthe banner was clicked with the real pointer at ${BANNER.x},${BANNER.y} (see step1-banner for what was there)\nmain window took the keyboard focus within 5 s: ${hasFocus}\nraise line: ${line || "(none written)"}`;
+  const isMet = raiseField(line, "trigger") === "notification" && (hasFocus || raiseField(line, "outcome") === "ok");
+  context.record.verify(APP14.click, { isMet, observed, evidence: shots });
+  return isMet;
+}
+
+export const NOTIFICATION_CLICK_SCENARIOS: Scenario[] = [
+  { id: "QA-APP-14", title: "Clicking a notification brings Bitwire forward", checks: Object.values(APP14), run: runApp14 },
+];

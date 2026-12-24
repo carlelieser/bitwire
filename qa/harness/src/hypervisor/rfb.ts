@@ -6,6 +6,12 @@ const VERSION = "RFB 003.008\n";
 const SECURITY_NONE = 1;
 const SECURITY_PASSWORD = 2;
 const RAW_ENCODING = 0;
+/** Pseudo-encodings: no pixels, only news. Virtualization.framework's server ends the guest for a client that takes none of them. */
+const DESKTOP_SIZE = -223;
+const LAST_RECT = -224;
+const CURSOR = -239;
+const EXTENDED_DESKTOP_SIZE = -308;
+const ENCODINGS = [RAW_ENCODING, DESKTOP_SIZE, EXTENDED_DESKTOP_SIZE, CURSOR, LAST_RECT];
 const BYTES_PER_PIXEL = 4;
 
 export type RfbAddress = { host: string; port: number; password: string };
@@ -38,6 +44,7 @@ export class RfbClient {
   private readonly socket: Socket;
   private readonly reader: ByteReader;
   private size = { width: 0, height: 0 };
+  private pixels: Buffer = Buffer.alloc(0);
 
   private constructor(socket: Socket) {
     this.socket = socket;
@@ -54,15 +61,12 @@ export class RfbClient {
 
   /** The whole framebuffer as it is now. */
   async frame(): Promise<Frame> {
-    const request = Buffer.alloc(10);
-    request.writeUInt8(3, 0);
-    request.writeUInt16BE(this.size.width, 6);
-    request.writeUInt16BE(this.size.height, 8);
-    this.socket.write(request);
-    const { width, height } = this.size;
-    const rgb = Buffer.alloc(width * height * 3);
+    this.requestFrame();
+    this.pixels = Buffer.alloc(this.size.width * this.size.height * 3);
     let isWhole = false;
-    while (!isWhole) isWhole = await this.readMessage(rgb);
+    while (!isWhole) isWhole = await this.readMessage();
+    const { width, height } = this.size;
+    const rgb = this.pixels;
     return { width, height, rgb };
   }
 
@@ -100,9 +104,9 @@ export class RfbClient {
     this.size = { width: init.readUInt16BE(0), height: init.readUInt16BE(2) };
     await this.reader.read(init.readUInt32BE(20));
     this.socket.write(pixelFormat());
-    const encodings = Buffer.alloc(8);
-    encodings.set([2, 0, 0, 1], 0);
-    encodings.writeInt32BE(RAW_ENCODING, 4);
+    const encodings = Buffer.alloc(4 + ENCODINGS.length * 4);
+    encodings.set([2, 0, 0, ENCODINGS.length], 0);
+    ENCODINGS.forEach((encoding, index) => encodings.writeInt32BE(encoding, 4 + index * 4));
     this.socket.write(encodings);
   }
 
@@ -121,13 +125,19 @@ export class RfbClient {
     return (await this.reader.read(length)).toString("utf8");
   }
 
-  /** Reads one server message; true once a framebuffer update has been copied into `rgb`. */
-  private async readMessage(rgb: Buffer): Promise<boolean> {
+  /** Reads one server message; true once a framebuffer update with pixels has been copied in. */
+  private async readMessage(): Promise<boolean> {
     const type = (await this.reader.read(1)).readUInt8(0);
     if (type === 0) {
       const rectangles = (await this.reader.read(3)).readUInt16BE(1);
-      for (let index = 0; index < rectangles; index += 1) await this.readRectangle(rgb);
-      return true;
+      let hasPixels = false;
+      for (let index = 0; index < rectangles; index += 1) {
+        const kind = await this.readRectangle();
+        if (kind === "last") break;
+        hasPixels ||= kind === "pixels";
+      }
+      if (!hasPixels) this.requestFrame();
+      return hasPixels;
     }
     if (type === 2) return false;
     if (type === 3) {
@@ -138,18 +148,43 @@ export class RfbClient {
     throw new Error(`VNC server sent message type ${type}, which this client does not read`);
   }
 
-  private async readRectangle(rgb: Buffer): Promise<void> {
+  private requestFrame(): void {
+    const request = Buffer.alloc(10);
+    request.writeUInt8(3, 0);
+    request.writeUInt16BE(this.size.width, 6);
+    request.writeUInt16BE(this.size.height, 8);
+    this.socket.write(request);
+  }
+
+  /** Reads one rectangle: pixels, a new screen size (the frame starts over at that size), a cursor shape, or the end mark. */
+  private async readRectangle(): Promise<"pixels" | "news" | "last"> {
     const head = await this.reader.read(12);
     const [x, y, width, height] = [0, 2, 4, 6].map((offset) => head.readUInt16BE(offset)) as [number, number, number, number];
-    if (head.readInt32BE(8) !== RAW_ENCODING) throw new Error(`VNC rectangle in encoding ${head.readInt32BE(8)}; only raw was asked for`);
-    const pixels = await this.reader.read(width * height * BYTES_PER_PIXEL);
-    for (let row = 0; row < height; row += 1) {
-      for (let column = 0; column < width; column += 1) {
-        const from = (row * width + column) * BYTES_PER_PIXEL;
-        const to = ((y + row) * this.size.width + x + column) * 3;
-        rgb[to] = pixels[from + 2] ?? 0;
-        rgb[to + 1] = pixels[from + 1] ?? 0;
-        rgb[to + 2] = pixels[from] ?? 0;
+    const encoding = head.readInt32BE(8);
+    if (encoding === LAST_RECT) return "last";
+    if (encoding === CURSOR) {
+      await this.reader.read(width * height * BYTES_PER_PIXEL + Math.floor((width + 7) / 8) * height);
+      return "news";
+    }
+    if (encoding === DESKTOP_SIZE || encoding === EXTENDED_DESKTOP_SIZE) {
+      if (encoding === EXTENDED_DESKTOP_SIZE) await this.reader.read(4 + 16 * (await this.reader.read(4)).readUInt8(0));
+      this.size = { width, height };
+      this.pixels = Buffer.alloc(width * height * 3);
+      return "news";
+    }
+    if (encoding !== RAW_ENCODING) throw new Error(`VNC rectangle in encoding ${encoding}, which was not asked for`);
+    this.copyPixels({ x, y, width, height }, await this.reader.read(width * height * BYTES_PER_PIXEL));
+    return "pixels";
+  }
+
+  private copyPixels(area: { x: number; y: number; width: number; height: number }, pixels: Buffer): void {
+    for (let row = 0; row < area.height; row += 1) {
+      for (let column = 0; column < area.width; column += 1) {
+        const from = (row * area.width + column) * BYTES_PER_PIXEL;
+        const to = ((area.y + row) * this.size.width + area.x + column) * 3;
+        this.pixels[to] = pixels[from + 2] ?? 0;
+        this.pixels[to + 1] = pixels[from + 1] ?? 0;
+        this.pixels[to + 2] = pixels[from] ?? 0;
       }
     }
   }

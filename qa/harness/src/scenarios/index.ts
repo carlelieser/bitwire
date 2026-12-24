@@ -10,6 +10,8 @@ import { LIST_COUNT_SCENARIOS } from "./listCounts.ts";
 import { CONTROL_SCENARIOS } from "./control.ts";
 import { HISTORY_SCENARIOS } from "./history.ts";
 import { INTEGRITY_SCENARIOS } from "./integrity.ts";
+import { FIRST_START_LINK_SCENARIOS } from "./firstStartLink.ts";
+import { NOTIFICATION_CLICK_SCENARIOS } from "./notificationClick.ts";
 import { OPEN_BEHIND_SCENARIOS } from "./openWhileBehind.ts";
 import { REMOVE_SCENARIOS } from "./remove.ts";
 import { RETRY_SCENARIOS } from "./retry.ts";
@@ -34,6 +36,8 @@ export const SCENARIOS: readonly Scenario[] = [
   ...WINDOW_RAISE_SCENARIOS,
   ...LAUNCHER_START_SCENARIOS,
   ...OPEN_BEHIND_SCENARIOS,
+  ...FIRST_START_LINK_SCENARIOS,
+  ...NOTIFICATION_CLICK_SCENARIOS,
   ...HISTORY_SCENARIOS,
   ...CATEGORY_SCENARIOS,
   ...CATEGORY_REFUSAL_SCENARIOS,
