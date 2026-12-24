@@ -37,6 +37,8 @@ export interface ConfirmDialogProps {
   isBusy?: boolean;
   /** Why the confirmed work was not done, shown in the dialog as an alert. */
   problem?: string | undefined;
+  /** Closing gives the focus back to what had it when the dialog opened, for a question raised from a field and not from a button. */
+  isFocusReturned?: boolean;
   onClose: () => void;
   /** The ids of the checked options, when confirmed. */
   onConfirm: (checked: ReadonlySet<string>) => void;
@@ -88,7 +90,7 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
       <AlertDialog.Portal>
         <AlertDialog.Overlay class="bw-sheet-scrim" />
         <div class="bw-sheet-position bw-confirm-position">
-          <AlertDialog.Content ref={content} class="bw-sheet bw-confirm" onOpenAutoFocus={focusSafeButton} onCloseAutoFocus={returnFocus}>
+          <AlertDialog.Content ref={content} class="bw-sheet bw-confirm" onOpenAutoFocus={focusSafeButton} onCloseAutoFocus={() => props.isFocusReturned === true && returnFocus()}>
             <AlertDialog.Title class="bw-confirm-title">
               <AttributedTitle fromPlugin={props.fromPlugin}>{props.title}</AttributedTitle>
             </AlertDialog.Title>
