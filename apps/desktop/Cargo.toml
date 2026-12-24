@@ -82,8 +82,8 @@ objc2-user-notifications = { version = "0.3", default-features = false, features
     "block2",
     "std",
 ] }
-# The `qa-webdriver` feature's server, on macOS only: tauri-driver serves
-# Windows and Linux (ADR-0014). Pinned exactly, as its source was read.
+# The embedded WebDriver serves macOS only; Windows and Linux use tauri-driver (A-48 Q2).
+# The `qa-webdriver` feature's server (ADR-0014), pinned exactly, as its source was read.
 tauri-plugin-wdio-webdriver = { version = "=2.0.0", optional = true }
 
 [target.'cfg(windows)'.dependencies]
