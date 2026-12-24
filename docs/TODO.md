@@ -51,6 +51,7 @@ has decided yet.
 | Capture scope for the browser extension; every connection gets admin access today | Browser extension | Phase 3 |
 | `job.forget`: check log files and telemetry for traces | Log files, telemetry | Phase 5 |
 | `job.input` error 1105 (A-94) | Its follow-up PR | Unscheduled |
+| `job.list {ids}` answers under A-29's listing rule (at most 1,000 views and 4 MiB, the rest as `unlisted`); until then the UI reads full views 250 ids at a time (A-130), after which it goes back to 1,000 and reads the `unlisted` ones | The engine follow-up for A-130 | Unscheduled |
 | log `skippedCount` for logAfter gaps: dense entry seq as cursor, exact count, UI words from the PO (A-94) | Its follow-up PR; the UI words from the product owner | Unscheduled |
 
 Job data the API doesn't report, which the detail pane needs:

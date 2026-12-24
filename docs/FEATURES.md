@@ -1938,12 +1938,26 @@ visible while the row is hovered, focused, or selected:
 6. Cancel…, Remove…
 
 An action is listed when it applies to at least one selected job and acts
-on those jobs only. Inapplicable actions are hidden, not disabled.
+on those jobs only. Inapplicable actions are hidden, not disabled; the one
+exception is the limit on large selections below, where an action that applies
+is shown disabled because of how many downloads are selected.
 
-- **Copy URL** (`⌘/Ctrl+C`) applies to every selected job: it puts each job's
-  input on the clipboard, one per line in list order, and a toast says "Copied
-  URL" or "Copied {n} URLs". It needs no engine, so it stays while
-  disconnected.
+- **Copy URL** (`⌘/Ctrl+C`) applies to every selected job, up to 1,000: it puts
+  each job's input on the clipboard, one per line in list order, and a toast
+  says "Copied URL" or "Copied {n} URLs". It needs no engine, so it stays while
+  disconnected, copying the selected downloads the window holds.
+- **Copy URL**, **Open**, **Reveal**, **Edit…**, and **Re-download** act on up
+  to 1,000 selected downloads. With more selected they are disabled, together,
+  followed by one line that can't be chosen, "Select at most 1,000 downloads
+  for these.", which each describes to a screen reader and which the keyboard
+  reaches; the multi-selection pane shows the same line under its actions, and
+  their shortcuts show the toast "Select at most 1,000 downloads for this.".
+  Every other action works at any size. When every selected download is gone
+  by the time the action reads them, the toast "The selected downloads were
+  removed, so there's nothing to {edit | download again | copy | open |
+  reveal}." shows; when some are, it acts on the rest. While the engine is
+  disconnected, **Copy URL**, **Open**, and **Reveal** act on the selected
+  downloads the window holds.
 - **Move to queue ▸**, **Move to top**, and **Move to bottom** apply to
   unfinished jobs. The submenu lists the queues in the engine's order, leaving
   out one that holds every selected job, and moves only the jobs not already
