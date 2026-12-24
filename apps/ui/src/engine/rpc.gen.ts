@@ -1203,6 +1203,14 @@ export interface ListSort {
 }
 
 /**
+ * Why a link is refused before any protocol is asked (`data.rule` of
+ * `unsupported_locator`).
+ */
+export type LocatorRule = {
+  name: "unspecifiedAddress";
+};
+
+/**
  * One thing that happened to a job.
  */
 export type LogEntryView = {
@@ -1723,7 +1731,7 @@ export type RefusedBy = "store" | "disk" | "engine";
 /**
  * The rule a refused value broke (`data.rule`), told apart by its `name`.
  */
-export type RefusedRule = LimitRule | RetentionRule;
+export type RefusedRule = LimitRule | RetentionRule | LocatorRule;
 
 /**
  * What to do when the stored bytes cannot be confirmed against the source

@@ -2777,6 +2777,24 @@
         ],
         "type": "object"
       },
+      "LocatorRule": {
+        "description": "Why a link is refused before any protocol is asked (`data.rule` of\n`unsupported_locator`).",
+        "oneOf": [
+          {
+            "description": "Its host is `0.0.0.0` or `::`, which names no host: direct it\nreaches this machine, and through a proxy the proxy's (A-141).",
+            "properties": {
+              "name": {
+                "const": "unspecifiedAddress",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "LogEntryView": {
         "description": "One thing that happened to a job.",
         "oneOf": [
@@ -3919,12 +3937,12 @@
         "oneOf": [
           {
             "const": "http",
-            "description": "HTTP `CONNECT` over plain TCP.",
+            "description": "HTTP over plain TCP: a plain-http target's requests in absolute\nform, and a `CONNECT` tunnel for an `https` target.",
             "type": "string"
           },
           {
             "const": "https",
-            "description": "HTTP `CONNECT` over TLS to the proxy.",
+            "description": "The same over TLS to the proxy, its certificate always checked.",
             "type": "string"
           },
           {
@@ -4150,6 +4168,9 @@
           },
           {
             "$ref": "#/components/schemas/RetentionRule"
+          },
+          {
+            "$ref": "#/components/schemas/LocatorRule"
           }
         ],
         "description": "The rule a refused value broke (`data.rule`), told apart by its `name`."
