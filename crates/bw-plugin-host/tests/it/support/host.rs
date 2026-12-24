@@ -15,8 +15,8 @@ use bw_plugin_host::logs::{LogLine, PluginLogs};
 use bw_plugin_host::package::Package;
 use bw_testkit::fakes::{FakeNetEnv, ManualClock, MemoryState};
 
-use super::gate::Gate;
 use super::ticks::ManualTicker;
+use super::watched_state::{Hold, WatchedState};
 use super::{RESOLVER_MANIFEST, bwx};
 
 pub const NOW: Timestamp = Timestamp(1_700_000_000);
@@ -27,7 +27,7 @@ pub struct Harness {
     pub state: Arc<MemoryState>,
     pub logs: Arc<PluginLogs>,
     /// The store's gate, which every `kv.get` waits at.
-    pub gate: Arc<Gate>,
+    pub gate: Arc<WatchedState>,
     /// The host's epoch ticker, moved only by the test.
     pub ticks: ManualTicker,
     /// The host's record of each plugin's calls and faults.
@@ -52,12 +52,12 @@ impl Harness {
         let clock = Arc::new(ManualClock::new(NOW));
         let state = Arc::new(MemoryState::default());
         let logs = Arc::new(PluginLogs::default());
-        let gate = Arc::new(Gate::new(state.clone()));
-        let port: Arc<dyn PluginStatePort> = if is_gated { gate.clone() } else { state.clone() };
+        let hold = if is_gated { Hold::KvReads } else { Hold::Nothing };
+        let gate = Arc::new(WatchedState::new(state.clone(), hold));
         let ticks = ManualTicker::default();
         let activity = Arc::new(Activities::default());
         let ports = HostPorts {
-            state: port,
+            state: gate.clone(),
             clock: clock.clone(),
             net: Arc::new(FakeNetEnv::default()),
             logs: logs.clone(),

@@ -1,6 +1,8 @@
-//! A plugin store that holds the reading of one plugin's package until the
-//! test lets it through, and counts every package it reads, so a test can
-//! stop a start while it loads and see what else loads meanwhile.
+//! A plugin store over the testkit's memory store that a test can stop
+//! or damage: every `kv_get` held at a gate until the test opens it, one
+//! plugin's package held until the test lets it be read, or every
+//! package lost, as a damaged database would. It counts the packages it
+//! is asked for.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -10,26 +12,47 @@ use bw_core::plugin::PluginId;
 use bw_core::ports::{KvKey, KvListing, KvSet, KvWrite, PluginRecord, PluginStatePort, StateError};
 use bw_core::time::Timestamp;
 use bw_testkit::fakes::MemoryState;
-use tokio::sync::Semaphore;
+use tokio::sync::{Notify, Semaphore};
 
-pub struct HeldPackage {
+/// What the store stops or loses.
+#[derive(Clone, Debug, Default)]
+pub enum Hold {
+    /// Nothing: every call goes straight through.
+    #[default]
+    Nothing,
+    /// Every `kv_get` waits at the gate.
+    KvReads,
+    /// The reading of this plugin's package waits.
+    Package(PluginId),
+    /// No package is found.
+    LostPackages,
+}
+
+pub struct WatchedState {
     pub inner: Arc<MemoryState>,
-    held: PluginId,
+    hold: Hold,
+    reached: Notify,
     open: Semaphore,
     reads: Mutex<BTreeMap<PluginId, usize>>,
 }
 
-impl HeldPackage {
-    pub fn new(inner: Arc<MemoryState>, held: PluginId) -> Self {
+impl WatchedState {
+    pub fn new(inner: Arc<MemoryState>, hold: Hold) -> Self {
         Self {
             inner,
-            held,
+            hold,
+            reached: Notify::new(),
             open: Semaphore::new(0),
             reads: Mutex::default(),
         }
     }
 
-    /// Lets the held package be read.
+    /// Waits until a call is held.
+    pub async fn reached(&self) {
+        self.reached.notified().await;
+    }
+
+    /// Lets one held call through.
     pub fn open(&self) {
         self.open.add_permits(1);
     }
@@ -38,10 +61,15 @@ impl HeldPackage {
     pub fn reads(&self, id: &PluginId) -> usize {
         self.reads.lock().expect("reads").get(id).copied().unwrap_or(0)
     }
+
+    async fn wait_at_gate(&self) {
+        self.reached.notify_one();
+        let _permit = self.open.acquire().await.expect("the gate stays");
+    }
 }
 
 #[async_trait]
-impl PluginStatePort for HeldPackage {
+impl PluginStatePort for WatchedState {
     async fn plugins(&self) -> Result<Vec<PluginRecord>, StateError> {
         self.inner.plugins().await
     }
@@ -52,8 +80,10 @@ impl PluginStatePort for HeldPackage {
 
     async fn plugin_package(&self, id: &PluginId) -> Result<Option<Vec<u8>>, StateError> {
         *self.reads.lock().expect("reads").entry(id.clone()).or_default() += 1;
-        if *id == self.held {
-            let _permit = self.open.acquire().await.expect("the gate stays");
+        match &self.hold {
+            Hold::LostPackages => return Ok(None),
+            Hold::Package(held) if held == id => self.wait_at_gate().await,
+            _ => {}
         }
         self.inner.plugin_package(id).await
     }
@@ -67,6 +97,9 @@ impl PluginStatePort for HeldPackage {
     }
 
     async fn kv_get(&self, key: &KvKey, now: Timestamp) -> Result<Option<Vec<u8>>, StateError> {
+        if matches!(self.hold, Hold::KvReads) {
+            self.wait_at_gate().await;
+        }
         self.inner.kv_get(key, now).await
     }
 

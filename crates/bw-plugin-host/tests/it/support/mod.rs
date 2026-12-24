@@ -3,14 +3,12 @@
 //! needed.
 
 pub mod fixture;
-pub mod gate;
 pub mod guest;
-pub mod held_package;
 pub mod host;
 pub mod lifecycle;
-pub mod packageless;
 pub mod ticks;
 pub mod timing;
+pub mod watched_state;
 
 use std::io::{Cursor, Write};
 use std::path::PathBuf;

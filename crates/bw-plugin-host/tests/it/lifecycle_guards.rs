@@ -7,7 +7,7 @@ use std::time::Duration;
 use crate::support::guest::Guest;
 use crate::support::host::id;
 use crate::support::lifecycle::Plugins;
-use crate::support::packageless::Packageless;
+use crate::support::watched_state::{Hold, WatchedState};
 use crate::support::timing::poll_once;
 use bw_core::api::plugin::PluginStatus;
 use bw_core::plugin::{Capability, PluginId};
@@ -247,7 +247,7 @@ async fn exiting_stops_every_plugin_at_once_within_one_timeout() {
 #[tokio::test]
 async fn a_plugin_whose_package_is_gone_stays_off_at_resume_and_says_why() {
     let state = Arc::new(MemoryState::default());
-    let port = Arc::new(Packageless { inner: state.clone() });
+    let port = Arc::new(WatchedState::new(state.clone(), Hold::LostPackages));
     let plugins = Plugins::reading(port, state);
     plugins
         .stored("dev.example.releases", &Guest::new().build())

@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::task::Poll;
 
 use crate::support::guest::Guest;
-use crate::support::held_package::HeldPackage;
+use crate::support::watched_state::{Hold, WatchedState};
 use crate::support::lifecycle::Plugins;
 use crate::support::timing::poll_once;
 use bw_core::plugin::{PluginChange, PluginId};
@@ -25,9 +25,9 @@ fn plugin(id: &str) -> PluginId {
 }
 
 /// Both plugins stored on, neither running, the first one's package held.
-async fn stored() -> (Plugins, Arc<HeldPackage>) {
+async fn stored() -> (Plugins, Arc<WatchedState>) {
     let state = Arc::new(MemoryState::default());
-    let port = Arc::new(HeldPackage::new(state.clone(), plugin(HELD)));
+    let port = Arc::new(WatchedState::new(state.clone(), Hold::Package(plugin(HELD))));
     let plugins = Plugins::reading(port.clone(), state);
     for id in [HELD, OTHER] {
         plugins.stored(id, &Guest::new().build()).await;
@@ -37,7 +37,7 @@ async fn stored() -> (Plugins, Arc<HeldPackage>) {
 
 /// Starts `start`, held as it reads its package, then checks that turning
 /// the other plugin off goes through at once.
-async fn holds_no_change<F: Future>(plugins: &Plugins, held: &HeldPackage, start: F) {
+async fn holds_no_change<F: Future>(plugins: &Plugins, held: &WatchedState, start: F) {
     let mut start = std::pin::pin!(start);
     assert!(poll_once(&mut start).await.is_pending(), "held at its package");
     let other = plugin(OTHER);
