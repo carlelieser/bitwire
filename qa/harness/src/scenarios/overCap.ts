@@ -36,9 +36,9 @@ function readMenu(): MenuRow[] {
   }));
 }
 
-/** The links: one address that answers 404, made distinct by a query, so 1,001 downloads cost no disk. */
+/** The links: one 1 KiB file, made distinct by a query, so 1,001 downloads cost about 1 MB. */
 function links(): string[] {
-  const path = fixtureById("FX-404").path;
+  const path = fixtureById("FX-TINY").path;
   return Array.from({ length: COUNT }, (_, index) => `${FIXTURE_ORIGIN}${path}?n=${index + 1}`);
 }
 
@@ -47,9 +47,15 @@ async function addAll(context: ScenarioContext): Promise<boolean> {
   await copyFileThroughEditor(context, links().join("\n"));
   await openAddDialog(machine, 5_000);
   await press(context.hypervisor, ["ctrl", "v"]);
-  const rows = await waitFor("every pasted row probed", 180_000, async () => {
+  // The dialog draws only the rows in view, so "probed" is read as: rows are listed and none says Checking, twice 2 s apart.
+  let wasQuiet = false;
+  const rows = await waitFor("every pasted row probed", 300_000, async () => {
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
     const now = await addDialogRows(machine.app);
-    return now.count >= COUNT && !now.isChecking ? now : undefined;
+    const isQuiet = now.count > 0 && !now.isChecking;
+    const isDone = isQuiet && wasQuiet;
+    wasQuiet = isQuiet;
+    return isDone ? now : undefined;
   }).catch(async () => addDialogRows(machine.app));
   const shots = await context.evidence.step("step1-dialog", machine.app);
   await clickDownload(machine.app, 10_000).catch(() => undefined);
@@ -59,13 +65,13 @@ async function addAll(context: ScenarioContext): Promise<boolean> {
     const jobs = await engine.jobs();
     return jobs.length >= COUNT ? jobs.length : undefined;
   }).catch(async () => (await engine.jobs()).length);
-  context.record.verify(LSU2.added, { isMet: listed === COUNT, observed: `rows the add dialog listed: ${rows.count} (still checking: ${rows.isChecking})\ndownloads the engine lists: ${listed}`, evidence: shots });
+  context.record.verify(LSU2.added, { isMet: listed === COUNT, observed: `rows the add dialog had drawn (it draws only those in view): ${rows.count} (still checking: ${rows.isChecking})\ndownloads the engine lists: ${listed}`, evidence: shots });
   return listed === COUNT;
 }
 
 async function checkMenuAndPane(context: ScenarioContext): Promise<boolean> {
   const app = await context.launchedApp();
-  await app.browser.$(".job-row").click();
+  await app.browser.$$(".job-row")[0]?.click();
   await press(context.hypervisor, ["ctrl", "a"]);
   await press(context.hypervisor, ["shift", "f10"]);
   await waitFor("the context menu opens", 5_000, async () => ((await app.browser.$('[role="menu"]').isExisting()) ? true : undefined));
