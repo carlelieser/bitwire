@@ -11,7 +11,7 @@ export const LAUNCH_STDERR = "/tmp/qa-launcher.stderr";
 
 /**
  * What the launcher entries run: notes whether each token variable is set, then becomes the app. With `trace` as its
- * second argument the app runs with the Wayland protocol trace on and its stderr appended to `LAUNCH_STDERR`.
+ * second argument the app runs with the Wayland protocol trace on. Its stderr is appended to `LAUNCH_STDERR` either way.
  */
 const START_SCRIPT = `#!/bin/sh
 for name in XDG_ACTIVATION_TOKEN DESKTOP_STARTUP_ID; do
@@ -19,7 +19,7 @@ for name in XDG_ACTIVATION_TOKEN DESKTOP_STARTUP_ID; do
   if [ -n "$value" ]; then echo "$1 $name set"; else echo "$1 $name unset"; fi
 done >> ${LAUNCH_NOTES}
 if [ "\${2:-}" = trace ]; then WAYLAND_DEBUG=1 exec /home/qa/app/bitwire-desktop 2>> ${LAUNCH_STDERR}; fi
-exec /home/qa/app/bitwire-desktop
+exec /home/qa/app/bitwire-desktop 2>> ${LAUNCH_STDERR}
 `;
 
 export type LauncherEntry = { file: string; name: string; hasStartupNotify: boolean; isTraced?: boolean };
