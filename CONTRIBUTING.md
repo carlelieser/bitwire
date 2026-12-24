@@ -137,3 +137,24 @@ scans the library code of the test-support crates (`bw-testkit`): that code
 names no Tokio timer, sleep, or clock read, and waits on the clock a test
 injects, a gate, or an event instead. A place that reads the clock only as an origin and never waits on it can go on the
 allow-list in `xtask/src/test_time.rs`, with its reason.
+
+`cargo xtask check-release-features` fails when a release build would
+turn on the desktop shell's test-only `qa-webdriver` feature: through the
+shell's default features, or named in a Tauri config of the shell, a
+workflow, the root `package.json`, or `.cargo/config.toml`.
+
+## Checks
+
+GitHub CI is off, so these run on your machine before a pull request
+merges, each on its own, from the repository root:
+
+```sh
+cargo fmt --all --check
+cargo xtask check-layers
+cargo xtask check-test-time
+cargo xtask check-release-features
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo nextest run --workspace --locked --no-fail-fast
+```
+
+and, in `apps/ui`, `pnpm check`, `pnpm test` and `pnpm build`.
