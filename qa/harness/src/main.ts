@@ -7,7 +7,9 @@ import { FIXTURES } from "./fixtures/catalog.ts";
 import { fixtureDigest } from "./fixtures/content.ts";
 import { FixtureServer } from "./fixtures/server.ts";
 import { LoadGate } from "./hypervisor/load.ts";
+import type { Hypervisor } from "./hypervisor/hypervisor.ts";
 import { QemuHypervisor } from "./hypervisor/qemu.ts";
+import { TartHypervisor } from "./hypervisor/tart.ts";
 import { SharedGuests } from "./run/guests.ts";
 import { renderReport, type RunIdentity } from "./run/report.ts";
 import type { ScenarioResult } from "./run/result.ts";
@@ -49,7 +51,9 @@ await (isAlone ? guests.enterAlone(runDir, 2 * 60 * 60_000) : guests.enter(runDi
 await guests.observe();
 const fixtures = new FixtureServer(join(runDir, "fixture-requests.jsonl"));
 await fixtures.listen(config.fixturePort);
-const hypervisor = new QemuHypervisor(config.vm, config.fixturePort, new LoadGate(join(runDir, "host-load.log")));
+const load = new LoadGate(join(runDir, "host-load.log"));
+// macOS guests run under tart (A-134); Linux, and Windows when it has a guest, under QEMU.
+const hypervisor: Hypervisor = config.vm.platform === "macos" ? new TartHypervisor(config.vm, load) : new QemuHypervisor(config.vm, config.fixturePort, load);
 if (values.soak) {
   const setup = { config, hypervisor, fixtures, runDir, buildDir: values.build };
   const tier = values.tier === "v1.0" ? "v1.0" : "v0.1";
