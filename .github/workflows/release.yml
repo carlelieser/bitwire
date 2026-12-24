@@ -45,6 +45,10 @@ jobs:
             export PATH="$HOME/.cargo/bin:$PATH"
           fi
           rustup toolchain install
+      - name: Tag names the workspace version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: cargo xtask release-check --tag "$GITHUB_REF_NAME"
       - name: Install WebKitGTK and packaging tools (Linux)
         if: runner.os == 'Linux'
         run: |
