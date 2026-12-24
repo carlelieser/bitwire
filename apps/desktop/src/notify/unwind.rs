@@ -8,6 +8,9 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 /// the system's code, and the caller goes on to answer the system.
 pub fn contained(what: &'static str, body: impl FnOnce()) {
     if catch_unwind(AssertUnwindSafe(body)).is_err() {
-        eprintln!("bitwire: {what} panicked; the system is answered all the same");
+        crate::logged::failed(
+            what,
+            crate::logged::Why::Said("it panicked; the system is answered all the same"),
+        );
     }
 }

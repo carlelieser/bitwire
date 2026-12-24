@@ -48,7 +48,7 @@ pub fn stop(_app: &AppHandle) {
         tokio::time::timeout(AT_QUIT, close_all(bus, shown)).await.is_ok()
     });
     if !is_closed {
-        eprintln!("bitwire: the notification server did not answer as Bitwire quit");
+        crate::logged::said("the notification server did not answer as Bitwire quit");
     }
 }
 

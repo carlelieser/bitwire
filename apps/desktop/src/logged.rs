@@ -45,7 +45,8 @@ impl From<&io::Error> for Why {
 static WRITTEN_TO: Mutex<Option<Box<dyn Write + Send>>> = Mutex::new(None);
 
 /// Sends every later line to `writer` instead of stderr, so a test reads
-/// what the shell's own sites write.
+/// what the shell's own sites write. The log file sink's writer takes this
+/// place when it is built.
 pub fn write_to(writer: Box<dyn Write + Send>) {
     *WRITTEN_TO.lock().unwrap_or_else(PoisonError::into_inner) = Some(writer);
 }

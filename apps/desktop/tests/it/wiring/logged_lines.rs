@@ -88,6 +88,18 @@ fn a_refused_notification_is_logged_without_its_cause_or_the_job() {
     }
 }
 
+#[test]
+fn a_callback_that_panics_is_logged_by_what_it_is_never_its_message() {
+    let captured = Captured::start();
+
+    notify::unwind::contained("a notification callback", || panic!("{SENTINEL}.iso"));
+
+    assert_eq!(
+        captured.lines(),
+        ["bitwire: a notification callback (it panicked; the system is answered all the same)"]
+    );
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_tray_logs_the_step_it_cannot_take_never_the_sentence_why() {
     let captured = Captured::start();
