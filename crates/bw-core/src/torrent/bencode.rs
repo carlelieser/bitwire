@@ -51,14 +51,6 @@ pub struct Dict<'a> {
 }
 
 impl<'a> Dict<'a> {
-    /// A dictionary built in code rather than decoded; its span is empty.
-    pub fn from_entries(entries: Vec<(&'a [u8], Value<'a>)>) -> Self {
-        Self {
-            entries: entries.into_boxed_slice(),
-            span: 0..0,
-        }
-    }
-
     pub fn get(&self, key: &str) -> Option<&Value<'a>> {
         self.entries
             .iter()

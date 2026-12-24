@@ -47,7 +47,6 @@ fn named(n: u64) -> (String, Locator) {
 pub fn job(n: u64, jobs: u64) -> JobRecord {
     let (name, input) = named(n);
     let is_rare = n.is_multiple_of(1_000);
-    let category = if is_rare { RARE_CATEGORY } else { OTHER };
     JobRecord {
         id: JobId::from_parts(n + 1, u128::from(n)),
         queue: if is_rare { RARE } else { MAIN },
@@ -59,6 +58,9 @@ pub fn job(n: u64, jobs: u64) -> JobRecord {
         completed_bytes: 0,
         created_at: Timestamp(FIRST_ADDED + i64::try_from(n).expect("small") * 60),
         completed_at: None,
+        completion: None,
+        ages_from: None,
+        ageing_at: None,
         error_message: None,
         error_detail: None,
         error_challenge: None,
@@ -76,7 +78,7 @@ pub fn job(n: u64, jobs: u64) -> JobRecord {
         download_limit: None,
         ignores_content_digest: false,
         has_seen_content_digest: false,
-        category: category.to_owned(),
+        category: if is_rare { RARE_CATEGORY } else { OTHER }.to_owned(),
         is_category_chosen: false,
         is_folder_by_category: false,
         is_file_replaced: false,

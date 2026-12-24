@@ -28,6 +28,8 @@ pub enum Fault {
     Held { after: u64, gate: Gate },
     /// Send the response headers only once the gate lets a frame through.
     HeldHeaders(Gate),
+    /// Answer as [`Fault::TooManyRequests`] once the gate lets a frame through.
+    HeldTooManyRequests { retry_after: Duration, gate: Gate },
 }
 
 /// Where the server holds a response until the test lets it go: one body

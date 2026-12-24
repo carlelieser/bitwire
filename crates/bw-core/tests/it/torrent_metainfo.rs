@@ -1,7 +1,7 @@
 //! Torrents of each version parse to their info hashes, files, and piece
 //! layout; torrents that break BEP 3 or BEP 52 are refused with the reason.
 
-use bw_core::torrent::{FileSpan, Metainfo, MetainfoErrorKind, TorrentVersion};
+use bw_core::torrent::{FileSpan, Metainfo, MetainfoErrorKind, TorrentVersion, limits};
 use bw_testkit::torrent::{Bencode, TorrentBuilder, Version};
 
 const PIECE: u64 = 16 * 1024;
@@ -165,8 +165,10 @@ fn refuses_torrents_that_break_their_own_rules() {
     assert_eq!(refusal(&not_a_power), MetainfoErrorKind::InvalidPieceLength);
     let short_pieces = with_info(&v1, |info| info.insert("pieces", Bencode::Bytes(vec![0; 20])));
     assert_eq!(refusal(&short_pieces), MetainfoErrorKind::InvalidPieces);
-    let no_name = with_info(&v1, |info| info.insert("name", Bencode::text("..")));
-    assert_eq!(refusal(&no_name), MetainfoErrorKind::MissingName);
+    for nothing in ["..", "...", "\u{202E}", "\u{200B}"] {
+        let no_name = with_info(&v1, |info| info.insert("name", Bencode::text(nothing)));
+        assert_eq!(refusal(&no_name), MetainfoErrorKind::MissingName, "{nothing:?}");
+    }
     let v3 = with_info(&two_files(Version::V2), |info| {
         info.insert("meta version", Bencode::Integer(3))
     });
@@ -225,7 +227,7 @@ fn refuses_sizes_past_what_a_file_system_holds() {
 
 #[test]
 fn refuses_input_past_the_size_bound_before_reading_it() {
-    let oversized = vec![b'd'; 32 * 1024 * 1024 + 1];
+    let oversized = vec![b'd'; limits::MAX_METAINFO_BYTES + 1];
     assert_eq!(refusal(&oversized), MetainfoErrorKind::TooLarge);
 }
 
@@ -235,7 +237,7 @@ fn reads_an_info_dictionary_sent_for_a_magnet_link() {
     let info = Bencode::Dict(Default::default());
     let mut root = builder.root();
     let info_bytes = std::mem::replace(root.entry("info").expect("info"), info).encode();
-    let torrent = Metainfo::from_info(&info_bytes).expect("parses");
+    let torrent = Metainfo::from_stored_info(&info_bytes).expect("parses");
     let (sha1, sha256) = builder.info_hashes();
     assert_eq!(torrent.info_hashes().v1(), Some(sha1));
     assert_eq!(torrent.info_hashes().v2(), Some(sha256));
@@ -270,4 +272,22 @@ fn files_deep_in_one_folder_share_its_folders_in_every_version() {
         assert_eq!(names, expected, "{version:?}");
         assert_eq!(torrent.path(0).len(), 50, "{version:?}");
     }
+}
+
+#[test]
+fn reasons_name_the_bounds_they_hold() {
+    let reasons = [
+        MetainfoErrorKind::TooLarge,
+        MetainfoErrorKind::PathTooDeep,
+        MetainfoErrorKind::TooManyFiles,
+    ]
+    .map(MetainfoErrorKind::reason);
+    assert_eq!(
+        reasons,
+        [
+            "the torrent is larger than 10,000,000 bytes",
+            "a file in the torrent is nested more than 64 folders deep",
+            "the torrent has more than 500,000 files",
+        ]
+    );
 }

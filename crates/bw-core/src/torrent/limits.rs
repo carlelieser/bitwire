@@ -5,14 +5,17 @@
 use super::bencode::DecodeLimits;
 
 /// The largest `.torrent` file, and the largest info dictionary a peer may
-/// announce for a magnet link (`metadata_size`, BEP 9).
-pub const MAX_METAINFO_BYTES: usize = 32 * 1024 * 1024;
+/// announce for a magnet link (`metadata_size`, BEP 9): libtorrent's
+/// `load_torrent_limits::max_buffer_size`.
+pub const MAX_METAINFO_BYTES: usize = 10_000_000;
 
-/// Nesting and value counts of one decode. 3,000,000 values is the bound
-/// libtorrent itself sets by default (`max_decode_tokens`); a decode then
-/// holds at most 108 MB (36 bytes a value, `bencode`).
+/// Nesting and value counts of one decode, libtorrent's
+/// `load_torrent_limits::max_decode_depth` and `max_decode_tokens`. A v2
+/// file tree nests one level a folder, so 100 leaves room for the 64
+/// folders `MAX_PATH_DEPTH` allows. A decode holds at most 108 MB (36
+/// bytes a value, `bencode`).
 pub const DECODE: DecodeLimits = DecodeLimits {
-    max_depth: 64,
+    max_depth: 100,
     max_values: 3_000_000,
 };
 
@@ -30,7 +33,7 @@ pub const MAX_PATH_COMPONENTS: usize = 3_000_000;
 /// Bytes of path components over every file, each file's counted whole.
 pub const MAX_PATH_BYTES: usize = 32 * 1024 * 1024;
 
-/// Pieces in one torrent (libtorrent's own bound).
+/// Pieces in one torrent, libtorrent's `load_torrent_limits::max_pieces`.
 pub const MAX_PIECES: u64 = 0x0020_0000;
 
 /// The smallest piece; v2 requires it, and smaller v1 pieces are refused too.
