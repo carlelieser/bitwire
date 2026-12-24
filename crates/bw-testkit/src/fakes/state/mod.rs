@@ -239,6 +239,15 @@ impl StatePort for MemoryState {
         Ok(job_match::as_ids(page, query.order))
     }
 
+    async fn id_prefix_lengths(&self, ids: &[JobId]) -> Result<Vec<usize>, StateError> {
+        self.read(|data| {
+            let stored: Vec<String> = data.jobs.keys().map(JobId::to_string).collect();
+            ids.iter()
+                .map(|id| job_match::id_prefix_length(&stored, &id.to_string()))
+                .collect()
+        })
+    }
+
     async fn count_jobs(&self, filter: &JobMatch) -> Result<u64, StateError> {
         self.read(|data| job_match::count(data.jobs.values().map(AsRef::as_ref), filter))
     }

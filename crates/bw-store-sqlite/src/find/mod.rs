@@ -13,6 +13,7 @@ mod list;
 #[cfg(test)]
 mod list_tests;
 mod named;
+mod neighbours;
 mod order;
 mod page;
 #[cfg(test)]
@@ -38,6 +39,7 @@ use self::states::{StateColumn, add_states};
 use crate::codec::{from_sql_int, to_sql_int};
 
 pub use self::list::{list_job_ids, list_jobs};
+pub use self::neighbours::id_prefix_lengths;
 
 /// A text search, or filters, keeping more jobs than this walk the order's
 /// index as `walk` lets them; ones keeping fewer read their jobs and sort
