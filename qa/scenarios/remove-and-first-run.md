@@ -80,7 +80,7 @@ to `qa-base`.
      - Check 1.2 [D4]: the window is 1200 × 780 pt (guest's scale applied), centered; its minimum size is 880 × 560 pt (resize attempt below it stops there). In the Linux VM (1440 × 900) GNOME maximizes a window that large, so the check is BLOCKED there as an environment limit until the VM's display is larger.
   2. Choose **Skip setup** — wait: main window content, bound 5 s.
      - Check 2.1 [D3]: the All view with its first-run empty state.
-     - Check 2.2 [D2]: `settings.get` shows the download folder is the OS Downloads folder, category sorting off, launch at login off, usage statistics and crash reports off.
+     - Check 2.2 [D2]: `settings.get` shows the download folder is the OS Downloads folder, category sorting off, launch at login off, crash reports (`telemetry.crash_reports`) off. No usage statistics setting is read: FEATURES §F-7.3 says Bitwire collects none and shows no switch for them.
   3. Quit and start the app again — wait: main window, bound 10 s.
      - Check 3.1 [D2]: no welcome flow.
 - Goal: the person lands in the main window with documented defaults.
