@@ -47,6 +47,7 @@ async function prepare(context: ScenarioContext): Promise<Windows> {
   await chooseSection(machine, "Categories", 5_000);
   await fillCategorySheet(machine, { name: "Raw data", extensions: ["bin\n"], folder: BINS });
   await addCategory(machine, "Raw data", 5_000);
+  await app.browser.closeWindow();
   await app.browser.switchToWindow(main);
   await addThroughDialog(context, [fixtureUrl("FX-SMALL"), fixtureUrl("FX-SIDECAR")], "setup-add");
   await waitForState(context, "small.bin", "complete", 60_000);
