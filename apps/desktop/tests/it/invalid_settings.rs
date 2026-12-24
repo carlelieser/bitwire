@@ -26,10 +26,11 @@ fn engine() {
     };
     let runtime = tokio::runtime::Runtime::new().expect("runtime");
     runtime.block_on(async {
-        let mut config = EngineConfig::for_data_dir(data_dir.into()).with_policy(Arc::new(NoPolicy));
-        if let Some(config_dir) = std::env::var_os(CONFIG_DIR) {
-            config.config_dir = config_dir.into();
-        }
+        let config = match std::env::var_os(CONFIG_DIR) {
+            Some(config_dir) => EngineConfig::for_folders(data_dir.into(), config_dir.into()),
+            None => EngineConfig::for_data_dir(data_dir.into()),
+        };
+        let mut config = config.with_policy(Arc::new(NoPolicy));
         if let Some(policy) = std::env::var_os(POLICY) {
             config = config.with_policy(Arc::new(TomlPolicy::new(policy.into())));
         }
