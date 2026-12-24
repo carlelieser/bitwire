@@ -20,32 +20,46 @@ export interface SettingsWindowProps {
   transport: EngineTransport;
   shell: Shell;
   client: ClientSettingsStore;
-  /** The engine's plugins; without, the engine's gateway, which has none yet. */
+  /** Plugins the window is given as they are. */
   plugins?: PluginGateway | undefined;
+  /** The gateway for the methods `api.hello` listed (A-103); without either, the window shows no plugins. */
+  pluginsFor?: ((methods: readonly string[]) => PluginGateway) | undefined;
 }
 
 /** The window inside the plugins it shows. */
 export function SettingsWindow(props: SettingsWindowProps) {
+  const connection = createConnection(props.transport);
+  /** The methods the engine listed when last connected, as one key: the window's plugins start again when the list changes. */
+  const listed = createMemo<string>((previous) => {
+    const current = connection.connection();
+    return current.kind === "connected" ? current.info.methods.join(",") : previous;
+  }, "");
+  const gatewayFor = (key: string) => props.plugins ?? (key === "" ? undefined : props.pluginsFor?.(key.split(",")));
   return (
-    <PluginsProvider gateway={props.plugins} ports={props.shell}>
-      <SettingsContent {...props} />
-    </PluginsProvider>
+    <For each={[listed()]}>
+      {(key) => (
+        <PluginsProvider gateway={gatewayFor(key)} ports={props.shell}>
+          <SettingsContent {...props} connection={connection} />
+        </PluginsProvider>
+      )}
+    </For>
   );
 }
 
-function SettingsContent(props: SettingsWindowProps) {
-  const connection = createConnection(props.transport);
+function SettingsContent(props: SettingsWindowProps & { connection: EngineConnection }) {
+  const connection = props.connection;
   const api = new EngineApi(props.transport);
   const engine = createEngineSettings(api, props.transport, connection.isConnected);
   const dataDir = createMemo<string | undefined>((previous) => {
     const current = connection.connection();
     return current.kind === "connected" ? current.info.dataDir : previous;
   });
-  const sections = sectionsFor(navigator.platform, usePlugins()?.gateway.isAvailable === true);
-  const known = (name: string | null) => sections.find((section) => section.id === parseSection(name))?.id;
+  const plugins = usePlugins();
+  const sections = createMemo(() => sectionsFor(navigator.platform, plugins?.gateway.isAvailable === true));
+  const known = (name: string | null) => sections().find((section) => section.id === parseSection(name))?.id;
   const [query, setQuery] = createSignal("");
   const [chosen, setChosen] = createSignal<SectionId>(known(new URLSearchParams(location.search).get("section")) ?? "general");
-  const found = createMemo(() => search(sections, query()));
+  const found = createMemo(() => search(sections(), query()));
   const shown = () => (query().trim() === "" ? found().filter((section) => section.id === chosen()) : found());
   const choose = (id: SectionId) => {
     setQuery("");

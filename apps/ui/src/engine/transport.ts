@@ -9,6 +9,8 @@ export interface EngineInfo {
   apiVersion: number;
   /** Where the engine keeps its data on this device. */
   dataDir: string;
+  /** The sorted names of the methods the engine serves this connection, from `api.hello`. */
+  methods: readonly string[];
 }
 
 /** What the shell found out about why the engine did not start. */

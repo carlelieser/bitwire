@@ -26,6 +26,9 @@ import { checkDuplicates } from "./fakeDuplicates";
 import { jobCounts } from "./fakeCounts";
 import { previewNames } from "./fakeNames";
 import { fakeEnginePlugins } from "./fakeEnginePlugins";
+import { pluginEngineMethods } from "./fakePluginEngine";
+import { FakePlugins } from "./fakePlugins";
+import { MAIN_PLUGIN_METHODS } from "./pluginMethods";
 import { type Placed, sortedOrKept } from "./fakePaths";
 import { probeWaitMs } from "./probes";
 import { refused } from "./refusals";
@@ -49,6 +52,8 @@ export class FakeEngine implements EngineMethods {
   private readonly settings: FakeSettings;
   /** Whether the scenario's engine runs plugins, so probe answers name them and adds check their values. */
   private readonly hasPlugins: boolean;
+  /** What `api.hello` lists. */
+  readonly methods: readonly string[];
   private readonly simulation: Simulation;
   private readonly undo: FakeUndo;
   private readonly space: Scenario["space"];
@@ -61,6 +66,10 @@ export class FakeEngine implements EngineMethods {
   constructor(scenario: Scenario, now: number) {
     const sample = scenario.jobs(now);
     this.hasPlugins = scenario.hasPlugins === true;
+    this.methods = scenario.pluginMethods ?? MAIN_PLUGIN_METHODS;
+    if (scenario.hasEnginePlugins === true) {
+      Object.assign(this, pluginEngineMethods(new FakePlugins(), this.bus));
+    }
     this.pluginSignIns = new Set(sample.pluginSignIns ?? []);
     const queueList = scenario.queues();
     this.jobs = new FakeJobs(sample.jobs, this.bus, queueList.find((queue) => queue.isDefault)?.id ?? "");

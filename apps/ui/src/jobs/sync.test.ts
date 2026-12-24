@@ -25,7 +25,7 @@ class FakeEngine implements EngineTransport {
     this.release();
   }
 
-  connect = () => Promise.resolve({ engine: "0", apiVersion: 1, dataDir: "/data" });
+  connect = () => Promise.resolve({ engine: "0", apiVersion: 1, dataDir: "/data", methods: [] });
 
   restart = this.connect;
 

@@ -3,11 +3,12 @@
 
 import { LinkError } from "../engine/errors";
 import type { EngineChange, EngineInfo, EngineNotification, EngineTransport } from "../engine/transport";
+import { MAIN_PLUGIN_METHODS } from "./pluginMethods";
 import type { FakeEngine } from "./engine";
 import { refused } from "./refusals";
 import type { ConnectionPlan } from "./scenario";
 
-export const ENGINE_INFO: EngineInfo = { engine: "0.1.0-preview", apiVersion: 1, dataDir: "/Users/preview/Library/Application Support/Bitwire" };
+export const ENGINE_INFO: EngineInfo = { engine: "0.1.0-preview", apiVersion: 1, dataDir: "/Users/preview/Library/Application Support/Bitwire", methods: MAIN_PLUGIN_METHODS };
 
 type Listener = (notification: EngineNotification) => void;
 type Handler = (params?: unknown) => Promise<unknown>;
@@ -51,7 +52,7 @@ export class FakeTransport implements EngineTransport {
     if (this.plan.kind === "drops" && this.attempts === 1) {
       this.timers.after(() => this.drop(), this.plan.afterMs);
     }
-    return ENGINE_INFO;
+    return { ...ENGINE_INFO, methods: this.engine.methods };
   }
 
   async restart(): Promise<EngineInfo> {
@@ -71,6 +72,9 @@ export class FakeTransport implements EngineTransport {
   async call(method: string, params?: unknown): Promise<unknown> {
     if (!this.isUp) {
       throw new LinkError({ kind: "notConnected" });
+    }
+    if (method.startsWith("plugin.") && !this.engine.methods.includes(method)) {
+      throw refused({ kind: "method_not_found" }, `unknown method ${method}`);
     }
     const handler = Reflect.get(this.engine, handlerName(method)) as Handler | undefined;
     if (typeof handler !== "function") {
