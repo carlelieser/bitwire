@@ -62,11 +62,11 @@ fn work(oracle: &mut Oracle, op: &StorageOp) -> Result<(), String> {
     if op.operation != "trash" && is_listed_part(oracle, &op.path) {
         return Ok(());
     }
-    let learned = oracle
-        .taken
-        .iter_mut()
-        .filter(|one| !one.is_ended)
-        .position(|one| one.learn(op));
+    // The latest removal that took the path is the one whose work it is:
+    // an older one on the same name settled before the name was let go.
+    let learned = oracle.taken.iter_mut().enumerate().rev();
+    let mut learned = learned.filter(|(_, one)| !one.is_ended);
+    let learned = learned.find_map(|(index, one)| one.learn(op).then_some(index));
     if let Some(index) = learned {
         oracle.coverage.storage(op);
         halted(oracle, index, op.operation);
