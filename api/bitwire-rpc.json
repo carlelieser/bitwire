@@ -4992,6 +4992,12 @@
           "update.check": {
             "description": "Whether the desktop app looks for updates by itself.",
             "type": "boolean"
+          },
+          "welcome.version": {
+            "description": "The welcome flow last finished or skipped; 0 until one is.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
@@ -5021,6 +5027,7 @@
           "tls.insecure_hosts",
           "engine.idle_exit",
           "plugins.allow_sideload",
+          "welcome.version",
           "sources"
         ],
         "type": "object"
@@ -6933,6 +6940,19 @@
               "null"
             ]
           }
+        },
+        {
+          "name": "welcome.version",
+          "required": false,
+          "schema": {
+            "description": "The welcome flow last finished or skipped.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
         }
       ],
       "result": {
@@ -6952,7 +6972,7 @@
           "name": "keys",
           "required": false,
           "schema": {
-            "description": "The keys to reset, such as `connections.per_job`; every one but the categories when absent.",
+            "description": "The keys to reset, such as `connections.per_job`; every one but the categories and `welcome.version` when absent.",
             "items": {
               "type": "string"
             },
@@ -6969,7 +6989,7 @@
           "$ref": "#/components/schemas/SettingsView"
         }
       },
-      "summary": "Puts the given settings back to the defaults; with no keys, every setting but the categories.",
+      "summary": "Puts the given settings back to the defaults; with no keys, every setting but the categories and `welcome.version`.",
       "x-scope": "admin"
     },
     {
