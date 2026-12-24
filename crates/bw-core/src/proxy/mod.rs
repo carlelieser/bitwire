@@ -1,5 +1,5 @@
 //! Which proxy a connection goes through (FEATURES F-2.5, ARCHITECTURE
-//! §7.1): the mode, the manual proxy, and the hosts that bypass it.
+//! §12.3): the mode, the manual proxy, and the hosts that bypass it.
 
 mod bypass;
 
@@ -31,10 +31,11 @@ pub enum ProxyMode {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum ProxyKind {
-    /// HTTP `CONNECT` over plain TCP.
+    /// HTTP over plain TCP: a plain-http target's requests in absolute
+    /// form, and a `CONNECT` tunnel for an `https` target.
     #[default]
     Http,
-    /// HTTP `CONNECT` over TLS to the proxy.
+    /// The same over TLS to the proxy, its certificate always checked.
     Https,
     /// SOCKS5 (RFC 1928).
     Socks5,

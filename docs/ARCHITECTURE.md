@@ -2714,7 +2714,7 @@ the frame limit (§9.2).
 | 1102 | `invalid_state`       | Transition not allowed from the current state        |
 | 1103 | `duplicate`           | Input matches an existing job (`data.jobId`)         |
 | 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`, or a sign-in's, with `data.error.challenge`, as on a failed job); a refused request option, connection limit, or conflict policy (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `credentials`, `maxConnections`, `conflict`, for `job.add` also `answers` and `stepOptions` (a plugin's values, [PLUGINS §7.5](PLUGINS.md#75-client-contract)), and for `job.refreshSource` also `answers`; `data.path`, where it is in the params, or the saved option's name); a setting a variable, a flag, or the managed policy fixes (`data.locked`: `{ key, layer }`, the layer being `environment`, `flag`, or `policy`); a refused speed limit (`data.field`: `download`, `downloadLimit` (a queue's or a job's; a job's also has `data.path`), `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`); a refused `history.retention` (`data.field`: `history.retention`; `data.rule`: `{ name: "notARetention" }`, `{ name: "notACount" }`, or `{ name: "tooLarge" }` / `{ name: "tooSmall" }` with `range: { unit, min, max }`, `unit` being `days` or `items`); a refused category (`data.field`: `category`, `categories.builtin`, `categories.user`; `data.path`, where it is: `options.category`, `inputs[1].category`, `category`, `filter.category`, `categories.user[2].name`); a refused value of any other setting whose rule is a choice or a range (`data.path`: the key, such as `connections.per_job`; `data.allowed`: `{ name: "oneOf", values }`, `{ name: "wholeNumber", min, max }`, `{ name: "size", min, max }` in bytes, or `{ name: "duration", min, max }` in milliseconds); a link or folder longer than a job's may be, or a link whose host is longer than any name can be (`data.field`: `input`, `directory`, or `host`; `data.path`, where it is: `inputs[3]`, `inputs[3].input`, `options.directory`, `input`, `directory`; `data.size`: `{ bytes, maxBytes }`; §9.2) |
-| 1201 | `unsupported_locator` | No adapter handles the input                         |
+| 1201 | `unsupported_locator` | No adapter handles the input; or its host is an unspecified address (`0.0.0.0`, `::`, `::ffff:0.0.0.0`), which names no host (`data.rule` `{ "name": "unspecifiedAddress" }`, §12.3) |
 | 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `is_folder`, `unknown_part`, `other`); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the store holds the key in a form it cannot hand back, such as two matching entries or one that is not text, or the key is malformed); a database that fails while the key is looked up is `internal` |
 | 1401 | `plugin`              | Plugin fault, rejected package, or a refusal of the plugin's own (`on-settings-changed`, `on-action`, or `ui.options` returning an error; the plugin's words are `message`, `data.pluginId` names it) |
 | 1402 | `capability_denied`   | Plugin lacks a required capability                   |
@@ -2737,8 +2737,9 @@ tell: `unresolved_host`, `proxy_unreachable` (for `network`: the job's
 proxy could not be reached, or sent nothing for `connections.read_timeout`),
 `proxy_refused` (for `network`: the proxy would not connect to the target,
 or answered with something other than its protocol or past its 16 KiB
-header bound), `proxy` (for `tls`: TLS failed with the `https` proxy, not
-with the target),
+header bound; on plain `http` its own `403` or `5xx` reads as the
+target's, §12.3), `proxy` (for `tls`: TLS failed with the `https` proxy,
+not with the target),
 `untrusted_certificate`, for `file_exists` the
 policy that kept the file (`conflict_skip`, `conflict_fail`) or a folder
 with the name (`folder_in_the_way`), and for `storage`,
@@ -3098,13 +3099,27 @@ on the way names the proxy in its detail
 sends nothing before the connection is made, whichever of that bound and
 the request's own wait runs out first; `proxy_refused` when it will not
 connect or answers with something other than its protocol, retried
-unless its policy refuses the target (a `403` to CONNECT, SOCKS5's "not
-allowed by ruleset"), which no retry changes; `tls` with `proxy` when TLS
-with it fails; `proxy_sign_in_needed` for a `407`. A proxy's own answer
-to a request in absolute form cannot be told from the target's, so it
-counts as the target's. The route is decided on the target's name or
-address before any lookup, so a bypass entry that names an address does
-not match a name that resolves to it. Each request takes the proxy
+unless no retry can change it (a `403` to CONNECT; SOCKS5's "not allowed
+by ruleset", "command not supported", "address type not supported", or a
+method Bitwire did not offer); `tls` with `proxy` when TLS with it fails;
+`proxy_sign_in_needed` for a `407`. A proxy that closes the connection
+before its first byte is `proxy_unreachable`, and one that closes it
+partway through its answer is `proxy_refused`, the same for CONNECT and
+SOCKS5. On plain `http` through an HTTP or HTTPS proxy, the proxy's own
+`403` or `5xx` cannot be told from the target's and is treated as the
+target's (`Proxy-Status` is not read in v0.1, #390); a `407` stays
+`proxy_sign_in_needed`, and CONNECT failures are the proxy's. A request
+in absolute form never holds a user name or password (RFC 9110 §4.2.4).
+The route is decided on the target's name or address before any lookup,
+so a bypass entry that names an address does not match a name that
+resolves to it. `localhost` and the names under it, a target's or the
+proxy's own, are this machine (RFC 6761): they are never looked up, and
+connect to `127.0.0.1`, then `::1`, so no resolver can send them past
+the proxy. A link or redirect to an unspecified address (`0.0.0.0`, `::`,
+`::ffff:0.0.0.0`) is refused, since it names no host: direct it would
+reach this machine, and through a proxy the proxy's. A target that goes
+silent during its TLS handshake inside an open tunnel is blamed on the
+proxy (`proxy_unreachable`), since the request is still connecting. Each request takes the proxy
 setting in effect when it is made, a running download's next request
 included; a redirect or a sign-in's re-send is part of its request and
 finishes under the setting the request started with. Connections are

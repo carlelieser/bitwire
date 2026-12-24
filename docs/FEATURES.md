@@ -432,6 +432,7 @@ Proxies are decided as this section says, but built only in part (see [TODO](TOD
   variables where no portal exists). Bitwire embeds no script engine.
 - Manual HTTP/HTTPS/SOCKS5 with remote DNS; Basic and Digest proxy authentication.
 - Per-host bypass list (per-profile proxy arrives with rules, F-3.6).
+- `localhost` and the names under it are this machine: they always go direct, and are never looked up. A link or redirect to an unspecified address (`0.0.0.0`, `::`), which names no host, is refused: at the add as a link Bitwire can't download, and after a redirect as a failed download.
 - A changed proxy setting applies from each download's next request; a request already sent, with its redirects and sign-in answers, finishes under the setting it started with.
 - Credentials in OS keychain.
 - **Accept:** downloads complete through HTTP CONNECT, SOCKS5, and a PAC-selected proxy; with SOCKS5 remote DNS the client host issues no DNS query for the target.
@@ -752,8 +753,7 @@ Details the table leaves open.
   allowed local trackers (A-6), and until then every tracker at a local
   address is refused, so only `torrent.allow_local_peers` allows local
   peers.
-- **Proxies.** Proxy settings are not built yet (F-2.5); until they are,
-  all swarm traffic goes direct. Once built: trackers go through the
+- **Proxies.** Torrents don't use the proxy settings yet (F-2.5); until they do, all swarm traffic goes direct. Once built: trackers go through the
   proxy as HTTP jobs do. Peer and
   DHT traffic goes through a manual SOCKS5 proxy (`proxy.manual`), with
   host names resolved by it; through it no peer can connect in, so the
