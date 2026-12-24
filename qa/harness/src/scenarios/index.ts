@@ -6,6 +6,7 @@ import { CONTROL_SCENARIOS } from "./control.ts";
 import { INTEGRITY_SCENARIOS } from "./integrity.ts";
 import { REMOVE_SCENARIOS } from "./remove.ts";
 import { RETRY_SCENARIOS } from "./retry.ts";
+import { SETTINGS_SCENARIOS } from "./settings.ts";
 import { WELCOME_SCENARIOS } from "./welcome.ts";
 
 /** The catalogue in qa/scenarios/, in run order; QA-WEL-01 first, as every other scenario assumes its first launch. */
@@ -18,4 +19,5 @@ export const SCENARIOS: readonly Scenario[] = [
   ...REMOVE_SCENARIOS,
   ...CLI_SCENARIOS,
   ...LIST_SCENARIOS,
+  ...SETTINGS_SCENARIOS,
 ];

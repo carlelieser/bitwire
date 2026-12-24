@@ -7,10 +7,10 @@ Preconditions as in [add.md](add.md) unless the scenario says otherwise;
 Teardown: revert the VM to `qa-base`. Settings → Privacy is scored by
 [QA-CRH-01](privacy.md).
 
-Not built: `docs/TODO.md`, Settings window: "Sections for Proxies, Browser,
-Categories, Privacy, and Plugins | Their features | With each feature". While
-that line names a section, its checks are NOT BUILT, and the scored check is
-QA-SET-00's.
+Not built: `docs/TODO.md`, Settings window: "Sections for Proxies, Browser
+integration, Privacy, and Plugins | Their features | With each feature". While that line
+names a section, its checks are NOT BUILT, and the scored check is
+QA-SET-00's. Categories is built (the line stopped naming it in #227).
 
 ## QA-SET-00: The sections the Settings window has
 
