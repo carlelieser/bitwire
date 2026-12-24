@@ -1,0 +1,65 @@
+//! [`super::MemoryState`]'s answers to `StatePort::history`, as the SQLite
+//! store's queries give them.
+
+use bw_core::job::State;
+use bw_core::ports::{Ageing, HistoryCut, HistoryEntry, JobRecord};
+use bw_core::time::Timestamp;
+
+/// The complete jobs of `jobs` that `cut` picks, oldest first.
+pub(super) fn history(jobs: &[JobRecord], cut: HistoryCut) -> Vec<HistoryEntry> {
+    let mut placed: Vec<HistoryEntry> = jobs.iter().filter_map(entry).collect();
+    match cut {
+        HistoryCut::AgedBefore(before) => {
+            placed.retain(|entry| entry.ages_from.is_some_and(|at| at < before));
+            placed.sort_by_key(|entry| (entry.ages_from, entry.job));
+        }
+        HistoryCut::BeyondNewest(count) => {
+            placed.sort_by_key(|entry| entry.completion);
+            let excess = placed.len().saturating_sub(count as usize);
+            placed.truncate(excess);
+        }
+        HistoryCut::Unaged => {
+            placed.retain(|entry| entry.ages_from.is_none());
+            placed.sort_by_key(|entry| entry.job);
+        }
+    }
+    placed
+}
+
+/// The latest believed time a complete job of `jobs` started to age at.
+pub(super) fn latest_ageing_start(jobs: &[JobRecord]) -> Option<Timestamp> {
+    let is_complete = |job: &&JobRecord| job.state == State::Complete;
+    jobs.iter()
+        .filter(is_complete)
+        .filter_map(|job| job.ageing_at)
+        .max()
+}
+
+/// Starts at most `limit` of the complete jobs of `jobs` not yet ageing
+/// that `ageing` takes ageing, at its time or their completion time where
+/// that is later, noting its time as the one believed.
+pub(super) fn start_ageing(jobs: &mut [JobRecord], ageing: Ageing, limit: u32) -> u64 {
+    let is_taken = |entry: HistoryEntry| entry.ages_from.is_none() && entry.completion <= ageing.through;
+    let is_unaged = |job: &&mut JobRecord| entry(job).is_some_and(is_taken);
+    let at = ageing.at;
+    let mut started = 0;
+    for job in jobs
+        .iter_mut()
+        .filter(is_unaged)
+        .take(usize::try_from(limit).unwrap_or(usize::MAX))
+    {
+        job.ages_from = Some(job.completed_at.map_or(at, |completed| completed.max(at)));
+        job.ageing_at = Some(at);
+        started += 1;
+    }
+    started
+}
+
+fn entry(job: &JobRecord) -> Option<HistoryEntry> {
+    let is_complete = job.state == State::Complete;
+    is_complete.then_some(HistoryEntry {
+        job: job.id,
+        completion: job.completion?,
+        ages_from: job.ages_from,
+    })
+}

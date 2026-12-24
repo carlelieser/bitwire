@@ -39,6 +39,7 @@ mod queues;
 mod quiet;
 mod remove;
 mod request;
+mod retention;
 mod retry;
 mod schedule;
 mod segmented;
@@ -66,6 +67,7 @@ use bw_core::ports::{
     VerifyPort,
 };
 use bw_core::request::RequestOptions;
+use bw_core::retention::Retention;
 
 pub use add::{AddJob, Added, NewJob, PreviewRow};
 pub use duplicates::Duplicate;
@@ -79,6 +81,7 @@ pub use queue_order::QueuePlacement;
 pub use queues::{NewQueue, QueueChange};
 pub use remove::Data;
 pub use request::{RequestChange, check_connections};
+pub use retention::Pace;
 pub use settings::{ConfigFile, Layers, refusal_of};
 pub use undo::{Removed, Restored};
 
@@ -149,6 +152,10 @@ pub struct Settings {
     /// `checksum.sidecar_discovery`: whether `job.probe` looks for a
     /// checksum file published next to the URL.
     pub sidecar_discovery: bool,
+    /// `history.retention`: how long finished jobs stay in the history.
+    pub history_retention: Retention,
+    /// How the retention pass paces itself.
+    pub retention_pace: Pace,
     /// `clipboard.enabled` and `clipboard.extensions`: kept here for the
     /// desktop app, which watches the clipboard.
     pub clipboard_enabled: bool,
@@ -243,6 +250,8 @@ impl Settings {
             preallocate: Preallocate::Auto,
             conflict: ConflictPolicy::Rename,
             sidecar_discovery: false,
+            history_retention: Retention::Forever,
+            retention_pace: Pace::default(),
             clipboard_enabled: false,
             clipboard_extensions: DEFAULT_CLIPBOARD_EXTENSIONS.map(str::to_owned).to_vec(),
             update_check: true,

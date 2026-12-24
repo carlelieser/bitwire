@@ -36,6 +36,14 @@ pub fn sanitize(suggested: &str) -> String {
     settle(suggested).0
 }
 
+/// [`sanitize`]'s name for `suggested`, or `None` where the rule leaves
+/// nothing of it and [`sanitize`] falls back to `download`: a name of only
+/// dots, spaces, or invisible characters names nothing.
+pub fn sanitize_named(suggested: &str) -> Option<String> {
+    let is_nothing = cleaned(suggested).is_empty();
+    (!is_nothing).then(|| sanitize(suggested))
+}
+
 /// The rule run until nothing changes, and how many passes that took.
 fn settle(suggested: &str) -> (String, usize) {
     let mut name = suggested.to_owned();
@@ -60,16 +68,17 @@ fn settle(suggested: &str) -> (String, usize) {
 
 /// The rule once, in the order ARCHITECTURE §12.3 gives.
 fn pass(suggested: &str) -> String {
+    let cut = cleaned(suggested);
+    if cut.is_empty() { FALLBACK.to_owned() } else { cut }
+}
+
+/// One pass of the rule without its fallback: empty when nothing is left.
+fn cleaned(suggested: &str) -> String {
     let visible = invisible::keep(suggested);
     let last = visible.rsplit(['/', '\\']).next().unwrap_or_default();
     let composed: String = last.nfc().collect();
     let named = ordinary(&composed);
-    let cut = truncate(trim_name(&named));
-    if cut.is_empty() {
-        FALLBACK.to_owned()
-    } else {
-        cut.to_owned()
-    }
+    truncate(trim_name(&named)).to_owned()
 }
 
 /// `name`, made a plain file name where Windows would read it as a device
