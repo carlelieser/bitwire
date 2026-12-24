@@ -125,8 +125,9 @@ async fn a_removal_keeps_a_link_at_one_part_and_removes_the_rest() {
     fixture.wait_for(job.id, |job| job.state == State::Waiting).await;
     fixture.engine.pause(job.id).await.expect("pause");
     fixture.wait_for(job.id, |job| is_paused(job.state)).await;
-    let part = TargetPath::new(placed("album/b.bin")).expect("absolute").part_path();
-    fixture.storage.put_link(&part, placed("Other/b.bin"));
+    // The first part, so a removal that stops at it leaves the second.
+    let part = TargetPath::new(placed("album/a.bin")).expect("absolute").part_path();
+    fixture.storage.put_link(&part, placed("Other/a.bin"));
     let removal = Removal {
         data: Data::KeepFinished,
         ..Removal::default()
@@ -136,9 +137,9 @@ async fn a_removal_keeps_a_link_at_one_part_and_removes_the_rest() {
 
     assert_eq!(removed.jobs.done, [job.id]);
     assert_eq!(removed.data_kept, [(job.id, StorageErrorKind::PermissionDenied)]);
-    assert_eq!(part_of(&fixture.storage, "album/a.bin").await, None, "the rest stayed");
+    assert_eq!(part_of(&fixture.storage, "album/b.bin").await, None, "the rest stayed");
     assert!(fixture.storage.has_link(&part), "the planted link went");
-    let outside = TargetPath::new(placed("Other/b.bin")).expect("absolute");
+    let outside = TargetPath::new(placed("Other/a.bin")).expect("absolute");
     assert_eq!(fixture.storage.part_size(&outside).await, Ok(None));
 }
 
