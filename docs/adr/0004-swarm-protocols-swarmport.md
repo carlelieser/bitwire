@@ -23,10 +23,19 @@ independent subsystem.
   `ProtocolPort::swarm()`. The default is `None`.
 - `SwarmPort::join` takes the job and an `Arc<dyn StoragePort>` and returns a
   `SwarmSession`. The session emits events (`Metadata`, `PieceVerified`,
-  `Stats`, `Finished`, `Failed`) and accepts `set_rates`,
-  `set_file_priorities`, and `leave`.
+  `PieceFailed`, `Stats`, `Finished`, `Failed`, `StorageFailed`) and
+  accepts `set_rates`, `set_file_priorities`, `add_peers`, and `leave`.
+- **Discovery.** The engine announces to trackers itself and hands the
+  peers to the session with `add_peers`; a session is never given
+  trackers or web seeds.
 - **Storage.** The swarm writes and reads every byte through `StoragePort`.
   The torrent adapter implements libtorrent's `disk_interface` on top of it.
+- **Part store.** Bytes of a skipped file in a piece it shares with a
+  selected file go to a part store the core owns and hands the session as
+  a part, laid out by the core (`PartStoreLayout`), as libtorrent's own
+  part file would keep them. A verified piece is therefore whole on disk
+  and can be seeded; selecting the file later moves those bytes into it,
+  and removing the job removes the store.
 - **Progress.** `PieceVerified` ranges merge into the job's `SegmentMap`.
   The piece hashes are the resource's checksums, so `Verifying` only confirms
   that the map is full.

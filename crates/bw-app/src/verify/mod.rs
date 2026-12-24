@@ -64,7 +64,9 @@ impl<'a> Attempt<'a> {
         loop {
             let hashing = hash_rest(shared, progress, digests);
             let found = self.until_stopped(hashing).await?.map_err(storage_halt)?.finish();
-            let placing = shared.placing.lock().await;
+            // A job that judges its file may wait for a removal's unmark
+            // holding this, so a stop ends the wait for it.
+            let placing = self.until_stopped(shared.placing.lock()).await?;
             let job = shared.jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
             if is_covered(verifiers, &job.checksums, &found) {
                 return Ok((verdict(job, &found, shared.jobs.clock.wall()), placing));

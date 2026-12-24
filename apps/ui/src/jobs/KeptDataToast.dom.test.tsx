@@ -21,7 +21,7 @@ function keepingEngine(trashed: number) {
       }
       const ids = params.ids ?? [];
       const kept = [{ id: "j1", storage: "permission_denied" }];
-      return Promise.resolve({ changedCount: ids.length, ids: ids, trashedCount: trashed, skippedCount: 0, dataKept: kept, dataKeptCount: 1, undo: "u1" });
+      return Promise.resolve({ removedCount: ids.length, ids: ids, trashedCount: trashed, skippedCount: 0, dataKept: kept, dataKeptCount: 1, undo: "u1" });
     },
   } as unknown as EngineTransport;
   return { api: new EngineApi(transport), calls };

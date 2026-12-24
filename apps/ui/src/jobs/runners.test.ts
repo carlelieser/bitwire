@@ -51,7 +51,7 @@ function engineThat(answer: (params: JobRemoveParams) => Promise<unknown>): Engi
   return new EngineApi(transport);
 }
 
-const removed = (ids: string[], trashed: number) => ({ changedCount: ids.length, ids: ids, trashedCount: trashed, skippedCount: 0 });
+const removed = (ids: string[], trashed: number) => ({ removedCount: ids.length, ids: ids, trashedCount: trashed, skippedCount: 0 });
 
 const rows = (...states: JobState[]): Row[] => states.map((state, index) => ({ job: { id: `j${index}`, state } as JobView, speed: 0, connections: 0, revision: 0 }));
 

@@ -21,13 +21,13 @@ mod retrying;
 mod segment;
 mod turns;
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::ops::Range;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use bw_core::ids::JobId;
-use bw_core::ports::{ClockPort, NetEnvPort, StoragePort, VerifyPort};
+use bw_core::ports::{ClockPort, NetEnvPort, RandomPort, StoragePort, VerifyPort};
 use bw_core::request::{RequestContext, RequestOptions, SourceRef};
 use bw_core::validator::Validator;
 use tokio::task::{Id, JoinSet};
@@ -91,6 +91,7 @@ pub(crate) struct Limits {
     pub backoff: Backoff,
     pub clock: Arc<dyn ClockPort>,
     pub net_env: Arc<dyn NetEnvPort>,
+    pub random: Arc<dyn RandomPort>,
     /// How the limiter holds the job back.
     pub pace: Pace,
 }
@@ -114,7 +115,7 @@ pub(crate) struct Connections {
     tuning: Tuning,
     stall_after: Duration,
     adapt: Adapt,
-    links: HashMap<Id, Link>,
+    links: BTreeMap<Id, Link>,
     tasks: JoinSet<Result<(), Halt>>,
     /// Ranges no connection holds, opened as connections free up.
     unassigned: Vec<Pending>,
@@ -125,6 +126,7 @@ pub(crate) struct Connections {
     backoff: Backoff,
     clock: Arc<dyn ClockPort>,
     net_env: Arc<dyn NetEnvPort>,
+    random: Arc<dyn RandomPort>,
     sampled_at: Instant,
     caps: HostCaps,
     /// At most one wait at a time, so jobs take turns under a full cap.
@@ -147,7 +149,7 @@ impl Connections {
             tuning: limits.tuning,
             stall_after: limits.stall_after,
             adapt: Adapt::new(limits.start, limits.max, now),
-            links: HashMap::new(),
+            links: BTreeMap::new(),
             tasks: JoinSet::new(),
             unassigned: Vec::new(),
             retrying: Vec::new(),
@@ -155,6 +157,7 @@ impl Connections {
             backoff: limits.backoff,
             clock: Arc::clone(&limits.clock),
             net_env: Arc::clone(&limits.net_env),
+            random: Arc::clone(&limits.random),
             sampled_at: now,
             caps: limits.caps.clone(),
             acquiring: None,
@@ -201,7 +204,9 @@ impl Connections {
         let backoff = due.map(|due| due.saturating_duration_since(self.clock.now()));
         let clock = Arc::clone(&self.clock);
         let (acquiring, pressure) = (&mut self.acquiring, &mut self.pressure);
+        // Biased, so that one order of turns replays the same way.
         tokio::select! {
+            biased;
             () = pressure.changed(), if is_pressed => Some(Turn::Pressed),
             () = clock.sleep(backoff.unwrap_or_default()), if due.is_some() => Some(Turn::Due),
             permit = async { acquiring.as_mut().expect("checked").await }, if is_acquiring => {

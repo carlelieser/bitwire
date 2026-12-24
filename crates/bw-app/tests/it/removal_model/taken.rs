@@ -112,9 +112,13 @@ impl Taken {
     pub fn narrow(&mut self, keep: impl Fn(usize, &Work) -> bool) {
         self.options.retain(|(call, work)| keep(*call, work));
         if self.work().is_some() {
+            // The ops put aside came before any call held now, which stays
+            // in flight.
+            let is_in_flight = self.is_in_flight;
             for op in std::mem::take(&mut self.unsure) {
                 self.learn(&op);
             }
+            self.is_in_flight |= is_in_flight;
         }
         let settled = match self.work() {
             _ if self.outcome != Outcome::Pending => return,

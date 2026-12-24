@@ -78,7 +78,7 @@ pub(crate) async fn run(shared: &Shared, id: JobId, mut stop: watch::Receiver<Op
         }
         attempts = if has_progressed { 1 } else { attempts + 1 };
         let backoff = Backoff::from(&*shared.settings.get());
-        let Some(delay) = backoff.delay(&failure, attempts) else {
+        let Some(delay) = backoff.delay(&failure, attempts, &*shared.random) else {
             return fail(shared, id, failure).await;
         };
         if !wait(&mut attempt, delay, failure).await {

@@ -77,7 +77,7 @@ fn grouped(count: usize) -> String {
 impl Engine {
     /// What this start did with the file work removals still owed.
     pub fn owed_at_start(&self) -> OwedAtStart {
-        self.owed_at_start
+        self.core.shared.owed_at_start
     }
 }
 

@@ -111,7 +111,7 @@ pub async fn remove(engine: &Engine, params: Value) -> Outcome {
 /// the jobs it skipped.
 pub fn removed_result(selected: &Selected, removed: &Bulk<JobId>) -> RemoveResult {
     RemoveResult {
-        changed_count: count(removed.done.len()),
+        removed_count: count(removed.done.len()),
         ids: first_ids(removed.done.iter().copied()),
         trashed_count: 0,
         skips: selected.skips(&removed.skipped),

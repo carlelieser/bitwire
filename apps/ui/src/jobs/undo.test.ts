@@ -20,7 +20,7 @@ function engine(restore: (params: JobRestoreParams) => Promise<unknown>): { api:
   const call = (method: string, params: never) => {
     if (method === "job.remove") {
       calls.removed.push(params);
-      return Promise.resolve({ changedCount: 1, ids: ["j0"], trashedCount: 1, skippedCount: 0, undo: "u1" });
+      return Promise.resolve({ removedCount: 1, ids: ["j0"], trashedCount: 1, skippedCount: 0, undo: "u1" });
     }
     calls.restored.push(params);
     return restore(params);
@@ -66,7 +66,7 @@ describe("Undo on the removal toast", () => {
   });
 
   it("offers nothing when the engine cannot take the removal back", async () => {
-    const call = () => Promise.resolve({ changedCount: 1, ids: ["j0"], trashedCount: 1, skippedCount: 0 });
+    const call = () => Promise.resolve({ removedCount: 1, ids: ["j0"], trashedCount: 1, skippedCount: 0 });
     const queue = new ToastQueue();
     await removalRunner(new EngineApi({ call } as unknown as EngineTransport), queue)(planRemoval(finished), new Set(["trash"]));
 

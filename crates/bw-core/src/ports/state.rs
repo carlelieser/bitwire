@@ -1,11 +1,10 @@
-use std::fmt;
-
 use async_trait::async_trait;
 
-use super::{
-    FoundJobs, JobBelongings, JobCounts, JobCursor, JobMatch, JobPage, JobQuery, JobRecord, QueueRecord,
-    RemovalWork, ResourceRecord, StateError,
+use super::records::{
+    Ageing, HistoryCut, HistoryEntry, HostProfile, JobBelongings, JobRecord, QueueRecord, ResourceRecord,
+    SealedContext,
 };
+use super::{FoundJobs, JobCounts, JobCursor, JobMatch, JobPage, JobQuery, RemovalWork, StateError};
 use crate::checksum::Checksum;
 use crate::ids::{JobId, QueueId, ResourceId};
 use crate::locator::Locator;
@@ -42,6 +41,27 @@ pub trait StatePort: Send + Sync {
     async fn segment_map(&self, resource: ResourceId) -> Result<Option<Vec<u8>>, StateError>;
 
     async fn setting(&self, key: &str) -> Result<Option<String>, StateError>;
+
+    /// The complete jobs `cut` picks, with only what the retention pass
+    /// needs of them, oldest first; one without a place in the completion
+    /// order is never picked.
+    async fn history(&self, cut: HistoryCut) -> Result<Vec<HistoryEntry>, StateError>;
+
+    /// How many jobs [`StatePort::history`] would hand over for `cut`,
+    /// counted without reading them.
+    async fn count_history(&self, cut: HistoryCut) -> Result<u64, StateError>;
+
+    /// The highest place in the completion order any job holds; `None`
+    /// when none holds one.
+    async fn highest_completion(&self) -> Result<Option<u64>, StateError>;
+
+    /// The latest time a `Complete` job ages from; `None` when none ages.
+    async fn latest_ageing_start(&self) -> Result<Option<Timestamp>, StateError>;
+
+    /// Starts at most `limit` of the jobs [`HistoryCut::Unaged`] picks
+    /// that `ageing` takes ageing, in one transaction; says how many it
+    /// started.
+    async fn start_ageing(&self, ageing: Ageing, limit: u32) -> Result<u64, StateError>;
 
     /// The job's request context as stored, sealed; `None` when it has none.
     async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError>;
@@ -172,31 +192,4 @@ impl StateWrite {
     pub fn put_job(job: JobRecord) -> Self {
         Self::PutJob(Box::new(job))
     }
-}
-
-/// A job's request context as it is stored: XChaCha20-Poly1305 ciphertext
-/// and its nonce (ARCHITECTURE §5). `Debug` shows only the lengths.
-#[derive(Clone, PartialEq, Eq)]
-pub struct SealedContext {
-    pub nonce: Vec<u8>,
-    pub ciphertext: Vec<u8>,
-}
-
-impl fmt::Debug for SealedContext {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            formatter,
-            "SealedContext({} byte nonce, {} bytes)",
-            self.nonce.len(),
-            self.ciphertext.len()
-        )
-    }
-}
-
-/// What the engine learned about one `scheme://host:port` (ARCHITECTURE §5).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct HostProfile {
-    /// The most connections that still raised throughput.
-    pub connections: u16,
-    pub updated_at: Timestamp,
 }

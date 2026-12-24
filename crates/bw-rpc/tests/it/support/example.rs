@@ -1,13 +1,15 @@
 //! The protocol the RPC tests run against: [`Example`], serving registered
 //! bodies and answering every probe with [`ANSWER`].
 
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use bw_core::checksum::Digest;
 use bw_core::ids::AdapterId;
+use bw_core::job::JobErrorKind;
 use bw_core::locator::{Handles, Locator};
-use bw_core::ports::{ByteStream, ContentDigests, Probe, ProtocolError, ProtocolPort};
+use bw_core::ports::{AdapterFailure, ByteStream, ContentDigests, Probe, ProtocolError, ProtocolPort, Retry};
 use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
 use bw_core::response::ProbeResponse;
 use bw_testkit::fakes::{FNV1A_64, MemoryProtocol};
@@ -22,15 +24,24 @@ use url::Url;
 /// answers a probe under `/unsized/` without a size and stalls once it has
 /// sent its body, so a job there holds bytes and no size. Each
 /// response under `/bad/` sends other bytes than the last, under a content
-/// digest none of them match.
+/// digest none of them match. A probe under `/quiet/` is answered 503 with
+/// `Retry-After: 30`. It counts the probes it gets.
 #[derive(Default)]
-pub struct Example(pub(super) MemoryProtocol, AtomicU8);
+pub struct Example(pub(super) MemoryProtocol, AtomicU8, AtomicUsize);
+
+impl Example {
+    /// The probes it got so far, answered or not.
+    pub fn probes(&self) -> usize {
+        self.2.load(Ordering::SeqCst)
+    }
+}
 
 pub const HANGING: &str = "https://example.com/hang/file.bin";
 pub const SLOW: &str = "https://example.com/slow/file.bin";
 pub const BAD: &str = "https://example.com/bad/file.bin";
 pub const MOVED: &str = "https://example.com/moved/file.bin";
 pub const UNSIZED: &str = "https://example.com/unsized/file.bin";
+pub const QUIETING: &str = "https://example.com/quiet/file.bin";
 /// Where [`MOVED`] ends, with credentials and a signature in the URL.
 pub const MOVED_TO: &str =
     "https://user:hunter2@mirror.example.net:8443/t0ken/file.bin?signature=s3cr3t#part";
@@ -43,6 +54,17 @@ pub const ANSWER: [(&str, &[u8]); 2] = [
 
 fn hangs(locator: &Locator) -> bool {
     matches!(locator, Locator::Url(url) if url.path().starts_with("/hang/"))
+}
+
+fn quiets(locator: &Locator) -> bool {
+    matches!(locator, Locator::Url(url) if url.path().starts_with("/quiet/"))
+}
+
+fn unavailable() -> ProtocolError {
+    let retry = Retry::TransientAfter(Duration::from_secs(30));
+    let mut failure = AdapterFailure::new(JobErrorKind::HttpStatus, retry, "503 Service Unavailable");
+    failure.status = Some(503);
+    ProtocolError::Failed(failure)
 }
 
 #[async_trait]
@@ -62,8 +84,12 @@ impl ProtocolPort for Example {
         context: &RequestContext,
         options: RequestOptions,
     ) -> Result<Probe, ProtocolError> {
+        self.2.fetch_add(1, Ordering::SeqCst);
         if hangs(&source.locator) {
             std::future::pending::<()>().await;
+        }
+        if quiets(&source.locator) {
+            return Err(unavailable());
         }
         let probe = self.0.probe(source, context, options).await?;
         let is_moved = matches!(&source.locator, Locator::Url(url) if url.path().starts_with("/moved/"));

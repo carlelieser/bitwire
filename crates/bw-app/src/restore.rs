@@ -114,7 +114,13 @@ impl Engine {
         let queues: HashSet<QueueId> = jobs.state.queues().await?.iter().map(|queue| queue.id).collect();
         let held = jobs.hold().await;
         let returning = |records: &mut [Removed]| self.returned(records, &queues);
-        let (returned, writes) = shared.removals.peek(id, count, returning);
+        let mut returned = shared.removals.peek(id, count, returning);
+        // A finished job comes back as if it had just completed, so the
+        // retention pass does not take it straight out again.
+        let placed = jobs.place_as_completed(&mut returned).await?;
+        let stored = |records: &mut [Removed]| writes_of(records, &returned);
+        let mut writes = shared.removals.peek(id, returned.len(), stored);
+        writes.extend(placed);
         held.commit(writes).await?;
         shared.removals.take_first(id, returned.len());
         drop(held);
@@ -128,23 +134,17 @@ impl Engine {
         Ok(returned)
     }
 
-    /// The jobs of `records` as they come back, and the writes that store them.
-    fn returned(&self, records: &[Removed], queues: &HashSet<QueueId>) -> (Vec<JobRecord>, Vec<StateWrite>) {
+    /// The jobs of `records` as they come back.
+    fn returned(&self, records: &[Removed], queues: &HashSet<QueueId>) -> Vec<JobRecord> {
         let settings = self.core.shared.settings.get();
-        let returned: Vec<JobRecord> = records
+        records
             .iter()
             .map(|one| {
                 let mut job = returning(&one.job, queues, self.default_queue);
                 category::keep_known(&mut job, &settings);
                 job
             })
-            .collect();
-        let writes = records
-            .iter()
-            .zip(&returned)
-            .flat_map(|(one, job)| writes(one, job))
-            .collect();
-        (returned, writes)
+            .collect()
     }
 
     /// [`Engine::untrash`] within a stop's bound: `None` past it, when the
@@ -183,6 +183,15 @@ fn returning(job: &JobRecord, queues: &HashSet<QueueId>, default_queue: QueueId)
         job.retry_at = None;
     }
     job
+}
+
+/// The writes that store each job of `returned` with the rest of its record.
+fn writes_of(records: &[Removed], returned: &[JobRecord]) -> Vec<StateWrite> {
+    records
+        .iter()
+        .zip(returned)
+        .flat_map(|(one, job)| writes(one, job))
+        .collect()
 }
 
 fn writes(removed: &Removed, job: &JobRecord) -> Vec<StateWrite> {

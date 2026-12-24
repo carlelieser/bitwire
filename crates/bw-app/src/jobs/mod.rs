@@ -11,7 +11,8 @@ use bw_core::log::{JobLog, LogEvent};
 use bw_core::ports::{ClockPort, EventSink, JobRecord, StatePort, StateWrite};
 use bw_core::scheduler::holds_slot;
 use bw_core::time::Timestamp;
-use tokio::sync::Mutex;
+use bw_core::trusted_time::{Reading, TrustedTime};
+use tokio::sync::{Mutex, broadcast};
 
 use crate::AppError;
 use crate::bandwidth::{Bandwidth, Paced};
@@ -19,17 +20,22 @@ use crate::gateway::Gateway;
 use crate::progress::Progress;
 
 mod arrange;
+mod completion;
 mod held;
 mod many;
 mod placing;
 mod removing;
 mod running;
 mod staged;
+mod trust;
 
 pub(crate) use arrange::Edit;
 pub use arrange::Placement;
 pub(crate) use placing::Placed;
 use running::{Running, Waiting};
+
+/// Warnings kept for a log writer that falls behind.
+const WARNINGS_KEPT: usize = 16;
 
 /// A state change with the edits and writes that go with it.
 pub(crate) struct Change<F> {
@@ -47,6 +53,15 @@ pub(crate) struct Jobs {
     pub clock: Arc<dyn ClockPort>,
     /// The download limiter, which paces the jobs' transfers.
     pub bandwidth: Arc<Bandwidth>,
+    /// What the wall clock is believed to read, loaded from the store at
+    /// its first use and kept. `None` until loaded.
+    belief: std::sync::Mutex<Option<TrustedTime>>,
+    /// Held while the belief is loaded, so it is loaded once.
+    loading: Mutex<()>,
+    /// Lines for the engine's log, sent as they happen.
+    pub warnings: broadcast::Sender<String>,
+    /// The receiver made with `warnings`, for the first `Engine::warnings`.
+    pub(crate) first_warnings: std::sync::Mutex<Option<broadcast::Receiver<String>>>,
     lock: Mutex<()>,
     running: Running,
     removing: removing::Removing,
@@ -55,15 +70,28 @@ pub(crate) struct Jobs {
 
 impl Jobs {
     pub fn new(state: Arc<dyn StatePort>, events: Arc<dyn EventSink>, clock: Arc<dyn ClockPort>) -> Self {
+        let (warnings, first_warnings) = broadcast::channel(WARNINGS_KEPT);
         Self {
             bandwidth: Arc::new(Bandwidth::new(Arc::clone(&clock))),
             state,
             events,
             clock,
+            belief: std::sync::Mutex::default(),
+            loading: Mutex::new(()),
+            warnings,
+            first_warnings: std::sync::Mutex::new(Some(first_warnings)),
             lock: Mutex::new(()),
             running: Running::default(),
             removing: removing::Removing::default(),
             placing: placing::Placing::default(),
+        }
+    }
+
+    /// The wall clock now, with the time since boot it was read at.
+    pub fn reading(&self) -> Reading {
+        Reading {
+            wall: self.clock.wall(),
+            at: self.clock.since_boot(),
         }
     }
 
@@ -104,8 +132,9 @@ impl Jobs {
     ) -> Result<JobRecord, AppError> {
         let _guard = self.lock.lock().await;
         let job = self.get(id).await?;
-        let staged = self.staged(job, change, self.clock.wall())?;
-        let mut stored = self.store(vec![staged]).await?;
+        let now = self.reading();
+        let staged = self.staged(job, change, now)?;
+        let mut stored = self.store(vec![staged], now).await?;
         Ok(stored.remove(0))
     }
 

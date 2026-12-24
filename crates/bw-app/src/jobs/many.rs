@@ -18,7 +18,7 @@ impl Jobs {
         changes: Vec<(JobId, Change<F>)>,
     ) -> Result<Bulk<JobRecord>, AppError> {
         let _guard = self.lock.lock().await;
-        let at = self.clock.wall();
+        let now = self.reading();
         let ids: Vec<JobId> = changes.iter().map(|(id, _)| *id).collect();
         let mut found: HashMap<JobId, JobRecord> = self
             .state
@@ -30,13 +30,13 @@ impl Jobs {
         let mut staged = Bulk::default();
         for (id, change) in changes {
             let job = found.remove(&id).ok_or(AppError::UnknownJob(id));
-            let outcome = job.and_then(|job| self.staged(job, change, at));
+            let outcome = job.and_then(|job| self.staged(job, change, now));
             if let Err(error) = staged.take(id, outcome) {
                 staged.done.into_iter().for_each(super::staged::Staged::give_back);
                 return Err(error);
             }
         }
-        let done = self.store(staged.done).await?;
+        let done = self.store(staged.done, now).await?;
         Ok(Bulk {
             done,
             skipped: staged.skipped,

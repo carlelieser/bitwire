@@ -26,6 +26,9 @@ pub enum PackageErrorKind {
     NotComponent,
     /// `plugin.wasm` does not validate.
     InvalidComponent,
+    /// `plugin.wasm` holds more code than the host compiles: functions,
+    /// one function's bytes or locals, or bytes of code in all.
+    CodeTooLarge,
     /// The component does not export `lifecycle`, or an interface a
     /// manifest extension needs.
     MissingExport,

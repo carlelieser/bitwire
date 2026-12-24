@@ -78,6 +78,7 @@ impl Capped {
             net_env: Arc::new(FakeNetEnv::default()),
             verifiers: Vec::new(),
             credentials: Arc::new(MemoryCredentials::default()),
+            random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
         };
         let engine = engine(ports, connections).await;
         Self {

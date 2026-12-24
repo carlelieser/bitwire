@@ -165,6 +165,10 @@ pub struct SettingsView {
     /// Whether `job.probe` looks for a checksum file published next to the URL.
     #[serde(rename = "checksum.sidecar_discovery")]
     pub sidecar_discovery: bool,
+    /// How long finished downloads stay in the history: `"forever"`,
+    /// `"30d"`, or `"500 items"`.
+    #[serde(rename = "history.retention")]
+    pub history_retention: String,
     /// Whether the desktop app watches the clipboard for links to offer.
     #[serde(rename = "clipboard.enabled")]
     pub clipboard_enabled: bool,

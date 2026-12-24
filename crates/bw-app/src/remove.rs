@@ -2,7 +2,7 @@
 
 use bw_core::ids::{JobId, RemovalId};
 use bw_core::job::State;
-use bw_core::ports::JobRecord;
+use bw_core::ports::{DomainEvent, HistoryEntry, JobRecord, StateWrite};
 
 use crate::bulk::Skip;
 use crate::remove_batch::Removing;
@@ -90,5 +90,30 @@ impl Engine {
             _ => {}
         }
         Ok(undo.finish())
+    }
+
+    /// Removes a job the retention pass listed, as a person's removal from
+    /// the history does, but keeps nothing for undo: only while it is still
+    /// the completion the pass listed and no removal has it marked, checked
+    /// under the jobs lock through the delete. A job that is gone, has
+    /// started again, came back by Undo, which gives it a new place in the
+    /// order, or is being removed stays as it is.
+    pub(crate) async fn expire(&self, listed: HistoryEntry) -> Result<(), AppError> {
+        let jobs = &self.core.shared.jobs;
+        let held = jobs.hold().await;
+        let stored = jobs.state.job(listed.job).await?;
+        let is_listed_completion = stored.is_some_and(|job| {
+            let is_complete = job.state == State::Complete;
+            let is_same = (job.completion, job.ages_from) == (Some(listed.completion), listed.ages_from);
+            is_complete && is_same
+        });
+        if !is_listed_completion || jobs.is_being_removed(listed.job) {
+            return Ok(());
+        }
+        held.commit(vec![StateWrite::DeleteJob(listed.job)]).await?;
+        drop(held);
+        jobs.events.publish(DomainEvent::JobRemoved { job: listed.job });
+        self.core.kick();
+        Ok(())
     }
 }
