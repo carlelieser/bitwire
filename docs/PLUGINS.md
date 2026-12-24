@@ -2136,6 +2136,8 @@ requested capability.
 | Conformance suite   | Port contract tests from `bw-testkit` exposed as `bitwire-plugin test --conformance` |
 | Dev mode            | `bitwire plugin dev ./my-plugin` hot-reloads on rebuild, streams logs; `--platform android` denies desktop-only capabilities with `unsupported` |
 
+A guide for plugin authors, with a walkthrough per kind and a generated reference, is in [docs/plugins](plugins/README.md). The walkthroughs and the reference are not written yet: until they are, that folder holds only its index.
+
 ### 11.1 Example: resolver in Rust
 
 ```rust
@@ -2221,7 +2223,7 @@ fn run() -> Result<(), PluginError> {
 ## 13. First-party plugins
 
 Shipped and maintained by the Bitwire team, both to dogfood the API and to
-keep the core small. Installed on demand, not bundled.
+keep the core small. Until the registry ships (v0.3), the v0.2 plugins come with Bitwire and stay off until the person installs them from Settings → Plugins; from then on they are offered from the registry like any plugin.
 
 | Plugin                    | Kinds                                                     | Milestone |
 | ------------------------- | --------------------------------------------------------- | --------- |
@@ -2233,3 +2235,87 @@ keep the core small. Installed on demand, not bundled.
 | `bitwire.par2`            | post-processor (`batch` scope, `exec: par2`)              | v0.3      |
 | `bitwire.s3`              | protocol, resolver (bucket prefixes), request-signer, post-processor (multipart upload), ui | v0.4 |
 | `bitwire.webdav`          | protocol, resolver (folder listings), post-processor (upload), ui | v0.4 |
+
+### 13.1 The four v0.2 plugins: what is common
+
+- **Installing.** The four come with Bitwire and update with it. Settings → Plugins lists them under "From Bitwire" with a one-line description and **Install** each, which turns one on after showing its permissions as for any plugin (F-6.2). A site the person types into a plugin's field is granted with no new question, and the permissions list it as "Sites you entered: {hosts}".
+- **Network.** Each reaches only the hosts its settings name, which its permission line names ("Connects to {hosts}").
+- **Secrets.** Each secret field (a token, a signing secret) is a secret field (DESIGN §4.6), stored in the keychain, never given to the plugin, and sent only to the host it is for.
+- **Source.** Downloads a plugin adds have source `feed` for rules (F-3.6). The detail pane's Overview says "Added by {plugin}".
+- **A status line** per configured item: "Checked {time}" or "Last sent {time}", or "Couldn't {check, send}: {reason}". A failure also shows on the plugin's row in Settings → Plugins as "Needs attention".
+- **Send test** where a plugin sends: "Test sent." or "{host} refused it: {reason}."
+
+None of the four is built yet: until each is, Bitwire does not ship it, and Settings → Plugins has no "From Bitwire" list to turn it on from.
+
+### 13.2 `bitwire.github-releases`
+
+- **Resolver.** A link to a release, `github.com/{owner}/{repo}/releases/tag/{tag}`, `/releases/latest`, or `/releases` (the latest), opens F-1.6's selection dialog with the release's files: name, size, all checked but the source code archives, which are listed last and unchecked.
+  - A file named `SHA256SUMS`, `*.sha256`, or `checksums.txt` in the release gives the matching files their checksums, and isn't itself checked.
+- **Watch releases.** A list in the plugin's settings. Each row has:
+  - **Repository** (`owner/name` or its link; "Enter a repository such as owner/name.");
+  - **Files** (a name pattern such as `*linux-x86_64*.tar.gz`; blank: all but source archives);
+  - **Pre-releases** (off);
+  - **When a release comes out:** Download its files (the default) or Only notify;
+  - **Folder** and **Queue** (blank: as any add).
+  - Checked every 6 hours (**Check every:** 1 hour, 6 hours, or 24 hours).
+  - Adding a row records the current latest release as seen, "Watching from {tag}", so nothing old downloads.
+  - A new release notifies "New release of {repo}: {tag}" and, by its setting, adds its files.
+  - Row status: "Checked {time} · latest {tag}", "Repository not found.", or "Waiting: GitHub's limit resets at {time}.".
+- **Access token** (optional, secret): "For private repositories and a higher GitHub limit."
+- Connects to `github.com`, `api.github.com`, and GitHub's file host.
+
+This plugin is not built yet: until it is, a release link is added as the one link it is, and nothing watches a repository's releases.
+
+### 13.3 `bitwire.ntfy`
+
+A notifier.
+
+- **Server:** a link, default `https://ntfy.sh`.
+- **Topic:** required, 1–64 letters, digits, `-` or `_`: "Enter a topic of letters, digits, - or _."
+- **Access token:** optional, secret.
+- **Send for:** Completed (on), Failed (on), Queue finished (off).
+- **Leave out names:** off. When on, alerts say "A download finished" and give no name or host.
+- Under the fields: "Each alert sends the download's name and host to {server}." With Leave out names on: "Alerts send no names."
+- Alerts:
+  - "{name} finished" with "{size} from {host}";
+  - "{name} failed" with "{reason}", at high priority;
+  - "{queue} finished" with "{n} downloads".
+- Connects to the server's host.
+
+This plugin is not built yet: until it is, Bitwire sends no alert to an ntfy server.
+
+### 13.4 `bitwire.webhook`
+
+An event handler.
+
+- **Endpoint:** a link; `https://`, or `http://` only for this computer: "Use an https:// link, or http:// only for this computer."
+- **Events:** Added, Completed (on), Failed (on), Removed, Queue finished.
+- **Signing secret:** optional, secret. When set, each request carries `X-Bitwire-Signature: sha256={hmac of the body}`.
+- **Include file paths:** off. When off, the body names a download by id, name, host, size, and state only.
+- The body is JSON: `{event, time, job: {id, name, host, size, state, folder?}}` or `{event, time, queue: {id, name, count}}`, documented in the plugin's page.
+- Under the fields: "Each event sends the download's name and host to {host}." When paths are on: "…, and where it's saved."
+- A failed delivery is tried again after 1 s, 5 s, and 30 s, then dropped and shown in the status line: "Couldn't send {event}: {reason}."
+- Connects to the endpoint's host.
+
+This plugin is not built yet: until it is, Bitwire sends no event to a webhook.
+
+### 13.5 `bitwire.feeds`
+
+Scheduled; F-1.7's RSS/Atom until it moves into core.
+
+- **Feeds:** a list, each with:
+  - **Feed** (a link; its title becomes its name);
+  - **Check every:** 15 minutes, 1 hour (the default), 6 hours, or 24 hours; a feed's own `ttl` that is longer wins;
+  - **Include** and **Exclude:** words separated by commas, matched in the item's title ignoring case, or a `/pattern/`.
+    - An item is taken when it has an Include word (or Include is blank) and no Exclude word.
+    - "This isn't a valid pattern: {reason}."
+  - **Then:** Download, Add paused, or Only notify;
+  - **Folder** and **Queue**.
+- An item's link is its enclosure, else its own link through the resolvers (F-1.6).
+- Items are remembered by their id, else their link, and never taken twice.
+- Adding a feed marks its current items as seen, unless **Also take the items there now** is checked when it is added.
+- Row status: "Checked {time} · {n} new", or "Couldn't read the feed: {reason}."
+- Notification per new item when Then is Only notify: "{feed}: {title}".
+- Connects to each feed's host.
+
+This plugin is not built yet: until it is, Bitwire reads no feed.
