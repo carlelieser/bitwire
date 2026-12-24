@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { ToastQueue } from "../components/toasts";
-import type { JobView, ListResult } from "../engine/rpc.gen";
 import type { Shell } from "../shell";
 import { OVER_CAP_TEXT } from "./byId";
 import { fileReader } from "./runners";
@@ -9,24 +8,21 @@ import { fileReader } from "./runners";
 function setup(existing: string[]) {
   const reads: unknown[] = [];
   const opened: string[] = [];
-  const api = {
-    jobList: (params: { ids?: string[] } = {}): Promise<ListResult> => {
-      reads.push(params);
-      return Promise.resolve({ jobs: (params.ids ?? []).filter((id) => existing.includes(id)).map((id) => ({ id }) as JobView) });
-    },
+  const reader = {
+    existing: (ids: readonly string[]) => (reads.push(ids), Promise.resolve(ids.filter((id) => existing.includes(id)))),
   };
   const shell = { openJobFile: (id: string) => Promise.resolve(void opened.push(`open ${id}`)), revealJobFile: (id: string) => Promise.resolve(void opened.push(`reveal ${id}`)) } as unknown as Shell;
   const queue = new ToastQueue();
-  return { run: fileReader(api, shell, queue), reads, opened, queue };
+  return { run: fileReader(reader, shell, queue), reads, opened, queue };
 }
 
 describe("Open and Reveal", () => {
-  it("read the jobs by id and act on those that are left", async () => {
+  it("ask which of the jobs still exist and act on those", async () => {
     const { run, reads, opened, queue } = setup(["a", "c"]);
 
     await run("open", ["a", "gone", "c"]);
 
-    expect(reads).toEqual([{ ids: ["a", "gone", "c"], limit: 1000 }]);
+    expect(reads).toEqual([["a", "gone", "c"]]);
     expect(opened).toEqual(["open a", "open c"]);
     expect(queue.items).toEqual([]);
   });

@@ -72,8 +72,8 @@ export function JobsView(props: JobsViewProps) {
   onCleanup(usePlugins()?.runner.onReveal(reveal.showId) ?? (() => undefined));
   onCleanup(props.shell.onShowJobs(reveal.showIds));
   createDesktopAlerts({ shell: props.shell, add: (text) => void route(text) });
-  const dialogs = createDialogs(api, props.transport, table);
-  const onAction = whileConnected(props.isDimmed, actionRunner(api, props.shell, dialogs.handlers));
+  const dialogs = createDialogs({ api, transport: props.transport, table, shell: props.shell, isDimmed: props.isDimmed });
+  const onAction = whileConnected(props.isDimmed, actionRunner(api, dialogs.handlers));
   const resumeAll = () => (props.isDimmed() ? undefined : resumeAllRunner(api)());
   const reorder: RowMoves = {
     isAllowed: () => (data.refresh.revision(), canReorder({ view: props.sidebar.view(), sort: table.sort, isDimmed: props.isDimmed(), isSearching: search.isActive() })),

@@ -19,17 +19,36 @@ export function isWithinCap(count: number): boolean {
   return count <= MAX_BY_ID;
 }
 
-/** The jobs of `ids` that still exist, in the order asked; one that is gone is left out. */
-export async function readJobsById(api: Pick<EngineApi, "jobList">, ids: readonly string[]): Promise<JobView[]> {
+/** Full views are read this many ids at a time: a view has no size bound and a reply must fit one frame (A-130). */
+export const READ_RUN = 250;
+
+function refuseOverCap(ids: readonly string[]): void {
   if (!isWithinCap(ids.length)) {
     throw new RangeError(`Reading ${ids.length} downloads by id: at most ${MAX_BY_ID} at once`);
   }
+}
+
+/** The jobs of `ids` that still exist, in the order asked; one that is gone is left out. */
+export async function readJobsById(api: Pick<EngineApi, "jobList">, ids: readonly string[]): Promise<JobView[]> {
+  refuseOverCap(ids);
+  const found = new Map<string, JobView>();
+  for (let start = 0; start < ids.length; start += READ_RUN) {
+    const run = ids.slice(start, start + READ_RUN);
+    const { jobs } = await api.jobList({ ids: run, limit: READ_RUN });
+    jobs.forEach((job) => found.set(job.id, job));
+  }
+  return ids.flatMap((id) => found.get(id) ?? []);
+}
+
+/** The ids of `ids` that still exist, in the order asked, without reading the jobs. */
+export async function readExistingIds(api: Pick<EngineApi, "jobList">, ids: readonly string[]): Promise<string[]> {
+  refuseOverCap(ids);
   if (ids.length === 0) {
     return [];
   }
-  const { jobs } = await api.jobList({ ids: [...ids], limit: MAX_BY_ID });
-  const found = new Map(jobs.map((job) => [job.id, job]));
-  return ids.flatMap((id) => found.get(id) ?? []);
+  const { ids: existing = [] } = await api.jobList({ ids: [...ids], fields: "ids", limit: MAX_BY_ID });
+  const kept = new Set(existing);
+  return ids.filter((id) => kept.has(id));
 }
 
 /** As `readJobsById`, for any number of ids, a run at a time. */

@@ -77,6 +77,14 @@ function openMenuAtFocus(props: JobListProps, focus: string | null) {
   }
 }
 
+/** Edit… is an engine action: nothing while the list is dimmed, and a toast when too many are selected. */
+function runEdit(props: JobListProps, selectedCount: number, ids: string[]) {
+  if (!isAvailable("edit", props.isDimmed())) {
+    return undefined;
+  }
+  return sizeLimit("edit", selectedCount).isDisabled ? showOverCap() : props.onAction("edit", ids);
+}
+
 function run(props: JobListProps, keys: Keys, intent: KeyIntent) {
   const selected = [...keys.selection().selected];
   const rows = selected.flatMap((id) => props.table.row(id) ?? []);
@@ -94,7 +102,7 @@ function run(props: JobListProps, keys: Keys, intent: KeyIntent) {
     case "copy":
       return sizeLimit("copy", selected.length).isDisabled ? showOverCap() : props.onAction("copy", selected);
     case "edit":
-      return sizeLimit("edit", selected.length).isDisabled ? showOverCap() : props.onAction("edit", editableIds(rows));
+      return runEdit(props, selected.length, editableIds(rows));
     case "remove":
       return isAvailable("remove", props.isDimmed()) ? props.onAction("remove", selected) : undefined;
     case "menu":

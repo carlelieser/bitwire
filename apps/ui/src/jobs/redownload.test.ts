@@ -5,7 +5,6 @@ import { ToastQueue } from "../components/toasts";
 import type { EngineTransport } from "../engine/transport";
 import { actionRunner, createRedownload } from "./hooks";
 import { redownloadDialog } from "./redownload";
-import type { Shell } from "../shell";
 
 function row(id: string, completedBytes: number): JobView {
   return { id, name: `${id}.zip`, state: "failed" as JobState, completedBytes } as JobView;
@@ -38,6 +37,13 @@ function setup() {
   return { api: new EngineApi(transport), calls };
 }
 
+/** An engine whose reads wait to be answered. */
+function gated() {
+  const reads: ((jobs: JobView[]) => void)[] = [];
+  const transport = { call: () => new Promise((resolve) => reads.push((jobs) => resolve({ jobs }))) } as unknown as EngineTransport;
+  return { api: new EngineApi(transport), answer: (index: number, jobs: JobView[]) => reads[index]?.(jobs) };
+}
+
 describe("the re-download question", () => {
   it("reads the jobs by id when asked and restarts only when confirmed", async () => {
     const { api, calls } = setup();
@@ -45,7 +51,7 @@ describe("the re-download question", () => {
     await redownload.ask(["a", "b"]);
 
     expect(redownload.jobs()?.map((job) => job.id)).toEqual(["a", "b"]);
-    expect(calls).toEqual([{ method: "job.list", params: { ids: ["a", "b"], limit: 1000 } }]);
+    expect(calls).toEqual([{ method: "job.list", params: { ids: ["a", "b"], limit: 250 } }]);
 
     redownload.confirm(redownload.jobs() ?? []);
     expect(calls[1]).toEqual({ method: "job.retry", params: { ids: ["a", "b"], isRestart: true } });
@@ -69,6 +75,31 @@ describe("the re-download question", () => {
     expect(queue.items.map((toast) => toast.message)).toEqual(["The selected downloads were removed, so there's nothing to download again."]);
   });
 
+  it("shows only the answer to the newest ask when an older one answers last", async () => {
+    const { api, answer } = gated();
+    const redownload = createRedownload(api, new ToastQueue());
+    const older = redownload.ask(["a"]);
+    const newer = redownload.ask(["b"]);
+    answer(1, [row("b", 7)]);
+    await newer;
+    answer(0, [row("a", 5)]);
+    await older;
+
+    expect(redownload.jobs()?.map((job) => job.id)).toEqual(["b"]);
+  });
+
+  it("shows nothing when the question was closed while its read was out", async () => {
+    const { api, answer } = gated();
+    const queue = new ToastQueue();
+    const redownload = createRedownload(api, queue);
+    const asked = redownload.ask(["a"]);
+    redownload.close();
+    answer(0, [row("a", 5)]);
+    await asked;
+
+    expect([redownload.jobs(), queue.items]).toEqual([null, []]);
+  });
+
   it("sends nothing when it is dismissed", async () => {
     const { api, calls } = setup();
     const redownload = createRedownload(api);
@@ -82,7 +113,7 @@ describe("the re-download question", () => {
   it("asks for every entry point that runs the restart action, and leaves retry alone", () => {
     const { api, calls } = setup();
     const asked: string[][] = [];
-    const run = actionRunner(api, {} as Shell, { remove: () => undefined, redownload: (ids) => asked.push(ids), edit: () => undefined, addChecksum: () => undefined, copy: () => undefined });
+    const run = actionRunner(api, { files: () => undefined, remove: () => undefined, redownload: (ids) => asked.push(ids), edit: () => undefined, addChecksum: () => undefined, copy: () => undefined });
     run("restart", ["a"]);
     run("retry", ["b"]);
 

@@ -31,10 +31,15 @@ export function createEdit(api: Pick<EngineApi, "jobList">, transport: Pick<Engi
   let order: readonly string[] = [];
   /** Counts the opens and closes, so an answer to an older one is dropped. */
   let turn = 0;
+  let isOpening = false;
+  let rereading: Promise<void> = Promise.resolve();
+  /** A resync came while the first read was out, so its answer may lack what was lost. */
+  let isRereadWanted = false;
   const publish = () => setJobs(order.flatMap((id) => held.get(id) ?? []));
   const apply = (notification: EngineNotification) => {
     if (notification.method === "events.resync") {
-      void reread();
+      isRereadWanted = isOpening;
+      rereading = reread();
       return;
     }
     const job = carried(notification);
@@ -70,11 +75,14 @@ export function createEdit(api: Pick<EngineApi, "jobList">, transport: Pick<Engi
   onCleanup(transport.listen(apply));
   const open = async (ids: string[], field: EditFocus) => {
     const mine = ++turn;
+    isOpening = true;
+    isRereadWanted = false;
     try {
       const read = await readJobsById(api, ids);
       if (mine !== turn) {
         return;
       }
+      isOpening = false;
       if (read.length === 0) {
         queue.show({ message: allGoneText("edit") });
         return;
@@ -85,8 +93,12 @@ export function createEdit(api: Pick<EngineApi, "jobList">, transport: Pick<Engi
       setFocus(field);
       setGone([]);
       publish();
+      if (isRereadWanted) {
+        await reread();
+      }
     } catch (error) {
       if (mine === turn) {
+        isOpening = false;
         queue.show({ message: readFailedText("edit", ids.length, error) });
       }
     }
@@ -95,10 +107,13 @@ export function createEdit(api: Pick<EngineApi, "jobList">, transport: Pick<Engi
     jobs,
     gone,
     focus,
+    /** Settles when the read a resync started has been applied. */
+    settled: () => rereading,
     ask: (ids: string[]) => open(ids, "name"),
     askChecksum: (ids: string[]) => open(ids, "checksum"),
     close: () => {
       turn += 1;
+      isOpening = false;
       order = [];
       held.clear();
       setGone([]);

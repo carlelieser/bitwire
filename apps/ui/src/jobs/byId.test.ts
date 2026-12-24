@@ -2,17 +2,18 @@ import { describe, expect, it } from "vitest";
 
 import type { JobView, ListResult } from "../engine/rpc.gen";
 import { menuGroups, sizeLimit } from "./actions";
-import { isWithinCap, MAX_BY_ID, OVER_CAP_TEXT, readAllById, readJobsById } from "./byId";
+import { isWithinCap, MAX_BY_ID, OVER_CAP_TEXT, READ_RUN, readAllById, readExistingIds, readJobsById } from "./byId";
 import { menuModel } from "./menuItems";
 
 const job = (id: string) => ({ id, state: "failed", queue: "q" }) as JobView;
 
 function engine(existing: readonly string[]) {
-  const calls: { ids?: string[]; limit?: number }[] = [];
+  const calls: { ids?: string[]; limit?: number; fields?: "ids" }[] = [];
   const api = {
-    jobList: (params: { ids?: string[]; limit?: number } = {}): Promise<ListResult> => {
+    jobList: (params: { ids?: string[]; limit?: number; fields?: "ids" } = {}): Promise<ListResult> => {
       calls.push(params);
-      return Promise.resolve({ jobs: (params.ids ?? []).filter((id) => existing.includes(id)).map(job).reverse() });
+      const kept = (params.ids ?? []).filter((id) => existing.includes(id)).reverse();
+      return Promise.resolve(params.fields === "ids" ? { jobs: [], ids: kept } : { jobs: kept.map(job) });
     },
   };
   return { api, calls };
@@ -25,7 +26,7 @@ describe("readJobsById", () => {
     const jobs = await readJobsById(api, ["c", "gone", "a"]);
 
     expect(jobs.map((one) => one.id)).toEqual(["c", "a"]);
-    expect(calls).toEqual([{ ids: ["c", "gone", "a"], limit: MAX_BY_ID }]);
+    expect(calls).toEqual([{ ids: ["c", "gone", "a"], limit: READ_RUN }]);
   });
 
   it("refuses more ids than one read takes, naming the count, and reads nothing", async () => {
@@ -34,6 +35,15 @@ describe("readJobsById", () => {
 
     await expect(readJobsById(api, ids)).rejects.toThrow("Reading 1001 downloads by id: at most 1000 at once");
     expect(calls).toEqual([]);
+  });
+
+  it("reads full views 250 ids at a time", async () => {
+    const { api, calls } = engine([]);
+
+    await readJobsById(api, Array.from({ length: 600 }, (_, index) => `j${index}`));
+
+    expect(READ_RUN).toBe(250);
+    expect(calls.map((call) => [call.ids?.length, call.limit])).toEqual([[250, 250], [250, 250], [100, 250]]);
   });
 
   it("reads nothing for no ids", async () => {
@@ -45,12 +55,29 @@ describe("readJobsById", () => {
 });
 
 describe("readAllById", () => {
-  it("reads a long list a run of 1,000 at a time", async () => {
+  it("reads a long list, 1,000 ids at a time and each of those 250 at a time", async () => {
     const { api, calls } = engine([]);
 
     await readAllById(api, Array.from({ length: 2500 }, (_, index) => `j${index}`));
 
-    expect(calls.map((call) => call.ids?.length)).toEqual([1000, 1000, 500]);
+    expect(calls.map((call) => call.ids?.length)).toEqual([250, 250, 250, 250, 250, 250, 250, 250, 250, 250]);
+  });
+});
+
+describe("readExistingIds", () => {
+  it("asks for the ids alone, and answers those that still exist, in the order asked", async () => {
+    const { api, calls } = engine(["a", "c", "e"]);
+
+    const existing = await readExistingIds(api, ["e", "b", "a", "d", "c"]);
+
+    expect(existing).toEqual(["e", "a", "c"]);
+    expect(calls).toEqual([{ ids: ["e", "b", "a", "d", "c"], fields: "ids", limit: MAX_BY_ID }]);
+  });
+
+  it("refuses more ids than one read takes", async () => {
+    const { api } = engine([]);
+
+    await expect(readExistingIds(api, Array.from({ length: MAX_BY_ID + 1 }, (_, index) => `j${index}`))).rejects.toThrow("at most 1000 at once");
   });
 });
 

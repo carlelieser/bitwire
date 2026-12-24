@@ -2,8 +2,11 @@ import { createRoot } from "solid-js";
 import { describe, expect, it } from "vitest";
 
 import { ToastQueue } from "../components/toasts";
-import type { JobView, ListResult } from "../engine/rpc.gen";
+import { EngineApi, type JobListParams, type JobView, type ListResult } from "../engine/rpc.gen";
 import type { EngineNotification } from "../engine/transport";
+import { FakeEngine } from "../preview/engine";
+import { SCENARIOS } from "../preview/scenario";
+import { FakeTransport } from "../preview/transport";
 import { createEdit } from "./editSession";
 
 const job = (id: string, name = `${id}.iso`) => ({ id, name, state: "paused" }) as JobView;
@@ -95,10 +98,62 @@ describe("the edit sheet's jobs", () => {
 
     send("events.resync", {});
     answer(1);
-    await Promise.resolve();
-    await Promise.resolve();
+    await edit.settled();
 
     expect(reads[1]?.ids).toEqual(["a", "b"]);
     expect(edit.gone()).toEqual(["b"]);
+  });
+
+  it("read again after the first answer when a resync came while it was out", async () => {
+    const answers = [[job("a"), job("b")], [job("a")]];
+    const reads: string[][] = [];
+    const listeners = new Set<(notification: EngineNotification) => void>();
+    const api = {
+      jobList: (params: { ids?: string[] } = {}): Promise<ListResult> => {
+        reads.push(params.ids ?? []);
+        if (reads.length === 1) {
+          listeners.forEach((listener) => listener({ method: "events.resync", params: {} }));
+        }
+        return Promise.resolve({ jobs: answers[reads.length - 1] ?? [] });
+      },
+    };
+    const transport = { listen: (listener: (notification: EngineNotification) => void) => (listeners.add(listener), () => void listeners.delete(listener)) };
+    const edit = createRoot(() => createEdit(api, transport, new ToastQueue()));
+
+    await edit.ask(["a", "b"]);
+
+    expect(reads).toEqual([["a", "b"], ["a", "b"]]);
+    expect(edit.gone()).toEqual(["b"]);
+  });
+
+  it("drop the answer of a read that was out when the sheet was closed", async () => {
+    const { edit, answer, queue } = setup([job("a")]);
+    const asked = edit.ask(["a"]);
+    edit.close();
+    answer(0);
+    await asked;
+
+    expect([edit.jobs(), queue.items]).toEqual([null, []]);
+  });
+});
+
+describe("the edit sheet's jobs over a reconnect", () => {
+  it("are read again when the engine connects anew", async () => {
+    const engine = new FakeEngine(SCENARIOS.all, 1_800_000_000);
+    const transport = new FakeTransport(engine, SCENARIOS.all.connection);
+    await transport.connect();
+    const api = new EngineApi(transport);
+    const id = (await api.jobList({ limit: 1 })).jobs[0]?.id ?? "";
+    const reads: unknown[] = [];
+    const watched = { jobList: (params: JobListParams = {}) => (reads.push(params), api.jobList(params)) };
+    const edit = createRoot(() => createEdit(watched, transport, new ToastQueue()));
+    await edit.ask([id]);
+    expect(reads).toHaveLength(1);
+
+    await transport.restart();
+    await edit.settled();
+
+    expect(reads).toHaveLength(2);
+    expect(reads[1]).toMatchObject({ ids: [id] });
   });
 });

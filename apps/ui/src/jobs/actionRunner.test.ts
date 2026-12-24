@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { toasts, ToastQueue } from "../components/toasts";
 import { EngineApi } from "../engine/rpc.gen";
 import type { EngineTransport } from "../engine/transport";
-import type { Shell } from "../shell";
 import { actionRunner, whileConnected } from "./hooks";
 import { moveRunner } from "./runners";
 
@@ -27,8 +26,9 @@ function setup(answer: () => Promise<unknown> = () => Promise.resolve({ jobs: []
     edit: (ids: string[]) => asked.push(`edit ${ids.join()}`),
     addChecksum: (ids: string[]) => asked.push(`addChecksum ${ids.join()}`),
     copy: (ids: string[]) => asked.push(`copy ${ids.join()}`),
+    files: (action: string, ids: string[]) => asked.push(`${action} ${ids.join()}`),
   };
-  const run = actionRunner(new EngineApi(transport), {} as Shell, handlers);
+  const run = actionRunner(new EngineApi(transport), handlers);
   return { calls, asked, run };
 }
 

@@ -1,5 +1,5 @@
 import { fireEvent, screen, within } from "@solidjs/testing-library";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { toasts } from "../components/toasts";
 import { SCENARIOS } from "../preview/scenario";
@@ -52,6 +52,24 @@ describe("the context menu of more than 1,000 selected downloads", () => {
     }
   });
 
+  it("is reached with the arrow keys, and Enter on a disabled item does nothing", async () => {
+    const { user, first } = await selectedAll();
+    fireEvent.contextMenu(first);
+    const menu = screen.getByRole("menu", { name: "Download actions" });
+    const edit = within(menu).getByRole("menuitem", { name: "Edit…" });
+
+    for (let step = 0; step < 20 && document.activeElement !== edit; step += 1) {
+      await user.keyboard("{ArrowDown}");
+    }
+    expect(document.activeElement).toBe(edit);
+    await user.keyboard("{Enter}");
+    await settleReads();
+
+    expect(screen.queryByText(/^Edit \d* ?downloads?$/)).toBeNull();
+    expect(messages()).toEqual([]);
+    expect(screen.queryByRole("menu", { name: "Download actions" })).not.toBeNull();
+  });
+
   it("does nothing when a disabled item is activated, and the menu stays", async () => {
     const { user, first } = await selectedAll();
     fireEvent.contextMenu(first);
@@ -93,5 +111,20 @@ describe("the shortcuts of more than 1,000 selected downloads", () => {
     await user.keyboard("{Enter}");
 
     expect(messages()).toEqual([TOAST]);
+  });
+});
+
+describe("the Edit shortcut while the engine is away", () => {
+  it("shows no toast about the size, since Edit is not available", async () => {
+    await mountMainWindow({ ...SCENARIOS["many-jobs"], connection: { kind: "drops", afterMs: 1000 } });
+    const user = person();
+    await user.click(screen.getAllByRole("row")[1] as HTMLElement);
+    await user.keyboard("{Control>}a{/Control}");
+    await vi.advanceTimersByTimeAsync(1500);
+    await settleReads();
+
+    await user.keyboard("{Control>}e{/Control}");
+
+    expect(messages()).toEqual([]);
   });
 });

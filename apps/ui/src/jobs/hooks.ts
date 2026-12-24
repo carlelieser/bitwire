@@ -14,7 +14,8 @@ import { type Command } from "./commands";
 import { urlCopy } from "./clipboard";
 import { commandRunner } from "./failure";
 import { planRemoval, type RemovalPlan } from "./removal";
-import { fileReader, type MoveAction, moveRunner, removalRunner } from "./runners";
+import { createJobReader, type JobReader } from "./reader";
+import { type FileAction, fileReader, type MoveAction, moveRunner, removalRunner } from "./runners";
 import type { JobTable } from "./table";
 
 /** Visible rows refresh at 4 Hz (FEATURES §5 "Live updates"). */
@@ -49,14 +50,15 @@ export interface Handlers {
   edit: (ids: string[]) => void;
   addChecksum: (ids: string[]) => void;
   copy: (ids: string[]) => void;
+  /** Opens or reveals the files. */
+  files: (action: FileAction, ids: string[]) => void;
 }
 
 const MOVES: ReadonlySet<JobAction> = new Set(["moveTop", "moveBottom", "moveToQueue"]);
 
 /** Sends each action where it is done: the engine, the shell for files, or `handlers` for the questions and the clipboard. */
-export function actionRunner(api: EngineApi, shell: Shell, handlers: Handlers) {
+export function actionRunner(api: EngineApi, handlers: Handlers) {
   const command = commandRunner(api);
-  const file = fileReader(api, shell);
   const move = moveRunner(api);
   const ask: Partial<Record<JobAction, (ids: string[]) => void>> = {
     cancel: handlers.remove,
@@ -71,7 +73,7 @@ export function actionRunner(api: EngineApi, shell: Shell, handlers: Handlers) {
       return;
     }
     if (action === "open" || action === "reveal") {
-      void file(action, ids);
+      handlers.files(action, ids);
     } else if (sizeLimit(action, ids.length).isDisabled) {
       showOverCap();
     } else if (MOVES.has(action)) {
@@ -104,10 +106,10 @@ export function createRemoval(api: EngineApi, table: JobTable) {
 }
 
 /** Reads the jobs by id and puts their URLs on the clipboard, one per line. */
-export function urlCopier(api: Pick<EngineApi, "jobList">, copy: ReturnType<typeof copier> = copier(), queue: ToastQueue = toasts) {
+export function urlCopier(reader: Pick<JobReader, "jobs">, copy: ReturnType<typeof copier> = copier(), queue: ToastQueue = toasts) {
   return async (ids: string[]) => {
     try {
-      const jobs = await readJobsById(api, ids);
+      const jobs = await reader.jobs(ids);
       if (jobs.length === 0) {
         queue.show({ message: allGoneText("copy") });
         return;
@@ -120,12 +122,23 @@ export function urlCopier(api: Pick<EngineApi, "jobList">, copy: ReturnType<type
   };
 }
 
+/** What the dialogs and the actions that read jobs need of the window. */
+export interface DialogDeps {
+  api: EngineApi;
+  transport: Pick<EngineTransport, "listen">;
+  table: JobTable;
+  shell: Shell;
+  isDimmed: () => boolean;
+}
+
 /** The questions and the clipboard copy the actions lead to, and what hands each its jobs. */
-export function createDialogs(api: EngineApi, transport: Pick<EngineTransport, "listen">, table: JobTable) {
+export function createDialogs(window: DialogDeps) {
+  const { api, transport, table } = window;
+  const reader = createJobReader(api, table, window.isDimmed);
   const removal = createRemoval(api, table);
   const redownload = createRedownload(api);
   const edit = createEdit(api, transport);
-  const handlers: Handlers = { remove: removal.ask, redownload: redownload.ask, edit: edit.ask, addChecksum: edit.askChecksum, copy: (ids) => void urlCopier(api)(ids) };
+  const handlers: Handlers = { remove: removal.ask, redownload: redownload.ask, edit: edit.ask, addChecksum: edit.askChecksum, copy: (ids) => void urlCopier(reader)(ids), files: (action, ids) => void fileReader(reader, window.shell)(action, ids) };
   return { removal, redownload, edit, handlers };
 }
 
