@@ -2,7 +2,7 @@ import { waitForMainWindow } from "../app/screens.ts";
 import type { Scenario, ScenarioContext } from "../run/context.ts";
 import type { CheckSpec } from "../run/recorder.ts";
 import { waitFor } from "../run/wait.ts";
-import { runCli } from "./steps/cli.ts";
+import { addThroughDialog } from "./steps/dialogs.ts";
 import { fixtureUrl } from "./steps/files.ts";
 import { waitForState } from "./steps/jobs.ts";
 import { openFilesWindow } from "./steps/launcher.ts";
@@ -19,18 +19,19 @@ const APP14: Record<"click", CheckSpec> = {
 async function runApp14(context: ScenarioContext): Promise<boolean> {
   const app = await context.launchedApp();
   await waitForMainWindow(app, 30_000);
+  // FX-LARGE takes about 50 s, which leaves time to put Files in front before it finishes.
+  await addThroughDialog(context, [fixtureUrl("FX-LARGE")], "step1-add");
   await openFilesWindow(context);
   await waitFor("the main window loses the keyboard focus", 20_000, async () => ((await app.browser.execute(() => document.hasFocus())) ? undefined : true));
-  const added = await runCli(context, ["add", fixtureUrl("FX-SMALL")]);
-  await waitForState(context, "small.bin", "complete", 60_000);
-  await new Promise((resolve) => setTimeout(resolve, 1_500));
-  const shots = await context.evidence.step("step1-banner", app);
+  await waitForState(context, "large.bin", "complete", 120_000);
+  await new Promise((resolve) => setTimeout(resolve, 1_000));
+  const shots = await context.evidence.step("step1-banner");
   const before = (await raiseLines(context)).length;
   await context.hypervisor.click(BANNER);
   const hasFocus = await waitFor("the main window has the keyboard focus", 5_000, async () => ((await app.browser.execute(() => document.hasFocus())) ? true : undefined)).catch(() => false);
   shots.push(...(await context.evidence.step("step1-after-click", app)));
   const line = (await raiseLines(context)).slice(before).at(-1) ?? "";
-  const observed = `bitwire add: exit ${added.code}\nthe banner was clicked with the real pointer at ${BANNER.x},${BANNER.y} (see step1-banner for what was there)\nmain window took the keyboard focus within 5 s: ${hasFocus}\nraise line: ${line || "(none written)"}`;
+  const observed = `the banner was clicked with the real pointer at ${BANNER.x},${BANNER.y} (see step1-banner for what was there)\nmain window took the keyboard focus within 5 s: ${hasFocus}\nraise line: ${line || "(none written)"}`;
   const isMet = raiseField(line, "trigger") === "notification" && (hasFocus || raiseField(line, "outcome") === "ok");
   context.record.verify(APP14.click, { isMet, observed, evidence: shots });
   return isMet;
