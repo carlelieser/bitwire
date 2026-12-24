@@ -1,6 +1,6 @@
 use std::fmt;
 
-use bw_core::api::ConnectionLimit;
+use bw_core::api::{ConnectionLimit, ErrorKind};
 use bw_core::api::job::JobState;
 use bw_core::api::settings::SettingLayer;
 use bw_core::category::CategoryRefusal;
@@ -8,7 +8,7 @@ use bw_core::ids::{JobId, QueueId, RemovalId};
 use bw_core::job::State;
 use bw_core::limit_rules::LimitRefusal;
 use bw_core::path::PathError;
-use bw_core::ports::{AdapterFailure, PluginRefusal, StateError, StorageError};
+use bw_core::ports::{AdapterFailure, PluginRefusal, PluginRefusalKind, StateError, StorageError};
 use bw_core::request_rules::RequestRefusal;
 use bw_core::retention::RetentionRule;
 use bw_core::setting_rules::SettingRefusal;
@@ -169,6 +169,50 @@ fn in_use(limit: ConnectionLimit) -> &'static str {
 impl std::error::Error for AppError {}
 
 impl AppError {
+    /// The stable kind a client is told (ARCHITECTURE §9.3).
+    pub fn kind(&self) -> ErrorKind {
+        match self {
+            Self::UnknownJob(_) | Self::UnknownQueue(_) | Self::UnknownRemoval(_) => ErrorKind::NotFound,
+            Self::Duplicate(_) => ErrorKind::Duplicate,
+            Self::NotAllowed { .. } => ErrorKind::InvalidState,
+            Self::InvalidInput(_)
+            | Self::TooLong(_)
+            | Self::PathTooLong { .. }
+            | Self::InvalidPolicy(_)
+            | Self::RequestOption(_)
+            | Self::Category(_)
+            | Self::Locked { .. }
+            | Self::Limit(_)
+            | Self::Retention(_)
+            | Self::Setting(_)
+            | Self::NameTaken(_)
+            | Self::Adapter(_) => ErrorKind::InvalidInput,
+            Self::Unsupported { .. } => ErrorKind::UnsupportedLocator,
+            Self::Storage(_) | Self::Credentials(_) => ErrorKind::Storage,
+            Self::State(_) => ErrorKind::Internal,
+            Self::Plugin(refusal) => Self::plugin_kind(refusal.kind),
+            Self::Stopping => ErrorKind::Busy,
+            Self::ConnectionsInUse(_) => ErrorKind::ConnectionsInUse,
+            Self::HostBusy(_) => ErrorKind::HostBusy,
+        }
+    }
+
+    /// The stable kind of a refused `plugin.*` call.
+    pub fn plugin_kind(kind: PluginRefusalKind) -> ErrorKind {
+        match kind {
+            PluginRefusalKind::UnknownPlugin => ErrorKind::NotFound,
+            PluginRefusalKind::AlreadyInstalled => ErrorKind::Duplicate,
+            PluginRefusalKind::UnreadablePath => ErrorKind::InvalidInput,
+            PluginRefusalKind::InvalidPackage
+            | PluginRefusalKind::DigestMismatch
+            | PluginRefusalKind::SideloadingOff
+            | PluginRefusalKind::UnsupportedCapability
+            | PluginRefusalKind::HostUnavailable => ErrorKind::Plugin,
+            PluginRefusalKind::NotRequested => ErrorKind::CapabilityDenied,
+            PluginRefusalKind::Store => ErrorKind::Internal,
+        }
+    }
+
     /// No protocol adapter handles `input`.
     pub(crate) fn unsupported(input: &impl fmt::Display) -> Self {
         Self::Unsupported {
