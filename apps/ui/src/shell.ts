@@ -15,6 +15,9 @@ import type { UpdateStatus } from "./update/status";
 /** The client settings only the shell can apply. */
 export type ShellSettings = Pick<ClientSettings, "showSpeed" | "alwaysInDock" | "notifyFinished" | "notifyFailed" | "notifyAdded" | "notifyClipboard">;
 
+/** What in a window asked for the settings: the app's own menu (the palette) or `⌘,` / `Ctrl+,`. */
+export type SettingsTrigger = "menu" | "shortcut";
+
 export interface Shell {
   /** What the system lets the clipboard monitor do; the shell runs the monitor itself (FEATURES F-1.2). */
   clipboardAccess(): Promise<ClipboardAccess>;
@@ -31,8 +34,8 @@ export interface Shell {
   notificationPermission(): Promise<NotificationPermission>;
   /** Opens the system's notification settings; rejects with the reason when it can't. */
   openNotificationSettings(): Promise<void>;
-  /** Opens the settings window, at `section` when given; rejects with the reason when it can't. */
-  openSettings(section?: string): Promise<void>;
+  /** Opens the settings window, at `section` when given, saying what asked; rejects with the reason when it can't. */
+  openSettings(section: string | undefined, trigger: SettingsTrigger): Promise<void>;
   /** The settings window, already open, was asked to show a section. */
   onShowSection(listener: (section: string) => void): () => void;
   /** Asks for a folder, starting in `current`; `null` when cancelled. */
@@ -110,7 +113,7 @@ export const tauriShell: Shell = {
   onShowJobs: (listener) => followShownJobs({ listen: (heard) => subscribe("show-jobs", heard), take: () => invoke<string[]>("take_shown_jobs") }, listener),
   notificationPermission: () => invoke("notification_permission"),
   openNotificationSettings: () => invoke("open_notification_settings"),
-  openSettings: (section) => invoke("open_settings", { section }),
+  openSettings: (section, trigger) => invoke("open_settings", { section, trigger }),
   onShowSection: (listener) => subscribe("show-section", listener),
   chooseFolder: (current) => invoke<string | null>("choose_folder", { current }),
   choosePluginPackage: () => invoke<string | null>("choose_plugin_package"),
