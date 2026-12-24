@@ -24,8 +24,8 @@ pub fn night_queue() -> String {
     QueueId::from_parts(1, 2).to_string()
 }
 
-/// A job in the default queue; `bytes` is what is done and the total.
-pub fn job(id: &str, name: &str, state: State, bytes: (u64, Option<u64>)) -> JobView {
+/// A job in the default queue.
+pub fn job(id: &str, name: &str, state: State) -> JobView {
     let input = Locator::parse(&format!("https://example.com/{name}")).expect("a URL");
     let mut record = JobRecord::queued(
         id.parse::<JobId>().expect("a job id"),
@@ -34,8 +34,14 @@ pub fn job(id: &str, name: &str, state: State, bytes: (u64, Option<u64>)) -> Job
     );
     record.name = name.to_owned();
     record.state = state;
-    (record.completed_bytes, record.total_bytes) = bytes;
     JobView::new(&record, |_| true)
+}
+
+/// `job` with `done` bytes of `total` fetched.
+pub fn sized(mut job: JobView, done: u64, total: Option<u64>) -> JobView {
+    job.completed_bytes = done;
+    job.total_bytes = total;
+    job
 }
 
 /// What the engine was asked, after the hello.

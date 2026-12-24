@@ -33,23 +33,38 @@ pub struct Column {
     pub align: Align,
 }
 
+/// How a cell is shown when output is in color.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Look {
+    Plain,
+    Header,
+    Tint(Color),
+}
+
 pub struct Cell {
     pub text: String,
-    pub color: Option<Color>,
+    pub look: Look,
 }
 
 impl Cell {
     pub fn plain(text: impl Into<String>) -> Self {
         Self {
             text: text.into(),
-            color: None,
+            look: Look::Plain,
+        }
+    }
+
+    pub fn header(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            look: Look::Header,
         }
     }
 
     pub fn colored(text: impl Into<String>, color: Option<Color>) -> Self {
         Self {
             text: text.into(),
-            color,
+            look: color.map_or(Look::Plain, Look::Tint),
         }
     }
 }
@@ -83,14 +98,19 @@ impl Table {
     }
 
     pub fn render(&self, layout: Layout) -> String {
-        let widths = self.widths(layout.width);
-        let titles = self.columns.iter().map(|column| Cell::plain(column.title));
-        let mut lines = vec![self.line(titles.collect(), &widths, layout, true)];
+        let grid = Grid {
+            aligns: self.columns.iter().map(|column| column.align).collect(),
+            widths: self.widths(layout.width),
+            layout,
+        };
+        let titles = self.columns.iter().map(|column| Cell::header(column.title));
+        let mut lines = vec![grid.line(titles.collect())];
         for row in &self.rows {
-            let cells = row
-                .iter()
-                .map(|cell| Cell::colored(cell.text.clone(), cell.color));
-            lines.push(self.line(cells.collect(), &widths, layout, false));
+            let cells = row.iter().map(|cell| Cell {
+                text: cell.text.clone(),
+                look: cell.look,
+            });
+            lines.push(grid.line(cells.collect()));
         }
         lines.join("\n")
     }
@@ -110,15 +130,24 @@ impl Table {
         }
         widths
     }
+}
 
-    fn line(&self, cells: Vec<Cell>, widths: &[usize], layout: Layout, is_header: bool) -> String {
-        let last = widths.len() - 1;
+/// The columns' alignment and widths, and how the table is written.
+struct Grid {
+    aligns: Vec<Align>,
+    widths: Vec<usize>,
+    layout: Layout,
+}
+
+impl Grid {
+    fn line(&self, cells: Vec<Cell>) -> String {
+        let last = self.widths.len() - 1;
         let mut parts = Vec::new();
         for (index, cell) in cells.into_iter().enumerate() {
-            let text = middle(&cell.text, widths[index]);
-            let padding = " ".repeat(widths[index] - text.chars().count());
-            let shown = paint(&text, cell.color, layout.is_color, is_header);
-            parts.push(match self.columns[index].align {
+            let text = middle(&cell.text, self.widths[index]);
+            let padding = " ".repeat(self.widths[index] - text.chars().count());
+            let shown = paint(&text, cell.look, self.layout);
+            parts.push(match self.aligns[index] {
                 Align::Right => format!("{padding}{shown}"),
                 Align::Left if index == last => shown,
                 Align::Left => format!("{shown}{padding}"),
@@ -128,16 +157,16 @@ impl Table {
     }
 }
 
-fn paint(text: &str, color: Option<Color>, is_color: bool, is_header: bool) -> String {
-    match (is_color, is_header, color) {
-        (true, true, _) => format!("\x1b[1m{text}\x1b[0m"),
-        (true, false, Some(color)) => format!("\x1b[{}m{text}\x1b[0m", color.code()),
+fn paint(text: &str, look: Look, layout: Layout) -> String {
+    match look {
+        Look::Header if layout.is_color => format!("\x1b[1m{text}\x1b[0m"),
+        Look::Tint(color) if layout.is_color => format!("\x1b[{}m{text}\x1b[0m", color.code()),
         _ => text.to_owned(),
     }
 }
 
 /// `text` cut in the middle with `…` to `width` characters.
-pub fn middle(text: &str, width: usize) -> String {
+fn middle(text: &str, width: usize) -> String {
     let length = text.chars().count();
     if length <= width {
         return text.to_owned();

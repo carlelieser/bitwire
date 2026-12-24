@@ -4,7 +4,7 @@
 
 use bw_core::api::job::JobView;
 
-use super::log;
+use super::log::{self, Extent};
 use crate::clock::utc;
 use crate::state::StateName;
 use crate::units::iec;
@@ -16,14 +16,14 @@ pub struct Context {
     pub queue: String,
 }
 
-pub fn text(job: &JobView, context: &Context, is_log_full: bool) -> String {
+pub fn text(job: &JobView, context: &Context, extent: Extent) -> String {
     let sections = [
         ("Overview", overview(job, context)),
         ("Sources", vec![job.input.clone()]),
         ("Connections", connections(job)),
         ("Checksums", checksums(job)),
         ("Request", request(job)),
-        ("Log", log::lines(job, is_log_full)),
+        ("Log", log::lines(job, extent)),
     ];
     let shown: Vec<String> = sections
         .into_iter()

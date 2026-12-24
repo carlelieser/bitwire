@@ -2,7 +2,7 @@
 //! each id prints at the 8 characters the table's floor gives it unless a
 //! test says otherwise.
 
-use crate::support::library::{Held, job, night_queue};
+use crate::support::library::{Held, job, night_queue, sized};
 use crate::support::schema::violations_of_result;
 use bitwire::Terminal;
 use bw_core::api::job::JobView;
@@ -31,26 +31,32 @@ fn jobs() -> Vec<JobView> {
         kind: JobErrorKind::Network,
         failed_step: None,
     });
-    let mut night = job(FIFTH, "e.iso", failed, (100, Some(1_073_741_000)));
+    let mut night = sized(job(FIFTH, "e.iso", failed), 100, Some(1_073_741_000));
     night.queue = night_queue();
     vec![
-        job(FIRST, "a.iso", State::Queued, (0, Some(512))),
-        job(SECOND, "bb.iso", State::Active, (1_048_576, Some(2_097_152))),
-        job(THIRD, "cccccc-long-name.iso", paused, (0, None)),
-        job(
-            FOURTH,
-            "d.iso",
-            State::Complete,
-            (4_724_464_026, Some(4_724_464_026)),
+        sized(job(FIRST, "a.iso", State::Queued), 0, Some(512)),
+        sized(job(SECOND, "bb.iso", State::Active), 1_048_576, Some(2_097_152)),
+        sized(job(THIRD, "cccccc-long-name.iso", paused), 0, None),
+        sized(
+            job(FOURTH, "d.iso", State::Complete),
+            4_724_464_026,
+            Some(4_724_464_026),
         ),
         night,
     ]
 }
 
-fn on_terminal(width: usize, has_no_color: bool) -> Terminal {
+fn on_terminal(width: usize) -> Terminal {
     Terminal {
         width: Some(width),
-        has_no_color,
+        has_no_color: false,
+    }
+}
+
+fn on_terminal_without_color(width: usize) -> Terminal {
+    Terminal {
+        has_no_color: true,
+        ..on_terminal(width)
     }
 }
 
@@ -195,7 +201,7 @@ async fn category_and_search_go_to_the_engine() {
 async fn a_narrow_terminal_cuts_the_middle_of_names_and_a_pipe_cuts_nothing() {
     let held = Held::start(jobs(), 100);
 
-    let narrow = held.bitwire_on(&["ls"], on_terminal(70, true)).await;
+    let narrow = held.bitwire_on(&["ls"], on_terminal_without_color(70)).await;
     let piped = held.bitwire(&["ls"]).await;
 
     let expected = "\
@@ -211,8 +217,8 @@ ID        NAME                 SIZE  PROGRESS  SPEED  ETA  STATE
 #[tokio::test]
 async fn color_follows_the_terminal_no_color_and_the_option() {
     let held = Held::start(jobs(), 100);
-    let tty = on_terminal(120, false);
-    let no_color = on_terminal(120, true);
+    let tty = on_terminal(120);
+    let no_color = on_terminal_without_color(120);
 
     let auto = held.bitwire_on(&["ls", "--all"], tty).await;
     let asked_off = held.bitwire_on(&["ls", "--all"], no_color).await;

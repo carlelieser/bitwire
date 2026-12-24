@@ -7,6 +7,7 @@ mod sections;
 use bw_core::api::job::JobView;
 use serde_json::{Value, json};
 
+use self::log::Extent;
 use crate::cli::ShowArgs;
 use crate::connect::{Connect, Session};
 use crate::console::Printed;
@@ -29,7 +30,8 @@ pub async fn run(args: &ShowArgs, output: Output, connector: &impl Connect) -> R
         return Ok(answer.to_string().into());
     }
     let job = decode(answer)?;
-    let text = sections::text(&job, &context(&mut session, &job).await?, args.log);
+    let extent = if args.log { Extent::Full } else { Extent::Tail };
+    let text = sections::text(&job, &context(&mut session, &job).await?, extent);
     Ok(text.into())
 }
 

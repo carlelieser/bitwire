@@ -3,7 +3,7 @@
 //! every command that takes one. The ids are fixed, and the fake engine
 //! finds the jobs a prefix starts as the engine does.
 
-use crate::support::library::{Held, job};
+use crate::support::library::{Held, job, sized};
 use bw_core::api::job::JobView;
 use bw_core::job::State;
 
@@ -21,7 +21,7 @@ fn jobs() -> Vec<JobView> {
         (FOUR, "four.iso"),
         (FIVE, "five.iso"),
     ]
-    .map(|(id, name)| job(id, name, State::Queued, (0, Some(10))))
+    .map(|(id, name)| sized(job(id, name, State::Queued), 0, Some(10)))
     .to_vec()
 }
 
@@ -80,11 +80,14 @@ async fn a_prefix_of_several_jobs_exits_2_listing_them() {
 async fn a_prefix_of_eleven_or_more_jobs_lists_ten_and_says_there_are_more() {
     let many: Vec<JobView> = (1..=12)
         .map(|number| {
-            job(
-                &format!("01HF8Q2K3M00000000000000{number:02}"),
-                "x.iso",
-                State::Queued,
-                (0, None),
+            sized(
+                job(
+                    &format!("01HF8Q2K3M00000000000000{number:02}"),
+                    "x.iso",
+                    State::Queued,
+                ),
+                0,
+                None,
             )
         })
         .collect();

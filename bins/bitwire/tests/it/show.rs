@@ -1,6 +1,6 @@
 //! `bitwire show` against a fake engine of fixed jobs.
 
-use crate::support::library::{Held, job, night_queue};
+use crate::support::library::{Held, job, night_queue, sized};
 use crate::support::schema::violations_of_result;
 use bw_core::api::job::{JobLogView, JobView, LogEntryView};
 use bw_core::api::request::{CookiesView, RequestView};
@@ -29,11 +29,10 @@ fn failed_job() -> JobView {
         kind: JobErrorKind::Network,
         failed_step: None,
     };
-    let mut shown = job(
-        ID,
-        "big.iso",
-        State::Failed(failure),
-        (1_000_000_000, Some(4_724_464_026)),
+    let mut shown = sized(
+        job(ID, "big.iso", State::Failed(failure)),
+        1_000_000_000,
+        Some(4_724_464_026),
     );
     shown.queue = night_queue();
     shown.category = "other".to_owned();
@@ -66,8 +65,8 @@ fn failed_job() -> JobView {
 
 fn held() -> Held {
     let others = [
-        job(TWIN, "twin.iso", State::Queued, (0, None)),
-        job(OTHER, "other.iso", State::Queued, (0, None)),
+        sized(job(TWIN, "twin.iso", State::Queued), 0, None),
+        sized(job(OTHER, "other.iso", State::Queued), 0, None),
     ];
     Held::start([vec![failed_job()], others.to_vec()].concat(), 100)
 }

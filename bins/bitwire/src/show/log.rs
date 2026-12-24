@@ -8,14 +8,20 @@ use crate::clock::utc;
 /// The last lines `show` prints unless the log is asked for in full.
 const TAIL: usize = 20;
 
-pub fn lines(job: &JobView, is_full: bool) -> Vec<String> {
+/// How much of the log `show` prints.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Extent {
+    Tail,
+    Full,
+}
+
+pub fn lines(job: &JobView, extent: Extent) -> Vec<String> {
     let Some(log) = &job.log else {
         return Vec::new();
     };
-    let skipped = if is_full {
-        0
-    } else {
-        log.entries.len().saturating_sub(TAIL)
+    let skipped = match extent {
+        Extent::Full => 0,
+        Extent::Tail => log.entries.len().saturating_sub(TAIL),
     };
     let mut lines: Vec<String> = Vec::new();
     if log.has_earlier || skipped > 0 {
