@@ -22,7 +22,7 @@ export type PaletteView = {
   cutRows: number;
   panel: { width: number; top: number; windowHeight: number };
   /** The layer drawn over the window behind the panel: its colour and whether it covers the whole window. */
-  scrim: { colour: string; isCovering: boolean };
+  scrim: { colour: string; isCovering: boolean; isShown: boolean };
 };
 
 /** Runs in the window. Rows are read by role, so a row's text is its label without the shortcut hint. */
@@ -57,7 +57,7 @@ function readInWindow(): PaletteView | null {
     visibleRows: options.filter(isInside).length,
     cutRows: options.filter((row) => !isInside(row) && box !== undefined && row.getBoundingClientRect().top < box.bottom - 1 && row.getBoundingClientRect().bottom > box.top + 1).length,
     panel: { width: Math.round(panel.width), top: Math.round(panel.top), windowHeight: window.innerHeight },
-    scrim: { colour: scrim ? getComputedStyle(scrim).backgroundColor : "(no layer)", isCovering: cover !== undefined && cover.width >= window.innerWidth && cover.height >= window.innerHeight },
+    scrim: { colour: scrim ? getComputedStyle(scrim).backgroundColor : "(no layer)", isCovering: cover !== undefined && cover.width >= window.innerWidth && cover.height >= window.innerHeight, isShown: scrim !== null && getComputedStyle(scrim).visibility === "visible" && Number(getComputedStyle(scrim).opacity) > 0 },
   };
 }
 

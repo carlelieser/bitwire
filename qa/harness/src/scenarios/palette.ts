@@ -35,7 +35,7 @@ const UNWANTED = ["Pause all", "Resume all", "Set speed limit to Unlimited", "Th
 const SEARCH = ".search-input";
 
 const describe = (view: PaletteView) =>
-  `field: role=${view.role} controls=${view.controls} (that element's role: ${view.listRole}) focused=${view.isFocused} placeholder="${view.placeholder}"\nstatus: "${view.status}"\nheadings: ${view.headings.join(" | ") || "(none)"}\nrows (${view.rows.length}, ${view.visibleRows} wholly visible, ${view.cutRows} cut): ${view.rows.join(" | ")}\nactive row: ${view.activeIndex} "${view.rows[view.activeIndex] ?? ""}"\npanel: ${view.panel.width} px wide, top at ${view.panel.top} px of a ${view.panel.windowHeight} px window\nlayer over the window: ${view.scrim.colour}, covering the whole window: ${view.scrim.isCovering}`;
+  `field: role=${view.role} controls=${view.controls} (that element's role: ${view.listRole}) focused=${view.isFocused} placeholder="${view.placeholder}"\nstatus: "${view.status}"\nheadings: ${view.headings.join(" | ") || "(none)"}\nrows (${view.rows.length}, ${view.visibleRows} wholly visible, ${view.cutRows} cut): ${view.rows.join(" | ")}\nactive row: ${view.activeIndex} "${view.rows[view.activeIndex] ?? ""}"\npanel: ${view.panel.width} px wide, top at ${view.panel.top} px of a ${view.panel.windowHeight} px window\nlayer over the window: ${view.scrim.colour}, covering the whole window: ${view.scrim.isCovering}, visible with opacity above 0: ${view.scrim.isShown}`;
 
 /** Whether the Commands list holds what the spec names for a fresh profile, and what is wrong if not. */
 function listFaults(view: PaletteView): string[] {
@@ -49,7 +49,7 @@ function listFaults(view: PaletteView): string[] {
 }
 
 /** Whether a layer that is not fully transparent covers the whole window behind the panel. */
-const isDimming = (view: PaletteView) => view.scrim.isCovering && /rgba?\(/.test(view.scrim.colour) && !/,\s*0\)$/.test(view.scrim.colour) && view.scrim.colour !== "transparent";
+const isDimming = (view: PaletteView) => view.scrim.isCovering && view.scrim.isShown && /rgba?\(/.test(view.scrim.colour) && !/,\s*0\)$/.test(view.scrim.colour) && view.scrim.colour !== "transparent";
 
 function formFaults(view: PaletteView): string[] {
   const third = view.panel.windowHeight / 3;

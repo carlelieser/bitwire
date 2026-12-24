@@ -29,7 +29,7 @@ Command palette:
      - Check 1.1 [C1, C2]: the palette is open, its field focused, placeholder "Type a command or search downloads".
      - Check 1.2 [C5]: the field has role combobox and controls a listbox; a live region gives the result count (its text recorded).
      - Check 1.3 [C7, C11]: with no command run yet, the list is **Commands**: Add download, Set speed limit to each preset (1, 5, 10 MB/s; not Unlimited, the limit in effect), the two themes and the density not in effect, Restart engine, Check for updates; neither Pause all nor Resume all (no jobs) [C10].
-     - Check 1.4 [D1]: the panel is 560 px wide (scale 1) with its top at one third of the window's height, and no more than 8 rows are visible; the window behind is dimmed (framebuffer). Under P-76: with 8 or more results 8 rows are wholly visible, headings not counted, and no row is cut by the list's edge.
+     - Check 1.4 [D1]: the panel is 560 px wide (scale 1) with its top at one third of the window's height, and a layer that is not transparent covers the whole window behind it (read from the page's computed style, not from pixels). Under P-76: with 8 or more results 8 rows are wholly visible, headings not counted, and no row is cut by the list's edge.
   2. `↓` twice, `↑` once — wait: the active row changes, bound 2 s each.
      - Check 2.1 [C3]: the active row (`aria-activedescendant`) moves down two and up one, and is drawn highlighted.
   3. `Esc` — wait: the palette is gone, bound 2 s.
@@ -47,7 +47,7 @@ Command palette:
 - Fixtures: FX-LARGE.
 - Steps:
   1. `Ctrl+K`, type `dark`, `Enter` — wait: the window is dark, bound 3 s.
-     - Check 1.1 [C3, C11]: the top row is the Dark theme command; `Enter` closes the palette and the window turns dark (framebuffer).
+     - Check 1.1 [C3, C11]: the top row is the Dark theme command; `Enter` closes the palette and the page's root takes the dark theme (its `data-theme` attribute; the colours on screen are in the picture, not judged).
   2. `Ctrl+K`, type `theme light`, `Enter`; then `Ctrl+K` with an empty query.
      - Check 2.1 [C7, C10]: the list starts with **Recent**, whose first row is "Theme: Dark"; "Theme: Light", the theme in effect, is listed nowhere. (A command just run that sets what is now in effect is not offered, so it is not in **Recent** either until something else is in effect.)
   3. Type `speed`.
@@ -72,7 +72,8 @@ Command palette:
 - Steps:
   1. `Ctrl+K`, type `sma`.
      - Check 1.1 [C6, D1]: a **Downloads** group lists `small.bin`.
-  2. Move the highlight to it with the arrow keys if it is elsewhere (where it is after typing is recorded; question QA-QB9), `Enter` — wait: the detail pane, bound 3 s.
+     - Check 1.2 [P-96]: once the list has held still, the highlighted row is the first row, `small.bin`. P-96, for FEATURES §F-5.1 Command palette, Keyboard: "After each change of the query the first row that can be chosen is highlighted, also when a group arrives later and is placed above; once the person moves the highlight, results that arrive keep it on their row."
+  2. Move the highlight to it with the arrow keys if it is elsewhere, `Enter` — wait: the detail pane, bound 3 s.
      - Check 2.1 [D1]: `small.bin` is selected and the detail pane shows it.
   3. `Ctrl+K`, type `mll`.
      - Check 3.1 [D2]: no download is found (letters inside a word do not match).
