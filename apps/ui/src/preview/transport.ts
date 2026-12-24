@@ -2,7 +2,7 @@
 // notifications the shell gives the real one.
 
 import { LinkError } from "../engine/errors";
-import type { EngineChange, EngineInfo, EngineNotification, EngineTransport } from "../engine/transport";
+import { type EngineChange, type EngineInfo, type EngineNotification, type EngineTransport, resyncOnReconnect } from "../engine/transport";
 import type { FakeEngine } from "./engine";
 import { refused } from "./refusals";
 import type { ConnectionPlan } from "./scenario";
@@ -20,6 +20,18 @@ export function handlerName(method: string): string {
 
 export interface Timers {
   after: (run: () => void, ms: number) => void;
+}
+
+/** The most bytes one message holds, as the engine's `MAX_FRAME_LEN`. */
+const MAX_FRAME_LEN = 16 * 1024 * 1024;
+const ENCODER = new TextEncoder();
+
+/** A call larger than one message is refused before it is sent, as the shell refuses it; the connection stays. */
+function checkSize(method: string, params: unknown): void {
+  const bytes = ENCODER.encode(JSON.stringify({ jsonrpc: "2.0", id: 1, method, params })).length;
+  if (bytes > MAX_FRAME_LEN) {
+    throw new LinkError({ kind: "tooLarge", bytes, limit: MAX_FRAME_LEN });
+  }
 }
 
 const REAL_TIMERS: Timers = { after: (run, ms) => void setTimeout(run, ms) };
@@ -76,11 +88,13 @@ export class FakeTransport implements EngineTransport {
     if (typeof handler !== "function") {
       throw refused({ kind: "method_not_found" }, `unknown method ${method}`);
     }
+    checkSize(method, params);
     return handler.call(this.engine, params);
   }
 
   listen(listener: Listener): () => void {
-    return this.engine.bus.listen(listener);
+    const stops = [this.engine.bus.listen(listener), resyncOnReconnect((heard) => this.watch(heard), listener)];
+    return () => stops.forEach((stop) => stop());
   }
 
   private isRecovered(): boolean {

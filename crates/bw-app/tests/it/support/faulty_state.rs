@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use async_trait::async_trait;
+use bw_core::add_key::{AddKey, HeldKey};
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::locator::Locator;
 use bw_core::log::{JobLog, LogEvent};
@@ -206,12 +207,20 @@ impl StatePort for FaultyState {
         self.inner.list_job_ids(query).await
     }
 
+    async fn id_prefix_lengths(&self, ids: &[JobId]) -> Result<Vec<usize>, StateError> {
+        self.inner.id_prefix_lengths(ids).await
+    }
+
     async fn count_jobs(&self, filter: &JobMatch) -> Result<u64, StateError> {
         self.inner.count_jobs(filter).await
     }
 
     async fn job_counts(&self) -> Result<JobCounts, StateError> {
         self.inner.job_counts().await
+    }
+
+    async fn held_keys(&self, keys: &[AddKey]) -> Result<Vec<HeldKey>, StateError> {
+        self.inner.held_keys(keys).await
     }
 
     async fn jobs_with_inputs(&self, inputs: &[Locator]) -> Result<Vec<JobRecord>, StateError> {

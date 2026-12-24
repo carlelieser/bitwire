@@ -70,6 +70,8 @@ pub struct ListSort {
 pub enum ListFields {
     /// Only the ids of the page's jobs, in its order.
     Ids,
+    /// The page's jobs, each with `idPrefixLength`.
+    WithPrefix,
 }
 
 /// What `job.list` sorts by (FEATURES §5 "Sorting and order").
@@ -104,7 +106,9 @@ pub enum SortDirection {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ListParams {
-    /// 1 to 1,000; defaults to 100.
+    /// 1 to 1,000; defaults to 100. A page of jobs may hold fewer, when
+    /// their views would pass the listing's bytes, and still give
+    /// `nextCursor` (ARCHITECTURE §9.2).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<u32>,
     /// `nextCursor` from the previous page of the same order.
@@ -114,7 +118,8 @@ pub struct ListParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sort: Option<ListSort>,
     /// `ids` to answer with the page's job ids instead of its jobs, paged
-    /// by the same cursor.
+    /// by the same cursor; `withPrefix` to answer with its jobs, each with
+    /// `idPrefixLength`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fields: Option<ListFields>,
     /// Only these jobs, by id; 1 to 1,000 of them. An id of no job, as of
@@ -168,7 +173,8 @@ pub struct ListResult {
     /// With `fields` `ids`, the page's job ids, in its order.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ids: Option<Vec<String>>,
-    /// Absent on the last page.
+    /// Absent on the last page; present whenever more follow, however
+    /// many jobs this page holds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_cursor: Option<String>,
     /// How many jobs the query and filters match in all; on the first

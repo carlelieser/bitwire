@@ -35,7 +35,7 @@ async function open(rows = ROWS) {
   const told: (readonly string[])[] = [];
   let form: AddForm | undefined;
   render(() => {
-    form = createAddForm(api, Array.from({ length: rows }, (_, index) => link(index)).join("\n"), () => undefined);
+    form = createAddForm(api, Array.from({ length: rows }, (_, index) => link(index)).join("\n"), { findJob: () => undefined });
     const watched: AddForm = { ...form, showing: (inputs) => (told.push(inputs), form?.showing(inputs)) };
     return <EntryList form={watched} sizeBase={1000} />;
   });

@@ -79,6 +79,10 @@ Scenarios (`src/preview/scenario.ts`):
 | `conflict-setting-stored` | Settings → Downloads with **When a file already exists** on Overwrite, set in the window |
 | `conflict-setting-variable` | The same setting fixed to Skip by a variable, so the window cannot change it; `policy-locked` fixes it to Fail |
 | `conflict-setting-overwrite-variable` | The same setting fixed to Overwrite by a variable: the note shows, and no question is asked |
+| `history-retention` | Settings → Downloads with **Keep history** on Forever over 12 finished downloads (1 to 400 days old): 30 days removes 7 and asks first, 5 items removes 7, 500 items removes none and is set at once; `0`, `1.5`, and `36501` days are refused |
+| `history-retention-stored` | The same with **Keep history** at 400 days: 399 days removes 1 and asks, 500 days removes none |
+| `history-retention-clock` | The engine still watching the computer's clock: 30 days asks with 7 removed now and 3 more later, 401 days with none now and 3 later |
+| `history-retention-variable` | **Keep history** fixed to 30 days by a variable, so the window cannot change it; `policy-locked` fixes it to 90 days |
 | `empty` | First run: no downloads, none ever added |
 | `empty-cleared` | No downloads left after a cleared history |
 | `many-jobs` | 10,000 jobs, 100 of them downloading and reporting progress four times a second, for measuring scrolling |
@@ -91,6 +95,7 @@ Scenarios (`src/preview/scenario.ts`):
 | `undo-expired` | **Undo** comes too late: the engine has made the removal final |
 | `engine-stops` | The engine goes away after 3 s and stays away |
 | `engine-reconnects` | The engine goes away after 3 s and answers the second reconnect |
+| `counts-retry` | The first three reads of the sidebar's counts fail: no numbers show at first, and they arrive at the third retry, 7 s in (retries at 1, 2 and 4 s) |
 | `insecure-hosts-none`, `insecure-hosts-file`, `insecure-hosts-variable` | Settings > Advanced with no host skipping certificate checks, hosts from `config.toml`, and hosts a variable fixes |
 | `start-failed`, `start-failed-config`, `start-failed-newer`, `start-failed-policy` | The engine does not start; the second adds the default-settings action; the third says the data is newer, offers only **Check for updates**, and the check finds an update; the fourth says the organization's managed policy cannot be applied and to contact an administrator, with only **Restart engine** |
 | `limit-custom` | The engine's download limit is 3 MB/s, which is no preset: the status bar says so and the speed limit window starts from it |

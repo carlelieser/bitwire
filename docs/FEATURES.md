@@ -307,12 +307,19 @@ dialog for links) goes through the native host's `open` message, never a
 - Patterns: `img[001-250].jpg`, `{a,b,c}.zip`, step syntax `[0-100:5]`.
 - Import: `.csv` (url, filename, dir, checksum), Metalink 4 (RFC 5854), aria2 input files.
 - **Batch.** The jobs one `job.add` call adds are one batch: a pasted list,
-  an import, and a pattern's expansion are each one call. A `batch`-scope
+  an import, and a pattern's expansion are each one call while they fit in
+  one, and several calls, so several batches, when they don't. A `batch`-scope
   post-processing step (PLUGINS §5.3) runs once for the jobs of a batch
   whose pipeline holds it, with the options the call carries for it once
   (`options.stepOptions`), never per job. The add dialog makes one call per
   way of treating a duplicate, so a Download whose rows skip, replace, and
-  add again existing downloads makes up to three batches.
+  add again existing downloads makes three batches while each treatment's
+  rows fit in one call. One call takes at most 10,000 inputs and 16 MiB
+  (ARCHITECTURE §9.2), so a treatment over that makes several batches: the
+  dialog sends its rows in order, at most 10,000 and 12 MiB of them a call,
+  and a batch step then runs once for each of those batches, each with the
+  same options. The step's section says so before Download (PLUGINS §7.5
+  "Sections").
 - **Accept:** a 1,000-entry CSV imports with per-row filename and checksum applied; `f[01-03].bin` expands to exactly three jobs.
 
 ### F-1.6 Link resolvers — `v0.2` · FR-A5
@@ -1542,7 +1549,9 @@ engine's return. The read waits until those events pause for 150 ms, and
 at the latest 1 s after the first of them; until
 the first read comes an item shows no number, and a read that fails shows
 the last numbers and is tried again after 1 s, then 2 s, doubling up to
-30 s. A count the engine gives for a queue or category the window does not
+30 s; while reads fail, the window shows "Bitwire couldn't load your download
+counts: {reason}." above the list, and it goes as soon as a read answers. A
+count the engine gives for a queue or category the window does not
 list counts in no item. The selection at launch is the last view
 used; on first launch it is **All**. With nothing selected in the job list,
 the detail pane is hidden.
@@ -1572,6 +1581,14 @@ ever" comes from the engine (`engine.status` `hasHadJobs`): any job added,
 even if since removed, makes All read "No downloads". All shows no empty state
 until the engine has answered; if it cannot, the list's banner says
 "Bitwire couldn't load your download history: {reason}".
+
+The list reads every job a page at a time, following each page's cursor,
+on opening and again when the engine asks for a fresh read
+(`events.resync`). If a read fails, the list keeps what it shows and its
+banner says "Bitwire couldn't load your downloads: {reason}"; the read is
+tried again after 1 s, then 2 s, doubling up to 30 s, and at once when the
+engine connection returns, and the banner goes with the read that answers.
+Changes the engine reports meanwhile are applied on top of that read.
 
 #### Engine connection
 
@@ -1689,7 +1706,11 @@ the code and data.
 - A call that never got the engine's answer is worded by the window:
   "Bitwire isn't connected to the engine." when no session is open, "The
   engine connection closed: {cause}." when it closed during the call, and
-  "The engine's reply made no sense: {cause}." for a reply that is not valid.
+  "The engine's reply made no sense: {cause}." for a reply that is not valid,
+  and "This is too much to send to the engine at once: {size}, more than the
+  {limit} it takes." for a call larger than one message (16 MiB), which the
+  shell refuses before sending it, the connection kept; sizes are MiB to one
+  decimal.
   An empty message reads "The engine gave no reason."
 
 #### Job list
@@ -1969,12 +1990,26 @@ visible while the row is hovered, focused, or selected:
 6. Cancel…, Remove…
 
 An action is listed when it applies to at least one selected job and acts
-on those jobs only. Inapplicable actions are hidden, not disabled.
+on those jobs only. Inapplicable actions are hidden, not disabled; the one
+exception is the limit on large selections below, where an action that applies
+is shown disabled because of how many downloads are selected.
 
-- **Copy URL** (`⌘/Ctrl+C`) applies to every selected job: it puts each job's
-  input on the clipboard, one per line in list order, and a toast says "Copied
-  URL" or "Copied {n} URLs". It needs no engine, so it stays while
-  disconnected.
+- **Copy URL** (`⌘/Ctrl+C`) applies to every selected job, up to 1,000: it puts
+  each job's input on the clipboard, one per line in list order, and a toast
+  says "Copied URL" or "Copied {n} URLs". It needs no engine, so it stays while
+  disconnected, copying the selected downloads the window holds.
+- **Copy URL**, **Open**, **Reveal**, **Edit…**, and **Re-download** act on up
+  to 1,000 selected downloads. With more selected they are disabled, together,
+  followed by one line that can't be chosen, "Select at most 1,000 downloads
+  for these.", which each describes to a screen reader and which the keyboard
+  reaches; the multi-selection pane shows the same line under its actions, and
+  their shortcuts show the toast "Select at most 1,000 downloads for this.".
+  Every other action works at any size. When every selected download is gone
+  by the time the action reads them, the toast "The selected downloads were
+  removed, so there's nothing to {edit | download again | copy | open |
+  reveal}." shows; when some are, it acts on the rest. While the engine is
+  disconnected, **Copy URL**, **Open**, and **Reveal** act on the selected
+  downloads the window holds.
 - **Move to queue ▸**, **Move to top**, and **Move to bottom** apply to
   unfinished jobs. The submenu lists the queues in the engine's order, leaving
   out one that holds every selected job, and moves only the jobs not already
@@ -2572,6 +2607,22 @@ since nothing changes.
 | Look for published checksums | Switch | Off | `checksum.sidecar_discovery` |
 | Keep history | Select: Forever, Days…, Items… (number field for the last two); a value that would remove downloads now asks first (Confirmation dialogs) | Forever | `history.retention` |
 | Clear completed | Button, confirmation dialog | — | — |
+
+**Keep history** is a select and, for Days… and Items…, a number field beside it
+(1 to 36,500 days; 1 to 1,000,000 downloads). Choosing Days… or Items… with no
+number yet sends nothing until one is entered, applied on `Enter` or when the
+field is left; with a number already there, choosing the other unit applies at
+once, and so does Forever. A value that would remove no download, now or once
+the clock is confirmed, is set without asking. A value fixed by a variable, a
+flag, or the policy disables both controls, with the note of who fixes it. The
+window words a refusal from `data.field` and `data.rule`, never from the
+engine's message, under the row, and the field keeps what was typed:
+
+| Rule | Message |
+| --- | --- |
+| `notARetention` | "Enter a number of days or downloads, or choose Forever." |
+| `notACount` | "Enter a whole number." |
+| `tooLarge`, `tooSmall` | "Enter a number of {days or downloads} from {min} to {max}." ({min} and {max} from `range`, in the system's number format) |
 
 **Connections**
 
@@ -3260,9 +3311,9 @@ is deleted.
 | `Delete` on a mixed selection | "Remove {n} downloads?" | "{k} are still downloading and will be cancelled." | Both above, same defaults | **Keep** / **Remove** |
 | Re-download | "Download {name} again?" / "Download {n} downloads again?" | "The {size} already downloaded will be discarded." | — | **Keep** / **Download again** |
 | Clear completed | "Clear {n} completed downloads?" | "The files stay on disk." | — | **Keep** / **Clear** |
-| Keep history, to a value that removes downloads now or once the clock is confirmed | "Keep history for {value}?" ({value} as the setting reads back: "30 days", "1 day", "500 downloads", "1 download") | "{n} downloads will be removed from history. The files stay."; one: "1 download will be removed from history. The file stays."; while the engine watches the clock (`pending`), a second sentence: "{p} more will be removed once Bitwire has confirmed this computer's clock, after about {m} minutes of running."; one: "1 more will be…"; with none now: "No downloads are removed now. {p} will be removed once Bitwire has confirmed this computer's clock, after about {m} minutes of running. The files stay." ({n} is `count` and {p} is `pending.count` less `count`, from `history.countExpired` for the new value; {m} is `pending.remainingSeconds` in whole minutes, rounded up; none now and none pending: the value is set at once, with no dialog) | — | **Keep** / **Remove** |
+| Keep history, to a value that removes downloads now or once the clock is confirmed | "Remove downloads older than {n} days from history?" ("…older than 1 day…"), or "Remove all but the last {n} downloads from history?" ("Remove all but the last download from history?"), from the new value | "{n} downloads will be removed from history. The files stay."; one: "1 download will be removed from history. The file stays."; while the engine watches the clock (`pending`), a second sentence: "{p} more will be removed once Bitwire has confirmed this computer's clock, after about {m} minutes of running."; one: "1 more will be…"; with none now: "No downloads are removed now. {p} will be removed once Bitwire has confirmed this computer's clock, after about {m} minutes of running. The files stay." ({n} is `count` and {p} is `pending.count` less `count`, from `history.countExpired` for the new value; {m} is `pending.remainingSeconds` in whole minutes, rounded up (one is written "1 minute"); none now and none pending: the value is set at once, with no dialog) | — | **Keep current setting** / **Remove from history** |
 | Delete queue | "Delete the queue {name}?" | "Its {n} downloads move to the {default} queue."; one: "Its 1 download moves to the {default} queue."; none: "It has no downloads." ({default} is the Default queue's current name) | — | **Keep** / **Delete queue** |
-| Remove category | "Remove {name}?" | "{n} downloads in it will go to the category their names give them. A category you chose by hand for them is forgotten, and those that sorting put in its folder move to the folder of the category they get."; one: "1 download in it will go to the category its name gives it. A category you chose by hand for it is forgotten, and if sorting put it in its folder, it moves to the folder of the category it gets."; none: "No downloads are in it."; past the first page of 1,000: "More than 1,000 downloads in it will go to the category their names give them." | — | **Keep** / **Remove** |
+| Remove category | "Remove {name}?" | "{n} downloads in it will go to the category their names give them. A category you chose by hand for them is forgotten. Files already saved stay where they are; those not yet started that sorting put in its folder go to the folder of the category they get."; one: "1 download in it will go to the category its name gives it. A category you chose by hand for it is forgotten. A file already saved stays where it is; if it hasn't started and sorting put it in this folder, it goes to the folder of the category it gets."; none: "No downloads are in it."; past the first page of 1,000: "More than 1,000 downloads in it will go to the category their names give them." | — | **Keep** / **Remove** |
 | Restore built-in categories | "Restore the built-in categories?" | "Their names, extensions, and folders go back to Bitwire's. Your own categories stay."; when one of the person's categories has the name of a built-in one's default: "Restore unavailable until you rename {names} in Your categories: it has (they have) the name of a built-in category this would restore." and **Restore** is off; when that list is fixed by a variable, a flag, or the policy: "Restore unavailable: {names} in Your categories has (have) the name of a built-in category this would restore, and that list can't be changed here. {who fixes it}" | — | **Keep** / **Restore** |
 | Restore section defaults | "Restore defaults for {section}?" | "Your changes in this section will be lost."; in Categories, when the person's list is fixed (so it is not emptied) and has such a name, the text above for a fixed list, and **Restore** is off | — | **Keep** / **Restore** |
 | Reset all settings | "Reset all settings?" | "Queues, categories, and downloads are not affected." | — | **Keep** / **Reset** |
@@ -3357,6 +3408,8 @@ Restart engine, Check for updates); **Plugin actions** (v0.2: plugin
 global actions with placement `palette`, each prefixed by the plugin's
 name). Global actions with placement `tray` appear in a **Plugins** submenu
 of the tray menu.
+
+The Downloads group is read once typing has paused for 150 ms, and at the latest 1 s after the first keystroke of a run; an answer for an older text is never shown, and nothing says a read is under way. While the engine is away the group's place shows one row that can't be chosen, "Downloads can't be searched while Bitwire's engine is disconnected."; a failed read for the text in the field shows "Bitwire couldn't search your downloads: {reason}." there in the same way, and one for an older text shows nothing. The palette shows no toast for its search. The Downloads group is the answer as of its read and is not refreshed while the palette stays open; choosing a download that has since been removed shows the toast "{name} was removed from Bitwire.", and one Bitwire couldn't read then shows "Bitwire couldn't show {name}: {reason}.". A reason that doesn't end in a full stop gets one.
 
 Moving the Downloads group to the engine changes what a person sees, which
 the slice of the window that does it states in its notes: a query of some of
@@ -3669,11 +3722,34 @@ so the answer shows once the engine is reached; until then the row shows no
 status and the add decides, as it always does. The choice **Skip**, **Add again**, or
 **Replace** is sent as `onDuplicate`.
 
-All checked rows go in one `job.add`, each row's Advanced values as its
-entry's own options (ARCHITECTURE §9.2), so the rows are added together or
-not at all. Rows set to **Add again** or **Replace** cannot share that call,
-since the duplicate treatment belongs to the call: they go in a call of their
-own for each treatment, and each call is a batch (F-1.5). A value a row sets replaces the shared one for that row alone,
+The checked rows go in one `job.add` while they fit in one, each row's
+Advanced values as its entry's own options (ARCHITECTURE §9.2), so those
+rows are added together or not at all. Rows set to **Add again** or
+**Replace** cannot share that call, since the duplicate treatment belongs to
+the call: they go in a call of their own for each treatment, and each call
+is a batch (F-1.5). Rows past what one call takes (10,000, or 12 MiB of
+links and options) go in the next call, in order, so a Download of more is
+several calls, each added whole or not at all, and several batches. When a
+later call is refused, the calls before it stay added: their rows leave the
+dialog, which stays open with the rows not added and the refusal under the
+row it names (or in the alert), so **Download** again sends only those rows
+and adds nothing twice. **Add paused** sends `options.start: "paused"`, so
+every call stores its jobs paused in the write that adds them and none of
+them starts, however soon its queue has a slot (ARCHITECTURE §9.2); the jobs
+a refused add leaves behind are paused too. Once every call is added the add
+has succeeded, whatever happens after: the dialog closes, the window selects
+the new jobs by their ids, and when their views could not be read back the
+toast says how many were added ("Added {n} downloads.").
+
+When the connection closes before a call is answered, the alert says so, the
+rows of the calls added before it leave the dialog, and that call's rows stay
+as they were; the engine may have stored them, so **Download** may add them
+again until the dialog sends each row's add key, so a resend is answered as
+the same add (TODO). A row whose link
+is longer than the engine takes (64 KiB) is neither probed nor sent; and a
+row whose call alone is larger than one message (16 MiB), which the shell
+refuses before sending it, is unchecked and says why, so the other rows can
+be sent. A value a row sets replaces the shared one for that row alone,
 field by field; a value left unset keeps the shared one. Cookies and headers
 apply only to the site (scheme, host, and port) of the row
 that carries them: shared ones are refused when rows of more than one site
@@ -3741,7 +3817,8 @@ question at a time: a change while one is open waits, only the newest
 waiting question is asked once the answer comes, and an answer to a
 question that changes have overtaken is dropped. One question carries at
 most the first 500 rows to be added, the most the engine takes; rows past
-them show no line. A row shows nothing while its question is open, so a
+them show no line, no "Path too long", and no kept-folder note, so such a
+row's path is refused at Download, on its row (TODO). A row shows nothing while its question is open, so a
 line never describes an earlier name. The line itself is not announced; a
 polite live region reads the edited row's line, with the row's name, once
 its answer comes. The answer is
@@ -3843,8 +3920,11 @@ by the name `/Volumes` lists.
 | Checksum malformed | Field message, error | Under the checksum field | "Not a recognized checksum (MD5, SHA-1, SHA-256, SHA-512, BLAKE3)." | — | Disabled |
 | Keychain unavailable for the add's cookies and headers (`data.error.detail: credentials_unavailable`) | Inline alert, error | Top of the dialog | "Bitwire couldn't reach the system keychain to keep the cookies and headers. Unlock it, then try again." | **Retry** | Dialog stays open; input kept |
 | The key for cookies and headers can't be read (`data.error.detail: credentials_unreadable`) | Inline alert, error | Top of the dialog | "Bitwire can't keep new cookies and headers: the system keychain holds their key in a form it can't read." | **Retry** | Dialog stays open; input kept |
-| Engine rejects the add | Inline alert, error | Top of the dialog | The engine's reason, e.g. "storage.default_dir is not an existing folder", or the window's wording when the call never got an answer, e.g. "Bitwire isn't connected to the engine." | **Retry** | Dialog stays open; input kept |
+| Engine rejects the add | Inline alert, error | Top of the dialog | The engine's reason, e.g. "storage.default_dir is not an existing folder", or the window's wording when the call never got an answer, e.g. "Bitwire isn't connected to the engine." | **Retry** | Dialog stays open; input kept, less the rows of earlier calls of the same Download, which were added |
 | Added, main window visible | None | — | — | — | Dialog closes; new jobs are selected and scrolled into view |
+| A link longer than the engine takes (64 KiB, ARCHITECTURE §9.2) | Row status, error | Status column, the reason on the second line | "Too large", "Links may be at most 64 KiB." | — | Row unchecked and never probed; Download disabled while it is checked |
+| A row whose call alone is larger than one message (16 MiB), refused before it is sent | Row status, error | Status column, the reason on the second line | "Too large", with "This is too much to send to the engine at once: {size}, more than the {limit} it takes." | — | Row unchecked, so the other rows can be sent; checking it again lets it be tried again. A call of several rows refused so says it in the alert |
+| Added, but the new jobs could not be read back | Toast | Bottom-center of the main window | "Added {n} downloads." ("Added 1 download."), before any other notice of the add | — | Dialog closes; the new jobs are selected by id, and show as the list reads them |
 | Added, the options of a skipped duplicate or of a repeat row not applied (`requestOptionsNotApplied`) | Toast | Bottom-center of the main window | "Options not applied to {names}: already in downloads." | — | Dialog closes |
 | Duplicate set to Skip with options typed | Row status, info | Third line under the name | "Its options won't be applied while it is skipped." | — | — |
 | Repeat of an earlier checked row, with options typed (a login included) | Row status, info | Third line under the name | "Its options won't be applied while it repeats an earlier row." | — | — |

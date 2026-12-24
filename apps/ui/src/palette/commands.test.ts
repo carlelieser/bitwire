@@ -4,7 +4,8 @@ import type { JobView } from "../engine/rpc.gen";
 import { menuGroups } from "../jobs/actions";
 import type { Row } from "../jobs/table";
 import { DEFAULTS } from "../settings/client";
-import { countJobs } from "../sidebar/counts";
+import { jobCounts } from "../preview/fakeCounts";
+import { countsFromResult } from "../sidebar/counts";
 import { type Actions, buildSources, DOWNLOAD_MATCHES, type PaletteContext } from "./commands";
 
 const job = (id: string, state: JobView["state"], name = `${id}.bin`): JobView => ({ id, state, name, queue: "q1" }) as JobView;
@@ -17,10 +18,12 @@ function context(jobs: JobView[], changes: Partial<PaletteContext> = {}) {
   const actions: Actions = {
     jobAction: record("jobAction"),
     showJob: record("showJob"),
+    showDownload: recordAsync("showDownload"),
     showView: record("showView"),
     openSettings: recordAsync("openSettings"),
     add: record("add"),
     searchDownloads: record("searchDownloads"),
+    findDownloads: (query, limit) => (calls.push(["findDownloads", query, limit]), Promise.resolve(jobs.filter((entry) => entry.name.includes(query)).slice(0, limit))),
     pauseAll: recordAsync("pauseAll"),
     resumeAll: recordAsync("resumeAll"),
     patchSettings: record("patchSettings"),
@@ -34,8 +37,7 @@ function context(jobs: JobView[], changes: Partial<PaletteContext> = {}) {
     selection: [],
     queueNames: new Map([["q1", "Default"]]),
     categoryNames: new Map([["audio", "Audio"]]),
-    counts: countJobs(jobs),
-    jobs: () => jobs,
+    counts: countsFromResult(jobCounts(jobs)),
     settings: DEFAULTS,
     speedLimit: { current: null, presets: [1_000_000, 5_000_000, 10_000_000] },
     actions,
@@ -158,16 +160,36 @@ describe("selection", () => {
 });
 
 describe("downloads", () => {
-  it("lists jobs whose names match, at most five, and shows the chosen one", () => {
+  it("asks the engine for at most five jobs and shows the chosen one", async () => {
     const jobs = Array.from({ length: DOWNLOAD_MATCHES + 2 }, (_, index) => job(`j${index}`, "active", `ubuntu-${index}.iso`));
     const { built, calls } = context([...jobs, job("other", "active", "notes.txt")]);
 
-    const found = buildSources(built).downloads("ubuntu");
+    const found = await buildSources(built).findDownloads("ubuntu");
     found[0]?.run();
 
-    expect(found).toHaveLength(DOWNLOAD_MATCHES);
-    expect(labels(found)).not.toContain("notes.txt");
-    expect(calls).toEqual([["showJob", "j0"]]);
+    expect(calls[0]).toEqual(["findDownloads", "ubuntu", DOWNLOAD_MATCHES]);
+    expect(labels(found)).toEqual(jobs.slice(0, DOWNLOAD_MATCHES).map((entry) => entry.name));
+    expect(calls[1]).toEqual(["showDownload", "j0", "ubuntu-0.iso"]);
+  });
+
+  it("offers a note that cannot be chosen in the group's place while the engine is away", () => {
+    const { built } = context([job("a", "active", "ubuntu.iso")], { isDimmed: true });
+    const sources = buildSources(built);
+
+    expect(sources.downloadsAway).toMatchObject({ group: "Downloads", label: "Downloads can't be searched while Bitwire's engine is disconnected.", isDisabled: true });
+  });
+
+  it("offers no away note while the engine is there", () => {
+    expect(buildSources(context([]).built).downloadsAway).toBeUndefined();
+  });
+
+  it("turns a refused read into a note that cannot be chosen, naming the reason", async () => {
+    const { built } = context([], { actions: { ...context([]).built.actions, findDownloads: () => Promise.reject(new Error("The search is too long.")) } });
+
+    const found = await buildSources(built).findDownloads("x");
+
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ group: "Downloads", label: "Bitwire couldn't search your downloads: The search is too long.", isDisabled: true });
   });
 });
 
