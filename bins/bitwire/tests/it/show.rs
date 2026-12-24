@@ -211,12 +211,12 @@ async fn two_jobs_that_share_their_first_characters_print_ids_that_name_each() {
     let other = held.bitwire(&["show", OTHER]).await;
 
     assert!(first.out.contains(&format!("ID         {ID}\n")), "{}", first.out);
-    assert!(other.out.contains("ID         01J2K3M4\n"), "{}", other.out);
+    assert!(other.out.contains("ID        01J2K3M4\n"), "{}", other.out);
     let printed = held.bitwire(&["show", "01J2K3M4"]).await;
-    assert!(printed.out.contains("Name       other.iso"), "{}", printed.out);
+    assert!(printed.out.contains("Name      other.iso"), "{}", printed.out);
     let twin = held.bitwire(&["show", TWIN]).await;
-    assert!(twin.out.contains(&format!("ID         {TWIN}\n")), "{}", twin.out);
-    assert!(twin.out.contains("Name       twin.iso"), "{}", twin.out);
+    assert!(twin.out.contains(&format!("ID        {TWIN}\n")), "{}", twin.out);
+    assert!(twin.out.contains("Name      twin.iso"), "{}", twin.out);
 }
 
 #[tokio::test]
