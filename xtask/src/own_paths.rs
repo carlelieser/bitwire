@@ -120,24 +120,31 @@ fn ways_in(path: &Path, text: &str) -> Vec<Finding> {
                     format!("`{name}` derives `{trait_name}`"),
                 ));
             }
-        } else if let Some(name) = public_fn(line) {
-            let returned = returned(&lines[index..]);
-            let is_closed = returns_closed(&returned, &within);
-            if is_closed && !CONSTRUCTORS.contains(&(within.as_str(), name)) {
-                let owner = if within.is_empty() {
-                    name.to_owned()
-                } else {
-                    format!("{within}::{name}")
-                };
-                findings.push(finding(
-                    path,
-                    index + 1,
-                    format!("`{owner}` is not a named constructor"),
-                ));
-            }
+        } else if let Some(owner) = unnamed_constructor(&lines[index..], &within) {
+            findings.push(finding(
+                path,
+                index + 1,
+                format!("`{owner}` is not a named constructor"),
+            ));
         }
     }
     findings
+}
+
+/// The function the first of `lines` declares, named as `Type::name`, if
+/// it is public, returns a closed type and is not one of [`CONSTRUCTORS`];
+/// `within` is the closed type of the `impl` block it is in, if any.
+fn unnamed_constructor(lines: &[&str], within: &str) -> Option<String> {
+    let name = public_fn(lines.first()?)?;
+    let is_closed = returns_closed(&returned(lines), within);
+    if !is_closed || CONSTRUCTORS.contains(&(within, name)) {
+        return None;
+    }
+    Some(if within.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{within}::{name}")
+    })
 }
 
 /// The closed type an `impl` line is for, if it is one.
