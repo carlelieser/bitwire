@@ -1,5 +1,5 @@
 //! A torrent job's torrent and progress, kept apart from its row so that
-//! reading jobs never loads them (schema v21).
+//! reading jobs never loads them (schema v24).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -24,7 +24,7 @@ pub fn put(transaction: &Transaction<'_>, job: JobId, torrent: &TorrentRecord) -
         "INSERT INTO torrents (job_id, kind, metainfo, magnet, placed, priorities)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6)
          ON CONFLICT (job_id) DO UPDATE SET kind = excluded.kind, metainfo = excluded.metainfo,
-             magnet = excluded.magnet, placed = excluded.placed, priorities = excluded.priorities",
+             magnet = excluded.magnet, placed = excluded.placed",
         params![
             job.to_string(),
             kind,
@@ -57,7 +57,7 @@ pub fn put_priorities(
     Ok(updated)
 }
 
-pub fn get(connection: &mut Connection, job: JobId) -> rusqlite::Result<Option<TorrentRecord>> {
+pub fn get(connection: &Connection, job: JobId) -> rusqlite::Result<Option<TorrentRecord>> {
     connection
         .query_row(
             "SELECT kind, metainfo, magnet, placed, priorities FROM torrents WHERE job_id = ?1",
@@ -109,7 +109,7 @@ pub fn put_progress(
     )
 }
 
-pub fn get_progress(connection: &mut Connection, job: JobId) -> rusqlite::Result<Option<TorrentProgress>> {
+pub fn get_progress(connection: &Connection, job: JobId) -> rusqlite::Result<Option<TorrentProgress>> {
     connection
         .query_row(
             "SELECT pieces, have, uploaded, downloaded, seeded_for_ms

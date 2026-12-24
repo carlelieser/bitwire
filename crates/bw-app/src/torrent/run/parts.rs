@@ -7,7 +7,7 @@ use std::path::Path;
 
 use bw_core::path::{PartHandle, TargetPath};
 use bw_core::ports::{JobRecord, Preallocate, StateError, StateErrorKind, StorageError, StoragePort};
-use bw_core::torrent::{FilePriority, Layout, Metainfo, PartStoreLayout, TorrentFile};
+use bw_core::torrent::{FilePriority, Metainfo, PartStoreLayout, TorrentRecord};
 
 use crate::AppError;
 use crate::engine::Shared;
@@ -19,17 +19,15 @@ const PART_STORE_EXTENSION: &str = "parts";
 /// component the job's name, so a name the add numbered moves every file
 /// with it; empty for a file that is never written.
 pub(crate) fn placements(torrent: &Metainfo, root: &str) -> Vec<String> {
-    let mut layout = Layout::default();
-    let mut place = |file: &TorrentFile| {
-        let Some((_, below)) = file.path.split_first() else {
+    let place = |index: usize| {
+        let path = torrent.path(index);
+        let Some((_, below)) = path.split_first() else {
             return String::new();
         };
-        let rooted: Vec<String> = std::iter::once(root.to_owned())
-            .chain(below.iter().cloned())
-            .collect();
-        layout.place(&rooted).join("/")
+        let rooted: Vec<&str> = std::iter::once(root).chain(below.iter().copied()).collect();
+        rooted.join("/")
     };
-    torrent.files().iter().map(&mut place).collect()
+    (0..torrent.files().len()).map(place).collect()
 }
 
 /// The target of a placed path below `folder`.
@@ -85,17 +83,6 @@ impl Parts {
         for part in parts {
             let closed = storage.close(part).await;
             outcome = outcome.and(closed);
-        }
-        outcome
-    }
-
-    /// Deletes every part, as a removal does.
-    pub async fn discard(&mut self, storage: &dyn StoragePort) -> Result<(), StorageError> {
-        let parts: Vec<PartHandle> = self.take();
-        let mut outcome = Ok(());
-        for part in parts {
-            let discarded = storage.discard(part).await;
-            outcome = outcome.and(discarded);
         }
         outcome
     }
@@ -170,42 +157,24 @@ fn needs_store(torrent: &Metainfo, parts: &Parts) -> bool {
     has_left_out && !layout.is_empty()
 }
 
-/// Deletes the parts a torrent job that is not running left on disk: its
-/// selected files' and its part store.
-pub(crate) async fn discard_stored(shared: &Shared, job: &JobRecord) -> Result<(), AppError> {
-    let Some(mut targets) = finished_files(shared, job).await? else {
-        return Ok(());
-    };
-    targets.push(store_target(&folder_of(shared, job), job)?);
-    discard_parts(shared.storage.as_ref(), targets).await
+/// Where a torrent job's data is.
+pub(crate) struct TorrentData {
+    /// Each selected file's place below the job's folder.
+    pub files: Vec<TargetPath>,
+    pub store: TargetPath,
 }
 
-/// Deletes the part store of a torrent job; nothing for any other job.
-pub(crate) async fn discard_store(shared: &Shared, job: &JobRecord) -> Result<(), AppError> {
-    if shared.jobs.state.torrent(job.id).await?.is_none() {
-        return Ok(());
-    }
-    let store = store_target(&folder_of(shared, job), job)?;
-    discard_parts(shared.storage.as_ref(), vec![store]).await
-}
-
-/// Deletes the part of each target that has one, and makes none for a
-/// target that has none.
-async fn discard_parts(storage: &dyn StoragePort, targets: Vec<TargetPath>) -> Result<(), AppError> {
-    for target in targets {
-        if storage
-            .part_size(&target)
-            .await
-            .map_err(AppError::Storage)?
-            .is_none()
-        {
-            continue;
-        }
-        let part = storage.prepare(&target, None, Preallocate::None).await;
-        let part = part.map_err(AppError::Storage)?;
-        storage.discard(part).await.map_err(AppError::Storage)?;
-    }
-    Ok(())
+/// Where the data of `job`, whose torrent is `torrent`, is.
+pub(crate) fn data_of(
+    shared: &Shared,
+    job: &JobRecord,
+    torrent: &TorrentRecord,
+) -> Result<TorrentData, AppError> {
+    let folder = folder_of(shared, job);
+    Ok(TorrentData {
+        files: selected_targets(&folder, torrent)?,
+        store: store_target(&folder, job)?,
+    })
 }
 
 fn folder_of(shared: &Shared, job: &JobRecord) -> std::path::PathBuf {
@@ -214,26 +183,14 @@ fn folder_of(shared: &Shared, job: &JobRecord) -> std::path::PathBuf {
         .unwrap_or_else(|| shared.settings.get().default_dir.clone())
 }
 
-/// Where a complete torrent job's files are, one per selected file; `None`
-/// for a job that is not a torrent's.
-pub(crate) async fn finished_files(
-    shared: &Shared,
-    job: &JobRecord,
-) -> Result<Option<Vec<TargetPath>>, AppError> {
-    let state = &shared.jobs.state;
-    let Some(torrent) = state.torrent(job.id).await? else {
-        return Ok(None);
-    };
-    let folder = job
-        .directory
-        .clone()
-        .unwrap_or_else(|| shared.settings.get().default_dir.clone());
+/// Where each selected file of the torrent was placed below `folder`.
+fn selected_targets(folder: &Path, torrent: &TorrentRecord) -> Result<Vec<TargetPath>, AppError> {
     let selected = torrent.placed.iter().zip(torrent.priorities.iter().copied());
     let mut files = Vec::new();
     for (placed, priority) in selected {
         if priority.is_selected() && !placed.is_empty() {
-            files.push(target(&folder, placed)?);
+            files.push(target(folder, placed)?);
         }
     }
-    Ok(Some(files))
+    Ok(files)
 }

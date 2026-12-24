@@ -65,6 +65,7 @@ async fn start(holds: Holds) -> Replacing {
     let clock = Arc::new(TickClock::new());
     let state = Arc::new(MemoryState::default());
     let ports = Ports {
+        plugins: std::sync::Arc::new(bw_testkit::fakes::NoPlugins::default()),
         state: state.clone(),
         storage: storage.clone(),
         protocols: vec![protocol.clone()],
@@ -73,6 +74,7 @@ async fn start(holds: Holds) -> Replacing {
         net_env: Arc::new(FakeNetEnv::default()),
         verifiers: Vec::new(),
         credentials: Arc::new(bw_testkit::fakes::MemoryCredentials::default()),
+        random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
     };
     let settings = Settings {
         connections_per_job: 2,

@@ -4,10 +4,10 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::job::{JobState, JobView};
+use super::job::{JobErrorView, JobState, JobView};
 
 /// The notification methods; `events.subscribe` filters by these names.
-pub const EVENT_KINDS: [&str; 9] = [
+pub const EVENT_KINDS: [&str; 10] = [
     "job.added",
     "job.removed",
     "job.state",
@@ -16,8 +16,13 @@ pub const EVENT_KINDS: [&str; 9] = [
     "queue.changed",
     "settings.changed",
     "engine.limits",
+    "plugin.changed",
     "events.resync",
 ];
+
+/// The events the engine keeps for each subscriber that has not read them;
+/// one that falls further behind is sent `events.resync` (ARCHITECTURE §9.4).
+pub const SUBSCRIBER_BUFFER: usize = 1_024;
 
 /// `events.subscribe`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -68,14 +73,31 @@ pub struct JobRemovedEvent {
     pub id: String,
 }
 
-/// `job.state`.
+/// `job.state`: one change of a job's state. Each change is told once, in
+/// the order it happened, and each `previous` is the `current` of the
+/// change before it; a client acts on `name`, `previous`, `current` and
+/// `error`, never on the state of `job`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct JobStateEvent {
     pub seq: u64,
     pub id: String,
+    /// The job's display name at the change, so a client can tell of it
+    /// even when the job is gone by the time it is told.
+    pub name: String,
+    /// The state the job left, as the change recorded it.
     pub previous: JobState,
-    /// The job after the change, so clients need no follow-up `job.get`.
-    pub job: JobView,
+    /// The state the job entered, as the change recorded it.
+    pub current: JobState,
+    /// What the change recorded about the failure: present exactly when
+    /// `current` is `failed`. Never read it from `job`, which may show a
+    /// later state.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<JobErrorView>,
+    /// The latest view of the job, as it is when the event is sent and not
+    /// as it was at the change: a later change may have moved it on. Absent
+    /// once the job is gone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub job: Option<JobView>,
 }
 
 /// `job.progress`: jobs that moved since the last one, coalesced per

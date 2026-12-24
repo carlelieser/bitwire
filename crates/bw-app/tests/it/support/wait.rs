@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use bw_testkit::fakes::PausedClock;
 use tokio::sync::watch;
+use tokio::task::{JoinError, JoinHandle};
 
 /// Longer than any wait a test sets up.
 pub const PATIENCE: Duration = Duration::from_secs(2 * 60 * 60);
@@ -37,16 +38,52 @@ const STILL: usize = 100;
 /// that keep waking each other do, would hold [`idle`] for ever. Every
 /// such loop in the engine reads `clock` as it turns.
 pub async fn settled(clock: &PausedClock) {
-    let mut still = 0;
+    still(clock).await;
+    idle().await;
+}
+
+/// Returns once the other tasks leave `clock` unread for [`STILL`] turns in
+/// a row, without moving paused time; fails past [`SPINS`] turns, as
+/// [`settled`] does.
+pub async fn still(clock: &PausedClock) {
+    let mut unread = 0;
     for _ in 0..SPINS {
         let before = clock.reads();
         tokio::task::yield_now().await;
-        still = if clock.reads() == before { still + 1 } else { 0 };
-        if still == STILL {
-            return idle().await;
+        unread = if clock.reads() == before { unread + 1 } else { 0 };
+        if unread == STILL {
+            return;
         }
     }
     panic!("a task kept running without waiting, past {SPINS} turns");
+}
+
+/// Waits for `task`, failing past [`PATIENCE`] of paused time or once a
+/// task never waits; an error only when it was cancelled, as its panic
+/// goes on in the test. Paused time moves a system whose tasks all wait
+/// only by a timer, and the engine's timers all report to `clock`, so
+/// looking again with [`still`] after each finds a task that starts to
+/// spin.
+pub async fn bounded<T>(clock: &PausedClock, mut task: JoinHandle<T>) -> Result<T, JoinError> {
+    let mut woke = clock.woke();
+    let waiting = async {
+        loop {
+            still(clock).await;
+            tokio::select! {
+                biased;
+                done = &mut task => break done,
+                changed = woke.changed() => changed.expect("the clock outlives the call"),
+            }
+        }
+    };
+    let Some(done) = within(waiting).await else {
+        task.abort();
+        panic!("a call on the engine ran past {PATIENCE:?}");
+    };
+    done.map_err(|error| match error.try_into_panic() {
+        Ok(panic) => std::panic::resume_unwind(panic),
+        Err(cancelled) => cancelled,
+    })
 }
 
 /// The changes a test looks again after.

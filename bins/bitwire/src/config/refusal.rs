@@ -7,8 +7,9 @@
 use std::time::Duration;
 
 use bw_core::api::settings::{KindRefusal, SettingLayer, SettingLocked};
-use bw_core::api::{ErrorData, ErrorKind, RpcError};
+use bw_core::api::{ErrorData, ErrorKind, RefusedRule, RpcError};
 use bw_core::limit_rules::LimitRule;
+use bw_core::retention::{RetentionRule, RetentionUnit};
 use bw_core::setting_rules::AllowedValues;
 use bw_core::units::{format_duration, format_size};
 use bw_rpc_client::ClientError;
@@ -77,8 +78,10 @@ fn is_refused_value(data: &ErrorData) -> bool {
 /// setting allows, or where in the value it is; else the engine's reason.
 /// Sizes and speeds are written in units, never in bytes.
 fn reason(data: &ErrorData, message: &str) -> String {
-    if let Some(rule) = &data.rule {
-        return limit_reason(*rule);
+    match data.rule {
+        Some(RefusedRule::Limit(rule)) => return limit_reason(rule),
+        Some(RefusedRule::Retention(rule)) => return retention_reason(rule),
+        None => {}
     }
     match (&data.allowed, &data.path) {
         (Some(allowed), _) => allowed_reason(allowed),
@@ -98,6 +101,25 @@ fn limit_reason(rule: LimitRule) -> String {
         }
         LimitRule::TooManyPresets { max } => format!("expected at most {max} speeds"),
         LimitRule::NotARate => "expected a size per second such as 5MB or 500KB, or unlimited".to_owned(),
+    }
+}
+
+fn retention_reason(rule: RetentionRule) -> String {
+    match rule {
+        RetentionRule::NotARetention => {
+            "expected forever, a number of days such as 30d, or a number of downloads such as 500 items"
+                .to_owned()
+        }
+        RetentionRule::NotACount => {
+            "expected a whole number of days or items, such as 30d or 500 items".to_owned()
+        }
+        RetentionRule::TooLarge { range } | RetentionRule::TooSmall { range } => {
+            let unit = match range.unit {
+                RetentionUnit::Days => "days",
+                RetentionUnit::Items => "items",
+            };
+            format!("expected from {} to {} {unit}", range.min, range.max)
+        }
     }
 }
 

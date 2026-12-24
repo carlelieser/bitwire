@@ -76,6 +76,7 @@ impl Attempt<'_> {
             backoff: Backoff::from(&*settings),
             clock: Arc::clone(&self.shared.jobs.clock),
             net_env: Arc::clone(&self.shared.net_env),
+            random: Arc::clone(&self.shared.random),
             pace,
         }
     }

@@ -7,7 +7,7 @@ use bw_app::{Engine, NewTorrent, Ports, TorrentSource};
 use bw_core::api::add::OnDuplicate;
 use bw_core::ids::JobId;
 use bw_core::job::State;
-use bw_core::ports::JobRecord;
+use bw_core::ports::{JobRecord, StoragePort};
 use bw_testkit::fakes::{FakeSwarm, FnvVerifier, MemoryState, MemoryStorage, RecordingSink, Script};
 use bw_testkit::torrent::{TorrentBuilder, Version};
 
@@ -27,13 +27,16 @@ pub struct SwarmFixture {
 
 impl SwarmFixture {
     pub async fn start() -> Self {
-        Self::start_with(Setup::default(), Arc::default()).await
+        Self::start_with(Setup::default(), None).await
     }
 
-    /// An engine on `setup` over `swarm`, which may hold torrents already.
-    pub async fn start_with(setup: Setup, swarm: Arc<FakeSwarm>) -> Self {
+    /// An engine on `setup` over `swarm`, which may hold torrents already;
+    /// with none, a swarm whose idle sessions wait on the engine's clock.
+    pub async fn start_with(setup: Setup, swarm: Option<Arc<FakeSwarm>>) -> Self {
+        let swarm = swarm.unwrap_or_else(|| Arc::new(FakeSwarm::with_clock(setup.clock.clone())));
         let events = Arc::new(RecordingSink::default());
         let ports = Ports {
+            plugins: Arc::new(bw_testkit::fakes::NoPlugins::default()),
             state: setup.state.clone(),
             storage: setup.storage.clone(),
             protocols: vec![swarm.clone()],
@@ -42,6 +45,7 @@ impl SwarmFixture {
             net_env: setup.net_env,
             verifiers: vec![Arc::new(FnvVerifier::default())],
             credentials: setup.credentials,
+            random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
         };
         let engine = Engine::start(ports, setup.settings, setup.layers)
             .await
@@ -66,7 +70,7 @@ impl SwarmFixture {
             settings,
             ..Setup::default()
         };
-        Self::start_with(setup, self.swarm).await
+        Self::start_with(setup, Some(self.swarm)).await
     }
 
     /// Seeds the torrent `builder` makes and returns its bytes.
@@ -150,4 +154,10 @@ pub fn slow() -> bw_app::Settings {
 
 pub fn is_paused(state: State) -> bool {
     matches!(state, State::Paused { .. })
+}
+
+/// The size of the part of the file placed at `path`, when it has one.
+pub async fn part_of(storage: &MemoryStorage, path: &str) -> Option<u64> {
+    let target = bw_core::path::TargetPath::new(placed(path)).expect("absolute");
+    storage.part_size(&target).await.expect("part_size")
 }

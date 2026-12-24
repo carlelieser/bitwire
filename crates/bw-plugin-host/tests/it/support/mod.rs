@@ -2,6 +2,14 @@
 //! through `wit-component`'s dummy modules, so no WebAssembly toolchain is
 //! needed.
 
+pub mod fixture;
+pub mod guest;
+pub mod host;
+pub mod lifecycle;
+pub mod ticks;
+pub mod timing;
+pub mod watched_state;
+
 use std::io::{Cursor, Write};
 use std::path::PathBuf;
 
@@ -51,12 +59,88 @@ pub fn resolve() -> (Resolve, PackageId) {
 /// A component of `world` whose exports trap when called.
 pub fn component(world: &str) -> Vec<u8> {
     let (resolve, package) = resolve();
-    let world = resolve
+    let id = resolve
         .select_world(&[package], Some(world))
         .expect("world exists");
-    let mut module = dummy_module(&resolve, world, ManglingAndAbi::Standard32);
-    embed_component_metadata(&mut module, &resolve, world, StringEncoding::UTF8, false)
+    let module = dummy_module(&resolve, id, ManglingAndAbi::Standard32);
+    encode(world, module)
+}
+
+/// The core module `component(world)` wraps, as text, for a fixture to
+/// change.
+pub fn dummy_text(world: &str) -> String {
+    let (resolve, package) = resolve();
+    let id = resolve
+        .select_world(&[package], Some(world))
+        .expect("world exists");
+    let module = dummy_module(&resolve, id, ManglingAndAbi::Standard32);
+    wasmprinter::print_bytes(&module).expect("dummy module prints")
+}
+
+/// A component of `world` around the core module `text`.
+pub fn encode_text(world: &str, text: &str) -> Vec<u8> {
+    encode(world, wat::parse_str(text).expect("fixture module parses"))
+}
+
+fn encode(world: &str, mut module: Vec<u8>) -> Vec<u8> {
+    let (resolve, package) = resolve();
+    let id = resolve
+        .select_world(&[package], Some(world))
+        .expect("world exists");
+    embed_component_metadata(&mut module, &resolve, id, StringEncoding::UTF8, false)
         .expect("metadata embeds");
+    ComponentEncoder::default()
+        .module(&module)
+        .expect("module is accepted")
+        .validate(true)
+        .encode()
+        .expect("component encodes")
+}
+
+/// A resolver component that also imports an interface outside the WIT.
+/// `component` printed as text, changed by `edit`, and parsed again.
+pub fn edited(component: &[u8], edit: impl FnOnce(String) -> String) -> Vec<u8> {
+    let text = wasmprinter::print_bytes(component).expect("the component prints");
+    wat::parse_str(edit(text)).expect("the edited component parses")
+}
+
+/// `component` with `items` added after its last item, so no index of
+/// its own items moves.
+pub fn with_items(component: &[u8], items: &str) -> Vec<u8> {
+    edited(component, |text| {
+        let at = text.rfind(')').expect("the component closes");
+        format!("{}{items}\n{}", &text[..at], &text[at..])
+    })
+}
+
+pub fn component_with_extra_import() -> Vec<u8> {
+    let (mut resolve, _) = resolve();
+    let extra = "package test:evil;\ninterface ambient { touch: func(); }\n\
+                 world evil { include bitwire:plugin/resolver-plugin@1.0.0-rc.1; import ambient; }\n";
+    let package = resolve.push_str("evil.wit", extra).expect("extra WIT resolves");
+    dummy_component(&resolve, package, "evil")
+}
+
+/// A resolver component whose `resolve` export has its name but takes
+/// nothing and returns nothing.
+pub fn component_with_mistyped_resolve() -> Vec<u8> {
+    let (mut resolve, package) = resolve();
+    let resolver = resolve.packages[package].interfaces["resolver"];
+    let function = resolve.interfaces[resolver]
+        .functions
+        .get_mut("resolve")
+        .expect("resolver exports resolve");
+    function.params.clear();
+    function.result = None;
+    dummy_component(&resolve, package, "resolver-plugin")
+}
+
+fn dummy_component(resolve: &Resolve, package: PackageId, world: &str) -> Vec<u8> {
+    let id = resolve
+        .select_world(&[package], Some(world))
+        .expect("world exists");
+    let mut module = dummy_module(resolve, id, ManglingAndAbi::Standard32);
+    embed_component_metadata(&mut module, resolve, id, StringEncoding::UTF8, false).expect("metadata embeds");
     ComponentEncoder::default()
         .module(&module)
         .expect("module is accepted")

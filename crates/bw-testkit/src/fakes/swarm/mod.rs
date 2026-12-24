@@ -1,8 +1,9 @@
 //! A deterministic swarm: torrents seeded from their contents, and
-//! sessions that move one step per event, with no sockets, clock, or
-//! randomness. What each session was told is recorded for tests, and a
+//! sessions that move one step per event, with no sockets or randomness;
+//! a session with nothing to do sends `Stats` each second of its clock. What each session was told is recorded for tests, and a
 //! test can stand in for a peer that asks a session for pieces.
 
+mod contents;
 mod fetch;
 mod serve;
 mod session;
@@ -10,18 +11,21 @@ mod session;
 use std::collections::{HashMap, VecDeque};
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use bw_core::ids::{AdapterId, JobId};
 use bw_core::job::JobErrorKind;
 use bw_core::locator::{Handles, Locator};
 use bw_core::ports::{
-    AdapterFailure, ByteStream, Probe, ProtocolError, ProtocolPort, Retry, StoragePort, SwarmJob, SwarmPort,
-    SwarmSession,
+    AdapterFailure, ByteStream, ClockPort, Probe, ProtocolError, ProtocolPort, Retry, StoragePort, SwarmJob,
+    SwarmPort, SwarmSession,
 };
 use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
+use bw_core::time::Timestamp;
 use bw_core::torrent::{FilePriority, InfoHashes, Metainfo};
 
+use super::FakeClock;
 use crate::contract::swarm::Leecher;
 use session::FakeSession;
 
@@ -63,6 +67,8 @@ pub struct Told {
     pub peers: Vec<SocketAddr>,
     /// Whether a session found peers on its own, through DHT, PEX, or LSD.
     pub has_discovered: bool,
+    /// Whether the live session uses DHT, PEX, and LSD now.
+    pub is_discovering: bool,
 }
 
 /// What the fake's sessions share with it.
@@ -82,21 +88,42 @@ pub(crate) fn lock(records: &Records) -> MutexGuard<'_, Shared> {
 }
 
 /// Serves seeded torrents as `bittorrent`, to sessions of `SwarmPort`.
-#[derive(Default)]
 pub struct FakeSwarm {
     torrents: Mutex<Vec<Arc<Seeded>>>,
     records: Records,
+    clock: Arc<dyn ClockPort>,
+}
+
+/// On a clock whose sleeps end at once, as each moves it on.
+impl Default for FakeSwarm {
+    fn default() -> Self {
+        Self::with_clock(Arc::new(FakeClock::new(Timestamp(0))))
+    }
 }
 
 impl FakeSwarm {
     /// An address the fake's peers answer at, to give `add_peers`.
     pub const PEER: SocketAddr = SocketAddr::new(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST), 6881);
 
+    /// Sessions that send `Stats` each second of `clock` when they have
+    /// nothing else to report.
+    pub fn with_clock(clock: Arc<dyn ClockPort>) -> Self {
+        Self {
+            torrents: Mutex::default(),
+            records: Records::default(),
+            clock,
+        }
+    }
+
+    /// The interval of a quiet session's `Stats`.
+    pub const STATS_EVERY: Duration = Duration::from_secs(1);
+
     /// Seeds `torrent`, whose written files hold `contents` in order.
-    /// Panics when the torrent does not parse or the contents do not fit.
+    /// Panics when the torrent does not parse, or the contents do not fit
+    /// its files or hash to its pieces.
     pub fn seed(&self, torrent: &[u8], contents: &[Vec<u8>], script: Script) -> Arc<Metainfo> {
         let torrent = Arc::new(Metainfo::parse(torrent).expect("a seeded torrent parses"));
-        let files = files_of(&torrent, contents);
+        let files = contents::files_of(&torrent, contents);
         let seeded = Seeded {
             torrent: Arc::clone(&torrent),
             files,
@@ -141,23 +168,6 @@ impl Leecher for FakeSwarm {
     }
 }
 
-fn files_of(torrent: &Metainfo, contents: &[Vec<u8>]) -> Vec<Vec<u8>> {
-    let mut contents = contents.iter();
-    let files = torrent.files().iter().map(|file| {
-        if !file.is_written() {
-            return Vec::new();
-        }
-        let content = contents.next().expect("contents for every written file");
-        assert_eq!(
-            content.len() as u64,
-            file.size,
-            "contents fit the torrent's files"
-        );
-        content.clone()
-    });
-    files.collect()
-}
-
 fn no_peers() -> ProtocolError {
     AdapterFailure::new(
         JobErrorKind::NoSource,
@@ -174,11 +184,13 @@ impl SwarmPort for FakeSwarm {
         job: SwarmJob,
         storage: Arc<dyn StoragePort>,
     ) -> Result<Box<dyn SwarmSession>, ProtocolError> {
+        job.check()?;
         let seeded = self.seeded(&job.info_hashes).ok_or_else(no_peers)?;
         let context = session::Context {
             seeded,
             storage,
             records: Arc::clone(&self.records),
+            clock: Arc::clone(&self.clock),
         };
         Ok(Box::new(FakeSession::new(job, context)))
     }

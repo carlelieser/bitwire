@@ -8,7 +8,7 @@ use bw_core::torrent::announce::{Announce, AnnounceEvent, MAX_PEERS_PER_REPLY, T
 use url::Url;
 
 /// A tracker can neither make the engine announce in a loop nor silence
-/// it for good: intervals are held from five minutes to an hour.
+/// it for good: intervals are held from five minutes to a day.
 #[test]
 fn intervals_are_held_within_bounds() {
     let cases = [
@@ -17,7 +17,9 @@ fn intervals_are_held_within_bounds() {
         (300, 300),
         (1800, 1800),
         (3600, 3600),
-        (86_400, 3600),
+        (7200, 7200),
+        (86_400, 86_400),
+        (100_000, 86_400),
     ];
     for (sent, kept) in cases {
         let body = format!("d8:intervali{sent}e12:min intervali{sent}ee");
@@ -35,7 +37,25 @@ fn intervals_are_held_within_bounds() {
         assert_eq!(reply.interval, expected, "udp {sent}");
     }
     let huge = http::read_reply(b"d8:intervali99999999999999ee").expect("reply");
-    assert_eq!(huge.interval, Duration::from_secs(3600));
+    assert_eq!(huge.interval, Duration::from_secs(86_400));
+}
+
+/// A tracker that says never to come back sooner than its `min interval`
+/// is announced to no sooner than that, once both are held.
+#[test]
+fn the_interval_is_never_shorter_than_the_min_interval() {
+    let cases = [
+        (600, 1200, 1200),
+        (600, 7200, 7200),
+        (600, 100_000, 86_400),
+        (1800, 600, 1800),
+    ];
+    for (interval, min, kept) in cases {
+        let body = format!("d8:intervali{interval}e12:min intervali{min}ee");
+        let reply = http::read_reply(body.as_bytes()).expect("reply");
+        assert_eq!(reply.interval, Duration::from_secs(kept), "{interval} {min}");
+        assert!(reply.min_interval <= Some(reply.interval), "{reply:?}");
+    }
 }
 
 #[test]

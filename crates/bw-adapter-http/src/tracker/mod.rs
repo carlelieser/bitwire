@@ -32,8 +32,10 @@ use crate::client::{SetupError, checked_tls};
 use connector::Connector;
 use guard::Guard;
 
-/// How long one HTTP announce may take, redirects included.
-const HTTP_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long one announce may take, its name lookup, redirects, and UDP
+/// retries included, so a few dead trackers cannot hold the engine's
+/// announces for minutes (libtorrent's `tracker_completion_timeout`).
+const ANNOUNCE_DEADLINE: Duration = Duration::from_secs(30);
 
 type Pool = Client<HttpsConnector<Connector>, Empty<Bytes>>;
 
@@ -52,12 +54,22 @@ pub struct TrackerClient {
 impl TrackerClient {
     /// Over the system's network, trusting the OS trust store.
     pub fn new(clock: Arc<dyn ClockPort>) -> Result<Self, SetupError> {
-        Self::over(Arc::new(SystemNetwork), Vec::new(), clock)
+        Self::build(Arc::new(SystemNetwork), Vec::new(), clock)
     }
 
-    /// Over `network`, also trusting `roots`. Whatever `network` answers,
+    /// Over `network`, also trusting `roots`, for tests alone: a release
+    /// build has no way to trust other roots. Whatever `network` answers,
     /// only public addresses are reached.
+    #[cfg(feature = "test-support")]
     pub fn over(
+        network: Arc<dyn TrackerNetwork>,
+        roots: Vec<CertificateDer<'static>>,
+        clock: Arc<dyn ClockPort>,
+    ) -> Result<Self, SetupError> {
+        Self::build(network, roots, clock)
+    }
+
+    fn build(
         network: Arc<dyn TrackerNetwork>,
         roots: Vec<CertificateDer<'static>>,
         clock: Arc<dyn ClockPort>,
@@ -120,11 +132,11 @@ impl TrackerPort for TrackerClient {
         match tracker.scheme() {
             "http" | "https" => {
                 let work = http::announce(self, tracker, announce);
-                self.within(HTTP_TIMEOUT, work).await
+                self.within(ANNOUNCE_DEADLINE, work).await
             }
             "udp" => {
-                self.within(udp::deadline(), udp::announce(self, tracker, announce))
-                    .await
+                let work = udp::announce(self, tracker, announce);
+                self.within(ANNOUNCE_DEADLINE, work).await
             }
             _ => Err(TrackerError::new(
                 TrackerErrorKind::Unsupported,

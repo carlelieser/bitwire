@@ -169,9 +169,25 @@
         "type": "object"
       },
       "AddResult": {
-        "description": "`job.add`'s result.",
+        "description": "`job.add`'s result. Its size does not grow with the jobs past the\nviews it lists: about 30 bytes an added job, for `ids`.",
         "properties": {
+          "addedCount": {
+            "default": 0,
+            "description": "How many jobs were added.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "ids": {
+            "default": [],
+            "description": "The id of every added job, in the order of `inputs`.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "jobs": {
+            "description": "The first added jobs, in the order of `inputs`, as every result\nlists ([`listing`](super::listing)): at most 1,000, and fewer when\ntheir views would pass 4 MiB.",
             "items": {
               "$ref": "#/components/schemas/JobView"
             },
@@ -194,11 +210,18 @@
             "type": "array"
           },
           "skipped": {
-            "description": "The existing jobs `onDuplicate: \"skip\"` left in place.",
+            "description": "The first existing jobs `onDuplicate: \"skip\"` left in place, listed\nas `jobs` is.",
             "items": {
               "$ref": "#/components/schemas/JobView"
             },
             "type": "array"
+          },
+          "skippedCount": {
+            "default": 0,
+            "description": "How many existing jobs `onDuplicate: \"skip\"` left in place.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
@@ -353,6 +376,150 @@
             "type": "string"
           }
         ]
+      },
+      "CapabilityName": {
+        "description": "A capability by the name the manifest uses (PLUGINS §4).",
+        "enum": [
+          "network",
+          "sockets",
+          "credentials",
+          "storage",
+          "files.read",
+          "files.write",
+          "files.fs",
+          "exec",
+          "engine.jobs",
+          "notify"
+        ],
+        "type": "string"
+      },
+      "CapabilityScope": {
+        "description": "What a capability is limited to; only the keys its kind uses are present.",
+        "properties": {
+          "access": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EngineAccessLevel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hosts": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "isAnyHost": {
+            "description": "`hosts = \"*\"`.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "isLocal": {
+            "description": "`local = true`.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "keys": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "ports": {
+            "items": {
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "programs": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "purpose": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quota": {
+            "description": "Bytes.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "CapabilityState": {
+        "description": "Whether the plugin may use a capability it asks for.",
+        "oneOf": [
+          {
+            "enum": [
+              "granted",
+              "revoked"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "unavailable",
+            "description": "This engine does not provide it yet, or this device lacks it\n(PLUGINS §12); granting it changes nothing until it does.",
+            "type": "string"
+          }
+        ]
+      },
+      "CapabilityView": {
+        "properties": {
+          "isOptional": {
+            "type": "boolean"
+          },
+          "name": {
+            "$ref": "#/components/schemas/CapabilityName"
+          },
+          "risk": {
+            "$ref": "#/components/schemas/RiskLevel"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/CapabilityScope"
+          },
+          "state": {
+            "$ref": "#/components/schemas/CapabilityState"
+          }
+        },
+        "required": [
+          "name",
+          "scope",
+          "risk",
+          "isOptional",
+          "state"
+        ],
+        "type": "object"
       },
       "CategorySetting": {
         "additionalProperties": false,
@@ -546,6 +713,14 @@
           }
         ]
       },
+      "ConnectionLimit": {
+        "description": "A connection limit (FEATURES F-2.1): the host's, or the global one.",
+        "enum": [
+          "host",
+          "global"
+        ],
+        "type": "string"
+      },
       "ConnectionStatus": {
         "description": "Where a connection is in its life.",
         "oneOf": [
@@ -641,6 +816,55 @@
         "required": [
           "count",
           "names"
+        ],
+        "type": "object"
+      },
+      "CountExpiredResult": {
+        "properties": {
+          "count": {
+            "description": "The finished downloads the value would remove from the history now.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pending": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PendingExpiry"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "While the engine watches a wall clock reading it does not believe\nyet (FEATURES F-3.4): what the value would remove once it does."
+          }
+        },
+        "required": [
+          "count"
+        ],
+        "type": "object"
+      },
+      "CountRange": {
+        "description": "The counts a policy of a unit may keep, from `min` to `max`.",
+        "properties": {
+          "max": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "min": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/RetentionUnit"
+          }
+        },
+        "required": [
+          "unit",
+          "min",
+          "max"
         ],
         "type": "object"
       },
@@ -849,6 +1073,15 @@
         ],
         "type": "string"
       },
+      "EngineAccessLevel": {
+        "description": "How far `engine.jobs` reaches.",
+        "enum": [
+          "read",
+          "write",
+          "control"
+        ],
+        "type": "string"
+      },
       "EngineLimits": {
         "description": "The engine's limits in effect: what `engine.setLimits` answers.",
         "properties": {
@@ -959,6 +1192,17 @@
             ],
             "description": "`invalid_input` of a setting other than a speed limit or a\ncategory: what the setting `data.path` names allows."
           },
+          "capability": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CapabilityName"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`capability_denied`: the capability, by its manifest name."
+          },
           "error": {
             "anyOf": [
               {
@@ -992,6 +1236,17 @@
             "$ref": "#/components/schemas/ErrorKind",
             "description": "Repeats the code's name."
           },
+          "limit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConnectionLimit"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`connections_in_use`: the connection limit still full."
+          },
           "locked": {
             "anyOf": [
               {
@@ -1004,7 +1259,7 @@
             "description": "`invalid_input`: the setting a layer above the stored ones fixes."
           },
           "maxRows": {
-            "description": "`invalid_params`: the most rows one `job.previewNames` or\n`job.checkDuplicates` takes, when `inputs` held more.",
+            "description": "`invalid_params`: the most rows one `job.add`, `job.previewNames`,\nor `job.checkDuplicates` takes, when `inputs` held more.",
             "format": "uint64",
             "minimum": 0,
             "type": [
@@ -1014,6 +1269,13 @@
           },
           "path": {
             "description": "`invalid_input` with a request option's or a category's `field`, a\njob's `downloadLimit`, or `data.allowed`: where in the params the\nrefused value is, such as `inputs[1].options.headers[0].value`,\n`categories.user[2].name`, or a setting's key; never the value.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pluginId": {
+            "description": "`plugin`, `capability_denied`, `not_found`, and `duplicate` of a\n`plugin.*` call: the plugin it concerns.",
             "type": [
               "string",
               "null"
@@ -1030,16 +1292,24 @@
             ],
             "description": "`invalid_params`: the limit a refused `job.list` query went past."
           },
+          "retryAt": {
+            "description": "`host_busy`: when the host's quiet period ends, in Unix seconds.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "rule": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/LimitRule"
+                "$ref": "#/components/schemas/RefusedRule"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "`invalid_input`: the rule the refused speed limit broke."
+            "description": "`invalid_input`: the rule the refused speed limit or\n`history.retention` broke."
           },
           "storage": {
             "anyOf": [
@@ -1086,6 +1356,11 @@
           {
             "const": "limits.presets",
             "description": "The setting `limits.presets`.",
+            "type": "string"
+          },
+          {
+            "const": "history.retention",
+            "description": "The setting `history.retention`.",
             "type": "string"
           },
           {
@@ -1180,9 +1455,50 @@
           "plugin",
           "capability_denied",
           "busy",
-          "superseded"
+          "superseded",
+          "connections_in_use",
+          "host_busy"
         ],
         "type": "string"
+      },
+      "ExtensionKindName": {
+        "enum": [
+          "resolver",
+          "protocol",
+          "signer",
+          "verifier",
+          "postProcessor",
+          "notifier",
+          "events",
+          "scheduled",
+          "ui"
+        ],
+        "type": "string"
+      },
+      "ExtensionView": {
+        "description": "One extension a package declares.",
+        "properties": {
+          "intervalSeconds": {
+            "description": "`scheduled`: how often it runs.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ExtensionKindName"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name"
+        ],
+        "type": "object"
       },
       "FailureDetail": {
         "description": "What went wrong, beyond the kind, for a client to word the failure\nitself (FEATURES §5 \"Engine errors\").",
@@ -1562,17 +1878,44 @@
         "type": "string"
       },
       "JobStateEvent": {
-        "description": "`job.state`.",
+        "description": "`job.state`: one change of a job's state. Each change is told once, in\nthe order it happened, and each `previous` is the `current` of the\nchange before it; a client acts on `name`, `previous`, `current` and\n`error`, never on the state of `job`.",
         "properties": {
+          "current": {
+            "$ref": "#/components/schemas/JobState",
+            "description": "The state the job entered, as the change recorded it."
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobErrorView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the change recorded about the failure: present exactly when\n`current` is `failed`. Never read it from `job`, which may show a\nlater state."
+          },
           "id": {
             "type": "string"
           },
           "job": {
-            "$ref": "#/components/schemas/JobView",
-            "description": "The job after the change, so clients need no follow-up `job.get`."
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest view of the job, as it is when the event is sent and not\nas it was at the change: a later change may have moved it on. Absent\nonce the job is gone."
+          },
+          "name": {
+            "description": "The job's display name at the change, so a client can tell of it\neven when the job is gone by the time it is told.",
+            "type": "string"
           },
           "previous": {
-            "$ref": "#/components/schemas/JobState"
+            "$ref": "#/components/schemas/JobState",
+            "description": "The state the job left, as the change recorded it."
           },
           "seq": {
             "format": "uint64",
@@ -1583,8 +1926,9 @@
         "required": [
           "seq",
           "id",
+          "name",
           "previous",
-          "job"
+          "current"
         ],
         "type": "object"
       },
@@ -1859,17 +2203,64 @@
         "type": "object"
       },
       "JobsResult": {
-        "description": "Results that list jobs: `job.pause`, `job.resume`, `job.move`,\n`job.retry`, `engine.pauseAll`, `engine.resumeAll`.",
+        "description": "Results that list the jobs a command changed: `job.pause`,\n`job.resume`, `job.move`, `job.retry`, `engine.pauseAll`,\n`engine.resumeAll`. Its size does not grow with the jobs past what it\nlists ([`listing`](crate::api::listing)).",
         "properties": {
+          "changedCount": {
+            "default": 0,
+            "description": "How many jobs the command changed.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "ids": {
+            "default": [],
+            "description": "The ids of the first 100,000 changed jobs, in the same order; every\none while `changedCount` is no more.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "jobs": {
+            "description": "The first changed jobs, in the order they changed: at most 1,000,\nand fewer when their views would pass 4 MiB.",
             "items": {
               "$ref": "#/components/schemas/JobView"
             },
             "type": "array"
+          },
+          "skipped": {
+            "description": "The first 1,000 it skipped.",
+            "items": {
+              "$ref": "#/components/schemas/SkippedJob"
+            },
+            "type": "array"
+          },
+          "skippedCount": {
+            "default": 0,
+            "description": "How many it skipped.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
           "jobs"
+        ],
+        "type": "object"
+      },
+      "KeptData": {
+        "description": "A removed job whose data the disk would not let go.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "storage": {
+            "$ref": "#/components/schemas/StorageErrorKind",
+            "description": "Why the disk refused."
+          }
+        },
+        "required": [
+          "id",
+          "storage"
         ],
         "type": "object"
       },
@@ -2402,6 +2793,16 @@
         ],
         "type": "string"
       },
+      "LogLevel2": {
+        "enum": [
+          "trace",
+          "debug",
+          "info",
+          "warn",
+          "error"
+        ],
+        "type": "string"
+      },
       "NamePreview": {
         "description": "What an add would do to one row's name.",
         "oneOf": [
@@ -2693,6 +3094,310 @@
           }
         ]
       },
+      "PendingExpiry": {
+        "description": "What a `history.retention` value would remove by the wall clock reading\nthe engine watches, which it believes once it has watched it long\nenough.",
+        "properties": {
+          "count": {
+            "description": "The finished downloads the value would remove in all were the wall\nclock's current reading the time, those of `count` among them. It\nis an estimate of what goes when the watch ends: the engine then\nbelieves the reading it first watched plus the running time watched,\nwhich is this reading plus the running time still to watch less\nthe time the engine was off since it first watched, so more or\nfewer may go.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "remainingSeconds": {
+            "description": "The engine's running time still to watch the reading for, in\nwhole seconds rounded up; the time the engine is not running does\nnot count.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "remainingSeconds"
+        ],
+        "type": "object"
+      },
+      "PluginChange": {
+        "description": "What happened to a plugin, as `plugin.changed` reports it (PLUGINS §7.5).",
+        "oneOf": [
+          {
+            "enum": [
+              "installed",
+              "uninstalled",
+              "enabled",
+              "disabled",
+              "settings",
+              "signIn"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "updated",
+            "description": "A new version, or new grants, took effect.",
+            "type": "string"
+          },
+          {
+            "const": "faulted",
+            "description": "It stopped running on its own: its `init` failed, or it faulted.",
+            "type": "string"
+          }
+        ]
+      },
+      "PluginChangedEvent": {
+        "description": "`plugin.changed`.",
+        "properties": {
+          "change": {
+            "$ref": "#/components/schemas/PluginChange"
+          },
+          "id": {
+            "type": "string"
+          },
+          "seq": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seq",
+          "id",
+          "change"
+        ],
+        "type": "object"
+      },
+      "PluginDone": {
+        "description": "What `plugin.install`, `plugin.uninstall`, `plugin.enable`,\n`plugin.disable`, `plugin.grant`, and `plugin.revoke` answer: `{}`.",
+        "type": "object"
+      },
+      "PluginInspectResult": {
+        "description": "`plugin.inspect`: a package read and checked, nothing installed and\nnone of its code run. Its capabilities are all `revoked` or\n`unavailable`, and its status `disabled`.",
+        "properties": {
+          "extensions": {
+            "items": {
+              "$ref": "#/components/schemas/ExtensionView"
+            },
+            "type": "array"
+          },
+          "packageHash": {
+            "description": "The package's SHA-256 content digest (PLUGINS §3), lowercase hex;\n`plugin.install` takes it back.",
+            "type": "string"
+          },
+          "plugin": {
+            "$ref": "#/components/schemas/PluginView"
+          },
+          "verification": {
+            "$ref": "#/components/schemas/Verification"
+          }
+        },
+        "required": [
+          "plugin",
+          "extensions",
+          "verification",
+          "packageHash"
+        ],
+        "type": "object"
+      },
+      "PluginListResult": {
+        "description": "`plugin.list`.",
+        "properties": {
+          "canSideload": {
+            "description": "`plugins.allow_sideload`: whether a package may be installed from a file.",
+            "type": "boolean"
+          },
+          "plugins": {
+            "items": {
+              "$ref": "#/components/schemas/PluginView"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "plugins",
+          "canSideload"
+        ],
+        "type": "object"
+      },
+      "PluginLogEntry": {
+        "description": "One line of a plugin's log, redacted and cut (PLUGINS §3.2).",
+        "properties": {
+          "at": {
+            "description": "Unix seconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "level": {
+            "$ref": "#/components/schemas/LogLevel2"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "level",
+          "message"
+        ],
+        "type": "object"
+      },
+      "PluginLogsResult": {
+        "description": "`plugin.logs`: the log since the engine started, and its counters.",
+        "properties": {
+          "calls": {
+            "description": "Calls into the plugin since the engine started.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "droppedEvents": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/PluginLogEntry"
+            },
+            "type": "array"
+          },
+          "faults": {
+            "description": "Faults in the last 10 minutes.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "peakMemoryBytes": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/PluginTask"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "entries",
+          "calls",
+          "faults",
+          "peakMemoryBytes",
+          "droppedEvents",
+          "tasks"
+        ],
+        "type": "object"
+      },
+      "PluginStatus": {
+        "oneOf": [
+          {
+            "enum": [
+              "enabled",
+              "disabled",
+              "updateNeedsApproval",
+              "blocklisted"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "faulted",
+            "description": "Turned off by the engine: its `init` failed, or it kept faulting.",
+            "type": "string"
+          }
+        ]
+      },
+      "PluginTask": {
+        "description": "A scheduled task: name, and last and next run in Unix seconds.",
+        "properties": {
+          "lastRunAt": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "nextRunAt": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "PluginView": {
+        "description": "One installed plugin, or one package `plugin.inspect` read.",
+        "properties": {
+          "capabilities": {
+            "items": {
+              "$ref": "#/components/schemas/CapabilityView"
+            },
+            "type": "array"
+          },
+          "description": {
+            "type": "string"
+          },
+          "hasUi": {
+            "description": "It declares a `ui` extension.",
+            "type": "boolean"
+          },
+          "homepage": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "isSideloaded": {
+            "description": "Installed from a file rather than the registry.",
+            "type": "boolean"
+          },
+          "license": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "publisher": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Publisher"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The manifest's first author; a sideloaded package's is never verified."
+          },
+          "status": {
+            "$ref": "#/components/schemas/PluginStatus"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "version",
+          "description",
+          "status",
+          "isSideloaded",
+          "hasUi",
+          "capabilities"
+        ],
+        "type": "object"
+      },
       "PolicyView": {
         "description": "The managed policy in effect (ARCHITECTURE §12.4), absent when the\nmachine has none.",
         "properties": {
@@ -2955,6 +3660,21 @@
         ],
         "type": "object"
       },
+      "Publisher": {
+        "properties": {
+          "isVerified": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "isVerified"
+        ],
+        "type": "object"
+      },
       "QueryLimit": {
         "description": "The limit a refused query went past (`data.queryLimit`).",
         "oneOf": [
@@ -3091,6 +3811,37 @@
         ],
         "type": "object"
       },
+      "RefusedBy": {
+        "description": "What refused the batch of a `failed` job.",
+        "oneOf": [
+          {
+            "const": "store",
+            "description": "The state store.",
+            "type": "string"
+          },
+          {
+            "const": "disk",
+            "description": "The disk.",
+            "type": "string"
+          },
+          {
+            "const": "engine",
+            "description": "The engine, as when it is stopping.",
+            "type": "string"
+          }
+        ]
+      },
+      "RefusedRule": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/LimitRule"
+          },
+          {
+            "$ref": "#/components/schemas/RetentionRule"
+          }
+        ],
+        "description": "The rule a refused value broke (`data.rule`), told apart by its `name`."
+      },
       "RemoteChange": {
         "description": "What to do when the stored bytes cannot be confirmed against the source\n(`resume.on_remote_change`, ARCHITECTURE §7.3).",
         "oneOf": [
@@ -3112,12 +3863,57 @@
         ]
       },
       "RemoveResult": {
+        "description": "The jobs named in `ids` that a command left as they were. A command\ngiven a `filter` passes over such jobs and lists none.",
         "properties": {
-          "removed": {
+          "dataKept": {
+            "description": "Removed jobs whose file would not go to the Trash, or whose part\nwould not be deleted: the data stays where it was, and `undo`\nbrings the job back. The first 1,000.",
+            "items": {
+              "$ref": "#/components/schemas/KeptData"
+            },
+            "type": "array"
+          },
+          "dataKeptCount": {
+            "default": 0,
+            "description": "How many removed jobs kept their data so.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "ids": {
+            "default": [],
+            "description": "The ids of the first 100,000 removed jobs, in order; every one\nwhile `removedCount` is no more.",
             "items": {
               "type": "string"
             },
             "type": "array"
+          },
+          "removedCount": {
+            "default": 0,
+            "description": "How many jobs were removed.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "skipped": {
+            "description": "The first 1,000 it skipped.",
+            "items": {
+              "$ref": "#/components/schemas/SkippedJob"
+            },
+            "type": "array"
+          },
+          "skippedCount": {
+            "default": 0,
+            "description": "How many it skipped.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "trashedCount": {
+            "default": 0,
+            "description": "How many of their files went to the Trash.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
           },
           "undo": {
             "description": "For `job.restore`, which can bring the removed jobs back for 60 s\nand until the engine stops. Absent when none can come back: jobs\nwhose unfinished data was deleted, and every forgotten job.",
@@ -3127,9 +3923,6 @@
             ]
           }
         },
-        "required": [
-          "removed"
-        ],
         "type": "object"
       },
       "RequestHeader": {
@@ -3315,19 +4108,61 @@
         "type": "object"
       },
       "RestoreResult": {
+        "description": "What `job.restore` answers. Its size does not grow with the jobs past\nwhat it lists ([`listing`](crate::api::listing)).",
         "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RpcError"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the batch that did not come back failed, as a refused call\nsays it; absent when every job came back."
+          },
           "filesNotRestored": {
-            "description": "Ids of restored jobs whose files did not come back: a file has the\nname now, so the file stays in the Trash, or the Trash no longer holds\nit.",
+            "description": "Ids of the first 100,000 restored jobs whose files did not come\nback: a file has the name now, so the file stays in the Trash, or\nthe Trash no longer holds it.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "filesNotRestoredCount": {
+            "default": 0,
+            "description": "How many restored jobs' files did not come back.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "ids": {
+            "default": [],
+            "description": "The ids of the first 100,000 restored jobs, in the same order; every\none while `restoredCount` is no more.",
             "items": {
               "type": "string"
             },
             "type": "array"
           },
           "jobs": {
+            "description": "The first restored jobs, in the order they were removed: at most 1,000,\nand fewer when their views would pass 4 MiB.",
             "items": {
               "$ref": "#/components/schemas/JobView"
             },
             "type": "array"
+          },
+          "remainingCount": {
+            "default": 0,
+            "description": "How many jobs did not come back because a batch failed (`error`\nsays why); the same `undo` brings them back while its window is\nopen, and they keep their names until then.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "restoredCount": {
+            "default": 0,
+            "description": "How many jobs came back.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
@@ -3349,6 +4184,88 @@
           "seq"
         ],
         "type": "object"
+      },
+      "RetentionRule": {
+        "description": "The rule a refused `history.retention` broke, so a client can word it.",
+        "oneOf": [
+          {
+            "description": "Not `forever`, a number of days, or a number of items.",
+            "properties": {
+              "name": {
+                "const": "notARetention",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The count is not a whole number.",
+            "properties": {
+              "name": {
+                "const": "notACount",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The count is above the range.",
+            "properties": {
+              "name": {
+                "const": "tooLarge",
+                "type": "string"
+              },
+              "range": {
+                "$ref": "#/components/schemas/CountRange"
+              }
+            },
+            "required": [
+              "name",
+              "range"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The count is below the range.",
+            "properties": {
+              "name": {
+                "const": "tooSmall",
+                "type": "string"
+              },
+              "range": {
+                "$ref": "#/components/schemas/CountRange"
+              }
+            },
+            "required": [
+              "name",
+              "range"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "RetentionUnit": {
+        "description": "What a policy counts.",
+        "enum": [
+          "days",
+          "items"
+        ],
+        "type": "string"
+      },
+      "RiskLevel": {
+        "description": "How much a capability risks, as the install review shows it.",
+        "enum": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "type": "string"
       },
       "RpcError": {
         "description": "A refused call. `data` is kept as sent, so a client passes on what a\nnewer engine adds; the engine always sends an [`ErrorData`].",
@@ -3580,6 +4497,10 @@
             "description": "How long the engine runs with no client and no work before it\nexits, such as `\"10m\"`, or `\"never\"`.",
             "type": "string"
           },
+          "history.retention": {
+            "description": "How long finished downloads stay in the history: `\"forever\"`,\n`\"30d\"`, or `\"500 items\"`.",
+            "type": "string"
+          },
           "limits.download": {
             "description": "The engine's download limit per second, such as `\"5MB\"`; absent is\nunlimited.",
             "type": [
@@ -3594,6 +4515,10 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "plugins.allow_sideload": {
+            "description": "Whether a plugin may be installed from a file.",
+            "type": "boolean"
           },
           "policy": {
             "anyOf": [
@@ -3678,13 +4603,66 @@
           "categories.builtin",
           "categories.user",
           "checksum.sidecar_discovery",
+          "history.retention",
           "clipboard.enabled",
           "clipboard.extensions",
           "update.check",
           "update.channel",
           "tls.insecure_hosts",
           "engine.idle_exit",
+          "plugins.allow_sideload",
           "sources"
+        ],
+        "type": "object"
+      },
+      "SkipReason": {
+        "description": "Why a command left a job named in `ids` as it was.",
+        "oneOf": [
+          {
+            "const": "gone",
+            "description": "No such job, or it was removed before the command reached it.",
+            "type": "string"
+          },
+          {
+            "const": "not_allowed",
+            "description": "The command does not apply to the job in its state.",
+            "type": "string"
+          },
+          {
+            "const": "state_changed",
+            "description": "The job is no longer in the state group the call's `expect` names.",
+            "type": "string"
+          },
+          {
+            "const": "failed",
+            "description": "The batch that held the job failed, and the job is as it was;\n`refused` says what refused it.",
+            "type": "string"
+          }
+        ]
+      },
+      "SkippedJob": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/SkipReason"
+          },
+          "refused": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RefusedBy"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With `failed` only."
+          }
+        },
+        "required": [
+          "id",
+          "reason"
         ],
         "type": "object"
       },
@@ -3746,6 +4724,20 @@
           "count"
         ],
         "type": "object"
+      },
+      "StateGroup": {
+        "oneOf": [
+          {
+            "const": "finished",
+            "description": "Complete.",
+            "type": "string"
+          },
+          {
+            "const": "unfinished",
+            "description": "In any other state.",
+            "type": "string"
+          }
+        ]
       },
       "StorageErrorKind": {
         "description": "What went wrong on disk; `NoSpace` pauses jobs with `disk_full`.",
@@ -3818,6 +4810,15 @@
             "type": "string"
           }
         ]
+      },
+      "Verification": {
+        "description": "Who vouches for a package. This engine does not check signatures yet,\nso every sideloaded package is `unsigned`, whatever it carries.",
+        "enum": [
+          "verified",
+          "signed",
+          "unsigned"
+        ],
+        "type": "string"
       }
     }
   },
@@ -4239,7 +5240,7 @@
           "name": "inputs",
           "required": true,
           "schema": {
-            "description": "URLs, magnet links, or absolute file paths, one job each; an entry\nalso gives that job's name or checksum.",
+            "description": "URLs, magnet links, or absolute file paths, one job each; an entry\nalso gives that job's name or checksum. At most 10,000; more is\nrefused with `data.maxRows`, and nothing is added.",
             "items": {
               "$ref": "#/components/schemas/AddInput"
             },
@@ -4295,7 +5296,7 @@
           "name": "ids",
           "required": false,
           "schema": {
-            "description": "These jobs. When an id is unknown, no job changes.",
+            "description": "These jobs, at most 250,000. A job that is gone, or that the\ncommand does not apply to in its state, is skipped and listed in\nthe result's `skipped`; the others change.",
             "items": {
               "type": "string"
             },
@@ -4338,7 +5339,7 @@
           "name": "ids",
           "required": false,
           "schema": {
-            "description": "These jobs. When an id is unknown, no job changes.",
+            "description": "These jobs, at most 250,000. A job that is gone, or that the\ncommand does not apply to in its state, is skipped and listed in\nthe result's `skipped`; the others change.",
             "items": {
               "type": "string"
             },
@@ -4374,6 +5375,21 @@
           }
         },
         {
+          "name": "expect",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StateGroup"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The state group the person confirmed every job in. A job in the\nother group by the time it is removed stays, skipped as\n`state_changed`, so `deleteData` never trashes a file nobody was\nasked about. Without it, each job is removed as it is then."
+          }
+        },
+        {
           "name": "filter",
           "required": false,
           "schema": {
@@ -4392,12 +5408,23 @@
           "name": "ids",
           "required": false,
           "schema": {
-            "description": "These jobs. When an id is unknown, no job changes.",
+            "description": "These jobs, at most 250,000. A job that is gone, or that the\ncommand does not apply to in its state, is skipped and listed in\nthe result's `skipped`; the others change.",
             "items": {
               "type": "string"
             },
             "type": [
               "array",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "undo",
+          "required": false,
+          "schema": {
+            "description": "`undo` from an earlier `job.remove` whose window is still open: the\njobs this call removes join it, so one Undo brings back what a\nclient removed in several calls, and its 60 s window starts again\nwhen this call ends. One whose window closed is `not_found`, and nothing\nchanges.",
+            "type": [
+              "string",
               "null"
             ]
           }
@@ -4653,7 +5680,7 @@
           "name": "ids",
           "required": false,
           "schema": {
-            "description": "These jobs. When an id is unknown, no job changes.",
+            "description": "These jobs, at most 250,000. A job that is gone, or that the\ncommand does not apply to in its state, is skipped and listed in\nthe result's `skipped`; the others change.",
             "items": {
               "type": "string"
             },
@@ -4734,7 +5761,7 @@
           "name": "ids",
           "required": false,
           "schema": {
-            "description": "These jobs. When an id is unknown, no job changes.",
+            "description": "These jobs, at most 250,000. A job that is gone, or that the\ncommand does not apply to in its state, is skipped and listed in\nthe result's `skipped`; the others change.",
             "items": {
               "type": "string"
             },
@@ -4788,7 +5815,7 @@
           "name": "ids",
           "required": false,
           "schema": {
-            "description": "These jobs. When an id is unknown, no job changes.",
+            "description": "These jobs, at most 250,000. A job that is gone, or that the\ncommand does not apply to in its state, is skipped and listed in\nthe result's `skipped`; the others change.",
             "items": {
               "type": "string"
             },
@@ -5278,6 +6305,17 @@
           }
         },
         {
+          "name": "history.retention",
+          "required": false,
+          "schema": {
+            "description": "`\"forever\"`, `\"<N>d\"` for 1 to 36500 days, or `\"<N> items\"` for 1 to\n1000000 of the newest finished downloads.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
           "name": "limits.download",
           "required": false,
           "schema": {
@@ -5299,6 +6337,16 @@
             },
             "type": [
               "array",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "plugins.allow_sideload",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
               "null"
             ]
           }
@@ -5484,6 +6532,27 @@
       "x-scope": "admin"
     },
     {
+      "name": "history.countExpired",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "retention",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/CountExpiredResult"
+        }
+      },
+      "summary": "How many finished downloads a history.retention value would remove now; removes none.",
+      "x-scope": "read"
+    },
+    {
       "name": "events.subscribe",
       "paramStructure": "by-name",
       "params": [
@@ -5532,6 +6601,219 @@
         }
       },
       "summary": "Stops a subscription.",
+      "x-scope": "read"
+    },
+    {
+      "name": "plugin.list",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/PluginListResult"
+        }
+      },
+      "summary": "Every installed plugin.",
+      "x-scope": "read"
+    },
+    {
+      "name": "plugin.inspect",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "path",
+          "required": true,
+          "schema": {
+            "description": "An absolute path to a `.bwx` package on this device.",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/PluginInspectResult"
+        }
+      },
+      "summary": "Reads and checks a package file without installing it or running its code.",
+      "x-scope": "admin"
+    },
+    {
+      "name": "plugin.install",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "packageHash",
+          "required": true,
+          "schema": {
+            "description": "`plugin.inspect`'s `packageHash`; a package that no longer has it is\nrefused.",
+            "type": "string"
+          }
+        },
+        {
+          "name": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/PluginDone"
+        }
+      },
+      "summary": "Installs a package file if it still has the packageHash plugin.inspect gave, granting what it requires, and starts it.",
+      "x-scope": "admin"
+    },
+    {
+      "name": "plugin.uninstall",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "keepCredentials",
+          "required": false,
+          "schema": {
+            "default": false,
+            "description": "Keep the secrets it saved under `credentials`.",
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/PluginDone"
+        }
+      },
+      "summary": "Removes a plugin with its package and its stored data.",
+      "x-scope": "admin"
+    },
+    {
+      "name": "plugin.enable",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/PluginDone"
+        }
+      },
+      "summary": "Starts a plugin and keeps it on.",
+      "x-scope": "admin"
+    },
+    {
+      "name": "plugin.disable",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/PluginDone"
+        }
+      },
+      "summary": "Stops a plugin and keeps it off.",
+      "x-scope": "admin"
+    },
+    {
+      "name": "plugin.grant",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "capability",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/CapabilityName"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/PluginDone"
+        }
+      },
+      "summary": "Grants a capability the plugin's manifest asks for.",
+      "x-scope": "admin"
+    },
+    {
+      "name": "plugin.revoke",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "capability",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/CapabilityName"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/PluginDone"
+        }
+      },
+      "summary": "Takes back a capability; a running plugin restarts without it.",
+      "x-scope": "admin"
+    },
+    {
+      "name": "plugin.logs",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/PluginLogsResult"
+        }
+      },
+      "summary": "A plugin's log since the engine started, and its counters.",
       "x-scope": "read"
     }
   ],
@@ -5586,6 +6868,12 @@
       "name": "engine.limits",
       "params": {
         "$ref": "#/components/schemas/LimitsEvent"
+      }
+    },
+    {
+      "name": "plugin.changed",
+      "params": {
+        "$ref": "#/components/schemas/PluginChangedEvent"
       }
     },
     {

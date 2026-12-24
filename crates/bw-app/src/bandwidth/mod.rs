@@ -12,7 +12,7 @@ mod tests;
 mod tree;
 mod turns;
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::num::NonZeroU64;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -21,12 +21,12 @@ use std::time::{Duration, Instant};
 use bw_core::bandwidth::Bucket;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::ports::{ClockPort, JobRecord};
-use tokio::sync::watch;
 
 use self::credit::Credit;
 pub(crate) use self::paced::{Pace, Paced};
 use self::tree::{Level, Member, Tree, set};
 use self::turns::Quantum;
+use crate::version::{Changes, Version};
 
 pub(crate) struct Bandwidth {
     clock: Arc<dyn ClockPort>,
@@ -40,8 +40,8 @@ impl Bandwidth {
     pub fn new(clock: Arc<dyn ClockPort>) -> Self {
         let tree = Tree {
             global: Bucket::new(None, clock.now()),
-            queues: HashMap::new(),
-            jobs: HashMap::new(),
+            queues: BTreeMap::new(),
+            jobs: BTreeMap::new(),
         };
         Self {
             clock,
@@ -102,7 +102,7 @@ impl Bandwidth {
     /// Starts a transfer of `job` under its queue and its own limit; a
     /// transfer still ending keeps the bucket it had, at `job`'s rate.
     /// Returns what counts the changes to the levels above the job.
-    fn join(&self, job: &JobRecord) -> watch::Receiver<u64> {
+    fn join(&self, job: &JobRecord) -> Changes {
         let now = self.clock.now();
         let mut tree = self.lock();
         let member = tree.jobs.entry(job.id).or_insert_with(|| Member {
@@ -110,7 +110,7 @@ impl Bandwidth {
             bucket: Bucket::new(job.download_limit.and_then(NonZeroU64::new), now),
             transfers: 0,
             waits: 0,
-            version: watch::Sender::new(0),
+            version: Version::default(),
         });
         member.transfers += 1;
         let changes = member.version.subscribe();
@@ -160,9 +160,10 @@ impl Bandwidth {
             self.mark_waited(job);
             let wait = ready.saturating_duration_since(self.clock.now());
             tokio::select! {
+                biased;
                 () = self.clock.sleep(wait) => {}
                 // The job stays in the tree while its turns last, so this never closes first.
-                _ = changes.changed() => {}
+                () = changes.changed() => {}
             }
         }
     }
@@ -203,7 +204,7 @@ impl Bandwidth {
         };
         self.is_limited.store(tree.has_rate(), Ordering::Release);
         for (_, member) in tree.under(level) {
-            member.version.send_modify(|version| *version += 1);
+            member.version.bump();
         }
         drop(tree);
     }

@@ -62,13 +62,6 @@ doc = false
 bench = false
 
 [[bin]]
-name = "plugin_manifest"
-path = "fuzz_targets/plugin_manifest.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
 name = "metainfo"
 path = "fuzz_targets/metainfo.rs"
 test = false
@@ -78,6 +71,13 @@ bench = false
 [[bin]]
 name = "magnet"
 path = "fuzz_targets/magnet.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "plugin_manifest"
+path = "fuzz_targets/plugin_manifest.rs"
 test = false
 doc = false
 bench = false

@@ -57,6 +57,7 @@ impl Download {
         let clock = Arc::new(ManualClock::new(Timestamp(1_700_000_000)));
         let folder = tempfile::tempdir().expect("temp dir");
         let ports = Ports {
+            plugins: std::sync::Arc::new(bw_testkit::fakes::NoPlugins::default()),
             state: Arc::new(MemoryState::default()),
             storage: Arc::new(FsStorage::new()),
             protocols: vec![Arc::new(HttpProtocol::new(clock.clone()).expect("client builds"))],
@@ -65,6 +66,7 @@ impl Download {
             net_env: Arc::new(FakeNetEnv::default()),
             verifiers: Vec::new(),
             credentials: Arc::new(bw_testkit::fakes::MemoryCredentials::default()),
+            random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
         };
         let settings = Settings {
             checkpoint_interval: Duration::from_secs(3_600),

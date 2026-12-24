@@ -7,20 +7,25 @@
 //! more there, so it gets the next place that comes free.
 
 mod cap;
+mod permit;
 mod shares;
+mod waiting;
 
-use std::collections::HashMap;
-use std::pin::Pin;
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Instant;
 
+use bw_core::api::ConnectionLimit;
 use bw_core::ids::JobId;
-use bw_core::ports::{ClockPort, ProtocolError};
+use bw_core::ports::ClockPort;
 use bw_core::request::SourceRef;
 
 use self::cap::{Cap, Place};
+use self::permit::Quieting;
+pub(crate) use self::permit::{Acquiring, Permit};
 pub(crate) use self::shares::{Claims, Pressure};
+pub(crate) use self::waiting::Waiting;
 use crate::quiet::{HostQuiet, QuietHosts};
 use crate::retry::Backoff;
 use crate::settings::LiveSettings;
@@ -33,51 +38,11 @@ pub(crate) struct ConnectionCaps {
     clock: Arc<dyn ClockPort>,
     global: Arc<Cap>,
     /// A host's cap lives while a job of that host holds it.
-    hosts: Mutex<HashMap<String, Weak<Cap>>>,
+    hosts: Mutex<BTreeMap<String, Weak<Cap>>>,
     quiet: Arc<QuietHosts>,
     /// One resize at a time, each from the settings then in effect.
     syncing: Mutex<()>,
 }
-
-/// One connection's place under both caps, granted for requests to one
-/// source: a request takes its source from the permit, so it counts
-/// against the host of the link it is sent for, whatever a redirect does.
-/// Dropping it frees both places.
-pub(crate) struct Permit {
-    _host: Option<Place>,
-    _global: Place,
-    source: Arc<SourceRef>,
-    quieting: Option<Quieting>,
-}
-
-/// What quiets a host after a `Retry-After`.
-#[derive(Clone)]
-struct Quieting {
-    quiet: HostQuiet,
-    backoff: Backoff,
-    clock: Arc<dyn ClockPort>,
-}
-
-impl Permit {
-    /// The source every request under this permit is sent for.
-    pub fn source(&self) -> &SourceRef {
-        &self.source
-    }
-
-    /// Quiets the permit's host for every request when `error` carries a
-    /// `Retry-After`. The permit still holds its place, so no request
-    /// waiting for it sends before the period is in force.
-    pub fn hold_back(&self, error: &ProtocolError) {
-        let (Some(quieting), ProtocolError::Failed(failure)) = (&self.quieting, error) else {
-            return;
-        };
-        let now = quieting.clock.now();
-        quieting.quiet.hold_back(failure, now, &quieting.backoff);
-    }
-}
-
-/// A permit being waited for, in line behind earlier requests.
-pub(crate) type Acquiring = Pin<Box<dyn Future<Output = Permit> + Send>>;
 
 /// The caps the requests to one source count against.
 #[derive(Clone)]
@@ -185,6 +150,15 @@ impl HostCaps {
         quiet.and_then(|quiet| quiet.until(now))
     }
 
+    /// Returns, with its end, once a quiet period holds back these
+    /// connections; never without a host or while the caps ignore it.
+    pub async fn quieted(&self) -> Instant {
+        match self.quiet.as_ref().filter(|_| !self.is_quiet_waived) {
+            Some(quiet) => quiet.quieted(&*self.clock).await,
+            None => std::future::pending().await,
+        }
+    }
+
     /// The same caps, opening connections whatever the host's quiet period.
     pub fn ignoring_quiet(self) -> Self {
         Self {
@@ -254,11 +228,16 @@ impl HostCaps {
     /// one. Every request takes them in that order, so none waits on a
     /// request that waits on it. The owner wants a place from the call on.
     pub fn acquire(&self) -> Acquiring {
+        self.acquire_noting(Waiting::default())
+    }
+
+    /// As [`Self::acquire`], noting in `waiting` the cap it waits for.
+    pub fn acquire_noting(&self, waiting: Waiting) -> Acquiring {
         let caps = self.clone();
         let quieting = self.quieting();
         let claims = self.claim();
         Box::pin(async move {
-            let (host, global) = caps.places().await;
+            let (host, global) = caps.places(&waiting).await;
             let permit = caps.permit(host, global, quieting);
             drop(claims);
             permit
@@ -269,12 +248,14 @@ impl HostCaps {
     /// host's limit lowered while the request waited for the global place
     /// holds it back too: its host place is retired, the global one goes
     /// to the next in line, and the request waits for both again.
-    async fn places(&self) -> (Option<Place>, Place) {
+    async fn places(&self, waiting: &Waiting) -> (Option<Place>, Place) {
         loop {
+            waiting.wait_for(ConnectionLimit::Host);
             let host = match &self.host {
                 Some(cap) => Some(Arc::clone(cap).acquire().await),
                 None => None,
             };
+            waiting.wait_for(ConnectionLimit::Global);
             let global = Arc::clone(&self.global).acquire().await;
             match host.map(Place::unless_owed) {
                 Some(None) => drop(global),

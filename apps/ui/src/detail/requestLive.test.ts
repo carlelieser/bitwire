@@ -49,7 +49,7 @@ describe("createRequest", () => {
     const fake = harness({ j1: FIRST });
     await settle();
 
-    fake.receive("job.state", { id: "j1", previous: "paused", job: job("j1", { state: "queued" }) });
+    fake.receive("job.state", { id: "j1", previous: "paused", current: "queued", job: job("j1", { state: "queued" }) });
 
     expect(fake.live.request()).toEqual(FIRST);
     await settle();
@@ -121,7 +121,7 @@ describe("createRequest", () => {
     const fake = harness({ j1: FIRST });
     await settle();
     fake.setVisible(false);
-    fake.receive("job.state", { id: "j1", previous: "paused", job: job("j1", { state: "queued" }) });
+    fake.receive("job.state", { id: "j1", previous: "paused", current: "queued", job: job("j1", { state: "queued" }) });
     await settle();
     expect(fake.reads).toEqual(["j1"]);
 

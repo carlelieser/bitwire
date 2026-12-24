@@ -46,13 +46,17 @@ impl Attempt<'_> {
             have: tally.progress.have.clone(),
             down: None,
             up: None,
+            // The torrent is known, so a public one may use them at once
+            // and a private one never does (§6.3, "Before metadata").
+            is_discovery_allowed: true,
         };
         let storage = std::sync::Arc::clone(&self.shared.storage);
         let mut session = swarm.join(joining, storage).await.map_err(protocol_failure)?;
         tally.rejoined();
         let outcome = self.follow(&mut *session, tally, parts).await;
-        session.leave().await;
-        outcome
+        // A flush that failed as the session left fails the job (§6.3).
+        let left = session.leave().await.map_err(storage_halt);
+        left.and(outcome)
     }
 
     async fn follow(
