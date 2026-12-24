@@ -19,6 +19,7 @@ mod edit;
 mod engine;
 mod error;
 mod fresh;
+mod gateway;
 mod halt;
 mod history;
 mod hosts;

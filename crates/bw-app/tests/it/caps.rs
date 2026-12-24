@@ -1,6 +1,8 @@
+use std::sync::Arc;
+
 use crate::support;
 
-use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, folder, idle};
+use crate::support::{BLOCK, Fixture, GatedProtocol, PausedClock, Setup, folder, idle, settled};
 use bw_app::{AddJob, Data, Settings};
 use bw_core::api::settings::SettingsPatch;
 use bw_core::ids::JobId;
@@ -92,13 +94,20 @@ enum Ending {
 async fn a_waiting_job_takes_the_connections_another_lets_go_of() {
     for ending in [Ending::Pause, Ending::Removal, Ending::Failure] {
         let protocol = GatedProtocol::held().failing_streams_of(FIRST);
-        let fixture = Fixture::start_with(capped(2, 64), protocol).await;
+        let clock = Arc::new(PausedClock::default());
+        let setup = Setup {
+            settings: capped(2, 64).settings,
+            ..Setup::on_clock(Arc::clone(&clock))
+        };
+        let fixture = Fixture::start_with(setup, protocol).await;
         let holder = add(&fixture, FIRST).await;
         fixture
             .until("the cap taken", || fixture.protocol.live(FIRST) == 2)
             .await;
         let waiter = add(&fixture, SECOND).await;
-        fixture.wait_for_state(waiter, State::Active).await;
+        settled(&clock).await;
+        let state = fixture.engine.job(waiter).await.expect("job exists").state;
+        assert_eq!(state, State::Starting, "its probe waits in line, {ending:?}");
 
         end(&fixture, holder, ending).await;
         fixture.protocol.release();

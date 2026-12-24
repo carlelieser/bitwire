@@ -11,6 +11,16 @@ Each bundle holds the app, `bitwired`, and `bitwire`.
 | Windows arm64 | NSIS `.exe` (WiX can't build ARM64) |
 | Linux         | `.deb`, `.rpm`, `.AppImage` |
 
+## Versions
+
+The workspace version decides what a build announces. Main carries the next release's version with `-dev`. A release commit sets the plain version or its `-rc.N`, and its tag is `v` and that version. A build whose version has a pre-release part announces `Z` as the fourth character of its peer-id prefix; only a plain version sends `0`.
+
+`cargo xtask release-check --tag <tag>` fails unless the tag is `v` and the
+workspace version; the **Release** workflow runs it on a tag. `cargo xtask
+check-version` fails when the workspace version has no pre-release part; CI
+runs it on main and on `release/*` branches. Patch releases come from release
+branches, which carry the next patch with `-dev` between releases.
+
 ## Dry run
 
 Run **Release** from the Actions tab (or `gh workflow run release.yml`). The
