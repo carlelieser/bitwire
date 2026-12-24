@@ -16,7 +16,7 @@ None of the pages below is written yet: until they are, this folder holds only t
 
 ## Rules for every page
 
-- Every code sample is a file in the repository that builds and runs in CI, and the page includes it. No sample is typed into a page by hand.
+- Every code sample is a file in the repository that `xtask docs` builds and tests in the merge-time check; the page includes it, and no sample is typed into a page by hand.
 - Every page names the WIT version it is for (`bitwire:plugin@1.0.0-rc.1` in v0.2).
 - Plain words, as [DESIGN §2](../DESIGN.md), and English.
 - A part not yet built is stated with the docs' "not built yet" clause.
@@ -25,4 +25,4 @@ None of the pages below is written yet: until they are, this folder holds only t
 
 ## Kept current
 
-A change to the WIT package, the manifest schema, or PLUGINS §7 regenerates the reference, and the CI check fails while a guide's sample no longer builds. This is not built yet: until it is, no reference is generated and no CI check covers a sample.
+A change to the WIT package, the manifest schema, or PLUGINS §7 regenerates the reference. The merge-time check fails while a guide's sample no longer builds or the reference differs from a fresh generation. This is not built yet: until it is, no reference is generated and no check covers a sample.
