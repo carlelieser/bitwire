@@ -102,11 +102,11 @@ export interface RemovalRequest {
   params: JobRemoveParams;
 }
 
-/** One call for each kind, since the engine takes one choice per call. */
+/** One call for each kind, since the engine takes one choice per call; each names the group the person confirmed, so a job that changed group since stays. */
 export function removalRequests(plan: RemovalPlan, checked: ReadonlySet<string>): RemovalRequest[] {
   const request = (rows: readonly Row[], isFinished: boolean): RemovalRequest => ({
     isFinished,
-    params: { ids: rows.map((row) => row.job.id), deleteData: checked.has(isFinished ? TRASH_CHECK : DATA_CHECK) },
+    params: { ids: rows.map((row) => row.job.id), deleteData: checked.has(isFinished ? TRASH_CHECK : DATA_CHECK), expect: isFinished ? "finished" : "unfinished" },
   });
   return [request(plan.unfinished, false), request(plan.finished, true)].filter((one) => (one.params.ids ?? []).length > 0);
 }
@@ -122,4 +122,22 @@ export function removalToast(count: number, trashed: number): string | undefined
     return removed;
   }
   return trashed === count ? moved : `${removed} ${moved}`;
+}
+
+/** The toast after a Cancel: none unless the disk kept some partial data, which Undo can bring back with its job (FEATURES §5.1). */
+export function cancelToast(count: number, kept: number): string | undefined {
+  if (kept === 0) {
+    return undefined;
+  }
+  const canceled = count === 1 ? "Canceled 1 download." : `Canceled ${count} downloads.`;
+  const stayed = kept === 1 ? "The partial data of 1 download stayed in its folder." : `The partial data of ${kept} downloads stayed in their folders.`;
+  return `${canceled} ${stayed}`;
+}
+
+/** What a Remove toast adds when files would not go to the Trash: they stayed in their folders. */
+export function keptNote(kept: number): string {
+  if (kept === 0) {
+    return "";
+  }
+  return kept === 1 ? " 1 file stayed in its folder." : ` ${kept} files stayed in their folders.`;
 }

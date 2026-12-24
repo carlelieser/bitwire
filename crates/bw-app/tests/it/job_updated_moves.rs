@@ -218,10 +218,7 @@ async fn a_job_undo_brings_back_is_announced_as_added() {
     fixture.engine.pause_queue(held).await.expect("pause");
     let id = add(&fixture, UBUNTU, Some(held)).await;
     let removed = fixture.engine.remove(id, Data::Keep).await.expect("remove");
-    let removal = fixture
-        .engine
-        .keep_for_undo(vec![removed.expect("undoable")])
-        .expect("kept");
+    let removal = removed.expect("undoable");
     assert_eq!(added(&fixture, id), 1);
 
     fixture.engine.restore(removal).await.expect("restore");

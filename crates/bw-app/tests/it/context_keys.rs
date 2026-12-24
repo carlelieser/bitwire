@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use crate::support::faulty_state::FaultyState;
 use crate::support::{Fixture, GatedProtocol, Setup, URL};
-use bw_app::{AddJob, AppError, Data, NewJob, Removed};
+use bw_app::{AddJob, AppError, Data, NewJob};
 use bw_core::ids::JobId;
 use bw_core::job::{Failure, JobErrorKind, State};
 use bw_core::locator::Locator;
@@ -88,13 +88,12 @@ async fn undo_after_a_new_key_was_made_brings_back_a_row_that_opens() {
     let fixture = paused_on(Arc::default(), Arc::default()).await;
     let removed_id = add(&fixture).await;
     let fixture = restarted(fixture).await;
-    let removed: Removed = fixture
+    let removal = fixture
         .engine
         .remove(removed_id, Data::Keep)
         .await
         .expect("remove")
         .expect("held for undo");
-    let removal = fixture.engine.keep_for_undo(vec![removed]).expect("kept");
 
     let show_keys = hide_keys(&fixture.credentials);
     let added = add(&fixture).await;

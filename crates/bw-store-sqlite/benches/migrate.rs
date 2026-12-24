@@ -23,10 +23,13 @@ fn compacted_size(path: &Path) -> u64 {
     std::fs::metadata(path).expect("size").len()
 }
 
-/// Takes a database back to schema 18: v22, the completion order, goes
-/// first, then v21 and v20, whose plugin tables v20 replaces again as it
-/// runs.
+/// Takes a database back to schema 18: v24, the torrents, goes first, then
+/// v23, the removal journal, then v22, the completion order, then v21 and v20, whose plugin
+/// tables v20 replaces again as it runs.
 const TO_SCHEMA_18: &str = "
+    DROP TABLE torrent_progress; DROP TABLE torrents;
+    DELETE FROM refinery_schema_history WHERE version = 24;
+    DROP TABLE removal_work; DELETE FROM refinery_schema_history WHERE version = 23;
     DROP INDEX jobs_complete_order; DROP INDEX jobs_complete_age;
     ALTER TABLE jobs DROP COLUMN completion_seq; ALTER TABLE jobs DROP COLUMN ages_from;
     ALTER TABLE jobs DROP COLUMN ageing_at;

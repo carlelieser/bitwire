@@ -86,6 +86,7 @@ impl Engine {
     /// the request options and connection limit it started with; the
     /// download limit and queue apply to it at once.
     pub async fn update_job(&self, id: JobId, mut change: JobChange) -> Result<JobRecord, AppError> {
+        self.core.shared.jobs.unless_removing(id, "job.update").await?;
         let job = self.job(id).await?;
         let category = change.category.take();
         refuse_finished(&job, &change)?;

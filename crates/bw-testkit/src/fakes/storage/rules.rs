@@ -1,12 +1,12 @@
-//! How the in-memory storage reads names and decides conflicts, as a volume
-//! does.
+//! How the in-memory storage reads names, decides conflicts, and fails,
+//! as a volume does.
 
 use std::path::{Path, PathBuf};
 
-use bw_core::path::{ConflictPolicy, numbered};
+use bw_core::path::{ConflictPolicy, PartHandle, numbered};
 use bw_core::ports::{StorageError, StorageErrorKind};
 
-use super::{State, error};
+use super::{Part, State};
 
 impl State {
     /// The stored file whose name `path` is, as the volume compares names.
@@ -51,5 +51,59 @@ impl State {
             .map(|n| numbered(target, n))
             .find(|path| self.file_key(path).is_none());
         Ok(free.expect("some numbered name is free"))
+    }
+}
+
+pub(super) fn error(kind: StorageErrorKind, operation: &'static str, path: Option<&Path>) -> StorageError {
+    StorageError {
+        kind,
+        operation,
+        path: path.map(Path::to_owned),
+        message: format!("{kind:?}"),
+    }
+}
+
+pub(super) fn unknown(operation: &'static str) -> StorageError {
+    error(StorageErrorKind::UnknownPart, operation, None)
+}
+
+pub(super) fn to_index(offset: u64) -> usize {
+    usize::try_from(offset).expect("in-memory offsets fit in usize")
+}
+
+impl State {
+    pub(super) fn part(
+        &mut self,
+        part: &PartHandle,
+        operation: &'static str,
+    ) -> Result<&mut Part, StorageError> {
+        self.parts.get_mut(&part.id()).ok_or_else(|| unknown(operation))
+    }
+
+    /// Fails `operation` once when the test asked for it.
+    pub(super) fn fail_if_asked(&mut self, operation: &'static str, path: &Path) -> Result<(), StorageError> {
+        if let Some((failing, kind)) = self.failing
+            && failing == operation
+        {
+            self.failing = None;
+            return Err(error(kind, operation, Some(path)));
+        }
+        Ok(())
+    }
+
+    /// Takes `target`'s bytes off the disk; a handle still open on it
+    /// keeps writing to nothing, as one does after its file is unlinked.
+    pub(super) fn unlink(&mut self, target: &Path) {
+        self.closed.remove(target);
+        let open = self.parts.values_mut().filter(|part| part.target == target);
+        open.for_each(|part| part.is_unlinked = true);
+    }
+
+    /// Fails when another handle discarded the part's target meanwhile.
+    pub(super) fn linked(&self, part: &Part, target: &Path) -> Result<(), StorageError> {
+        if part.is_unlinked {
+            return Err(error(StorageErrorKind::NotFound, "finalize", Some(target)));
+        }
+        Ok(())
     }
 }

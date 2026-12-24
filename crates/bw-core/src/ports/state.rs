@@ -1,9 +1,10 @@
 use async_trait::async_trait;
 
 use super::records::{
-    Ageing, HistoryCut, HistoryEntry, HostProfile, JobRecord, QueueRecord, ResourceRecord, SealedContext,
+    Ageing, HistoryCut, HistoryEntry, HostProfile, JobBelongings, JobRecord, QueueRecord, ResourceRecord,
+    SealedContext,
 };
-use super::{FoundJobs, JobCounts, JobCursor, JobMatch, JobPage, JobQuery, StateError};
+use super::{FoundJobs, JobCounts, JobCursor, JobMatch, JobPage, JobQuery, RemovalWork, StateError};
 use crate::checksum::Checksum;
 use crate::ids::{JobId, QueueId, ResourceId};
 use crate::locator::Locator;
@@ -26,6 +27,14 @@ pub trait StatePort: Send + Sync {
 
     /// Jobs by position, then id; optionally those of one queue.
     async fn jobs(&self, queue: Option<QueueId>) -> Result<Vec<JobRecord>, StateError>;
+
+    /// The jobs of `ids` that exist, with their checksums, in the order of
+    /// `ids`, in one read whatever their number.
+    async fn jobs_by_ids(&self, ids: &[JobId]) -> Result<Vec<JobRecord>, StateError>;
+
+    /// What the store keeps beside the row of each job of `ids` that
+    /// exists, in the order of `ids`, in one read.
+    async fn belongings(&self, ids: &[JobId]) -> Result<Vec<JobBelongings>, StateError>;
 
     async fn resources(&self, job: JobId) -> Result<Vec<ResourceRecord>, StateError>;
 
@@ -112,6 +121,10 @@ pub trait StatePort: Send + Sync {
     /// stored it; `None` before its first.
     async fn torrent_progress(&self, job: JobId) -> Result<Option<TorrentProgress>, StateError>;
 
+    /// The first `limit` rows of file work removals owe, those the disk
+    /// refused fewer times first, then by job id.
+    async fn removal_work(&self, limit: usize) -> Result<Vec<RemovalWork>, StateError>;
+
     /// Overwrites what deleted records left behind in the store's files, so
     /// a forgotten job cannot be read back from them (F-7.3).
     async fn purge(&self) -> Result<(), StateError>;
@@ -149,8 +162,15 @@ pub enum StateWrite {
     /// Removes a job's last response, if it has one.
     DeleteLastResponse(JobId),
     /// Removes a job with its resources, segment maps, request context,
-    /// last response, torrent, and log.
+    /// last response, torrent, and log; not the file work its removal owes.
     DeleteJob(JobId),
+    /// Inserts or replaces the file work a removal owes a job.
+    PutRemovalWork(RemovalWork),
+    /// Removes the file work owed a job, if any is.
+    DeleteRemovalWork(JobId),
+    /// Counts one more refusal of the file work owed a job, if any is, so
+    /// it is read after rows refused fewer times.
+    RefuseRemovalWork(JobId),
     /// Adds an entry to the job's log, which must exist, and drops the
     /// oldest rows past the bounds (`ENTRIES_PER_JOB`, `ENTRIES_KEPT`).
     AppendLog {

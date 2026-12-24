@@ -65,10 +65,11 @@ async fn undo_restores_a_removed_jobs_torrent_and_progress() {
     fixture.state.commit(stored(id)).await.expect("store the torrent");
     let engine = &fixture.engine;
 
-    let removed = engine.remove(id, Data::KeepFinished).await.expect("remove");
     let removal = engine
-        .keep_for_undo(vec![removed.expect("can be undone")])
-        .expect("kept");
+        .remove(id, Data::KeepFinished)
+        .await
+        .expect("remove")
+        .expect("can be undone");
     assert_eq!(fixture.state.torrent(id).await.expect("read"), None);
     engine.restore(removal).await.expect("restore");
 

@@ -114,7 +114,10 @@ not work. Seeding and scheduler windows (F-3.5) are work once built.
   an engine that idles out before a pass falls due misses none. A pass in
   progress when the engine stops is either one store transaction, so a
   stop leaves it done or not begun, or is awaited by the stop before the
-  engine exits. Every periodic pass follows this rule.
+  engine exits. Every periodic pass follows this rule. A removal or a
+  restore batch is not periodic: the stop waits for its commit, but for
+  its work on the disk and its jobs' transfers only a bounded time
+  (§9.2), after which what is left of that work stays undone.
 
 ## 3. Layers
 
@@ -894,6 +897,12 @@ remote changed. Behavior then follows `resume.on_remote_change`: `restart`
 (default), `fail`, or `trust` (user-forced, also required when the server
 offers no validator).
 
+A resumed job trusts its stored segment map only as far as its part on
+disk reaches: before it fetches, it asks the storage how long the part is
+(`StoragePort::part_size`), and a part that is missing, or shorter than
+the last byte the map says is written, starts the download over, so no
+file is finished with bytes it never received.
+
 `job.refreshSource` replaces an expired URL (403/410 → `Failed` with
 `link_expired`). Progress is kept when size and validator match the stored
 ones; otherwise `resume.on_remote_change` applies. Saved secrets stay on
@@ -1382,8 +1391,9 @@ implementations where available.
 | `segment_maps`  | Roaring bitmap per resource                           |
 | `checksums`     | Expected and computed digests, per job and in order, with the resource each covers (`NULL`: the job's only one) and its scope (the whole file, or the byte range of a failed content digest); written only when they change, never by a checkpoint |
 | `request_ctx`   | Encrypted request contexts                            |
+| `removal_work`  | File work a removal owes a job it took off the list (§9.2) from schema v23: the job's id, `trash` or `discard`, the target path, and `attempts`, the starts whose disk refused it. Written with the job's deletion, deleted once the work ends; the next start finishes what a crash or a stop left, reading rows by `attempts`, then id, and keeps a row the disk refuses for the start after, one attempt more |
 | `job_responses` | The last probe's redacted response (§5), one row per job, read only by `job.get` with `include: request`; deleted with its job |
-| `torrents`      | A torrent job's torrent (schema v23): the `.torrent` file's bytes, or the info dictionary peers sent for a magnet link (none until then), the magnet link the job was added with, whose trackers, peers, and `so` the job keeps while its input holds the hashes alone (FEATURES F-2.10), and where each file was placed below the job's folder, so a later change to how names are cleaned never moves a resumed torrent's files; written at the add and when metadata arrives, never by a checkpoint; one priority byte per file (`skip`, `low`, `normal`, `high`), set by the torrent's first write and afterwards rewritten alone when the selection changes, so a later torrent write never undoes a selection; deleted with its job |
+| `torrents`      | A torrent job's torrent (schema v24): the `.torrent` file's bytes, or the info dictionary peers sent for a magnet link (none until then), the magnet link the job was added with, whose trackers, peers, and `so` the job keeps while its input holds the hashes alone (FEATURES F-2.10), and where each file was placed below the job's folder, so a later change to how names are cleaned never moves a resumed torrent's files; written at the add and when metadata arrives, never by a checkpoint; one priority byte per file (`skip`, `low`, `normal`, `high`), set by the torrent's first write and afterwards rewritten alone when the selection changes, so a later torrent write never undoes a selection; deleted with its job |
 | `torrent_progress` | What a torrent job has done: the verified pieces as a BEP 3 bitfield with their count, each recorded only once its bytes are flushed to disk, the payload bytes sent and received over its life, which never go down, and the time it has seeded; written at checkpoints; deleted with its job. A torrent job's own options (`seedRatio`, `seedTime`, `uploadLimit`, `sequential`) and where it is with seeding (`seeding`) are in its options JSON, so the `jobs` table has no column for them |
 | `host_profiles` | Learned per-host connection/speed data                |
 | `plugins`       | Installed plugins (PLUGINS §8) from schema v20: the manifest and `.bwx` package as installed, its digest, whether its signature was verified, why it is disabled (`user`, `faults`, `failed`; none while enabled), granted capabilities, settings (JSON), and, from schema v21, `kv_bytes`, the running total of its `plugin_kv` rows. Listing plugins never reads the package column. Schema v1's placeholder, which no engine wrote, is replaced |
@@ -1593,6 +1603,132 @@ Conventions:
   `state` and `queue`: alone it picks that category's jobs, and an id that
   names no category, the empty one included, is refused before any job is
   changed, never read as every job. The tag filter comes with tags.
+- The commands that take `ids` are `job.pause`, `job.resume`, `job.retry`
+  (and Re-download, `isRestart`), `job.move`, `job.remove`, and
+  `job.forget`; `job.update` and `job.refreshSource` take one `id`. They
+  share one rule (`bw_app::Bulk`): `ids` holds at most 250,000 ids (more,
+  or a malformed one, is `invalid_params` with `data.field` `ids`, and
+  nothing changes; 250,000 ids are about 7 MB, under the frame limit), and
+  each id is decided once: a repeated id counts where it first appears.
+  A job that is gone (`gone`: no such job, or removed before its turn),
+  whose state the command does not take (`not_allowed`), that left the
+  state group `expect` names (`state_changed`), or whose batch the store
+  or the engine refused (`failed`, with `refused`: `store`, `disk`, or
+  `engine`) is skipped and left as it was; the others change. So a call
+  with `ids` never returns `not_found` for a missing job, as one before
+  these rules did: a script reads `skipped[]`, where such a job is
+  `gone`, and `skippedCount`. FEATURES §5 "Action failed for some of the
+  selection" tells the person "N of M". The result says so as
+  `skippedCount` and `skipped[]`, the first 1,000 as `{ id, reason }`; a
+  `filter` passes over such jobs and lists none. A command never returns
+  an error once it has changed a job, and `job.remove` always returns
+  `undo` for the jobs it removed that can come back. The ids are taken in
+  batches of 1,000, each decided and stored in one transaction under the
+  jobs lock, which other changes and the transfers take between batches;
+  so a job another call changes before its batch is judged as it is then.
+  Each batch reads its jobs in one store read (`StatePort::jobs_by_ids`),
+  and a call that changes jobs wakes the scheduler once, at its end. A
+  batch the store refuses is `failed` with every id after it, logged once
+  for the call with their count and what refused (never a path), or the
+  call's error when it is the first. `job.move` is the exception: it
+  renumbers every job, so it is one transaction whatever its size, and
+  skips only `gone`.
+- `job.remove` takes each batch in this order, so nothing irreversible
+  happens to a job that stays on the list:
+  1. Under the jobs lock, the batch's jobs are marked as being removed.
+     From then until the batch is stored or given back, none of them
+     starts, resumes, waits out a retry, or is queued again: the
+     scheduler, the retry and host timers, and the transfer's own start
+     all refuse a marked job. A client command on a marked job is refused
+     with `not_allowed` before it changes anything: `job.update`,
+     `job.pause`, `job.resume`, `job.retry`, and `job.refreshSource`
+     check at their entry, and the bulk ones (`job.pause`, `job.resume`,
+     `job.retry` on many, `engine.pauseAll`, `engine.resumeAll`,
+     `queue.pause`, `queue.resume`) skip it as `not_allowed`.
+     `job.move` only renumbers and moves it regardless. A marked job's
+     own transfer runs on until the batch stops it, and its task, where
+     it would start the job again (a retry or wait ending, an attempt
+     beginning), waits for the unmark instead and then goes on: a mark
+     refuses starts and changes nothing, and nothing that meets it ends
+     the task, so a job the batch gives back goes on exactly as it was.
+     `engine.pauseAll` counts a marked job in `skippedCount`, and pauses
+     it as the batch gives it back. A job begins placing its file (the
+     move of its part into place and its last steps, through `complete`)
+     only under the jobs lock and only while unmarked, and the batch waits
+     for a job of its own that began first, so the batch judges each job
+     before its file exists or once it is complete, never between. A mark
+     belongs to the batch that made it, and only that batch unmarks it: a job another
+     call's batch has marked is skipped as `state_changed`, and that batch
+     alone decides it. A call names each job once; repeats are dropped.
+  2. Under the jobs lock, each job still there is read again and the
+     rows of those in the group `expect` names are deleted in one
+     transaction, with their records added to the call's Undo first,
+     which keeps their names reserved from that commit on. A job checked
+     here is judged by its group, not its exact state: one that paused or
+     failed meanwhile is still unfinished. A job gone, or in the other
+     group, is skipped and never touched, so it goes on exactly as it was.
+  3. Each job the commit took off the list is stopped, and the batch
+     waits until its transfer has let go of its part, so it writes no more
+     to the disk. Only a stop's bound (below) ends that wait sooner; the
+     batch then begins no work on the job's data, so nothing touches a
+     part a transfer still holds.
+  4. Only then, and only for those jobs, are
+     files moved to the Trash and parts deleted. A job whose file or part
+     the disk will not let go is still removed: its data stays where it
+     was, the result lists it in `dataKept` (`{ id, storage }`, the first
+     1,000, with `dataKeptCount`), and Undo brings it back. A part
+     already gone is not kept data: the job is removed for good.
+  A batch whose commit the store refuses moves no file and deletes no
+  part; when it is the first, the call fails with the store's error. A
+  batch, once begun, runs to its end even when the call is dropped, and
+  `engine.stop` waits for it and begins no other, so a stop finds each
+  batch's commit made or not begun (§2). Every other wait of a batch ends
+  2 s on the engine's clock after the stop is asked, well within the 5 s
+  a client gives the engine to exit: the wait for a job of the batch that
+  is placing its file, which is then skipped (`failed`, refused by the
+  engine) for the stop to wait for; the wait for each job's transfer,
+  which the stop then waits for itself; and the file work. Past the
+  bound a batch begins no move to the Trash and no deletion of a part:
+  a job whose data needed one is reported in `dataKept`, its data where
+  it was, and Undo holds it while the engine runs. A move or deletion
+  already under way is no longer awaited and may still finish, so the
+  result counts its job in neither `trashedCount` nor `dataKept`, and
+  Undo no longer holds it. A job whose data needs nothing (kept, or no
+  part) is never in `dataKept`. The Undo is
+  made before the first batch and holds each batch's jobs as it commits;
+  each batch uses it until the batch ends, so a call dropped before a
+  batch commits still keeps an Undo for what that batch removes, and an
+  empty removal is forgotten only once no batch of it runs; its 60 s
+  window starts when the call ends. The scheduler passes over a marked job that waits
+  for a slot, so the slot goes to the next job, and each batch wakes the
+  scheduler once as it unmarks its jobs, however it ended. So 100,000 jobs take 100 commits. `job.forget`
+  overwrites what the store kept once per call. `engine.pauseAll` and
+  `engine.resumeAll` use the same batches.
+- `job.remove` takes `expect`, `finished` (complete) or `unfinished` (any
+  other state): the group the person confirmed every job in. A job in the
+  other group by its turn, such as one that finished while the dialog was
+  open, stays (`state_changed`), so `deleteData` never trashes a file
+  nobody was asked about; without `expect` each job is removed as it is
+  then. A client that removes finished and unfinished jobs with different
+  choices sends one call for each, each with its `expect`.
+- A bulk result lists the first entries of each kind by the listing rule
+  (below), with a count of them all beside each list, and the ids of the
+  first 100,000 jobs it changed (`MAX_LISTED_IDS`), in order: `jobs`, the
+  views of the first changed jobs, `changedCount`, how many changed, and
+  `ids`; `skipped` lists the first 1,000 jobs it skipped, with
+  `skippedCount`.
+  `job.remove` and `job.forget` answer with `removedCount` and `ids` for
+  the jobs they took off the list, and `job.remove` also says
+  `trashedCount`, the files that went to the Trash; `job.restore` answers
+  with `jobs`, `restoredCount`, and `ids` for the jobs that came back, and
+  lists the first `filesNotRestored` with `filesNotRestoredCount`.
+  The events carry every change (`job.state`, `job.updated`,
+  `job.removed`, `job.added`), so a client that changed more than 1,000
+  jobs learns each from them, or from `events.resync` and `job.list`
+  when its buffer fills (§9.4). So a result's size grows with the jobs
+  only up to 1,000 views and 100,000 ids: 1,000 job views came to 343 KB
+  in the 100,000-job test, and 100,000 ids, about 29 bytes each, to
+  under 3 MiB.
 - `engine.setLimits { download? }` sets `limits.download` in bytes per
   second, `null` for unlimited, as `settings.patch` would; an absent field
   leaves its limit as it is. It answers the limits in effect, absent being
@@ -1744,13 +1880,18 @@ Conventions:
   a result gives the ids of the first 100,000 (`MAX_LISTED_IDS`), about 29
   bytes each, in the same order: every id of an add, which takes at most
   10,000 inputs. So the largest listing result is under 8 MiB. The names
-  say what an entry is: `jobs` and `skipped` list job views (`skipped`:
-  the existing jobs an add left in place). `job.remove` follows this rule from the bulk-commands change.
+  say what an entry is: `jobs` lists job views, and an add's `skipped`
+  lists the views of the existing jobs it left in place. `job.remove` and
+  `job.forget` follow this rule: `ids` lists the first 100,000 jobs they
+  took off the list beside `removedCount`. A command on many jobs lists
+  the first 1,000 jobs it skipped in `skipped`, each an id and a reason,
+  beside `skippedCount`.
 - The commands that change many jobs, `job.pause`, `job.resume`,
   `job.retry`, `job.move`, `engine.pauseAll`, and `engine.resumeAll`,
   answer by the same rule: `jobs`, the views of the first jobs they
   changed, `changedCount`, how many they changed, and `ids`, the ids of the
-  first 100,000 of them, all in the order they changed. So pausing 25,000
+  first 100,000 of them, all in the order they changed, with the jobs they
+  skipped beside. So pausing 25,000
   jobs answers with the first views and their count rather than a reply
   past the frame limit after every job was paused; a client learns each
   change from `job.state` and `job.updated`, or reads the jobs again after
@@ -1967,10 +2108,64 @@ Conventions:
 - `job.remove` returns `undo`, which `job.restore` takes to bring the jobs
   back with their ids, places, and files from the Trash (FEATURES §5.1
   "Confirmation dialogs"). The engine holds removed jobs in
-  memory only, for 60 s on its clock, so a restart makes every removal final
-  and leaves nothing to recover. A job whose partial data was deleted is
-  final at once, and so is every forgotten job; `undo` is absent when no
-  removed job can come back.
+  memory only, for 60 s on its clock, so a restart makes every removal
+  final. The file work each removed job is owed, its file to the Trash or
+  its part deleted, is stored in `removal_work` in the transaction that
+  takes the job off the list, and deleted once that work ends or the
+  disk refuses it, in one transaction a batch; a restore deletes the row
+  of each job it brings back, and rows the store would not delete go
+  with the next removal's commit. A crash after a batch's commit and
+  before its file work ends, or a stop that passes its bound there,
+  leaves those rows, and the next start works through them before any job
+  runs: each file goes to the Trash and each part is deleted, and one
+  already gone needs nothing. A row on a name a listed job has, as the
+  volume compares names, is skipped and deleted with its data left, since
+  that job took the name once the row outlived its work; a volume that
+  will not say how it compares names is compared as the strictest one
+  does (`NameFolding::STRICTEST`), and that failure is logged once. A row
+  whose path is not one a job can have is deleted with its data left
+  untouched, as what cannot be named is never deleted. A row the disk
+  refuses stays for the next start with one attempt more. A start works
+  through at most 10,000 rows (`MAX_STARTUP_WORK`), one read and one disk
+  call each, those with fewer attempts first, then by job id, and rows
+  past that wait for the next start, so its cost is bounded and rows the
+  disk keeps refusing never hold back the rest: every row is reached
+  within ⌈rows / 10,000⌉ starts. `Engine::owed_at_start` counts what it
+  did (done, left, skipped, invalid, and whether rows wait past the
+  bound). A start that leaves work, meets a row it cannot name, or stops
+  at the bound writes one engine-log warning with those counts, saying
+  the rest runs again at the next start; a start that finished says
+  nothing. A
+  part a crash left before schema v23 has no row, so it stays on disk
+  with no job. A job whose
+  partial data was deleted is final at once, and so is every forgotten job; `undo` is absent when no
+  removed job can come back. One `undo` covers every job of the call,
+  however many: the engine holds each job's row, files, maps, and log
+  until the window closes. `job.restore` stores them again in batches of
+  1,000. A restore batch runs like a remove batch: once begun it runs to
+  its end even when the call is dropped, `engine.stop` waits for it and
+  begins no other, and it wakes the scheduler as it ends. Within a batch
+  the files come back from the Trash first, and only then are the jobs
+  stored again, in one transaction under the jobs lock: a crash between
+  the two leaves files in their folders and no listed job without its
+  file, where the other order would list jobs whose files are still in
+  the Trash. A file back in its folder stays there if the commit fails,
+  and a later restore stores its job without moving it again. Past a
+  stop's bound a restore batch begins no move out of the Trash and no
+  longer awaits one under way: it stores only the jobs before the first
+  such file, and the rest stay with the removal, which ends with the
+  engine, their files where they are or where that move leaves them. A
+  restore waits for a batch of its removal that is still dealing with its
+  files, then brings those jobs back too, so it never stops short with no error. A removal stays open
+  while anything uses it, the call that removes, each of its batches, or a
+  restore, whatever its window; its 60 s window starts again when the last of them
+  ends and it still holds jobs, so a restore that stops early leaves the
+  rest a full window. A restore that stops after its first batch answers
+  what came back, `remainingCount` (what the removal still holds), and
+  `error`; one that brings nothing back fails with the error. A removal
+  call still running can add jobs to the removal after a restore found it
+  empty: the restore answers them in `remainingCount` with no `error`, and
+  they stay removed under the same Undo.
 - `job.list` is cursor-paginated (`limit` ≤ 1,000) with sort and full-text
   `query` (FEATURES F-3.4), and filters that each narrow the page: `states`
   (any of them, at least one), `queue` and `category` (an unknown one is
