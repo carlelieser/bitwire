@@ -1,7 +1,7 @@
 // The desktop shell for the preview: every call resolves, and the ones that
 // would open something outside the page are recorded instead.
 
-import type { Shell } from "../shell";
+import type { SettingsTrigger, Shell } from "../shell";
 import { createFakeDesktop, type DesktopPlan, type FakeDesktop } from "./fakeDesktop";
 import { PACKAGE_PATHS } from "./pluginPackages";
 import type { TrayGroup } from "../plugins/tray";
@@ -15,7 +15,7 @@ export interface ShellDeps {
   leftOver: LeftOver | null;
   /** Reaches the preview's other windows. */
   channel: Pick<BroadcastChannel, "postMessage" | "addEventListener" | "removeEventListener">;
-  openSettings: (section?: string) => void;
+  openSettings: (section?: string, trigger?: SettingsTrigger) => void;
   /** What a check for updates finds. */
   updateResult: UpdateStatus;
   /** What the system allows the clipboard monitor and the notifications, which the real shell runs itself. */
@@ -80,7 +80,7 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
   const desktop = createFakeDesktop({ plan: deps.desktop, record, addInWindow: sendToAdd });
   const shell: Shell = {
     ...desktop.shell,
-    openSettings: async (section) => deps.openSettings(section),
+    openSettings: async (section, trigger) => deps.openSettings(section, trigger),
     onShowSection: () => () => undefined,
     chooseFolder: async (current) => (record(`chooseFolder ${current}`), FOLDER),
     choosePluginPackage: async () => (record("choosePluginPackage"), nextPackage()),
