@@ -105,6 +105,7 @@ struct Shared {
     conflict: Option<ConflictPolicy>,
     download_limit: Option<u64>,
     category: Option<String>,
+    is_private: bool,
 }
 
 impl Shared {
@@ -119,6 +120,7 @@ impl Shared {
             conflict: options.conflict,
             download_limit: options.download_limit,
             category: options.category.clone(),
+            is_private: options.private,
         })
     }
 }
@@ -161,6 +163,20 @@ struct Own {
     max_connections: Option<u16>,
     download_limit: Option<u64>,
     conflict: Option<ConflictPolicy>,
+    is_private: bool,
+}
+
+impl Own {
+    /// The shared options alone, for an entry that gives none of its own.
+    fn shared(shared: &Shared) -> Self {
+        Self {
+            context: shared.context.clone(),
+            max_connections: shared.max_connections,
+            download_limit: shared.download_limit,
+            conflict: shared.conflict,
+            is_private: shared.is_private,
+        }
+    }
 }
 
 /// `job`, with the name, checksum, and options `input` gives it, and the
@@ -168,12 +184,7 @@ struct Own {
 fn new_job(job: AddJob, input: &AddInput, shared: &Shared) -> Result<NewJob, EntryError> {
     let own = match input.own_options() {
         Some(options) => own_options(options, shared)?,
-        None => Own {
-            context: shared.context.clone(),
-            max_connections: shared.max_connections,
-            download_limit: shared.download_limit,
-            conflict: shared.conflict,
-        },
+        None => Own::shared(shared),
     };
     if let Err(refusal) = request_rules::check_sent_to(&own.context, &job.input) {
         if takes_shared(input, RequestField::Credentials) {
@@ -203,8 +214,7 @@ fn new_job(job: AddJob, input: &AddInput, shared: &Shared) -> Result<NewJob, Ent
         category: category.or_else(|| shared.category.clone()),
         key: None,
         facts: Facts::default(),
-        // A stub until the add reads it.
-        is_private_download: false,
+        is_private_download: own.is_private,
     })
 }
 
@@ -235,6 +245,7 @@ fn own_options(options: &OptionsChange, shared: &Shared) -> Result<Own, EntryErr
         max_connections: options.max_connections.unwrap_or(shared.max_connections),
         download_limit: options.download_limit.unwrap_or(shared.download_limit),
         conflict: options.conflict.or(shared.conflict),
+        is_private: options.private.unwrap_or(shared.is_private),
     })
 }
 
