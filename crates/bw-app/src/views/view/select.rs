@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use bw_core::ids::JobId;
 
 use super::View;
-use crate::views::selection::{Facts, SelectOp, SelectedPage, Target, Totals};
+use crate::views::selection::{Facts, PageLimit, SelectOp, SelectedPage, StaleCursor, Target, Totals};
 
 /// How many rows a page of the selection reads at a time.
 const SCAN: usize = 512;
@@ -45,15 +45,16 @@ impl View {
     }
 
     /// Up to `limit` selected ids in the view's order, outside rows first,
-    /// from the row after `after`, or from the top; none when `after` is
-    /// not a row.
-    pub fn selected_page(&self, after: Option<JobId>, limit: usize) -> SelectedPage {
-        let start = match after {
-            None => Some(0),
-            Some(id) => self.index(id).map(|at| at + 1),
-        };
-        let Some(mut offset) = start else {
-            return SelectedPage::default();
+    /// from the row after `after`, or from the top. Refused when `after`
+    /// is no longer selected.
+    pub fn selected_page(&self, after: Option<JobId>, limit: PageLimit) -> Result<SelectedPage, StaleCursor> {
+        let limit = limit.get();
+        let mut offset = match after {
+            None => 0,
+            Some(after) if !self.is_selected(after) => {
+                return Err(StaleCursor { after });
+            }
+            Some(after) => self.index(after).expect("a selected job is a row") + 1,
         };
         let mut ids = Vec::new();
         while ids.len() <= limit {
@@ -67,7 +68,7 @@ impl View {
         let is_more = ids.len() > limit;
         ids.truncate(limit);
         let next = is_more.then(|| *ids.last().expect("a page of more than none"));
-        SelectedPage { ids, next }
+        Ok(SelectedPage { ids, next })
     }
 
     /// The rows `target` names, each once, in the order it names them;
@@ -119,8 +120,8 @@ impl View {
         let Some(facts) = facts(id) else {
             return;
         };
-        self.selected.insert(id, facts);
-        self.sums.add(facts);
+        let kept = self.sums.add(facts);
+        self.selected.insert(id, kept);
     }
 
     fn unchoose(&mut self, id: JobId) {

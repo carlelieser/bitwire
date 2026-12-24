@@ -1,28 +1,19 @@
-//! What a view's selection adds up to (A-10 (c), A-108 A2 and A5), when
-//! a change tells it, and the selection read a page at a time (A-108 A1).
+//! What a view's selection adds up to (A-10 (c), A-108 A2 and A5), and
+//! what of it a change tells (A-118 Q1).
 
-use bw_app::views::{Facts, SelectOp, SelectedPage, Target, Totals};
+use bw_app::views::{Emitted, Facts, SelectOp, Seen, Target, Totals, TotalsNews, View, ViewQuery, ViewSort};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Failure, JobErrorKind, JobState, PauseReason, State};
-use bw_core::ports::{Direction, JobOrder, SortBy};
+use bw_core::ports::{Direction, JobMatch, JobOrder, JobRecord};
 use serde_json::{Value, json};
 
-use crate::support::view_jobs::{Jobs, job};
-use crate::support::view_selecting::{
-    change, id, ids, ids_of, in_states, lettered, open, queued_by_name, range, select, start,
-};
+use crate::support::view_jobs::{Jobs, id, job, lettered, open};
+use crate::support::view_selecting::{Pick, by_name, ids, ids_of, in_states, queued_by_name, range, select};
 
 const CASES: &str = include_str!("../../../../api/selection-totals-cases.json");
 
 /// Queues by the letters the cases file names them with.
 const QUEUES: [(&str, QueueId); 2] = [("a", QueueId::from_parts(1, 1)), ("b", QueueId::from_parts(2, 2))];
-
-fn by_name() -> JobOrder {
-    JobOrder {
-        by: SortBy::Name,
-        direction: Direction::Ascending,
-    }
-}
 
 fn state_of(name: &str) -> State {
     let state: JobState = serde_json::from_value(json!(name)).expect("a state's name");
@@ -96,61 +87,141 @@ fn totals_add_up_as_the_cases_file_shows() {
         let about = case["about"].as_str().expect("about");
         let jobs = jobs_of(case);
         let mut view = open(&in_states(Vec::new(), by_name()), &jobs);
-        let totals = select(&mut view, &jobs, (SelectOp::Set, Target::All));
+        let totals = select(&mut view, &jobs, Pick(SelectOp::Set, Target::All));
         assert_eq!(written(&totals), expected(case), "{about}");
     }
 }
 
-/// A-108 A5: a selected job's new facts replace its old ones in the
-/// totals; a change carries them only when they changed.
-#[test]
-fn totals_follow_the_selected_jobs_and_a_change_tells_them() {
+/// Three queued jobs in queue `a` sized 10, 20 and 30, in a view of every
+/// job by name, all selected.
+fn sized() -> (Jobs, View) {
     let mut jobs = lettered(3);
     for number in 1..=3 {
-        jobs.get_mut(id(number)).total_bytes = Some(10);
+        let job = jobs.get_mut(id(number));
+        job.total_bytes = Some(number * 10);
+        job.queue = QUEUES[0].1;
     }
-    let query = queued_by_name();
-    let mut view = open(&query, &jobs);
-    let totals = select(&mut view, &jobs, (SelectOp::Add, ids(&[1, 2])));
-    assert_eq!((totals.total_bytes, totals.completed_bytes), (20, 0));
-    jobs.get_mut(id(3)).completed_bytes = 4;
-    view.refresh(jobs.seen(id(3), &query.filter));
-    assert_eq!(view.take(), None);
-    jobs.get_mut(id(1)).completed_bytes = 6;
-    let second = jobs.get_mut(id(2));
-    second.total_bytes = None;
-    second.is_file_replaced = true;
-    for number in [1, 2] {
-        view.refresh(jobs.seen(id(number), &query.filter));
-    }
-    let (ops, selection) = change(view.take());
-    assert!(ops.is_empty(), "{ops:?}");
-    let selection = selection.expect("the totals changed");
-    let sums = (
-        selection.total_bytes,
-        selection.completed_bytes,
-        selection.replaced_count,
-    );
-    assert_eq!(sums, (10, 6, 1));
-    assert_eq!(view.totals(), selection);
+    let mut view = open(&every_job(), &jobs);
+    select(&mut view, &jobs, Pick(SelectOp::Set, Target::All));
+    (jobs, view)
 }
 
-/// A-108 A1: the selected ids in the view's order, outside rows first,
-/// a page at a time from the last id given.
+fn every_job() -> ViewQuery {
+    in_states(Vec::new(), by_name())
+}
+
+/// Totals with no outside row, as hand-written: count, sizes, bytes done,
+/// files replaced, states and queues.
+fn whole(count: u64, bytes: (u64, u64), replaced_count: u64, states: &[(JobState, u64)], queues: &[(usize, u64)]) -> Totals {
+    Totals {
+        count,
+        match_count: count,
+        outside_count: 0,
+        total_bytes: bytes.0,
+        completed_bytes: bytes.1,
+        replaced_count,
+        states: states.to_vec(),
+        queues: queues.iter().map(|(at, count)| (QUEUES[*at].1, *count)).collect(),
+    }
+}
+
+/// The totals a change carries, with what of them is news.
+fn told(view: &mut View) -> (Totals, TotalsNews) {
+    match view.take() {
+        Some(Emitted::Changed { selection, news, .. }) => (selection, news),
+        other => panic!("not a change: {other:?}"),
+    }
+}
+
+fn refresh(view: &mut View, jobs: &Jobs, number: u64) {
+    view.refresh(jobs.seen(id(number), &JobMatch::default()));
+}
+
+/// A-108 A5: a selected job's new facts replace its old ones in the
+/// totals, field by field, and a deselect and a new query keep them right.
 #[test]
-fn the_selection_pages_in_the_views_order() {
-    let mut jobs = lettered(6);
-    let mut view = open(&queued_by_name(), &jobs);
-    select(&mut view, &jobs, (SelectOp::Add, ids(&[2, 4, 5, 6])));
-    start(&mut jobs, &mut view, 5);
-    let page = |ids: &[u64], next: Option<u64>| SelectedPage {
-        ids: ids_of(ids),
-        next: next.map(id),
+fn the_totals_follow_each_change_to_the_selected_jobs() {
+    let (mut jobs, mut view) = sized();
+    let queued = JobState::Queued;
+    assert_eq!(view.totals(), whole(3, (60, 0), 0, &[(queued, 3)], &[(0, 3)]));
+    jobs.get_mut(id(1)).state = State::Active;
+    refresh(&mut view, &jobs, 1);
+    let states = [(queued, 2), (JobState::Active, 1)];
+    assert_eq!(told(&mut view).0, whole(3, (60, 0), 0, &states, &[(0, 3)]));
+    jobs.get_mut(id(2)).queue = QUEUES[1].1;
+    refresh(&mut view, &jobs, 2);
+    assert_eq!(told(&mut view).0, whole(3, (60, 0), 0, &states, &[(0, 2), (1, 1)]));
+    jobs.get_mut(id(3)).is_file_replaced = true;
+    refresh(&mut view, &jobs, 3);
+    assert_eq!(told(&mut view).0, whole(3, (60, 0), 1, &states, &[(0, 2), (1, 1)]));
+    let totals = select(&mut view, &jobs, Pick(SelectOp::Remove, ids(&[2])));
+    let states = [(queued, 1), (JobState::Active, 1)];
+    assert_eq!(totals, whole(2, (40, 0), 1, &states, &[(0, 2)]));
+    jobs.get_mut(id(3)).completed_bytes = 5;
+    let query = ViewQuery {
+        sort: ViewSort::Stored(JobOrder {
+            direction: Direction::Descending,
+            ..by_name()
+        }),
+        ..every_job()
     };
-    assert_eq!(view.selected_page(None, 2), page(&[5, 2], Some(2)));
-    assert_eq!(view.selected_page(Some(id(2)), 2), page(&[4, 6], None));
-    assert_eq!(view.selected_page(Some(id(6)), 2), page(&[], None));
-    assert_eq!(view.selected_page(Some(id(99)), 2), page(&[], None));
+    assert!(view.update(query.clone(), &jobs.members(&query.filter)));
+    let expected = whole(2, (40, 5), 1, &states, &[(0, 2)]);
+    match view.take() {
+        Some(Emitted::Reset { selection, .. }) => assert_eq!(selection, expected),
+        other => panic!("not a reset: {other:?}"),
+    }
+}
+
+/// A-118 Q1: a change of the bytes alone is news the caller may hold
+/// back; a change of any count, state, queue or replaced file is not; a
+/// change carries the totals as they are now.
+#[test]
+fn each_field_of_the_totals_is_news_of_its_kind() {
+    let (mut jobs, mut view) = sized();
+    assert_eq!(view.totals_news(), TotalsNews::None);
+    jobs.get_mut(id(1)).completed_bytes = 4;
+    refresh(&mut view, &jobs, 1);
+    assert_eq!(view.totals_news(), TotalsNews::BytesOnly);
+    assert_eq!(told(&mut view), (view.totals(), TotalsNews::BytesOnly));
+    jobs.get_mut(id(1)).total_bytes = Some(11);
+    refresh(&mut view, &jobs, 1);
+    assert_eq!(view.totals_news(), TotalsNews::BytesOnly);
+    let edits: [fn(&mut JobRecord); 3] = [
+        |job| job.state = State::Active,
+        |job| job.queue = QUEUES[1].1,
+        |job| job.is_file_replaced = true,
+    ];
+    for edit in edits {
+        let _ = view.take();
+        edit(jobs.get_mut(id(2)));
+        jobs.get_mut(id(1)).completed_bytes += 1;
+        refresh(&mut view, &jobs, 1);
+        refresh(&mut view, &jobs, 2);
+        assert_eq!(told(&mut view), (view.totals(), TotalsNews::Other));
+    }
+    view.refresh(Seen::Gone(id(3)));
+    assert_eq!(view.totals_news(), TotalsNews::Other);
+    assert_eq!(told(&mut view).0.count, 2);
+    assert_eq!(view.totals_news(), TotalsNews::None);
+}
+
+/// A-121: the byte sums are exact and are cut to `u64::MAX` only when
+/// read, so sizes the store can hold never overflow them.
+#[test]
+fn byte_sums_past_u64_are_read_as_u64_max() {
+    let mut jobs = lettered(3);
+    let most = u64::try_from(i64::MAX).expect("fits");
+    for number in 1..=3 {
+        let job = jobs.get_mut(id(number));
+        job.total_bytes = Some(most);
+        job.completed_bytes = most;
+    }
+    let mut view = open(&queued_by_name(), &jobs);
+    let totals = select(&mut view, &jobs, Pick(SelectOp::Set, Target::All));
+    assert_eq!((totals.total_bytes, totals.completed_bytes), (u64::MAX, u64::MAX));
+    let totals = select(&mut view, &jobs, Pick(SelectOp::Remove, ids(&[1, 2])));
+    assert_eq!((totals.total_bytes, totals.completed_bytes), (most, most));
 }
 
 /// A-108 A5: the view holds facts for selected jobs only, so a select
@@ -159,7 +230,7 @@ fn the_selection_pages_in_the_views_order() {
 fn a_select_names_the_facts_it_needs() {
     let jobs = lettered(3);
     let mut view = open(&queued_by_name(), &jobs);
-    select(&mut view, &jobs, (SelectOp::Add, ids(&[1])));
+    select(&mut view, &jobs, Pick(SelectOp::Add, ids(&[1])));
     assert_eq!(
         view.facts_wanted(SelectOp::Add, &ids(&[1, 2, 3])),
         ids_of(&[2, 3])

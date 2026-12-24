@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use bw_core::ids::JobId;
 
-use super::selection::Totals;
+use super::selection::{Totals, TotalsNews};
 
 /// A batch of more ops than this is sent as a reset.
 pub const MAX_OPS: usize = 1_000;
@@ -35,14 +35,15 @@ pub enum Emitted {
     /// `entered` are the rows in the window after it that were not in it
     /// before, and `changed` the rows in it before and after that it read
     /// as matching, moved or not; each in window order. `selection` is
-    /// there when its totals changed since they were last told.
+    /// the totals now, and `news` what they hold that was not told before.
     Changed {
         base: u64,
         version: u64,
         ops: Vec<Op>,
         entered: Vec<JobId>,
         changed: Vec<JobId>,
-        selection: Option<Totals>,
+        selection: Totals,
+        news: TotalsNews,
     },
     /// `view.reset`: the rows are to be read again, at `version`, with
     /// the selection's totals.

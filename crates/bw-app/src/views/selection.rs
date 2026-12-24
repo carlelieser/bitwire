@@ -1,8 +1,7 @@
 //! A view's selection: the ways it changes, the facts its totals take
-//! from each selected job, and the totals the details pane and the
-//! removal dialog show.
+//! from each selected job, the totals the details pane and the removal
+//! dialog show, and the selection read a page at a time.
 
-use std::collections::BTreeMap;
 use std::fmt;
 
 use bw_core::ids::{JobId, QueueId};
@@ -12,8 +11,8 @@ use bw_core::ports::JobRecord;
 /// A `{ ids }` target names at least one job and at most this many.
 pub const MAX_IDS: usize = 1_000;
 
-/// How many states a job can be in, one rank each.
-const STATES: usize = 10;
+/// A page of the selection holds at least one id and at most this many.
+pub const MAX_PAGE: usize = 1_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SelectOp {
@@ -31,10 +30,7 @@ pub enum Target {
     Ids(SelectIds),
     /// Every row from one job to the other in the view's order, outside
     /// rows included, both ends too; nothing when an end is not a row.
-    Range {
-        from: JobId,
-        to: JobId,
-    },
+    Range { from: JobId, to: JobId },
     /// Every member.
     All,
     None,
@@ -67,14 +63,61 @@ pub struct IdCountError {
 impl fmt::Display for IdCountError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let count = self.count;
-        write!(
-            formatter,
-            "selecting by ids takes 1 to {MAX_IDS} ids, not {count}"
-        )
+        write!(formatter, "selecting by ids takes 1 to {MAX_IDS} ids, not {count}")
     }
 }
 
 impl std::error::Error for IdCountError {}
+
+/// How many ids a page of the selection holds at most: 1 to [`MAX_PAGE`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PageLimit(usize);
+
+impl PageLimit {
+    pub fn new(limit: usize) -> Result<Self, PageLimitError> {
+        let is_bounded = (1..=MAX_PAGE).contains(&limit);
+        if !is_bounded {
+            return Err(PageLimitError { limit });
+        }
+        Ok(Self(limit))
+    }
+
+    pub fn get(self) -> usize {
+        self.0
+    }
+}
+
+/// A page of the selection was asked for with no room, or more than
+/// [`MAX_PAGE`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PageLimitError {
+    pub limit: usize,
+}
+
+impl fmt::Display for PageLimitError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let limit = self.limit;
+        write!(formatter, "a page of the selection holds 1 to {MAX_PAGE} ids, not {limit}")
+    }
+}
+
+impl std::error::Error for PageLimitError {}
+
+/// A page was asked for after a job that is no longer selected; the
+/// reader starts again from the top.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StaleCursor {
+    pub after: JobId,
+}
+
+impl fmt::Display for StaleCursor {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let after = self.after;
+        write!(formatter, "paging the selection after job {after}: it is no longer selected")
+    }
+}
+
+impl std::error::Error for StaleCursor {}
 
 /// What the totals take from a selected job.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -106,9 +149,11 @@ pub struct Totals {
     pub match_count: u64,
     /// The selected jobs that no longer match.
     pub outside_count: u64,
-    /// The sizes of the selected jobs whose size is known.
+    /// The sizes of the selected jobs whose size is known, at most
+    /// `u64::MAX`.
     pub total_bytes: u64,
-    /// The bytes done of the selected jobs whose size is known.
+    /// The bytes done of the selected jobs whose size is known, at most
+    /// `u64::MAX`.
     pub completed_bytes: u64,
     /// The selected jobs whose file another download replaced.
     pub replaced_count: u64,
@@ -118,60 +163,36 @@ pub struct Totals {
     pub queues: Vec<(QueueId, u64)>,
 }
 
-/// The selected jobs' facts summed, kept by delta as they come and go.
-#[derive(Clone, Debug, Default)]
-pub(super) struct Sums {
-    count: u64,
-    total_bytes: u64,
-    completed_bytes: u64,
-    replaced_count: u64,
-    states: [u64; STATES],
-    queues: BTreeMap<QueueId, u64>,
+/// What the totals hold that was not yet told.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TotalsNews {
+    None,
+    /// Only `total_bytes` or `completed_bytes` changed, which the caller
+    /// may hold back and tell less often.
+    BytesOnly,
+    /// A count, a state, a queue, or a replaced file changed.
+    Other,
 }
 
-impl Sums {
-    pub(super) fn add(&mut self, facts: Facts) {
-        self.count += 1;
-        if let Some(size) = facts.total_bytes {
-            self.total_bytes += size;
-            self.completed_bytes += facts.completed_bytes;
+impl Totals {
+    /// What `self` tells that `told` did not.
+    pub(super) fn news_since(&self, told: &Self) -> TotalsNews {
+        let is_other = self.count != told.count
+            || self.outside_count != told.outside_count
+            || self.replaced_count != told.replaced_count
+            || self.states != told.states
+            || self.queues != told.queues;
+        if is_other {
+            return TotalsNews::Other;
         }
-        self.replaced_count += u64::from(facts.is_file_replaced);
-        self.states[usize::from(facts.state.rank())] += 1;
-        *self.queues.entry(facts.queue).or_default() += 1;
+        if self.bytes() != told.bytes() {
+            return TotalsNews::BytesOnly;
+        }
+        TotalsNews::None
     }
 
-    pub(super) fn take(&mut self, facts: Facts) {
-        self.count -= 1;
-        if let Some(size) = facts.total_bytes {
-            self.total_bytes -= size;
-            self.completed_bytes -= facts.completed_bytes;
-        }
-        self.replaced_count -= u64::from(facts.is_file_replaced);
-        self.states[usize::from(facts.state.rank())] -= 1;
-        let in_queue = self.queues.get_mut(&facts.queue).expect("a summed queue");
-        *in_queue -= 1;
-        if *in_queue == 0 {
-            self.queues.remove(&facts.queue);
-        }
-    }
-
-    pub(super) fn totals(&self, outside_count: u64) -> Totals {
-        let ranks = (0..=u8::MAX).map_while(JobState::from_rank);
-        let states = ranks
-            .map(|state| (state, self.states[usize::from(state.rank())]))
-            .filter(|(_, count)| *count > 0)
-            .collect();
-        Totals {
-            count: self.count,
-            match_count: self.count - outside_count,
-            outside_count,
-            total_bytes: self.total_bytes,
-            completed_bytes: self.completed_bytes,
-            replaced_count: self.replaced_count,
-            states,
-            queues: self.queues.iter().map(|(id, count)| (*id, *count)).collect(),
-        }
+    fn bytes(&self) -> (u64, u64) {
+        (self.total_bytes, self.completed_bytes)
     }
 }
 

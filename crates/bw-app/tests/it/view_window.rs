@@ -1,15 +1,15 @@
 //! The window moves and resets the view reports (A-86).
 
-use bw_app::views::{Emitted, Totals};
+use bw_app::views::{Emitted, Totals, TotalsNews};
 
-use crate::support::view_jobs::at_speed;
-use crate::view_cases::{by_name, by_speed, id, jobs, open};
+use crate::support::view_jobs::{at_speed, id, lettered, open};
+use crate::view_cases::{by_name, by_speed};
 
 /// A-86: a window moved by half its size has exactly the new half as
 /// entered.
 #[test]
 fn a_window_moved_by_half_enters_the_new_half() {
-    let jobs = jobs(6);
+    let jobs = lettered(6);
     let mut view = open(&by_name(), &jobs);
     view.set_window(0, 4);
     let moved = view.set_window(2, 4);
@@ -23,7 +23,7 @@ fn a_window_moved_by_half_enters_the_new_half() {
 /// reset took, so a row the reset brought in is not entered again.
 #[test]
 fn a_change_after_a_reset_is_told_against_the_reset_window() {
-    let mut jobs = jobs(4);
+    let mut jobs = lettered(4);
     let query = by_speed();
     let mut view = open(&query, &jobs);
     view.set_window(0, 2);
@@ -43,7 +43,8 @@ fn a_change_after_a_reset_is_told_against_the_reset_window() {
         ops: vec![],
         entered: vec![],
         changed: vec![id(4)],
-        selection: None,
+        selection: Totals::default(),
+        news: TotalsNews::None,
     };
     assert_eq!(view.take(), Some(expected));
 }

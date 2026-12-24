@@ -2,21 +2,27 @@
 //! with the facts a store would give.
 
 use bw_app::views::{
-    Emitted, Facts, Op, Reading, SelectIds, SelectOp, Target, Totals, View, ViewQuery, ViewSort,
+    Emitted, Facts, Op, PageLimit, SelectIds, SelectOp, Target, Totals, TotalsNews, View, ViewQuery, ViewSort,
 };
 use bw_core::ids::JobId;
 use bw_core::job::{JobState, State};
 use bw_core::ports::{Direction, JobMatch, JobOrder, SortBy};
 
-use super::view_jobs::{Jobs, job};
+use super::view_jobs::{Jobs, id};
+
+/// A select: its op and its target.
+pub struct Pick(pub SelectOp, pub Target);
 
 /// The queued jobs, by name.
 pub fn queued_by_name() -> ViewQuery {
-    let order = JobOrder {
+    in_states(vec![JobState::Queued], by_name())
+}
+
+pub fn by_name() -> JobOrder {
+    JobOrder {
         by: SortBy::Name,
         direction: Direction::Ascending,
-    };
-    in_states(vec![JobState::Queued], order)
+    }
 }
 
 pub fn in_states(states: Vec<JobState>, order: JobOrder) -> ViewQuery {
@@ -28,20 +34,6 @@ pub fn in_states(states: Vec<JobState>, order: JobOrder) -> ViewQuery {
         filter,
         sort: ViewSort::Stored(order),
     }
-}
-
-/// Jobs `a`, `b`, `c`, … numbered from 1, queued.
-pub fn lettered(count: u64) -> Jobs {
-    let mut jobs = Jobs::default();
-    for number in 1..=count {
-        let name = char::from(b'a' + u8::try_from(number - 1).expect("few")).to_string();
-        jobs.put(job(number, &name), Reading::default());
-    }
-    jobs
-}
-
-pub fn id(number: u64) -> JobId {
-    JobId::from_parts(number, u128::from(number))
 }
 
 pub fn ids_of(numbers: &[u64]) -> Vec<JobId> {
@@ -59,12 +51,12 @@ pub fn range(from: u64, to: u64) -> Target {
     }
 }
 
-pub fn open(query: &ViewQuery, jobs: &Jobs) -> View {
-    View::open(query.clone(), &jobs.members(&query.filter))
+pub fn limit(count: usize) -> PageLimit {
+    PageLimit::new(count).expect("1 to 1,000")
 }
 
 /// Selects with the facts of the store's jobs.
-pub fn select(view: &mut View, jobs: &Jobs, (op, target): (SelectOp, Target)) -> Totals {
+pub fn select(view: &mut View, jobs: &Jobs, Pick(op, target): Pick) -> Totals {
     view.select(op, &target, |id| jobs.get(id).map(Facts::of))
 }
 
@@ -75,10 +67,12 @@ pub fn start(jobs: &mut Jobs, view: &mut View, number: u64) {
     view.refresh(jobs.seen(id(number), &filter));
 }
 
-/// The ops and the selection of a change.
+/// The ops of a change, and its totals when they are news.
 pub fn change(emitted: Option<Emitted>) -> (Vec<Op>, Option<Totals>) {
     match emitted {
-        Some(Emitted::Changed { ops, selection, .. }) => (ops, selection),
+        Some(Emitted::Changed {
+            ops, selection, news, ..
+        }) => (ops, (news != TotalsNews::None).then_some(selection)),
         other => panic!("not a change: {other:?}"),
     }
 }

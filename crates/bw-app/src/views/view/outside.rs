@@ -1,6 +1,7 @@
 //! The outside rows: selected jobs that no longer match, shown before the
 //! members, by the batch they left in and, within one batch, in the order
-//! they had among the members (A-10 (c)); and where any row is shown.
+//! they had among the members (A-10 (c)); and where any row is shown,
+//! counting them first.
 
 use std::cmp::Ordering;
 
@@ -8,7 +9,6 @@ use bw_core::ids::JobId;
 
 use super::View;
 use crate::views::key::{Entry, ViewSort};
-use crate::views::selection::Totals;
 
 /// Where an outside row sorts.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -40,16 +40,6 @@ impl View {
     /// How many selected jobs the view shows that the query does not match.
     pub fn outside_count(&self) -> usize {
         self.outside.len()
-    }
-
-    pub fn is_selected(&self, id: JobId) -> bool {
-        self.selected.contains_key(&id)
-    }
-
-    /// What the selection adds up to now.
-    pub fn totals(&self) -> Totals {
-        let outside = u64::try_from(self.outside.len()).expect("rows fit u64");
-        self.sums.totals(outside)
     }
 
     /// Whether `id` is a row: a member or an outside row.
@@ -107,20 +97,5 @@ impl View {
         let sort = self.query.sort;
         let at = self.outside.remove(&left, |one, other| one.compare(other, sort));
         Some(at.expect("an outside row is in the list"))
-    }
-
-    /// The totals, as told now.
-    pub(super) fn tell(&mut self) -> Totals {
-        self.told = self.totals();
-        self.told.clone()
-    }
-
-    /// The totals when they changed since they were last told, as told now.
-    pub(super) fn untold(&mut self) -> Option<Totals> {
-        let totals = self.totals();
-        if totals == self.told {
-            return None;
-        }
-        Some(self.tell())
     }
 }

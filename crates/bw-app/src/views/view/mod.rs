@@ -5,6 +5,7 @@
 mod outside;
 mod refresh;
 mod select;
+mod told;
 mod update;
 
 use std::collections::{HashMap, HashSet};
@@ -17,7 +18,8 @@ use self::outside::Left;
 use super::change::{Batch, Emitted, Op, Pending};
 use super::key::{Entry, Member, ViewQuery};
 use super::order::Order;
-use super::selection::{Facts, Sums, Totals};
+use super::selection::{Totals, TotalsNews};
+use super::sums::{Kept, Sums};
 
 /// A job as a refresh read it now.
 #[derive(Clone, Copy, Debug)]
@@ -52,7 +54,7 @@ pub struct View {
     /// Each outside row's place, by id.
     left: HashMap<JobId, Left>,
     /// The selected jobs, members or outside, with what their totals take.
-    selected: HashMap<JobId, Facts>,
+    selected: HashMap<JobId, Kept>,
     sums: Sums,
     /// The totals as they were last told.
     told: Totals,
@@ -143,8 +145,9 @@ impl View {
     }
 
     /// The change gathered since the last one taken, with the version it
-    /// leads to; `None` when nothing in the list, its window, or the
-    /// selection's totals changed.
+    /// leads to and the totals now; `None` when nothing in the list, its
+    /// window, or the totals changed. When the totals changed in their
+    /// bytes alone ([`TotalsNews::BytesOnly`]), the caller may wait to take.
     pub fn take(&mut self) -> Option<Emitted> {
         let now = self.window_rows();
         let began = std::mem::replace(&mut self.began, now.clone());
@@ -158,9 +161,9 @@ impl View {
             Batch::Ops { ops, read } => (ops, read),
         };
         let (entered, changed) = told(&began, now, &read);
-        let selection = self.untold();
-        let is_empty = ops.is_empty() && entered.is_empty();
-        if is_empty && changed.is_empty() && selection.is_none() {
+        let news = self.totals_news();
+        let is_quiet = ops.is_empty() && entered.is_empty() && changed.is_empty();
+        if is_quiet && news == TotalsNews::None {
             return None;
         }
         let base = self.version;
@@ -170,7 +173,8 @@ impl View {
             ops,
             entered,
             changed,
-            selection,
+            selection: self.tell(),
+            news,
         })
     }
 

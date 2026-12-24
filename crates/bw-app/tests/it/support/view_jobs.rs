@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use bw_app::views::{Member, Reading, Seen};
+use bw_app::views::{Member, Reading, Seen, View, ViewQuery};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State};
 use bw_core::ports::{JobMatch, JobRecord};
@@ -45,11 +45,31 @@ pub fn state(pick: usize) -> State {
 /// Job `number` named `name`, in the tests' queue.
 pub fn job(number: u64, name: &str) -> JobRecord {
     let mut job = active_job(QUEUE);
-    job.id = JobId::from_parts(number, u128::from(number));
+    job.id = id(number);
     job.name = name.to_owned();
     job.state = State::Queued;
     job.created_at = Timestamp(i64::try_from(number % 7).expect("small"));
     job
+}
+
+/// Jobs `a`, `b`, `c`, … numbered from 1, queued, with speeds 1, 2, 3, ….
+pub fn lettered(count: u64) -> Jobs {
+    let mut jobs = Jobs::default();
+    for number in 1..=count {
+        let name = char::from(b'a' + u8::try_from(number - 1).expect("few")).to_string();
+        jobs.put(job(number, &name), at_speed(number));
+    }
+    jobs
+}
+
+/// The id of job `number`.
+pub fn id(number: u64) -> JobId {
+    JobId::from_parts(number, u128::from(number))
+}
+
+/// The view of `query` over the jobs it matches.
+pub fn open(query: &ViewQuery, jobs: &Jobs) -> View {
+    View::open(query.clone(), &jobs.members(&query.filter))
 }
 
 /// A transfer at `bytes_per_second` over no connection.

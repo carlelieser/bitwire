@@ -6,9 +6,9 @@ use bw_app::views::{Emitted, Op, SelectIds, SelectOp, Target};
 use bw_core::job::{JobState, State};
 use bw_core::ports::{Direction, JobOrder, SortBy};
 
-use crate::support::view_jobs::job;
+use crate::support::view_jobs::{id, job, lettered, open};
 use crate::support::view_selecting::{
-    change, counts, id, ids, ids_of, in_states, lettered, open, queued_by_name, range, select, start,
+    Pick, change, counts, ids, ids_of, in_states, queued_by_name, range, select, start,
 };
 
 /// T1-c with the selection: a selected member that stops matching goes
@@ -17,7 +17,7 @@ use crate::support::view_selecting::{
 fn a_selected_member_that_stops_matching_is_shown_first() {
     let mut jobs = lettered(4);
     let mut view = open(&queued_by_name(), &jobs);
-    select(&mut view, &jobs, (SelectOp::Add, ids(&[3])));
+    select(&mut view, &jobs, Pick(SelectOp::Add, ids(&[3])));
     assert_eq!(view.take(), None);
     start(&mut jobs, &mut view, 3);
     start(&mut jobs, &mut view, 2);
@@ -34,7 +34,7 @@ fn a_selected_member_that_stops_matching_is_shown_first() {
 fn jobs_leaving_together_keep_their_order_among_the_outside_rows() {
     let mut jobs = lettered(4);
     let mut view = open(&queued_by_name(), &jobs);
-    select(&mut view, &jobs, (SelectOp::Set, Target::All));
+    select(&mut view, &jobs, Pick(SelectOp::Set, Target::All));
     start(&mut jobs, &mut view, 3);
     start(&mut jobs, &mut view, 1);
     let (ops, _) = change(view.take());
@@ -51,7 +51,7 @@ fn jobs_leaving_together_keep_their_order_among_the_outside_rows() {
 fn an_outside_row_that_matches_again_rejoins_at_its_key() {
     let mut jobs = lettered(4);
     let mut view = open(&queued_by_name(), &jobs);
-    select(&mut view, &jobs, (SelectOp::Add, ids(&[2])));
+    select(&mut view, &jobs, Pick(SelectOp::Add, ids(&[2])));
     start(&mut jobs, &mut view, 2);
     view.take();
     jobs.get_mut(id(2)).state = State::Queued;
@@ -69,7 +69,7 @@ fn an_outside_row_that_matches_again_rejoins_at_its_key() {
 fn removing_an_outside_job_takes_it_out_of_the_selection_at_once() {
     let mut jobs = lettered(4);
     let mut view = open(&queued_by_name(), &jobs);
-    select(&mut view, &jobs, (SelectOp::Add, ids(&[2, 3])));
+    select(&mut view, &jobs, Pick(SelectOp::Add, ids(&[2, 3])));
     start(&mut jobs, &mut view, 2);
     view.take();
     jobs.remove(id(2));
@@ -87,10 +87,10 @@ fn removing_an_outside_job_takes_it_out_of_the_selection_at_once() {
 fn deselecting_an_outside_row_takes_it_out_of_the_view() {
     let mut jobs = lettered(4);
     let mut view = open(&queued_by_name(), &jobs);
-    select(&mut view, &jobs, (SelectOp::Add, ids(&[2])));
+    select(&mut view, &jobs, Pick(SelectOp::Add, ids(&[2])));
     start(&mut jobs, &mut view, 2);
     view.take();
-    let totals = select(&mut view, &jobs, (SelectOp::Remove, ids(&[2])));
+    let totals = select(&mut view, &jobs, Pick(SelectOp::Remove, ids(&[2])));
     assert_eq!(counts(&totals), (0, 0, 0));
     assert_eq!(change(view.take()), (vec![Op::Remove { at: 0 }], None));
     assert_eq!(view.rows(0, 9), ids_of(&[1, 3, 4]));
@@ -103,12 +103,12 @@ fn deselecting_an_outside_row_takes_it_out_of_the_view() {
 fn a_range_spans_outside_rows_and_members_by_their_ids() {
     let mut jobs = lettered(4);
     let mut view = open(&queued_by_name(), &jobs);
-    select(&mut view, &jobs, (SelectOp::Add, ids(&[3])));
+    select(&mut view, &jobs, Pick(SelectOp::Add, ids(&[3])));
     start(&mut jobs, &mut view, 3);
     view.take();
     jobs.put(job(5, "0"), Default::default());
     view.refresh(jobs.seen(id(5), &queued_by_name().filter));
-    let totals = select(&mut view, &jobs, (SelectOp::Add, range(1, 3)));
+    let totals = select(&mut view, &jobs, Pick(SelectOp::Add, range(1, 3)));
     assert_eq!(counts(&totals), (3, 2, 1));
     assert_eq!(view.rows(0, 3), ids_of(&[3, 5, 1]));
     assert!(view.is_selected(id(5)) && view.is_selected(id(1)));
@@ -121,11 +121,11 @@ fn a_range_spans_outside_rows_and_members_by_their_ids() {
 fn a_range_whose_end_is_not_in_the_view_selects_nothing() {
     let mut jobs = lettered(4);
     let mut view = open(&queued_by_name(), &jobs);
-    select(&mut view, &jobs, (SelectOp::Add, ids(&[2])));
+    select(&mut view, &jobs, Pick(SelectOp::Add, ids(&[2])));
     jobs.remove(id(4));
     view.refresh(jobs.seen(id(4), &queued_by_name().filter));
     for end in [4, 99] {
-        let totals = select(&mut view, &jobs, (SelectOp::Set, range(1, end)));
+        let totals = select(&mut view, &jobs, Pick(SelectOp::Set, range(1, end)));
         assert_eq!(counts(&totals), (1, 1, 0), "an end of {end}");
     }
     assert!(view.is_selected(id(2)) && !view.is_selected(id(1)));
@@ -138,7 +138,7 @@ fn ids_the_view_does_not_hold_are_ignored() {
     let mut jobs = lettered(4);
     jobs.get_mut(id(4)).state = State::Active;
     let mut view = open(&queued_by_name(), &jobs);
-    let totals = select(&mut view, &jobs, (SelectOp::Set, ids(&[1, 4, 99, 1])));
+    let totals = select(&mut view, &jobs, Pick(SelectOp::Set, ids(&[1, 4, 99, 1])));
     assert_eq!(counts(&totals), (1, 1, 0));
     assert!(!view.is_selected(id(4)));
 }
@@ -160,13 +160,13 @@ fn an_ids_target_names_one_to_a_thousand_jobs() {
 fn set_all_selects_every_member_and_drops_the_outside_rows() {
     let mut jobs = lettered(4);
     let mut view = open(&queued_by_name(), &jobs);
-    select(&mut view, &jobs, (SelectOp::Add, ids(&[2])));
+    select(&mut view, &jobs, Pick(SelectOp::Add, ids(&[2])));
     start(&mut jobs, &mut view, 2);
     view.take();
-    let totals = select(&mut view, &jobs, (SelectOp::Set, Target::All));
+    let totals = select(&mut view, &jobs, Pick(SelectOp::Set, Target::All));
     assert_eq!(counts(&totals), (3, 3, 0));
     assert_eq!(change(view.take()), (vec![Op::Remove { at: 0 }], None));
-    let totals = select(&mut view, &jobs, (SelectOp::Set, Target::None));
+    let totals = select(&mut view, &jobs, Pick(SelectOp::Set, Target::None));
     assert_eq!(counts(&totals), (0, 0, 0));
 }
 
@@ -174,8 +174,8 @@ fn set_all_selects_every_member_and_drops_the_outside_rows() {
 fn toggle_turns_each_row_of_its_target_over() {
     let jobs = lettered(4);
     let mut view = open(&queued_by_name(), &jobs);
-    select(&mut view, &jobs, (SelectOp::Add, ids(&[1, 2])));
-    let totals = select(&mut view, &jobs, (SelectOp::Toggle, range(3, 2)));
+    select(&mut view, &jobs, Pick(SelectOp::Add, ids(&[1, 2])));
+    let totals = select(&mut view, &jobs, Pick(SelectOp::Toggle, range(3, 2)));
     assert_eq!(counts(&totals), (2, 2, 0));
     let selected: Vec<bool> = (1..=4).map(|number| view.is_selected(id(number))).collect();
     assert_eq!(selected, [true, false, true, false]);
@@ -188,7 +188,7 @@ fn positions_count_the_outside_rows_first() {
     let mut jobs = lettered(4);
     let mut view = open(&queued_by_name(), &jobs);
     assert_eq!(view.set_window(0, 2).closed, None);
-    select(&mut view, &jobs, (SelectOp::Add, ids(&[3])));
+    select(&mut view, &jobs, Pick(SelectOp::Add, ids(&[3])));
     start(&mut jobs, &mut view, 3);
     jobs.put(job(5, "ab"), Default::default());
     view.refresh(jobs.seen(id(5), &queued_by_name().filter));
@@ -200,6 +200,8 @@ fn positions_count_the_outside_rows_first() {
         other => panic!("not a change: {other:?}"),
     }
     assert_eq!(view.rows(1, 2), ids_of(&[1, 5]));
+    let moved = view.set_window(0, 3);
+    assert_eq!((moved.ids, moved.entered), (ids_of(&[3, 1, 5]), ids_of(&[5])));
     jobs.get_mut(id(3)).completed_bytes = 9;
     view.refresh(jobs.seen(id(3), &queued_by_name().filter));
     match view.take() {
@@ -216,7 +218,7 @@ fn positions_count_the_outside_rows_first() {
 fn a_new_query_keeps_the_selection_and_its_outside_rows() {
     let mut jobs = lettered(4);
     let mut view = open(&queued_by_name(), &jobs);
-    select(&mut view, &jobs, (SelectOp::Add, ids(&[1, 2, 3])));
+    select(&mut view, &jobs, Pick(SelectOp::Add, ids(&[1, 2, 3])));
     start(&mut jobs, &mut view, 3);
     view.take();
     let order = JobOrder {

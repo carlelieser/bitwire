@@ -101,12 +101,12 @@ impl View {
 
     /// A selected job's totals take `facts` in place of its old ones.
     pub(super) fn note_facts(&mut self, id: JobId, facts: Facts) {
-        let Some(held) = self.selected.get_mut(&id) else {
+        let Some(old) = self.selected.get(&id).copied() else {
             return;
         };
-        let old = std::mem::replace(held, facts);
         self.sums.take(old);
-        self.sums.add(facts);
+        let kept = self.sums.add(facts);
+        self.selected.insert(id, kept);
     }
 
     fn push_move(&mut self, from: usize, to: usize) {
