@@ -25,7 +25,7 @@ use crate::settings::{Layers, LiveSettings};
 use crate::startup::{default_queue, regain_unknown, requeue_interrupted};
 use crate::undo::Removals;
 use crate::{AppError, Ports, Settings};
-use crate::{limits, link_logins, schedule};
+use crate::{limits, link_logins, retention, schedule};
 
 /// What the job actors share.
 pub(crate) struct Shared {
@@ -89,14 +89,16 @@ pub(crate) struct Core {
     pub(crate) is_stopping: AtomicBool,
     /// One add at a time, so two cannot both miss the other's duplicate.
     pub(crate) adding: tokio::sync::Mutex<()>,
+    /// Wakes the retention pass when `history.retention` is set, and as
+    /// the engine stops.
+    pub(crate) retention: Arc<tokio::sync::Notify>,
+    /// Held through each retention pass, so a stop waits for it to end.
+    pub(crate) retention_pass: tokio::sync::Mutex<()>,
     /// Sent as each job's run starts and once it has ended.
     pub(crate) activity: watch::Sender<()>,
     /// Lines for the engine's log, sent as they happen.
     pub(crate) warnings: broadcast::Sender<String>,
 }
-
-/// Warnings kept for a log writer that falls behind.
-const WARNINGS_KEPT: usize = 16;
 
 /// The running engine. Cloning shares it.
 #[derive(Clone)]
@@ -144,23 +146,40 @@ impl Engine {
             removals: Removals::default(),
         };
         let core = Arc::new(Core {
+            warnings: shared.jobs.warnings.clone(),
             shared,
             running: Mutex::new(BTreeMap::new()),
             kick,
             is_stopping: AtomicBool::new(false),
             adding: tokio::sync::Mutex::default(),
+            retention: Arc::default(),
+            retention_pass: tokio::sync::Mutex::default(),
             activity: watch::Sender::new(()),
-            warnings: broadcast::Sender::new(WARNINGS_KEPT),
         });
-        run_beside(&core, kicks);
+        run_beside(&core, kicks, default_queue);
         core.kick();
         Ok(Self { core, default_queue })
     }
 
-    /// The warnings the engine has from now on, one line each, for the
-    /// process that runs it to write to its log.
+    /// The engine's warnings, one line each, for the process that runs it
+    /// to write to its log. The first call holds every line since the
+    /// engine was created, up to the last `WARNINGS_KEPT`; a later call
+    /// holds the lines from then on.
     pub fn warnings(&self) -> broadcast::Receiver<String> {
-        self.core.warnings.subscribe()
+        let first = self
+            .core
+            .shared
+            .jobs
+            .first_warnings
+            .lock()
+            .expect("first warnings lock")
+            .take();
+        first.unwrap_or_else(|| self.core.warnings.subscribe())
+    }
+
+    /// Writes `warning` to the engine's log; with no writer listening, it is lost.
+    pub(crate) fn warn(&self, warning: String) {
+        let _ = self.core.warnings.send(warning);
     }
 
     /// Whether a verifier computes `algorithm`, so checksums in it are enforced.
@@ -179,9 +198,11 @@ impl Engine {
     pub async fn reset_settings(&self, keys: Option<Vec<String>>) -> Result<SettingsView, AppError> {
         let shared = &self.core.shared;
         let before = self.download_limit();
+        let kept = self.retention();
         let next = shared.settings.reset(&shared.jobs, keys).await?;
         shared.caps.sync(&shared.settings);
         limits::sync(shared, before);
+        self.recheck_retention_if_changed(kept);
         Ok(next)
     }
 
@@ -189,12 +210,14 @@ impl Engine {
     pub async fn patch_settings(&self, patch: &SettingsPatch) -> Result<SettingsView, AppError> {
         let shared = &self.core.shared;
         let before = self.download_limit();
+        let kept = self.retention();
         let next = shared
             .settings
             .patch(&shared.jobs, shared.storage.as_ref(), patch)
             .await?;
         shared.caps.sync(&shared.settings);
         limits::sync(shared, before);
+        self.recheck_retention_if_changed(kept);
         Ok(next)
     }
 
@@ -264,10 +287,11 @@ pub(crate) fn absolute(folder: &std::path::Path) -> Result<(), AppError> {
 }
 
 /// Starts the tasks that run beside the engine's calls: linking logins,
-/// scheduling on each kick, and checkpointing.
-fn run_beside(core: &Arc<Core>, kicks: mpsc::UnboundedReceiver<()>) {
+/// scheduling on each kick, checkpointing, and the retention pass.
+fn run_beside(core: &Arc<Core>, kicks: mpsc::UnboundedReceiver<()>, default_queue: QueueId) {
     tokio::spawn(link_logins::on_open(Arc::downgrade(core)));
     tokio::spawn(schedule::on_kick(Arc::downgrade(core), kicks));
+    tokio::spawn(retention::run(Arc::downgrade(core), default_queue));
     let interval = core.shared.settings.get().checkpoint_interval;
     tokio::spawn(checkpoint::run(Arc::downgrade(core), interval));
 }

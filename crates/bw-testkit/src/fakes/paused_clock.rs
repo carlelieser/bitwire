@@ -115,6 +115,10 @@ impl ClockPort for PausedClock {
         Timestamp(START_WALL + seconds)
     }
 
+    fn since_boot(&self) -> Duration {
+        self.elapsed()
+    }
+
     async fn sleep(&self, duration: Duration) {
         tokio::time::sleep(duration).await;
         self.report_wake();

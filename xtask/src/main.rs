@@ -5,16 +5,19 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 
 use xtask::bench::{self, Results};
-use xtask::{feed, test_time, version};
+use xtask::vendor::{self, Origin, Outcome};
+use xtask::{feed, msi, release_git, test_time, version};
 
 const USAGE: &str = "usage:
   cargo xtask check-layers [--manifest-path <path>]
   cargo xtask check-test-time
   cargo xtask check-version
   cargo xtask release-check [--tag <tag>]
+  cargo xtask wix-config
   cargo xtask bench [--record <machine>] [--compare <machine>]
   cargo xtask fuzz [<target>] [--seconds <n>]
-  cargo xtask update-feed <packages> <output> [--url <base>]";
+  cargo xtask update-feed <packages> <output> [--url <base>]
+  cargo xtask vendor-torrent [--from <folder>]";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -23,9 +26,11 @@ fn main() -> ExitCode {
         Some((task, [])) if task == "check-test-time" => run_check_test_time(),
         Some((task, [])) if task == "check-version" => run_check_version(),
         Some((task, rest)) if task == "release-check" => run_release_check(rest),
+        Some((task, [])) if task == "wix-config" => run_wix_config(),
         Some((task, rest)) if task == "bench" => run_bench(rest),
         Some((task, rest)) if task == "fuzz" => run_fuzz(rest),
         Some((task, rest)) if task == "update-feed" => run_update_feed(rest),
+        Some((task, rest)) if task == "vendor-torrent" => run_vendor_torrent(rest),
         _ => Err(Failure::Usage),
     };
     match result {
@@ -85,6 +90,31 @@ fn run_check_test_time() -> Result<(), Failure> {
     Ok(())
 }
 
+/// Unpacks the torrent adapter's pinned C++ sources into `.vendor/torrent`,
+/// or `BITWIRE_TORRENT_VENDOR`, from their upstreams or from `--from`.
+fn run_vendor_torrent(args: &[String]) -> Result<(), Failure> {
+    let from = match args {
+        [] => None,
+        [flag, folder] if flag == "--from" => Some(PathBuf::from(folder)),
+        _ => return Err(Failure::Usage),
+    };
+    let root = repo_root();
+    let failed = |error: vendor::VendorError| format!("vendor-torrent: {error}");
+    let sources = vendor::load(&root.join(vendor::SOURCES)).map_err(failed)?;
+    let destination =
+        std::env::var_os("BITWIRE_TORRENT_VENDOR").map_or_else(|| root.join(vendor::VENDOR), PathBuf::from);
+    let origin = from.as_deref().map_or(Origin::Upstream, Origin::Folder);
+    for source in &sources {
+        let outcome = vendor::vendor(source, &destination, origin).map_err(failed)?;
+        let done = match outcome {
+            Outcome::Unpacked => "unpacked",
+            Outcome::Current => "already unpacked",
+        };
+        println!("vendor-torrent: {} {} {done}", source.name, source.version);
+    }
+    Ok(())
+}
+
 fn run_check_version() -> Result<(), Failure> {
     version::check_version(env!("CARGO_PKG_VERSION"))?;
     println!("check-version: ok");
@@ -97,11 +127,18 @@ fn run_release_check(args: &[String]) -> Result<(), Failure> {
     match args {
         [] => println!("release-check: this version needs the tag v{version}"),
         [flag, tag] if flag == "--tag" => {
-            version::release_check(tag, version)?;
+            let branches = release_git::release_branches_containing(&format!("refs/tags/{tag}"))?;
+            version::release_check(tag, version, &branches)?;
             println!("release-check: ok");
         }
         _ => return Err(Failure::Usage),
     }
+    Ok(())
+}
+
+/// Prints the Tauri config that sets the MSI's version, for `--config`.
+fn run_wix_config() -> Result<(), Failure> {
+    println!("{}", msi::wix_config(env!("CARGO_PKG_VERSION"))?);
     Ok(())
 }
 

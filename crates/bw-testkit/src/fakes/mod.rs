@@ -1,9 +1,10 @@
-//! In-memory adapters for the v0.1 ports. Deterministic, no I/O.
+//! In-memory adapters for the ports. Deterministic, no I/O.
 
 mod changes;
 mod clock;
 mod credentials;
 mod events;
+mod history;
 mod job_match;
 mod log;
 mod manual_clock;
@@ -15,7 +16,9 @@ mod random;
 mod resolver;
 mod state;
 mod storage;
+mod swarm;
 mod verify;
+mod watched_storage;
 
 pub use changes::Changes;
 pub use clock::FakeClock;
@@ -29,4 +32,6 @@ pub use random::SeededRandom;
 pub use resolver::StaticResolver;
 pub use state::MemoryState;
 pub use storage::MemoryStorage;
+pub use swarm::{FakeSwarm, Script, Told};
 pub use verify::{FNV1A_32, FNV1A_64, FnvVerifier};
+pub use watched_storage::WatchedStorage;

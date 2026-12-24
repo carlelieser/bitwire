@@ -2,7 +2,7 @@
 
 use bw_app::AppError;
 use bw_core::api::settings::SettingLocked;
-use bw_core::api::{ErrorCause, ErrorData, ErrorKind, RpcError};
+use bw_core::api::{ErrorCause, ErrorData, ErrorField, ErrorKind, RpcError};
 
 pub fn invalid_params(message: impl Into<String>) -> RpcError {
     RpcError::new(ErrorKind::InvalidParams, message)
@@ -21,6 +21,7 @@ fn error_kind(error: &AppError) -> ErrorKind {
         | AppError::Category(_)
         | AppError::Locked { .. }
         | AppError::Limit(_)
+        | AppError::Retention(_)
         | AppError::Setting(_)
         | AppError::NameTaken(_)
         | AppError::Adapter(_) => ErrorKind::InvalidInput,
@@ -52,6 +53,20 @@ fn fill(data: &mut ErrorData, error: &AppError) {
         AppError::Duplicate(job) => data.job_id = Some(job.to_string()),
         AppError::NameTaken(name) => data.taken_name = Some(name.clone()),
         AppError::Storage(storage) => data.storage = Some(storage.kind),
+        AppError::Locked { key, layer, .. } => {
+            data.locked = Some(SettingLocked {
+                key: key.clone(),
+                layer: *layer,
+            });
+        }
+        _ => refused_value(error, data),
+    }
+}
+
+/// The typed data of a refused value: where it is, and the rule it broke
+/// or what its setting allows.
+fn refused_value(error: &AppError, data: &mut ErrorData) {
+    match error {
         AppError::RequestOption(refusal) => {
             data.field = Some(refusal.field.into());
             data.path = Some(refusal.path.clone());
@@ -60,15 +75,13 @@ fn fill(data: &mut ErrorData, error: &AppError) {
             data.field = Some(refusal.field.into());
             data.path = Some(refusal.path.clone());
         }
-        AppError::Locked { key, layer, .. } => {
-            data.locked = Some(SettingLocked {
-                key: key.clone(),
-                layer: *layer,
-            });
-        }
         AppError::Limit(refusal) => {
             data.field = Some(refusal.field.into());
-            data.rule = Some(refusal.rule);
+            data.rule = Some(refusal.rule.into());
+        }
+        AppError::Retention(rule) => {
+            data.field = Some(ErrorField::HistoryRetention);
+            data.rule = Some((*rule).into());
         }
         AppError::Setting(refusal) => {
             data.path = Some(refusal.key.clone());

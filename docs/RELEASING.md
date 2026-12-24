@@ -16,10 +16,30 @@ Each bundle holds the app, `bitwired`, and `bitwire`.
 The workspace version decides what a build announces. Main carries the next release's version with `-dev`. A release commit sets the plain version or its `-rc.N`, and its tag is `v` and that version. A build whose version has a pre-release part announces `Z` as the fourth character of its peer-id prefix; only a plain version sends `0`.
 
 `cargo xtask release-check --tag <tag>` fails unless the tag is `v` and the
-workspace version; the **Release** workflow runs it on a tag. `cargo xtask
-check-version` fails when the workspace version has no pre-release part; CI
-runs it on main and on `release/*` branches. Patch releases come from release
-branches, which carry the next patch with `-dev` between releases.
+workspace version. `cargo xtask check-version` fails when the workspace
+version has no pre-release part. Run `cargo xtask check-version` on the head
+before every push to main or to a `release/*` branch; CI is disabled, so
+nothing runs it for you. The Release workflow runs `release-check` on the tag.
+Patch releases come from release branches, which carry the next patch with
+`-dev` between releases.
+
+A release is cut on `release/X.Y`: the release commit sets the plain
+version and is followed, in the same push, by the commit that sets
+the next patch's `-dev`, so no branch head is ever a plain version.
+The tag names the release commit, and `release-check` fails unless
+that commit is on `release/X.Y`. `release/X.Y` is cut from main, the two
+commits go in one push or one PR, and main moves to the next minor `-dev` in
+its own PR.
+
+The Windows MSI takes a numeric version: `X.Y.Z-rc.N` is built as
+`X.Y.Z.N`, and a `-dev` dry run as `X.Y.Z.0`; every other bundle
+keeps the version as it is. The **Release** workflow sets it for the MSI
+alone, from `cargo xtask wix-config`. Windows Installer compares only the
+first three fields when it looks for an upgrade, so an rc and its release are
+one version to it. Whether Tauri's WiX template allows same-version upgrades
+is not verified: the first rc dry run must install the rc MSI, then the
+release's, and show a single install left. If it shows two, the template's
+`MajorUpgrade` needs `AllowSameVersionUpgrades`.
 
 ## Dry run
 
@@ -85,6 +105,31 @@ overrides for `version`, `identifier`, and `plugins.updater` (a throwaway key,
 `endpoints` on `http://127.0.0.1`, `dangerousInsecureTransportProtocol`), and
 serve a feed written by `cargo xtask update-feed <packages> <output> --url
 <base>`.
+
+## Third-party notices
+
+cargo-deny lists the licenses of the crates a package holds. A package
+built with `bw-adapter-torrent`'s `libtorrent` feature also holds C++ that
+is not a crate, and its `THIRD_PARTY_LICENSES` carries these by hand, all
+from the folder the `vendor-torrent` xtask unpacks (`.vendor/torrent`),
+from the archives pinned in `crates/bw-adapter-torrent/vendor/sources.toml`:
+
+| Component | License | Notice to carry | Packages |
+| --- | --- | --- | --- |
+| libtorrent-rasterbar 2.0.16 | BSD-3-Clause | `libtorrent/LICENSE` (it holds `COPYING`'s text and the sections below) | all |
+| libtorrent's `puff.cpp` (Mark Adler) | zlib-style | the `puff.c` section of `libtorrent/LICENSE`, and the notice in `libtorrent/include/libtorrent/puff.hpp` | all |
+| libtorrent's `src/ed25519` (Orson Peters) | zlib, and public domain | `libtorrent/src/ed25519/LICENSE` | all |
+| libtorrent's `deps/try_signal` | BSD-3-Clause | `libtorrent/deps/try_signal/LICENSE` | all |
+| libtorrent's `sha1.cpp` and `sha256.cpp` | public domain | their sections of `libtorrent/LICENSE` | Linux |
+| libtorrent's `include/libtorrent/aux_/route.h` (Apple, and the University of California) | APSL-2.0, and BSD-4-Clause with the advertising clause | the file's own header, and the `route.h` section of `libtorrent/LICENSE` | macOS |
+| Boost 1.93.0 (headers) | BSL-1.0 | `boost/LICENSE_1_0.txt` | all |
+
+What each platform compiles is in ADR-0007's addendum, "Notices". The
+advertising clause asks that advertising which mentions a feature or use
+of `route.h` acknowledge the University of California, Berkeley and its
+contributors. APSL-2.0 is not accepted for a package yet (TODO, "Needs
+the maintainer"): no macOS package ships the feature until that is
+decided.
 
 ## Still to do
 

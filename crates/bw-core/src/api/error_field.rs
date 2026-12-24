@@ -25,6 +25,9 @@ pub enum ErrorField {
     /// The setting `limits.presets`.
     #[serde(rename = "limits.presets")]
     LimitsPresets,
+    /// The setting `history.retention`.
+    #[serde(rename = "history.retention")]
+    HistoryRetention,
     /// `job.add`'s `options.headers`.
     #[serde(rename = "headers")]
     Headers,

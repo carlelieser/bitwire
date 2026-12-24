@@ -65,6 +65,30 @@ stop (`apps/desktop/tests/stop`).
 A test that runs its own binary as a child names itself with
 `bw_testkit::executable::test_name(module_path!(), ...)`.
 
+The plugin host's tests build a resolver plugin for `wasm32-wasip2`
+(`crates/bw-plugin-host/fixtures/resolver`) into `target/plugin-fixture`.
+The first run fetches that crate's dependencies (`wit-bindgen`) from
+crates.io, so it needs the network once; later runs use the cache.
+
+### The libtorrent feature
+
+`bw-adapter-torrent` compiles libtorrent and its C++ bridge only with its
+`libtorrent` feature, which the run above leaves off. A change to that
+crate, its C++, or the swarm port also passes a second gate. Fetch the
+pinned sources once (into `.vendor/torrent`, ignored by git; `--from
+<folder>` takes archives already downloaded), then build, lint, and test
+the crate with the feature:
+
+```sh
+cargo xtask vendor-torrent
+cargo build -p bw-adapter-torrent --features libtorrent --all-targets --locked
+cargo clippy -p bw-adapter-torrent --features libtorrent --all-targets --locked -- -D warnings
+cargo nextest run -p bw-adapter-torrent --features libtorrent --locked --no-fail-fast
+```
+
+It needs a C++17 compiler and nothing else from the system: no Boost
+library, no OpenSSL ([ADR-0007](docs/adr/0007-bittorrent-libtorrent-rasterbar.md)).
+
 No crate has doc examples to run, so every library sets `doctest = false`.
 A crate that gains one removes that line, and
 `cargo test --workspace --doc --locked` then runs as well.

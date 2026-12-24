@@ -19,6 +19,9 @@ pub const TARGETS: &[(&str, Target)] = &[
     ("rpc_message", rpc_message),
     ("job_events", job_events),
     ("filename", filename),
+    ("bencode", crate::torrent::fuzz::bencode),
+    ("metainfo", crate::torrent::fuzz::metainfo),
+    ("magnet", crate::torrent::fuzz::magnet),
 ];
 
 /// Parsing never panics, and a parsed URL or magnet locator parses again
