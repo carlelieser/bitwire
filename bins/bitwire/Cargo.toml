@@ -32,6 +32,7 @@ rustix = { version = "1", features = ["stdio", "termios"] }
 
 [dev-dependencies]
 bw-engine.workspace = true
+bw-store-sqlite.workspace = true
 bw-testkit.workspace = true
 tempfile = "3"
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "test-util", "time"] }

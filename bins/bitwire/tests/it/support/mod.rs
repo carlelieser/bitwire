@@ -11,7 +11,9 @@ pub mod library;
 pub mod schema;
 
 use bitwire::{Connect, Console, Failure, GlobalArgs, LocalEngine, Session, Terminal};
+use bw_core::ports::{StatePort, StateWrite};
 use bw_engine::{Engine, EngineConfig, NoPolicy, TomlPolicy};
+use bw_store_sqlite::SqliteStore;
 use tempfile::TempDir;
 
 /// What a run printed and ended with.
@@ -59,10 +61,16 @@ pub struct Running {
 
 impl Running {
     pub async fn start(setup: Setup) -> Self {
+        Self::start_with(setup, Vec::new()).await
+    }
+
+    /// Starts an engine whose database already holds `writes`.
+    pub async fn start_with(setup: Setup, writes: Vec<StateWrite>) -> Self {
         let dir = tempfile::tempdir().expect("temp dir");
         let data = dir.path().join("data");
         std::fs::create_dir_all(&data).expect("create data dir");
         std::fs::write(data.join("config.toml"), setup.file).expect("write config.toml");
+        seed(&data, writes).await;
         let mut config = EngineConfig::for_data_dir(data);
         config.download_dir = dir.path().join("downloads");
         if setup.is_listening_elsewhere {
@@ -160,6 +168,14 @@ impl Connect for Unreachable {
     async fn connect(&self) -> Result<Session, Failure> {
         Err(Failure::engine_unavailable())
     }
+}
+
+async fn seed(data: &std::path::Path, writes: Vec<StateWrite>) {
+    if writes.is_empty() {
+        return;
+    }
+    let store = SqliteStore::open(&bw_core::paths::database(data)).expect("open the database");
+    store.commit(writes).await.expect("seed the database");
 }
 
 pub async fn run_with<C: Connect>(args: &[&str], connector: impl FnOnce(&GlobalArgs) -> C) -> Ran {
