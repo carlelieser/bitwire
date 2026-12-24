@@ -5,8 +5,6 @@
 use std::path::PathBuf;
 
 use bw_core::ids::{JobId, QueueId};
-use bw_core::job::State;
-use bw_core::locator::Locator;
 use bw_core::ports::{JobRecord, QueueRecord, StateErrorKind, StatePort, StateWrite};
 use bw_core::time::Timestamp;
 
@@ -28,40 +26,11 @@ fn queue(id: QueueId, name: &str) -> QueueRecord {
 fn job(queue: QueueId) -> JobRecord {
     JobRecord {
         id: JobId::from_parts(5, 1),
-        queue,
-        name: "queued.bin".to_owned(),
-        input: Locator::parse("https://example.com/queued.bin").expect("fixture URL"),
-        state: State::Queued,
-        directory: None,
         total_bytes: None,
         completed_bytes: 0,
         created_at: Timestamp(5),
-        completed_at: None,
-        completion: None,
-        ages_from: None,
-        ageing_at: None,
-        error_message: None,
-        error_detail: None,
-        error_challenge: None,
-        context_revision: 0,
-        disk_full: None,
-        mime: None,
-        has_ranges: None,
-        started_at: None,
-        retry_at: None,
-        elapsed_seconds: 0,
         position: 0,
-        checksums: Vec::new(),
-        mismatch_restarts: 0,
-        max_connections: None,
-        download_limit: None,
-        ignores_content_digest: false,
-        has_seen_content_digest: false,
-        category: bw_core::category::OTHER.to_owned(),
-        is_category_chosen: false,
-        is_folder_by_category: false,
-        is_file_replaced: false,
-        conflict: Default::default(),
+        ..super::state::job(5, queue, "queued.bin", "https://example.com/queued.bin")
     }
 }
 

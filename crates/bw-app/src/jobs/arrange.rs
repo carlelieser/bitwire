@@ -72,8 +72,8 @@ impl Jobs {
         };
         let edited = changed.iter_mut().find(|changed| changed.job.id == id);
         let edited = edited.ok_or(AppError::UnknownJob(id))?;
-        let (before, category) = (edited.job.checksums.clone(), edited.job.category.clone());
-        (change.edit)(&mut edited.job);
+        let category = edited.job.category.clone();
+        let before = super::edited(&mut edited.job, change.edit);
         edited.has_moved |= edited.job.category != category;
         let mut writes = change.extra;
         writes.extend(stored(&edited.job, &before));

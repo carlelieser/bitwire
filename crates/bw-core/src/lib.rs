@@ -2,6 +2,7 @@
 
 pub mod api;
 pub mod bandwidth;
+pub mod bounded;
 pub mod category;
 pub mod checksum;
 pub mod client;
@@ -15,6 +16,8 @@ pub mod limit_rules;
 pub mod location;
 pub mod locator;
 pub mod log;
+mod logged;
+pub mod net;
 pub mod path;
 pub mod paths;
 pub mod plugin;
@@ -30,6 +33,7 @@ pub mod setting_rules;
 pub mod sidecar;
 pub mod special_addresses;
 pub mod text;
+pub mod text_bounds;
 pub mod time;
 pub mod torrent;
 pub mod trusted_time;

@@ -25,7 +25,7 @@ import { addNotice } from "./notices";
 import { PerRow } from "./PerRow";
 import { createAddPlugins } from "./pluginForms";
 import { RowPluginSections, SharedPluginSections } from "./PluginSections";
-import { type FolderContext, FolderField, spaceQuestion } from "./AddFolder";
+import { type FolderContext, FolderField, keptSource, spaceQuestion } from "./AddFolder";
 import { createQueues, type Queues } from "./queues";
 import type { Arrival } from "./session";
 import { createFreeSpace, shortage, shortageText } from "./space";
@@ -71,6 +71,7 @@ export function AddDialog(props: AddDialogProps) {
     () => previewQuestion({ entries: form.first(isToAdd, MAX_PREVIEW_ROWS), folder: form.folder(), queue: queues.selected()?.id }, form.isFolderValid()),
     () => [categories(), jobChanges()],
   );
+  createEffect(() => form.paths.follow(names(), form.row));
   const advanced = createAdvancedState(localStorage);
   const fallback = createDefaultConnections(props.api);
   const space = createFreeSpace(props.api, () => spaceQuestion(form, folderContext()), checked);
@@ -147,7 +148,7 @@ function AddBody(props: AddBodyProps) {
         {(entry) => <EntryDetail form={form} entry={entry()} destination={destination} names={props.names} categories={categories} state={props.advanced} fallback={props.fallback()} hasPlugins={form.plugins.rowSections(entry()).length > 0} plugins={<RowPluginSections plugins={form.plugins} entry={entry()} />} />}
       </PerRow>
       <Show when={alone()}>{(entry) => <EntryName form={form} entry={entry()} destination={destination} names={props.names} />}</Show>
-      <FolderField form={form} context={props.folderContext} onChoose={() => void form.chooseFolder(props.chooseFolder)} />
+      <FolderField form={form} context={props.folderContext} kept={() => keptSource(form, props.names(), categories())} onChoose={() => void form.chooseFolder(props.chooseFolder)} />
       <Show when={queues.failure()}>
         {(message) => <InlineAlert severity="warning">{`Bitwire couldn't load your queues: ${message()}`}</InlineAlert>}
       </Show>

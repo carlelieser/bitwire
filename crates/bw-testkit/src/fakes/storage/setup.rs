@@ -9,6 +9,20 @@ use bw_core::ports::{FreeSpace, StorageErrorKind};
 use super::MemoryStorage;
 
 impl MemoryStorage {
+    /// Stops as a crash does: every open part keeps only the bytes its
+    /// last flush made durable, and is closed; a finished file's handle
+    /// is closed with nothing kept, as `close` does.
+    pub fn crash(&self) {
+        let mut state = self.lock();
+        let parts: Vec<_> = state.parts.drain().map(|(_, part)| part).collect();
+        let kept = parts
+            .into_iter()
+            .filter(|part| !part.is_unlinked && !part.is_finished);
+        for part in kept {
+            state.closed.insert(part.target, part.flushed);
+        }
+    }
+
     /// Makes `path` an existing folder that can be written to.
     #[must_use]
     pub fn with_folder(self, path: impl Into<PathBuf>) -> Self {
@@ -48,7 +62,7 @@ impl MemoryStorage {
 
     /// Puts a finished file at `path`, as another program would.
     pub fn put_file(&self, path: impl Into<PathBuf>, data: &[u8]) {
-        self.lock().files.insert(path.into(), data.to_vec());
+        self.lock().put_file(path.into(), data.to_vec());
     }
 
     /// Makes every later write fail with `NoSpace`.

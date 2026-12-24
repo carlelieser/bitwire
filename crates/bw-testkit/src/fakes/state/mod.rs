@@ -14,6 +14,7 @@ use bw_core::ports::{
 };
 use bw_core::response::ProbeResponse;
 use bw_core::time::Timestamp;
+use bw_core::torrent::{TorrentProgress, TorrentRecord};
 use tokio::sync::watch;
 
 use super::{Changes, history, job_match};
@@ -153,6 +154,14 @@ impl StatePort for MemoryState {
 
     async fn last_response(&self, job: JobId) -> Result<Option<ProbeResponse>, StateError> {
         self.read(|data| data.responses.get(&job).cloned())
+    }
+
+    async fn torrent(&self, job: JobId) -> Result<Option<TorrentRecord>, StateError> {
+        self.read(|data| data.torrents.get(&job).cloned())
+    }
+
+    async fn torrent_progress(&self, job: JobId) -> Result<Option<TorrentProgress>, StateError> {
+        self.read(|data| data.progress.get(&job).cloned())
     }
 
     async fn host_profile(&self, host: &str) -> Result<Option<HostProfile>, StateError> {

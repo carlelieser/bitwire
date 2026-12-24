@@ -1,9 +1,8 @@
 //! `StatePort`: records read back exactly, batches are atomic, deleting a
-//! job takes its resources, request context, and last response along, and
-//! jobs are found by search and filters.
+//! job takes its resources, request context, last response, and torrent
+//! along, and jobs are found by search and filters.
 
 use bw_core::ids::{JobId, QueueId, ResourceId};
-use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::ports::{JobRecord, QueueRecord, ResourceRecord, StateErrorKind, StatePort, StateWrite};
 use bw_core::time::Timestamp;
@@ -16,6 +15,7 @@ pub async fn run(state: &dyn StatePort) {
     super::checksums::run(state).await;
     super::contexts::run(state).await;
     super::responses::run(state).await;
+    super::torrents::run(state).await;
     super::log::run(state).await;
     resources_read_back_exactly(state).await;
     failed_batches_change_nothing(state).await;
@@ -49,41 +49,17 @@ pub(super) fn queue(id: QueueId, name: &str) -> QueueRecord {
 
 pub(super) fn job(n: u64, queue: QueueId, name: &str, url: &str) -> JobRecord {
     JobRecord {
-        id: JobId::from_parts(n, u128::from(n)),
-        queue,
         name: name.to_owned(),
-        input: Locator::parse(url).expect("contract URL"),
-        state: State::Queued,
-        directory: None,
         total_bytes: Some(1 << 40),
         completed_bytes: n,
         created_at: Timestamp(1_700_000_000 + i64::try_from(n).expect("small n")),
-        completed_at: None,
-        completion: None,
-        ages_from: None,
-        ageing_at: None,
-        error_message: None,
-        error_detail: None,
-        error_challenge: None,
-        context_revision: 0,
-        disk_full: None,
-        mime: None,
-        has_ranges: None,
-        started_at: None,
-        retry_at: None,
-        elapsed_seconds: 0,
         position: i64::try_from(n).expect("small n"),
-        checksums: Vec::new(),
-        mismatch_restarts: 0,
-        max_connections: None,
-        download_limit: None,
-        ignores_content_digest: false,
-        has_seen_content_digest: false,
         category: bw_core::category::OTHER.to_owned(),
-        is_category_chosen: false,
-        is_folder_by_category: false,
-        is_file_replaced: false,
-        conflict: Default::default(),
+        ..JobRecord::queued(
+            JobId::from_parts(n, u128::from(n)),
+            queue,
+            Locator::parse(url).expect("contract URL"),
+        )
     }
 }
 

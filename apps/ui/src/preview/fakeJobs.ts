@@ -15,6 +15,7 @@ import type { JobChanges, Selection, Taken } from "./fakeJobTypes";
 import { BUILTIN_CATEGORIES, type CategoryList, categoryChange, categoryFields, checkAddCategories, checkCategory, withCategory } from "./categories";
 import { MAX_COMMAND_IDS } from "../jobs/chunked";
 import { refused } from "./refusals";
+import { pathRefusal, type Placed } from "./fakePaths";
 
 /** Where `job.add` puts a job: its queue, the checksums it came with, and the folder asked for. */
 interface Placement {
@@ -39,7 +40,7 @@ export class FakeJobs {
   /** The categories in effect; the engine points this at its settings. */
   categories: CategoryList = () => BUILTIN_CATEGORIES;
   /** The folder a job in `queue` and `category` goes to when it was added with none; the engine points this at its settings and queues. */
-  folderFor: (queue: string, category: string) => string | undefined = () => undefined;
+  folderFor: (queue: string, category: string) => Placed = () => ({});
 
   constructor(jobs: readonly JobView[], bus: EventBus, defaultQueue: string) {
     this.bus = bus;
@@ -94,7 +95,7 @@ export class FakeJobs {
       const hasMoved = after.queue !== before.queue || after.category !== before.category;
       this.bus.emit("job.updated", { job: after, hasMoved });
     } else {
-      this.bus.emit("job.state", { id, job: after, previous: before.state });
+      this.bus.emit("job.state", { id, name: after.name, error: after.state === "failed" ? after.error : undefined, job: after, previous: before.state, current: after.state });
     }
     return after;
   }
@@ -138,6 +139,12 @@ export class FakeJobs {
     const notApplied: number[] = [];
     const notAdded: NotAdded[] = [];
     checkKeychainAdd(entries.map((entry) => entry.input));
+    entries.forEach((entry, index) => {
+      const refusal = pathRefusal(params.options?.directory, entry.name ?? factsAtAdd(entry.input).suggestedName ?? entry.input, index);
+      if (refusal !== undefined) {
+        throw refusal;
+      }
+    });
     for (const [index, entry] of entries.entries()) {
       const existing = this.all().find((job) => job.input === entry.input);
       const plan = { conflict, ...plans[index] };
@@ -310,9 +317,10 @@ export class FakeJobs {
       ...(plan.downloadLimit === undefined ? {} : { downloadLimit: plan.downloadLimit }),
     };
     const sorted = categoryFields(given.category, { name, mime: probe.mime }, this.categories());
-    const directory = placement.directory ?? this.folderFor(queue, sorted.category);
+    const { folder: directory, folderKept } = placement.directory === undefined ? this.folderFor(queue, sorted.category) : { folder: placement.directory, folderKept: undefined };
     const conflict = plan.conflict ?? "rename";
-    const entry: JobView = { id, queue, name, input, state: "queued", completedBytes: 0, createdAt: Math.floor(Date.now() / 1000), position: this.orderOf().length, conflict, ...known, ...limits, ...sorted, ...(directory === undefined ? {} : { directory }) };
+    const place = { ...(directory === undefined ? {} : { directory }), ...(folderKept === undefined ? {} : { folderKept }) };
+    const entry: JobView = { id, queue, name, input, state: "queued", completedBytes: 0, createdAt: Math.floor(Date.now() / 1000), position: this.orderOf().length, conflict, ...known, ...limits, ...sorted, ...place };
     this.jobs.set(id, entry);
     this.keepRequest(id, plan.request);
     this.starting.add(id);

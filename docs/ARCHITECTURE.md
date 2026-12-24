@@ -398,13 +398,14 @@ allocation is negligible at chunk granularity (≥ 16 KiB).
 | ----------------- | --------------------------------------------------------------- | -------------------------------------- |
 | `ProtocolPort`    | Probe a source, open byte-range streams                         | `http`, `ftp`, `sftp`, `bittorrent`    |
 | `ResolverPort`    | Turn a locator (page URL, Metalink, playlist) into resources    | `direct`, `metalink`, `hls`, `dash`    |
-| `StoragePort`     | Allocate, write and read at offset, flush, finalize, delete     | `fs`                                   |
+| `StoragePort`     | Allocate, write and read at offset, flush, finalize, delete; open a finished regular file below a job's folder to read for seeding, through no link in any component (openat(2) with `O_NOFOLLOW` per component on Unix; each folder held open, never a reparse point's target, on Windows), with its size, modification time, and identity (device, inode, and change time on Unix; volume serial number, file id, and `ChangeTime` on Windows) so the engine rechecks a file replaced after it finished, even by one of the same size and time | `fs`                                   |
 | `StatePort`       | Persist jobs, segment maps, history; transactional              | `sqlite`                               |
 | `CredentialPort`  | Store and fetch secrets by reference                            | `keychain`, `credman`, `secret-service`, `vault` |
 | `RequestSignerPort` | Sign outgoing HTTP requests for matching sources; refresh expired URLs | none (plugins only)          |
 | `VerifyPort`      | Compute checksum algorithms; check signature schemes            | `digest` (MD5, SHA-1, SHA-256, SHA-512, BLAKE3), `openpgp`, `minisign`, `sigstore` |
 | `PostProcessPort` | Run a step on a finalized resource, a whole job, or a batch     | `move`, `extract`, `exec`, `notify`, `scan`, `merge` |
 | `NotifyPort`      | User notifications                                              | `os`, `none`                           |
+| `TrackerPort`     | Announce a torrent to an HTTP(S) or UDP tracker on the public internet; the engine hands the peers to the swarm (ADR-0007) | `http` (it shares that adapter's TLS stack, as adapters do not depend on one another; its network, `TrackerNetwork`, is injected so tests reach a loopback tracker as a public one, and every address it gives is checked against `bw_core::special_addresses`; name lookups run four at a time for every torrent together, each bounded by its announce's deadline on the clock, though a lookup the system has not answered keeps its place until the call returns, so the engine gives each torrent a fair share of the announces in flight) |
 | `NetEnvPort`      | Whether the machine is online; proxy resolution (incl. PAC), network change, metered state | `os`                  |
 | `PowerPort`       | Inhibit sleep during transfers; battery state; completion actions | `os`                                 |
 | `ClockPort`       | Monotonic and wall time, timers; time since boot that counts through sleep (`CLOCK_BOOTTIME`, `mach_continuous_time`, the Windows interrupt time) | `tokio`, `fake` (tests) |
@@ -503,8 +504,9 @@ pub trait SwarmPort: Send + Sync {
 
 #[async_trait]
 pub trait SwarmSession: Send {
-    async fn next_event(&mut self) -> SwarmEvent;   // Metadata(Bytes), PieceVerified, PieceFailed,
-                                                    // Stats, Finished, Failed, StorageFailed
+    async fn next_event(&mut self) -> SwarmEvent;   // Metadata(Bytes), PieceVerified, Durable,
+                                                    // PieceFailed, Stats, Finished, Failed,
+                                                    // StorageFailed
     fn set_rates(&self, down: Option<u64>, up: Option<u64>);
     fn set_file_priorities(&self, priorities: &[FilePriority]);
     fn add_peers(&self, peers: &[SocketAddr]);       // at most MAX_ADDED_PEERS (200) a call
@@ -546,22 +548,121 @@ pub struct SwarmJob {
   names); the core then leaves, lays the files out, and joins again. A
   skipped file selected later has no part, so the core joins again to
   give it one; other priority changes go through `set_file_priorities`.
-- **Part store.** A piece can hold bytes of a skipped file and of a
-  selected one. The session then writes the skipped file's bytes into the
-  part store, one part the core prepares in the job's folder and gives as
-  a handle (never a path); `bw_core::torrent::PartStoreLayout` says where
-  each byte goes: one slot of a piece's length for each piece two or more
-  written files share, in piece order, a byte at its offset in the piece.
-  The layout depends on the torrent alone. So `have` always means that
-  every byte of the piece is on disk, in its file's part or in the store
-  (padding aside), and the piece can be seeded. When a skipped file is
-  selected, the core prepares its part and moves into it the store's
-  bytes for its verified pieces (`PartStoreLayout::spans_of_file`) before
-  joining again; removing the job discards the store. A torrent whose
-  files all start on a piece (v2, a padded hybrid) never uses it.
+- **Part store.** Pieces shared with files not selected take slots in
+  the part store as they are first written; its header names each slot
+  before any of the slot's bytes are written. It is never preallocated,
+  and the free-space check counts its bound, the shared pieces of the
+  selection at the piece length. A piece can hold bytes of a skipped file
+  and of a selected one. The session then writes the skipped file's bytes
+  into the part store, one part the core prepares in the job's folder and
+  gives as a handle (never a path). `bw_core::torrent::SlotTable` says
+  where each byte goes: after the header's room
+  (`PartStoreLayout::header_len`, ten bytes and four per shared piece),
+  slots of a piece's length; a piece two or more written files share
+  takes the next slot when it is first written there, a byte at its
+  offset in the piece.
+  - *Header.* Little-endian throughout: the mark `BWPS`; the version, a
+    u16, = 1; the count of named slots, a u32; then `count` entries of a
+    u32 piece index each, entry *i* the piece slot *i* holds, in slot
+    order. Slots are named in order, so the named slots are the lowest
+    `count`, and the count is the commit point. On load the store is
+    damaged unless the mark matches, the version is 1, the store's size
+    (not the bytes read) is at least `10 + 4 × count` and the entries fit
+    the header's room (a count above the room's capacity is damage), and
+    the indexes are distinct and each a piece two written files share (so
+    below the torrent's piece count). Bytes past the counted entries are a
+    torn append of an entry not yet counted: they are ignored, and the next
+    entry is written over them at `10 + 4 × count`. The file is not cut
+    back there, as slots follow the header's room.
+  - *Join.* The session reads the header before its first slot
+    (`SwarmJob::store_slots`), from the store's size (`StoragePort::size`)
+    and its bytes `0..min(size, room)`, the room being
+    `PartStoreLayout::header_len`: a healthy store is often shorter than
+    the room, and a read past its end fails on disk. The rule, whole:
+    - no valid header (the store is absent, has size 0, or holds fewer
+      than ten bytes, as a creation cut short): new only if no piece of the
+      job is verified, and the session then writes the empty header and
+      flushes it before any slot; with a piece verified, `internal`;
+    - ten bytes or more with a wrong mark (zeros too), an unknown version,
+      or entries failing the checks above: damage, `internal`, whatever
+      the record holds;
+    - every verified piece with bytes of a file that has no part must have
+      a named slot that starts before the store's end, else `internal`;
+    - a slot named for a piece that is not verified is kept: a crash
+      between the name's flush and `Durable` leaves one, and the piece is
+      fetched again into it;
+    - a size or read that fails is `storage` (`StorageFailed`).
+
+    Damage fails the session with `Failed`, kind `internal`, never
+    retried, and the store is never read in part, guessed at, or
+    rewritten.
+  - *Creation.* The core creates a store exclusively (`create_new`),
+    writes the empty header (`SlotTable::new(..).header()`), flushes the
+    file, then flushes its folder (fsync on the directory, as finalize
+    does), and only then the record claims it and the core joins with it.
+    A crash between any two steps leaves no store, an empty one, or one
+    with an empty header.
+  - *A leftover store.* The store's path is the job's own, so a file
+    there that the record does not claim is this job's, left by a crash
+    between creation and the claim. `create_new` stays the first attempt;
+    "exists" leads to adopting the file, never to a failure, and the file
+    is never deleted. If the record holds no verified piece, the core
+    resets it (truncates it to 0, writes the empty header, flushes the
+    file, fsyncs the folder), then the record claims it. If the record
+    holds verified pieces but claims no store, the record contradicts
+    itself: `internal`.
+  - *Naming.* §7.5's order, per slot, when its piece is first written:
+    the slot is taken (`SlotTable::take`); its entry is written and
+    flushed; the count is raised to take it in, written and flushed; only
+    then does any byte of the piece enter the slot. Namings are
+    serialized, one at a time and in slot order, taking and naming
+    together, even with pieces in flight in parallel: an entry is written
+    only while its slot is the next to count, and the count rises by one,
+    written only once that entry and every lower one are flushed. So the
+    count never covers an entry that is not on disk, and never falls.
+    Within a session a slot is named once, and the contract checks the
+    order per session; a
+    slot named in an earlier session is written again when its piece is
+    fetched again (*Join*). So no byte lands in a slot the header does not
+    name: after a crash a slot is either counted or holds none of its
+    piece's bytes, and one not counted is taken again. A piece that hashed
+    wrong keeps its slot and is fetched into it again.
+  - *Verified apart from naming.* `Durable` for a piece needs only its
+    own slot named and its own bytes flushed, never anything of another
+    slot, so a stalled piece holds its slot and blocks no other. A piece
+    that stops being wanted keeps its named slot; after a reopen it is a
+    named slot of a piece not verified, kept, and fetched into again if
+    wanted. The cost: one named slot, a piece's length, per piece ever
+    started, kept until the job ends. So `have` always means that every
+    byte of the piece is on disk, in its file's part or in the store
+    (padding aside), and the piece can be seeded.
+  - *Bound.* `PartStoreLayout::bound`: the header and one slot per piece a
+    selected file shares with a written file that is not. Slots are never
+    given back, so it bounds the store's growth under a selection, not its
+    size after the selection changed or after pieces stopped being wanted.
+  - When a skipped file is selected, the core prepares its part and moves
+    into it the store's bytes for its verified pieces
+    (`SlotTable::spans_of_file`, from the header as read) before joining
+    again; a file that had a part keeps it. Removing the job discards the
+    store. A torrent whose files all start on a piece (v2, a padded
+    hybrid) never uses it.
+- **Durable.** A piece is recorded verified only once its bytes are
+  durable (A-90). `PieceVerified` says a piece hashed right and is
+  written; the session then flushes every part holding its bytes and,
+  only once that flush has returned, sends `Durable { pieces }`, which the
+  core alone records from (`SwarmEvent::durable_pieces`). A piece is
+  reported durable only after it was reported verified in the same
+  session, and never once it failed there; a piece of `have` is not
+  reported again. The contract reads the storage's log when the event
+  arrives, so an event sent before its flush returns is a fault even when
+  the log happens to show the flush. A crash between the hash and that flush
+  costs a fetch, never a piece recorded whose bytes are gone; the part
+  store's check at join is the second line. The libtorrent adapter sends
+  it after `flush_cache` and its `cache_flushed_alert`, then an fsync of
+  the files written.
 - **Session rules.** `next_event` is cancel-safe: dropping its future
-  loses nothing. `Metadata`, `PieceVerified`, `Finished`, and
-  `StorageFailed` are never dropped; `Stats` may be merged. `set_rates`
+  loses nothing. `Metadata`, `PieceVerified`, `Durable`,
+  `Finished`, and `StorageFailed` are never dropped; `Stats` may be merged. `set_rates`
   with `Some(0)` moves no payload in that direction (`None` is
   unlimited). Dropping a session without `leave` stops all of its traffic
   and lets go of the storage before the drop returns. A private torrent's
@@ -1384,7 +1485,7 @@ implementations where available.
 | Table           | Purpose                                               |
 | --------------- | ----------------------------------------------------- |
 | `queues`        | Queue definitions and policies                        |
-| `jobs`          | Job rows, state, options (JSON), tags, meta, timestamps, the job's place in the order jobs completed in (`completion_seq`, which only grows and never follows the clock: the last place handed out is the engine mark `history.completions`, written in the batch that completes the job, so a removed job's place is never handed out again; a mark the store cannot read goes on from the highest place a job holds or the clock belief's marks and readings name, which the engine log reports, and only then can the place of a removed newest job above all of those be handed out again) and when it started to age in the history (`ages_from`, set as it completes while the engine trusts the time through a hold of that run, otherwise by the first hold whose reading was first watched or followed after it completed, never earlier than `history.highest` or than its own `completed_at`, and `NULL` until then; `ageing_at`, the believed time that ageing started, before its own `completed_at` is applied, written with `ages_from` and read only to rebuild `history.highest` (a scan, as only store damage needs it); rows from before schema v22 are placed in the order they were stored and left `NULL`, so they start ageing at the first hold; FEATURES F-3.4) beside `completed_at`, the wall time it completed as people are shown it: both are stored because retention must not go by a wall clock that was wrong, and the display must not show a time the clock never read; two partial indexes over complete jobs, on the order and on the age, serve the retention pass, which reads only a job's id, order, and age, and only of the jobs past the policy, whether the job ignores `Content-Digest` (§7.6), and its category, whether the person set it, and whether its folder still follows it (FEATURES F-3.3); a row a migration left without a category gets one from the built-in rules as the store opens, and reads as those rules sort it should it still have none; `state_name` (the state without its details), `state_rank` (its place in a job's life, as `JobState::rank`), and `size_key` (the total size, -1 when unknown) are generated columns; `name_key` (the name as it sorts, through the SQL function `bw_sort_name`) and `checksum_key` (what the job's checksums found, as `checksum_rank`) are kept by triggers on `jobs` and `checksums`, so no write leaves them stale. A change to how names fold for sorting ships a migration that fills `name_key` again. Each filter and sort of the job list has an index ending in `id` (state, state then time added, state rank, queue, category, time added, size, name, checksum, and `jobs_by_position` from schema v2), so a page is read from its cursor on; the input has one too (`jobs_by_input`, schema v19), which the duplicate check of an add reads, and `job.counts` reads the indexes of the stored state (`jobs_by_stored_state`, schema v19, as an index of the generated `state_rank` cannot cover a read), queue, and category; filters that keep 2,000 jobs or fewer read their own index and sort what they keep. Ones that keep more walk the order's index, testing each job, in rounds of 4,000 jobs and then four times the last; before each next round the page counts its matches past the cursor up to that round's length, and when they are no more it reads them through their own index and sorts them instead. A page of a walk reads each round's first `n` index entries twice, to find its boundary and then to read its rows (`n` is 4,000, then 16,000, then 64,000); before each next round it counts the page's matches up to that round's length and one more (`n`+1 rows). A page that sorts reads its `M` matches twice more, once to count them and once to sort them: from the cursor where the order's column lets the filters' index seek it (id; time added or size when the filters bound it), otherwise from the index's start, so a match before the cursor is read again each time. A page that sorts after its first round reads at most `P` + 8,000 + 2`M` rows, `P` being the probe's, which reads the filters' index until it has 2,001 matches (none for a page whose filter index holds the order); each further round adds 3`n`+1. Every read of a search first reads all its matches from `jobs_fts`, so a search sorts them after its first round: it reads `P` + 8,000 rows and then the jobs it sorts (FEATURES F-3.4). A list (`job.list`) reads its page through the same walk one job past its limit, to learn whether more follow, and its cursor holds the key the store sorted its last job at; a page of ids alone (`fields: "ids"`) runs the same rounds, reading `id` and the order's column rather than the job rows and their checksums. A list with `ids` never walks and runs no probe: it reads the named rows by their primary key, in key order when listed by id and otherwise sorted in the order asked, so it reads about as many rows as it names |
+| `jobs`          | Job rows, state, options (JSON; a save rewrites the keys this version reads, through the SQL function `bw_kept_options`, and keeps every other key, so a newer version's options outlive a save by an older one), tags, meta, timestamps, the job's place in the order jobs completed in (`completion_seq`, which only grows and never follows the clock: the last place handed out is the engine mark `history.completions`, written in the batch that completes the job, so a removed job's place is never handed out again; a mark the store cannot read goes on from the highest place a job holds or the clock belief's marks and readings name, which the engine log reports, and only then can the place of a removed newest job above all of those be handed out again) and when it started to age in the history (`ages_from`, set as it completes while the engine trusts the time through a hold of that run, otherwise by the first hold whose reading was first watched or followed after it completed, never earlier than `history.highest` or than its own `completed_at`, and `NULL` until then; `ageing_at`, the believed time that ageing started, before its own `completed_at` is applied, written with `ages_from` and read only to rebuild `history.highest` (a scan, as only store damage needs it); rows from before schema v22 are placed in the order they were stored and left `NULL`, so they start ageing at the first hold; FEATURES F-3.4) beside `completed_at`, the wall time it completed as people are shown it: both are stored because retention must not go by a wall clock that was wrong, and the display must not show a time the clock never read; two partial indexes over complete jobs, on the order and on the age, serve the retention pass, which reads only a job's id, order, and age, and only of the jobs past the policy, whether the job ignores `Content-Digest` (§7.6), and its category, whether the person set it, and whether its folder still follows it (FEATURES F-3.3); a row a migration left without a category gets one from the built-in rules as the store opens, and reads as those rules sort it should it still have none; `state_name` (the state without its details), `state_rank` (its place in a job's life, as `JobState::rank`), and `size_key` (the total size, -1 when unknown) are generated columns; `name_key` (the name as it sorts, through the SQL function `bw_sort_name`) and `checksum_key` (what the job's checksums found, as `checksum_rank`) are kept by triggers on `jobs` and `checksums`, so no write leaves them stale. A change to how names fold for sorting ships a migration that fills `name_key` again. Each filter and sort of the job list has an index ending in `id` (state, state then time added, state rank, queue, category, time added, size, name, checksum, and `jobs_by_position` from schema v2), so a page is read from its cursor on; the input has one too (`jobs_by_input`, schema v19), which the duplicate check of an add reads, and `job.counts` reads the indexes of the stored state (`jobs_by_stored_state`, schema v19, as an index of the generated `state_rank` cannot cover a read), queue, and category; filters that keep 2,000 jobs or fewer read their own index and sort what they keep. Ones that keep more walk the order's index, testing each job, in rounds of 4,000 jobs and then four times the last; before each next round the page counts its matches past the cursor up to that round's length, and when they are no more it reads them through their own index and sorts them instead. A page of a walk reads each round's first `n` index entries twice, to find its boundary and then to read its rows (`n` is 4,000, then 16,000, then 64,000); before each next round it counts the page's matches up to that round's length and one more (`n`+1 rows). A page that sorts reads its `M` matches twice more, once to count them and once to sort them: from the cursor where the order's column lets the filters' index seek it (id; time added or size when the filters bound it), otherwise from the index's start, so a match before the cursor is read again each time. A page that sorts after its first round reads at most `P` + 8,000 + 2`M` rows, `P` being the probe's, which reads the filters' index until it has 2,001 matches (none for a page whose filter index holds the order); each further round adds 3`n`+1. Every read of a search first reads all its matches from `jobs_fts`, so a search sorts them after its first round: it reads `P` + 8,000 rows and then the jobs it sorts (FEATURES F-3.4). A list (`job.list`) reads its page through the same walk one job past its limit, to learn whether more follow, and its cursor holds the key the store sorted its last job at; a page of ids alone (`fields: "ids"`) runs the same rounds, reading `id` and the order's column rather than the job rows and their checksums. A list with `ids` never walks and runs no probe: it reads the named rows by their primary key, in key order when listed by id and otherwise sorted in the order asked, so it reads about as many rows as it names |
 | `jobs_fts`      | Contentless FTS5 index of each job's search words (FEATURES F-3.4), space-separated, so the `ascii` tokenizer splits only where the engine did; triggers write it through the SQL function `bw_search_words`, which the store registers on its connection. A change to that rule ships a migration that indexes every job again. A `job.list` with `ids` reads the named rows by id and tests each query word against `bw_search_words` of the row, the words the index holds, as FTS5 merges a prefix term's whole doclist even for one rowid |
 | `resources`     | Resource metadata and validators                      |
 | `sources`       | Sources and health stats                              |
@@ -1393,6 +1494,8 @@ implementations where available.
 | `request_ctx`   | Encrypted request contexts                            |
 | `removal_work`  | File work a removal owes a job it took off the list (§9.2) from schema v23: the job's id, `trash` or `discard`, the target path, and `attempts`, the starts whose disk refused it. Written with the job's deletion, deleted once the work ends; the next start finishes what a crash or a stop left, reading rows by `attempts`, then id, and keeps a row the disk refuses for the start after, one attempt more |
 | `job_responses` | The last probe's redacted response (§5), one row per job, read only by `job.get` with `include: request`; deleted with its job |
+| `torrents`      | A torrent job's torrent (schema v24): the `.torrent` file's bytes, or the info dictionary peers sent for a magnet link (none until then), the magnet link the job was added with, whose trackers, peers, and `so` the job keeps while its input holds the hashes alone (FEATURES F-2.10), and where each file was placed below the job's folder, so a later change to how names are cleaned never moves a resumed torrent's files; written at the add and when metadata arrives, never by a checkpoint; one priority byte per file (`skip`, `low`, `normal`, `high`), set by the torrent's first write and afterwards rewritten alone when the selection changes, so a later torrent write never undoes a selection; deleted with its job |
+| `torrent_progress` | What a torrent job has done: the verified pieces as a BEP 3 bitfield with their count, each recorded only from the swarm port's `durable { pieces }` event, which follows a flush of its bytes to disk, the payload bytes sent and received over its life, which never go down, and the time it has seeded; written at checkpoints; deleted with its job. A torrent job's own options (`seedRatio`, `seedTime`, `uploadLimit`, `sequential`) and where it is with seeding (`seeding`) are in its options JSON, so the `jobs` table has no column for them |
 | `host_profiles` | Learned per-host connection/speed data                |
 | `plugins`       | Installed plugins (PLUGINS §8) from schema v20: the manifest and `.bwx` package as installed, its digest, whether its signature was verified, why it is disabled (`user`, `faults`, `failed`; none while enabled), granted capabilities, settings (JSON), and, from schema v21, `kv_bytes`, the running total of its `plugin_kv` rows. Listing plugins never reads the package column. Schema v1's placeholder, which no engine wrote, is replaced |
 | `plugin_kv`     | Per-plugin key-value store (PLUGINS §3.2, §6 `kv`): bytes per key, with an optional expiry; deleted with its plugin. An expired key reads as absent and counts for nothing; a write drops the plugin's expired keys and checks its quota (key bytes, value bytes and 64 bytes per row of its live keys) against `plugins.kv_bytes`, which it keeps, in one transaction, and a refused write still drops them, so instances writing at once cannot overrun it and no write reads the plugin's other rows; expired keys are found through `plugin_kv_by_expiry` |
@@ -1896,6 +1999,111 @@ Conventions:
   `events.resync`. `changedCount` and `ids` are new in API version 1 and
   read as `0` and `[]` from an engine that sends neither, which lists
   every changed job in `jobs`.
+- **A job's texts are bounded** (`text_bounds`, `checksum`), so one job's
+  view is a small part of a listing and of a frame:
+
+  | Text | Bound |
+  | --- | --- |
+  | link (`input`), as given and as shown | 64 KiB (`MAX_INPUT_BYTES`) |
+  | folder (`directory`) of a job, a queue, a category, or `storage.default_dir` | 32 KiB (`MAX_DIRECTORY_BYTES`) |
+  | the reason a job failed (`error.message`), which may quote the link | 72 KiB (`MAX_MESSAGE_BYTES`) |
+  | `mime`, the full volume's name (`diskFull.volume`) | 1 KiB (`MAX_LABEL_BYTES`) |
+  | a link's host | 253 bytes (`MAX_HOST_BYTES`) |
+  | an origin: `error.challenge.origin`, `answeredBy`, a redirect's `to` in the log, a connection's `host` | 267 bytes (`MAX_ORIGIN_BYTES`) |
+  | a log entry's `message` | 72 KiB (`MAX_MESSAGE_BYTES`) |
+  | file name | 255 bytes (§6, already) |
+  | header values and request options | 8 KiB each, 64 KiB in all (§9.2 request options, already) |
+  | a checksum's digest; its algorithm's name | 64 bytes; 32 bytes |
+  | checksums a job keeps | 16 (`MAX_CHECKSUMS`): those it had first, later ones dropped; the piece checksums that show why it stopped checking a server's content digests ([§7.6](#76-verification)) only fill what its whole-file ones leave |
+
+  Each text is bounded where it enters the engine, so nothing stored is
+  past its bound. A text a person or a client gives — a link, a folder, a
+  checksum, a name — is refused, by one check in bw-core. bw-rpc
+  applies it where each text is in the params — `job.add`,
+  `job.update`, `job.refreshSource`, `job.probe`,
+  `job.checkDuplicates`, `job.previewNames`, `queue.create`,
+  `queue.update`, and the folder settings — and bw-app again in every
+  add, folder change, and `refreshSource`, so a route that adds without
+  a call (an import) meets it too. The native host's `open` hands links
+  to the add dialog, and so to `job.add`. A server's digest fields past
+  a bound are skipped. Longer is `invalid_input`,
+  with `data.field` (`input` or `directory`), `data.path` where it is
+  (`inputs[3]`, `inputs[3].input`, `options.directory`), and
+  `data.size` `{ bytes, maxBytes }`; the message never quotes it. The
+  link's host is checked as well: past 253 bytes (`MAX_HOST_BYTES`, RFC
+  1035's longest name) no lookup can resolve it, so it is refused with
+  `data.field` `host`, and the HTTP adapter fails a hop to such a host,
+  a redirect's or a plugin's, as `network` with `detail`
+  `unresolved_host` before any lookup, never retried and never quoting
+  it. So every origin the engine shows, a sign-in's `challenge.origin`,
+  `answeredBy`, a redirect's in the log, and a connection's host, is at
+  most 267 bytes (`MAX_ORIGIN_BYTES`). The
+  folder is checked again after category sorting placed the job (its
+  category's folder, by default `storage.default_dir` and the category's
+  name): a job, added or being added, whose placed folder would pass
+  the bound keeps the folder it has without its category's (the folder
+  given, else `storage.default_dir`) and holds `folderKept { reason:
+  "tooLong", category }`; `job.previewNames` places each row as
+  `job.add` does and names the same `folderKept` for the row, refusing
+  nothing. The job holds `folderKept` in its view until sorting places
+  it or its folder is set. A file path whose folder and name together
+  would pass the folder's bound has no other folder to keep: `job.add`
+  refuses its row, `data.path` `inputs[3]`, and never gives it
+  `folderKept`, and `job.previewNames` answers that row `kind:
+  "refused"` with the add's refusal in its `error` (every row's, for a
+  shared folder past its bound). A
+  checksum or name past its bound is `invalid_input` too, quoted only
+  when short. A text a server or the system produces — a failure's
+  reason, a media type, a volume's name, a sign-in's origin, a log
+  entry's message or redirect — is held as a `bounded::Bounded`, which
+  only its cut can make, so it is cut at a character boundary wherever
+  it enters and a write that forgot the bound does not compile; it
+  remembers whether it was cut. A job keeps the names of its cut texts in
+  its options' `cut` and its view lists those it shows in `cut` (a
+  reason only while the job shows its error); a log entry says
+  `isCut: true`. A text a later change replaces is a new one, so it loses
+  the record. The arithmetic: escaped as JSON, a byte takes at most six
+  (a control character), so the link takes at most 384 KiB, the folder
+  192 KiB, the reason 432 KiB, the labels 12 KiB, the name 1.5 KiB, the
+  sign-in realm 3 KiB, and 16 checksums about 7 KiB; with the rest under
+  2 KiB, a view is under 1,040 KiB, and `MAX_VIEW_BYTES` (1,280 KiB) is
+  asserted over the largest one. So a 4 MiB listing holds at least three
+  views and a 16 MiB frame twelve; a link of a few KiB, as nearly all
+  are, lists 1,000.
+- **A job stored before the bounds** is still listed and read: its view
+  shows each text past its bound cut to it, at a character boundary,
+  and names the cut ones in `cut` (`input`, `directory`,
+  `errorMessage`, `mime`, `diskFullVolume`, `origin`), with those cut
+  as they were stored; a view with nothing cut has no `cut`. Its given
+  texts, its log entries, and a last response's `answeredBy` are cut as
+  they are read back, the same way. A connection's host is not stored: it
+  is read from the job's link while it runs, so a link stored before the
+  host bound gives one past it, which is cut to an origin's as it is
+  shown. Cutting as shown or read is only for such rows: since the
+  bounds, nothing is stored past them.
+- **Every reply and event that carries job data has a bound**, built
+  from the bounds above; `reply_bounds` in bw-core's tests builds the
+  worst case of every field at once from these constants, with the link
+  and folder far past their bounds as a job stored before them may hold,
+  and asserts each row but two: the listing row, which the listing's own
+  tests assert (`add_bounds` and `command_bounds` in bw-rpc's), and `job.progress`, whose
+  entries hold no text:
+
+  | Reply or event | What it holds | Bound |
+  | --- | --- | --- |
+  | a job's view: `job.get`, `job.update`, `job.refreshSource`, each listed view, `job.added`, `job.updated`, `job.state` | the texts above, escaped at most six bytes a byte; 16 checksums; `cut`, at most every text's name once | `MAX_VIEW_BYTES` (1,280 KiB) |
+  | `job.add`'s and a command's `jobs` | views by the listing rule | `MAX_LISTED_BYTES` (4 MiB) of views, plus `ids`: at most 100,000 (`MAX_LISTED_IDS`), or for `job.add` its rows, at most 10,000 |
+  | `job.get` `include: ["request"]` | the request options (64 KiB in all); `lastResponse`: at most 64 headers, names 128 bytes, values 256 bytes, `answeredBy` an origin | under 600 KiB escaped |
+  | `include: ["segments"]` | `complete` and `failed`, at most 4,096 ranges each (`MAX_SHOWN_RANGES`); past it both are read in cells of `cellBytes`, a power of two of 64 KiB blocks | 2 × 4,096 pairs of numbers, under 360 KiB |
+  | `include: ["connections"]` | one per open connection, each holding one of the job's connection permits, so at most 32 (`connections.per_job`, `MAX_CONNECTIONS_PER_JOB`); `host` an origin | under 64 KiB |
+  | `include: ["log"]` | the newest entries that fit, oldest first, at most 500; `hasEarlier` when any were left out | `MAX_LOG_BYTES` (1 MiB) |
+  | `job.probe` | `suggestedName` 255 bytes and `mime` 1 KiB, cut and named in `cut`; `publishedChecksum`: a checksum, and the sidecar's link, the probed link with a suffix | under 400 KiB escaped |
+  | a probe's error data | `data.error`: kind, status, detail, `challenge` (an origin, its schemes, a realm of 128 characters) | under 32 KiB |
+  | `job.progress` | per moving job: its id and numbers | 160 bytes a job; past a frame it is `events.resync` (§9.4) |
+
+  So `job.get` with every include is under 4 MiB, well within a frame. The stored job is unchanged, so the engine still
+  downloads the whole link; `cut` lets a client say a text is cut
+  rather than show it as whole.
 - `job.restore` answers by the same rule: `jobs`, the views of the first
   jobs it brought back, `restoredCount`, how many, and `ids`, the ids of
   the first 100,000, in the order they were removed; `filesNotRestored`
@@ -1911,7 +2119,7 @@ Conventions:
 - A client that adds paused pauses every job of the add by its `ids`,
   never by the views listed in `jobs`.
 - No message the engine writes passes the frame limit. A reply that would
-  (a `job.list` page of 1,000 jobs whose links are over 16 KB each, say)
+  (a `job.list` page of 1,000 jobs whose stored views are 16 KB each, say)
   is answered with `internal` and the reason in its place, and the
   connection stays; a notification that would is replaced by
   `events.resync` (§9.4). The engine closes a connection that sends a
@@ -2000,7 +2208,11 @@ Conventions:
   add lists it in `notAdded`), `will_fail { policy }` (`skip` with a name the
   server gave, or `fail`, and a file there: the job is added and fails with
   `file_exists` before fetching), `folder_in_the_way` (policy `overwrite`,
-  a folder there), `unnamed`, and `invalid_name` (a name `job.add` refuses).
+  a folder there), `unnamed`, `invalid_name` (a name `job.add` refuses),
+  and `refused` (a file path too long, which the add refuses at the row,
+  "A job's texts are bounded" above). A row also
+  carries `folderKept` when category sorting would keep its folder, and
+  `error`, the add's refusal of the row, with `refused`.
   The answer comes from the rules the add and each job's plan settle names
   with (`Shared::settle_name`, `plan::name_to_settle`, [§7.5](#75-disk-io)),
   in two passes as they apply them. First each row, in order, claims the
@@ -2369,7 +2581,7 @@ but never quotes a value, as params may hold cookies and tokens.
 | 1101 | `not_found`           | Unknown job, queue, plugin, token, or open undo      |
 | 1102 | `invalid_state`       | Transition not allowed from the current state        |
 | 1103 | `duplicate`           | Input matches an existing job (`data.jobId`)         |
-| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`, or a sign-in's, with `data.error.challenge`, as on a failed job); a refused request option, connection limit, or conflict policy (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `credentials`, `maxConnections`, `conflict`, for `job.add` also `answers` and `stepOptions` (a plugin's values, [PLUGINS §7.5](PLUGINS.md#75-client-contract)), and for `job.refreshSource` also `answers`; `data.path`, where it is in the params, or the saved option's name); a setting a variable, a flag, or the managed policy fixes (`data.locked`: `{ key, layer }`, the layer being `environment`, `flag`, or `policy`); a refused speed limit (`data.field`: `download`, `downloadLimit` (a queue's or a job's; a job's also has `data.path`), `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`); a refused `history.retention` (`data.field`: `history.retention`; `data.rule`: `{ name: "notARetention" }`, `{ name: "notACount" }`, or `{ name: "tooLarge" }` / `{ name: "tooSmall" }` with `range: { unit, min, max }`, `unit` being `days` or `items`); a refused category (`data.field`: `category`, `categories.builtin`, `categories.user`; `data.path`, where it is: `options.category`, `inputs[1].category`, `category`, `filter.category`, `categories.user[2].name`); a refused value of any other setting whose rule is a choice or a range (`data.path`: the key, such as `connections.per_job`; `data.allowed`: `{ name: "oneOf", values }`, `{ name: "wholeNumber", min, max }`, `{ name: "size", min, max }` in bytes, or `{ name: "duration", min, max }` in milliseconds) |
+| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`, or a sign-in's, with `data.error.challenge`, as on a failed job); a refused request option, connection limit, or conflict policy (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `credentials`, `maxConnections`, `conflict`, for `job.add` also `answers` and `stepOptions` (a plugin's values, [PLUGINS §7.5](PLUGINS.md#75-client-contract)), and for `job.refreshSource` also `answers`; `data.path`, where it is in the params, or the saved option's name); a setting a variable, a flag, or the managed policy fixes (`data.locked`: `{ key, layer }`, the layer being `environment`, `flag`, or `policy`); a refused speed limit (`data.field`: `download`, `downloadLimit` (a queue's or a job's; a job's also has `data.path`), `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`); a refused `history.retention` (`data.field`: `history.retention`; `data.rule`: `{ name: "notARetention" }`, `{ name: "notACount" }`, or `{ name: "tooLarge" }` / `{ name: "tooSmall" }` with `range: { unit, min, max }`, `unit` being `days` or `items`); a refused category (`data.field`: `category`, `categories.builtin`, `categories.user`; `data.path`, where it is: `options.category`, `inputs[1].category`, `category`, `filter.category`, `categories.user[2].name`); a refused value of any other setting whose rule is a choice or a range (`data.path`: the key, such as `connections.per_job`; `data.allowed`: `{ name: "oneOf", values }`, `{ name: "wholeNumber", min, max }`, `{ name: "size", min, max }` in bytes, or `{ name: "duration", min, max }` in milliseconds); a link or folder longer than a job's may be, or a link whose host is longer than any name can be (`data.field`: `input`, `directory`, or `host`; `data.path`, where it is: `inputs[3]`, `inputs[3].input`, `options.directory`, `input`, `directory`; `data.size`: `{ bytes, maxBytes }`; §9.2) |
 | 1201 | `unsupported_locator` | No adapter handles the input                         |
 | 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `is_folder`, `unknown_part`, `other`); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the store holds the key in a form it cannot hand back, such as two matching entries or one that is not text, or the key is malformed); a database that fails while the key is looked up is `internal` |
 | 1401 | `plugin`              | Plugin fault, rejected package, or a refusal of the plugin's own (`on-settings-changed`, `on-action`, or `ui.options` returning an error; the plugin's words are `message`, `data.pluginId` names it) |
@@ -2384,7 +2596,10 @@ A failed job carries `error { kind, message, detail?, challenge?, source_id? }` 
 `remote_changed`, `no_source`, `checksum_mismatch`, `storage`,
 `signature_invalid`, `post_process`, `archive_password`,
 `archive_incomplete`, `scan_rejected`, `plugin_fault`, `host_key_unknown`,
-`file_exists` (a file has the job's name under `skip` or `fail`).
+`file_exists` (a file has the job's name under `skip` or `fail`),
+`internal` (Bitwire itself failed: a bug, or damage to its own records,
+such as a swarm job the core built that does not fit its torrent; never
+retried, and never what a plugin reports).
 `detail` says what the failure was beyond its kind, when the engine could
 tell: `unresolved_host`, `untrusted_certificate`, for `file_exists` the
 policy that kept the file (`conflict_skip`, `conflict_fail`) or a folder
@@ -2420,6 +2635,22 @@ deltas rather than full snapshots:
   effect, in bytes per second (absent is unlimited), sent only when it
   changes: by `engine.setLimits`, `settings.patch` or `settings.reset`, and
   by auto mode once it exists (v1.0).
+- `job.state` `{ seq, id, name, previous, current, error?, job? }`: one
+  change of a job's state. `previous` and `current` are the states the
+  change left and entered, `name` is the job's display name at the change,
+  and `error` (kind, detail, message) is what the change recorded about the
+  failure, present exactly when `current` is `failed`; all are taken from
+  the change itself, never from the job at send time. Each change is told
+  once, in the order it happened, and each `previous` is the `current` of
+  the change before it, so a subscriber that is slow to be told is told
+  every change, none twice. `job` is the latest view of the job, as it is
+  when the event is sent and not as it was at the change (it may show a
+  later state, a retry for example); it is absent when the job is gone by
+  then. A client acts on `name`, `previous`, `current` and `error`, never
+  on the state of `job`, and never reads a failure from it, so the shell
+  alerts a completion or failure even when the job is gone. A subscriber
+  that falls too far behind gets `events.resync`, so it never infers a gap
+  from the chain.
 - `job.updated` `{ seq, job, hasMoved }`: the job after the change, and
   whether the change put it in another queue or category (`job.move` to
   another queue, a removed queue's jobs going to the default queue, a
@@ -2661,7 +2892,9 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 | Decompression bomb in post-processing   | Extractor enforces ratio and size limits; runs on a capped worker          |
 | Command injection via `exec` steps      | Placeholders are passed as separate arguments; no shell is invoked         |
 | Executable payloads                     | OS origin marker applied (NFR-S6); optional scanner hand-off (FR-I5)       |
-| Torrent swarm reaching the LAN or localhost | Peers dialled or accepted only at public addresses and ports from 1024, whatever named them (tracker, DHT, PEX, LSD, `x.pe`); local addresses only for a torrent whose tracker is local or with `torrent.allow_local_peers`; the DHT stores at most one BEP 44 item of each kind for strangers (FEATURES F-2.10) |
+| Tracker or peer aimed at another service | A tracker URL whose port is on the Fetch standard's blocked-port list is refused before it is looked up, and a peer a tracker's reply names on such a port, or below 1024, is dropped (`bw_core::net::BLOCKED_PORTS`); peers from DHT, PEX, LSD and a magnet link's `x.pe` are not yet held to the port list (TODO); downloads the person adds are not affected |
+| Torrent swarm reaching the LAN or localhost | Peers dialled or accepted only at public addresses and ports from 1024, whatever named them (tracker, DHT, PEX, LSD, `x.pe`); local addresses only for a torrent whose tracker is local (not yet: it waits for A-6's allow-list, and until then every local tracker is refused) or with `torrent.allow_local_peers`; the DHT stores at most one BEP 44 item of each kind for strangers (FEATURES F-2.10) |
+| Finished torrent file replaced at its path | No piece is sent from a file whose identity changed since it was verified: `StoragePort::open_finished` gives each finished file's size, modification time (in nanoseconds), and `FileIdentity` (device, file id, and change time; the volume serial number and 128-bit file id on Windows), which the job keeps from its finalize; a join that finds any of them changed rechecks that file's pieces before the session may serve them, without seed mode, and pieces that fail are fetched again. A replacement while the session runs is not watched for: that remainder is accepted, as peers' hash checks refuse bad data and the next join rechecks |
 
 **Invisible characters.** One rule, `bw_core::text::invisible`, removes
 every character of Unicode categories Cc, Cf, Zl, and Zp from untrusted

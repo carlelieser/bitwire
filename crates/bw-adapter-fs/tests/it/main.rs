@@ -2,9 +2,11 @@
 //! file (CONTRIBUTING.md, "Tests").
 
 mod exfat;
+mod finished;
 mod folding;
 mod links;
 mod overwrite;
+mod part_store;
 mod refusals;
 mod space;
 mod sparse;

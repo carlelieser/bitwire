@@ -3,7 +3,7 @@
 
 use bw_core::path::PartHandle;
 use bw_core::ports::StoragePort as _;
-use bw_core::torrent::{PartStoreLayout, PieceSet};
+use bw_core::torrent::{PartStoreLayout, PieceSet, SlotTable};
 
 use super::Trial;
 
@@ -39,17 +39,22 @@ impl Trial<'_> {
         piece: u32,
     ) -> Vec<u8> {
         let torrent = self.suite.torrent();
-        let layout = PartStoreLayout::of(torrent);
+        let slots = match store {
+            Some(store) => Some(self.slots(store).await),
+            None => None,
+        };
         let start = u64::from(piece) * torrent.piece_length();
         let mut bytes = vec![0; to_index(torrent.piece_size(u64::from(piece)))];
         for span in torrent.spans_of_piece(u64::from(piece)) {
             let (part, range) = match parts[span.file] {
                 Some(part) => (part, span.range.clone()),
                 None => {
-                    let placed = layout.place(torrent, u64::from(piece), &span);
+                    let placed = slots
+                        .as_ref()
+                        .and_then(|slots| slots.place(torrent, u64::from(piece), &span));
                     (
                         store.expect("a part store"),
-                        placed.expect("a slot for a shared piece"),
+                        placed.unwrap_or_else(|| panic!("piece {piece} has no named slot")),
                     )
                 }
             };
@@ -75,12 +80,33 @@ impl Trial<'_> {
         wanted
     }
 
+    /// Whether some bytes of `piece` belong to a file without a part, so
+    /// they go to the part store.
+    pub(super) fn is_stored(&self, parts: &[Option<PartHandle>], piece: u32) -> bool {
+        let spans = self.suite.torrent().spans_of_piece(u64::from(piece));
+        spans.iter().any(|span| parts[span.file].is_none())
+    }
+
+    /// The slots the part store's header names now.
+    pub(super) async fn slots(&self, store: PartHandle) -> SlotTable {
+        let layout = PartStoreLayout::of(self.suite.torrent());
+        let storage = &self.suite.fixture.storage;
+        let size = storage.size(&store).await.expect("the part store's size");
+        let head = storage.read_at(&store, 0..size.min(layout.header_len())).await;
+        let head = head.expect("read the part store's header");
+        let slots = SlotTable::read(layout, &head, size).expect("the part store's header");
+        slots.expect("a part store with a header")
+    }
+
     /// Every write landed inside a part the session was given: within its
-    /// file's bytes, or in the part store within a slot span of a file
-    /// that has no part.
-    pub(super) fn check_writes(&self, parts: &[Option<PartHandle>], store: Option<PartHandle>) {
+    /// file's bytes, or in the part store within its header or a named
+    /// slot's span of a file that has no part.
+    pub(super) async fn check_writes(&self, parts: &[Option<PartHandle>], store: Option<PartHandle>) {
         let torrent = self.suite.torrent();
-        let allowed = self.store_spans(parts);
+        let allowed = match store {
+            Some(store) => self.store_spans(parts, store).await,
+            None => Vec::new(),
+        };
         for (part, range) in self.storage.writes() {
             if let Some(file) = parts.iter().position(|given| *given == Some(part)) {
                 assert!(
@@ -95,18 +121,23 @@ impl Trial<'_> {
                 .any(|span| span.start <= range.start && range.end <= span.end);
             assert!(
                 is_inside,
-                "a write to the part store outside a skipped file's bytes"
+                "a write to the part store outside its header and a skipped file's bytes"
             );
         }
     }
 
-    fn store_spans(&self, parts: &[Option<PartHandle>]) -> Vec<std::ops::Range<u64>> {
+    async fn store_spans(
+        &self,
+        parts: &[Option<PartHandle>],
+        store: PartHandle,
+    ) -> Vec<std::ops::Range<u64>> {
         let torrent = self.suite.torrent();
-        let layout = PartStoreLayout::of(torrent);
+        let slots = self.slots(store).await;
         let skipped = (0..parts.len()).filter(|&file| parts[file].is_none());
-        skipped
-            .flat_map(|file| layout.spans_of_file(torrent, file))
-            .map(|span| span.store)
+        let spans = skipped.flat_map(|file| slots.spans_of_file(torrent, file));
+        let header = 0..PartStoreLayout::of(torrent).header_len();
+        std::iter::once(header)
+            .chain(spans.map(|span| span.store))
             .collect()
     }
 }

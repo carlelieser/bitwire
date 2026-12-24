@@ -59,7 +59,7 @@ impl State {
         }
         let held = self.trash.give_back(trashed);
         let data = held.ok_or_else(|| error(StorageErrorKind::NotFound, "restore", Some(path)))?;
-        self.files.insert(path.to_owned(), data);
+        self.put_file(path.to_owned(), data);
         Ok(())
     }
 }

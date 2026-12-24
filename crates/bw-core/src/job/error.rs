@@ -25,10 +25,13 @@ pub enum JobErrorKind {
     HostKeyUnknown,
     /// A file has the job's name and `storage.conflict` is `skip` or `fail`.
     FileExists,
+    /// Bitwire itself failed: a bug, or damage to its own records, such as
+    /// a job its core built that does not fit its torrent.
+    Internal,
 }
 
 impl JobErrorKind {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Network,
         Self::HttpStatus,
         Self::Tls,
@@ -46,6 +49,7 @@ impl JobErrorKind {
         Self::PluginFault,
         Self::HostKeyUnknown,
         Self::FileExists,
+        Self::Internal,
     ];
 
     /// The kind with this wire name.
@@ -73,6 +77,7 @@ impl JobErrorKind {
             Self::PluginFault => "plugin_fault",
             Self::HostKeyUnknown => "host_key_unknown",
             Self::FileExists => "file_exists",
+            Self::Internal => "internal",
         }
     }
 }

@@ -18,6 +18,7 @@ mod resolver;
 mod state;
 mod storage;
 mod swarm;
+mod tracker;
 mod verify;
 mod watched_storage;
 
@@ -35,6 +36,7 @@ pub use random::SeededRandom;
 pub use resolver::StaticResolver;
 pub use state::MemoryState;
 pub use storage::{MemoryStorage, StorageOp};
-pub use swarm::{FakeSwarm, Script, Told};
+pub use swarm::{FakeSwarm, Script, SlotNaming, Told};
+pub use tracker::{Announced, FakeTracker};
 pub use verify::{FNV1A_32, FNV1A_64, FnvVerifier};
-pub use watched_storage::WatchedStorage;
+pub use watched_storage::{Access, WatchedStorage};
