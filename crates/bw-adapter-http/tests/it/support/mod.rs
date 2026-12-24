@@ -1,5 +1,9 @@
 //! One source on a test server and one adapter that remembers its sign-ins.
 
+pub mod network;
+pub mod trackers;
+pub mod udp_tracker;
+
 use std::sync::Arc;
 
 use bw_adapter_http::{CertificateDer, HttpProtocol};

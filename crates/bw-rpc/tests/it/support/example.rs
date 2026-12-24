@@ -30,6 +30,12 @@ use url::Url;
 pub struct Example(pub(super) MemoryProtocol, AtomicU8, AtomicUsize);
 
 impl Example {
+    /// Serves `body` at `url`.
+    pub fn serve(&self, url: &str, body: &[u8]) {
+        let locator = Locator::parse(url).expect("test URL");
+        self.0.serve(&locator, body.to_vec());
+    }
+
     /// The probes it got so far, answered or not.
     pub fn probes(&self) -> usize {
         self.2.load(Ordering::SeqCst)
@@ -79,7 +85,11 @@ impl ProtocolPort for Example {
             Locator::Url(url) => url.host_str(),
             _ => None,
         };
-        if host.is_some_and(is_example) { Handles::Host } else { Handles::No }
+        if host.is_some_and(is_example) {
+            Handles::Host
+        } else {
+            Handles::No
+        }
     }
 
     async fn probe(

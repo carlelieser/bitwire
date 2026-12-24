@@ -17,7 +17,7 @@ async fn add(peer: &mut Peer, inputs: &[&str]) -> Vec<Value> {
 async fn wait_for_state(peer: &mut Peer, id: &Value, state: &str) {
     loop {
         let event = peer.notification_named("job.state").await;
-        if &event["id"] == id && event["job"]["state"] == state {
+        if &event["id"] == id && event["current"] == state {
             return;
         }
     }

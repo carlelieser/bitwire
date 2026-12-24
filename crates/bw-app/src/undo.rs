@@ -18,8 +18,9 @@ use crate::{AppError, Engine, fresh};
 pub struct Removed {
     pub(crate) job: JobRecord,
     pub(crate) resources: Vec<ResourceRecord>,
-    /// Its segment maps and sealed request context, as the writes that put
-    /// them back.
+    /// Its segment maps, sealed request context, last response, and a
+    /// torrent job's torrent and progress, as the writes that put them
+    /// back.
     pub(crate) stored: Vec<StateWrite>,
     /// Its log, oldest first, put back with each entry's `seq`.
     pub(crate) log: Vec<LoggedEntry>,
@@ -45,6 +46,14 @@ impl Removed {
         }
         if let Some(response) = belongings.last_response {
             stored.push(StateWrite::PutLastResponse { job: id, response });
+        }
+        if let Some(torrent) = belongings.torrent {
+            let torrent = Box::new(torrent);
+            stored.push(StateWrite::PutTorrent { job: id, torrent });
+        }
+        if let Some(progress) = belongings.torrent_progress {
+            let progress = Box::new(progress);
+            stored.push(StateWrite::PutTorrentProgress { job: id, progress });
         }
         Self {
             job,

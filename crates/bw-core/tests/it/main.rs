@@ -1,6 +1,8 @@
 //! The integration tests: one test binary for the crate, one module per
 //! file (CONTRIBUTING.md, "Tests").
 
+mod announce_bounds;
+mod announce_rules;
 mod api_wire;
 mod bandwidth;
 mod builtin_categories;
@@ -21,6 +23,7 @@ mod job_wire;
 mod listing;
 mod locators_and_ids;
 mod name_folding;
+mod net;
 mod plugin;
 mod plugin_kv;
 mod ports;
@@ -39,6 +42,7 @@ mod support;
 mod swarm_job;
 mod text_bounds;
 mod text_rule;
+mod torrent_announce;
 mod torrent_bencode;
 mod torrent_info_hash;
 mod torrent_layout;

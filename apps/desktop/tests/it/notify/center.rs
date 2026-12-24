@@ -4,13 +4,14 @@
 
 use std::time::Duration;
 
+use super::{failed, finished};
 use bitwire_desktop::clipboard::CopiedLink;
 use bitwire_desktop::notify::activation::parts_of;
 use bitwire_desktop::notify::center::{Delivered, Heard, age_of, answer_of, category_of, part_of_action};
 use bitwire_desktop::notify::content::{Answer, Content, Effect, Kind, Notification, Response};
 use bitwire_desktop::notify::held::BeforeEngine;
 use bitwire_desktop::notify::notifier::ANSWERABLE;
-use bitwire_desktop::notify::wording::{BUTTON_SETS, added, copied_links, failed, finished};
+use bitwire_desktop::notify::wording::{BUTTON_SETS, added, copied_links};
 use bw_core::api::job::JobView;
 
 use super::job;

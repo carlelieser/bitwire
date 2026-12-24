@@ -1,13 +1,14 @@
 //! What the macOS notification center is given and told (ARCHITECTURE §13):
 //! plain objects, built without asking the center anything.
 
+use super::finished;
 use bitwire_desktop::notify::Permission;
 use bitwire_desktop::notify::activation::parts_of;
 use bitwire_desktop::notify::center::category_of;
 use bitwire_desktop::notify::content::{Kind, Notification};
 use bitwire_desktop::notify::macos::permission_of;
 use bitwire_desktop::notify::requests::{arguments_in, categories, content_of};
-use bitwire_desktop::notify::wording::{BUTTON_SETS, finished};
+use bitwire_desktop::notify::wording::BUTTON_SETS;
 use bw_core::api::job::JobView;
 use objc2_user_notifications::{
     UNAuthorizationStatus, UNNotificationActionOptions, UNNotificationCategoryOptions,

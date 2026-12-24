@@ -1,8 +1,9 @@
 use std::collections::HashMap;
 
+use super::{failed, finished};
 use bitwire_desktop::clipboard::CopiedLink;
 use bitwire_desktop::notify::content::{Effect, Response};
-use bitwire_desktop::notify::wording::{AddedJob, added, copied_links, failed, finished, not_added};
+use bitwire_desktop::notify::wording::{AddedJob, added, copied_links, not_added};
 use bw_core::api::job::JobErrorView;
 use serde_json::json;
 
