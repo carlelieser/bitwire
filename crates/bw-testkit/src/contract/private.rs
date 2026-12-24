@@ -24,9 +24,22 @@ async fn a_private_job_reads_back_private(state: &dyn StatePort) {
     commit(state, writes).await;
 
     let read = |id| async move { state.job(id).await.expect("job").expect("stored") };
-    assert!(read(private.id).await.is_private_download, "a private job read back ordinary");
-    assert!(!read(public.id).await.is_private_download, "an ordinary job read back private");
-    commit(state, vec![StateWrite::DeleteJob(private.id), StateWrite::DeleteJob(public.id)]).await;
+    assert!(
+        read(private.id).await.is_private_download,
+        "a private job read back ordinary"
+    );
+    assert!(
+        !read(public.id).await.is_private_download,
+        "an ordinary job read back private"
+    );
+    commit(
+        state,
+        vec![
+            StateWrite::DeleteJob(private.id),
+            StateWrite::DeleteJob(public.id),
+        ],
+    )
+    .await;
 }
 
 async fn a_later_write_keeps_a_job_private(state: &dyn StatePort) {
@@ -45,6 +58,9 @@ async fn a_later_write_keeps_a_job_private(state: &dyn StatePort) {
 
     let stored = state.job(private.id).await.expect("job").expect("stored");
     assert_eq!(stored.completed_bytes, 9, "the write was stored");
-    assert!(stored.is_private_download, "a write made the private job ordinary");
+    assert!(
+        stored.is_private_download,
+        "a write made the private job ordinary"
+    );
     commit(state, vec![StateWrite::DeleteJob(private.id)]).await;
 }

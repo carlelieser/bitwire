@@ -13,8 +13,8 @@ use bw_core::ports::{JobRecord, QueueRecord, StatePort, StateWrite};
 use bw_core::time::Timestamp;
 use bw_store_sqlite::SqliteStore;
 use refinery::Target;
-use rusqlite::{Connection, OptionalExtension};
 use rusqlite::functions::FunctionFlags;
+use rusqlite::{Connection, OptionalExtension};
 
 mod embedded {
     refinery::embed_migrations!("migrations");
@@ -22,19 +22,21 @@ mod embedded {
 
 /// The schema before private downloads.
 const BEFORE_PRIVATE: i32 = 26;
-/// One word each, as the search index holds the words of a name and link.
-const SENTINELS: [&str; 4] = ["sentinelname", "sentinelhost", "sentinelpath", "sentinelquery"];
+/// One word each, as the search index holds the words of a name and link,
+/// each starting with a letter of its own: the index stores a word after
+/// the shared start of the word before it, which would hide it from a scan.
+const SENTINELS: [&str; 4] = ["zebraname", "yakhost", "walruspath", "vulturequery"];
 
 fn job(n: u64, is_private: bool) -> JobRecord {
     JobRecord {
-        name: "sentinelname.iso".to_owned(),
+        name: "zebraname.iso".to_owned(),
         created_at: Timestamp(1),
         category: bw_core::category::OTHER.to_owned(),
         is_private_download: is_private,
         ..JobRecord::queued(
             JobId::from_parts(n, u128::from(n)),
             QueueId::from_parts(1, 1),
-            Locator::parse("https://sentinelhost.example/sentinelpath?sentinelquery").expect("URL"),
+            Locator::parse("https://yakhost.example/walruspath?vulturequery").expect("URL"),
         )
     }
 }
@@ -108,7 +110,11 @@ async fn deleting_a_private_job_without_a_context_leaves_no_trace_on_disk() {
         .expect("delete");
 
     assert_eq!(wal_len(dir.path()), 0, "the WAL still holds frames");
-    assert_eq!(held(dir.path()), Vec::<&str>::new(), "the deleted job is still on disk");
+    assert_eq!(
+        held(dir.path()),
+        Vec::<&str>::new(),
+        "the deleted job is still on disk"
+    );
     drop(store);
 }
 
@@ -131,7 +137,11 @@ async fn a_reader_held_across_the_delete_sees_the_wal_emptied_once_it_closes() {
     store.job(private.id).await.expect("the next call");
 
     assert_eq!(wal_len(dir.path()), 0, "the WAL still holds frames");
-    assert_eq!(held(dir.path()), Vec::<&str>::new(), "the deleted job is still on disk");
+    assert_eq!(
+        held(dir.path()),
+        Vec::<&str>::new(),
+        "the deleted job is still on disk"
+    );
     drop(store);
 }
 
@@ -142,12 +152,19 @@ async fn the_search_index_deletes_securely_on_sqlite_3_44_or_later() {
     let connection = Connection::open(dir.path().join("bitwire.db")).expect("open");
 
     let option: Option<i64> = connection
-        .query_row("SELECT v FROM jobs_fts_config WHERE k = 'secure-delete'", [], |row| row.get(0))
+        .query_row(
+            "SELECT v FROM jobs_fts_config WHERE k = 'secure-delete'",
+            [],
+            |row| row.get(0),
+        )
         .optional()
         .expect("read the option");
 
     let version = rusqlite::version_number();
-    assert!(version >= 3_044_000, "SQLite {version} has no secure-delete for FTS5");
+    assert!(
+        version >= 3_044_000,
+        "SQLite {version} has no secure-delete for FTS5"
+    );
     assert_eq!(option, Some(1));
     drop(store);
 }
@@ -166,7 +183,10 @@ fn before_private(path: &Path, id: JobId) {
         .expect("the schema before private downloads");
     let queue = QueueId::from_parts(1, 1).to_string();
     connection
-        .execute("INSERT INTO queues (id, name, max_active) VALUES (?1, 'Main', 3)", [&queue])
+        .execute(
+            "INSERT INTO queues (id, name, max_active) VALUES (?1, 'Main', 3)",
+            [&queue],
+        )
         .expect("queue");
     connection
         .execute(
@@ -185,14 +205,23 @@ async fn the_marker_reads_back_after_a_reopen_and_older_rows_read_ordinary() {
     before_private(&path, old);
     let store = SqliteStore::open(&path).expect("migrate");
     let private = job(1, true);
-    store.commit(vec![StateWrite::put_job(private.clone())]).await.expect("store");
+    store
+        .commit(vec![StateWrite::put_job(private.clone())])
+        .await
+        .expect("store");
     drop(store);
 
     let store = SqliteStore::open(&path).expect("reopen");
 
     let read = |id| store.job(id);
     assert!(!read(old).await.expect("read").expect("old").is_private_download);
-    assert!(read(private.id).await.expect("read").expect("private").is_private_download);
+    assert!(
+        read(private.id)
+            .await
+            .expect("read")
+            .expect("private")
+            .is_private_download
+    );
 }
 
 #[tokio::test]

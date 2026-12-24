@@ -31,7 +31,10 @@ async fn a_private_add_reads_back_private_in_get_and_list() {
     let mut peer = held().await;
 
     let added = peer
-        .ok("job.add", json!({ "inputs": [URL], "options": { "private": true } }))
+        .ok(
+            "job.add",
+            json!({ "inputs": [URL], "options": { "private": true } }),
+        )
         .await;
 
     let id = added["jobs"][0]["id"].clone();
@@ -50,7 +53,10 @@ async fn an_entrys_own_private_wins_over_the_shared_one() {
     ]);
 
     let added = peer
-        .ok("job.add", json!({ "inputs": inputs, "options": { "private": true } }))
+        .ok(
+            "job.add",
+            json!({ "inputs": inputs, "options": { "private": true } }),
+        )
         .await;
 
     let own = is_private(&mut peer, &added["jobs"][0]["id"]).await;
@@ -76,7 +82,9 @@ async fn job_update_cannot_change_private() {
     let added = peer.ok("job.add", json!({ "inputs": [URL] })).await;
     let id = added["jobs"][0]["id"].clone();
 
-    let refused = peer.call("job.update", json!({ "id": id, "private": true })).await;
+    let refused = peer
+        .call("job.update", json!({ "id": id, "private": true }))
+        .await;
 
     let error = refused.error.expect("refused");
     assert_eq!(error.code, ErrorKind::InvalidParams.code());

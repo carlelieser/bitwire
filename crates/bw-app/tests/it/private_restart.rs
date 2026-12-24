@@ -37,7 +37,9 @@ async fn a_failed_private_job_is_private_after_a_restart_and_retry_finishes_it()
     let refused = AdapterFailure::new(JobErrorKind::LinkExpired, Retry::Fatal, "403");
     first.protocol.fail_next_probe(refused);
     let id = first.engine.add(private()).await.expect("add").id;
-    first.wait_for(id, |job| matches!(job.state, State::Failed(_))).await;
+    first
+        .wait_for(id, |job| matches!(job.state, State::Failed(_)))
+        .await;
     first.engine.stop().await;
 
     let restarted = Fixture::start_on(Arc::clone(&state), GatedProtocol::open()).await;
@@ -60,14 +62,21 @@ async fn paused_and_queued_private_jobs_are_private_after_a_restart() {
         start: AddStart::Paused,
         ..Batch::default()
     };
-    let paused = first.engine.add_batch(vec![private()], paused).await.expect("add");
+    let paused = first
+        .engine
+        .add_batch(vec![private()], paused)
+        .await
+        .expect("add");
     let queued = first.engine.add(private()).await.expect("add").id;
     first.engine.stop().await;
 
     let restarted = Fixture::start_on(Arc::clone(&state), GatedProtocol::held()).await;
 
     for id in [paused.jobs[0].id, queued] {
-        assert!(stored(&state, id).await.is_private_download, "{id} is ordinary now");
+        assert!(
+            stored(&state, id).await.is_private_download,
+            "{id} is ordinary now"
+        );
     }
     drop(restarted);
 }
@@ -110,7 +119,11 @@ async fn a_finished_private_row_is_deleted_as_the_engine_starts() {
 
     let fixture = Fixture::start_on(Arc::clone(&state), GatedProtocol::held()).await;
 
-    assert_eq!(state.job(finished.id).await.expect("read"), None, "the row outlived the start");
+    assert_eq!(
+        state.job(finished.id).await.expect("read"),
+        None,
+        "the row outlived the start"
+    );
     assert_eq!(stored(&state, kept.id).await.state, State::Complete);
     drop(fixture);
 }

@@ -15,8 +15,10 @@ use crate::{SqliteStore, latest_schema, migrate, scrub};
 
 const PRIVATE: JobId = JobId::from_parts(1, 1);
 const PUBLIC: JobId = JobId::from_parts(2, 2);
-/// One word each, as the search index holds the words of a name and link.
-const SENTINELS: [&str; 4] = ["scrubname", "scrubhost", "scrubpath", "scrubsealed"];
+/// One word each, as the search index holds the words of a name and link,
+/// each starting with a letter of its own: the index stores a word after
+/// the shared start of the word before it, which would hide it from a scan.
+const SENTINELS: [&str; 4] = ["lemurname", "marmothost", "ocelotpath", "pumasealed"];
 
 fn job(id: JobId, name: &str, link: &str, is_private: bool) -> JobRecord {
     JobRecord {
@@ -41,11 +43,16 @@ async fn stored(path: &Path) {
         download_limit: None,
         position: 0,
     };
-    let private = job(PRIVATE, "scrubname.iso", "https://scrubhost.example/scrubpath", true);
+    let private = job(
+        PRIVATE,
+        "lemurname.iso",
+        "https://marmothost.example/ocelotpath",
+        true,
+    );
     let public = job(PUBLIC, "kept.iso", "https://example.com/kept.iso", false);
     let sealed = SealedContext {
         nonce: vec![7; 24],
-        ciphertext: b"scrubsealed".to_vec(),
+        ciphertext: b"pumasealed".to_vec(),
     };
     let entry = LogEntry {
         at: Timestamp(1),
@@ -119,11 +126,17 @@ async fn a_copy_a_crash_left_unscrubbed_is_deleted_at_the_next_open() {
     let copy = scrub::copy_path(&path, latest_schema());
     scrub::write_copy(&connection, &copy).expect("copy");
     drop(connection);
-    assert!(scanned(dir.path(), "scrub").1, "the crash left the private job behind");
+    assert!(
+        scanned(dir.path(), "scrub").1,
+        "the crash left the private job behind"
+    );
 
     let store = SqliteStore::open(&path).expect("open");
 
-    assert!(scanned(dir.path(), "scrub").0.is_empty(), "the copy is still on disk");
+    assert!(
+        scanned(dir.path(), "scrub").0.is_empty(),
+        "the copy is still on disk"
+    );
     assert!(!scanned(dir.path(), "pre").1);
     drop(store);
 }
@@ -134,12 +147,19 @@ async fn a_copy_that_cannot_be_scrubbed_is_deleted_and_refuses_the_migration() {
     let path = dir.path().join("bitwire.db");
     stored(&path).await;
     let connection = Connection::open(&path).expect("open");
-    let refuse = "CREATE TRIGGER refuse_deletes BEFORE DELETE ON jobs BEGIN SELECT RAISE(ABORT, 'refused'); END;";
+    let refuse =
+        "CREATE TRIGGER refuse_deletes BEFORE DELETE ON jobs BEGIN SELECT RAISE(ABORT, 'refused'); END;";
     connection.execute_batch(refuse).expect("trigger");
 
     let refused = migrate::back_up(&connection, &path, latest_schema());
 
     assert!(refused.is_err(), "the migration went on");
-    assert!(scanned(dir.path(), "scrub").0.is_empty(), "the copy is still on disk");
-    assert!(scanned(dir.path(), "pre").0.is_empty(), "an unscrubbed backup was kept");
+    assert!(
+        scanned(dir.path(), "scrub").0.is_empty(),
+        "the copy is still on disk"
+    );
+    assert!(
+        scanned(dir.path(), "pre").0.is_empty(),
+        "an unscrubbed backup was kept"
+    );
 }

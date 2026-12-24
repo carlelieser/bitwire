@@ -82,7 +82,11 @@ async fn started(data: &Path, folder: &Path, protocol: Arc<MemoryProtocol>) -> P
     let engine = Engine::start(ports, settings, Layers::default())
         .await
         .expect("engine starts");
-    Private { store, events, engine }
+    Private {
+        store,
+        events,
+        engine,
+    }
 }
 
 fn private(input: &Locator, has_context: bool) -> NewJob {
@@ -98,7 +102,11 @@ fn private(input: &Locator, has_context: bool) -> NewJob {
     };
     NewJob {
         name: Some(NAME.to_owned()),
-        context: if has_context { context.bound_to(input) } else { RequestContext::default() },
+        context: if has_context {
+            context.bound_to(input)
+        } else {
+            RequestContext::default()
+        },
         is_private_download: true,
         ..add.into()
     }
@@ -124,7 +132,10 @@ fn holding_sentinels(data: &Path) -> Vec<(PathBuf, &'static str)> {
     let read = files(data);
     let names: Vec<String> = read.iter().map(|path| path.display().to_string()).collect();
     let backup = format!("bitwire.db.pre-{BEFORE_PRIVATE}");
-    assert!(names.iter().any(|name| name.ends_with(&backup)), "the backup was not read: {names:?}");
+    assert!(
+        names.iter().any(|name| name.ends_with(&backup)),
+        "the backup was not read: {names:?}"
+    );
     let mut held = Vec::new();
     for path in read {
         let bytes = std::fs::read(&path).expect("readable");
@@ -143,7 +154,10 @@ async fn ended(private: &Private, id: JobId) {
 }
 
 async fn runs_to_its_end_leaving_nothing(has_context: bool) {
-    let (data, folder) = (tempfile::tempdir().expect("data"), tempfile::tempdir().expect("folder"));
+    let (data, folder) = (
+        tempfile::tempdir().expect("data"),
+        tempfile::tempdir().expect("folder"),
+    );
     before_private(&data.path().join("bitwire.db"));
     let input = Locator::parse(LINK).expect("link");
     let protocol = Arc::new(MemoryProtocol::default());
@@ -161,9 +175,16 @@ async fn runs_to_its_end_leaving_nothing(has_context: bool) {
         ..JobMatch::default()
     };
     assert_eq!(opened.store.count_jobs(&search).await.expect("search"), 0);
-    let kept: Vec<Vec<u8>> = files(folder.path()).iter().map(|file| std::fs::read(file).expect("read")).collect();
+    let kept: Vec<Vec<u8>> = files(folder.path())
+        .iter()
+        .map(|file| std::fs::read(file).expect("read"))
+        .collect();
     assert_eq!(kept, [b"the private file".to_vec()], "the file is kept, alone");
-    assert_eq!(holding_sentinels(data.path()), Vec::new(), "the data folder remembers it");
+    assert_eq!(
+        holding_sentinels(data.path()),
+        Vec::new(),
+        "the data folder remembers it"
+    );
     opened.engine.stop().await;
 }
 

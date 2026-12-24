@@ -137,7 +137,11 @@ fn only_clears(writes: &[StateWrite]) -> bool {
 #[async_trait]
 impl StatePort for FaultyState {
     async fn commit(&self, writes: Vec<StateWrite>) -> Result<(), StateError> {
-        if self.death.as_ref().is_some_and(|died| died.load(Ordering::SeqCst)) {
+        if self
+            .death
+            .as_ref()
+            .is_some_and(|died| died.load(Ordering::SeqCst))
+        {
             return Err(StateError::new(StateErrorKind::Io, "disk I/O error"));
         }
         let is_completion = writes

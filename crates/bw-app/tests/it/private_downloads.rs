@@ -57,7 +57,9 @@ async fn added(fixture: &Fixture, new: NewJob) -> JobId {
 async fn ended(fixture: &Fixture, id: JobId) {
     let events = &fixture.events;
     fixture
-        .until("the private job's end", || events.events().iter().any(|event| is_complete(event, id)))
+        .until("the private job's end", || {
+            events.events().iter().any(|event| is_complete(event, id))
+        })
         .await;
 }
 
@@ -74,7 +76,11 @@ async fn a_private_job_leaves_the_store_in_the_commit_that_completes_it() {
     let id = added(&fixture, private(Some(KEY))).await;
     ended(&fixture, id).await;
 
-    assert_eq!(inner.job(id).await.expect("read"), None, "the row outlived its end");
+    assert_eq!(
+        inner.job(id).await.expect("read"),
+        None,
+        "the row outlived its end"
+    );
     assert_eq!(inner.request_context(id).await.expect("read"), None);
     assert_eq!(inner.last_response(id).await.expect("read"), None);
     assert!(inner.job_log(id, None).await.expect("read").entries.is_empty());
@@ -89,11 +95,16 @@ async fn its_end_names_it_and_then_tells_of_its_removal() {
     let id = added(&fixture, private(None)).await;
     ended(&fixture, id).await;
     fixture
-        .until("job.removed", || fixture.events.events().iter().any(|event| is_removed(event, id)))
+        .until("job.removed", || {
+            fixture.events.events().iter().any(|event| is_removed(event, id))
+        })
         .await;
 
     let events = fixture.events.events();
-    let end = events.iter().position(|event| is_complete(event, id)).expect("the end");
+    let end = events
+        .iter()
+        .position(|event| is_complete(event, id))
+        .expect("the end");
     let DomainEvent::JobState { name, .. } = &events[end] else {
         unreachable!("the end is a state change");
     };
@@ -121,7 +132,10 @@ async fn its_link_and_its_key_add_again_as_new_once_it_ends() {
     let first = added(&fixture, private(Some(KEY))).await;
     ended(&fixture, first).await;
 
-    let again = fixture.engine.add_all(vec![private(Some(KEY))], OnDuplicate::Error).await;
+    let again = fixture
+        .engine
+        .add_all(vec![private(Some(KEY))], OnDuplicate::Error)
+        .await;
 
     let again = again.expect("no duplicate and no key holds it");
     assert!(again.same_add.is_empty());
@@ -145,7 +159,9 @@ async fn a_private_rows_fingerprint_says_it_is_private() {
 
     added(&fixture, row).await;
 
-    let form = format!(r#"{{"checksums":[],"input":"{URL}","private":true,"request":{{"answers":[],"headers":[]}}}}"#);
+    let form = format!(
+        r#"{{"checksums":[],"input":"{URL}","private":true,"request":{{"answers":[],"headers":[]}}}}"#
+    );
     let held = fixture.state.held_keys(&[key]).await.expect("read");
     let stored: Vec<Fingerprint> = held.iter().map(|held| held.fingerprint).collect();
     assert_eq!(stored, [Fingerprint::of(form.as_bytes())]);
@@ -185,7 +201,9 @@ async fn the_engine_log_names_a_private_job_by_its_id_and_never_its_host() {
     let expired = AdapterFailure::new(JobErrorKind::LinkExpired, Retry::Fatal, "403");
     fixture.protocol.fail_next_probe(expired);
     let id = added(&fixture, private(None)).await;
-    fixture.wait_for(id, |job| matches!(job.state, State::Failed(_))).await;
+    fixture
+        .wait_for(id, |job| matches!(job.state, State::Failed(_)))
+        .await;
 
     let read = fixture.engine.last_response(id).await.expect("read as none");
     fixture.engine.retry(id, false).await.expect("retry");
@@ -196,6 +214,12 @@ async fn the_engine_log_names_a_private_job_by_its_id_and_never_its_host() {
     while let Ok(line) = warnings.try_recv() {
         lines.push(line);
     }
-    assert!(lines.iter().any(|line| line.contains(&id.to_string())), "{lines:?}");
-    assert!(!lines.iter().any(|line| line.contains("example.com")), "{lines:?}");
+    assert!(
+        lines.iter().any(|line| line.contains(&id.to_string())),
+        "{lines:?}"
+    );
+    assert!(
+        !lines.iter().any(|line| line.contains("example.com")),
+        "{lines:?}"
+    );
 }
