@@ -3,6 +3,7 @@
 //! go, which of them download, and when seeding stops. Everything here
 //! reads untrusted input, so each parser is bounded by `limits`.
 
+pub mod announce;
 pub mod bencode;
 mod error;
 mod files;
@@ -19,6 +20,7 @@ mod piece_set;
 mod pieces;
 mod seeding;
 mod selection;
+mod stored;
 mod trackers;
 
 pub use error::{MetainfoError, MetainfoErrorKind};
@@ -32,4 +34,5 @@ pub use piece_set::PieceSet;
 pub use pieces::FileSpan;
 pub use seeding::{Ratio, SeedLimits, SeedProgress, SeedStop, Seeding};
 pub use selection::{FilePriority, SelectedFiles, Selection};
+pub use stored::{SeedLimit, StoredMetainfo, SwarmOptions, TorrentProgress, TorrentRecord};
 pub use trackers::{Sources, Trackers};
