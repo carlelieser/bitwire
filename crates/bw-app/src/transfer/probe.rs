@@ -1,6 +1,7 @@
 //! Probing the source, once the host's quiet period allows it, and storing
 //! what the probe found.
 
+use bw_core::bounded::Label;
 use bw_core::checksum::{ChecksumOrigin, with_added, with_found};
 use bw_core::ids::JobId;
 use bw_core::job::Event;
@@ -10,11 +11,11 @@ use bw_core::response::ProbeResponse;
 use super::Attempt;
 use super::remote::Remote;
 use crate::actor::Halt;
+use crate::caps::{HostCaps, Permit};
+use crate::gateway::Probing;
 use crate::halt::protocol_failure;
-use crate::hosts;
 use crate::jobs::Change;
 use crate::plan::Plan;
-use crate::retry::Backoff;
 use crate::{category, log};
 
 impl Attempt<'_> {
@@ -31,7 +32,7 @@ impl Attempt<'_> {
             event: Event::ProbeSucceeded,
             command: "probe",
             edit: |job: &mut JobRecord| {
-                job.mime = probe.mime.as_ref().map(ToString::to_string);
+                job.mime = probe.mime.as_ref().map(|mime| Label::cut(mime.to_string()));
                 // The file was named by this attempt's plan only if no
                 // probe came before.
                 if job.has_ranges.is_none() {
@@ -65,25 +66,43 @@ impl Attempt<'_> {
     }
 
     /// Probes once the host's quiet period is over, waiting in `Waiting`
-    /// until then. A `Retry-After` reply quiets the host for every job.
+    /// until then, over a connection the caps allow. The probe lets go of
+    /// it as it returns, before the job's own connections wait for theirs,
+    /// claiming a place until they do, so the job keeps its turn. A
+    /// `Retry-After` reply has quieted the host for every job by then.
     pub(super) async fn probe(&mut self, remote: &Remote) -> Result<Probe, Halt> {
-        let (caps, clock) = (&self.shared.caps, &*self.shared.jobs.clock);
-        let quiet = hosts::key(&remote.source.locator).map(|host| caps.quiet(&host));
-        if let Some(quiet) = quiet.as_ref().filter(|_| !self.is_quiet_waived) {
-            self.wait_for_host(quiet).await?;
-        }
-        let options = self.shared.settings.get().request_options();
+        let caps = self.shared.caps.for_job(&remote.source, self.id);
+        let mut permit = self.probe_permit(&caps).await?;
+        let probing = Probing {
+            context: &remote.context,
+            options: self.shared.settings.get().request_options(),
+        };
         let probe = self
-            .until_stopped(remote.protocol.probe(&remote.source, &remote.context, options))
+            .until_stopped(remote.protocol.probe(&mut permit, probing))
             .await?;
-        if let (Err(ProtocolError::Failed(failure)), Some(quiet)) = (&probe, &quiet) {
-            let backoff = Backoff::from(&*self.shared.settings.get());
-            quiet.hold_back(failure, clock.now(), &backoff);
-        }
+        self.wanting = caps.claim();
+        drop(permit);
         if let Err(error) = &probe {
             self.keep_failed_response(error).await?;
         }
         probe.map_err(protocol_failure)
+    }
+
+    /// A place under `caps`, first come, first served, once the host's
+    /// quiet period allows; a reply that quieted the host while this
+    /// waited sends it back to wait that out. A stop ends either wait.
+    async fn probe_permit(&mut self, caps: &HostCaps) -> Result<Permit, Halt> {
+        let quiet = caps.quiet().filter(|_| !self.is_quiet_waived);
+        loop {
+            if let Some(quiet) = quiet {
+                self.wait_for_host(quiet).await?;
+            }
+            let permit = self.until_stopped(caps.acquire()).await?;
+            let now = self.shared.jobs.clock.now();
+            if quiet.is_none_or(|quiet| quiet.until(now).is_none()) {
+                return Ok(permit);
+            }
+        }
     }
 
     /// The response that failed the probe replaces the stored one; a failure

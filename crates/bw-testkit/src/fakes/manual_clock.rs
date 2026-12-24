@@ -20,7 +20,9 @@ pub struct Sleeper {
 /// Virtual time that moves only when the test calls [`ManualClock::advance`]
 /// or [`ManualClock::advance_to`]. A `sleep` waits until the clock reaches
 /// its due time, so the test picks the exact moment each timer fires, and
-/// sees who waits through [`ManualClock::sleeping`].
+/// sees who waits through [`ManualClock::sleeping`]. The machine can be put
+/// to sleep with [`ManualClock::suspend`], and the wall clock set apart
+/// with [`ManualClock::set_wall_skew`].
 #[derive(Debug)]
 pub struct ManualClock {
     start: Instant,
@@ -33,6 +35,10 @@ pub struct ManualClock {
 #[derive(Debug, Default)]
 struct Inner {
     elapsed: Duration,
+    /// Time the machine spent asleep, which monotonic time leaves out.
+    asleep: Duration,
+    /// How many seconds the wall clock reads off.
+    wall_skew: i64,
     next_id: u64,
     pending: BTreeMap<u64, Pending>,
 }
@@ -76,6 +82,18 @@ impl ManualClock {
                 .collect()
         };
         wakers.into_iter().for_each(Waker::wake);
+    }
+
+    /// The machine sleeps for `duration`: the wall clock and
+    /// [`ClockPort::since_boot`] move on, monotonic time does not, and no
+    /// sleep wakes.
+    pub fn suspend(&self, duration: Duration) {
+        self.lock().asleep += duration;
+    }
+
+    /// The wall clock reads `seconds` off from here on; negative is behind.
+    pub fn set_wall_skew(&self, seconds: i64) {
+        self.lock().wall_skew = seconds;
     }
 
     /// The pending sleeps, in the order they began.
@@ -167,8 +185,14 @@ impl ClockPort for ManualClock {
     }
 
     fn wall(&self) -> Timestamp {
-        let seconds = i64::try_from(self.elapsed().as_secs()).unwrap_or(i64::MAX);
-        Timestamp(self.start_wall.0.saturating_add(seconds))
+        let skew = self.lock().wall_skew;
+        let seconds = i64::try_from(self.since_boot().as_secs()).unwrap_or(i64::MAX);
+        Timestamp(self.start_wall.0.saturating_add(seconds).saturating_add(skew))
+    }
+
+    fn since_boot(&self) -> Duration {
+        let inner = self.lock();
+        inner.elapsed + inner.asleep
     }
 
     async fn sleep(&self, duration: Duration) {

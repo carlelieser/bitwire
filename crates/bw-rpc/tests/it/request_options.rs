@@ -38,7 +38,7 @@ async fn request_options_are_accepted_and_never_reported_back() {
     loop {
         let event = peer.notification_named("job.state").await;
         assert_hidden("job.state", &event);
-        if event["id"] == id && event["job"]["state"] == "complete" {
+        if event["id"] == id && event["current"] == "complete" {
             break;
         }
     }

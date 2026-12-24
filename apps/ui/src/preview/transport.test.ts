@@ -84,7 +84,7 @@ describe("FakeTransport", () => {
     const info = await transport.connect();
 
     expect(changes).toEqual([{ kind: "stopped" }]);
-    expect(info.apiVersion).toBe(2);
+    expect(info.apiVersion).toBe(1);
   });
 
   it("never comes back when the plan has no recovery", async () => {

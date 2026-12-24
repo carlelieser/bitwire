@@ -1,15 +1,20 @@
 //! The integration tests: one test binary for the crate, one module per
 //! file (CONTRIBUTING.md, "Tests").
 
+mod ageing_batches;
 mod category_migration;
 mod challenge_migration;
 mod checkpoint_writes;
+mod completion_migration;
 mod conflict;
 mod counts_agreement;
+mod cut;
 mod erased;
 mod find_agreement;
 mod find_cursor;
+mod history_plan;
 mod ids_search;
+mod kept_options;
 mod last_response;
 mod log;
 mod plugin_migration;
@@ -21,4 +26,3 @@ mod search_index;
 mod search_migration;
 mod store;
 mod support;
-mod truncated;

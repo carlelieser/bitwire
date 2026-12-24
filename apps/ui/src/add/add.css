@@ -125,13 +125,14 @@
   min-width: 0;
 }
 
-/* A failed row has no size or type, so its reason takes their room. */
-.add-entry-status.is-failed {
+/* A row the probe told nothing has no size or type, so its reason takes their room. */
+.add-entry-status.is-unanswered {
   grid-column: 4 / -1;
   justify-content: flex-end;
 }
 
-.add-entry-status .failed {
+.add-entry-status .failed,
+.add-entry-status .info {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -139,11 +140,22 @@
   color: var(--danger);
 }
 
+/* The engine sent no probe: info, not a failure. */
+.add-entry-status .info {
+  color: var(--accent-ink);
+}
+
 .add-entry-status .failed-reason {
   overflow: hidden;
   font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line) var(--type-caption-family);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* A sentence to act on, such as a path too long's, is read whole. */
+.add-entry-status.is-wrapping .failed-reason {
+  white-space: normal;
+  text-align: end;
 }
 
 .add-spinner {

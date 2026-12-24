@@ -7,7 +7,7 @@ import type { FakeEngine } from "./engine";
 import { refused } from "./refusals";
 import type { ConnectionPlan } from "./scenario";
 
-export const ENGINE_INFO: EngineInfo = { engine: "0.1.0-preview", apiVersion: 2, dataDir: "/Users/preview/Library/Application Support/Bitwire" };
+export const ENGINE_INFO: EngineInfo = { engine: "0.1.0-preview", apiVersion: 1, dataDir: "/Users/preview/Library/Application Support/Bitwire" };
 
 type Listener = (notification: EngineNotification) => void;
 type Handler = (params?: unknown) => Promise<unknown>;

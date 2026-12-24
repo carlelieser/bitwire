@@ -79,13 +79,7 @@ fn hello_requests_serialize_as_json_rpc() {
 #[test]
 fn version_selection_needs_a_common_version() {
     assert_eq!(select_version(&[3, 1]), Some(1));
-    assert_eq!(select_version(&[4]), None);
-}
-
-#[test]
-fn a_client_of_both_versions_gets_the_newer_and_one_of_the_first_still_gets_it() {
-    assert_eq!(select_version(&[2, 1]), Some(2));
-    assert_eq!(select_version(&[1]), Some(1));
+    assert_eq!(select_version(&[2]), None);
 }
 
 #[test]

@@ -7,7 +7,10 @@
 //! - [`executable`]: programs a test writes and then runs.
 //! - [`fuzz`]: fuzz target bodies for cargo-fuzz and the smoke test.
 //! - [`fuzz_smoke`]: runs fuzz targets on seeds and mutations on stable Rust.
+//! - [`plugin_fixture`]: the plugin host's fixture plugin, built for tests.
 //! - [`server`]: an HTTP server that drops, stalls, corrupts, and lies on cue.
+//! - [`torrent`]: `.torrent` files built from file contents, and fuzz
+//!   targets for the core's torrent parsers.
 
 // The one library that may print: it runs only in tests and benchmarks,
 // whose output a person reads.
@@ -19,4 +22,6 @@ pub mod executable;
 pub mod fakes;
 pub mod fuzz;
 pub mod fuzz_smoke;
+pub mod plugin_fixture;
 pub mod server;
+pub mod torrent;

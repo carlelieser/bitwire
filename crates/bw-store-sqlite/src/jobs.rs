@@ -2,6 +2,7 @@
 
 use std::collections::HashSet;
 
+use bw_core::bounded::{Label, Message};
 use bw_core::category::Categories;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::locator::Locator;
@@ -9,20 +10,21 @@ use bw_core::ports::{AuthChallenge, DiskFull, FailureDetail, JobRecord};
 use bw_core::time::Timestamp;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
-use crate::checksums;
 use crate::codec::{
-    corrupt, decode_conflict, decode_directory, decode_download_limit, decode_file_replaced,
-    decode_max_connections, decode_state, decode_truncated, encode_locator, encode_options, encode_state,
+    corrupt, decode_conflict, decode_cut, decode_directory, decode_download_limit, decode_file_replaced,
+    decode_folder_kept, decode_max_connections, decode_state, encode_locator, encode_options, encode_state,
     from_sql_int, parsed, to_sql_int,
 };
+use crate::{checksums, swarm_options};
 
-const PUT_JOB: &str = "INSERT INTO jobs (id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision, category, is_category_chosen, is_folder_by_category, error_challenge)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28)
+const PUT_JOB: &str = "INSERT INTO jobs (id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision, category, is_category_chosen, is_folder_by_category, error_challenge, completion_seq, ages_from, ageing_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31)
      ON CONFLICT (id) DO UPDATE SET
          queue_id = excluded.queue_id, name = excluded.name, input = excluded.input,
          state = excluded.state, total_bytes = excluded.total_bytes,
          completed_bytes = excluded.completed_bytes, created_at = excluded.created_at,
-         completed_at = excluded.completed_at, options = excluded.options, position = excluded.position,
+         completed_at = excluded.completed_at, options = bw_kept_options(jobs.options, excluded.options),
+         position = excluded.position,
          error_message = excluded.error_message, mime = excluded.mime, has_ranges = excluded.has_ranges,
          started_at = excluded.started_at, elapsed_seconds = excluded.elapsed_seconds,
          disk_full_volume = excluded.disk_full_volume, disk_full_needed = excluded.disk_full_needed,
@@ -32,20 +34,24 @@ const PUT_JOB: &str = "INSERT INTO jobs (id, queue_id, name, input, state, total
          error_detail = excluded.error_detail, context_revision = excluded.context_revision,
          category = excluded.category, is_category_chosen = excluded.is_category_chosen,
          is_folder_by_category = excluded.is_folder_by_category,
-         error_challenge = excluded.error_challenge";
+         error_challenge = excluded.error_challenge,
+         completion_seq = excluded.completion_seq, ages_from = excluded.ages_from,
+         ageing_at = excluded.ageing_at";
 
 /// A write of a job whose indexed columns, and the columns triggers
 /// watch, hold what is stored: it sets only the others, so a checkpoint
 /// rewrites no index and fires no trigger. Its parameters are `PUT_JOB`'s.
 const PUT_UNINDEXED: &str = "UPDATE jobs SET
-         completed_bytes = ?7, completed_at = ?9, options = ?10, error_message = ?12, mime = ?13,
+         completed_bytes = ?7, completed_at = ?9, options = bw_kept_options(options, ?10),
+         error_message = ?12, mime = ?13,
          has_ranges = ?14, started_at = ?15, elapsed_seconds = ?16, disk_full_volume = ?17,
          disk_full_needed = ?18, retry_at = ?19, mismatch_restarts = ?20, has_seen_content_digest = ?22,
          error_detail = ?23, context_revision = ?24, is_category_chosen = ?26,
-         is_folder_by_category = ?27, error_challenge = ?28
+         is_folder_by_category = ?27, error_challenge = ?28, ageing_at = ?31
      WHERE id = ?1 AND queue_id IS ?2 AND name IS ?3 AND input IS ?4 AND state IS ?5
          AND total_bytes IS ?6 AND created_at IS ?8 AND position IS ?11
-         AND ignores_content_digest IS ?21 AND category IS ?25";
+         AND ignores_content_digest IS ?21 AND category IS ?25
+         AND completion_seq IS ?29 AND ages_from IS ?30";
 
 /// Writes `job`: only its unindexed columns when no indexed one changed,
 /// as at a checkpoint, else the whole row.
@@ -71,12 +77,12 @@ fn put_with(transaction: &Transaction<'_>, sql: &str, job: &JobRecord) -> rusqli
         job.completed_at.map(|at| at.0),
         encode_options(job),
         job.position,
-        job.error_message,
-        job.mime,
+        job.error_message.as_deref(),
+        job.mime.as_deref(),
         job.has_ranges,
         job.started_at.map(|at| at.0),
         to_sql_int(job.elapsed_seconds),
-        job.disk_full.as_ref().map(|full| &full.volume),
+        job.disk_full.as_ref().map(|full| full.volume.as_str()),
         needed_bytes(job),
         job.retry_at.map(|at| at.0),
         job.mismatch_restarts,
@@ -88,29 +94,44 @@ fn put_with(transaction: &Transaction<'_>, sql: &str, job: &JobRecord) -> rusqli
         job.is_category_chosen,
         job.is_folder_by_category,
         job.error_challenge.as_ref().map(encode_challenge),
+        job.completion.map(to_sql_int),
+        job.ages_from.map(|at| at.0),
+        job.ageing_at.map(|at| at.0),
     ])
 }
 
-pub const JOB_COLUMNS: &str = "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision, category, is_category_chosen, is_folder_by_category, error_challenge";
+pub const JOB_COLUMNS: &str = "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision, category, is_category_chosen, is_folder_by_category, error_challenge, completion_seq, ages_from, ageing_at";
 
+/// The job a row holds, its texts marked cut as its options record.
 pub fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
+    let mut job = stored_job(row)?;
+    job.mark_cut(&parsed(row, 9, "job options", decode_cut)?);
+    Ok(job)
+}
+
+/// The job a row holds, each text within its bound: a row stored before
+/// the bounds may hold one past them.
+fn stored_job(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
     Ok(JobRecord {
         id: parsed(row, 0, "job id", |text| text.parse().ok())?,
         queue: parsed(row, 1, "queue id", |text| text.parse().ok())?,
         name: row.get(2)?,
         input: parsed(row, 3, "locator", |text| Locator::parse(text).ok())?,
         state: parsed(row, 4, "state", decode_state)?,
-        error_message: row.get(11)?,
+        error_message: row.get::<_, Option<String>>(11)?.map(Message::cut),
         error_detail: error_detail(row)?,
         error_challenge: error_challenge(row)?,
         disk_full: disk_full(row)?,
         directory: parsed(row, 9, "job options", decode_directory)?,
         total_bytes: row.get::<_, Option<i64>>(5)?.map(from_sql_int),
         completed_bytes: from_sql_int(row.get(6)?),
-        mime: row.get(12)?,
+        mime: row.get::<_, Option<String>>(12)?.map(Label::cut),
         has_ranges: row.get(13)?,
         created_at: Timestamp(row.get(7)?),
         completed_at: row.get::<_, Option<i64>>(8)?.map(Timestamp),
+        completion: row.get::<_, Option<i64>>(28)?.map(from_sql_int),
+        ages_from: row.get::<_, Option<i64>>(29)?.map(Timestamp),
+        ageing_at: row.get::<_, Option<i64>>(30)?.map(Timestamp),
         started_at: row.get::<_, Option<i64>>(14)?.map(Timestamp),
         elapsed_seconds: from_sql_int(row.get(15)?),
         retry_at: row.get::<_, Option<i64>>(18)?.map(Timestamp),
@@ -122,12 +143,14 @@ pub fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
         ignores_content_digest: row.get(20)?,
         has_seen_content_digest: row.get(21)?,
         is_file_replaced: parsed(row, 9, "job options", decode_file_replaced)?,
-        truncated: parsed(row, 9, "job options", decode_truncated)?,
         conflict: parsed(row, 9, "job options", decode_conflict)?,
         context_revision: row.get(23)?,
         category: category(row)?,
         is_category_chosen: row.get(25)?,
         is_folder_by_category: row.get(26)?,
+        folder_kept: parsed(row, 9, "job options", decode_folder_kept)?,
+        seeding: parsed(row, 9, "job options", swarm_options::decode_seeding)?,
+        swarm: parsed(row, 9, "job options", swarm_options::decode_swarm)?,
     })
 }
 
@@ -167,7 +190,7 @@ fn disk_full(row: &Row<'_>) -> rusqlite::Result<Option<DiskFull>> {
     let volume: Option<String> = row.get(16)?;
     let needed: Option<i64> = row.get(17)?;
     Ok(volume.map(|volume| DiskFull {
-        volume,
+        volume: Label::cut(volume),
         needed_bytes: needed.map(from_sql_int),
     }))
 }

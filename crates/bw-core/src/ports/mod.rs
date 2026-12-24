@@ -2,8 +2,8 @@
 //!
 //! Ports are used as trait objects, so async methods go through
 //! `async_trait`. Further ports (`NotifyPort`, `PowerPort`,
-//! `RequestSignerPort`, `PostProcessPort`, `SwarmPort`) are added with
-//! their first adapters.
+//! `RequestSignerPort`, `PostProcessPort`) are added with their first
+//! adapters.
 
 mod clock;
 mod conflict;
@@ -14,12 +14,19 @@ mod job_counts;
 mod job_query;
 mod net_env;
 mod plugin_state;
+mod plugins;
 mod policy;
 mod protocol;
+mod queued;
+mod random;
+mod records;
+mod removal_work;
 mod resolver;
 mod state;
 mod state_error;
 mod storage;
+mod swarm;
+mod tracker;
 mod verify;
 
 pub use clock::ClockPort;
@@ -34,17 +41,26 @@ pub use job_query::{
 };
 pub use net_env::NetEnvPort;
 pub use plugin_state::{
-    DisabledReason, KV_ROW_OVERHEAD_BYTES, KvEntry, KvKey, KvLimit, KvSet, KvWrite, MAX_KV_KEY_BYTES,
-    MAX_KV_VALUE_BYTES, PluginRecord, PluginStatePort, kv_row_bytes,
+    DisabledReason, KV_ROW_OVERHEAD_BYTES, KvEntry, KvKey, KvLimit, KvListing, KvSet, KvWrite,
+    MAX_KV_KEY_BYTES, MAX_KV_LISTED_BYTES, MAX_KV_LISTED_KEYS, MAX_KV_VALUE_BYTES, PluginRecord,
+    PluginStatePort, kv_row_bytes,
 };
+pub use plugins::{Grant, PluginInstall, PluginRefusal, PluginRefusalKind, PluginsPort};
 pub use policy::{ManagedPolicy, PolicyError, PolicyPort};
 pub use protocol::{ByteStream, ContentDigests, Probe, ProtocolError, ProtocolPort};
-pub use resolver::{Resolution, ResolveError, ResolveRequest, ResolvedResource, ResolverPort, StepRef};
-pub use state::{
-    DiskFull, HostProfile, JobRecord, QueueRecord, ResourceRecord, SealedContext, StatePort, StateWrite,
+pub use random::RandomPort;
+pub use records::{
+    Ageing, DiskFull, HistoryCut, HistoryEntry, HostProfile, JobBelongings, JobRecord, QueueRecord,
+    ResourceRecord, SealedContext,
 };
+pub use removal_work::{FileWork, MAX_STARTUP_WORK, RemovalWork};
+pub use resolver::{Resolution, ResolveError, ResolveRequest, ResolvedResource, ResolverPort, StepRef};
+pub use state::{StatePort, StateWrite};
 pub use state_error::{StateError, StateErrorKind};
 pub use storage::{
-    FreeSpace, Preallocate, StorageError, StorageErrorKind, StorageFault, StoragePort, Trashed,
+    FileIdentity, FinishedFile, FreeSpace, Preallocate, StorageError, StorageErrorKind, StorageFault,
+    StoragePort, Trashed, placed_names,
 };
+pub use swarm::{MAX_ADDED_PEERS, SwarmEvent, SwarmJob, SwarmPort, SwarmSession, SwarmStats};
+pub use tracker::TrackerPort;
 pub use verify::{Hasher, SignatureCheck, Signer, VerifyError, VerifyPort};

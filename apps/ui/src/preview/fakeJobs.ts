@@ -13,7 +13,9 @@ import { factsAtAdd, probeOf } from "./probes";
 import { type Planned, checkProbe, checkUpdate, updatedView } from "./fakeRequest";
 import type { JobChanges, Selection, Taken } from "./fakeJobTypes";
 import { BUILTIN_CATEGORIES, type CategoryList, categoryChange, categoryFields, checkCategory } from "./categories";
+import { MAX_COMMAND_IDS } from "../jobs/chunked";
 import { refused } from "./refusals";
+import type { Placed } from "./fakePaths";
 import { addJobs, type Placement } from "./fakeAdd";
 
 const PAUSABLE: ReadonlySet<string> = new Set(["queued", "waiting", "starting", "resolving", "active", "verifying", "post_processing"]);
@@ -32,7 +34,7 @@ export class FakeJobs {
   /** The categories in effect; the engine points this at its settings. */
   categories: CategoryList = () => BUILTIN_CATEGORIES;
   /** The folder a job in `queue` and `category` goes to when it was added with none; the engine points this at its settings and queues. */
-  folderFor: (queue: string, category: string) => string | undefined = () => undefined;
+  folderFor: (queue: string, category: string) => Placed = () => ({});
 
   constructor(jobs: readonly JobView[], bus: EventBus, defaultQueue: string) {
     this.bus = bus;
@@ -87,7 +89,7 @@ export class FakeJobs {
       const hasMoved = after.queue !== before.queue || after.category !== before.category;
       this.bus.emit("job.updated", { job: after, hasMoved });
     } else {
-      this.bus.emit("job.state", { id, job: after, previous: before.state });
+      this.bus.emit("job.state", { id, name: after.name, error: after.state === "failed" ? after.error : undefined, job: after, previous: before.state, current: after.state });
     }
     return after;
   }
@@ -101,8 +103,11 @@ export class FakeJobs {
 
   select(selection: Selection): JobView[] {
     const { ids, filter } = selection;
-    const chosen = new Set(ids);
-    const isChosen = (entry: JobView) => ids === undefined || chosen.has(entry.id);
+    if (ids !== undefined && ids.length > MAX_COMMAND_IDS) {
+      throw refused({ kind: "invalid_params", field: "ids" }, `ids must name at most ${MAX_COMMAND_IDS} jobs`);
+    }
+    const chosen = ids === undefined ? undefined : new Set(ids);
+    const isChosen = (entry: JobView) => chosen === undefined || chosen.has(entry.id);
     const isInQueue = (entry: JobView) => filter?.queue === undefined || entry.queue === filter.queue;
     const isInState = (entry: JobView) => filter?.state === undefined || entry.state === filter.state;
     const isInCategory = (entry: JobView) => filter?.category === undefined || entry.category === filter.category;
@@ -115,6 +120,7 @@ export class FakeJobs {
   add(params: JobAddParams, conflict: ConflictPolicy = "rename"): AddResult {
     return addJobs(this, params, conflict);
   }
+
 
   pause(selection: Selection): JobView[] {
     return this.select(selection)
@@ -143,10 +149,11 @@ export class FakeJobs {
 
   /** Takes the jobs off the list, each with the place it had, for `putBack`. */
   take(ids: readonly string[]): Taken[] {
-    const order = [...this.jobs.keys()];
+    const places = new Map([...this.jobs.keys()].map((id, place) => [id, place]));
     const taken = ids.flatMap((id) => {
       const entry = this.jobs.get(id);
-      return entry === undefined ? [] : [{ entry, place: order.indexOf(id) }];
+      const place = places.get(id);
+      return entry === undefined || place === undefined ? [] : [{ entry, place }];
     });
     for (const { entry } of taken) {
       this.jobs.delete(entry.id);
@@ -157,12 +164,22 @@ export class FakeJobs {
 
   /** Puts taken jobs back in the places they had. */
   putBack(taken: readonly Taken[]): JobView[] {
-    const order = [...this.jobs.entries()];
-    for (const { entry, place } of [...taken].sort((left, right) => left.place - right.place)) {
-      order.splice(place, 0, [entry.id, entry]);
+    const staying = [...this.jobs.values()];
+    const returning = [...taken].sort((left, right) => left.place - right.place);
+    const order: JobView[] = [];
+    let next = 0;
+    // Each returning job goes back at its place among the jobs placed so far, as one insert after another would put it.
+    for (const entry of staying) {
+      while (next < returning.length && (returning[next] as Taken).place <= order.length) {
+        order.push((returning[next++] as Taken).entry);
+      }
+      order.push(entry);
+    }
+    for (const { entry } of returning.slice(next)) {
+      order.push(entry);
     }
     this.jobs.clear();
-    order.forEach(([id, entry]) => this.jobs.set(id, entry));
+    order.forEach((entry) => this.jobs.set(entry.id, entry));
     for (const { entry } of taken) {
       this.bus.emit("job.added", { job: entry });
     }
@@ -258,13 +275,16 @@ export class FakeJobs {
       ...(plan.downloadLimit === undefined ? {} : { downloadLimit: plan.downloadLimit }),
     };
     const sorted = categoryFields(given.category, { name, mime: probe.mime }, this.categories());
-    const directory = placement.directory ?? this.folderFor(queue, sorted.category);
+    const { folder: directory, folderKept } = placement.directory === undefined ? this.folderFor(queue, sorted.category) : { folder: placement.directory, folderKept: undefined };
     const conflict = plan.conflict ?? "rename";
+    const place = { ...(directory === undefined ? {} : { directory }), ...(folderKept === undefined ? {} : { folderKept }) };
     const begun = placement.isPaused ? { state: "paused" as const, pausedReason: "user" as const } : { state: "queued" as const };
-    const entry: JobView = { id, queue, name, input, ...begun, completedBytes: 0, createdAt: Math.floor(Date.now() / 1000), position: this.jobs.size, conflict, ...known, ...limits, ...sorted, ...(directory === undefined ? {} : { directory }) };
+    const entry: JobView = { id, queue, name, input, ...begun, completedBytes: 0, createdAt: Math.floor(Date.now() / 1000), position: this.orderOf().length, conflict, ...known, ...limits, ...sorted, ...place };
     this.jobs.set(id, entry);
     this.keepRequest(id, plan.request);
-    this.starting.add(id);
+    if (!placement.isPaused) {
+      this.starting.add(id);
+    }
     this.bus.emit("job.added", { job: entry });
     return entry;
   }

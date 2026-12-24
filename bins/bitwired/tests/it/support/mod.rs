@@ -1,5 +1,7 @@
 //! Runs the real `bitwired` binary in a temporary folder.
 
+pub mod plugin;
+
 use std::io::Read;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};

@@ -16,8 +16,11 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "syn
 
 [dev-dependencies]
 bw-testkit.workspace = true
+rusqlite = { version = "0.43", features = ["bundled"] }
+serde_json = "1"
 tempfile = "3"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "test-util", "time"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [lints]
 workspace = true

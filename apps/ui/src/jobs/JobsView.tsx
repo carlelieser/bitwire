@@ -86,15 +86,13 @@ export function JobsView(props: JobsViewProps) {
   const palette = createPaletteContext({ api, shell: props.shell, client: props.client, limit: props.limit, window, data, chosen, isDimmed: props.isDimmed, isMac });
   const list = { chosen, reorder, searchKey: search.query, isBusy: search.isReading, attachGrid: focus.attachGrid, api, table, refresh: data.refresh, queueNames: data.queueNames, reveal: reveal.ids, sizeBase: base, isMac, onAction, isDimmed: props.isDimmed, view: props.sidebar.view };
   return (
-    <>
+    <CategoriesProvider value={data.liveCategories}>
       <ListAndDetails {...list} rowHeight={props.rowHeight}>
         <ListTop data={data} search={search} focus={focus} view={props.sidebar.view()} isMac={isMac} onAdd={onAdd} onResumeAll={() => onAction("resume", data.pausedIds())} />
       </ListAndDetails>
       <DropHint isOver={isDropOver} />
       <PaletteHost context={palette} />
-      <CategoriesProvider value={data.liveCategories}>
-        <JobSheets api={api} transport={props.transport} shell={props.shell} dialogs={dialogs} adder={adder} queueNames={data.queueNames} findJob={findJob} onAdded={added} sizeBase={base} isMac={isMac} />
-      </CategoriesProvider>
-    </>
+      <JobSheets api={api} transport={props.transport} shell={props.shell} dialogs={dialogs} adder={adder} queueNames={data.queueNames} findJob={findJob} onAdded={added} sizeBase={base} isMac={isMac} />
+    </CategoriesProvider>
   );
 }

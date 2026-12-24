@@ -43,7 +43,7 @@ async fn wrong_tokens_are_unauthorized_and_leave_the_session_closed() {
 async fn no_common_version_is_version_unsupported() {
     let mut peer = Peer::start().await;
 
-    let response = peer.call("api.hello", hello(TOKEN, &[3, 4])).await;
+    let response = peer.call("api.hello", hello(TOKEN, &[2, 3])).await;
 
     assert_eq!(error_kind(&response), Some(ErrorKind::VersionUnsupported));
 }

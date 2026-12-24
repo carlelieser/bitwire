@@ -7,6 +7,7 @@ import { LinkError } from "../engine/errors";
 import { typedHeaders } from "../request/model";
 import { placeOf, refusalAt, type RequestRefusals } from "../request/refusal";
 import { addFailure } from "./addFailure";
+import { PATH_TOO_LONG_REASON, pathPlace } from "./pathRefusal";
 import { AddFailure } from "./submit";
 
 export interface AddRefusal {
@@ -18,6 +19,8 @@ export interface AddRefusal {
   category?: { input: string };
   /** The row whose call alone was larger than one message holds, which says so in its status. */
   tooLarge?: { input: string; text: string };
+  /** The row whose folder and name together are too long, which shows it in its status and under the Folder field. */
+  path?: { input: string };
 }
 
 /** A call too large to send that held one row is that row's; one of several rows goes in the alert. */
@@ -32,6 +35,12 @@ function categoryRefusal(place: { entry?: number }, failure: AddFailure | undefi
   return row === undefined ? { alert: CATEGORY_REFUSED } : { category: { input: row.input } };
 }
 
+/** A folder too long, alone or with the row's name: at the row it names, else in the alert, in the window's words and never the engine's. */
+function pathRefusal(place: { entry?: number }, failure: AddFailure | undefined): AddRefusal {
+  const row = place.entry === undefined ? undefined : failure?.failed[place.entry];
+  return row === undefined ? { alert: PATH_TOO_LONG_REASON } : { path: { input: row.input } };
+}
+
 export function addRefusal(error: unknown): AddRefusal {
   const failure = error instanceof AddFailure ? error : undefined;
   const cause = failure?.cause ?? error;
@@ -41,6 +50,10 @@ export function addRefusal(error: unknown): AddRefusal {
   const categoryAt = categoryPlace(cause);
   if (categoryAt !== undefined) {
     return categoryRefusal(categoryAt, failure);
+  }
+  const pathAt = pathPlace(cause);
+  if (pathAt !== undefined) {
+    return pathRefusal(pathAt, failure);
   }
   const place = placeOf(cause);
   if (place === undefined) {

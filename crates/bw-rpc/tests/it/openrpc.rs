@@ -38,7 +38,7 @@ fn every_method_names_its_scope_and_result() {
             .as_array()
             .expect("notifications")
             .len(),
-        9
+        10
     );
     for method in methods {
         assert!(method["x-scope"].is_string(), "{} has no scope", method["name"]);
@@ -133,4 +133,46 @@ fn no_sample_or_default_value_holds_a_request_option() {
     let secret = &document["components"]["schemas"]["Secret"];
     assert_eq!(secret["type"], "string");
     assert!(secret.get("default").is_none() && secret.get("examples").is_none());
+}
+
+/// Every object schema under `value` that names its properties, with where
+/// it is, without following a `$ref`.
+fn objects<'a>(value: &'a Value, place: &str, found: &mut Vec<(String, &'a Value)>) {
+    match value {
+        Value::Object(map) => {
+            if map.contains_key("properties") {
+                found.push((place.to_owned(), value));
+            }
+            for (key, child) in map {
+                objects(child, &format!("{place}.{key}"), found);
+            }
+        }
+        Value::Array(items) => items.iter().for_each(|child| objects(child, place, found)),
+        _ => {}
+    }
+}
+
+#[test]
+fn every_object_a_method_takes_refuses_a_field_it_does_not_know() {
+    let document = bw_rpc::openrpc_document();
+    let mut schemas = Vec::new();
+    let mut found = Vec::new();
+    for method in document["methods"].as_array().expect("methods") {
+        let name = method["name"].as_str().expect("a name");
+        for param in method["params"].as_array().expect("params") {
+            reached(&document, &param["schema"], &mut schemas);
+            objects(&param["schema"], name, &mut found);
+        }
+    }
+    for name in &schemas {
+        objects(&document["components"]["schemas"][name], name, &mut found);
+    }
+
+    let open: Vec<_> = found
+        .iter()
+        .filter(|(_, schema)| schema["additionalProperties"] != Value::Bool(false))
+        .map(|(place, _)| place)
+        .collect();
+    assert!(!found.is_empty());
+    assert!(open.is_empty(), "these take unknown fields: {open:?}");
 }

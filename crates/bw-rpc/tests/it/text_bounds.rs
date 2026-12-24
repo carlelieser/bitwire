@@ -1,7 +1,7 @@
 //! How long a job's link and folder may be (ARCHITECTURE §9.2): longer is
 //! refused at its place in the params before anything is stored, by every
 //! call that sets one; and a job stored before the bounds is still listed,
-//! its long text cut and named in `truncated`.
+//! its long text cut and named in `cut`.
 
 use std::sync::Arc;
 
@@ -23,7 +23,7 @@ fn link(len: usize) -> String {
 }
 
 /// An absolute folder of `len` bytes.
-fn long_folder(len: usize) -> String {
+pub(crate) fn long_folder(len: usize) -> String {
     let root = support::folder().display().to_string();
     let separator = std::path::MAIN_SEPARATOR;
     format!("{root}{separator}{}", "d".repeat(len - root.len() - 1))
@@ -100,7 +100,7 @@ async fn a_link_of_the_bound_exactly_is_added_whole() {
     let added = peer.ok("job.add", json!({ "inputs": [longest] })).await;
 
     assert_eq!(added["jobs"][0]["input"], json!(longest));
-    assert!(added["jobs"][0].get("truncated").is_none());
+    assert!(added["jobs"][0].get("cut").is_none());
 }
 
 #[tokio::test(start_paused = true)]
@@ -182,10 +182,10 @@ async fn a_job_stored_before_the_bounds_is_listed_with_its_link_cut_and_marked()
     let got = peer.ok("job.get", json!({ "id": id })).await;
 
     let view = &listed["jobs"][0];
-    assert_eq!(view["truncated"], json!(["input"]));
+    assert_eq!(view["cut"], json!(["input"]));
     assert_eq!(view["input"], json!(long[..MAX_INPUT_BYTES]));
     assert_eq!(got["input"], view["input"]);
-    assert_eq!(got["truncated"], json!(["input"]));
+    assert_eq!(got["cut"], json!(["input"]));
 }
 
 #[tokio::test(start_paused = true)]
@@ -222,33 +222,6 @@ async fn a_checksum_or_name_past_its_bound_is_refused_without_quoting_it() {
         assert_eq!(error.code, ErrorKind::InvalidInput.code());
         assert!(error.message.len() < 400, "{} bytes", error.message.len());
     }
-    assert_eq!(job_count(&mut peer).await, json!(1));
-}
-
-#[tokio::test(start_paused = true)]
-async fn an_add_whose_sorted_folder_would_pass_the_bound_is_refused_at_its_row() {
-    let default = long_folder(MAX_DIRECTORY_BYTES - 4);
-    let mut peer = Peer::ready_on(MemoryStorage::default().with_folder(&default)).await;
-    let sorted = json!({ "storage.default_dir": default, "storage.sort_by_category": true });
-    peer.ok("settings.patch", sorted).await;
-    let archive = "https://example.com/files/a.zip";
-
-    let sorted = peer.call("job.add", json!({ "inputs": [archive] })).await;
-    let chosen = peer
-        .call(
-            "job.add",
-            json!({ "inputs": [archive], "options": { "directory": default } }),
-        )
-        .await;
-
-    // Category sorting puts an archive in the default folder's `Archives`.
-    let refusal = Refusal {
-        path: "inputs[0]",
-        bytes: default.len() + 1 + "Archives".len(),
-        ..FOLDER
-    };
-    refusal.assert_refused(sorted);
-    assert!(chosen.error.is_none(), "{chosen:?}");
     assert_eq!(job_count(&mut peer).await, json!(1));
 }
 

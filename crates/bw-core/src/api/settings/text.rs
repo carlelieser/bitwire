@@ -36,6 +36,7 @@ pub const SETTING_KINDS: &[(&str, SettingKind)] = &[
     ("categories.builtin", SettingKind::Json),
     ("categories.user", SettingKind::Json),
     ("checksum.sidecar_discovery", SettingKind::Switch),
+    ("history.retention", SettingKind::Text),
     ("clipboard.enabled", SettingKind::Switch),
     ("clipboard.extensions", SettingKind::List),
     ("update.check", SettingKind::Switch),
@@ -44,6 +45,7 @@ pub const SETTING_KINDS: &[(&str, SettingKind)] = &[
     ("limits.download", SettingKind::Text),
     ("limits.presets", SettingKind::List),
     ("engine.idle_exit", SettingKind::Text),
+    ("plugins.allow_sideload", SettingKind::Switch),
 ];
 
 /// The one key `settings.get` leaves out: when there is no download limit.

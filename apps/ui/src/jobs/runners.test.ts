@@ -51,6 +51,8 @@ function engineThat(answer: (params: JobRemoveParams) => Promise<unknown>): Engi
   return new EngineApi(transport);
 }
 
+const removed = (ids: string[], trashed: number) => ({ removedCount: ids.length, ids: ids, trashedCount: trashed, skippedCount: 0 });
+
 const rows = (...states: JobState[]): Row[] => states.map((state, index) => ({ job: { id: `j${index}`, state } as JobView, speed: 0, connections: 0, revision: 0 }));
 
 describe("removalRunner", () => {
@@ -59,11 +61,11 @@ describe("removalRunner", () => {
     const queue = new ToastQueue();
     const api = engineThat((params) => {
       sent.push(params);
-      return Promise.resolve({ removed: params.ids });
+      return Promise.resolve(removed(params.ids ?? [], 2));
     });
     await removalRunner(api, queue)(planRemoval(rows("complete", "complete")), new Set(["trash"]));
 
-    expect(sent).toEqual([{ ids: ["j0", "j1"], deleteData: true }]);
+    expect(sent).toEqual([{ ids: ["j0", "j1"], deleteData: true, expect: "finished" }]);
     expect(queue.items.map((toast) => toast.message)).toEqual(["Moved 2 files to the Trash."]);
   });
 
@@ -71,7 +73,7 @@ describe("removalRunner", () => {
     const queue = new ToastQueue();
     const two = rows("complete", "complete");
     const replaced: Row[] = [two[0] as Row, { ...(two[1] as Row), job: { ...(two[1] as Row).job, fileReplaced: true } }];
-    const api = engineThat((params) => Promise.resolve({ removed: params.ids }));
+    const api = engineThat((params) => Promise.resolve(removed(params.ids ?? [], 1)));
 
     await removalRunner(api, queue)(planRemoval(replaced), new Set(["trash"]));
 
@@ -80,9 +82,43 @@ describe("removalRunner", () => {
 
   it("shows nothing after cancelling unfinished jobs", async () => {
     const queue = new ToastQueue();
-    await removalRunner(engineThat((params) => Promise.resolve({ removed: params.ids })), queue)(planRemoval(rows("active")), new Set(["data"]));
+    await removalRunner(engineThat((params) => Promise.resolve(removed(params.ids ?? [], 0))), queue)(planRemoval(rows("active")), new Set(["data"]));
 
     expect(queue.items).toEqual([]);
+  });
+
+  it("says a Cancel's partial data stayed, and offers Undo", async () => {
+    const queue = new ToastQueue();
+    const kept = (ids: string[]) => ({ ...removed(ids, 0), dataKept: [{ id: "j1", storage: "other" }], dataKeptCount: 1, undo: "u1" });
+    await removalRunner(engineThat((params) => Promise.resolve(kept(params.ids ?? []))), queue)(planRemoval(rows("active", "paused")), new Set(["data"]));
+
+    expect(queue.items.map((toast) => toast.message)).toEqual(["Canceled 2 downloads. The partial data of 1 download stayed in its folder."]);
+    expect(queue.items[0]?.action?.label).toBe("Undo");
+  });
+
+  it("says which files stayed in their folder when they would not go to the Trash", async () => {
+    const queue = new ToastQueue();
+    const kept = (ids: string[]) => ({ ...removed(ids, 1), dataKept: [{ id: "j1", storage: "other" }], dataKeptCount: 1, undo: "u1" });
+    await removalRunner(engineThat((params) => Promise.resolve(kept(params.ids ?? []))), queue)(planRemoval(rows("complete", "complete")), new Set(["trash"]));
+
+    expect(queue.items.map((toast) => toast.message)).toEqual(["Removed 2 downloads. Moved 1 file to the Trash. 1 file stayed in its folder."]);
+    expect(queue.items[0]?.action?.label).toBe("Undo");
+  });
+
+  it("says how many files stayed in their folders when none went to the Trash", async () => {
+    const queue = new ToastQueue();
+    const keptAll = (ids: string[]) => ({ ...removed(ids, 0), dataKept: ids.map((id) => ({ id, storage: "other" })), dataKeptCount: ids.length, undo: "u1" });
+    await removalRunner(engineThat((params) => Promise.resolve(keptAll(params.ids ?? []))), queue)(planRemoval(rows("complete", "complete")), new Set(["trash"]));
+
+    expect(queue.items.map((toast) => toast.message)).toEqual(["Removed 2 downloads. 2 files stayed in their folders."]);
+  });
+
+  it("names the downloads whose partial data stayed in their folders", async () => {
+    const queue = new ToastQueue();
+    const keptAll = (ids: string[]) => ({ ...removed(ids, 0), dataKept: ids.map((id) => ({ id, storage: "other" })), dataKeptCount: ids.length, undo: "u1" });
+    await removalRunner(engineThat((params) => Promise.resolve(keptAll(params.ids ?? []))), queue)(planRemoval(rows("active", "paused")), new Set(["data"]));
+
+    expect(queue.items.map((toast) => toast.message)).toEqual(["Canceled 2 downloads. The partial data of 2 downloads stayed in their folders."]);
   });
 
   it("names the reason when the engine refuses", async () => {
@@ -101,7 +137,7 @@ describe("sendMove", () => {
   }
 
   it("sends job.move as given", async () => {
-    const { api: engine, calls } = api(() => Promise.resolve({ jobs: [] }));
+    const { api: engine, calls } = api(() => Promise.resolve({ jobs: [], changedCount: 2, skippedCount: 0 }));
     const queue = new ToastQueue();
     await sendMove(engine, { ids: ["a", "b"], before: "c" }, queue);
 

@@ -12,8 +12,10 @@ import { entryOptions } from "../request/model";
 import { linkWithoutLogin } from "../request/signIn";
 import { type NameState, previewOf } from "./namePreview";
 import { clashLine, isReplaceRuledOut } from "./nameClash";
+import { PATH_TOO_LONG, PATH_TOO_LONG_REASON } from "./pathRefusal";
 import type { PluginBlocker } from "./pluginForms";
 import { PluginNotes } from "./PluginSections";
+import { busyWords } from "./busyWords";
 import { blocksAdding, displayName, hasBadChecksum, hasOptionProblem, isOverwritten, type Entry, typeLabel } from "./model";
 
 const CHOICES = [
@@ -44,18 +46,24 @@ export function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBas
   const clash = () => clashLine(preview());
   const extension = () => name().match(/(\.[^.]+)$/)?.[1] ?? "";
   const tabIndex = () => (props.place.isTabStop ? 0 : -1);
+  let checkbox: HTMLInputElement | undefined;
+  /** Retry's button gives way to "Checking…", so focus stays in the row, on its checkbox. */
+  const retry = () => {
+    checkbox?.focus();
+    props.form.retry(props.entry.input);
+  };
   return (
     <div ref={(element) => props.place.attach(element)} class="add-entry" role="listitem" aria-posinset={props.place.position} aria-setsize={props.place.size} aria-current={props.form.count() > 1 && props.place.isSelected} onClick={() => props.form.select(props.entry.input)} onFocusIn={() => props.form.select(props.entry.input)}>
-      <input type="checkbox" tabIndex={tabIndex()} checked={props.entry.isChecked} aria-label={`Add ${name()}`} onChange={() => props.form.toggle(props.entry.input)} />
+      <input ref={checkbox} type="checkbox" tabIndex={tabIndex()} checked={props.entry.isChecked} aria-label={`Add ${name()}`} onChange={() => props.form.toggle(props.entry.input)} />
       <FileIcon extension={extension()} />
       <span class="add-entry-name" title={linkWithoutLogin(props.entry.input)}>
         {name()}
       </span>
-      <Show when={props.entry.status.kind !== "failed"}>
+      <Show when={!isUnanswered(props.entry) && !props.form.paths.isRefused(props.entry)}>
         <span class="add-entry-size numeric">{probe()?.size === undefined ? "" : formatSize(probe()?.size, props.sizeBase)}</span>
         <span class="add-entry-type">{probe() === undefined ? "" : typeLabel(probe()?.mime)}</span>
       </Show>
-      <EntryStatus entry={props.entry} plugin={props.form.plugins.blocker(props.entry)} onRetry={() => props.form.retry(props.entry.input)} />
+      <EntryStatus entry={props.entry} plugin={props.form.plugins.blocker(props.entry)} isPathRefused={props.form.paths.isRefused(props.entry)} onRetry={retry} />
       <Show when={props.form.count() > 1 && blocksAdding(props.entry) && hasBadChecksum(props.entry)}>
         <div class="add-entry-checksum">Checksum not recognized</div>
       </Show>
@@ -88,9 +96,22 @@ export function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBas
   );
 }
 
-function EntryStatus(props: { entry: Entry; plugin: PluginBlocker | undefined; onRetry: () => void }) {
+/** A row the probe told nothing: its status takes the size's and type's room, as a path too long's does for its sentence. */
+function isUnanswered(entry: Entry): boolean {
+  return entry.status.kind === "failed" || entry.status.kind === "busy";
+}
+
+function RetryButton(props: { onRetry: () => void }) {
   return (
-    <span class="add-entry-status" classList={{ "is-failed": props.entry.status.kind === "failed" }} role="status">
+    <button type="button" class="bw-icon-button" aria-label="Retry" tabIndex={BESIDE_CHECKBOX} onClick={() => props.onRetry()}>
+      <RotateCw size={14} stroke-width={1.75} aria-hidden={true} />
+    </button>
+  );
+}
+
+function EntryStatus(props: { entry: Entry; plugin: PluginBlocker | undefined; isPathRefused: boolean; onRetry: () => void }) {
+  return (
+    <span class="add-entry-status" classList={{ "is-unanswered": isUnanswered(props.entry) || props.isPathRefused, "is-wrapping": props.isPathRefused }} role="status">
       <Switch>
         <Match when={props.entry.sizeRefusal}>
           {(reason) => (
@@ -104,6 +125,12 @@ function EntryStatus(props: { entry: Entry; plugin: PluginBlocker | undefined; o
           <span class="failed">
             Category refused
             <span class="failed-reason">See Category</span>
+          </span>
+        </Match>
+        <Match when={props.isPathRefused}>
+          <span class="failed">
+            {PATH_TOO_LONG}
+            <span class="failed-reason">{PATH_TOO_LONG_REASON}</span>
           </span>
         </Match>
         <Match when={props.entry.status.kind === "checking"}>
@@ -140,20 +167,27 @@ function EntryStatus(props: { entry: Entry; plugin: PluginBlocker | undefined; o
                 {failed().needsSignIn === true ? "Sign-in required" : "Failed"}
                 <span class="failed-reason">{failed().reason}</span>
               </span>
-              <Show
-                when={failed().needsSignIn === true}
-                fallback={
-                  <button type="button" class="bw-icon-button" aria-label="Retry" tabIndex={BESIDE_CHECKBOX} onClick={() => props.onRetry()}>
-                    <RotateCw size={14} stroke-width={1.75} aria-hidden={true} />
-                  </button>
-                }
-              >
+              <Show when={failed().needsSignIn === true} fallback={<RetryButton onRetry={props.onRetry} />}>
                 <button type="button" class="bw-button" tabIndex={BESIDE_CHECKBOX} onClick={() => props.onRetry()}>
                   Sign in
                 </button>
               </Show>
             </>
           )}
+        </Match>
+        <Match when={props.entry.status.kind === "busy" ? props.entry.status : undefined}>
+          {(busy) => {
+            const words = () => busyWords(busy().why, Date.now() / 1000);
+            return (
+              <>
+                <span class="info">
+                  {words().title}
+                  <span class="failed-reason">{words().reason}</span>
+                </span>
+                <RetryButton onRetry={props.onRetry} />
+              </>
+            );
+          }}
         </Match>
       </Switch>
     </span>

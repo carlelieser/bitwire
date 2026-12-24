@@ -123,3 +123,14 @@ describe("shownRealm", () => {
     expect(shownRealm(undefined)).toBeUndefined();
   });
 });
+
+describe("shownRealm, where a character joins", () => {
+  it("keeps a joiner inside an emoji sequence", () => {
+    expect(shownRealm("\u{1F469}\u200D\u{1F4BB} lab")).toBe("\u{1F469}\u200D\u{1F4BB} lab");
+  });
+
+  it("leaves out a joiner the cut parted from what it joins", () => {
+    const realm = `${"a".repeat(MAX_REALM_CHARS - 2)}\u{1F469}\u200D\u{1F4BB}`;
+    expect(shownRealm(realm)).toBe(`${"a".repeat(MAX_REALM_CHARS - 2)}\u{1F469}`);
+  });
+});

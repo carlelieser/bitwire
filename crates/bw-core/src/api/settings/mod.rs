@@ -15,6 +15,10 @@ mod patch;
 mod text;
 
 pub use categories::CategorySetting;
+
+/// The most connections one job may hold (`connections.per_job`, and a
+/// job's own `maxConnections`).
+pub const MAX_CONNECTIONS_PER_JOB: u16 = 32;
 pub use patch::SettingsPatch;
 pub use text::{ABSENT_WHEN_UNLIMITED, KindRefusal, SETTING_KINDS, SettingKind, kind_of};
 
@@ -165,6 +169,10 @@ pub struct SettingsView {
     /// Whether `job.probe` looks for a checksum file published next to the URL.
     #[serde(rename = "checksum.sidecar_discovery")]
     pub sidecar_discovery: bool,
+    /// How long finished downloads stay in the history: `"forever"`,
+    /// `"30d"`, or `"500 items"`.
+    #[serde(rename = "history.retention")]
+    pub history_retention: String,
     /// Whether the desktop app watches the clipboard for links to offer.
     #[serde(rename = "clipboard.enabled")]
     pub clipboard_enabled: bool,
@@ -191,6 +199,9 @@ pub struct SettingsView {
     /// exits, such as `"10m"`, or `"never"`.
     #[serde(rename = "engine.idle_exit")]
     pub idle_exit: String,
+    /// Whether a plugin may be installed from a file.
+    #[serde(rename = "plugins.allow_sideload")]
+    pub allow_sideload: bool,
     /// The layer each setting above comes from, by its key.
     pub sources: SettingSources,
     /// The managed policy, when the machine has one.

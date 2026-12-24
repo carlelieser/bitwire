@@ -3,7 +3,7 @@
 import type { CategoryItem } from "../categories/list";
 import { assignCategory } from "../category/match";
 import { readChecksum, trimEdge } from "../checksum/text";
-import type { AddEntry, AddInput, JobView, OnDuplicate, OptionsChange, ProbeResult, PublishedChecksum } from "../engine/rpc.gen";
+import type { AddEntry, AddInput, ConnectionLimit, JobView, OnDuplicate, OptionsChange, ProbeResult, PublishedChecksum } from "../engine/rpc.gen";
 import { blankDraft, draftProblem, entryOptions, type RequestDraft } from "../request/model";
 import type { RequestRefusals } from "../request/refusal";
 import { linkWithoutLogin } from "../request/signIn";
@@ -32,7 +32,12 @@ export type Status =
   | { kind: "ready"; probe: ProbeResult }
   /** The engine refused an Advanced option; the refusal is on the entry, under its field. */
   | { kind: "refused"; /** What the probe found before the refusal, kept so clearing it needs no new probe. */ probe?: ProbeResult }
-  | { kind: "failed"; reason: string; /** The server asked for a sign-in. */ needsSignIn?: boolean };
+  | { kind: "failed"; reason: string; /** The server asked for a sign-in. */ needsSignIn?: boolean }
+  /** The engine sent no probe, as no connection came free or the server asked to wait; the row stays checked. */
+  | { kind: "busy"; why: Busy };
+
+/** Why the engine sent no probe: every connection `limit` allows was in use by other downloads, or the server asked to wait until `retryAt` (Unix seconds). */
+export type Busy = { kind: "connections"; limit: ConnectionLimit } | { kind: "quiet"; retryAt: number };
 
 /** The job a duplicate row matches, as much of it as the row shows. */
 export type DuplicateOf = Pick<JobView, "id" | "state">;
@@ -56,7 +61,7 @@ export interface Entry {
   categoryRefusal?: string;
   /** Set when the last probe that answered was sent with the row's sign-in, which stays in later probes until it is edited. */
   isSignInProbed?: boolean;
-  /** Set when a failed probe unchecked the row, so a probe that then succeeds checks it again. */
+  /** Set when a failed probe unchecked the row, so a probe that then succeeds or finds the host busy checks it again. */
   isHeldBack?: boolean;
   /** What **Use published checksum** put in the Checksum field; once edited, the field is the person's own. */
   usedPublished?: string;
@@ -188,12 +193,15 @@ export function refusedStatus(entry: Entry): Status {
   return probe === undefined ? { kind: "refused" } : { kind: "refused", probe };
 }
 
-/** A failed probe unchecks its row (FEATURES §5 "Probe failed"); a later probe that succeeds checks it again. */
+/** Answers that let a row be added: a probe that succeeded, or one the engine did not send. */
+const ADDABLE: ReadonlySet<Status["kind"]> = new Set(["ready", "busy"]);
+
+/** A failed probe unchecks its row (FEATURES §5 "Probe failed"); a later probe that succeeds or finds the host busy checks it again. */
 export function probed(entry: Entry, status: Status): Entry {
   if (status.kind === "failed") {
     return { ...entry, status, isChecked: false, isHeldBack: true };
   }
-  if (status.kind === "ready" && entry.isHeldBack === true) {
+  if (ADDABLE.has(status.kind) && entry.isHeldBack === true) {
     return { ...entry, status, isChecked: true, isHeldBack: false };
   }
   return { ...entry, status };

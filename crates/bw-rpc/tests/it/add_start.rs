@@ -72,3 +72,23 @@ async fn start_queued_is_the_default_and_a_start_of_no_kind_adds_nothing() {
     assert!(refused.error.is_some());
     assert_eq!(peer.ok("job.counts", json!({})).await["all"], json!(1));
 }
+
+#[tokio::test(start_paused = true)]
+async fn an_option_this_engine_does_not_know_is_refused_where_it_was_given() {
+    let mut peer = Peer::ready().await;
+
+    let error = peer
+        .call(
+            "job.add",
+            json!({ "inputs": [URL], "options": { "startAt": 1_700_000_000 } }),
+        )
+        .await
+        .error
+        .expect("refused");
+
+    assert_eq!(
+        error.data,
+        json!({ "kind": "invalid_params", "path": "options.startAt" })
+    );
+    assert_eq!(peer.ok("job.counts", json!({})).await["all"], json!(0));
+}

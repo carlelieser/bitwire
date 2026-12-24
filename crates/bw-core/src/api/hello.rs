@@ -1,10 +1,10 @@
 use serde::{Deserialize, Serialize};
 
 /// The API version this engine speaks by default.
-pub const API_VERSION: u32 = 2;
+pub const API_VERSION: u32 = 1;
 
 /// Every API version this engine can speak, newest first.
-pub const SUPPORTED_VERSIONS: &[u32] = &[API_VERSION, 1];
+pub const SUPPORTED_VERSIONS: &[u32] = &[API_VERSION];
 
 /// What a connection may call (ARCHITECTURE §9.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
