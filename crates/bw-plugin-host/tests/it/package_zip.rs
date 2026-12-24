@@ -119,7 +119,10 @@ fn declare_size(mut archive: Vec<u8>, name: &[u8], size: u32) -> Vec<u8> {
 fn a_symlink_declaring_a_huge_size_is_refused_before_it_is_read() {
     let stored = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
     let linked = written(
-        |zip| zip.add_symlink("README.md", "/etc/passwd", stored).expect("add symlink"),
+        |zip| {
+            zip.add_symlink("README.md", "/etc/passwd", stored)
+                .expect("add symlink")
+        },
         SimpleFileOptions::default(),
     );
     let archive = declare_size(linked, b"README.md", u32::MAX - 1);
