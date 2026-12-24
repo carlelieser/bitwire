@@ -84,9 +84,10 @@ mod tests {
         let mut tunnel = handshake(Box::new(client), "files.example:443")
             .await
             .expect("the tunnel opens");
-        let mut first = [0; 11];
-        tunnel.read_exact(&mut first).await.expect("the bytes arrive");
+        drop(proxy);
+        let mut first = Vec::new();
+        tunnel.read_to_end(&mut first).await.expect("the tunnel reads to its end");
 
-        assert_eq!(&first, b"first bytes");
+        assert_eq!(first, b"first bytes");
     }
 }
