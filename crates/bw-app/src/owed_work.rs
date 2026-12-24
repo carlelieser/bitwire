@@ -5,8 +5,9 @@
 //! before any job runs. A row whose path a listed job has, as the volume
 //! compares names, is skipped and goes: a later job took that name once
 //! the row outlived its work. A row the disk refuses stays for the next
-//! start, and so do rows past `MAX_STARTUP_WORK`, so a start's cost is
-//! bounded.
+//! start, one attempt more, so it waits behind rows tried fewer times;
+//! rows past `MAX_STARTUP_WORK` wait too, so a start's cost is bounded and
+//! every row is reached in turn.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -95,8 +96,8 @@ enum Outcome {
     Skipped,
 }
 
-/// Works through the owed file work, and takes off the store each row
-/// that is done or skipped.
+/// Works through the owed file work: takes off the store each row that is
+/// done or skipped, and counts one more attempt on each the disk refused.
 pub(crate) async fn finish_owed_work(
     jobs: &Jobs,
     storage: &dyn StoragePort,
@@ -114,16 +115,17 @@ pub(crate) async fn finish_owed_work(
         });
     }
     let mut listed = listed(jobs, settings).await?;
-    let mut gone = Vec::new();
+    let mut writes = Vec::new();
     for row in rows.iter().take(MAX_STARTUP_WORK) {
         let outcome = outcome(&mut listed, storage, row).await;
         owed.count(outcome);
-        if !matches!(outcome, Outcome::Left) {
-            gone.push(StateWrite::DeleteRemovalWork(row.job));
-        }
+        writes.push(match outcome {
+            Outcome::Left => StateWrite::RefuseRemovalWork(row.job),
+            _ => StateWrite::DeleteRemovalWork(row.job),
+        });
     }
-    if !gone.is_empty() {
-        jobs.commit(gone).await?;
+    if !writes.is_empty() {
+        jobs.commit(writes).await?;
     }
     let warnings = listed.folding_failure.into_iter().chain(owed.warning());
     Ok(StartWork {

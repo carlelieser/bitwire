@@ -194,3 +194,40 @@ async fn a_start_works_through_a_bounded_number_of_rows_and_leaves_the_rest_for_
     assert_eq!(fixture.storage.file(&file), None, "the next start works it");
     assert_eq!(third.engine.owed_at_start().done, 1);
 }
+
+/// Owes moving `file` to the Trash for the job numbered `n`.
+fn owing(n: u64, file: PathBuf) -> StateWrite {
+    StateWrite::PutRemovalWork(RemovalWork {
+        job: JobId::from_parts(n, u128::from(n)),
+        work: FileWork::Trash(file),
+    })
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_row_behind_a_bound_of_rows_the_disk_refuses_is_done_by_the_second_start() {
+    let locked = folder().join("locked");
+    let storage = MemoryStorage::default()
+        .with_folder(folder())
+        .with_read_only_folder(&locked);
+    let setup = Setup {
+        storage: Arc::new(storage),
+        ..Setup::default()
+    };
+    let fixture = Fixture::start_with(setup, GatedProtocol::open()).await;
+    let count = u64::try_from(MAX_STARTUP_WORK).expect("small");
+    let refused = (1..=count).map(|n| owing(n, locked.join(format!("stuck-{n}.bin"))));
+    let file = folder().join("good.bin");
+    fixture.storage.put_file(&file, b"good");
+    let rows = refused.chain([owing(count + 1, file.clone())]);
+    fixture.state.commit(rows.collect()).await.expect("seed");
+
+    let again = start_again(&fixture).await;
+
+    assert_eq!(again.engine.owed_at_start().left, MAX_STARTUP_WORK);
+    assert!(fixture.storage.file(&file).is_some(), "the good row waits past the bound");
+
+    let third = start_again(&again).await;
+
+    assert_eq!(fixture.storage.file(&file), None, "the refused rows wait behind it");
+    assert_eq!(third.engine.owed_at_start().done, 1);
+}
