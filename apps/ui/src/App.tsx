@@ -154,7 +154,7 @@ function Window(props: AppProps & { engine: EngineConnection; memory: WindowMemo
       <ToastHost queue={toasts} />
       <Sidebar state={sidebar} controls={queueControls} isDimmed={isDimmed} isMac={/mac/i.test(navigator.platform)} chooseFolder={props.shell.chooseFolder} />
       <main class="content" tabindex="-1" ref={content}>
-        <ConnectionBanner connection={connection()} onRestart={props.engine.restart} />
+        <ConnectionBanner connection={connection()} onRestart={props.engine.restart} mainRegion={() => content?.querySelector<HTMLElement>(".job-grid") ?? content} />
         <Show when={session()} keyed fallback={<div class="job-list" aria-busy={true} />}>
           <JobsView transport={props.transport} shell={props.shell} sidebar={sidebar} isDimmed={isDimmed} rowHeight={ROW_HEIGHTS[props.client.settings().density]} skipAddDialog={() => props.client.settings().skipAddDialog} client={props.client} limit={limit} onRestartEngine={props.engine.restart} searchInput={props.memory.search} selection={props.memory.selection} scheduler={props.scheduler ?? BROWSER_SCHEDULER} />
         </Show>
