@@ -13,7 +13,9 @@ mod xdg;
 
 pub use files::SystemFiles;
 pub use launch_agent::{AgentService, LaunchAgent, ServiceError, ServiceStatus};
-pub use program::{Running, in_appimage_mount, program};
+#[cfg(unix)]
+pub use program::is_runnable_by;
+pub use program::{Running, in_appimage_mount, is_runnable, program};
 pub use run_key::{
     APPROVED_KEY, NOT_FOUND, RUN_KEY, RunKey, RunValues, absent_as_none, command, command_target,
 };
@@ -21,6 +23,7 @@ pub use run_key::{
 pub use windows::SystemRunValues;
 pub use xdg::{AutostartFiles, XdgAutostart, autostart_folder, entry, exec, exec_target};
 
+use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -138,32 +141,56 @@ pub trait LoginItemPort: Send + Sync {
     /// Writes the item, or removes it, then reads it back.
     fn set(&self, is_on: bool) -> Result<LoginItemState, LoginItemError>;
 
-    /// At start: rewrites an item that is on only when the program it names
-    /// no longer exists, by `exists`.
-    fn refresh(&self, exists: &dyn Fn(&Path) -> bool) -> Result<Refreshed, LoginItemError>;
+    /// At start: rewrites an item that is on only when `exists` answers
+    /// that the program it names is gone, `Ok(false)`; an error keeps it.
+    fn refresh(&self, exists: &dyn Fn(&Path) -> io::Result<bool>) -> Result<Refreshed, LoginItemError>;
 
     /// Opens the system's own settings for login items, where it has them.
     fn open_settings(&self) -> Result<(), LoginItemError>;
 }
 
-/// The refresh of an item that is on and names `target`, by `rewrite`.
+/// What a start does with an item that is on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Naming {
+    Keep,
+    Rewrite,
+    OtherCopy,
+}
+
+impl Naming {
+    /// Carries the decision out, writing the item through `rewrite`.
+    pub(crate) fn apply(
+        self,
+        rewrite: impl FnOnce() -> Result<(), LoginItemError>,
+    ) -> Result<Refreshed, LoginItemError> {
+        match self {
+            Self::Keep => Ok(Refreshed::Kept),
+            Self::OtherCopy => Ok(Refreshed::OtherCopy),
+            Self::Rewrite => rewrite().map(|()| Refreshed::Rewritten),
+        }
+    }
+}
+
+/// The decision for an item that is on and names `target`: rewritten only
+/// when `exists` answers that it is gone. One it cannot tell of (a stat
+/// error) is kept, as is one naming nothing this can read.
 pub(crate) fn refresh_naming(
     target: Option<PathBuf>,
     app: &App,
-    exists: &dyn Fn(&Path) -> bool,
-    rewrite: impl FnOnce() -> Result<(), LoginItemError>,
-) -> Result<Refreshed, LoginItemError> {
+    exists: &dyn Fn(&Path) -> io::Result<bool>,
+) -> Naming {
     let Some(target) = target else {
-        return Ok(Refreshed::Kept);
+        return Naming::Keep;
     };
-    if !exists(&target) {
-        rewrite()?;
-        return Ok(Refreshed::Rewritten);
+    match exists(&target) {
+        Ok(false) => return Naming::Rewrite,
+        Err(_) => return Naming::Keep,
+        Ok(true) => {}
     }
     let is_this_program = app.program.as_deref().is_ok_and(|program| program == target);
-    Ok(if is_this_program {
-        Refreshed::Kept
+    if is_this_program {
+        Naming::Keep
     } else {
-        Refreshed::OtherCopy
-    })
+        Naming::OtherCopy
+    }
 }

@@ -90,6 +90,38 @@ fn a_mark_windows_will_not_clear_keeps_it_off_and_says_so() {
     assert_eq!(item.status(), Ok(LoginItemState::Off));
 }
 
+/// A policy that locks Task Manager's key, with no mark of Bitwire's in it,
+/// keeps nothing off.
+#[test]
+fn a_locked_key_with_no_mark_turns_on_with_no_error() {
+    let values = MemoryValues::refusing_removal_at(APPROVED_KEY);
+
+    assert_eq!(item(&values, app(PROGRAM)).set(true), Ok(LoginItemState::On));
+    assert_eq!(values.get(RUN_KEY, "Bitwire"), Some(run_value(PROGRAM)));
+}
+
+/// A mark that runs the item, which Windows will not clear, keeps it on.
+#[test]
+fn a_refused_clear_of_a_mark_that_runs_it_is_no_failure() {
+    let values = MemoryValues::refusing_removal_at(APPROVED_KEY);
+    values.put(APPROVED_KEY, "Bitwire", approval(2));
+
+    assert_eq!(item(&values, app(PROGRAM)).set(true), Ok(LoginItemState::On));
+}
+
+/// Once the `Run` value is gone the item is off, whatever mark is left.
+#[test]
+fn a_locked_key_turns_off_with_no_error() {
+    for first in [2, 3] {
+        let values = MemoryValues::refusing_removal_at(APPROVED_KEY);
+        values.put(RUN_KEY, "Bitwire", run_value(PROGRAM));
+        values.put(APPROVED_KEY, "Bitwire", approval(first));
+
+        assert_eq!(item(&values, app(PROGRAM)).set(false), Ok(LoginItemState::Off));
+        assert_eq!(values.get(RUN_KEY, "Bitwire"), None);
+    }
+}
+
 #[test]
 fn turning_it_off_removes_the_run_value() {
     let values = MemoryValues::default();
@@ -153,7 +185,7 @@ fn a_start_rewrites_an_item_whose_program_is_gone() {
     let values = MemoryValues::default();
     values.put(RUN_KEY, "Bitwire", run_value(PROGRAM));
 
-    let refreshed = item(&values, app(MOVED)).refresh(&|_| false);
+    let refreshed = item(&values, app(MOVED)).refresh(&|_| Ok(false));
 
     assert_eq!(refreshed, Ok(Refreshed::Rewritten));
     assert_eq!(values.get(RUN_KEY, "Bitwire"), Some(run_value(MOVED)));
@@ -165,10 +197,33 @@ fn a_start_leaves_an_item_naming_another_copy_that_exists() {
     values.put(RUN_KEY, "Bitwire", run_value(PROGRAM));
     let item = item(&values, app(MOVED));
 
-    assert_eq!(item.refresh(&|_| true), Ok(Refreshed::OtherCopy));
+    assert_eq!(item.refresh(&|_| Ok(true)), Ok(Refreshed::OtherCopy));
     assert_eq!(values.get(RUN_KEY, "Bitwire"), Some(run_value(PROGRAM)));
 
     values.put(APPROVED_KEY, "Bitwire", approval(3));
-    assert_eq!(item.refresh(&|_| false), Ok(Refreshed::Kept));
+    assert_eq!(item.refresh(&|_| Ok(false)), Ok(Refreshed::Kept));
+    assert_eq!(values.get(RUN_KEY, "Bitwire"), Some(run_value(PROGRAM)));
+}
+
+#[test]
+fn a_start_with_no_item_writes_nothing() {
+    let values = MemoryValues::default();
+
+    assert_eq!(
+        item(&values, app(MOVED)).refresh(&|_| Ok(false)),
+        Ok(Refreshed::Kept)
+    );
+    assert!(values.is_empty());
+}
+
+/// A program the start cannot look at (a stat error) is not gone.
+#[test]
+fn a_start_keeps_an_item_whose_program_it_cannot_look_at() {
+    let values = MemoryValues::default();
+    values.put(RUN_KEY, "Bitwire", run_value(PROGRAM));
+
+    let unknown = |_: &Path| Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied));
+
+    assert_eq!(item(&values, app(MOVED)).refresh(&unknown), Ok(Refreshed::Kept));
     assert_eq!(values.get(RUN_KEY, "Bitwire"), Some(run_value(PROGRAM)));
 }

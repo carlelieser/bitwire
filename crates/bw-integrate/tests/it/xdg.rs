@@ -66,7 +66,15 @@ fn the_entrys_program_is_read_back_only_from_its_quoted_form() {
 
 #[test]
 fn a_program_the_entry_cannot_hold_is_refused() {
-    assert_eq!(exec(Path::new("/a/b\nc")), Err(LoginItemError::UnwritablePath));
+    // A line break would add a key; no control character belongs in a path.
+    for control in ['\n', '\r', '\t', '\0', '\u{1b}', '\u{7f}'] {
+        let path = format!("/a/b{control}c");
+        assert_eq!(
+            exec(Path::new(&path)),
+            Err(LoginItemError::UnwritablePath),
+            "{path:?}"
+        );
+    }
     #[cfg(unix)]
     {
         use std::os::unix::ffi::OsStrExt;
@@ -210,7 +218,7 @@ fn a_start_rewrites_an_entry_whose_program_is_gone() {
     let files = MemoryFiles::default();
     files.put(&file(), &entry("Bitwire", Path::new(IMAGE)).expect("an entry"));
 
-    let refreshed = item(&files, app(MOVED)).refresh(&|_| false);
+    let refreshed = item(&files, app(MOVED)).refresh(&|_| Ok(false));
 
     assert_eq!(refreshed, Ok(Refreshed::Rewritten));
     assert_eq!(files.get(&file()), entry("Bitwire", Path::new(MOVED)).ok());
@@ -223,12 +231,12 @@ fn a_start_leaves_an_entry_naming_another_copy_that_exists() {
     files.put(&file(), &written);
     let item = item(&files, app(MOVED));
 
-    assert_eq!(item.refresh(&|_| true), Ok(Refreshed::OtherCopy));
+    assert_eq!(item.refresh(&|_| Ok(true)), Ok(Refreshed::OtherCopy));
     assert_eq!(files.get(&file()), Some(written.clone()));
 
     let turned_off = format!("{written}Hidden=true\n");
     files.put(&file(), &turned_off);
-    assert_eq!(item.refresh(&|_| false), Ok(Refreshed::Kept));
+    assert_eq!(item.refresh(&|_| Ok(false)), Ok(Refreshed::Kept));
     assert_eq!(files.get(&file()), Some(turned_off));
 }
 
@@ -236,15 +244,29 @@ fn a_start_leaves_an_entry_naming_another_copy_that_exists() {
 fn a_start_keeps_an_entry_naming_this_program_or_one_it_cannot_read() {
     let files = MemoryFiles::default();
     let item = item(&files, app(IMAGE));
-    assert_eq!(item.refresh(&|_| false), Ok(Refreshed::Kept));
+    assert_eq!(item.refresh(&|_| Ok(false)), Ok(Refreshed::Kept));
+    assert!(files.is_empty(), "a start with no entry writes none");
 
     item.set(true).expect("on");
-    assert_eq!(item.refresh(&|_| true), Ok(Refreshed::Kept));
+    assert_eq!(item.refresh(&|_| Ok(true)), Ok(Refreshed::Kept));
 
     files.put(&file(), "[Desktop Entry]\nExec=bitwire-desktop --hidden\n");
-    assert_eq!(item.refresh(&|_| false), Ok(Refreshed::Kept));
+    assert_eq!(item.refresh(&|_| Ok(false)), Ok(Refreshed::Kept));
     assert_eq!(
         files.get(&file()).as_deref(),
         Some("[Desktop Entry]\nExec=bitwire-desktop --hidden\n")
     );
+}
+
+/// A program the start cannot look at (a stat error) is not gone.
+#[test]
+fn a_start_keeps_an_entry_whose_program_it_cannot_look_at() {
+    let files = MemoryFiles::default();
+    let written = entry("Bitwire", Path::new(IMAGE)).expect("an entry");
+    files.put(&file(), &written);
+
+    let unknown = |_: &Path| Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied));
+
+    assert_eq!(item(&files, app(MOVED)).refresh(&unknown), Ok(Refreshed::Kept));
+    assert_eq!(files.get(&file()), Some(written));
 }

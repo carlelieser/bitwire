@@ -44,3 +44,28 @@ fn an_entry_is_replaced_by_a_rename_not_written_over() {
 
     assert_eq!(std::fs::read_to_string(&file).expect("read"), "new");
 }
+
+/// A link planted at the part file's name is replaced, never followed: the
+/// file it points at keeps what it held. A part file left over is replaced.
+#[cfg(unix)]
+#[test]
+fn the_part_file_never_follows_a_link_planted_at_its_name() {
+    let home = tempfile::tempdir().expect("a folder");
+    let file = home.path().join(FILE_NAME);
+    let elsewhere = home.path().join("elsewhere");
+    std::fs::write(&elsewhere, "kept").expect("a file elsewhere");
+    let part = home.path().join(format!(".{FILE_NAME}.part"));
+    std::os::unix::fs::symlink(&elsewhere, &part).expect("a planted link");
+
+    SystemFiles.write(&file, "new").expect("write");
+
+    assert_eq!(std::fs::read_to_string(&elsewhere).expect("read"), "kept");
+    assert_eq!(std::fs::read_to_string(&file).expect("read"), "new");
+    assert!(std::fs::symlink_metadata(&part).is_err(), "no part file is left");
+
+    std::fs::write(&part, "left over").expect("a part file left over");
+    SystemFiles
+        .write(&file, "newer")
+        .expect("write over what is left");
+    assert_eq!(std::fs::read_to_string(&file).expect("read"), "newer");
+}

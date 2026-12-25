@@ -4,6 +4,8 @@
 //! the window hidden. The binding itself lands in a later change; this is
 //! its decision logic, over the service's calls.
 
+use std::fmt;
+use std::io;
 use std::path::Path;
 
 use super::{LoginItemError, LoginItemPort, LoginItemState, Operation, Refreshed};
@@ -40,11 +42,18 @@ impl ServiceStatus {
     }
 }
 
-/// A Service Management error: its code and its description.
+/// A Service Management error: the `NSError`'s domain and code, and
+/// nothing else, so no reason can name the bundle's path (A-150).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ServiceError {
+    pub domain: String,
     pub code: isize,
-    pub reason: String,
+}
+
+impl fmt::Display for ServiceError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{} {}", self.domain, self.code)
+    }
 }
 
 /// The bundled agent's service, and the system's Login Items page.
@@ -74,7 +83,7 @@ fn settled(
     operation: Operation,
 ) -> Result<(), LoginItemError> {
     match result {
-        Err(error) if error.code != already => Err(LoginItemError::failed(operation, &error.reason)),
+        Err(error) if error.code != already => Err(LoginItemError::failed(operation, &error)),
         _ => Ok(()),
     }
 }
@@ -105,7 +114,7 @@ impl<S: AgentService> LoginItemPort for LaunchAgent<S> {
 
     /// The plist names the program relative to the bundle, so a moved app
     /// leaves nothing to rewrite.
-    fn refresh(&self, _exists: &dyn Fn(&Path) -> bool) -> Result<Refreshed, LoginItemError> {
+    fn refresh(&self, _exists: &dyn Fn(&Path) -> io::Result<bool>) -> Result<Refreshed, LoginItemError> {
         Ok(Refreshed::Kept)
     }
 

@@ -1,5 +1,7 @@
 use std::path::{Path, PathBuf};
 
+#[cfg(unix)]
+use bw_integrate::login_item::is_runnable_by;
 use bw_integrate::login_item::{LoginItemError, Operation, Running, in_appimage_mount, program};
 
 const MOUNTED: &str = "/tmp/.mount_BitwiAbC123/usr/bin/bitwire-desktop";
@@ -11,6 +13,7 @@ fn running(is_packaged_appimage: bool, executable: &str, image: Option<&str>) ->
         appimage: image.map(Into::into),
         temp: PathBuf::from("/tmp"),
         executable: Ok(PathBuf::from(executable)),
+        is_runnable: |_| false,
     }
 }
 
@@ -29,7 +32,9 @@ fn an_appimage_item_names_the_image_never_the_program_in_its_mount() {
 
 #[test]
 fn an_appimage_whose_path_the_system_did_not_give_is_refused() {
-    for image in [None, Some(""), Some("Bitwire.AppImage")] {
+    // An image inside the mount is the program's own folder, gone once it
+    // is unmounted, whatever the runtime set.
+    for image in [None, Some(""), Some("Bitwire.AppImage"), Some(MOUNTED)] {
         assert_eq!(
             program(running(true, MOUNTED, image)),
             Err(LoginItemError::AppImageUnknown),
@@ -72,4 +77,59 @@ fn a_program_in_an_appimages_mount_is_told_from_an_installed_one() {
         Path::new("/opt/.mount_x/bitwire-desktop"),
         temp
     ));
+}
+
+/// After a package upgrade Linux names the running program `<path>
+/// (deleted)`: the item names the path when a program is there now.
+#[cfg(unix)]
+#[test]
+fn a_replaced_program_is_named_only_when_one_is_in_its_place() {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let folder = tempfile::tempdir().expect("a folder");
+    let installed = folder.path().join("bitwire-desktop");
+    let deleted = format!("{} (deleted)", installed.display());
+    let replaced = |is_runnable: fn(&Path) -> bool| Running {
+        is_runnable,
+        ..running(false, &deleted, None)
+    };
+
+    std::fs::write(&installed, "").expect("the upgraded program");
+    std::fs::set_permissions(&installed, std::fs::Permissions::from_mode(0o755)).expect("executable");
+    let user = std::fs::metadata(&installed).expect("its owner").uid();
+    assert!(is_runnable_by(&installed, user));
+    assert_eq!(program(replaced(|_| true)), Ok(installed.clone()));
+
+    std::fs::remove_file(&installed).expect("none in its place");
+    assert!(!is_runnable_by(&installed, user));
+    assert_eq!(
+        program(replaced(|_| false)),
+        Err(LoginItemError::Failed {
+            operation: Operation::FindProgram,
+            reason: "the running program was replaced, and no program is in its place".to_owned(),
+        })
+    );
+}
+
+/// A regular file, not a link, executable, and owned by the user or root.
+#[cfg(unix)]
+#[test]
+fn only_a_program_the_user_may_run_is_runnable() {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let folder = tempfile::tempdir().expect("a folder");
+    let file = folder.path().join("bitwire-desktop");
+    std::fs::write(&file, "").expect("a file");
+    let user = std::fs::metadata(&file).expect("its owner").uid();
+    let mode = |mode| std::fs::set_permissions(&file, std::fs::Permissions::from_mode(mode)).expect("mode");
+
+    mode(0o644);
+    assert!(!is_runnable_by(&file, user), "not executable");
+    mode(0o700);
+    assert!(is_runnable_by(&file, user));
+    if user != 0 {
+        assert!(!is_runnable_by(&file, user + 1), "another user's");
+    }
+    let link = folder.path().join("link");
+    std::os::unix::fs::symlink(&file, &link).expect("a link");
+    assert!(!is_runnable_by(&link, user), "a link");
+    assert!(!is_runnable_by(folder.path(), user), "a folder");
 }

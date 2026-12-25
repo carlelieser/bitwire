@@ -17,7 +17,14 @@ pub struct Running {
     pub temp: PathBuf,
     /// The running program's path, or why the system could not give it.
     pub executable: Result<PathBuf, String>,
+    /// Whether the file at a path is a program this user may run: the
+    /// system's [`is_runnable`].
+    pub is_runnable: fn(&Path) -> bool,
 }
+
+/// What Linux adds to the running program's path once its file is gone,
+/// as after a package upgrade.
+const DELETED: &str = " (deleted)";
 
 impl Running {
     /// Bitwire runs from an AppImage: its package says so, or its program
@@ -36,20 +43,65 @@ impl Running {
 /// unmounted; otherwise the installed program.
 pub fn program(running: Running) -> Result<PathBuf, LoginItemError> {
     if running.is_appimage() {
-        return image(running.appimage);
+        return image(running.appimage, &running.temp);
     }
-    running
+    let executable = running
         .executable
-        .map_err(|reason| LoginItemError::failed(Operation::FindProgram, &reason))
+        .map_err(|reason| LoginItemError::failed(Operation::FindProgram, &reason))?;
+    in_place(executable, running.is_runnable)
 }
 
-/// The runtime sets an absolute path; anything else names no image. On
-/// Linux a rooted path is absolute, and the rule reads the same everywhere.
-fn image(appimage: Option<OsString>) -> Result<PathBuf, LoginItemError> {
+/// The runtime sets an absolute path, outside the mount; anything else
+/// names no image. On Linux a rooted path is absolute, and the rule reads
+/// the same everywhere.
+fn image(appimage: Option<OsString>, temp: &Path) -> Result<PathBuf, LoginItemError> {
     appimage
         .map(PathBuf::from)
-        .filter(|image| image.has_root())
+        .filter(|image| image.has_root() && !in_appimage_mount(image, temp))
         .ok_or(LoginItemError::AppImageUnknown)
+}
+
+/// A program whose file is gone (`<path> (deleted)`) is named by its path
+/// only when a program this user may run is there now: the upgraded one,
+/// in the same place. Otherwise the item would name nothing.
+fn in_place(executable: PathBuf, is_runnable: fn(&Path) -> bool) -> Result<PathBuf, LoginItemError> {
+    let Some(path) = executable.to_str().and_then(|path| path.strip_suffix(DELETED)) else {
+        return Ok(executable);
+    };
+    let path = PathBuf::from(path);
+    if is_runnable(&path) {
+        return Ok(path);
+    }
+    Err(LoginItemError::failed(
+        Operation::FindProgram,
+        &"the running program was replaced, and no program is in its place",
+    ))
+}
+
+/// Whether the file at `path` is a program this user may run: a regular
+/// file, not a link, executable, and owned by this user or by root.
+#[cfg(target_os = "linux")]
+pub fn is_runnable(path: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    // `/proc/self` belongs to the process's own user.
+    std::fs::metadata("/proc/self").is_ok_and(|me| is_runnable_by(path, me.uid()))
+}
+
+/// Only Linux names a program whose file is gone; elsewhere none is.
+#[cfg(not(target_os = "linux"))]
+pub fn is_runnable(_path: &Path) -> bool {
+    false
+}
+
+/// Whether the file at `path` is a program `user` may run: a regular file,
+/// not a link, executable, and owned by `user` or by root.
+#[cfg(unix)]
+pub fn is_runnable_by(path: &Path, user: u32) -> bool {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    std::fs::symlink_metadata(path).is_ok_and(|file| {
+        let is_owned = file.uid() == user || file.uid() == 0;
+        file.is_file() && file.permissions().mode() & 0o111 != 0 && is_owned
+    })
 }
 
 /// Whether the program lies in an AppImage's mount, `<temp>/.mount_<name>`.

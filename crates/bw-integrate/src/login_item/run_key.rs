@@ -82,23 +82,39 @@ impl<R: RunValues> RunKey<R> {
         &self.app.names.shown
     }
 
-    /// Writes the value, then clears Task Manager's mark: the person asked
-    /// for it here. A refused clear leaves the value, so Task Manager still
+    /// Writes the value, then clears Task Manager's mark, if there is one:
+    /// the person asked for it here. A refused clear answers `KeptOff` only
+    /// when the item then reads off; the value stays, so Task Manager still
     /// lists the item for the person to turn on.
     fn write(&self) -> Result<(), LoginItemError> {
         let command = command(&self.app.program.clone()?)?;
         self.values
             .set_text(RUN_KEY, self.name(), &command)
             .map_err(|error| LoginItemError::failed(Operation::Write, &error))?;
-        self.values
-            .remove(APPROVED_KEY, self.name())
-            .map_err(|_| LoginItemError::KeptOff)
+        let is_cleared = self.mark()?.is_none() || self.values.remove(APPROVED_KEY, self.name()).is_ok();
+        if is_cleared || self.status()? != LoginItemState::Off {
+            return Ok(());
+        }
+        Err(LoginItemError::KeptOff)
     }
 
+    /// Removes the value, then Task Manager's mark, if there is one. With the
+    /// value gone the item is off, so a mark Windows keeps changes nothing.
     fn remove(&self) -> Result<(), LoginItemError> {
-        let failed = |error: io::Error| LoginItemError::failed(Operation::Remove, &error);
-        self.values.remove(RUN_KEY, self.name()).map_err(failed)?;
-        self.values.remove(APPROVED_KEY, self.name()).map_err(failed)
+        self.values
+            .remove(RUN_KEY, self.name())
+            .map_err(|error| LoginItemError::failed(Operation::Remove, &error))?;
+        if matches!(self.mark(), Ok(Some(_))) {
+            drop(self.values.remove(APPROVED_KEY, self.name()));
+        }
+        Ok(())
+    }
+
+    /// Task Manager's mark for the item, when it has one.
+    fn mark(&self) -> Result<Option<Vec<u8>>, LoginItemError> {
+        self.values
+            .bytes(APPROVED_KEY, self.name())
+            .map_err(|error| LoginItemError::failed(Operation::Read, &error))
     }
 
     fn command(&self) -> Result<Option<OsString>, LoginItemError> {
@@ -113,11 +129,7 @@ impl<R: RunValues> LoginItemPort for RunKey<R> {
         if self.command()?.is_none() {
             return Ok(LoginItemState::Off);
         }
-        let approval = self
-            .values
-            .bytes(APPROVED_KEY, self.name())
-            .map_err(|error| LoginItemError::failed(Operation::Read, &error))?;
-        let is_off = approval.is_some_and(|approval| is_turned_off(&approval));
+        let is_off = self.mark()?.is_some_and(|approval| is_turned_off(&approval));
         Ok(if is_off {
             LoginItemState::Off
         } else {
@@ -134,12 +146,12 @@ impl<R: RunValues> LoginItemPort for RunKey<R> {
         self.status()
     }
 
-    fn refresh(&self, exists: &dyn Fn(&Path) -> bool) -> Result<Refreshed, LoginItemError> {
+    fn refresh(&self, exists: &dyn Fn(&Path) -> io::Result<bool>) -> Result<Refreshed, LoginItemError> {
         if self.status()? != LoginItemState::On {
             return Ok(Refreshed::Kept);
         }
         let target = self.command()?.as_deref().and_then(command_target);
-        refresh_naming(target, &self.app, exists, || self.write())
+        refresh_naming(target, &self.app, exists).apply(|| self.write())
     }
 
     /// Windows has no settings page that only lists login items to open.

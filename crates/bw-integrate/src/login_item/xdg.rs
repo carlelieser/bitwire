@@ -181,14 +181,14 @@ impl<F: AutostartFiles> LoginItemPort for XdgAutostart<F> {
         self.status()
     }
 
-    fn refresh(&self, exists: &dyn Fn(&Path) -> bool) -> Result<Refreshed, LoginItemError> {
+    fn refresh(&self, exists: &dyn Fn(&Path) -> io::Result<bool>) -> Result<Refreshed, LoginItemError> {
         let Some(contents) = self.read()?.filter(|contents| !is_turned_off(contents)) else {
             return Ok(Refreshed::Kept);
         };
         let target = main_group(&contents)
             .find(|(key, _)| *key == "Exec")
             .and_then(|(_, value)| exec_target(value));
-        refresh_naming(target, &self.app, exists, || self.write())
+        refresh_naming(target, &self.app, exists).apply(|| self.write())
     }
 
     /// Linux desktops have no one settings page for autostart entries.

@@ -14,10 +14,13 @@ use crate::support::FakeService;
 const JOB_NOT_FOUND: isize = 6;
 const ALREADY_REGISTERED: isize = 12;
 
+/// `SMAppServiceErrorDomain`, as the binding will pass it on.
+const DOMAIN: &str = "SMAppServiceErrorDomain";
+
 fn error(code: isize) -> ServiceError {
     ServiceError {
+        domain: DOMAIN.to_owned(),
         code,
-        reason: format!("error {code}"),
     }
 }
 
@@ -98,7 +101,7 @@ fn a_refused_registration_names_the_operation_and_why() {
             refused(code),
             Err(LoginItemError::Failed {
                 operation: Operation::Write,
-                reason: format!("error {code}"),
+                reason: format!("{DOMAIN} {code}"),
             })
         );
     }
@@ -112,7 +115,7 @@ fn a_refused_removal_names_the_operation_and_why() {
         LaunchAgent::new(service).set(false),
         Err(LoginItemError::Failed {
             operation: Operation::Remove,
-            reason: "error 12".to_owned(),
+            reason: format!("{DOMAIN} 12"),
         })
     );
 }
@@ -123,6 +126,6 @@ fn login_items_open_through_the_service_and_a_start_rewrites_nothing() {
     let agent = LaunchAgent::new(service.clone());
 
     assert_eq!(agent.open_settings(), Ok(()));
-    assert_eq!(agent.refresh(&|_| false), Ok(Refreshed::Kept));
+    assert_eq!(agent.refresh(&|_| Ok(false)), Ok(Refreshed::Kept));
     assert_eq!(service.calls(), ["open_login_items"]);
 }
