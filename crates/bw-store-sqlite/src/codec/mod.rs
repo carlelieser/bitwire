@@ -19,11 +19,11 @@ use bw_core::time::Timestamp;
 use bw_core::validator::{InfoHash, Validator};
 
 pub use self::corrupt::{Column, corrupt, parsed};
-pub use self::path_text::path_text;
 pub use self::options::{
     decode_conflict, decode_cut, decode_directory, decode_download_limit, decode_file_replaced,
     decode_folder_kept, decode_max_connections, encode_options,
 };
+pub use self::path_text::path_text;
 
 pub fn encode_state(state: State) -> String {
     let with_step = |head: String, step: Option<StepIndex>| match step {

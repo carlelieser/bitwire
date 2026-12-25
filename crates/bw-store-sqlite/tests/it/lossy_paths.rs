@@ -78,7 +78,10 @@ mod unix {
         let removal = |job, work| StateWrite::PutRemovalWork(RemovalWork { job, work });
         let writes = vec![
             removal(JobId::from_parts(1, 1), FileWork::Discard("/dl/kept".into())),
-            removal(JobId::from_parts(1, 2), FileWork::Trash(unreadable(b"a\xff/file"))),
+            removal(
+                JobId::from_parts(1, 2),
+                FileWork::Trash(unreadable(b"a\xff/file")),
+            ),
         ];
 
         refused(&store, writes).await;
@@ -90,7 +93,11 @@ mod unix {
     async fn a_queue_whose_folder_is_not_unicode_is_refused_and_not_written() {
         let (_dir, store) = open();
 
-        refused(&store, vec![StateWrite::PutQueue(queue(Some(unreadable(b"a\xff"))))]).await;
+        refused(
+            &store,
+            vec![StateWrite::PutQueue(queue(Some(unreadable(b"a\xff"))))],
+        )
+        .await;
 
         assert_eq!(store.queues().await.expect("read"), Vec::new());
     }
@@ -102,7 +109,11 @@ mod unix {
         let mut job = crate::support::job(JobId::from_parts(1, 1), queue.id);
         job.directory = Some(unreadable(b"a\xff"));
 
-        refused(&store, vec![StateWrite::PutQueue(queue), StateWrite::put_job(job)]).await;
+        refused(
+            &store,
+            vec![StateWrite::PutQueue(queue), StateWrite::put_job(job)],
+        )
+        .await;
 
         assert_eq!(store.queues().await.expect("read"), Vec::new());
     }

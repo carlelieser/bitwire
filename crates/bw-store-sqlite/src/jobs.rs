@@ -144,7 +144,10 @@ pub fn input_lookup() -> String {
 /// The jobs whose input is one of `inputs`, by position, then id, each
 /// read by the input index, with its checksums.
 pub fn with_inputs(connection: &mut Connection, inputs: &[Locator]) -> rusqlite::Result<Vec<JobRecord>> {
-    let distinct: HashSet<String> = inputs.iter().map(encode_locator).collect::<rusqlite::Result<_>>()?;
+    let distinct: HashSet<String> = inputs
+        .iter()
+        .map(encode_locator)
+        .collect::<rusqlite::Result<_>>()?;
     let mut found = Vec::new();
     {
         let mut statement = connection.prepare_cached(&input_lookup())?;
