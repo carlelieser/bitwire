@@ -32,7 +32,11 @@ impl AppError {
 }
 
 /// An input refused before any protocol takes it, by the rule it broke.
-pub(super) fn write(formatter: &mut fmt::Formatter<'_>, input: &str, rule: Option<LocatorRule>) -> fmt::Result {
+pub(super) fn write(
+    formatter: &mut fmt::Formatter<'_>,
+    input: &str,
+    rule: Option<LocatorRule>,
+) -> fmt::Result {
     match rule {
         Some(LocatorRule::UnspecifiedAddress) => {
             write!(formatter, "{input} names an unspecified address, not a host")
