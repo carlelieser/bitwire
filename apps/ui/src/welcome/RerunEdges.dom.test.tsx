@@ -47,8 +47,8 @@ function twoWindows(): [Channel, Channel] {
   const heard: [Set<(event: Event) => void>, Set<(event: Event) => void>] = [new Set(), new Set()];
   const side = (own: 0 | 1): Channel => ({
     postMessage: (data) => queueMicrotask(() => heard[own === 0 ? 1 : 0].forEach((listener) => listener({ data } as MessageEvent))),
-    addEventListener: (_type, listener) => void heard[own].add(listener),
-    removeEventListener: (_type, listener) => void heard[own].delete(listener),
+    addEventListener: ((_type: string, listener: (event: Event) => void) => void heard[own].add(listener)) as Channel["addEventListener"],
+    removeEventListener: ((_type: string, listener: (event: Event) => void) => void heard[own].delete(listener)) as Channel["removeEventListener"],
   });
   return [side(0), side(1)];
 }
