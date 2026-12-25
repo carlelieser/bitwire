@@ -1,7 +1,4 @@
-// The option sources of the add dialog's plugin sections (PLUGINS §7.5 "The
-// add dialog", "Option sources"): asked only for the sections drawn, the row
-// shown and the shared ones, each with its surface and, for a row's own, the
-// row as its extension is given it anyway.
+// Asked only for the sections drawn: the row shown and the shared ones (PLUGINS §7.5 "Option sources").
 
 import { createEffect, createSignal, onCleanup } from "solid-js";
 
@@ -11,7 +8,6 @@ import { OptionsLoader, type OptionsState } from "../plugins/options";
 import type { OptionRow, OptionSurface } from "../plugins/wire";
 import type { Section } from "../plugins/addFields";
 
-/** A drawn section as its sources are asked for it. */
 export interface Asked {
   target: string;
   section: Section;

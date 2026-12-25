@@ -1,7 +1,5 @@
-// The Advanced section's request options (FEATURES §5 "Advanced"): what was
-// typed, and the parameters it is sent as to `job.probe`, `job.add`, and
-// `job.update`. Header and cookie values are secrets: they live in a draft
-// only while its form is open and are never read back from the engine.
+// Header and cookie values are secrets: they live in a draft only while its
+// form is open and are never read back from the engine (FEATURES §5 "Advanced").
 
 import type { CredentialsParams, CredentialsView, JobUpdateParams, JobView, OptionsChange, RequestHeader, RequestParams, RequestView } from "../engine/rpc.gen";
 import { plain } from "../i18n";
@@ -16,7 +14,6 @@ export interface HeaderRow {
   value: string;
 }
 
-/** What a saved option becomes on Save: left alone, replaced by what was typed, or removed. */
 export type Change<Value> = { kind: "keep" } | { kind: "set"; value: Value } | { kind: "clear" };
 
 export interface RequestDraft {
@@ -32,12 +29,11 @@ export interface RequestDraft {
   downloadLimit: RateDraft;
 }
 
-/** Nothing saved, nothing typed: the add dialog's start. */
 export function blankDraft(): RequestDraft {
   return { headers: { kind: "set", value: [] }, cookies: { kind: "set", value: "" }, signIn: { kind: "set", value: blankSignIn() }, userAgent: "", referrer: "", connections: "", downloadLimit: rateDraftOf(null) };
 }
 
-/** What a job already has, as far as the engine reports it: names and counts, never values. */
+/** Names and counts, never values. */
 export interface SavedRequest {
   headerNames: readonly string[];
   cookieNames: readonly string[];
@@ -51,7 +47,6 @@ export interface SavedRequest {
   downloadLimit: number | undefined;
 }
 
-/** The job's own limits and what `job.get` reports of its request. */
 export function savedOf(job: Pick<JobView, "maxConnections" | "downloadLimit"> | undefined, view: RequestView | undefined): SavedRequest {
   return {
     headerNames: view?.headerNames ?? [],
@@ -74,7 +69,6 @@ export function savedSummary(noun: "header" | "cookie", names: readonly string[]
   return `${count} ${noun}${count === 1 ? "" : "s"} saved${listed}. ${count === 1 ? "Its value is" : "Values are"} not shown.`;
 }
 
-/** The editor's start: what is saved is kept until the person replaces or removes it. */
 export function draftOf(saved: SavedRequest): RequestDraft {
   return {
     headers: saved.headerNames.length > 0 ? { kind: "keep" } : { kind: "set", value: [] },
@@ -87,17 +81,14 @@ export function draftOf(saved: SavedRequest): RequestDraft {
   };
 }
 
-/** Whether a header row has something to send: a row with neither name nor value is an empty row. */
 export function isFilled(row: HeaderRow): boolean {
   return row.name.trim() !== "" || row.value.trim() !== "";
 }
 
-/** The headers worth sending. */
 export function filledRows(rows: readonly HeaderRow[]): RequestHeader[] {
   return rows.filter(isFilled).map((row) => ({ name: row.name.trim(), value: row.value.trim() }));
 }
 
-/** The number of connections typed, `undefined` for the default, or why it is not a number. */
 export function connectionsOf(text: string): Checked<number | undefined> {
   if (text.trim() === "") {
     return { value: undefined };
@@ -110,18 +101,15 @@ export function connectionsProblem(draft: RequestDraft): string | undefined {
   return "problem" in checked ? plain(checked.problem) : undefined;
 }
 
-/** Why the speed limit typed is not one the engine takes; nothing while it is off or valid. */
 export function downloadLimitProblem(draft: RequestDraft): string | undefined {
   const checked = checkRate(draft.downloadLimit);
   return "problem" in checked ? checked.problem : undefined;
 }
 
-/** The options whose typed value keeps a draft from being sent, named as the engine names them. */
 export function problemFields(draft: RequestDraft): string[] {
   return [...(connectionsProblem(draft) === undefined ? [] : ["maxConnections"]), ...(downloadLimitProblem(draft) === undefined ? [] : ["downloadLimit"])];
 }
 
-/** What keeps a draft from being sent: a connection count or a speed that is not one. */
 export function draftProblem(draft: RequestDraft): string | undefined {
   return connectionsProblem(draft) ?? downloadLimitProblem(draft);
 }
@@ -156,13 +144,11 @@ export function probeParams(draft: RequestDraft, credentials: CredentialsParams 
   return Object.keys(params).length === 0 ? undefined : params;
 }
 
-/** The connection limit typed, when there is one and it is valid. */
 function addedConnections(draft: RequestDraft): number | undefined {
   const checked = connectionsOf(draft.connections);
   return "value" in checked ? checked.value : undefined;
 }
 
-/** The speed limit of its own typed, in bytes per second, when it is on and valid. */
 function addedDownloadLimit(draft: RequestDraft): number | undefined {
   const checked = checkRate(draft.downloadLimit);
   return "value" in checked ? (checked.value ?? undefined) : undefined;
@@ -173,7 +159,6 @@ export function hasWholeSignIn(draft: RequestDraft): boolean {
   return draft.signIn.kind === "set" && isSignInComplete(draft.signIn.value);
 }
 
-/** The sign-in typed, when there is one. */
 export function typedSignIn(draft: RequestDraft): CredentialsParams | undefined {
   return draft.signIn.kind === "set" ? signInParams(draft.signIn.value) : undefined;
 }
@@ -241,7 +226,6 @@ function signInChange(change: Change<SignInDraft>): CredentialsParams | null | u
   return change.kind === "set" ? signInParams(change.value) : undefined;
 }
 
-/** What `job.update` is to change: only what differs from what is saved. */
 export function requestUpdate(draft: RequestDraft, saved: SavedRequest): Omit<JobUpdateParams, "id"> {
   const headers = headersChange(draft.headers);
   const cookies = cookiesChange(draft.cookies);

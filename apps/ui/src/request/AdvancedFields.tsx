@@ -1,7 +1,5 @@
-// The request options of the add dialog's and the editor's Advanced section
-// (FEATURES §5 "Advanced"). With `saved`, the headers and cookies a job
-// already has show as names and counts to keep, replace, or remove: their
-// values are never reported back.
+// With `saved`, the headers and cookies a job already has show as names and
+// counts: their values are never reported back (FEATURES §5 "Advanced").
 
 import { createUniqueId, Show } from "solid-js";
 
@@ -14,12 +12,10 @@ import { SecretInput } from "./SecretInput";
 import { SignInOption } from "./SignInField";
 import "./request.css";
 
-/** The quiet hint under a field whose saved value moved after the person typed. */
 export function movedHint(value: string): string {
   return `Changed elsewhere to ${value}`;
 }
 
-/** Connections, in the add dialog's Advanced section and as the editor's own field. */
 export function ConnectionsField(props: RequestFieldsProps & { fallback: number | undefined }) {
   const id = createUniqueId();
   const problem = () => connectionsProblem(props.draft) ?? props.refusals.maxConnections?.text;

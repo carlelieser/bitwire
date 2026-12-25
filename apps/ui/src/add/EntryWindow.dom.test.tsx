@@ -1,5 +1,5 @@
-// The add dialog's list draws only the rows in view, however many there are,
-// and the keyboard still reaches every row (FEATURES §5 "Add dialog").
+// The list draws only the rows in view, however many there are, and the
+// keyboard still reaches every row.
 
 import { fireEvent, render, screen } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";
@@ -11,10 +11,8 @@ import { type AddForm, createAddForm } from "./form";
 
 /** The list's height, its CSS max height, which jsdom does not lay out. */
 const LIST_HEIGHT = 240;
-/** Rows in a 240 px list of 37 px rows, and 8 beyond its lower edge. */
 const DRAWN = 7 + 8;
 
-/** Rows of the long list: several windows' worth, which says the same as 10,000 would. */
 const MANY = 400;
 const LAST = String(MANY);
 

@@ -1,8 +1,5 @@
-// Asking the engine what each row's name would become (`job.previewNames`),
-// again after typing settles. The answer is advice: the add decides again, so
-// a name that changed meanwhile is the add's to number. A preview that cannot
-// be read leaves the rows without a line, as free space that cannot be read
-// leaves the dialog without a warning.
+// The answer is advice: the add decides again, so a name that changed
+// meanwhile is the add's to number.
 
 import { type Accessor, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 
@@ -10,16 +7,14 @@ import { EngineError, reasonOf } from "../engine/errors";
 import type { EngineApi, JobPreviewNamesParams, JobStateEvent, RowPreview } from "../engine/rpc.gen";
 import type { EngineNotification, EngineTransport } from "../engine/transport";
 
-/** Typing settles this long before the dialog asks again. */
 export const NAME_DELAY_MS = 300;
 
-/** What the engine said of the rows' names, or why it said nothing; `waiting` while a question is open, so no row shows what an earlier one said. */
+/** `waiting` while a question is open, so no row shows what an earlier one said. */
 export type NameState =
   | { kind: "waiting" }
   | { kind: "known"; previews: ReadonlyMap<string, RowPreview> }
   | { kind: "unavailable"; reason: string };
 
-/** The engine's answer for one row, if it has given one. */
 export function previewOf(state: NameState, input: string): RowPreview | undefined {
   return state.kind === "known" ? state.previews.get(input) : undefined;
 }
@@ -35,23 +30,17 @@ function answered(params: JobPreviewNamesParams, names: readonly RowPreview[]): 
   return { kind: "known", previews };
 }
 
-/** A newer question on the connection, perhaps another window's, took this one's place before it ran (ARCHITECTURE §9.2): no answer, and nothing to show. */
+/** A newer question on the connection, perhaps another window's, took this one's place (ARCHITECTURE §9.2). */
 function isSuperseded(error: unknown): boolean {
   return error instanceof EngineError && error.data?.kind === "superseded";
 }
 
-/** A question and the change of the dialog it was asked for. */
 interface Asked {
   params: JobPreviewNamesParams;
   ticket: number;
 }
 
-/**
- * Sends one question at a time, so previews never pile up on the engine's
- * connection ahead of an add or a pause: one asked while another is out
- * waits, the newest replacing any that waits already, and goes when the
- * answer comes back, unless the dialog changed since.
- */
+/** One question at a time, so previews never pile up on the connection ahead of an add or a pause; the newest replaces one that waits. */
 function createAsker(api: EngineApi, isCurrent: (ticket: number) => boolean, setState: (next: NameState) => void) {
   let isAsking = false;
   let waiting: Asked | undefined;
@@ -82,7 +71,7 @@ function createAsker(api: EngineApi, isCurrent: (ticket: number) => boolean, set
   };
 }
 
-/** Events after which an answer may be out of date: a job came or went, or changed, its name or folder among the rest, or finished, so its file took its name; or events were lost. */
+/** Events after which an answer may be out of date, including lost events. */
 function isNameEvent(notification: EngineNotification): boolean {
   switch (notification.method) {
     case "job.added":
@@ -97,7 +86,6 @@ function isNameEvent(notification: EngineNotification): boolean {
   }
 }
 
-/** A new value at each engine event that can change a name's answer. */
 export function createJobChanges(transport: Pick<EngineTransport, "listen">): Accessor<number> {
   const [count, setCount] = createSignal(0);
   onCleanup(transport.listen((notification) => isNameEvent(notification) && setCount((value) => value + 1)));
@@ -105,11 +93,8 @@ export function createJobChanges(transport: Pick<EngineTransport, "listen">): Ac
 }
 
 /**
- * Asks about `question` after a pause, and again when it changes or when
- * `changes` does, whose value is a new one at each change of a setting, such
- * as the policy, or of the jobs. An answer to an earlier question is dropped,
- * and none is shown from a change until the next answer, so no row says a
- * name is safe that a change may have freed.
+ * None is shown from a change until the next answer, so no row says a name is
+ * safe that a change may have freed.
  */
 export function createNamePreview(api: EngineApi, question: () => JobPreviewNamesParams | undefined, changes: () => unknown): Accessor<NameState> {
   const [state, setState] = createSignal<NameState>({ kind: "waiting" });

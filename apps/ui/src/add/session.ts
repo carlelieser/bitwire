@@ -1,9 +1,6 @@
-// Whether the add dialog is open, what it started with, and what has come
-// for it since (FEATURES §5 "Add dialog").
-
 import { createSignal } from "solid-js";
 
-/** Text that arrived for a dialog that was already open; `id` tells one arrival from the next. */
+/** `id` tells one arrival from the next. */
 export interface Arrival {
   id: number;
   text: string;

@@ -1,8 +1,5 @@
-// Download held for plugin descriptions still coming (PLUGINS §7.5 "The add
-// dialog", "Plugins not shown"): it waits at most 5 s on the dialog's
-// scheduler; past that it adds nothing and the rows say so, and the next
-// Download goes without the descriptions that are still to come. Closing the
-// dialog ends the wait.
+// Download waits at most 5 s for plugin descriptions; past that it adds nothing
+// and the rows say so, and the next Download goes without them (PLUGINS §7.5 "Plugins not shown").
 
 import { createEffect, createSignal, onCleanup } from "solid-js";
 

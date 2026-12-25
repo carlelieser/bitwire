@@ -17,7 +17,6 @@ export interface SignInProps {
   onClose: (isSaved: boolean) => void;
 }
 
-/** Asks for the credentials a failed download's server wants, saves them, and tries the download again. */
 export function SignIn(props: SignInProps): JSX.Element {
   const isOffered = createMemo(() => askOf(props.job.error, props.job.input) !== undefined);
   // The job moved on (retried elsewhere): the sheet goes with the failure it answered.
@@ -25,7 +24,6 @@ export function SignIn(props: SignInProps): JSX.Element {
   return <Show when={isOffered() ? askOf(props.job.error, props.job.input) : undefined}>{(ask) => <SignInSheet {...props} ask={ask()} />}</Show>;
 }
 
-/** What the person gives: the sign-in field the add dialog and the editor use, kept to the kinds offered, with Enter in a field saving. */
 function Entry(props: { ask: Ask; form: SignInForm; ids: { warning: string; gate: string } }): JSX.Element {
   const submitOnEnter = (event: KeyboardEvent) => {
     const isInField = event.target instanceof HTMLInputElement && event.target.classList.contains("bw-input");
@@ -50,7 +48,7 @@ function Entry(props: { ask: Ask; form: SignInForm; ids: { warning: string; gate
   );
 }
 
-/** The saved, not restarted state, which takes the focus from the fields it replaces so that the sheet keeps it. */
+/** Takes the focus from the fields it replaces so that the sheet keeps it. */
 function NotRestarted(props: { text: string }): JSX.Element {
   let box: HTMLDivElement | undefined;
   onMount(() => box?.focus());

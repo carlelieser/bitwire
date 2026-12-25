@@ -11,7 +11,7 @@ import { isAbsoluteFolder } from "./model";
 export function createFolderField(onMoved: () => void) {
   const [folder, writeFolder] = createSignal("");
   const [folderFailure, setFolderFailure] = createSignal<string | undefined>(undefined);
-  /** The engine's refusal of the folder, which stands until the folder changes (P-36). */
+  /** Stands until the folder changes. */
   const [folderRefusal, refuseFolder] = createSignal<Words | undefined>(undefined);
   const moveTo = (next: string) => {
     if (next !== folder()) {
@@ -26,7 +26,7 @@ export function createFolderField(onMoved: () => void) {
     setFolderFailure(undefined);
     moveTo(next);
   };
-  /** A cancelled pick leaves the folder as it was; a failed pick, or one whose path isn't valid text, is shown under the folder field and leaves it too (P-146). */
+  /** A cancelled pick leaves the folder as it was; a failed one, or a path that isn't valid text, shows under the field. */
   const chooseFolder = async (pick: FolderPicker): Promise<void> => {
     setFolderFailure(undefined);
     try {

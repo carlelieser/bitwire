@@ -1,6 +1,5 @@
-// What the add dialog made for one target (a row's section, or a batch's),
-// kept while the things it was made from are the same ones, so an edit to
-// one target's form makes and checks that target's view again and no other.
+// Kept while the things it was made from are the same ones, so an edit to one
+// target's form makes and checks that target's view again and no other.
 
 export interface TargetCache<T> {
   /** The value made from `from`, made again only when one of them is another. */

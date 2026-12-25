@@ -1,9 +1,3 @@
-// The add dialog with plugins, for its DOM tests (PLUGINS §7.5 "The add
-// dialog"). The gated gateway decides when the list, each description, each
-// plan, and each option source answer; the manual scheduler moves the plan's
-// and the sources' pauses and Download's wait; the probe is the fake
-// engine's, and which resolver it names comes from the test.
-
 import { render, screen, within } from "@solidjs/testing-library";
 
 import type { JobView, ProbeResult } from "../engine/rpc.gen";
@@ -45,7 +39,6 @@ export const RELEASES_DOC = {
 
 export const MEDIA_DOC = { version: 1, addDialog: [{ extension: "clips", fields: [{ id: "subtitles", type: "string", label: "Subtitles", default: "en" }] }] };
 
-/** Which resolver the probe names, by the name it found. */
 export const RESOLVERS: Readonly<Record<string, ProbePluginFields>> = {
   "v2.iso": { plugin: { id: "dev.gh", extension: "releases" } },
   "v2.zip": { plugin: { id: "dev.gh", extension: "releases" } },
@@ -89,7 +82,6 @@ export async function open(initial: string, plugins: PluginView[], docs: Record<
   return { gated, scheduler, calls, added };
 }
 
-/** Answers each description asked for, but those held. */
 export async function describeAll(gated: GatedPlugins, docs: Record<string, unknown>, held: readonly string[] = []) {
   for (const call of gated.waiting("ui").filter((each) => !held.includes(each.params[0] as string))) {
     gated.take("ui");
@@ -100,7 +92,6 @@ export async function describeAll(gated: GatedPlugins, docs: Record<string, unkn
   await settleReads();
 }
 
-/** Lets the plan's pause pass and answers the question it asks, by link; the question is returned. */
 export async function plan(opened: Opened, steps: (input: string) => PlannedStep[] = () => []): Promise<PlanStepsParams> {
   opened.scheduler.advance(PLAN_DELAY_MS);
   const call: GatedCall = opened.gated.take("planSteps");
@@ -112,7 +103,6 @@ export async function plan(opened: Opened, steps: (input: string) => PlannedStep
 
 const FACTS: ReadonlySet<string> = new Set(["suggestedName", "mime", "size"]);
 
-/** The probed facts a row's plan was asked with, which its add entry carries too. */
 export function plannedWith(asked: PlanStepsParams, input: string): Record<string, unknown> {
   const row = asked.inputs.find((each) => each.input === input) ?? { input };
   return Object.fromEntries(Object.entries(row).filter(([key]) => FACTS.has(key)));

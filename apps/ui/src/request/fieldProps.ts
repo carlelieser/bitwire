@@ -1,5 +1,3 @@
-// What the Advanced section's fields take, in the add dialog and the editor.
-
 import type { CredentialsScheme } from "../engine/rpc.gen";
 import type { OptionField, RequestRefusals } from "./refusal";
 import type { RequestDraft, SavedRequest } from "./model";

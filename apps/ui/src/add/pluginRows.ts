@@ -1,7 +1,5 @@
-// Which plugin sections each row of the add dialog shows (PLUGINS §7.5 "The
-// add dialog"), worked out once for each row's probe answer, plan, and the
-// plugin list, so a probe answer for one row costs no work for the others,
-// and none at all while the engine has no plugins.
+// Worked out once for each row's probe answer, plan, and the plugin list, so a
+// probe answer for one row costs no work for the others (PLUGINS §7.5 "The add dialog").
 
 import { createMemo } from "solid-js";
 
@@ -11,7 +9,6 @@ import type { PluginEntry } from "../plugins/contributions";
 import type { PlannedStep, ProbePluginFields } from "../plugins/wire";
 import type { DuplicateChoice, Entry } from "./model";
 
-/** Which `job.add` a row goes in: one call, so one batch, for each way of treating a duplicate. */
 export type Batch = DuplicateChoice;
 
 export const batchOf = (entry: Entry): Batch => entry.duplicate?.choice ?? "skip";

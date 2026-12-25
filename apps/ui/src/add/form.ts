@@ -162,7 +162,7 @@ export function createAddForm(api: EngineApi, initial: string, options: AddFormO
   const field = createFolderField(() => list.forgetOverwrites());
   const [failure, setAlert] = createSignal<Words | null>(null);
   const [unknownOutcome, setUnknownOutcome] = createSignal<Words | null>(null);
-  /** The alert's text: a failure, or an add the engine may or may not have made (P-122), shown as a warning. */
+  /** The alert's text: a failure, or an add the engine may or may not have made, shown as a warning. */
   const setFailure = (message: Words | null, isUnknown = false) => (setAlert(isUnknown ? null : message), setUnknownOutcome(isUnknown ? message : null));
   const [isSubmitting, setSubmitting] = createSignal(false);
   const paths = createPathRefusals(field.folder);

@@ -1,6 +1,4 @@
-// The add dialog's shared sections (PLUGINS §7.5 "The add dialog",
-// "Sections"): one for each `batch` step of each call, since each
-// `job.add` is a batch of its own, counting the rows of that call that run it.
+// One section for each `batch` step of each call, since each `job.add` is a batch of its own (PLUGINS §7.5 "Sections").
 
 import { type Accessor, createComputed, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 
@@ -9,7 +7,6 @@ import { type Entry, isToAdd } from "./model";
 import { type Batch, batchOf } from "./pluginRows";
 import { forEachRowWhile, type RowReader } from "./rows";
 
-/** The calls in the order the dialog sends them. */
 export const BATCH_ORDER: readonly Batch[] = ["skip", "replace", "add"];
 
 export interface SharedSection {
@@ -21,19 +18,13 @@ export interface SharedSection {
   isLater: boolean;
 }
 
-/** How many rows of one call name one shared section, and the section as the last of them named it. */
 interface Named {
   batch: Batch;
   section: Section;
   rows: number;
 }
 
-/**
- * The shared sections of each call, in call order, kept as rows change:
- * each row's shared sections are worked out when that row changes, and a
- * count by call and section moves by the difference. Within a call, sections
- * come in the order a row first named each since the dialog opened.
- */
+/** A count by call and section moves by the difference when a row changes. Within a call, sections come in the order a row first named each since the dialog opened. */
 export function createSharedIndex(rows: RowReader, isWanted: () => boolean, sharedOf: (entry: Entry) => readonly Section[]): Accessor<SharedSection[]> {
   const named = new Map<string, Named>();
   const [version, setVersion] = createSignal(0);

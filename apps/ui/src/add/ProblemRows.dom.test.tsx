@@ -1,6 +1,5 @@
 // While rows keep Download disabled the add dialog says how many, and takes
-// the person to the next of them however far outside the drawn rows it is
-// (FEATURES §5 "Add dialog", "Messages").
+// the person to the next of them however far outside the drawn rows it is.
 
 import { render, screen } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";

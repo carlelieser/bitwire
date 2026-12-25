@@ -1,7 +1,6 @@
-// The add dialog's checks across a reconnect (P-147): each row's probe and the
-// duplicate check run again for the rows as they are, the rows show their
-// checking state until the new connection answers, and an answer of the old
-// connection is dropped. Order is decided by the test's answers.
+// Across a reconnect each row's probe and the duplicate check run again, the
+// rows show their checking state until the new connection answers, and an
+// answer of the old connection is dropped.
 
 import { createRoot } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -26,7 +25,6 @@ interface Asked {
 const found = (size: number): ProbeResult => ({ hasRanges: true, size });
 const settle = () => vi.advanceTimersByTimeAsync(0);
 
-/** The dialog's form over an engine that answers each call only when the test says so, on connection 1 until it reconnects. */
 async function open(inputs: string[]) {
   const asked: Asked[] = [];
   const api = new EngineApi({ call: (method) => new Promise((answer, refuse) => asked.push({ method, answer, refuse })) });
@@ -39,7 +37,6 @@ async function open(inputs: string[]) {
 
 type Opened = Awaited<ReturnType<typeof open>>;
 
-/** The engine answers every row's probe, and the duplicate check with `rows`. */
 async function answered(opened: Opened, rows = [fresh]) {
   opened.probes().forEach((call, index) => call.answer(found(index + 1)));
   opened.checks().forEach((call) => call.answer({ duplicates: rows }));

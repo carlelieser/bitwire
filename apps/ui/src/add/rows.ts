@@ -1,6 +1,5 @@
-// The add dialog's rows, each in a signal of its own keyed by its input, and
-// their order in another: a change to one row reaches what reads that row and
-// nothing else, so a probe answer for one of 10,000 rows costs one row's work.
+// A signal for each row, so a change to one row reaches what reads that row and
+// nothing else: a probe answer for one of 10,000 rows costs one row's work.
 
 import { type Accessor, batch, createComputed, createMemo, createRoot, createSignal, getOwner, on, onCleanup, type Setter, untrack } from "solid-js";
 
@@ -24,10 +23,8 @@ export interface RowStore {
   replace: (inputs: readonly string[], make: (input: string) => Entry) => void;
 }
 
-/** What reads the rows without changing them. */
 export type RowReader = Pick<RowStore, "order" | "row">;
 
-/** Makes the cells say `inputs`: a cell kept keeps its row, one that goes says none, a new one starts as `make` gives it. */
 function reconcile(cells: Map<string, Cell>, inputs: readonly string[], make: (input: string) => Entry) {
   const kept = new Set(inputs);
   for (const [input, cell] of [...cells].filter(([input]) => !kept.has(input))) {
@@ -78,7 +75,6 @@ export function createRowStore(): RowStore {
   return { order, row, entries, first, update, updateAll, replace };
 }
 
-/** Runs `watch` for each row while it is in the list, in a root of its own that goes when the row leaves or the caller's owner does. */
 export function forEachRow(rows: RowReader, watch: (input: string) => void) {
   const owner = getOwner();
   const watched = new Map<string, () => void>();
@@ -98,7 +94,6 @@ export function forEachRow(rows: RowReader, watch: (input: string) => void) {
   onCleanup(() => watched.forEach((dispose) => dispose()));
 }
 
-/** As `forEachRow`, only while `isWanted` holds: until then no row is looked at. */
 export function forEachRowWhile(rows: RowReader, isWanted: () => boolean, watch: (input: string) => void) {
   const wanted = createMemo(isWanted);
   createComputed(() => {
@@ -108,7 +103,6 @@ export function forEachRowWhile(rows: RowReader, isWanted: () => boolean, watch:
   });
 }
 
-/** The first row after `after`, in the list's order and round to its start, that `isWanted` keeps; read without tracking. */
 export function nextWhere(rows: RowReader, after: string | undefined, isWanted: (entry: Entry) => boolean): string | undefined {
   const order = untrack(rows.order);
   const start = after === undefined ? 0 : order.indexOf(after) + 1;

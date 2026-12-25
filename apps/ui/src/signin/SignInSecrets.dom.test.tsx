@@ -84,7 +84,6 @@ describe("what the sheet does with a secret", () => {
   });
 });
 
-/** The detail pane's way of holding the sheet: mounted while open, gone once it closes. */
 function Host() {
   const [isOpen, setOpen] = createSignal(false);
   return (
@@ -99,7 +98,6 @@ function Host() {
   );
 }
 
-/** Where in the live document a text is held: the markup (portals included, as they hang off the body), its text, or a field's value. */
 function placesHolding(text: string): string[] {
   const fields = [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")];
   const places: [string, boolean][] = [

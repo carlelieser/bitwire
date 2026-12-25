@@ -16,7 +16,6 @@ function sized(input: string, size: number | undefined): Entry {
   return probed(checking(input), { kind: "ready", probe: { hasRanges: true, ...(size === undefined ? {} : { size }) } });
 }
 
-/** The checked total of `entries`, as the dialog keeps it. */
 const totalOf = (entries: readonly Entry[]) => sumOf(entries.map(sizeShare));
 
 const known = (freeBytes: number): SpaceState => ({ kind: "known", space: { volume: "Backup", freeBytes } });

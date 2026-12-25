@@ -1,6 +1,3 @@
-// An `EngineApi` over the preview's fake engine that records every call, for
-// tests of forms against the engine's own refusals.
-
 import { EngineApi } from "../engine/rpc.gen";
 import { FakeEngine } from "../preview/engine";
 import { SCENARIOS, type ScenarioName } from "../preview/scenario";
@@ -10,10 +7,8 @@ const NOW = 1_800_000_000;
 
 export type Call = [method: string, params: unknown];
 
-/** A call the test makes the engine refuse in its own way, ahead of the fake. */
 export type Intercept = (method: string, params: unknown) => Error | undefined;
 
-/** What the test makes of the fake's reply to a call, such as a page cut short; `send` asks the fake itself, unrecorded. */
 export type Reply = (call: Call, reply: unknown, send: (method: string, params: unknown) => Promise<unknown>) => unknown;
 
 const asSent: Reply = (_call, reply) => reply;

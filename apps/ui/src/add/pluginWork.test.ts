@@ -1,7 +1,5 @@
-// What one probe answer costs the add dialog's plugin side among many rows
-// (PLUGINS §7.5 "The add dialog"): the rows it reads, the rows whose blocker
-// the dialog's sums ask again, the probes it works out, and the shared
-// sections it makes, counted with a fake gateway; with no plugins, nothing.
+// What one probe answer costs the plugin side among many rows, counted with a
+// fake gateway; with no plugins, nothing (PLUGINS §7.5 "The add dialog").
 
 import { createComputed, createRoot } from "solid-js";
 import { describe, expect, it } from "vitest";
@@ -46,7 +44,6 @@ function gh(): PluginEntry {
 
 const answered = (input: string) => probed(checking(input), { kind: "ready", probe: { suggestedName: input.split("/").pop() } as ProbeResult });
 
-/** `count` rows, all answered but one, under the plugins `list` gives, and what the plugin side does from then on. */
 function open(list: readonly PluginEntry[], count: number) {
   const answeredInput = link(count / 2);
   const counts = { reads: [] as string[], blockers: [] as string[], probes: 0, shared: 0, planned: [] as string[] };

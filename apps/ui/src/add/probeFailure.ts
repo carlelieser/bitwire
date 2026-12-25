@@ -1,7 +1,3 @@
-// How a failed probe reads on its row (FEATURES §5 "Add dialog": Probe
-// failed). The window words the cases FEATURES gives from the error's data;
-// any other failure shows the engine's message as sent.
-
 import { engineData, reasonOf } from "../engine/errors";
 import type { FailureDetail } from "../engine/rpc.gen";
 import { message } from "../i18n";
@@ -54,12 +50,10 @@ const CATALOGUED_DETAILS: Readonly<Partial<Record<FailureDetail, string>>> = {
   revocation_unknown: "add-probe-certificate-status-unknown",
 };
 
-/** Whether the server asked the probe for a sign-in, which a sign-in typed for the row may answer. */
 export function isSignInNeeded(error: unknown): boolean {
   return engineData(error)?.error?.kind === "auth_required";
 }
 
-/** Why the engine sent no probe (`connections_in_use`, `host_busy`); `undefined` for any other failure. */
 export function busyOf(error: unknown): Busy | undefined {
   const data = engineData(error);
   if (data?.kind === "connections_in_use" && data.limit !== undefined) {
@@ -68,13 +62,11 @@ export function busyOf(error: unknown): Busy | undefined {
   return data?.kind === "host_busy" && data.retryAt !== undefined ? { kind: "quiet", retryAt: data.retryAt } : undefined;
 }
 
-/** Whether the engine refused the row's link as a file that isn't on one of this computer's own drives. */
 function isNetworkPath(error: unknown): boolean {
   const data = engineData(error);
   return data?.kind === "unsupported_locator" && data.rule?.name === "networkPath";
 }
 
-/** The second line of a failed row. */
 export function probeFailure(error: unknown): string {
   if (isNetworkPath(error)) {
     return message("add-probe-not-on-own-drives");

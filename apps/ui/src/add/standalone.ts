@@ -1,7 +1,5 @@
-// How the standalone add window reports an add (FEATURES §5 "Add dialog"). It
-// opens only while the main window is hidden, so it closes and the person
-// hears of the jobs, and of rows left out or options a skipped duplicate did not take, by
-// notification; the toast lives in the main window.
+// It opens only while the main window is hidden, and the toast lives in the
+// main window, so the person hears of the add by notification.
 
 import type { JobView } from "../engine/rpc.gen";
 import type { Shell } from "../shell";

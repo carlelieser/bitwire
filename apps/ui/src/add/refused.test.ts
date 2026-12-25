@@ -7,7 +7,6 @@ import { NAME_LIMIT, showStartRefusals } from "./refused";
 
 const SAID = " isn't on one of this computer's own drives, so Bitwire didn't open it. Copy it to one, then open it.";
 
-/** A shell holding `waiting` when the window starts, that can send more later. */
 function shell(waiting: string[], waitingEmpty: string[] = [], waitingNotUnicode: number[] = [], waitingElsewhere: string[] = []) {
   let listener: ((names: string[]) => void) | undefined;
   let emptyListener: ((names: string[]) => void) | undefined;
@@ -79,7 +78,7 @@ describe("lists with no link a start gave", () => {
   });
 });
 
-describe("lists whose every link is on another host (P-149, #610)", () => {
+describe("lists whose every link is on another host (#610)", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
@@ -135,7 +134,7 @@ describe("files a start was given on another host", () => {
     expect(messages().map(([text]) => text)).toEqual([`eviltxt.exe.iso${SAID}`, `${"a".repeat(NAME_LIMIT - 1)}…${SAID}`]);
   });
 
-  it("whose name didn't decode cleanly, which the shell sends as none, are told as a file passed to Bitwire (P-159)", () => {
+  it("whose name didn't decode cleanly, which the shell sends as none, are told as a file passed to Bitwire", () => {
     const { messages } = shown(shell(["", "notes.iso"]).source);
 
     expect(messages().map(([text]) => text)).toEqual([`A file passed to Bitwire${SAID}`, `notes.iso${SAID}`]);
@@ -158,7 +157,7 @@ describe("files a start was given on another host", () => {
   });
 });
 
-describe("files a start, a second start or a drop gave whose path isn't valid text (#617, P-151)", () => {
+describe("files a start, a second start or a drop gave whose path isn't valid text (#617)", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 

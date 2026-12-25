@@ -18,7 +18,6 @@ const MEBIBYTE = 1024 * 1024;
 /** Small bounds, so every bound is reached with a few rows. */
 const SMALL: Limits = { maxRows: 3, maxBytes: MEBIBYTE, maxIds: 2 };
 
-/** `count` distinct links. */
 const links = (count: number) => Array.from({ length: count }, (_, index) => `https://files.example/${index}.bin`);
 const rowsOf = (inputs: readonly string[]) => inputs.map((input) => checking(input));
 
@@ -26,7 +25,6 @@ const adds = (calls: Call[]) => calls.filter(([method]) => method === "job.add")
 const methods = (calls: Call[]) => calls.map(([method]) => method);
 const sizeOf = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
 
-/** The `nth` `job.add` (from 0) failing with `error`. */
 function failingAdd(nth: number, error: Error): Intercept {
   let seen = 0;
   return (method) => {
@@ -38,13 +36,10 @@ function failingAdd(nth: number, error: Error): Intercept {
   };
 }
 
-/** The engine refusing the `nth` `job.add` (from 0) with `data`. */
 const refusingAddWith = (nth: number, data: object) => failingAdd(nth, new EngineError({ code: 1104, message: "the engine's own words", data: data as never }));
 
-/** The engine refusing the `nth` `job.add` (from 0) as it does a row's option, naming `inputs[row]`. */
 const refusingAdd = (nth: number, row: number) => refusingAddWith(nth, { kind: "invalid_input", field: "userAgent", path: `inputs[${row}].options.userAgent` });
 
-/** Every `job.add` answers with no views, as when they are past what an answer lists. */
 const unlisted: Reply = ([method], reply) => (method === "job.add" ? { ...(reply as object), jobs: [] } : reply);
 
 describe("the bounds the dialog sends within", () => {

@@ -22,7 +22,6 @@ async function open(inputs: string[], intercept?: Intercept) {
   return { form, calls, api };
 }
 
-/** The engine refusing `method` as it does an option, with `data.field` and `data.path` and no value. */
 function refusing(method: string, data: { field: string; path: string }): Intercept {
   return (called) => (called === method ? new EngineError({ code: 1104, message: "the engine's own words", data: { kind: "invalid_input", ...data } as never }) : undefined);
 }

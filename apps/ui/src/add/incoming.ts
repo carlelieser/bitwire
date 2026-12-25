@@ -1,6 +1,3 @@
-// Text the shell holds for the add dialog: from the tray, the Dock icon, or
-// anything else outside the window (FEATURES §5 "Add dialog").
-
 import { onCleanup } from "solid-js";
 
 import { toasts } from "../components/toasts";

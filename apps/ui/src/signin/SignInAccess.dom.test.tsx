@@ -5,7 +5,6 @@ import { asked, signInError } from "../testing/signIn";
 import { fill, open, sheet } from "../testing/signInSheet";
 import { person } from "../testing/user";
 
-/** What a screen reader reads as an element's description: the text of each element its `aria-describedby` names. */
 function described(element: Element): string {
   const ids = element.getAttribute("aria-describedby")?.split(" ") ?? [];
   return ids.map((id) => document.getElementById(id)?.textContent ?? "").join(" ");

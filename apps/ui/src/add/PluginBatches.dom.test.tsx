@@ -1,5 +1,4 @@
-// Several rows' plugin fields in the add dialog (PLUGINS §7.5 "The add
-// dialog"): each row's own sections in its panel, a batch step's once for
+// Several rows' plugin fields: each row's own sections in its panel, a batch step's once for
 // each call, the plan asked again as rows change, and which sections ask
 // their option sources.
 

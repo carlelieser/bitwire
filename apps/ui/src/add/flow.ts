@@ -1,6 +1,3 @@
-// What brings text to the add dialog in a window with the job list: keys,
-// paste, drops, and the shell's requests (FEATURES §5 "Add dialog").
-
 import type { EngineApi } from "../engine/rpc.gen";
 import type { Shell } from "../shell";
 import { createDropTarget } from "./drop";

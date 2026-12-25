@@ -1,6 +1,5 @@
-// What the add dialog works out of plugins for each row, counted over
-// 10,000 rows: once per row's probe answer and plan and per plugin list,
-// and nothing at all while the engine has no plugins.
+// Counted over 10,000 rows: once per row's probe answer and plan and per
+// plugin list, and nothing at all while the engine has no plugins.
 
 import { createRoot, createSignal } from "solid-js";
 import { describe, expect, it } from "vitest";

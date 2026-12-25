@@ -18,7 +18,6 @@ function open(text: string) {
   return { ...engine, ...openForm(engine.api, text) };
 }
 
-/** Two checks out at once: one for LINK, one for OTHER. */
 async function twoOut() {
   const opened = open(LINK);
   await settle();

@@ -28,7 +28,6 @@ const folder = () => screen.getByLabelText("Folder") as HTMLInputElement;
 const select = (name: RegExp) => screen.getByRole("button", { name });
 const sentOptions = (calls: [string, unknown][]) => JSON.stringify(calls.filter(([method]) => method === "job.add").map(([, params]) => params));
 
-/** Picks an option with the keyboard: opens on the chosen one, walks with the arrows. */
 async function pickByKeyboard(user: ReturnType<typeof person>, name: RegExp, label: string) {
   select(name).focus();
   await user.keyboard("{Enter}");

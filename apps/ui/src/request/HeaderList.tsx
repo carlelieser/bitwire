@@ -1,5 +1,4 @@
-// The custom headers' key/value list (FEATURES §5 "Advanced"). Names are
-// plain; values are secrets and masked.
+// Names are plain; values are secrets and masked (FEATURES §5 "Advanced").
 
 import { Plus, X } from "lucide-solid";
 import { createUniqueId, Index, Show } from "solid-js";
@@ -69,7 +68,7 @@ interface HeaderRowProps {
   onRemove: () => void;
 }
 
-/** Whether the refusal of this row concerns `part`: a refusal that names none concerns both. */
+/** A refusal that names no part concerns both. */
 function concerns(refused: FieldRefusal | undefined, part: HeaderPart): boolean {
   return refused !== undefined && (refused.header?.part === undefined || refused.header.part === part);
 }

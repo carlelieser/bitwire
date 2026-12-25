@@ -1,6 +1,5 @@
-// The add dialog's error alert over a refusal that quotes a long link
-// (DESIGN §4.3 "Inline alert"): the text breaks anywhere and scrolls past
-// eight lines, so it never widens the dialog, and none of it is cut.
+// A refusal that quotes a long link (DESIGN §4.3 "Inline alert") breaks anywhere and scrolls past eight
+// lines, so it never widens the dialog and none of it is cut.
 
 import { cleanup, render, screen } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it } from "vitest";

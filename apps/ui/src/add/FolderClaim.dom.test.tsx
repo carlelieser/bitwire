@@ -1,6 +1,5 @@
-// An add the engine refuses because its folder lies inside a torrent's folder
-// (FEATURES §5 "Add dialog", P-36), through the real add flow: the refusal
-// reaches the form wrapped in an `AddFailure`, and still shows its words.
+// An add refused because its folder lies inside a torrent's folder: through the
+// real add flow the refusal reaches the form wrapped in an `AddFailure` and still shows its words.
 
 import { cleanup, render, screen } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it } from "vitest";

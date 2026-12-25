@@ -8,9 +8,7 @@ import { AddDialog } from "./AddDialog";
 import { NAME_DELAY_MS } from "./namePreview";
 
 const LINK = "https://files.example/quarterly";
-/** The name of a finished download in the `all` scenario, so a file of that name is in the default folder. */
 const TAKEN = "complete-example.pdf";
-/** The name of a running download in the `all` scenario, which holds it under any policy. */
 const HELD = "host-limit-only.iso";
 
 async function open() {

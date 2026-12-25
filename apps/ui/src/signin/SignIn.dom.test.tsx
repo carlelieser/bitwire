@@ -6,7 +6,6 @@ import { asked, refusedAt, signInError } from "../testing/signIn";
 import { fill, open, PASSWORD_ERROR, sheet } from "../testing/signInSheet";
 import { person, settleReads } from "../testing/user";
 
-/** The realm is boxed under its label, on a line of its own, and the line that names the receiver is the link's origin alone. */
 function expectRealmApart(realm: string): void {
   const box = sheet().querySelector(".signin-realm-text");
   expect(box?.tagName).toBe("CODE");

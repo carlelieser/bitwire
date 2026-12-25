@@ -1,5 +1,3 @@
-// Links, text, and lists of links dropped on a window (F-1.3).
-
 import { createSignal, onCleanup } from "solid-js";
 
 import { toasts } from "../components/toasts";
@@ -16,7 +14,6 @@ export interface DroppedFile {
   text: () => Promise<string>;
 }
 
-/** What a drop carried. */
 export interface DropSource {
   files: readonly DroppedFile[];
   /** `text/uri-list`: one address per line, `#` lines are comments. */
@@ -53,12 +50,10 @@ function fromTransfer(transfer: DataTransfer): DropSource {
   };
 }
 
-/** Whether the drag carries something to add. */
 export function isAddable(types: readonly string[]): boolean {
   return types.some((type) => ["Files", "text/uri-list", "text/plain"].includes(type));
 }
 
-/** The message for files that can't be added; `undefined` when there are none. */
 export function unreadableMessage(names: readonly string[]): string | undefined {
   if (names.length === 0) {
     return undefined;
@@ -67,7 +62,6 @@ export function unreadableMessage(names: readonly string[]): string | undefined 
   return `Bitwire can't add ${what}. Drop links, or a text file of links.`;
 }
 
-/** Hands what is dropped on the window to `receive`; says whether a drag is over it. */
 export function createDropTarget(receive: (text: string) => void): () => boolean {
   const [isOver, setOver] = createSignal(false);
   let depth = 0;

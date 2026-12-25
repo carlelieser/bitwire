@@ -1,4 +1,4 @@
-// A folder whose name is not valid text (#598, P-146): worded from the
+// A folder whose name is not valid text (#598): worded from the
 // refusal's kind and field alone, never from the engine's message, and
 // never with the folder's path.
 

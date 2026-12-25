@@ -1,6 +1,3 @@
-// Whether the folder's volume has room for what is checked (FEATURES §5
-// "Add dialog", "Not enough disk space").
-
 import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 
 import { reasonOf } from "../engine/errors";
@@ -9,25 +6,22 @@ import { formatSize, type SizeBase } from "../jobs/format";
 import { type Entry, toAdd } from "./model";
 import type { Contribution, Sums } from "./tally";
 
-/** Typing in the folder field settles this long before the dialog asks again. */
 const FOLDER_DELAY_MS = 300;
 
-/** A volume the engine measured. */
 type Measured = { volume: string; freeBytes: number };
 
-/** What the engine said about the volume, or why it said nothing. */
 export type SpaceState =
   | { kind: "checking" }
   | { kind: "known"; space: Measured }
   | { kind: "unavailable"; reason?: string };
 
-/** The engine's answer as the dialog keeps it: a folder on another machine is never measured, so it shows no figure. */
+/** A folder on another machine is never measured, so it shows no figure. */
 function answered(space: FreeSpaceResult): SpaceState {
   const { volume, freeBytes } = space;
   return volume === undefined || freeBytes === null ? { kind: "unavailable" } : { kind: "known", space: { volume, freeBytes } };
 }
 
-/** The warning's facts; `total` counts only rows whose size is known. */
+/** `total` counts only rows whose size is known. */
 export interface Shortage {
   volume: string;
   total: number;
@@ -35,7 +29,6 @@ export interface Shortage {
   hasUnknownSizes: boolean;
 }
 
-/** What a row to be added counts toward the total: its size, or that its size is unknown. */
 export function sizeShare(entry: Entry): Contribution {
   if (toAdd([entry]).length === 0) {
     return {};
@@ -44,7 +37,7 @@ export function sizeShare(entry: Entry): Contribution {
   return size === undefined ? { unsized: 1 } : { bytes: size };
 }
 
-/** Set when the volume has less free space than the rows' `sizeShare`s add up to; unknown free space warns of nothing. */
+/** Unknown free space warns of nothing. */
 export function shortage(sizes: Sums, state: SpaceState): Shortage | undefined {
   const total = sizes.amount("bytes");
   if (state.kind !== "known" || state.space.freeBytes >= total) {

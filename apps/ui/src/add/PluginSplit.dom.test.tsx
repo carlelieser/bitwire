@@ -1,5 +1,4 @@
-// A batch step whose rows are more than one `job.add` takes (PLUGINS §7.5
-// "Sections", FEATURES F-1.5): its section says the rows are several
+// A batch step whose rows are more than one `job.add` takes: its section says the rows are several
 // batches, and the step runs once for each with the same options.
 
 import { cleanup, screen, within } from "@solidjs/testing-library";

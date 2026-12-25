@@ -1,7 +1,7 @@
 // The add dialog probes the rows a person can see first: those drawn in the
 // list and the selected one go before the rest of a paste, after a probe the
 // person asked for, and a row scrolled away goes back to its place in the
-// list (FEATURES §5 "Add dialog", "Probing many rows").
+// list (FEATURES §5 "Probing many rows").
 
 import { fireEvent, render, screen } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";
@@ -13,15 +13,12 @@ import { EntryList } from "./EntryList";
 import { type AddForm, createAddForm } from "./form";
 import { ROW_ESTIMATE } from "./entryWindow";
 
-/** Rows of the first two tests: several windows' worth, which orders probes as 10,000 would. */
 const ROWS = 400;
 const LIST_HEIGHT = 240;
 const link = (index: number) => `https://files.example/f${index}.zip`;
-/** Where the third test scrolls to, as a share of the list. */
 const SCROLL_STOPS = [0.25, 0.5, 0.75, 1];
 const indexOf = (input: string) => Number(/f(\d+)\.zip$/.exec(input)?.[1]);
 
-/** The add dialog's list over an engine whose probes answer only when the test says so, noting what the list tells the probes about. */
 async function open(rows = ROWS) {
   const sent: string[] = [];
   const out: (() => void)[] = [];
@@ -57,7 +54,6 @@ async function open(rows = ROWS) {
   return { form: form as AddForm, sent, told, answerOne, scrollTo };
 }
 
-/** The rows a 240 px list of 37 px rows draws at the most: those in view, 8 beyond each edge (the selected row is one of them or one more). */
 const DRAWN_AT_MOST = Math.ceil(LIST_HEIGHT / ROW_ESTIMATE) + 2 * OVERSCAN;
 
 const drawnRows = () => new Set([...document.querySelectorAll("[role=listitem]")].map((row) => link(Number(row.getAttribute("aria-posinset")) - 1)));

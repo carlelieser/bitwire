@@ -1,8 +1,3 @@
-// The sign-in sheet's live state: what was typed in the sign-in field the add
-// dialog and the editor share, what the engine refused, the save that sends
-// it, a saved sign-in whose download was not restarted, and a request that
-// changed under what was typed.
-
 import { type Accessor, createEffect, createMemo, createSignal, on } from "solid-js";
 
 import type { EngineApi, JobView } from "../engine/rpc.gen";
@@ -38,19 +33,15 @@ export interface SignInForm {
   send: () => Promise<void>;
 }
 
-/** A blank sign-in of the first kind the server offers. */
 const startOf = (ask: Ask): SignInDraft => ({ ...blankSignIn(), scheme: ask.kinds[0] ?? "password" });
 
-/** What makes one request for a sign-in another: who receives it, who asked, what they call it, and what they take. */
 const requestKey = (ask: Ask) => JSON.stringify([ask.receiver, ask.upgradedTo, ask.realm, ask.kinds, ask.isUnencrypted]);
 
-/** Runs `onChange` each time the job fails asking for another sign-in than before. */
 function watchRequest(props: SignInFormProps, onChange: () => void): void {
   const key = createMemo(() => requestKey(props.ask));
   createEffect(on(key, onChange, { defer: true }));
 }
 
-/** What is typed and the refusals any change of it makes stale. */
 function createEntry(props: SignInFormProps) {
   const [signIn, setSignIn] = createSignal(startOf(props.ask));
   const [refusals, setRefusals] = createSignal<RequestRefusals>({});
@@ -75,7 +66,6 @@ function createEntry(props: SignInFormProps) {
   return { signIn, setSignIn, draft, refusals, setRefusals, refusalText, setRefusalText, isChanged, change, dropRefusal };
 }
 
-/** A refusal under the sign-in when it names the credentials, else at the top of the sheet. */
 function showRefusal(entry: ReturnType<typeof createEntry>, refusal: SignInRefusal): void {
   if ("refusals" in refusal) {
     entry.setRefusals(refusal.refusals);

@@ -1,5 +1,3 @@
-// Which key presses in the add dialog add the downloads (FEATURES §5 "Add dialog").
-
 export interface KeyPress {
   key: string;
   /** ⌘ on macOS, Ctrl elsewhere. */
@@ -8,7 +6,7 @@ export interface KeyPress {
   target: { tagName: string };
 }
 
-/** Enter adds from anywhere but a button, which Enter presses; ⌘/Ctrl+Enter adds from a button too; a links box takes Enter as a new line only with the modifier. */
+/** A button takes Enter as a press; a links box takes Enter as a new line, so only the modifier adds from either. */
 export function addsOnKey(press: KeyPress): boolean {
   if (press.key !== "Enter") {
     return false;

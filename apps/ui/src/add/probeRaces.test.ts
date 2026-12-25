@@ -18,7 +18,6 @@ interface Asked {
   refuse: (error: Error) => void;
 }
 
-/** An engine that answers each call only when the test says so. */
 function stubEngine() {
   const asked: Asked[] = [];
   const api = new EngineApi({
@@ -39,7 +38,6 @@ async function open(inputs: string[]) {
   return { ...engine, form };
 }
 
-/** Download pressed: the call is made, and the engine says no about `field` of row 0. */
 async function pressDownload(session: Awaited<ReturnType<typeof open>>, field: string) {
   const sending = session.form.send(false, async () => undefined);
   await vi.advanceTimersByTimeAsync(0);

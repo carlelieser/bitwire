@@ -1,5 +1,4 @@
-// The add dialog's list of rows (FEATURES §5 "Add dialog"): only the rows in
-// view are drawn, so a paste of 10,000 links draws a screenful.
+// Only the rows in view are drawn, so a paste of 10,000 links draws a screenful.
 
 import { For, Show } from "solid-js";
 
@@ -18,7 +17,6 @@ interface ListProps {
   names?: (() => NameState) | undefined;
 }
 
-/** One row per entry: checkbox, name, size, type, status; the arrow keys, Home, End, and the page keys move between rows. */
 export function EntryList(props: ListProps) {
   const list = createEntryWindow({ rows: props.form, selected: () => props.form.selected()?.input, select: props.form.select, onShown: props.form.showing });
   const { layout, view } = list;
@@ -35,7 +33,6 @@ export function EntryList(props: ListProps) {
   );
 }
 
-/** One drawn row, at `index` in the whole list. */
 function Slot(props: ListProps & { list: EntryWindow; input: string; index: number }) {
   const place = () => ({ position: props.index + 1, size: props.form.count(), isSelected: props.list.isSelected(props.input), isTabStop: props.list.isTabStop(props.input), attach: (element: HTMLElement) => props.list.attach(element, props.input) });
   return (
@@ -45,7 +42,6 @@ function Slot(props: ListProps & { list: EntryWindow; input: string; index: numb
   );
 }
 
-/** How many rows keep Download disabled, and a way to the next of them wherever it is in the list. */
 function ProblemRows(props: { form: AddForm; list: EntryWindow }) {
   const count = () => props.form.tally.amount("blocked");
   const showNext = () => {
@@ -63,7 +59,7 @@ function ProblemRows(props: { form: AddForm; list: EntryWindow }) {
   );
 }
 
-/** Read aloud, never drawn: the name line of the row being edited, once the engine has answered for it; the other rows' lines stay quiet. */
+/** Read aloud, never drawn: only the edited row's name line, once the engine has answered. */
 function ClashAnnouncement(props: { form: AddForm; names: (() => NameState) | undefined }) {
   const text = () => {
     const entry = props.form.selected();

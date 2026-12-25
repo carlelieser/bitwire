@@ -1,8 +1,3 @@
-// What the add dialog's alert says when the engine refuses the add (FEATURES
-// §5 "Add dialog": Engine rejects the add). A credential store failure is
-// worded from its data, and a refused folder from its rule; any other
-// refusal shows the engine's reason as sent.
-
 import { fullSentence } from "../engine/dataFolder";
 import { engineData, reasonOf } from "../engine/errors";
 import type { FailureDetail } from "../engine/rpc.gen";
@@ -16,7 +11,6 @@ const DETAILS: Readonly<Partial<Record<FailureDetail, string>>> = {
 
 const OVERWRITE_NEEDS_NAME = "Overwrite needs the name of the file to replace. Type it in the row's Name field, or turn Overwrite off.";
 
-/** The text of the alert at the top of the dialog. */
 export function addFailure(error: unknown): Words {
   const data = engineData(error);
   if (data?.field === "conflict") {

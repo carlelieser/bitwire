@@ -1,7 +1,7 @@
-// The add dialog with many rows: what one change costs is counted, not
-// timed, at two sizes of paste whose counts must be in proportion. Each row's plugin blocker is asked whenever the row is drawn or
-// summed again, so how often it is asked, and for which rows, says how many
-// rows a change made the dialog work on.
+// What one change costs is counted, not timed, at two sizes of paste whose
+// counts must be in proportion: each row's plugin blocker is asked whenever the
+// row is drawn or summed again, so how often it is asked says how many rows a
+// change made the dialog work on.
 
 import { render } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";
@@ -17,7 +17,6 @@ const SIZES = [100, 400];
 const linksOf = (count: number) => Array.from({ length: count }, (_, index) => `https://files.example/f${index}-small.zip`);
 const links = linksOf(SIZES[0] as number);
 
-/** A dialog whose probes wait until the test lets them answer, whose adds the engine takes without making jobs, and that notes each row its rows and sums look at. */
 async function open() {
   const { calls, transport } = await fakeApi("all");
   const held: (() => void)[] = [];
@@ -62,7 +61,6 @@ async function open() {
   return { form: form as AddForm, held, calls, lookedAt, answerAll };
 }
 
-/** The rows a 240 px list of 37 px rows draws from its top: 7 in view and 8 beyond. */
 const DRAWN = 7 + 8;
 
 const others = (looked: readonly string[], input: string) => looked.filter((each) => each !== input);

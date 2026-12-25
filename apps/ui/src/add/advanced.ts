@@ -1,6 +1,3 @@
-// Whether the add dialog's Advanced section is open, remembered across
-// opens (FEATURES §5 "Add dialog": Remembered across opens).
-
 import { createSignal } from "solid-js";
 
 export const ADVANCED_KEY = "add-dialog-advanced";

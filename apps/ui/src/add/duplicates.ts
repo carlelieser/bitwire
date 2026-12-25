@@ -1,13 +1,6 @@
-// Asking the engine which of the dialog's links are already jobs
-// (`job.checkDuplicates`, FEATURES §5 "Add dialog"). The answer is advice that
-// arrives after the row shows its probe state: it never holds Download, and one
-// that no longer fits the row's link is dropped. A refused check is asked again
-// at once when the rows change or the engine returns, and otherwise after
-// 1 s, doubling up to 30 s; an engine that is away is not retried on a timer.
-// An ask out on an older connection than the window's was lost with it: the
-// engine's return asks its rows again, and it settles nothing (#373). Rows an
-// older connection answered are asked again too, so a job that landed while
-// the connection was down is found (#441).
+// The answer is advice that arrives after the row shows its probe state: it
+// never holds Download. An ask lost with an older connection is asked again on
+// the engine's return (#373, #441); a refused check backs off, 1 s up to 30 s.
 
 import { createSignal, onCleanup, untrack } from "solid-js";
 
@@ -20,7 +13,7 @@ import { createBackoff } from "./duplicateBackoff";
 import { type Entry, isLinkTooLong, isTorrentInput } from "./model";
 import type { RowStore } from "./rows";
 
-/** What the check hears the engine through; a transport that cannot say it went away leaves its alert to the next ask, and one that numbers no connections sends every ask on one. */
+/** A transport that cannot say it went away leaves its alert to the next ask; one that numbers no connections sends every ask on one. */
 export type DuplicateTransport = Pick<EngineTransport, "listen"> & Partial<Pick<EngineTransport, "watch" | "generation">>;
 
 export interface DuplicateCheckDeps {
@@ -31,14 +24,13 @@ export interface DuplicateCheckDeps {
   transport?: DuplicateTransport | undefined;
 }
 
-/** What one ask was for: its links, the connection it went out on, and those of them answered. */
 interface Ask {
   inputs: readonly string[];
   generation: number;
   answered: Set<string>;
 }
 
-/** The row without a duplicate mark; one that has none is left as it is, so nothing that reads it is told. */
+/** A row that has no mark is left as it is, so nothing that reads it is told. */
 function withoutDuplicate(entry: Entry): Entry {
   if (entry.duplicate === undefined) {
     return entry;
@@ -47,19 +39,11 @@ function withoutDuplicate(entry: Entry): Entry {
   return rest;
 }
 
-/** Whether the call never reached the engine, or its connection closed: nothing refused it. */
 function isAway(error: unknown): boolean {
   return error instanceof LinkError && (error.failure.kind === "notConnected" || error.failure.kind === "closed");
 }
 
-/**
- * Asks about each link once, when its row appears; a link asked about is not
- * asked again while its row and the connection stay. New asks come only from a change of the
- * rows, the engine's return, or the one retry timer, never from the end of
- * another ask; what the asks in flight found is settled once, when the last
- * of them finishes. After the dialog closes nothing is asked or settled, and
- * while the add is sent nothing is asked.
- */
+/** New asks come only from a change of the rows, the engine's return, or the one retry timer; what the asks in flight found is settled once, when the last finishes. */
 class DuplicateCheck {
   /** Each link and the ask that holds it: one that answered it, or one still out. */
   private readonly tickets = new Map<string, Ask>();

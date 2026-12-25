@@ -1,5 +1,5 @@
-// A row whose file's path would be too long (FEATURES §5 "Add dialog", P-40):
-// a category folder past the bound saves to the download folder and says so,
+// A row whose file's path would be too long: a category folder past the bound
+// saves to the download folder and says so,
 // and a folder given that the name takes past it marks the row until the
 // folder or the name changes.
 

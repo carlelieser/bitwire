@@ -15,7 +15,6 @@ const SMALL: Limits = { maxRows: 3, maxBytes: 1024 * 1024, maxIds: 2 };
 const links = (count: number) => Array.from({ length: count }, (_, index) => `https://files.example/${index}.bin`);
 const send = (form: ReturnType<typeof createAddForm>) => form.send(false, async () => undefined);
 
-/** A dialog of `rows` over the fake engine, its probes answered. */
 async function dialogOf(rows: readonly string[], intercept?: Intercept) {
   const { api, calls } = await fakeApi("empty", intercept);
   const form = createRoot(() => createAddForm(api, rows.join("\n"), { limits: SMALL }));

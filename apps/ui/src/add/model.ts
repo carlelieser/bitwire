@@ -1,5 +1,3 @@
-// The add dialog's state, apart from the screen (FEATURES §5 "Add dialog").
-
 import type { CategoryItem } from "../categories/list";
 import { assignCategory } from "../category/match";
 import { readChecksum, trimEdge } from "../checksum/text";
@@ -8,7 +6,6 @@ import { blankDraft, draftProblem, entryOptions, type RequestDraft } from "../re
 import type { RequestRefusals } from "../request/refusal";
 import { linkWithoutLogin } from "../request/signIn";
 
-/** What the input box held: entries to probe, and lines that aren't inputs. */
 export interface Parsed {
   inputs: string[];
   rejected: string[];
@@ -20,7 +17,6 @@ function isInput(line: string): boolean {
   return ABSOLUTE_PATH.test(line) || (URL.canParse(line) && /^[a-z][a-z0-9+.-]*:/i.test(line));
 }
 
-/** One input per line; blank lines ignored, repeats kept once. */
 export function parseInputs(text: string): Parsed {
   const lines = text.split(/\r?\n/).map((line) => line.trim()).filter((line) => line.length > 0);
   const inputs = [...new Set(lines.filter(isInput))];
@@ -35,16 +31,13 @@ export type Status =
   | { kind: "failed"; reason: string; /** The server asked for a sign-in. */ needsSignIn?: boolean }
   /** The engine sent no probe, as no connection came free or the server asked to wait; the row stays checked. */
   | { kind: "busy"; why: Busy }
-  /** A magnet link or a local `.torrent` file while this build has no torrents (FEATURES F-2.10): never probed, checked, or sent. */
+  /** A magnet link or a local `.torrent` file while this build has no torrents: never probed, checked, or sent. */
   | { kind: "unavailable" };
 
-/** Why the engine sent no probe: every connection `limit` allows was in use by other downloads, or the server asked to wait until `retryAt` (Unix seconds). */
 export type Busy = { kind: "connections"; limit: ConnectionLimit } | { kind: "quiet"; retryAt: number };
 
-/** The job a duplicate row matches, as much of it as the row shows. */
 export type DuplicateOf = Pick<JobView, "id" | "state">;
 
-/** What to do with an input that is already a job. */
 export type DuplicateChoice = Exclude<OnDuplicate, "error">;
 
 export interface Entry {
@@ -81,10 +74,8 @@ export const MAX_INPUT_BYTES = 64 * 1024;
 
 const ENCODER = new TextEncoder();
 
-/** What a row whose link is longer than the engine takes says. */
 export const LINK_TOO_LONG = "Links may be at most 64 KiB.";
 
-/** Whether the row's link is longer than the engine takes, so it is neither probed nor sent. */
 export function isLinkTooLong(input: string): boolean {
   return input.length > MAX_INPUT_BYTES / 3 && ENCODER.encode(input).length > MAX_INPUT_BYTES;
 }
@@ -102,64 +93,54 @@ export function isTorrentInput(input: string): boolean {
   return /^magnet:/i.test(input) || (ABSOLUTE_PATH.test(input) && /\.torrent$/i.test(input));
 }
 
-/** The row marked as a torrent this build does not add: unchecked for good, and never probed. */
 export function unavailable(entry: Entry): Entry {
   return { ...entry, status: { kind: "unavailable" }, isChecked: false, isHeldBack: false };
 }
 
-/** Whether the row is checked and adds something; a skipped duplicate adds nothing. */
 export function isToAdd(entry: Entry): boolean {
   return entry.isChecked && entry.duplicate?.choice !== "skip";
 }
 
-/** Whether the row can be downloaded as it is: no state the person can change by ticking it (a torrent this build does not add, a failed probe, a link the engine can't take) makes it addable. */
+/** No state the person can change by ticking it (a torrent, a failed probe, a link too long) makes the row addable. */
 export function canBeDownloaded(entry: Entry): boolean {
   return entry.status.kind !== "unavailable" && entry.status.kind !== "failed" && entry.sizeRefusal === undefined;
 }
 
-/** The checked rows that add something. */
 export function toAdd(entries: readonly Entry[]): Entry[] {
   return entries.filter(isToAdd);
 }
 
-/** Whether the row's last probe was told to sign in. */
 export function isAwaitingSignIn(entry: Entry): boolean {
   return entry.status.kind === "failed" && entry.status.needsSignIn === true;
 }
 
-/** Whether the row carries a checksum the engine refuses. */
 export function hasBadChecksum(entry: Entry): boolean {
   return readChecksum(entry.checksum ?? "").kind === "malformed";
 }
 
-/** Whether the row is to be added with an option typed that is not a valid value. */
 export function hasOptionProblem(entry: Entry): boolean {
   return toAdd([entry]).length > 0 && draftProblem(entry.request) !== undefined;
 }
 
-/** Whether the row is to be added with a checksum or an option the engine refuses, which keeps Download disabled. */
 export function blocksAdding(entry: Entry): boolean {
   const isRefused = entry.status.kind === "refused" || entry.categoryRefusal !== undefined || hasOptionProblem(entry);
   const isUnsendable = hasBadChecksum(entry) || entry.sizeRefusal !== undefined;
   return toAdd([entry]).length > 0 && (isUnsendable || isRefused);
 }
 
-/** The checksum published next to the row's URL, which the probe found. */
 export function publishedChecksum(entry: Entry): PublishedChecksum | undefined {
   return entry.status.kind === "ready" ? entry.status.probe.publishedChecksum : undefined;
 }
 
-/** Whether the Checksum field holds what **Use published checksum** put there, unedited. */
 export function isPublishedInUse(entry: Entry): boolean {
   return entry.usedPublished !== undefined && entry.checksum === entry.usedPublished;
 }
 
-/** Whether **Use published checksum** is offered: there is one, and the field is empty, so using it replaces nothing the person typed. */
+/** Offered only while the field is empty, so using it replaces nothing the person typed. */
 export function canUsePublished(entry: Entry): boolean {
   return publishedChecksum(entry) !== undefined && trimEdge(entry.checksum ?? "") === "";
 }
 
-/** The checksum the row carries: the published one, kept as found, or the person's own. */
 function checksumField(entry: Entry): Pick<AddEntry, "checksum" | "publishedChecksum"> {
   const checksum = trimEdge(entry.checksum ?? "");
   if (checksum === "") {
@@ -168,28 +149,24 @@ function checksumField(entry: Entry): Pick<AddEntry, "checksum" | "publishedChec
   return isPublishedInUse(entry) ? { publishedChecksum: checksum } : { checksum };
 }
 
-/** The name typed for the row; blank keeps the server's. */
 export function typedName(entry: Entry): string {
   return (entry.name ?? "").trim();
 }
 
-/** Whether **Overwrite** can be chosen: it replaces the file of the row's own name, which a server's suggestion would change. */
+/** Overwrite replaces the file of the row's own name, which a server's suggestion would change. */
 export function canOverwrite(entry: Entry): boolean {
   return typedName(entry) !== "";
 }
 
-/** Whether the row replaces a file of its typed name when it is added. */
 export function isOverwritten(entry: Entry): boolean {
   return entry.isOverwriting === true && canOverwrite(entry);
 }
 
-/** The row's own options: what was typed in Advanced, and its conflict policy when it overwrites. */
 function ownOptions(entry: Entry): OptionsChange | undefined {
   const options = entryOptions(entry.request);
   return isOverwritten(entry) ? { ...options, conflict: "overwrite" } : options;
 }
 
-/** The input alone, or with the name, checksum, and options its row carries. */
 export function addInput(entry: Entry): AddInput {
   const name = typedName(entry);
   const checksum = checksumField(entry);
@@ -202,16 +179,14 @@ export function addInput(entry: Entry): AddInput {
   return { input: entry.input, ...own, ...checksum, ...(options === undefined ? {} : { options }) };
 }
 
-/** The refusal's status for a row: it keeps the probe's answer the row had. */
 export function refusedStatus(entry: Entry): Status {
   const probe = probeOf(entry);
   return probe === undefined ? { kind: "refused" } : { kind: "refused", probe };
 }
 
-/** Answers that let a row be added: a probe that succeeded, or one the engine did not send. */
 const ADDABLE: ReadonlySet<Status["kind"]> = new Set(["ready", "busy"]);
 
-/** A failed probe unchecks its row (FEATURES §5 "Probe failed"); a later probe that succeeds or finds the host busy checks it again. */
+/** A failed probe unchecks its row (FEATURES §5 "Probe failed"); a later one that succeeds or finds the host busy checks it again. */
 export function probed(entry: Entry, status: Status): Entry {
   if (status.kind === "failed") {
     return { ...entry, status, isChecked: false, isHeldBack: true };
@@ -222,12 +197,10 @@ export function probed(entry: Entry, status: Status): Entry {
   return { ...entry, status };
 }
 
-/** What the last probe that answered found; a refusal of an option keeps it. */
 function probeOf(entry: Entry): ProbeResult | undefined {
   return entry.status.kind === "ready" || entry.status.kind === "refused" ? entry.status.probe : undefined;
 }
 
-/** The probe's name, else the URL's last path segment, else the input. */
 export function suggestedName(entry: Entry): string {
   const found = probeOf(entry)?.suggestedName;
   if (found !== undefined) {
@@ -238,7 +211,6 @@ export function suggestedName(entry: Entry): string {
   return segment === undefined ? linkWithoutLogin(entry.input) : decodeURIComponent(segment);
 }
 
-/** The name typed for the row, else the suggested one. */
 export function displayName(entry: Entry): string {
   const typed = (entry.name ?? "").trim();
   return typed === "" ? suggestedName(entry) : typed;
@@ -258,7 +230,7 @@ function nameForRules(entry: Entry): string {
   return url === null ? linkWithoutLogin(entry.input) : decodeURIComponent(url.pathname.split("/").pop() ?? "");
 }
 
-/** The category the rules give the row now: the name the engine will save it under, and the media type its probe reported; none while the probe that names the row is still running. */
+/** None while the probe that names the row is still running. */
 export function automaticCategory(entry: Entry, items: readonly CategoryItem[]): string | undefined {
   const isNameKnown = (entry.name ?? "").trim() !== "" || entry.status.kind !== "checking";
   if (!isNameKnown) {
@@ -274,7 +246,6 @@ const FRIENDLY_TYPES: Record<string, string> = {
   "application/octet-stream": "File",
 };
 
-/** A short type name from a MIME type; "—" when unknown. */
 export function typeLabel(mime: string | undefined): string {
   if (mime === undefined) {
     return "—";

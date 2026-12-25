@@ -1,5 +1,5 @@
 // The edit sheet's folder picker giving a folder whose path isn't valid
-// text: said under the Folder field, the folder kept (#617, P-146).
+// text: said under the Folder field, the folder kept (#617).
 
 import { render, screen } from "@solidjs/testing-library";
 import { expect, it } from "vitest";

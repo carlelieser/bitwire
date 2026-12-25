@@ -1,5 +1,4 @@
-// The line beside Download when nothing is left to add (FEATURES §5 "Add dialog", "Messages"),
-// and Download itself, which stays focusable while it says so.
+// The line beside Download when nothing is left to add; Download stays focusable while it says so.
 
 import { render, screen, within } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";

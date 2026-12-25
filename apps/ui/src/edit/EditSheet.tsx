@@ -1,5 +1,4 @@
-// The edit sheet (FEATURES §5 "Job editor"): name, folder, queue, category,
-// and checksum of unfinished jobs, and the category of a finished one.
+// FEATURES §5 "Job editor".
 
 import { createSignal, Show } from "solid-js";
 
@@ -156,7 +155,6 @@ function FolderField(props: { form: EditForm; sheet: EditSheetProps }) {
   );
 }
 
-/** The job's category, which follows the job while the sheet is open until it is chosen here. */
 function CategoryOption(props: { form: EditForm; job: JobView | undefined }) {
   const { form } = props;
   const items = () => (form.categories().isLoaded ? form.categories().items : undefined);
@@ -202,7 +200,6 @@ function QueueField(props: { form: EditForm; sheet: EditSheetProps }) {
   );
 }
 
-/** The request options a refusal names, under their fields. */
 function refusalsOf(form: EditForm): RequestRefusals {
   const refused = form.refused();
   if (refused === undefined || refused.field === "sheet" || !isOptionField(refused.field)) {
@@ -228,7 +225,6 @@ function ConnectionsOption(props: { form: EditForm; fallback: number | undefined
   return <ConnectionsField {...fieldProps(props.form)} fallback={props.fallback} />;
 }
 
-/** A refusal in an option opens the section, which then stays open until the person closes it. */
 function AdvancedSection(props: { form: EditForm; job: JobView | undefined }) {
   const [isOpen, setOpen] = createSignal(false);
   const { request } = props.form;
