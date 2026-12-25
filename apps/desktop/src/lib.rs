@@ -12,6 +12,7 @@ pub mod clipboard;
 mod complaint;
 mod data_folder;
 pub mod job_file;
+mod launch;
 pub mod left_over;
 pub mod limit_window;
 pub mod link;
@@ -29,7 +30,8 @@ mod tray_host;
 pub mod update;
 mod web_link;
 mod window;
-pub use window::{Dock, on_second_start, on_window_event};
+pub use launch::on_second_start;
+pub use window::{Dock, on_window_event};
 
 use std::path::PathBuf;
 
@@ -139,7 +141,7 @@ pub fn run() {
     let builder = with_commands(with_state(tauri::Builder::default()))
         // First, so a second start ends before it does anything else.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _| {
-            window::on_second_start(app, argv);
+            launch::on_second_start(app, argv);
         }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())

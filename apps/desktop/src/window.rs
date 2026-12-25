@@ -44,13 +44,6 @@ pub fn show<R: Runtime>(app: &AppHandle<R>, activation: &Activation) {
     });
 }
 
-/// A second start of the app brings the main window forward, with the
-/// activation token it passed on; its other arguments are unused.
-pub fn on_second_start<R: Runtime>(app: &AppHandle<R>, argv: Vec<String>) {
-    let start = activation::second_start(argv);
-    show(app, &start.activation);
-}
-
 pub fn toggle<R: Runtime>(app: &AppHandle<R>) {
     let is_open = main(app).is_some_and(|window| {
         window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false)
