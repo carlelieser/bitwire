@@ -18,6 +18,12 @@ export type ShellSettings = Pick<ClientSettings, "showSpeed" | "alwaysInDock" | 
 /** What in a window asked for the settings: the app's own menu (the palette) or `⌘,` / `Ctrl+,`. */
 export type SettingsTrigger = "menu" | "shortcut";
 
+/** Text waiting for the add dialog, one entry per line, and whether a start of the app gave any of it: another program chose that, so it always opens the dialog (FEATURES F-1.3). */
+export interface AddText {
+  text: string;
+  isFromStart: boolean;
+}
+
 export interface Shell {
   /** What the system lets the clipboard monitor do; the shell runs the monitor itself (FEATURES F-1.2). */
   clipboardAccess(): Promise<ClipboardAccess>;
@@ -57,8 +63,8 @@ export interface Shell {
   hasTray(): Promise<boolean>;
   /** Something outside the window asked for the add dialog: the tray menu, or links dropped on the Dock icon. */
   onAddDownload(listener: () => void): () => void;
-  /** The text waiting for the add dialog in this window, one entry per line; nothing is waiting afterwards. */
-  takeAddText(): Promise<string>;
+  /** The text waiting for the add dialog in this window; nothing is waiting afterwards. */
+  takeAddText(): Promise<AddText>;
   /** Closes the add dialog's own window. */
   closeAddWindow(): Promise<void>;
   /** Closes the speed limit window, which the tray's **Custom…** opens. */
@@ -125,7 +131,7 @@ export const tauriShell: Shell = {
   openWebLink: (url) => invoke("open_web_link", { url }),
   hasTray: () => invoke<boolean>("has_tray"),
   onAddDownload: (listener) => subscribe("add-download", listener),
-  takeAddText: () => invoke<string>("take_add_text"),
+  takeAddText: () => invoke<AddText>("take_add_text"),
   closeAddWindow: () => invoke("close_add"),
   closeLimitWindow: () => invoke("close_limit"),
   onShowJob: (listener) => subscribe("show-job", listener),

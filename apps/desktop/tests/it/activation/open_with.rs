@@ -8,7 +8,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use bitwire_desktop::activation::with_token;
-use bitwire_desktop::add::{Destination, Pending};
+use bitwire_desktop::add::{Destination, Pending, Waiting};
 use bitwire_desktop::{on_first_start, on_second_start};
 use tauri::Manager;
 use tauri::test::MockRuntime;
@@ -16,8 +16,16 @@ use tauri::test::MockRuntime;
 use super::fakes::{FakeActivator, LINK, START, app, arguments, asked_anew, presented};
 
 /// What waits for the main window's add dialog; nothing after.
-fn waiting(app: &tauri::App<MockRuntime>) -> String {
+fn waiting(app: &tauri::App<MockRuntime>) -> Waiting {
     app.state::<Pending>().take(Destination::Sheet)
+}
+
+/// A start's text, which the window always shows in the dialog.
+fn from_start(text: &str) -> Waiting {
+    Waiting {
+        text: text.to_owned(),
+        is_from_start: true,
+    }
 }
 
 fn path(path: &Path) -> String {
@@ -36,7 +44,7 @@ fn a_second_start_with_a_link_opens_the_add_dialog_with_it_and_brings_the_window
         with_token(arguments(&[START, LINK]), Some("launcher-token")),
     );
 
-    assert_eq!(waiting(&app), LINK);
+    assert_eq!(waiting(&app), from_start(LINK));
     assert_eq!(activator.told(), [presented("main", Some("launcher-token"))]);
     let lines = activator.lines();
     assert_eq!(
@@ -50,13 +58,19 @@ fn a_second_start_with_a_link_opens_the_add_dialog_with_it_and_brings_the_window
 
 /// The window shows by itself at a start, so nothing is raised or asked.
 #[test]
-fn a_first_start_with_a_link_opens_the_add_dialog_with_it() {
+fn a_first_start_with_links_opens_the_add_dialog_with_them() {
     let activator = Arc::new(FakeActivator::default());
     let app = app(&activator);
 
-    on_first_start(app.handle(), &arguments(&[START, LINK]));
+    on_first_start(
+        app.handle(),
+        &arguments(&[START, LINK, "https://a.example/two.iso"]),
+    );
 
-    assert_eq!(waiting(&app), LINK);
+    assert_eq!(
+        waiting(&app),
+        from_start(&format!("{LINK}\nhttps://a.example/two.iso"))
+    );
     assert_eq!(activator.told(), []);
 }
 
@@ -75,7 +89,7 @@ fn a_file_goes_in_as_its_path_and_a_list_of_links_is_read() {
     on_second_start(app.handle(), vec![START.to_owned(), path(&file), path(&list)]);
 
     assert_eq!(
-        waiting(&app),
+        waiting(&app).text,
         format!(
             "{}\nhttps://a.example/two.iso\nhttps://a.example/three.iso",
             file.display()
@@ -96,7 +110,7 @@ fn a_list_is_read_up_to_its_limit() {
 
     on_second_start(app.handle(), vec![START.to_owned(), path(&list)]);
 
-    let text = waiting(&app);
+    let text = waiting(&app).text;
     assert!(
         text.starts_with("https://a.example/within.iso\n"),
         "{} bytes",
@@ -123,7 +137,7 @@ fn a_relative_or_unexpanded_argument_is_ignored() {
     on_second_start(app.handle(), arguments(&[&[START][..], &junk[..]].concat()));
     on_first_start(app.handle(), &arguments(&[&[START][..], &junk[..]].concat()));
 
-    assert_eq!(waiting(&app), "");
+    assert_eq!(waiting(&app), Waiting::default());
     let [cleared, asked] = asked_anew("main");
     assert_eq!(activator.told(), [presented("main", None), cleared, asked]);
 }
@@ -143,7 +157,7 @@ fn the_shells_own_flags_never_reach_the_dialog() {
     ]);
 
     on_second_start(app.handle(), with_token(typed.clone(), Some("launcher-token")));
-    assert_eq!(waiting(&app), LINK);
+    assert_eq!(waiting(&app).text, LINK);
     on_first_start(app.handle(), &typed);
-    assert_eq!(waiting(&app), LINK);
+    assert_eq!(waiting(&app).text, LINK);
 }

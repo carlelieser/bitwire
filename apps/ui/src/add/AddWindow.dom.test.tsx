@@ -21,7 +21,7 @@ async function open(text: string) {
   transport.call = (method, params) => (calls.push(method), call(method, params));
   const shell = {
     onAddDownload: () => () => undefined,
-    takeAddText: async () => text,
+    takeAddText: async () => ({ text, isFromStart: false }),
     closeAddWindow: vi.fn(async () => undefined),
     notifyAdded: vi.fn(),
     chooseFolder: async () => null,

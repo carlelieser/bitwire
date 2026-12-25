@@ -103,7 +103,7 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
     takeAddText: async () => {
       const text = waiting;
       waiting = "";
-      return text;
+      return { text, isFromStart: false };
     },
     closeAddWindow: async () => record("closeAddWindow"),
     closeLimitWindow: async () => record("closeLimitWindow"),

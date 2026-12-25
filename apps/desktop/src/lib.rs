@@ -225,7 +225,7 @@ fn on_macos_event<R: Runtime>(app: &AppHandle<R>, event: &RunEvent) {
         RunEvent::Opened { urls } => {
             let dropped = opened::text(urls, opened::read_list);
             let dock = activation::Activation::by(activation::Trigger::Dock);
-            if add::open(app, &dropped, &dock).is_err() {
+            if add::open(app, &add::Offer::by_person(&dropped), &dock).is_err() {
                 logged::said("can't open the add dialog");
             }
         }

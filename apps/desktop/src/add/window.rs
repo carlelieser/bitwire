@@ -4,7 +4,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewUrl, WebviewWindow, Web
 
 use super::ADD_DOWNLOAD;
 use super::place::{Display, centered, display_at};
-use super::route::{Destination, MainWindow, Pending, destination};
+use super::route::{Destination, MainWindow, Offer, Pending, Waiting, destination};
 use crate::activation::{Activation, bring_forward};
 use crate::window as main_window;
 
@@ -22,12 +22,13 @@ fn main_state<R: Runtime>(app: &AppHandle<R>) -> Option<MainWindow> {
     })
 }
 
-/// Opens the add dialog with `text` in it, where the main window's state says.
-pub fn open<R: Runtime>(app: &AppHandle<R>, text: &str, activation: &Activation) -> tauri::Result<()> {
+/// Opens the add dialog with the offered text in it, where the main
+/// window's state says.
+pub fn open<R: Runtime>(app: &AppHandle<R>, offer: &Offer<'_>, activation: &Activation) -> tauri::Result<()> {
     match destination(main_state(app)) {
-        Destination::Sheet => open_in_main(app, text, activation),
+        Destination::Sheet => open_in_main(app, offer, activation),
         Destination::Standalone => {
-            app.state::<Pending>().push(Destination::Standalone, text);
+            app.state::<Pending>().push(Destination::Standalone, offer);
             open_standalone(app, activation)
         }
     }
@@ -37,10 +38,10 @@ pub fn open<R: Runtime>(app: &AppHandle<R>, text: &str, activation: &Activation)
 /// state the window was in.
 pub fn open_in_main<R: Runtime>(
     app: &AppHandle<R>,
-    text: &str,
+    offer: &Offer<'_>,
     activation: &Activation,
 ) -> tauri::Result<()> {
-    app.state::<Pending>().push(Destination::Sheet, text);
+    app.state::<Pending>().push(Destination::Sheet, offer);
     main_window::show(app, activation);
     app.emit_to(main_window::MAIN, ADD_DOWNLOAD, ())
 }
@@ -90,7 +91,7 @@ fn place<R: Runtime>(app: &AppHandle<R>, window: &WebviewWindow<R>) -> tauri::Re
 
 /// What waits for the dialog in the window that asks.
 #[tauri::command]
-pub fn take_add_text(app: AppHandle, window: WebviewWindow) -> String {
+pub fn take_add_text(app: AppHandle, window: WebviewWindow) -> Waiting {
     let destination = if window.label() == LABEL {
         Destination::Standalone
     } else {
