@@ -113,3 +113,19 @@ fn an_argument_longer_than_the_limit_is_not_opened() {
 
     assert_eq!(opened_by(&start(&[&at_limit, &over])), [at_limit]);
 }
+
+/// A bare `--` ends the shell's flags: it goes, and what follows is opened
+/// by the same rules.
+#[test]
+fn what_follows_a_bare_double_dash_is_opened_by_the_same_rules() {
+    let (path, url) = file("qa-notes.bin");
+    let given = start(&[
+        "--hidden",
+        "--",
+        "https://a.example/one.iso",
+        "relative.txt",
+        &path.display().to_string(),
+    ]);
+
+    assert_eq!(opened_by(&given), ["https://a.example/one.iso", url.as_str()]);
+}
