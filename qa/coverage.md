@@ -25,7 +25,7 @@ Finer coverage (each acceptance criterion and each message table row) is added a
 | FEATURES §F-1.1 | Add from URL | MVP | current (MVP) | QA-ADD-01, QA-ADD-02, QA-ADD-03 | — | — | PASS | — |
 | FEATURES §F-1.2 | Clipboard monitor | MVP | current (MVP) | UNTESTED | — | — | — | — |
 | FEATURES §F-1.3 | Drag and drop | MVP | current (MVP) | UNTESTED | — | — | — | — |
-| FEATURES §F-1.4 | Browser capture | MVP | NOT BUILT (status clause, #231) | QA-EXT (to be written with the extension, P-44) | — | — | NOT BUILT | — |
+| FEATURES §F-1.4 | Browser capture | MVP | NOT BUILT (status clause, #231) | QA-EXT-01 to QA-EXT-09 ([browser-capture.md](scenarios/browser-capture.md); written 2026-12-25 from FEATURES ahead of the capture slices, none run) | — | — | NOT BUILT | — |
 | FEATURES §F-1.5 | Batch and pattern add | v0.2 | pending (later tier) | — | NOT BUILT | NOT BUILT | NOT BUILT | — |
 | FEATURES §F-1.6 | Link resolvers | v0.2 | pending (later tier) | — | NOT BUILT | NOT BUILT | NOT BUILT | — |
 | FEATURES §F-1.7 | Feeds and watch folders | Later | pending (later tier) | — | — | — | — | — |
@@ -80,7 +80,7 @@ Finer coverage (each acceptance criterion and each message table row) is added a
 | FEATURES §F-6.3 | Plugin registry | v0.3 | pending (later tier) | — | NOT BUILT | NOT BUILT | NOT BUILT | — |
 | FEATURES §F-7.1 | Import/export | v1 | pending (later tier) | — | — | — | — | — |
 | FEATURES §F-7.2 | Portable mode | v1 | pending (later tier) | — | — | — | — | — |
-| FEATURES §F-7.3 | Privacy controls | MVP | current (MVP) | QA-WEL-01 (defaults only) | — | — | FAIL | QA-D2 |
+| FEATURES §F-7.3 | Privacy controls | MVP | current (MVP) | QA-WEL-01 (defaults only); QA-CRH-04 by QA B on main 8ebf371d, [T0604](reports/2026-12-25T0604-linux-8ebf371d.md), 6/6 (#245: crash reports off by default, on and off through `bitwire config set`, no report while off, nothing sent; with it on a process ended by SIGABRT or SIGSEGV leaves no report, #479, so a report's text and the cap of 10 are NOT REACHABLE by hand until the QA crash trigger; the row verdict is not changed by it) | — | — | FAIL | QA-D2 |
 | SPEC §8 (A-74) | Success metrics: crash-free sessions, downloads completing without manual retry | Release gate | per A-74 (SPEC text pending) | QA-SOAK-01, QA-SOAK-02 (planned, not built) | — | — | — | — |
 
 Other documents, not yet broken into rows: SPEC §6 non-functional requirements (NFR-P/R/S/C), DESIGN §2–§4 rules, PLUGINS (v0.2), ARCHITECTURE (mechanism; QA scores only what a person can observe). All UNTESTED.
