@@ -9,7 +9,6 @@ import { firstRunSettings } from "../preview/welcomeSettings";
 import { mountMainWindow, mountMainWindowConnecting } from "../testing/mainWindow";
 import { person, settleReads } from "../testing/user";
 import { MISSING_MARK_WARNING } from "./gate";
-import { message } from "../i18n";
 
 const welcome = () => screen.queryByRole("heading", { name: "Welcome to Bitwire" });
 const isWindowShown = () => document.querySelector(".window:not([aria-busy])") !== null;
@@ -83,7 +82,8 @@ describe("the gate when the answer does not come", () => {
     await vi.advanceTimersByTimeAsync(1_100);
     expect(isWindowShown()).toBe(true);
     await vi.advanceTimersByTimeAsync(RECONNECT_DELAYS_MS.reduce((sum, delay) => sum + delay, 0) + 100);
-    expect(screen.getByRole("button", { name: "Restart engine" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: "Bitwire couldn't start the engine." })).toBeTruthy();
+    expect(welcome()).toBeNull();
     expect(isWindowShown()).toBe(false);
 
     fireEvent.click(screen.getByRole("button", { name: "Restart engine" }));
@@ -180,7 +180,7 @@ describe("leaving the flow", () => {
 
     expect(welcome()).toBeNull();
     expect(isWindowShown()).toBe(true);
-    expect(screen.getByText(message("welcome-set-up-elsewhere"))).toBeTruthy();
+    expect(screen.getByText("Bitwire was set up from another window, so setup closed.")).toBeTruthy();
     expect((await engine.settingsGet())["storage.default_dir"]).toBe("/Users/preview/Downloads");
     expect(document.activeElement).toBe(document.querySelector("main.content"));
   });
@@ -191,7 +191,7 @@ describe("leaving the flow", () => {
     await person().click(screen.getByRole("button", { name: "Skip setup" }));
     await settleReads();
 
-    expect(screen.queryByText(message("welcome-set-up-elsewhere"))).toBeNull();
+    expect(screen.queryByText("Bitwire was set up from another window, so setup closed.")).toBeNull();
   });
 
   it("shows no such toast when the flow itself finishes with Done", async () => {
@@ -202,7 +202,7 @@ describe("leaving the flow", () => {
     await settleReads();
 
     expect(welcome()).toBeNull();
-    expect(screen.queryByText(message("welcome-set-up-elsewhere"))).toBeNull();
+    expect(screen.queryByText("Bitwire was set up from another window, so setup closed.")).toBeNull();
   });
 
   it("still closes with the toast when another client sets the mark after this flow's own write was refused", async () => {
@@ -220,7 +220,7 @@ describe("leaving the flow", () => {
     await settleReads();
 
     expect(welcome()).toBeNull();
-    expect(screen.getByText(message("welcome-set-up-elsewhere"))).toBeTruthy();
+    expect(screen.getByText("Bitwire was set up from another window, so setup closed.")).toBeTruthy();
   });
 });
 

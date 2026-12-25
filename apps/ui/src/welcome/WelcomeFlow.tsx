@@ -6,7 +6,7 @@ import { onMount, Show } from "solid-js";
 import { Button, InlineAlert } from "../components";
 import type { Connection } from "../engine/connection";
 import { ConnectionBanner } from "../engine/ConnectionBanner";
-import { endSentence } from "../engine/errors";
+import { withoutStop } from "../engine/errors";
 import { message } from "../i18n";
 import type { EngineSettingsStore } from "../settings/engine";
 import type { Shell } from "../shell";
@@ -54,7 +54,7 @@ function StepView(props: { step: WelcomeStepSpec; flow: Welcome; shell: Shell })
       <h1 id="welcome-title" class="welcome-title" tabindex="-1" aria-describedby="welcome-progress" ref={title}>
         {props.step.title()}
       </h1>
-      <p id="welcome-progress" class="welcome-progress">
+      <p id="welcome-progress" class="welcome-progress numeric">
         {message("welcome-progress", { n: props.flow.index() + 1, total: props.flow.total() })}
       </p>
       <props.step.Content settings={props.flow.settings} shell={props.shell} reportProblem={props.flow.reportProblem} unstage={props.flow.unstage} fieldRefusal={props.flow.fieldRefusal} clearFieldRefusal={props.flow.clearFieldRefusal} />
@@ -73,7 +73,7 @@ function Refused(props: { flow: Welcome }) {
       <Show when={props.flow.error()} keyed>
         {(refusal) => (
           <InlineAlert severity="danger">
-            <p>{message("welcome-save-refused", { reason: endSentence(refusal.text) })}</p>
+            <p>{message("welcome-save-refused", { reason: withoutStop(refusal.text) })}</p>
             <p>{message("welcome-setup-returns")}</p>
           </InlineAlert>
         )}

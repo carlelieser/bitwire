@@ -1,7 +1,7 @@
 // The words for a refused download folder, from the shape of the refusal and
 // never from the engine's message, which starts with the setting's key.
 
-import { endSentence, engineData, reasonOf } from "../engine/errors";
+import { withoutStop, engineData, reasonOf } from "../engine/errors";
 import { message } from "../i18n";
 
 const FOLDER_KEY = "storage.default_dir";
@@ -29,5 +29,5 @@ export function folderRefusal(error: unknown): string | undefined {
   if (data.kind === "invalid_input") {
     return isFolderRefusal(error) ? folderUnusable() : undefined;
   }
-  return message("settings-folder-refused", { reason: endSentence(reasonOf(error)) });
+  return message("settings-folder-refused", { reason: withoutStop(reasonOf(error)) });
 }

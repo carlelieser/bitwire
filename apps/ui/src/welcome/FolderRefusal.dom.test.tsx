@@ -31,7 +31,7 @@ describe("a refusal of a write holding the folder that is not the folder's", () 
     await press("Done");
 
     const alerts = screen.getAllByRole("alert");
-    expect(alerts.map((alert) => alert.textContent)).toEqual([`Bitwire couldn't save your setup: ${isolated(`${reason}.`)}Setup will show again the next time Bitwire starts.`]);
+    expect(alerts.map((alert) => alert.textContent)).toEqual([`Bitwire couldn't save your setup: ${isolated(reason)}.Setup will show again the next time Bitwire starts.`]);
     expect(alerts[0]?.closest(".welcome-refused")).not.toBeNull();
     expect(folderField().getAttribute("aria-describedby")).toBeNull();
     expect(document.activeElement).not.toBe(folderField());
@@ -44,12 +44,12 @@ describe("a refusal of a write holding the folder that is not the folder's", () 
     const { engine, press } = await openFlow();
     await press("Get started");
     await chooseFolder();
-    refuse(engine, { kind: "invalid_input", path: "connections.per_job" }, "connections.per_job must be from 1 to 32");
+    refuse(engine, { kind: "invalid_input", path: "connections.per_job", allowed: { name: "wholeNumber", min: 1, max: 32 } }, "connections.per_job must be from 1 to 32");
 
     await press("Done");
 
     expect(screen.getByRole("alert").closest(".welcome-refused")).not.toBeNull();
-    expect(screen.getByRole("alert").textContent).toContain(isolated("connections.per_job must be from 1 to 32."));
+    expect(screen.getByRole("alert").textContent).toContain(`${isolated("Enter a whole number from 1 to 32")}.Setup`);
     expect(folderField().getAttribute("aria-describedby")).toBeNull();
   });
 
@@ -64,6 +64,20 @@ describe("a refusal of a write holding the folder that is not the folder's", () 
     expect(screen.getByRole("alert").textContent).toBe("Choose a folder that exists and that Bitwire can save to.");
     expect(screen.getByRole("alert").closest(".welcome-refused")).toBeNull();
     expect(screen.getByRole("button", { name: "Done" })).toHaveProperty("disabled", true);
+  });
+});
+
+describe("a refused write that does not hold the folder", () => {
+  it("raises the alert even when it is a plain invalid_input, and holds nothing on step 1", async () => {
+    const { engine, press } = await openFlow();
+    refuse(engine, { kind: "invalid_input" }, "the mark could not be stored");
+
+    await press("Skip setup");
+
+    expect(screen.getByRole("alert").closest(".welcome-refused")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Open Bitwire anyway" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Get started" })).toHaveProperty("disabled", false);
   });
 });
 

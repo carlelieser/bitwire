@@ -18,5 +18,5 @@ engine-reveal = Reveal
 
 engine-status-connecting = Connecting…
 engine-status-not-connected = Not connected
-# $engine (engine name) The engine's name. $api (version) The engine's API version.
+# $engine (version) The engine's version. $api (version) The engine's API version.
 engine-status-connected = Connected · engine { $engine }, API { $api }

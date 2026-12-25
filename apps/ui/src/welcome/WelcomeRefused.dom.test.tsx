@@ -89,7 +89,7 @@ describe("a refused last write", () => {
 
     await press("Skip setup");
 
-    expect(screen.getByRole("alert").textContent).toBe(`${SAVE_FAILED}\u2068the settings are read-only.\u2069${NEXT_START}`);
+    expect(screen.getByRole("alert").textContent).toBe(`${SAVE_FAILED}\u2068the settings are read-only\u2069.${NEXT_START}`);
     expect(onFinish).not.toHaveBeenCalled();
   });
 
@@ -145,7 +145,7 @@ describe("a refused last write", () => {
     release?.();
     await settleReads();
     expect(screen.getByRole("alert")).not.toBe(first);
-    expect(screen.getByRole("alert").textContent).toContain("the disk is still busy.");
+    expect(screen.getByRole("alert").textContent).toContain("the disk is still busy\u2069.");
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Try again" }));
   });
 

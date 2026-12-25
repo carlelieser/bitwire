@@ -59,6 +59,8 @@ describe("a request for a view during the flow, across Start failed and Restart 
     const { showView, shellCalls } = await mountMainWindow({ ...SCENARIOS.welcome, connection });
     showView("state:failed");
     await vi.advanceTimersByTimeAsync(1_100 + RECONNECT_DELAYS_MS.reduce((sum, delay) => sum + delay, 0));
+    expect(screen.getByRole("heading", { level: 1, name: "Bitwire couldn't start the engine." })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Welcome to Bitwire" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Restart engine" }));
     await settleReads();
 

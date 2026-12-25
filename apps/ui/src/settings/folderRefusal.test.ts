@@ -13,11 +13,11 @@ describe("the words for a refused download folder", () => {
   });
 
   it("give the engine's reason, in words about the folder, for any other refusal", () => {
-    expect(folderRefusal(refusal({ kind: "storage" }, "the disk is gone"))).toBe("Bitwire couldn't use that folder: \u2068the disk is gone.\u2069");
+    expect(folderRefusal(refusal({ kind: "storage" }, "the disk is gone"))).toBe("Bitwire couldn't use that folder: \u2068the disk is gone\u2069.");
   });
 
   it("end with one period, not two, when the reason has its own", () => {
-    expect(folderRefusal(refusal({ kind: "storage" }, "the disk is gone."))).toBe("Bitwire couldn't use that folder: \u2068the disk is gone.\u2069");
+    expect(folderRefusal(refusal({ kind: "storage" }, "the disk is gone."))).toBe("Bitwire couldn't use that folder: \u2068the disk is gone\u2069.");
   });
 
   it("leave a refusal the window words elsewhere, and one that is not the engine's", () => {
@@ -38,5 +38,11 @@ describe("which refusals are the folder's in the welcome flow", () => {
     expect(isFolderRefusal(refusal({ kind: "internal" }))).toBe(false);
     expect(isFolderRefusal(refusal({ kind: "invalid_params" }))).toBe(false);
     expect(isFolderRefusal(new Error("Bitwire isn't connected to the engine."))).toBe(false);
+  });
+
+  it("is not the folder's when the engine says a setting is fixed, in the shape it sends: invalid_input with data.locked", () => {
+    const locked = { key: "storage.default_dir", layer: "policy" } as never;
+    expect(isFolderRefusal(refusal({ kind: "invalid_input", locked }))).toBe(false);
+    expect(isFolderRefusal(refusal({ kind: "forbidden", locked }))).toBe(false);
   });
 });

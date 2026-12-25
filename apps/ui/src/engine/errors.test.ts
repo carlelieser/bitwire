@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import failures from "../../../desktop/tests/fixtures/call_failures.json";
-import { callError, endSentence, EngineError, engineData, LinkError, reasonOf } from "./errors";
+import { callError, endSentence, EngineError, engineData, LinkError, reasonOf, withoutStop } from "./errors";
 
 describe("callError", () => {
   it("keeps the engine's code, message, and data as sent", () => {
@@ -68,6 +68,14 @@ describe("reasonOf", () => {
     expect(reasonOf("Bitwire can't find its folders.")).toBe("Bitwire can't find its folders.");
     expect(reasonOf(refused(""))).toBe("The engine gave no reason.");
     expect(reasonOf(undefined)).toBe("The engine gave no reason.");
+  });
+});
+
+describe("withoutStop", () => {
+  it("takes off one closing period, so the message's own is the only one", () => {
+    expect(withoutStop("disk gone")).toBe("disk gone");
+    expect(withoutStop("No space left.")).toBe("No space left");
+    expect(withoutStop("Wait...")).toBe("Wait..");
   });
 });
 
