@@ -6,7 +6,7 @@ import { Button, Select, type SelectOption, Stepper, Switch } from "../component
 import { isComposingKey } from "../components/composition";
 import { type Problem, problemText } from "../engine/errors";
 import type { SettingsView } from "../engine/rpc.gen";
-import { message } from "../i18n";
+import { message, plain } from "../i18n";
 import { createFolderPick } from "../folderPick";
 import type { FolderPicker } from "../shell";
 import { createDraft } from "./draft";
@@ -131,7 +131,7 @@ export function FolderSetting(props: FolderSettingProps) {
 
 const FOLDER_MESSAGE_ID = "storage.default_dir-message";
 
-const textOf = (problem: Problem | undefined): string | undefined => (problem === undefined ? undefined : problemText(problem));
+const textOf = (problem: Problem | undefined): string | undefined => (problem === undefined ? undefined : plain(problemText(problem)));
 
 interface FolderInputProps {
   label: string;

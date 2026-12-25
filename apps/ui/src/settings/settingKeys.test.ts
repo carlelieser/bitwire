@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { EngineError } from "../engine/errors";
+import { plain } from "../i18n";
 import type { SettingsPatchParams } from "../engine/rpc.gen";
 import { SETTING_DEFAULTS } from "../preview/settings";
 import { describeRefusal, describeSetupRefusal } from "./engine";
@@ -19,7 +20,7 @@ describe("every setting the engine keeps", () => {
   it.each(SETTING_KEYS)("%s: a refusal of it names no key, however the engine points at it", (key) => {
     const changes = { [key]: null } as unknown as SettingsPatchParams;
     for (const shape of ["path", "field", "none"] as const) {
-      const text = describeRefusal(refusal(key, shape), changes);
+      const text = plain(describeRefusal(refusal(key, shape), changes));
       expect(text, `${shape}`).not.toContain(key);
       expect(text, `${shape}`).not.toMatch(/\b[a-z]+\.[a-z_]+\b(?= )/);
       const label = settingLabel(key);

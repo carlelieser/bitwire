@@ -2,9 +2,11 @@ import { AlertDialog } from "@kobalte/core/alert-dialog";
 import { batch, createEffect, createSignal, For, on, Show } from "solid-js";
 
 import { isUnknownProblem, type Problem, problemText } from "../engine/errors";
+import type { Words } from "../i18n";
 import { Button } from "./Button";
 import { Checkbox } from "./Checkbox";
 import { InlineAlert } from "./InlineAlert";
+import { Prose } from "./Prose";
 import { AttributedTitle } from "./PluginSource";
 import { rememberOpener } from "./sheetFocus";
 import { ignoreTypedAhead } from "./typedAhead";
@@ -43,7 +45,7 @@ export interface ConfirmDialogProps {
   /** What the confirm button reads while the engine is asked: its verb with "…", as "Removing…". */
   busy?: string;
   /** What a refusal that is not one says: the engine may or may not have done it (P-122). It shows in the warning style, with this text when given. */
-  unknownText?: string;
+  unknownText?: Words;
   /** The refusal comes first, above the body, where the person is already reading. */
   isProblemAtTop?: boolean;
   /** Where closing gives the focus back to when it was lost, for a question raised from a field and not from a button; else to what had it when the dialog opened. */
@@ -81,9 +83,14 @@ function Options(props: { checks: readonly ConfirmCheck[]; options: ReturnType<t
 }
 
 /** Why the engine did not do it: a refusal, or, when it may have done it before the connection closed, a warning that says so (P-122). */
-function RefusalAlert(props: { problem: Problem; unknownText: string | undefined }) {
+function RefusalAlert(props: { problem: Problem; unknownText: Words | undefined }) {
   const isUnknown = () => isUnknownProblem(props.problem);
-  return <InlineAlert severity={isUnknown() ? "warning" : "danger"}>{isUnknown() ? (props.unknownText ?? problemText(props.problem)) : problemText(props.problem)}</InlineAlert>;
+  const words = () => (isUnknown() ? (props.unknownText ?? problemText(props.problem)) : problemText(props.problem));
+  return (
+    <InlineAlert severity={isUnknown() ? "warning" : "danger"}>
+      <Prose text={words()} />
+    </InlineAlert>
+  );
 }
 
 /** A modal question; the safe button has the focus, so Enter and Esc both keep things as they are. */

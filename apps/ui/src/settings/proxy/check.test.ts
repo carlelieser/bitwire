@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { bypassEntries, proxyHost, proxyPort } from "./check";
+import { plain } from "../../i18n";
+import { bypassEntries as checkedEntries, proxyHost, proxyPort } from "./check";
+
+/** The check's answer with its problem as plain text, which the cases below are about. */
+function bypassEntries(text: string) {
+  const checked = checkedEntries(text);
+  return "problem" in checked ? { problem: plain(checked.problem) } : checked;
+}
 
 const HOST_PROBLEM = "Enter a host name or address, such as proxy.example.com.";
 const PORT_PROBLEM = "Enter a port from 1 to 65535.";

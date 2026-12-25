@@ -26,7 +26,6 @@ const ACCENTED: Readonly<Record<string, string>> = {
 /** How much longer en-XA text is than English (P-80 point 6). */
 const LONGER_BY = 0.4;
 
-const RIGHT_TO_LEFT_MARK = "\u200f";
 const RIGHT_TO_LEFT_OVERRIDE = "\u202e";
 const POP_DIRECTIONAL_FORMATTING = "\u202c";
 
@@ -38,9 +37,9 @@ export function accented(text: string): string {
   return [...words].map((character) => ACCENTED[character] ?? character).join("") + filler + text.slice(words.length);
 }
 
-/** English that reads right to left, as an RTL language's text does. */
+/** English that reads right to left, as an RTL language's text does, by an override alone: the left and right marks are the ones copied text never carries (P-125). */
 export function rightToLeft(text: string): string {
-  return text.trim() === "" ? text : `${RIGHT_TO_LEFT_MARK}${RIGHT_TO_LEFT_OVERRIDE}${text}${POP_DIRECTIONAL_FORMATTING}${RIGHT_TO_LEFT_MARK}`;
+  return text.trim() === "" ? text : `${RIGHT_TO_LEFT_OVERRIDE}${text}${POP_DIRECTIONAL_FORMATTING}`;
 }
 
 /** The test locale's catalogue text, from one en-US catalogue text. */

@@ -14,7 +14,7 @@ import { AddFailure } from "./submit";
 
 export interface AddRefusal {
   /** The alert's text, when the refusal belongs to no row. */
-  alert?: string;
+  alert?: Words;
   /** The row the refusal names, with what to show under its fields. */
   row?: { input: string; refusals: RequestRefusals };
   /** The row whose category the engine refused, which shows it under its Category field. */

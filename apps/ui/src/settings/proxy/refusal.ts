@@ -6,7 +6,7 @@
 import { engineData, reasonOf, type Refusal, refusalOf, withoutStop } from "../../engine/errors";
 import { lockedRefusal } from "../../engine/locked";
 import type { SettingsPatchParams } from "../../engine/rpc.gen";
-import { message } from "../../i18n";
+import { message, sentence, type Words } from "../../i18n";
 
 /** The rows of the section a refusal can land under. */
 export type ProxyField = "mode" | "type" | "host" | "port" | "remoteDns" | "bypass";
@@ -18,7 +18,7 @@ export interface ProxyRefusal extends Refusal {
 /** A refusal worded for its row, before it is typed by what failed. */
 interface Worded {
   field: ProxyField;
-  text: string;
+  text: Words;
 }
 
 /** The row each key of the section belongs to. */
@@ -56,7 +56,7 @@ function reasonWithoutKeys(error: unknown): string {
 
 function generic(error: unknown, field: ProxyField): Worded {
   const setting = message(LABEL_IDS[field]);
-  return { field, text: message("settings-save-refused", { setting, reason: reasonWithoutKeys(error) }) };
+  return { field, text: sentence("settings-save-refused", { setting, reason: reasonWithoutKeys(error) }) };
 }
 
 /** A port refusal: the engine names the port field both for a port that is missing and for one on the blocked-port list, and only a change that held a port can have the second. */
