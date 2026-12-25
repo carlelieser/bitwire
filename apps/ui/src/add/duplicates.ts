@@ -60,6 +60,8 @@ class DuplicateCheck {
   private readonly refused = createSignal(false);
   /** Whether an ask since the last outcome was refused: what the last ask in flight settles. */
   private isRefusedSince = false;
+  /** The rows as the last change of them left them: an edit that leaves them alone asks for nothing. */
+  private rowsSeen: readonly string[] | undefined;
   private isPaused = false;
   private isClosed = false;
 
@@ -71,7 +73,12 @@ class DuplicateCheck {
 
   /** Call after the rows change: links that left are forgotten, new ones asked about. */
   rowsChanged(): void {
-    const present = new Set(untrack(this.deps.rows.order));
+    const order = untrack(this.deps.rows.order);
+    if (this.rowsSeen?.length === order.length && this.rowsSeen.every((input, index) => input === order[index])) {
+      return;
+    }
+    this.rowsSeen = [...order];
+    const present = new Set(order);
     [...this.tickets.keys()].filter((input) => !present.has(input)).forEach((input) => this.tickets.delete(input));
     this.askNow();
   }
@@ -190,7 +197,7 @@ class DuplicateCheck {
       return;
     }
     const of = { id: answer.job, state: answer.state };
-    this.deps.rows.update(input, (entry) => ({ ...entry, duplicate: { of, choice: "skip" } }));
+    this.deps.rows.update(input, (entry) => ({ ...entry, duplicate: { of, choice: entry.duplicate?.choice ?? "skip" } }));
   }
 
   /** What the ask got no answer for is open again, unless a newer ask has taken it. */

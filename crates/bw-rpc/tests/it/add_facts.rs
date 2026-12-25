@@ -61,8 +61,15 @@ async fn a_size_that_is_not_a_number_is_refused_at_its_path() {
 async fn facts_at_their_probe_bounds_and_a_null_size_are_taken() {
     let mut peer = Peer::ready().await;
     let mime = format!("application/{}", "x".repeat(1_012));
-    let rows = [json!(0), json!(u64::MAX), Value::Null]
-        .map(|size| json!({ "input": URL, "suggestedName": "n".repeat(255), "mime": mime, "size": size }));
+    let sizes = [json!(0), json!(u64::MAX), Value::Null];
+    let rows: Vec<Value> = sizes
+        .into_iter()
+        .enumerate()
+        .map(|(row, size)| {
+            let input = format!("{URL}?row={row}");
+            json!({ "input": input, "suggestedName": "n".repeat(255), "mime": mime, "size": size })
+        })
+        .collect();
 
     let added = peer
         .call("job.add", json!({ "inputs": rows, "onDuplicate": "add" }))

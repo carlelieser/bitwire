@@ -60,6 +60,10 @@ pub enum ProxyUse {
     #[default]
     System,
     Manual(ManualProxy),
+    /// Manual mode without a host or port: every connection fails as
+    /// `network` / `proxy_unreachable` without connecting (ARCHITECTURE
+    /// §12.4).
+    Unusable,
     None,
 }
 
@@ -75,14 +79,19 @@ pub struct ProxySettings {
 pub enum Route {
     Direct,
     Through(ManualProxy),
+    /// None: the connection fails without connecting.
+    Unusable,
 }
 
 impl ProxySettings {
     /// The route to `target`, decided on its name or address before any
-    /// lookup: loopback and bypassed hosts go direct.
+    /// lookup: loopback and bypassed hosts go direct, except that an
+    /// unusable proxy lets no connection through.
     pub fn route_for<S: AsRef<str>>(&self, target: &Host<S>) -> Route {
-        let ProxyUse::Manual(proxy) = &self.using else {
-            return Route::Direct;
+        let proxy = match &self.using {
+            ProxyUse::Manual(proxy) => proxy,
+            ProxyUse::Unusable => return Route::Unusable,
+            ProxyUse::System | ProxyUse::None => return Route::Direct,
         };
         if is_loopback(target) || self.bypass.covers(target) {
             return Route::Direct;
