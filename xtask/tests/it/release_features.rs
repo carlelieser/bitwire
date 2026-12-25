@@ -1,64 +1,12 @@
 //! The check that no release build turns on a QA-only feature.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use xtask::release_features::{Finding, QA_FEATURES, QaFeature, check};
 
-const MANIFEST: &str = "[package]
-name = \"bitwire-desktop\"
-version = \"0.1.0\"
+use self::fixture::{MANIFEST, SUPPORT_MANIFEST, SUPPORTED, release_tree, write};
 
-[features]
-qa-webdriver = [\"dep:tauri-plugin-wdio-webdriver\"]
-";
-
-/// A crate's manifest that defines `test-support`, off.
-const SUPPORT_MANIFEST: &str = "[package]
-name = \"bw-engine\"
-version = \"0.1.0\"
-
-[features]
-test-support = []
-";
-
-/// The crates whose `test-support` no release may turn on, in the table's
-/// order.
-const SUPPORTED: [&str; 3] = [
-    "crates/bw-engine/Cargo.toml",
-    "crates/bw-adapter-http/Cargo.toml",
-    "crates/bw-adapter-torrent/Cargo.toml",
-];
-
-/// A tree with the manifests, the shell's Tauri configs and a release
-/// workflow, none of which turns a feature on.
-fn release_tree() -> tempfile::TempDir {
-    let root = tempfile::tempdir().expect("a folder");
-    let files = [
-        ("apps/desktop/Cargo.toml", MANIFEST),
-        ("apps/desktop/tauri.conf.json", "{\n  \"build\": {}\n}\n"),
-        ("apps/desktop/tauri.release.conf.json", "{}\n"),
-        (
-            ".github/workflows/release.yml",
-            "jobs:\n  package:\n    steps:\n      - run: pnpm tauri build\n",
-        ),
-        ("package.json", "{\n  \"scripts\": { \"tauri\": \"tauri\" }\n}\n"),
-        (".cargo/config.toml", "[alias]\nxtask = \"run -p xtask --\"\n"),
-    ];
-    for (relative, text) in files {
-        write(root.path(), relative, text);
-    }
-    for manifest in SUPPORTED {
-        write(root.path(), manifest, SUPPORT_MANIFEST);
-    }
-    root
-}
-
-fn write(root: &Path, relative: &str, text: &str) {
-    let path = root.join(relative);
-    fs::create_dir_all(path.parent().expect("a folder")).expect("create the folder");
-    fs::write(path, text).expect("write the file");
-}
+mod fixture;
 
 fn named(path: &str, line: usize, pattern: &'static str) -> Finding {
     Finding::Named {
