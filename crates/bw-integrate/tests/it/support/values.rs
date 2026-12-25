@@ -18,6 +18,7 @@ type Values = BTreeMap<(String, String), Stored>;
 #[derive(Clone, Default)]
 pub struct MemoryValues {
     values: Arc<Mutex<Values>>,
+    removals: Arc<Mutex<Vec<String>>>,
     failing_key: Option<&'static str>,
     refusing_key: Option<&'static str>,
 }
@@ -46,6 +47,12 @@ impl MemoryValues {
 
     pub fn get(&self, key: &str, name: &str) -> Option<Stored> {
         self.values().get(&(key.to_owned(), name.to_owned())).cloned()
+    }
+
+    /// How many removals were asked for under `key`, refused ones too.
+    pub fn removals_at(&self, key: &str) -> usize {
+        let removals = self.removals.lock().expect("the removals");
+        removals.iter().filter(|removed| *removed == key).count()
     }
 
     pub fn is_empty(&self) -> bool {
@@ -91,6 +98,7 @@ impl RunValues for MemoryValues {
 
     fn remove(&self, key: &str, name: &str) -> io::Result<()> {
         self.check(key)?;
+        self.removals.lock().expect("the removals").push(key.to_owned());
         if self.refusing_key == Some(key) {
             return Err(io::Error::from(io::ErrorKind::PermissionDenied));
         }

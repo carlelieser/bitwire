@@ -100,6 +100,23 @@ fn a_locked_key_with_no_mark_turns_on_with_no_error() {
     assert_eq!(values.get(RUN_KEY, "Bitwire"), Some(run_value(PROGRAM)));
 }
 
+/// Task Manager's key is changed only to clear a mark it holds.
+#[test]
+fn task_managers_key_is_touched_only_when_it_holds_a_mark() {
+    let values = MemoryValues::default();
+    let item = item(&values, app(PROGRAM));
+
+    item.set(true).expect("on");
+    item.set(false).expect("off");
+    assert_eq!(values.removals_at(APPROVED_KEY), 0);
+
+    values.put(APPROVED_KEY, "Bitwire", approval(3));
+    item.set(true).expect("on");
+    values.put(APPROVED_KEY, "Bitwire", approval(2));
+    item.set(false).expect("off");
+    assert_eq!(values.removals_at(APPROVED_KEY), 2);
+}
+
 /// A mark that runs the item, which Windows will not clear, keeps it on.
 #[test]
 fn a_refused_clear_of_a_mark_that_runs_it_is_no_failure() {
