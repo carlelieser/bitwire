@@ -89,7 +89,9 @@ fn with_state(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry>
             std::sync::Arc::new(link::TokioClock),
         ))
         .manage(add::Pending::default())
-        .manage(setup_state::SetupState::default())
+        .manage(setup_state::SetupState::new(std::sync::Arc::new(
+            link::TokioClock,
+        )))
         .manage(refusals::Refusals::default())
         .manage(tray_watch::TrayWatch::new(std::sync::Arc::new(link::TokioClock)))
         .manage(update::Updates::default())
