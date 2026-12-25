@@ -228,6 +228,12 @@ impl<'a> Console<'a> {
         }
     }
 
+    /// A `warning:` line on stderr, and the `hint:` that says what to do.
+    pub fn warning(&mut self, line: &str, hint: &str) {
+        let _ = writeln!(self.err, "warning: {line}");
+        let _ = writeln!(self.err, "hint: {hint}");
+    }
+
     /// A line of `-v` detail, on stderr.
     pub fn note(&mut self, line: &str) {
         let _ = writeln!(self.err, "bitwire: {line}");

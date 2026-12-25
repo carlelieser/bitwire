@@ -18,6 +18,7 @@ mod config_change;
 mod config_documents;
 #[cfg(unix)]
 mod config_earlier_engine;
+mod config_pairs;
 mod config_round_trip;
 mod config_show;
 mod console;

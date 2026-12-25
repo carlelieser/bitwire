@@ -1,7 +1,9 @@
 //! Wording a refused settings change: text of the wrong kind from its
 //! `KindRefusal`, and an engine refusal from its typed data, `data.rule`,
-//! `data.allowed`, `data.path`, and `data.locked`. Only a refusal with none
-//! of them quotes the engine's own reason: of `storage.default_dir`,
+//! `data.allowed`, `data.path`, and `data.locked`. A refusal with `data.pair`
+//! is the engine's own reason as the error line, which names the pair's other
+//! key and its value. Only a refusal with none of them hints the engine's own
+//! reason: of `storage.default_dir`,
 //! `tls.insecure_hosts`, `clipboard.extensions`, and `engine.idle_exit`.
 //! A refused key the engine's settings lack is one its build does not have.
 
@@ -54,6 +56,9 @@ pub async fn of_change(error: ClientError, (key, text): (&str, &str), client: &m
     let Some(data) = data.filter(is_refused_value) else {
         return error.into();
     };
+    if data.pair.is_some() {
+        return error.into();
+    }
     if let Some(lacking) = lacking(&[key], client).await {
         return lacking;
     }
@@ -106,7 +111,7 @@ fn reason(data: &ErrorData, message: &str) -> String {
     match data.rule {
         Some(RefusedRule::Limit(rule)) => return limit_reason(rule),
         Some(RefusedRule::Retention(rule)) => return retention_reason(rule),
-        Some(RefusedRule::Locator(_)) | None => {}
+        Some(RefusedRule::Locator(_) | RefusedRule::Folder(_)) | None => {}
     }
     match (&data.allowed, &data.path) {
         (Some(allowed), _) => allowed_reason(allowed),

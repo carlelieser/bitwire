@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use bw_core::api::settings::StartWarning;
 use bw_core::location::Location;
 use bw_crash::{Reports, Switch};
 use bw_rpc_client::location;
@@ -19,7 +20,7 @@ use bw_rpc_client::start::Pace;
 pub use attempt::Deadlines;
 use attempt::{Missed, attempt};
 pub use launch::{Engine, Exited, Launch, Launched, Process};
-pub use session::{Log, Session};
+pub use session::{Log, Session, Warned};
 use wait::Started;
 
 use crate::cli::GlobalArgs;
@@ -39,6 +40,12 @@ pub trait Connect {
 
     /// What `-v` prints: the connection and each request, in order.
     fn detail(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// What the engine said, in the answers this run heard, that its start
+    /// left out of the settings.
+    fn start_warnings(&self) -> Vec<StartWarning> {
         Vec::new()
     }
 }
@@ -72,6 +79,8 @@ pub struct LocalEngine<L = Process> {
     crash_reports: Option<Switch>,
     /// The hook's folder, held once the engine is reached.
     reports: Option<Reports>,
+    /// What the engine said it left out at start, as the run heard it.
+    warned: Warned,
 }
 
 impl LocalEngine {
@@ -116,6 +125,7 @@ impl<L: Launch> LocalEngine<L> {
             log: global.verbose.then(Log::default),
             crash_reports: None,
             reports: None,
+            warned: Warned::default(),
         }
     }
 
@@ -170,7 +180,8 @@ impl<L: Launch> Connect for LocalEngine<L> {
         }
         Ok(session
             .logging(self.log.clone())
-            .keeping(self.crash_reports.clone()))
+            .keeping(self.crash_reports.clone())
+            .warning_to(Warned::clone(&self.warned)))
     }
 
     fn detail(&self) -> Vec<String> {
@@ -178,5 +189,9 @@ impl<L: Launch> Connect for LocalEngine<L> {
             return Vec::new();
         };
         log.lock().expect("the log").clone()
+    }
+
+    fn start_warnings(&self) -> Vec<StartWarning> {
+        self.warned.lock().expect("the warnings").clone()
     }
 }
