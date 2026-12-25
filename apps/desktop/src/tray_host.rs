@@ -7,6 +7,7 @@
 //! only asks and listens.
 
 use std::future::Future;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use tokio::sync::Mutex;
@@ -16,6 +17,20 @@ use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 mod bus;
 #[cfg(target_os = "linux")]
 pub(crate) use bus::is_present;
+
+/// How long the watcher has to answer, on the watch's connection and on each
+/// question the shell asks it; an answer that does not come in time counts
+/// as no host.
+pub const ANSWER_PATIENCE: Duration = Duration::from_secs(5);
+
+/// The answer of `ask` when it comes within [`ANSWER_PATIENCE`], else `false`:
+/// no host, the safe answer, as the window then stays shown. A late answer is
+/// never heard, and `ask` is dropped at the deadline, so whatever it holds (a
+/// bus connection, a thread) is released. Each question stands alone: none
+/// waits for another, and none can act after its own deadline.
+pub async fn answered_in_time(ask: impl Future<Output = bool>) -> bool {
+    tokio::time::timeout(ANSWER_PATIENCE, ask).await.unwrap_or(false)
+}
 
 /// What shows tray icons on this desktop.
 #[async_trait]

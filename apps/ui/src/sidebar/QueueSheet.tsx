@@ -45,7 +45,7 @@ function createSheetState(props: QueueSheetProps) {
   };
   const chooseFolder = () => pick.choose(props.chooseFolder, draft().folder, (folder) => edit({ folder }));
   /** A field's problem shows once its value differs from where it started. */
-  const shown = (field: keyof QueueDraft) => (draft()[field] === initial[field] ? undefined : problems()[field]);
+  const shown = <Field extends keyof QueueDraft>(field: Field): DraftProblems[Field] => (draft()[field] === initial[field] ? undefined : problems()[field]);
   const submit = async () => {
     if (!canSave(problems()) || isSaving()) {
       return;

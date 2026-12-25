@@ -27,7 +27,6 @@ export function RestoreDefaults(props: Stores & { section: Section }) {
           busy={message("settings-restoring")}
           unknownText={message("settings-restore-unknown", { section: props.section.label })}
           isHeld={true}
-          isFocusReturned={true}
           onClose={() => setAsking(false)}
           onConfirm={() => restore(props, props.section.id)}
         />

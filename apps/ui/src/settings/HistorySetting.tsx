@@ -80,7 +80,6 @@ export function HistorySetting(props: { engine: EngineSettingsStore; api: Pick<E
             busy={message("settings-removing")}
             isHeld={true}
             isProblemAtTop={true}
-            isFocusReturned={true}
             opener={() => field() ?? select()}
             onClose={history.keep}
             onConfirm={() => history.confirm(asked.value)}

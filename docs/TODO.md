@@ -114,6 +114,7 @@ Running downloads keep the settings they started with, except speed limits, whic
 | The `window.raise` line (ARCHITECTURE §10.1) becomes an info line of the log file; until it does, it goes to the shell's stderr, with no switch | #260 (the log file, feat/log-file) | Unscheduled |
 | **View log** on the slow-start banner and the Start failed screen, opening the engine's log file | #638 (the log file) | Unscheduled |
 | **Save diagnostics…** on the Start failed screen | #502 (diagnostics, parked) | Unscheduled |
+| **Restore backup** on the Start failed screen and `bitwired --restore-backup`, with P-83's confirmation and P-138's sentence for a copy older than schema 13 | #319 (held) | Unscheduled |
 
 ### Tray and menu bar
 

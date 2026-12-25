@@ -28,7 +28,7 @@ export function Sheet(props: SheetProps) {
       <Dialog.Portal>
         <Dialog.Overlay class="bw-sheet-scrim" />
         <div class="bw-sheet-position">
-          <Dialog.Content class="bw-sheet" onOpenAutoFocus={focusMarked} onCloseAutoFocus={returnFocus} style={props.width === undefined ? undefined : { "--sheet-width": `${props.width}px` }}>
+          <Dialog.Content class="bw-sheet" onOpenAutoFocus={focusMarked} onCloseAutoFocus={() => returnFocus()} style={props.width === undefined ? undefined : { "--sheet-width": `${props.width}px` }}>
             <Dialog.Title class="bw-sheet-title">
               <AttributedTitle fromPlugin={props.fromPlugin}>{props.title}</AttributedTitle>
             </Dialog.Title>

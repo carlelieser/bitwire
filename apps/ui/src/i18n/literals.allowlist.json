@@ -191,7 +191,7 @@
   "src/sidebar/Sidebar.tsx": 5,
   "src/sidebar/navigation.ts": 2,
   "src/sidebar/queueControls.ts": 5,
-  "src/sidebar/queueForm.ts": 5,
+  "src/sidebar/queueForm.ts": 4,
   "src/sidebar/queueMenu.ts": 11,
   "src/sidebar/views.ts": 3,
   "src/signin/SignIn.tsx": 7,

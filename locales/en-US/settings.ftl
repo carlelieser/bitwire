@@ -65,3 +65,8 @@ settings-skipping = Skipping…
 
 # $section (the section's label) The section whose Restore defaults was pressed (P-142).
 settings-restore-unknown = Bitwire lost its connection to the engine before hearing back, so { $section }'s defaults may or may not have been restored. Check them once Bitwire reconnects.
+
+## The category sheet's Name field (FEATURES §5 "Settings", Categories).
+
+# $name (category name) The existing category's name, as the sidebar shows it (P-127).
+settings-category-name-taken = A category named { $name } already exists.

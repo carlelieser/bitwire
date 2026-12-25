@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ErrorField, LimitRule, QueueView } from "../engine/rpc.gen";
 import { EngineError } from "../engine/errors";
+import { plain } from "../i18n";
 import { canSave, createParams, draftOf, draftProblems, saveFailure, saveRefusal, updateParams } from "./queueForm";
 
 const folder = "/Users/me/Nightly";
@@ -36,7 +37,7 @@ describe("draftProblems", () => {
   it("needs a name of at most 64 characters that no other queue has", () => {
     expect(draftProblems({ ...draft, name: "  " }, others).name).toBe("Enter a name.");
     expect(draftProblems({ ...draft, name: "x".repeat(65) }, others).name).toBe("Use at most 64 characters.");
-    expect(draftProblems({ ...draft, name: " default " }, others).name).toBe("A queue named default already exists.");
+    expect(plain(draftProblems({ ...draft, name: " default " }, others).name ?? "")).toBe("A queue named Default already exists.");
     expect(canSave(draftProblems({ ...draft, name: "x".repeat(64) }, others))).toBe(true);
   });
 

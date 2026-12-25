@@ -3,6 +3,7 @@
 
 import { sanitizeName } from "../../category/filename";
 import { folderKey } from "../../category/folderKey";
+import { sentence, type Words } from "../../i18n";
 import { isDeviceName, isShortName } from "../../category/windowsNames";
 import type { CategoryItem } from "../../categories/list";
 
@@ -47,7 +48,7 @@ export function applyTags(next: readonly string[]): Tags {
 }
 
 /** Why `name`, as typed, cannot name a category among `others`; `undefined` when it can. */
-export function nameProblem(name: string, others: readonly Pick<CategoryItem, "name">[]): string | undefined {
+export function nameProblem(name: string, others: readonly Pick<CategoryItem, "name">[]): Words | undefined {
   const trimmed = name.trim().normalize("NFC");
   const length = Array.from(trimmed).length;
   if (length < 1 || length > MAX_NAME_CHARS) {
@@ -58,7 +59,8 @@ export function nameProblem(name: string, others: readonly Pick<CategoryItem, "n
     return "This can't be a folder's name. Leave out / and \\, control characters, trailing dots or spaces, and names such as CON or REPORT~1.";
   }
   const key = folderKey(trimmed);
-  return others.some((other) => folderKey(other.name) === key) ? "Another category has this name." : undefined;
+  const existing = others.find((other) => folderKey(other.name) === key);
+  return existing === undefined ? undefined : sentence("settings-category-name-taken", { name: existing.name });
 }
 
 /** The id for a new category of the person's: its name's letters and digits, made unique among `taken`. */
