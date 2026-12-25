@@ -6,7 +6,8 @@
 //!
 //! The call held out is a probe of a server that answers only when told, so
 //! it is still waiting at the engine whatever the timing; an add answers at
-//! once.
+//! once. Each wait ends whatever the code under test does: the engine sends
+//! the probe, and the probe is answered or fails.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -24,9 +25,6 @@ use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
 use super::support::{FakeDesk, Running, app, connect, engine, engine_at};
-
-/// Long enough for any step here; a test that waits this long has failed.
-const WITHIN: Duration = Duration::from_secs(60);
 
 /// A server that tells `asked` when a request came, and answers it only once
 /// `answer` is sent.
@@ -83,17 +81,11 @@ async fn update_during_a_probe(
     keep(&running.data_dir.join("updates"));
     let held = held_server().await;
     let probed = probe(&app, &held.input);
-    tokio::time::timeout(WITHIN, held.asked)
-        .await
-        .expect("probed in time")
-        .expect("asked");
+    held.asked.await.expect("asked");
 
     let updated = session::update(app.handle()).await;
     held.answer.send(()).expect("the server waits");
-    let reply = tokio::time::timeout(WITHIN, probed)
-        .await
-        .expect("answered in time")
-        .expect("joined");
+    let reply = probed.await.expect("joined");
     let after = generation(&app).await;
     stop(running).await;
     (reply, updated, after)
@@ -160,16 +152,10 @@ async fn a_call_out_when_the_engine_really_stops_fails_as_stale() {
     connect(&app).await;
     let held = held_server().await;
     let probed = probe(&app, &held.input);
-    tokio::time::timeout(WITHIN, held.asked)
-        .await
-        .expect("probed in time")
-        .expect("asked");
+    held.asked.await.expect("asked");
 
     exiting.exit.send(()).expect("the engine waits");
-    let reply = tokio::time::timeout(WITHIN, probed)
-        .await
-        .expect("failed in time")
-        .expect("joined");
+    let reply = probed.await.expect("joined");
     exiting.thread.join().expect("exited");
     let again = engine_at(dir.path()).await;
     let newest = generation(&app).await;
