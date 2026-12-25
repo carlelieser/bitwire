@@ -1,5 +1,4 @@
-// A plugin's ui-schema v1 document (PLUGINS §7) as the client holds it once
-// it has been checked: every text bounded, every predicate parsed.
+// The document as held once checked: every text bounded, every predicate parsed.
 
 import type { Matcher } from "./patternMatch";
 import type { Predicate } from "./predicate";

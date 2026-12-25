@@ -1,6 +1,4 @@
-// A plugin form's shown fields in order, under their groups (PLUGINS §7.2):
-// fields without a group first, then each group's under its heading. Each
-// field keeps its control while values change, so focus stays where it is.
+// Each field keeps its control while values change, so focus stays where it is.
 
 import { createMemo, For, Show } from "solid-js";
 

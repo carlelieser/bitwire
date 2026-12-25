@@ -1,5 +1,4 @@
-// P-125 item 3: the text of a catalogue sentence never carries a direction
-// mark, whatever it places in it, in every locale the build holds.
+// A catalogue sentence's text never carries a direction mark, whatever it places in it, in every locale.
 
 import { FluentResource } from "@fluent/bundle";
 import sources, { isStrict } from "virtual:bitwire-catalogue";
@@ -7,10 +6,9 @@ import { describe, expect, it } from "vitest";
 
 import { createCatalogue, SOURCE_LOCALE } from "./catalogue";
 
-/** The isolates and the left and right marks. */
 const MARKS = /[\u200E\u200F\u2066-\u2069]/u;
 
-/** A name that reads right to left, with marks of its own and a closing isolate, as a hostile one could. */
+// As a hostile name could: right to left, with marks of its own and a stray closing isolate.
 const HOSTILE = "\u200Fتقرير\u2069.pdf\u2068";
 
 function messageIds(texts: readonly string[]): string[] {

@@ -1,7 +1,5 @@
-// A pattern's size (PLUGINS §7.5): what building its automaton costs, read
-// from the tree before anything is built. Every unit is one step the
-// compiler takes, so a repeat of an item that adds no states, as in
-// `(){1000}`, still costs its count, and nested repeats multiply.
+// Every unit is one compiler step, so a repeat of an item that adds no states,
+// as in `(){1000}`, still costs its count, and nested repeats multiply.
 
 import type { PatternNode } from "./pattern";
 

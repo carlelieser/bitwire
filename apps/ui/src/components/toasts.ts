@@ -1,7 +1,4 @@
-// Toast state (FEATURES §5.1 "Feedback components"): at most three stacked,
-// each lasting five seconds unless hovered or focused; one without an action
-// never pushes out one with an action (Undo, Download): it waits, at most
-// three wait, and a fourth drops the oldest waiting one (P-135).
+// FEATURES §5.1 "Feedback components".
 
 import type { Words } from "../i18n";
 
@@ -9,11 +6,10 @@ export const TOAST_MS = 5000;
 export const MAX_TOASTS = 3;
 
 export interface ToastSpec {
-  /** The exact text from the screen's spec. */
   message: Words;
   /** At most one (DESIGN §4.3). */
   action?: { label: string; onClick: () => void };
-  /** A warning, as an action the engine may or may not have done (P-122); plain otherwise. */
+  /** For an action the engine may or may not have done. */
   severity?: "warning";
 }
 
@@ -32,7 +28,7 @@ interface Countdown {
 
 export class ToastQueue {
   private visible: Toast[] = [];
-  /** Toasts without an action, held while three with one show; at most `MAX_TOASTS`. */
+  // A toast without an action never pushes out one with an action; it waits, at most `MAX_TOASTS` of them.
   private waiting: Toast[] = [];
   /** Warnings taken off while Start failed shows, to show again once. */
   private shelved: ToastSpec[] = [];
@@ -49,12 +45,6 @@ export class ToastQueue {
     return () => this.listeners.delete(listener);
   }
 
-  /**
-   * When three are already showing, the oldest without an action makes
-   * room, else the oldest. One without an action never pushes out one with
-   * an action: it waits, and shows once one goes. At most three wait; the
-   * oldest waiting one makes room for a fourth.
-   */
   show(spec: ToastSpec): number {
     const toast = { ...spec, id: this.nextId++ };
     if (this.visible.length >= MAX_TOASTS) {
@@ -70,7 +60,6 @@ export class ToastQueue {
     return toast.id;
   }
 
-  /** Runs the newest showing action named `label`, as its button would; whether there was one. */
   runNewest(label: string): boolean {
     const toast = [...this.visible].reverse().find((candidate) => candidate.action?.label === label);
     if (toast?.action === undefined) {
@@ -92,17 +81,13 @@ export class ToastQueue {
     this.notify();
   }
 
-  /**
-   * Start failed appears (P-163): the warnings showing, or waiting for room, are taken off, to show again once when the main view
-   * returns. One whose five seconds had run out is gone already, and is not repeated.
-   */
+  /** Start failed takes warnings off to show again once when the main view returns; an expired one is not repeated. */
   shelve(): void {
     const warnings = [...this.visible, ...this.waiting].filter((toast) => toast.severity === "warning");
     this.shelved = [...this.shelved, ...warnings.map(({ id: _id, ...spec }) => spec)];
     warnings.forEach((toast) => this.dismiss(toast.id));
   }
 
-  /** The main view is back: what `shelve` took off shows again, each for its full five seconds. */
   unshelve(): void {
     const back = this.shelved;
     this.shelved = [];
@@ -167,5 +152,4 @@ export class ToastQueue {
   }
 }
 
-/** The window's one stack; the host in `App` shows it. */
 export const toasts = new ToastQueue();

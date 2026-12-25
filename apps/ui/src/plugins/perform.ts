@@ -1,5 +1,3 @@
-// Performing an action's effects in order (PLUGINS §7.4), and running an
-// action that has no form: a context or global action, or a sign-in button.
 // What the client does is behind ports, so each surface gives its own.
 
 import { endSentence, reasonOf, withoutStop } from "../engine/errors";

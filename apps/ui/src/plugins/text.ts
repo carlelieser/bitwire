@@ -1,6 +1,5 @@
-// A plugin's words as the client shows them (PLUGINS §7.5): as text, never
-// markup, without the characters the rule for invisible characters removes
-// (text/invisible.ts), and cut to a bound. A cut text ends with an ellipsis.
+// Plugin words show as text, never markup, without the characters
+// text/invisible.ts removes, and cut to a bound with an ellipsis.
 
 import { keep } from "../text/invisible";
 
@@ -26,10 +25,7 @@ const ELLIPSIS = "…";
 
 const unchanged = (text: string) => text;
 
-/**
- * At most `max` characters, counted as code points; cut ones end with `…`,
- * after `clean` has left out what the cut parted from what it joins.
- */
+/** Counted as code points; `clean` runs after the cut to drop what the cut left dangling. */
 export function bounded(text: string, max: number, clean = unchanged): string {
   const chars = [...text];
   return chars.length <= max ? text : `${clean(chars.slice(0, max - 1).join(""))}${ELLIPSIS}`;
@@ -38,10 +34,7 @@ export function bounded(text: string, max: number, clean = unchanged): string {
 /** The rule, sparing line feeds, for texts that run over lines. */
 const keepLines = (text: string) => text.split("\n").map(keep).join("\n");
 
-/**
- * The text cleaned and cut for its kind. A text far past any bound is cut
- * before it is scanned, so a megabyte string costs no more than its bound.
- */
+/** A text far past any bound is cut before it is scanned, so a megabyte string costs no more than its bound. */
 export function shownText(raw: string, kind: TextKind): string {
   const max = TEXT_BOUNDS[kind];
   const head = raw.length > max * 4 ? raw.slice(0, max * 4) : raw;

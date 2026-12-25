@@ -1,14 +1,9 @@
-// What `job.planSteps` answers (ARCHITECTURE §9.2): for each row, the plugin
-// steps the rules would give its job. Anything malformed is left out. Pure.
-
 import { isObject } from "./json";
 import { isExtensionName, isPluginId } from "./pluginId";
 import type { PlannedStep, StepScope } from "./wire";
 
-/** The most rows one question takes. */
 export const MAX_PLAN_ROWS = 500;
 
-/** The most steps one row's answer names. */
 export const MAX_PLAN_STEPS = 16;
 
 const SCOPES: ReadonlySet<string> = new Set(["resource", "job", "batch"]);

@@ -1,6 +1,5 @@
-// Fields of settings, forms, add-dialog and step options (PLUGINS §7.2),
-// read from a plugin's JSON. A field of a type this client does not know is
-// left out, as a newer minor version may add types (PLUGINS §10).
+// A field of a type this client does not know is left out, as a newer minor
+// version may add types.
 
 import { contradiction } from "./fieldBounds";
 import { isBoolean, isNumber, isObject, isString, JsonReader, Malformed, UNKNOWN_CHOICE } from "./json";
@@ -9,9 +8,7 @@ import type { Choice, ChoiceSource, Field, FieldType, Pattern, UrlField } from "
 import { shownText, TEXT_BOUNDS } from "./text";
 
 export const FIELD_BOUNDS = {
-  /** Fields in one list: settings, a form, or one extension's fields. */
   fields: 64,
-  /** Fixed choices of a select. */
   choices: 500,
   /** Entries a list or map may declare as its most. */
   items: 1_000,
@@ -69,7 +66,6 @@ function grantOf(read: JsonReader): UrlField["grant"] {
   return grant === UNKNOWN_CHOICE ? undefined : grant;
 }
 
-/** The entries whose value is set. */
 function defined(entries: Record<string, unknown>): object {
   return Object.fromEntries(Object.entries(entries).filter(([, value]) => value !== undefined));
 }

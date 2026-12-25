@@ -1,6 +1,3 @@
-// Plugin context actions as the job context menu's fifth group (FEATURES §5
-// "Context menu"), and as the palette's Plugin actions group.
-
 import type { MenuItemSpec } from "../components";
 import type { ActionCall } from "./perform";
 import type { GlobalItem, JobActionItem } from "./surfaces";

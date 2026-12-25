@@ -1,6 +1,4 @@
-// One plugin field drawn with the app's own controls (FEATURES §5
-// "Plugins"): its label, its control, its description, and what is wrong
-// with its value, tied together for screen readers. Plugin text is text.
+// Label, control, description and problem are tied together for screen readers.
 
 import { type Component, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";

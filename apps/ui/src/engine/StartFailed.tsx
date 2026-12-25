@@ -9,7 +9,7 @@ import { failureMessage, lastStop, startActions, type StartAction, startWithDefa
 
 export type FailedConnection = Extract<Connection, { kind: "failed" }>;
 
-/** The full-window error when the engine did not start (FEATURES §5 "Engine connection"). `onJoin` joins a session another window opened, as a reconnect does (#462). */
+/** FEATURES §5 "Engine connection". `onJoin` joins a session another window opened (#462). */
 export function StartFailed(props: { failure: FailedConnection; shell: Shell; onRestart: () => void; onJoin?: () => void }) {
   const [refusal, setRefusal] = createSignal<string>();
   const updates = createUpdates(props.shell);
@@ -75,7 +75,7 @@ export function StartFailed(props: { failure: FailedConnection; shell: Shell; on
   );
 }
 
-/** The shell's cause, as a value; for an engine that keeps stopping, which has none, the catalogue's sentence. */
+// An engine that keeps stopping has no shell cause, so the catalogue's sentence stands in.
 function Cause(props: { failure: FailedConnection }) {
   return (
     <Show when={props.failure.reason === "engineKeepsStopping"} fallback={<Value>{props.failure.cause}</Value>}>
@@ -84,7 +84,6 @@ function Cause(props: { failure: FailedConnection }) {
   );
 }
 
-/** What the check found, or why it came to nothing: the shell's reason, as a value. */
 function UpdateResult(props: { updates: ReturnType<typeof createUpdates> }) {
   return (
     <Switch>

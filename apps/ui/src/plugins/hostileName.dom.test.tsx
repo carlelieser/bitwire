@@ -1,6 +1,6 @@
 // A hostile plugin's name, as its list entry gives it, on every main-window
 // surface: cleaned of bidi controls and cut to a label's length wherever it
-// is drawn. Each test's order is the gated gateway's answers.
+// is drawn.
 
 import { render, screen } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it } from "vitest";

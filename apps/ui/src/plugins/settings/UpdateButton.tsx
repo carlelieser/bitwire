@@ -30,7 +30,7 @@ export const needsReview = (offer: Offer) => offer.addsCapabilities || newOf(off
 
 const reviewedOf = (offer: Offer): Reviewed => ({ version: offer.version, capabilities: newOf(offer), isMismatched: offer.addsCapabilities !== newOf(offer).length > 0 });
 
-/** An update that asks for new capabilities shows only those, and installs on **Approve and update** (FEATURES §5 "Install review"). */
+/** An update that asks for new capabilities shows only those, and installs on **Approve and update**. */
 function UpdateApproval(props: { plugin: PluginView; reviewed: Reviewed; onApprove: () => void; onKeep: () => void }) {
   const [isUnderstood, setUnderstood] = createSignal(false);
   const name = () => props.plugin.name;

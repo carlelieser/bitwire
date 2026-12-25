@@ -1,6 +1,5 @@
 // Field ids are chosen by the plugin, so ids that name a plain object's own
 // machinery must behave like any other id from opening a form to sending it.
-// The order is the gated gateway's answers and the gated `send`.
 
 import { describe, expect, it } from "vitest";
 

@@ -1,8 +1,3 @@
-// What every surface of a window reads plugins from: the gateway, the live
-// list of what each plugin adds, and the runner that performs their
-// actions. A window without a provider, and one whose gateway has no
-// plugins, shows nothing of them.
-
 import { type Accessor, createContext, createEffect, createSignal, type JSX, on, onCleanup, Show, useContext } from "solid-js";
 
 import { toasts } from "../components";
@@ -19,9 +14,7 @@ export interface Plugins {
   scheduler: Scheduler;
   contributions: PluginContributions;
   runner: PluginRunner;
-  /** The list as it is now, read reactively. */
   view: () => ContributionsState;
-  /** Every plugin's entry while the list is loaded, read reactively. */
   entries: () => readonly PluginEntry[];
 }
 
@@ -32,7 +25,7 @@ const NO_PORTS: WindowPorts = { openWebLink: () => Promise.reject(new Error("Thi
 
 const PluginsContext = createContext<Plugins>();
 
-/** Plugin effects copy without a toast of their own (FEATURES §5 "Plugins"). */
+/** Plugin effects copy without a toast of their own. */
 const writeText = (text: string) => navigator.clipboard.writeText(text);
 
 export interface PluginsOptions {
@@ -45,7 +38,6 @@ export interface PluginsOptions {
   generation?: Accessor<number>;
 }
 
-/** Follows the gateway's list for as long as the owner lives. */
 export function createPlugins(options: PluginsOptions): Plugins {
   const contributions = new PluginContributions(options.gateway, options.scheduler ?? BROWSER_SCHEDULER);
   const [view, setView] = createSignal(contributions.view);
@@ -94,12 +86,10 @@ export function PluginsProvider(props: PluginsProviderProps) {
   );
 }
 
-/** The window's plugins; without a provider, none. */
 export function usePlugins(): Plugins | undefined {
   return useContext(PluginsContext);
 }
 
-/** The window's plugins when its engine has any. */
 export function useAvailablePlugins(): Plugins | undefined {
   const plugins = usePlugins();
   return plugins?.gateway.isAvailable === true ? plugins : undefined;

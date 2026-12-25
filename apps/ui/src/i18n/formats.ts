@@ -1,13 +1,9 @@
-// Numbers and dates in a message follow the system's regional format, whatever
-// the text's language (P-80 point 2). Their plural forms still follow the
-// text's language, which Fluent picks from the bundle's locale.
+// Numbers and dates follow the system's regional format, whatever the text's language; plural forms still follow the text's language.
 
 import { FluentDateTime, FluentNone, FluentNumber, type FluentFunction, type FluentValue, type FluentVariable } from "@fluent/bundle";
 
-/** What a message's arguments may be: text, a number, or a moment. */
 export type MessageArgs = Readonly<Record<string, string | number | Date>>;
 
-/** A number shown in the regional format; `undefined` is the runtime's own. */
 class RegionalNumber extends FluentNumber {
   readonly region: string | undefined;
 
@@ -21,7 +17,6 @@ class RegionalNumber extends FluentNumber {
   }
 }
 
-/** A date and time shown in the regional format. */
 class RegionalDateTime extends FluentDateTime {
   readonly region: string | undefined;
 
@@ -35,18 +30,16 @@ class RegionalDateTime extends FluentDateTime {
   }
 }
 
-/** The options a message may give `NUMBER()`: Fluent's own, and `style`, for a percentage. */
+// Fluent's own options, plus `style` for a percentage.
 const NUMBER_OPTIONS: readonly string[] = ["unitDisplay", "currencyDisplay", "useGrouping", "minimumIntegerDigits", "minimumFractionDigits", "maximumFractionDigits", "minimumSignificantDigits", "maximumSignificantDigits", "style"];
 
-/** The options a message may give `DATETIME()`: Fluent's own. */
 const DATETIME_OPTIONS: readonly string[] = ["dateStyle", "timeStyle", "fractionalSecondDigits", "dayPeriod", "hour12", "weekday", "era", "year", "month", "day", "hour", "minute", "second", "timeZoneName"];
 
-/** The allowed options a message gives, unwrapped from Fluent's values. */
 function options(named: Record<string, FluentValue>, allowed: readonly string[]): Record<string, unknown> {
   return Object.fromEntries(Object.entries(named).flatMap(([name, value]) => (allowed.includes(name) ? [[name, value.valueOf()]] : [])));
 }
 
-/** `NUMBER()` as Fluent defines it, formatting in `region`; a bad argument is an error Fluent records. */
+// A bad argument is an error Fluent records.
 function regionalNumber(region: string | undefined): FluentFunction {
   return ([value], named) => {
     if (value instanceof FluentNone) {
@@ -62,7 +55,6 @@ function regionalNumber(region: string | undefined): FluentFunction {
   };
 }
 
-/** `DATETIME()` as Fluent defines it, formatting in `region`. */
 function regionalDateTime(region: string | undefined): FluentFunction {
   return ([value], named) => {
     if (value instanceof FluentNone) {
@@ -75,12 +67,10 @@ function regionalDateTime(region: string | undefined): FluentFunction {
   };
 }
 
-/** `NUMBER()` and `DATETIME()`, formatting in `region`. */
 export function regionalFunctions(region: string | undefined): Record<string, FluentFunction> {
   return { NUMBER: regionalNumber(region), DATETIME: regionalDateTime(region) };
 }
 
-/** The arguments as Fluent takes them, with every number and date formatting in `region`. */
 export function regionalArgs(args: MessageArgs, region: string | undefined): Record<string, FluentVariable> {
   return Object.fromEntries(Object.entries(args).map(([name, value]) => [name, regional(value, region)]));
 }

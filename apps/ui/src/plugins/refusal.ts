@@ -1,6 +1,4 @@
-// Why sending a plugin form or running an action failed, told apart by the
-// refusal's typed data (PLUGINS §7.5). The message is the reason alone and is
-// never read for its kind.
+// Kinds are told apart by the refusal's typed data; the message is never read for its kind.
 
 import { engineData } from "../engine/errors";
 import { pluginReason } from "./pluginText";

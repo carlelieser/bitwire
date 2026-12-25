@@ -1,8 +1,5 @@
-// The checks of a `list` field's entries and a `map` field's keys and
-// values (PLUGINS §7.5): each at most 4,096 characters. They run on every
-// edit, so one field's checks are bounded as a whole: all its pattern
-// matches share one budget of `fieldSteps`. A field without a pattern costs
-// no steps.
+// The checks run on every edit, so one field's checks are bounded as a whole:
+// all its pattern matches share one budget of `fieldSteps`.
 
 import { PATTERN_BOUNDS, runPattern } from "./patternMatch";
 import type { ListField, MapField, Pattern } from "./schema";

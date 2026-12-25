@@ -1,8 +1,3 @@
-// What each main-window surface shows of the plugins (FEATURES §5): context
-// actions for the selected jobs, the palette's Plugin actions, the detail
-// pane's panels, the list's columns, and a pause a plugin caused. Pure: the
-// surfaces draw what these return.
-
 import type { JobView } from "../engine/rpc.gen";
 import { type PluginEntry, RUNNING } from "./contributions";
 import { isOpenable } from "./effects";
@@ -132,7 +127,7 @@ export function columnValue(column: PluginColumn, fields: JobPluginFields): stri
   return value === undefined ? undefined : shownText(value, "value");
 }
 
-/** A pause or a sign-in failure a plugin caused, and what fixes it (FEATURES §5 "Overview"). */
+/** A pause or a sign-in failure a plugin caused, and what fixes it. */
 export type PluginPause =
   | { kind: "answer"; pluginId: string; pluginName: string; form: unknown }
   | { kind: "turnOn"; pluginId: string; pluginName: string }

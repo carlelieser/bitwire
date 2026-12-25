@@ -1,6 +1,4 @@
-// Start failed is the shell's (#433): the main window and Settings over one
-// fake shell show it together and leave it together, a window opened during
-// it starts in it, and a restart pressed in one window is followed by both.
+// Start failed is the shell's, so windows over one fake shell show and leave it together (#433).
 
 import { fireEvent, render, within } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
@@ -27,7 +25,6 @@ class StillObserver {
 
 type Window = ReturnType<typeof within>;
 
-/** One shell and the windows opened over it. */
 function shellOver(connection: ConnectionPlan) {
   vi.stubGlobal("ResizeObserver", StillObserver);
   localStorage.clear();
@@ -43,9 +40,7 @@ function shellOver(connection: ConnectionPlan) {
   return { open };
 }
 
-/** The main window's Start failed screen, with its cause; `null` when it does not show. */
 const mainFailure = (main: Window): string | null => main.queryByText("Bitwire couldn't start the engine.")?.closest(".start-failed")?.textContent ?? null;
-/** The cause Settings shows under its disconnected alert; `null` when it shows none. */
 const settingsCause = (settings: Window, cause: string): string | null => (settings.queryByText(cause) === null ? null : cause);
 const isSettingsDisconnected = (settings: Window): boolean => settings.queryByText("Settings are unavailable while the engine is disconnected.") !== null;
 

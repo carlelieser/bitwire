@@ -22,7 +22,6 @@ function failureIn(name: "start-failed" | "start-failed-config" | "start-failed-
   return { kind: "failed", cause: connection.cause, reason: "reason" in connection ? connection.reason : undefined };
 }
 
-/** The text a person sees, but for values, which keep their own words. */
 function textOutsideValues(root: Element): string[] {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const texts: string[] = [];

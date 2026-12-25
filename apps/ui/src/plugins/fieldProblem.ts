@@ -1,6 +1,3 @@
-// What is wrong with a plugin field's value, as the client's own checks
-// find it (PLUGINS §7.5); `problemText` gives each its words.
-
 export type FieldProblem =
   | { kind: "required" }
   | { kind: "wrongType" }

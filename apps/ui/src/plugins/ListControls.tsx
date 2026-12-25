@@ -1,7 +1,5 @@
-// `list` and `map` (FEATURES §5 "Plugins", DESIGN §4.6): rows with a remove
-// button each and **Add** under the last. Adding focuses the new row;
-// removing focuses the row that took its place, else the one before, else
-// **Add**. Every control's name says which row it is in.
+// Removing a row focuses the row that took its place, else the one before,
+// else **Add**, so focus is never lost.
 
 import { Plus, X } from "lucide-solid";
 import { Index, Show } from "solid-js";
@@ -45,7 +43,6 @@ function RemoveButton(props: { label: string; isDisabled: boolean; onRemove: () 
   );
 }
 
-/** `list`: one text per row. */
 export function ListControl(props: ControlProps) {
   let root: HTMLDivElement | undefined;
   const items = () => (Array.isArray(props.value) ? (props.value as string[]) : []);
@@ -74,7 +71,6 @@ export function ListControl(props: ControlProps) {
   );
 }
 
-/** `map`: a key and a value per row. */
 export function MapControl(props: ControlProps) {
   let root: HTMLDivElement | undefined;
   const rows = (): MapRows => (Array.isArray(props.value) ? (props.value as MapRows) : []);

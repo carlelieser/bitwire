@@ -57,7 +57,6 @@ describe("failureOf", () => {
   });
 });
 
-/** A shell whose default-settings start answers `answer`, and the generations it was sent. */
 function shellAnswering(answer: DefaultStart) {
   const sent: number[] = [];
   const revealed: string[] = [];
@@ -95,7 +94,7 @@ describe("startWithDefaultSettings", () => {
     expect(queue.items).toHaveLength(0);
   });
 
-  it("says the settings were kept, with no action, when another window had started the engine (P-148)", async () => {
+  it("says the settings were kept, with no action, when another window had started the engine", async () => {
     const queue = new ToastQueue();
     const { shell } = shellAnswering({ kind: "skipped", reason: "connected" });
 

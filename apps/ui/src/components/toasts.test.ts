@@ -142,7 +142,7 @@ describe("ToastQueue", () => {
   });
 });
 
-describe("ToastQueue shelving warnings across Start failed (P-163)", () => {
+describe("ToastQueue shelving warnings across Start failed", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 

@@ -10,7 +10,7 @@ const plugin = (status: PluginView["status"], blockReason?: string): PluginView 
 const network = (scope: CapabilityView["scope"]): CapabilityView => ({ name: "network", scope, risk: "medium", isOptional: false, state: "granted" });
 
 describe("Settings → Plugins rows", () => {
-  it("say each status as FEATURES' table does", () => {
+  it("say each status in words", () => {
     expect(statusRow(plugin("enabled"))).toEqual({ isOn: true, isSwitchDisabled: false });
     expect(statusRow(plugin("disabled"))).toEqual({ isOn: false, isSwitchDisabled: false });
     expect(statusRow(plugin("updateNeedsApproval"))).toEqual({ note: { severity: "info", text: "Update needs approval" }, isOn: true, isSwitchDisabled: false });

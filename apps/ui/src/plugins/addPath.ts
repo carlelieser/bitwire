@@ -1,7 +1,5 @@
-// Where the engine's refusal of plugin values in a `job.add` belongs (PLUGINS
-// §7.5 "The add dialog"): `data.path` names an entry's `answers` or
-// `stepOptions`, or the call's `options.stepOptions`, then maybe the
-// extension as `["plugin:<id>/<name>"]`, then maybe the field as `["<id>"]`.
+// `data.path` names an entry's `answers` or `stepOptions`, or the call's
+// `options.stepOptions`, then maybe the extension, then maybe the field.
 
 import { engineData } from "../engine/errors";
 import { isId } from "./json";
@@ -20,7 +18,6 @@ export interface AddPlace {
 
 const PATH = /^(?:inputs\[(0|[1-9]\d{0,5})\]\.(answers|stepOptions)|options\.(stepOptions))(?:\["([^"[\]]+)"\](?:\["([^"[\]]+)"\])?)?$/;
 
-/** The place a path names; any other path is none. */
 export function addPlace(path: string): AddPlace | undefined {
   const match = PATH.exec(path);
   if (match === null) {
@@ -36,7 +33,6 @@ export function addPlace(path: string): AddPlace | undefined {
   return { ...(entry === undefined ? {} : { entry: Number(entry) }), field, ...(key === undefined ? {} : { key }), ...(fieldId === undefined ? {} : { fieldId }) };
 }
 
-/** Writes a place as `data.path` does. */
 export function addPath(place: AddPlace): string {
   const map = place.entry === undefined ? `options.${place.field}` : `inputs[${place.entry}].${place.field}`;
   const key = place.key === undefined ? "" : `["${place.key}"]`;

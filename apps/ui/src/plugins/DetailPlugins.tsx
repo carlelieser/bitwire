@@ -1,8 +1,3 @@
-// What the detail pane's Overview shows of plugins (FEATURES §5 "Overview"):
-// a pause a plugin caused with **Answer…** or **Turn on {plugin}**, a
-// sign-in it failed for with **Sign in to {plugin}**, and each plugin panel
-// whose `when` holds.
-
 import { createMemo, For, type JSX, Show } from "solid-js";
 
 import { InlineAlert, PluginText, Prose } from "../components";
@@ -69,7 +64,6 @@ function RowValue(props: { row: PanelRowValue; pluginName: string; sizeBase: Siz
   );
 }
 
-/** One section per panel, titled with its label, as label and value rows. */
 export function PluginPanels(props: { job: JobView; sizeBase: SizeBase }) {
   const plugins = useAvailablePlugins();
   const panels = createMemo(() => (plugins === undefined ? [] : panelsFor(contributors(plugins.entries()), props.job, plugins.gateway.jobFields(props.job))));

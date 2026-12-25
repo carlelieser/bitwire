@@ -13,14 +13,14 @@ export interface StartActionSpec {
   label: string;
 }
 
-/** Each action's label, read when the screen draws so it is in the window's language. */
+// Read when the screen draws so the label is in the window's language.
 const LABELS: Readonly<Record<StartAction, () => string>> = {
   restart: () => message("engine-restart"),
   startWithDefaultSettings: () => message("engine-start-with-default-settings"),
   checkForUpdates: () => message("engine-check-for-updates"),
 };
 
-/** Restart is there unless the data is newer than this version, where only an update helps; an invalid `config.toml` adds starting without it. */
+/** Newer data can only be fixed by an update; the default is Restart alone. */
 const OFFERED: Readonly<Partial<Record<FailureReason, readonly StartAction[]>>> = {
   newerData: ["checkForUpdates"],
   invalidConfiguration: ["restart", "startWithDefaultSettings"],
@@ -31,7 +31,7 @@ export function startActions(reason: FailureReason | undefined): StartActionSpec
   return offered.map((id) => ({ id, label: LABELS[id]() }));
 }
 
-/** The cause in one sentence: the shell's, or the catalogue's for an engine that keeps stopping, which has none (P-152). */
+/** An engine that keeps stopping has no shell cause, so the catalogue words it. */
 export function failureMessage(failure: Failure): string {
   if (failure.reason !== "engineKeepsStopping") {
     return failure.cause;
@@ -39,10 +39,9 @@ export function failureMessage(failure: Failure): string {
   return message(failure.hasCrashReport === true ? "engine-keeps-stopping-crash-report" : "engine-keeps-stopping");
 }
 
-/** The detail line under an engine that keeps stopping: how its last session ended, for whoever the person asks for help; none when the shell could not tell (P-152). */
 export function lastStop(endedBy: EndedBy | undefined): Sentence | undefined {
   if (endedBy?.kind === "exit") {
-    // A string, so the code shows as the system gives it, with no grouping.
+    // A string, so the code shows with no digit grouping.
     return sentence("engine-last-stop-exit", { code: String(endedBy.code) });
   }
   if (endedBy?.kind === "signal") {
@@ -57,14 +56,9 @@ export function defaultSettingsMessage(file: string): Sentence {
 
 type DefaultSettingsShell = Pick<Shell, "startWithDefaultSettings" | "revealSetAsideSettings">;
 
-/** What a press of **Start with default settings** came to, or why the start failed. */
 export type DefaultSettingsOutcome = DefaultStart | { kind: "refused"; cause: string };
 
-/**
- * Starts the engine without `config.toml` unless the shell finds the failed start of `seenGeneration` is no longer its state (#462).
- * A start says so in a toast with **Reveal**; a session another window opened, in a toast with no action (P-148); a newer refusal, by the
- * screen it shows.
- */
+/** Does nothing if the shell no longer holds the failed start of `seenGeneration` (#462). */
 export async function startWithDefaultSettings(shell: DefaultSettingsShell, queue: ToastQueue, seenGeneration: number): Promise<DefaultSettingsOutcome> {
   try {
     const started = await shell.startWithDefaultSettings(seenGeneration);

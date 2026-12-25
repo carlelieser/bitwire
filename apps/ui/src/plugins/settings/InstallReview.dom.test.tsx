@@ -1,6 +1,6 @@
 // The install review by pointer and keyboard: **Install from file…** reads
 // the package with plugin.inspect, and only **Install** installs it, by the
-// hash the review read. Each test's order is the gated gateway's answers.
+// hash the review read.
 
 import { render, screen, within } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";

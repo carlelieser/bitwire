@@ -1,5 +1,4 @@
-// A plugin's id and the full name of one of its extensions (PLUGINS §3.1):
-// reverse-DNS labels, so no id holds a slash, colon, quote, bracket, or
+// Ids are reverse-DNS labels, so none holds a slash, colon, quote, bracket, or
 // underscore, and `plugin:<id>/<name>` reads one way.
 
 const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
@@ -17,7 +16,6 @@ export function isPluginId(value: unknown): value is string {
 
 export const isExtensionName = (value: unknown): value is string => typeof value === "string" && NAME.test(value);
 
-/** One plugin's extension, as the API names it in full. */
 export interface ExtensionRef {
   pluginId: string;
   extension: string;

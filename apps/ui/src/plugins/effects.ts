@@ -1,7 +1,5 @@
-// The effects an action returned (PLUGINS §7.4), read from `plugin.invoke`'s
-// answer into what the client will do, in order. An effect of a kind this
-// client does not know is left out; one it will not perform is kept as a
-// refusal, so the person is told.
+// An effect of a kind this client does not know is left out; one it will not
+// perform is kept as a refusal, so the person is told.
 
 import { checkForm } from "./decode";
 import { isString, JsonReader, Malformed } from "./json";
@@ -15,7 +13,6 @@ export const MAX_EFFECTS = 16;
 /** Schemes `openUrl` opens (PLUGINS §7.4, ARCHITECTURE §13). */
 export const OPENED_SCHEMES: readonly string[] = ["http", "https"];
 
-/** The most characters `copyText` copies. */
 export const MAX_COPIED_CHARS = 64 * 1024;
 
 export type Effect =
@@ -33,11 +30,7 @@ const TONES: readonly Tone[] = ["info", "success", "warning", "error"];
 /** The longest address the client opens, as the shell's `open_web_link` (PLUGINS §7.5). */
 export const MAX_LINK_BYTES = 8 * 1024;
 
-/**
- * Whether the address is one the client opens: absolute, `http` or
- * `https`, with a host, and without a user name or password, which would
- * make `https://github.com@evil.com/` read as GitHub.
- */
+/** No user name or password: `https://github.com@evil.com/` would read as GitHub. */
 export function isOpenable(url: string): boolean {
   if (new TextEncoder().encode(url).length > MAX_LINK_BYTES || !URL.canParse(url)) {
     return false;
@@ -90,7 +83,6 @@ function effectOf(entry: unknown, path: string): Effect | undefined {
   }
 }
 
-/** The effects to perform, in order; a malformed entry is left out like an unknown one. */
 export function effectsOf(raw: unknown): Effect[] {
   const list = Array.isArray(raw) ? raw.slice(0, MAX_EFFECTS) : [];
   return list.flatMap((entry, index) => effectOf(entry, `effects[${index}]`) ?? []);

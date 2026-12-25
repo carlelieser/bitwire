@@ -9,7 +9,7 @@ export interface PanelProps {
   footer: JSX.Element;
 }
 
-/** A sheet's content filling a window of its own: Esc closes it (DESIGN §2). */
+/** DESIGN §2. */
 export function Panel(props: PanelProps) {
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === "Escape" && !event.defaultPrevented) {

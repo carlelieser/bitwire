@@ -1,5 +1,5 @@
 // Settings → Plugins: a package chosen with **Install from file…** whose
-// path isn't valid text is told in a toast and never read (#617, P-151).
+// path isn't valid text is told in a toast and never read (#617).
 
 import { render, screen } from "@solidjs/testing-library";
 import { afterEach, expect, it } from "vitest";

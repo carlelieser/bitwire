@@ -10,15 +10,13 @@ import { FAILING, FAILING_BESIDE_COMPARED, IGNORED } from "./literals.fixtures";
 import { checkKind, findLiterals, type Literal, type Scan } from "./literals";
 import { isScannedJson, isScannedSource, jsonWordingLines } from "./literalSources";
 
-/** Every file the check reads, by path under the app. */
 const SOURCES = import.meta.glob<string>(["../**/*.ts", "../**/*.tsx", "../**/*.json"], { query: "?raw", import: "default", eager: true });
 
-/** The bundler writes a file beside this one as `./name`, and the rest as `../folder/name`. */
+// The bundler writes a file beside this one as `./name`, and the rest as `../folder/name`.
 const files = Object.fromEntries(Object.entries(SOURCES).map(([path, text]) => [path.replace(/^\.\.\//, "src/").replace(/^\.\//, "src/i18n/"), text]));
 const sources = Object.fromEntries(Object.entries(files).filter(([path]) => isScannedSource(path)));
 const wordings = Object.fromEntries(Object.entries(files).filter(([path]) => isScannedJson(path)));
 
-/** The same files, listed on disk without the bundler. */
 const onDisk = readdirSync(fileURLToPath(new URL("..", import.meta.url)), { recursive: true, encoding: "utf8" }).map((path) => `src/${path.replaceAll("\\", "/")}`);
 
 const LIST: Allowlist = {
@@ -31,7 +29,6 @@ const LIST: Allowlist = {
 const extension = (name: string) => (FAILING[name]?.ext ?? "tsx");
 const fixture = (name: string, ext = extension(name)) => `fixtures/${name}.${ext}`;
 
-/** One file per kind holding every failing form of that kind. */
 const canary = (ext: "ts" | "tsx") =>
   Object.values(FAILING)
     .filter((failing) => (failing.ext ?? "tsx") === ext)
@@ -49,7 +46,6 @@ beforeAll(() => {
 
 const lines = (found: Readonly<Record<string, readonly Literal[]>>) => Object.fromEntries(Object.entries(found).map(([file, literals]) => [file, literals.map((literal) => literal.line)]));
 
-/** Everything the check counts in the real files: source literals, and the wording entries of JSON files. */
 const counted = () => ({ ...lines(Object.fromEntries(Object.keys(sources).map((path) => [path, scan.literals[path] ?? []]))), ...Object.fromEntries(Object.entries(wordings).map(([path, text]) => [path, jsonWordingLines(text)])) });
 
 describe("the strings the code writes outside the catalogue", () => {

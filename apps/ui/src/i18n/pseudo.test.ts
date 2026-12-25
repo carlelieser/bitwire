@@ -15,7 +15,6 @@ downloads = { $count ->
 }
 `;
 
-/** Every construct the writer meets: terms, attributes, functions, literals, escapes, and several lines. */
 const EVERY_FORM = `
 -brand = Bitwire
     .short = BW

@@ -1,8 +1,7 @@
 // What a sign-in started from a failed download's alert retries once it is
 // done (FEATURES §5 "Overview"): every download that plugin failed for want
 // of it, as the engine has them then, whatever the detail pane shows or
-// whether it is there at all. Each test's order is the gated gateway's
-// answers and the `plugin.changed` events it delivers.
+// whether it is there at all.
 
 import { render, screen, within } from "@solidjs/testing-library";
 import { createSignal, Show } from "solid-js";

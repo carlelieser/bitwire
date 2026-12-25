@@ -7,10 +7,10 @@ export interface InlineAlertProps {
   severity: "info" | "warning" | "danger";
   children: JSX.Element;
   /** At most one (DESIGN §4.3). */
-  action?: { label: Words; onClick: () => void; isDisabled?: boolean; /** Its work is under way: it says so and takes no second press, and keeps the focus. */ isBusy?: boolean };
+  action?: { label: Words; onClick: () => void; isDisabled?: boolean; isBusy?: boolean };
 }
 
-/** A message about the surface it sits in; errors interrupt, others wait. */
+/** Errors interrupt a screen reader; others wait. */
 export function InlineAlert(props: InlineAlertProps) {
   const press = () => {
     if (props.action?.isBusy !== true) {

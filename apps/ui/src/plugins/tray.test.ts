@@ -1,6 +1,5 @@
 // The tray's Plugins submenu as the window builds it, and what choosing an
-// item does. Nothing here waits: each step is a call the test makes, and the
-// shell's answers are the promises the test holds.
+// item does.
 
 import { describe, expect, it } from "vitest";
 

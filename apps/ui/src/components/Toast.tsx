@@ -7,7 +7,7 @@ export interface ToastProps extends ToastSpec {
   onDone: () => void;
 }
 
-/** Confirms an action whose result is not on screen; announced politely (DESIGN §4.3). */
+/** Announced politely (DESIGN §4.3). */
 export function Toast(props: ToastProps) {
   return (
     <div

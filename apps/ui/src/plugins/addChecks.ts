@@ -1,9 +1,5 @@
-// The engine's check of the plugin values one `job.add` carries (PLUGINS §7.5
-// "The add dialog", "What the engine checks"), in its order: the call's
-// `options.stepOptions`, then each entry's `answers` and then `stepOptions`;
-// keys sorted; each set as a whole, then its values. The cases shared with
-// the engine (`addChecks`) run it, and the preview's engine refuses with it.
-// Pure.
+// Mirrors the engine's check of a `job.add`'s plugin values, in the engine's order
+// (PLUGINS §7.5 "What the engine checks"); the preview's engine refuses with it.
 
 import { type AddPlace, addPath } from "./addPath";
 import { rowFacts } from "./addFields";
@@ -26,7 +22,6 @@ export interface RunningPlugin {
   description?: Description;
 }
 
-/** What the engine knows when it checks an add. */
 export interface AddWorld {
   plugins: ReadonlyMap<string, RunningPlugin>;
   /** The resolver the registry selects first for an input and probed type, as `plugin:<id>/<name>`; none when it is no running plugin's. */
@@ -126,7 +121,6 @@ function answersTake(first: string | undefined) {
   };
 }
 
-/** A `job.add` entry as the check reads it. */
 export type CheckedEntry = string | ({ input: string; name?: string } & AddEntryPluginFields);
 
 export interface CheckedAdd {

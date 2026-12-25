@@ -1,6 +1,4 @@
-// A window's plugin work: running actions and performing their effects,
-// the one form sheet open at a time, the links and sign-ins they open, and
-// what `plugin.changed` does to them (PLUGINS §7.4, FEATURES §5 "Plugins").
+// At most one form sheet is open at a time.
 
 import { reasonOf, withoutStop } from "../engine/errors";
 import { sentence, type Words } from "../i18n";
@@ -109,12 +107,10 @@ export class PluginRunner {
     this.links.ask({ pluginName, url, place: placeOf(url) });
   }
 
-  /** **Open** on the question asked. */
   confirmLink(): void {
     this.links.confirm();
   }
 
-  /** **Cancel** on the question asked. */
   cancelLink(): void {
     this.links.cancel();
   }
@@ -140,7 +136,6 @@ export class PluginRunner {
     this.showForm({ pluginId: plugin.id, pluginName: plugin.name, jobIds: [jobId], actionId: "answer", form: checked.value, send });
   }
 
-  /** **Turn on {plugin}**. */
   async turnOn(plugin: { id: string; name: string }): Promise<void> {
     try {
       await this.deps.gateway.enable(plugin.id);
@@ -164,7 +159,6 @@ export class PluginRunner {
     this.links.ask({ pluginName: signIn.pluginName, url, place: placeOf(url), signIn });
   }
 
-  /** **Cancel** on a sign-in's sheet. */
   closeSignIn(signInId: string): void {
     this.links.closeSignIn(signInId);
   }

@@ -9,11 +9,7 @@ import { focusMarked, rememberOpener } from "./sheetFocus";
 
 export interface SheetProps {
   title: Words;
-  /**
-   * The plugin whose content the sheet shows. The app draws "From {plugin}"
-   * first in the title area, so nothing a plugin writes can start it or
-   * pass for the app's own words.
-   */
+  /** The app draws "From {plugin}" first in the title, so nothing a plugin writes can pass for the app's own words. */
   fromPlugin?: string | undefined;
   /** Pixels; 640 unless given. */
   width?: number;
@@ -23,7 +19,7 @@ export interface SheetProps {
   footer: JSX.Element;
 }
 
-/** A modal sheet over the main window: focus stays inside, Esc closes (DESIGN §2). */
+/** DESIGN §2. */
 export function Sheet(props: SheetProps) {
   const returnFocus = rememberOpener();
   const cover = useCover();
@@ -47,7 +43,6 @@ export function Sheet(props: SheetProps) {
   );
 }
 
-/** What a screen reader reads with the sheet's title when it opens; inside a sheet's content only. */
 export function SheetDescription(props: { children: JSX.Element }) {
   return (
     <Dialog.Description as="div" class="bw-sheet-description">

@@ -7,7 +7,6 @@ import { person } from "../testing/user";
 import { ConfirmDialog, type ConfirmDialogProps } from "./ConfirmDialog";
 import { type Cover, CoverContext } from "./cover";
 
-/** What a held change answers when its connection closed before the engine did. */
 const lostOutcome = () => refusalOf(new LinkError({ kind: "closed", cause: "reset", outcome: "unknown" }, { generation: 1, isStale: false }), "closed");
 
 function open(props: Partial<ConfirmDialogProps> = {}) {
@@ -57,7 +56,7 @@ describe("a confirm dialog", () => {
   });
 });
 
-describe("a held confirm dialog whose answer never came (P-122)", () => {
+describe("a held confirm dialog whose answer never came", () => {
   const warn = { isHeld: true, unknownText: "It may or may not have been done." };
   const alertOf = () => within(screen.getByRole("alertdialog")).getByRole("status");
 
@@ -134,7 +133,7 @@ describe("a held confirm dialog that closes with its opener gone", () => {
   });
 });
 
-describe("a confirm dialog open when the engine comes back from Start failed (P-159, P-163)", () => {
+describe("a confirm dialog open when the engine comes back from Start failed", () => {
   function openUnderCover(props: Partial<ConfirmDialogProps>) {
     const [restarts, setRestarts] = createSignal(0);
     const cover: Cover = { isOn: () => false, restarts };

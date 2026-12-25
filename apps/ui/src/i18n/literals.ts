@@ -1,9 +1,4 @@
-// Finds text a person reads that the code writes instead of taking from the
-// catalogue (A-150 addendum, P-80). It reads each `.ts` and `.tsx` file with
-// the TypeScript compiler's own parser, JSX text and everything outside JSX
-// alike, and decides each string or template by the two rules in
-// `literalRules.ts`: where it sits (a property or prop on PERSON_FACING, an
-// argument of a call that shows text) and what it reads as (words).
+// Finds text a person reads that the code writes instead of taking from the catalogue, by the two rules in `literalRules.ts`.
 
 import { createVirtualFileSystem } from "typescript/unstable/fs";
 import { type Node, ScriptKind, type SourceFile } from "typescript/unstable/ast";
@@ -12,10 +7,8 @@ import { API } from "typescript/unstable/sync";
 
 import { hasProse, hasWord, isNotText, isPersonFacingPosition, isWording, staticText } from "./literalRules";
 
-/** Where the parser is told the files are. */
 const ROOT = "/scan/";
 
-/** Which rule found it: JSX text, the position rule, or the prose rule. */
 export type Rule = "jsx" | "position" | "prose";
 
 export interface Literal {
@@ -25,18 +18,15 @@ export interface Literal {
 }
 
 export interface Scan {
-  /** The files the compiler returned, each read as the kind its extension names. */
   parsed: string[];
   literals: Record<string, Literal[]>;
 }
 
-/** The literals in each file, by path. */
 export function findLiterals(files: Readonly<Record<string, string>>): Scan {
   const read = readSources(files, literalsIn);
   return { parsed: Object.keys(read), literals: read };
 }
 
-/** Parses each file as the kind its extension names and gives `read` the parsed file, while the parser is open; the result by path. */
 export function readSources<T>(files: Readonly<Record<string, string>>, read: (file: SourceFile) => T): Record<string, T> {
   const paths = Object.keys(files);
   const api = new API({ cwd: ROOT, fs: createVirtualFileSystem(Object.fromEntries(paths.map((path) => [ROOT + path, files[path] ?? ""]))) });
@@ -57,7 +47,6 @@ function checkedKind(file: SourceFile, path: string): SourceFile {
   return file;
 }
 
-/** A `.tsx` file must come back as TSX and a `.ts` file as TS; any other file is not read. */
 export function checkKind(path: string, kind: ScriptKind): void {
   const expected = path.endsWith(".tsx") ? ScriptKind.TSX : path.endsWith(".ts") ? ScriptKind.TS : undefined;
   if (expected === undefined) {
@@ -86,7 +75,6 @@ function wordingOf(text: string): Omit<Literal, "line"> | undefined {
   return isWording(trimmed) ? { text: trimmed, rule: "jsx" } : undefined;
 }
 
-/** The text of a string or template that a person reads, by position or by prose; else undefined. */
 function shownText(node: Node): Omit<Literal, "line"> | undefined {
   const text = staticText(node)?.trim();
   if (text === undefined) {

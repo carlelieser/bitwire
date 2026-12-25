@@ -4,13 +4,12 @@ import type { Words } from "../i18n";
 import { Prose } from "./Prose";
 
 export interface FieldMessageProps {
-  /** Referenced by the field's `aria-describedby`. */
   id: string;
   severity: "info" | "warning" | "danger";
   text: Words;
 }
 
-/** A hint is plain; a problem is an alert, read when it appears and each time its words change, and a change of severity makes a new element so it is read then too. */
+/** A change of severity makes a new element so a screen reader reads it again. */
 export function FieldMessage(props: FieldMessageProps) {
   return (
     <Show

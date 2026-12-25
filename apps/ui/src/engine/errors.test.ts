@@ -21,7 +21,7 @@ describe("callError", () => {
     expect(callError({ kind: "notConnected" })).toBeInstanceOf(LinkError);
   });
 
-  it("knows a call lost with its connection may have been done, as the shell says (P-122)", () => {
+  it("knows a call lost with its connection may have been done, as the shell says", () => {
     const lost = callError({ kind: "closed", cause: "reset", generation: 2, outcome: "unknown" }, 2);
     const refused = callError({ kind: "engine", error: { code: 1104, message: "No job has that id." }, generation: 2 }, 2);
 

@@ -1,5 +1,4 @@
-// The plugin form sheet by pointer and keyboard. Each test's order is the
-// gated gateway's and gated send's answers, and the manual scheduler.
+// The plugin form sheet by pointer and keyboard.
 
 import { screen, within } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";

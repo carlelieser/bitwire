@@ -5,19 +5,16 @@ import { isComposingKey } from "./composition";
 import { tagKeyAction, wordsIn } from "./tags";
 
 export interface TagListProps {
-  /** The accessible name of the list and its field. */
   label: string;
-  /** What the empty field suggests typing. */
   placeholder: string;
   values: readonly string[];
   disabled?: boolean;
   describedBy?: string;
   isInvalid?: boolean;
-  /** The values after adding or removing one; the list shows `values` until they change. */
+  /** The list shows `values` until they change. */
   onChange: (values: string[]) => void;
 }
 
-/** Short words kept as a list: Enter or a comma adds what was typed, a button or Backspace on an empty field removes. */
 export function TagList(props: TagListProps) {
   const add = (words: string[]) => props.onChange([...props.values, ...words]);
   const remove = (index: number) => props.onChange(props.values.filter((_, position) => position !== index));
@@ -33,7 +30,6 @@ export function TagList(props: TagListProps) {
 
 type TagInputProps = Omit<TagListProps, "onChange"> & { onAdd: (words: string[]) => void; onRemoveLast: () => void };
 
-/** The field new tags are typed into; it adds what was typed when it loses the focus too. */
 function TagInput(props: TagInputProps) {
   const [text, setText] = createSignal("");
   const add = () => {

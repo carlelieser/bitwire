@@ -1,6 +1,5 @@
-// Reading a plugin's JSON, which the client trusts no more than the engine
-// did: each reader checks one value's shape and bound, and a value that is
-// wrong throws `Malformed` naming where it is.
+// The client trusts a plugin's JSON no more than the engine did; a wrong value
+// throws `Malformed` naming where it is.
 
 import { parsePredicate, type Predicate } from "./predicate";
 import { shownText, type TextKind } from "./text";

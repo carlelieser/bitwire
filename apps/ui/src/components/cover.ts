@@ -1,13 +1,9 @@
 import { type Accessor, createContext, createEffect, on, untrack, useContext } from "solid-js";
 
-/**
- * What covers a window that is kept under it: the Start failed screen. The window is not taken down, so what the person was
- * doing is still there when the engine is back (P-159); the layers it floated over the window hide meanwhile.
- */
+/** The Start failed screen covers the window without taking it down, so the person's work is still there when the engine is back. */
 export interface Cover {
-  /** Whether the window is covered now. */
   isOn: Accessor<boolean>;
-  /** How many times the engine has come back from Start failed: a question that was open then may no longer hold. */
+  /** Counts returns from Start failed: a question open then may no longer hold. */
   restarts: Accessor<number>;
 }
 
@@ -19,10 +15,7 @@ export function useCover(): Cover {
   return useContext(CoverContext);
 }
 
-/**
- * A menu, select or popover that is open when the cover appears closes, and stays closed when the window is back; focus goes to the
- * control that opened it then (P-163, P-145), as the window was hidden when it would have.
- */
+/** A menu, select or popover open when the cover appears stays closed afterwards, and focus returns to its opener. */
 export function closeUnderCover(isOpen: () => boolean, close: () => void, opener: () => HTMLElement | null | undefined): void {
   const cover = useCover();
   let isClosedByCover = false;

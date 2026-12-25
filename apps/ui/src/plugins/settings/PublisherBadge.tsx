@@ -39,7 +39,6 @@ export const trustOf = (plugin: Pick<PluginView, "publisher" | "isSideloaded">):
   return plugin.isSideloaded ? "unverified" : "unstated";
 };
 
-/** The publisher's name, if any, then the app's badge for `trust`. */
 export function PublisherLine(props: { publisher: string | undefined; trust: Trust }) {
   return (
     <>

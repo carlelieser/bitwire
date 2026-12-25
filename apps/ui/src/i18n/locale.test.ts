@@ -4,7 +4,6 @@ import { availableLocales, localeFromAddress, message, startLocale } from "./loc
 
 const SOURCES = import.meta.glob<string>(["../**/*.{ts,tsx}", "!../**/*.test.{ts,tsx}", "!../**/*.fixtures.ts"], { query: "?raw", import: "default", eager: true });
 
-/** Every id `texts` pass to `message` as written. */
 function idsIn(texts: readonly string[]): string[] {
   const ids = texts.flatMap((text) => [...text.matchAll(/\bmessage\(\s*"([^"]+)"/g)].map((found) => found[1] ?? ""));
   return [...new Set(ids)].sort();

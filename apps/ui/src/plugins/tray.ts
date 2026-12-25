@@ -1,13 +1,10 @@
-// The actions plugins place in the tray (PLUGINS §7.1, FEATURES §5 "Tray and
-// menu bar"): the **Plugins** submenu the shell draws from what the window
-// sends, and what choosing an item does. The shell checks and cleans the list
-// again; the window keeps the actions the tokens stand for.
+// The shell checks and cleans the list again; the window keeps the actions the
+// tokens stand for.
 
 import type { Contributor } from "./surfaces";
 import type { ActionCall } from "./perform";
 import { shownText } from "./text";
 
-/** Actions in the submenu in all. */
 export const TRAY_ITEMS = 32;
 
 /** An action as the shell lists it; `token` is what comes back when it is chosen. */
@@ -16,7 +13,6 @@ export interface TrayItem {
   label: string;
 }
 
-/** One plugin's actions under its name. */
 export interface TrayGroup {
   name: string;
   items: TrayItem[];
@@ -77,11 +73,7 @@ export interface TrayPorts {
   toast: (message: string) => void;
 }
 
-/**
- * Tokens are opaque and last as long as the list they were sent in: each list
- * sent is a generation, and only the tokens the shell kept of the latest one
- * stand for an action.
- */
+/** Each list sent is a generation; only the tokens the shell kept of the latest one stand for an action. */
 export class TrayPlugins {
   private generation = 0;
   private current: ReadonlyMap<string, ActionCall> = new Map();
@@ -113,11 +105,7 @@ export class TrayPlugins {
     }
   }
 
-  /**
-   * The shell says an item was chosen. A plugin turned off since is asked all
-   * the same, and the engine's refusal is the runner's toast; a token of an
-   * older list, or one the shell did not keep, is none of ours.
-   */
+  /** A plugin turned off since is asked all the same (the engine's refusal is the runner's toast); a token of an older list is ignored. */
   choose(token: string): void {
     const call = this.current.get(token);
     if (call === undefined) {

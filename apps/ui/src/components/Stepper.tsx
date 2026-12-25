@@ -3,36 +3,32 @@ import { Minus, Plus } from "lucide-solid";
 import { isComposingKey } from "./composition";
 
 export interface StepperProps {
-  /** The field's id, for a visible label. */
   id?: string;
   placeholder?: string;
   label: string;
-  /** What the field shows, which may not be a valid number yet. */
+  /** May not be a valid number yet. */
   text: string;
-  /** The number in effect; the buttons and arrow keys count from it. */
+  /** The buttons and arrow keys count from it. */
   value: number;
   min: number;
   max: number;
-  /** How far a button or arrow key moves the value; 1 unless given. */
+  /** 1 unless given. */
   step?: number;
   disabled?: boolean;
   isInvalid: boolean;
   describedBy?: string;
-  /** Arrow keys and buttons only change the text, as typing does, and Enter or leaving the field commits it; a button also puts the focus in the field. */
+  /** Steps only change the text, as typing does; Enter or leaving the field commits it. */
   isStepDeferred?: boolean;
   onInput: (text: string) => void;
-  /** Enter, leaving the field, a button, or an arrow key (unless `isStepDeferred`). */
   onCommit: (text: string) => void;
-  /** Leaving the field, when that is not the same as Enter; it commits when absent. */
+  /** Commits when absent. */
   onLeave?: (text: string) => void;
-  /** Esc in the field. */
   onCancel?: () => void;
 }
 
-/** A number, typed or stepped: one at a time unless `step` says otherwise. */
 export function Stepper(props: StepperProps) {
   let field: HTMLInputElement | undefined;
-  /** A press keeps the focus where it is, so a step never leaves the field and commits it. */
+  // Keeps the focus where it is, so a step never leaves the field and commits it.
   const keepFocus = (event: MouseEvent) => {
     beginPress();
     event.preventDefault();
@@ -44,19 +40,19 @@ export function Stepper(props: StepperProps) {
     }
   };
   let isTyped = false;
-  /** Whether text was typed when a press began: the field can blur before the click arrives. */
+  // The field can blur before the click arrives.
   let pressedWhileTyped: boolean | undefined;
   const beginPress = () => {
     pressedWhileTyped = isTyped;
   };
-  /** Only when the field is still focused: a blur has already committed the text. */
+  // Only when the field is still focused: a blur has already committed the text.
   const commitTyped = () => {
     if (isTyped && field !== undefined) {
       isTyped = false;
       props.onCommit(field.value);
     }
   };
-  /** A button click is a step like an arrow key; when steps wait for Enter, it puts the focus in the field, where leaving it saves. */
+  // When steps wait for Enter, a click puts the focus in the field, where leaving it saves.
   const press = (by: number) => {
     const wasTyped = pressedWhileTyped ?? isTyped;
     pressedWhileTyped = undefined;

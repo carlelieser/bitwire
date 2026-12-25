@@ -35,7 +35,7 @@ function placesToAllow(session: FormSession, entry: PluginEntry): Place[] {
   return newPlaces(addresses, entry.plugin.capabilities);
 }
 
-/** The confirmation that names each new place as it will be granted (PLUGINS §4 "User-chosen hosts"). */
+/** The confirmation that names each new place as it will be granted. */
 function AllowPlaces(props: { pluginName: string; places: readonly Place[]; onAllow: () => void; onClose: () => void }) {
   const places = () => new Intl.ListFormat("en", { type: "conjunction" }).format(props.places.map(shownPlace));
   return (

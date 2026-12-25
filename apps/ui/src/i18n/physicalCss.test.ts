@@ -34,7 +34,7 @@ const PHYSICAL = [
   "transform: scale(2) translateX(-100%)",
 ];
 
-/** Physical, but not seen yet (`apps/ui/README.md`, *What the checks see*): recorded so a wider check moves them to PHYSICAL. */
+// Physical but not yet seen (`apps/ui/README.md`, "What the checks see"); a wider check moves them to PHYSICAL.
 const NOT_SEEN_YET = ["border-width: 1px 2px 3px 4px", "border-radius: 1px 2px 3px 4px", "transform: translate(4px, 0)", "transform: translate3d(4px, 0, 0)", "translate: 4px 0"];
 
 const LOGICAL = [

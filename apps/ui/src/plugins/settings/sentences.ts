@@ -86,7 +86,7 @@ const EXTENSIONS: Readonly<Record<PluginExtension["kind"], (extension: PluginExt
   ui: () => "Actions and settings in Bitwire",
 };
 
-/** What a package adds, one line each (FEATURES §5 "Install review"); the plugin's own name is a value of it. */
+/** What a package adds, one line each; the plugin's own name is a value of it. */
 export function extensionLine(extension: PluginExtension): Words {
   return EXTENSIONS[extension.kind](extension);
 }

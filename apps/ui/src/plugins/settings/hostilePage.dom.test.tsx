@@ -1,7 +1,6 @@
 // A hostile plugin's words on every Settings → Plugins surface, as the
 // plugin list gives them: a right-to-left override and 100 KB, cleaned and
-// cut wherever they are drawn. Each test's order is the gated gateway's
-// answers.
+// cut wherever they are drawn.
 
 import { render, screen, within } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it } from "vitest";

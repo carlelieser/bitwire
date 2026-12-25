@@ -1,6 +1,4 @@
-// What a predicate says about one job, a selection, and a form's settings
-// (PLUGINS §7.3). A field that is unknown, or a comparison of two kinds of
-// value, is false.
+// A field that is unknown, or a comparison of two kinds of value, is false.
 
 import type { Operand, Predicate, PredicateNode } from "./predicate";
 
@@ -143,7 +141,6 @@ function holdsNode(node: PredicateNode, scope: PredicateScope): boolean {
   }
 }
 
-/** Whether the predicate holds; one that did not parse never does. */
 export function holds(predicate: Predicate, scope: PredicateScope): boolean {
   return predicate.node !== undefined && holdsNode(predicate.node, scope);
 }

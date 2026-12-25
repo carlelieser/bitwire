@@ -1,7 +1,3 @@
-// The one way the app reaches plugins (PLUGINS §7.5). The desktop's gateway
-// is the single place the engine's `plugin.*` calls are made; the preview
-// gives a fake one.
-
 import type { JobView, ProbeResult } from "../engine/rpc.gen";
 import type { PluginPart } from "./parts";
 import type { CapabilityName, JobPluginFields, PluginChangedEvent, PluginInspectResult, PluginInvokeParams, PluginInvokeResult, PluginListResult, PluginLogsResult, PluginOptionsParams, PluginOptionsResult, PlanStepsParams, PlanStepsResult, PluginSettingsResult, PluginUiResult, ProbePluginFields } from "./wire";
@@ -30,9 +26,7 @@ export interface PluginGateway {
   /** Installs the package at `path` the person reviewed: the engine refuses it when its hash is no longer `packageHash`. */
   install(path: string, packageHash: string): Promise<void>;
   logs(id: string): Promise<PluginLogsResult>;
-  /** Runs a scheduled task now. */
   run(id: string, task: string): Promise<void>;
-  /** `job.answer`: answers a job paused with `input_required`. */
   answer(jobId: string, values: Record<string, unknown>): Promise<void>;
   /** What the job carries for plugins; empty while the engine reports none. */
   jobFields(job: JobView): JobPluginFields;

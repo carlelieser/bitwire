@@ -11,29 +11,25 @@ export interface SelectOption<Value extends string> {
 }
 
 export interface SelectProps<Value extends string> {
-  /** Links a field's `<label for>` to the trigger. */
   id?: string;
   label: string;
   value: Value;
   options: SelectOption<Value>[];
   disabled?: boolean;
-  /** The id of the message that describes the select, a hint or a refusal. */
   describedBy?: string;
-  /** The value is refused. */
   invalid?: boolean;
-  /** The choices' labels are text another party wrote, so each is set in a direction run of its own. */
+  /** For labels another party wrote. */
   isIsolated?: boolean;
   onChange: (value: Value) => void;
 }
 
-/** A key an input method is composing with must not jump to a choice by its letter. */
 function ignoreComposing(event: KeyboardEvent): void {
   if (isComposingKey(event)) {
     event.stopPropagation();
   }
 }
 
-/** One of several choices in a list that opens below; type to jump to one. The list takes a value of "" for none chosen and shows its placeholder, so the placeholder is that choice's label. */
+/** A value of "" means none chosen and shows the placeholder. */
 export function Select<Value extends string>(props: SelectProps<Value>) {
   const selected = () => props.options.find((option) => option.value === props.value) ?? { value: props.value, label: props.value };
   const shown = (label: string) => (props.isIsolated === true ? <bdi>{label}</bdi> : label);

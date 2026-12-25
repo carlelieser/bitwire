@@ -14,7 +14,6 @@ function catalogue(): Record<string, Hook> {
   return plugin as unknown as Record<string, Hook>;
 }
 
-/** The catalogue module, as `command` would load it: whether it is strict, and its locales. */
 function loaded(command: "build" | "serve"): { isStrict: boolean; locales: string[] } {
   const plugin = catalogue();
   plugin["configResolved"]?.call(undefined, { command });

@@ -7,51 +7,42 @@ import { initialFocus } from "./menuFocus";
 import { PluginText } from "./PluginText";
 import "./menu.css";
 
-/** Where the menu opens: a point (a right-click) or a control's box. */
 export interface MenuAnchor {
   x: number;
   y: number;
   width: number;
   height: number;
-  /** The keyboard opened the menu: the first enabled item takes focus. */
   isKeyboard?: boolean;
 }
 
 export interface MenuItemSpec {
   id: string;
   label: string;
-  /** Opens a submenu of these instead of choosing the item. */
   items?: MenuItemSpec[];
-  /** Set for an item that switches something on or off; the menu reads it as a checkbox. */
+  /** Set for an item that switches something on or off; read as a checkbox. */
   isChecked?: boolean;
   isDisabled?: boolean;
-  /** Says why the item is unavailable, as a tooltip. */
   hint?: string;
-  /** Shown as unavailable but kept reachable by the keyboard; choosing it does nothing. `describedBy` names the line that says why. */
+  /** Stays reachable by the keyboard; choosing it does nothing. `describedBy` names the line that says why. */
   isUnavailable?: boolean;
   describedBy?: string;
-  /** A line of text that is no item: it cannot be chosen or focused. */
   isNote?: boolean;
-  /** The label is a plugin's own text, set in a direction run of its own. */
   isFromPlugin?: boolean;
 }
 
 export interface MenuProps {
-  /** The menu's accessible name. */
   label: string;
   /** `null` while closed. */
   anchor: MenuAnchor | null;
-  /** Items in groups, a rule between groups. */
   groups: MenuItemSpec[][];
   onSelect: (id: string) => void;
   onClose: () => void;
 }
 
-/** A menu of actions that opens where it is asked to, such as at a right-click. Focus returns to what had it. */
 export function Menu(props: MenuProps) {
   let opener: HTMLElement | null = null;
   let content: HTMLDivElement | undefined;
-  /** The item the keyboard asked for, focused once the menu's own list has taken focus. */
+  // Focused once the menu's own list has taken focus.
   let wanted: string | undefined;
   const cover = useCover();
   closeUnderCover(

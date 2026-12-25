@@ -1,6 +1,6 @@
 // The tray's Plugins submenu through the preview's fake shell, which records
 // what the real one would draw: what the main window sends, and what choosing
-// an item runs. Order is the gated gateway's answers.
+// an item runs.
 
 import { render, screen } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it } from "vitest";

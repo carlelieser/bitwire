@@ -1,4 +1,4 @@
-// A window's plugin runner. Order is the gated gateway's answers.
+// A window's plugin runner.
 
 import { describe, expect, it } from "vitest";
 

@@ -1,7 +1,6 @@
-// `pattern` and `keyPattern` (PLUGINS §7.2): a small language of its own,
-// written out in PLUGINS §7.5, that both sides run in linear time. It reads
-// like a regular expression but is not one: anything outside its grammar is
-// refused rather than read as a regular expression would read it.
+// A small language of its own (PLUGINS §7.5) that both sides run in linear time.
+// It reads like a regular expression but is not one: anything outside its
+// grammar is refused.
 
 export const MAX_PATTERN_CHARS = 256;
 const MAX_REPEAT = 1_000;

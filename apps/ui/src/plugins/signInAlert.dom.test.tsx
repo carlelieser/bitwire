@@ -1,8 +1,7 @@
 // The detail pane's **Sign in to {plugin}** for a download a plugin failed
 // with `auth_required` (FEATURES §5 "Overview"), by pointer and keyboard: the
 // question naming the host, the browser, the sheet, and the job retried only
-// once the engine says the sign-in is done. Each test's order is the gated
-// gateway's answers and the `plugin.changed` events it delivers.
+// once the engine says the sign-in is done.
 
 import { render, screen, within } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it } from "vitest";

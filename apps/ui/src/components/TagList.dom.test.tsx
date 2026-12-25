@@ -4,7 +4,6 @@ import { describe, expect, it, onTestFinished } from "vitest";
 import { person } from "../testing/user";
 import { TagList } from "./TagList";
 
-/** Whether each Enter reaches the document untaken, which is what a form or sheet around the list sees. */
 function watchEnter(): boolean[] {
   const seen: boolean[] = [];
   const controller = new AbortController();

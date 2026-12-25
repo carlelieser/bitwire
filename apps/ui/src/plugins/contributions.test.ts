@@ -1,5 +1,4 @@
-// The live plugin list. Each test's order is the gated gateway's answers and
-// the manual scheduler's retries.
+// The live plugin list.
 
 import { describe, expect, it } from "vitest";
 

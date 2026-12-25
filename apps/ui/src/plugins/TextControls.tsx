@@ -1,5 +1,3 @@
-// Controls for plugin fields that hold one value (FEATURES §5 "Plugins").
-
 import { createSignal, Show } from "solid-js";
 
 import { Button, FieldMessage, PluginText, Stepper, Switch } from "../components";
@@ -109,7 +107,7 @@ export function SecretControl(props: ControlProps) {
   );
 }
 
-/** `path`: a folder, typed or chosen; the choice is the `files.fs` grant (PLUGINS §4). A chosen folder whose path isn't valid text is said under the control, which keeps its value (P-146). */
+/** `path`: a folder, typed or chosen; the choice is the `files.fs` grant. A chosen folder whose path isn't valid text is reported under the control, which keeps its value. */
 export function PathControl(props: ControlProps) {
   const pick = createFolderPick("plugins-folder-not-unicode");
   const choose = async () => {
