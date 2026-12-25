@@ -119,12 +119,7 @@ fn stop_asking_for_attention<R: Runtime>(window: &Window<R>) {
     let Some(window) = window.app_handle().get_webview_window(window.label()) else {
         return;
     };
-    if activation::on_focused(&window).is_err() {
-        eprintln!(
-            "bitwire: the {} window can't stop asking for attention",
-            window.label()
-        );
-    }
+    activation::on_focused(&window);
 }
 
 /// Every window applies the client settings it loads or changes.
