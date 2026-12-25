@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { EngineError } from "../engine/errors";
 import { fakeApi, type Intercept } from "../request/fakeApi";
-import { person, settleReads } from "../testing/user";
+import { isUnavailable, person, settleReads } from "../testing/user";
 import { AddDialog } from "./AddDialog";
 
 const BUSY = "https://files.example/host-busy.iso";
@@ -58,7 +58,7 @@ describe("a link whose host is busy", () => {
     expect(within(row()).getByText("Other downloads use Bitwire's connections to this server; details come when it starts")).toBeTruthy();
     expect(toneOf("Connections in use")).toBe("info");
     expect(checkbox().checked).toBe(true);
-    expect(download().disabled).toBe(false);
+    expect(isUnavailable(download())).toBe(false);
   });
 
   it("says all of Bitwire's connections are in use under the global limit, naming no server", async () => {
@@ -78,7 +78,7 @@ describe("a link whose host is busy", () => {
     expect(within(row()).getByText(`Until ${until}; the download starts then`)).toBeTruthy();
     expect(toneOf("Server asked to wait")).toBe("info");
     expect(checkbox().checked).toBe(true);
-    expect(download().disabled).toBe(false);
+    expect(isUnavailable(download())).toBe(false);
   });
 
   it("probes again on the row's Retry", async () => {

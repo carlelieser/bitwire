@@ -112,6 +112,11 @@ export function isToAdd(entry: Entry): boolean {
   return entry.isChecked && entry.duplicate?.choice !== "skip";
 }
 
+/** Whether the row can be downloaded as it is: no state the person can change by ticking it (a torrent this build does not add, a failed probe, a link the engine can't take) makes it addable. */
+export function canBeDownloaded(entry: Entry): boolean {
+  return entry.status.kind !== "unavailable" && entry.status.kind !== "failed" && entry.sizeRefusal === undefined;
+}
+
 /** The checked rows that add something. */
 export function toAdd(entries: readonly Entry[]): Entry[] {
   return entries.filter(isToAdd);

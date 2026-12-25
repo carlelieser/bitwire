@@ -2,7 +2,7 @@ import { render, screen } from "@solidjs/testing-library";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { fakeApi } from "../request/fakeApi";
-import { person, settleReads } from "../testing/user";
+import { isUnavailable, person, settleReads } from "../testing/user";
 import { AddDialog } from "./AddDialog";
 
 const CAPPED = "https://files.example/limit-capped.iso";
@@ -88,7 +88,7 @@ describe("an option typed that is not a valid value", () => {
     expect(advanced().getAttribute("aria-expanded")).toBe("false");
     expect(rows()[1]?.textContent).toContain("See Advanced");
     expect(rows()[0]?.textContent).not.toContain("See Advanced");
-    expect((screen.getByRole("button", { name: "Download" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(isUnavailable(screen.getByRole("button", { name: "Download" }))).toBe(true);
 
     await user.click(rows()[0] as HTMLElement);
     await user.click(rows()[1] as HTMLElement);
