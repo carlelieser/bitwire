@@ -56,6 +56,12 @@ impl<S> Held<'_, S> {
         self.session.take()
     }
 
+    /// The open session, to change what it holds; a new one comes only
+    /// through [`Held::open`].
+    pub fn open_mut(&mut self) -> Option<&mut S> {
+        self.session.as_mut()
+    }
+
     /// Puts `session` in the slot as the next generation once every call
     /// sent on an older one has failed, then has `announce` tell of it.
     pub async fn open<T>(&mut self, session: S, announce: impl FnOnce(u64) -> T) -> T {

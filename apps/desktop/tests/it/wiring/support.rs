@@ -11,7 +11,7 @@ use bitwire_desktop::notify::content::{Effect, Notification};
 use bitwire_desktop::notify::desk::Desk;
 use bitwire_desktop::notify::refused;
 use bitwire_desktop::session::{self, Connection};
-use bitwire_desktop::{Dock, clipboard, tray::Tray, update::Updates};
+use bitwire_desktop::{Dock, clipboard, crash_reports, tray::Tray, update::Updates};
 use bw_engine::{Engine, EngineConfig, NoPolicy};
 use serde_json::Value;
 use tauri::test::{MockRuntime, mock_builder, mock_context, noop_assets};
@@ -106,6 +106,7 @@ pub fn app(desk: &Arc<FakeDesk>, data_dir: &Path) -> App<MockRuntime> {
     ));
     app.manage(Updates::default());
     app.manage(clipboard::Watching::default());
+    app.manage(crash_reports::Keeping::default());
     let desk: Arc<dyn Desk<MockRuntime>> = Arc::clone(desk) as _;
     app.manage(Alerts::new(Arc::new(ManualClock::new()), desk));
     app
@@ -118,19 +119,28 @@ pub struct Running {
 }
 
 pub async fn engine() -> Running {
+    engine_with(&[]).await
+}
+
+/// An engine started with `flags`, its `--set <key>=<value>` layer.
+pub async fn engine_with(flags: &[(&str, &str)]) -> Running {
     let dir = tempfile::tempdir().expect("temp dir");
     Running {
-        engine: engine_at(dir.path()).await,
+        engine: engine_at(dir.path(), flags).await,
         data_dir: dir.path().join("data"),
         _dir: dir,
     }
 }
 
 /// A real engine for the data in `dir`'s `data` folder, downloading to its
-/// `downloads` folder.
-pub async fn engine_at(dir: &Path) -> Engine {
+/// `downloads` folder, started with `flags`, its `--set <key>=<value>` layer.
+pub async fn engine_at(dir: &Path, flags: &[(&str, &str)]) -> Engine {
     let mut config = EngineConfig::for_data_dir(dir.join("data")).with_policy(Arc::new(NoPolicy));
     config.download_dir = dir.join("downloads");
+    config.settings_flags = flags
+        .iter()
+        .map(|&(key, value)| (key.to_owned(), value.to_owned()))
+        .collect();
     Engine::start(config).await.expect("engine")
 }
 

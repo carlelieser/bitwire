@@ -131,7 +131,7 @@ fn engine_that_exits(dir: PathBuf, started: oneshot::Sender<()>) -> Exiting {
     let thread = std::thread::spawn(move || {
         let runtime = tokio::runtime::Runtime::new().expect("runtime");
         runtime.block_on(async move {
-            let engine = engine_at(&dir).await;
+            let engine = engine_at(&dir, &[]).await;
             started.send(()).expect("the test waits");
             drop(exited.await);
             // Not shut down: its connections end with its runtime.
@@ -157,7 +157,7 @@ async fn a_call_out_when_the_engine_really_stops_fails_as_stale() {
     exiting.exit.send(()).expect("the engine waits");
     let reply = probed.await.expect("joined");
     exiting.thread.join().expect("exited");
-    let again = engine_at(dir.path()).await;
+    let again = engine_at(dir.path(), &[]).await;
     let newest = generation(&app).await;
     again.shutdown().await;
     drop(held.answer);

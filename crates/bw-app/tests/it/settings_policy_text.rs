@@ -45,9 +45,9 @@ async fn text_for_a_number_a_list_and_a_switch_reads_as_a_variable_would() {
 
     let view = start(layers).await.expect("starts").engine.settings();
 
-    assert_eq!(view.connections_per_job, 3);
-    assert_eq!(view.clipboard_extensions, ["iso", "zip"]);
-    assert!(!view.update_check);
+    assert_eq!(view.connections.per_job, 3);
+    assert_eq!(view.clipboard.extensions, ["iso", "zip"]);
+    assert!(!view.update.check);
     assert_eq!(view.sources["connections.per_job"].layer, SettingLayer::Policy);
 }
 
