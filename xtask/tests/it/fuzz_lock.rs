@@ -7,9 +7,7 @@ use xtask::fuzz_lock::{Lock, Mismatch, check, mismatches};
 fn lock(packages: &[(&str, &str)]) -> Lock {
     let text: String = packages
         .iter()
-        .map(|(name, version)| {
-            format!("[[package]]\nname = \"{name}\"\nversion = \"{version}\"\n\n")
-        })
+        .map(|(name, version)| format!("[[package]]\nname = \"{name}\"\nversion = \"{version}\"\n\n"))
         .collect();
     Lock::parse(&format!("version = 4\n\n{text}")).expect("parsed")
 }

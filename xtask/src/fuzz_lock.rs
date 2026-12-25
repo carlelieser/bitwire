@@ -36,10 +36,7 @@ impl Lock {
         let file: LockFile = toml::from_str(text)?;
         let mut versions: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         for package in file.package {
-            versions
-                .entry(package.name)
-                .or_default()
-                .insert(package.version);
+            versions.entry(package.name).or_default().insert(package.version);
         }
         Ok(Self { versions })
     }
@@ -91,7 +88,6 @@ pub fn check(root: &Path) -> Result<Vec<Mismatch>, String> {
 }
 
 fn load(root: &Path, relative: &str) -> Result<Lock, String> {
-    let text =
-        fs::read_to_string(root.join(relative)).map_err(|error| format!("{relative}: {error}"))?;
+    let text = fs::read_to_string(root.join(relative)).map_err(|error| format!("{relative}: {error}"))?;
     Lock::parse(&text).map_err(|error| format!("{relative}: {error}"))
 }
