@@ -102,7 +102,7 @@ async function seedLarge(context: ScenarioContext): Promise<JobView> {
   const url = fixtureUrl("FX-LARGE");
   await addThroughDialog(context, [url], "step4-seed");
   const job = await jobByInput(context, url, 10_000);
-  await waitForState(context, "large.bin", "downloading", 10_000);
+  await waitForState(context, "large.bin", "active", 10_000);
   return job;
 }
 
