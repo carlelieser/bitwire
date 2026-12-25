@@ -14,6 +14,7 @@ pub mod paused_sockets;
 pub mod release_features;
 pub mod release_git;
 mod settling;
+pub mod shell_lines;
 pub mod test_time;
 pub mod vendor;
 pub mod version;
