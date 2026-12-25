@@ -1,58 +1,12 @@
 //! Who may write in a Unix folder, and which folders above the data folder
 //! keep it: pure, so on every system, with the account database given.
 
-use bw_private::{
-    Account, Accounts, Group, ROOT, UnixFolder, is_private_group, is_safe_above, lets_others_write_unix,
-};
+use bw_private::{ROOT, UnixFolder, is_private_group, is_safe_above, lets_others_write_unix};
 
-const ME: u32 = 1000;
+use crate::support::{Book, ME, MY_GROUP, folder, group, private};
+
 const OTHER: u32 = 1001;
-const MY_GROUP: u32 = 1000;
 const STAFF: u32 = 20;
-
-/// The account database, the same for every id asked, so each test changes
-/// one fact; none for a lookup that fails.
-struct Book {
-    user: Option<Account>,
-    group: Option<Group>,
-}
-
-impl Accounts for Book {
-    fn user(&self, _: u32) -> Option<Account> {
-        self.user.clone()
-    }
-
-    fn group(&self, _: u32) -> Option<Group> {
-        self.group.clone()
-    }
-}
-
-/// The user `ana`, whose primary group is `ana`, of no other member.
-fn private() -> Book {
-    Book {
-        user: Some(Account {
-            name: "ana".to_owned(),
-            gid: MY_GROUP,
-        }),
-        group: Some(group("ana", &[])),
-    }
-}
-
-fn group(name: &str, members: &[&str]) -> Group {
-    Group {
-        name: name.to_owned(),
-        members: members.iter().map(|member| (*member).to_owned()).collect(),
-    }
-}
-
-fn folder(uid: u32, gid: u32, mode: u32) -> UnixFolder {
-    UnixFolder {
-        uid,
-        gid,
-        mode,
-        has_extended_acl: false,
-    }
-}
 
 /// A named user's POSIX entry sets the group bits through the mask, so
 /// the group that seems the user's own may stand for another user (A-167).

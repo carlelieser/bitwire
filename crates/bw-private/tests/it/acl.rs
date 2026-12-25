@@ -6,6 +6,8 @@ use bw_private::{
     posix_base_mode,
 };
 
+use crate::support::{BASE, NO_ID, posix};
+
 const ME: u32 = 501;
 const TRUSTED: [u32; 2] = [ME, 0];
 
@@ -58,20 +60,6 @@ fn a_right_or_a_line_it_cannot_read_lets_others_change() {
     assert!(lets_change(&["user:no fields here"]));
     assert!(lets_change(&[&format!("{SOMEONE}:maybe:read")]));
 }
-
-/// The version, then tag, rights and id of each entry, little-endian.
-fn posix(entries: &[(u16, u16, u32)]) -> Vec<u8> {
-    let mut bytes = 2_u32.to_le_bytes().to_vec();
-    for (tag, perm, id) in entries {
-        bytes.extend(tag.to_le_bytes());
-        bytes.extend(perm.to_le_bytes());
-        bytes.extend(id.to_le_bytes());
-    }
-    bytes
-}
-
-const NO_ID: u32 = u32::MAX;
-const BASE: [(u16, u16, u32); 3] = [(0x01, 7, NO_ID), (0x04, 5, NO_ID), (0x20, 0, NO_ID)];
 
 #[test]
 fn a_posix_list_beyond_the_modes_three_entries_is_extended() {
