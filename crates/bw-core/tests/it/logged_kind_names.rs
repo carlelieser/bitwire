@@ -47,7 +47,8 @@ fn every_state_kind() -> Vec<StateErrorKind> {
     ];
     for kind in every {
         match kind {
-            MissingParent | Taken | NewerSchema | SchemaGap | Corrupt | InvalidQuery | PathNotUnicode | Io => {}
+            MissingParent | Taken | NewerSchema | SchemaGap | Corrupt | InvalidQuery | PathNotUnicode
+            | Io => {}
         }
     }
     every.to_vec()
