@@ -4,7 +4,7 @@ use bw_core::api::add::AddStart;
 use bw_core::ids::JobId;
 use bw_core::job::{PauseReason, State};
 use bw_core::limit_rules::{LimitField, check_limit};
-use bw_core::locator::Locator;
+use bw_core::locator::{self, Locator};
 use bw_core::ports::JobRecord;
 use bw_core::request_rules::{self, RequestRefusal};
 use bw_core::text_bounds::{self, JobText};
@@ -76,6 +76,13 @@ impl Engine {
             return Err(AppError::unsupported(input));
         }
         Ok(())
+    }
+
+    /// Refuses input text that names a file on another machine, before
+    /// it is read as a locator, so nothing opens it (#464).
+    pub fn check_local(&self, input: &str) -> Result<(), AppError> {
+        let drives = &*self.core.shared.drives;
+        locator::check_local(input, drives).map_err(|refusal| AppError::network_path(refusal.input))
     }
 }
 
