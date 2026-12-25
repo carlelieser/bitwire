@@ -1,8 +1,11 @@
 import { Checkbox as Primitive } from "@kobalte/core/checkbox";
 import { Check } from "lucide-solid";
 
+import type { Words } from "../i18n";
+import { Prose } from "./Prose";
+
 export interface CheckboxProps {
-  label: string;
+  label: Words;
   isChecked: boolean;
   disabled?: boolean;
   /** The id of the message that goes with the choice. */
@@ -20,7 +23,9 @@ export function Checkbox(props: CheckboxProps) {
           <Check size={12} stroke-width={2.5} aria-hidden={true} />
         </Primitive.Indicator>
       </Primitive.Control>
-      <Primitive.Label class="bw-checkbox-label">{props.label}</Primitive.Label>
+      <Primitive.Label class="bw-checkbox-label">
+        <Prose text={props.label} />
+      </Primitive.Label>
     </Primitive>
   );
 }

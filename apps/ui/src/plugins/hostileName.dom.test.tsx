@@ -6,6 +6,7 @@ import { render, screen } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { toasts } from "../components";
+import { plain } from "../i18n";
 import { Overview } from "../detail/Overview";
 import { EngineError } from "../engine/errors";
 import type { JobView } from "../engine/rpc.gen";
@@ -106,7 +107,7 @@ describe("a hostile plugin name on every main-window surface", () => {
     await person().keyboard("releases{Enter}");
     window.plugins.take("invoke").refuse(new EngineError({ code: 1401, message: "offline", data: { kind: "plugin" } }));
     await settleReads();
-    expect(toasts.items.map((toast) => toast.message)).toContain(`${SHOWN_NAME} couldn't run Check for new releases: offline.`);
+    expect(toasts.items.map((toast) => plain(toast.message))).toContain(`${SHOWN_NAME} couldn't run Check for new releases: offline.`);
   });
 });
 

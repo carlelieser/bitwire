@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { plain } from "../../i18n";
 import type { CapabilityView } from "../wire";
 import { capabilitySentence, extensionLine, understanding } from "./sentences";
 
@@ -30,6 +31,6 @@ describe("capability sentences", () => {
 
 describe("what a package adds", () => {
   it("says a notifier as FEATURES' install review does", () => {
-    expect(extensionLine({ kind: "notifier", name: "alerts" })).toBe("Sends alerts about your downloads: alerts");
+    expect(plain(extensionLine({ kind: "notifier", name: "alerts" }))).toBe("Sends alerts about your downloads: alerts");
   });
 });

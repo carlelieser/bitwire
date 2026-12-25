@@ -3,6 +3,7 @@
 // high-risk capability is allowed again (FEATURES §5 "Install review",
 // PLUGINS §4). The words come from the scope, already cleaned.
 
+import { sentence, type Words } from "../../i18n";
 import { formatSize } from "../../jobs/format";
 import type { CapabilityView, PluginExtension } from "../wire";
 
@@ -79,19 +80,19 @@ export function every(seconds: number): string {
   return count === 1 ? `every ${unit}` : `every ${count} ${unit}s`;
 }
 
-const EXTENSIONS: Readonly<Record<PluginExtension["kind"], (extension: PluginExtension) => string>> = {
-  resolver: (extension) => `Link resolver: ${extension.name}`,
-  protocol: (extension) => `Downloads over ${extension.name}`,
-  postProcessor: (extension) => `Processes finished downloads: ${extension.name}`,
-  verifier: (extension) => `Verifies downloads: ${extension.name}`,
-  signer: (extension) => `Signs requests: ${extension.name}`,
-  events: (extension) => `Event handler: ${extension.name}`,
-  notifier: (extension) => `Sends alerts about your downloads: ${extension.name}`,
-  scheduled: (extension) => `Background task ${extension.name}${extension.intervalSeconds === undefined ? "" : `, ${every(extension.intervalSeconds)}`}`,
+const EXTENSIONS: Readonly<Record<PluginExtension["kind"], (extension: PluginExtension) => Words>> = {
+  resolver: (extension) => sentence("plugins-ext-resolver", { name: extension.name }),
+  protocol: (extension) => sentence("plugins-ext-protocol", { name: extension.name }),
+  postProcessor: (extension) => sentence("plugins-ext-post-processor", { name: extension.name }),
+  verifier: (extension) => sentence("plugins-ext-verifier", { name: extension.name }),
+  signer: (extension) => sentence("plugins-ext-signer", { name: extension.name }),
+  events: (extension) => sentence("plugins-ext-events", { name: extension.name }),
+  notifier: (extension) => sentence("plugins-ext-notifier", { name: extension.name }),
+  scheduled: (extension) => (extension.intervalSeconds === undefined ? sentence("plugins-ext-scheduled", { name: extension.name }) : sentence("plugins-ext-scheduled-every", { name: extension.name, every: every(extension.intervalSeconds) })),
   ui: () => "Actions and settings in Bitwire",
 };
 
-/** What a package adds, one line each (FEATURES §5 "Install review"). */
-export function extensionLine(extension: PluginExtension): string {
+/** What a package adds, one line each (FEATURES §5 "Install review"); the plugin's own name is a value of it. */
+export function extensionLine(extension: PluginExtension): Words {
   return EXTENSIONS[extension.kind](extension);
 }

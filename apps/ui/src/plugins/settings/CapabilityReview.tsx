@@ -7,8 +7,10 @@ import { Bell, Cable, Database, FilePen, FileSearch, FolderOpen, Globe, KeyRound
 import { type Component, For, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
 
-import { Checkbox, InlineAlert } from "../../components";
+import { Checkbox, InlineAlert, Prose } from "../../components";
+import { sentence } from "../../i18n";
 import type { CapabilityView } from "../wire";
+import { capabilityWords } from "./capabilityWords";
 import { capabilitySentence, lowerFirst, understanding } from "./sentences";
 
 const ICONS: Readonly<Record<CapabilityView["name"], Component<{ size: number; "aria-hidden": boolean }>>> = {
@@ -30,7 +32,9 @@ function CapabilityLine(props: { capability: CapabilityView }) {
   return (
     <li class="plugin-review-row">
       <Dynamic component={ICONS[props.capability.name]} size={16} aria-hidden={true} />
-      <span class="plugin-review-sentence">{capabilitySentence(props.capability)}</span>
+      <span class="plugin-review-sentence">
+        <Prose text={capabilityWords(props.capability)} />
+      </span>
       <Show when={props.capability.state === "unavailable"}>
         <span class="plugin-chip">Not available on this device</span>
       </Show>
@@ -62,7 +66,9 @@ export function HighRiskConsent(props: { pluginName: string; capabilities: reado
     <Show when={line()}>
       {(label) => (
         <>
-          <InlineAlert severity="warning">{`High risk: ${props.pluginName} can ${new Intl.ListFormat("en", { type: "conjunction" }).format(risky())}.`}</InlineAlert>
+          <InlineAlert severity="warning">
+            <Prose text={sentence("plugins-consent-high-risk", { plugin: props.pluginName, capability: new Intl.ListFormat("en", { type: "conjunction" }).format(risky()) })} />
+          </InlineAlert>
           <Checkbox label={label()} isChecked={props.isUnderstood} onChange={props.onChange} />
         </>
       )}

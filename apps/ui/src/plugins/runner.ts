@@ -2,7 +2,8 @@
 // the one form sheet open at a time, the links and sign-ins they open, and
 // what `plugin.changed` does to them (PLUGINS §7.4, FEATURES §5 "Plugins").
 
-import { endSentence, reasonOf } from "../engine/errors";
+import { reasonOf, withoutStop } from "../engine/errors";
+import { sentence, type Words } from "../i18n";
 import type { PluginContributions } from "./contributions";
 import { checkForm } from "./decode";
 import { type Effect, effectsOf } from "./effects";
@@ -23,7 +24,7 @@ export interface RunnerDeps {
   gateway: PluginGateway;
   contributions: Pick<PluginContributions, "reload">;
   ports: WindowPorts;
-  toast: (message: string) => void;
+  toast: (message: Words) => void;
   copy: (text: string) => Promise<void>;
   /** The window's jobs, which a sign-in started from a failed download retries; none in a window without a job list. */
   jobs?: SignInJobs;
@@ -132,7 +133,7 @@ export class PluginRunner {
   answer(jobId: string, plugin: { id: string; name: string }, raw: unknown): void {
     const checked = checkForm(raw);
     if (!checked.isValid) {
-      this.deps.toast(`${plugin.name} asked a question Bitwire can't show.`);
+      this.deps.toast(sentence("plugins-question-not-shown", { plugin: plugin.name }));
       return;
     }
     const send = (values: Record<string, unknown>) => this.deps.gateway.answer(jobId, values).then(() => undefined);
@@ -144,7 +145,7 @@ export class PluginRunner {
     try {
       await this.deps.gateway.enable(plugin.id);
     } catch (error: unknown) {
-      this.deps.toast(`Couldn't turn on ${plugin.name}: ${endSentence(pluginReason(error))}`);
+      this.deps.toast(sentence("plugins-turn-on-failed", { plugin: plugin.name, reason: withoutStop(pluginReason(error)) }));
     }
   }
 
@@ -183,7 +184,7 @@ export class PluginRunner {
     try {
       await retryWaiting(jobs, this.deps.gateway, signIn.pluginId);
     } catch (error: unknown) {
-      this.deps.toast(`Signed in to ${signIn.pluginName}, but Bitwire couldn't retry its downloads: ${endSentence(reasonOf(error))}`);
+      this.deps.toast(sentence("plugins-retry-failed", { plugin: signIn.pluginName, reason: withoutStop(reasonOf(error)) }));
     }
   }
 }

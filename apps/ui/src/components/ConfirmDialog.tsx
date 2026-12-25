@@ -20,10 +20,10 @@ export interface ConfirmCheck {
 }
 
 export interface ConfirmDialogProps {
-  title: string;
+  title: Words;
   /** The plugin whose question this is: its "From {plugin}" line starts the title (PLUGINS §7.5). */
   fromPlugin?: string | undefined;
-  body: string;
+  body: Words;
   /** The button that changes nothing. */
   keep: string;
   confirm: string;
@@ -33,7 +33,7 @@ export interface ConfirmDialogProps {
   /** The id of a check the confirm button needs on, as "I understand…" before a high-risk grant. */
   requires?: string;
   /** A warning shown above the checks. */
-  warning?: string | undefined;
+  warning?: Words | undefined;
   /** The confirm button is off, as when what it would do cannot be done yet. */
   isConfirmOff?: boolean;
   /**
@@ -142,11 +142,21 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
         <div class="bw-sheet-position bw-confirm-position">
           <AlertDialog.Content ref={content} class="bw-sheet bw-confirm" onOpenAutoFocus={focusSafeButton} onCloseAutoFocus={giveFocusBack}>
             <AlertDialog.Title class="bw-confirm-title">
-              <AttributedTitle fromPlugin={props.fromPlugin}>{props.title}</AttributedTitle>
+              <AttributedTitle fromPlugin={props.fromPlugin}>
+                <Prose text={props.title} />
+              </AttributedTitle>
             </AlertDialog.Title>
             <Show when={props.isProblemAtTop === true && problem()}>{(shown) => <RefusalAlert problem={shown()} unknownText={props.unknownText} />}</Show>
-            <AlertDialog.Description class="bw-confirm-body">{props.body}</AlertDialog.Description>
-            <Show when={props.warning}>{(text) => <InlineAlert severity="warning">{text()}</InlineAlert>}</Show>
+            <AlertDialog.Description class="bw-confirm-body">
+              <Prose text={props.body} />
+            </AlertDialog.Description>
+            <Show when={props.warning}>
+              {(text) => (
+                <InlineAlert severity="warning">
+                  <Prose text={text()} />
+                </InlineAlert>
+              )}
+            </Show>
             <Show when={props.checks}>{(checks) => <Options checks={checks()} options={options} />}</Show>
             <Show when={props.isProblemAtTop !== true && problem()}>{(shown) => <RefusalAlert problem={shown()} unknownText={props.unknownText} />}</Show>
             <div class="bw-confirm-buttons">

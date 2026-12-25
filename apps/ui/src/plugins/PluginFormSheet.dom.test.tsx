@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { EngineError } from "../engine/errors";
 import { described, open, sheet } from "../testing/pluginFormSheet";
 import { person, settle, settleReads } from "../testing/user";
+import { wholeText } from "../testing/wholeText";
 
 describe("PluginFormSheet", () => {
   it("draws every field type with the app's controls, labelled and described", () => {
@@ -108,7 +109,7 @@ describe("PluginFormSheet", () => {
     const user = person();
     plugins.take("options").refuse(new Error("GitHub is rate limiting requests."));
     await settleReads();
-    expect(screen.getByText(/Couldn't load the choices: GitHub is rate limiting requests./)).toBeTruthy();
+    expect(screen.getByText(wholeText(/Couldn't load the choices: GitHub is rate limiting requests./))).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Retry" }));
     expect(screen.getByText("Loading choices…")).toBeTruthy();
     plugins.take("options").answer({ choices: [{ value: "a/b", label: "ada/bitwire" }] });
@@ -133,7 +134,7 @@ describe("PluginFormSheet", () => {
     const { session } = open({ title: "T", submit: "Save", fields: [{ id: "a", type: "string", label: "A" }] });
     session.pluginChanged("updated");
     settle();
-    expect(screen.getByText("ntfy sent settings Bitwire can't show.")).toBeTruthy();
+    expect(screen.getByText(wholeText("ntfy sent settings Bitwire can't show."))).toBeTruthy();
     expect(screen.getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(true);
     expect(screen.getByRole("textbox", { name: "A" }).hasAttribute("disabled")).toBe(true);
   });

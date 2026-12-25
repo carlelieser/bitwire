@@ -3,8 +3,9 @@
 
 import { createResource, createSignal, For, Show } from "solid-js";
 
-import { Button, ConfirmDialog, InlineAlert } from "../../components";
-import { endSentence } from "../../engine/errors";
+import { Button, ConfirmDialog, InlineAlert, PluginText, Prose } from "../../components";
+import { withoutStop } from "../../engine/errors";
+import { sentence, type Words } from "../../i18n";
 import { formatSize } from "../../jobs/format";
 import type { Plugins } from "../context";
 import { cleanLogs, pluginReason, type ShownLogs, type ShownTask } from "../pluginText";
@@ -25,13 +26,13 @@ interface CapabilityItemProps {
 
 /** Allowing a revoked high-risk capability again warns first, and **Allow** needs "I understand…" (PLUGINS §4). */
 function RegrantQuestion(props: { plugin: PluginView; capability: CapabilityView; onAllow: () => void; onClose: () => void }) {
-  const sentence = () => lowerFirst(capabilitySentence(props.capability));
+  const capability = () => lowerFirst(capabilitySentence(props.capability));
   return (
     <ConfirmDialog
-      title={`Allow ${props.plugin.name} to ${sentence()}?`}
+      title={sentence("plugins-allow-title", { plugin: props.plugin.name, capability: capability() })}
       fromPlugin={props.plugin.name}
       body="You turned this permission off before."
-      warning={`High risk: ${props.plugin.name} can then ${sentence()}.`}
+      warning={sentence("plugins-allow-high-risk", { plugin: props.plugin.name, capability: capability() })}
       checks={[{ id: "understand", label: understanding([props.capability]) ?? "", isOn: false }]}
       requires="understand"
       keep="Cancel"
@@ -70,14 +71,14 @@ function CapabilityItem(props: CapabilityItemProps) {
   );
 }
 
-export function PermissionsTab(props: { plugins: Plugins; plugin: PluginView; toast: (message: string) => void }) {
+export function PermissionsTab(props: { plugins: Plugins; plugin: PluginView; toast: (message: Words) => void }) {
   const [pending, setPending] = createSignal<ReadonlySet<CapabilityName>>(new Set());
   const change = async (name: CapabilityName, isGrant: boolean) => {
     setPending((names) => new Set([...names, name]));
     try {
       await (isGrant ? props.plugins.gateway.grant(props.plugin.id, name) : props.plugins.gateway.revoke(props.plugin.id, name));
     } catch (error: unknown) {
-      props.toast(`Couldn't ${isGrant ? "allow" : "revoke"} this for ${props.plugin.name}: ${endSentence(pluginReason(error))}`);
+      props.toast(sentence(isGrant ? "plugins-allow-failed" : "plugins-revoke-failed", { plugin: props.plugin.name, reason: withoutStop(pluginReason(error)) }));
     } finally {
       setPending((names) => new Set([...names].filter((each) => each !== name)));
     }
@@ -85,12 +86,14 @@ export function PermissionsTab(props: { plugins: Plugins; plugin: PluginView; to
   return (
     <>
       <ul class="plugin-capabilities" aria-label="Permissions">
-        <For each={props.plugin.capabilities} fallback={<li class="settings-empty">{props.plugin.name} asks for no permissions.</li>}>
+        <For each={props.plugin.capabilities} fallback={<li class="settings-empty"><Prose text={sentence("plugins-no-permissions", { plugin: props.plugin.name })} /></li>}>
           {(capability) => <CapabilityItem plugin={props.plugin} capability={capability} canChange={props.plugins.gateway.has("permissions")} isBusy={pending().has(capability.name)} onChange={(isGrant) => void change(capability.name, isGrant)} />}
         </For>
       </ul>
       <Show when={!props.plugins.gateway.has("permissions")}>
-        <p class="plugin-list-meta">{`This Bitwire engine can't change permissions. Update Bitwire, or remove ${props.plugin.name} to take them all away.`}</p>
+        <p class="plugin-list-meta">
+          <Prose text={sentence("plugins-permissions-fixed", { plugin: props.plugin.name })} />
+        </p>
       </Show>
     </>
   );
@@ -118,7 +121,9 @@ function Tasks(props: { tasks: readonly ShownTask[]; canRun: boolean; onRun: (ta
         {(task) => (
           <li class="plugin-capability">
             <div class="plugin-capability-text">
-              <span class="plugin-capability-title">{task.label}</span>
+              <span class="plugin-capability-title">
+                <PluginText text={task.label} />
+              </span>
               <span class="plugin-list-meta">{`Last run ${task.lastRunAt === undefined ? "never" : at(task.lastRunAt)} · Next ${task.nextRunAt === undefined ? "not scheduled" : at(task.nextRunAt)}`}</span>
             </div>
             <Show when={props.canRun}>
@@ -139,7 +144,7 @@ function Log(props: { entries: ShownLogs["entries"] }) {
       <For each={props.entries} fallback={<li class="settings-empty">Nothing logged yet.</li>}>
         {(entry) => (
           <li class={`plugin-log-entry plugin-log-${entry.level}`}>
-            <time>{at(entry.at)}</time> <span class="plugin-log-level">{entry.level}</span> {entry.message}
+            <time>{at(entry.at)}</time> <span class="plugin-log-level">{entry.level}</span> <PluginText text={entry.message} />
           </li>
         )}
       </For>
@@ -147,16 +152,16 @@ function Log(props: { entries: ShownLogs["entries"] }) {
   );
 }
 
-export function ActivityTab(props: { plugins: Plugins; plugin: PluginView; toast: (message: string) => void }) {
+export function ActivityTab(props: { plugins: Plugins; plugin: PluginView; toast: (message: Words) => void }) {
   const [logs, { refetch }] = createResource(() => props.plugins.gateway.logs(props.plugin.id).then(cleanLogs));
   const runNow = (task: ShownTask) =>
     props.plugins.gateway.run(props.plugin.id, task.name).then(
       () => void refetch(),
-      (error: unknown) => props.toast(`Couldn't run ${task.label}: ${endSentence(pluginReason(error))}`),
+      (error: unknown) => props.toast(sentence("plugins-task-failed", { task: task.label, reason: withoutStop(pluginReason(error)) })),
     );
   return (
     <div class="plugin-activity">
-      <Show when={logs.error}>{(error) => <InlineAlert severity="danger" action={{ label: "Retry", onClick: () => void refetch() }}>{`Couldn't read the activity: ${endSentence(pluginReason(error()))}`}</InlineAlert>}</Show>
+      <Show when={logs.error}>{(error) => <InlineAlert severity="danger" action={{ label: "Retry", onClick: () => void refetch() }}><Prose text={sentence("plugins-activity-failed", { reason: withoutStop(pluginReason(error())) })} /></InlineAlert>}</Show>
       <Show when={logs.latest}>
         {(found) => (
           <>
@@ -173,9 +178,23 @@ export function ActivityTab(props: { plugins: Plugins; plugin: PluginView; toast
 export function AboutTab(props: { plugin: PluginView }) {
   return (
     <div class="plugin-about">
-      <p class="plugin-message">{props.plugin.description}</p>
-      <Show when={props.plugin.license}>{(license) => <p class="plugin-list-meta">License: {license()}</p>}</Show>
-      <Show when={props.plugin.readme}>{(readme) => <pre class="plugin-readme">{readme()}</pre>}</Show>
+      <p class="plugin-message">
+        <PluginText text={props.plugin.description} />
+      </p>
+      <Show when={props.plugin.license}>
+        {(license) => (
+          <p class="plugin-list-meta">
+            <Prose text={sentence("plugins-license", { license: license() })} />
+          </p>
+        )}
+      </Show>
+      <Show when={props.plugin.readme}>
+        {(readme) => (
+          <pre class="plugin-readme">
+            <PluginText text={readme()} />
+          </pre>
+        )}
+      </Show>
     </div>
   );
 }
