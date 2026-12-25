@@ -1,7 +1,7 @@
-// The proxy settings (FEATURES F-2.5) as one value, so a window that reads
-// them for any reason reads them the same way.
+// The proxy settings (FEATURES F-2.5) as one value, so the section reads
+// them in one way.
 
-import type { ProxyKind, ProxyMode, SettingsView } from "../engine/rpc.gen";
+import type { ProxyKind, ProxyMode, SettingsView } from "../../engine/rpc.gen";
 
 export interface ProxyKeys {
   mode: ProxyMode;

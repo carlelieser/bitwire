@@ -39,5 +39,10 @@ export function proxyScenarios(base: Scenario) {
       description: "Settings → Proxies with a variable setting the mode to None: the other rows are hidden, and Mode says which variable sets it.",
       settings: withProxy({ "proxy.mode": "none" }, { layer: "environment", origin: "BITWIRE_PROXY_MODE" }),
     },
+    "proxies-variable-manual": {
+      ...base,
+      description: "Settings → Proxies with a variable setting the mode to Manual while no host or port is set: Mode is disabled, Host and Port are editable, and the section saves the two together once both are valid.",
+      settings: withProxy({ "proxy.mode": "manual" }, { layer: "environment", origin: "BITWIRE_PROXY_MODE" }),
+    },
   } satisfies Record<string, Scenario>;
 }

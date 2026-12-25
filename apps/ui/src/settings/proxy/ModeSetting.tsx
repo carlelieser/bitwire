@@ -23,7 +23,7 @@ const modes = (): { value: ProxyMode; label: string }[] => [
 
 /** What the line under Mode says about the mode chosen; none for None. */
 function modeNote(state: ProxyState): string | undefined {
-  if (state.isHolding()) {
+  if (state.isMissing()) {
     return message("settings-proxy-manual-pending");
   }
   return state.shownMode() === "system" ? message("settings-proxy-system-unread") : undefined;

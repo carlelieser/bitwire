@@ -9,7 +9,6 @@ import { createDraft } from "../draft";
 import type { EngineSettingsStore } from "../engine";
 import { Row } from "../Row";
 import { proxyHost, proxyPort } from "./check";
-import type { ProxyField } from "./refusal";
 import type { ProxyState } from "./state";
 
 interface FieldProps {
@@ -64,7 +63,7 @@ function TextField(props: TextFieldProps) {
 
 interface ManualFieldProps<Value> extends FieldProps {
   setting: "proxy.manual.host" | "proxy.manual.port";
-  field: ProxyField;
+  field: "host" | "port";
   current: () => string;
   check: (text: string) => { value: Value } | { problem: string };
   inputMode?: "numeric";
@@ -75,7 +74,7 @@ function ManualField<Value extends string | number>(props: ManualFieldProps<Valu
     current: props.current,
     check: props.check,
     send: async (value: Value) => {
-      await props.state.saveManual({ [props.setting]: value });
+      await props.state.saveManual({ [props.field]: value });
       return undefined;
     },
   });
@@ -101,9 +100,9 @@ function ManualField<Value extends string | number>(props: ManualFieldProps<Valu
 }
 
 export function HostSetting(props: FieldProps) {
-  return <ManualField {...props} setting="proxy.manual.host" field="host" current={() => props.state.keys()?.host ?? ""} check={proxyHost} />;
+  return <ManualField {...props} setting="proxy.manual.host" field="host" current={props.state.hostText} check={proxyHost} />;
 }
 
 export function PortSetting(props: FieldProps) {
-  return <ManualField {...props} setting="proxy.manual.port" field="port" current={() => String(props.state.keys()?.port ?? "")} check={proxyPort} inputMode="numeric" />;
+  return <ManualField {...props} setting="proxy.manual.port" field="port" current={props.state.portText} check={proxyPort} inputMode="numeric" />;
 }

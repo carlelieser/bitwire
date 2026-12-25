@@ -81,6 +81,7 @@ Scenarios (`src/preview/scenario.ts`):
 | `proxies-manual` | Settings → Proxies with a SOCKS5 proxy set in the window: Type, Host, Port, Resolve DNS through proxy, and a Bypass list of a host, a *.domain, and a range |
 | `proxies-policy` | Settings → Proxies with the managed policy fixing the mode, the proxy, and the bypass list: every control is disabled and says the organization's policy sets it |
 | `proxies-variable` | Settings → Proxies with a variable setting the mode to None: the other rows are hidden, and Mode says which variable sets it |
+| `proxies-variable-manual` | Settings → Proxies with a variable setting the mode to Manual while no host or port is set: Mode is disabled, Host and Port are editable, and the section saves the two together once both are valid |
 | `conflict-setting-stored` | Settings → Downloads with **When a file already exists** on Overwrite, set in the window |
 | `conflict-setting-variable` | The same setting fixed to Skip by a variable, so the window cannot change it; `policy-locked` fixes it to Fail |
 | `conflict-setting-overwrite-variable` | The same setting fixed to Overwrite by a variable: the note shows, and no question is asked |

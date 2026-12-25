@@ -8,15 +8,24 @@ const isolated = (text: string | number) => `\u2068${text}\u2069`;
 
 describe("the proxy host", () => {
   it("takes a name or an address, and trims it", () => {
-    for (const text of ["proxy.example.com", "  proxy  ", "10.0.0.5", "::1", "[fd00::1]", "prøxy.example"]) {
+    for (const text of ["proxy.example.com", "  proxy  ", "10.0.0.5", "::1", "[fd00::1]", "prøxy.example", "1.2.3", "01.2.3.4", "0x1"]) {
       expect(proxyHost(text)).toEqual({ value: text.trim() });
     }
   });
 
   it("reads anything else as the ruled sentence: blank, a link, a port, a path, an address that is not one", () => {
-    for (const text of ["", "   ", "https://proxy.example.com", "proxy.example.com:8080", "proxy/example", "user@proxy", "a b", "999.1.1.1", "1.2.3", "bad!host"]) {
+    for (const text of ["", "   ", "https://proxy.example.com", "proxy.example.com:8080", "proxy/example", "user@proxy", "a b", "999.1.1.1", "bad!host", "a..b", "proxy.example.com.", "[10.0.0.1]", "[::1]/x", "a\\b"]) {
       expect(proxyHost(text)).toEqual({ problem: HOST_PROBLEM });
     }
+  });
+});
+
+describe("the proxy host, as the engine reads it", () => {
+  it("counts the 253 bytes of the name as the engine does, after IDNA", () => {
+    const label = "a".repeat(60);
+    expect(proxyHost(`${label}.${label}.${label}.${label}`)).toEqual({ value: `${label}.${label}.${label}.${label}` });
+    expect(proxyHost(`${label}.${label}.${label}.${label}.${label}`)).toEqual({ problem: HOST_PROBLEM });
+    expect(proxyHost(`${"é".repeat(30)}.example`)).toEqual({ value: `${"é".repeat(30)}.example` });
   });
 });
 
@@ -47,6 +56,15 @@ describe("the bypass list", () => {
     expect(bypassEntries("a.example\n\n\nb.example:8080\nc!d")).toEqual(problem(4));
     for (const bad of ["a.example/24", "10.0.0.0/33", "fd00::/129", "10.0.0.0/", "*", "*.", "host name", "999.1.1.1", "10.0.0.0/8/8"]) {
       expect(bypassEntries(`ok.example\n${bad}`)).toEqual(problem(2));
+    }
+  });
+
+  it("reads each entry as the engine does where its rule is readable: an address without a leading zero, a name without an empty label, a trailing dot dropped", () => {
+    for (const accepted of ["10.0.0.1", "[10.0.0.1]", "[fd00::1]", "files.example.com.", "*.example.com.", ".example.com.", "10.0.0.0/8", "fd00::/8", "xn--prxy-hra.example", "prøxy.example", "a_b.example"]) {
+      expect(bypassEntries(accepted)).toEqual({ value: [accepted] });
+    }
+    for (const refused of ["01.2.3.4", "0x1", "1.2.3", "a..b", "01.2.3.4/8", "*.", "..", "[::1]/x", "a\\b.example", "[10.0.0.1]/8"]) {
+      expect(bypassEntries(refused)).toMatchObject({ problem: expect.stringContaining("Line") });
     }
   });
 

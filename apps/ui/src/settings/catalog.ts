@@ -8,20 +8,17 @@ export type SectionId = "general" | "appearance" | "notifications" | "downloads"
 
 /** The section a name stands for, or `undefined` when it names none. */
 export function parseSection(name: string | null): SectionId | undefined {
-  return SECTION_IDS.find((id) => id === name);
+  return allSections().find((section) => section.id === name)?.id;
 }
 
 /** The label Settings gives a setting, so a place that shows the same setting uses the same words. */
 export function labelOf(section: SectionId, setting: string): string {
-  const label = SECTIONS.find((candidate) => candidate.id === section)?.settings[setting];
+  const label = allSections().find((candidate) => candidate.id === section)?.settings[setting];
   if (label === undefined) {
     throw new Error(`labelOf: settings section ${section} has no setting ${setting}`);
   }
   return label;
 }
-
-/** Every section's id, those built from the string catalogue included. */
-const SECTION_IDS: readonly SectionId[] = ["general", "appearance", "notifications", "downloads", "connections", "limits", "proxies", "categories", "plugins", "advanced"];
 
 export interface Section {
   id: SectionId;
@@ -33,8 +30,9 @@ export interface Section {
 /**
  * The sections, in the order of FEATURES F-5.1 "Settings": General, Appearance,
  * Notifications, Downloads, Connections, Limits, Proxies, Browser integration,
- * Categories, Privacy, Plugins, Remote access, Advanced. This array is the one
- * place that order lives; a section not built yet slots in where that list puts it.
+ * Categories, Privacy, Plugins, Remote access, Advanced. This array holds the
+ * sections whose labels are written here, and `sectionsFor` puts the ones built
+ * from the string catalogue (Proxies) where that list has them.
  */
 export const SECTIONS: readonly Section[] = [
   {
@@ -111,6 +109,11 @@ function withProxies(sections: readonly Section[]): Section[] {
   return [...sections.slice(0, at), proxiesSection(), ...sections.slice(at)];
 }
 
+/** Every section there is, whatever the system: what `?section=` and `labelOf` name. */
+function allSections(): readonly Section[] {
+  return sectionsFor("macOS", true, true);
+}
+
 /** The sections and settings this system has; Plugins only with an engine that has plugins, Run setup again only where the shell can run the flow again. */
 export function sectionsFor(platform: string, hasPlugins = false, canRunSetup = false): readonly Section[] {
   const sections = hasPlugins ? SECTIONS : SECTIONS.filter((section) => section.id !== "plugins");
@@ -118,12 +121,18 @@ export function sectionsFor(platform: string, hasPlugins = false, canRunSetup = 
   return withProxies(canRunSetup ? here.map(withRunSetup) : here);
 }
 
+/** "Proxies" as "proxy", so a search for the thing finds the section that holds it. */
+function singular(label: string): string {
+  return label.replace(/ies$/i, "y").replace(/s$/i, "");
+}
+
 /** The sections with a match, each with only its matching settings; a section's own name matches all of it. */
 export function search(sections: readonly Section[], query: string): Section[] {
   const wanted = query.trim().toLocaleLowerCase();
   const matches = (text: string) => text.toLocaleLowerCase().includes(wanted);
+  const isNamed = (label: string) => matches(label) || matches(singular(label));
   return sections.flatMap((section) => {
-    const settings = matches(section.label) ? section.settings : Object.fromEntries(Object.entries(section.settings).filter(([, label]) => matches(label)));
+    const settings = isNamed(section.label) ? section.settings : Object.fromEntries(Object.entries(section.settings).filter(([, label]) => matches(label)));
     return Object.keys(settings).length === 0 ? [] : [{ ...section, settings }];
   });
 }

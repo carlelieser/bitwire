@@ -27,6 +27,20 @@ describe("the Proxies section's catalogue entry", () => {
     expect(search(sections, "resolve dns").map((section) => [section.id, Object.keys(section.settings)])).toEqual([["proxies", ["remoteDns"]]]);
   });
 
+  it("is found by searching proxy, through its name and through Resolve DNS through proxy, with no keyword of its own", () => {
+    const found = search(sectionsFor("MacIntel"), "proxy");
+
+    expect(found.map((section) => [section.id, Object.keys(section.settings).length])).toEqual([["proxies", 6]]);
+    expect(search(sectionsFor("MacIntel"), "PROXY").map((section) => section.id)).toEqual(["proxies"]);
+    expect(Object.keys(proxiesSection())).toEqual(["id", "label", "settings"]);
+  });
+
+  it("names every section ?section= can open, those the string catalogue builds included", () => {
+    for (const section of sectionsFor("MacIntel", true, true)) {
+      expect(parseSection(section.id)).toBe(section.id);
+    }
+  });
+
   it("is a section a window can be opened on", () => {
     expect(parseSection("proxies")).toBe("proxies");
     expect(parseSection("limits")).toBe("limits");
