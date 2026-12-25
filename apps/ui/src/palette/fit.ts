@@ -8,17 +8,19 @@ export function wholeRowsBottom(bottoms: readonly number[], limit: number): numb
 }
 
 /** The height of the list that shows as many whole rows as fit, up to `MAX_ROWS`, under the panel's one-third top. */
-export function fitList(list: HTMLElement, panel: HTMLElement): number {
+export function fitList(list: HTMLElement, root: HTMLElement): number {
   const options = [...list.querySelectorAll<HTMLElement>("[role=option]")].slice(0, MAX_ROWS);
-  const panelMax = parseFloat(getComputedStyle(panel).maxHeight);
+  const panelMax = parseFloat(getComputedStyle(root.parentElement ?? root).maxHeight);
   const available = Number.isNaN(panelMax) ? (window.innerHeight * 2) / 3 : panelMax;
-  const chrome = panel.offsetHeight - list.offsetHeight;
+  // The root is not capped by the panel's maximum height, so its other parts measure true.
+  const chrome = root.offsetHeight - list.offsetHeight;
   const paddingBottom = parseFloat(getComputedStyle(list).paddingBottom) || 0;
   const bottom = wholeRowsBottom(options.map((option) => option.offsetTop + option.offsetHeight), available - chrome - paddingBottom);
   return bottom + paddingBottom;
 }
 
-/** Whether rows lie below the list's lower edge. */
+/** Whether rows lie below the list's lower edge; its bottom padding is no row. */
 export function hasMoreBelow(list: HTMLElement): boolean {
-  return list.scrollTop + list.clientHeight < list.scrollHeight - 1;
+  const paddingBottom = parseFloat(getComputedStyle(list).paddingBottom) || 0;
+  return list.scrollTop + list.clientHeight < list.scrollHeight - paddingBottom - 1;
 }

@@ -16,7 +16,7 @@ const heightOf = (element: HTMLElement): number => {
   if (element.classList.contains("palette-option")) return ROW;
   if (element.classList.contains("palette-heading")) return HEADING;
   if (element.classList.contains("palette-list")) return parseFloat(element.style.maxHeight) || 0;
-  return element.classList.contains("bw-command") ? CHROME + heightOf(element.querySelector<HTMLElement>(".palette-list") as HTMLElement) : 0;
+  return element.classList.contains("palette") ? CHROME + heightOf(element.querySelector<HTMLElement>(".palette-list") as HTMLElement) : 0;
 };
 
 function offsetTopOf(element: HTMLElement): number {
@@ -131,7 +131,7 @@ describe("the palette's lower-edge shadow (P-76)", () => {
 
     scrolled(list, 0);
     expect(list.dataset.more).toBe("true");
-    scrolled(list, 200);
+    scrolled(list, 200 - PAD);
     expect(list.dataset.more).toBe("false");
   });
 });

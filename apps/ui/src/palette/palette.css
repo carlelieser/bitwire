@@ -23,8 +23,9 @@
 .palette-list {
   --palette-row: var(--control-height);
   position: relative;
-  margin: 0;
-  padding: var(--space-1);
+  /* The gap below sits outside the scrolling box, so no sliver of the next row shows in it. */
+  margin: 0 0 var(--space-1);
+  padding: var(--space-1) var(--space-1) 0;
   overflow-y: auto;
   list-style: none;
 }

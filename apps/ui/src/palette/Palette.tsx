@@ -77,8 +77,8 @@ function PaletteBody(props: PaletteProps) {
   const [listHeight, setListHeight] = createSignal<number>();
   const [hasMore, setHasMore] = createSignal(false);
   const refit = () => {
-    if (list === undefined || root?.parentElement == null) return;
-    setListHeight(fitList(list, root.parentElement));
+    if (list === undefined || root === undefined) return;
+    setListHeight(fitList(list, root));
     setHasMore(hasMoreBelow(list));
   };
   createEffect(() => {
