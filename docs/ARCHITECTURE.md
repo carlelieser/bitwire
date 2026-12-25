@@ -3365,9 +3365,16 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
   lints deny `clippy::print_stdout`, `clippy::print_stderr`, and
   `clippy::dbg_macro` in every crate, binaries included, outside test
   functions and `#[cfg(test)]` code (`clippy.toml`); the binaries write
-  through handles they own. Three crates allow them in their crate root:
-  `bw-testkit`, which runs only in tests and benchmarks; `xtask`; and the
-  desktop app, whose own stderr takes what its window cannot show.
+  through handles they own. Two crates allow them in their crate root:
+  `bw-testkit`, which runs only in tests and benchmarks, and `xtask`. The
+  desktop app's own stderr takes what its window cannot show, written
+  only by its `logged` module, the one place the lint is allowed. Its
+  lines are fixed words, a failure's kind, or a window's line the
+  activation code builds from the shell's window and trigger names; no
+  function there takes other text. `cargo xtask check-layers` fails on a
+  direct write anywhere else in `apps/desktop/src`, on every system's
+  code: a structural guard on the shell's output paths outside
+  `logged.rs`, not a pattern over free strings, so it fits A-141 (d).
 
 ### 12.3 Security
 
