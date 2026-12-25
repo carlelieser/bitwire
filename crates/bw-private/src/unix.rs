@@ -91,3 +91,36 @@ fn effective_uid() -> u32 {
     }
     geteuid()
 }
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::{Native, ROOT, effective_uid};
+    use crate::{Maker, Owner};
+
+    /// A link root made, there on every machine these tests run on. On
+    /// macOS what it names is root's too, so the start refuses it even with
+    /// the link unread: this reads the link itself.
+    const ROOTS_LINK: &str = if cfg!(target_os = "macos") { "/tmp" } else { "/dev/fd" };
+
+    #[test]
+    fn a_link_is_read_by_its_own_owner() {
+        let expected = if effective_uid() == ROOT {
+            Owner::User
+        } else {
+            Owner::Other
+        };
+
+        let owner = Native.link_owner(Path::new(ROOTS_LINK)).expect("the link reads");
+
+        assert_eq!(owner, Some(expected));
+    }
+
+    #[test]
+    fn a_folder_is_no_link() {
+        let owner = Native.link_owner(Path::new("/")).expect("the root folder reads");
+
+        assert_eq!(owner, None);
+    }
+}
