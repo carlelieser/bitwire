@@ -6,17 +6,18 @@ use bw_rpc_client::Client;
 use serde::Serialize;
 use serde_json::Value;
 use tauri::async_runtime::JoinHandle;
-use tauri::{AppHandle, Emitter, Manager, Runtime, State};
+use tauri::{AppHandle, Manager, Runtime, State};
 use tokio::sync::Mutex;
 
 use crate::call_failure::Rejection;
 use crate::link::{self, EngineInfo, Failure, Folders};
 use crate::tray::{self, Tray, face::Link};
 use crate::update;
-use crate::{clipboard, crash_reports, notify, settings_file};
+use crate::{notify, settings_file};
 
 mod calls;
 mod change;
+pub mod events;
 mod learning;
 mod slot;
 mod stopping;
@@ -31,8 +32,6 @@ use stopping::stop_engine;
 
 use learning::learn_settings;
 
-/// Each engine notification, as `{ method, params }`.
-const ENGINE_EVENT: &str = "engine-event";
 const NO_FOLDERS: &str = "Bitwire can't find its folders.";
 
 pub struct Connection {
@@ -243,10 +242,15 @@ async fn open<R: Runtime>(
     let (client, info, engine) = link::open_owned(&folders, &link::engine_binary()).await?;
     let events = link::open_events(&data_dir).await?;
     *app.state::<Connection>().engine.lock().await = engine;
+    let client = Arc::new(client);
+    let windows = events::Windows {
+        app: app.clone(),
+        data_dir: data_dir.clone(),
+    };
     let opened = Session {
-        client: Arc::new(client),
+        client: Arc::clone(&client),
         info: info.clone(),
-        events: tauri::async_runtime::spawn(forward(app.clone(), events)),
+        events: tauri::async_runtime::spawn(events::forward(windows, events, client)),
         tray: tauri::async_runtime::spawn(tray::follow(app.clone(), data_dir)),
         // It asks once this session is in its slot.
         learning: Some(tauri::async_runtime::spawn(learn_settings(app.clone()))),
@@ -260,20 +264,6 @@ async fn open<R: Runtime>(
         .await;
     notify::on_engine_connected(app);
     Ok(joined)
-}
-
-/// Passes on notifications until the engine is gone, then ends the session.
-/// The shell's own followers hear them first. Aborted when the session ends first.
-async fn forward<R: Runtime>(app: AppHandle<R>, events: Client) {
-    let windows = app.clone();
-    link::forward(events, move |notification| {
-        notify::on_engine_event(&windows, &notification);
-        clipboard::on_engine_event(&windows, &notification);
-        crash_reports::on_engine_event(&windows, &notification);
-        drop(windows.emit(ENGINE_EVENT, notification));
-    })
-    .await;
-    close(&app, &mut app.state::<Connection>().session.lock().await);
 }
 
 fn close<R: Runtime>(app: &AppHandle<R>, session: &mut Held<'_, Session>) {

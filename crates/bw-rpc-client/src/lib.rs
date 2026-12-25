@@ -100,6 +100,12 @@ impl Client {
         Ok(Self::over(transport::connect(endpoint).await?))
     }
 
+    /// Whether the connection has closed: its reader has ended, and every
+    /// call on it fails.
+    pub fn is_closed(&self) -> bool {
+        self.reading.is_finished()
+    }
+
     /// A client on an already-open connection, such as an in-memory pipe.
     /// Reads the connection on a task of its own, so it must be made
     /// inside a Tokio runtime.
