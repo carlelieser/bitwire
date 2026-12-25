@@ -1950,8 +1950,18 @@ the file where it is.
 | WebSocket over TLS (opt-in, v0.4)      | Remote clients, web UI      | Bearer token (scoped), optional mTLS   |
 
 The session token is written to `<data_dir>/rpc.token` (owner-only) and rotated
-on engine start. Local clients have `admin` scope, except `bitwire-nmhost`, which
-connects with the `capture` scope.
+on engine start. Each start replaces whatever is at `rpc.token` and `rpc.endpoint`:
+it unlinks the name, a link or a FIFO itself and never what a link points to, and
+then makes a new owner-only file. On stop, after it stops accepting and before it
+releases `engine.lock`, the engine removes both by name in the same way. A file it
+can't remove is logged as `client_file_left <name>` and doesn't fail the stop.
+Only the engine removes either file. A shell whose read of one is refused treats
+it as a leftover only once no process holds `engine.lock`; then Restart engine (or
+an automatic restart) starts the engine, whose start replaces it. While the lock
+is held, the refusal stands (#565).
+
+Local clients have `admin` scope, except `bitwire-nmhost`, which connects with
+the `capture` scope.
 
 The data folder, `rpc.token` and `rpc.endpoint` are set owner-only at creation,
 repaired at start, never loosened (`bw-private`). On Unix the folder is made
