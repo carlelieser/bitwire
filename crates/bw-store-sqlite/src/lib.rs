@@ -3,6 +3,7 @@
 //! migrations. Queries run on Tokio's blocking pool.
 
 mod add_keys;
+mod backup_scrub;
 mod by_ids;
 mod checksums;
 mod codec;
@@ -49,6 +50,8 @@ pub use migrate::{current_schema, latest_schema};
 #[derive(Clone, Debug)]
 pub struct SqliteStore {
     connection: Arc<Mutex<Connection>>,
+    /// Where the database is, so its backups can be found; `None` in memory.
+    path: Option<Arc<Path>>,
 }
 
 impl SqliteStore {
@@ -82,6 +85,7 @@ impl SqliteStore {
         wal::truncate_wal(&connection).map_err(codec::state_error)?;
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
+            path: path.map(Arc::from),
         })
     }
 

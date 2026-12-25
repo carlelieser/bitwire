@@ -15,8 +15,8 @@ use bw_core::time::Timestamp;
 use bw_core::torrent::{InfoHashes, TorrentProgress, TorrentRecord};
 
 use crate::{
-    SqliteStore, add_keys, by_ids, counts, find, history, jobs, log, queries, removal_work, responses,
-    torrent_hashes, torrents, wal,
+    SqliteStore, add_keys, backup_scrub, by_ids, counts, find, history, jobs, log, queries, removal_work,
+    responses, torrent_hashes, torrents, wal,
 };
 
 #[async_trait]
@@ -184,6 +184,18 @@ impl StatePort for SqliteStore {
 
     async fn purge(&self) -> Result<(), StateError> {
         self.run(wal::purge).await
+    }
+
+    async fn checkpoint(&self) -> Result<(), StateError> {
+        self.run(|connection| wal::truncate_wal(connection)).await
+    }
+
+    async fn scrub_backups(&self) -> Result<(), StateError> {
+        let Some(path) = self.path.clone() else {
+            return Ok(());
+        };
+        self.run(move |connection| backup_scrub::scrub(connection, &path))
+            .await
     }
 }
 
