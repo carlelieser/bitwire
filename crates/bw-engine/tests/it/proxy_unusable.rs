@@ -56,6 +56,7 @@ async fn start(layers: Layers, state: Arc<MemoryState>, folder: &tempfile::TempD
         credentials: Arc::new(bw_testkit::fakes::MemoryCredentials::default()),
         random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
         trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
+        drives: Arc::new(bw_testkit::fakes::FakeDrives::default()),
     };
     let settings = Settings {
         max_attempts: 0,
