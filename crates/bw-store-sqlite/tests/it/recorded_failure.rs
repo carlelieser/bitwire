@@ -53,6 +53,18 @@ async fn a_recorded_failure_reads_back_whole() {
             schemes: vec![AuthScheme::Basic],
             realm: Some("files".to_owned()),
         }),
+        retry_kind: None,
+    };
+
+    assert_eq!(round_trip(Some(failure.clone())).await, Some(failure));
+}
+
+#[tokio::test]
+async fn a_failure_that_set_a_retry_wait_reads_back_with_its_kind() {
+    let failure = RecordedFailure {
+        detail: Some(FailureDetail::ProxyNotSet),
+        retry_kind: Some(JobErrorKind::Network),
+        ..RecordedFailure::said(Message::cut("the manual proxy has no host or port"))
     };
 
     assert_eq!(round_trip(Some(failure.clone())).await, Some(failure));

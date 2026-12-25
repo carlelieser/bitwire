@@ -24,6 +24,7 @@ mod plugin_migration;
 mod plugins;
 mod purge;
 mod recorded_failure;
+mod retry_cause;
 mod schema_history;
 mod scrub_mark;
 mod search_agreement;

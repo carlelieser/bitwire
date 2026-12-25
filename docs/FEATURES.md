@@ -2171,7 +2171,11 @@ are not updated until scrolled into view.
 **Overview**, top to bottom:
 
 1. **Problem alert**: inline alert, error, shown for `Failed` jobs and
-   `Paused` jobs with a reason:
+   `Paused` jobs with a reason, and for a `Waiting` job whose retry follows
+   a failure for want of the manual proxy's host or port (`lastError` with
+   `detail: proxy_not_set`), which shows the same alert and **Open proxy
+   settings** as a failed one (P-130, P-157); a job waiting after any other
+   failure shows only its "Waiting · retry in {time}" state:
 
    | Error | Text | Action |
    | --- | --- | --- |

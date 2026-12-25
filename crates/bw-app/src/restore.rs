@@ -185,7 +185,7 @@ impl Engine {
 }
 
 /// The job as it comes back: in a queue that exists, and queued again if
-/// its removal stopped it mid-run.
+/// its removal stopped it mid-run, without the failure it waited to retry.
 fn returning(job: &JobRecord, queues: &HashSet<QueueId>, default_queue: QueueId) -> JobRecord {
     let mut job = job.clone();
     if !queues.contains(&job.queue) {
@@ -195,6 +195,7 @@ fn returning(job: &JobRecord, queues: &HashSet<QueueId>, default_queue: QueueId)
         job.state = State::Queued;
         job.started_at = None;
         job.retry_at = None;
+        job.failure = None;
     }
     job
 }

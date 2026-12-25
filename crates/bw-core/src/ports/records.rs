@@ -7,7 +7,7 @@ use crate::bounded::{Bounded, Label, Message};
 use crate::category::FolderKept;
 use crate::checksum::Checksum;
 use crate::ids::{JobId, QueueId, ResourceId};
-use crate::job::State;
+use crate::job::{JobErrorKind, State};
 use crate::locator::Locator;
 use crate::log::LoggedEntry;
 use crate::ports::{AdapterFailure, AuthChallenge, FailureDetail, JobConflict};
@@ -76,8 +76,8 @@ pub struct JobRecord {
     pub name: String,
     pub input: Locator,
     pub state: State,
-    /// The failure the job is in; `None` in any other state, or when the
-    /// failure came without a message.
+    /// The failure the job is in, or the one it waits to retry; `None` with
+    /// neither, or when the failure came without a message.
     pub failure: Option<RecordedFailure>,
     /// The revision of the job's sealed request context; its row opens
     /// only under this one.
@@ -164,6 +164,10 @@ pub struct RecordedFailure {
     pub detail: Option<FailureDetail>,
     /// How the server asked for the sign-in the job failed for, when it did.
     pub challenge: Option<AuthChallenge>,
+    /// The failure's kind when it set a wait for a retry: kept through the
+    /// retried attempt until its outcome replaces or clears it. `None` for
+    /// a failure the job is in, whose kind is in its state.
+    pub retry_kind: Option<JobErrorKind>,
 }
 
 impl RecordedFailure {
@@ -173,6 +177,7 @@ impl RecordedFailure {
             message,
             detail: None,
             challenge: None,
+            retry_kind: None,
         }
     }
 
@@ -182,6 +187,17 @@ impl RecordedFailure {
             message: Message::cut(failure.message),
             detail: failure.detail,
             challenge: failure.challenge.map(|challenge| *challenge),
+            retry_kind: None,
+        }
+    }
+
+    /// `failure` as the one a job waits to retry.
+    pub fn waited_after(failure: &AdapterFailure) -> Self {
+        Self {
+            message: Message::cut(failure.message.clone()),
+            detail: failure.detail,
+            challenge: failure.challenge.as_deref().cloned(),
+            retry_kind: Some(failure.kind),
         }
     }
 }
@@ -195,6 +211,11 @@ impl JobRecord {
     /// What the job's recorded failure was beyond its kind, when known.
     pub fn failure_detail(&self) -> Option<FailureDetail> {
         self.failure.as_ref().and_then(|failure| failure.detail)
+    }
+
+    /// The kind of the failure the job waits to retry, if it waits after one.
+    pub fn retry_kind(&self) -> Option<JobErrorKind> {
+        self.failure.as_ref().and_then(|failure| failure.retry_kind)
     }
 
     /// How the server asked for the sign-in the job's recorded failure lacked.

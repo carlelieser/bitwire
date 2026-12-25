@@ -64,6 +64,11 @@ pub const CASES: &[(&str, Read, &str)] = &[
         "jobs.error_challenge",
     ),
     (
+        "UPDATE jobs SET error_message = 'reset', retry_error_kind = ?1",
+        Read::Job,
+        "jobs.retry_error_kind",
+    ),
+    (
         "INSERT INTO checksums (job_id, position, algorithm, expected, scope, origin) VALUES ('{job}', 0, 'sha256', x'00', ?1, 'user')",
         Read::JobsByIds,
         "checksums.scope",
