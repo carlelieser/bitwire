@@ -13,7 +13,7 @@ pub(crate) fn app(updater: serde_json::Value) -> App<MockRuntime> {
     app_at("1.0.0", updater)
 }
 
-fn app_at(version: &str, updater: serde_json::Value) -> App<MockRuntime> {
+pub(crate) fn app_at(version: &str, updater: serde_json::Value) -> App<MockRuntime> {
     let mut context = mock_context(noop_assets());
     context.package_info_mut().version = version.parse().expect("version");
     context.config_mut().plugins.0.insert("updater".into(), updater);
@@ -165,7 +165,7 @@ async fn a_kept_package_is_there_after_a_restart_until_it_is_old() {
     let restored = Package::restore(next.handle(), &kept).expect("restore");
     assert_eq!(restored.version(), "1.1.0");
     let updated = app_at("1.1.0", server.config());
-    assert!(Package::restore(updated.handle(), &kept).is_none());
+    assert!(Package::restore(updated.handle(), &kept).is_err());
 }
 
 /// The engine makes the data folder, owner-only; the shell never does
@@ -217,7 +217,7 @@ async fn a_kept_package_that_changed_on_disk_is_not_used() {
     std::fs::write(folder.path().join("updates/package"), b"something else").expect("tamper");
 
     let kept = CheckedFolder::open(folder.path()).expect("a checked data folder");
-    assert!(Package::restore(app.handle(), &kept).is_none());
+    assert!(Package::restore(app.handle(), &kept).is_err());
 }
 
 /// NFR-S7: no cookies and nothing that tells one install from another.

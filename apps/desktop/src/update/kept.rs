@@ -8,8 +8,8 @@ use std::path::Path;
 use bw_private::CheckedFolder;
 use tauri::{AppHandle, Runtime};
 
-use super::release::{self, Package};
-use super::{cannot_keep, failed};
+use super::release::{self, NotRestored, Package};
+use super::{cannot_keep, failed, forget_ready};
 use crate::link;
 
 /// What a take of the kept update found.
@@ -19,6 +19,8 @@ pub enum Taken<P> {
     Nothing,
     /// One was kept and failed its check; it is gone.
     Damaged,
+    /// One was kept that is no newer than this app; it is gone.
+    NotNewer,
     Package(P),
 }
 
@@ -31,6 +33,9 @@ pub enum Installation {
     NothingKept,
     /// The kept update failed its check.
     Damaged,
+    /// The kept update was no newer than this app: it is gone, and nothing
+    /// was stopped.
+    NotNewer,
     /// The install failed, for this reason.
     Failed(String),
 }
@@ -71,7 +76,8 @@ impl<R: Runtime> Kept<R> for KeptPackage {
 
 /// Installs the update `kept` keeps beside the engine's data in `data_dir`,
 /// then starts the app again. Returns when there was none, or it was
-/// damaged, or it failed. The engine must have no session with this app.
+/// damaged or no newer than this app, or it failed. The engine must have
+/// no session with this app.
 pub async fn install_kept<R: Runtime>(
     app: &AppHandle<R>,
     data_dir: &Path,
@@ -81,6 +87,10 @@ pub async fn install_kept<R: Runtime>(
         Taken::Package(package) => {
             link::stop(data_dir).await.map_err(|cause| failed(app, cause))?;
             kept.install(app, package).await
+        }
+        Taken::NotNewer => {
+            forget_ready(app);
+            Ok(())
         }
         Taken::Nothing | Taken::Damaged => Ok(()),
     }
@@ -100,9 +110,10 @@ pub fn take_checked<R: Runtime>(app: &AppHandle<R>, data_dir: &Path) -> Result<T
     // One try only: a package that fails must not do so on every start.
     release::discard(&data).map_err(|error| cannot_keep(&error))?;
     Ok(match package {
-        Some(package) => Taken::Package(package),
-        None if is_kept => Taken::Damaged,
-        None => Taken::Nothing,
+        Ok(package) => Taken::Package(package),
+        Err(NotRestored::NotNewer) => Taken::NotNewer,
+        Err(NotRestored::Unusable) if is_kept => Taken::Damaged,
+        Err(NotRestored::Unusable) => Taken::Nothing,
     })
 }
 

@@ -4098,8 +4098,8 @@ deltas rather than full snapshots:
     window stays as it was and says the engine still runs. A restart
     pressed while one is under way does nothing but answer with the
     session it leaves.
-  - Restart to update with nothing to install (no update kept, or a damaged
-    one) stops nothing and keeps the session.
+  - Restart to update with nothing to install (no update kept, a damaged
+    one, or one no newer than the app) stops nothing and keeps the session.
   - The events stream ending alone ends nothing: the shell opens it again on
     the same session, at once and then after 1, 2 and 4 s, as a window
     reconnects, then sends the windows `events.resync` with `seq: 0`

@@ -142,7 +142,7 @@ pub async fn install<R: Runtime>(app: &AppHandle<R>, kept: &impl Kept<R>) -> Res
     let _turn = updates.turn.lock().await;
     match session::update_from(app, kept).await {
         Installation::Installed => Ok(()),
-        Installation::NothingKept => {
+        Installation::NothingKept | Installation::NotNewer => {
             forget_ready(app);
             Ok(())
         }
@@ -151,8 +151,9 @@ pub async fn install<R: Runtime>(app: &AppHandle<R>, kept: &impl Kept<R>) -> Res
     }
 }
 
-/// Nothing is ready when nothing was kept, so **Restart to update** gives
-/// way to **Check now**; any other status is still true and stays.
+/// Nothing is ready when nothing, or nothing newer, was kept, so **Restart
+/// to update** gives way to **Check now**; any other status is still true
+/// and stays, Failed above all (P-147, P-154).
 fn forget_ready<R: Runtime>(app: &AppHandle<R>) {
     let is_ready = matches!(*lock(&app.state::<Updates>().status), Status::Ready { .. });
     if is_ready {
@@ -204,7 +205,7 @@ async fn fetch(app: &AppHandle, channel: UpdateChannel) -> Result<Option<String>
         return Ok(None);
     };
     let version = update.version.clone();
-    if Package::restore(app, &data).is_some_and(|kept| kept.version() == version) {
+    if Package::restore(app, &data).is_ok_and(|kept| kept.version() == version) {
         return Ok(Some(version));
     }
     drop(data);

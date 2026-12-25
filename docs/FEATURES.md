@@ -2645,7 +2645,9 @@ switch is on. A newer release downloads by itself; then the status bar says
 fails, the kept update is gone: the status stays Failed with its own reason,
 and **Check now** returns in place of **Restart to update**. "The downloaded
 update was damaged. Check again." shows only when a kept update failed its
-check. A press that arrives with nothing kept (a second press, or a race)
+check. A kept update no newer than the running app isn't damaged, it's just
+not needed: Bitwire deletes it without a word, at the start or at a press, the
+status becomes Idle, never over Failed, and **Check now** shows. A press that arrives with nothing kept (a second press, or a race)
 shows no sentence and keeps the status, never Idle over Failed; the button
 gives way to **Check now**.
 

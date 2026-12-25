@@ -42,7 +42,7 @@ async fn a_good_kept_update_is_read_and_removed_through_the_checked_folder() {
     let restored = Package::restore(app.handle(), &data_folder).map(|kept| kept.version().to_owned());
     let discarded = release::discard(&data_folder);
 
-    assert_eq!(restored.as_deref(), Some("1.1.0"));
+    assert_eq!(restored.ok().as_deref(), Some("1.1.0"));
     assert!(discarded.is_ok(), "{discarded:?}");
     assert!(!data.path().join("updates").exists(), "the kept update is left");
 }
@@ -69,7 +69,7 @@ mod planted {
         let restored = Package::restore(app.handle(), &data_folder);
         let discarded = release::discard(&data_folder);
 
-        assert!(restored.is_none(), "read through the link");
+        assert!(restored.is_err(), "read through the link");
         assert!(discarded.is_err(), "removed what the link names");
         assert!(fs::symlink_metadata(&kept).is_ok() && moved.is_file());
     }
@@ -86,7 +86,7 @@ mod planted {
 
         let restored = Package::restore(app.handle(), &checked(data.path()));
 
-        assert!(restored.is_none());
+        assert!(restored.is_err());
     }
 
     #[tokio::test]
