@@ -5501,6 +5501,11 @@
             "const": "not_empty",
             "description": "A folder still holds something, so it was not removed (A-113).",
             "type": "string"
+          },
+          {
+            "const": "io",
+            "description": "Reading or writing the disk failed, as a store's I/O error or full\ndisk does (SQLite's `SQLITE_IOERR*` and `SQLITE_FULL`).",
+            "type": "string"
           }
         ]
       },

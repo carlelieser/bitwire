@@ -9,8 +9,11 @@
 //! job's requests one after another, as a single connection sends them.
 
 mod at_start;
+mod backed;
 mod fixture;
+mod scrub_at_exit;
 mod scrub_owed;
+mod scrub_replaced;
 mod scrub_soon;
 
 use std::sync::Arc;
