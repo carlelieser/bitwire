@@ -1,6 +1,7 @@
 //! Bitwire command-line client (FEATURES F-5.2): parses a command line,
 //! connects to the engine, and prints what it answers.
 
+mod add;
 mod cli;
 mod clock;
 mod config;
@@ -10,6 +11,7 @@ mod console;
 pub mod exit;
 mod failure;
 mod jobs;
+mod keys;
 mod limit;
 mod ls;
 mod output;
@@ -31,6 +33,7 @@ pub use connect::{
 };
 pub use console::{Console, Terminal, Terminals};
 pub use failure::Failure;
+pub use keys::KeySource;
 
 use cli::{Cli, Color, Command};
 use console::Printed;
@@ -94,6 +97,7 @@ async fn execute(
     console: &mut Console<'_>,
 ) -> Result<Printed, Failure> {
     match &cli.command {
+        Command::Add(args) => add::run(args, ctx, console).await,
         Command::Config { command } => config::run(command, cli.global.json, ctx.connector)
             .await
             .map(Printed::from),

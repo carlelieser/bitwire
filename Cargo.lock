@@ -532,6 +532,7 @@ dependencies = [
  "bw-rpc-client",
  "bw-testkit",
  "clap",
+ "getrandom 0.4.4",
  "rustix",
  "serde",
  "serde_json",

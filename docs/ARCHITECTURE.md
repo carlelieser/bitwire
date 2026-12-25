@@ -3760,7 +3760,8 @@ deltas rather than full snapshots:
     tested and mutated. Usage errors and the CLI's own checks of what it
     was given exit 2 directly. The wording comes from the error's typed
     data, never its text.
-    - invalid params, a validation refusal, or an unknown reference → 2;
+    - invalid params, a validation refusal (`unsupported_locator`
+      included), or an unknown reference → 2;
     - a connection lost or not answered mid-command, a hello failure, or
       a call timeout (F-5.2's 30 s) → 3;
     - a checksum mismatch at completion (`get` only) → 4;
@@ -3773,8 +3774,14 @@ deltas rather than full snapshots:
     get`/`set`, `rm`, `limit`) are versioned with the CLI under the same
     rule, each with a JSON Schema in `api/cli/` that the tests validate
     against.
-  - NDJSON for streaming commands, `add`'s and `get`'s add key, `get`
-    with Ctrl-C, `watch`, and `completions` come with those commands.
+  - `add`'s add key: each row's `key` is 128 bits from the system's
+    random source (`getrandom::fill`), made before anything is sent;
+    a source that fails ends the command, exit 1, and no weaker key
+    stands in. A `job.add` whose connection is lost before its answer
+    is sent once more on a new connection with the same rows and keys,
+    so the engine answers it as the same add (`sameAdd`).
+  - NDJSON for streaming commands, `get`'s add key, `get` with Ctrl-C,
+    `watch`, and `completions` come with those commands.
 - `bitwire config` reads and changes settings through `settings.get`,
   `settings.patch`, and `settings.reset`. The CLI turns a value's text into
   JSON by the key's kind, the same rule as a variable or `--set` (`bw-core`

@@ -64,13 +64,18 @@ impl Failure {
 
 /// What a failed call ended the command as (`exit::status` gives its
 /// exit status): a connection that failed or went silent leaves the engine
-/// unavailable; a value or reference the engine refuses is the person's to
-/// change; any other failure is another typed error.
+/// unavailable; a value, link or reference the engine refuses is the
+/// person's to change; any other failure is another typed error.
 fn ended(error: &ClientError) -> Ended {
     match error {
         ClientError::Io(_) => Ended::Unreachable,
         ClientError::Rpc(rpc) => match rpc.kind() {
-            Some(ErrorKind::InvalidInput | ErrorKind::InvalidParams | ErrorKind::NotFound) => Ended::Refused,
+            Some(
+                ErrorKind::InvalidInput
+                | ErrorKind::InvalidParams
+                | ErrorKind::NotFound
+                | ErrorKind::UnsupportedLocator,
+            ) => Ended::Refused,
             _ => Ended::Other,
         },
         _ => Ended::Other,
