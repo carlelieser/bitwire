@@ -7,6 +7,7 @@ import { createMemo, createSignal, type JSX, Show } from "solid-js";
 
 import { Button, ConfirmDialog, Switch, Tabs } from "../../components";
 import { endSentence } from "../../engine/errors";
+import { message } from "../../i18n";
 import type { Plugins } from "../context";
 import type { PluginEntry } from "../contributions";
 import { isOpenable } from "../effects";
@@ -86,7 +87,7 @@ function UninstallButton(props: { plugins: Plugins; entry: PluginEntry; onDone: 
           keep="Keep plugin"
           confirm="Uninstall"
           checks={[{ id: "keep", label: "Keep saved credentials", isOn: false }]}
-          busy="Uninstalling…"
+          busy={message("plugins-uninstalling")}
           isHeld={true}
           onClose={() => setAsking(false)}
           onConfirm={uninstall}

@@ -2,6 +2,7 @@
 // before the built-in ones are restored (FEATURES §5 "Confirmations").
 
 import { ConfirmDialog } from "../../components";
+import { message } from "../../i18n";
 import { downloads } from "../actions";
 import type { CategoryEditor } from "./editor";
 import { restoreBlock } from "./restore";
@@ -28,7 +29,7 @@ export function RemoveDialog(props: { target: Removing; editor: CategoryEditor; 
       body={removalBody(props.target)}
       keep="Keep"
       confirm="Remove"
-      busy="Removing…"
+      busy={message("settings-removing")}
       isHeld={true}
       onClose={props.onClose}
       onConfirm={() => props.editor.remove(props.target.item)}
@@ -45,7 +46,7 @@ export function RestoreDialog(props: { editor: CategoryEditor; fixedBy: string |
       body={block() ?? "Their names, extensions, and folders go back to Bitwire's. Your own categories stay."}
       keep="Keep"
       confirm="Restore"
-      busy="Restoring…"
+      busy={message("settings-restoring")}
       isHeld={true}
       isFocusReturned={true}
       isConfirmOff={block() !== undefined}

@@ -14,3 +14,23 @@ detail-proxy-not-set = The manual proxy has no host or port, so Bitwire won't co
 detail-proxy-not-set-by-policy = Your organization's settings turned on a manual proxy with no host or port, so Bitwire won't connect. Set both in Settings → Proxies, or ask whoever manages this computer.
 # The alert's action: opens Settings at Proxies.
 detail-open-proxy-settings = Open proxy settings
+
+## The detail pane's action bar and the Overview's details list (FEATURES §5 "Detail pane").
+
+# The action bar's accessible name.
+detail-actions = Actions
+# The button that holds the actions that do not fit the bar, and its menu's name.
+detail-more = More
+detail-more-actions = More actions
+detail-url = URL
+detail-queue = Queue
+detail-category = Category
+detail-added = Added
+detail-completed = Completed
+detail-type = Type
+detail-resumable = Resumable
+detail-folder = Folder
+# The Folder row's button: shows the file in the file manager.
+detail-reveal = Reveal
+# The URL row's button: copies the link.
+detail-copy = Copy
