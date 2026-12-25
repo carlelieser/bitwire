@@ -66,31 +66,29 @@ pub fn refresh_at_start<R: Runtime>(app: &AppHandle<R>) {
     let item = system(app);
     tauri::async_runtime::spawn_blocking(move || {
         if let Some(line) = refresh_line(&item.refresh(&|program| std::fs::exists(program))) {
-            eprintln!("bitwire: {line}");
+            crate::logged::said(line);
         }
     });
 }
 
-/// The line a start's refresh writes, when there is something to say.
-pub fn refresh_line(refreshed: &Result<Refreshed, LoginItemError>) -> Option<String> {
+/// The line a start's refresh writes, when there is something to say: a
+/// fixed text, so no path and no system's words reach the log (F-7.3).
+pub fn refresh_line(refreshed: &Result<Refreshed, LoginItemError>) -> Option<&'static str> {
     match refreshed {
         Ok(Refreshed::Kept) | Err(LoginItemError::Unavailable) => None,
-        Ok(Refreshed::Rewritten) => Some("info login_item.refresh outcome=rewritten".to_owned()),
-        Ok(Refreshed::OtherCopy) => Some("info login_item.refresh outcome=other_copy".to_owned()),
-        Err(error) => Some(format!(
-            "warn login_item.refresh outcome=failed kind={}",
-            kind(error)
-        )),
+        Ok(Refreshed::Rewritten) => Some("info login_item.refresh outcome=rewritten"),
+        Ok(Refreshed::OtherCopy) => Some("info login_item.refresh outcome=other_copy"),
+        Err(error) => Some(failed_line(error)),
     }
 }
 
-fn kind(error: &LoginItemError) -> &'static str {
+fn failed_line(error: &LoginItemError) -> &'static str {
     match error {
-        LoginItemError::AppImageUnknown => "app_image_unknown",
-        LoginItemError::UnwritablePath => "unwritable_path",
-        LoginItemError::Unavailable => "unavailable",
-        LoginItemError::KeptOff => "kept_off",
-        LoginItemError::Failed { .. } => "failed",
+        LoginItemError::AppImageUnknown => "warn login_item.refresh outcome=failed kind=app_image_unknown",
+        LoginItemError::UnwritablePath => "warn login_item.refresh outcome=failed kind=unwritable_path",
+        LoginItemError::Unavailable => "warn login_item.refresh outcome=failed kind=unavailable",
+        LoginItemError::KeptOff => "warn login_item.refresh outcome=failed kind=kept_off",
+        LoginItemError::Failed { .. } => "warn login_item.refresh outcome=failed kind=failed",
     }
 }
 
