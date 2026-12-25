@@ -68,7 +68,7 @@ impl Failure {
         };
         let reason = marked.as_ref().map_or("", |refused| refused.reason.as_str());
         if let Some(sentence) = refusal.and_then(|refusal| refusal.data_folder_sentence(data, reason)) {
-            return Self::new(exit::ENGINE_UNAVAILABLE, sentence);
+            return Self::unreachable(sentence);
         }
         let reason = match marked {
             Some(refused) => format!("{}: {}", meaning(refusal), refused.reason),
