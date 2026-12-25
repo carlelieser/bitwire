@@ -3116,16 +3116,23 @@ deltas rather than full snapshots:
   those 10 s, so a host that does not answer counts as none, and a login
   start whose desktop's tray host is not up yet waits for it. On Linux a
   host is there only while the session bus's `org.kde.StatusNotifierWatcher`
-  says `IsStatusNotifierHostRegistered`: the shell asks again whenever the
-  watcher's owner changes and whenever it signals
-  `StatusNotifierHostRegistered` or `StatusNotifierHostUnregistered`, and
-  the watcher losing its owner counts as no host. Elsewhere the system tray
-  or menu bar is always there. The window coming back is the start's first
-  showing while it has not shown since a `--hidden` start, and otherwise
-  writes `trigger=tray_lost`; either way it asks for no attention. On
-  macOS, with *Always show in Dock* on, a `--hidden` start hides the Dock
-  icon at setup and the page shows it again when it applies its settings,
-  since the shell cannot read a client setting before the page loads. A
+  answers that `IsStatusNotifierHostRegistered` is true: the shell asks
+  again whenever the watcher's name changes owner and whenever the watcher
+  signals `StatusNotifierHostRegistered`, `StatusNotifierHostUnregistered`
+  or a `PropertiesChanged` of its own, and listens for no other signal; the
+  answer decides, never the signal. The watcher losing its owner, a
+  question not answered within 5 s, and the shell's watch of the bus
+  ending, however it ends, each count as no host; the watch does not start
+  again. Elsewhere the system tray or menu bar is always there, and never
+  counts as gone. The window coming back is the start's first showing
+  while it has not shown since a `--hidden` start, and otherwise writes
+  `trigger=tray_lost`; either way it asks for no attention. The shell
+  decides that the wait is over and brings the window back in one step on
+  the main thread, so a show or hide by the person cannot come between the
+  two. On macOS, with *Always show in Dock* on, a `--hidden` start hides
+  the Dock icon at setup and the page shows it again when it applies its
+  settings, since the shell cannot read a client setting before the page
+  loads. A
   link or file opened before the first showing (on macOS, one the start
   was opened with) waits for it and opens in the main window's add dialog.
   One opened while a `--hidden` start keeps the window hidden makes the
@@ -3134,8 +3141,9 @@ deltas rather than full snapshots:
   text, does the same; when the page was already listening it hears that
   request twice, which opens the dialog it already shows. Once the window
   has shown, a link, a file or **Add…** while it is hidden in the tray
-  opens the add dialog in a window of its own. `--hidden` counts only exactly, after the
-  program and before a `--` argument. A second start ignores it: the
+  opens the add dialog in a window of its own. `--hidden` counts only
+  exactly, after the program and before a `--` argument. A second start
+  ignores it: the
   running instance shows its window as for any second start, and takes the
   argument out, as it does the token, so it is never taken as a link or
   file.

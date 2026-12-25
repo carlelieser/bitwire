@@ -5,7 +5,7 @@
 use std::time::{Duration, Instant};
 
 use bitwire_desktop::SHOWING_PATIENCE;
-use bitwire_desktop::tray_host::{Heard, heard};
+use bitwire_desktop::tray_host::{Heard, SIGNALS, heard};
 use bitwire_desktop::tray_watch::Watch;
 use bw_core::ports::ClockPort;
 
@@ -22,6 +22,25 @@ fn a_watcher_leaving_is_no_host_and_any_other_change_is_asked_again() {
         Some(Heard::AskAgain)
     );
     assert_eq!(heard("StatusNotifierItemRegistered", None), None);
+}
+
+#[test]
+fn the_watchers_properties_changing_is_asked_again_and_decides_nothing() {
+    assert_eq!(heard("PropertiesChanged", None), Some(Heard::AskAgain));
+}
+
+#[test]
+fn the_watch_listens_for_the_watchers_name_its_hosts_and_its_properties_only() {
+    assert_eq!(
+        SIGNALS,
+        [
+            "NameOwnerChanged",
+            "StatusNotifierHostRegistered",
+            "StatusNotifierHostUnregistered",
+            "PropertiesChanged",
+        ]
+    );
+    assert_eq!(heard("StatusNotifierItemUnregistered", None), None);
 }
 
 /// A fixed time to count from: a manual clock's start.

@@ -2,43 +2,37 @@
 //! registered, and asks again at each signal [`heard`] says may change
 //! that. It decides nothing itself.
 
-use futures_lite::StreamExt as _;
+use std::time::Duration;
+
+use futures_lite::{Stream, StreamExt as _};
 use tokio::sync::mpsc::UnboundedSender;
 use zbus::zvariant::OwnedValue;
-use zbus::{Connection, MatchRule, MessageStream};
+use zbus::{Connection, MatchRule, Message, MessageStream};
 
-use super::{Heard, heard};
+use super::{Heard, SIGNALS, heard};
 
 const WATCHER: &str = "org.kde.StatusNotifierWatcher";
 const WATCHER_PATH: &str = "/StatusNotifierWatcher";
 const BUS: &str = "org.freedesktop.DBus";
+const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
+
+/// How long the watcher has to answer; an answer that does not come in
+/// time counts as no host.
+const ANSWER_PATIENCE: Duration = Duration::from_secs(5);
 
 /// Tells `tell` whether a host is there, first now and then at each change,
-/// for as long as the session bus answers; no host once it fails.
-pub(super) fn follow(tell: UnboundedSender<bool>) {
-    tauri::async_runtime::spawn(async move {
-        if watch(&tell).await.is_err() {
-            say(&tell, false);
-        }
-    });
+/// for as long as the session bus answers. Its end tells nothing: the
+/// caller then says no host ([`super::SystemTrayHost::following`]).
+pub(super) async fn watch(tell: UnboundedSender<bool>) {
+    let _ = follow(&tell).await;
 }
 
-async fn watch(tell: &UnboundedSender<bool>) -> zbus::Result<()> {
-    let session = Connection::session().await?;
-    let owners = MatchRule::builder()
-        .msg_type(zbus::message::Type::Signal)
-        .sender(BUS)?
-        .interface(BUS)?
-        .member("NameOwnerChanged")?
-        .arg(0, WATCHER)?
-        .build();
-    let hosts = MatchRule::builder()
-        .msg_type(zbus::message::Type::Signal)
-        .interface(WATCHER)?
-        .path(WATCHER_PATH)?
-        .build();
-    let owners = MessageStream::for_match_rule(owners, &session, None).await?;
-    let mut signals = owners.or(MessageStream::for_match_rule(hosts, &session, None).await?);
+async fn follow(tell: &UnboundedSender<bool>) -> zbus::Result<()> {
+    let session = zbus::connection::Builder::session()?
+        .method_timeout(ANSWER_PATIENCE)
+        .build()
+        .await?;
+    let mut signals = signals(&session).await?;
     // Asked once listening, so nothing between the two is missed.
     say(tell, is_registered(&session).await);
     while let Some(signal) = signals.next().await {
@@ -53,6 +47,46 @@ async fn watch(tell: &UnboundedSender<bool>) -> zbus::Result<()> {
         }
     }
     Ok(())
+}
+
+/// The [`SIGNALS`], in their order there, each about the watcher alone, so
+/// no item's signal fills a queue.
+async fn signals(session: &Connection) -> zbus::Result<impl Stream<Item = zbus::Result<Message>> + Unpin> {
+    let [
+        owner_changed,
+        host_registered,
+        host_unregistered,
+        properties_changed,
+    ] = SIGNALS;
+    let owners = MatchRule::builder()
+        .msg_type(zbus::message::Type::Signal)
+        .sender(BUS)?
+        .interface(BUS)?
+        .member(owner_changed)?
+        .arg(0, WATCHER)?
+        .build();
+    let properties = watcher_signal(PROPERTIES, properties_changed)?
+        .arg(0, WATCHER)?
+        .build();
+    let registered = watcher_signal(WATCHER, host_registered)?.build();
+    let unregistered = watcher_signal(WATCHER, host_unregistered)?.build();
+    let owners = MessageStream::for_match_rule(owners, session, None).await?;
+    let registered = MessageStream::for_match_rule(registered, session, None).await?;
+    let unregistered = MessageStream::for_match_rule(unregistered, session, None).await?;
+    let properties = MessageStream::for_match_rule(properties, session, None).await?;
+    Ok(owners.or(registered).or(unregistered).or(properties))
+}
+
+/// A rule for the signal `member` of `interface` on the watcher's path.
+fn watcher_signal(
+    interface: &'static str,
+    member: &'static str,
+) -> zbus::Result<zbus::match_rule::Builder<'static>> {
+    MatchRule::builder()
+        .msg_type(zbus::message::Type::Signal)
+        .interface(interface)?
+        .path(WATCHER_PATH)?
+        .member(member)
 }
 
 /// Whether a host is registered now, on a connection of its own; `false`
@@ -70,7 +104,8 @@ fn say(tell: &UnboundedSender<bool>, is_present: bool) {
     let _ = tell.send(is_present);
 }
 
-/// `false` also when the watcher can't be asked.
+/// `false` also when the watcher can't be asked, or does not answer in
+/// time.
 async fn is_registered(session: &Connection) -> bool {
     ask(session).await.unwrap_or(false)
 }
@@ -80,7 +115,7 @@ async fn ask(session: &Connection) -> zbus::Result<bool> {
         .call_method(
             Some(WATCHER),
             WATCHER_PATH,
-            Some("org.freedesktop.DBus.Properties"),
+            Some(PROPERTIES),
             "Get",
             &(WATCHER, "IsStatusNotifierHostRegistered"),
         )

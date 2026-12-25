@@ -5,10 +5,11 @@
 
 use std::time::Duration;
 
+use bitwire_desktop::activation::Given;
 use bitwire_desktop::{SHOWING_PATIENCE, on_first_load, on_second_start, toggle};
 use bw_core::ports::ClockPort;
 
-use super::{hidden, normal};
+use super::{block_on, hidden, normal, start};
 use crate::activation::fakes::{START, Told, arguments, presented};
 
 fn seconds(seconds: u64) -> Duration {
@@ -138,4 +139,56 @@ fn a_window_the_person_hid_in_the_tray_comes_back_10_s_after_its_host_leaves() {
         "{lines:?}"
     );
     assert!(started.dock_is_shown());
+}
+
+#[test]
+fn a_hidden_start_with_no_tray_host_comes_back_as_its_first_showing_with_its_token() {
+    let started = start(true, Given::Token("launcher-token".to_owned()));
+    started.set_up_without_tray();
+
+    let waits = started.run_out();
+
+    assert_eq!(waits, [SHOWING_PATIENCE]);
+    assert_eq!(
+        started.activator.told(),
+        [presented("main", Some("launcher-token"))]
+    );
+    let lines = started.activator.lines();
+    assert!(
+        lines.last().is_some_and(|line| line.contains(" trigger=start ")),
+        "{lines:?}"
+    );
+}
+
+#[test]
+fn the_wait_counts_from_the_first_no_host_however_often_that_is_told() {
+    let started = hidden();
+    started.set_up(&[(0, false), (5, false)]);
+
+    let waits = started.run_out();
+
+    assert_eq!(waits, [seconds(5), SHOWING_PATIENCE]);
+    assert_eq!(started.activator.told(), [presented("main", None)]);
+}
+
+#[test]
+fn a_window_hidden_once_the_watch_knows_no_host_and_is_idle_comes_back_10_s_later() {
+    let started = normal();
+    started.set_up(&[(0, false)]);
+    on_first_load(started.app.handle());
+    block_on(started.clock.run(started.clock.sleep(seconds(1)), |_| {}));
+    toggle(started.app.handle());
+    drop(started.activator.told());
+
+    let waits = started.run_out();
+
+    assert_eq!(waits, [SHOWING_PATIENCE, seconds(11)]);
+    assert_eq!(started.activator.told(), [presented("main", None)]);
+    let lines = started.activator.lines();
+    assert!(
+        lines
+            .last()
+            .is_some_and(|line| line.contains(" trigger=tray_lost ")),
+        "{lines:?}"
+    );
 }

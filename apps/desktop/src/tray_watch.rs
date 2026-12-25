@@ -96,8 +96,8 @@ async fn keep_watch<R: Runtime>(app: &AppHandle<R>, host: &dyn TrayHost) {
         tokio::select! {
             is_host = host.next() => tray.change(|watch, now| watch.told(is_host, now)),
             () = until(tray.clock.as_ref(), left) => {
-                if tray.change(|watch, now| watch.is_over(now)) {
-                    bring_back_on_main(app);
+                if !end_wait_on_main(app).await {
+                    return;
                 }
             }
             changed = changes.changed() => {
@@ -117,10 +117,30 @@ async fn until(clock: &dyn ClockPort, left: Option<Duration>) {
     }
 }
 
-fn bring_back_on_main<R: Runtime>(app: &AppHandle<R>) {
+/// Ends the wait if it is over and brings the window back, as one step on
+/// the main thread, so no show or hide by the person comes between the two;
+/// returns once that step has run. `false` once the app's event loop has
+/// gone, and with it any window to bring back.
+async fn end_wait_on_main<R: Runtime>(app: &AppHandle<R>) -> bool {
+    let (ran, has_run) = tokio::sync::oneshot::channel();
     let target = app.clone();
-    if app.run_on_main_thread(move || bring_back(&target)).is_err() {
+    let posted = app.run_on_main_thread(move || {
+        end_wait(&target);
+        let _ = ran.send(());
+    });
+    if posted.is_err() {
         crate::logged::said("can't show the main window");
+        return false;
+    }
+    has_run.await.is_ok()
+}
+
+fn end_wait<R: Runtime>(app: &AppHandle<R>) {
+    let is_over = app
+        .try_state::<TrayWatch>()
+        .is_some_and(|tray| tray.change(|watch, now| watch.is_over(now)));
+    if is_over {
+        bring_back(app);
     }
 }
 

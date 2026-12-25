@@ -9,6 +9,7 @@
 
 mod arguments;
 mod early;
+mod hosts;
 mod rules;
 mod showing;
 mod tray;
@@ -62,6 +63,11 @@ const NEVER: Duration = Duration::from_secs(3_600);
 /// still before the test counts it as stuck.
 const STILL_TURNS: usize = 64;
 
+/// A tray host a test drives, which knows when it has told all it will.
+pub(super) trait TestHost: TrayHost {
+    fn has_told_all(&self) -> bool;
+}
+
 /// A tray host that answers as told: each answer, there or not, at its time
 /// on the start's clock, then nothing more.
 pub(super) struct FakeHost {
@@ -70,8 +76,7 @@ pub(super) struct FakeHost {
     clock: Arc<ManualClock>,
 }
 
-impl FakeHost {
-    /// Whether it has given every answer it has.
+impl TestHost for FakeHost {
     fn has_told_all(&self) -> bool {
         self.told.load(Ordering::SeqCst) >= self.answers.len()
     }
@@ -95,7 +100,7 @@ pub(super) struct Started {
     pub(super) activator: Arc<FakeActivator>,
     pub(super) clock: Arc<ManualClock>,
     pub(super) app: App<MockRuntime>,
-    host: Mutex<Option<Arc<FakeHost>>>,
+    host: Mutex<Option<Arc<dyn TestHost>>>,
 }
 
 impl Started {
@@ -110,13 +115,17 @@ impl Started {
             .iter()
             .map(|&(at, is_present)| (Duration::from_secs(at), is_present))
             .collect();
-        let host = Arc::new(FakeHost {
+        self.set_up_on(Arc::new(FakeHost {
             answers,
             told: AtomicUsize::new(0),
             clock: Arc::clone(&self.clock),
-        });
+        }));
+    }
+
+    /// Setup, with `host` as the desktop's tray host.
+    pub(super) fn set_up_on<H: TestHost + 'static>(&self, host: Arc<H>) {
         before_first_appearance(self.app.handle(), Arc::clone(&host) as Arc<dyn TrayHost>);
-        *self.host.lock().unwrap_or_else(PoisonError::into_inner) = Some(host);
+        *self.host.lock().unwrap_or_else(PoisonError::into_inner) = Some(host as Arc<dyn TestHost>);
     }
 
     /// Setup on a desktop with a tray host.
