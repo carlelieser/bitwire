@@ -5,6 +5,7 @@ mod at_once;
 mod backpressure;
 mod client;
 mod detach;
+mod hello;
 mod location;
 mod reap;
 mod support;

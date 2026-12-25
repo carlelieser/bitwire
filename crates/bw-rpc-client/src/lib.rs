@@ -8,7 +8,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 
 use bw_core::api::{
-    API_VERSION, ClientInfo, HelloParams, HelloResult, Id, MAX_FRAME_LEN, Request, RpcError, frame_header,
+    API_VERSION, ClientInfo, HelloParams, HelloResult, Id, MAX_FRAME_LEN, Request, RpcError, Scope,
+    frame_header,
 };
 use bw_core::paths::{self, Endpoint};
 
@@ -114,6 +115,13 @@ pub fn read_token(data_dir: &Path) -> io::Result<String> {
     Ok(trust::read(data_dir, paths::TOKEN)?.trim().to_owned())
 }
 
+/// Reads the capture token the engine wrote to its data folder, which
+/// allows the `capture` scope alone, passing the same check as
+/// [`read_token`].
+pub fn read_capture_token(data_dir: &Path) -> io::Result<String> {
+    Ok(trust::read(data_dir, paths::CAPTURE_TOKEN)?.trim().to_owned())
+}
+
 impl Client {
     /// A connection to the engine at `endpoint`, refused with
     /// [`Distrust::EngineNotYours`] when the program answering there runs
@@ -163,10 +171,40 @@ impl Client {
     /// Opens the session; required before any other call. An engine of an
     /// earlier build may answer without `methods`: it lists none then.
     pub async fn hello(&mut self, token: &str, client: ClientInfo) -> Result<HelloResult, ClientError> {
+        self.open(token, client, None).await
+    }
+
+    /// Opens the session asking for `scope`, which the engine grants only
+    /// if `token` may be granted it. A reply granting any other scope, as an
+    /// engine that does not know `scope` grants its default, is
+    /// [`ClientError::Protocol`]: drop the connection then.
+    pub async fn hello_scoped(
+        &mut self,
+        token: &str,
+        client: ClientInfo,
+        scope: Scope,
+    ) -> Result<HelloResult, ClientError> {
+        let opened = self.open(token, client, Some(scope)).await?;
+        if opened.scope != scope {
+            let granted = opened.scope;
+            return Err(ClientError::Protocol(format!(
+                "asked for the {scope:?} scope and was granted {granted:?}"
+            )));
+        }
+        Ok(opened)
+    }
+
+    async fn open(
+        &mut self,
+        token: &str,
+        client: ClientInfo,
+        scope: Option<Scope>,
+    ) -> Result<HelloResult, ClientError> {
         let params = HelloParams {
             token: token.to_owned(),
             client,
             versions: vec![API_VERSION],
+            scope,
         };
         let welcome: welcome::Welcome = self.request("api.hello", &params).await?;
         Ok(welcome.into())

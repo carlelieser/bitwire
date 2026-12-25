@@ -1686,10 +1686,10 @@ A reconnect to the engine, or a restart from Start failed, keeps everything the 
 (Windows: `TerminateProcess`) to the process holding `engine.lock`; after 5
 more seconds, SIGKILL; then a fresh start and reconnect. Downloads resume
 from their last checkpoint. Progress shows in the banner as "Restarting
-engine…". A clean stop removes `rpc.token` and `rpc.endpoint`. When one of
-them is refused (a link, not a regular file, or open to others) and no
-process holds `engine.lock`, the fresh start goes ahead and the engine's start
-replaces both. While an engine holds the lock, the refusal stands as Start
+engine…". A clean stop removes `rpc.token`, `rpc.capture.token` and
+`rpc.endpoint`. When `rpc.token` or `rpc.endpoint` is refused (a link, not a
+regular file, or open to others) and no process holds `engine.lock`, the
+fresh start goes ahead and the engine's start replaces both. While an engine holds the lock, the refusal stands as Start
 failed. Bitwire itself never removes either file. Each press makes one try.
 
 | Place | Control | When |

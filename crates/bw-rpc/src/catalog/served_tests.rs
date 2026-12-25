@@ -7,13 +7,7 @@ use super::{all, served};
 const SCOPES: [Scope; 4] = [Scope::Capture, Scope::Read, Scope::Control, Scope::Admin];
 
 /// The methods a `capture` connection may call today, written out.
-const CAPTURE: [&str; 5] = [
-    "api.hello",
-    "engine.status",
-    "job.add",
-    "job.probe",
-    "job.refreshSource",
-];
+const CAPTURE: [&str; 3] = ["api.hello", "engine.status", "job.add"];
 
 #[test]
 fn admin_is_served_every_method_in_the_table_sorted() {

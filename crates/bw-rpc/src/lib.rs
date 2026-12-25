@@ -64,8 +64,11 @@ const HELLO_DEADLINE: Duration = Duration::from_secs(10);
 /// What every connection is checked against.
 #[derive(Clone)]
 pub struct ServerConfig {
-    /// The session token from `rpc.token`.
+    /// The session token from `rpc.token`, which allows every scope.
     pub token: String,
+    /// The capture token from `rpc.capture.token`, which allows `capture`
+    /// alone; never the session token.
+    pub capture_token: String,
     /// The engine's version, reported by `api.hello`.
     pub engine_version: String,
     /// The schema of the engine's database, which an opened store is at.
@@ -85,6 +88,7 @@ impl std::fmt::Debug for ServerConfig {
         formatter
             .debug_struct("ServerConfig")
             .field("token", &"<redacted>")
+            .field("capture_token", &"<redacted>")
             .field("engine_version", &self.engine_version)
             .finish()
     }

@@ -10,8 +10,9 @@ pub const SUPPORTED_VERSIONS: &[u32] = &[API_VERSION];
 /// The most names `api.hello` lists in `methods`.
 pub const MAX_HELLO_METHODS: usize = 256;
 
-/// What a connection may call (ARCHITECTURE §9.1).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+/// What a connection may call (ARCHITECTURE §9.1). Scopes are not ordered:
+/// a token carries the set of them it may be granted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Scope {
     Capture,
@@ -35,6 +36,11 @@ pub struct HelloParams {
     pub client: ClientInfo,
     /// API versions the client speaks.
     pub versions: Vec<u32>,
+    /// The scope asked for. The engine grants it if it is one the token
+    /// may be granted, and refuses the hello if not; when absent or `null`,
+    /// the token's default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<Scope>,
 }
 
 impl std::fmt::Debug for HelloParams {
@@ -44,6 +50,7 @@ impl std::fmt::Debug for HelloParams {
             .field("token", &"<redacted>")
             .field("client", &self.client)
             .field("versions", &self.versions)
+            .field("scope", &self.scope)
             .finish()
     }
 }

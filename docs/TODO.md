@@ -53,7 +53,7 @@ has decided yet.
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| Capture scope for the browser extension; every connection gets admin access today | Browser extension | Phase 3 |
+| Browser extension host holding the capture scope: the engine's capture token and scope exist (A-102 A3); the host that uses them is not built | Browser extension | Phase 3 |
 | `capture.listConnected` (A-102 A5): on read, drop `capture.connected` entries whose browser is not one of the eight names or whose `extensionId` is not an extension id, as only the engine's own writes are checked today | The browser extension series, PR 4 (`capture.connect`, `capture.listConnected`) | Phase 3 |
 | `job.forget`: check log files and telemetry for traces | Log files, telemetry | Phase 5 |
 | `job.input` error 1105 (A-94) | Its follow-up PR | Unscheduled |
