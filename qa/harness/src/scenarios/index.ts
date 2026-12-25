@@ -21,6 +21,7 @@ import { REPEATED_RAISE_SCENARIOS } from "./repeatedRaise.ts";
 import { TOKEN_SHAPE_SCENARIOS } from "./tokenShape.ts";
 import { CHILD_ENVIRONMENT_SCENARIOS } from "./childEnvironment.ts";
 import { LAUNCHER_FIRST_SCENARIOS } from "./launcherFirst.ts";
+import { LAUNCHER_FOCUS_SCENARIOS } from "./launcherFocus.ts";
 import { OPEN_BEHIND_SCENARIOS } from "./openWhileBehind.ts";
 import { REMOVE_SCENARIOS } from "./remove.ts";
 import { RETRY_SCENARIOS } from "./retry.ts";
@@ -48,6 +49,7 @@ export const SCENARIOS: readonly Scenario[] = [
   ...LAUNCHER_START_SCENARIOS,
   ...OPEN_BEHIND_SCENARIOS,
   ...LAUNCHER_FIRST_SCENARIOS,
+  ...LAUNCHER_FOCUS_SCENARIOS,
   ...CHILD_ENVIRONMENT_SCENARIOS,
   ...PALETTE_SCENARIOS,
   ...PALETTE_COMMAND_SCENARIOS,
