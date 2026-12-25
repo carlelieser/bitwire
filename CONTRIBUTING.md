@@ -253,9 +253,17 @@ cargo xtask check-layers
 cargo xtask check-test-time
 cargo xtask check-release-features
 cargo xtask check-bundled-binaries
+cargo xtask check-fuzz-lock
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo nextest run --workspace --locked --no-fail-fast
 ```
+
+`check-fuzz-lock` fails when `fuzz/Cargo.lock` holds a version of a crate
+that `Cargo.lock` doesn't hold. After a change to `Cargo.lock`, refresh the
+fuzz lock from it, never by resolving it fresh, which can pick newer versions
+than the workspace pins: copy `Cargo.lock` over `fuzz/Cargo.lock`, then run
+`cargo metadata --offline --manifest-path fuzz/Cargo.toml --format-version 1`
+once. That keeps every version still used and drops the rest.
 
 When a change touches the desktop shell, a QA-only feature, or
 `check-release-features`, the shell is also linted and tested with its QA
