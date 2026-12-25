@@ -20,7 +20,7 @@ export function retentionScenarios(base: Scenario) {
     },
     "settings-held": {
       ...base,
-      description: "The engine takes 6 s to answer every settings change, as a held one does: a confirmation that waits on it (Keep history, over the 12 finished downloads of `history-retention`; any section's **Restore defaults**; a category's **Remove**) can be seen waiting.",
+      description: "The engine takes 6 s to answer every settings change, removal, re-download and queue deletion, as a held one does: a confirmation that waits on it (Keep history, over the 12 finished downloads of `history-retention`; any section's **Restore defaults**, **Reset all settings**, **Clear completed**, an overwrite, a skipped certificate check; a category's **Remove**; a download's **Remove** or **Re-download**; a queue's **Delete**) can be seen waiting.",
       jobs: retentionJobs,
       settingsMs: 6_000,
     },

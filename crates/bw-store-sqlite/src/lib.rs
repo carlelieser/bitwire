@@ -29,6 +29,9 @@ mod queries;
 mod removal_files;
 mod removal_work;
 mod responses;
+mod scrub_mark;
+#[cfg(test)]
+mod scrub_mark_tests;
 mod search_index;
 #[cfg(test)]
 mod search_index_tests;

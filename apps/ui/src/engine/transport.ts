@@ -24,7 +24,18 @@ export type EngineChange =
   | { kind: "connected"; info: EngineInfo }
   | { kind: "restarting" }
   | { kind: "stopped" }
-  | { kind: "failed"; cause: string; reason?: FailureReason };
+  /** Start failed, which only the shell says; `generation` is the last connection's it opened (#433). */
+  | StartFailure;
+
+export interface StartFailure {
+  kind: "failed";
+  cause: string;
+  reason?: FailureReason;
+  generation: number;
+}
+
+/** What `connect` rejects with while no session is open: the shell's state, as every window was told it. `stopped`: a session ended and the windows go on reconnecting (#433). */
+export type NotOpen = { kind: "stopped"; generation: number } | StartFailure;
 
 /** One `events.subscribe` notification, as the engine sent it. */
 export interface EngineNotification {
@@ -33,7 +44,7 @@ export interface EngineNotification {
 }
 
 export interface EngineTransport {
-  /** Connects, starting the engine if it is absent, and says hello. */
+  /** Joins the session, the shell starting the engine if none is open and Start failed is not what every window was told; rejects with `NotOpen` when no session opens. */
   connect(): Promise<EngineInfo>;
   /** Stops the engine if it runs, then starts it and connects again. */
   restart(): Promise<EngineInfo>;

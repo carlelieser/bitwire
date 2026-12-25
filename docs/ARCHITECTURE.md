@@ -1166,7 +1166,9 @@ credentials still holds them in its link. Before `Engine::start` returns,
 the engine moves each into the job's sealed context, unless it has
 credentials of its own: it strips the link and bumps the context revision
 in one commit, which also writes the engine mark `credentials.scrub_owed`
-([§8.1](#81-engine-state-sqlite)). The pass's credential work shares one
+([§8.1](#81-engine-state-sqlite)). The mark is set in that erasing
+transaction, so a move whose checkpoint is busy is still stored and
+counted as moved, never as `link_logins_not_moved`. The pass's credential work shares one
 10 s deadline on the engine clock (A-105). It stops at the first job the
 credential store does not answer for, or at the deadline. The logins left
 stay in their links, are counted in the typed warning
@@ -1645,9 +1647,21 @@ implementations where available.
   stays owed with its warning `credentials_scrub_owed`, and it is retried
   on its schedule. A checkpoint that fails with an I/O or corruption
   error, rather than busy, still refuses the open, as any other open
-  error does. After a commit the commit returns it. After a link login's
-  move it is retried, and the scrub is owed until it finishes
-  ([§7.3](#73-resume-and-validation)).
+  error does. A commit that erases a sealed context sets
+  `credentials.scrub_owed` inside the same transaction, so the mark is
+  durable before the checkpoint runs, and a crash between the two leaves
+  it set for the next start's scrub. The commit returns the transaction's
+  result: a checkpoint after it that is busy, doesn't truncate, or fails
+  with an I/O or corruption error is not an error for the caller, and the
+  mark stays owed for the scrub's existing schedule. Once that checkpoint
+  truncates, a mark the commit set itself is cleared by a small commit of
+  its own, which erases nothing and so doesn't checkpoint; a mark already
+  owed before it, or written by the commit's own writes as a link login's
+  move does, is cleared only by the scrub, once both the WAL and the
+  backups are clean ([§7.3](#73-resume-and-validation)). No other commit
+  gains a checkpoint. An open whose checkpoint is busy with no mark set
+  does not set it: the WAL then holds no erased secret, and no warning is
+  raised.
   Backups written before the
   delete still hold it, sealed. These overwrite the pages SQLite frees,
   not the blocks the file system or the drive frees. A copy-on-write file
@@ -1718,7 +1732,7 @@ implementations where available.
 | `plugins`       | Installed plugins (PLUGINS §8) from schema v20: the manifest and `.bwx` package as installed, its digest, whether its signature was verified, why it is disabled (`user`, `faults`, `failed`; none while enabled), granted capabilities, settings (JSON), and, from schema v21, `kv_bytes`, the running total of its `plugin_kv` rows. Listing plugins never reads the package column. Schema v1's placeholder, which no engine wrote, is replaced |
 | `plugin_kv`     | Per-plugin key-value store (PLUGINS §3.2, §6 `kv`): bytes per key, with an optional expiry; deleted with its plugin. An expired key reads as absent and counts for nothing; a write drops the plugin's expired keys and checks its quota (key bytes, value bytes and 64 bytes per row of its live keys) against `plugins.kv_bytes`, which it keeps, in one transaction, and a refused write still drops them, so instances writing at once cannot overrun it and no write reads the plugin's other rows; expired keys are found through `plugin_kv_by_expiry` |
 | `tokens`        | Remote access tokens (SHA-256 hashes, scope, label)   |
-| `settings`      | Key/value settings with schema version; also the engine's own marks (`queues.default`, `contexts.key_id`, `history.started`, `history.seen`, `history.highest`, `history.pending`, `history.read`, `history.ageing`, `history.completions`, `capture.connected`, `credentials.scrub_owed`), which the store lists as `ENGINE_MARKS`; `credentials.scrub_owed` is written in a link login's move and cleared once the store's files and its backups are scrubbed (§7.3), so it needs no migration; a test that drives a first start, a download with a request context, a browser connection and a stop fails when the engine writes a key that is neither a setting nor listed there, and another when a listed key is a setting; `capture.connected` holds a JSON map from each browser whose extension has connected to this engine (`chrome`, `edge`, `brave`, `vivaldi`, `opera`, `chromium`, `firefox`, or `other` for any it does not name) to `{ lastAt, extensionId }`: the wall time of its last connection, and the extension id the browser gave (a Chromium extension's 32 letters `a` to `p`, or a Firefox add-on's id as Firefox takes one: a GUID in braces, or `name@domain` of letters, digits, `-`, `.`, and `_`, at most 80 characters; any other is refused and not quoted back); it keeps at most 16 entries, dropping the one with the oldest `lastAt`, for the welcome flow's browser step (FEATURES F-5.1), and one the store cannot read counts as none, which the engine log reports at each read, until the next connection rewrites it; schema v26 gives a data folder that already holds a job, a setting row whose key is none of the marks the engine writes whatever the person does (`queues.default`, `history.seen`, `history.highest`, `history.pending`, `history.read`, `history.ageing`, `history.completions`; so `history.started`, `contexts.key_id` and `capture.connected`, which mark a download once added, a request context sealed for one and a browser's extension connected, count as use), a queue other than the default one `queues.default` names, or an installed plugin `welcome.version` 1, so no one who used Bitwire before sees the welcome flow, and a new data folder keeps the key absent; that list of marks is frozen with the migration (`ENGINE_MARKS_AT_V26`), and a later mark grows `ENGINE_MARKS` only; a start that cannot read `history.read` counts as one behind the last reading (FEATURES F-3.4); a start that cannot read `history.highest` rebuilds it from the latest of `history.seen`, the time `history.ageing` holds, and the latest `ageing_at` of a complete job, writes it back, and reports it in the engine log, so the floor is never lowered past what the store still shows was believed |
+| `settings`      | Key/value settings with schema version; also the engine's own marks (`queues.default`, `contexts.key_id`, `history.started`, `history.seen`, `history.highest`, `history.pending`, `history.read`, `history.ageing`, `history.completions`, `capture.connected`, `credentials.scrub_owed`), which the store lists as `ENGINE_MARKS`; `credentials.scrub_owed` is written in the transaction of every commit that erases a sealed request context, a link login's move included, and cleared once the store's files and its backups are scrubbed (§7.3, §8.1), so it needs no migration; a test that drives a first start, a download with a request context, a browser connection and a stop fails when the engine writes a key that is neither a setting nor listed there, and another when a listed key is a setting; `capture.connected` holds a JSON map from each browser whose extension has connected to this engine (`chrome`, `edge`, `brave`, `vivaldi`, `opera`, `chromium`, `firefox`, or `other` for any it does not name) to `{ lastAt, extensionId }`: the wall time of its last connection, and the extension id the browser gave (a Chromium extension's 32 letters `a` to `p`, or a Firefox add-on's id as Firefox takes one: a GUID in braces, or `name@domain` of letters, digits, `-`, `.`, and `_`, at most 80 characters; any other is refused and not quoted back); it keeps at most 16 entries, dropping the one with the oldest `lastAt`, for the welcome flow's browser step (FEATURES F-5.1), and one the store cannot read counts as none, which the engine log reports at each read, until the next connection rewrites it; schema v26 gives a data folder that already holds a job, a setting row whose key is none of the marks the engine writes whatever the person does (`queues.default`, `history.seen`, `history.highest`, `history.pending`, `history.read`, `history.ageing`, `history.completions`; so `history.started`, `contexts.key_id` and `capture.connected`, which mark a download once added, a request context sealed for one and a browser's extension connected, count as use), a queue other than the default one `queues.default` names, or an installed plugin `welcome.version` 1, so no one who used Bitwire before sees the welcome flow, and a new data folder keeps the key absent; that list of marks is frozen with the migration (`ENGINE_MARKS_AT_V26`), and a later mark grows `ENGINE_MARKS` only; a start that cannot read `history.read` counts as one behind the last reading (FEATURES F-3.4); a start that cannot read `history.highest` rebuilds it from the latest of `history.seen`, the time `history.ageing` holds, and the latest `ageing_at` of a complete job, writes it back, and reports it in the engine log, so the floor is never lowered past what the store still shows was believed |
 | `events`        | Bounded audit log (ring, default 10k rows)            |
 
 **Job log.** Every entry in `events` today belongs to a job and makes up
@@ -3884,8 +3898,18 @@ deltas rather than full snapshots:
   start's activation token; with nothing, it only brings the main window
   forward and opens no dialog. A first start leaves the text waiting for the
   main window's dialog, which takes it as its page starts, and asks for
-  nothing, since the window shows by itself; an empty list opens no dialog
-  then. No line names an argument. The packages' desktop entry has
+  nothing, since the window shows by itself. A list read with no link in it
+  (`opened::has_link`: every line blank or led by `#`, judged before the
+  lines on another host are dropped) is left out of the text and its file
+  name waits in `refusals::Refusals` beside the names of files on another
+  host; the shell tells the window with the `start-empty` event, and the
+  window takes the names (`take_start_empty`) as it takes the others. Each
+  gives one info toast, `add-list-has-no-links`, cleaned and cut as the
+  others are. When every list given was empty and nothing else gave text,
+  the start or the drop on the Dock icon (`launch::on_dropped`, the same
+  path as a second start) opens no dialog and brings the main window
+  forward; with other text, the dialog opens with it and tells them. No
+  line names an argument. The packages' desktop entry has
   `Exec={{exec}} %U`, since the Tauri 2.13 bundler fills `{{exec_arg}}` only
   with a deep-link scheme (` %U`) or a Linux file association (` %F`), as
   its `desktopTemplate` documentation says, and this app has neither. It has
@@ -4022,7 +4046,30 @@ deltas rather than full snapshots:
   out, and an ask on an older connection settles neither the alert nor its
   retry; the job list loads again at once, showing no failure, when a load
   fails stale; and the Settings window, which a reconnection does not
-  remount, shows no failure of a settings load that fails stale.
+  remount, shows no failure of a settings load that fails stale. Nor do
+  the main window's reads of the download history (`engine.status`) and
+  the queues, whichever of a stale failure and the new read's answer comes
+  first, and neither reads again for it: the reconnection's
+  `events.resync` reads both again (#438). The detail pane shows no stale
+  failure of its read of the selected job, which it reads again at its
+  next beat while the job runs, or when the job's state changes.
+- Start failed is the shell's (#433). The shell keeps what it last told
+  every window in `engine-state`, and it alone says `failed`, with the
+  cause, its `reason`, and the generation of the last connection opened (0
+  before the first). A first start that fails, or a restart's, is Start
+  failed at once; once a session has ended, while the windows reconnect
+  after 1, 2 and 4 s, the third start in a row to fail is. With no session
+  open, `engine_connect` answers with that state, and tries no start while
+  it is Start failed: `{ kind: "failed", cause, reason, generation }`, or
+  `{ kind: "stopped", generation }` while a session has ended and fewer
+  than three starts have failed since. So a window opened during Start
+  failed starts in it, and every window leaves it when told `connected`.
+  No window sets `failed` from its own reconnect or restart: a reconnect
+  that gives up waits for the shell's word, a refused restart only says so
+  when its stop failed (`notStopped`), and a window takes `failed` or
+  `stopped` from `engine_connect`'s answer only when it tells of no older
+  connection than the newest the window has heard of. **Restart engine**
+  on the Start failed screen is `engine_restart`, as everywhere else.
 - The front end reaches the engine through an `EngineTransport` interface
   with two implementations: Tauri commands (desktop, mobile) and WebSocket
   (web UI). No other code differs between the builds (ADR-0008).

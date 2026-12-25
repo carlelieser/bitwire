@@ -2,11 +2,25 @@
 // notifications the shell gives the real one.
 
 import { LinkError } from "../engine/errors";
-import { type EngineChange, type EngineInfo, type EngineNotification, type EngineTransport, resyncOnReconnect } from "../engine/transport";
+import { type EngineChange, type EngineInfo, type EngineNotification, type EngineTransport, type NotOpen, resyncOnReconnect, type StartFailure } from "../engine/transport";
 import { MAIN_PLUGIN_METHODS } from "./pluginMethods";
 import type { FakeEngine } from "./engine";
 import { refused } from "./refusals";
 import type { ConnectionPlan } from "./scenario";
+import type { StartRefusal } from "./scenarioTypes";
+
+/** Failed starts in a row, once a session ended, that the shell calls Start failed. */
+const FAILED_STARTS = 3;
+
+/** `starting`: no session ended since the last start, so a start that fails is Start failed at once. */
+type Told = { kind: "starting" } | { kind: "stopped"; failedStarts: number } | StartFailure;
+
+function toldOf(change: EngineChange): Told {
+  if (change.kind === "stopped") {
+    return { kind: "stopped", failedStarts: 0 };
+  }
+  return change.kind === "failed" ? change : { kind: "starting" };
+}
 
 export const ENGINE_INFO: EngineInfo = { engine: "0.1.0-preview", apiVersion: 1, dataDir: "/Users/preview/Library/Application Support/Bitwire", methods: MAIN_PLUGIN_METHODS, generation: 1 };
 
@@ -47,6 +61,10 @@ export class FakeTransport implements EngineTransport {
   private readonly watchers = new Set<(change: EngineChange) => void>();
   private isUp = false;
   private attempts = 0;
+  /** Starts tried, restarts included. */
+  private starts = 0;
+  /** What every window was last told, as the shell keeps it. */
+  private told: Told = { kind: "starting" };
   /** Each connection the fake opens is the next, as the shell numbers them. */
   private connections = 0;
   /** Changes waiting unanswered, rejected when the connection drops (`holdsChanges`). */
@@ -58,38 +76,71 @@ export class FakeTransport implements EngineTransport {
     this.timers = timers;
   }
 
+  /** Every window of the app shares this one, as they share the shell: a window joining while Start failed is told it, and no start is tried (#433). */
   async connect(): Promise<EngineInfo> {
-    this.attempts += 1;
-    if (this.plan.kind === "refused") {
-      // The desktop shell refuses a start with this shape.
-      throw { cause: this.plan.cause, reason: this.plan.reason };
+    if (this.isUp) {
+      return this.info();
     }
-    if (this.attempts > 1 && !this.isRecovered()) {
-      throw new Error("The engine is not running.");
+    if (this.told.kind === "failed") {
+      throw this.told;
     }
-    if (!this.isUp) {
-      this.connections += 1;
-    }
-    this.isUp = true;
-    if (this.plan.kind === "drops" && this.attempts === 1) {
-      this.timers.after(() => this.drop(), this.plan.afterMs);
-    }
-    return { ...ENGINE_INFO, methods: this.engine.methods, generation: this.connections };
+    return this.start();
   }
 
   async restart(): Promise<EngineInfo> {
     if (this.plan.kind === "up" && this.plan.stopFails === true) {
       // As the shell does when the stop fails: the session is kept and told again (A-5).
       this.announce({ kind: "restarting" });
-      this.announce({ kind: "connected", info: { ...ENGINE_INFO, methods: this.engine.methods, generation: this.connections } });
+      this.announce({ kind: "connected", info: this.info() });
       throw { cause: "The engine didn't stop in time.", reason: "notStopped" };
     }
     this.isUp = false;
     this.announce({ kind: "restarting" });
     this.attempts = 0;
-    const info = await this.connect();
+    // The shell's start takes time: the windows see Restarting engine… before it answers.
+    await Promise.resolve();
+    const info = this.start(this.plan.kind === "up" ? this.plan.restartRefused : undefined);
     this.announce({ kind: "connected", info });
     return info;
+  }
+
+  /** A start, as the shell's: one refused is Start failed, told to every window, unless a session ended and fewer than three starts have failed since. */
+  private start(refusal = this.refusal()): EngineInfo {
+    this.starts += 1;
+    this.attempts += 1;
+    const refused = refusal ?? this.notRunning();
+    if (refused !== undefined) {
+      throw this.failedStart(refused);
+    }
+    this.connections += 1;
+    this.isUp = true;
+    if (this.plan.kind === "drops" && this.attempts === 1) {
+      this.timers.after(() => this.drop(), this.plan.afterMs);
+    }
+    return this.info();
+  }
+
+  private refusal(): StartRefusal | undefined {
+    const isStarting = this.plan.kind === "refused" && this.plan.startsOn !== undefined && this.starts + 1 >= this.plan.startsOn;
+    return this.plan.kind !== "refused" || isStarting ? undefined : { cause: this.plan.cause, reason: this.plan.reason };
+  }
+
+  private notRunning(): StartRefusal | undefined {
+    return this.attempts > 1 && !this.isRecovered() ? { cause: "The engine is not running." } : undefined;
+  }
+
+  private failedStart(refusal: StartRefusal): NotOpen {
+    if (this.told.kind === "stopped" && this.told.failedStarts + 1 < FAILED_STARTS) {
+      this.told = { kind: "stopped", failedStarts: this.told.failedStarts + 1 };
+      return { kind: "stopped", generation: this.connections };
+    }
+    const failed: StartFailure = { kind: "failed", ...refusal, generation: this.connections };
+    this.announce(failed);
+    return failed;
+  }
+
+  private info(): EngineInfo {
+    return { ...ENGINE_INFO, methods: this.engine.methods, generation: this.connections };
   }
 
   watch(listener: (change: EngineChange) => void): () => void {
@@ -138,6 +189,7 @@ export class FakeTransport implements EngineTransport {
   }
 
   private announce(change: EngineChange): void {
+    this.told = toldOf(change);
     for (const watcher of [...this.watchers]) {
       watcher(change);
     }

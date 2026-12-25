@@ -4,6 +4,7 @@
 import { createEffect, createSignal, onCleanup } from "solid-js";
 
 import { createBackoff } from "../detail/retry";
+import { isStale } from "../engine/errors";
 import type { LoadReport } from "../engine/loadFailures";
 import type { EngineApi } from "../engine/rpc.gen";
 import type { EngineTransport } from "../engine/transport";
@@ -36,7 +37,8 @@ export function createHistory(engine: HistoryEngine, hasJobs: () => boolean, rep
         }
       },
       (error: unknown) => {
-        if (!isStopped) {
+        // One lost with an older connection: the reconnection's `events.resync` reads again (#438).
+        if (!isStopped && !isStale(error)) {
           report.failed(error);
           clearTimeout(timer);
           timer = setTimeout(read, nextRetry());

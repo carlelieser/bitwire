@@ -8,8 +8,8 @@
 
 use tauri::{AppHandle, Manager, Runtime, Url};
 
-use crate::activation::{self, Activation};
-use crate::add::{self, Destination, Offer, Pending};
+use crate::activation::{self, Activation, Trigger};
+use crate::add::{self, Destination, Offer, Origin, Pending};
 use crate::{logged, opened, refusals, window};
 
 /// Starts the app with no window, to the tray, as a login item does: the
@@ -84,51 +84,89 @@ pub fn is_window_open(is_visible: bool, is_showing_due: bool) -> bool {
 /// dialog, which takes it as its page starts, and the window first shows.
 pub fn on_first_start<R: Runtime>(app: &AppHandle<R>, argv: &[String]) {
     tell_refused(app, opened::refused_names(argv), window::MAIN);
-    let text = read(&opened::arguments(argv));
+    let read = read(&opened::arguments(argv));
+    tell_empty(app, read.empty_lists, window::MAIN);
     app.state::<Pending>()
-        .push(Destination::Sheet, &Offer::by_start(&text));
+        .push(Destination::Sheet, &Offer::by_start(&read.text));
 }
 
-/// What a second start asks of the running instance.
-struct SecondStart {
-    /// The text its links and files give; `None` when they give none.
+/// What a start or a drop asks of the running instance.
+struct Opening {
+    /// The text its links and files give; `None` when they give none to
+    /// open the add dialog with.
     text: Option<String>,
+    origin: Origin,
+    /// Files on another host.
     refused: Vec<String>,
+    /// Lists with no link in them.
+    empty: Vec<String>,
     activation: Activation,
+}
+
+/// The text to open the add dialog with: none when every list given was
+/// empty, which the person is told instead, never given an empty dialog.
+fn offered(text: String, empty: &[String]) -> Option<String> {
+    (!text.is_empty() || empty.is_empty()).then_some(text)
 }
 
 /// A second start of the app brings the main window forward, on the main
 /// thread, with the activation token it passed on; with links or files to
 /// open, it opens the add dialog with them, which a link always does
 /// (`--hidden` included). Files on another host are told in the window that
-/// comes forward. Its lists are read where it arrives.
+/// comes forward. Its lists are read where it arrives. A list with no link
+/// opens no dialog and is told in the window by its name; with other links
+/// given, the dialog opens with them and tells it.
 pub fn on_second_start<R: Runtime>(app: &AppHandle<R>, argv: Vec<String>) {
     let start = activation::second_start(argv);
     let urls = opened::arguments(&start.argv);
-    let second = SecondStart {
-        text: (!urls.is_empty()).then(|| read(&urls)),
+    let read = (!urls.is_empty()).then(|| read(&urls));
+    let (text, empty) = read.map_or((None, Vec::new()), |read| {
+        (offered(read.text, &read.empty_lists), read.empty_lists)
+    });
+    let opening = Opening {
+        text,
+        origin: Origin::Start,
         refused: opened::refused_names(&start.argv),
+        empty,
         activation: start.activation,
     };
     let target = app.clone();
-    if app
-        .run_on_main_thread(move || open_second(&target, second))
-        .is_err()
-    {
+    if app.run_on_main_thread(move || open(&target, opening)).is_err() {
         logged::said("can't show the main window");
     }
 }
 
-fn open_second<R: Runtime>(app: &AppHandle<R>, second: SecondStart) {
-    let Some(text) = second.text else {
-        window::show(app, &second.activation);
-        return tell_refused(app, second.refused, window::MAIN);
+/// Links or files dropped on the Dock icon open the add dialog as the
+/// person's own drop does; a list with no link opens no dialog and is told
+/// in the window brought forward, by its name.
+pub fn on_dropped<R: Runtime>(app: &AppHandle<R>, urls: &[Url]) {
+    let dropped = opened::dropped(urls, opened::read_list);
+    let opening = Opening {
+        text: offered(dropped.text, &dropped.empty_lists),
+        origin: Origin::Person,
+        refused: Vec::new(),
+        empty: dropped.empty_lists,
+        activation: Activation::by(Trigger::Dock),
+    };
+    open(app, opening);
+}
+
+fn open<R: Runtime>(app: &AppHandle<R>, opening: Opening) {
+    let Some(text) = opening.text else {
+        window::show(app, &opening.activation);
+        tell_refused(app, opening.refused, window::MAIN);
+        return tell_empty(app, opening.empty, window::MAIN);
     };
     let dialog = add::window::dialog_label(app);
-    if add::open(app, &Offer::by_start(&text), &second.activation).is_err() {
+    let offer = Offer {
+        text: &text,
+        origin: opening.origin,
+    };
+    if add::open(app, &offer, &opening.activation).is_err() {
         logged::said("can't open the add dialog");
     }
-    tell_refused(app, second.refused, dialog);
+    tell_refused(app, opening.refused, dialog);
+    tell_empty(app, opening.empty, dialog);
 }
 
 fn tell_refused<R: Runtime>(app: &AppHandle<R>, names: Vec<String>, window: &str) {
@@ -137,9 +175,15 @@ fn tell_refused<R: Runtime>(app: &AppHandle<R>, names: Vec<String>, window: &str
     }
 }
 
-/// The text the arguments give, saying how many were left out, and nothing
-/// of what they hold.
-fn read(urls: &[Url]) -> String {
+fn tell_empty<R: Runtime>(app: &AppHandle<R>, names: Vec<String>, window: &str) {
+    if refusals::tell_empty(app, names, window).is_err() {
+        logged::said("can't tell a window which lists have no links");
+    }
+}
+
+/// What the arguments give, saying how many were left out, and nothing of
+/// what they hold.
+fn read(urls: &[Url]) -> opened::StartText {
     let read = opened::start_text(urls, opened::read_list);
     let left_out = read.ignored + read.network_lines;
     if left_out > 0 {
@@ -148,5 +192,5 @@ fn read(urls: &[Url]) -> String {
             left_out,
         );
     }
-    read.text
+    read
 }

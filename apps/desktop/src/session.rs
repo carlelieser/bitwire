@@ -11,12 +11,13 @@ use tokio::sync::Mutex;
 
 use crate::call_failure::{CallFailure, Rejection};
 use crate::link::{self, EngineInfo, Failure, Folders};
-use crate::tray::{self, Tray, face::Link};
+use crate::tray;
 use crate::update;
 use crate::{crash_reports, notify, settings_file};
 
 mod calls;
 mod change;
+mod current;
 pub mod events;
 mod learning;
 mod restarting;
@@ -24,8 +25,9 @@ mod slot;
 mod stopping;
 
 pub use calls::{call, request, settings};
-pub use change::SessionInfo;
 use change::{Change, announce};
+pub use change::{NotOpen, SessionInfo, StartFailed};
+use current::Current;
 pub use learning::settings_learned;
 use restarting::Restarts;
 pub use restarting::{restart, stop, update, update_from};
@@ -45,6 +47,8 @@ pub struct Connection {
     engine: Mutex<Option<link::Started>>,
     stopper: Box<dyn StopEngine>,
     restarts: Restarts,
+    /// What every window was last told of the session.
+    current: Current,
 }
 
 impl Connection {
@@ -61,6 +65,7 @@ impl Connection {
             engine: Mutex::default(),
             stopper,
             restarts: Restarts::default(),
+            current: Current::default(),
         }
     }
 
@@ -99,25 +104,45 @@ impl Drop for Session {
     }
 }
 
-/// Joins the session, opening it for the first window that asks.
+/// Joins the session, opening it for the first window that asks. With none
+/// open, a window is told the shell's state: while that is Start failed, no
+/// start is tried, and a start that fails is told to every window once it
+/// is Start failed (#433).
 #[tauri::command]
 pub async fn engine_connect<R: Runtime>(
     app: AppHandle<R>,
     state: State<'_, Connection>,
-) -> Result<SessionInfo, Failure> {
+) -> Result<SessionInfo, NotOpen> {
     let mut session = state.session.lock().await;
-    if session.is_some() {
-        return joined(&state, &session);
+    if let Some(open) = session.as_ref() {
+        return Ok(session_info(&state, open));
     }
+    if let Some(failed) = state.current.failed() {
+        return Err(NotOpen::Failed(failed));
+    }
+    let started = start(&app, &state, &mut session).await;
+    started.map_err(|failure| start_refused(&app, &state, failure))
+}
+
+async fn start<R: Runtime>(
+    app: &AppHandle<R>,
+    connection: &Connection,
+    session: &mut Held<'_, Session>,
+) -> Result<SessionInfo, Failure> {
     // Before anything uses the engine it would replace. A failure shows as
     // the update's status; this version still works.
-    drop(update::install_kept(&app, &state.folders()?.data).await);
-    let opened = open(&app, &mut session).await;
-    if opened.is_err() {
-        // The window that asked hears the cause in the answer.
-        app.state::<Tray>().set_link(Link::Stopped);
+    drop(update::install_kept(app, &connection.folders()?.data).await);
+    open(app, session).await
+}
+
+/// What a window is told of a start that failed; Start failed is told to
+/// every window.
+fn start_refused<R: Runtime>(app: &AppHandle<R>, connection: &Connection, failure: Failure) -> NotOpen {
+    let told = connection.current.start_failed(numbered(connection, failure));
+    if let NotOpen::Failed(failed) = &told {
+        announce(app, Change::Failed(failed.clone()));
     }
-    opened
+    told
 }
 
 /// Stops the engine, if one runs, and starts it again.
@@ -155,12 +180,7 @@ pub async fn engine_start_with_default_settings<R: Runtime>(
             if let Err(error) = aside.put_back() {
                 failure.cause = format!("{} {error}", failure.cause);
             }
-            announce(
-                &app,
-                Change::Failed {
-                    failure: failure.clone(),
-                },
-            );
+            announce(&app, Change::Failed(numbered(&connection, failure.clone())));
             Err(failure)
         }
     }
@@ -188,12 +208,15 @@ async fn open<R: Runtime>(
     app: &AppHandle<R>,
     session: &mut Held<'_, Session>,
 ) -> Result<SessionInfo, Failure> {
-    let folders = app.state::<Connection>().folders()?;
+    let connection = app.state::<Connection>();
+    let folders = connection.folders()?;
     let data_dir = folders.data.clone();
     let (client, info, engine) = link::open_owned(&folders, &link::engine_binary()).await?;
+    let mut kept = connection.engine.lock().await;
+    *kept = link::kept(kept.take(), engine);
+    drop(kept);
     crash_reports::hold();
     let events = link::open_events(&data_dir).await?;
-    *app.state::<Connection>().engine.lock().await = engine;
     let client = Arc::new(client);
     let windows = events::Windows::new(app.clone(), data_dir.clone());
     let opened = Session {
@@ -220,10 +243,22 @@ fn joined(connection: &Connection, session: &Held<'_, Session>) -> Result<Sessio
     let open = session
         .as_ref()
         .ok_or_else(|| Failure::from(CallFailure::NotConnected.to_string()))?;
-    Ok(SessionInfo {
+    Ok(session_info(connection, open))
+}
+
+fn session_info(connection: &Connection, open: &Session) -> SessionInfo {
+    SessionInfo {
         info: open.info.clone(),
         generation: connection.session.generation(),
-    })
+    }
+}
+
+/// Start failed for `failure`, with the generation of the last connection opened.
+fn numbered(connection: &Connection, failure: Failure) -> StartFailed {
+    StartFailed {
+        failure,
+        generation: connection.session.generation(),
+    }
 }
 
 fn close<R: Runtime>(app: &AppHandle<R>, session: &mut Held<'_, Session>) {
