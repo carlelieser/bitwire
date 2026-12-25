@@ -433,6 +433,7 @@ Proxies are decided as this section says, but built only in part (see [TODO](TOD
   variables where no portal exists). Bitwire embeds no script engine.
 - Manual HTTP/HTTPS/SOCKS5 with remote DNS; Basic and Digest proxy authentication.
 - Per-host bypass list (per-profile proxy arrives with rules, F-3.6).
+- A manual proxy is never skipped: while it lacks a host or a port, whichever setting turned it on, every download that would use it fails as "proxy not set" and Bitwire doesn't connect directly in its place; this machine and hosts on the bypass list still connect directly.
 - `localhost` and the names under it are this machine: they always go direct, and are never looked up. A link or redirect to an unspecified address (`0.0.0.0`, `::`), which names no host, is refused: at the add as a link Bitwire can't download, and after a redirect as a failed download.
 - A changed proxy setting applies from each download's next request; a request already sent, with its redirects and sign-in answers, finishes under the setting it started with.
 - Credentials in OS keychain.

@@ -1767,6 +1767,11 @@
             "type": "string"
           },
           {
+            "const": "proxy_not_set",
+            "description": "Manual proxy mode has no host or port, so nothing that would use\nthe proxy connects (F-2.5). Carries no host.",
+            "type": "string"
+          },
+          {
             "const": "proxy_refused",
             "description": "The proxy would not connect to the target, or answered with a\nheader that is not its protocol's or is past its bound (F-2.5).",
             "type": "string"

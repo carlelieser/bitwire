@@ -79,6 +79,7 @@ mod privacy_scan;
 mod probe_busy;
 mod proxy_fixed_layers;
 mod proxy_settings;
+mod proxy_writes;
 mod queue_order;
 mod queues;
 mod quiet_release;
