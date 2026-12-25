@@ -134,6 +134,6 @@ impl Jobs {
              stopped, so the latest state of {count} job(s) was not stored; the next start goes on \
              from each one's last stored state"
         );
-        drop(self.warnings.send(line));
+        self.warnings.send(line);
     }
 }

@@ -312,6 +312,23 @@ export interface CategorySetting {
 }
 
 /**
+ * A setting that differs from its default, shown as its kind allows
+ * (FEATURES F-7.3). A secret is never listed.
+ */
+export type ChangedSetting = {
+  key: string;
+  shown: "value";
+  value: ShownValue;
+} | {
+  count: number;
+  key: string;
+  shown: "count";
+} | {
+  key: string;
+  shown: "changed";
+};
+
+/**
  * `job.checkDuplicates`'s result.
  */
 export interface CheckDuplicatesResult {
@@ -517,6 +534,46 @@ export interface CredentialsView {
  */
 export type CutTexts = JobText[];
 
+export interface DiagnosticsCounts {
+  /**
+   * The jobs in each state that has one, in a job's life order; every
+   * job is counted, and none is named.
+   */
+  byState: StateCount[];
+  /**
+   * The built-in categories and the person's.
+   */
+  categories: number;
+  queues: number;
+}
+
+/**
+ * `engine.diagnostics`'s result. Its order follows the engine's state
+ * alone, so the same state gives the same bytes.
+ */
+export interface DiagnosticsResult {
+  /**
+   * The settings whose value in effect differs from their default, in
+   * the order `settings.get` lists them.
+   */
+  changedSettings: ChangedSetting[];
+  counts: DiagnosticsCounts;
+  engine: EngineFacts;
+  /**
+   * Every installed plugin, by id.
+   */
+  plugins: PluginFacts[];
+  /**
+   * The engine's latest warnings, oldest first, each cut to 512 bytes:
+   * a host written `[host]`, the home folder `~`.
+   */
+  warnings: string[];
+  /**
+   * How many warnings since the engine started are older than those.
+   */
+  warningsDropped: number;
+}
+
 /**
  * The volume a `disk_full` pause found full.
  */
@@ -563,6 +620,18 @@ export type Edge = "top" | "bottom";
  * How far `engine.jobs` reaches.
  */
 export type EngineAccessLevel = "read" | "write" | "control";
+
+export interface EngineFacts {
+  /**
+   * The schema of the engine's database.
+   */
+  schemaVersion: number;
+  /**
+   * Whole seconds since the engine started.
+   */
+  uptimeSeconds: number;
+  version: string;
+}
 
 /**
  * The engine's limits in effect: what `engine.setLimits` answers.
@@ -1504,6 +1573,15 @@ export interface PluginChangedEvent {
 export type PluginDone = Record<string, unknown>;
 
 /**
+ * An installed plugin: its id, its version, and whether it is on.
+ */
+export interface PluginFacts {
+  id: string;
+  isEnabled: boolean;
+  version: string;
+}
+
+/**
  * `plugin.inspect`: a package read and checked, nothing installed and
  * none of its code run. Its capabilities are all `revoked` or
  * `unavailable`, and its status `disabled`.
@@ -2330,6 +2408,11 @@ export interface SettingsView {
 }
 
 /**
+ * A changed setting's value, as `settings.get` writes it.
+ */
+export type ShownValue = number | boolean | string;
+
+/**
  * How many bytes a refused value held, and the most it may hold.
  */
 export interface SizeExceeded {
@@ -3127,6 +3210,13 @@ export class EngineApi {
    */
   engineSetLimits(params: EngineSetLimitsParams = {}): Promise<EngineLimits> {
     return this.caller.call("engine.setLimits", params) as Promise<EngineLimits>;
+  }
+
+  /**
+   * The engine's part of a diagnostics file: versions, uptime, counts, changed settings, plugins, and recent warnings; nothing of a job, no path, no secret.
+   */
+  engineDiagnostics(): Promise<DiagnosticsResult> {
+    return this.caller.call("engine.diagnostics") as Promise<DiagnosticsResult>;
   }
 
   /**

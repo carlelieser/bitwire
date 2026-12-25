@@ -4479,7 +4479,25 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
   folder is told both as the platform gives it and by the path it
   resolves to, as the engine names its data folder by its resolved path
   (§9.1). The RPC error-text rule (§9.3) is for RPC errors, not the log.
-- `engine.diagnostics` RPC returns a redacted bundle for bug reports.
+- `engine.diagnostics` (`admin`) returns a redacted JSON summary, the
+  engine's part of the diagnostics file (FEATURES F-7.3); `bw-diagnostics`
+  writes the file, and is not built yet. The summary is built from typed
+  fields, never by scrubbing text, and the same state gives the same
+  bytes. It holds the engine's version, its database's schema and its
+  uptime on the engine's clock; the jobs counted by state, every job
+  counted and none named, and the number of queues and categories; each
+  setting that differs from its default, by key, in `settings.get`'s
+  order, shown as the closed table `SETTING_DIAGNOSTICS` (`bw-core`) says:
+  a number, a switch or a choice from a fixed list with its value (a
+  size, a duration or a speed is a number), a list with its count, a path
+  or free text only as changed, a secret not at all, and a key the table
+  lacks only as changed; each plugin's id, version and whether it is on,
+  by id; and the engine's latest 100 warnings, oldest first, with
+  `warningsDropped` counting the older ones. The warnings are kept in
+  memory only, as typed lines, and written at the call in the
+  diagnostics form: a host as `[host]`, the home folder as `~`, each cut
+  at a character to 512 bytes. Nothing in it is sent anywhere. Plugin
+  faults are not in it yet.
 - Crash reports (FEATURES F-7.3) are written on this machine and sent
   nowhere. `bitwired`, the desktop shell, and the CLI each install the
   panic hook of `bw-crash` (a crate of the client layer, which all three

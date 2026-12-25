@@ -5,6 +5,7 @@
 
 mod bounds;
 mod categories;
+mod changed;
 mod conflicts;
 mod entries;
 mod keys;

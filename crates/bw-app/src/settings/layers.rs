@@ -215,6 +215,11 @@ impl Resolved {
         }
     }
 
+    /// The built-in defaults, under every layer.
+    pub fn defaults(&self) -> &Settings {
+        &self.defaults
+    }
+
     /// The managed policy and what it names that is left out.
     pub fn policy(&self) -> Option<PolicyView> {
         self.policy.view()
