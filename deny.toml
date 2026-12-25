@@ -68,3 +68,8 @@ allow = ["MPL-2.0"]
 [[licenses.exceptions]]
 crate = "ksni"
 allow = ["Unlicense"]
+
+# fuzz harness only, never shipped; NCSA is OSI and FSF approved (A-127 dev-only)
+[[licenses.exceptions]]
+crate = "libfuzzer-sys"
+allow = ["NCSA"]
