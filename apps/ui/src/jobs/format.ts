@@ -162,7 +162,11 @@ const ERROR_DETAILS: Record<string, string> = errorDetails;
 const FAILURE_DETAILS: Record<string, string> = failureDetails;
 
 /** Failure details the catalogue words, by message id, before the JSON the shell reads too (P-130). */
-const CATALOGUED_DETAILS: Partial<Record<string, string>> = { proxy_not_set: "jobs-failed-proxy-not-set" };
+const CATALOGUED_DETAILS: Partial<Record<string, string>> = {
+  proxy_not_set: "jobs-failed-proxy-not-set",
+  revoked_certificate: "jobs-failed-certificate-withdrawn",
+  revocation_unknown: "jobs-failed-certificate-status-unknown",
+};
 
 /** What follows the Failed label: the detail's words, else the kind's, else the kind itself. */
 function failedDetail(error: JobView["error"]): string {

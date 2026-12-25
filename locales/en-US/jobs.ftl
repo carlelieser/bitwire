@@ -2,6 +2,10 @@
 
 # What follows "Failed · " in the State column: manual proxy mode with no host or port (P-130).
 jobs-failed-proxy-not-set = proxy not set
+# The same, for a site's certificate that the authority that issued it withdrew (P-164).
+jobs-failed-certificate-withdrawn = certificate withdrawn
+# The same, for a site's certificate whose withdrawal the system couldn't check (P-164).
+jobs-failed-certificate-status-unknown = certificate status unknown
 
 ## A job action whose connection closed before the engine answered (P-122).
 ## One message per action: -named for the one download it was for, by name;

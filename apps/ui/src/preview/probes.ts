@@ -51,6 +51,8 @@ const FAILURES: readonly (readonly [string, ErrorCause, (host: string) => string
     { kind: "tls", detail: "untrusted_certificate" },
     (host) => `TLS with ${host} failed: client error (Connect): invalid peer certificate: UnknownIssuer`,
   ],
+  ["withdrawn", { kind: "tls", detail: "revoked_certificate" }, (host) => `the certificate of ${host} was withdrawn by the authority that issued it`],
+  ["revocation-unknown", { kind: "tls", detail: "revocation_unknown" }, (host) => `bitwire couldn't check whether the certificate of ${host} is still valid`],
 ];
 
 /** How long the engine waits for a connection before it answers `connections_in_use`. */
