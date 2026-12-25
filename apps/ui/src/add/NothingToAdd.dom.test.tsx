@@ -2,16 +2,18 @@
 // and Download itself, which stays focusable while it says so.
 
 import { render, screen, within } from "@solidjs/testing-library";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { fakeApi, type Reply } from "../request/fakeApi";
 import { isUnavailable, person, settleReads } from "../testing/user";
 import { AddDialog } from "./AddDialog";
+import { PROBE_DELAY_MS } from "./prober";
 
 const OWNED = ["https://files.example/a-small.zip", "https://files.example/b-small.zip"];
 const NEW = "https://files.example/new-small.zip";
 const MAGNET = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567";
 const BROKEN = "https://files.example/a-broken.tar";
+const TOO_LONG = `https://files.example/${"a".repeat(64 * 1024 + 1)}`;
 const ALL_SKIPPED = "Nothing to add: these links are already in downloads.";
 const NONE_CHECKED = "Select a link to download.";
 const NO_LINKS = "Paste or type a link to download.";
@@ -75,6 +77,34 @@ describe("the line beside Download when nothing is left to add", () => {
     expect(shown()).toEqual([NONE_CHECKED]);
   });
 
+  it("still says none can be downloaded after a failed row is ticked and unticked", async () => {
+    await open([BROKEN]);
+    const user = person();
+    await user.click(row(0).getByRole("checkbox"));
+    await user.click(row(0).getByRole("checkbox"));
+
+    expect(shown()).toEqual([NONE_FIT]);
+  });
+
+  it("says none can be downloaded yet when the only row is a link too long for the engine", async () => {
+    await open([TOO_LONG]);
+
+    expect(shown()).toEqual([NONE_FIT]);
+  });
+
+  it("puts the skipped duplicates first when a row that can't be downloaded is beside them", async () => {
+    await open([...OWNED, MAGNET]);
+
+    expect(shown()).toEqual([ALL_SKIPPED]);
+  });
+
+  it("says nothing while a probe has not answered", async () => {
+    const held: Reply = ([method], reply) => (method === "job.probe" ? new Promise(() => undefined) : reply);
+    await open([NEW], held);
+
+    expect(shown()).toEqual([]);
+  });
+
   it("says nothing while one row among skipped ones adds a download", async () => {
     await open([...OWNED, NEW]);
 
@@ -120,14 +150,20 @@ describe("the status region of that line", () => {
     expect(region().contains(screen.getByText(NONE_CHECKED))).toBe(true);
   });
 
-  it("is not written again by typing that leaves the reason as it was", async () => {
+  it("is not written again when a row is added that leaves the reason as it was", async () => {
     await open(OWNED);
+    const message = screen.getByText(ALL_SKIPPED);
     const observer = new MutationObserver(() => undefined);
     observer.observe(region(), { subtree: true, childList: true, characterData: true, attributes: true });
+    const field = screen.getByLabelText("Links");
 
-    await person().type(screen.getByLabelText("Links"), "{Enter}");
+    await person().click(field);
+    await person().paste(`\n${MAGNET}`);
+    await vi.advanceTimersByTimeAsync(PROBE_DELAY_MS);
 
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
     expect(observer.takeRecords()).toEqual([]);
+    expect(screen.getByText(ALL_SKIPPED)).toBe(message);
   });
 });
 
@@ -152,6 +188,18 @@ describe("Download while there is nothing to add", () => {
     download().focus();
     await user.keyboard("{Enter}");
     await user.keyboard(" ");
+    await user.keyboard("{Control>}{Enter}{/Control}");
+    await settleReads();
+
+    expect(added).toEqual([]);
+  });
+
+  it("adds nothing on Enter or Ctrl+Enter in the Links field", async () => {
+    const { added } = await open(OWNED);
+    const user = person();
+
+    await user.click(screen.getByLabelText("Links"));
+    await user.keyboard("{Control>}{Enter}{/Control}");
     await settleReads();
 
     expect(added).toEqual([]);

@@ -9,7 +9,7 @@ import type { DuplicateTransport } from "./duplicates";
 import { addRefusal } from "./addRefusal";
 import { createEntries, createSelection } from "./entries";
 import { createFolderField } from "./folderField";
-import { blocksAdding, type Entry, isCheckable, toAdd } from "./model";
+import { blocksAdding, type Entry, canBeDownloaded, toAdd } from "./model";
 import { createPathRefusals, type PathRefusals } from "./pathRefusal";
 import { nextWhere, type RowReader } from "./rows";
 import { sizeShare } from "./space";
@@ -133,7 +133,7 @@ export function createAddForm(api: EngineApi, initial: string, options: AddFormO
   const [isSubmitting, setSubmitting] = createSignal(false);
   const paths = createPathRefusals(field.folder);
   const isBlocked = (entry: Entry) => blocksAdding(entry) || paths.isRefused(entry) || plugins.blocker(entry) !== undefined;
-  const contribution = (entry: Entry) => ({ rows: 1, checkable: isCheckable(entry) ? 1 : 0, checked: entry.isChecked ? 1 : 0, toAdd: toAdd([entry]).length, blocked: isBlocked(entry) ? 1 : 0, pathRefused: paths.isRefused(entry) ? 1 : 0, ...sizeShare(entry) });
+  const contribution = (entry: Entry) => ({ rows: 1, downloadable: canBeDownloaded(entry) ? 1 : 0, checked: entry.isChecked ? 1 : 0, toAdd: toAdd([entry]).length, blocked: isBlocked(entry) ? 1 : 0, pathRefused: paths.isRefused(entry) ? 1 : 0, ...sizeShare(entry) });
   const tally = createTally(list, contribution);
   const limits = options.limits ?? DEFAULT_LIMITS;
   // Only plugins' batch steps care how many calls a Download makes, so without plugins no row's bytes are counted.
@@ -150,7 +150,7 @@ export function createAddForm(api: EngineApi, initial: string, options: AddFormO
     if (tally.amount("rows") === 0) {
       return "empty";
     }
-    return tally.amount("checkable") === 0 ? "unavailable" : "unchecked";
+    return tally.amount("downloadable") === 0 ? "unavailable" : "unchecked";
   };
   const isReady = () => nothingToAdd() === undefined && tally.amount("blocked") === 0 && !plugins.blocksShared();
   const canSubmit = () => isReady() && field.isFolderValid() && !isSubmitting();

@@ -18,7 +18,7 @@ export async function settleReads(): Promise<void> {
   await vi.advanceTimersByTimeAsync(0);
 }
 
-/** Whether a button is unavailable by `aria-disabled`: still focusable, and doing nothing when pressed. */
+/** Whether a button is `aria-disabled="true"`: still focusable, doing nothing when pressed. `false` does not show it is not truly `disabled`: check `hasAttribute("disabled")` for that. */
 export function isUnavailable(button: HTMLElement): boolean {
   return button.getAttribute("aria-disabled") === "true";
 }

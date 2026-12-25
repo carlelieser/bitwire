@@ -6,9 +6,9 @@ import { type Accessor, createEffect, createMemo, createSignal, For, on, onMount
 import { useCategories } from "../categories/context";
 import type { LiveCategories } from "../categories/list";
 import { Button, FieldMessage, InlineAlert, Panel, Select, Sheet, SplitButton } from "../components";
-import { message } from "../i18n";
 import { isComposingKey } from "../components/composition";
 import type { EngineApi, QueueView } from "../engine/rpc.gen";
+import { message } from "../i18n";
 import type { DuplicateTransport } from "./duplicates";
 import type { SizeBase } from "../jobs/format";
 import { useAvailablePlugins } from "../plugins/context";
@@ -192,7 +192,13 @@ function ShortageAlert(props: AddBodyProps) {
 
 /** What the line beside Download says, by why nothing is left to add (FEATURES §5 "Add dialog"). */
 function nothingToAddText(reason: NothingToAdd): string {
-  return message(`add-nothing-to-add-${reason}`);
+  const texts: Record<NothingToAdd, string> = {
+    skipped: message("add-nothing-to-add-skipped"),
+    unchecked: message("add-nothing-to-add-unchecked"),
+    empty: message("add-nothing-to-add-empty"),
+    unavailable: message("add-nothing-to-add-unavailable"),
+  };
+  return texts[reason];
 }
 const NOTHING_TO_ADD_ID = "add-nothing-to-add";
 
