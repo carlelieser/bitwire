@@ -12,11 +12,9 @@ import { useCover } from "./cover";
 import { rememberOpener } from "./sheetFocus";
 import { ignoreTypedAhead } from "./typedAhead";
 
-/** An option the person sets before confirming. */
 export interface ConfirmCheck {
   id: string;
   label: Words;
-  /** Checked when the dialog opens. */
   isOn: boolean;
 }
 
@@ -25,7 +23,6 @@ export interface ConfirmDialogProps {
   /** The plugin whose question this is: its "From {plugin}" line starts the title (PLUGINS §7.5). */
   fromPlugin?: string | undefined;
   body: Words;
-  /** The button that changes nothing. */
   keep: string;
   confirm: string;
   /** `destructive` unless given; `primary` for a confirm that grants or opens rather than removes (DESIGN §4.1). */
@@ -33,32 +30,23 @@ export interface ConfirmDialogProps {
   checks?: ConfirmCheck[];
   /** The id of a check the confirm button needs on, as "I understand…" before a high-risk grant. */
   requires?: string;
-  /** A warning shown above the checks. */
   warning?: Words | undefined;
-  /** The confirm button is off, as when what it would do cannot be done yet. */
   isConfirmOff?: boolean;
-  /**
-   * Confirming leaves the dialog open. When `onConfirm` returns a promise, the dialog waits for it: the confirm button keeps the focus, reads `busy`
-   * and takes no second press, the safe button and `Esc` do nothing, and the dialog closes when the promise ends with no refusal, or shows the
-   * refusal with the focus on the safe button. Without a promise, the caller closes the dialog.
-   */
+  /** Confirming waits for the promise `onConfirm` returns, then closes unless it was refused; without a promise the caller closes the dialog. */
   isHeld?: boolean;
-  /** What the confirm button reads while the engine is asked: its verb with "…", as "Removing…". */
+  /** The confirm button's text while the engine is asked, as "Removing…". */
   busy?: string;
-  /** What a refusal that is not one says: the engine may or may not have done it (P-122). It shows in the warning style, with this text when given. */
+  /** For a refusal where the engine may or may not have done it; shown in the warning style. */
   unknownText?: Words;
-  /** The refusal comes first, above the body, where the person is already reading. */
   isProblemAtTop?: boolean;
-  /** Where closing gives the focus back to when it was lost, for a question raised from a field and not from a button; else to what had it when the dialog opened. */
+  /** Takes the focus back on close when it was lost, for a question raised from a field and not from a button. */
   opener?: () => HTMLElement | null | undefined;
-  /** Where the focus goes when what had it is gone (P-142): the main region of the window. */
+  /** The main region of the window, for when what had the focus is gone. */
   fallbackFocus?: () => void;
   onClose: () => void;
-  /** The ids of the checked options, when confirmed. A held dialog's work answers `undefined` when done, or why it was not. */
   onConfirm: (checked: ReadonlySet<string>) => void | Promise<Problem | undefined>;
 }
 
-/** Which options are checked, starting from their defaults. */
 function createChecked(checks: readonly ConfirmCheck[]) {
   const [checked, setChecked] = createSignal<ReadonlySet<string>>(new Set(checks.filter((check) => check.isOn).map((check) => check.id)));
   const toggle = (id: string, isOn: boolean) => {
@@ -83,7 +71,6 @@ function Options(props: { checks: readonly ConfirmCheck[]; options: ReturnType<t
   );
 }
 
-/** Why the engine did not do it: a refusal, or, when it may have done it before the connection closed, a warning that says so (P-122). */
 function RefusalAlert(props: { problem: Problem; unknownText: Words | undefined }) {
   const isUnknown = () => isUnknownProblem(props.problem);
   const words = () => (isUnknown() ? (props.unknownText ?? problemText(props.problem)) : problemText(props.problem));
@@ -94,7 +81,7 @@ function RefusalAlert(props: { problem: Problem; unknownText: Words | undefined 
   );
 }
 
-/** A modal question; the safe button has the focus, so Enter and Esc both keep things as they are. */
+/** The safe button has the focus, so Enter and Esc both keep things as they are. */
 export function ConfirmDialog(props: ConfirmDialogProps) {
   let content: HTMLDivElement | undefined;
   const focusSafeButton = (event: Event) => {
@@ -137,7 +124,7 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
     }
   };
   const cover = useCover();
-  // Back from Start failed, the question may no longer hold: it closes, unless it holds the engine's unknown outcome, which is read first (P-159).
+  // Back from Start failed the question may no longer hold, so it closes, unless it holds an unknown outcome that is read first.
   const holdsUnknown = () => {
     const shown = problem();
     return shown !== undefined && isUnknownProblem(shown);

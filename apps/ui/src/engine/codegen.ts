@@ -49,7 +49,6 @@ export function generate(document: OpenRpc): string {
   return [HEADER, ...types, ...params, events(document), client(document)].join("\n");
 }
 
-/** `job.add` becomes `JobAdd`. */
 function pascal(method: string): string {
   return method
     .split(/[._]/)
@@ -57,7 +56,6 @@ function pascal(method: string): string {
     .join("");
 }
 
-/** `job.add` becomes `jobAdd`. */
 function camel(method: string): string {
   const name = pascal(method);
   return name.charAt(0).toLowerCase() + name.slice(1);
@@ -95,7 +93,6 @@ function objectBody(schema: Schema, indent: string): string {
   return `{\n${fields.join("\n")}\n${indent}}`;
 }
 
-/** Quotes keys that are not identifiers, such as `"connections.per_job"`. */
 export function propertyName(field: string): string {
   return /^[A-Za-z_$][\w$]*$/.test(field) ? field : JSON.stringify(field);
 }

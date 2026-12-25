@@ -1,5 +1,5 @@
 // A plugin's folder field when the picker gives a path that isn't valid
-// text: said under the field, the typed value kept (#617, P-146).
+// text: said under the field, the typed value kept (#617).
 
 import { screen } from "@solidjs/testing-library";
 import { expect, it } from "vitest";

@@ -8,7 +8,7 @@ import { capabilitySentence, extensionLine } from "./sentences";
 const capability = (name: CapabilityView["name"], scope: CapabilityView["scope"], risk: CapabilityView["risk"] = "medium"): CapabilityView => ({ name, scope, risk, isOptional: false, state: "granted" });
 
 describe("capability sentences", () => {
-  it("say each capability as FEATURES' install review table does", () => {
+  it("say each capability in the install review's words", () => {
     expect(capabilitySentence(capability("network", { hosts: ["api.github.com", "github.com"] }))).toBe("Connect to api.github.com and github.com");
     expect(capabilitySentence(capability("network", { isAnyHost: true }))).toBe("Connect to any website");
     expect(capabilitySentence(capability("network", { hosts: ["nas.local"], isLocal: true }))).toBe("Connect to devices on your network: nas.local");
@@ -31,7 +31,7 @@ describe("capability sentences", () => {
 });
 
 describe("what a package adds", () => {
-  it("says a notifier as FEATURES' install review does", () => {
+  it("says a notifier in the install review's words", () => {
     expect(plain(extensionLine({ kind: "notifier", name: "alerts" }))).toBe("Sends alerts about your downloads: alerts");
   });
 });

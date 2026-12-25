@@ -1,7 +1,3 @@
-// The installed plugins and what each adds to the app, kept current from
-// `plugin.changed` (PLUGINS §7.5). Every surface reads this one list. With a
-// gateway that has no plugins it calls nothing and stays empty.
-
 import { LinkError, reasonOf } from "../engine/errors";
 import type { Scheduler } from "../engine/scheduler";
 import { createBackoff } from "../detail/retry";
@@ -29,7 +25,6 @@ export type ContributionsState =
   | { kind: "loaded"; entries: readonly PluginEntry[]; canSideload: boolean }
   | { kind: "failed"; reason: string };
 
-/** Changes after which the list is read again. */
 const LIST_CHANGES: ReadonlySet<string> = new Set(["installed", "uninstalled", "enabled", "disabled", "updated", "faulted", "settings"]);
 
 /** Statuses in which the plugin runs: one awaiting approval of an update still runs its old version (PLUGINS §4). */
@@ -41,7 +36,6 @@ function described(plugin: PluginView, document: unknown, saved: PluginSettingsR
   return checked.isValid ? { plugin, description: checked.value, settings: saved.values, userInfoRemoved: saved.userInfoRemoved ?? [] } : { plugin, problem: checked.problem };
 }
 
-/** One read of the list, and the backoff of a description asked again after the link dropped. */
 interface Asking {
   read: number;
   backoff: () => number;
@@ -66,7 +60,6 @@ export class PluginContributions {
     return this.state;
   }
 
-  /** Every plugin's entry, or none while the list is not loaded. */
   get entries(): readonly PluginEntry[] {
     return this.state.kind === "loaded" ? this.state.entries : [];
   }
@@ -76,7 +69,6 @@ export class PluginContributions {
     return () => this.listeners.delete(listener);
   }
 
-  /** Reads the list and follows changes; does nothing without plugins. */
   start(): void {
     if (!this.gateway.isAvailable) {
       return;
@@ -91,7 +83,6 @@ export class PluginContributions {
     this.stops.splice(0).forEach((stop) => stop());
   }
 
-  /** Reads the list, then each description on its own: after `refresh` effects and changes. */
   reload(): void {
     this.clearTimers();
     const mine = ++this.read;
@@ -133,7 +124,7 @@ export class PluginContributions {
     }
   }
 
-  /** A list that never loaded says why and tries again on the detail pane's backoff; a loaded one stays as it is (FEATURES §5). */
+  /** A list that never loaded says why and tries again on the detail pane's backoff; a loaded one stays as it is. */
   private failed(reason: string): void {
     if (this.state.kind === "loaded") {
       return;

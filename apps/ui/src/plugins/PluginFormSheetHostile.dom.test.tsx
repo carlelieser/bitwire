@@ -1,6 +1,5 @@
 // The plugin form sheet with many choices and groups, and with a hostile
-// form. Each test's order is the gated gateway's and gated send's answers,
-// and the manual scheduler.
+// form.
 
 import { screen } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";

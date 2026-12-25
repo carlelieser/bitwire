@@ -22,7 +22,6 @@ export function reviewOf(inspected: PluginInspectResult): PluginInspectResult {
   return { ...inspected, plugin: cleanPluginView(inspected.plugin), extensions };
 }
 
-/** The file's name as "Couldn't install {file}" says it. */
 export const fileName = (path: string) => path.split(/[\\/]/).at(-1) ?? path;
 
 export interface InstallReviewProps {

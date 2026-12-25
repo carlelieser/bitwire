@@ -1,6 +1,4 @@
-// One open plugin form as a state machine (PLUGINS §7, §7.5): its values,
-// option sources, a send or a button under way, and what happens when the
-// plugin changes underneath it. The sheet only draws `view` and calls in.
+// The sheet only draws `view` and calls in.
 
 import type { Scheduler } from "../engine/scheduler";
 import { type Effect, effectsOf } from "./effects";
@@ -94,12 +92,7 @@ export class FormSession {
     return new Map([...this.state.options].flatMap(([id, state]) => (state.kind === "loaded" ? [[id, state.choices] as const] : [])));
   }
 
-  /**
-   * Sends the form once the client's own checks pass, but for saved values
-   * left as they were, which are not sent; one send at a time.
-   * `confirm` is asked only after they pass, and sends when it calls `send`,
-   * as when saving would let the plugin reach a new host.
-   */
+  /** `confirm` is asked only after the client's checks pass, and sends when it calls `send`, as when saving would let the plugin reach a new host. */
   submit(confirm: (send: () => void) => void = (send) => send()): void {
     if (!this.canCall) {
       return;
@@ -120,7 +113,6 @@ export class FormSession {
     this.settle(this.deps.send(sentValues(this.state.form, this.loadedChoices())), true);
   }
 
-  /** Runs a `button` field's action with the form's values now (PLUGINS §7.2). */
   press(fieldId: string): void {
     const field = this.state.form.fields.find((candidate) => candidate.id === fieldId);
     if (field?.type !== "button" || !this.canCall) {
@@ -157,12 +149,7 @@ export class FormSession {
     this.set({ pending: { kind: "none" }, form, failure: failure.kind === "fields" ? undefined : failure });
   }
 
-  /**
-   * The plugin was turned off or on, removed, or updated: with the new
-   * description's fields, or without any when that description was refused.
-   * A removed or refused form never opens again; an update leaves a form
-   * that is turned off as it is.
-   */
+  /** A removed or refused form never opens again; an update leaves a form that is turned off as it is. */
   pluginChanged(change: "enabled" | "disabled" | "uninstalled" | "updated", fields?: readonly Field[]): void {
     const isFinal = this.state.availability === "removed" || this.state.availability === "refused";
     if (isFinal) {

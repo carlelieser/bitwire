@@ -4,7 +4,6 @@ import { Prose } from "../components";
 import { message, sentence } from "../i18n";
 import type { Connection } from "./connection";
 
-/** The status bar's words for the connection. */
 export function StatusText(props: { connection: Connection }) {
   return (
     <Switch fallback={<span>{message("engine-status-connecting")}</span>}>

@@ -1,7 +1,5 @@
-// The downloads a plugin failed for want of a sign-in, retried once the
-// person signs in to it from one of them (FEATURES §5 "Overview"). They are
-// read from the engine when the sign-in is done, so what the window shows
-// or selects by then changes nothing.
+// The downloads to retry are read from the engine when the sign-in is done, so
+// what the window shows or selects by then changes nothing.
 
 import { engineData } from "../engine/errors";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
@@ -43,12 +41,7 @@ const WENT: ReadonlySet<string> = new Set(["not_found", "invalid_state"]);
 
 const isWent = (error: unknown) => WENT.has(engineData(error)?.kind ?? "");
 
-/**
- * Retries every download that waits on the plugin's sign-in. One removed or
- * retried between the read and the retry makes the engine refuse the call
- * whole, or stop it midway; then the downloads are read again and the rest
- * retried, once, and a download that simply went is never reported.
- */
+/** A download removed or retried between the read and the retry makes the engine refuse or stop midway; the rest are read again and retried once. */
 export async function retryWaiting(jobs: SignInJobs, gateway: Pick<PluginGateway, "jobFields">, pluginId: string): Promise<void> {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const ids = await waitingOnSignIn(jobs, gateway, pluginId);

@@ -1,7 +1,6 @@
 // The main window's plugin surfaces by pointer and keyboard: the context
 // menu's group, the palette's Plugin actions, the detail pane's pause and
-// panels, and the sheets the actions open. Each test's order is the gated
-// gateway's answers; nothing changes without plugins.
+// panels, and the sheets the actions open; nothing changes without plugins.
 
 import { render, screen, within } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it } from "vitest";

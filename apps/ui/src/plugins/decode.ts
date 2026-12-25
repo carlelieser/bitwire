@@ -1,6 +1,5 @@
-// A plugin's ui-schema v1 document and form documents (PLUGINS §7), checked
-// before anything is drawn. One that fails is refused whole: the plugin's UI
-// contribution is off, and nothing else of the app changes (PLUGINS §7.2).
+// A document that fails its check is refused whole: the plugin's UI
+// contribution is off, and nothing else of the app changes.
 
 import { fieldsAt } from "./decodeFields";
 import { depthOf, isNumber, JsonReader, Malformed, UNKNOWN_CHOICE } from "./json";
@@ -9,7 +8,6 @@ import type { Column, ContextAction, Description, ExtensionFields, Field, Format
 export const DOCUMENT_BOUNDS = {
   /** PLUGINS §3.2: a document's JSON text, in bytes. */
   bytes: 64 * 1024,
-  /** How deep objects and lists may nest. */
   depth: 8,
   groups: 32,
   columns: 16,
@@ -138,12 +136,10 @@ function checked<T>(raw: unknown, read: (reader: JsonReader) => T): Checked<T> {
   }
 }
 
-/** A `ui.describe` document as `plugin.ui` sent it. */
 export function checkDescription(raw: unknown): Checked<Description> {
   return checked(raw, descriptionOf);
 }
 
-/** A `show-form` or `needs-input` form document. */
 export function checkForm(raw: unknown): Checked<FormDocument> {
   return checked(raw, formOf);
 }

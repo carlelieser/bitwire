@@ -1,7 +1,3 @@
-// The links and sign-ins a plugin asks a window to open (FEATURES §5
-// "Plugins"): the question that names where each goes, and the sheet that
-// waits for a sign-in in the browser until `plugin.changed` ends it.
-
 import { endSentence, reasonOf } from "../engine/errors";
 import { sentence, type Words } from "../i18n";
 import type { PluginChangedEvent } from "./wire";
@@ -18,7 +14,7 @@ export interface OpenSignIn {
   isFromFailedJob?: boolean;
 }
 
-/** A link or a sign-in a plugin asked to open, waiting for **Open** (FEATURES §5 "Plugins"). */
+/** A link or a sign-in a plugin asked to open, waiting for **Open**. */
 export interface AskedLink {
   pluginName: string;
   url: string;
@@ -54,13 +50,7 @@ export interface PluginLinksDeps {
   signedIn: (signIn: OpenSignIn, effects: unknown[]) => void;
 }
 
-/**
- * Questions are asked one at a time, in the order they came: a sign-in
- * waits its turn, while a plain link that comes as another question waits
- * is dropped, so the question can't change under the person's pointer.
- * Each sign-in is kept by its id from **Open** until the engine ends it, so
- * its outcome finds it whichever is on screen; the sheet shows the oldest.
- */
+/** A plain link arriving while a question waits is dropped, so the question can't change under the person's pointer. */
 export class PluginLinks {
   private questions: AskedLink[] = [];
   private readonly pending = new Map<string, OpenSignIn>();

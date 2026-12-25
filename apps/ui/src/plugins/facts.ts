@@ -1,11 +1,7 @@
-// A job as a plugin's `when` predicates see it (PLUGINS §7.3), from the job
-// the engine reports and the plugin fields it carries.
-
 import type { JobView } from "../engine/rpc.gen";
 import type { JobFacts } from "./evaluate";
 import type { JobPluginFields } from "./wire";
 
-/** `job.host` and `job.scheme` of a link. */
 export function urlParts(input: string): { host?: string; scheme?: string } {
   if (!URL.canParse(input)) {
     return {};

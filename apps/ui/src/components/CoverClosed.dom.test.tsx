@@ -1,6 +1,4 @@
-// A menu, a select or a popover open when Start failed covers the window stays
-// closed after the restart, and focus is on the control that opened it (P-163,
-// P-145).
+// A menu, select or popover open when Start failed covers the window stays closed after the restart.
 
 import { render, screen } from "@solidjs/testing-library";
 import { createSignal } from "solid-js";
@@ -13,7 +11,6 @@ import { Popover } from "./Popover";
 import { Select } from "./Select";
 import { SplitButton } from "./SplitButton";
 
-/** The window under a cover the test turns on and off; `restart` is the engine coming back from Start failed. */
 function covered(children: () => import("solid-js").JSX.Element) {
   const [isOn, setOn] = createSignal(false);
   const [restarts, setRestarts] = createSignal(0);

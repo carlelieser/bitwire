@@ -1,7 +1,4 @@
-// Start with default settings over one fake shell shared by two windows
-// (#462): pressed after another window started the engine, the settings are
-// kept, the window joins, and a toast says why; pressed on the failed start
-// still shown, the engine starts without them.
+// Two windows share one fake shell (#462): after another window started the engine, the settings are kept.
 
 import { fireEvent, render, within } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -30,7 +27,6 @@ class StillObserver {
 
 type Window = ReturnType<typeof within>;
 
-/** The main window and Settings over one shell and the engine connection they share. */
 async function twoWindows(connection: ConnectionPlan): Promise<{ main: Window; settings: Window; calls: ShellCalls }> {
   vi.stubGlobal("ResizeObserver", StillObserver);
   localStorage.clear();

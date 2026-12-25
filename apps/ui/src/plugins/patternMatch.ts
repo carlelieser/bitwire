@@ -1,6 +1,4 @@
-// Runs a pattern tree as a Thompson automaton (PLUGINS §7.5). The tree's
-// size is measured before anything is built, and building takes exactly that
-// many steps. A match visits each state at most once per position, so it
+// Thompson automaton: a match visits each state at most once per position, so it
 // takes at most size × (length + 1) steps whatever the pattern.
 
 import { type CharClass, parsePattern, type PatternNode } from "./pattern";
@@ -247,11 +245,7 @@ export interface PatternRun {
   isOverBudget: boolean;
 }
 
-/**
- * Matches anywhere in the text unless `^` and `$` pin it. At each position
- * the start's states are entered first, then the previous position's
- * transitions are followed, so no state is counted twice at one position.
- */
+/** Entering the start's states before following transitions keeps any state from being counted twice at a position. */
 export function runPattern(matcher: Matcher, text: string, budget: number = PATTERN_BOUNDS.steps): PatternRun {
   const points = [...text].map((char) => char.codePointAt(0) ?? 0);
   if (points.length > matcher.maxLength) {
@@ -279,7 +273,6 @@ export function runPattern(matcher: Matcher, text: string, budget: number = PATT
   return { isMatch: false, steps: walk.steps, isOverBudget: false };
 }
 
-/** Whether the text matches anywhere. */
 export function matches(matcher: Matcher, text: string): boolean {
   return runPattern(matcher, text).isMatch;
 }

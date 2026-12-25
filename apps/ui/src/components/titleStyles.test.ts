@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import choices from "./choices.css?raw";
 import components from "./components.css?raw";
 
-/** The declarations of the first rule of `css` whose selector is exactly `selector`. */
 function rule(css: string, selector: string): string {
   const start = css.indexOf(`\n${selector} {`);
   return start < 0 ? "" : css.slice(start, css.indexOf("}", start));

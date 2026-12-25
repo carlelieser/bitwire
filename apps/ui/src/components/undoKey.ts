@@ -1,7 +1,5 @@
-// ⌘/Ctrl+Z runs the newest toast's **Undo** (FEATURES §5.1 "Confirmation
-// dialogs"), except in a text field, where it undoes typing.
+// Not in a text field, where it undoes typing (FEATURES §5.1 "Confirmation dialogs").
 
-/** The label of every toast action that takes the last change back. */
 export const UNDO = "Undo";
 
 export interface UndoKeyInput {

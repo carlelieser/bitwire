@@ -1,5 +1,4 @@
-// What a window's surfaces read plugins from. Order is decided by the gated
-// gateway's answers.
+// What a window's surfaces read plugins from.
 
 import { render } from "@solidjs/testing-library";
 import { createSignal } from "solid-js";

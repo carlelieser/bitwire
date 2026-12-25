@@ -1,6 +1,3 @@
-// `select` and `multiselect` (FEATURES §5 "Plugins"): fixed choices, or an
-// option source's, which load with a line saying so and fail with **Retry**.
-
 import { createMemo, createSignal, For, type JSX, Show } from "solid-js";
 
 import { Checkbox, PluginText, Prose, Select } from "../components";
@@ -56,7 +53,6 @@ function Pending(props: ControlProps) {
   );
 }
 
-/** `select`: one of the choices; until one is chosen it reads "Choose…". */
 export function ChoiceControl(props: ControlProps) {
   const options = () => {
     const choices = choicesOf(props) ?? [];
@@ -80,7 +76,6 @@ export function ChoiceControl(props: ControlProps) {
   );
 }
 
-/** `multiselect`: checkboxes; past six choices, a filter over a scrolling list of them. */
 export function MultiChoiceControl(props: ControlProps) {
   const [filter, setFilter] = createSignal("");
   const chosen = () => (Array.isArray(props.value) ? (props.value as string[]) : []);

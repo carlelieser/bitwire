@@ -65,7 +65,6 @@ function Row(props: { plugins: Plugins; entry: PluginEntry; toggle: ReturnType<t
   );
 }
 
-/** **Install from file…**: the chosen package is read with `plugin.inspect` and reviewed; nothing installs until **Install**. */
 function InstallButton(props: { plugins: Plugins; choosePackage: () => Promise<Picked | null> }) {
   const [isBusy, setBusy] = createSignal(false);
   const [problem, setProblem] = createSignal<Words>();
@@ -103,7 +102,7 @@ function InstallButton(props: { plugins: Plugins; choosePackage: () => Promise<P
   );
 }
 
-/** A chosen package is read; one whose path isn't valid text is told in a toast and never read (#617, P-151). */
+/** A chosen package is read; one whose path isn't valid text is told in a toast and never read (#617). */
 async function readPicked(picked: Picked | null, inspect: (path: string) => Promise<void>): Promise<void> {
   if (picked?.kind === "chosen") {
     await inspect(picked.path);

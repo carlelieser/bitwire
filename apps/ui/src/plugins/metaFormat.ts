@@ -1,6 +1,4 @@
-// A plugin's job metadata as a panel row or column shows it (PLUGINS §7.2
-// `format`). Metadata is text on the wire; one that does not read as its
-// format shows as text.
+// Metadata is text on the wire; one that does not read as its format shows as text.
 
 import { formatAbsolute, formatEta, formatSize, type SizeBase } from "../jobs/format";
 import type { Format } from "./schema";

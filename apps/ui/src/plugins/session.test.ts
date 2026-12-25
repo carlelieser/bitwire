@@ -1,5 +1,4 @@
-// An open form's life. Each test's order is the gated gateway's answers and
-// the gated `send`, both answered only when the test says.
+// An open form's life.
 
 import { describe, expect, it } from "vitest";
 

@@ -1,7 +1,3 @@
-// One set of plugin values a `job.add` carries for an extension (PLUGINS §7.5
-// "The add dialog", "What the engine checks", steps 2 to 4): what a form
-// sends, and the engine's check of what it is sent. Pure.
-
 import type { JobFacts } from "./evaluate";
 import { type FormState, pluginValues, shownFields, startForm } from "./form";
 import { isObject } from "./json";
@@ -43,7 +39,7 @@ export function isOfType(field: Field, value: unknown): boolean {
 /** Ids in the one order both sides take them: by code point. */
 export const sortedIds = (ids: Iterable<string>): string[] => [...ids].sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
 
-/** Step 2: each key, sorted, names a field that holds a value, and holds that field's type. */
+/** Each key, sorted, names a field that holds a value, and holds that field's type. */
 function refusedKey(fields: ReadonlyMap<string, Field>, values: Readonly<Record<string, unknown>>): ValueRefusal | undefined {
   for (const id of sortedIds(Object.keys(values))) {
     const field = fields.get(id);
@@ -57,7 +53,7 @@ function refusedKey(fields: ReadonlyMap<string, Field>, values: Readonly<Record<
   return undefined;
 }
 
-/** Step 3: the fields shown once empties are dropped, read from the values left and the row. */
+/** The fields shown once empties are dropped, read from the values left and the row. */
 function shownOnes(fields: readonly Field[], values: Readonly<Record<string, unknown>>, job: JobFacts | undefined): Field[] {
   const kept = Object.entries(values).filter(([, value]) => !isEmpty(value));
   const state: FormState = { ...startForm(fields), values: new Map(kept as [string, FieldValue][]), ...(job === undefined ? {} : { job }) };
@@ -66,13 +62,7 @@ function shownOnes(fields: readonly Field[], values: Readonly<Record<string, unk
 
 const fixedChoices = (field: Field) => ((field.type === "select" || field.type === "multiselect") && field.options.kind === "fixed" ? field.options.choices : undefined);
 
-/**
- * The engine's check of one set of values against its extension's fields:
- * keys in sorted order (unknown, then of the wrong type), then empties and
- * hidden fields dropped, then each shown field in sorted order (`required`,
- * then its own checks, a source's choices aside). `job` is the row's facts,
- * none for a batch step's values.
- */
+/** Mirrors the engine's order of checks; `job` is the row's facts, none for a batch step's values. */
 export function refusedValues(fields: readonly Field[], values: Readonly<Record<string, unknown>>, job?: JobFacts): ValueRefusal | undefined {
   const holding = new Map(fields.filter(holdsValue).map((field) => [field.id, field]));
   const refused = refusedKey(holding, values);
@@ -91,7 +81,6 @@ export function refusedValues(fields: readonly Field[], values: Readonly<Record<
   return undefined;
 }
 
-/** What a form sends: each shown field that holds a value, never an empty one. */
 export function addValues(state: FormState): Record<string, unknown> {
   return Object.fromEntries(Object.entries(pluginValues(state)).filter(([, value]) => !isEmpty(value)));
 }

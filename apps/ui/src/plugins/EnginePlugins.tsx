@@ -1,8 +1,6 @@
-// The plugins of a window over the engine's `plugin.*` methods, for the
-// methods `api.hello` listed (A-103). The window's content is built again when
-// that list changes: a list that changes under a connected window means a
-// different engine, whose plugins and settings are read afresh. A reconnect
-// to the same engine leaves it as it is (#441).
+// The content is rebuilt when the method list changes: that means a different
+// engine, whose plugins and settings must be read afresh. A reconnect to the
+// same engine keeps it (#441).
 
 import { type Accessor, createMemo, For, type JSX, splitProps } from "solid-js";
 
@@ -10,7 +8,6 @@ import type { Connection } from "../engine/connection";
 import { PluginsProvider, type PluginsProviderProps } from "./context";
 import type { PluginGateway } from "./gateway";
 
-/** The gateway for the methods `api.hello` listed. */
 export type PluginsFor = (methods: readonly string[]) => PluginGateway;
 
 /** The methods the engine listed when last connected, as one key. */

@@ -1,6 +1,4 @@
-// A sheet's or dialog's title is the app's own text, drawn as it was before
-// plugins, unless a plugin's content is in it; then the app's "From {plugin}"
-// line comes first (PLUGINS §7.5 "Attribution").
+// With a plugin's content in a sheet or dialog, the app's "From {plugin}" line comes first (PLUGINS §7.5 "Attribution").
 
 import { render, screen } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";

@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const CATALOGUE = "virtual:bitwire-catalogue";
 
-/** `locale.ts` loaded fresh, over the catalogue module a build of the given kind would hand it. */
 async function freshLocale(isStrict: boolean, english: string) {
   vi.resetModules();
   vi.doMock(CATALOGUE, () => ({ isStrict, default: { "en-US": [english] } }));

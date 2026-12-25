@@ -6,7 +6,7 @@ export interface BannerProps {
   actions?: JSX.Element;
 }
 
-/** A full-width message above the job list; announced politely. */
+/** Announced politely. */
 export function Banner(props: BannerProps) {
   return (
     <div class="bw-banner" data-severity={props.severity} role="status">

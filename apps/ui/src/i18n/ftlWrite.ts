@@ -1,11 +1,9 @@
-// Writes Fluent's parsed messages back as FTL text, so the test locales are
-// catalogues of their own, generated from en-US (A-150).
+// Writes Fluent's parsed messages back as FTL text, so the test locales can be generated from en-US.
 
 import type { Expression, Literal, Message, NamedArgument, Pattern, PatternElement, SelectExpression, Term } from "@fluent/bundle/esm/ast.js";
 
 const INDENT = "    ";
 
-/** The entries as one FTL text. */
 export function writeEntries(entries: readonly (Message | Term)[]): string {
   return entries.map(writeEntry).join("");
 }
@@ -16,13 +14,12 @@ function writeEntry(entry: Message | Term): string {
   return `${entry.id} =${value}${attributes.join("")}\n`;
 }
 
-/** A pattern after `=` or a variant key; its later lines carry `indent`. */
 function writePattern(pattern: Pattern, indent: string): string {
   const elements: readonly PatternElement[] = typeof pattern === "string" ? [pattern] : pattern;
   return elements.map((element) => (typeof element === "string" ? writeText(element, indent) : writePlaceable(element, indent))).join("");
 }
 
-/** Text, each later line indented. Fluent's parser keeps a brace or a line-leading `[`, `*` or `.` as a literal placeable, never as text, so text needs no escape. */
+// Fluent's parser keeps a brace or a line-leading `[`, `*` or `.` as a literal placeable, so text needs no escape.
 function writeText(text: string, indent: string): string {
   return text.replaceAll("\n", `\n${indent}`);
 }
@@ -64,7 +61,6 @@ function writeArgs(args: readonly (Expression | NamedArgument)[]): string {
   return `(${args.map((arg) => (arg.type === "narg" ? `${arg.name}: ${writeLiteral(arg.value, true)}` : writeExpression(arg))).join(", ")})`;
 }
 
-/** A literal; a string literal is quoted in a placeable and bare as a variant key. */
 function writeLiteral(literal: Literal, isQuoted: boolean): string {
   if (literal.type === "num") {
     return literal.value.toFixed(literal.precision);

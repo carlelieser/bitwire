@@ -1,5 +1,4 @@
-// A warning toast (P-122): an action the engine may or may not have done is
-// shown in the warning style; every other toast stays plain.
+// A warning toast is for an action the engine may or may not have done; every other toast stays plain.
 
 import { cleanup, render } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it } from "vitest";

@@ -5,7 +5,7 @@ import { followBannerFocus } from "./bannerFocus";
 import { banner, type Connection } from "./connection";
 import { failureMessage } from "./failure";
 
-/** What the connection says over a window while the engine is starting, restarting, or away. `mainRegion` is where the focus goes when its place is gone. */
+/** `mainRegion` is where the focus goes when its place is gone. */
 export function ConnectionBanner(props: { connection: Connection; onRestart: () => void; mainRegion?: () => HTMLElement | null | undefined }) {
   const [now, setNow] = createSignal(Date.now());
   const ticker = setInterval(() => setNow(Date.now()), 100);

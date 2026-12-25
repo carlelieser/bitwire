@@ -1,8 +1,7 @@
 // What a plugin's sign-in retries, read page by page from an engine that
 // answers in the order it is called, and retried as main's engine refuses
 // a job that went (`refuses`) or as the bulk commands skip it (`skips`).
-// Each race is a job removed or retried between the read and the retry,
-// which the fake engine's job store changes at its nth read.
+// Each race is a job removed or retried between the read and the retry.
 
 import { describe, expect, it } from "vitest";
 

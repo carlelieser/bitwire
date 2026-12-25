@@ -1,7 +1,4 @@
-// A restart whose stop failed (A-5, P1): the engine still runs and its
-// session is kept, so the window stays as it was and says so where Restart
-// was pressed; any other failed restart is Start failed, which the shell
-// tells every window (#433).
+// A failed stop keeps the engine and its session; any other failed restart is Start failed (#433).
 
 import { createRoot } from "solid-js";
 import { describe, expect, it } from "vitest";
@@ -13,7 +10,6 @@ import type { EngineInfo, EngineTransport } from "./transport";
 
 const INFO = { engine: "0.1.0", apiVersion: 1, dataDir: "/data", methods: [], generation: 1 } as unknown as EngineInfo;
 
-/** A transport whose restart is refused with `refusal`, and the connection a window makes over it. */
 async function restartRefusedWith(refusal: unknown) {
   const transport = {
     watch: () => () => undefined,

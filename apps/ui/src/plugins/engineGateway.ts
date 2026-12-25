@@ -1,7 +1,5 @@
-// The desktop app's plugin gateway: the engine's `plugin.*` calls, for the
-// methods `api.hello` listed (A-103). A part whose methods are not all
-// listed is not shown; a call that still meets `method_not_found` hides its
-// parts and says so once on the console.
+// A part whose methods `api.hello` did not all list is not shown; a call that
+// still meets `method_not_found` hides its parts and says so once on the console.
 
 import { createSignal } from "solid-js";
 
@@ -18,7 +16,6 @@ function absent(method: string): () => Promise<never> {
   return () => Promise.reject(new Error(`${method} is not served by this engine, so no plugin call can be made`));
 }
 
-/** What the gateway needs of the transport: the calls and the notifications. */
 type Link = Pick<EngineTransport, "call" | "listen">;
 
 /** The parts the engine did not serve after all; reading it in a view follows changes. */
@@ -38,7 +35,6 @@ function createHidden() {
   };
 }
 
-/** The plugin calls the engine has; `methods` is what `api.hello` listed. */
 export function engineGateway(link: Link, methods: readonly string[]): PluginGateway {
   const api = new EngineApi({ call: (method, params) => link.call(method, params) });
   const served = new Set(methods);

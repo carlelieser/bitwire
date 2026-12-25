@@ -1,22 +1,15 @@
-// An allowlist that may only shrink: each file it names may hold at most its
-// count of what a check finds, a file it does not name holds none, and a count
-// above what is found fails until it is lowered (A-150 addendum).
+// An allowlist that may only shrink: a count above what is found fails until it is lowered.
 
-/** What a check found, as the lines it found it on, by file. */
 export type Findings = Readonly<Record<string, readonly number[]>>;
 
 export interface Allowlist {
-  /** The allowlist's own file, as a person fixing it looks for it. */
   name: string;
-  /** What the check counts, in the plural. */
   counted: string;
-  /** The allowed count by file; a file not named has 0. */
+  /** A file not named has 0. */
   counts: Readonly<Record<string, number>>;
-  /** What the author does about a file with more than its count, when it is not "lower the count". */
   fix?: string;
 }
 
-/** What is wrong, one sentence each. */
 export function checkAllowlist(found: Findings, list: Allowlist): string[] {
   const files = [...new Set([...Object.keys(found), ...Object.keys(list.counts)])].sort();
   const problems = files.flatMap((file) => checkFile(file, found[file] ?? [], list));

@@ -1,4 +1,4 @@
-// Where the focus goes when the connection banner goes (DESIGN, "Focus"; P-142).
+// DESIGN, "Focus".
 
 import { render, screen } from "@solidjs/testing-library";
 import { createSignal, Show } from "solid-js";
@@ -21,7 +21,6 @@ const elsewhere = () => screen.getByRole("textbox", { name: "Elsewhere" });
 const row = () => document.getElementById("row");
 const isOnPage = () => document.activeElement === document.body || document.activeElement === null;
 
-/** From the element before the banner, Shift+Tab reaches Restart engine, and Enter presses it. */
 async function pressRestartFromKeyboard(): Promise<void> {
   await person().tab({ shift: true });
   expect(document.activeElement).toBe(restartButton());
@@ -29,7 +28,6 @@ async function pressRestartFromKeyboard(): Promise<void> {
   await settleReads();
 }
 
-/** A window whose engine comes back when Restart engine is pressed. */
 function openWindow() {
   const [connection, setConnection] = createSignal<Connection>(CONNECTED);
   const [hasRow, setHasRow] = createSignal(true);
@@ -59,7 +57,7 @@ describe("focus when the connection banner goes", () => {
     expect(document.activeElement).toBe(row());
   });
 
-  it("returns to the last element the person tabbed to outside the banner, the one before Restart (P-145)", async () => {
+  it("returns to the last element the person tabbed to outside the banner, the one before Restart", async () => {
     const window = openWindow();
     elsewhere().focus();
     window.stop();
@@ -71,7 +69,7 @@ describe("focus when the connection banner goes", () => {
     expect(document.activeElement).toBe(row());
   });
 
-  it("returns to the element the person clicked while the banner showed (P-145)", async () => {
+  it("returns to the element the person clicked while the banner showed", async () => {
     const window = openWindow();
     row()?.focus();
     window.stop();
@@ -134,7 +132,7 @@ describe("focus when the connection banner goes", () => {
   });
 });
 
-/** The main window whose engine goes away before its list is read; the list is read only when `drawList` is called, so Restart engine brings the engine back with no list drawn yet. */
+// The list is read only when `drawList` is called, so Restart engine can bring the engine back with no list drawn.
 async function openWithListToRead() {
   let release = () => {};
   const gate = new Promise<void>((resolve) => (release = resolve));
@@ -174,7 +172,7 @@ describe("focus when the banner goes in the real windows", () => {
     expect(document.activeElement).toBe(list);
   });
 
-  it("moves once to the list when it draws after a restart, if the focus is still on the main region (P-145)", async () => {
+  it("moves once to the list when it draws after a restart, if the focus is still on the main region", async () => {
     const window = await openWithListToRead();
     await window.restart();
     expect(document.activeElement).toBe(document.querySelector("main.content"));
@@ -189,7 +187,7 @@ describe("focus when the banner goes in the real windows", () => {
     expect(document.activeElement).toBe(screen.getByRole("searchbox"));
   });
 
-  it("never moves the focus when the list draws again later (P-158)", async () => {
+  it("never moves the focus when the list draws again later", async () => {
     const window = await openWithListToRead();
     await window.restart();
     await window.drawList();
@@ -207,7 +205,7 @@ describe("focus when the banner goes in the real windows", () => {
     expect(document.activeElement).toBe(content);
   });
 
-  it("leaves the focus where the person put it before the list drew (P-145)", async () => {
+  it("leaves the focus where the person put it before the list drew", async () => {
     const window = await openWithListToRead();
     await window.restart();
     const search = screen.getByRole("searchbox");

@@ -1,5 +1,4 @@
-// Where focus lands when a menu opens: on the first enabled item when the
-// keyboard opened it, on the menu itself when a pointer did (DESIGN §4.5).
+// Keyboard opens focus the first enabled item; a pointer leaves focus on the menu (DESIGN §4.5).
 
 interface Opened {
   isKeyboard?: boolean;
@@ -10,7 +9,6 @@ interface Choosable {
   isDisabled?: boolean;
 }
 
-/** The id of the item to focus, or `undefined` to leave focus on the menu. */
 export function initialFocus(anchor: Opened | null, groups: readonly (readonly Choosable[])[]): string | undefined {
   if (anchor?.isKeyboard !== true) {
     return undefined;

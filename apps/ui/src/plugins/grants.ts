@@ -1,8 +1,5 @@
-// Which places a `url` settings field with `grant` would add to the
-// plugin's grant (PLUGINS §4 "User-chosen hosts"): the engine adds exactly
-// these when the settings are saved, so the client asks about the same ones
-// (cases in api/plugin-ui-cases.json). `network` reaches a host, `sockets`
-// a host on a port.
+// The engine adds exactly these places when the settings are saved, so the
+// client asks about the same ones (cases in api/plugin-ui-cases.json).
 
 import type { CapabilityView } from "./wire";
 
@@ -29,15 +26,7 @@ const DEFAULT_PORTS: ReadonlyMap<string, number> = new Map([
   ["wss:", 443],
 ]);
 
-/**
- * The host as a grant names it, whatever the scheme: Punycode, lower case,
- * numbers in dotted form, without one trailing dot. The URL parser reads
- * only an `http`-like scheme's host so; a `tcp`, `udp`, `irc`, or `ssh` host
- * it keeps as typed, escapes and all, so that text is read here as an
- * `http` address's host, never decoded first: an escape of a character no
- * host may hold (`%2F`, `%40`, `%3A`, `%00`) makes it no host, and so does
- * an empty label (`..`, `good.com..`).
- */
+/** Non-`http` schemes keep their host as typed, so it is parsed here as an `http` host, never decoded first: an escaped character no host may hold, or an empty label, makes it no host. */
 export function grantedHost(url: URL): string | undefined {
   const asWeb = `http://${url.hostname}/`;
   const host = url.hostname !== "" && URL.canParse(asWeb) ? new URL(asWeb).hostname : "";

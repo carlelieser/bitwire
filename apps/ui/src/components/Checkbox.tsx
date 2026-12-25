@@ -8,12 +8,10 @@ export interface CheckboxProps {
   label: Words;
   isChecked: boolean;
   disabled?: boolean;
-  /** The id of the message that goes with the choice. */
   describedBy?: string;
   onChange: (isChecked: boolean) => void;
 }
 
-/** A yes-or-no choice made before something happens, labelled beside the box. */
 export function Checkbox(props: CheckboxProps) {
   return (
     <Primitive class="bw-checkbox" checked={props.isChecked} disabled={props.disabled} onChange={props.onChange}>

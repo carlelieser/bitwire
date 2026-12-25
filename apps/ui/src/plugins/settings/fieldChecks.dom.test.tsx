@@ -1,8 +1,7 @@
 // A plugin's settings form refuses what its own field checks refuse, by
 // pointer and keyboard (PLUGINS §7.5); a saved value that breaks a rule
 // added after it was saved shows its problem but stops no save of the other
-// fields. Each test's order is the gated gateway's answers, in the order the
-// section asks.
+// fields.
 
 import { render, screen } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";

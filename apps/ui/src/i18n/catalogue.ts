@@ -1,33 +1,28 @@
-// The app's messages, formatted with Fluent from the catalogue in `locales/`
-// at the repository root (A-150, P-80).
+// Messages formatted with Fluent from the catalogue in `locales/` at the repository root.
 
 import { FluentBundle, FluentResource } from "@fluent/bundle";
 
 import { type MessageArgs, regionalArgs, regionalFunctions } from "./formats.ts";
 import { type Sentence, sentenceFromIsolated, withoutMarks } from "./sentence.ts";
 
-/** The language every message is written in first; every other catalogue falls back to it. */
 export const SOURCE_LOCALE = "en-US";
 
-/** The catalogue's FTL texts, by locale. */
 export type CatalogueSources = Readonly<Record<string, readonly string[]>>;
 
 export interface CatalogueChoice {
-  /** The text's language. */
   locale: string;
-  /** The system's regional format for numbers and dates; the runtime's own when absent. */
+  /** The runtime's own when absent. */
   region?: string | undefined;
 }
 
 export interface Catalogue {
   readonly locale: string;
-  /** The message `id` with `args` placed in it, as text with no direction marks. */
   format(id: string, args?: MessageArgs): string;
-  /** The same, with each placed value kept apart, for the page to set in its own direction run. */
+  /** Keeps each placed value apart, for the page to set in its own direction run. */
   sentence(id: string, args?: MessageArgs): Sentence;
 }
 
-/** A strict catalogue throws on a missing message or argument, so a test fails; otherwise the message falls back to en-US, then to its id. */
+/** Strict throws on a missing message or argument; otherwise it falls back to en-US, then to the id. */
 export function createCatalogue(sources: CatalogueSources, choice: CatalogueChoice, isStrict: boolean): Catalogue {
   const own = bundleFor(sources, choice);
   const bundles = choice.locale === SOURCE_LOCALE ? [own] : [own, bundleFor(sources, { ...choice, locale: SOURCE_LOCALE })];

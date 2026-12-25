@@ -1,6 +1,3 @@
-// The window's plugin sheets: the form a plugin showed or a job asked, and
-// the sheet that waits for a sign-in in the browser (FEATURES §5 "Plugins").
-
 import { createSignal, onCleanup, Show } from "solid-js";
 
 import { Button, ConfirmDialog, Prose, Sheet } from "../components";
@@ -46,7 +43,7 @@ function SignInSheet(props: { signIn: OpenSignIn; onCancel: () => void }) {
   );
 }
 
-/** Names where a plugin's link goes before it opens (FEATURES §5 "Plugins"). */
+/** Names where a plugin's link goes before it opens. */
 function LinkQuestion(props: { link: AskedLink; onOpen: () => void; onCancel: () => void }) {
   const plugin = () => props.link.pluginName;
   const title = () => sentence(props.link.signIn === undefined ? "plugins-link-title" : "plugins-sign-in-question-title", { plugin: plugin() });

@@ -1,5 +1,4 @@
-// A catalogue sentence whose values may be `Words`: their parts replace the
-// stand-ins, so what a plugin declared inside keeps its own direction run.
+// A plugin's declared text inside a value keeps its own direction run, because its parts replace the stand-ins.
 
 import { sentence } from "./locale";
 import { Sentence, type SentencePart, type Words } from "./sentence";

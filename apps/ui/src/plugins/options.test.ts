@@ -1,5 +1,4 @@
-// Option sources: what decides each test's order is the gated gateway, whose
-// calls answer only when the test says, and the manual scheduler.
+// Option sources.
 
 import { describe, expect, it } from "vitest";
 

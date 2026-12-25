@@ -1,5 +1,5 @@
 // The real gateway over an engine that lists some methods: a part whose
-// methods are missing is not drawn, and nothing is drawn disabled (A-103).
+// methods are missing is not drawn, and nothing is drawn disabled.
 
 import { render, screen } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";

@@ -1,5 +1,4 @@
-// `when` and `visibleWhen` predicates (PLUGINS §7.3), parsed once when a
-// document is checked. A predicate that does not parse holds for nothing.
+// Parsed once when a document is checked; a predicate that does not parse holds for nothing.
 
 export const MAX_PREDICATE_CHARS = 256;
 

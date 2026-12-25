@@ -1,7 +1,5 @@
-// Plugin-chosen words that arrive outside documents (PLUGINS §7.5): what
-// `plugin.list` and `plugin.logs` say about a plugin, the plugin a job names,
-// and the words of a plugin's refusal. Each is cleaned and cut once, where it
-// is read, so every surface after that shows only text.
+// Plugin-chosen words arriving outside documents are cleaned and cut once, where
+// read, so every surface after that shows only text.
 
 import { reasonOf } from "../engine/errors";
 import { shownText } from "./text";

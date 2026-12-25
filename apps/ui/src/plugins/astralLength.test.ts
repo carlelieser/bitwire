@@ -1,6 +1,6 @@
 // A field's value is at most 4,096 characters counted as Unicode scalar
-// values (PLUGINS §7.5, A-138), as the engine counts them, so the dialog and
-// the engine agree on astral characters, two UTF-16 units each.
+// values, as the engine counts them, so the dialog and the engine agree on
+// astral characters, two UTF-16 units each.
 
 import { describe, expect, it } from "vitest";
 

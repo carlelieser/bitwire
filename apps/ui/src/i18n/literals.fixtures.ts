@@ -1,15 +1,12 @@
-// Small `.ts` and `.tsx` files for the literal check's tests: each failing one
-// holds one literal, with the text the check reports; each ignored one holds none.
+// Each failing file holds one literal, with the text the check reports; each ignored one holds none.
 
 export interface Failing {
   source: string;
-  /** The one text the check finds in it. */
   text: string;
-  /** The kind of file the source is; `tsx` when not given. */
+  /** `tsx` when not given. */
   ext?: "ts";
 }
 
-/** Each file, and the one text the check finds in it. */
 export const FAILING: Readonly<Record<string, Failing>> = {
   jsxText: { source: "export const A = () => <p>Downloads</p>;", text: "Downloads" },
   jsxTextBesideValue: { source: "export const A = (props: { name: string }) => <p>\n  Saved as {props.name}\n</p>;", text: "Saved as" },
@@ -69,13 +66,11 @@ export const FAILING: Readonly<Record<string, Failing>> = {
   toastArgument: { source: 'export function a(deps: Deps): void {\n  deps.toast("nothing");\n}', text: "nothing", ext: "ts" },
 };
 
-/** Files that hold a compared string, which is left alone, and strings beside it that are found. */
 export const FAILING_BESIDE_COMPARED: Readonly<Record<string, { source: string; texts: string[] }>> = {
   comparedThenShown: { source: 'export const a = (x: string): string => (x === "Paused" ? "Paused" : "Running");', texts: ["Paused", "Running"] },
   caseThenShown: { source: 'export function a(x: string): string {\n  switch (x) {\n    case "Paused":\n      return "Paused";\n    default:\n      return "idle";\n  }\n}', texts: ["Paused"] },
 };
 
-/** Files with nothing the check reports. */
 export const IGNORED: Readonly<Record<string, string>> = {
   classNames: 'export const A = () => <p class="start-failed" classList={{ busy: true }} />;',
   keysAndIds: 'export const A = () => <li id="queue-list" data-testid="row" key="first" for="name" />;',

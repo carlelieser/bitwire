@@ -6,7 +6,7 @@ import { isUndoKey, UNDO } from "./undoKey";
 
 import "./toast.css";
 
-/** Bottom-center of the main window; mount once (FEATURES §5.1). */
+/** Mount once (FEATURES §5.1). */
 export function ToastHost(props: { queue: ToastQueue }) {
   const [items, setItems] = createSignal(props.queue.items);
   onCleanup(props.queue.subscribe(() => setItems(props.queue.items)));

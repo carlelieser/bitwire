@@ -1,6 +1,4 @@
-// The banners of the main window about a failed load: one failure for each
-// thing the window reads, set when a read of it fails and cleared when a later
-// read of the same thing answers (FEATURES F-5.1 "Counts").
+// One failure per thing the window reads; a later successful read of the same thing clears it.
 
 import { type Accessor, createSignal } from "solid-js";
 
@@ -8,7 +6,6 @@ import { endSentence, reasonOf } from "./errors";
 
 export type LoadKind = "downloads" | "queues" | "categories" | "history" | "counts";
 
-/** What a source of reads tells the window: a read failed, and a later one answered. */
 export interface LoadReport {
   failed: (error: unknown) => void;
   recovered: () => void;
@@ -19,7 +16,7 @@ interface Wording {
   endsWithStop: boolean;
 }
 
-/** In the order the banner shows them when several fail at once. */
+// Key order is the order the banner shows them when several fail at once.
 const WORDINGS: Record<LoadKind, Wording> = {
   downloads: { what: "downloads", endsWithStop: false },
   queues: { what: "queues", endsWithStop: false },
@@ -37,9 +34,7 @@ function messageOf(kind: LoadKind, error: unknown): string {
 }
 
 export interface LoadFailures {
-  /** The report for the reads of `kind`. */
   report: (kind: LoadKind) => LoadReport;
-  /** The message to show, or `null` when no load is failing. */
   message: Accessor<string | null>;
 }
 

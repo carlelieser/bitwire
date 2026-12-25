@@ -1,6 +1,3 @@
-// Which engine methods each part of the Plugins interface needs (A-103). A
-// part whose methods the engine does not all serve is not rendered.
-
 export type PluginPart = "list" | "toggle" | "install" | "uninstall" | "permissions" | "activity" | "description" | "settingsTab" | "update" | "run";
 
 export const PART_METHODS: Readonly<Record<PluginPart, readonly string[]>> = {

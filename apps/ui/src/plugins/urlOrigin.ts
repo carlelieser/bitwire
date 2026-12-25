@@ -1,8 +1,6 @@
-// What a `url` setting reads as outside the settings an `admin` client
-// edits (PLUGINS §7.3, §7.5): its origin alone. A path, query, or fragment
-// can carry a token (a webhook address, `?token=`), so a client without
-// `admin` scope is given no more, and every client's predicates read this
-// same form so that they agree.
+// A path, query, or fragment can carry a token (a webhook address, `?token=`),
+// so outside the settings an `admin` client edits a `url` reads as its origin
+// alone, and every client's predicates read this form so that they agree.
 
 import { grantedHost } from "./grants";
 

@@ -1,6 +1,3 @@
-// A plugin's form in a sheet (FEATURES §5 "Plugins"): its title, message,
-// fields, **Cancel**, and its submit label. The session decides; this draws.
-
 import { createSignal, onCleanup, Show } from "solid-js";
 
 import { Button, InlineAlert, PluginText, Prose, Sheet, SheetDescription } from "../components";

@@ -7,15 +7,13 @@ import { closeUnderCover, useCover } from "./cover";
 export interface SplitButtonProps {
   label: string;
   onClick: () => void;
-  /** Unavailable: announced so, still focusable, and doing nothing when pressed, so its `describedBy` text can be heard. The menu's toggle is disabled outright, since nothing in it is to be reached. */
+  /** Stays focusable and does nothing when pressed, so its `describedBy` text can be heard; the menu's toggle is disabled outright. */
   disabled?: boolean;
-  /** The id of the text that says why the button is disabled. */
   describedBy?: string | undefined;
-  /** Other ways to do the same thing, in the menu beside the button. */
   alternatives: { label: string; onSelect: () => void }[];
 }
 
-/** A primary action with its alternatives a click away (FEATURES §5 "Add dialog"). */
+/** FEATURES §5 "Add dialog". */
 export function SplitButton(props: SplitButtonProps) {
   const cover = useCover();
   const [isOpen, setOpen] = createSignal(false);

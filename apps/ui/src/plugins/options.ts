@@ -1,7 +1,5 @@
-// Choices of fields whose `optionsFrom` names an option source (PLUGINS §7.2,
-// FEATURES §5 "Plugins"). A field is asked when it is first shown, and again
-// a moment after the settings it was asked with change; an answer to an
-// older question is dropped. A failure waits for **Retry**.
+// A field is asked when first shown, and again a moment after the settings it
+// was asked with change; an answer to an older question is dropped.
 
 import type { Scheduler } from "../engine/scheduler";
 import { FIELD_BOUNDS } from "./decodeFields";

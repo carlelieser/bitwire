@@ -1,18 +1,13 @@
-// Finds a physical left or right in a stylesheet where a logical property or
-// value exists, so the window can mirror in a right-to-left language (P-80
-// point 5; A-150 addendum, Q2).
+// Finds a physical left or right where a logical one exists, so the window can mirror in a right-to-left language.
 
 import { parse } from "postcss";
 
-/** A property naming a side or corner: `margin-left`, `border-right-color`, `border-top-left-radius`, `left`. */
 const SIDE_PROPERTY = /(^|-)(left|right)(-|$)/;
 
-/** Properties whose `left` or `right` value has a logical one (`inline-start`, `start`). */
 const SIDE_VALUED: ReadonlySet<string> = new Set(["float", "clear", "text-align"]);
 
 const SIDE_VALUE = /^(left|right)$/;
 
-/** Shorthands whose four values run top, right, bottom, left. */
 const FOUR_SIDED: ReadonlySet<string> = new Set(["margin", "padding", "inset"]);
 
 const HORIZONTAL_SHIFT = /translatex\(([^)]*)\)/g;
@@ -26,7 +21,6 @@ export interface PhysicalDeclaration {
   declaration: string;
 }
 
-/** The declarations in `css` that name a physical side. */
 export function findPhysical(css: string, file: string): PhysicalDeclaration[] {
   const found: PhysicalDeclaration[] = [];
   parse(css, { from: file }).walkDecls((declaration) => {
@@ -46,18 +40,15 @@ function isPhysical(property: string, value: string): boolean {
   return isSide || isLopsided(property, value) || shiftsSideways(value);
 }
 
-/** A four-value shorthand whose right and left differ. */
 function isLopsided(property: string, value: string): boolean {
   const parts = FOUR_SIDED.has(property) ? topLevelParts(value) : [];
   return parts.length === 4 && parts[1] !== parts[3];
 }
 
-/** A `translateX` by anything but zero. */
 function shiftsSideways(value: string): boolean {
   return [...value.matchAll(HORIZONTAL_SHIFT)].some((shift) => !ZERO.test((shift[1] ?? "").trim()));
 }
 
-/** The space-separated parts of a value, keeping `calc(…)` and `var(…)` whole. */
 function topLevelParts(value: string): string[] {
   const parts: string[] = [];
   let depth = 0;

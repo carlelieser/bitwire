@@ -1,5 +1,4 @@
-// The words under a plugin field whose value fails its check (FEATURES §5
-// "Plugins"). The engine's refusal of a value is shown in its own words.
+// The engine's refusal of a value is shown in its own words.
 
 import { type FormState, isAsSaved, shownFields, shownProblems } from "./form";
 import type { OptionsState } from "./options";

@@ -1,6 +1,6 @@
 // An update that asks for new capabilities, by pointer and keyboard: the
 // plugin page shows only the new ones, and only **Approve and update**
-// updates. Each test's order is the gated gateway's answers.
+// updates.
 
 import { render, screen, within } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";

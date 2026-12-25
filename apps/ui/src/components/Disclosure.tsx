@@ -8,7 +8,7 @@ export interface DisclosureProps {
   children: JSX.Element;
 }
 
-/** A section a form keeps closed until asked for; its fields stay in the tab order only while it is open. */
+/** Its fields stay in the tab order only while it is open. */
 export function Disclosure(props: DisclosureProps) {
   const id = createUniqueId();
   return (

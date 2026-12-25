@@ -1,6 +1,4 @@
-// P-125 item 3 (#419): what a person selects and copies from a sentence with a
-// value in it carries no direction mark, and the value still has its own
-// direction run, as an isolating element.
+// Copied text from a sentence carries no direction mark, and the value still has its own direction run (#419).
 
 import { cleanup, render } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it } from "vitest";
@@ -16,7 +14,6 @@ const MARKS = /[\u200E\u200F\u2066-\u2069]/u;
 const FILE = "config.toml.broken-2026-12-25";
 const SENTENCE = `Started with default settings. Your previous settings were saved as ${FILE}.`;
 
-/** What a person gets by selecting everything in `element` and copying. */
 function copiedFrom(element: Element): string {
   const selection = window.getSelection();
   selection?.selectAllChildren(element);

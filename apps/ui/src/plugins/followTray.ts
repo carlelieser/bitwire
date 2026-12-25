@@ -1,7 +1,5 @@
-// Keeps the tray's Plugins submenu current from the window's plugin list.
-// A window whose engine has no plugins tells the shell nothing, so the tray
-// stays as it is without them. A window that goes away empties the list; one
-// that is reloaded or crashes cannot, and the shell empties it as the page loads.
+// A window that goes away empties the list; one that is reloaded or crashes
+// cannot, so the shell empties it as the page loads.
 
 import { createEffect, onCleanup } from "solid-js";
 

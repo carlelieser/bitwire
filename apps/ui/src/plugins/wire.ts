@@ -1,7 +1,5 @@
-// PROVISIONAL: the `plugin.*` wire shapes of PLUGINS §7.5, typed by hand
-// until the engine's methods exist. When they land, these types are replaced
-// by the ones `pnpm gen:rpc` writes into `engine/rpc.gen.ts`, and the cases in
-// `api/plugin-ui-cases.json` keep both sides reading the same shapes.
+// Provisional hand-typed `plugin.*` wire shapes, to be replaced by the generated
+// ones in `engine/rpc.gen.ts`; `api/plugin-ui-cases.json` keeps both sides aligned.
 
 import type { AddEntry, FieldValue } from "../engine/rpc.gen";
 
@@ -44,7 +42,6 @@ export interface CapabilityView {
 
 export type PluginStatus = "enabled" | "disabled" | "updateNeedsApproval" | "faulted" | "blocklisted";
 
-/** One `plugin.list` row. */
 export interface PluginView {
   id: string;
   name: string;
@@ -53,7 +50,6 @@ export interface PluginView {
   publisher?: { name: string; isVerified: boolean };
   homepage?: string;
   license?: string;
-  /** The README, as text. */
   readme?: string;
   status: PluginStatus;
   /** `blocklisted`: the registry's reason. */
@@ -84,13 +80,7 @@ export interface PluginExtension {
 /** How the engine checked a package's signature (PLUGINS §9): against a verified publisher, a signature alone, or none. */
 export type PackageVerification = "verified" | "signed" | "unsigned";
 
-/**
- * `plugin.inspect`: what a package on this device would install, read and
- * checked without installing anything. `plugin` is the row `plugin.list`
- * would show, its capabilities those the manifest asks for; `packageHash`
- * is what `plugin.install` must be given, so the package installed is the
- * one reviewed.
- */
+/** `plugin.inspect`: `packageHash` must be passed to `plugin.install`, so the package installed is the one reviewed. */
 export interface PluginInspectResult {
   plugin: PluginView;
   extensions: PluginExtension[];
@@ -173,7 +163,6 @@ export interface PluginSettingsResult {
   userInfoRemoved?: string[];
 }
 
-/** `plugin.changed`: what happened to which plugin. */
 export interface PluginChangedEvent {
   seq: number;
   id: string;
@@ -247,7 +236,7 @@ export type PluginValues = Record<string, FieldValue>;
 /** Values by extension, `plugin:<id>/<name>`. */
 export type ExtensionValues = Record<string, PluginValues>;
 
-/** What a `job.add` entry carries for plugins: its resolver's answers, its own steps' options, and the probed facts its row was planned with, the advice its rules are judged on (FEATURES F-3.6). The engine's own fields. */
+/** What a `job.add` entry carries for plugins: its resolver's answers, its own steps' options, and the probed facts its row was planned with, the advice its rules are judged on. */
 export type AddEntryPluginFields = Pick<AddEntry, "answers" | "stepOptions" | "mime" | "suggestedName" | "size">;
 
 /** Where a plugin's option source is asked from (PLUGINS §6 `options-request`). */

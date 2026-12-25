@@ -1,6 +1,5 @@
-// A field whose own bounds cannot all hold (PLUGINS §7.5) is refused with
-// its document: no value could pass it, and a default that fails its own
-// rules would be offered to the user as if it were valid.
+// A field whose own bounds cannot all hold is refused with its document: no
+// value could pass it, and a default failing its own rules would look valid.
 
 import type { Field } from "./schema";
 import { checkValue } from "./validate";

@@ -1,21 +1,15 @@
-// Which rows of a long list are drawn: those in its viewport and a few beyond
-// each edge, so 10,000 rows scroll like 10 (FEATURES §5 "Job list", "Add
-// dialog"). Rows have one height (the job list) or each their own, measured
-// once drawn (the add dialog, whose rows grow a line for a duplicate or a name).
+// Draws only the rows in the viewport and a few beyond, so 10,000 rows scroll like 10 (FEATURES §5 "Job list", "Add dialog").
 
 import { type Accessor, batch, createMemo, createSignal, onCleanup, onMount } from "solid-js";
 
-/** Rows drawn beyond each edge so fast scrolling shows no gaps. */
+/** So fast scrolling shows no gaps. */
 export const OVERSCAN = 8;
 
-/** Where the rows sit, top to bottom. */
 export interface RowLayout {
   count: Accessor<number>;
   /** The top of row `index`; `top(count())` is the height of them all. */
   top: (index: number) => number;
-  /** The row that holds `offset`. */
   indexAt: (offset: number) => number;
-  /** How many rows start above `offset`. */
   endAt: (offset: number) => number;
 }
 
@@ -29,11 +23,9 @@ export function fixedRows(count: Accessor<number>, height: Accessor<number>): Ro
 }
 
 export interface MeasuredRows extends RowLayout {
-  /** Notes the drawn height of the row with `key`. */
   measure: (key: string, height: number) => void;
 }
 
-/** The first index whose top is at least `offset` (`isAfter` false), or above it (`isAfter` true). */
 function search(tops: Float64Array, offset: number, isAfter: boolean): number {
   let low = 0;
   let high = tops.length - 1;
@@ -45,7 +37,6 @@ function search(tops: Float64Array, offset: number, isAfter: boolean): number {
   return low;
 }
 
-/** Rows of their own heights, each `estimate` until it has been drawn. */
 export function measuredRows(keys: Accessor<readonly string[]>, estimate: number): MeasuredRows {
   const heights = new Map<string, number>();
   const [version, setVersion] = createSignal(0);
@@ -71,7 +62,6 @@ export function measuredRows(keys: Accessor<readonly string[]>, estimate: number
   };
 }
 
-/** The first row drawn and the one after the last. */
 export interface Range {
   first: number;
   last: number;
@@ -83,7 +73,6 @@ export interface WindowOptions {
   onWidth?: (width: number) => void;
 }
 
-/** Scroll position, viewport height, and the rows they put in view. */
 export function createListWindow(layout: RowLayout, options: WindowOptions = {}) {
   const [scrollTop, setScrollTop] = createSignal(0);
   const [height, setHeight] = createSignal(options.height ?? 0);
@@ -109,7 +98,7 @@ export function createListWindow(layout: RowLayout, options: WindowOptions = {})
       viewport.scrollTop = top;
     }
   };
-  /** Scrolls the least distance that brings row `index` into view, from where the viewport is now: a scroll whose event has not come yet counts. */
+  // Counts a scroll whose event has not come yet.
   const reveal = (index: number) => {
     if (index < 0 || index >= layout.count()) {
       return;
@@ -118,7 +107,6 @@ export function createListWindow(layout: RowLayout, options: WindowOptions = {})
     const bottom = layout.top(index + 1) - now.height;
     scrollTo(Math.min(Math.max(now.top, bottom), layout.top(index)));
   };
-  /** How many rows a page holds, at least one. */
   const pageRows = () => Math.max(1, layout.endAt(scrollTop() + height()) - layout.indexAt(scrollTop()) - 1);
   const attach = (element: HTMLElement) => (viewport = element);
   const onScroll = () => setScrollTop(viewport?.scrollTop ?? 0);

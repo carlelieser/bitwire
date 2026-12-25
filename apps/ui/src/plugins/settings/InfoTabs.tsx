@@ -24,7 +24,7 @@ interface CapabilityItemProps {
   onChange: (isGrant: boolean) => void;
 }
 
-/** Allowing a revoked high-risk capability again warns first, and **Allow** needs "I understand…" (PLUGINS §4). */
+/** Allowing a revoked high-risk capability again warns first, and **Allow** needs "I understand…". */
 export function RegrantQuestion(props: { plugin: PluginView; capability: CapabilityView; onAllow: () => void; onClose: () => void }) {
   return (
     <ConfirmDialog

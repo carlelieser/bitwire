@@ -1,5 +1,4 @@
-// The client's own checks of a field's value (PLUGINS §7.2), before anything
-// is sent. The engine and the plugin may still refuse what passes them.
+// The engine and the plugin may still refuse what passes these checks.
 
 import { checkList, checkMap, Meter } from "./fieldEntries";
 import type { FieldProblem } from "./fieldProblem";
@@ -122,7 +121,6 @@ function checkSet(field: Exclude<Field, SelectField | MultiselectField>, value: 
   return undefined;
 }
 
-/** A field's check and the pattern steps it took. */
 export interface CheckedValue {
   problem?: FieldProblem;
   steps: number;

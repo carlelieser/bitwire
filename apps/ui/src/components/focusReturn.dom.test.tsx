@@ -1,5 +1,4 @@
-// Where the focus goes when a sheet or dialog closes: back to the control the
-// person came from, only when it was lost and only if that control is still there.
+// Focus returns to the opener only when it was lost and the opener is still there.
 
 import { render, screen } from "@solidjs/testing-library";
 import { createSignal, type JSX, Show } from "solid-js";
@@ -31,7 +30,6 @@ function Surface(props: { kind: Kind; name: string; onClose: () => void; onConfi
   );
 }
 
-/** A button that opens `first`; its Go button closes it and opens `second` in the same moment. */
 function Chain(props: { first: Kind; second: Kind }) {
   const [step, setStep] = createSignal(0);
   return (
@@ -51,7 +49,7 @@ function Chain(props: { first: Kind; second: Kind }) {
 
 const open = () => screen.getByRole("button", { name: "Open" });
 const go = (name: string) => screen.getByRole("button", { name: `Go ${name}` });
-/** The sheet or dialog holding the Go button of `name`; Kobalte gives a dialog opened as another closes the alertdialog role. */
+// Kobalte gives a dialog opened as another closes the alertdialog role.
 const dialogOf = (name: string) => go(name).closest('[role$="dialog"]');
 
 describe.each(KINDS.flatMap((first) => KINDS.map((second) => [first, second] as const)))("a %s whose confirm opens a %s as it closes", (first, second) => {

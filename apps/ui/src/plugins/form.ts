@@ -1,8 +1,5 @@
-// A plugin form's values as pure steps (PLUGINS §7.2): where they start,
-// which fields show, what each shown field's problem is, and what is sent.
-// Settings forms, `show-form` and `needs-input` forms all use it. Field ids
-// are the plugin's to choose, so everything keyed by one is a `Map`, and a
-// saved value is read only when the engine sent it as its own key.
+// Field ids are the plugin's to choose, so everything keyed by one is a `Map`,
+// and a saved value is read only when the engine sent it as its own key.
 
 import { holds, type JobFacts, type PredicateSettings } from "./evaluate";
 import type { Choice, Field, FieldValue, FormValues, MapRows } from "./schema";
@@ -27,7 +24,6 @@ export interface FormState {
   userInfoRemoved: ReadonlySet<string>;
 }
 
-/** Fields that hold no value. */
 const HOLDS_NOTHING: ReadonlySet<string> = new Set(["button", "info"]);
 
 const holdsValue = (field: Field) => !HOLDS_NOTHING.has(field.type);
@@ -124,7 +120,6 @@ export function shownProblems(state: FormState, loaded: LoadedChoices = new Map(
   return new Map([...all].filter(([id]) => state.isSubmitted || state.touched.has(id) || isAsSaved(state, id)));
 }
 
-/** A value as it is sent: a map's rows become an object. */
 function wireValue(field: Field, value: FieldValue): unknown {
   return field.type === "map" && Array.isArray(value) ? Object.fromEntries(value as MapRows) : value;
 }
@@ -139,12 +134,7 @@ function shownValues(state: FormState): Record<string, unknown> {
   return Object.fromEntries(entries);
 }
 
-/**
- * What a settings form saves through `plugin.setSettings`, the one call a
- * secret goes to (PLUGINS §7.5): the shown fields' values, but a saved
- * value the client's check refuses and the person left as it was, which the
- * engine keeps as saved.
- */
+/** `plugin.setSettings` is the one call a secret goes to; a saved value the client refuses but the person left alone is omitted, so the engine keeps it. */
 export function sentValues(state: FormState, loaded: LoadedChoices = new Map()): Record<string, unknown> {
   const problems = problemsOf(state, loaded);
   return Object.fromEntries(Object.entries(shownValues(state)).filter(([id]) => !(problems.has(id) && isAsSaved(state, id))));
@@ -174,7 +164,6 @@ export function refused(state: FormState, refusals: ReadonlyMap<string, string>)
   return { ...state, isSubmitted: true, refusals };
 }
 
-/** The form marked as sent, so every problem shows. */
 export function submitted(state: FormState): FormState {
   return { ...state, isSubmitted: true };
 }

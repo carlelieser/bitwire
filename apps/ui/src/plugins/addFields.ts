@@ -1,8 +1,3 @@
-// The plugin fields of the add dialog's rows (PLUGINS §7.5 "The add
-// dialog"): which sections a row shows from the resolver its probe names and
-// the steps its plan holds, what their predicates read, and how the values
-// go with `job.add`. Pure.
-
 import type { AddInput, FieldValue } from "../engine/rpc.gen";
 import { type PluginEntry, RUNNING } from "./contributions";
 import type { JobFacts } from "./evaluate";
@@ -12,7 +7,6 @@ import { extensionKey, isExtensionName, isPluginId } from "./pluginId";
 import type { Description, Field, Group } from "./schema";
 import type { AddEntryPluginFields, ExtensionValues, PlannedStep, PluginValues, ProbePluginFields } from "./wire";
 
-/** A probe answer's resolver, as the engine sent it; a malformed one is none. */
 export function probePluginFields(probe: unknown): ProbePluginFields {
   const plugin = isObject(probe) && isObject(probe["plugin"]) ? probe["plugin"] : undefined;
   const id = plugin?.["id"];
@@ -20,7 +14,6 @@ export function probePluginFields(probe: unknown): ProbePluginFields {
   return isPluginId(id) && isExtensionName(extension) ? { plugin: { id, extension } } : {};
 }
 
-/** One plugin's fields for a row: its resolver's answers, or one step's options. */
 export interface Section {
   /** Unique in a row: the kind and the extension. */
   key: string;
@@ -50,7 +43,6 @@ export interface RowPlugins {
 
 export const NO_ROW_PLUGINS: RowPlugins = { sections: [], off: [], undescribed: [], loading: [] };
 
-/** The list by plugin id, made once for each list. */
 export const pluginsById = (entries: readonly PluginEntry[]): ReadonlyMap<string, PluginEntry> => new Map(entries.map((entry) => [entry.plugin.id, entry]));
 
 interface Wanted {
@@ -86,7 +78,6 @@ function hiddenBy(entry: PluginEntry): keyof Omit<RowPlugins, "sections"> | unde
   return entry.description === undefined ? "undescribed" : undefined;
 }
 
-/** The sections a row shows, in order: its resolver's answers, then each planned step's options. */
 export function rowSections(byId: ReadonlyMap<string, PluginEntry>, probe: ProbePluginFields, steps: readonly PlannedStep[]): RowPlugins {
   const found: RowPlugins = { sections: [], off: [], undescribed: [], loading: [] };
   for (const want of wantedOf(probe, steps)) {
@@ -106,9 +97,7 @@ export function rowSections(byId: ReadonlyMap<string, PluginEntry>, probe: Probe
 /** What a row is, as its plugin fields' `job.*` reads it before any job exists. */
 export interface RowFactsInput {
   input: string;
-  /** The typed name. */
   name?: string | undefined;
-  /** The name its probe found. */
   suggestedName?: string | undefined;
   mime?: string | undefined;
   size?: number | undefined;
@@ -125,7 +114,6 @@ export function rowFacts(row: RowFactsInput): JobFacts {
   return { queue: row.queue ?? "", tags: [], meta: {}, ...urlParts(row.input), ...known };
 }
 
-/** A section and the values its form holds. */
 export interface SentSection {
   section: Section;
   values: Readonly<Record<string, unknown>>;
@@ -144,7 +132,6 @@ function isWireValue(value: unknown): value is FieldValue {
 /** The values the engine takes; a form's checks refuse any other before Download. */
 const wireValues = (values: Readonly<Record<string, unknown>>): PluginValues => Object.fromEntries(Object.entries(values).filter((entry): entry is [string, FieldValue] => isWireValue(entry[1])));
 
-/** Each section that sends something, by extension. */
 export function valuesByExtension(sent: readonly SentSection[]): ExtensionValues {
   return Object.fromEntries(sent.map((each) => [each.section.extension, wireValues(each.values)] as const).filter(([, values]) => Object.keys(values).length > 0));
 }
@@ -156,7 +143,6 @@ export function entryPluginFields(sent: readonly SentSection[], planned: Pick<Ad
   return { ...(Object.keys(answers).length === 0 ? {} : { answers }), ...(Object.keys(stepOptions).length === 0 ? {} : { stepOptions }), ...planned };
 }
 
-/** A `job.add` input with its row's plugin fields; one that carries none is as it was. */
 export function withPluginFields(input: AddInput, fields: AddEntryPluginFields): AddInput {
   if (Object.keys(fields).length === 0) {
     return input;

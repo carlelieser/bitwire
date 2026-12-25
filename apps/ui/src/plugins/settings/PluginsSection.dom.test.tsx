@@ -1,5 +1,4 @@
-// Settings → Plugins by pointer and keyboard. Each test's order is the gated
-// gateway's answers, in the order the section asks.
+// Settings → Plugins by pointer and keyboard.
 
 import { render, screen, within } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it } from "vitest";

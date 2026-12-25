@@ -3,10 +3,9 @@
 import type { Connection } from "./connection";
 import type { EngineTransport } from "./transport";
 
-/** The wait before each attempt; failing the last one gives up. */
 export const RECONNECT_DELAYS_MS: readonly number[] = [1_000, 2_000, 4_000];
 
-/** Tries to connect after each delay in turn; returns a function that stops trying. Giving up says nothing: Start failed is the shell's, which counts the failed starts of every window and tells them all (#433). */
+/** Giving up says nothing: Start failed is the shell's to announce (#433). */
 export function startReconnecting(
   transport: EngineTransport,
   update: (connection: Connection) => void,

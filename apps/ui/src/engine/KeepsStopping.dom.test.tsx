@@ -18,7 +18,6 @@ const shell = {
 
 type Name = "start-failed-keeps-stopping" | "start-failed-keeps-stopping-exit" | "start-failed-keeps-stopping-unknown";
 
-/** The scenario's Start failed, as a window takes it from the shell's answer to joining. */
 function failureIn(name: Name): FailedConnection {
   const connection = SCENARIOS[name].connection;
   if (connection.kind !== "refused") {
