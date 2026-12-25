@@ -68,7 +68,7 @@ fn open_standalone<R: Runtime>(app: &AppHandle<R>, activation: &Activation) -> t
 /// the system put it.
 fn place<R: Runtime>(app: &AppHandle<R>, window: &WebviewWindow<R>) -> tauri::Result<()> {
     let pointer = app.cursor_position()?;
-    let displays: Vec<Display> = app
+    let displays: Vec<Display> = window
         .available_monitors()?
         .iter()
         .map(|monitor| Display {
