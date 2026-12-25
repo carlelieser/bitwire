@@ -5,9 +5,10 @@ import { type Accessor, createEffect, createMemo, createSignal, For, on, onMount
 
 import { useCategories } from "../categories/context";
 import type { LiveCategories } from "../categories/list";
-import { Button, InlineAlert, Panel, Select, Sheet, SplitButton } from "../components";
+import { Button, FieldMessage, InlineAlert, Panel, Select, Sheet, SplitButton } from "../components";
 import { isComposingKey } from "../components/composition";
 import type { EngineApi, QueueView } from "../engine/rpc.gen";
+import { message } from "../i18n";
 import type { DuplicateTransport } from "./duplicates";
 import type { SizeBase } from "../jobs/format";
 import { useAvailablePlugins } from "../plugins/context";
@@ -18,7 +19,7 @@ import { type Destination, EntryAdvanced, EntryCategory, EntryChecksum, EntryDet
 import { EntryList } from "./EntryList";
 import { createJobChanges, createNamePreview, type NameState } from "./namePreview";
 import { MAX_PREVIEW_ROWS, previewQuestion } from "./nameClash";
-import { type AddForm, createAddForm, type PluginRows } from "./form";
+import { type AddForm, createAddForm, type NothingToAdd, type PluginRows } from "./form";
 import { isToAdd } from "./model";
 import { addNotice } from "./notices";
 import type { AddedJobs, Limits } from "./submit";
@@ -86,7 +87,7 @@ export function AddDialog(props: AddDialogProps) {
       props.onAdded({ ids: added.ids, jobs: added.jobs }, addNotice(added));
     }
   };
-  const footer = <Footer canSubmit={form.canSubmit()} onCancel={() => props.onClose()} onAdd={(isPaused) => void add(isPaused)} />;
+  const footer = <Footer canSubmit={form.canSubmit()} nothingToAdd={form.nothingToAdd()} onCancel={() => props.onClose()} onAdd={(isPaused) => void add(isPaused)} />;
   const body = <AddBody {...props} form={form} names={names} queues={queues} categories={categories} folderContext={folderContext} space={space} advanced={advanced} fallback={fallback} onAdd={(isPaused) => void add(isPaused)} />;
   return (
     <Show
@@ -189,12 +190,33 @@ function ShortageAlert(props: AddBodyProps) {
   );
 }
 
+/** What the line beside Download says, by why nothing is left to add (FEATURES §5 "Add dialog"). */
+function nothingToAddText(reason: NothingToAdd): string {
+  const texts: Record<NothingToAdd, string> = {
+    skipped: message("add-nothing-to-add-skipped"),
+    unchecked: message("add-nothing-to-add-unchecked"),
+    empty: message("add-nothing-to-add-empty"),
+    unavailable: message("add-nothing-to-add-unavailable"),
+  };
+  return texts[reason];
+}
+const NOTHING_TO_ADD_ID = "add-nothing-to-add";
+
 /** Enter downloads, ⌘/Ctrl+Enter adds paused, Esc cancels. */
-function Footer(props: { canSubmit: boolean; onCancel: () => void; onAdd: (isPaused: boolean) => void }) {
+function Footer(props: { canSubmit: boolean; nothingToAdd: NothingToAdd | undefined; onCancel: () => void; onAdd: (isPaused: boolean) => void }) {
   return (
     <>
+      <div class="add-footer-note" role="status">
+        <Show when={props.nothingToAdd}>{(reason) => <FieldMessage id={NOTHING_TO_ADD_ID} severity="info" text={nothingToAddText(reason())} />}</Show>
+      </div>
       <Button onClick={() => props.onCancel()}>Cancel</Button>
-      <SplitButton label="Download" disabled={!props.canSubmit} onClick={() => props.onAdd(false)} alternatives={[{ label: "Add paused", onSelect: () => props.onAdd(true) }]} />
+      <SplitButton
+        label="Download"
+        disabled={!props.canSubmit}
+        describedBy={props.nothingToAdd === undefined ? undefined : NOTHING_TO_ADD_ID}
+        onClick={() => props.onAdd(false)}
+        alternatives={[{ label: "Add paused", onSelect: () => props.onAdd(true) }]}
+      />
     </>
   );
 }
