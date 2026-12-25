@@ -142,7 +142,7 @@ fn put_queue(transaction: &Transaction<'_>, queue: &QueueRecord) -> rusqlite::Re
             queue.id.to_string(),
             queue.name,
             queue.max_active,
-            encode_queue_policy(queue),
+            encode_queue_policy(queue)?,
             queue.position
         ],
     )
