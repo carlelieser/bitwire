@@ -146,13 +146,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .setup(|app| {
-            launch::on_first_start(app.handle(), &start_arguments());
-            update::start(app.handle());
-            notify::start(app.handle());
-            clipboard::start(app.handle());
-            Ok(tray::start(app.handle())?)
-        })
+        .setup(on_setup)
         .on_window_event(window::on_window_event)
         .on_page_load(|webview, payload| {
             tray::plugins::on_page_load(webview.app_handle(), webview.label(), payload.event());
@@ -169,6 +163,16 @@ pub fn run() {
         .build(context)
         .expect("the Bitwire window failed to start")
         .run(on_run_event);
+}
+
+/// What the app starts once its windows exist: the start's own links and
+/// files first, then the shell's services.
+fn on_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    launch::on_first_start(app.handle(), &start_arguments());
+    update::start(app.handle());
+    notify::start(app.handle());
+    clipboard::start(app.handle());
+    Ok(tray::start(app.handle())?)
 }
 
 /// This start's arguments, the program first, as the single-instance
