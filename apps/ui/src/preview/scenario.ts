@@ -243,6 +243,7 @@ export const SCENARIOS = {
       kind: "refused",
       cause:
         "Bitwire can't use its data folder, /Users/preview/Library/Application Support/Bitwire, because /Users/preview/Library, on the way to it, is a link another user of this computer controls. Choose a folder inside your home folder, or have that link removed.",
+      reason: "other",
     },
   },
   "limit-custom": { ...EVERYTHING, description: "The engine's download limit is 3 MB/s, which is no preset: the status bar says so, and the custom value starts from it.", settings: withDownloadLimit("3MB", { layer: "stored" }) },
