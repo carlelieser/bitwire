@@ -2127,6 +2127,7 @@ are not updated until scrolled into view.
    | `auth_required` with a `challenge` from an origin the link's credentials are never sent to (another site, as after a redirect) | "Another site asked for a sign-in. This download's credentials only go to its own site." | — |
    | `input_required` | "{plugin} needs more information." | **Answer…** (the plugin's form sheet; `job.answer`) |
    | 404, 410, expired link | "The link no longer works." | **Update link…** (sheet: URL field; `job.refreshSource`) |
+   | `403` on an `http` link while `proxy.mode` is `manual` | "The link no longer works. Your proxy may be the one refusing." Bitwire can't yet tell a proxy's refusal from the site's: until it can, every 403 on an `http` link through a manual proxy shows this sentence, whoever refused. (not yet: #418) | **Update link…** |
    | `checksum_mismatch` | "The file doesn't match its checksum." | **Re-download** |
    | `disk_full` | "{volume} is full. Needs {n} more." | **Resume** |
    | `disk_full`, size unknown or room freed since | "{volume} ran out of space." | **Resume** |
