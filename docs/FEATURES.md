@@ -187,6 +187,7 @@ menu-bar icon, or the Dock icon. Windows and Linux tray icons accept no drops.
   in as its path, which the engine accepts or refuses in the row's status. The
   drop opens the add dialog where F-5.1 says: a sheet while the main window is
   open, the standalone window otherwise.
+- Opening a link, a text file of links, or a file an installed adapter accepts with Bitwire, from the file manager's **Open with** or a double-click where Bitwire is that type's app, acts as a drop on the Dock icon on every system, whether Bitwire is running or not: the add dialog opens where F-5.1 says, and an open window comes to the front. Bitwire is listed under **Open with** for those kinds, and is the default only for an adapter's own type (`.torrent`) when no other app claims it or the person chooses it; it is never made the default for `.txt`.
 - **Accept:** dropping a link and a 10-line `.txt` opens the add dialog with 11 entries.
 
 ### F-1.4 Browser capture — `MVP` · FR-A2, FR-A3
@@ -2554,7 +2555,7 @@ Linux shows neither; no standard interface covers them.
 
 | Property | Value |
 | --- | --- |
-| Window | Separate, 760 × 560 pt, centered, single instance; opened by `⌘,` / `Ctrl+,`, the tray, or the app menu; opening it while it is open brings it to the front with focus, by the system's activation request where focus is guarded (Wayland's `xdg-activation`), and asks for attention if even that is refused. The same holds for the main window and the standalone add window. On Linux this is built when the window is opened by starting Bitwire again (from the app launcher or a terminal), from the tray, or by clicking a Bitwire notification, each asking for attention where the desktop gives no way to come to the front; but not yet from inside Bitwire: until it is, a menu item or shortcut such as `Ctrl+,` may leave an open window behind the others, without asking for attention, on desktops that guard focus (GNOME and other Wayland desktops). |
+| Window | Separate, 760 × 560 pt, centered, single instance; opened by `⌘,` / `Ctrl+,`, the tray, or the app menu; opening it while it is open brings it to the front with focus, by the system's activation request where focus is guarded (Wayland's `xdg-activation`), and asks for attention if even that is refused. The same holds for the main window and the standalone add window. On Linux this is built when the window is opened by starting Bitwire again (from the app launcher or a terminal), by opening a link or file with Bitwire, from the tray, or by clicking a Bitwire notification, each asking for attention where the desktop gives no way to come to the front; but not yet from inside Bitwire: until it is, a menu item or shortcut such as `Ctrl+,` may leave an open window behind the others, without asking for attention, on desktops that guard focus (GNOME and other Wayland desktops). |
 | Layout | Section list on the left (200 pt) with a search field filtering settings; section content on the right |
 | Saving | Every change applies immediately; no Save button. Text and number fields apply on blur or `Enter` |
 | Invalid value | Field message, error, under the field; the previous value stays |
