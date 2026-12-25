@@ -47,23 +47,17 @@ pub fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
 }
 
 /// The job a row holds, each text within its bound: a row stored before
-/// the bounds may hold one past them.
-#[expect(
-    clippy::too_many_lines,
-    reason = "one line per field: the record has more fields than the limit has lines"
-)]
+/// the bounds may hold one past them. Its state and progress are read
+/// here, over the rest of the row as [`stored_choices`] reads it.
 fn stored_job(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
+    let base = stored_choices(row)?;
     Ok(JobRecord {
-        id: parsed(row, ID, |text| text.parse().ok())?,
-        queue: job_parsed(row, QUEUE, |text| text.parse().ok())?,
         name: row.get(2)?,
-        input: job_parsed(row, INPUT, |text| Locator::parse(text).ok())?,
         state: job_parsed(row, STATE, decode_state)?,
         error_message: row.get::<_, Option<String>>(11)?.map(Message::cut),
         error_detail: error_detail(row)?,
         error_challenge: error_challenge(row)?,
         disk_full: disk_full(row)?,
-        directory: job_parsed(row, OPTIONS, decode_directory)?,
         total_bytes: row.get::<_, Option<i64>>(5)?.map(from_sql_int),
         completed_bytes: from_sql_int(row.get(6)?),
         mime: row.get::<_, Option<String>>(12)?.map(Label::cut),
@@ -77,8 +71,19 @@ fn stored_job(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
         elapsed_seconds: from_sql_int(row.get(15)?),
         retry_at: row.get::<_, Option<i64>>(18)?.map(Timestamp),
         position: row.get(10)?,
-        checksums: Vec::new(),
         mismatch_restarts: row.get(19)?,
+        ..base
+    })
+}
+
+/// The row's job, its options, and the flags it keeps, over a queued
+/// record of its id, queue, and input; its checksums are read apart.
+fn stored_choices(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
+    let id = parsed(row, ID, |text| text.parse().ok())?;
+    let queue = job_parsed(row, QUEUE, |text| text.parse().ok())?;
+    let input = job_parsed(row, INPUT, |text| Locator::parse(text).ok())?;
+    Ok(JobRecord {
+        directory: job_parsed(row, OPTIONS, decode_directory)?,
         max_connections: job_parsed(row, OPTIONS, decode_max_connections)?,
         download_limit: job_parsed(row, OPTIONS, decode_download_limit)?,
         ignores_content_digest: row.get(20)?,
@@ -94,6 +99,7 @@ fn stored_job(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
         folder_kept: job_parsed(row, OPTIONS, decode_folder_kept)?,
         seeding: job_parsed(row, OPTIONS, swarm_options::decode_seeding)?,
         swarm: job_parsed(row, OPTIONS, swarm_options::decode_swarm)?,
+        ..JobRecord::queued(id, queue, input)
     })
 }
 
