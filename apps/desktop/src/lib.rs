@@ -162,6 +162,9 @@ pub fn run() {
     if is_handed_over(&context.config().identifier, &given) {
         return;
     }
+    // Held until the process ends: `run` never returns (#516).
+    #[cfg(target_os = "linux")]
+    let _session_bus = outlive_session_bus();
     #[cfg(not(target_os = "linux"))]
     let given = activation::Given::None;
     // A panic on this path, the event loop's, ends the app.
@@ -261,6 +264,36 @@ fn is_handed_over(identifier: &str, given: &activation::Given) -> bool {
         logged::said(line);
     }
     activation::hand_over(identifier, given)
+}
+
+/// Takes GLib's shared session-bus connection before GTK does, and keeps the
+/// process alive when the bus closes it (#516).
+///
+/// GTK's application registers on that connection (tao's event loop calls
+/// `gtk::Application::register`, which takes it with `g_bus_get_sync`), and
+/// GLib makes it with `exit-on-close` set, so a lost bus raises SIGTERM and
+/// the app ended silently. That ended it before #382's S1 guard could show a
+/// hidden window once the tray watch's own bus connection was lost. The
+/// connection is a singleton GLib holds weakly, so the caller keeps the one
+/// returned until the process ends, or GTK would get a new one with the flag
+/// set again. When the session itself ends, the display connection closes and
+/// GTK ends the app then.
+///
+/// With no session bus there is nothing to keep: the line says so, and the
+/// start goes on as GTK's would.
+#[cfg(target_os = "linux")]
+fn outlive_session_bus() -> Option<gtk::gio::DBusConnection> {
+    use gtk::gio;
+    match gio::bus_get_sync(gio::BusType::Session, None::<&gio::Cancellable>) {
+        Ok(connection) => {
+            connection.set_exit_on_close(false);
+            Some(connection)
+        }
+        Err(_) => {
+            logged::failed("can't take the session bus", logged::Why::Said("there is none"));
+            None
+        }
+    }
 }
 
 /// The app menu's Settings… item, else the tray menu's items.
