@@ -39,7 +39,6 @@ export function ConflictSetting(props: { engine: EngineSettingsStore; label: str
           confirm="Use Overwrite"
           busy={message("settings-overwriting")}
           isHeld={true}
-          isFocusReturned={true}
           opener={() => document.getElementById(TRIGGER_ID)}
           onClose={() => setAsking(false)}
           onConfirm={() => props.engine.patch({ [KEY]: "overwrite" })}

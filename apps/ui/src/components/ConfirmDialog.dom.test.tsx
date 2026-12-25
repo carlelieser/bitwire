@@ -88,7 +88,7 @@ describe("a held confirm dialog that closes with its opener gone", () => {
     const fallback = vi.fn();
     render(() => (
       <Show when={isOpen()}>
-        <ConfirmDialog title="Remove Fonts?" body="Two." keep="Keep" confirm="Remove" isHeld={true} isFocusReturned={true} fallbackFocus={fallback} onClose={() => setOpen(false)} onConfirm={async () => undefined} />
+        <ConfirmDialog title="Remove Fonts?" body="Two." keep="Keep" confirm="Remove" isHeld={true} fallbackFocus={fallback} onClose={() => setOpen(false)} onConfirm={async () => undefined} />
       </Show>
     ));
     opener.remove();
@@ -107,7 +107,7 @@ describe("a held confirm dialog that closes with its opener gone", () => {
     const fallback = vi.fn();
     render(() => (
       <Show when={isOpen()}>
-        <ConfirmDialog title="Remove Fonts?" body="Two." keep="Keep" confirm="Remove" isHeld={true} isFocusReturned={true} fallbackFocus={fallback} onClose={() => setOpen(false)} onConfirm={async () => undefined} />
+        <ConfirmDialog title="Remove Fonts?" body="Two." keep="Keep" confirm="Remove" isHeld={true} fallbackFocus={fallback} onClose={() => setOpen(false)} onConfirm={async () => undefined} />
       </Show>
     ));
 

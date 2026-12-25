@@ -46,11 +46,7 @@ export interface ConfirmDialogProps {
   unknownText?: string;
   /** The refusal comes first, above the body, where the person is already reading. */
   isProblemAtTop?: boolean;
-  /**
-   * Closing gives the focus back to `opener`, or to what had it when the dialog opened, for a question raised from a field and not from a button.
-   * Temporary: issue #291 replaces it with one guard in `rememberOpener`.
-   */
-  isFocusReturned?: boolean;
+  /** Where closing gives the focus back to when it was lost, for a question raised from a field and not from a button; else to what had it when the dialog opened. */
   opener?: () => HTMLElement | null | undefined;
   /** Where the focus goes when what had it is gone (P-142): the main region of the window. */
   fallbackFocus?: () => void;
@@ -99,13 +95,7 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
   };
   const returnFocus = rememberOpener();
   const giveFocusBack = () => {
-    if (props.isFocusReturned !== true) {
-      return;
-    }
-    const target = props.opener?.();
-    if (target) {
-      target.focus();
-    } else if (!returnFocus()) {
+    if (!returnFocus(props.opener?.())) {
       props.fallbackFocus?.();
     }
   };
