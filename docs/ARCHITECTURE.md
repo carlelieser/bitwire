@@ -1188,9 +1188,19 @@ After a move commits, the engine settles the store's files in this order:
 3. A scrub of each pre-migration copy `bitwire.db.pre-<N>`. The moved jobs'
    links there are stripped, and their sealed context and revision are
    replaced with the live ones, so a restored copy still signs in. A
-   sealed context the live store has no row for, as a removed job's or a
-   cleared sign-in's, is deleted from the copy. Then the copy gets a
-   checked TRUNCATE and a VACUUM. The copy is never deleted.
+   replaced sign-in is scrubbed like a moved one: no backup keeps a
+   credential the live store no longer holds in that form, so the backup
+   scrub copies the live sealed row and its revision into that job's row
+   in each backup, exactly as for moved logins. The copied row carries the
+   live key id, so a restore opens it with the current key, which is the
+   key the keychain holds. A restored backup gets the current sign-in for
+   that job, not the one it held when it was taken. That is intended: old
+   credentials aren't kept. Copying the revision with the row keeps the
+   context-revision check consistent. A copy that holds no row for the job
+   gains none. A sealed context the live store has no row for, as a
+   removed job's or a cleared sign-in's, is deleted from the copy. Then
+   the copy gets a checked TRUNCATE and a VACUUM. The copy is never
+   deleted.
 
 The mark is cleared only when all three succeed, by the scrub's own
 commit; the store never clears it. The same scrub settles the mark a
@@ -1198,9 +1208,14 @@ commit that erases a sealed context sets, soon after that commit
 ([§8.1](#81-engine-state-sqlite)). Otherwise the start goes
 on and the scrub is owed, with the typed warning
 `credentials_scrub_owed`. It is tried again at each checkpoint interval,
-at a clean exit, at the next start, and soon after the next commit that
-sets the mark. An exit forced by a signal or by
-the system skips the retries, and the mark stays owed for the next start.
+at the next start, and soon after the next commit that sets the mark. A
+clean exit runs a pending scrub. "Owed" means the durable mark is set,
+not only that a scrub has already failed: the exit reads the mark, so a
+clean exit within 1 s of a commit that set it runs the scrub too, within
+the same bounded retries (100/400/1600 ms, at most 2.1 s), and clears
+the mark only when it succeeds. An exit forced by a signal or by the
+system skips it, and the mark stays owed for the next start, which runs
+it.
 A start whose own checkpoint is busy or leaves frames behind still opens
 the store, and the scrub stays owed (§8.1). A copy written before schema 13
 has no context revision, so a restore of it opens with the job's context
@@ -1662,11 +1677,14 @@ implementations where available.
   reports what happened to its checkpoint:
   `Checkpoint::{NotNeeded, Done, Busy, Failed(kind)}`, as a field of the
   commit's success value. The store's `rusqlite` error kind is mapped to a
-  `StorageErrorKind`, with no path and no SQL: `no_space` for a full disk,
-  `permission_denied` for a refused or read-only file, and `other` for
-  anything else. A commit that erases nothing reports `NotNeeded`, sets no
-  mark and runs no checkpoint. The engine logs `Failed` once, as
-  `store_checkpoint_failed {kind}`. `Busy` is not logged; it is normal and
+  `StorageErrorKind`, with no path and no SQL: `io` for SQLite's
+  `SQLITE_IOERR*` and `SQLITE_FULL`, as a failing disk is a distinct case
+  worth telling apart, `permission_denied` for a refused or read-only
+  file, and `other` for anything else, corruption included. A commit
+  that erases nothing reports `NotNeeded`, sets no mark and runs no
+  checkpoint. The engine logs `Failed` once, as
+  `store_checkpoint_failed {kind}`, so a SQLite I/O error logs
+  `store_checkpoint_failed {kind: io}`. `Busy` is not logged; it is normal and
   the retry handles it. The store never clears the mark. Only the engine's
   scrub does: a truncate after a deletion empties the WAL, but the
   `bitwire.db.pre-<N>` backups still hold the deleted sealed row until the
