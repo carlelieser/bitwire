@@ -8,11 +8,11 @@ export function ViewTitle(props: { name: string; count: string | undefined; onAd
   return (
     <header class="job-list-title">
       <h1>{props.name}</h1>
-      {props.count === undefined ? null : <span class="count numeric">· {props.count}</span>}
+      {props.count === undefined ? null : <span class="count numeric" title={props.count}>· {props.count}</span>}
       {props.children}
-      <Button onClick={() => props.onAdd()}>
+      <Button label="Add" hint="Add" onClick={() => props.onAdd()}>
         <Plus size={16} stroke-width={1.75} aria-hidden={true} />
-        Add
+        <span class="collapsible">Add</span>
       </Button>
     </header>
   );

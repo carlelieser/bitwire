@@ -2289,7 +2289,7 @@ the open connections, the count the job aims for now (`targetConnections`),
 and the count learned for the host (`HostProfile`, `hostConnectionLimit`);
 a count the engine does not report is left out, and a range waiting out a
 retry backoff is not open. Table: source host, byte range
-("120.0–184.0 MB"), speed, status, retries. Status is Connecting until the
+("120.0–184.0 MB"), speed, status, retries. In a narrow pane, retries go first, then the byte range; host, speed, and status always stay. Status is Connecting until the
 first byte arrives, then Downloading; Stalled once nothing has arrived for
 `connections.stall_after` (default 10 s, a range of 1 s to 10 min, and
 shorter than `connections.read_timeout`), counted from the request until

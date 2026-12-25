@@ -18,8 +18,14 @@
   display: flex;
   flex: 0 1 auto;
   flex-direction: column;
-  min-width: 300px;
+  /* The list gives way to its minimum first; the pane then takes what the window leaves (P-169). */
+  min-width: 0;
   outline: none;
+}
+
+/* Five tabs need 331 px; a pane narrowed to fit the window is 278, so they wrap before one is cut off. */
+.detail-pane .bw-tab-list {
+  flex-wrap: wrap;
 }
 
 .detail-divider {
