@@ -74,8 +74,8 @@ mod written;
 use std::sync::Arc;
 
 use bw_core::ports::{
-    ClockPort, CredentialPort, EventSink, NetEnvPort, Preallocate, ProtocolPort, RandomPort, StatePort,
-    StoragePort, TrackerPort, VerifyPort,
+    ClockPort, CredentialPort, EventSink, NetEnvPort, ProtocolPort, RandomPort, StatePort, StoragePort,
+    TrackerPort, VerifyPort,
 };
 
 pub use add::{AddJob, Added, Batch, Facts, NewJob, PreviewRow, RowAnswer};
