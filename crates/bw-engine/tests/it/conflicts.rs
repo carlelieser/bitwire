@@ -1,6 +1,5 @@
-//! Conflict policies over real files: what finalize does to a file that
-//! already has the job's name (FEATURES F-4.2). The file is written before
-//! the job is added, so no order is left to chance.
+//! The file is written before the job is added, so no order is left to
+//! chance.
 
 use crate::support::{Download, PATH, until};
 use bw_app::{AddJob, Data, Settings};
@@ -10,7 +9,6 @@ use bw_core::path::ConflictPolicy;
 
 const THEIRS: &[u8] = b"someone else's file";
 
-/// An engine under `conflict`, with someone else's file at the job's name.
 async fn over_their_file(conflict: ConflictPolicy) -> Download {
     let download = Download::start(|settings| Settings { conflict, ..settings }).await;
     std::fs::write(download.folder.path().join("data.bin"), THEIRS).expect("write their file");

@@ -1,14 +1,9 @@
-//! Every setting that holds a person's text, set to text that holds the
-//! sentinel: a folder in the home, a proxy's host and sign-in name, lists
-//! of hosts and extensions, and a category of the person's.
-
 use bw_app::Engine;
 use bw_core::api::settings::SettingsPatch;
 use serde_json::json;
 
 use super::stage::{SENTINEL, Scene};
 
-/// The keys the patch changes.
 pub const CHANGED: [&str; 8] = [
     "connections.per_job",
     "storage.default_dir",

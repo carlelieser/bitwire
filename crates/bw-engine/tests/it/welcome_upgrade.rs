@@ -1,6 +1,4 @@
-//! A data folder the schema before `welcome.version` wrote, holding a
-//! download, opens with the welcome flow finished, as the engine's settings
-//! show it (FEATURES F-5.1). The clock never moves.
+//! The clock never moves.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -19,15 +17,11 @@ mod embedded {
     refinery::embed_migrations!("../bw-store-sqlite/migrations");
 }
 
-/// The schema just before `welcome.version`.
 const BEFORE_WELCOME: i32 = 25;
 
-/// A database as the schema before `welcome.version` wrote it, holding
-/// the default queue and one paused download in it.
 fn used_before_welcome(path: &Path) {
     let mut connection = Connection::open(path).expect("raw open");
-    // The schema's triggers call the store's functions; what they return
-    // does not matter here.
+    // What the schema's triggers return does not matter here.
     connection
         .create_scalar_function("bw_search_words", 2, FunctionFlags::SQLITE_UTF8, |_| {
             Ok(String::new())

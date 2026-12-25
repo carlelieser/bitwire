@@ -1,7 +1,4 @@
-//! Files and folders whose bytes are not UTF-8 (#450, #457): a settings
-//! file is refused at its first bad byte, and a data folder whose path is
-//! not valid Unicode is refused before anything is made, since no text of
-//! it names the same folder. Neither says any of what it refused.
+//! Neither refusal may say any of what it refused.
 
 #![cfg(unix)]
 
@@ -55,8 +52,6 @@ async fn a_settings_file_that_is_not_utf8_is_refused_at_its_first_bad_byte() {
     }
 }
 
-/// A data folder, not yet made, whose name holds the byte `0xff`, under a
-/// folder of its own that holds nothing else.
 fn unreadable_name() -> (tempfile::TempDir, PathBuf) {
     let parent = tempfile::tempdir().expect("temp dir");
     let data = parent.path().join(OsStr::from_bytes(b"data-\xff"));
@@ -78,7 +73,7 @@ async fn a_data_folder_whose_path_is_not_unicode_is_refused_before_anything_is_m
 }
 
 #[tokio::test]
-async fn that_refusal_names_no_path_on_any_stream_and_is_worded_by_product() {
+async fn that_refusal_names_no_path_on_any_stream_and_asks_for_a_rename() {
     let (parent, data) = unreadable_name();
     let config = EngineConfig::for_data_dir(data).with_policy(Arc::new(NoPolicy));
 

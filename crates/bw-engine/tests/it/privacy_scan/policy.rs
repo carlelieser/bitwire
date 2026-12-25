@@ -1,7 +1,5 @@
-//! A managed policy file that is not TOML (A-150): every form of the
-//! refusal names the file, the line and column, and the parser's kind of
-//! fault, never the bad line or one beside it, which can hold a proxy's
-//! credentials or hosts.
+//! The bad line, or one beside it, can hold a proxy's credentials or hosts,
+//! so no form of the refusal may quote it.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -14,8 +12,7 @@ use bw_engine::{Engine, EngineConfig, StartError, TomlPolicy};
 use super::assert_private;
 use super::stage::SENTINEL;
 
-/// An engine whose home is `home`, under the policy file `policy`, which
-/// is outside it as a system's is.
+/// The policy file is outside the home, as a system's is.
 fn config_in(home: &Path, policy: &Path) -> EngineConfig {
     let location = locate(&Surroundings::default(), Some(&home.join("data"))).expect("a location");
     let policy = Arc::new(TomlPolicy::new(policy.to_path_buf()));

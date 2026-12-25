@@ -1,5 +1,3 @@
-//! Builds the application engine on the real adapters.
-
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -21,16 +19,13 @@ use bw_store_sqlite::SqliteStore;
 use crate::start_error::ConfigFileRefusal;
 use crate::{StartError, layers};
 
-/// The service name the keychain keeps Bitwire's secrets under.
 const KEYCHAIN_SERVICE: &str = "Bitwire";
 
-/// The variable that keeps an engine's secrets in memory, when it is
-/// `memory`: `.cargo/config.toml` sets it for every process cargo runs, a
-/// test and the daemons a test starts, so no test reaches the person's
-/// keychain. A test checks that it is set, so a run without it fails.
+/// When it is `memory`, secrets stay in memory: `.cargo/config.toml` sets
+/// it for every process cargo runs, so no test reaches the person's
+/// keychain.
 const KEYCHAIN_VARIABLE: &str = "BITWIRE_KEYCHAIN";
 
-/// What the engine keeps in its data folder.
 pub struct Data {
     pub store: SqliteStore,
     pub instance: InstanceId,
@@ -80,8 +75,6 @@ pub async fn app(
     Ok((engine, subscribe, lifecycle.ok()))
 }
 
-/// The system's keychain, or one in memory where `variable`, the value of
-/// [`KEYCHAIN_VARIABLE`], is `memory`.
 fn keychain(variable: Option<OsString>) -> Keychain {
     match variable {
         Some(value) if value == "memory" => Keychain::in_memory(KEYCHAIN_SERVICE),
@@ -89,7 +82,6 @@ fn keychain(variable: Option<OsString>) -> Keychain {
     }
 }
 
-/// The start the application refused; one of `config.toml` names `file`.
 fn refused(error: AppError, file: OwnPath) -> StartError {
     match error {
         AppError::InvalidInput(reason) => StartError::Settings(reason),
@@ -103,8 +95,6 @@ fn refused(error: AppError, file: OwnPath) -> StartError {
     }
 }
 
-/// The plugin host on the engine's store, clock, and network state, or
-/// why it could not be created.
 fn plugins(
     store: &Arc<SqliteStore>,
     clock: &Arc<dyn ClockPort>,
@@ -127,8 +117,8 @@ fn plugins(
 mod tests {
     use super::KEYCHAIN_VARIABLE;
 
-    /// Fails closed: a run of the tests without the seam fails here
-    /// instead of reaching the person's keychain.
+    /// Fails closed: a test run without the seam fails here instead of
+    /// reaching the person's keychain.
     #[test]
     fn the_tests_keep_their_secrets_in_memory() {
         let value = std::env::var_os(KEYCHAIN_VARIABLE);

@@ -1,14 +1,6 @@
-//! Forget job (FEATURES F-7.3): a job that sent headers, cookies, and a
-//! sign-in, and was asked to sign in, leaves none of them, nor its link,
-//! its name, or the realm it was asked for, in any file of the data folder
-//! once it is forgotten; nor does a job that was answered, its last
-//! response, its validator, or its search words.
-//!
-//! Each needle is a value a working store keeps on disk until Forget: the
-//! realm in the job's row, the name as a whole search word in the index
-//! until `purge` rebuilds it, the ETag in the last response and the
-//! validator. The headers, cookie and sign-in sent are only ever inside
-//! the sealed context, which the ciphertext check covers.
+//! Each needle is a value a working store keeps on disk until Forget. The
+//! headers, cookie and sign-in sent are only ever inside the sealed
+//! context, which the ciphertext check covers.
 
 use bw_app::{AddJob, NewJob};
 use bw_core::ids::JobId;
@@ -25,7 +17,7 @@ const REALM: &str = "r3alm-s3ntinel";
 const COOKIE: &str = "session=c00k1e-s3ntinel";
 const HEADER: &str = "X-H3ader-S3ntinel";
 const VALUE: &str = "h3ader-value-s3ntinel";
-/// A word `bw_search_words` keeps whole, as `purge.rs` has it.
+/// A word `bw_search_words` keeps whole.
 const WORD: &str = "private-holiday-photos";
 const ETAG: &str = "3tag-s3ntinel";
 
@@ -58,8 +50,6 @@ fn context() -> RequestContext {
     }
 }
 
-/// The two jobs, ended: one asked to sign in, its context sealed, and one
-/// answered. Gives their ids and links.
 async fn ended_jobs(setup: &Setup, server: &FaultServer) -> [(JobId, Url); 2] {
     let link = server.url(PATH);
     let new = NewJob {

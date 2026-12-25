@@ -1,6 +1,3 @@
-//! A database the schema before the stored sign-in challenge wrote, an
-//! engine opened on it, and a server that asks for the link's login.
-
 use crate::support;
 use crate::support::flaky_store::FlakyStore;
 
@@ -34,11 +31,8 @@ mod embedded {
     refinery::embed_migrations!("../bw-store-sqlite/migrations");
 }
 
-/// The schema just before the stored sign-in challenge.
 const BEFORE_CHALLENGES: i32 = 15;
 
-/// A database as the schema before the stored sign-in challenge wrote
-/// it, holding one job in `state` whose link holds a login.
 pub fn stored_before(path: &Path, link: &Url, state: &str) {
     let mut connection = Connection::open(path).expect("raw open");
     // The search triggers call the store's function; its words do not
@@ -64,15 +58,12 @@ pub fn stored_before(path: &Path, link: &Url, state: &str) {
         .expect("job");
 }
 
-/// The store's mark of a scrub still owed (A-164).
 pub const OWED_MARK: &str = "credentials.scrub_owed";
-/// How long the start waits on the credential store (A-105, A-164).
 pub const DEADLINE: Duration = Duration::from_secs(10);
 /// The checkpoint interval, far from every other wait, so a test tells
 /// the owed scrub's retry from the moves' retries.
 pub const INTERVAL: Duration = Duration::from_secs(3_600);
 
-/// What an engine opens on: the data folder's store, and the clock.
 pub struct Setup {
     pub store: Arc<FlakyStore>,
     pub clock: Arc<ManualClock>,
@@ -124,9 +115,6 @@ impl Setup {
         }
     }
 
-    /// Opens the engine, moving the clock to the end of each wait shorter
-    /// than the credential store's deadline as it begins, and gives those
-    /// waits in order.
     pub async fn open_driven(self) -> (Opened, Vec<Duration>) {
         let clock = Arc::clone(&self.clock);
         let mut opening = tokio::spawn(self.open());
@@ -160,12 +148,11 @@ impl Opened {
         Setup::new(data, folder, credentials).open().await
     }
 
-    /// The store's owed-scrub mark, as stored.
     pub async fn mark(&self) -> Option<String> {
         self.store.setting(OWED_MARK).await.expect("read the mark")
     }
 
-    /// Every line the engine has written to its log so far, read without waiting.
+    /// Read without waiting.
     pub fn lines(&self) -> Vec<String> {
         let mut lines = self.engine.warnings();
         std::iter::from_fn(|| lines.try_recv().ok()).collect()
@@ -181,7 +168,6 @@ impl Opened {
             .await
     }
 
-    /// The job's view, log, and every event, as text.
     pub async fn reported(&self) -> String {
         let (job, log) = self.engine.job_and_log(JOB, None).await.expect("job and log");
         let view = serde_json::to_string(&JobView::new(&job, |_| true)).expect("a view serializes");
@@ -205,14 +191,10 @@ pub fn assert_hidden(what: &str, text: &str) {
     }
 }
 
-/// The copy of the data folder's store taken before the migration.
 pub fn backup(data: &Path) -> PathBuf {
     SqliteStore::backup_path(&data.join("bitwire.db"), BEFORE_CHALLENGES as u32)
 }
 
-/// No file of the data folder holds the login in plain text: the
-/// database, its `-wal` and `-shm`, and the copy taken before the
-/// migration, which is kept.
 pub fn assert_not_stored(data: &Path) {
     assert!(
         backup(data).exists(),

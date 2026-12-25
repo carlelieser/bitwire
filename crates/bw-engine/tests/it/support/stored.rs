@@ -1,5 +1,4 @@
-//! An engine over the real HTTP adapter and a database file, whose jobs
-//! carry saved cookies, a header, and a user agent. Its clock never moves.
+//! The clock never moves.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -58,7 +57,6 @@ pub fn carries_no_secret(request: &Recorded) -> bool {
     request.header("cookie").is_none() && request.header("authorization").is_none()
 }
 
-/// What `server` was asked for at `path`.
 pub fn asked(server: &FaultServer, path: &str) -> Vec<Recorded> {
     let requests = server.requests().into_iter();
     requests.filter(|request| request.path == path).collect()
@@ -101,8 +99,6 @@ impl Stored {
         }
     }
 
-    /// Adds a job for [`EXPIRED`] on `server`, never served there, with
-    /// `context`, and waits for it to fail.
     pub async fn failed_job(&self, server: &FaultServer, context: RequestContext) -> JobId {
         let job = AddJob {
             input: Locator::Url(server.url(EXPIRED)),
@@ -118,8 +114,6 @@ impl Stored {
         id
     }
 
-    /// Waits for the job to complete or fail, reading it again after each
-    /// event the engine publishes.
     pub async fn ended(&self, id: JobId) -> State {
         let mut published = self.events.published();
         loop {
@@ -132,19 +126,15 @@ impl Stored {
         }
     }
 
-    /// The sealed bytes of the job's row, after its header.
     pub async fn ciphertext(&self, id: JobId) -> Vec<u8> {
         let row = self.store.request_context(id).await.expect("read");
         row.expect("a row").ciphertext[HEADER_LEN..].to_vec()
     }
 
-    /// Whether any file of the data folder holds `needle`.
     pub fn holds(&self, needle: &[u8]) -> bool {
         on_disk(self.data.path(), needle)
     }
 
-    /// Replaces the job's row with `plain`, a JSON that may hold no
-    /// origin, sealed under the job's current revision.
     pub async fn put_unbound_row(&self, id: JobId, plain: &[u8]) {
         let revision = self.engine.job(id).await.expect("job").context_revision;
         let sealed = self.sealed_by_hand(id, revision, plain);
@@ -152,8 +142,6 @@ impl Stored {
         self.store.commit(vec![write]).await.expect("commit");
     }
 
-    /// `plain` sealed for `id` at `revision` as ARCHITECTURE §5 lays a row
-    /// out, under the data folder's only key.
     fn sealed_by_hand(&self, id: JobId, revision: u32, plain: &[u8]) -> SealedContext {
         let names = self.credentials.names();
         let stored = self.credentials.secret(&names[0]).expect("the key");
@@ -180,7 +168,6 @@ impl Stored {
     }
 }
 
-/// The format version, the key id, and the revision, before the sealed JSON.
 const HEADER_LEN: usize = 21;
 
 fn on_disk(data: &Path, needle: &[u8]) -> bool {

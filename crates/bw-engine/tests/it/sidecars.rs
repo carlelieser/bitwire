@@ -1,7 +1,3 @@
-//! A checksum published next to the URL, over the real HTTP adapter: found
-//! only while `checksum.sidecar_discovery` is on, within a deadline on the
-//! engine's clock, and only over a connection the host's limits allow.
-
 use std::time::Duration;
 
 use crate::support::deadline::poll_once;
@@ -136,9 +132,8 @@ async fn a_retry_after_from_a_sidecar_quiets_the_host() {
     );
 }
 
-/// The host allows one connection, and a download's range request holds
-/// it. The probe before it holds none, so it is let through: its one byte
-/// comes before the hold.
+/// The probe before the download holds no connection, so it is let
+/// through: its one byte comes before the hold.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_sidecar_waits_for_a_free_connection_to_its_host() {
     let download = discovering().await;
@@ -173,8 +168,6 @@ async fn a_sidecar_waits_for_a_free_connection_to_its_host() {
     gate.open();
 }
 
-/// The sidecar answers from elsewhere; its checksum is labelled with the
-/// file that answered, not the one asked for.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_redirected_sidecar_is_labelled_with_the_file_that_answered() {
     let download = discovering().await;
@@ -191,9 +184,8 @@ async fn a_redirected_sidecar_is_labelled_with_the_file_that_answered() {
     assert_eq!(published.url, download.server.url(mirror));
 }
 
-/// The lookup waits for the host's one connection, held by a download's
-/// probe, which then gets `Retry-After`. The probe keeps the connection
-/// until the host is quiet, so the lookup sends nothing.
+/// The probe keeps the connection until the host is quiet, so the lookup
+/// sends nothing.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_sidecar_sends_nothing_to_a_host_gone_quiet_while_it_waited() {
     let download = discovering().await;

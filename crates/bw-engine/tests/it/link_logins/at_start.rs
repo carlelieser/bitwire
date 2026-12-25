@@ -1,8 +1,3 @@
-//! The start's own pass (A-164): a credential store that does not answer,
-//! or not within the deadline, leaves the login where it was with a
-//! warning, and the next start moves it; a copy taken before the migration
-//! and restored still signs in.
-
 use std::sync::Arc;
 
 use bw_app::LoginWarning;

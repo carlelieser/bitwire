@@ -1,8 +1,5 @@
-//! Digests end to end over the real HTTP adapter and SHA-256 verifier: a
-//! response whose `Content-Digest` is wrong is fetched again, and the file
-//! is placed only once that digest, `Repr-Digest`, and the user's checksum
-//! all match. A `Content-MD5` the same bytes fail twice is wrong itself,
-//! and stops being checked.
+//! A `Content-MD5` the same bytes fail twice is wrong itself, and stops
+//! being checked.
 
 use crate::support::{Download, PATH, SIZE, sha256_hex, until};
 use bw_app::{Settings, Tuning};
@@ -72,11 +69,8 @@ async fn a_content_md5_the_same_bytes_fail_twice_stops_being_checked() {
     assert_eq!(std::fs::read(file).expect("downloaded file"), download.body);
 }
 
-/// The first request asks for the whole file, as no response has given a
-/// digest yet, and is closed at its headers. The file is then asked for a
-/// piece at a time, each piece its own request for exactly its range, in
-/// order, with none repeated or overlapping. Which connection carries each
-/// request is the HTTP client's pool timing, so it is not asserted.
+/// Which connection carries each request is the HTTP client's pool timing,
+/// so it is not asserted.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_checked_response_is_asked_for_again_a_piece_at_a_time() {
     let download = Download::start(|settings| Settings {

@@ -1,10 +1,5 @@
-//! A job's credentials end to end, over the real HTTP adapter and a
-//! database file: they sign in when the server asks, a link's user name
-//! and password move into them and out of every record, nothing on disk
-//! holds them in plain text, and a job whose sign-in was refused resumes
-//! from its part once `job.update` gives new ones. The clock moves only
-//! when a test moves it; each server sees one job's requests one after
-//! another, as a single connection sends them.
+//! The clock moves only when a test moves it; each server sees one job's
+//! requests one after another, as a single connection sends them.
 
 use std::time::Duration;
 

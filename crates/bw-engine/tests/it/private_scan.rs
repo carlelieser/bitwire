@@ -1,12 +1,5 @@
-//! A private download run to its end on the real store and file storage
-//! leaves nothing of it in the data folder (FEATURES F-7.3): every file
-//! under it, the database, its WAL and shared memory, and the backup the
-//! migration wrote as it opened, read as raw bytes, holds no word of its
-//! link's host, path, or query, its name, a cookie, or a header, nor the
-//! sealed request context's own bytes, read while it was stored, with a
-//! context and with none. That holds as it ends, once the engine stops,
-//! and once the store is opened again. The downloaded file is the one
-//! thing kept, in its own folder.
+//! Files are read as raw bytes, the migration's backup included, as it
+//! ends, once the engine stops, and once the store is opened again.
 
 use crate::support;
 
@@ -116,7 +109,6 @@ fn private(input: &Locator, has_context: bool) -> NewJob {
     }
 }
 
-/// Every file under `dir`, at any depth.
 fn files(dir: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
     for entry in std::fs::read_dir(dir).expect("read dir") {
@@ -130,8 +122,6 @@ fn files(dir: &Path) -> Vec<PathBuf> {
     found
 }
 
-/// The files under `data` holding a sentinel or the bytes of `sealed`,
-/// after asserting that the migration's backup was among those read.
 fn remembering(data: &Path, sealed: Option<&SealedContext>) -> Vec<PathBuf> {
     let read = files(data);
     let names: Vec<String> = read.iter().map(|path| path.display().to_string()).collect();
@@ -155,7 +145,6 @@ fn remembering(data: &Path, sealed: Option<&SealedContext>) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Asserts that nothing under `data` remembers the job at `moment`.
 fn assert_forgotten(data: &Path, sealed: Option<&SealedContext>, moment: &str) {
     let kept = remembering(data, sealed);
     assert_eq!(
@@ -165,8 +154,6 @@ fn assert_forgotten(data: &Path, sealed: Option<&SealedContext>, moment: &str) {
     );
 }
 
-/// The private job added held, and its sealed context as stored before
-/// the job runs.
 async fn added_held(opened: &Private, job: NewJob) -> (JobId, Option<SealedContext>) {
     let batch = Batch {
         on_duplicate: OnDuplicate::Error,

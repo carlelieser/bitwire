@@ -1,5 +1,3 @@
-//! How `bitwired` ends when the engine refuses to start.
-
 use std::path::PathBuf;
 
 use bw_core::exit;

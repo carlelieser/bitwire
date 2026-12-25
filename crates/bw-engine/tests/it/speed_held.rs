@@ -1,7 +1,6 @@
-//! The speed test's clock waits for bytes that come late: one connection's
-//! body is held at a gate until Tokio's own paused clock has jumped a
-//! month, as it does whenever the runtime parks while bytes are still on
-//! their way, and the speed measured is still exactly what the caps allow.
+//! Tokio's paused clock jumps whenever the runtime parks while bytes are
+//! still on their way; the speed measured must still be what the caps
+//! allow.
 
 use std::time::Duration;
 

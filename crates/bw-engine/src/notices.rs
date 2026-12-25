@@ -1,7 +1,6 @@
-//! What the engine says at start: where it listens, a `config.toml` it
-//! does not read, and the settings it left out. A line that names an own
-//! folder goes two ways (A-123): its `Display` is the log's copy, with the
-//! home folder as `~`, and [`OwnLine::terminal`] is stderr's, in full.
+//! A line that names an own folder has two copies: its `Display` is the
+//! log's, with the home folder as `~`, and [`OwnLine::terminal`] is
+//! stderr's, in full.
 
 use std::fmt;
 
@@ -11,10 +10,9 @@ use bw_core::paths;
 
 use crate::EngineConfig;
 
-/// Where the engine listens. stderr names the endpoint; the log's copy
-/// names the record that holds it, never the endpoint, whose name outside
-/// the data folder is a hash of that folder's path, so of the account
-/// name (A-141).
+/// The log's copy names the record that holds the endpoint, never the
+/// endpoint, whose name is a hash of the data folder's path and so of the
+/// account name.
 pub struct Listening(OwnPath);
 
 impl Listening {
@@ -29,22 +27,20 @@ impl OwnLine for Listening {
     }
 }
 
-/// The log's copy.
 impl fmt::Display for Listening {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.write_line(formatter, Form::Logged)
     }
 }
 
-/// A `config.toml` left in the data folder, which is not read once the
-/// settings folder is another; it is neither moved nor deleted.
+/// Not read once the settings folder is another; it is neither moved nor
+/// deleted.
 pub struct OldConfig {
     old: OwnPath,
     current: OwnPath,
 }
 
 impl OldConfig {
-    /// The notice, when `config` leaves such a file unread.
     pub fn of(config: &EngineConfig) -> Option<Self> {
         let roots = config.roots();
         let old = roots.data().join(paths::CONFIG_FILE);
@@ -66,14 +62,12 @@ impl OwnLine for OldConfig {
     }
 }
 
-/// The log's copy.
 impl fmt::Display for OldConfig {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.write_line(formatter, Form::Logged)
     }
 }
 
-/// One line per entry the managed policy names that is not in effect.
 pub fn policy_notices(policy: &PolicyView) -> Vec<String> {
     policy
         .ignored_keys

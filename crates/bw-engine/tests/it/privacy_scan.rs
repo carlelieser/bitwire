@@ -1,18 +1,6 @@
-//! A-76's scan (FEATURES F-7.3), on the real store, HTTP adapter and file
-//! system: every line the engine hands its host to log
-//! (`Engine::warnings()`) names a job by its id and an error by its kind,
-//! never a stored value, an error's text, a job's path, or the home
-//! folder. Each value a job can leak holds the sentinel: the link, the file
-//! and folder names, a header's name and value, the cookie, the sign-in's
-//! realm and user, the validator, and, damaged, the last response, the
-//! validator, a log event, the host profile and the history marks. The
-//! store refuses a write with a text holding the sentinel and the home
-//! folder; a name is taken, a link has no adapter, and a folder cannot be
-//! made. The engine's diagnostics report, made over that damage with
-//! every setting that holds a person's text set to the sentinel, holds
-//! neither the sentinel nor the home folder either. A download through a
-//! manual proxy is refused by it, with the proxy's user and password
-//! saved, which no file of the store holds.
+//! Each value a job can leak holds the sentinel, and every line the engine
+//! hands its host to log must name a job by its id and an error by its
+//! kind, never a stored value, an error's text, a path, or the home folder.
 
 mod endpoint;
 mod policy;
@@ -33,7 +21,6 @@ use bw_testkit::server::{FakeProxy, ProxyAnswer, ProxyProtocol};
 
 use self::stage::{NAME, Run, SENTINEL, SERVED, SIGNED, Scene, add, raw, user};
 
-/// The marks a start reads (FEATURES F-3.4), each damaged to the sentinel.
 const MARKS: &[&str] = &[
     "history.seen",
     "history.highest",
@@ -43,11 +30,8 @@ const MARKS: &[&str] = &[
     "history.completions",
 ];
 
-/// The password the refused sign-in sends, which no line may hold (A-164).
 const PASSWORD: &str = "n33dle-pa55word";
 
-/// Fails the test on a line holding the sentinel, the password, or any
-/// form of `home`.
 fn assert_private(lines: &[String], home: &Path) {
     let canonical = home.canonicalize().expect("home");
     let homes = [home, canonical.as_path()].map(|home| home.to_string_lossy().to_lowercase());
@@ -64,9 +48,6 @@ fn assert_private(lines: &[String], home: &Path) {
     }
 }
 
-/// A job whose name, folder, link, headers and cookie hold the sentinel,
-/// answered with an ETag that holds it; and one refused its sign-in, as
-/// the sentinel user, by a realm that holds it.
 async fn leaky_jobs(run: &Run, scene: &Scene) -> JobId {
     let answered = NewJob {
         name: Some(NAME.to_owned()),
@@ -101,7 +82,6 @@ async fn leaky_jobs(run: &Run, scene: &Scene) -> JobId {
     answered
 }
 
-/// A name taken, a link no adapter takes, and a folder that cannot be made.
 async fn refusals(run: &Run, scene: &Scene) {
     let taken = NewJob {
         name: Some(NAME.to_owned()),
@@ -124,8 +104,6 @@ async fn refusals(run: &Run, scene: &Scene) {
     }
 }
 
-/// From now on the store refuses each settings write with a text that
-/// holds the sentinel and the home folder.
 fn refuse_settings_writes(scene: &Scene) {
     let refusal = format!("{SENTINEL} refused at {}", scene.home.display());
     raw(&scene.data)
@@ -136,9 +114,6 @@ fn refuse_settings_writes(scene: &Scene) {
         .expect("refusing triggers");
 }
 
-/// Lets settings be written again, and damages, to a value holding the
-/// sentinel, the job's last response, validator and a log event, the
-/// host's profile, and every history mark.
 fn damage(scene: &Scene, job: &str) {
     let damage = raw(&scene.data);
     damage
@@ -165,9 +140,6 @@ fn damage(scene: &Scene, job: &str) {
     }
 }
 
-/// A run over the damage: the last response, the log, and a job on the
-/// damaged host are read. Gives its lines, the log read's failure text,
-/// and its diagnostics report.
 async fn over_the_damage(scene: &Scene, answered: JobId) -> (Vec<String>, Option<String>, String) {
     let run = Run::start(&scene.data, &scene.folder).await;
     let response = run.engine.last_response(answered).await.expect("read");
@@ -225,7 +197,6 @@ async fn nothing_of_a_job_or_the_home_folder_reaches_the_log() {
     );
 }
 
-/// The manual proxy at `proxy`, with the sentinel user.
 fn manual(proxy: &FakeProxy) -> SettingsPatch {
     SettingsPatch {
         proxy_mode: Some(ProxyMode::Manual),
@@ -236,8 +207,6 @@ fn manual(proxy: &FakeProxy) -> SettingsPatch {
     }
 }
 
-/// Fails the test on a file in `data`, or in a folder under it, that
-/// holds `secret`.
 fn assert_unstored(data: &Path, secret: &str) {
     for entry in std::fs::read_dir(data).expect("data folder") {
         let path = entry.expect("entry").path();

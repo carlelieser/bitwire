@@ -1,9 +1,3 @@
-//! `config.toml` and the engine's own folders (A-167, #519): a settings
-//! file others could change refuses the start by its part, with no path
-//! off a terminal; one others may only read is made private; a folder
-//! shared with other programs is never changed; and no folder is taken
-//! relative to the engine's working folder.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -17,8 +11,6 @@ fn config(data: &Path, settings: &Path) -> EngineConfig {
     config
 }
 
-/// A data folder and a settings folder beside it, holding `config.toml`
-/// with `mode`.
 #[cfg(unix)]
 fn folders(mode: u32) -> (tempfile::TempDir, PathBuf, PathBuf) {
     use std::os::unix::fs::PermissionsExt;
@@ -90,14 +82,13 @@ async fn a_settings_file_others_may_read_is_made_private_and_its_shared_folder_l
     engine.shutdown().await;
 }
 
-/// Root's uid, and that of `nobody`, another user on every Unix.
+/// `nobody` is another user on every Unix.
 #[cfg(unix)]
 const ROOT: u32 = 0;
 #[cfg(unix)]
 const NOBODY: u32 = 65_534;
 
-/// The settings file of `mode`, reported as `owner`'s: root owns what the
-/// folder walk trusts already (#591).
+/// Root owns what the folder walk trusts already.
 #[cfg(unix)]
 fn settings_of(owner: u32, mode: u32) -> (tempfile::TempDir, PathBuf, PathBuf) {
     let (dir, data, settings) = folders(mode);
@@ -144,8 +135,7 @@ async fn a_settings_file_others_can_write_or_another_user_owns_refuses_the_start
     }
 }
 
-/// Root's `0600` file, as the user reads it: nothing for anyone else, so
-/// its read is refused, as any settings file the user cannot read is.
+/// Its read is refused, as any settings file the user cannot read is.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_settings_file_root_keeps_to_itself_refuses_the_start_as_unreadable() {
@@ -167,8 +157,8 @@ async fn a_settings_file_root_keeps_to_itself_refuses_the_start_as_unreadable() 
 async fn no_folder_of_the_engine_is_taken_relative_to_its_working_folder() {
     let dir = tempfile::tempdir().expect("temp dir");
     let absolute = dir.path().join("data");
-    // A relative download folder is refused by its key, as
-    // `start_failures` shows.
+    // A relative download folder is refused by its key, as `start_failures`
+    // shows.
     let relative = [
         config(Path::new("data"), Path::new("data")),
         config(&absolute, Path::new("settings")),

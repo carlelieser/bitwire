@@ -1,6 +1,4 @@
-//! #565, the Architect's first condition: the engine walks the path to its
-//! data folder before it makes the folder or anything in it, so nothing is
-//! ever written under a folder others can change.
+//! Nothing may ever be written under a folder others can change.
 #![cfg(unix)]
 
 use std::os::unix::fs::PermissionsExt;

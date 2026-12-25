@@ -1,9 +1,7 @@
-//! The data folder's instance id (A-105): 128 random bits written once,
-//! owner-only as the session token is, and read at every later start. It
-//! names the engine's proxy password in the credential store, so two data
-//! folders never share one. A file that does not hold an id is replaced
-//! by a new one, which names no password: a saved one is then not found
-//! and the proxy asks for a sign-in again.
+//! The instance id names the engine's proxy password in the credential
+//! store, so two data folders never share one. A file that holds no id is
+//! replaced, so a saved password is not found and the proxy asks for a
+//! sign-in again.
 
 use std::fs;
 use std::io::{self, Write};

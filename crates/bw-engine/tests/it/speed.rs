@@ -1,8 +1,6 @@
-//! F-2.1 acceptance: against a server that caps each connection at 1 MB/s,
-//! N connections download at no less than 0.9 × N MB/s, and never more than
-//! N requests run at once. The server paces each connection on a manual
-//! clock the test moves only once the bytes sent have reached the engine,
-//! so the speed is the same on any runner (`support::capped`).
+//! The server paces each connection on a manual clock the test moves only
+//! once the bytes sent have reached the engine, so the speed is the same on
+//! any runner.
 
 use crate::support::capped::{Capped, PATH, RATE, folder};
 

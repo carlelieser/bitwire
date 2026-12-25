@@ -1,9 +1,3 @@
-//! A clean exit runs the scrub the store's durable mark says is owed,
-//! even before the scrub that follows the commit has run, within the
-//! checkpoint's retries, and clears the mark only when it works. An exit
-//! forced by a signal or by the system leaves it to the next start (#622).
-//! Once an exit begins, no other scrub starts or tries again (#676).
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -13,7 +7,6 @@ use bw_testkit::fakes::Sleeper;
 use super::backed::{Folders, QUIET, RETRIES, quiet_wait, remove};
 use super::fixture::{OWED_MARK, Opened};
 
-/// A retry of the scrub's checkpoint, begun or due after `reached`.
 fn is_retry_after(reached: Duration) -> impl Fn(&Sleeper) -> bool {
     move |sleeper: &Sleeper| {
         let length = sleeper.due - sleeper.started;
@@ -21,8 +14,6 @@ fn is_retry_after(reached: Duration) -> impl Fn(&Sleeper) -> bool {
     }
 }
 
-/// Stops the engine cleanly, moving the clock to the end of each of the
-/// checkpoint's retries as it begins, and gives those waits in order.
 async fn stopped_driven(opened: &Opened) -> Vec<Duration> {
     let stopping = opened.engine.stop();
     tokio::pin!(stopping);
@@ -40,7 +31,7 @@ async fn stopped_driven(opened: &Opened) -> Vec<Duration> {
     }
 }
 
-/// R5: the store has not gone 1 s quiet since the deletion.
+/// The store has not gone 1 s quiet since the deletion.
 #[tokio::test]
 async fn a_clean_exit_within_1_s_of_a_deletion_runs_the_scrub_and_clears_the_mark() {
     let (folders, opened) = Folders::opened().await;
@@ -57,8 +48,8 @@ async fn a_clean_exit_within_1_s_of_a_deletion_runs_the_scrub_and_clears_the_mar
     assert_eq!(opened.engine.login_warnings(), Vec::new());
 }
 
-/// R5: an exit whose checkpoint keeps failing waits out the retries, and
-/// the mark stays, with its warning.
+/// An exit whose checkpoint keeps failing waits out the retries, and the
+/// mark stays, with its warning.
 #[tokio::test]
 async fn a_clean_exit_whose_scrub_keeps_failing_waits_out_the_retries_and_keeps_the_mark() {
     let (folders, opened) = Folders::opened().await;
@@ -75,9 +66,8 @@ async fn a_clean_exit_whose_scrub_keeps_failing_waits_out_the_retries_and_keeps_
     assert_eq!(opened.engine.login_warnings(), vec![warning]);
 }
 
-/// As [`stopped_driven`], but before the clock passes the end of `quiet`,
-/// the scrub's quiet wait, it moves there and waits until that scrub has
-/// read the mark, so it holds the engine and waits for the lock.
+/// Waits until the quiet scrub has read the mark, so it holds the engine
+/// and waits for the lock.
 async fn stopped_waking(opened: &Opened, quiet: &Sleeper) -> Vec<Duration> {
     let mut reads = opened.store.read_settings();
     let stopping = opened.engine.stop();
@@ -102,8 +92,6 @@ async fn stopped_waking(opened: &Opened, quiet: &Sleeper) -> Vec<Duration> {
     }
 }
 
-/// Drops the engine, moving the clock to the end of each retry begun
-/// until every task has let it go, and gives those waits in order.
 async fn retried_until_gone(opened: Opened) -> Vec<Duration> {
     let mut owed = opened.engine.scrub_owed();
     let clock = Arc::clone(&opened.clock);
@@ -122,11 +110,8 @@ async fn retried_until_gone(opened: Opened) -> Vec<Duration> {
     }
 }
 
-/// #676: the scrub that follows the deletion ends its quiet wait while
-/// the exit's scrub waits out its last retry, and reads the mark, so it
-/// holds the engine and waits only on the exit's scrub. The exit's retries
-/// are the only ones, before the stop returns and after, until the engine
-/// is gone.
+/// The exit's retries must be the only ones, before the stop returns and
+/// after, until the engine is gone.
 #[tokio::test]
 async fn a_scrub_due_during_the_exits_retries_runs_no_retry_of_its_own() {
     let (_folders, opened) = Folders::opened().await;
@@ -142,10 +127,8 @@ async fn a_scrub_due_during_the_exits_retries_runs_no_retry_of_its_own() {
     assert_eq!(waits, RETRIES, "a scrub besides the exit's tried again");
 }
 
-/// #676: the scrub that follows the deletion is inside its first retry's
-/// wait when the stop begins. That wait ends and its attempt runs, but no
-/// further wait or attempt follows: the exit's three retries come next,
-/// and are the last.
+/// The scrub's wait in progress when the stop begins runs its attempt, but
+/// no further one follows.
 #[tokio::test]
 async fn a_scrub_inside_its_retries_as_the_stop_begins_gives_up_after_its_attempt() {
     let (_folders, opened) = Folders::opened().await;
@@ -167,7 +150,7 @@ async fn a_scrub_inside_its_retries_as_the_stop_begins_gives_up_after_its_attemp
     );
 }
 
-/// R6: the mark alone, with no scrub failed yet.
+/// The mark alone, with no scrub failed yet.
 #[tokio::test]
 async fn an_exit_forced_after_a_deletion_leaves_the_scrub_to_the_next_start() {
     let (folders, opened) = Folders::opened().await;

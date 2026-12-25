@@ -1,5 +1,3 @@
-//! The variables an engine keeps for its `BITWIRE_*` settings layer.
-
 use std::path::PathBuf;
 
 use bw_engine::EngineConfig;

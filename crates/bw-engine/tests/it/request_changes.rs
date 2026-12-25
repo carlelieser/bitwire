@@ -1,7 +1,4 @@
-//! Request options beyond `job.add`, over the real HTTP adapter: a probe
-//! sends its cookie and headers to the origin only, and a job whose
-//! options change keeps the old ones for the attempt in progress and sends
-//! the new ones from its next attempt. The clock never moves.
+//! The clock never moves.
 
 use std::sync::Arc;
 
@@ -105,7 +102,6 @@ async fn a_probe_sends_cookies_and_headers_to_the_origin_only() {
     engine.stop().await;
 }
 
-/// Replaces the cookie and removes the header of the running job `id`.
 async fn change_while_running(engine: &Engine, id: JobId) {
     let change = JobChange {
         request: RequestChange {
@@ -118,7 +114,6 @@ async fn change_while_running(engine: &Engine, id: JobId) {
     engine.update_job(id, change).await.expect("update");
 }
 
-/// A server whose first range holds after a few bytes until `Gate::open`.
 fn holding_server(server: &FaultServer) -> Gate {
     server.serve(PATH, Resource::new(BODY));
     let gate = Gate::new();

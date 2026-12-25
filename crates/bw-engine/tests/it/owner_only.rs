@@ -1,10 +1,5 @@
-//! Fail closed (NFR-S3, ARCHITECTURE §9.1): an engine that cannot make its
-//! data folder, token or endpoint record owner-only does not start, and
-//! leaves nothing after the step that failed; one open to others is made
-//! owner-only, and another user's stops the start by its code. A data
-//! folder given through a link is used by the folder it names, its
-//! `config.toml` included: on every system the link's path is not the
-//! folder's, so a step that took the link would show it.
+//! On every system a linked data folder's path is not the folder's, so a
+//! step that took the link would show it.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -18,7 +13,6 @@ fn config(data_dir: &Path) -> EngineConfig {
     config
 }
 
-/// The path of the step that failed, or why the start was not that.
 fn failed_step(started: Result<Engine, StartError>) -> Result<(&'static str, std::path::PathBuf), String> {
     match started {
         Err(StartError::Io { action, path, .. }) => Ok((action, path.full().to_path_buf())),
@@ -42,9 +36,8 @@ async fn a_data_folder_that_cannot_be_made_stops_the_start() {
     );
 }
 
-/// A data folder made in a temporary folder, the path the engine is given,
-/// and the folder's real path: on Unix the path given is a link of the
-/// user's to it; on Windows, where a link needs a privilege, the folder.
+/// On Windows, where a link needs a privilege, the path given is the
+/// folder itself.
 fn linked_data_folder() -> (tempfile::TempDir, std::path::PathBuf, std::path::PathBuf) {
     let dir = tempfile::tempdir().expect("temp dir");
     let data_dir = dir.path().join("data");
@@ -101,8 +94,6 @@ async fn the_config_file_is_read_from_the_folder_the_link_names() {
     );
 }
 
-/// A data folder of the user's, made open to others by an earlier Bitwire
-/// or by hand, with `mode`.
 #[cfg(unix)]
 fn data_folder_with(mode: u32) -> (tempfile::TempDir, std::path::PathBuf) {
     use std::os::unix::fs::PermissionsExt;
@@ -145,8 +136,7 @@ async fn an_owner_only_data_folder_is_left_as_it_is_and_nothing_is_logged() {
     assert_eq!(notice, None);
 }
 
-/// A folder of another user's that exists: as root, one made in `dir` and
-/// given to `nobody`; else `/usr`, root's. No test is skipped as root.
+/// No test is skipped as root.
 #[cfg(unix)]
 fn foreign_folder(dir: &Path) -> std::path::PathBuf {
     use std::os::unix::fs::MetadataExt;
@@ -184,8 +174,8 @@ async fn another_users_data_folder_stops_the_start_by_its_code() {
     assert_eq!(error.exit_code(), bw_core::exit::DATA_FOLDER_FOREIGN);
 }
 
-/// Anyone may write in it, whatever its group: whether a group is the
-/// account's own private one depends on the account (bw-private's `modes`).
+/// Whether a group is the account's own private one depends on the
+/// account.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_data_folder_others_could_write_in_stops_the_start_and_is_left_as_it_is() {
@@ -200,10 +190,9 @@ async fn a_data_folder_others_could_write_in_stops_the_start_and_is_left_as_it_i
     assert_eq!(mode(&data_dir), 0o707);
 }
 
-/// A fresh account whose umask is `002`, as one with its own group
-/// commonly has (Fedora, Ubuntu): the folders missing above the data
-/// folder are made `0755`, not open to that group, so the start does not
-/// refuse them. The umask is this test's process's own (CONTRIBUTING).
+/// An account with its own group commonly has umask `002`: the folders made
+/// above the data folder must not be open to that group, so the start does
+/// not refuse them.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_fresh_account_under_umask_002_starts() {

@@ -1,7 +1,3 @@
-//! What the scan runs on: a home of its own with the data and download
-//! folders in it, a server whose answers hold the sentinel, and one run of
-//! the engine over the real store.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -26,7 +22,6 @@ pub const SERVED: &str = "/s3nt1nel/s3nt1nel-file.bin";
 pub const SIGNED: &str = "/s3nt1nel/s3nt1nel-signed.bin";
 pub const NAME: &str = "s3nt1nel-name.bin";
 
-/// One run of the engine over the database in `data`.
 pub struct Run {
     pub events: Arc<RecordingSink>,
     pub engine: Engine,
@@ -75,7 +70,6 @@ impl Run {
             .await
     }
 
-    /// Stops the engine, and gives every line it logged in this run.
     pub async fn stopped(mut self) -> Vec<String> {
         self.engine.stop().await;
         std::iter::from_fn(|| self.warnings.try_recv().ok()).collect()
@@ -94,8 +88,6 @@ pub fn raw(data: &Path) -> Connection {
     Connection::open(data.join("bitwire.db")).expect("raw open")
 }
 
-/// The folders under a home of the test's own, and a server whose answers
-/// hold the sentinel.
 pub struct Scene {
     pub _root: tempfile::TempDir,
     pub home: PathBuf,
