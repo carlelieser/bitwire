@@ -84,7 +84,13 @@ export class FakeTransport implements EngineTransport {
     if (this.told.kind === "failed") {
       throw this.told;
     }
-    return this.start();
+    const isReconnect = this.connections > 0;
+    const info = this.start();
+    if (isReconnect) {
+      // As the shell tells every window of each session it opens, so what they read is read again (A-130); the first is the asking window's own.
+      this.announce({ kind: "connected", info });
+    }
+    return info;
   }
 
   async restart(): Promise<EngineInfo> {

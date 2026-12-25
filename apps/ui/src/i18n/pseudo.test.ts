@@ -6,7 +6,6 @@ import { catalogueModule, filesWithTestLocales } from "./catalogueModule";
 import { writeEntries } from "./ftlWrite";
 import { accented, pseudoSource } from "./pseudo";
 
-const isolated = (value: string) => `\u2068${value}\u2069`;
 
 const SOURCE = `
 saved-as = Saved as { $file }.
@@ -59,16 +58,16 @@ describe("the test locales", () => {
   it("accent en-XA, lengthen it by 40%, bracket each message, and leave values and plural forms alone", () => {
     const pseudo = createCatalogue({ "en-XA": [pseudoSource(SOURCE, "en-XA")], "en-US": [SOURCE] }, { locale: "en-XA" }, true);
 
-    expect(pseudo.format("saved-as", { file: "report.pdf" })).toBe(`⟦Šåṽéð åš ~~~~ ${isolated("report.pdf")}. ~⟧`);
-    expect(pseudo.format("downloads", { count: 1 })).toBe(`⟦${isolated(`${isolated("1")} ðöŵñļöåð ~~~~`)}⟧`);
-    expect(pseudo.format("downloads", { count: 2 })).toBe(`⟦${isolated(`${isolated("2")} ðöŵñļöåðš ~~~~`)}⟧`);
+    expect(pseudo.format("saved-as", { file: "report.pdf" })).toBe("⟦Šåṽéð åš ~~~~ report.pdf. ~⟧");
+    expect(pseudo.format("downloads", { count: 1 })).toBe("⟦1 ðöŵñļöåð ~~~~⟧");
+    expect(pseudo.format("downloads", { count: 2 })).toBe("⟦2 ðöŵñļöåðš ~~~~⟧");
     expect([..."Saved as a file.", ..."Restart engine"].length * 1.4).toBeLessThanOrEqual([...accented("Saved as a file."), ...accented("Restart engine")].length);
   });
 
   it("set ar-XB's text right to left, with values in their own direction", () => {
     const pseudo = createCatalogue({ "ar-XB": [pseudoSource(SOURCE, "ar-XB")], "en-US": [SOURCE] }, { locale: "ar-XB" }, true);
 
-    expect(pseudo.format("saved-as", { file: "report.pdf" })).toBe(`\u200f\u202eSaved as \u202c\u200f${isolated("report.pdf")}\u200f\u202e.\u202c\u200f`);
+    expect(pseudo.format("saved-as", { file: "report.pdf" })).toBe("\u200f\u202eSaved as \u202c\u200freport.pdf\u200f\u202e.\u202c\u200f");
   });
 
   it("hold every en-US message, and stay out of a release build's catalogue", () => {

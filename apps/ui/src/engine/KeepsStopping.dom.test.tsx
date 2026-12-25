@@ -37,14 +37,15 @@ describe("the Start failed screen when the engine keeps stopping", () => {
   it("says the engine stopped three times, that a crash report was saved, and the signal of the last stop, with the usual actions", () => {
     render(() => <StartFailed failure={failureIn("start-failed-keeps-stopping")} shell={shell} onRestart={() => undefined} />);
 
-    expect(paragraphs()).toEqual([`${SENTENCE} ${CRASH_REPORT}`, "Last stop: signal \u2068SIGSEGV\u2069"]);
+    expect(paragraphs()).toEqual([`${SENTENCE} ${CRASH_REPORT}`, "Last stop: signal SIGSEGV"]);
+    expect(screen.getByRole("alert").querySelector("bdi")?.textContent).toBe("SIGSEGV");
     expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(["Restart engine"]);
   });
 
   it("gives the exit code of the last stop and no crash report sentence when none was saved", () => {
     render(() => <StartFailed failure={failureIn("start-failed-keeps-stopping-exit")} shell={shell} onRestart={() => undefined} />);
 
-    expect(paragraphs()).toEqual([SENTENCE, "Last stop: exit code \u2068101\u2069"]);
+    expect(paragraphs()).toEqual([SENTENCE, "Last stop: exit code 101"]);
   });
 
   it("leaves the detail line out when the shell could not tell how the engine ended", () => {

@@ -7,6 +7,7 @@ import { createRoot } from "solid-js";
 import { describe, expect, it } from "vitest";
 
 import { ToastQueue } from "../components/toasts";
+import { plain } from "../i18n";
 import { createConnection } from "./session";
 import type { EngineInfo, EngineTransport } from "./transport";
 
@@ -26,14 +27,14 @@ async function restartRefusedWith(refusal: unknown) {
   for (let turn = 0; turn < 3; turn += 1) {
     await Promise.resolve();
   }
-  return { kind: engine.connection().kind, toasts: queue.items.map((toast) => toast.message) };
+  return { kind: engine.connection().kind, toasts: queue.items.map((toast) => plain(toast.message)) };
 }
 
 describe("a restart that failed", () => {
   it("whose stop failed leaves the window connected and says the engine still runs", async () => {
     const refused = await restartRefusedWith({ cause: "The engine didn't stop in time.", reason: "notStopped" });
 
-    expect(refused).toEqual({ kind: "connected", toasts: ["Bitwire couldn't restart the engine: \u2068The engine didn't stop in time\u2069. It's still running."] });
+    expect(refused).toEqual({ kind: "connected", toasts: ["Bitwire couldn't restart the engine: The engine didn't stop in time. It's still running."] });
   });
 
   it("for any other reason leaves Start failed to the shell, with no toast", async () => {

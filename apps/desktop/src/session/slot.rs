@@ -123,10 +123,10 @@ impl<S: OnClient> Slot<S> {
 
     /// Calls `method` on the open session's client, holding the session
     /// only to take the client, so a slow call holds up no other. When the
-    /// connection broke, `ended` is given the session, and waited for under
-    /// the lock, unless another replaced it while the call waited. A call
-    /// still waiting when a newer session opens fails as its connection
-    /// closed.
+    /// connection broke, or its reader ended on a bad frame, `ended` is
+    /// given the session, and waited for under the lock, unless another
+    /// replaced it while the call waited. A call still waiting when a newer
+    /// session opens fails as its connection closed.
     pub async fn call<E: Future<Output = ()>>(
         &self,
         method: &str,
@@ -135,7 +135,12 @@ impl<S: OnClient> Slot<S> {
     ) -> Result<Value, Rejection> {
         let mut sent = self.send_with().await?;
         let called = sent.call(method, params).await;
-        if let Err(ClientError::Io(_) | ClientError::NotSent(_)) = &called {
+        let has_closed = match &called {
+            Ok(_) => false,
+            Err(ClientError::Io(_) | ClientError::NotSent(_)) => true,
+            Err(_) => sent.client.is_closed(),
+        };
+        if has_closed {
             self.end(&mut sent, ended).await;
         }
         called.map_err(|error| sent.rejection(error.into()))

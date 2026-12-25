@@ -167,21 +167,30 @@ async fn a_deleting_commit_whose_checkpoint_fails_with_an_io_error_is_stored_wit
 
     let deleted = held.commit_then(vec![StateWrite::DeleteJob(JOB)], failing_with(ffi::SQLITE_IOERR));
 
-    let is_failed = matches!(deleted, Ok(Checkpoint::Failed(StorageErrorKind::Other)));
+    let is_failed = matches!(deleted, Ok(Checkpoint::Failed(StorageErrorKind::Io)));
     assert!(is_failed, "{deleted:?}");
     assert_eq!(held.store.job(JOB).await.expect("read"), None);
     assert_eq!(held.mark().await.as_deref(), Some("1"));
 }
 
-/// A full disk is named as such, with no path and no SQL.
+/// A checkpoint that fails on disk is named by its kind alone, with no
+/// path and no SQL: any I/O error and a full disk as `io` (#622), a
+/// read-only file as `permission_denied`, and corruption as before.
 #[tokio::test]
-async fn a_checkpoint_that_finds_the_disk_full_reports_no_space() {
-    let held = Held::new().await;
+async fn a_checkpoint_that_fails_on_disk_is_named_by_its_kind() {
+    let named = [
+        (ffi::SQLITE_IOERR_FSYNC, StorageErrorKind::Io),
+        (ffi::SQLITE_FULL, StorageErrorKind::Io),
+        (ffi::SQLITE_READONLY, StorageErrorKind::PermissionDenied),
+        (ffi::SQLITE_CORRUPT, StorageErrorKind::Other),
+    ];
+    for (code, kind) in named {
+        let held = Held::new().await;
 
-    let deleted = held.commit_then(vec![StateWrite::DeleteJob(JOB)], failing_with(ffi::SQLITE_FULL));
+        let deleted = held.commit_then(vec![StateWrite::DeleteJob(JOB)], failing_with(code));
 
-    let is_full = matches!(deleted, Ok(Checkpoint::Failed(StorageErrorKind::NoSpace)));
-    assert!(is_full, "{deleted:?}");
+        assert_eq!(deleted.ok(), Some(Checkpoint::Failed(kind)), "SQLite code {code}");
+    }
 }
 
 /// K7.

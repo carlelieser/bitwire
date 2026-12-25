@@ -93,7 +93,7 @@ describe("FakeTransport", () => {
     });
   });
 
-  it("stops after the planned time, answers stopped to the first reconnect, and connects on the second", async () => {
+  it("stops after the planned time, answers stopped to the first reconnect, and connects on the second, telling every window of it", async () => {
     const { timers, fire } = manualTimers();
     const transport = transportFor("engine-reconnects", timers);
     const changes: EngineChange[] = [];
@@ -104,8 +104,9 @@ describe("FakeTransport", () => {
     await expect(transport.connect()).rejects.toEqual({ kind: "stopped", generation: 1 });
     const info = await transport.connect();
 
-    expect(changes).toEqual([{ kind: "stopped" }]);
+    expect(changes).toEqual([{ kind: "stopped" }, { kind: "connected", info }]);
     expect(info.apiVersion).toBe(1);
+    expect(info.generation).toBe(2);
   });
 
   it("never comes back when the plan has no recovery: stopped twice, then Start failed from the third failed start, as the shell tells it (#433)", async () => {

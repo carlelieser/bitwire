@@ -18,9 +18,9 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
 use tokio::sync::oneshot;
 
-const LONG: Duration = Duration::from_secs(3600);
+pub(crate) const LONG: Duration = Duration::from_secs(3600);
 
-struct Open(Arc<Client>);
+pub(crate) struct Open(pub(crate) Arc<Client>);
 
 impl OnClient for Open {
     fn client(&self) -> &Arc<Client> {
@@ -29,19 +29,19 @@ impl OnClient for Open {
 }
 
 /// What a call does with a session that ended: nothing.
-async fn dropped(_: Open) {}
+pub(crate) async fn dropped(_: Open) {}
 
 /// Marks that a call ended its session.
-async fn marked(ended: &std::cell::Cell<bool>) {
+pub(crate) async fn marked(ended: &std::cell::Cell<bool>) {
     ended.set(true);
 }
 
-fn connection() -> (Arc<Client>, DuplexStream) {
+pub(crate) fn connection() -> (Arc<Client>, DuplexStream) {
     let (client, engine) = tokio::io::duplex(64 * 1024);
     (Arc::new(Client::over(client)), engine)
 }
 
-async fn request(engine: &mut DuplexStream) -> Value {
+pub(crate) async fn request(engine: &mut DuplexStream) -> Value {
     let mut header = [0; 4];
     engine.read_exact(&mut header).await.expect("read");
     let mut body = vec![0; frame_len(header).expect("frame")];
@@ -49,7 +49,7 @@ async fn request(engine: &mut DuplexStream) -> Value {
     serde_json::from_slice(&body).expect("JSON")
 }
 
-async fn answer(engine: &mut DuplexStream, asked: &Value, result: Value) {
+pub(crate) async fn answer(engine: &mut DuplexStream, asked: &Value, result: Value) {
     let reply = json!({ "jsonrpc": "2.0", "id": asked["id"], "result": result });
     let bytes = serde_json::to_vec(&reply).expect("JSON");
     engine
@@ -59,7 +59,7 @@ async fn answer(engine: &mut DuplexStream, asked: &Value, result: Value) {
     engine.write_all(&bytes).await.expect("write");
 }
 
-async fn opened(slot: &Slot<Open>, client: &Arc<Client>) -> u64 {
+pub(crate) async fn opened(slot: &Slot<Open>, client: &Arc<Client>) -> u64 {
     slot.lock()
         .await
         .open(Open(Arc::clone(client)), |generation| generation)

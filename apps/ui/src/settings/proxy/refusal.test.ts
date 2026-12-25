@@ -7,7 +7,6 @@ import { proxyRefusal } from "./refusal";
 const refusedWith = (data: ErrorData, text = "the engine's own words"): EngineError => new EngineError({ code: 1104, message: text, data });
 const MISSING_PORT_TEXT = "Enter a port from 1 to 65535.";
 const BLOCKED_PORT_TEXT = "That port can't be used for a proxy. Enter another port.";
-const isolated = (text: string) => `\u2068${text}\u2069`;
 const HOST_TEXT = "Enter a host name or address, such as proxy.example.com.";
 
 describe("a refused proxy change", () => {
@@ -45,12 +44,12 @@ describe("a refused proxy change", () => {
 
     expect(proxyRefusal(bypass, { "proxy.bypass": ["a.example", "b!"] })).toEqual({
       field: "bypass",
-      text: `Bitwire couldn't save ${isolated("Bypass")}: ${isolated("entry 2 is not a host, a *.domain, an address, or an address range")}.`,
+      text: `Bitwire couldn't save Bypass: entry 2 is not a host, a *.domain, an address, or an address range.`,
     });
-    expect(proxyRefusal(mode, { "proxy.mode": "none" })).toEqual({ field: "mode", text: `Bitwire couldn't save ${isolated("Mode")}: ${isolated("must be one of system, manual, none")}.` });
+    expect(proxyRefusal(mode, { "proxy.mode": "none" })).toEqual({ field: "mode", text: `Bitwire couldn't save Mode: must be one of system, manual, none.` });
     expect(proxyRefusal(new Error("The engine connection closed: broken pipe."), { "proxy.remote_dns": false })).toEqual({
       field: "remoteDns",
-      text: `Bitwire couldn't save ${isolated("Resolve DNS through proxy")}: ${isolated("The engine connection closed: broken pipe")}.`,
+      text: `Bitwire couldn't save Resolve DNS through proxy: The engine connection closed: broken pipe.`,
     });
   });
 

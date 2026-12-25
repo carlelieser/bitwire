@@ -157,12 +157,12 @@ impl StatePort for GatedState {
     }
 
     async fn list_jobs(&self, query: &JobQuery) -> Result<JobPage<JobRecord>, StateError> {
-        self.member_read(query).await?;
+        self.member_read().await?;
         self.inner.list_jobs(query).await
     }
 
     async fn list_job_ids(&self, query: &JobQuery) -> Result<JobPage<JobCursor>, StateError> {
-        self.match_read(query).await?;
+        self.match_read().await?;
         self.inner.list_job_ids(query).await
     }
 

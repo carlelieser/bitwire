@@ -1,6 +1,6 @@
 import { createSignal, For, Match, Show, Switch } from "solid-js";
 
-import { Button, toasts, Value } from "../components";
+import { Button, Prose, toasts, Value } from "../components";
 import { message } from "../i18n";
 import type { Shell } from "../shell";
 import { canCheck, createUpdates, resultText } from "../update/status";
@@ -31,7 +31,13 @@ export function StartFailed(props: { failure: FailedConnection; shell: Shell; on
           <Cause failure={props.failure} />
         </p>
       </Show>
-      <Show when={lastStop(props.failure.endedBy)}>{(line) => <p>{line()}</p>}</Show>
+      <Show when={lastStop(props.failure.endedBy)}>
+        {(line) => (
+          <p>
+            <Prose text={line()} />
+          </p>
+        )}
+      </Show>
       <Show when={refusal()}>
         {(why) => (
           <p>
@@ -82,7 +88,11 @@ function UpdateResult(props: { updates: ReturnType<typeof createUpdates> }) {
           </p>
         )}
       </Match>
-      <Match when={resultText(props.updates.status())}>{(text) => <p role="status">{text()}</p>}</Match>
+      <Match when={resultText(props.updates.status())}>{(text) => (
+          <p role="status">
+            <Prose text={text()} />
+          </p>
+        )}</Match>
     </Switch>
   );
 }

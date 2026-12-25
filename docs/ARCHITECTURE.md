@@ -1188,9 +1188,19 @@ After a move commits, the engine settles the store's files in this order:
 3. A scrub of each pre-migration copy `bitwire.db.pre-<N>`. The moved jobs'
    links there are stripped, and their sealed context and revision are
    replaced with the live ones, so a restored copy still signs in. A
-   sealed context the live store has no row for, as a removed job's or a
-   cleared sign-in's, is deleted from the copy. Then the copy gets a
-   checked TRUNCATE and a VACUUM. The copy is never deleted.
+   replaced sign-in is scrubbed like a moved one: no backup keeps a
+   credential the live store no longer holds in that form, so the backup
+   scrub copies the live sealed row and its revision into that job's row
+   in each backup, exactly as for moved logins. The copied row carries the
+   live key id, so a restore opens it with the current key, which is the
+   key the keychain holds. A restored backup gets the current sign-in for
+   that job, not the one it held when it was taken. That is intended: old
+   credentials aren't kept. Copying the revision with the row keeps the
+   context-revision check consistent. A copy that holds no row for the job
+   gains none. A sealed context the live store has no row for, as a
+   removed job's or a cleared sign-in's, is deleted from the copy. Then
+   the copy gets a checked TRUNCATE and a VACUUM. The copy is never
+   deleted.
 
 The mark is cleared only when all three succeed, by the scrub's own
 commit; the store never clears it. The same scrub settles the mark a
@@ -1198,9 +1208,14 @@ commit that erases a sealed context sets, soon after that commit
 ([§8.1](#81-engine-state-sqlite)). Otherwise the start goes
 on and the scrub is owed, with the typed warning
 `credentials_scrub_owed`. It is tried again at each checkpoint interval,
-at a clean exit, at the next start, and soon after the next commit that
-sets the mark. An exit forced by a signal or by
-the system skips the retries, and the mark stays owed for the next start.
+at the next start, and soon after the next commit that sets the mark. A
+clean exit runs a pending scrub. "Owed" means the durable mark is set,
+not only that a scrub has already failed: the exit reads the mark, so a
+clean exit within 1 s of a commit that set it runs the scrub too, within
+the same bounded retries (100/400/1600 ms, at most 2.1 s), and clears
+the mark only when it succeeds. An exit forced by a signal or by the
+system skips it, and the mark stays owed for the next start, which runs
+it.
 A start whose own checkpoint is busy or leaves frames behind still opens
 the store, and the scrub stays owed (§8.1). A copy written before schema 13
 has no context revision, so a restore of it opens with the job's context
@@ -1662,11 +1677,14 @@ implementations where available.
   reports what happened to its checkpoint:
   `Checkpoint::{NotNeeded, Done, Busy, Failed(kind)}`, as a field of the
   commit's success value. The store's `rusqlite` error kind is mapped to a
-  `StorageErrorKind`, with no path and no SQL: `no_space` for a full disk,
-  `permission_denied` for a refused or read-only file, and `other` for
-  anything else. A commit that erases nothing reports `NotNeeded`, sets no
-  mark and runs no checkpoint. The engine logs `Failed` once, as
-  `store_checkpoint_failed {kind}`. `Busy` is not logged; it is normal and
+  `StorageErrorKind`, with no path and no SQL: `io` for SQLite's
+  `SQLITE_IOERR*` and `SQLITE_FULL`, as a failing disk is a distinct case
+  worth telling apart, `permission_denied` for a refused or read-only
+  file, and `other` for anything else, corruption included. A commit
+  that erases nothing reports `NotNeeded`, sets no mark and runs no
+  checkpoint. The engine logs `Failed` once, as
+  `store_checkpoint_failed {kind}`, so a SQLite I/O error logs
+  `store_checkpoint_failed {kind: io}`. `Busy` is not logged; it is normal and
   the retry handles it. The store never clears the mark. Only the engine's
   scrub does: a truncate after a deletion empties the WAL, but the
   `bitwire.db.pre-<N>` backups still hold the deleted sealed row until the
@@ -2128,9 +2146,13 @@ folder above it that others could change:
 | `data_folder_path_not_unicode` | "Bitwire didn't start because the name of its data folder, or of a folder on the way to it, has characters Bitwire can't read. Rename that folder, or choose another data folder." (P-144; exit status 84; no {path}, as a lossy copy would name a folder that does not exist) |
 
 On macOS, and on Linux without a runtime folder, the socket sits in the data
-folder, and the listener also sets that folder to `0700` when it binds
-(`bw-rpc/src/listener.rs`), after the folder is made, which #310 moves to
-`bw-private`.
+folder; elsewhere in `$XDG_RUNTIME_DIR/bitwire`. The listener
+(`bw-rpc/src/listener.rs`) makes or checks the socket's folder through
+`bw-private` before it binds (#310): a new folder is `0700` from the call
+that makes it, one of the user's that others could only read is narrowed,
+and one of another user's, or one others could write in, is refused. The
+socket is bound inside that folder, which nobody else can reach, and set to
+`0600` after.
 
 Known limits:
 
@@ -3976,8 +3998,13 @@ deltas rather than full snapshots:
   a test, and a release build falls back to en-US. The text's language is
   en-US in v0.1; the format locale is separate: numbers and dates format
   through `Intl` in the system's regional setting, which the shell is to pass
-  at start (until it does, the web view's own). Fluent's isolation stays on,
-  so a value placed in a sentence is its own direction run; a value shown on
+  at start (until it does, the web view's own). Fluent's isolation
+  characters never reach the text: `message` returns the sentence with no
+  direction mark (U+2066 to U+2069, U+200E, U+200F; a value's own are dropped
+  too), and `sentence` returns it in parts, so that the `Prose` component sets
+  each placed value in its own direction run with an isolating element
+  (`<bdi>`), and text copied from the page, copied by a Copy action, written to
+  a log, or sent to the CLI never carries a mark (P-125); a value shown on
   its own goes through the `Value` component (`dir="auto"`, or `dir="ltr"` for
   hosts and links). `<html lang>` is `en` for en-US (P-80) and the test
   locale's own tag otherwise, `dir` follows the locale, and stylesheets use
@@ -4078,10 +4105,10 @@ deltas rather than full snapshots:
   of a call sent on an older one is stale (`isStale`): lost with that
   connection, never a failure of the one the window has now. A consumer
   that keeps calls in flight keys them by item and generation: the add
-  dialog's duplicate check asks again, on the engine's return, a row whose
-  ask is out on an older connection, unless a newer ask for that row is
-  out, and an ask on an older connection settles neither the alert nor its
-  retry; the job list loads again at once, showing no failure, when a load
+  dialog's duplicate check asks again, on the engine's return, every row an
+  older connection asked about, answered or not, unless a newer ask for
+  that row is out, and an ask on an older connection settles neither the
+  alert nor its retry; the job list loads again at once, showing no failure, when a load
   fails stale; and the Settings window, which a reconnection does not
   remount, shows no failure of a settings load that fails stale. Nor do
   the main window's reads of the download history (`engine.status`) and
@@ -4090,6 +4117,32 @@ deltas rather than full snapshots:
   `events.resync` reads both again (#438). The detail pane shows no stale
   failure of its read of the selected job, which it reads again at its
   next beat while the job runs, or when the job's state changes.
+- A reconnection builds no window again (#441). The main window's list and
+  the add window mount on the first connection and are never remounted, so
+  the person's own state, which lives in components and stores and is
+  never derived from the engine, stays: what was typed or chosen in a
+  dialog, the list's scroll, sort, filter, search and selection, an open
+  detail pane and its tab, an open sheet, question or palette. What the
+  engine owns is read again for each generation, keyed on it and never on
+  a component: each session the shell opens is told to every window as
+  `connected`, which brings the `events.resync` of A-130, and on it the job
+  list loads a full `job.list` and reconciles it by job id (a row that
+  survives keeps its identity, a removed one leaves the selection and the
+  detail pane, and a sort by a live value orders again), and the queues,
+  categories, settings view, speed limit and download history read again;
+  a search in force starts a new answer once the engine is back, listing
+  nothing until its first page (FEATURES §5 "Search");
+  the window's `generation` signal, the number of the last connection it
+  joined, makes the plugins provider read its list again; the add dialog
+  probes its rows again, each showing its checking state until it answers,
+  except a row whose refusal stands under its field or that can never be
+  added. A reply of an older generation is dropped (`isStale`, and each
+  reader's own ordering). A change sent before the drop and never answered
+  is not sent again: it shows its failure or P-122's unknown outcome, the
+  dialog keeps its text, and the duplicate check asked again finds a job
+  it made. The one case that takes the views down is Start failed, the
+  path of an engine the shell cannot use, such as one that speaks none of
+  the API versions the shell's hello offers.
 - Start failed is the shell's (#433). The shell keeps what it last told
   every window in `engine-state`, and it alone says `failed`, with the
   cause, its `reason`, and the generation of the last connection opened (0

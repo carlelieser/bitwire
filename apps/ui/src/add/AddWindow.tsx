@@ -7,7 +7,7 @@ import { createMemo, Show } from "solid-js";
 import { EngineApi } from "../engine/rpc.gen";
 import { ConnectionBanner } from "../engine/ConnectionBanner";
 import { createConnection } from "../engine/session";
-import type { EngineInfo, EngineTransport } from "../engine/transport";
+import type { EngineTransport } from "../engine/transport";
 import { sizeBase } from "../jobs/format";
 import type { PluginGateway } from "../plugins/gateway";
 import { PluginsProvider } from "../plugins/context";
@@ -33,17 +33,14 @@ export interface AddWindowProps {
 export function AddWindow(props: AddWindowProps) {
   const engine = createConnection(props.transport);
   showStartRefusals(props.shell);
-  /** The last session, so the dialog and what was typed stay while the engine is away. */
-  const session = createMemo<EngineInfo | undefined>((previous) => {
-    const current = engine.connection();
-    return current.kind === "connected" ? current.info : previous;
-  });
+  /** Whether the window has been connected once: the dialog mounts then and is never built again, so what was typed stays across a reconnect, and what the engine owns is read again for each connection (#441). */
+  const hasConnected = createMemo<boolean>((was) => was || engine.connection().kind === "connected", false);
   return (
     <>
       <ToastHost queue={toasts} />
       <ConnectionBanner connection={engine.connection()} onRestart={engine.restart} />
-      <Show when={session()} keyed>
-        <PluginsProvider gateway={props.plugins} ports={props.shell}>
+      <Show when={hasConnected()}>
+        <PluginsProvider gateway={props.plugins} ports={props.shell} generation={engine.generation}>
           <StandaloneDialog {...props} />
         </PluginsProvider>
       </Show>

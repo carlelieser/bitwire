@@ -27,7 +27,7 @@ function textOutsideValues(root: Element): string[] {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const texts: string[] = [];
   for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
-    const isValue = node.parentElement?.closest(".bw-value") !== null;
+    const isValue = node.parentElement?.closest(".bw-value, bdi") !== null;
     const text = node.textContent?.trim() ?? "";
     if (!isValue && text !== "") texts.push(text);
   }
@@ -60,7 +60,8 @@ describe("the Start failed screen", () => {
 
     const texts = textOutsideValues(screen.getByRole("alert"));
     expect(texts.length).toBeGreaterThanOrEqual(2);
-    expect(texts.filter((text) => !/^⟦[^]*⟧$/.test(text))).toEqual([]);
+    // A value in a sentence splits the sentence's text around its own element, so a piece may hold only the opening or the closing bracket.
+    expect(texts.filter((text) => !text.startsWith("⟦") && !text.endsWith("⟧"))).toEqual([]);
     expect(screen.getByRole("alert").querySelector(".bw-value")?.textContent).toBe(failureIn(name).cause);
   });
 

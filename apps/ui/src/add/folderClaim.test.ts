@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { EngineError } from "../engine/errors";
 import type { JobView } from "../engine/rpc.gen";
+import { plain } from "../i18n";
 import { folderClaimOf, folderClaimText, folderClaimWords } from "./folderClaim";
 
 const TORRENT = "01BX5ZZKBKACTAV9WEVGEMMVR1";
@@ -22,12 +23,12 @@ describe("a folder inside a torrent's folder", () => {
     expect(folderClaimOf(tooLong)).toBeUndefined();
   });
 
-  it("names the torrent, isolated from the words around it", async () => {
+  it("names the torrent, set apart from the words around it", async () => {
     const api = { jobGet: async () => ({ name: "Album" }) as JobView };
 
     const text = await folderClaimWords(api, { torrent: TORRENT });
 
-    expect(text).toBe("This folder is inside the folder of \u2068Album\u2069, which holds that download's files. Choose another folder.");
+    expect(plain(text)).toBe("This folder is inside the folder of Album, which holds that download's files. Choose another folder.");
   });
 
   it("says another download when the torrent's job can't be read, and never fails", async () => {
@@ -35,7 +36,7 @@ describe("a folder inside a torrent's folder", () => {
 
     const text = await folderClaimWords(api, { torrent: TORRENT });
 
-    expect(text).toBe(folderClaimText(undefined));
-    expect(text).toContain("the folder of another download,");
+    expect(text).toEqual(folderClaimText(undefined));
+    expect(plain(text)).toContain("the folder of another download,");
   });
 });

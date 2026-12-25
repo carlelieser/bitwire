@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ConnectionView, JobView } from "../engine/rpc.gen";
+import { plain } from "../i18n";
 import { averageSpeed, combine, connectionStatus, connectionSummary, formatRange, problem, resumable, runSeconds } from "./model";
 
 const row = (overrides: Partial<JobView>) => ({
@@ -9,6 +10,9 @@ const row = (overrides: Partial<JobView>) => ({
   connections: 0,
   revision: 0,
 });
+
+/** The problem with its text as plain text. */
+const plainProblem = (found: ReturnType<typeof problem>) => (found === undefined ? undefined : { ...found, text: plain(found.text) });
 
 describe("problem", () => {
   it("offers what fixes each failure", () => {
@@ -72,12 +76,12 @@ describe("problem", () => {
       problem({ state: "failed", name, input, error: { kind: "file_exists", message: "an engine message", detail: "names_exhausted" } }, 1000);
     const retry = { label: "Retry", does: "retry" };
 
-    expect(failed("a.iso", "https://example.com/a.iso")).toEqual({
-      text: "Every numbered name up to \u2068a.iso\u2069 (9999) is taken in this folder. Move or remove some of those files, or rename this download with Edit…, then retry.",
+    expect(plainProblem(failed("a.iso", "https://example.com/a.iso"))).toEqual({
+      text: "Every numbered name up to a.iso (9999) is taken in this folder. Move or remove some of those files, or rename this download with Edit…, then retry.",
       action: retry,
     });
-    expect(failed("album", "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567")).toEqual({
-      text: "Every numbered name up to \u2068album\u2069 (9999) is taken in this folder. Move or remove some of those files, then retry.",
+    expect(plainProblem(failed("album", "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"))).toEqual({
+      text: "Every numbered name up to album (9999) is taken in this folder. Move or remove some of those files, then retry.",
       action: retry,
     });
   });

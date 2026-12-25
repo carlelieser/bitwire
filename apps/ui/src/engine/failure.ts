@@ -1,7 +1,7 @@
 // What the Start failed screen offers for each cause (FEATURES §5 "Engine connection").
 
 import type { ToastQueue } from "../components/toasts";
-import { message } from "../i18n";
+import { message, sentence, type Sentence } from "../i18n";
 import type { Shell } from "../shell";
 import { type Failure, failureOf } from "./connection";
 import type { EndedBy, FailureReason } from "./transport";
@@ -40,19 +40,19 @@ export function failureMessage(failure: Failure): string {
 }
 
 /** The detail line under an engine that keeps stopping: how its last session ended, for whoever the person asks for help; none when the shell could not tell (P-152). */
-export function lastStop(endedBy: EndedBy | undefined): string | undefined {
+export function lastStop(endedBy: EndedBy | undefined): Sentence | undefined {
   if (endedBy?.kind === "exit") {
     // A string, so the code shows as the system gives it, with no grouping.
-    return message("engine-last-stop-exit", { code: String(endedBy.code) });
+    return sentence("engine-last-stop-exit", { code: String(endedBy.code) });
   }
   if (endedBy?.kind === "signal") {
-    return message("engine-last-stop-signal", { signal: endedBy.signal });
+    return sentence("engine-last-stop-signal", { signal: endedBy.signal });
   }
   return undefined;
 }
 
-export function defaultSettingsMessage(file: string): string {
-  return message("engine-started-with-default-settings", { file });
+export function defaultSettingsMessage(file: string): Sentence {
+  return sentence("engine-started-with-default-settings", { file });
 }
 
 /** Starts the engine without `config.toml`; says so in a toast with **Reveal**. Returns why it failed, if it did. */

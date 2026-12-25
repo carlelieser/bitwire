@@ -3,6 +3,7 @@
 import { createSignal } from "solid-js";
 
 import { reasonOf } from "../engine/errors";
+import type { Words } from "../i18n";
 import { isAbsoluteFolder } from "./model";
 
 /** `onMoved` runs when the folder changes to another one. */
@@ -10,7 +11,7 @@ export function createFolderField(onMoved: () => void) {
   const [folder, writeFolder] = createSignal("");
   const [folderFailure, setFolderFailure] = createSignal<string | undefined>(undefined);
   /** The engine's refusal of the folder, which stands until the folder changes (P-36). */
-  const [folderRefusal, refuseFolder] = createSignal<string | undefined>(undefined);
+  const [folderRefusal, refuseFolder] = createSignal<Words | undefined>(undefined);
   const moveTo = (next: string) => {
     if (next !== folder()) {
       onMoved();

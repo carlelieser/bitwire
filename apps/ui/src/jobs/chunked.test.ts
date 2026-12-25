@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { ToastQueue } from "../components/toasts";
 import { LinkError } from "../engine/errors";
+import { plain } from "../i18n";
 import { EngineApi, type JobState, type JobView } from "../engine/rpc.gen";
 import type { EngineTransport } from "../engine/transport";
 import { FakeEngine } from "../preview/engine";
@@ -55,7 +56,6 @@ function losingCall(count: number, state: JobState, lost: number) {
 }
 
 const OPENING = "Bitwire lost its connection to the engine before hearing back, so";
-const isolated = (value: string) => `\u2068${value}\u2069`;
 
 describe("a long action whose connection closed before a run was answered (P-122, P4)", () => {
   it("counts the lost run only, and tells the runs never sent in the same toast", async () => {
@@ -64,8 +64,8 @@ describe("a long action whose connection closed before a run was answered (P-122
 
     await sendMove(api, { ids: rows.map((row) => row.job.id), to: "bottom" }, { queue });
 
-    const lost = `${OPENING} ${isolated("250,000")} downloads may or may not have been moved. Check it once Bitwire reconnects.`;
-    expect(queue.items.map((toast) => [toast.message, toast.severity])).toEqual([[`${lost} ${isolated("50,000")} more weren't moved.`, "warning"]]);
+    const lost = `${OPENING} 250,000 downloads may or may not have been moved. Check it once Bitwire reconnects.`;
+    expect(queue.items.map((toast) => [plain(toast.message), toast.severity])).toEqual([[`${lost} 50,000 more weren't moved.`, "warning"]]);
   });
 
   it("tells a run lost after another was answered, and counts neither the done nor the lost as skipped", async () => {
@@ -74,9 +74,9 @@ describe("a long action whose connection closed before a run was answered (P-122
 
     await removalRunner(api, queue)(planRemoval(rows), new Set(["trash"]));
 
-    const warnings = queue.items.filter((toast) => toast.severity === "warning").map((toast) => toast.message);
-    expect(warnings).toEqual([`${OPENING} ${isolated("50,000")} downloads may or may not have been removed. Check it once Bitwire reconnects.`]);
-    expect(queue.items.some((toast) => toast.message.includes("skipped"))).toBe(false);
+    const warnings = queue.items.filter((toast) => toast.severity === "warning").map((toast) => plain(toast.message));
+    expect(warnings).toEqual([`${OPENING} 50,000 downloads may or may not have been removed. Check it once Bitwire reconnects.`]);
+    expect(queue.items.some((toast) => plain(toast.message).includes("skipped"))).toBe(false);
   });
 });
 
