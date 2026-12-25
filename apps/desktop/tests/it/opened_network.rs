@@ -52,7 +52,10 @@ fn each_spelling_of_another_host_is_a_network_location_and_this_machines_is_not(
         "file://server/share/links.txt",
         "file:///Z:/links.txt",
     ] {
-        assert!(opened::is_network_location(argument, &is_remote_drive), "{argument}");
+        assert!(
+            opened::is_network_location(argument, &is_remote_drive),
+            "{argument}"
+        );
     }
     for argument in [
         r"C:\links.txt",
@@ -61,7 +64,10 @@ fn each_spelling_of_another_host_is_a_network_location_and_this_machines_is_not(
         "file:///C:/links.txt",
         "https://server/links.txt",
     ] {
-        assert!(!opened::is_network_location(argument, &is_remote_drive), "{argument}");
+        assert!(
+            !opened::is_network_location(argument, &is_remote_drive),
+            "{argument}"
+        );
     }
 }
 
