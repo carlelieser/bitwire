@@ -7,7 +7,7 @@ use bw_core::category::CategoryRefusal;
 use serde_json::{Map, Value};
 
 use super::categories::distinct_names;
-use super::conflicts::Conflict;
+use super::conflicts::{Conflict, Moment};
 use super::layers::Resolved;
 use super::proxy::{HOST, MODE, PORT};
 use crate::{AppError, Settings};
@@ -89,7 +89,7 @@ impl Resolved {
         let next = self.build(stored)?;
         let mut refusable = PAIRS.iter().filter(|pair| (pair.broken)(before).is_none());
         match refusable.find_map(|pair| (pair.broken)(&next)) {
-            Some(broken) => Err(self.pair_error(broken, stored)),
+            Some(broken) => Err(self.pair_error(broken, stored, Moment::Write)),
             None => Ok(next),
         }
     }
@@ -117,9 +117,9 @@ impl Resolved {
 
     /// The refusal of `broken`, naming its keys and, for two that
     /// disagree, where each value comes from with `stored` in effect.
-    pub(super) fn pair_error(&self, broken: Broken, stored: &Map<String, Value>) -> AppError {
+    pub(super) fn pair_error(&self, broken: Broken, stored: &Map<String, Value>, moment: Moment) -> AppError {
         match broken {
-            Broken::Conflict(conflict) => self.conflict_error(&conflict, stored),
+            Broken::Conflict(conflict) => self.conflict_error(&conflict, stored, moment),
             Broken::Category(refusal) => AppError::Category(refusal),
         }
     }
