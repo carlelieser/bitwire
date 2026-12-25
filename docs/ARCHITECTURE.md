@@ -3197,13 +3197,21 @@ deltas rather than full snapshots:
   build, never committed, served by the dev server and to the tests only, and
   chosen with `?locale=`; a release build that holds one fails. Two UI tests
   hold new work to this, each beyond a per-file count that may only fall: one
-  parses every screen `.tsx` with the TypeScript compiler's parser and fails
-  text written outside the catalogue as JSX text, a child expression, or a
-  person-facing attribute or prop; one fails a physical left or right in a
-  stylesheet. The literal check does not see yet `.ts` modules, templates with
-  substitutions, or strings in a `.tsx` outside JSX (constants, helper
-  returns, ternaries in plain code; about 20); the next pull request covers
-  them (`apps/ui/README.md`, *What the checks see*). NFR-C4's string half,
+  parses every non-test `.ts` and `.tsx` under `apps/ui/src` with the
+  TypeScript compiler's parser and fails text written outside the catalogue,
+  inside JSX or not: JSX text and child expressions, the value of a prop or
+  property on one shared list of person-facing names (`label:` anywhere,
+  `action`, `actions`, `alternatives` and `checks` included), an argument of a
+  call that shows text, and any other string or template that reads as words
+  (two words of two letters or more, or one capitalised word); it also counts
+  the entries of the JSON that holds person-facing wording
+  (`failureDetails.json`, `errorDetails.json`). One fails a physical left or
+  right in a stylesheet. When widened it counted 1816 strings in 262 files, none
+  extracted by that change, so an empty allowlist is still the goal and not
+  yet the state. The checks do not see the desktop shell's own text in Rust
+  (tray, menus, dialogs, notifications), which gets its own check when it reads
+  the catalogue, nor text computed or received at run time
+  (`apps/ui/README.md`, *What the checks see*). NFR-C4's string half,
   and #321, are done when all three hold (P-108): the literal allowlist is
   empty, QA's en-XA pass over every screen and state shows no text outside
   the brackets but the values P-80 never translates, and every count in it

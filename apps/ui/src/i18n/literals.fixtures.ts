@@ -1,8 +1,16 @@
-// Small TSX files for the literal check's tests: each failing one holds one
-// literal, with the text the check reports; each ignored one holds none.
+// Small `.ts` and `.tsx` files for the literal check's tests: each failing one
+// holds one literal, with the text the check reports; each ignored one holds none.
+
+export interface Failing {
+  source: string;
+  /** The one text the check finds in it. */
+  text: string;
+  /** The kind of file the source is; `tsx` when not given. */
+  ext?: "ts";
+}
 
 /** Each file, and the one text the check finds in it. */
-export const FAILING: Readonly<Record<string, { source: string; text: string }>> = {
+export const FAILING: Readonly<Record<string, Failing>> = {
   jsxText: { source: "export const A = () => <p>Downloads</p>;", text: "Downloads" },
   jsxTextBesideValue: { source: "export const A = (props: { name: string }) => <p>\n  Saved as {props.name}\n</p>;", text: "Saved as" },
   title: { source: 'export const A = () => <button title="Pause all" />;', text: "Pause all" },
@@ -30,6 +38,32 @@ export const FAILING: Readonly<Record<string, { source: string; text: string }>>
   orChild: { source: 'export const A = (props: { name: string }) => <p>{props.name || "Untitled"}</p>;', text: "Untitled" },
   nullishChild: { source: 'export const A = (props: { name?: string }) => <p>{props.name ?? "Untitled"}</p>;', text: "Untitled" },
   leftOfChoice: { source: 'export const A = (props: { name: string }) => <p>{"Untitled" || props.name}</p>;', text: "Untitled" },
+  constantInTsx: { source: 'const STATUS = "Paused";\nexport const A = () => <p>{STATUS}</p>;', text: "Paused" },
+  helperReturnInTsx: { source: 'function status() {\n  return "Waiting to start";\n}\nexport const A = () => <p>{status()}</p>;', text: "Waiting to start" },
+  ternaryInTsx: { source: 'export const A = (props: { on: boolean; name: string }) => {\n  const note = props.on ? "Resume all" : props.name;\n  return <p>{note}</p>;\n};', text: "Resume all" },
+  constantInTs: { source: 'export const STATUS = "Paused";', text: "Paused", ext: "ts" },
+  helperReturnInTs: { source: 'export function status(): string {\n  return "Waiting to start";\n}', text: "Waiting to start", ext: "ts" },
+  ternaryInTs: { source: 'export const note = (on: boolean, name: string): string => (on ? "Resume all" : name);', text: "Resume all", ext: "ts" },
+  templateInTs: { source: "export const note = (count: number): string => `Saved ${count} files to disk`;", text: "Saved {} files to disk", ext: "ts" },
+  templateInTsx: { source: "export const A = (props: { name: string }) => <p>{`Opening ${props.name} now`}</p>;", text: "Opening {} now" },
+  templateInPosition: { source: "export const row = (count: number) => ({ label: `${count} items` });", text: "{} items", ext: "ts" },
+  objectLabel: { source: 'export const row = { label: "speed" };', text: "speed", ext: "ts" },
+  objectText: { source: 'export const row = { text: "speed" };', text: "speed", ext: "ts" },
+  objectDefaultName: { source: 'export const row = { defaultName: "unnamed" };', text: "unnamed", ext: "ts" },
+  objectSummary: { source: 'export const row = { summary: "overview" };', text: "overview", ext: "ts" },
+  objectEmptyText: { source: 'export const row = { emptyText: "nothing" };', text: "nothing", ext: "ts" },
+  objectSubmitLabel: { source: 'export const row = { submitLabel: "save" };', text: "save", ext: "ts" },
+  textProp: { source: 'export const A = () => <Row text="speed" />;', text: "speed" },
+  defaultNameProp: { source: 'export const A = () => <Row defaultName="unnamed" />;', text: "unnamed" },
+  summaryProp: { source: 'export const A = () => <Row summary="overview" />;', text: "overview" },
+  emptyTextProp: { source: 'export const A = () => <Row emptyText="nothing" />;', text: "nothing" },
+  submitLabelProp: { source: 'export const A = () => <Row submitLabel="save" />;', text: "save" },
+  labelInActions: { source: 'export const toast = { message: someMessage, actions: [{ label: "undo" }] };', text: "undo", ext: "ts" },
+  labelInAction: { source: 'export const toast = { action: { label: "undo" } };', text: "undo", ext: "ts" },
+  labelInAlternatives: { source: 'export const refusal = { alternatives: [{ id: "a", label: "retry" }] };', text: "retry", ext: "ts" },
+  labelInChecks: { source: 'export const form = { checks: [{ id: "a", label: "enabled" }] };', text: "enabled", ext: "ts" },
+  notifyAddedNotice: { source: 'export function a(shell: Shell): void {\n  shell.notifyAdded([], "skipped");\n}', text: "skipped", ext: "ts" },
+  toastArgument: { source: 'export function a(deps: Deps): void {\n  deps.toast("nothing");\n}', text: "nothing", ext: "ts" },
 };
 
 /** Files with nothing the check reports. */
@@ -44,7 +78,16 @@ export const IGNORED: Readonly<Record<string, string>> = {
   valuesAsChildren: "export const A = (props: { name: string; on: boolean }) => <p>{props.name}{props.on ? <b>{props.name}</b> : null}{props.on && <i />}</p>;",
   chosenClassNames: 'export const A = (props: { on: boolean }) => <p class={props.on ? "busy" : "idle"} data-state={props.on && "on"} />;',
   comparisonsInChildren: 'export const A = (props: { kind: string }) => <p>{props.kind === "running" ? message("jobs-running") : null}</p>;',
-  stringsPassedToCalls: 'export const A = (shell: Shell) => { shell.notifyAdded([], "2 links were not added."); return <p />; };',
+  stringsPassedToOtherCalls: 'export const A = (shell: Shell) => { shell.copy("running"); return <p />; };',
+  enumLikeKeys: 'export const KIND = { Paused: 1, "Not started": 2, [`Waiting`]: 3 };\nexport const first = KIND["Not started"];',
+  importSpecifiers: 'import { Show } from "solid-js";\nimport a from "some module";\nexport * from "other module";\nexport { Show as Visible };',
+  typeLiterals: 'export type Kind = "Paused" | "Not started";',
+  classNamesWithWords: 'export const A = () => <p className="Busy now" class="Busy now" />;',
+  testIds: 'export const A = () => <p data-testid="Row one" />;',
+  urls: 'export const a = "Read the docs at https://example.com/docs";\nexport const b = "/Open the docs";',
+  cssInJs: 'export const A = () => <p style={{ transition: "opacity 200ms ease out", color: "Red" }} />;',
+  loggingCalls: 'export function a(why: string): void {\n  console.warn("Something went wrong here");\n  console.error(`The engine ${why} failed`);\n}',
+  templatesWithoutWords: 'export const a = (count: number): string => `${count}%`;\nexport const b = (count: number): string => `${count} x`;',
   spacingChildren: 'export const A = (props: { a: string; b: string }) => <p>{props.a}{" "}{props.b}{"\u00a0"}</p>;',
   stringsElsewhere: 'export const A = () => { const kind = "running"; return <p data-kind={kind} />; };',
 };
