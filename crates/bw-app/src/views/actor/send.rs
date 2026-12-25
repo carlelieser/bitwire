@@ -1,7 +1,10 @@
 //! Writing to the sink: a change or reset as the client reads it, in order,
 //! and holding what a full queue refused until it has room (A-108 A7).
 
+use std::collections::HashSet;
+
 use bw_core::ids::JobId;
+use bw_core::ports::JobRecord;
 
 use super::run::Actor;
 use super::{Changed, Refused, Snapshot, ViewOutbound};
@@ -23,7 +26,7 @@ impl Actor {
     pub(super) async fn send_emitted(&mut self, emitted: Emitted) {
         match self.outbound(emitted).await {
             Ok(message) => self.send(message),
-            Err(_) => self.lagged(),
+            Err(error) => self.failed(&error),
         }
     }
 
@@ -78,30 +81,50 @@ impl Actor {
             } => (base, version, ops, entered, changed, selection, news),
         };
         let shown: Vec<JobId> = entered.into_iter().chain(changed).collect();
+        let jobs = self.jobs(&shown).await?;
+        self.shown_now(&jobs);
         Ok(ViewOutbound::Changed(Changed {
             base,
             version,
             total: self.view.total(),
             outside_count: self.view.outside_count(),
             ops,
-            jobs: self.jobs(&shown).await?,
+            jobs,
             selection: (news != TotalsNews::None).then_some(selection),
         }))
     }
 
     /// The view whole at `version`, over the window the client asked for
-    /// last.
+    /// last, landed as [`View::set_window`] lands one, ending at the last
+    /// row (A-135 Q3).
+    ///
+    /// [`View::set_window`]: crate::views::View::set_window
     pub(super) async fn snapshot(&mut self, version: u64, selection: Totals) -> Result<Snapshot, AppError> {
         let (offset, count) = self.window;
-        let ids = self.view.rows(offset, count);
+        let moved = self.view.set_window(offset, count);
+        debug_assert!(moved.closed.is_none(), "a snapshot follows a take");
+        self.window.0 = moved.offset;
+        let jobs = self.jobs(&moved.ids).await?;
+        self.shown.clear();
+        self.shown_now(&jobs);
         Ok(Snapshot {
             version,
             total: self.view.total(),
             outside_count: self.view.outside_count(),
-            offset,
-            jobs: self.jobs(&ids).await?,
-            ids,
+            offset: moved.offset,
+            ids: moved.ids,
+            jobs,
             selection,
         })
+    }
+
+    /// Notes `jobs` as the client holds them now, and forgets the jobs of
+    /// rows no longer in the window.
+    pub(super) fn shown_now(&mut self, jobs: &[JobRecord]) {
+        let (offset, count) = self.window;
+        let rows: HashSet<JobId> = self.view.rows(offset, count).into_iter().collect();
+        let sent = jobs.iter().map(|job| (job.id, job.clone()));
+        self.shown.extend(sent);
+        self.shown.retain(|id, _| rows.contains(id));
     }
 }

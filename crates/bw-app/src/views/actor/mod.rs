@@ -4,6 +4,7 @@
 //! replies and changes through one [`ViewSink`], in one order.
 
 mod commands;
+mod failing;
 mod flush;
 mod reads;
 mod run;
@@ -13,8 +14,8 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use bw_core::ids::JobId;
-use bw_core::ports::{ClockPort, DomainEvent, JobRecord, StatePort};
-use tokio::sync::{broadcast, mpsc};
+use bw_core::ports::{ClockPort, DomainEvent, JobRecord, RandomPort, StatePort};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, broadcast, mpsc, oneshot};
 
 use super::change::Op;
 use super::key::{Reading, ViewQuery};
@@ -24,18 +25,45 @@ use crate::AppError;
 /// How many requests wait for a view's actor; one more is refused.
 const REQUESTS: usize = 16;
 
-/// What a view's actor reads.
+/// How many views read their members whole at once.
+const REBUILDS: usize = 4;
+
+/// What a view's actor reads, and where it writes its log lines.
 #[derive(Clone)]
 pub struct ViewPorts {
     pub state: Arc<dyn StatePort>,
     pub clock: Arc<dyn ClockPort>,
     pub readings: Arc<dyn Readings>,
+    /// The jitter of the wait after a failed read.
+    pub random: Arc<dyn RandomPort>,
+    /// The engine's log, one line each.
+    pub warnings: broadcast::Sender<String>,
+    pub rebuilds: Rebuilds,
 }
 
 /// The engine's latest measurement of each job's transfer, which a sort by
-/// a live value reads.
+/// a live value reads; none for a job it has not measured.
 pub trait Readings: Send + Sync {
-    fn reading(&self, job: JobId) -> Reading;
+    fn reading(&self, job: JobId) -> Option<Reading>;
+}
+
+/// The turns of the views that share it to read their members whole,
+/// [`REBUILDS`] at once, so the records they hold while reading stay
+/// bounded however many views read together.
+#[derive(Clone, Debug)]
+pub struct Rebuilds(Arc<Semaphore>);
+
+impl Default for Rebuilds {
+    fn default() -> Self {
+        Self(Arc::new(Semaphore::new(REBUILDS)))
+    }
+}
+
+impl Rebuilds {
+    /// Waits for a turn, given back when the result drops.
+    async fn turn(&self) -> Option<OwnedSemaphorePermit> {
+        Arc::clone(&self.0).acquire_owned().await.ok()
+    }
 }
 
 /// Where a view's replies and changes go: the client's connection.
@@ -133,7 +161,8 @@ pub enum ViewReply {
         selection: Totals,
     },
     Page(Result<SelectedPage, StaleCursor>),
-    /// The store could not be read; the view is as it was.
+    /// The store could not be read; the view is as it was, except that a
+    /// window moved, and a reset over it follows.
     Failed(AppError),
 }
 
@@ -158,15 +187,18 @@ pub struct Subscriber {
 pub enum Unsent {
     /// [`REQUESTS`] already wait.
     Busy,
-    /// The view has ended.
+    /// The view has ended: its client went, or its actor panicked.
     Ended,
 }
 
 /// Sends a view's requests to its actor, which ends once this is dropped:
-/// closing a view is dropping its handle.
+/// closing a view is dropping its handle, which the actor sees even while
+/// its client's queue is full, and what it held for the client is dropped.
 #[derive(Clone, Debug)]
 pub struct ViewHandle {
     requests: mpsc::Sender<ViewRequest>,
+    /// Dropped with the last handle, which the actor waits on.
+    _open: Arc<oneshot::Sender<()>>,
 }
 
 impl ViewHandle {
@@ -178,10 +210,26 @@ impl ViewHandle {
     }
 }
 
+/// The line logged when a view's actor panics; it names nothing of the
+/// view.
+const PANICKED: &str = "a list view ended: its actor panicked";
+
 /// Starts the actor of a view of `opening`'s query, which reads its
 /// members, then answers the opening request through `subscriber`'s sink.
+/// An actor that panics ends its view, as [`Unsent::Ended`] then tells,
+/// and logs [`PANICKED`] once.
 pub fn open(ports: ViewPorts, opening: Opening, subscriber: Subscriber) -> ViewHandle {
     let (requests, received) = mpsc::channel(REQUESTS);
-    tokio::spawn(run::Actor::start(ports, opening, (subscriber, received)));
-    ViewHandle { requests }
+    let (open, closing) = oneshot::channel();
+    let warnings = ports.warnings.clone();
+    let actor = tokio::spawn(run::Actor::start(ports, opening, (subscriber, received, closing)));
+    tokio::spawn(async move {
+        if actor.await.is_err_and(|error| error.is_panic()) {
+            drop(warnings.send(PANICKED.to_owned()));
+        }
+    });
+    ViewHandle {
+        requests,
+        _open: Arc::new(open),
+    }
 }

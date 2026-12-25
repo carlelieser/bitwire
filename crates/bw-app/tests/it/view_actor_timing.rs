@@ -1,13 +1,15 @@
-//! When a view's actor sends: rows at the next flush, news of the
-//! selection's bytes alone at most once a second (A-118, A-135).
+//! When a view's actor sends: rows at the next flush, however many events
+//! come, news of the selection's bytes alone at most once a second, and
+//! nothing for a row the client holds as it is (A-118, A-135).
 
 use std::time::Duration;
 
 use bw_app::views::{Changed, SelectOp, ViewOp, ViewOutbound};
 use bw_core::ports::{DomainEvent, JobRecord, StatePort};
 
-use crate::support::view_actor::{FLUSH, Setup, Viewed, reply_to, start};
-use crate::support::view_jobs::{by_name, id, lettered};
+use crate::support::idle;
+use crate::support::view_actor::{FLUSH, Setup, Viewed, progressed, reply_to, start};
+use crate::support::view_jobs::{by_name, id, lettered, numbered};
 use crate::support::view_selecting::ids;
 
 const SECOND: Duration = Duration::from_secs(1);
@@ -132,4 +134,48 @@ async fn bytes_news_after_a_row_change_waits_its_second() {
     let change = only_change(&mut viewed);
     assert_eq!((&change.ops, &change.jobs), (&vec![], &vec![]));
     assert_eq!(completed(&change), 5);
+}
+
+/// A flood of events does not hold back a flush that is due: it goes
+/// after a bounded batch of them, and the rest go at the next.
+#[tokio::test(start_paused = true)]
+async fn a_flood_of_events_does_not_hold_back_a_flush_that_is_due() {
+    let jobs = numbered(2_001).records().to_vec();
+    let mut viewed = start(Setup::new(jobs.clone(), by_name(), (0, 2_001))).await;
+    viewed.opened().await;
+    let (changed, mut events) = progressed(&jobs, 1);
+    viewed.put(changed).await;
+    let rest = events.split_off(1);
+    events.into_iter().for_each(|event| viewed.tell(event));
+    idle().await;
+    viewed.clock.advance(FLUSH);
+    rest.into_iter().for_each(|event| viewed.tell(event));
+    idle().await;
+    let ViewOutbound::Changed(first) = viewed.recv().await else {
+        panic!("not a change");
+    };
+    assert!(first.jobs.len() < 2_001, "the flush waited for the flood");
+    viewed.tick(FLUSH).await;
+    let ViewOutbound::Changed(next) = viewed.recv().await else {
+        panic!("not a change");
+    };
+    assert_eq!(first.jobs.len() + next.jobs.len(), 2_001);
+}
+
+/// A progress event that changes nothing the client holds of a job in
+/// the window sends nothing.
+#[tokio::test(start_paused = true)]
+async fn a_progress_event_that_changes_no_record_sends_nothing() {
+    let mut viewed = third_selected().await;
+    viewed.tell(DomainEvent::JobProgress {
+        job: id(1),
+        completed_bytes: 0,
+        total_bytes: None,
+        bytes_per_second: 5,
+        connections: 1,
+        verified_bytes: Some(3),
+    });
+    viewed.tick(FLUSH).await;
+    viewed.tick(SECOND).await;
+    assert_eq!(viewed.drain(), vec![]);
 }

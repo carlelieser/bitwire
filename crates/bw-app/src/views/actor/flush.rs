@@ -6,7 +6,6 @@ use std::time::Duration;
 
 use bw_core::ids::JobId;
 
-use super::reads::members;
 use super::run::Actor;
 use crate::AppError;
 use crate::views::selection::TotalsNews;
@@ -17,23 +16,34 @@ pub(super) const FLUSH: Duration = Duration::from_millis(100);
 /// News of the totals' bytes alone waits this long for more to go with.
 const BYTES_HELD: Duration = Duration::from_secs(1);
 
+/// Past this many jobs touched at once, the view is read whole instead of
+/// job by job.
+const TOUCHED_MOST: usize = 10_000;
+
 impl Actor {
     pub(super) async fn flush(&mut self) {
         self.flush_at = None;
         self.catch_up().await;
         self.tell().await;
+        if !self.is_lagged {
+            self.recovered();
+        }
     }
 
     /// Applies the events received so far. A failed read leaves the view
     /// to be read whole at the next flush.
     pub(super) async fn catch_up(&mut self) {
-        if self.apply().await.is_err() {
-            self.lagged();
+        if let Err(error) = self.apply().await {
+            self.failed(&error);
         }
     }
 
     async fn apply(&mut self) -> Result<(), AppError> {
+        if self.touched.len() > TOUCHED_MOST {
+            self.is_lagged = true;
+        }
         if self.is_lagged {
+            self.touched.clear();
             self.rebuild().await?;
         }
         let ids: Vec<JobId> = self.touched.drain().collect();
@@ -45,9 +55,8 @@ impl Actor {
     async fn rebuild(&mut self) -> Result<(), AppError> {
         self.is_lagged = false;
         let query = self.view.query().clone();
-        let jobs = self.read_members(&query).await?;
-        let members = members(&*self.ports.readings, &jobs);
-        self.view.reload(query, &members);
+        let keys = self.read_keys(&query).await?;
+        self.view.reload(query, keys);
         let outside = self.view.rows(0, self.view.outside_count());
         self.touched.extend(outside);
         Ok(())

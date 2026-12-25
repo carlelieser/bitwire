@@ -1,7 +1,10 @@
 //! The view's requests, each answered after the events received before it
-//! are applied, and a change it closes sent before its reply (A-62).
+//! are applied and the change they made is sent, so a reply names the
+//! version it describes: a change a window closes, or a reset an update
+//! makes, goes before its reply, and so does the change pending before a
+//! select, a page of the selection, or an update that changes nothing
+//! (A-62).
 
-use super::reads::members;
 use super::run::Actor;
 use super::{Opening, Snapshot, ViewOp, ViewOutbound, ViewReply, ViewRequest};
 use crate::AppError;
@@ -12,10 +15,9 @@ use crate::views::view::View;
 impl Actor {
     /// Reads the view's members and makes the window the opening asks for.
     pub(super) async fn opened(&mut self, opening: Opening) -> Result<Snapshot, AppError> {
-        let jobs = self.read_members(&opening.query).await?;
-        self.view = View::open(opening.query, &members(&*self.ports.readings, &jobs));
-        let moved = self.view.set_window(opening.offset, opening.count);
-        self.window = (moved.offset, opening.count);
+        let keys = self.read_keys(&opening.query).await?;
+        self.view = View::open_with(opening.query, keys);
+        self.window = (opening.offset, opening.count);
         let selection = self.view.totals();
         self.snapshot(self.view.version(), selection).await
     }
@@ -36,35 +38,60 @@ impl Actor {
         match op {
             ViewOp::Window { offset, count } => self.window(offset, count).await,
             ViewOp::Update(query) => self.update(query).await,
-            ViewOp::Select { op, target } => self.select(op, &target).await,
-            ViewOp::Selected { after, limit } => Ok(ViewReply::Page(self.view.selected_page(after, limit))),
+            ViewOp::Select { op, target } => {
+                self.send_pending().await;
+                self.select(op, &target).await
+            }
+            ViewOp::Selected { after, limit } => {
+                self.send_pending().await;
+                Ok(ViewReply::Page(self.view.selected_page(after, limit)))
+            }
+        }
+    }
+
+    /// Sends the rows the events applied changed, before a reply that
+    /// describes the view with them.
+    async fn send_pending(&mut self) {
+        if self.view.has_rows_pending() {
+            self.send_change().await;
         }
     }
 
     /// Moves the window; a change still pending goes first, a reset over
-    /// the new window (A-135 Q1).
+    /// the new window (A-135 Q1). When the jobs that entered it cannot be
+    /// read, a reset over it follows the failure.
     async fn window(&mut self, offset: usize, count: usize) -> Result<ViewReply, AppError> {
         let moved = self.view.set_window(offset, count);
         self.window = (moved.offset, count);
         if let Some(closed) = moved.closed {
             self.send_emitted(closed).await;
         }
+        let jobs = match self.jobs(&moved.entered).await {
+            Ok(jobs) => jobs,
+            Err(error) => {
+                self.view.reset();
+                return Err(error);
+            }
+        };
+        self.shown_now(&jobs);
         Ok(ViewReply::Window {
             version: self.view.version(),
             total: self.view.total(),
             outside_count: self.view.outside_count(),
             offset: moved.offset,
-            jobs: self.jobs(&moved.entered).await?,
             ids: moved.ids,
+            jobs,
         })
     }
 
     /// A new query, or a live sort taken again, is sent as a reset before
     /// the reply.
     async fn update(&mut self, query: ViewQuery) -> Result<ViewReply, AppError> {
-        if !self.view.is_unchanged_by(&query) {
-            let jobs = self.read_members(&query).await?;
-            self.view.update(query, &members(&*self.ports.readings, &jobs));
+        if self.view.is_unchanged_by(&query) {
+            self.send_pending().await;
+        } else {
+            let keys = self.read_keys(&query).await?;
+            self.view.reload(query, keys);
             self.send_change().await;
         }
         Ok(ViewReply::Updated {

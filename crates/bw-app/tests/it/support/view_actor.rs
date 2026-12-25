@@ -2,14 +2,15 @@
 //! sends, and a sink the test reads, which holds only as many messages as
 //! the test lets it.
 
+mod fakes;
+
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use async_trait::async_trait;
 use bw_app::views::{
-    Opening, Reading, Readings, Refused, Snapshot, Subscriber, ViewHandle, ViewOp, ViewOutbound, ViewPorts,
-    ViewQuery, ViewReply, ViewRequest, ViewSink, open,
+    Opening, Reading, Readings, Rebuilds, Snapshot, Subscriber, ViewHandle, ViewOp, ViewOutbound, ViewPorts,
+    ViewQuery, ViewReply, ViewRequest, open,
 };
 use bw_core::ids::JobId;
 use bw_core::ports::{DomainEvent, JobRecord, QueueRecord, StatePort, StateWrite};
@@ -17,7 +18,9 @@ use bw_core::time::Timestamp;
 use bw_testkit::fakes::{ManualClock, MemoryState};
 use tokio::sync::{broadcast, mpsc};
 
+use self::fakes::{Even, Fixed, Panicking, Sink};
 use super::gated_state::GatedState;
+use super::view_jobs::job;
 use super::{idle, within};
 
 /// How often the actor sends changes.
@@ -28,11 +31,19 @@ pub struct Setup {
     pub jobs: Vec<JobRecord>,
     pub query: ViewQuery,
     pub window: (usize, usize),
+    /// The jobs measured; the others have no reading.
     pub readings: HashMap<JobId, Reading>,
     /// How many messages the sink holds unread.
     pub room: usize,
     /// How many events wait for the actor before it loses some.
     pub backlog: usize,
+    /// What every draw of randomness gives.
+    pub fraction: f64,
+    /// Readings that panic, as a broken invariant would.
+    pub is_panicking: bool,
+    /// The read of the query's jobs in order, counted from 1, that waits
+    /// for the store's release.
+    pub held_read: Option<usize>,
 }
 
 impl Setup {
@@ -44,6 +55,9 @@ impl Setup {
             readings: HashMap::new(),
             room: 64,
             backlog: 8_192,
+            fraction: 0.0,
+            is_panicking: false,
+            held_read: None,
         }
     }
 }
@@ -55,6 +69,9 @@ pub struct Viewed {
     pub events: broadcast::Sender<DomainEvent>,
     pub handle: ViewHandle,
     pub sent: mpsc::Receiver<ViewOutbound>,
+    /// The log lines written since the view opened.
+    pub warnings: broadcast::Receiver<String>,
+    ports: ViewPorts,
 }
 
 /// Opens the view `setup` describes, its opening reply left unread.
@@ -65,36 +82,82 @@ pub async fn start(setup: Setup) -> Viewed {
     writes.extend(setup.jobs.into_iter().map(StateWrite::put_job));
     memory.commit(writes).await.expect("the jobs are stored");
     let state = Arc::new(GatedState::new(memory));
+    if let Some(nth) = setup.held_read {
+        state.hold_member_read(nth);
+    }
     let clock = Arc::new(ManualClock::new(Timestamp(1_700_000_000)));
-    let (events, subscribed) = broadcast::channel(setup.backlog);
-    let (sender, sent) = mpsc::channel(setup.room);
+    let (events, _) = broadcast::channel(setup.backlog);
+    let readings: Arc<dyn Readings> = match setup.is_panicking {
+        true => Arc::new(Panicking),
+        false => Arc::new(Fixed(setup.readings)),
+    };
     let ports = ViewPorts {
         state: Arc::clone(&state) as Arc<dyn StatePort>,
         clock: Arc::clone(&clock) as _,
-        readings: Arc::new(Fixed(setup.readings)),
+        readings,
+        random: Arc::new(Even(setup.fraction)),
+        warnings: broadcast::channel(16).0,
+        rebuilds: Rebuilds::default(),
     };
-    let opening = Opening {
-        request: 0,
-        query: setup.query,
-        offset: setup.window.0,
-        count: setup.window.1,
-    };
-    let subscriber = Subscriber {
-        events: subscribed,
-        sink: Arc::new(Sink(sender)),
-    };
-    let handle = open(ports, opening, subscriber);
-    idle().await;
-    Viewed {
+    let shared = Shared {
         state,
         clock,
         events,
-        handle,
-        sent,
+        ports,
+    };
+    shared.open(setup.query, setup.window, setup.room).await
+}
+
+/// What the views a test opens share.
+#[derive(Clone)]
+struct Shared {
+    state: Arc<GatedState>,
+    clock: Arc<ManualClock>,
+    events: broadcast::Sender<DomainEvent>,
+    ports: ViewPorts,
+}
+
+impl Shared {
+    async fn open(self, query: ViewQuery, window: (usize, usize), room: usize) -> Viewed {
+        let (sender, sent) = mpsc::channel(room);
+        let opening = Opening {
+            request: 0,
+            query,
+            offset: window.0,
+            count: window.1,
+        };
+        let subscriber = Subscriber {
+            events: self.events.subscribe(),
+            sink: Arc::new(Sink(sender)),
+        };
+        let warnings = self.ports.warnings.subscribe();
+        let handle = open(self.ports.clone(), opening, subscriber);
+        idle().await;
+        Viewed {
+            state: self.state,
+            clock: self.clock,
+            events: self.events,
+            handle,
+            sent,
+            warnings,
+            ports: self.ports,
+        }
     }
 }
 
 impl Viewed {
+    /// Opens another view of `query` over the same store, clock, events
+    /// and turns to read whole, its sink holding `room` messages.
+    pub async fn beside(&self, query: ViewQuery, window: (usize, usize), room: usize) -> Self {
+        let shared = Shared {
+            state: Arc::clone(&self.state),
+            clock: Arc::clone(&self.clock),
+            events: self.events.clone(),
+            ports: self.ports.clone(),
+        };
+        shared.open(query, window, room).await
+    }
+
     /// The opening reply.
     pub async fn opened(&mut self) -> Snapshot {
         match self.recv().await {
@@ -117,6 +180,11 @@ impl Viewed {
         std::iter::from_fn(|| self.sent.try_recv().ok()).collect()
     }
 
+    /// Every log line written and not read yet.
+    pub fn logged(&mut self) -> Vec<String> {
+        std::iter::from_fn(|| self.warnings.try_recv().ok()).collect()
+    }
+
     /// Stores `job` as it is now and says it changed.
     pub async fn change(&self, job: JobRecord) {
         let id = job.id;
@@ -134,6 +202,12 @@ impl Viewed {
             .commit(writes)
             .await
             .expect("the jobs are stored");
+    }
+
+    /// Job `id` as the store holds it now.
+    pub async fn stored(&self, id: JobId) -> JobRecord {
+        let job = self.state.inner.job(id).await.expect("a read");
+        job.expect("a stored job")
     }
 
     pub fn tell(&self, event: DomainEvent) {
@@ -156,6 +230,32 @@ impl Viewed {
     }
 }
 
+/// `count` jobs that sort after every other, and their arrivals.
+pub fn arrivals(count: u64) -> (Vec<JobRecord>, Vec<DomainEvent>) {
+    let jobs: Vec<JobRecord> = (1..=count)
+        .map(|number| job(100_000 + number, &format!("z{number:05}")))
+        .collect();
+    let added = jobs.iter().map(|job| DomainEvent::JobAdded {
+        job: job.id,
+        queue: job.queue,
+    });
+    let events = added.collect();
+    (jobs, events)
+}
+
+/// Each of `jobs` with `completed` bytes done, and the events that say so.
+pub fn progressed(jobs: &[JobRecord], completed: u64) -> (Vec<JobRecord>, Vec<DomainEvent>) {
+    let changed = jobs.iter().map(|job| JobRecord {
+        completed_bytes: completed,
+        ..job.clone()
+    });
+    let updated = jobs.iter().map(|job| DomainEvent::JobUpdated {
+        job: job.id,
+        has_moved: false,
+    });
+    (changed.collect(), updated.collect())
+}
+
 /// The reply to request `id`.
 pub fn reply_to(message: ViewOutbound, id: u64) -> ViewReply {
     match message {
@@ -173,31 +273,5 @@ fn queue_record(id: bw_core::ids::QueueId) -> QueueRecord {
         is_paused: false,
         position: 0,
         download_limit: None,
-    }
-}
-
-/// Readings that stay as the test set them.
-struct Fixed(HashMap<JobId, Reading>);
-
-impl Readings for Fixed {
-    fn reading(&self, job: JobId) -> Reading {
-        self.0.get(&job).copied().unwrap_or_default()
-    }
-}
-
-/// A connection's bounded queue, read by the test.
-struct Sink(mpsc::Sender<ViewOutbound>);
-
-#[async_trait]
-impl ViewSink for Sink {
-    fn try_send(&self, message: ViewOutbound) -> Result<(), Refused> {
-        self.0.try_send(message).map_err(|error| match error {
-            mpsc::error::TrySendError::Full(message) => Refused::Full(Box::new(message)),
-            mpsc::error::TrySendError::Closed(_) => Refused::Closed,
-        })
-    }
-
-    async fn ready(&self) {
-        drop(self.0.reserve().await);
     }
 }

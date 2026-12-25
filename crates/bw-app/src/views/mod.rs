@@ -13,8 +13,8 @@ mod sums;
 mod view;
 
 pub use actor::{
-    Changed, Opening, Readings, Refused, Snapshot, Subscriber, Unsent, ViewHandle, ViewOp, ViewOutbound,
-    ViewPorts, ViewReply, ViewRequest, ViewSink, open,
+    Changed, Opening, Readings, Rebuilds, Refused, Snapshot, Subscriber, Unsent, ViewHandle, ViewOp,
+    ViewOutbound, ViewPorts, ViewReply, ViewRequest, ViewSink, open,
 };
 pub use change::{Emitted, MAX_OPS, Op};
 pub use key::{LiveBy, LiveSort, Member, Reading, ViewQuery, ViewSort};

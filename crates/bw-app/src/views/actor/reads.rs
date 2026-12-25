@@ -8,15 +8,17 @@ use bw_core::ids::JobId;
 use bw_core::ports::{JobOrder, JobQuery, JobRecord};
 use tokio::sync::broadcast::error::TryRecvError;
 
-use super::Readings;
 use super::run::{Actor, touched_by};
 use crate::AppError;
 use crate::views::key::{Member, ViewQuery, ViewSort};
 use crate::views::selection::Facts;
-use crate::views::view::Seen;
+use crate::views::view::{Keys, Seen};
 
 /// How many jobs one round reads.
 const ROUND: usize = 4_000;
+
+/// The most ids one read names: the store binds a variable to each (#471).
+const IDS_MOST: usize = 500;
 
 /// Past this many jobs touched during a select's reads, all their facts
 /// are read again instead (A-121 Q3).
@@ -45,18 +47,11 @@ impl Dirty {
     }
 }
 
-/// `jobs` as a view takes them in, each with its reading now.
-pub(super) fn members<'a>(readings: &dyn Readings, jobs: &'a [JobRecord]) -> Vec<Member<'a>> {
-    let member = |job: &'a JobRecord| Member {
-        job,
-        reading: readings.reading(job.id),
-    };
-    jobs.iter().map(member).collect()
-}
-
 impl Actor {
-    /// The jobs `query` matches, read in rounds.
-    pub(super) async fn read_members(&mut self, query: &ViewQuery) -> Result<Vec<JobRecord>, AppError> {
+    /// The keys of the jobs `query` matches, read in rounds on a turn of
+    /// the views' reads in whole; each round's records go once it is read.
+    pub(super) async fn read_keys(&mut self, query: &ViewQuery) -> Result<Keys, AppError> {
+        let _turn = self.ports.rebuilds.turn().await;
         let order = match query.sort {
             ViewSort::Stored(order) => order,
             ViewSort::Live(_) => JobOrder::default(),
@@ -67,31 +62,39 @@ impl Actor {
             after: None,
             limit: ROUND,
         };
-        let mut jobs = Vec::new();
+        let mut keys = Keys::new(query.sort);
         loop {
             let page = self.ports.state.list_jobs(&round).await?;
-            jobs.extend(page.items);
+            for job in &page.items {
+                let reading = self.ports.readings.reading(job.id);
+                keys.take(Member { job, reading }, self.view.is_selected(job.id));
+            }
             self.drain(None);
             match page.next {
                 Some(next) => round.after = Some(next),
-                None => return Ok(jobs),
+                None => return Ok(keys),
             }
         }
     }
 
-    /// Applies each of `ids` as it is now.
+    /// Applies each of `ids` as it is now, [`IDS_MOST`] at a time.
     pub(super) async fn refresh(&mut self, ids: &[JobId]) -> Result<(), AppError> {
-        if ids.is_empty() {
-            return Ok(());
+        for part in ids.chunks(IDS_MOST) {
+            self.refresh_part(part).await?;
         }
+        Ok(())
+    }
+
+    async fn refresh_part(&mut self, ids: &[JobId]) -> Result<(), AppError> {
         let matched = self.matched(ids).await?;
         let jobs = self.jobs(ids).await?;
         let found: HashMap<JobId, &JobRecord> = jobs.iter().map(|job| (job.id, job)).collect();
         for id in ids {
             let seen = match found.get(id) {
                 None => Seen::Gone(*id),
-                Some(job) if matched.contains(id) => Seen::Matched(job),
-                Some(job) => Seen::Unmatched(job),
+                Some(job) if !matched.contains(id) => Seen::Unmatched(job),
+                Some(job) if self.shown.get(id) == Some(*job) => Seen::Same(job),
+                Some(job) => Seen::Matched(job),
             };
             self.view.refresh(seen);
         }
