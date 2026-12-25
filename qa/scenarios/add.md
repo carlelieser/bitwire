@@ -102,3 +102,31 @@ folder; Teardown: revert the VM to `qa-base`.
      - Check 4.2 [D2]: one row, no duplicate line.
 - Stated gaps: the alert after three refused retries of the check (the real engine cannot be made to refuse it); "Same link as an earlier row" and its options note, not built (D1); two rows of one link that both show a choice, which this run did not produce; **Replace**; macOS and Windows.
 
+## QA-ADD-21: The line beside an unavailable Download, and that it adds nothing
+
+- Platform: Linux. Criticality C2. Added 2026-12-25 by QA B for #409 (P-113; fixes #255).
+- Documentation:
+  - D1 `FEATURES.md` §F-5.1 Add dialog, messages: "Nothing to add … Beside **Download** | "Nothing to add: these links are already in downloads." when every checked row is a skipped duplicate; otherwise the line below the table", and below the table: "with no links, "Paste or type a link to download."; with only links that can't be downloaded, "None of these links can be downloaded yet."; otherwise, with none checked, "Select a link to download.""
+  - D2 P-113, as Engineering gave it for #409: while a line shows, **Download** is unavailable but still takes focus by Tab (`aria-disabled`, not disabled) with a visible focus ring; Enter, Space, a click and Ctrl+Enter on it or in the links field add nothing; the line is **Download**'s description.
+- Fixtures: FX-TINY, FX-404, and a made-up magnet link (a torrent row cannot be downloaded yet).
+- Steps:
+  1. Open the add dialog; type nothing.
+     - Check 1.1 [D1, D2]: the line reads "Paste or type a link to download."; **Download** has `aria-disabled="true"`, is not `disabled`, and is described by the line.
+     - Press Tab until **Download** has focus (at most 12 presses).
+     - Check 1.2 [D2]: it takes focus and shows a focus ring (an outline or a shadow).
+     - Press Enter, then Space; click **Download**; click the links field and press Ctrl+Enter; 3 s later read the dialog and the engine.
+     - Check 1.3 [D2]: the dialog is open and the engine has no download.
+  2. Type the magnet link — wait: the dialog steady.
+     - Check 2.1 [D1]: "None of these links can be downloaded yet.", **Download** as in 1.1.
+     - Type FX-404's link over it — wait: the row probed, bound 15 s.
+     - Check 2.2 [D1]: the same line.
+  3. Type FX-TINY's link over it — wait: probed and the dialog steady; untick its row.
+     - Check 3.1 [D1]: "Select a link to download.", **Download** as in 1.1.
+     - Tick it again.
+     - Check 3.2 [D1]: no line; **Download** is available.
+  4. Press **Download** — wait: tiny.bin Completed, bound 60 s. Open the dialog and type FX-TINY's link again — wait: probed.
+     - Check 4.1 [D1]: "Nothing to add: these links are already in downloads.", **Download** as in 1.1.
+     - Click the links field and press Ctrl+Enter; 3 s later read the dialog and the engine.
+     - Check 4.2 [D2]: the dialog is open and the engine still has one download.
+- Goal: a person who cannot press **Download** is told why, in the words for their case, and nothing they press adds a download.
+- Not covered: what a screen reader says and how often (the line is announced once when it appears or changes); the moment a failed link is probed again, when the line reads "Select a link to download." (known, filed by Engineering); a torrent row on **Skip** that changes its job (P-32, not built).
