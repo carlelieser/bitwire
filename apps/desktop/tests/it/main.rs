@@ -38,6 +38,7 @@ mod speed_limit;
 mod start_failed;
 mod support;
 mod tray;
+mod tray_question;
 mod unseen;
 mod update;
 mod wiring;
