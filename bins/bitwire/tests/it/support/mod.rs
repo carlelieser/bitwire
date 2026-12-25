@@ -4,13 +4,17 @@
 use std::sync::Arc;
 
 #[cfg(unix)]
+pub mod changes;
+#[cfg(unix)]
+pub mod changing;
+#[cfg(unix)]
 pub mod fake;
 pub mod launcher;
 #[cfg(unix)]
 pub mod library;
 pub mod schema;
 
-use bitwire::{Connect, Console, Failure, GlobalArgs, LocalEngine, Session, Terminal};
+use bitwire::{Connect, Console, Failure, GlobalArgs, LocalEngine, Session, Terminal, Terminals};
 use bw_core::location::{Surroundings, locate};
 use bw_core::ports::{StatePort, StateWrite};
 use bw_engine::{Engine, EngineConfig, NoPolicy, SqliteStore, TomlPolicy};
@@ -190,9 +194,47 @@ pub async fn run_on<C: Connect>(
     terminal: Terminal,
     connector: impl FnOnce(&GlobalArgs) -> C,
 ) -> Ran {
+    run_answering(args, (terminal, None), connector).await
+}
+
+/// A run whose stdout is `terminal`, and whose person types `answers` when
+/// there are some.
+pub async fn run_answering<C: Connect>(
+    args: &[&str],
+    (terminal, answers): (Terminal, Option<&str>),
+    connector: impl FnOnce(&GlobalArgs) -> C,
+) -> Ran {
     let (mut out, mut err) = (Vec::new(), Vec::new());
+    let mut typed = std::io::Cursor::new(answers.unwrap_or_default().to_owned());
     let code = {
         let mut console = Console::new(&mut out, &mut err).with_terminal(terminal);
+        if answers.is_some() {
+            console = console.with_answers(&mut typed);
+        }
+        let args = std::iter::once("bitwire")
+            .chain(args.iter().copied())
+            .map(Into::into);
+        bitwire::run(args, &mut console, connector).await
+    };
+    Ran {
+        code,
+        out: String::from_utf8(out).expect("UTF-8"),
+        err: String::from_utf8(err).expect("UTF-8"),
+    }
+}
+
+/// A run whose console asks as the production one does: on `answers`, what
+/// the person types, only when `terminals` says one is there to answer.
+pub async fn run_asking<C: Connect>(
+    args: &[&str],
+    terminals: Terminals,
+    answers: &str,
+    connector: impl FnOnce(&GlobalArgs) -> C,
+) -> Ran {
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let mut typed = std::io::Cursor::new(answers.to_owned());
+    let code = {
+        let mut console = Console::new(&mut out, &mut err).asking(terminals, &mut typed);
         let args = std::iter::once("bitwire")
             .chain(args.iter().copied())
             .map(Into::into);

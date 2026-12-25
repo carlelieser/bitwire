@@ -23,6 +23,19 @@ pub fn violations_of_result(method: &str, document: &Value) -> Vec<String> {
     checker.found
 }
 
+/// Where `document` breaks the schema of a CLI document, `api/cli/{name}.json`.
+pub fn violations_of_cli(name: &str, document: &Value) -> Vec<String> {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../api/cli");
+    let text = std::fs::read_to_string(format!("{path}/{name}.json")).expect("a CLI schema");
+    let schema: Value = serde_json::from_str(&text).expect("a CLI schema is JSON");
+    let mut checker = Checker {
+        root: &schema,
+        found: Vec::new(),
+    };
+    checker.check(document, &schema, "$");
+    checker.found
+}
+
 /// The value at one place and the schema it is held to.
 struct At<'a> {
     value: &'a Value,
