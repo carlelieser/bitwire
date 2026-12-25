@@ -146,7 +146,11 @@ pub(super) fn start(is_hidden: bool, given: Given) -> Started {
     let app = app_on(&activator, &clock);
     app.manage(first_appearance(is_hidden, given, &clock));
     app.manage(add::Pending::default());
-    Started { activator, clock, app }
+    Started {
+        activator,
+        clock,
+        app,
+    }
 }
 
 /// A normal start whose windows the app has not created yet, as between
@@ -162,7 +166,11 @@ pub(super) fn start_before_its_windows() -> Started {
     app.manage(Activator::new(system, timer));
     app.manage(first_appearance(false, Given::None, &clock));
     app.manage(add::Pending::default());
-    Started { activator, clock, app }
+    Started {
+        activator,
+        clock,
+        app,
+    }
 }
 
 pub(super) fn normal() -> Started {
