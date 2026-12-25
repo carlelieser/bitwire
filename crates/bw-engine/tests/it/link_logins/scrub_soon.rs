@@ -127,11 +127,11 @@ async fn a_scrub_whose_checkpoint_fails_stays_owed_with_its_warning_until_its_ne
     opened.engine.stop().await;
 }
 
-/// M5, M6.
+/// M5, M6; an I/O error, as the store names `SQLITE_IOERR*` (#622).
 #[tokio::test]
 async fn a_commit_whose_checkpoint_fails_on_disk_is_stored_and_logged_once() {
     let (_folders, opened) = Folders::opened().await;
-    let failed = Checkpoint::Failed(StorageErrorKind::NoSpace);
+    let failed = Checkpoint::Failed(StorageErrorKind::Io);
     opened.store.report_checkpoints(failed);
 
     let removed = opened.engine.remove(JOB, Data::Keep).await;
@@ -143,7 +143,7 @@ async fn a_commit_whose_checkpoint_fails_on_disk_is_stored_and_logged_once() {
     );
     let lines = store_lines(&opened);
     assert_eq!(lines.len(), 1, "{lines:?}");
-    let is_named = lines[0].starts_with("store_checkpoint_failed { kind: no_space }");
+    let is_named = lines[0].starts_with("store_checkpoint_failed { kind: io }");
     assert!(is_named, "{lines:?}");
     assert_eq!(opened.mark().await.as_deref(), Some("1"));
     opened.engine.stop().await;
