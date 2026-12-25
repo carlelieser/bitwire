@@ -33,6 +33,21 @@ describe("a number a newer change replaced", () => {
     });
   });
 
+  it("names the value another client set while this one was being edited", async () => {
+    const session = await openSection("connections");
+    const field = () => screen.getByRole("spinbutton", { name: "Per download" }) as HTMLInputElement;
+    await session.user.click(field());
+    await session.user.keyboard("{ArrowUp}");
+    await session.engine.settingsPatch({ "connections.per_job": 20 });
+    await flush();
+    vi.spyOn(session.engine, "settingsPatch").mockRejectedValueOnce(superseded());
+    await session.user.keyboard("{Enter}");
+    await flush();
+
+    expect(field().value).toBe("13");
+    expect(document.getElementById(MESSAGE)?.textContent).toBe("This setting was changed elsewhere to 20 while you were editing. Press Enter to save yours instead.");
+  });
+
   it("sends the typed value on Enter", async () => {
     const { user, patch, shown } = await replaced();
 

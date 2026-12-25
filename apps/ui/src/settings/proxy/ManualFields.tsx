@@ -40,6 +40,9 @@ interface TextFieldProps {
   inputMode?: "numeric";
   onEdit: (text: string) => void;
   onCommit: (text: string) => void;
+  onLeave: (text: string) => void;
+  /** Esc: the value in force comes back. */
+  onCancel: () => void;
 }
 
 /** A field whose text applies on Enter or on leaving it, with its message as its description. */
@@ -56,8 +59,17 @@ function TextField(props: TextFieldProps) {
       disabled={props.isDisabled}
       value={props.text}
       onInput={(event) => props.onEdit(event.currentTarget.value)}
-      onBlur={(event) => props.onCommit(event.currentTarget.value)}
-      onKeyDown={(event) => event.key === "Enter" && !isComposingKey(event) && props.onCommit(event.currentTarget.value)}
+      onBlur={(event) => props.onLeave(event.currentTarget.value)}
+      onKeyDown={(event) => {
+        if (isComposingKey(event)) {
+          return;
+        }
+        if (event.key === "Enter") {
+          props.onCommit(event.currentTarget.value);
+        } else if (event.key === "Escape") {
+          props.onCancel();
+        }
+      }}
     />
   );
 }
@@ -76,7 +88,7 @@ function ManualField<Value extends string | number>(props: ManualFieldProps<Valu
     check: props.check,
     send: async (value: Value) => {
       await props.state.saveManual({ [props.field]: value });
-      return undefined;
+      return props.state.unsentOf(props.field);
     },
   });
   createEffect(on(props.engine.resets, draft.clear, { defer: true }));
@@ -96,6 +108,8 @@ function ManualField<Value extends string | number>(props: ManualFieldProps<Valu
         inputMode={props.inputMode}
         onEdit={(text) => (props.state.edited(props.field), draft.edit(text))}
         onCommit={(text) => void draft.commit(text)}
+        onLeave={(text) => void draft.leave(text)}
+        onCancel={() => (draft.clear(), props.state.discard(props.field))}
       />
     </Row>
   );

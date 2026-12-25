@@ -14,6 +14,8 @@ export interface DraftOptions<Value> {
   current: Accessor<string>;
   check: (text: string) => Checked<Value>;
   send: (value: Value) => Outcome;
+  /** What a field that saves on another key than Enter says of a replaced change; the value in force by default. */
+  supersededText?: () => string;
 }
 
 export function createDraft<Value>(options: DraftOptions<Value>) {
@@ -25,11 +27,14 @@ export function createDraft<Value>(options: DraftOptions<Value>) {
   const [superseded, setSuperseded] = createSignal<string>();
   /** What the field says: a replaced change reads the value in force as it is now, as information. */
   const problem = (): Problem | undefined =>
-    superseded() === undefined ? refusal() : { text: message("settings-superseded", { value: options.current() }), isUnknown: false, canRetry: false, isSuperseded: true };
+    superseded() === undefined ? refusal() : { text: options.supersededText?.() ?? message("settings-superseded", { value: options.current() }), isUnknown: false, canRetry: false, isSuperseded: true };
+  /** The text a refusal that judged no value left unsent: the stored value it is not yet, even when the section holds it as typed. */
+  let unsent: string | undefined;
   const setProblem = (next: Problem | undefined) => (setSuperseded(undefined), setRefusal(next));
   /** Drops what was typed, such as after a reset or on `Esc`. */
   const clear = () => {
     refused = undefined;
+    unsent = undefined;
     setDraft(undefined);
     setProblem(undefined);
   };
@@ -39,6 +44,7 @@ export function createDraft<Value>(options: DraftOptions<Value>) {
     const answer = await options.send(value);
     isSending = false;
     refused = answer === undefined || answer.canRetry || answer.isSuperseded === true ? undefined : text;
+    unsent = answer?.canRetry === true ? text : undefined;
     // A refused text stays in the field with the reason, until it is edited or `Esc` restores the saved value.
     setDraft(answer === undefined ? undefined : text);
     setProblem(answer);
@@ -50,7 +56,7 @@ export function createDraft<Value>(options: DraftOptions<Value>) {
     if (isSending || text === refused) {
       return;
     }
-    if (text.trim() === options.current()) {
+    if (text !== unsent && text.trim() === options.current()) {
       clear();
       return;
     }
@@ -64,6 +70,7 @@ export function createDraft<Value>(options: DraftOptions<Value>) {
   };
   const edit = (text: string) => {
     refused = undefined;
+    unsent = undefined;
     setProblem(undefined);
     setDraft(text);
   };

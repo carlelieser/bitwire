@@ -26,6 +26,11 @@ export function createRefusals(isShown: (field: ProxyField) => boolean) {
         setRefusal(proxyRefusal(error, changes));
       }
     },
+    /** The refusal of `field` its own row answers: one that judged no value, or a change a newer one replaced (P-157, P-161). */
+    unsentOf: (field: ProxyField): Refusal | undefined => {
+      const current = refusal();
+      return current?.field === field && (current.canRetry || current.isSuperseded === true) ? current : undefined;
+    },
     /** The text under `field`; a refusal of a row that is not shown reads under Mode, which always is. */
     problemOf: (field: ProxyField): Refusal | undefined => {
       const current = refusal();
