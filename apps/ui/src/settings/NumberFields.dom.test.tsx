@@ -13,6 +13,9 @@ const FIELDS = [
   { name: "Longest requested wait", key: "retry.max_after", stored: "1", stepped: "2", sent: "2h" },
 ] as const;
 
+/** What the engine is sent for `count`: a plain number, or the count with the unit of the example `sent`. */
+const sentFor = (sent: number | string, count: number) => (typeof sent === "number" ? count : `${count}${sent.slice(-1)}`);
+
 async function open() {
   const session = await openSection("connections");
   const patch = vi.spyOn(session.engine, "settingsPatch");
@@ -44,16 +47,49 @@ describe.each(FIELDS)("the $name field", ({ name, key, stored, stepped, sent }) 
     expect(patch).not.toHaveBeenCalled();
   });
 
-  it("sends the changed number when a button press takes the focus out of the field, without stepping it", async () => {
+  it("steps from the number shown on every click of + and sends nothing, then sends the shown number once on Enter", async () => {
     const { user, patch, field } = await open();
+    const plus = () => screen.getByRole("button", { name: `Increase ${name}` });
 
-    await user.click(screen.getByRole("button", { name: `Increase ${name}` }));
+    for (let click = 0; click < 5; click++) {
+      await user.click(plus());
+    }
+    await flush();
+
+    expect(field(name).value).toBe(String(Number(stored) + 5));
+    expect(patch).not.toHaveBeenCalled();
+    await user.keyboard("{Enter}");
+    await flush();
+    expect(patch).toHaveBeenCalledTimes(1);
+    expect(patch).toHaveBeenCalledWith({ [key]: sentFor(sent, Number(stored) + 5) });
+  });
+
+  it("steps down from the number shown on clicks of − and sends nothing", async () => {
+    const { user, patch, field } = await open();
+    const plus = () => screen.getByRole("button", { name: `Increase ${name}` });
+    const minus = () => screen.getByRole("button", { name: `Decrease ${name}` });
+
+    await user.click(plus());
+    await user.click(plus());
+    await user.click(plus());
+    await user.click(minus());
+    await user.click(minus());
+    await flush();
+
+    expect(field(name).value).toBe(String(Number(stored) + 1));
+    expect(patch).not.toHaveBeenCalled();
+  });
+
+  it("steps from a typed number, not the saved one, and sends nothing", async () => {
+    const { user, patch, field } = await open();
+    await user.clear(field(name));
+    await user.type(field(name), "7");
+
     await user.click(screen.getByRole("button", { name: `Increase ${name}` }));
     await flush();
 
-    expect(patch).toHaveBeenCalledTimes(1);
-    expect(patch).toHaveBeenCalledWith({ [key]: sent });
-    expect(field(name).value).toBe(stepped);
+    expect(field(name).value).toBe("8");
+    expect(patch).not.toHaveBeenCalled();
   });
 
   it("sends one change on Enter", async () => {
@@ -123,18 +159,75 @@ describe.each(FIELDS)("the $name field", ({ name, key, stored, stepped, sent }) 
   });
 });
 
-describe("a refused number", () => {
-  it("shows the reason under the row once, and the control reverts", async () => {
+const REASON = "The engine will not take that.";
+
+describe.each(FIELDS)("a refused $name", ({ name, key, stored, stepped, sent }) => {
+  it("keeps the stepped number with the reason under it, and sends it once", async () => {
     const { user, patch, field } = await open();
-    patch.mockRejectedValueOnce(new Error("The engine will not take that."));
-    await user.click(field("Per download"));
+    patch.mockRejectedValueOnce(new Error(REASON));
+    await user.click(field(name));
     await user.keyboard("{ArrowUp}{Enter}");
     await flush();
 
-    expect(screen.getByText("The engine will not take that.")).toBeTruthy();
-    expect(field("Per download").value).toBe("12");
+    expect(screen.getByText(REASON)).toBeTruthy();
+    expect(field(name).value).toBe(stepped);
+    expect(field(name).getAttribute("aria-invalid")).toBe("true");
+    expect(patch).toHaveBeenCalledTimes(1);
+
+    await user.tab();
+    await flush();
+    expect(patch).toHaveBeenCalledTimes(1);
+    expect(field(name).value).toBe(stepped);
+  });
+
+  it("restores the saved value on Esc, clears the reason, and sends nothing more", async () => {
+    const { user, patch, field } = await open();
+    patch.mockRejectedValueOnce(new Error(REASON));
+    await user.click(field(name));
+    await user.keyboard("{ArrowUp}{Enter}");
+    await flush();
+
+    await user.keyboard("{Escape}");
+    await user.tab();
+    await flush();
+
+    expect(field(name).value).toBe(stored);
+    expect(screen.queryByText(REASON)).toBeNull();
     expect(patch).toHaveBeenCalledTimes(1);
   });
+
+  it("clears the reason when edited, and the next Enter sends as normal", async () => {
+    const { user, patch, field } = await open();
+    patch.mockRejectedValueOnce(new Error(REASON));
+    await user.click(field(name));
+    await user.keyboard("{ArrowUp}{Enter}");
+    await flush();
+
+    await user.keyboard("{ArrowUp}");
+    expect(screen.queryByText(REASON)).toBeNull();
+    await user.keyboard("{Enter}");
+    await flush();
+
+    expect(patch).toHaveBeenCalledTimes(2);
+    expect(patch).toHaveBeenLastCalledWith({ [key]: sentFor(sent, Number(stored) + 2) });
+  });
+
+  it("steps from the refused number on a click of +, and sends nothing", async () => {
+    const { user, patch, field } = await open();
+    patch.mockRejectedValueOnce(new Error(REASON));
+    await user.click(field(name));
+    await user.keyboard("{ArrowUp}{Enter}");
+    await flush();
+
+    await user.click(screen.getByRole("button", { name: `Increase ${name}` }));
+    await flush();
+
+    expect(field(name).value).toBe(String(Number(stored) + 2));
+    expect(patch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a refused number", () => {
 
   it("shows a typed number out of range, and sends nothing", async () => {
     const { user, patch, field } = await open();
