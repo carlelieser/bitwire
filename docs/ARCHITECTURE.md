@@ -3359,8 +3359,9 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
     only counted, and the count is the warning `N more not written`
     (`bw_crash::Reports::warning`; not yet: reported by
     engine.diagnostics, among the warnings of the summary it returns,
-    P-78). A fatal one is written past them all the same, unless its
-    folder cannot be written.
+    P-78, and until then nothing shows the count, which lives only in
+    that process's memory). A fatal one is written past them all the same,
+    unless its folder cannot be written.
   - A report is `<data_dir>/crashes/<time>-<pid>-<counter>.json`: `<time>`
     in seconds since 1970 (UTC) by the system clock, read by the hook as
     each panic is written (the writer takes the time as an argument),
@@ -3390,22 +3391,52 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
     started before its data folder exists, writes no report in that run.
   - The folder is pruned as each process starts, once it holds its lock
     and whatever the setting; after each write; and as it exits cleanly,
-    once it has given its lock back (`bw_crash::end_runs`). Pruning removes
-    the oldest files beyond 10, reports and half-written ones alike, never
-    a running process's report: the current run's, whatever the clock said
-    when it was written, and each whose process's lock is held and that is
-    not older than that lock's start second, so a report of an earlier
-    process that had the same id still goes. Those reports take their
-    places among the 10 first. A lock that pruning can take is a run that
-    is over, and is removed, once pruning has checked that its name still
-    names the file it holds (device and inode on unix; volume and file
-    index on Windows, from `GetFileInformationByHandle`, never run there):
-    another's pruning may have removed it, and its process made it again,
-    meanwhile. So once every process has quit cleanly, the folder holds the
-    newest 10 reports; after a crash or a kill, only from the next start.
-    While processes run, it holds at most 10 reports from finished runs,
-    plus, per running process, at most 10 and the reports of its crash (one
-    crash, its unwinding included).
+    once it has given its lock back (`bw_crash::end_runs`). Pruning ranks
+    every file by time, reports and half-written ones alike and whatever
+    their run, keeps the newest 10, and of the older ones removes each but
+    a running process's: the current run's, whatever the clock said when it
+    was written, and each whose process's lock is held and that is not
+    older than that lock's start second, so a report of an earlier process
+    that had the same id still goes (A-125). A running process's reports
+    thus never push out a newer one of a run that is over; they stay beyond
+    the 10 while that run lasts, and are ranked with the others once it is
+    over. A lock that pruning can take is a run that is over, and is
+    removed, once pruning has checked that its name still names the file it
+    holds (device and inode on unix; volume and file index on Windows, from
+    `GetFileInformationByHandle`, never run there): another's pruning may
+    have removed it, and its process made it again, meanwhile. A starting
+    process checks the same way that its name still names the lock it
+    holds, and tries again otherwise, as often as it tries a lock another's
+    pruning has. That check is only as good as the volume's file numbers:
+    where they follow a slot of the folder, as they may on FAT and exFAT
+    (not known), a lock made again in the slot of the one removed may pass
+    for it, and then another's pruning can remove a running process's new
+    lock, so that run's reports are pruned as a finished run's. The
+    `crashes` folder is inside the data folder, so this needs a data folder
+    on such a volume: where the engine refuses a data folder its volume
+    cannot keep private to its owner (`data_folder_unkept`), as FAT and
+    exFAT cannot, it cannot happen; wherever such a volume is not refused,
+    it is a limit. So once every process has quit cleanly, the folder holds
+    the newest 10 reports; after a crash or a kill, only from the next
+    start. While processes run, it holds the newest 10 reports, of any run,
+    and beyond them only running processes' own: per running process at
+    most 10 and the reports of its crash (one crash, its unwinding
+    included).
+  - "Newest" goes by the clock in each report's name, as it read when the
+    report was written. Reports written while the clock was set ahead are
+    kept over later ones until real time passes them; a clock set back
+    before a run's start second makes that run's new reports older than
+    its lock, and another process's pruning can then remove them while it
+    runs.
+  - A panic after `end_runs` writes no report: in `bitwired`, blocking work
+    left past its exit wait; in the CLI, a task still running as `main`
+    returns; in the shell, the moment between `Exit` and the end of the
+    process. Two clean exits skip `end_runs`: a second start of the shell on
+    macOS and Windows, which the single-instance plugin ends with
+    `exit(0)` once the hook is in, and an update's restart asked for on the
+    main thread, where Tauri restarts without the exit events. Each leaves
+    its lock file, which the next start removes; the second start wrote no
+    report.
   - The locks have three limits. On a volume shared between machines that
     do not honour each other's locks, such as NFS without locking, one
     machine's pruning can remove another's running reports, and where
