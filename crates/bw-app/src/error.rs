@@ -8,7 +8,7 @@ use bw_core::category::CategoryRefusal;
 use bw_core::ids::{JobId, QueueId, RemovalId};
 use bw_core::job::State;
 use bw_core::limit_rules::LimitRefusal;
-use bw_core::locator::{Locator, LocatorRule};
+use bw_core::locator::LocatorRule;
 use bw_core::path::PathError;
 use bw_core::ports::{AdapterFailure, PluginRefusal, StateError, StorageError};
 use bw_core::proxy::ProxyField;
@@ -21,6 +21,7 @@ use bw_core::time::Timestamp;
 use crate::torrent::TorrentRefusal;
 
 mod kind;
+mod unsupported;
 
 /// Why a use case was refused or could not run. `Display` is the reason
 /// alone, for people: the kind travels as the variant, and on the wire as
@@ -182,7 +183,7 @@ impl fmt::Display for AppError {
             }
             Self::Duplicate(job) => write!(formatter, "job {job} already downloads this"),
             Self::Torrent(refusal) => write!(formatter, "{refusal}"),
-            Self::Unsupported { input, rule, .. } => write_unsupported(formatter, input, *rule),
+            Self::Unsupported { input, rule, .. } => unsupported::write(formatter, input, *rule),
             Self::Adapter(failure) => write!(formatter, "{failure}"),
             Self::Storage(error) => write!(formatter, "{error}"),
             Self::State(error) => write!(formatter, "{error}"),
@@ -192,20 +193,6 @@ impl fmt::Display for AppError {
             Self::ConnectionsInUse(limit) => formatter.write_str(in_use(*limit)),
             Self::HostBusy(_) => formatter.write_str("the host asked to wait"),
         }
-    }
-}
-
-/// An input refused before any protocol takes it, by the rule it broke.
-fn write_unsupported(
-    formatter: &mut fmt::Formatter<'_>,
-    input: &str,
-    rule: Option<LocatorRule>,
-) -> fmt::Result {
-    match rule {
-        Some(LocatorRule::UnspecifiedAddress) => {
-            write!(formatter, "{input} names an unspecified address, not a host")
-        }
-        None => write!(formatter, "no adapter downloads {input}"),
     }
 }
 
@@ -250,28 +237,6 @@ fn in_use(limit: ConnectionLimit) -> &'static str {
 impl std::error::Error for AppError {}
 
 impl AppError {
-    /// No protocol adapter handles `input`.
-    pub(crate) fn unsupported(input: &impl fmt::Display) -> Self {
-        Self::Unsupported {
-            input: input.to_string(),
-            row: None,
-            rule: None,
-        }
-    }
-
-    /// Refuses a link whose host is an unspecified address, which names
-    /// no host to download from (A-141).
-    pub(crate) fn check_target(input: &Locator) -> Result<(), Self> {
-        if !input.names_unspecified_address() {
-            return Ok(());
-        }
-        Err(Self::Unsupported {
-            input: input.to_string(),
-            row: None,
-            rule: Some(LocatorRule::UnspecifiedAddress),
-        })
-    }
-
     /// The refusal of the add at `row`, which names the row when it is an
     /// input no protocol takes, a file path too long, or a folder inside a
     /// torrent's.
