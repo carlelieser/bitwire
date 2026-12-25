@@ -2,12 +2,14 @@
 // shown as it was sent; the UI words a case only from its code and data
 // (FEATURES §5 "Engine errors").
 
+import { message } from "../i18n";
 import type { ErrorData, RpcError } from "./rpc.gen";
 
 /** Why a call never got the engine's answer, as the shell says it. */
 export type LinkFailure =
   | { kind: "notConnected" }
-  | { kind: "closed"; cause: string }
+  /** `outcome` is "unknown" when the call may have been carried out before the connection went (P-122). */
+  | { kind: "closed"; cause: string; outcome?: "unknown" }
   | { kind: "badReply"; cause: string }
   /** The call is larger than one message holds; it was not sent, and the connection stays. */
   | { kind: "tooLarge"; bytes: number; limit: number };
@@ -63,6 +65,8 @@ export class LinkError extends Error {
   readonly failure: LinkFailure;
   readonly generation: number;
   readonly isStale: boolean;
+  /** The engine may have done what the call asked before the connection closed (P-122): never say it failed. */
+  readonly isOutcomeUnknown: boolean;
 
   constructor(failure: LinkFailure, sentOn: SentOn = UNNUMBERED) {
     super(linkText(failure));
@@ -70,7 +74,18 @@ export class LinkError extends Error {
     this.failure = failure;
     this.generation = sentOn.generation;
     this.isStale = sentOn.isStale;
+    this.isOutcomeUnknown = failure.kind === "closed" && failure.outcome === "unknown";
   }
+}
+
+/** P-122's words for such a call where nothing more is said of it: it can't tell whether that worked. */
+export function unknownOutcome(): string {
+  return message("engine-unknown-outcome");
+}
+
+/** Whether `error` is a call the engine may have carried out before its connection closed (P-122). */
+export function isOutcomeUnknown(error: unknown): boolean {
+  return error instanceof LinkError && error.isOutcomeUnknown;
 }
 
 function field(value: unknown, key: string): unknown {

@@ -1,6 +1,8 @@
 import { type JSX, Show } from "solid-js";
 
 import { FieldMessage } from "../components";
+import { unknownOutcome } from "../engine/errors";
+import { message as format } from "../i18n";
 
 export interface RowProps {
   label: string;
@@ -30,8 +32,11 @@ export function Row(props: RowProps) {
   );
 }
 
-/** The one message a row shows: a problem first, then a warning, then a note and what fixes the value. */
+/** The one message a row shows: a problem first, then a warning, then a note and what fixes the value. A change the engine may or may not have saved is a warning that names the row (P-122). */
 function message(props: RowProps): { severity: "info" | "warning" | "danger"; text: string } | undefined {
+  if (props.problem !== undefined && props.problem === unknownOutcome()) {
+    return { severity: "warning", text: format("settings-unknown-outcome", { setting: props.label }) };
+  }
   if (props.problem !== undefined) {
     return { severity: "danger", text: props.problem };
   }

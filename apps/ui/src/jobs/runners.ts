@@ -11,6 +11,7 @@ import { cancelToast, keptNote, type RemovalPlan, removalRequests, removalToast 
 import { chunks, removeChunked, sendRuns } from "./chunked";
 import { showSkipped } from "./skipped";
 import { removedToast } from "./undo";
+import { type NameOf, unknownOutcomeToast } from "./unknownOutcome";
 
 export type FileAction = "open" | "reveal";
 
@@ -67,10 +68,17 @@ export function removalRunner(api: EngineApi, queue: ToastQueue = toasts) {
       } catch (error) {
         const count = params.ids?.length ?? 0;
         const what = count === 1 ? "the download" : `${count} downloads`;
-        queue.show({ message: `Bitwire couldn't ${isFinished ? "remove" : "cancel"} ${what}: ${reasonOf(error)}` });
+        const unknown = unknownOutcomeToast(error, { done: "removed", ids: params.ids ?? [], nameOf: namesIn(plan) });
+        queue.show(unknown ?? { message: `Bitwire couldn't ${isFinished ? "remove" : "cancel"} ${what}: ${reasonOf(error)}` });
       }
     }
   };
+}
+
+/** The names of the jobs a removal is about, by id. */
+function namesIn(plan: RemovalPlan): NameOf {
+  const names = new Map([...plan.finished, ...plan.unfinished].map((row) => [row.job.id, row.job.name]));
+  return (id) => names.get(id);
 }
 
 export type MoveAction = "moveTop" | "moveBottom" | "moveToQueue";
@@ -87,8 +95,15 @@ export function moveParams(action: MoveAction, ids: string[], queue?: string): J
   }
 }
 
+/** Where a move tells of a failure, and the names of the jobs it moves, for one whose outcome is unknown. */
+export interface MoveReport {
+  queue?: ToastQueue;
+  nameOf?: NameOf | undefined;
+}
+
 /** Sends `job.move`, in several calls when one takes too few ids: to the top, the last run goes first, so the runs keep their order; a refusal shows as a toast. */
-export async function sendMove(api: EngineApi, params: JobMoveParams, queue: ToastQueue = toasts): Promise<void> {
+export async function sendMove(api: EngineApi, params: JobMoveParams, report: MoveReport = {}): Promise<void> {
+  const queue = report.queue ?? toasts;
   try {
     const ids = params.ids ?? [];
     const runs = params.ids === undefined ? [] : chunks(ids);
@@ -98,11 +113,12 @@ export async function sendMove(api: EngineApi, params: JobMoveParams, queue: Toa
   } catch (error) {
     const count = params.ids?.length ?? 0;
     const what = count === 1 ? "the download" : `${count} downloads`;
-    queue.show({ message: `Bitwire couldn't move ${what}: ${reasonOf(error)}` });
+    const unknown = unknownOutcomeToast(error, { done: "moved", ids: params.ids ?? [], nameOf: report.nameOf });
+    queue.show(unknown ?? { message: `Bitwire couldn't move ${what}: ${reasonOf(error)}` });
   }
 }
 
 /** Moves the jobs; a failure shows as a toast. */
-export function moveRunner(api: EngineApi, queue: ToastQueue = toasts) {
-  return (action: MoveAction, ids: string[], target?: string) => sendMove(api, moveParams(action, ids, target), queue);
+export function moveRunner(api: EngineApi, report: MoveReport = {}) {
+  return (action: MoveAction, ids: string[], target?: string) => sendMove(api, moveParams(action, ids, target), report);
 }

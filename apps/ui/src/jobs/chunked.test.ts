@@ -73,7 +73,7 @@ describe("commands on more jobs than one call takes", () => {
     const transport = { call: (method: string, params: Call["params"]) => (calls.push({ method, params }), Promise.resolve(answer)) } as unknown as EngineTransport;
     const ids = Array.from({ length: MANY }, (_, index) => `j${index + 1}`);
 
-    await sendMove(new EngineApi(transport), { ids, to: "top" }, new ToastQueue());
+    await sendMove(new EngineApi(transport), { ids, to: "top" }, { queue: new ToastQueue() });
 
     expect(calls.map((call) => call.params.ids?.[0])).toEqual([ids[MAX_COMMAND_IDS], ids[0]]);
   });
@@ -84,7 +84,7 @@ describe("one download the engine left as it was", () => {
     const { api } = fakeWith(1, "complete");
     const queue = new ToastQueue();
 
-    await sendMove(api, { ids: ["gone"], to: "top" }, queue);
+    await sendMove(api, { ids: ["gone"], to: "top" }, { queue });
 
     expect(queue.items.map((toast) => toast.message)).toEqual(["Bitwire couldn't move the download: it is no longer in the list."]);
   });

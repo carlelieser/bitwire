@@ -11,6 +11,7 @@ export function Toast(props: ToastProps) {
   return (
     <div
       class="bw-toast"
+      data-severity={props.severity}
       role="status"
       onPointerEnter={() => props.onHold("pointer")}
       onPointerLeave={() => props.onRelease("pointer")}

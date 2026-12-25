@@ -3,7 +3,7 @@
 
 import { type Accessor, createEffect, createSignal, on, onCleanup } from "solid-js";
 
-import { LinkError, reasonOf } from "../engine/errors";
+import { isOutcomeUnknown, LinkError, reasonOf, unknownOutcome } from "../engine/errors";
 import { lockedNote } from "../engine/locked";
 import { limitRefusal } from "../limits/refusal";
 import { allowedRefusal } from "./allowed";
@@ -23,8 +23,11 @@ export function fixedBy(source: SettingSource | undefined): string | undefined {
 /** Why the engine refused, or `undefined` when it did as asked. */
 export type Outcome = Promise<string | undefined>;
 
+/** A change the engine may or may not have made: P-122's words, which a row shows as a warning that names it (`Row`). */
+const unknownChange = (error: unknown): string | undefined => (isOutcomeUnknown(error) ? unknownOutcome() : undefined);
+
 /** A refusal in words other than the folder's. */
-const otherRefusal = (error: unknown): string => limitRefusal(error) ?? retentionRefusal(error) ?? allowedRefusal(error) ?? reasonOf(error);
+const otherRefusal = (error: unknown): string => unknownChange(error) ?? limitRefusal(error) ?? retentionRefusal(error) ?? allowedRefusal(error) ?? reasonOf(error);
 
 /** A refused change in words, with the folder's wording when the change included the download folder. */
 export function describeRefusal(error: unknown, changes: SettingsPatchParams): string {
@@ -67,7 +70,7 @@ export function createEngineSettings(api: EngineApi, transport: EngineTransport,
       setResets((count) => count + 1);
       return undefined;
     }
-    return resetRefusal(error, view()) ?? limitRefusal(error) ?? allowedRefusal(error) ?? reasonOf(error);
+    return unknownChange(error) ?? resetRefusal(error, view()) ?? limitRefusal(error) ?? allowedRefusal(error) ?? reasonOf(error);
   };
   const attempt = async (call: Promise<SettingsView>): Promise<unknown> => {
     try {

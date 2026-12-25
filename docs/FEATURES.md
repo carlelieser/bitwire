@@ -1747,6 +1747,26 @@ position, text, and action for each message.
 - A surface's own content never reports through a toast or OS notification.
 - Modal alert dialogs are reserved for destructive confirmations (Cancel,
   Remove with the delete-file question, F-3.2).
+- An action whose outcome is unknown, because the connection to the engine
+  closed before the engine answered (the shell marks its rejection
+  `outcome: "unknown"`, [ARCHITECTURE §10.1](ARCHITECTURE.md#101-desktop-tauri-2)),
+  shows where that action's failure would show (toast or inline), in the
+  warning style, never as a failure, and with no retry button: a retry could
+  repeat an action that happened. By kind:
+  - Add: "Bitwire lost its connection to the engine before hearing back, so
+    {n} downloads may or may not have been added. Check the list once it
+    reconnects, before adding them again." For one: "…so {name} may or may
+    not have been added. …"
+  - Job action: "Bitwire lost its connection to the engine before hearing
+    back, so {name} may or may not have been {paused / resumed / removed /
+    moved / retried}. Check it once Bitwire reconnects." For several: "{n}
+    downloads may or may not have been {verb}."
+  - Settings change: "Bitwire lost its connection to the engine before
+    hearing back, so {setting} may or may not have been saved. Check it once
+    Bitwire reconnects." {setting} is the row's label; the row then shows what
+    the engine reports after it reconnects.
+  - Anything else: "Bitwire lost its connection to the engine before hearing
+    back, so it can't tell whether that worked. Check once it reconnects."
 
 **Engine errors.** A refused call reaches the window as the engine's code,
 message, and data ([ARCHITECTURE §9.3](ARCHITECTURE.md#93-errors)), never as

@@ -12,3 +12,11 @@ add-nothing-to-add-unavailable = None of these links can be downloaded yet.
 add-folder-inside-torrent = This folder is inside the folder of { $torrent }, which holds that download's files. Choose another folder.
 # The same refusal when the torrent's job can't be read.
 add-folder-inside-another = This folder is inside the folder of another download, which holds that download's files. Choose another folder.
+
+## An add whose connection closed before the engine answered (P-122).
+
+# $count (number) How many downloads were being added. $name (file name) The download's name, when there is one.
+add-unknown-outcome = { $count ->
+    [one] Bitwire lost its connection to the engine before hearing back, so { $name } may or may not have been added. Check the list once it reconnects, before adding them again.
+   *[other] Bitwire lost its connection to the engine before hearing back, so { $count } downloads may or may not have been added. Check the list once it reconnects, before adding them again.
+}
