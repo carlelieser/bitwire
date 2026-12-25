@@ -47,6 +47,11 @@ impl Session {
         }
     }
 
+    /// Whether `api.hello` has succeeded on this connection.
+    pub fn is_authenticated(&self) -> bool {
+        self.scope.is_some()
+    }
+
     pub fn bounds(&self) -> &crate::Bounds {
         &self.config.bounds
     }
