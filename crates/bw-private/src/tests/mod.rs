@@ -4,9 +4,10 @@
 //! in memory, so another owner, a failed repair and a volume that keeps no
 //! modes can be had without them.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 use super::*;
+use crate::acl::{PosixList, Removal, remove_posix_lists};
 
 mod checked;
 mod made;
@@ -97,7 +98,12 @@ struct Fake {
     repairs: Cell<u32>,
     /// It has an extended access list, which makes it open to others.
     has_extended: Cell<bool>,
-    strip_fails: bool,
+    /// The list whose removal fails while it has one.
+    failing_list: Option<PosixList>,
+    /// The volume keeps access lists.
+    keeps_lists: bool,
+    /// The lists removed, in order.
+    removed: RefCell<Vec<PosixList>>,
     /// The read of the folder that fails, counted from 1; none never.
     failing_read: Option<u32>,
     reads: Cell<u32>,
@@ -119,7 +125,9 @@ impl Fake {
             repair_fails: false,
             repairs: Cell::new(0),
             has_extended: Cell::new(false),
-            strip_fails: false,
+            failing_list: None,
+            keeps_lists: true,
+            removed: RefCell::new(Vec::new()),
             failing_read: None,
             reads: Cell::new(0),
         }
@@ -204,12 +212,24 @@ impl Maker for Fake {
         Ok(())
     }
 
+    /// Removes its lists as Linux does, one by one.
     fn strip_extended(&self, _: &Path) -> io::Result<()> {
-        if self.strip_fails && self.has_extended.get() {
-            return Err(io::Error::from(io::ErrorKind::PermissionDenied));
-        }
+        remove_posix_lists(|list| self.remove_list(list))?;
         self.has_extended.set(false);
         Ok(())
+    }
+}
+
+impl Fake {
+    fn remove_list(&self, list: PosixList) -> Removal {
+        if !self.keeps_lists {
+            return Removal::Unkept;
+        }
+        if self.failing_list == Some(list) && self.has_extended.get() {
+            return Removal::Failed(io::Error::from(io::ErrorKind::PermissionDenied));
+        }
+        self.removed.borrow_mut().push(list);
+        Removal::Removed
     }
 }
 
