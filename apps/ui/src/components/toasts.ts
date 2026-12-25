@@ -34,6 +34,8 @@ export class ToastQueue {
   private visible: Toast[] = [];
   /** Toasts without an action, held while three with one show; at most `MAX_TOASTS`. */
   private waiting: Toast[] = [];
+  /** Warnings taken off while Start failed shows, to show again once. */
+  private shelved: ToastSpec[] = [];
   private countdowns = new Map<number, Countdown>();
   private listeners = new Set<() => void>();
   private nextId = 1;
@@ -88,6 +90,23 @@ export class ToastQueue {
       this.add(next);
     }
     this.notify();
+  }
+
+  /**
+   * Start failed appears (P-163): the warnings showing, or waiting for room, are taken off, to show again once when the main view
+   * returns. One whose five seconds had run out is gone already, and is not repeated.
+   */
+  shelve(): void {
+    const warnings = [...this.visible, ...this.waiting].filter((toast) => toast.severity === "warning");
+    this.shelved = [...this.shelved, ...warnings.map(({ id: _id, ...spec }) => spec)];
+    warnings.forEach((toast) => this.dismiss(toast.id));
+  }
+
+  /** The main view is back: what `shelve` took off shows again, each for its full five seconds. */
+  unshelve(): void {
+    const back = this.shelved;
+    this.shelved = [];
+    back.forEach((spec) => this.show(spec));
   }
 
   hold(id: number, reason: HoldReason): void {

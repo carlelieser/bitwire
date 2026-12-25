@@ -1680,7 +1680,7 @@ bar and, when blocking, as a banner above the job list:
 
 **View log** and **Save diagnostics…** are not built yet (#638 for the log, #502 for diagnostics): until they are, the slow-start banner shows only **Restart engine**, and the Start failed screen shows the cause, **Restart engine**, and the cause's own action.
 
-A reconnect to the engine keeps everything the person was doing: what they typed or chose in a dialog, window or Settings, the list's scroll, sort, filter, search and selection, and an open detail pane; what the engine said is asked again.
+A reconnect to the engine, or a restart from Start failed, keeps everything the person was doing: what they typed or chose in a dialog, window or Settings, the list's scroll, sort, filter, search and selection, and an open detail pane; what the engine said is asked again. After a restart from Start failed, an open confirmation closes, since its question may no longer hold, and one held while the engine was asked first shows the text for an action whose outcome is unknown (F-5.1, feedback rules). A menu, select or popover that was open stays closed, and focus returns to the control that opened it (P-145). The unknown-outcome toast of a job removal that was showing, or waiting for room, when Start failed appeared shows again once, for its full five seconds, when the main view returns; one whose five seconds had run out is not repeated.
 
 **Restart engine** runs, in order: `engine.shutdown`; after 5 s, SIGTERM
 (Windows: `TerminateProcess`) to the process holding `engine.lock`; after 5

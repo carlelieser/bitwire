@@ -6,6 +6,7 @@ import { Button } from "./Button";
 import { Checkbox } from "./Checkbox";
 import { InlineAlert } from "./InlineAlert";
 import { AttributedTitle } from "./PluginSource";
+import { useCover } from "./cover";
 import { rememberOpener } from "./sheetFocus";
 import { ignoreTypedAhead } from "./typedAhead";
 
@@ -128,8 +129,11 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
       void hold(work);
     }
   };
+  const cover = useCover();
+  // Back from Start failed, the question may no longer hold: it closes, unless it holds the engine's unknown outcome, which is read first (P-159).
+  createEffect(on(cover.restarts, () => !isBusy() && problem() !== unknownOutcome() && props.onClose(), { defer: true }));
   return (
-    <AlertDialog open={true} onOpenChange={(isOpen) => !isOpen && close()} modal>
+    <AlertDialog open={!cover.isOn()} onOpenChange={(isOpen) => !isOpen && close()} modal>
       <AlertDialog.Portal>
         <AlertDialog.Overlay class="bw-sheet-scrim" />
         <div class="bw-sheet-position bw-confirm-position">
