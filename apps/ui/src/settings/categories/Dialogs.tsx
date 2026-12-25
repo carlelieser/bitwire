@@ -22,6 +22,8 @@ export function removalBody(target: Removing): string {
   return `${many} in it will go to the category ${isOne ? "its name gives it" : "their names give them"}. ${isOne ? FORGOTTEN_ONE : FORGOTTEN_MANY}`;
 }
 
+// While the engine is asked, Esc and Keep do nothing: closing would not stop the change, and a refusal that came back late would be shown nowhere.
+
 export function RemoveDialog(props: { target: Removing; editor: CategoryEditor; onClose: () => void }) {
   const [isBusy, setBusy] = createSignal(false);
   const [problem, setProblem] = createSignal<string>();
@@ -42,8 +44,9 @@ export function RemoveDialog(props: { target: Removing; editor: CategoryEditor; 
       confirm="Remove"
       isHeld={true}
       isBusy={isBusy()}
+      isKeepOff={isBusy()}
       problem={problem()}
-      onClose={props.onClose}
+      onClose={() => !isBusy() && props.onClose()}
       onConfirm={() => void remove()}
     />
   );
@@ -70,9 +73,10 @@ export function RestoreDialog(props: { editor: CategoryEditor; fixedBy: string |
       confirm="Restore"
       isHeld={true}
       isBusy={isBusy()}
+      isKeepOff={isBusy()}
       isConfirmOff={block() !== undefined}
       problem={problem()}
-      onClose={props.onClose}
+      onClose={() => !isBusy() && props.onClose()}
       onConfirm={() => void restore()}
     />
   );
