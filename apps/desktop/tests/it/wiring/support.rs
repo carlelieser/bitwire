@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use bitwire_desktop::activation::{Activator, Observed, WindowActivator};
+use bitwire_desktop::activation::{Activator, Line, Observed, WindowActivator};
 use bitwire_desktop::link::Folders;
 use bitwire_desktop::notify::Alerts;
 use bitwire_desktop::notify::content::{Effect, Notification};
@@ -91,7 +91,7 @@ impl WindowActivator<MockRuntime> for StillWindows {
         Observed::Unknown
     }
 
-    fn report(&self, _line: &str) {}
+    fn report(&self, _line: &Line) {}
 }
 
 /// The app's state as `run` manages it, over `desk`, for the engine in `data_dir`.

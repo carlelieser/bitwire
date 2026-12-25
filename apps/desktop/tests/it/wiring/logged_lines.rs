@@ -5,7 +5,6 @@
 use std::io::{self, Write};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use bitwire_desktop::activation::{System, WindowActivator};
 use bitwire_desktop::notify::content::Switches;
 use bitwire_desktop::notify::wording::AddedJob;
 use bitwire_desktop::{logged, notify, tray};
@@ -124,16 +123,4 @@ async fn the_tray_logs_the_step_it_cannot_take_never_the_sentence_why() {
             "bitwire: the tray can't open the engine's updates (the engine did not answer)"
         );
     }
-}
-
-/// The system's window lines go where every other line of the shell goes,
-/// whole (#296).
-#[test]
-fn a_window_line_of_the_system_reaches_the_shells_sink_whole() {
-    let captured = Captured::start();
-    let line = "info window.attention window=main trigger=tray reason=no_focus_after_500ms";
-
-    WindowActivator::<tauri::Wry>::report(&System, line);
-
-    assert_eq!(captured.lines(), [format!("bitwire: {line}")]);
 }

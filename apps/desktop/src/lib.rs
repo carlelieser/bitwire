@@ -157,14 +157,27 @@ pub fn run() {
     #[cfg(target_os = "macos")]
     let builder = builder.menu(settings_window::menu);
     #[cfg(all(feature = "qa-webdriver", target_os = "macos"))]
-    let builder = qa_webdriver::with_server(builder, std::env::args_os()).unwrap_or_else(|error| {
-        logged::reported(&error.to_string());
-        std::process::exit(2)
-    });
+    let builder = with_qa_webdriver(builder);
     builder
         .build(context)
         .expect("the Bitwire window failed to start")
         .run(on_run_event);
+}
+
+/// The builder with the QA WebDriver server its arguments ask for; the
+/// process ends when they ask for it wrongly. Its line is fixed words, as
+/// the error's own text quotes what followed the argument.
+#[cfg(all(feature = "qa-webdriver", target_os = "macos"))]
+fn with_qa_webdriver<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
+    use qa_webdriver::PortArgumentError;
+    qa_webdriver::with_server(builder, std::env::args_os()).unwrap_or_else(|error| {
+        let why = match error {
+            PortArgumentError::NotAPort { .. } => "--qa-webdriver-port needs a port from 1 to 65535",
+            PortArgumentError::Repeated { .. } => "--qa-webdriver-port is given more than once",
+        };
+        logged::failed("can't start the QA WebDriver server", logged::Why::Said(why));
+        std::process::exit(2)
+    })
 }
 
 /// Writes this start's line when it refused its token, then hands the start

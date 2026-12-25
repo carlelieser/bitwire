@@ -28,7 +28,7 @@ pub use environment::take_activation_token;
 pub use hand_over::{Handed, PATIENCE, SessionBus, hand_over_within};
 #[cfg(target_os = "linux")]
 pub use linux::hand_over;
-pub use report::{Observed, Parent, start_line};
+pub use report::{Line, Observed, Parent, start_line};
 pub use start::{
     ARGUMENT, BusAddress, Given, SecondStart, Taken, VARIABLES, bus_address, second_start, taken, with_token,
 };
@@ -133,7 +133,7 @@ pub trait WindowActivator<R: Runtime>: Send + Sync {
     /// What the system says of the window's transient parent.
     fn observe(&self, window: &WebviewWindow<R>) -> Observed;
     /// Writes a line of the shell's log.
-    fn report(&self, line: &str);
+    fn report(&self, line: &Line);
 }
 
 /// The shell's activator, managed as app state.
@@ -219,7 +219,7 @@ fn ask_late<R: Runtime>(system: &dyn WindowActivator<R>, window: &WebviewWindow<
     match system.ask_for_attention(window) {
         Ok(true) => system.report(&report::attention_line(window.label(), trigger)),
         Ok(false) => {}
-        Err(_) => crate::logged::reported(&format!("the {} window can't ask for attention", window.label())),
+        Err(_) => crate::logged::window_line(&report::cannot_ask_line(window.label())),
     }
 }
 
@@ -241,10 +241,11 @@ pub fn ask_anew(window: &impl UrgencyHint) -> bool {
     true
 }
 
-/// A window that gains focus no longer asks for attention.
-pub fn on_focused<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<()> {
-    window
-        .state::<Activator<R>>()
-        .system
-        .stop_asking_for_attention(window)
+/// A window that gains focus no longer asks for attention; the shell's log
+/// says so when the system refuses.
+pub fn on_focused<R: Runtime>(window: &WebviewWindow<R>) {
+    let activator = window.state::<Activator<R>>();
+    if activator.system.stop_asking_for_attention(window).is_err() {
+        crate::logged::window_line(&report::cannot_stop_asking_line(window.label()));
+    }
 }

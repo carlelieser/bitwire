@@ -7,6 +7,7 @@ use std::sync::{Mutex, PoisonError};
 
 use bw_core::api::ErrorKind;
 
+use crate::activation::Line;
 use crate::call_failure::CallFailure;
 
 /// Why something failed, as a log line gives it.
@@ -61,11 +62,10 @@ pub fn said(what: &'static str) {
     write(&line(what, None));
 }
 
-/// Writes `what`, which its site builds from fixed words, window labels,
-/// trigger names, and the shell's own arguments only: never an error's
-/// text, a job's, or a path.
-pub fn reported(what: &str) {
-    write(&format!("bitwire: {what}"));
+/// Writes a line about a window, which only the activation code builds,
+/// from the shell's own window names, trigger names, and fixed words.
+pub fn window_line(line: &Line) {
+    write(&format!("bitwire: {line}"));
 }
 
 // The one place the shell's lines reach stderr; `xtask check-layers`
