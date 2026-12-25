@@ -21,6 +21,11 @@ async fn the_tray_follows_again_after_its_stream_ends_or_a_step_fails() {
             third.notify_one();
         }
         async move {
+            // The third run stays open, so no third wait starts while the
+            // test hears of it.
+            if run == 3 {
+                std::future::pending::<()>().await;
+            }
             match run {
                 2 => Err(("the tray can't load the downloads", Why::Said("a test"))),
                 _ => Ok(()),
