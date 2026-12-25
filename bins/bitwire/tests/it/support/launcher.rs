@@ -89,6 +89,13 @@ pub async fn get<L: Launch>(data_dir: &Path, start: Start<L>) -> Ran {
     run_with(&args, move |global| LocalEngine::starting_with(global, start)).await
 }
 
+/// `bitwire` with `args` on the engine of `data_dir`, started as `start` says.
+pub async fn run_args<L: Launch>(args: &[&str], data_dir: &Path, start: Start<L>) -> Ran {
+    let data = data_dir.to_str().expect("UTF-8");
+    let args: Vec<&str> = args.iter().copied().chain(["--data-dir", data]).collect();
+    run_with(&args, move |global| LocalEngine::starting_with(global, start)).await
+}
+
 /// As [`get`], with `-v`.
 pub async fn get_verbose<L: Launch>(data_dir: &Path, start: Start<L>) -> Ran {
     let data = data_dir.to_str().expect("UTF-8");

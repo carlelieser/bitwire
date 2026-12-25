@@ -27,9 +27,12 @@ pub fn surroundings() -> Surroundings {
     }
 }
 
-/// The engine of this user, or of `explicit` when a `--data-dir` names one.
+/// The engine of this user, or of `explicit` when a `--data-dir` names one:
+/// a relative one is read against this process's working folder, as the
+/// engine started from here is given only absolute folders (#519).
 pub fn this_user(explicit: Option<&Path>) -> Option<Location> {
-    location::locate(&surroundings(), explicit)
+    let explicit = explicit.map(|dir| absolute(dir.as_os_str().to_owned()));
+    location::locate(&surroundings(), explicit.as_deref())
 }
 
 /// The engine `bitwired`'s flags name: `--data-dir` as [`this_user`]
@@ -44,27 +47,30 @@ pub fn flagged(explicit: Option<&Path>, config: Option<PathBuf>) -> Option<Locat
 
 /// Where the engine of `data_dir` may listen, in the order a client tries
 /// them (ARCHITECTURE §8.2): what the running engine recorded, then where
-/// an engine started from this process would listen.
-pub fn endpoints(data_dir: &Path) -> Vec<Endpoint> {
+/// an engine started from this process would listen. The record is read
+/// only from a data folder that passes the engine's walk, and only when it
+/// is the user's private regular file; else the refusal is a
+/// [`crate::Distrust`].
+pub fn endpoints(data_dir: &Path) -> io::Result<Vec<Endpoint>> {
     let computed = paths::endpoint(data_dir, surroundings().runtime_dir.as_deref());
-    match recorded(data_dir) {
+    Ok(match recorded(data_dir)? {
         Some(recorded) if recorded != computed => vec![recorded, computed],
         _ => vec![computed],
-    }
+    })
 }
 
 /// Where the engine of `data_dir` is said to listen: the first of
 /// [`endpoints`], the record when there is one.
-pub fn endpoint(data_dir: &Path) -> Endpoint {
-    let mut endpoints = endpoints(data_dir);
-    endpoints.swap_remove(0)
+pub fn endpoint(data_dir: &Path) -> io::Result<Endpoint> {
+    let mut endpoints = endpoints(data_dir)?;
+    Ok(endpoints.swap_remove(0))
 }
 
 /// A connection to the engine of `data_dir` on the first of [`endpoints`]
 /// where one listens; when none does, the last refusal.
 pub async fn connect(data_dir: &Path) -> io::Result<Client> {
     let mut refused = None;
-    for endpoint in endpoints(data_dir) {
+    for endpoint in endpoints(data_dir)? {
         match Client::connect(&endpoint).await {
             Ok(client) => return Ok(client),
             Err(error) if is_absent(&error) => refused = Some(error),
@@ -91,7 +97,12 @@ fn absolute(dir: std::ffi::OsString) -> PathBuf {
     std::path::absolute(&dir).unwrap_or(dir)
 }
 
-fn recorded(data_dir: &Path) -> Option<Endpoint> {
-    let text = std::fs::read_to_string(paths::endpoint_record(data_dir)).ok()?;
-    Endpoint::from_record(&text)
+/// The endpoint the record names; none for no record, or one that names
+/// no endpoint.
+fn recorded(data_dir: &Path) -> io::Result<Option<Endpoint>> {
+    match crate::trust::read(data_dir, paths::ENDPOINT_RECORD) {
+        Ok(text) => Ok(Endpoint::from_record(&text)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
 }

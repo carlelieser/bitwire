@@ -25,12 +25,10 @@ fn ended(code: i32, said: &str) -> Scripted {
 
 /// What `bitwired` says on a pipe when it refuses `config.toml`.
 fn refused_file() -> String {
-    let refused = bw_core::exit::Refused {
-        kind: Some(bw_core::exit::Refusal::InvalidConfigFile),
-        reason: "config.toml in the data folder: line 2, column 1: connections.per_job must be from 1 to 32"
-            .into(),
-        depth: None,
-    };
+    let refused = bw_core::exit::Refused::new(
+        Some(bw_core::exit::Refusal::InvalidConfigFile),
+        "config.toml in the data folder: line 2, column 1: connections.per_job must be from 1 to 32",
+    );
     format!(
         "{}\nbitwired: invalid settings: config.toml in the data folder: line 2, column 1: \
          connections.per_job must be from 1 to 32\n",
@@ -66,11 +64,7 @@ async fn a_refused_config_file_is_named_in_the_folder_this_run_asked_for() {
 async fn a_data_folder_not_made_is_named_by_the_folder_this_run_asked_for() {
     let dir = tempfile::tempdir().expect("temp dir");
     let data = dir.path().join("data");
-    let refused = bw_core::exit::Refused {
-        kind: None,
-        reason: "could not create the data folder: permission denied".into(),
-        depth: None,
-    };
+    let refused = bw_core::exit::Refused::new(None, "could not create the data folder: permission denied");
     let said = format!("{}\n", refused.line());
 
     let ran = tokio::time::timeout(BOUND, get(&data, start(ended(1, &said), 10))).await;
@@ -110,9 +104,11 @@ async fn a_link_of_another_users_above_the_folder_is_named_beside_it() {
     let dir = tempfile::tempdir().expect("temp dir");
     let data = dir.path().join("data");
     let above = bw_core::exit::Refused {
-        kind: Some(bw_core::exit::Refusal::ForeignLinkAbove),
-        reason: "a link on the way to it is another user's".into(),
         depth: Some(1),
+        ..bw_core::exit::Refused::new(
+            Some(bw_core::exit::Refusal::ForeignLinkAbove),
+            "a link on the way to it is another user's",
+        )
     };
     let itself = "bitwired: refused: {\"kind\":\"data_folder_foreign\",\"reason\":\"it belongs to another user of this computer\"}\n";
 

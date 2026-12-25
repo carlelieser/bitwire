@@ -194,13 +194,18 @@ impl Launch for Listening<'_> {
     }
 }
 
-#[tokio::test]
+/// The token is the engine's own, as a client reads no file but the
+/// user's private one (A-167).
+#[tokio::test(flavor = "multi_thread")]
 async fn an_event_connection_closed_unanswered_reads_as_unreachable() {
     let dir = tempfile::tempdir().expect("temp dir");
-    std::fs::write(paths::token(dir.path()), "a-token").expect("write a token");
+    let data_dir = dir.path().join("data");
+    let engine = Engine::start(EngineConfig::for_data_dir(data_dir.clone()).with_policy(Arc::new(NoPolicy)))
+        .await
+        .expect("engine");
     let leaving = Leaving::new(&Endpoint::Pipe(String::new()));
 
-    let error = link::events_through(&leaving, dir.path())
+    let error = link::events_through(&leaving, &data_dir)
         .await
         .map(|_| ())
         .expect_err("nothing answered");
@@ -209,6 +214,7 @@ async fn an_event_connection_closed_unanswered_reads_as_unreachable() {
         error.starts_with("Bitwire can't reach the engine for updates: "),
         "{error}"
     );
+    engine.shutdown().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -35,6 +35,7 @@ pub(crate) fn view(settings: &Settings, sources: SettingSources) -> SettingsView
         welcome: welcome(settings),
         sources,
         policy: None,
+        start_warnings: Vec::new(),
     }
 }
 

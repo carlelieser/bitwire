@@ -2,22 +2,23 @@
 //! list they name never reach: on Windows, opening one could hand the host
 //! the person's credentials. The rule fails closed.
 
+use bw_core::locator::check_local;
+use bw_core::ports::{DriveKind, DriveLetter, DrivesPort};
 use percent_encoding::percent_decode_str;
 use tauri::Url;
 
-/// Whether `text` names a place on another host, as a path or a `file:`
-/// URL, with `is_refused_drive` saying whether a drive letter is a network
-/// drive or one the system can't tell. A device or volume path counts.
-pub fn is_network_location(text: &str, is_refused_drive: &dyn Fn(char) -> bool) -> bool {
-    is_network_path(text, is_refused_drive)
-        || Url::parse(text).is_ok_and(|url| is_network_url(&url, is_refused_drive))
+/// Whether `text` names a place the engine's own rule (`check_local`)
+/// refuses: on another host, or a device or volume path, with `drives`
+/// saying where a drive letter's files are.
+pub fn is_network_location(text: &str, drives: &dyn DrivesPort) -> bool {
+    check_local(text, drives).is_err()
 }
 
 /// The last component of a file on another host, as the person gave it:
 /// never the host, the share, or a folder. `None` when `text` is no network
 /// location, is a device, or names no file (`\\server\share`).
-pub fn network_file_name(text: &str, is_refused_drive: &dyn Fn(char) -> bool) -> Option<String> {
-    if !is_network_location(text, is_refused_drive) {
+pub fn network_file_name(text: &str, drives: &dyn DrivesPort) -> Option<String> {
+    if !is_network_location(text, drives) {
         return None;
     }
     let below_root = match Url::parse(text) {
@@ -27,38 +28,13 @@ pub fn network_file_name(text: &str, is_refused_drive: &dyn Fn(char) -> bool) ->
     below_root.into_iter().last()
 }
 
-/// `\\server\share`, `\\?\UNC\server\share`, a device or volume path, and a
-/// path on a refused drive; either slash counts.
-fn is_network_path(text: &str, is_refused_drive: &dyn Fn(char) -> bool) -> bool {
-    let text = text.replace('/', "\\");
-    let Some(rest) = text.strip_prefix("\\\\") else {
-        return drive_of(&text).is_some_and(is_refused_drive);
-    };
-    match rest.strip_prefix("?\\").or_else(|| rest.strip_prefix(".\\")) {
-        Some(verbatim) => drive_of(verbatim).is_none_or(is_refused_drive),
-        None => true,
-    }
-}
-
-/// A `file:` URL naming a host other than this one, or a network path.
-fn is_network_url(url: &Url, is_refused_drive: &dyn Fn(char) -> bool) -> bool {
-    if url.scheme() != "file" {
-        return false;
-    }
-    let path = percent_decode_str(url.path()).decode_utf8_lossy();
-    let on_drive = path.strip_prefix('/').unwrap_or(&path);
-    is_other_host(url)
-        || is_network_path(&path, is_refused_drive)
-        || is_network_path(on_drive, is_refused_drive)
-}
-
 fn is_other_host(url: &Url) -> bool {
     url.host_str()
         .is_some_and(|host| !host.is_empty() && !host.eq_ignore_ascii_case("localhost"))
 }
 
-/// The components of a `file:` URL below its host and share, or below its
-/// path's own root.
+/// The components of a `file:` URL below its host, or below its path's own
+/// root. A file directly under the host has a name: `file://host/x.torrent`.
 fn below_url_root(url: &Url) -> Option<Vec<String>> {
     if is_other_host(url) {
         let segments = url
@@ -66,7 +42,6 @@ fn below_url_root(url: &Url) -> Option<Vec<String>> {
             .map(|segment| percent_decode_str(segment).decode_utf8_lossy());
         return Some(
             segments
-                .skip(1)
                 .map(String::from)
                 .filter(|name| !name.is_empty())
                 .collect(),
@@ -113,11 +88,25 @@ pub(super) fn drive_of(text: &str) -> Option<char> {
     (characters.next() == Some(':')).then_some(letter)
 }
 
+/// The system's own drives: a network drive, or one whose type it can't
+/// tell (no root, or unknown), is `Unknown`, so the rule fails closed.
+pub(super) struct SystemDrives;
+
+impl DrivesPort for SystemDrives {
+    fn kind(&self, drive: DriveLetter) -> DriveKind {
+        if is_refused_drive(drive.as_char()) {
+            DriveKind::Unknown
+        } else {
+            DriveKind::Local
+        }
+    }
+}
+
 /// A network drive, or one whose type the system can't tell (no root, or
 /// unknown): refused, so the rule fails closed.
 #[cfg(windows)]
 #[allow(unsafe_code, reason = "the system's drive type, read through its C interface")]
-pub(super) fn is_refused_drive(letter: char) -> bool {
+fn is_refused_drive(letter: char) -> bool {
     use windows_sys::Win32::Storage::FileSystem::GetDriveTypeW;
     use windows_sys::Win32::System::WindowsProgramming::{
         DRIVE_CDROM, DRIVE_FIXED, DRIVE_RAMDISK, DRIVE_REMOVABLE,
@@ -131,6 +120,6 @@ pub(super) fn is_refused_drive(letter: char) -> bool {
 
 /// Only Windows has drive letters.
 #[cfg(not(windows))]
-pub(super) fn is_refused_drive(_letter: char) -> bool {
+fn is_refused_drive(_letter: char) -> bool {
     false
 }

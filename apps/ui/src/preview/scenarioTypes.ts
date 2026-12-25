@@ -51,6 +51,8 @@ export interface Scenario {
   addText?: () => string;
   /** How long the engine takes to answer a probe; at once when absent. */
   probeMs?: number;
+  /** How long the engine takes to answer a settings change; at once when absent. */
+  settingsMs?: number;
   /** How much a command's answer lists; the engine's own when absent. */
   listing?: Listing;
   /** The engine watches a wall clock it does not believe yet, so what a count of days would remove is partly still to come. */

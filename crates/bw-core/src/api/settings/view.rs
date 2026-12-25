@@ -6,7 +6,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::{CategorySetting, PolicyView, RemoteChange, SettingSources, UpdateChannel};
+use super::{CategorySetting, PolicyView, RemoteChange, SettingSources, StartWarning, UpdateChannel};
 use crate::path::ConflictPolicy;
 use crate::ports::Preallocate;
 use crate::proxy::{ProxyKind, ProxyMode};
@@ -54,6 +54,9 @@ pub struct SettingsView {
     /// The managed policy, when the machine has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub policy: Option<PolicyView>,
+    /// What the engine's start left out, each once; absent when nothing.
+    #[serde(rename = "startWarnings", default, skip_serializing_if = "Vec::is_empty")]
+    pub start_warnings: Vec<StartWarning>,
 }
 
 // `connections.*`.

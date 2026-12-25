@@ -103,7 +103,7 @@ describe("the Keep history number field", () => {
     expect(screen.queryByRole("spinbutton")).toBeNull();
   });
 
-  it("saves an unsaved edit as the field is left for a + button, which then steps the text beyond it", async () => {
+  it("saves an unsaved edit as the field is left for a + button, which does not also step it", async () => {
     const session = await open("history-retention-stored");
     await session.user.clear(field("Days to keep"));
     await session.user.type(field("Days to keep"), "399");
@@ -114,6 +114,6 @@ describe("the Keep history number field", () => {
     expect(session.count).toHaveBeenCalledTimes(1);
     expect(session.count).toHaveBeenCalledWith({ retention: "399d" });
     expect(within(asked() as HTMLElement).getByRole("heading").textContent).toBe("Remove downloads older than 399 days from history?");
-    expect(field("Days to keep").value).toBe("400");
+    expect((screen.getByRole("spinbutton", { name: "Days to keep", hidden: true }) as HTMLInputElement).value).toBe("399");
   });
 });

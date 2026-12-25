@@ -136,7 +136,7 @@ fn own_folder(opened: OwnedFd, path: PathBuf) -> io::Result<Handle> {
 fn is_own_folder(folder: &File, path: &Path) -> io::Result<()> {
     let metadata = folder.metadata()?;
     let is_own = metadata.is_dir() && metadata.uid() == effective_uid();
-    if !is_own || lets_others_write_unix(unix_folder(&metadata), effective_uid(), &Native) {
+    if !is_own || lets_others_write_unix(unix_folder(path, &metadata)?, effective_uid(), &Native) {
         return Err(not_own(path));
     }
     Ok(())

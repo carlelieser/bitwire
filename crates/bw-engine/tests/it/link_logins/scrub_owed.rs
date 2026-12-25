@@ -154,6 +154,58 @@ async fn an_owed_scrub_is_settled_at_the_next_start() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_start_whose_checkpoint_stays_busy_keeps_an_earlier_scrub_owed() {
+    let folders = Folders::stored().await;
+    let opened = folders.owed().await;
+    opened.store.fail_checkpoints(0);
+    opened.store.fail_purges(true);
+    opened.engine.stop().await;
+    drop(opened);
+    let setup = folders.setup();
+    setup.store.fail_checkpoints(usize::MAX);
+
+    let (again, waits) = setup.open_driven().await;
+
+    assert_eq!(waits, RETRIES);
+    assert_eq!(again.mark().await.as_deref(), Some("1"));
+    assert!(*again.engine.scrub_owed().borrow());
+    let owed = LoginWarning::CredentialsScrubOwed;
+    assert_eq!(again.engine.login_warnings(), vec![owed]);
+    let lines = again.lines();
+    let is_warned = lines
+        .iter()
+        .any(|line| line.starts_with("credentials_scrub_owed"));
+    assert!(is_warned, "{lines:?}");
+    let retry = again
+        .clock
+        .sleeping(|sleeper| sleeper.due - sleeper.started == INTERVAL);
+    retry.await;
+    again.store.fail_checkpoints(0);
+    again.engine.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_exit_forced_by_a_signal_leaves_the_scrub_owed_for_the_next_start() {
+    let folders = Folders::stored().await;
+    let opened = folders.owed().await;
+    opened.store.fail_checkpoints(0);
+
+    opened.engine.stop_forced().await;
+
+    assert_eq!(
+        opened.mark().await.as_deref(),
+        Some("1"),
+        "the forced exit tried the scrub"
+    );
+    assert!(*opened.engine.scrub_owed().borrow());
+    drop(opened);
+    let again = folders.setup().open().await;
+    assert_eq!(again.mark().await, None);
+    assert_settled(&again);
+    again.engine.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_purge_that_fails_after_a_checkpoint_leaves_the_scrub_owed() {
     let folders = Folders::stored().await;
     let setup = folders.setup();

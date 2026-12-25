@@ -1192,7 +1192,10 @@ After a move commits, the engine settles the store's files in this order:
 The mark is cleared only when all three succeed. Otherwise the start goes
 on and the scrub is owed, with the typed warning
 `credentials_scrub_owed`. It is tried again at each checkpoint interval,
-at a clean exit, and at the next start. A copy written before schema 13
+at a clean exit, and at the next start. An exit forced by a signal or by
+the system skips the retries, and the mark stays owed for the next start.
+A start whose own checkpoint is busy or leaves frames behind still opens
+the store, and the scrub stays owed (§8.1). A copy written before schema 13
 has no context revision, so a restore of it opens with the job's context
 unreadable. The freed blocks of the file system and the drive stay out of
 reach ([§8.1](#81-engine-state-sqlite)).
@@ -1637,10 +1640,14 @@ implementations where available.
   cut off before its checkpoint. The old context then leaves the database
   file and the WAL before the commit returns; a commit that only adds a
   row leaves the WAL to the idle checkpoint. A checkpoint that cannot
-  finish, because it is busy or leaves frames behind, is an error, never
-  ignored. At open it refuses the open, and after a commit the commit
-  returns it. After a link login's move it is retried, and the scrub is
-  owed until it finishes ([§7.3](#73-resume-and-validation)).
+  finish, because it is busy or leaves frames behind, is never ignored.
+  At open it does not refuse the open: the store opens, a scrub owed
+  stays owed with its warning `credentials_scrub_owed`, and it is retried
+  on its schedule. A checkpoint that fails with an I/O or corruption
+  error, rather than busy, still refuses the open, as any other open
+  error does. After a commit the commit returns it. After a link login's
+  move it is retried, and the scrub is owed until it finishes
+  ([§7.3](#73-resume-and-validation)).
   Backups written before the
   delete still hold it, sealed. These overwrite the pages SQLite frees,
   not the blocks the file system or the drive frees. A copy-on-write file
@@ -1955,9 +1962,30 @@ before the engine, so a refused start makes no folder under one others could
 change. A group may write without making the
 folder others' only when it is the user's own private group, as a umask of
 `002` expects: the folder is the user's, its group is the user's primary
-group, that group is named as the user is, and it lists no member but the user
+group, that group is named as the user is, it lists no member but the user
 (read with `getpwuid_r` and `getgrgid_r`; a lookup that fails counts as
-another group). Then the folder itself:
+another group), and the folder has no extended access list, which could name
+anyone (A-167, amending A-140). On a folder above the data folder that list
+is read only when this rule is what lets the folder pass: its group may write
+and is the user's private group. A folder whose group may not write needs no
+read, as the mask caps every named entry. On Linux the private-group
+acceptance also requires that the folder has no `system.posix_acl_access`
+entry beyond the base three (`user::`, `group::`, `other::`). A volume that
+keeps no lists (`ENOTSUP`) has none; any other failure to read it refuses the
+start with 83, others can change, in the engine and in every client alike
+(#566). On macOS the rule holds for any entry of its extended list. The
+folder's mode is read as the system shows it: on Linux the group bits of a
+folder with a POSIX list are its mask, so a named entry that may write shows
+as the group's write. An access list above the data folder is read too: on
+macOS (`acl_get_file` with `ACL_TYPE_EXTENDED`, as `acl_to_text`
+writes it) an allowing entry for anyone but the user or root with any right
+to change the folder or what it holds (`write`, `append`, `delete`,
+`delete_child`, `writeattr`, `writesecurity`, `chown`, and any right or line
+it cannot read) refuses the start with 83, an inherited entry too; entries
+that only read, list or search, and denying ones, are left. On the data
+folder itself a Linux POSIX access list is read by its base entries: the
+group's bits are the owning group's entry, not the mask, so a named entry
+never hides behind them. Then the folder itself:
 
 - Another user's: the engine does not start, and changes nothing. On Unix the
   owner is read even from a folder the user may not open. On Windows reading
@@ -1976,10 +2004,12 @@ another group). Then the folder itself:
   `LA`, is the user too.
 - The user's, and others could only read it: it is made owner-only, keeping
   its owner and taking nothing from the user: on Unix the group's and others'
-  bits are dropped, on Windows the owner-only access list above is set on it
-  (`SetNamedSecurityInfoW`, protected). The engine's log gets one line, with no
+  bits are dropped, and an extended access list (macOS) or a named and default
+  one (Linux) is removed; on Windows the owner-only access list above is set on
+  it (`SetNamedSecurityInfoW`, protected). A folder the engine makes has an
+  inherited list removed the same way. The engine's log gets one line, with no
   path. If the folder cannot be read, or the repair fails, the engine does not
-  start.
+  start; a list that cannot be removed gets the drive refusal (82).
 - Owner-only already, or tighter: left as it is, and nothing is logged.
 
 What is made or repaired is then read back, the mode on Unix and the owner and
@@ -1991,7 +2021,44 @@ next start refuses it again.
 A refused data folder ends `bitwired` with a status of its own
 (`bw_core::exit`): 80 `data_folder_foreign` (or `foreign_link_above`, a link
 anywhere above it), 81 `data_folder_not_private`, 82
-`data_folder_unkept`, 83 `others_can_change`, marked as any refused start.
+`data_folder_unkept`, 83 `others_can_change`, marked as any refused start. A
+`config.toml` others could change ends it with 83 too, its mark adding
+`"target": "config"` and `"part": "file"` or `"folder"`, and no path (§12.4).
+
+**What a client trusts (A-167).** The CLI and the app read nothing from the
+data folder before it passes the engine's own walk, run by the client as a
+checked folder (`bw_private::CheckedFolder::open`, #489): a link of another
+user's above it, the folders above it, the link at its end, its owner, and
+whether others could change it, refused as the engine refuses them, with the
+same status and sentence; it changes nothing and makes nothing, so a folder
+others may only read is read, and the engine started then repairs it, and a
+folder not there is read as no engine. Each file the engine left there,
+`rpc.token` and `rpc.endpoint`, is opened through the checked folder's
+handle, never through a link (`O_NOFOLLOW`, and `O_NONBLOCK` so a FIFO cannot
+hold the open; on Windows `FILE_FLAG_OPEN_REPARSE_POINT`), and read only when
+what was opened is a regular file, the user's, and owner-only (`0600`, or the
+owner-only access list; `bw_private::read_private`); else it is refused as
+`data_folder_not_private`, its reason naming the file. Before a client writes anything to the endpoint, it asks whose the
+program answering there is: on Unix the socket's peer credentials
+(`getpeereid`, `SO_PEERCRED`), on Windows the pipe server's process
+(`GetNamedPipeServerProcessId`) and its token's user; another user's, or one
+whose process this user may not open, is `engine_not_yours`, told by the
+client (P-136): the token is not sent, and the CLI ends with 3.
+
+| Kind | Said by | Sentence |
+| --- | --- | --- |
+| `engine_not_yours` | the app | "Bitwire didn't connect to its engine because the program answering at {address} belongs to another user of this computer, so Bitwire sent it nothing. If another user is running Bitwire, ask them to quit it; otherwise, ask whoever manages this computer." |
+| `engine_not_yours` | the CLI | `error: the program answering at {address} belongs to another user of this computer, so bitwire sent it nothing` / `hint: if another user is running Bitwire, ask them to quit it; otherwise, ask whoever manages this computer.` |
+
+**No relative folder (#519).** The engine refuses a data or config folder
+that is not an absolute path before it touches anything (78,
+`invalid_settings`, "{role} is not an absolute path"), and a download folder
+so by its key, `storage.default_dir`, as any relative folder setting;
+`bitwired` passes its flags as given, and a client reads a
+relative `--data-dir` or `BITWIRE_DATA_DIR` against its own working folder
+before it starts the engine. An engine a client starts on Windows works in
+the system's Windows folder (`GetSystemWindowsDirectoryW`), never the
+temporary folder that `TMP` names; on Unix it works in `/`.
 
 No line `bitwired` writes on a stderr that is no terminal names a path, as a
 service manager or a client may keep it as a log: each folder of its own is
@@ -2040,6 +2107,10 @@ Known limits:
 - A user's own private group is told by its name and members. Another account
   whose primary group it is, and which so belongs to it without being listed,
   is not seen: that needs every account read, which is not done.
+- A client's walk and its opens are by path: a folder its own owner replaces
+  between the walk and the open is not caught (handle-relative opens, as
+  above). On Windows the peer check, the client's file check and the working
+  folder have not run (#285).
 - The managed policy's location, a fixed system path that names no account
   (`/etc/bitwire/policy.toml`, the managed preferences, the `HKLM` key), is
   still named off a terminal in a policy refusal and in the policy's notices
@@ -2336,6 +2407,12 @@ Conventions:
   `reason` `no_such_setting` (a policy key this version has no setting
   for) or `conflicts_with_policy` ([§12.4](#124-configuration)). `policy` is
   absent on a machine with none.
+- `settings.get` and `settings.changed` carry the engine's typed start
+  warnings in `startWarnings[]`, each once, absent when there are none:
+  what the start left out of the settings, for the client to word
+  ([§12.4](#124-configuration)). The one kind is
+  `{ kind: "settings_pair_refused", keys[] }`: stored values of keys
+  checked together that disagreed as a whole, none of which is in effect.
 - `job.add` takes `inputs[]`, shared `options`, and `onDuplicate`
   (`error` default, `add`, `skip`, `replace`). An input is a string, or
   `{ input, name?, checksum?, options?, key? }` for the options only its own job
@@ -3243,6 +3320,8 @@ retried, and never what a plugin reports).
 `detail` says what the failure was beyond its kind, when the engine could
 tell: `unresolved_host`, `proxy_unreachable` (for `network`: the job's
 proxy could not be reached, or sent nothing for `connections.read_timeout`),
+`proxy_not_set` (for `network`: the manual proxy has no host or port, so
+nothing that would use it connects),
 `proxy_refused` (for `network`: the proxy would not connect to the target,
 or answered with something other than its protocol or past its 16 KiB
 header bound; on plain `http` its own `403` or `5xx` reads as the
@@ -3742,7 +3821,8 @@ deltas rather than full snapshots:
   and is never a link or a path; the bare `--` goes, and what follows it is
   taken by the rules below. An argument over 32 KiB, or holding U+FFFD (a
   name that was not Unicode), is ignored. A network location is refused in
-  every spelling (`opened::is_network_location`), so no argument, and no
+  every spelling (`opened::is_network_location`, which asks the engine's
+  own rule, `bw_core::locator::check_local`), so no argument, and no
   line of a list one names, makes the shell reach another host:
   `\\server\share`, `\\?\UNC\`, a device or volume path, a `file:` URL
   naming a host other than `localhost`, and a drive the system reports as
@@ -3955,9 +4035,15 @@ deltas rather than full snapshots:
   - `add`'s add key: each row's `key` is 128 bits from the system's
     random source (`getrandom::fill`), made before anything is sent;
     a source that fails ends the command, exit 1, and no weaker key
-    stands in. A `job.add` whose connection is lost before its answer
+    stands in. A `job.add` whose connection dropped before any reply
     is sent once more on a new connection with the same rows and keys,
-    so the engine answers it as the same add (`sameAdd`).
+    so the engine answers it as the same add (`sameAdd`); one that
+    timed out is not sent again, and exits 3. Rows over `MAX_ADD_ROWS`
+    or one message go in several calls, each with its own keys and
+    resend. The lines read every added id by `job.list` with `ids`,
+    past the views the result lists, and a read after the add that
+    fails leaves the command done (exit 0) with a line on stderr.
+    A torrent gate refusal (`data.inputs`) fails those links alone.
   - NDJSON for streaming commands, `get`'s add key, `get` with Ctrl-C,
     `watch`, and `completions` come with those commands.
 - `bitwire config` reads and changes settings through `settings.get`,
@@ -4344,8 +4430,9 @@ the proxy's. A request in absolute form never holds a user name or
 password (RFC 9110 §4.2.4). The route is decided on the target's name or
 address before any lookup, so a bypass entry that names an address does
 not match a name that resolves to it. Manual mode without a host or port
-routes nowhere: every request fails as `network` / `proxy_unreachable`
-before any connection or lookup, a bypassed or loopback target's included
+fails closed: a target the proxy would carry fails as `network` /
+`proxy_not_set` (transient, so retried) before any connection or lookup,
+never direct; a loopback or bypassed target goes direct as in every mode
 ([§12.4](#124-configuration)). `localhost` and the names under
 it, a target's or the proxy's own, are this machine (RFC 6761) in every
 proxy mode: they are never looked up, so a hosts-file entry for one is
@@ -4394,6 +4481,26 @@ is inspectable via `bitwire config show --effective`. A variable or `--set`
 writes a list as comma-separated text (`a.example, b.example`); empty text
 is the empty list.
 
+**`config.toml` is checked before it is read (A-167, #399).** It may send
+traffic elsewhere, so a file others could change (on Unix others' or a
+foreign group's write bit, or an access list as §9.1 reads it; on Windows an
+allowing entry with a right to change it) refuses the start with 83, marked
+`target: config`, `part: file`, and is left as it is. Bitwire's own folder for
+it, the platform's `<config dir>/Bitwire` (`bitwire` on Linux) when that is
+not the data folder, is checked by the same rule, `part: folder`, and made
+owner-only when others may only read it; any other folder, one
+`--config-dir` names or a shared one such as `/etc`, is never changed. A file
+others may only read is made owner-only; if that fails it is still read, and
+`bitwired` writes the typed warning `config_not_private`, which has no words
+yet. With no file nothing is checked, so **Start with default settings**,
+which sets the file aside, answers both refusals. The app and the CLI give
+the Product owner's sentence (P-136), naming the file, or for `part: folder`
+its folder, as they asked for it: "Bitwire didn't start because other people
+on this computer can change its settings file, {path}. Have its permissions
+set so only your account can change it, or start with default settings.", or
+"… the folder of its settings file, {path}. …". Bitwire makes neither the
+folder nor the file, so there is nothing it creates to make owner-only.
+
 | Key                            | Default       | Meaning                                              |
 | ------------------------------ | ------------- | ---------------------------------------------------- |
 | `connections.per_job`          | `8`           | Max concurrent range requests per job                |
@@ -4422,7 +4529,7 @@ is the empty list.
 | `capture.site_rules`           | `[]`          | Per-site `always` or `never` capture                 |
 | `clipboard.enabled`            | `false`       | Clipboard monitor                                    |
 | `clipboard.extensions`         | `["iso", "zip", "dmg", "exe", "msi", "7z", "rar"]` | Extensions the clipboard monitor offers: at most 64, each 1 to 16 letters or digits, read without a dot and in lowercase, repeats dropped; an empty list offers nothing. Variables and `--set` list them between commas |
-| `proxy.mode`                   | `"system"`    | `system`, `manual`, `none`; `manual` takes effect only with `proxy.manual.host` and `.port` set. A change of the mode, the host or the port that leaves `manual` without them is refused; set without them by a layer no change writes (the file, a variable, a flag, the policy), it fails closed: every connection fails as `network` / `proxy_unreachable` without connecting, never through the system proxy and never direct. `system` is not built yet (F-2.5): it connects directly |
+| `proxy.mode`                   | `"system"`    | `system`, `manual`, `none`; `manual` takes effect only with `proxy.manual.host` and `.port` set. A change that takes `manual` from having them to lacking one is refused (one that leaves it as it was is accepted); set without them by a layer no change writes (the file, a variable, a flag, the policy) or stored values that no longer load, it fails closed: every connection the proxy would carry fails as `network` / `proxy_not_set` without connecting, never through the system proxy and never direct, while loopback and bypassed targets go direct; the engine starts, with the typed start warning "A manual proxy is on without a host or port, so downloads that would use it can't connect." logged once (the diagnostics file is not built yet, so it reaches the log alone). `system` is not built yet (F-2.5): it connects directly |
 | `proxy.manual.type`            | `"http"`      | `http` (requests in absolute form, CONNECT for `https` targets), `https` (the same over TLS to the proxy, its certificate always checked), `socks5` |
 | `proxy.manual.host`, `.port`   | unset         | The manual proxy: a host name of at most 253 bytes (IDNA, lower case) or an IP address; a port from 1 to 65535 that is not on the Fetch standard's blocked-port list; `null` unsets either |
 | `proxy.remote_dns`             | `true`        | A SOCKS5 proxy is sent the target's name, which Bitwire never looks up; an HTTP proxy is always sent the target's name |
@@ -4519,21 +4626,36 @@ for it at start, and lists it in `settings.get` under `policy.ignoredKeys`
 so an administrator can see what did not apply.
 
 Keys that must agree (`retry.base` not longer than `retry.cap`,
-`connections.stall_after` shorter than `connections.read_timeout`) are
-checked on the values in effect. When a value of a layer below the policy
+`connections.stall_after` shorter than `connections.read_timeout`, and no
+name in `categories.user` that gives a category of `categories.builtin`'s
+folder) are checked as a whole, on the values in effect after every
+layer. At start every stored key is read first, each checked alone, and
+only then each rule. A rule the stored values break is not in effect: the
+stored values of all its keys are left out, so each key takes another
+layer's value or its default, the engine starts, and `settings.get`
+lists `settings_pair_refused` with the rule's keys once in
+`startWarnings`. Stored values are never deleted for this. A change
+(`settings.patch`, `settings.reset`) is checked on the merged result and
+refused only when it takes a rule from holding to broken, with the
+rule's existing refusal naming its keys; a rule a layer no change writes
+already breaks refuses no change. When a value of a layer below the policy
 disagrees with a key the policy fixes, the policy wins and the engine starts:
 that value is left out, the topmost layer's first, and listed in
 `policy.ignoredKeys` with its layer and the reason `conflicts_with_policy`
 (and in the start warning). Two keys the policy fixes that disagree refuse
 the start, naming the policy and both keys. Any other disagreement, between
 layers below the policy or in a change, is `invalid_input` naming both keys
-and where each value comes from. A change is refused for a disagreement
-only if it changes a key that takes part in it: one a variable, a flag or
+and where each value comes from. A disagreement a variable, a flag or
 the policy made never refuses a change to another key. `proxy.mode`
-`manual` without `proxy.manual.host` or `.port` is such a rule for those
-three keys alone (`proxy.manual.type` and `proxy.remote_dns` take no part
-in it), checked on a change only, never at the start, and fails closed
-(the table above).
+`manual` without `proxy.manual.host` or `.port` is a rule between those
+three keys alone, checked on a change only, never at the start, and
+failing closed (the table above): like every rule, a change, a patch or
+a reset, is refused for it only when it brings the proxy into that
+disagreement, the values in effect before it agreeing and those after it
+not; one that leaves the proxy as it was, in disagreement or not, is
+accepted. So under a fixed manual mode the host alone, then the port
+alone, is accepted, and resetting every key is refused only when it would
+forget a stored host and port the proxy uses.
 
 ## 13. Key dependencies
 

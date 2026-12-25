@@ -3,6 +3,10 @@
 
 #[cfg(unix)]
 mod add;
+#[cfg(unix)]
+mod add_batches;
+#[cfg(unix)]
+mod add_follow;
 mod add_real;
 #[cfg(unix)]
 mod config_bad_reply;
@@ -42,5 +46,6 @@ mod show;
 mod start;
 mod start_named;
 mod start_pace;
+mod start_trusted;
 mod start_wait;
 mod support;

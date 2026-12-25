@@ -76,15 +76,13 @@ export function HistorySetting(props: { engine: EngineSettingsStore; api: Pick<E
             body={removalBody(asked.removal)}
             keep="Keep current setting"
             confirm="Remove from history"
+            busy="Removing…"
             isHeld={true}
             isProblemAtTop={true}
-            isKeepOff={history.isConfirming()}
             isFocusReturned={true}
             opener={() => field() ?? select()}
-            isBusy={history.isConfirming()}
-            problem={history.askedProblem()}
             onClose={history.keep}
-            onConfirm={() => void history.confirm(asked.value)}
+            onConfirm={() => history.confirm(asked.value)}
           />
         )}
       </Show>

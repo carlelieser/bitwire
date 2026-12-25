@@ -37,6 +37,8 @@ export interface DetailPaneProps {
   layout: Layout;
   sizeBase: SizeBase;
   onAction: (action: JobAction, ids: string[], queue?: string) => void;
+  /** Opens the settings window at `section`. */
+  onOpenSettings?: (section: string) => void;
   /** The engine is away: engine actions show disabled. */
   isDimmed: boolean;
   /** Whether the ⋯ menu has anything to list. */
@@ -78,7 +80,17 @@ function OneJob(props: { pane: DetailPaneProps; row: Row }) {
   const live = createDetail(props.pane.api, job, period);
   const run = (command: Command) => props.pane.onAction(command, [job().id]);
   const overview = () => (
-    <Overview api={props.pane.api} row={props.row} detail={live.detail()} queueName={props.pane.queueNames().get(job().queue)} sizeBase={props.pane.sizeBase} isDisabled={props.pane.isDimmed} onCommand={run} onReveal={() => props.pane.onAction("reveal", [job().id])} />
+    <Overview
+      api={props.pane.api}
+      row={props.row}
+      detail={live.detail()}
+      queueName={props.pane.queueNames().get(job().queue)}
+      sizeBase={props.pane.sizeBase}
+      isDisabled={props.pane.isDimmed}
+      onCommand={run}
+      onReveal={() => props.pane.onAction("reveal", [job().id])}
+      onOpenSettings={props.pane.onOpenSettings}
+    />
   );
   const connections = () => <Connections detail={isRunning() ? live.detail() : undefined} sizeBase={props.pane.sizeBase} />;
   const isRunning = () => viewState(job().state) === "downloading";

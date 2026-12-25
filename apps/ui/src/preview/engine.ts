@@ -7,6 +7,7 @@ import { itemsOf } from "../categories/list";
 import { categoryFolder } from "../category/match";
 import { categoryFields } from "./categories";
 import { EventBus } from "./events";
+import { slowSettings } from "./slowSettings";
 import { checkPluginValues, probePlugins } from "./fakeAddPlugins";
 import { removeResult, skippedAmong, skipsOf } from "./fakeBulk";
 import { type ClockWatch, countExpired } from "./fakeHistory";
@@ -101,6 +102,7 @@ export class FakeEngine implements EngineMethods {
     this.probeMs = scenario.probeMs;
     this.clockWatch = scenario.clockWatch;
     failFirstReads(this, scenario.failedReads);
+    slowSettings(this, scenario.settingsMs);
     this.duplicateCheck = scenario.duplicateCheck;
   }
 

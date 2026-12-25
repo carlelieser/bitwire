@@ -10,6 +10,7 @@ mod connect;
 mod console;
 pub mod exit;
 mod failure;
+mod home;
 mod jobs;
 mod keys;
 mod limit;
@@ -33,6 +34,7 @@ pub use connect::{
 };
 pub use console::{Console, Terminal, Terminals};
 pub use failure::Failure;
+pub use home::Home;
 pub use keys::KeySource;
 
 use cli::{Cli, Color, Command};

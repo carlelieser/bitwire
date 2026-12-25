@@ -6,10 +6,12 @@ use std::ffi::OsString;
 use std::io;
 
 use bw_app::{ConfigFile, Layers};
+use bw_core::exit::Part;
 use bw_core::own_path::OwnPath;
 use bw_core::ports::ManagedPolicy;
 use bw_core::text_position::line_and_column;
 use bw_core::{dotted, paths};
+use bw_private::{ConfigFolder, ConfigPart, ConfigState};
 use toml::de::{DeTable, DeValue};
 
 use crate::start_error::ConfigFileRefusal;
@@ -18,21 +20,45 @@ use crate::{EngineConfig, StartError};
 const PREFIX: &str = "BITWIRE_";
 
 /// The layers, and the `config.toml` the first of them is read from, which
-/// a refusal of one of its values names.
+/// a refusal of one of its values names, and whether it is private.
 pub struct Read {
     pub layers: Layers,
     pub file: OwnPath,
+    pub state: ConfigState,
 }
 
 pub fn read(config: &EngineConfig) -> Result<Read, StartError> {
     let file = config.roots().config().join(paths::CONFIG_FILE);
+    let state = bw_private::ensure_config_private(file.full(), config_folder(config)).map_err(|part| {
+        let part = match part {
+            ConfigPart::File => Part::File,
+            ConfigPart::Folder => Part::Folder,
+        };
+        StartError::ConfigOpen {
+            file: file.clone(),
+            part,
+        }
+    })?;
     let layers = Layers {
         file: read_file(&file)?,
         environment: settings_variables(config.environment.iter().cloned()),
         flags: config.settings_flags.clone(),
         policy: read_policy(config)?,
     };
-    Ok(Read { layers, file })
+    Ok(Read { layers, file, state })
+}
+
+/// Bitwire's own folder for `config.toml` is the platform's,
+/// `<config dir>/bitwire`, unless it is the data folder, which is checked
+/// already; any other, such as one `--config-dir` names, is shared and
+/// never changed (A-167).
+fn config_folder(config: &EngineConfig) -> ConfigFolder {
+    let is_platforms = dirs::config_dir().is_some_and(|base| paths::config_dir(&base) == config.config_dir());
+    if is_platforms && config.config_dir() != config.data_dir() {
+        ConfigFolder::Own
+    } else {
+        ConfigFolder::Shared
+    }
 }
 
 /// No policy is no layer; one that exists and cannot be read refuses the

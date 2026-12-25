@@ -58,6 +58,33 @@ describe("ToastQueue", () => {
     expect(messages(queue)).toEqual([]);
   });
 
+  it("keeps the last three of five waiting toasts, each shown for its full time once the Undo toasts close", () => {
+    const queue = new ToastQueue();
+    const undo = { label: "Undo", onClick: () => undefined };
+    ["u1", "u2", "u3"].forEach((message) => queue.show({ message, action: undo }));
+    ["n1", "n2", "n3", "n4", "n5"].forEach((message) => queue.show({ message }));
+
+    expect(messages(queue)).toEqual(["u1", "u2", "u3"]);
+    vi.advanceTimersByTime(TOAST_MS);
+    expect(messages(queue)).toEqual(["n3", "n4", "n5"]);
+    vi.advanceTimersByTime(TOAST_MS - 1);
+    expect(messages(queue)).toEqual(["n3", "n4", "n5"]);
+    vi.advanceTimersByTime(1);
+    expect(messages(queue)).toEqual([]);
+  });
+
+  it("keeps both older Undo toasts when a new one finds two of them and one without an action", () => {
+    const queue = new ToastQueue();
+    const undo = { label: "Undo", onClick: () => undefined };
+    queue.show({ message: "u1", action: undo });
+    queue.show({ message: "told" });
+    queue.show({ message: "u2", action: undo });
+
+    queue.show({ message: "u3", action: undo });
+
+    expect(messages(queue)).toEqual(["u1", "u2", "u3"]);
+  });
+
   it("keeps the time left while hovered and resumes on leave", () => {
     const queue = new ToastQueue();
     const id = queue.show({ message: "Hold me" });

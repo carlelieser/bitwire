@@ -3,6 +3,7 @@
 use std::io::{self, BufRead, IsTerminal, Write};
 
 use crate::failure::Failure;
+use crate::home::Home;
 use crate::keys::{self, KeySource, SystemKeys};
 
 /// What a command prints: its result on stdout, the `error:` lines of the
@@ -110,6 +111,8 @@ pub struct Console<'a> {
     answers: Option<&'a mut dyn BufRead>,
     /// Where add keys come from; the system's random source when none.
     keys: Option<&'a mut dyn KeySource>,
+    /// Where the home folder is; this machine's when none.
+    home: Option<Home>,
 }
 
 impl<'a> Console<'a> {
@@ -121,6 +124,7 @@ impl<'a> Console<'a> {
             terminal: Terminal::default(),
             answers: None,
             keys: None,
+            home: None,
         }
     }
 
@@ -168,6 +172,20 @@ impl<'a> Console<'a> {
             keys: Some(keys),
             ..self
         }
+    }
+
+    /// A console whose home folder is `home`.
+    #[must_use]
+    pub fn with_home(self, home: Home) -> Self {
+        Self {
+            home: Some(home),
+            ..self
+        }
+    }
+
+    /// The home folder lines write as `~`.
+    pub fn home(&self) -> Home {
+        self.home.clone().unwrap_or_else(Home::system)
     }
 
     /// `count` add keys, one for each row an add sends.

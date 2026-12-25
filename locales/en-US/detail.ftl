@@ -8,3 +8,9 @@ detail-names-exhausted = { $kind ->
 }
 # A file, or a link, at the name of a torrent's own folder.
 detail-file-in-the-way = A file in the download's folder has this torrent's folder name, and a download never replaces a file it didn't place. Move or rename that file, then retry.
+# Manual proxy mode with no host or port, so nothing that would use the proxy connects (P-130).
+detail-proxy-not-set = The manual proxy has no host or port, so Bitwire won't connect. Set both in Settings → Proxies.
+# The same, when the managed policy turned manual mode on.
+detail-proxy-not-set-by-policy = Your organization's settings turned on a manual proxy with no host or port, so Bitwire won't connect. Set both in Settings → Proxies, or ask whoever manages this computer.
+# The alert's action: opens Settings at Proxies.
+detail-open-proxy-settings = Open proxy settings
