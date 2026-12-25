@@ -38,7 +38,7 @@ pub use first_showing::{
     before_first_appearance, first_appear, is_first_showing_signal, is_main_open, on_first_load,
     waits_for_first_appearance,
 };
-pub use launch::{on_first_start, on_second_start};
+pub use launch::{on_dropped, on_first_start, on_second_start};
 pub use tray_host::{SystemTrayHost, TrayHost};
 pub use tray_watch::TrayWatch;
 pub use window::{Dock, on_window_event, run_setup_again, toggle};
@@ -110,6 +110,7 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         limit_window::close_limit,
         add::window::take_add_text,
         refusals::take_start_refusals,
+        refusals::take_start_empty,
         add::window::close_add,
         choose_folder,
         choose_plugin_package,
@@ -283,13 +284,7 @@ pub fn on_run_event<R: Runtime>(app: &AppHandle<R>, event: RunEvent) {
 fn on_macos_event<R: Runtime>(app: &AppHandle<R>, event: &RunEvent) {
     match event {
         RunEvent::Reopen { .. } => window::show(app, &activation::Activation::by(activation::Trigger::Dock)),
-        RunEvent::Opened { urls } => {
-            let dropped = opened::text(urls, opened::read_list);
-            let dock = activation::Activation::by(activation::Trigger::Dock);
-            if add::open(app, &add::Offer::by_person(&dropped), &dock).is_err() {
-                logged::said("can't open the add dialog");
-            }
-        }
+        RunEvent::Opened { urls } => launch::on_dropped(app, urls),
         _ => {}
     }
 }

@@ -24,6 +24,8 @@ export interface ShellDeps {
   addText: string;
   /** Files on another host a start of the app was given, by name, waiting when the window starts; none when absent. */
   refusedNames?: readonly string[];
+  /** Lists with no link a start of the app was given, by name, waiting when the window starts; none when absent. */
+  emptyNames?: readonly string[];
   /** A link the window asked the browser to open, as a sign-in's. */
   onOpenWebLink?: (url: string) => void;
 }
@@ -73,6 +75,7 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
   const setupListeners = new Set<() => void>();
   let waiting = deps.addText;
   const refused = [...(deps.refusedNames ?? [])];
+  const empty = [...(deps.emptyNames ?? [])];
   const updateListeners = new Set<(status: UpdateStatus) => void>();
   const announce = (status: UpdateStatus) => updateListeners.forEach((listener) => listener(status));
   const record = (call: string) => void calls.push(call);
@@ -130,6 +133,11 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
     /** Each name is handed out once, to the first window that asks, as the shell's are. */
     onStartRefused: (listener) => {
       const names = refused.splice(0);
+      names.length > 0 && listener(names);
+      return () => undefined;
+    },
+    onStartEmpty: (listener) => {
+      const names = empty.splice(0);
       names.length > 0 && listener(names);
       return () => undefined;
     },

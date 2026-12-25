@@ -3873,8 +3873,18 @@ deltas rather than full snapshots:
   start's activation token; with nothing, it only brings the main window
   forward and opens no dialog. A first start leaves the text waiting for the
   main window's dialog, which takes it as its page starts, and asks for
-  nothing, since the window shows by itself; an empty list opens no dialog
-  then. No line names an argument. The packages' desktop entry has
+  nothing, since the window shows by itself. A list read with no link in it
+  (`opened::has_link`: every line blank or led by `#`, judged before the
+  lines on another host are dropped) is left out of the text and its file
+  name waits in `refusals::Refusals` beside the names of files on another
+  host; the shell tells the window with the `start-empty` event, and the
+  window takes the names (`take_start_empty`) as it takes the others. Each
+  gives one info toast, `add-list-has-no-links`, cleaned and cut as the
+  others are. When every list given was empty and nothing else gave text,
+  the start or the drop on the Dock icon (`launch::on_dropped`, the same
+  path as a second start) opens no dialog and brings the main window
+  forward; with other text, the dialog opens with it and tells them. No
+  line names an argument. The packages' desktop entry has
   `Exec={{exec}} %U`, since the Tauri 2.13 bundler fills `{{exec_arg}}` only
   with a deep-link scheme (` %U`) or a Linux file association (` %F`), as
   its `desktopTemplate` documentation says, and this app has neither. It has
