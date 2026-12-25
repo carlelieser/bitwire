@@ -114,9 +114,10 @@ impl Maker for Native {
         Ok(())
     }
 
-    /// As the system makes folders: with the access it inherits.
-    fn make_above(&self, path: &Path) -> io::Result<()> {
-        std::fs::create_dir(path)
+    /// As the system makes folders: with the access it inherits, which is
+    /// not read back, as the folders above are not checked here.
+    fn make_above(&self, path: &Path) -> io::Result<bool> {
+        std::fs::create_dir(path).map(|()| true)
     }
 
     fn make_file(&self, path: &Path, protection: &SecurityAttributes) -> io::Result<File> {

@@ -75,13 +75,6 @@ pub enum Refusal {
     OthersCanChange,
 }
 
-/// Makes the folder `path` owner-only, and any folder missing above it as
-/// [`ensure_dir_private`] does. A folder already at `path` is left as it
-/// is: [`ensure_dir_private`] is the check before one is used.
-pub fn create_dir_private(path: &Path) -> io::Result<()> {
-    create_dir_with(&Native, path)
-}
-
 /// Makes the folder `path` owner-only, or checks the one already there.
 /// Another user's is refused; the user's that others could write in is
 /// refused, as what it holds may be theirs; the user's that others could
@@ -95,10 +88,12 @@ pub fn create_dir_private(path: &Path) -> io::Result<()> {
 /// folders already above are checked before anything is made, so nothing
 /// is made under one others could change. A folder missing above it is
 /// made `0755` and the folder itself `0700`, whatever the umask, and each
-/// is read back. A group that may write counts as others unless it is the
-/// user's own private group ([`is_private_group`]). On Windows the folders
-/// above are not checked, and those missing are made as the system makes
-/// folders.
+/// is read back: one that reads back open is refused as on a volume that
+/// keeps nothing ([`Refusal::NotKept`]). A group that may write counts as
+/// others unless it is the user's own private group ([`is_private_group`]).
+/// On Windows the folders above are not checked, and those missing are
+/// made as the system makes folders. Only the engine calls this: it is the
+/// one that makes the data folder.
 pub fn ensure_dir_private(path: &Path) -> Result<Ensured, Refusal> {
     ensure_dir_with(&Native, path)
 }
@@ -121,8 +116,9 @@ trait Maker {
     /// Gives the folder just made at `path` its full protection, which the
     /// system may have narrowed as it made it (the umask).
     fn set_made(&self, path: &Path, protection: &Self::Protection) -> io::Result<()>;
-    /// Makes one folder missing above the data folder, read back.
-    fn make_above(&self, path: &Path) -> io::Result<()>;
+    /// Makes one folder missing above the data folder; false when it reads
+    /// back open to others' writes.
+    fn make_above(&self, path: &Path) -> io::Result<bool>;
     fn make_file(&self, path: &Path, protection: &Self::Protection) -> io::Result<File>;
     /// The folder at `path`, a path with no link in it.
     fn folder(&self, path: &Path, protection: &Self::Protection) -> io::Result<Found>;
@@ -141,26 +137,13 @@ trait Maker {
     fn repair(&self, path: &Path, protection: &Self::Protection) -> io::Result<()>;
 }
 
-fn create_dir_with(maker: &impl Maker, path: &Path) -> io::Result<()> {
-    let protection = maker.protection(Object::Folder)?;
-    make_new_dir(maker, path, &protection).map(|_| ())
-}
-
 fn ensure_dir_with(maker: &impl Maker, path: &Path) -> Result<Ensured, Refusal> {
     let protection = maker.protection(Object::Folder).map_err(Refusal::NotMade)?;
     let path = std::path::absolute(path).map_err(Refusal::NotMade)?;
-    refuse_foreign_links_above(maker, &path)?;
-    if let Some(above) = path.ancestors().skip(1).find(|above| above.is_dir()) {
-        is_safe_from(maker, above)?;
-    }
-    let is_new = make_new_dir(maker, &path, &protection).map_err(Refusal::NotMade)?;
-    refuse_foreign_link(maker, &path)?;
-    let path = std::fs::canonicalize(path).map_err(Refusal::NotPrivate)?;
-    if let Some(above) = path.parent() {
-        is_safe_from(maker, above)?;
-    }
-    let found = maker.folder(&path, &protection).map_err(Refusal::NotPrivate)?;
-    let folder = match (decide(found), is_new) {
+    walk_before(maker, &path)?;
+    let is_new = make_new_dir(maker, &path, &protection)?;
+    let (path, verdict) = walk_after(maker, &path, &protection)?;
+    let folder = match (verdict, is_new) {
         (Verdict::Refuse, _) => return Err(Refusal::ForeignOwner),
         (Verdict::Changeable, false) => return Err(Refusal::OthersCanChange),
         (Verdict::Unkept | Verdict::Repair | Verdict::Changeable, true) | (Verdict::Unkept, false) => {
@@ -180,6 +163,36 @@ fn repair_with<M: Maker>(maker: &M, path: &Path, protection: &M::Protection) -> 
         Verdict::Leave => Ok(Folder::Repaired),
         Verdict::Repair | Verdict::Refuse | Verdict::Unkept | Verdict::Changeable => Err(Refusal::NotKept),
     }
+}
+
+/// The shared walk's first half, before anything is made or used (A-160):
+/// no link of another user's above `path`, and the folders already above
+/// it closed to others, so nothing is made under one others could change.
+pub(crate) fn walk_before(maker: &impl Maker, path: &Path) -> Result<(), Refusal> {
+    refuse_foreign_links_above(maker, path)?;
+    if let Some(above) = path.ancestors().skip(1).find(|above| above.is_dir()) {
+        is_safe_from(maker, above)?;
+    }
+    Ok(())
+}
+
+/// The shared walk's second half, once the folder is there: the links above
+/// again (one may have been planted at a folder made meanwhile), the link
+/// `path` ends in, then the resolved folder, the folder above it, and what
+/// the folder reads as. Its resolved path, and the verdict on it.
+pub(crate) fn walk_after<M: Maker>(
+    maker: &M,
+    path: &Path,
+    protection: &M::Protection,
+) -> Result<(PathBuf, Verdict), Refusal> {
+    refuse_foreign_links_above(maker, path)?;
+    refuse_foreign_link(maker, path)?;
+    let path = std::fs::canonicalize(path).map_err(Refusal::NotPrivate)?;
+    if let Some(above) = path.parent() {
+        is_safe_from(maker, above)?;
+    }
+    let found = maker.folder(&path, protection).map_err(Refusal::NotPrivate)?;
+    Ok((path, decide(found)))
 }
 
 /// Refused as another user's when a link on `path`, above its last part,
@@ -216,7 +229,7 @@ fn is_safe_from(maker: &impl Maker, folder: &Path) -> Result<(), Refusal> {
 
 /// Makes the folder, and the folders missing above it; false when one was
 /// already there.
-fn make_new_dir<M: Maker>(maker: &M, path: &Path, protection: &M::Protection) -> io::Result<bool> {
+fn make_new_dir<M: Maker>(maker: &M, path: &Path, protection: &M::Protection) -> Result<bool, Refusal> {
     let missing: Vec<&Path> = path
         .ancestors()
         .skip(1)
@@ -225,12 +238,18 @@ fn make_new_dir<M: Maker>(maker: &M, path: &Path, protection: &M::Protection) ->
     for above in missing.into_iter().rev() {
         // One made meanwhile, not by this call, is checked with the rest
         // once the folder is made.
-        is_made(maker.make_above(above), above)?;
+        let is_kept = maker
+            .make_above(above)
+            .or_else(|error| is_made(Err(error), above).map(|_| true));
+        if !is_kept.map_err(Refusal::NotMade)? {
+            // Made, and read back open: its volume keeps no modes.
+            return Err(Refusal::NotKept);
+        }
     }
-    if !is_made(maker.make_dir(path, protection), path)? {
+    if !is_made(maker.make_dir(path, protection), path).map_err(Refusal::NotMade)? {
         return Ok(false);
     }
-    maker.set_made(path, protection)?;
+    maker.set_made(path, protection).map_err(Refusal::NotMade)?;
     Ok(true)
 }
 

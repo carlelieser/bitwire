@@ -12,7 +12,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 
-use bw_private::{Ensured, Folder, Refusal, create_dir_private, create_file_private, ensure_dir_private};
+use bw_private::{Ensured, Folder, Refusal, create_file_private, ensure_dir_private};
 use rustix::fs::Mode;
 
 mod checked;
@@ -71,7 +71,7 @@ fn a_new_folder_is_owner_only() {
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().join("data");
 
-    create_dir_private(&path).expect("make the folder");
+    ensure_dir_private(&path).expect("make the folder");
 
     assert_eq!(mode(&path), 0o700);
 }
@@ -83,7 +83,7 @@ fn a_new_folder_is_owner_only_whatever_the_umask() {
     umask.set(0o100);
     let path = dir.path().join("data");
 
-    create_dir_private(&path).expect("make the folder");
+    ensure_dir_private(&path).expect("make the folder");
 
     assert_eq!(mode(&path), 0o700, "the umask took the owner's own access");
 }
@@ -95,7 +95,7 @@ fn folders_missing_above_it_are_made_0755_whatever_the_umask() {
     umask.set(0o077);
     let above = dir.path().join("above");
 
-    create_dir_private(&above.join("data")).expect("make the folders");
+    ensure_dir_private(&above.join("data")).expect("make the folders");
 
     assert_eq!(mode(&above), 0o755);
     assert_eq!(mode(&above.join("data")), 0o700);
@@ -121,27 +121,18 @@ fn a_new_folder_under_umask_002_is_made_and_its_folders_above_closed() {
 }
 
 #[test]
-fn a_folder_already_there_is_left_as_it_is_when_made() {
-    let _umask = usual_umask();
-    let (_dir, path) = folder_with(0o755);
-
-    create_dir_private(&path).expect("find the folder");
-
-    assert_eq!(mode(&path), 0o755);
-}
-
-#[test]
 fn a_file_where_the_folder_goes_is_refused() {
     let _umask = usual_umask();
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().join("data");
     fs::write(&path, "").expect("a file in the way");
 
-    let made = create_dir_private(&path);
     let ensured = state_of(&path);
 
-    assert_eq!(made.map_err(|error| error.kind()), Err(ErrorKind::AlreadyExists));
-    assert!(matches!(ensured, Err(Refusal::NotMade(_))), "{ensured:?}");
+    assert!(
+        matches!(&ensured, Err(Refusal::NotMade(error)) if error.kind() == ErrorKind::AlreadyExists),
+        "{ensured:?}"
+    );
 }
 
 #[test]

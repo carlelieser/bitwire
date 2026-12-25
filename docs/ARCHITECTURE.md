@@ -158,8 +158,9 @@ nothing may depend on an executable, none reaches it through another.
 Platform layer: `bw-private` makes folders, files and pipes owner-only, checks
 and repairs a folder already there, and reads each back; nothing else. It sits
 below Core, for operating-system primitives: it depends on no workspace crate,
-only std and, on Windows, `windows-sys`; Core, the adapters, `bw-rpc`,
-`bw-rpc-client` and `bw-engine` may depend on it. What is owner-only, what
+only std, `windows-sys` on Windows and `nix` (its `user` feature) on Unix;
+Core, the adapters, `bw-rpc`, `bw-rpc-client` and `bw-engine` may depend on it,
+and only `bw-engine` does. What is owner-only, what
 becomes of a folder already there, and the Windows long-path prefix are pure
 functions in it, tested on every system. The `bw-core` domain crate itself
 stays free of I/O and does not use it.
@@ -1755,9 +1756,11 @@ folder), `BITWIRE_DATA_DIR` (data and config both in it), then the
 platform's per-user folders above. A relative
 `--data-dir` or `BITWIRE_DATA_DIR` is read against the working folder of
 the program that reads it. A client starts the engine with both folders
-as flags and with the data folder, which it creates, as the engine's
-working folder, so a detached engine never holds the folder the client
-was run from, such as one on a removable drive. The engine inherits
+as flags and makes no folder: the engine makes the data folder (§9.1). The
+engine's working folder is one that is always there and never the client's,
+the root folder on Unix and the user's temporary folder on Windows, so a
+detached engine never holds the folder the client was run from, such as one
+on a removable drive. The engine inherits
 only its three standard streams, null input and output and a stderr pipe
 the client reads, so a pipe given to the client, such as a shell's or a
 fourth one from Node, ends when the client does. On Windows the client
@@ -1822,12 +1825,16 @@ absolute, their separators, `.` and `..` resolved, then prefixed `\\?\` (a
 drive) or `\\?\UNC\` (a share), so a data folder deeper than 260 characters is
 made the same way. Both files are made anew at every engine start, an earlier
 one removed first, never opened in place. On Unix a folder missing above the
-data folder is made `0755`, whatever the umask, and read back, so a umask of
-`002` does not leave it open to the group; on Windows it gets the system's
-defaults. Only the engine makes the data folder: the app keeps its own files
-in it only once it is there, and makes no folder above it. `bitwired` installs
-its panic hook only once the engine has checked the folder, over its resolved
-path; no report is lost by that, as `telemetry.crash_reports` is only read by a
+data folder is made `0755`, whatever the umask (so under a umask of `077` too,
+where clients before made it `0700`), and read back, so a umask of `002` does
+not leave it open to the group; one that reads back open is refused as on a
+drive that keeps nothing (82). On Windows it gets the system's defaults. Only
+the engine makes the data folder and the folders missing above it, and only
+after the folders already above have passed the check below: the CLI and the
+desktop app make neither, not even to start the engine, and the app keeps its
+own files in the data folder only once it is there. `bitwired` installs its
+panic hook only once the engine has checked the folder, over its resolved path;
+no report is lost by that, as `telemetry.crash_reports` is only read by a
 started engine.
 
 No process writes in the data folder before it has checked the folder itself
@@ -1849,7 +1856,9 @@ file. A folder in it, such as `crashes`, is made `0700` or opened
 `O_NOFOLLOW`, and used only when it is the user's and nobody else can write in
 it. On Windows each name is opened with `FILE_FLAG_OPEN_REPARSE_POINT` and
 refused when it is a reparse point or not the user's. So a link planted at a
-name in the data folder is never followed, replaced or removed.
+name in the data folder is never followed or removed; one at the name of the
+unseen-failures file, or of `config.toml` set aside, is replaced by the file
+renamed there, never written through.
 
 At every start the engine checks a data folder that is already there. A path
 that ends in a link (or, on Windows, a junction) owned by another user is
@@ -1866,8 +1875,9 @@ read by that path too. On Unix every folder above it, up to the root, must be
 the user's or root's and closed to the group's and others' writes unless it is
 sticky (as `/tmp`), so nobody else can rename the data folder or put another
 in its place while the engine runs; otherwise the start is refused. The folders
-already above it are checked before anything is made, so a refused start makes
-no folder under one others could change. A group may write without making the
+already above it are checked before anything is made, and no client makes one
+before the engine, so a refused start makes no folder under one others could
+change. A group may write without making the
 folder others' only when it is the user's own private group, as a umask of
 `002` expects: the folder is the user's, its group is the user's primary
 group, that group is named as the user is, and it lists no member but the user
@@ -1952,16 +1962,28 @@ Known limits:
 - A user's own private group is told by its name and members. Another account
   whose primary group it is, and which so belongs to it without being listed,
   is not seen: that needs every account read, which is not done.
-- The managed policy's location, a system path an administrator chose, is
-  still named in a policy refusal off a terminal; and the engine's warnings,
-  free text, are its log's (A-123).
-- A client's check and its handle are two steps: the handle is opened by the
-  resolved path the check passed, which nobody else can change while the
-  folders above it pass. Reads that change nothing (the saved reports' list
-  and text, a kept update) and the removal of a kept update's folder
-  (`remove_dir_all`, which follows no link) still go by path. A client still
-  makes the data folder before it starts an engine (`create_dir_private`,
-  #308).
+- The managed policy's location, a fixed system path that names no account
+  (`/etc/bitwire/policy.toml`, the managed preferences, the `HKLM` key), is
+  still named off a terminal in a policy refusal and in the policy's notices
+  ("managed policy {location}: …"); and the engine's warnings, free text, are
+  its log's (A-123).
+- On Unix a client's check and its handle are two steps: the handle is opened
+  by the resolved path the check passed, which nobody else can change while
+  the folders above it pass. On Windows every name in the checked folder is
+  still opened by its path, so a folder above it renamed between the check and
+  an open is not caught (the folders above are not checked there either); the
+  folder's own handle is held without `FILE_SHARE_DELETE`, so the checked
+  folder itself cannot be renamed or removed while it is held. Opens relative
+  to the handle are #520.
+- A client accepts a data folder of the user's that others may only read, as
+  the engine repairs it. On a volume that keeps no modes, that folder reads
+  `0755` and the engine refuses it (82) once it fails to repair it, but a
+  client's hook may already have left an empty `crashes` folder and run lock
+  there.
+- The saved crash reports' list and text are read by their paths. Nothing
+  reads them yet; they must move behind the client's check and through its
+  handle before their first readers land: the next start's offer to send them
+  (A-71, P-126) and the diagnostics file (#502).
 - A data folder an earlier elevated run left owned by the Administrators group
   is refused as another's. Files are opened with `GENERIC_WRITE` alone, which
   some network shares do not honour as expected.

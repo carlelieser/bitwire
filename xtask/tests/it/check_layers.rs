@@ -41,9 +41,6 @@ fn expected_violations() -> [Violation; 10] {
         },
         // Crates in apps/ are executables: they may not reach past the client layer.
         edge(("bitwire-desktop", Layer::Binary), ("bw-app", Layer::App)),
-        // The platform layer depends on no workspace crate; the fixture's
-        // client depending on it is no violation.
-        edge(("bw-private", Layer::Platform), ("bw-core", Layer::Core)),
         // Of the adapters, the desktop shell may use bw-integrate alone (A-102 A9, A-150).
         edge(
             ("bitwire-desktop", Layer::Binary),
@@ -58,6 +55,9 @@ fn expected_violations() -> [Violation; 10] {
             ("bw-engine", Layer::Composition),
             ("bw-integrate", Layer::Adapter),
         ),
+        // The platform layer depends on no workspace crate; the fixture's
+        // client depending on it is no violation.
+        edge(("bw-private", Layer::Platform), ("bw-core", Layer::Core)),
     ]
 }
 

@@ -41,17 +41,10 @@ impl Maker for Native {
         fs::set_permissions(path, Permissions::from_mode(*mode))
     }
 
-    fn make_above(&self, path: &Path) -> io::Result<()> {
+    fn make_above(&self, path: &Path) -> io::Result<bool> {
         DirBuilder::new().mode(ABOVE).create(path)?;
         fs::set_permissions(path, Permissions::from_mode(ABOVE))?;
-        if is_owner_only_mode(fs::metadata(path)?.mode(), ABOVE) {
-            Ok(())
-        } else {
-            Err(io::Error::new(
-                io::ErrorKind::PermissionDenied,
-                "a folder made above it reads back open to others' writes: its volume keeps no modes",
-            ))
-        }
+        Ok(is_owner_only_mode(fs::metadata(path)?.mode(), ABOVE))
     }
 
     fn make_file(&self, path: &Path, mode: &u32) -> io::Result<File> {
@@ -205,6 +198,49 @@ mod tests {
                 "root"
             }
         );
+    }
+
+    /// The members of root's group as the system's own tool lists them
+    /// (`root` in macOS's `wheel`; none in Linux's `root`, as a rule).
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn a_groups_members_are_the_ones_the_system_lists() {
+        let group = Native.group(ROOT).expect("root's group");
+
+        let mut found = group.members;
+        let mut listed = members_listed_for_root_group();
+        found.sort();
+        listed.sort();
+        assert_eq!(found, listed);
+    }
+
+    #[cfg(target_os = "linux")]
+    fn members_listed_for_root_group() -> Vec<String> {
+        let line = run(std::process::Command::new("getent").args(["group", "0"]));
+        let members = line.trim().rsplit(':').next().unwrap_or_default();
+        members
+            .split(',')
+            .filter(|name| !name.is_empty())
+            .map(str::to_owned)
+            .collect()
+    }
+
+    #[cfg(target_os = "macos")]
+    fn members_listed_for_root_group() -> Vec<String> {
+        let text = run(std::process::Command::new("dscacheutil").args(["-q", "group", "-a", "gid", "0"]));
+        let users = text.lines().find_map(|line| line.strip_prefix("users:"));
+        users
+            .unwrap_or_default()
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect()
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn run(command: &mut std::process::Command) -> String {
+        let output = command.output().expect("the system's group tool runs");
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).expect("its output is text")
     }
 
     #[test]

@@ -12,7 +12,7 @@ pub(super) fn spawn(launcher: &Launcher<'_>) -> io::Result<(Process, ChildStderr
     let mut command = Command::new(launcher.program);
     command
         .args(launcher.arguments())
-        .current_dir(launcher.data)
+        .current_dir("/")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());

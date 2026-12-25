@@ -31,7 +31,7 @@ impl Maker for Unprotectable {
         Err(io::Error::other("not reached"))
     }
 
-    fn make_above(&self, _: &Path) -> io::Result<()> {
+    fn make_above(&self, _: &Path) -> io::Result<bool> {
         Err(io::Error::other("not reached"))
     }
 
@@ -77,6 +77,9 @@ struct Fake {
     mode: Cell<u32>,
     /// The volume keeps the modes it is given.
     keeps: bool,
+    /// A folder missing above is made by another process as this one
+    /// makes it.
+    made_meanwhile: bool,
     repair_fails: bool,
     repairs: Cell<u32>,
     /// The read of the folder that fails, counted from 1; none never.
@@ -94,6 +97,7 @@ impl Fake {
             is_safe_above: true,
             mode: Cell::new(mode),
             keeps: true,
+            made_meanwhile: false,
             repair_fails: false,
             repairs: Cell::new(0),
             failing_read: None,
@@ -123,8 +127,13 @@ impl Maker for Fake {
         Ok(())
     }
 
-    fn make_above(&self, path: &Path) -> io::Result<()> {
-        std::fs::create_dir(path)
+    /// Read back as the volume keeps it.
+    fn make_above(&self, path: &Path) -> io::Result<bool> {
+        std::fs::create_dir(path)?;
+        if self.made_meanwhile {
+            return Err(io::Error::from(io::ErrorKind::AlreadyExists));
+        }
+        Ok(self.keeps)
     }
 
     fn make_file(&self, path: &Path, _: &u32) -> io::Result<File> {

@@ -45,10 +45,6 @@ impl Failure {
         match error {
             StartError::Missing { .. } => unavailable(format!("Bitwire can't start the engine: {error}"))
                 .hint("install bitwired beside bitwire or on the PATH."),
-            StartError::DataFolder { .. } => {
-                unavailable(format!("Bitwire can't create the engine's data folder {error}"))
-                    .hint("pass --data-dir with a folder you may write to.")
-            }
             StartError::Refused { .. } => unavailable(format!("Bitwire can't start the engine: {error}")),
         }
     }
