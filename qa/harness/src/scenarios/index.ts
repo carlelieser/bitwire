@@ -1,3 +1,4 @@
+import { START_FAILED_SCENARIOS } from "./startFailed.ts";
 import type { Scenario } from "../run/context.ts";
 import { ADD_SCENARIOS } from "./add.ts";
 import { CATEGORY_SCENARIOS } from "./categories.ts";
@@ -21,6 +22,7 @@ import { REPEATED_RAISE_SCENARIOS } from "./repeatedRaise.ts";
 import { TOKEN_SHAPE_SCENARIOS } from "./tokenShape.ts";
 import { CHILD_ENVIRONMENT_SCENARIOS } from "./childEnvironment.ts";
 import { LAUNCHER_FIRST_SCENARIOS } from "./launcherFirst.ts";
+import { LAUNCHER_FOCUS_SCENARIOS } from "./launcherFocus.ts";
 import { OPEN_BEHIND_SCENARIOS } from "./openWhileBehind.ts";
 import { REMOVE_SCENARIOS } from "./remove.ts";
 import { RETRY_SCENARIOS } from "./retry.ts";
@@ -48,6 +50,7 @@ export const SCENARIOS: readonly Scenario[] = [
   ...LAUNCHER_START_SCENARIOS,
   ...OPEN_BEHIND_SCENARIOS,
   ...LAUNCHER_FIRST_SCENARIOS,
+  ...LAUNCHER_FOCUS_SCENARIOS,
   ...CHILD_ENVIRONMENT_SCENARIOS,
   ...PALETTE_SCENARIOS,
   ...PALETTE_COMMAND_SCENARIOS,
@@ -62,4 +65,5 @@ export const SCENARIOS: readonly Scenario[] = [
   ...CATEGORY_SCENARIOS,
   ...CATEGORY_REFUSAL_SCENARIOS,
   ...CATEGORY_EDIT_SCENARIOS,
+  ...START_FAILED_SCENARIOS,
 ];

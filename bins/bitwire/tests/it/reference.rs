@@ -102,12 +102,12 @@ async fn a_prefix_of_eleven_or_more_jobs_lists_ten_and_says_there_are_more() {
 }
 
 #[tokio::test]
-async fn a_prefix_no_job_starts_exits_1() {
+async fn a_prefix_no_job_starts_exits_2() {
     let held = Held::start(jobs(), 100);
 
     let ran = held.bitwire(&["show", "7ZZZ"]).await;
 
-    assert_eq!((ran.code, ran.out.as_str()), (1, ""));
+    assert_eq!((ran.code, ran.out.as_str()), (2, ""));
     assert_eq!(ran.err, "error: no download matches 7ZZZ\n");
 }
 

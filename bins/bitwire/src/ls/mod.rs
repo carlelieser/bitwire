@@ -24,8 +24,8 @@ pub async fn run(args: &LsArgs, output: Output, connector: &impl Connect) -> Res
     }
     if listed.jobs.is_empty() {
         return Ok(Printed {
-            out: String::new(),
             notice: Some("No downloads.".to_owned()),
+            ..Printed::default()
         });
     }
     Ok(rows::table(&listed.jobs).render(output.layout).into())
