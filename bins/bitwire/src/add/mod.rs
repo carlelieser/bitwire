@@ -145,7 +145,11 @@ async fn told(
 fn report(out: String, notes: Vec<String>, (failures, ended): (Vec<Failure>, Option<Failure>)) -> Printed {
     let printed = Printed {
         out,
-        code: if failures.is_empty() { exit::SUCCESS } else { exit::FAILURE },
+        code: if failures.is_empty() {
+            exit::SUCCESS
+        } else {
+            exit::FAILURE
+        },
         errors: failures,
         notice: (!notes.is_empty()).then(|| notes.join("\n")),
         ended: None,
