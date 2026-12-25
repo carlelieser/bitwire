@@ -1,7 +1,3 @@
-//! The built-in `digest` verifier (ARCHITECTURE §6.5, §7.6): MD5, SHA-1,
-//! SHA-256, SHA-512, and BLAKE3. SHA-1 and SHA-2 pick the CPU's hashing
-//! instructions at run time; BLAKE3 uses its SIMD code.
-
 use async_trait::async_trait;
 use bw_core::checksum::{Algorithm, Digest};
 use bw_core::ids::AdapterId;
@@ -9,7 +5,6 @@ use bw_core::ports::{Hasher, SignatureCheck, Signer, VerifyError, VerifyPort};
 use bytes::Bytes;
 use sha2::digest::Digest as _;
 
-/// Computes the five built-in checksum algorithms; checks no signatures.
 #[derive(Debug)]
 pub struct DigestVerifier {
     algorithms: Vec<Algorithm>,
@@ -29,7 +24,6 @@ impl Default for DigestVerifier {
     }
 }
 
-/// A RustCrypto hash.
 struct Crypto<D>(D);
 
 impl<D: sha2::digest::Digest + Send> Hasher for Crypto<D> {
