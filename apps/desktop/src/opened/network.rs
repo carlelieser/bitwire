@@ -22,7 +22,11 @@ pub fn is_network_location(text: &str, drives: &dyn DrivesPort) -> bool {
 /// in its place (P-159).
 pub fn network_file_name(text: &str, drives: &dyn DrivesPort) -> Option<String> {
     let name = last_component(text, drives)?;
-    Some(if name.contains(char::REPLACEMENT_CHARACTER) { String::new() } else { name })
+    Some(if name.contains(char::REPLACEMENT_CHARACTER) {
+        String::new()
+    } else {
+        name
+    })
 }
 
 fn last_component(text: &str, drives: &dyn DrivesPort) -> Option<String> {

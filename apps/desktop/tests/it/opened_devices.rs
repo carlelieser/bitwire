@@ -200,10 +200,7 @@ fn a_file_link_whose_name_decodes_cleanly_keeps_it_under_a_folder_that_does_not(
 fn a_starts_names_give_the_empty_one_for_a_name_that_does_not_decode_cleanly() {
     let given = start(&["file://host/a%FF.txt", r"\\server\share\one.txt"]);
 
-    assert_eq!(
-        opened::refused_names_on(&given, &drives()),
-        ["", "one.txt"]
-    );
+    assert_eq!(opened::refused_names_on(&given, &drives()), ["", "one.txt"]);
 }
 
 #[test]
