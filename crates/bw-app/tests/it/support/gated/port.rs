@@ -35,6 +35,9 @@ impl ProtocolPort for GatedProtocol {
         if let Some(failure) = self.probe_failures.lock().expect("lock").pop_front() {
             return Err(failure.into());
         }
+        if let Some(form) = self.ask() {
+            return Err(ProtocolError::NeedsInput(form));
+        }
         let suggested = {
             let suggestions = self.suggestions.lock().expect("lock");
             suggestions.get(&source.locator.to_string()).cloned()
