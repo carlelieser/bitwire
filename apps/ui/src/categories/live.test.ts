@@ -99,6 +99,19 @@ describe("the live category list", () => {
 
     expect(live.names().slice(8)).toEqual(["After"]);
   });
+
+  it("applies the first change after the shell reopened its events stream, which counts from 1 again (A-1)", async () => {
+    const live = open();
+    live.send("settings.changed", { seq: 5, settings: settings(["Before"]) });
+    // As the shell sends it once the stream is open again (`session/events.rs`).
+    live.send("events.resync", { seq: 0 });
+    live.answers[1]?.succeed(settings(["Read"]));
+    await flush();
+
+    live.send("settings.changed", { seq: 1, settings: settings(["After"]) });
+
+    expect(live.names().slice(8)).toEqual(["After"]);
+  });
 });
 
 describe("the live category list as one list for every window part", () => {
