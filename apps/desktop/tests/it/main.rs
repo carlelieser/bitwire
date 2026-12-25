@@ -31,6 +31,7 @@ mod set_aside;
 mod settings_page;
 mod shell_settings;
 mod speed_limit;
+mod start_failed;
 mod support;
 mod tray;
 mod unseen;
