@@ -351,6 +351,15 @@ An engine that never stores a context never reaches the keychain.
 Keychain calls run one at a time on a thread of their own, and fetches of
 a key already being fetched share that call's result, so a keychain that
 hangs on a system prompt parks that one thread, never the runtime's.
+A call's wait in that queue counts inside its own 10 s deadline, so no
+caller waits longer than 10 s in all, even behind a call still hung on
+the keychain. A queued call whose caller has gone, at its deadline or
+otherwise, does nothing when its turn comes, and a shared fetch does
+nothing once every caller waiting on it has gone, so calls abandoned
+behind a hung one never pile up and never run once the keychain answers
+(#687): a skipped create leaves no entry, which the pending mark's delete
+then finds missing and counts as done, and a skipped delete keeps the
+mark.
 The engine overwrites a context's secrets, its JSON before sealing and after
 opening, and the key when it drops them, but not the copies others make:
 the HTTP client's request buffers, the keychain's, buffers the allocator
