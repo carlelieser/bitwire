@@ -6,9 +6,9 @@ use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::locator::Locator;
 use bw_core::log::JobLog;
 use bw_core::ports::{
-    Ageing, FoundJobs, HistoryCut, HistoryEntry, HostProfile, JobBelongings, JobCounts, JobCursor, JobMatch,
-    JobPage, JobQuery, JobRecord, QueueRecord, RemovalWork, ResourceRecord, SealedContext, StateError,
-    StateErrorKind, StatePort, StateWrite,
+    Ageing, Committed, FoundJobs, HistoryCut, HistoryEntry, HostProfile, JobBelongings, JobCounts, JobCursor,
+    JobMatch, JobPage, JobQuery, JobRecord, QueueRecord, RemovalWork, ResourceRecord, SealedContext,
+    StateError, StateErrorKind, StatePort, StateWrite,
 };
 use bw_core::response::ProbeResponse;
 use bw_core::time::Timestamp;
@@ -21,9 +21,10 @@ use crate::{
 
 #[async_trait]
 impl StatePort for SqliteStore {
-    async fn commit(&self, writes: Vec<StateWrite>) -> Result<(), StateError> {
+    async fn commit(&self, writes: Vec<StateWrite>) -> Result<Committed, StateError> {
         self.run(move |connection| queries::commit(connection, writes))
-            .await
+            .await?;
+        Ok(Committed::without_checkpoint())
     }
 
     async fn queues(&self) -> Result<Vec<QueueRecord>, StateError> {

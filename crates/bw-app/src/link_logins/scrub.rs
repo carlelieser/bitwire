@@ -64,7 +64,7 @@ async fn settle(jobs: &Jobs) -> Result<(), AppError> {
     jobs.state.purge().await?;
     jobs.state.scrub_backups().await?;
     let cleared = StateWrite::DeleteSetting(OWED_MARK.to_owned());
-    jobs.state.commit(vec![cleared]).await?;
+    jobs.write(vec![cleared]).await?;
     Ok(())
 }
 

@@ -28,6 +28,7 @@ mod removing;
 mod running;
 mod staged;
 mod trust;
+mod write;
 
 pub(crate) use arrange::Edit;
 pub use arrange::Placement;
@@ -150,7 +151,7 @@ impl Jobs {
         let before = edited(&mut job, change);
         let mut writes = extra;
         writes.extend(stored(&job, &before));
-        self.state.commit(writes).await?;
+        self.write(writes).await?;
         self.bandwidth.follow(&job);
         Ok(job)
     }
@@ -173,7 +174,7 @@ impl Jobs {
             changed.push(job);
         }
         writes.extend(extra);
-        self.state.commit(writes).await?;
+        self.write(writes).await?;
         changed.iter().for_each(|job| self.bandwidth.follow(job));
         Ok(changed)
     }
@@ -208,7 +209,7 @@ impl Jobs {
             writes.extend(waiting.writes(progress.job));
             taken.push(waiting);
         }
-        let stored = self.state.commit(writes).await;
+        let stored = self.write(writes).await;
         if stored.is_err() {
             taken.into_iter().for_each(Waiting::restore);
         }
