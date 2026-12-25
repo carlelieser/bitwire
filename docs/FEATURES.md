@@ -2487,8 +2487,10 @@ torrents).
 
 | Platform | Click | Right-click |
 | --- | --- | --- |
-| macOS | Opens the menu | Opens the menu |
-| Windows, Linux | Shows or hides the main window | Opens the menu |
+| macOS, Linux | Opens the menu | Opens the menu |
+| Windows | Shows or hides the main window | Opens the menu |
+
+On Linux a double click opens the menu too, and never shows or hides the window; **Open Bitwire** in the menu shows it.
 
 **Icon states:**
 
@@ -2584,8 +2586,7 @@ list it was sent in: the window numbers each list it sends from its
 generation, which grows with every one, and runs only a token of the latest
 list that the shell answered it had kept. A token of an earlier list, one
 the shell dropped, and one the window never sent show the toast "That
-Plugins menu item is no longer available." On Windows and Linux the menu is drawn by the same
-code as the macOS one; only the click on the icon differs (above).
+Plugins menu item is no longer available." On Windows and Linux the menu is drawn by the same code as the macOS one; only a click on the Windows icon differs (above).
 
 **Dock and taskbar:**
 
