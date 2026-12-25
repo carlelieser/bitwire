@@ -18,12 +18,26 @@ pub struct MemoryCredentials {
     is_unavailable: AtomicBool,
     is_unreadable: AtomicBool,
     is_held: watch::Sender<bool>,
+    are_creates_held: watch::Sender<bool>,
+    are_deletes_refused: AtomicBool,
 }
 
 impl MemoryCredentials {
     /// Makes every later fetch wait until released, or releases them.
     pub fn set_held(&self, is_held: bool) {
         self.is_held.send_replace(is_held);
+    }
+
+    /// Makes every later create wait until released, or releases them. A
+    /// create dropped while it waits stores nothing.
+    pub fn set_creates_held(&self, are_held: bool) {
+        self.are_creates_held.send_replace(are_held);
+    }
+
+    /// Makes every later delete fail, as a keychain that refuses to remove
+    /// an entry does, or work again.
+    pub fn set_deletes_refused(&self, are_refused: bool) {
+        self.are_deletes_refused.store(are_refused, Ordering::SeqCst);
     }
 
     /// Makes every later call fail, or work again.
@@ -84,6 +98,8 @@ impl CredentialPort for MemoryCredentials {
     }
 
     async fn create(&self, reference: &CredentialRef, secret: &Secret) -> Result<(), CredentialError> {
+        let mut are_held = self.are_creates_held.subscribe();
+        let _ = are_held.wait_for(|are_held| !are_held).await;
         self.check(reference)?;
         match self.lock().entry(reference.0.clone()) {
             Entry::Occupied(_) => Err(CredentialError::exists(reference)),
@@ -92,5 +108,17 @@ impl CredentialPort for MemoryCredentials {
                 Ok(())
             }
         }
+    }
+
+    async fn delete(&self, reference: &CredentialRef) -> Result<(), CredentialError> {
+        self.check(reference)?;
+        if self.are_deletes_refused.load(Ordering::SeqCst) {
+            return Err(CredentialError::new(
+                reference,
+                "the keychain refused the removal",
+            ));
+        }
+        self.lock().remove(&reference.0);
+        Ok(())
     }
 }

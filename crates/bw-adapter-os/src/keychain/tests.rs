@@ -4,7 +4,7 @@
 //! fetches of the same reference share the call in flight. The store is chosen inside the crate, so no build
 //! of Bitwire can point the keychain anywhere but the system's.
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use bw_core::ports::{CredentialErrorKind, CredentialPort};
 use bw_core::request::{CredentialRef, Secret};
@@ -17,6 +17,14 @@ fn memory_store() -> keyring_core::Result<Arc<CredentialStore>> {
     Ok(mock::Store::new()?)
 }
 
+/// One in-memory store every keychain built on it shares.
+fn shared_store() -> keyring_core::Result<Arc<CredentialStore>> {
+    static STORE: OnceLock<Arc<CredentialStore>> = OnceLock::new();
+    Ok(Arc::clone(
+        STORE.get_or_init(|| mock::Store::new().expect("a memory store")),
+    ))
+}
+
 fn missing_store() -> keyring_core::Result<Arc<CredentialStore>> {
     Err(Error::NotSupportedByStore("no keychain on this host".to_owned()))
 }
@@ -24,6 +32,32 @@ fn missing_store() -> keyring_core::Result<Arc<CredentialStore>> {
 #[tokio::test]
 async fn the_keychain_meets_the_contract() {
     contract::credentials::run(&Keychain::on("bitwire-test", memory_store)).await;
+}
+
+#[tokio::test]
+async fn a_delete_removes_only_the_entry_of_its_exact_name_under_its_own_service() {
+    let ours = Keychain::on("bitwire-test", shared_store);
+    let theirs = Keychain::on("another-app", shared_store);
+    let key = CredentialRef("request-context-key-00".to_owned());
+    let near = CredentialRef("request-context-key-001".to_owned());
+    let secret = Secret::new("key");
+    for (keychain, reference) in [(&ours, &key), (&ours, &near), (&theirs, &key)] {
+        keychain.create(reference, &secret).await.expect("create");
+    }
+
+    ours.delete(&key).await.expect("delete");
+
+    assert_eq!(ours.fetch(&key).await, Ok(None), "the entry is still there");
+    assert_eq!(
+        ours.fetch(&near).await,
+        Ok(Some(secret.clone())),
+        "a longer name went too"
+    );
+    assert_eq!(
+        theirs.fetch(&key).await,
+        Ok(Some(secret)),
+        "another service's entry went too"
+    );
 }
 
 #[tokio::test]
