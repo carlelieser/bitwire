@@ -22,3 +22,9 @@ add-unknown-outcome = { $count ->
     [one] Bitwire lost its connection to the engine before hearing back, so { $count } download may or may not have been added. Check the list once it reconnects, before adding them again.
    *[other] Bitwire lost its connection to the engine before hearing back, so { $count } downloads may or may not have been added. Check the list once it reconnects, before adding them again.
 }
+
+## Files a start of the app was given that aren't on a drive of this computer: on a network share, or a drive Windows can't tell (FEATURES F-1.3, P-116).
+
+# An info toast, one for each such file.
+# $name (file name) The file's own name, never its server, share or folder.
+add-file-not-on-this-computer = { $name } isn't on a drive of this computer, so Bitwire didn't open it. Copy it to this computer, then open it.
