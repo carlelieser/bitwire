@@ -3541,6 +3541,11 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
   direct write anywhere else in `apps/desktop/src`, on every system's
   code: a structural guard on the shell's output paths outside
   `logged.rs`, not a pattern over free strings, so it fits A-141 (d).
+  It is not a proof: it does not see a renamed import, `io::stderr` used
+  as a value, a raw descriptor write, a panic's message through the
+  default hook (#301), or a child process that inherits stdio; it knows
+  test code by file name; and it counts braces in literals and after
+  `//`, so a test module holding a lone `'{'` fails it loudly.
 
 ### 12.3 Security
 

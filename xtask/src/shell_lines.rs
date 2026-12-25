@@ -10,13 +10,27 @@
 //! guard on the shell's output paths, not a pattern over free text
 //! (A-141 (d)).
 //!
-//! It reads lines, not Rust, so it does not see:
+//! It is a structural guard, not a proof. It reads lines, not Rust, so it
+//! does not see:
 //! - a call split across lines between its name and its `!` or `(`;
 //! - a write through a macro of the shell's own, or through a writer it was
 //!   handed (`std::io::Write` on an `impl Write`);
 //! - a call after a `//` on its line, as in a link inside a string;
+//! - a renamed import (`use std::io::stderr as err`, `use std::eprintln as
+//!   e`), or `io::stderr` used as a value (`let open = io::stderr;`);
+//! - a write to the raw descriptor (`libc::write(2, …)`,
+//!   `File::from_raw_fd(2)`, opening `/dev/stderr`);
+//! - a panic's message, which the default hook `bw_crash` chains to writes
+//!   to stderr (#301);
+//! - a child process that inherits the shell's stdio;
+//! - test code it knows by file name only (`tests/`, `tests.rs`,
+//!   `*_tests.rs`), so a file so named must be declared only under
+//!   `#[cfg(test)]`.
 //!
-//! and it counts a call named inside a string literal.
+//! It counts a call named inside a string literal, and it counts braces in
+//! literals and after `//`, so a test module whose literals hold a lone
+//! brace (`'{'`) fails loudly: move such a literal into a `const` outside
+//! the module, or into a `*_tests.rs` file.
 
 use std::fmt;
 use std::fs;

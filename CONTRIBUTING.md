@@ -230,7 +230,13 @@ when `apps/desktop/src` is missing or holds no file to read. The shell
 writes each line through
 `logged::said("fixed words")`, `logged::failed("what", Why::…)`, or, for a
 window's line the activation code builds, `logged::window_line`, so one
-sink sees them all.
+sink sees them all. The check is a structural guard, not a proof: it
+cannot see a renamed import, `io::stderr` used as a value, a raw
+descriptor write, a panic's message through the default hook (#301), or
+a child process that inherits stdio, and it knows test code by file name,
+so declare a `tests.rs`, `*_tests.rs` or `tests/` file only under
+`#[cfg(test)]`. It counts braces in literals and after `//`, so a test
+module holding a lone `'{'` fails it loudly.
 
 ## Dependencies
 
