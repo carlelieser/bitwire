@@ -22,11 +22,17 @@
 
 .palette-list {
   --palette-row: var(--control-height);
-  max-height: calc(var(--palette-rows) * var(--palette-row));
-  margin: 0;
-  padding: var(--space-1);
+  position: relative;
+  /* The gap below sits outside the scrolling box, so no sliver of the next row shows in it. */
+  margin: 0 0 var(--space-1);
+  padding: var(--space-1) var(--space-1) 0;
   overflow-y: auto;
   list-style: none;
+}
+
+/* The list's own lower edge, so it stays put while rows scroll under it. */
+.palette-list[data-more="true"] {
+  box-shadow: inset 0 -8px 8px -8px var(--ink-muted);
 }
 
 .palette-heading {
