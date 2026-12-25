@@ -3,6 +3,7 @@
 import { createEffect, on } from "solid-js";
 
 import { isComposingKey } from "../../components/composition";
+import type { Problem } from "../../engine/errors";
 import { message } from "../../i18n";
 import { ChoiceSetting } from "../EngineFields";
 import { createDraft } from "../draft";
@@ -32,7 +33,7 @@ interface TextFieldProps {
   label: string;
   messageId: string;
   text: string;
-  problem: string | undefined;
+  problem: Problem | undefined;
   /** The row shows a message, a problem or what fixes the value, for the field to point to. */
   isDescribed: boolean;
   isDisabled: boolean;

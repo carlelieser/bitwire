@@ -24,6 +24,11 @@ function idleJob(index: number, now: number): JobView {
   return job(id, { name: `${state}-example-${index + 1}.zip`, queue: QUEUE_DEFAULT, state, totalBytes: GB, completedBytes: done ? GB : GB / 4, createdAt: now - index, position: index, ...(done ? { completedAt: now - index } : {}) });
 }
 
+/** `count` downloads, none of them running. */
+export function listOf(count: number, now: number): SampleJobs {
+  return { jobs: Array.from({ length: count }, (_, index) => idleJob(index, now)), retrying: [], held: [] };
+}
+
 /** Every hundredth job runs, so running rows are spread down the whole list. */
 export function manyJobs(now: number): SampleJobs {
   const spacing = MANY_JOBS / RUNNING_JOBS;

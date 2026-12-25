@@ -2,6 +2,7 @@
 
 import { createSignal } from "solid-js";
 
+import type { Refusal } from "../../engine/errors";
 import type { SettingsPatchParams } from "../../engine/rpc.gen";
 import { type ProxyField, type ProxyRefusal, proxyRefusal } from "./refusal";
 
@@ -26,10 +27,10 @@ export function createRefusals(isShown: (field: ProxyField) => boolean) {
       }
     },
     /** The text under `field`; a refusal of a row that is not shown reads under Mode, which always is. */
-    problemOf: (field: ProxyField): string | undefined => {
+    problemOf: (field: ProxyField): Refusal | undefined => {
       const current = refusal();
       const isOrphan = field === "mode" && current !== undefined && !isShown(current.field);
-      return current?.field === field || isOrphan ? current?.text : undefined;
+      return current?.field === field || isOrphan ? current : undefined;
     },
   };
 }

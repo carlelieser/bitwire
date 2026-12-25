@@ -4,6 +4,7 @@
 
 import { createEffect, createSignal, on } from "solid-js";
 
+import type { Problem } from "../engine/errors";
 import { parseRate } from "../limits/rate";
 import { rateProblem, rateSetting } from "../limits/rateDraft";
 import type { EngineSettingsStore } from "./engine";
@@ -31,7 +32,7 @@ export function withoutPreset(presets: readonly string[], index: number): string
 /** The list in effect, what is typed to add, and why the last change was refused. */
 export function createPresetEditor(engine: EngineSettingsStore) {
   const [text, setText] = createSignal("");
-  const [problem, setProblem] = createSignal<string>();
+  const [problem, setProblem] = createSignal<Problem>();
   const presets = () => engine.view()?.[PRESETS] ?? [];
   createEffect(on(engine.resets, () => (setText(""), setProblem(undefined)), { defer: true }));
   const save = async (next: string[]) => {

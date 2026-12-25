@@ -4,6 +4,7 @@ import { createEffect, createSignal, on, Show } from "solid-js";
 
 import { Button, Select, type SelectOption, Stepper, Switch } from "../components";
 import { isComposingKey } from "../components/composition";
+import { type Problem, problemText } from "../engine/errors";
 import type { SettingsView } from "../engine/rpc.gen";
 import { message } from "../i18n";
 import { createFolderPick } from "../folderPick";
@@ -46,7 +47,7 @@ export function NumberSetting(props: { engine: EngineSettingsStore; setting: Key
 
 /** An engine setting that is on or off. */
 export function EngineSwitchSetting(props: { engine: EngineSettingsStore; setting: KeysOf<boolean>; label: string }) {
-  const [problem, setProblem] = createSignal<string>();
+  const [problem, setProblem] = createSignal<Problem>();
   const change = async (isOn: boolean) => setProblem(await props.engine.patch({ [props.setting]: isOn }));
   return (
     <Row label={props.label} messageId={`${props.setting}-message`} problem={problem()} fixedBy={props.engine.fixedBy(props.setting)}>
@@ -63,7 +64,7 @@ export interface ChoiceSettingProps<Key extends KeysOf<string>> {
 }
 
 export function ChoiceSetting<Key extends KeysOf<string>>(props: ChoiceSettingProps<Key>) {
-  const [problem, setProblem] = createSignal<string>();
+  const [problem, setProblem] = createSignal<Problem>();
   const change = async (value: string) => setProblem(await props.engine.patch({ [props.setting]: value }));
   const current = () => props.engine.view()?.[props.setting];
   return (
@@ -96,7 +97,7 @@ export function FolderSetting(props: FolderSettingProps) {
     send: (folder) => props.engine.patch({ "storage.default_dir": folder }),
   });
   createEffect(on(props.engine.resets, draft.clear, { defer: true }));
-  createEffect(() => props.onProblem?.(draft.problem()));
+  createEffect(() => props.onProblem?.(textOf(draft.problem())));
   const commit = async (text: string) => {
     if (props.onEmptied !== undefined && text.trim() === "") {
       props.onEmptied();
@@ -126,11 +127,13 @@ export function FolderSetting(props: FolderSettingProps) {
 
 const FOLDER_MESSAGE_ID = "storage.default_dir-message";
 
+const textOf = (problem: Problem | undefined): string | undefined => (problem === undefined ? undefined : problemText(problem));
+
 interface FolderInputProps {
   label: string;
   text: string;
   /** The message under the field, which the field points to. */
-  problem: string | undefined;
+  problem: Problem | undefined;
   /** A refusal of the folder held elsewhere: the field takes the focus when it appears. */
   refusal: string | undefined;
   isDisabled: boolean;

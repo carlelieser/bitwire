@@ -2,9 +2,12 @@ import { render, screen, within } from "@solidjs/testing-library";
 import { createSignal, Show } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 
-import { unknownOutcome } from "../engine/errors";
+import { LinkError, refusalOf, unknownOutcome } from "../engine/errors";
 import { person } from "../testing/user";
 import { ConfirmDialog, type ConfirmDialogProps } from "./ConfirmDialog";
+
+/** What a held change answers when its connection closed before the engine did. */
+const lostOutcome = () => refusalOf(new LinkError({ kind: "closed", cause: "reset", outcome: "unknown" }, { generation: 1, isStale: false }), "closed");
 
 function open(props: Partial<ConfirmDialogProps> = {}) {
   const onClose = vi.fn();
@@ -58,7 +61,7 @@ describe("a held confirm dialog whose answer never came (P-122)", () => {
   const alertOf = () => within(screen.getByRole("alertdialog")).getByRole("status");
 
   it("says so as a warning in its own words, with the focus on the safe button, and takes the press again", async () => {
-    const onConfirm = vi.fn(async () => unknownOutcome());
+    const onConfirm = vi.fn(async () => lostOutcome());
     const { onClose, user } = open({ ...warn, onConfirm });
 
     await user.click(screen.getByRole("button", { name: "Remove" }));
@@ -72,11 +75,21 @@ describe("a held confirm dialog whose answer never came (P-122)", () => {
   });
 
   it("uses the engine's words for it when the dialog has none of its own", async () => {
-    open({ isHeld: true, onConfirm: async () => unknownOutcome() });
+    open({ isHeld: true, onConfirm: async () => lostOutcome() });
 
     await person().click(screen.getByRole("button", { name: "Remove" }));
 
     expect(alertOf().textContent).toBe(unknownOutcome());
+  });
+
+  it("takes a refusal that only has the same words for a failure, as the typed outcome alone is unknown", async () => {
+    open({ ...warn, onConfirm: async () => unknownOutcome() });
+
+    await person().click(screen.getByRole("button", { name: "Remove" }));
+
+    const failure = within(screen.getByRole("alertdialog")).getByRole("alert");
+    expect(failure.textContent).toBe(unknownOutcome());
+    expect(failure.closest("[data-severity]")?.getAttribute("data-severity")).toBe("danger");
   });
 });
 

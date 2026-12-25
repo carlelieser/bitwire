@@ -4,6 +4,7 @@
 
 import { type Accessor, createSignal } from "solid-js";
 
+import type { Problem } from "../engine/errors";
 import type { Outcome } from "./engine";
 import type { Checked } from "./values";
 
@@ -16,8 +17,8 @@ export interface DraftOptions<Value> {
 
 export function createDraft<Value>(options: DraftOptions<Value>) {
   const [draft, setDraft] = createSignal<string>();
-  const [problem, setProblem] = createSignal<string>();
-  /** The text the engine refused; it is not sent again until it is edited. */
+  const [problem, setProblem] = createSignal<Problem>();
+  /** The text the engine refused for its value; it is not sent again until it is edited. A refusal that was not of the value (P-157) leaves it unset, so Enter or blur sends it again. */
   let refused: string | undefined;
   /** Drops what was typed, such as after a reset or on `Esc`. */
   const clear = () => {
@@ -30,7 +31,7 @@ export function createDraft<Value>(options: DraftOptions<Value>) {
     isSending = true;
     const refusal = await options.send(value);
     isSending = false;
-    refused = refusal === undefined ? undefined : text;
+    refused = refusal === undefined || refusal.canRetry ? undefined : text;
     // A refused text stays in the field with the reason, until it is edited or `Esc` restores the saved value.
     setDraft(refusal === undefined ? undefined : text);
     setProblem(refusal);

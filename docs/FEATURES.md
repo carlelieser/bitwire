@@ -1771,7 +1771,7 @@ position, text, and action for each message.
     not have been added. …"; for one whose name is not known, "1 download".
   - Job action: "Bitwire lost its connection to the engine before hearing
     back, so {name} may or may not have been {paused / resumed / removed /
-    moved / retried / restarted / re-downloaded}. Check it once Bitwire
+    moved / retried / re-downloaded}. Check it once Bitwire
     reconnects." For several: "{n} downloads may or may not have been
     {verb}." A move or removal sent in runs counts in {n} only the run that
     was lost; the runs never sent are told in the same toast, "{m} more
@@ -1782,8 +1782,10 @@ position, text, and action for each message.
     Bitwire reconnects." {setting} is the row's label; the row then shows what
     the engine reports after it reconnects.
   - A welcome step's write: "Bitwire lost its connection to the engine before
-    hearing back, so {step}'s choices may or may not have been saved. Check
-    them once Bitwire reconnects." {step} is the step's name; the alert keeps
+    hearing back, so the choices on the {step} step may or may not have been
+    saved. Check them once Bitwire reconnects." {step} is the step's title as
+    this document names the steps ("Download folder", "Browser integration",
+    "Startup", "Privacy"); the alert keeps
     **Try again** and never says the settings haven't changed.
   - Anything else, Reset all settings and Restore defaults among them:
     "Bitwire lost its connection to the engine before hearing back, so it
@@ -2617,7 +2619,7 @@ Linux shows neither; no standard interface covers them.
 | Layout | Section list on the left (200 pt) with a search field filtering settings; section content on the right |
 | Saving | Every change applies immediately; no Save button. Text and number fields apply on blur or `Enter`. A number field is saved on `Enter` or when it loses focus, never per arrow step or click of its + and − buttons, which put the focus in the field; `Esc` restores the saved value |
 | Invalid value | Field message, error, under the field; the previous value stays |
-| Engine rejects a change | Field message, error, with the engine's reason; a text or number field keeps what was typed until it is edited, and `Esc` restores the saved value; a switch or select reverts |
+| Engine rejects a change | Field message, error, with the engine's reason; a text or number field keeps what was typed until it is edited, and `Esc` restores the saved value; a switch or select reverts. A refusal of the value itself (`invalid_input`, `invalid_params`, a rule) is not sent again until the field is edited; a refusal that is not about the value (the engine away, a lost connection with an unknown outcome, a store failure) is sent again on `Enter` or on leaving the field, with no edit, and while the engine is away the message reads "Bitwire couldn't save {setting}: {reason}." |
 | Engine disconnected | Inline alert, warning, atop the content: "Settings are unavailable while the engine is disconnected." with **Restart engine**; engine settings disabled, per-client settings stay editable |
 | Scope | Engine settings ([ARCHITECTURE §12.4](ARCHITECTURE.md#124-configuration)) apply to every client; Appearance, Notifications, and settings marked *client* are stored per client |
 | Reset | Each section ends with **Restore defaults**, behind a confirmation dialog |

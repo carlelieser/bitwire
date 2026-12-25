@@ -88,6 +88,45 @@ export function isOutcomeUnknown(error: unknown): boolean {
   return error instanceof LinkError && error.isOutcomeUnknown;
 }
 
+/** Why a change was not made, in words, as the call's failure typed: never recognised by its text. */
+export interface Refusal {
+  text: string;
+  /** The engine may have made the change before the connection closed (P-122): the text is P-122's, and it is a warning, not a failure. */
+  isUnknown: boolean;
+  /** The refusal was not of the value sent (the engine away, an unknown outcome, a store failure), so sending it again can work (P-157). */
+  canRetry: boolean;
+}
+
+/** What says why something was not done: a plain failure in words, or a typed refusal. */
+export type Problem = string | Refusal;
+
+/** The words of a problem. */
+export function problemText(problem: Problem): string {
+  return typeof problem === "string" ? problem : problem.text;
+}
+
+/** Whether a problem is a change the engine may have made before the connection closed. */
+export function isUnknownProblem(problem: Problem): boolean {
+  return typeof problem !== "string" && problem.isUnknown;
+}
+
+/** The kinds of engine refusal of a store, which the same value does not meet twice. */
+const STORE_KINDS: ReadonlySet<string> = new Set(["storage", "internal"]);
+
+/** Whether sending the same value again can work: the engine was away or its store failed, and no engine judged the value. */
+function isNotOfValue(error: unknown): boolean {
+  if (error instanceof EngineError) {
+    return error.data !== undefined && STORE_KINDS.has(error.data.kind);
+  }
+  return error instanceof LinkError;
+}
+
+/** `error` as a refusal with `text`, which an unknown outcome replaces with P-122's words. */
+export function refusalOf(error: unknown, text: string): Refusal {
+  const isUnknown = isOutcomeUnknown(error);
+  return { text: isUnknown ? unknownOutcome() : text, isUnknown, canRetry: isNotOfValue(error) };
+}
+
 /** Whether `error` is a call lost with an older connection than the newest the window has heard of: it says nothing of the one the window has now (#373). */
 export function isStale(error: unknown): boolean {
   return error instanceof LinkError && error.isStale;
