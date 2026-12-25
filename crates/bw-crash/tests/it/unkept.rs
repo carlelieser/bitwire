@@ -1,9 +1,5 @@
-//! A client writes in the data folder only once the engine's start would
-//! keep it as it is (#553). On a volume that keeps no modes the engine
-//! refuses it (82), so a client's hook makes no `crashes/` and no lock
-//! there, and a crash in that state writes nothing there; it waits in
-//! memory, as before the check passes. A private data folder gets its
-//! `crashes/` as before.
+//! On a volume that keeps no modes the engine refuses the data folder, so a
+//! client's hook writes nothing there and a crash's report waits in memory.
 
 use std::fs;
 use std::path::Path;
@@ -13,8 +9,6 @@ use bw_private::test_support::keep_no_modes_under;
 
 use crate::support::{data_folder, installed, panic_with};
 
-/// A data folder of the user's, owner-only as set, on a volume that reads
-/// back `0755` for everything in it.
 fn on_a_volume_without_modes() -> tempfile::TempDir {
     let data = data_folder();
     keep_no_modes_under(data.path(), 0o755);

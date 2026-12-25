@@ -1,13 +1,8 @@
-//! The folder of reports: each under a name of its own, by its time and
-//! the process that wrote it, never written over; the newest ten kept, and
-//! the current run's beyond them while it runs; and the owner's alone.
-
 use bw_core::time::Timestamp;
 use bw_crash::{KEPT, Location, Process, Report, Reports, Saved};
 
 use crate::support::{from_an_earlier_run, held, names_in, ours, report_of};
 
-/// `names`, sorted as [`names_in`] gives them.
 fn sorted(names: impl IntoIterator<Item = String>) -> Vec<String> {
     let mut names: Vec<String> = names.into_iter().collect();
     names.sort_unstable();
@@ -85,7 +80,6 @@ fn a_report_is_named_by_its_time_and_process_and_listed_newest_first() {
     assert_eq!(names_in(&dir.path().join("crashes")), sorted(left));
 }
 
-/// A report of a panic not known to be fatal, from `file`.
 fn not_fatal_from(file: &str) -> Report {
     Report {
         fatal: false,
@@ -97,7 +91,6 @@ fn not_fatal_from(file: &str) -> Report {
     }
 }
 
-/// The reports saved, as listed.
 fn listed(reports: &Reports) -> Vec<Report> {
     let saved = reports.list().expect("list");
     let read = |saved: &Saved| serde_json::from_str(&reports.text(saved).expect("read")).expect("a report");
@@ -204,9 +197,6 @@ fn a_report_makes_no_data_folder_that_is_gone() {
     assert!(!gone.exists());
 }
 
-/// A report's name that is a link to a file outside the folder, there
-/// before the list or swapped in after it, is never listed nor read
-/// through (#553); an ordinary report beside it still is.
 #[cfg(unix)]
 #[test]
 fn a_report_that_links_outside_the_folder_is_neither_listed_nor_read() {

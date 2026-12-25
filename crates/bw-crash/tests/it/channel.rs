@@ -1,6 +1,3 @@
-//! A report's channel (A-125): `beta` for a version with a pre-release
-//! part, `stable` for a plain one, as the update feeds publish them.
-
 use bw_crash::Channel;
 
 #[test]

@@ -1,7 +1,6 @@
-//! A report's stack, walked in the panic (ARCHITECTURE §12.2): resolved to
-//! symbols while the panic has the process's one turn at reading them, and
-//! otherwise, as on Windows always, each frame's module and offset, the
-//! modules named once the walk is over.
+//! Symbols are resolved only while the panic holds the process's one turn
+//! at reading them; otherwise, and always on Windows, frames are a module
+//! and an offset.
 
 use std::cell::Cell;
 use std::ffi::c_void;
@@ -10,18 +9,15 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use crate::module::{self, Places};
 use crate::report::Frame;
 
-/// The most frames a report holds; a deeper stack keeps its innermost.
+/// A deeper stack keeps its innermost frames.
 const MAX_FRAMES: usize = 128;
 
 thread_local! {
-    /// Whether this thread is walking its stack, and so holds backtrace's
-    /// lock: no module is named meanwhile.
+    /// Holds backtrace's lock, so no module is named meanwhile.
     static IS_TRACING: Cell<bool> = const { Cell::new(false) };
 }
 
-/// The process's one turn at reading symbols, given back when dropped.
-/// While another holds it, a panic's report has unresolved frames, so two
-/// panics at once never enter the system's symbol reader together (A-125).
+/// Two panics at once never enter the system's symbol reader together.
 #[must_use = "the turn lasts only while the value is kept"]
 pub struct SymbolTurn(());
 
@@ -31,7 +27,6 @@ const READS_SYMBOLS: bool = !cfg!(windows);
 
 static IS_READING_SYMBOLS: AtomicBool = AtomicBool::new(false);
 
-/// The process's turn at reading symbols; none while another holds it.
 /// Code that reads symbols outside a panic takes it first.
 pub fn symbol_turn() -> Option<SymbolTurn> {
     IS_READING_SYMBOLS
@@ -46,24 +41,18 @@ impl Drop for SymbolTurn {
     }
 }
 
-/// The frames of a walk, each with the base of the module it is in when
-/// it is unresolved; none for a resolved frame, which has no module.
 #[derive(Default)]
 struct Walked {
     frames: Vec<Frame>,
     bases: Vec<Option<usize>>,
 }
 
-/// The current thread's stack, innermost first: resolved while this panic
-/// has the turn at reading symbols, unresolved otherwise.
 pub(crate) fn frames(places: &Places) -> Vec<Frame> {
     frames_with(|_, base| base, module::path_of, places)
 }
 
-/// [`frames`], with each unresolved frame's module base given by `base_of`
-/// (from its address and the one the walk read) and each module's path by
-/// `path_of`. The modules are named once the walk is over and has given
-/// back backtrace's lock, once for each module (see [`module::path_of`]).
+/// Modules are named only after the walk gives back backtrace's lock, once
+/// per module.
 fn frames_with(
     base_of: impl Fn(usize, Option<usize>) -> Option<usize>,
     path_of: impl FnMut(usize) -> Option<String>,
@@ -91,7 +80,6 @@ fn frames_with(
     walked.named(path_of, places)
 }
 
-/// `frame`'s symbols, one for each function inlined into it.
 fn push_resolved(frame: &backtrace::Frame, frames: &mut Vec<Frame>) {
     let mut is_resolved = false;
     backtrace::resolve_frame(frame, |symbol| {
@@ -112,7 +100,6 @@ impl Frame {
         }
     }
 
-    /// The frame at `ip` in the module at `base`, its module named later.
     fn unresolved(ip: usize, base: Option<usize>) -> Self {
         Self {
             symbol: None,
@@ -123,8 +110,6 @@ impl Frame {
 }
 
 impl Walked {
-    /// The frames, each named after its module's base, asking `path_of`
-    /// once for each module, however many frames are in it.
     fn named(self, mut path_of: impl FnMut(usize) -> Option<String>, places: &Places) -> Vec<Frame> {
         let Self { mut frames, bases } = self;
         let mut named: Vec<(usize, Option<String>)> = Vec::new();
@@ -145,7 +130,7 @@ impl Walked {
     }
 }
 
-/// How far `ip` is past `start`: an offset, never an address.
+/// An offset, never an address.
 fn offset(ip: usize, start: usize) -> Option<u64> {
     u64::try_from(ip.checked_sub(start)?).ok()
 }
@@ -159,14 +144,11 @@ mod tests {
     const OWN: usize = 0x1000;
     const HOOK: usize = 0x2000;
 
-    /// The base of the next frame walked: every other frame in each of two
-    /// modules.
     fn every_other_frame(walked: &Cell<usize>) -> Option<usize> {
         walked.set(walked.get() + 1);
         Some(if walked.get().is_multiple_of(2) { OWN } else { HOOK })
     }
 
-    /// The path of the module at `base`: Bitwire's own, or a hook's.
     fn path_in_two_modules(base: usize) -> String {
         let path = if base == OWN {
             r"C:\Bitwire\bitwired.exe"

@@ -1,12 +1,8 @@
-//! A run writes at most ten reports not known to be fatal; past them each
-//! is counted, and a fatal one is written all the same (A-125).
-
 use bw_core::time::Timestamp;
 use bw_crash::{Location, NOT_FATAL_PER_RUN, Process, Report, Reports};
 
 use crate::support::{fatal_by_time, held, report_of};
 
-/// A report not known to be fatal, of a panic from line `line`.
 fn not_fatal_at(line: u32) -> Report {
     Report {
         fatal: false,
@@ -18,8 +14,6 @@ fn not_fatal_at(line: u32) -> Report {
     }
 }
 
-/// Keeps a report not known to be fatal from each line of `lines`, each in
-/// a second of its own, the line's.
 fn keep_not_fatal(reports: &Reports, lines: std::ops::RangeInclusive<u32>) {
     for line in lines {
         reports

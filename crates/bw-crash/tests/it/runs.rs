@@ -1,8 +1,5 @@
-//! Each writing process holds its run's lock in the folder; another's
-//! pruning leaves a running process's reports, removes them once its run is
-//! over, and removes the locks of runs that are over (A-125). The running
-//! process is played here by a lock this test holds on a file of its own,
-//! as the system tells one open file's lock from another's.
+//! The running process is played by a lock this test holds on a file of its
+//! own, as the system tells one open file's lock from another's.
 
 use std::fs::{File, TryLockError};
 use std::path::Path;
@@ -12,8 +9,6 @@ use bw_crash::{Process, Reports};
 
 use crate::support::{from_an_earlier_run, held, names_in, ours, report_of};
 
-/// The lock of process 1's run that started at `start`, held until the
-/// file is dropped.
 fn running_as_process_1(folder: &Path, start: i64) -> File {
     std::fs::create_dir_all(folder).expect("folder");
     let file = File::create(folder.join(format!("run-1-{start}.lock"))).expect("lock file");
@@ -21,7 +16,6 @@ fn running_as_process_1(folder: &Path, start: i64) -> File {
     file
 }
 
-/// Process 1's reports of `seconds`, as [`names_in`] gives them.
 fn of_process_1(seconds: std::ops::Range<i64>) -> impl Iterator<Item = String> {
     seconds.map(|second| format!("{second}-1-0.json"))
 }

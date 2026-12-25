@@ -1,7 +1,3 @@
-//! Which places a report names (ARCHITECTURE §12.2): a file of Bitwire's
-//! source by its relative path, written with `/`; never a folder of the
-//! build machine or of the person.
-
 use bw_crash::Location;
 
 #[test]

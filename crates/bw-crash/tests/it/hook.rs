@@ -1,6 +1,3 @@
-//! The panic hook: a report while the switch is on, of fixed fields only,
-//! and the hook before it run once all the same.
-
 use std::path::Path;
 
 use bw_crash::{Channel, Process, Report};
@@ -64,7 +61,7 @@ fn a_panic_writes_one_report_of_the_fixed_fields() {
         .iter()
         .filter_map(|frame| frame.symbol.as_deref())
         .collect();
-    // Windows reads no symbol in a panic (`symbols::on_windows_…`).
+    // Windows reads no symbol in a panic.
     let is_named = |symbol: &&str| symbol.contains("panic_with");
     assert!(cfg!(windows) || symbols.iter().any(is_named), "{symbols:?}");
 }
@@ -108,8 +105,6 @@ fn nothing_of_the_person_is_written_neither_the_message_nor_a_folder() {
     assert_no_user_name(&written, &users);
 }
 
-/// The names the user is known by here, of three letters or more: the
-/// system's user name, and the last folder of the home.
 fn user_names() -> Vec<String> {
     let last_folder = |home: String| Some(Path::new(&home).file_name()?.to_str()?.to_owned());
     let named = ["USER", "USERNAME"].map(|name| std::env::var(name).ok());
@@ -118,8 +113,7 @@ fn user_names() -> Vec<String> {
     names.filter(|name| name.len() >= 3).collect()
 }
 
-/// No string of `written` is one of `users`, or has one as a folder: a
-/// name alone is matched whole, as a short one such as `dev` can be part
+/// A name alone is matched whole, as a short one such as `dev` can be part
 /// of a symbol.
 fn assert_no_user_name(written: &[&str], users: &[String]) {
     for user in users {
@@ -155,7 +149,6 @@ fn a_report_that_cannot_be_written_leaves_the_panic_as_it_was() {
     assert_eq!(previous_calls(), 1, "the hook before ours");
 }
 
-/// The files under `folder` whose bytes hold `needle`, by name.
 fn holding(folder: &Path, needle: &str) -> Vec<String> {
     let mut found = Vec::new();
     for entry in std::fs::read_dir(folder).expect("a folder").flatten() {
@@ -177,8 +170,6 @@ fn holding(folder: &Path, needle: &str) -> Vec<String> {
     found
 }
 
-/// The capture token (ARCHITECTURE §9.1) reaches no report, even from a
-/// panic whose message holds it.
 #[test]
 fn a_token_in_a_panic_message_reaches_no_report() {
     let dir = tempfile::tempdir().expect("temp dir");

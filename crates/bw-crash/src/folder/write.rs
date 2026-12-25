@@ -1,6 +1,5 @@
-//! Writing a report in a folder this process holds, and pruning it: every
-//! name reached through the folder's checked handle, so a link planted at
-//! one is never followed, replaced or removed (#489).
+//! Every name is reached through the folder's checked handle, so a link
+//! planted at one is never followed, replaced or removed.
 
 use std::fs::File;
 use std::io::{self, Write};
@@ -12,9 +11,6 @@ use super::run::{Held, Kept};
 use super::saved::{PARTIAL, Saved};
 use super::{KEPT, NAMES_TRIED};
 
-/// Writes `kept` in the folder `held` is, then removes the oldest beyond
-/// [`KEPT`]: a report not known to be fatal is only counted past this
-/// run's cap, and left out when this run wrote one in that second already.
 pub(super) fn keep(held: &mut Held, next: &mut u64, kept: &Kept) -> io::Result<()> {
     if !kept.report.fatal && (held.count_if_capped() || held.wrote_at(kept.at)) {
         return Ok(());
@@ -24,13 +20,9 @@ pub(super) fn keep(held: &mut Held, next: &mut u64, kept: &Kept) -> io::Result<(
     remove_oldest(&held.crashes, Some(held))
 }
 
-/// Writes `kept` under this process's next name of its second that nothing
-/// in the folder has, finished, half written or a link: one left by an
-/// earlier run, or held open by another program, is passed over, never
-/// replaced. The name is this process's own, by its id, so no other writes
-/// it while this one runs, unless two running processes have one id, as
-/// two containers on one data volume can: the rename that ends the write
-/// replaces a file made between the check and it.
+/// A taken name is passed over, never replaced. Two processes with one id,
+/// as two containers on one data volume can have, can still race; the
+/// rename that ends the write then replaces the other's file.
 fn write_new(crashes: &CheckedFolder, next: &mut u64, kept: &Kept) -> io::Result<Saved> {
     let text = serde_json::to_vec_pretty(&kept.report).map_err(io::Error::other)?;
     let mut refused = io::Error::new(io::ErrorKind::AlreadyExists, "every name tried is taken");
@@ -55,13 +47,9 @@ fn write_new(crashes: &CheckedFolder, next: &mut u64, kept: &Kept) -> io::Result
     Err(refused)
 }
 
-/// Removes the files older than the newest [`KEPT`] of every run,
-/// running or over, reports and half-written ones alike, but never one
-/// of a running process's: this run's, whatever the clock said when
-/// they were written, and those another process holds its run's lock
-/// for stay beyond them while that run lasts. The lock of a run that is
-/// over goes too, and only the user's own files go. `ours` is this run,
-/// none once it is over.
+/// Never removes a running process's reports: this run's, whatever the
+/// clock said when they were written, and those of runs whose lock another
+/// process holds.
 pub(super) fn remove_oldest(crashes: &CheckedFolder, ours: Option<&Held>) -> io::Result<()> {
     let names = crashes.names()?;
     let own_lock = ours.map_or("", |held| held.lock.name());

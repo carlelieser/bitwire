@@ -1,12 +1,7 @@
-//! Reading symbols in a panic (A-125): one panic at a time reads them, one
-//! that comes meanwhile writes its frames unresolved, and Windows reads
-//! none, naming each frame's module by its file name alone, or `other`.
-
 use bw_crash::{Report, Reports};
 
 use crate::support::{installed, on_thread, panic_with};
 
-/// The reports saved, newest first.
 fn saved_reports(reports: &Reports) -> Vec<Report> {
     let saved = reports.list().expect("list");
     saved
