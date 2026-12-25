@@ -1894,15 +1894,41 @@ Known limits:
 - A data folder an earlier elevated run left owned by the Administrators group
   is refused as another's. Files are opened with `GENERIC_WRITE` alone, which
   some network shares do not honour as expected.
-- On Windows nothing here has run (#285); the unverified facts are the list in
-  #308's description and #285: W-1 to W-8 (the elevated owner and `O:<user
-  SID>` accepted without a privilege; a NULL owner; a repair reaching what is
-  already in the folder; FAT32 and exFAT; `\\?\` paths in the security calls;
-  `CREATE_NEW` on a link; the `P`/`PAI` rendering; `whoami` and the built-in
-  accounts), the owner of a link opened as a reparse point, std seeing a
-  junction as a link and `canonicalize` resolving it, the engine opening the
-  database and the lock by `canonicalize`'s `\\?\` path, and the rights an
-  access list is rendered with, on which "others could write" rests.
+- On Windows nothing here has run (#285). The unverified facts, the same list
+  as #308's description:
+  - W-1: the owner of objects an elevated admin token makes, and that `O:<user
+    SID>` in a creation descriptor is accepted without a privilege.
+  - W-2: that a descriptor with no owner reads back as a NULL owner with
+    `ERROR_SUCCESS`.
+  - W-3: that `SetNamedSecurityInfoW` on the folder reaches what is already in
+    it.
+  - W-4: what the owner and access list read as on FAT32 and exFAT.
+  - W-5: that the security calls take `\\?\` paths and follow a junction to
+    the folder it names.
+  - W-6: that `CREATE_NEW` fails on a link or reparse point at the final name
+    instead of following it.
+  - W-7: that the read-back is rendered with exactly `P` or `PAI` and the
+    given entries, after `CreateDirectoryW` and after `SetNamedSecurityInfoW`.
+  - W-8: that the rendering writes aliases such as `LA` for the built-in
+    accounts.
+  - That a link opened with `FILE_FLAG_OPEN_REPARSE_POINT |
+    FILE_FLAG_BACKUP_SEMANTICS` and `READ_CONTROL` gives the link's own owner,
+    and that std's `symlink_metadata` reports a junction as a link.
+  - That `std::fs::canonicalize` resolves a junction to its target, in `\\?\`
+    form.
+  - That the engine opens its database and its lock by that `\\?\` path
+    (N3-7).
+  - The rights an access list is rendered with (two-letter rights or a hex
+    mask), on which "others could write" rests; and so that a folder others
+    may write in, such as one under `C:\` or `D:\`, is refused with 83.
+  - The `SECURITY_ATTRIBUTES` use, taken from the "Creating a DACL" sample.
+  - That `GetTokenInformation`'s size probe fails with
+    `ERROR_INSUFFICIENT_BUFFER`.
+  - That `TokenUser` is the same SID in the elevated and filtered tokens.
+  - That `DeleteFileW` uses POSIX delete semantics on recent NTFS.
+  - That `GetNamedSecurityInfoW`'s descriptor is freed with `LocalFree`, and
+    that `GetSecurityInfo` works on a pipe handle with `SE_KERNEL_OBJECT`.
+  - That `D:\` grants Authenticated Users Modify by default.
 
 | Scope     | Allows                                                             |
 | --------- | ------------------------------------------------------------------ |
@@ -3601,7 +3627,7 @@ is the empty list.
 `bw_core::exit` status, and the first line it writes on stderr is the
 marked one, `bitwired: refused: {"kind": …, "reason": …}`: the kind
 (`already_running`, `newer_database`, `invalid_settings`,
-`invalid_policy`, the three `data_folder_*` of §9.1, or none) and the reason only, such as the file or
+`invalid_policy`, the three `data_folder_*` and `others_can_change` of §9.1, or none) and the reason only, such as the file or
 variable and the rule it breaks. Its own `bitwired: <reason>` line and
 its notices, such as a `config.toml` it does not read, come after. The
 line is JSON, so a line break in the reason is escaped and the reason
