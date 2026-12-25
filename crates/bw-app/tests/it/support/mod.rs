@@ -29,6 +29,7 @@ mod streams;
 pub mod swarm;
 pub mod undo;
 pub mod verifying;
+pub mod view_actor;
 pub mod view_jobs;
 pub mod view_model;
 pub mod view_oracle;

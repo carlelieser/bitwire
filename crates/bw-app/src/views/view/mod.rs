@@ -199,6 +199,11 @@ impl View {
         !entered.is_empty() || !changed.is_empty()
     }
 
+    /// Makes the next change a reset, whatever is pending.
+    pub fn reset(&mut self) {
+        self.pending.reset();
+    }
+
     fn window_rows(&self) -> Vec<JobId> {
         self.rows(self.window.start, self.window.len())
     }

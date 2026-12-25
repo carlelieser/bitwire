@@ -1,7 +1,7 @@
 //! The window moves and resets the view reports (A-86, A-135), and
 //! whether rows are pending.
 
-use bw_app::views::{Emitted, SelectOp, Target, Totals, TotalsNews};
+use bw_app::views::{Emitted, MAX_OPS, SelectOp, Target, Totals, TotalsNews};
 use bw_core::job::State;
 use bw_core::ports::JobMatch;
 
@@ -141,4 +141,26 @@ fn a_bytes_only_change_leaves_no_rows_pending() {
     jobs.get_mut(id(1)).state = State::Active;
     view.refresh(jobs.seen(id(1), &JobMatch::default()));
     assert!(view.has_rows_pending());
+}
+
+/// A-135 (#241 round 2): a reset pending, from a new query or from more
+/// ops than one change holds, is rows pending until it is taken.
+#[test]
+fn a_pending_reset_is_rows_pending_until_taken() {
+    let jobs = lettered(3);
+    let mut view = open(&by_name(), &jobs);
+    let query = queued_by_name();
+    assert!(view.update(query.clone(), &jobs.members(&query.filter)));
+    assert!(view.has_rows_pending());
+    assert!(matches!(view.take(), Some(Emitted::Reset { .. })));
+    assert!(!view.has_rows_pending());
+    let mut jobs = numbered(0);
+    let mut view = open(&by_name(), &jobs);
+    for number in 1..=u64::try_from(MAX_OPS).expect("small") + 1 {
+        jobs.put(job(number, &format!("{number:06}")), Default::default());
+        view.refresh(jobs.seen(id(number), &JobMatch::default()));
+    }
+    assert!(view.has_rows_pending());
+    assert!(matches!(view.take(), Some(Emitted::Reset { .. })));
+    assert!(!view.has_rows_pending());
 }
