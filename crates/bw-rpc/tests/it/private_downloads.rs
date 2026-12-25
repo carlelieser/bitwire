@@ -90,3 +90,34 @@ async fn job_update_cannot_change_private() {
     assert_eq!(error.code, ErrorKind::InvalidParams.code());
     assert_eq!(is_private(&mut peer, &id).await, Value::Null);
 }
+
+const MAGNET: &str = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567";
+
+/// The refusal of `job.add` for `params`, which adds nothing.
+async fn refusal(params: Value) -> Value {
+    let mut peer = held().await;
+    let error = peer.call("job.add", params).await.error.expect("refused");
+    assert_eq!(peer.ok("job.list", json!({})).await["jobs"], json!([]));
+    assert_eq!(error.code, ErrorKind::InvalidParams.code());
+    error.data
+}
+
+/// A private torrent is refused at the `private` that asked for it (A11),
+/// apart from the torrent gate, whose refusal names inputs, not a path.
+#[tokio::test(start_paused = true)]
+async fn a_torrent_shared_private_is_refused_at_options_private() {
+    let params = json!({ "inputs": [URL, MAGNET], "options": { "private": true } });
+
+    let data = refusal(params).await;
+
+    assert_eq!(data["path"], json!("options.private"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_torrent_entrys_own_private_is_refused_at_its_path() {
+    let inputs = json!([URL, { "input": MAGNET, "options": { "private": true } }]);
+
+    let data = refusal(json!({ "inputs": inputs })).await;
+
+    assert_eq!(data["path"], json!("inputs[1].options.private"));
+}
