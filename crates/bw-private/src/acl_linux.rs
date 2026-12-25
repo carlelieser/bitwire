@@ -12,7 +12,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 use std::ptr::null_mut;
 
-use crate::acl::{is_extended_posix, posix_base_mode};
+use crate::acl::{AccessList, is_extended_posix, posix_base_mode};
 
 const ACCESS: &CStr = c"system.posix_acl_access";
 /// What a folder passes to what is made in it.
@@ -53,12 +53,21 @@ pub(crate) fn has_extended(path: &Path) -> io::Result<bool> {
     Ok(is_extended || value(path, DEFAULT)?.is_some())
 }
 
-/// Linux folders above are checked by their mode alone: a named entry
-/// that may write shows in the group bits through the mask, and a list
-/// beyond the three entries keeps a group from passing as the user's
-/// private one ([`crate::is_private_group`]).
+/// Linux folders above are checked by their mode: a named entry that may
+/// write shows in the group bits through the mask. Their list is read only
+/// when the user's private group decides ([`access_list`]).
 pub(crate) fn lets_others_change(_: &Path, _: &[u32]) -> io::Result<bool> {
     Ok(false)
+}
+
+/// The folder's `system.posix_acl_access`: none on a volume that keeps no
+/// lists, and not read on any other failure.
+pub(crate) fn access_list(path: &Path) -> AccessList {
+    match value(path, ACCESS) {
+        Ok(None) => AccessList::Absent,
+        Ok(Some(bytes)) => AccessList::Posix(bytes),
+        Err(_) => AccessList::Unread,
+    }
 }
 
 /// `mode` with its group bits as the group's own entry gives them.

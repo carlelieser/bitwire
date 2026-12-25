@@ -12,6 +12,7 @@ use std::path::Path;
 
 use nix::unistd::{Gid, Uid, User};
 
+use crate::above::above_folder;
 use crate::{
     Account, Accounts, Found, Group, Maker, Object, Owner, ROOT, UnixFolder, acl_native, is_owner_only_mode,
     is_safe_above, is_trusted_owner, lets_others_write_unix,
@@ -96,7 +97,7 @@ impl Maker for Native {
     fn is_safe_from(&self, path: &Path) -> io::Result<bool> {
         let user = effective_uid();
         for folder in path.ancestors() {
-            let found = unix_folder(folder, &fs::metadata(folder)?)?;
+            let found = above_folder(folder, &fs::metadata(folder)?, self);
             if !is_safe_above(found, user, self) || acl_native::lets_others_change(folder, &[user, ROOT])? {
                 return Ok(false);
             }
