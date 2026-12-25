@@ -4,6 +4,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use super::Connection;
+use super::stops::KeepsStopping;
 use crate::link::{EngineInfo, Failure};
 use crate::tray::{Tray, face::Link};
 
@@ -20,12 +21,15 @@ pub struct SessionInfo {
 }
 
 /// Start failed, as every window is told it: why, and the generation of the
-/// last connection opened, 0 before the first (#433).
+/// last connection opened, 0 before the first (#433); and how the engine's
+/// last session ended, when it is the engine that keeps stopping (#604).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct StartFailed {
     #[serde(flatten)]
     pub failure: Failure,
     pub generation: u64,
+    #[serde(flatten)]
+    pub stops: Option<KeepsStopping>,
 }
 
 /// What a window joining is told when no session opens: the shell's state,
@@ -53,7 +57,8 @@ pub(super) enum Change {
 /// Tells every window, and the tray, of `change`, which a window joining
 /// later starts from.
 pub(super) fn announce<R: Runtime>(app: &AppHandle<R>, change: Change) {
-    app.state::<Connection>().current.record(&change);
+    let connection = app.state::<Connection>();
+    connection.current.record(&change, connection.clock.now());
     app.state::<Tray>().set_link(match change {
         Change::Connected { .. } => Link::Connected,
         Change::Restarting => Link::Restarting,
