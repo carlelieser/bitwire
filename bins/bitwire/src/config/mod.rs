@@ -99,7 +99,7 @@ async fn reset(client: &mut Session, keys: &[String]) -> Result<Reply, Failure> 
     let params = SettingsResetParams { keys: named };
     let view = match client.settings_reset(&params).await {
         Ok(view) => view,
-        Err(error) => return Err(refusal::of_reset(error, client).await),
+        Err(error) => return Err(refusal::of_reset(error, keys, client).await),
     };
     let settings = Settings::new(view.clone())?;
     let text = match keys {

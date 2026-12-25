@@ -2,9 +2,12 @@
 //! lack a key added since (ARCHITECTURE §15, Updates: clients of a
 //! different version keep working).
 
+use std::sync::Arc;
+
+use bw_core::api::ErrorKind;
 use serde_json::Value;
 
-use crate::support::settings_fake::{ADDED_SINCE, answering, earlier_settings, run_against};
+use crate::support::settings_fake::{ADDED_SINCE, answering, earlier_settings, refusal, run_against};
 use crate::support::{Ran, pairs};
 
 /// Runs `bitwire args` against a fake that answers `settings.get` with
@@ -46,5 +49,58 @@ async fn get_of_the_key_the_earlier_engine_lacks_says_so() {
     let ran = against_earlier(&["config", "get", ADDED_SINCE]).await;
 
     assert_eq!((ran.code, ran.out.as_str()), (1, ""));
-    assert_eq!(ran.err, "error: the engine's settings have no welcome.version\n");
+    assert_eq!(ran.err, MISSING);
+}
+
+const MISSING: &str = "error: the running engine has no setting welcome.version\n\
+    hint: the engine is from an earlier build than this bitwire; restart Bitwire so both are the same version.\n";
+
+/// Runs `bitwire args` against the earlier engine, which refuses `method`
+/// as `kind` with `reason` and answers `settings.get` with its settings.
+async fn refused_by_earlier(
+    method: &'static str,
+    (kind, reason): (ErrorKind, &'static str),
+    args: &[&str],
+) -> Ran {
+    let settings = earlier_settings().await;
+    let answer = Arc::new(move |request: &bw_core::api::Request| {
+        if request.method == method {
+            return refusal(request, kind, reason);
+        }
+        bw_core::api::Response::success(request.id.clone(), settings.clone())
+    });
+    run_against(answer, args).await
+}
+
+// The engine's own refusal of a key it lacks (bw-app `Settings::reset`).
+const NOT_A_SETTING: (ErrorKind, &str) = (ErrorKind::InvalidInput, "welcome.version is not a setting");
+
+#[tokio::test]
+async fn set_of_the_key_the_earlier_engine_lacks_says_so() {
+    let ran = refused_by_earlier(
+        "settings.patch",
+        NOT_A_SETTING,
+        &["config", "set", ADDED_SINCE, "1"],
+    )
+    .await;
+
+    assert_eq!((ran.code, ran.out.as_str(), ran.err.as_str()), (1, "", MISSING));
+}
+
+// How an engine from before `welcome.version` refuses a patch of a field
+// its params lack.
+#[tokio::test]
+async fn set_refused_as_params_the_earlier_engine_does_not_take_says_so() {
+    let refused = (ErrorKind::InvalidParams, "`welcome.version` is not valid");
+
+    let ran = refused_by_earlier("settings.patch", refused, &["config", "set", ADDED_SINCE, "1"]).await;
+
+    assert_eq!((ran.code, ran.out.as_str(), ran.err.as_str()), (1, "", MISSING));
+}
+
+#[tokio::test]
+async fn reset_of_the_key_the_earlier_engine_lacks_says_so() {
+    let ran = refused_by_earlier("settings.reset", NOT_A_SETTING, &["config", "reset", ADDED_SINCE]).await;
+
+    assert_eq!((ran.code, ran.out.as_str(), ran.err.as_str()), (1, "", MISSING));
 }

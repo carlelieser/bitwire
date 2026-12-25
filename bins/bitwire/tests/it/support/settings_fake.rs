@@ -5,7 +5,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use bw_core::api::{Request, Response};
+use bw_core::api::{ErrorKind, Request, Response, RpcError};
 use serde_json::Value;
 
 use super::fake::{serve, welcome};
@@ -37,6 +37,11 @@ pub async fn this_build_settings() -> Value {
 /// Answers every call with `settings`.
 pub fn answering(settings: Value) -> Arc<dyn Fn(&Request) -> Response + Send + Sync> {
     Arc::new(move |request| Response::success(request.id.clone(), settings.clone()))
+}
+
+/// A refusal of `request` of `kind`, saying `reason`.
+pub fn refusal(request: &Request, kind: ErrorKind, reason: &str) -> Response {
+    Response::failure(request.id.clone(), RpcError::new(kind, reason))
 }
 
 /// Runs `bitwire args` against a fake that welcomes the hello and answers

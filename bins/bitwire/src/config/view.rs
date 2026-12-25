@@ -51,15 +51,17 @@ impl Settings {
         SETTING_KINDS
             .iter()
             .map(|(key, _)| (*key).to_owned())
-            .filter(|key| self.values.contains_key(key))
+            .filter(|key| self.has(key))
             .collect()
+    }
+
+    pub fn has(&self, key: &str) -> bool {
+        self.values.contains_key(key)
     }
 
     /// `key`'s value; a key the engine's build lacks is a failure.
     pub fn held(&self, key: &str) -> Result<&Value, Failure> {
-        self.values
-            .get(key)
-            .ok_or_else(|| Failure::new(exit::FAILURE, format!("the engine's settings have no {key}")))
+        self.values.get(key).ok_or_else(|| missing(key))
     }
 
     pub fn value(&self, key: &str) -> &Value {
@@ -72,6 +74,13 @@ impl Settings {
             origin: None,
         })
     }
+}
+
+/// A setting of this build that the running engine's build lacks.
+pub fn missing(key: &str) -> Failure {
+    Failure::new(exit::FAILURE, format!("the running engine has no setting {key}")).hint(
+        "the engine is from an earlier build than this bitwire; restart Bitwire so both are the same version.",
+    )
 }
 
 fn sources_of(sources: Option<Value>) -> Result<SettingSources, Failure> {
