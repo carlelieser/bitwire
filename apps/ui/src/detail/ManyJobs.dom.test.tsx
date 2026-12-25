@@ -123,10 +123,11 @@ describe("the pane over 1,000 selected downloads", () => {
     const capped = within(menu)
       .getAllByRole("menuitem")
       .filter((item) => item.getAttribute("aria-disabled") === "true");
-    expect(capped.map((item) => item.textContent?.trim())).toEqual(["Open", "Reveal", "Copy URL", "Edit…"]);
-    expect(capped.map(describedBy)).toEqual(Array(4).fill("Select at most 1,000 downloads for these."));
-    const last = menu.lastElementChild as HTMLElement;
-    expect(last.textContent).toBe("Select at most 1,000 downloads for these.");
+    expect(capped.map((item) => item.textContent?.trim())).toEqual(["Re-download", "Open", "Reveal", "Copy URL", "Edit…"]);
+    expect(capped.map(describedBy)).toEqual(Array(5).fill("Select at most 1,000 downloads for these."));
+    const last = [...menu.querySelectorAll("p, [role='menuitem']")].at(-1);
+    expect(last?.textContent).toBe("Select at most 1,000 downloads for these.");
+    expect(last?.getAttribute("role")).toBeNull();
     expect(within(menu).queryByRole("menuitem", { name: "Select at most 1,000 downloads for these." })).toBeNull();
   });
 
