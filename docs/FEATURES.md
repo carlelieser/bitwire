@@ -1756,17 +1756,31 @@ position, text, and action for each message.
   - Add: "Bitwire lost its connection to the engine before hearing back, so
     {n} downloads may or may not have been added. Check the list once it
     reconnects, before adding them again." For one: "…so {name} may or may
-    not have been added. …"
+    not have been added. …"; for one whose name is not known, "1 download".
   - Job action: "Bitwire lost its connection to the engine before hearing
     back, so {name} may or may not have been {paused / resumed / removed /
-    moved / retried}. Check it once Bitwire reconnects." For several: "{n}
-    downloads may or may not have been {verb}."
+    moved / retried / restarted / re-downloaded}. Check it once Bitwire
+    reconnects." For several: "{n} downloads may or may not have been
+    {verb}." A move or removal sent in runs counts in {n} only the run that
+    was lost; the runs never sent are told in the same toast, "{m} more
+    weren't {verb}." ("1 more wasn't {verb}." for one), and the runs already
+    done are not counted.
   - Settings change: "Bitwire lost its connection to the engine before
     hearing back, so {setting} may or may not have been saved. Check it once
     Bitwire reconnects." {setting} is the row's label; the row then shows what
     the engine reports after it reconnects.
-  - Anything else: "Bitwire lost its connection to the engine before hearing
-    back, so it can't tell whether that worked. Check once it reconnects."
+  - A welcome step's write: "Bitwire lost its connection to the engine before
+    hearing back, so {step}'s choices may or may not have been saved. Check
+    them once Bitwire reconnects." {step} is the step's name; the alert keeps
+    **Try again** and never says the settings haven't changed.
+  - Anything else, Reset all settings and Restore defaults among them:
+    "Bitwire lost its connection to the engine before hearing back, so it
+    can't tell whether that worked. Check once it reconnects."
+- A call the shell never sent, because the connection had already closed or
+  the write failed, is a failure the window states as one: it was not done.
+- Restart engine whose stop fails leaves the engine running and the window as
+  it was, with a toast where Restart was pressed: "Bitwire couldn't restart
+  the engine: {reason}. It's still running."
 
 **Engine errors.** A refused call reaches the window as the engine's code,
 message, and data ([ARCHITECTURE §9.3](ARCHITECTURE.md#93-errors)), never as

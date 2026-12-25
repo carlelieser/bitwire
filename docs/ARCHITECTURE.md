@@ -3258,17 +3258,30 @@ deltas rather than full snapshots:
   only once its engine was seen to stop:
   - Restart engine, Restart to update with an update to install, and Stop
     engine stop the engine first (it exits, or the data folder's lock is
-    released) and only then end the session. A stop that fails keeps the
-    session, its generation, and the calls out on it, and the restart,
-    update, or stop is reported as failed.
+    released) and only then end the session. A restart, or an update, tells
+    the windows `restarting` before the stop. A stop that fails keeps the
+    session, its generation, and the calls out on it; a restart or an
+    update then tells the windows `connected` again with the same session
+    and generation, and is refused with the reason `notStopped`, so a
+    window stays as it was and says the engine still runs. A restart
+    pressed while one is under way does nothing but answer with the
+    session it leaves.
   - Restart to update with nothing to install (no update kept, or a damaged
     one) stops nothing and keeps the session.
   - The events stream ending alone ends nothing: the shell opens it again on
     the same session, at once and then after 1, 2 and 4 s, as a window
-    reconnects, then sends the windows `events.resync` (A-130), so nothing
-    missed stays missed; the generation is unchanged. The session, and its
-    generation, end only when the stream cannot be opened again or the call
-    connection has closed too.
+    reconnects, then sends the windows `events.resync` with `seq: 0`
+    (A-130), so nothing missed stays missed and the new stream's numbers,
+    which start again at 1, are taken; the generation is unchanged. The
+    shell's own followers of the settings (crash reports, the clipboard
+    watch) read them again on it, and the tray follows
+    again whenever its stream ends. The waits carry over from one reopen to
+    the next and start again only once a stream has stayed open 30 s, so a
+    stream that keeps ending is not reopened at once each time; the log
+    says so once each such streak. The session, and its generation, end
+    only when the stream cannot be opened again or the call connection has
+    closed too; calls still out on it are then rejected when the next
+    connection opens, as any older connection's are.
   - Otherwise a generation ends when the call connection closes: the engine
     stopped, or the connection broke.
 
@@ -3276,9 +3289,11 @@ deltas rather than full snapshots:
   has failed: one whose connection broke with that connection's `closed`
   cause, and one still waiting for its reply as `closed` with the cause
   `connection aborted`, though the engine may have carried it out. Every
-  `closed` rejection carries `outcome: "unknown"`, so a window never says
-  such a call failed (FEATURES §5.1 "Feedback components"); a refusal, or a
-  call never sent, carries none.
+  `closed` rejection of a call that was sent carries `outcome: "unknown"`,
+  so a window never says such a call failed (FEATURES §5.1 "Feedback
+  components"). A refusal carries none, and neither does a call never sent,
+  because the client had already closed or its write failed
+  (`ClientError::NotSent`): that one was certainly not done.
   The UI may see a reconnection before a failure of a call sent on the old
   connection; both carry the connection's generation.
   Each window's transport keeps the newest generation it has been told of,
