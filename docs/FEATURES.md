@@ -1519,11 +1519,10 @@ licensed component (see [ARCHITECTURE §15](ARCHITECTURE.md#15-build-and-release
 
 #### Welcome flow
 
-This is not built yet: until it is, every launch, the first included, opens on the main window, and Settings → General has no way to run the flow.
+The flow is built only in part: steps 3 (Browser integration), 4 (Startup) and 5 (Privacy) are not built yet, and until they are it shows without them; it can't be run again from Settings → General yet.
 
 Shown on first launch, before the main window's content. Every step has a
-default and a **Skip**; **Skip setup** on any step applies the defaults for
-the remaining steps. Re-runnable from Settings → General. Restoring every setting to its default leaves the flow finished; only a new data folder shows it again on its own.
+default and a **Skip**. A step's choices apply when **Continue** (or **Done**, on the last step) is pressed; **Skip** leaves its settings as they were when the step opened, **Back** returns without applying them, and **Skip setup** skips every remaining step, so on a first run each keeps its default. Re-runnable from Settings → General. Restoring every setting to its default leaves the flow finished; only a new data folder shows it again on its own.
 It shows on the first launch with a new data folder; a data folder in which a download was ever added, or that holds a setting the person changed, a queue they created, or an installed plugin, or that the browser extension has connected to, when this version first opens it, counts as set up. Run again, it starts from the current values and changes only what is changed in it. A step with nothing to offer is left out, as the browser step is when no browser's extension can be installed yet.
 
 | Step | Contents                                                                 | Default                      |
@@ -1534,13 +1533,19 @@ It shows on the first launch with a new data folder; a data folder in which a do
 | 4. Startup | **Launch at login** toggle; explains that the engine keeps scheduled and active downloads running while the window is closed | Off |
 | 5. Privacy | **Keep crash reports** switch, with a plain description of what a report holds and that nothing is sent (F-7.3) | Off |
 
-Finishing lands on the **All** view with its first-run empty state.
+Finishing the first run lands on the **All** view with its first-run empty state; finishing a re-run returns to the view the person was on. Every way the first run ends lands on **All**: **Done**, **Skip**, **Skip setup**, **Open Bitwire anyway**, and the flow closing because another window set it up. The one exception is a request made while the flow was open for a view or a download to show, which is carried out after the flow and so decides where the window lands; the add dialog opens over **All**.
+
+While the engine has not said whether the data folder is set up, the window shows its skeleton, with the connection banner and status text as the window has them. When the answer cannot be read, or the engine stops first, the main window shows and the flow shows again at the next start. Once the main window shows it stays, even if the mark is cleared meanwhile. A mark that a variable, a flag or the policy fixes is final and the flow never writes it: fixed at the current version or above, there is no flow; fixed below it, the flow shows and **Done**, **Skip** and **Skip setup** close it for this run without writing the mark (a step's held choices are still written, in one write, without it). A settings answer without the mark counts as set up. If the mark is set from another window while the flow is open, the flow closes to the main window, nothing from the flow is saved, and a toast says "Bitwire was set up from another window, so setup closed."
+
+If the engine refuses the last write (from **Continue**, **Done** or **Skip setup**) and the refusal is not about a field, the step stays and an alert shows "Bitwire couldn't save your setup: {reason}." with **Try again**, which sends what the step holds then, **Open Bitwire anyway**, which opens the main window and keeps nothing from the flow, and the line "Setup will show again the next time Bitwire starts." The alert stays, with **Try again** busy and keeping focus, until the retry has an answer; a second refusal is a new alert, which is announced. Only a refusal about the download folder shows under the folder field, never in the alert, and focus moves to the field: that is a plain `invalid_input` that names no other setting, and it reads "Choose a folder that exists and that Bitwire can save to."; a path that is not full reads "Enter a full folder path." Every other refusal, whatever its kind, raises the alert with the engine's own reason, even when the write holds the folder. (Settings → General words any other refusal of the folder as "Bitwire couldn't use that folder: {reason}."; a plain `invalid_input` reads "Choose a folder that exists and that Bitwire can save to." there too.) Until the engine names the rule for a refused folder (issue #400), another stored setting that fails the engine's check on a write comes back as the same plain refusal and reads as the folder's. **Continue** and **Done** wait while a field holds text that fails its check, or the folder the engine refused, with the field's message showing, until the field is edited or another folder is chosen; clearing the folder field returns it to the folder in effect.
+
+Each step shows "Step {n} of {m}" under its title. {m} counts the steps that are built. Focus moves to the step's title when it opens, and finishing moves focus to the main window. A request from the tray, a notification, or a shortcut made while the flow is open brings the flow forward and is carried out when it ends. This holds for the add dialog, a view or a download to show, and the Settings shortcut (`⌘,` / `Ctrl+,`). It is not built yet for what the shell opens at once: the tray's **Settings…**, the macOS app menu's **Settings…**, and **Add download…** while the main window is hidden or minimized each open their own window at once, over the flow (issue #401). The flow stays open behind them.
+
+Step texts: 1: "Welcome to Bitwire", "Downloads that resume, run on schedule, and keep going when the window is closed.", **Get started**, **Skip setup**. 2: "Where should downloads go?", with Settings → General's folder row and sorting switch. 4: "Start with your computer", with Settings' **Launch at login** switch and "Bitwire keeps scheduled and active downloads running while its window is closed."; a refused change shows "Bitwire couldn't change the login item: {reason}." under the switch, which goes back. Buttons **Back**, **Skip**, **Skip setup**, **Continue**, and **Done** on the last step.
 
 - **Accept:** each step is completable by keyboard alone; choosing **Skip
   setup** on step 1 leaves every setting at the defaults above; the flow does
   not appear on the second launch.
-
-This flow is not built yet: until it is, the first launch opens on the main window.
 
 #### Sidebar
 
@@ -2574,6 +2579,8 @@ Linux shows neither; no standard interface covers them.
 | Clipboard monitor | Switch; when on, an extension tag list | Off; `.iso .zip .dmg .exe .msi .7z .rar` | `clipboard.enabled`, `clipboard.extensions` |
 | Check for updates automatically | Switch, channel select (Stable, Beta), **Check now** with result text under it | On, Stable | `update.check`, `update.channel` |
 | Run setup again | Button | — | — |
+
+A refused download folder reads "Choose a folder that exists and that Bitwire can save to." for a plain refusal of the value, "Bitwire couldn't use that folder: {reason}." for any other refusal of the folder, or, for a path that is not full, "Enter a full folder path.", under the field and never with the setting's key.
 
 Updates: checks run a minute after the start and then daily, only while the
 switch is on. A newer release downloads by itself; then the status bar says
