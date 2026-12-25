@@ -76,8 +76,8 @@ fn show_printed(console: &mut Console<'_>, printed: &Printed, is_quiet: bool) ->
             .result(&printed.out)
             .map_err(|error| Failure::unwritten(&error))?;
     }
-    for message in &printed.errors {
-        console.error(message);
+    for failure in &printed.errors {
+        console.failure(failure);
     }
     if let Some(ended) = &printed.ended {
         console.failure(ended);

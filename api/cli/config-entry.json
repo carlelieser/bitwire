@@ -1,0 +1,27 @@
+{
+  "title": "bitwire config get --json and config set --json: one setting",
+  "description": "`key` is the setting's dotted key. `value` is that key's value as settings.get's SettingsView holds it, null for no speed limit or another unset value. `source` is the layer the value comes from, as settings.get's `sources` gives it.",
+  "type": "object",
+  "required": ["key", "value", "source"],
+  "properties": {
+    "key": { "type": "string" },
+    "value": { "description": "Of the key's kind: a number, a string, a boolean, a list, or null." },
+    "source": {
+      "type": "object",
+      "required": ["layer"],
+      "properties": {
+        "layer": {
+          "oneOf": [
+            { "const": "default", "type": "string" },
+            { "const": "file", "type": "string" },
+            { "const": "stored", "type": "string" },
+            { "const": "environment", "type": "string" },
+            { "const": "flag", "type": "string" },
+            { "const": "policy", "type": "string" }
+          ]
+        },
+        "origin": { "type": ["string", "null"] }
+      }
+    }
+  }
+}
