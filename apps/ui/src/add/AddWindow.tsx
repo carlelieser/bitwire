@@ -38,7 +38,7 @@ export function AddWindow(props: AddWindowProps) {
   return (
     <>
       <ToastHost queue={toasts} />
-      <ConnectionBanner connection={engine.connection()} onRestart={engine.restart} />
+      <ConnectionBanner connection={engine.connection()} onRestart={engine.restart} mainRegion={() => document.getElementById("add-inputs")} />
       <Show when={hasConnected()}>
         <PluginsProvider gateway={props.plugins} ports={props.shell} generation={engine.generation}>
           <StandaloneDialog {...props} />

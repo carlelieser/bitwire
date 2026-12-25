@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { SCENARIOS } from "../preview/scenario";
 import { useBrowserFocus } from "../testing/browserFocus";
-import { mountMainWindow } from "../testing/mainWindow";
+import { mountMainWindow, redrawn } from "../testing/mainWindow";
 import { person, settleReads } from "../testing/user";
 import type { Connection } from "./connection";
 import { ConnectionBanner } from "./ConnectionBanner";
@@ -59,7 +59,7 @@ describe("focus when the connection banner goes", () => {
     expect(document.activeElement).toBe(row());
   });
 
-  it("returns to where the person was when the banner appeared, not to what the Tab passed on the way to Restart", async () => {
+  it("returns to the last element the person tabbed to outside the banner, the one before Restart (P-145)", async () => {
     const window = openWindow();
     elsewhere().focus();
     window.stop();
@@ -67,6 +67,19 @@ describe("focus when the connection banner goes", () => {
     await person().tab({ shift: true });
     expect(document.activeElement).toBe(row());
     await pressRestartFromKeyboard();
+
+    expect(document.activeElement).toBe(row());
+  });
+
+  it("returns to the element the person clicked while the banner showed (P-145)", async () => {
+    const window = openWindow();
+    row()?.focus();
+    window.stop();
+    await person().click(elsewhere());
+
+    restartButton().focus();
+    await person().keyboard("{Enter}");
+    await settleReads();
 
     expect(document.activeElement).toBe(elsewhere());
   });
@@ -121,6 +134,31 @@ describe("focus when the connection banner goes", () => {
   });
 });
 
+/** The main window whose engine goes away before its list is read; the list is read only when `drawList` is called, so Restart engine brings the engine back with no list drawn yet. */
+async function openWithListToRead() {
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const { showView } = await mountMainWindow({ ...SCENARIOS.all, connection: { kind: "drops", afterMs: 3_000 } }, (engine) => {
+    const read = engine.jobList;
+    engine.jobList = async (params) => (await gate, read(params));
+  });
+  expect(document.querySelector(".job-grid")).toBeNull();
+  await vi.advanceTimersByTimeAsync(3_100);
+  return {
+    showView,
+    restart: async () => {
+      restartButton().focus();
+      await person().keyboard("{Enter}");
+      await settleReads();
+    },
+    drawList: async () => {
+      release();
+      await settleReads();
+      await redrawn();
+    },
+  };
+}
+
 describe("focus when the banner goes in the real windows", () => {
   it("goes back to the list it was on in the main window, which the reconnect does not build again (#441)", async () => {
     await mountMainWindow({ ...SCENARIOS.all, connection: { kind: "drops", afterMs: 3_000 } });
@@ -134,6 +172,51 @@ describe("focus when the banner goes in the real windows", () => {
 
     expect(screen.queryByRole("button", { name: "Restart engine" })).toBeNull();
     expect(document.activeElement).toBe(list);
+  });
+
+  it("moves once to the list when it draws after a restart, if the focus is still on the main region (P-145)", async () => {
+    const window = await openWithListToRead();
+    await window.restart();
+    expect(document.activeElement).toBe(document.querySelector("main.content"));
+
+    await window.drawList();
+
+    const list = document.querySelector(".job-grid");
+    expect(list).not.toBeNull();
+    expect(document.activeElement).toBe(list);
+    screen.getByRole("searchbox").focus();
+    await redrawn();
+    expect(document.activeElement).toBe(screen.getByRole("searchbox"));
+  });
+
+  it("never moves the focus when the list draws again later (P-158)", async () => {
+    const window = await openWithListToRead();
+    await window.restart();
+    await window.drawList();
+    expect(document.activeElement).toBe(document.querySelector(".job-grid"));
+    const content = document.querySelector("main.content") as HTMLElement;
+    window.showView("category:audio");
+    await redrawn();
+    expect(document.querySelector(".job-grid")).toBeNull();
+    content.focus();
+
+    window.showView("all");
+    await redrawn();
+
+    expect(document.querySelector(".job-grid")).not.toBeNull();
+    expect(document.activeElement).toBe(content);
+  });
+
+  it("leaves the focus where the person put it before the list drew (P-145)", async () => {
+    const window = await openWithListToRead();
+    await window.restart();
+    const search = screen.getByRole("searchbox");
+    search.focus();
+
+    await window.drawList();
+
+    expect(document.querySelector(".job-grid")).not.toBeNull();
+    expect(document.activeElement).toBe(search);
   });
 
   it("goes to the current step's heading in the welcome flow when the element before can't take focus", async () => {
