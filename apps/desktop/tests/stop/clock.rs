@@ -56,6 +56,14 @@ impl ManualClock {
         self.state.borrow().elapsed
     }
 
+    /// Waits until `count` sleeps on this clock are pending, so a test can
+    /// move the clock only once a task on another thread has begun its own.
+    #[allow(dead_code, reason = "the stop tests start no sleep on another thread")]
+    pub async fn sleeping(&self, count: usize) {
+        let mut state = self.state.subscribe();
+        drop(state.wait_for(|state| state.sleepers.len() >= count).await);
+    }
+
     /// Runs `work` to its end in this task. Whenever it is waiting while a
     /// sleep on this clock is pending, `before` sees the time the earliest
     /// one ends, and then the clock moves there. Nothing else moves it.

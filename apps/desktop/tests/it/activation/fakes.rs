@@ -12,8 +12,8 @@ use tauri::{App, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use crate::clock::ManualClock;
 
-pub(super) const START: &str = "/usr/bin/bitwire-desktop";
-pub(super) const LINK: &str = "https://a.example/one.iso";
+pub(crate) const START: &str = "/usr/bin/bitwire-desktop";
+pub(crate) const LINK: &str = "https://a.example/one.iso";
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Told {
@@ -26,10 +26,10 @@ pub(crate) enum Told {
 pub(crate) struct FakeActivator {
     pub(crate) told: Mutex<Vec<Told>>,
     /// `None` reads as the system that cannot tell.
-    pub(super) observed: Option<Observed>,
-    pub(super) is_active: AtomicBool,
-    pub(super) is_raise_refused: bool,
-    pub(super) lines: Mutex<Vec<String>>,
+    pub(crate) observed: Option<Observed>,
+    pub(crate) is_active: AtomicBool,
+    pub(crate) is_raise_refused: bool,
+    pub(crate) lines: Mutex<Vec<String>>,
 }
 
 impl FakeActivator {
@@ -110,7 +110,7 @@ impl UrgencyHint for Hint<'_> {
 }
 
 /// An app with its main window open, over `activator` and `clock`.
-pub(super) fn app_on(activator: &Arc<FakeActivator>, clock: &Arc<ManualClock>) -> App<MockRuntime> {
+pub(crate) fn app_on(activator: &Arc<FakeActivator>, clock: &Arc<ManualClock>) -> App<MockRuntime> {
     let app = mock_builder().build(mock_context(noop_assets())).expect("app");
     app.manage(Dock::default());
     app.manage(Tray::default());
@@ -134,7 +134,7 @@ pub(crate) fn presented(window: &str, token: Option<&str>) -> Told {
     }
 }
 
-pub(super) fn attention(window: &str, is_wanted: bool) -> Told {
+pub(crate) fn attention(window: &str, is_wanted: bool) -> Told {
     Told::Attention {
         window: window.to_owned(),
         is_wanted,
@@ -142,14 +142,14 @@ pub(super) fn attention(window: &str, is_wanted: bool) -> Told {
 }
 
 /// The desktop announcing a window again: the hint cleared, then set.
-pub(super) fn asked_anew(window: &str) -> [Told; 2] {
+pub(crate) fn asked_anew(window: &str) -> [Told; 2] {
     [attention(window, false), attention(window, true)]
 }
 
-pub(super) fn arguments(arguments: &[&str]) -> Vec<String> {
+pub(crate) fn arguments(arguments: &[&str]) -> Vec<String> {
     arguments.iter().map(|&argument| argument.to_owned()).collect()
 }
 
-pub(super) fn token_argument(token: &str) -> String {
+pub(crate) fn token_argument(token: &str) -> String {
     format!("{ARGUMENT}{token}")
 }

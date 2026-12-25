@@ -2,12 +2,14 @@
 //! stands in for it (FEATURES §5 "Tray and menu bar"), and first shows once
 //! its page has loaded (ARCHITECTURE §10.1).
 
+use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, PoisonError};
 
+use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Manager, Runtime, WebviewWindow, Window, WindowEvent};
 
 use crate::activation::{self, Activation, Trigger};
+use crate::appearance::{Asked, FirstAppearance, PAGE_PATIENCE, Pending};
 use crate::launch::{self, Appearance};
 use crate::notify;
 use crate::shell_settings::ShellSettings;
@@ -16,9 +18,25 @@ use crate::tray::Tray;
 pub const MAIN: &str = "main";
 
 /// *Always show in Dock*; off means only while the main window is open.
-#[derive(Default)]
 pub struct Dock {
     is_always_shown: AtomicBool,
+    /// Whether the Dock icon was last asked to show; macOS alone has one.
+    is_shown: AtomicBool,
+}
+
+impl Default for Dock {
+    fn default() -> Self {
+        Self {
+            is_always_shown: AtomicBool::new(false),
+            is_shown: AtomicBool::new(true),
+        }
+    }
+}
+
+impl Dock {
+    pub fn is_shown(&self) -> bool {
+        self.is_shown.load(Ordering::Relaxed)
+    }
 }
 
 pub fn main<R: Runtime>(app: &AppHandle<R>) -> Option<WebviewWindow<R>> {
@@ -37,8 +55,12 @@ pub fn is_main_attended<R: Runtime>(app: &AppHandle<R>) -> bool {
     })
 }
 
-/// Opens the main window, or brings it forward.
+/// Opens the main window, or brings it forward. Whatever shows it first
+/// ends this start's own first showing of it.
 pub fn show<R: Runtime>(app: &AppHandle<R>, activation: &Activation) {
+    if let Some(first) = app.try_state::<FirstAppearance>() {
+        drop(first.take());
+    }
     with_main(app, |window| {
         set_dock(app, true)?;
         window.unminimize()?;
@@ -47,47 +69,88 @@ pub fn show<R: Runtime>(app: &AppHandle<R>, activation: &Activation) {
     });
 }
 
-/// This start's request for the main window, until its page first loads.
-pub struct FirstAppearance {
-    pending: Mutex<Option<Pending>>,
-}
-
-struct Pending {
-    is_hidden: bool,
-    token: Option<String>,
-}
-
-impl FirstAppearance {
-    /// `token` is the activation token this start was given.
-    pub fn new(is_hidden: bool, token: Option<String>) -> Self {
-        let pending = Pending { is_hidden, token };
-        Self {
-            pending: Mutex::new(Some(pending)),
-        }
-    }
-
-    fn take(&self) -> Option<Pending> {
-        self.pending.lock().unwrap_or_else(PoisonError::into_inner).take()
-    }
-}
-
-/// The main window is created hidden and first shows here, when its page has
-/// loaded, so it never shows blank, with the token this start was given. A
-/// hidden start leaves it hidden where a tray icon can bring it back. Later
-/// loads change nothing.
+/// The main window, created hidden, first shows here, with the token this
+/// start was given: when its page has loaded, or after [`PAGE_PATIENCE`]
+/// without that. A hidden start leaves it hidden where a tray icon can bring
+/// it back. Once the window has shown, by this or anything earlier, nothing
+/// more happens.
 pub fn first_appear<R: Runtime>(app: &AppHandle<R>, has_tray: bool) {
-    let Some(Pending { is_hidden, token }) = app.state::<FirstAppearance>().take() else {
+    let Some(Pending { is_hidden, given }) =
+        app.try_state::<FirstAppearance>().and_then(|first| first.take())
+    else {
         return;
     };
     if launch::first_appearance(is_hidden, has_tray) == Appearance::Shown {
-        show(app, &Activation::new(Trigger::Start, token));
+        show(app, &Activation::given(Trigger::Start, given));
     }
 }
 
-/// The Dock icon stays hidden through a hidden start, as long as the window.
-pub fn before_first_appearance<R: Runtime>(app: &AppHandle<R>, is_hidden: bool) {
-    if is_hidden {
+/// Whether the main window counts as open for the Dock icon: shown, as
+/// `is_visible` says, or about to be by this start's first showing.
+pub fn is_main_open<R: Runtime>(app: &AppHandle<R>, is_visible: bool) -> bool {
+    let is_showing_due = app
+        .try_state::<FirstAppearance>()
+        .is_some_and(|first| first.is_window_due());
+    launch::is_window_open(is_visible, is_showing_due)
+}
+
+/// Whether this page load is the one the main window first shows after.
+pub fn is_first_showing_signal(label: &str, event: PageLoadEvent) -> bool {
+    label == MAIN && event == PageLoadEvent::Finished
+}
+
+/// The main page has loaded: the window first shows, asking `tray_check`
+/// whether a tray icon can stand in for it only when the start is hidden.
+/// The showing waits on the main thread, so it runs off the async workers.
+pub async fn on_first_load<R: Runtime, F: Future<Output = bool>>(
+    app: AppHandle<R>,
+    tray_check: impl FnOnce() -> F,
+) {
+    let is_hidden = app
+        .try_state::<FirstAppearance>()
+        .is_some_and(|first| first.is_hidden_pending());
+    let has_tray = if is_hidden { tray_check().await } else { true };
+    drop(tauri::async_runtime::spawn_blocking(move || first_appear(&app, has_tray)).await);
+}
+
+/// At setup: a hidden start keeps the Dock icon hidden with the window; any
+/// other waits for its page at most [`PAGE_PATIENCE`].
+pub fn before_first_appearance<R: Runtime>(app: &AppHandle<R>) {
+    let Some(first) = app.try_state::<FirstAppearance>() else {
+        return;
+    };
+    if first.is_hidden_pending() {
         with_main(app, |_| set_dock(app, false));
+    } else {
+        wait_for_page(app, &first);
+    }
+}
+
+/// Shows the window [`PAGE_PATIENCE`] from now on the start's clock, unless
+/// it has shown by then.
+fn wait_for_page<R: Runtime>(app: &AppHandle<R>, first: &FirstAppearance) {
+    let (clock, app) = (first.clock(), app.clone());
+    let deadline = clock.now() + PAGE_PATIENCE;
+    first.keep_deadline(tauri::async_runtime::spawn(async move {
+        clock.sleep(deadline.saturating_duration_since(clock.now())).await;
+        drop(tauri::async_runtime::spawn_blocking(move || first_appear(&app, true)).await);
+    }));
+}
+
+/// A request to show something in the main window before it first shows
+/// waits for that showing, which a hidden start then makes too; `false`
+/// once the window's first showing is over.
+pub fn waits_for_first_appearance<R: Runtime>(app: &AppHandle<R>) -> bool {
+    let Some(first) = app.try_state::<FirstAppearance>() else {
+        return false;
+    };
+    match first.ask_for_window() {
+        Asked::Nothing => false,
+        Asked::Due => true,
+        Asked::Turned => {
+            wait_for_page(app, &first);
+            true
+        }
     }
 }
 
@@ -166,7 +229,9 @@ pub fn apply_shell_settings(app: AppHandle, settings: ShellSettings) {
         .is_always_shown
         .store(settings.always_in_dock, Ordering::Relaxed);
     notify::apply_switches(&app, settings.notifications);
-    with_main(&app, |window| set_dock(&app, window.is_visible()?));
+    with_main(&app, |window| {
+        set_dock(&app, is_main_open(&app, window.is_visible()?))
+    });
 }
 
 /// The main window shows the sidebar view with this stored key.
@@ -190,14 +255,13 @@ fn with_main<R: Runtime>(app: &AppHandle<R>, change: impl FnOnce(&WebviewWindow<
     }
 }
 
-#[cfg(target_os = "macos")]
+/// Shows the Dock icon while the main window is open or *Always show in
+/// Dock* is on, and hides it otherwise.
 fn set_dock<R: Runtime>(app: &AppHandle<R>, is_window_open: bool) -> tauri::Result<()> {
-    let is_always_shown = app.state::<Dock>().is_always_shown.load(Ordering::Relaxed);
-    app.set_dock_visibility(is_window_open || is_always_shown)
-}
-
-#[cfg(not(target_os = "macos"))]
-#[allow(clippy::unnecessary_wraps)]
-fn set_dock<R: Runtime>(_app: &AppHandle<R>, _is_window_open: bool) -> tauri::Result<()> {
+    let dock = app.state::<Dock>();
+    let is_shown = is_window_open || dock.is_always_shown.load(Ordering::Relaxed);
+    dock.is_shown.store(is_shown, Ordering::Relaxed);
+    #[cfg(target_os = "macos")]
+    app.set_dock_visibility(is_shown)?;
     Ok(())
 }

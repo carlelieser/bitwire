@@ -17,6 +17,7 @@ import { type Listing, LISTING, jobsResult } from "./fakeListing";
 import { FakeLogs } from "./fakeLog";
 import { SlowRequestReads, checkMoved } from "./fakeRequest";
 import { SlowSearch } from "./fakeSearch";
+import { checkTorrents } from "./fakeTorrents";
 import { FakeQueues } from "./fakeQueues";
 import { FakeSettings } from "./fakeSettings";
 import { FakeSignIns } from "./fakeSignIn";
@@ -31,6 +32,7 @@ import { FakePlugins } from "./fakePlugins";
 import { MAIN_PLUGIN_METHODS } from "./pluginMethods";
 import { type Placed, sortedOrKept } from "./fakePaths";
 import { probeWaitMs } from "./probes";
+import { failFirstReads } from "./failedReads";
 import { refused } from "./refusals";
 import type { Scenario } from "./scenario";
 import { Simulation } from "./simulation";
@@ -63,7 +65,6 @@ export class FakeEngine implements EngineMethods {
   private readonly pluginSignIns: ReadonlySet<string>;
   private readonly listing: Listing;
   private readonly clockWatch: ClockWatch | undefined;
-  private failedCountReads: number;
   private readonly duplicateCheck: Scenario["duplicateCheck"];
   private duplicateChecks = 0;
 
@@ -98,7 +99,7 @@ export class FakeEngine implements EngineMethods {
     this.now = now;
     this.probeMs = scenario.probeMs;
     this.clockWatch = scenario.clockWatch;
-    this.failedCountReads = scenario.failedCountReads ?? 0;
+    failFirstReads(this, scenario.failedReads);
     this.duplicateCheck = scenario.duplicateCheck;
   }
 
@@ -189,10 +190,6 @@ export class FakeEngine implements EngineMethods {
     return this.jobs.list(params);
   };
   jobCounts: EngineApi["jobCounts"] = async () => {
-    if (this.failedCountReads > 0) {
-      this.failedCountReads -= 1;
-      throw refused({ kind: "internal" }, "the engine is not ready");
-    }
     return jobCounts(this.jobs.all());
   };
   jobCheckDuplicates: EngineApi["jobCheckDuplicates"] = async (params) => {
@@ -209,6 +206,7 @@ export class FakeEngine implements EngineMethods {
     if (this.hasPlugins) {
       checkPluginValues(params, this.jobs.defaultQueue);
     }
+    checkTorrents(params.inputs);
     return this.jobs.add(params, this.settings.get()["storage.conflict"]);
   };
   jobPreviewNames: EngineApi["jobPreviewNames"] = async (params) => {

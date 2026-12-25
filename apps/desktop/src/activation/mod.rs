@@ -76,6 +76,11 @@ impl Trigger {
     fn is_in_app(self) -> bool {
         matches!(self, Self::Menu | Self::Shortcut)
     }
+
+    /// Every raise but the start's own first showing may ask for attention.
+    fn may_ask_for_attention(self) -> bool {
+        self != Self::Start
+    }
 }
 
 /// A request to bring a window forward: what asked, and the system's
@@ -105,7 +110,7 @@ impl Activation {
 
     /// Outside the app and with no token, so it asks for attention too.
     fn is_unvouched(&self) -> bool {
-        self.token().is_none() && !self.trigger.is_in_app()
+        self.token().is_none() && !self.trigger.is_in_app() && self.trigger.may_ask_for_attention()
     }
 }
 
@@ -198,7 +203,7 @@ pub fn bring_forward<R: Runtime>(window: &WebviewWindow<R>, activation: &Activat
     system.report(&before.line(window.label(), activation, &after));
     raised?;
     asked?;
-    if activation.token().is_some() {
+    if activation.token().is_some() && activation.trigger.may_ask_for_attention() {
         activator.check_focus_later(window, activation.trigger);
     }
     Ok(())

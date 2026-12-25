@@ -6,7 +6,7 @@
 use std::fmt;
 
 use super::{Activation, Trigger};
-use crate::launch::HIDDEN;
+use crate::launch;
 
 /// Carries the token; the running instance takes it out before anything
 /// reads the arguments, so it is never logged or taken as a link.
@@ -112,21 +112,21 @@ pub fn with_token(mut argv: Vec<String>, token: Option<&str>) -> Vec<String> {
 #[derive(Debug, PartialEq, Eq)]
 pub struct SecondStart {
     pub activation: Activation,
-    /// Whether it asked for no window ([`HIDDEN`]).
+    /// Whether it asked for no window ([`launch::HIDDEN`]).
     pub is_hidden: bool,
-    /// The arguments without the token and [`HIDDEN`], in their order.
+    /// The arguments without the token and [`launch::HIDDEN`], in their
+    /// order.
     pub argv: Vec<String>,
 }
 
-/// Takes the token and [`HIDDEN`] out of a second start's arguments: every
-/// argument that starts with [`ARGUMENT`] goes, and the last token among
-/// them is taken, since the hand-over appends its own after any typed one.
+/// Takes the token and [`launch::HIDDEN`] out of a second start's
+/// arguments: every argument that starts with [`ARGUMENT`] goes, and the
+/// last token among them is taken, since the hand-over appends its own
+/// after any typed one.
 pub fn second_start(argv: Vec<String>) -> SecondStart {
     let (tokens, argv): (Vec<String>, Vec<String>) = argv
         .into_iter()
         .partition(|argument| argument.starts_with(ARGUMENT));
-    let (hidden, argv): (Vec<String>, Vec<String>) =
-        argv.into_iter().partition(|argument| argument == HIDDEN);
     let given = first_of(
         tokens
             .iter()
@@ -134,10 +134,11 @@ pub fn second_start(argv: Vec<String>) -> SecondStart {
             .filter_map(|argument| argument.strip_prefix(ARGUMENT))
             .map(Given::of),
     );
+    let (is_hidden, argv) = launch::take_hidden(argv);
     let activation = Activation::given(Trigger::SecondInstance, given);
     SecondStart {
         activation,
-        is_hidden: !hidden.is_empty(),
+        is_hidden,
         argv,
     }
 }

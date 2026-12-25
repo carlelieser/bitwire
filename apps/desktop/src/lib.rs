@@ -7,6 +7,7 @@
 
 pub mod activation;
 pub mod add;
+mod appearance;
 pub mod call_failure;
 pub mod clipboard;
 mod complaint;
@@ -31,9 +32,14 @@ mod tray_host;
 pub mod update;
 mod web_link;
 mod window;
-pub use window::{Dock, FirstAppearance, first_appear, on_second_start, on_window_event};
+pub use appearance::{FirstAppearance, PAGE_PATIENCE};
+pub use window::{
+    Dock, before_first_appearance, first_appear, is_first_showing_signal, is_main_open, on_first_load,
+    on_second_start, on_window_event, waits_for_first_appearance,
+};
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use tauri::{AppHandle, Manager, RunEvent, Runtime, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
@@ -141,13 +147,10 @@ pub fn run() {
     if is_handed_over(&context.config().identifier, &given) {
         return;
     }
-    #[cfg(target_os = "linux")]
-    let token = given.token().map(str::to_owned);
     #[cfg(not(target_os = "linux"))]
-    let token = None;
-    let is_hidden = is_hidden_start();
+    let given = activation::Given::None;
     let builder = with_commands(with_state(tauri::Builder::default()))
-        .manage(window::FirstAppearance::new(is_hidden, token))
+        .manage(this_start(given))
         // First, so a second start ends before it does anything else.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _| {
             window::on_second_start(app, argv);
@@ -155,14 +158,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .setup(move |app| {
-            window::before_first_appearance(app.handle(), is_hidden);
-            login_item::refresh_at_start(app.handle());
-            update::start(app.handle());
-            notify::start(app.handle());
-            clipboard::start(app.handle());
-            Ok(tray::start(app.handle())?)
-        })
+        .setup(setup)
         .on_window_event(window::on_window_event)
         .on_page_load(on_page_load)
         .on_menu_event(on_menu_event);
@@ -179,24 +175,32 @@ pub fn run() {
         .run(on_run_event);
 }
 
-/// The main window first shows once its page has loaded, when the desktop's
-/// tray is known.
+/// What the shell starts once the app is built.
+fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    window::before_first_appearance(app.handle());
+    login_item::refresh_at_start(app.handle());
+    update::start(app.handle());
+    notify::start(app.handle());
+    clipboard::start(app.handle());
+    Ok(tray::start(app.handle())?)
+}
+
+/// The main window first shows once its page has loaded.
 fn on_page_load(webview: &tauri::Webview, payload: &tauri::webview::PageLoadPayload<'_>) {
     let app = webview.app_handle().clone();
     tray::plugins::on_page_load(&app, webview.label(), payload.event());
-    let is_main_loaded =
-        webview.label() == window::MAIN && matches!(payload.event(), tauri::webview::PageLoadEvent::Finished);
-    if is_main_loaded {
-        tauri::async_runtime::spawn(async move { window::first_appear(&app, window::has_tray().await) });
+    if window::is_first_showing_signal(webview.label(), payload.event()) {
+        tauri::async_runtime::spawn(window::on_first_load(app, window::has_tray));
     }
 }
 
-/// Whether this start asked for no window.
-fn is_hidden_start() -> bool {
+/// This start's request for the main window: its arguments, read after
+/// any hand-over, and the activation token it was given.
+fn this_start(given: activation::Given) -> FirstAppearance {
     let argv: Vec<String> = std::env::args_os()
         .map(|argument| argument.to_string_lossy().into_owned())
         .collect();
-    launch::is_hidden_start(&argv)
+    FirstAppearance::for_start(&argv, given, Arc::new(link::TokioClock))
 }
 
 /// Writes this start's line when it refused its token, then hands the start

@@ -12,13 +12,12 @@ use bw_rpc_client::start::StartError;
 
 use super::attempt::shown;
 use super::launch::Exited;
-use crate::exit;
 use crate::failure::Failure;
 
 impl Failure {
     pub(super) fn refused_token(endpoint: &Endpoint) -> Self {
         let message = format!("the engine at {} refused the access token", shown(endpoint));
-        Self::new(exit::ENGINE_UNAVAILABLE, message)
+        Self::unreachable(message)
     }
 
     pub(super) fn not_listening(endpoint: &Endpoint, waited: Duration) -> Self {
@@ -27,7 +26,7 @@ impl Failure {
             "the engine didn't listen at {} within {waited} s",
             shown(endpoint)
         );
-        Self::new(exit::ENGINE_UNAVAILABLE, message)
+        Self::unreachable(message)
     }
 
     pub(super) fn held_elsewhere(data_dir: &Path, endpoint: &Endpoint) -> Self {
@@ -36,11 +35,11 @@ impl Failure {
             data_dir.display(),
             shown(endpoint)
         );
-        Self::new(exit::ENGINE_UNAVAILABLE, message).hint("stop that engine, then run the command again.")
+        Self::unreachable(message).hint("stop that engine, then run the command again.")
     }
 
     pub(super) fn not_started(error: &StartError) -> Self {
-        let unavailable = |message: String| Self::new(exit::ENGINE_UNAVAILABLE, message);
+        let unavailable = |message: String| Self::unreachable(message);
         match error {
             StartError::Missing { .. } => unavailable(format!("Bitwire can't start the engine: {error}"))
                 .hint("install bitwired beside bitwire or on the PATH."),
@@ -54,7 +53,7 @@ impl Failure {
 
     pub(super) fn lost(error: &io::Error) -> Self {
         let message = format!("Bitwire lost track of the engine it started: {error}");
-        Self::new(exit::ENGINE_UNAVAILABLE, message)
+        Self::unreachable(message)
     }
 
     /// The engine this run started ended before it listened: worded from
@@ -69,10 +68,7 @@ impl Failure {
             Some(refused) => format!("{}: {}", meaning(refusal), refused.reason),
             None => format!("{} ({})", meaning(refusal), status(exited.code)),
         };
-        let failure = Self::new(
-            exit::ENGINE_UNAVAILABLE,
-            format!("the engine didn't start: {reason}"),
-        );
+        let failure = Self::unreachable(format!("the engine didn't start: {reason}"));
         match fix(refusal) {
             Some(fix) => failure.hint(fix),
             None => failure,

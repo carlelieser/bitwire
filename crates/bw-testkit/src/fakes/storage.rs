@@ -6,15 +6,19 @@ use std::sync::Mutex;
 use async_trait::async_trait;
 use bw_core::path::{ConflictPolicy, FinalPath, NameFolding, PartHandle, TargetPath};
 use bw_core::ports::{
-    FinishedFile, FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort, Trashed,
+    Beneath, FinishedFile, FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort, Trashed,
 };
 use bytes::Bytes;
 
+mod beneath;
 mod create;
 mod finished;
+mod folders;
 mod gate;
+mod inspect;
 mod journal;
 mod meeting;
+mod moves;
 mod rules;
 mod setup;
 mod trash_bin;
@@ -40,6 +44,8 @@ struct State {
     next_part: u64,
     parts: HashMap<u64, Part>,
     files: HashMap<PathBuf, Vec<u8>>,
+    /// Links by where each is, to what it points.
+    links: HashMap<PathBuf, PathBuf>,
     /// The identity each file got when it was last put: the count of puts.
     identities: HashMap<PathBuf, u64>,
     puts: u64,
@@ -56,6 +62,8 @@ struct State {
     folding: NameFolding,
     /// The operation whose next call fails.
     failing: Option<(&'static str, StorageErrorKind)>,
+    /// The operation every call of which fails once this many more pass.
+    failing_after: Option<(&'static str, usize)>,
     /// What the storage did, in order.
     ops: Vec<StorageOp>,
 }
@@ -73,17 +81,6 @@ struct Part {
 }
 
 impl MemoryStorage {
-    /// The contents of a finalized file.
-    pub fn file(&self, path: &Path) -> Option<Vec<u8>> {
-        self.lock().files.get(path).cloned()
-    }
-
-    /// The contents of the file last moved to the Trash from `path`, while
-    /// the Trash holds it.
-    pub fn trashed(&self, path: &Path) -> Option<Vec<u8>> {
-        self.lock().trash.newest(path)
-    }
-
     fn lock(&self) -> std::sync::MutexGuard<'_, State> {
         self.state.lock().expect("storage lock")
     }
@@ -120,8 +117,20 @@ impl StoragePort for MemoryStorage {
         Ok(PartHandle::new(id))
     }
 
-    async fn create_part(&self, target: &TargetPath, head: Bytes) -> Result<PartHandle, StorageError> {
-        self.lock().create_part(target.as_path(), &head)
+    async fn prepare_beneath(
+        &self,
+        file: &Beneath,
+        size: Option<u64>,
+        preallocate: Preallocate,
+    ) -> Result<PartHandle, StorageError> {
+        let target = self.lock().resolve_beneath(file, "prepare_beneath")?;
+        self.prepare(&target, size, preallocate).await
+    }
+
+    async fn create_part(&self, file: &Beneath, head: Bytes) -> Result<PartHandle, StorageError> {
+        let mut state = self.lock();
+        let target = state.resolve_beneath(file, "create_part")?;
+        state.create_part(target.as_path(), &head)
     }
 
     async fn write_at(&self, part: &PartHandle, offset: u64, data: Bytes) -> Result<(), StorageError> {
@@ -200,38 +209,11 @@ impl StoragePort for MemoryStorage {
     }
 
     async fn relocate(&self, from: &TargetPath, to: &TargetPath) -> Result<(), StorageError> {
-        let mut state = self.lock();
-        let (from, to) = (from.as_path(), to.as_path());
-        let is_open = state
-            .parts
-            .values()
-            .any(|part| !part.is_unlinked && (part.target == from || part.target == to));
-        let is_taken = state.closed.contains_key(to) || state.files.contains_key(to);
-        if is_open || is_taken {
-            return Err(error(StorageErrorKind::AlreadyExists, "relocate", Some(to)));
-        }
-        if let Some(data) = state.closed.remove(from) {
-            state.closed.insert(to.to_owned(), data);
-        }
-        Ok(())
+        self.lock().relocate(from.as_path(), to.as_path())
     }
 
     async fn discard(&self, part: PartHandle) -> Result<(), StorageError> {
-        let mut state = self.lock();
-        state.refuse_finished(&part, "discard")?;
-        let part = state.parts.remove(&part.id()).ok_or_else(|| unknown("discard"))?;
-        let refused = state.fail_if_asked("discard", &part.target);
-        state.note("discard", &part.target, &refused);
-        // A part the disk says is not there is gone, as it is on a real disk.
-        let is_kept = refused
-            .as_ref()
-            .is_err_and(|error| error.kind != StorageErrorKind::NotFound);
-        if is_kept {
-            state.closed.insert(part.target, part.data);
-        } else {
-            state.unlink(&part.target);
-        }
-        refused
+        self.lock().discard(part)
     }
 
     async fn part_size(&self, target: &TargetPath) -> Result<Option<u64>, StorageError> {
@@ -244,7 +226,9 @@ impl StoragePort for MemoryStorage {
         let is_part = |part: &&Part| !(part.is_unlinked || part.is_finished) && part.target == path;
         let open = state.parts.values().find(is_part);
         let data = open.map(|part| &part.data).or_else(|| state.closed.get(path));
-        Ok(data.map(|data| data.len() as u64))
+        // A link at the part's name counts as one, as the fs adapter says.
+        let is_linked = state.links.contains_key(&target.part_path());
+        Ok(data.map(|data| data.len() as u64).or(is_linked.then_some(0)))
     }
 
     async fn trash(&self, file: &TargetPath) -> Result<Trashed, StorageError> {
@@ -269,15 +253,23 @@ impl StoragePort for MemoryStorage {
         self.lock().open_finished(folder, placed)
     }
 
+    async fn remove_dir_if_empty(&self, folder: &Path) -> Result<(), StorageError> {
+        self.lock().remove_dir_if_empty(folder)
+    }
+
     async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError> {
         self.meeting.meet(file.as_path()).await;
         let state = self.lock();
         let path = file.as_path();
-        Ok(state.file_key(path).is_some() || state.folder(path).is_some())
+        let is_linked = state.links.contains_key(path);
+        Ok(is_linked || state.file_key(path).is_some() || state.folder(path).is_some())
     }
 
     async fn is_folder(&self, file: &TargetPath) -> Result<bool, StorageError> {
-        Ok(self.lock().folder(file.as_path()).is_some())
+        // A link is not followed, so a link to a folder is not one.
+        let state = self.lock();
+        let is_linked = state.links.contains_key(file.as_path());
+        Ok(!is_linked && state.folder(file.as_path()).is_some())
     }
 
     async fn name_folding(&self, folder: &Path) -> Result<NameFolding, StorageError> {
