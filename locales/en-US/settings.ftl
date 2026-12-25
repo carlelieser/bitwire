@@ -135,3 +135,7 @@ settings-restore-unknown = Bitwire lost its connection to the engine before hear
 
 # $name (category name) The existing category's name, as the sidebar shows it (P-127).
 settings-category-name-taken = A category named { $name } already exists.
+
+## A fault in the window's own code: a second client settings store for one
+## shell, which a JSX prop that makes the store would build at every read.
+settings-made-twice = Client settings were made twice for one shell: make the store once, then pass it on.
