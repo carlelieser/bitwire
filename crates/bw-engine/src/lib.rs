@@ -158,6 +158,8 @@ pub struct Engine {
     server: JoinHandle<()>,
     plugins: Option<Plugins>,
     data_folder: Folder,
+    /// The data folder as checked: its resolved path.
+    data_dir: PathBuf,
     _lock: File,
 }
 
@@ -196,6 +198,7 @@ impl Engine {
             server,
             plugins: lifecycle.map(Plugins::resume),
             data_folder,
+            data_dir: data_dir.to_path_buf(),
             _lock: lock,
         })
     }
@@ -227,6 +230,12 @@ impl Engine {
 
     pub fn endpoint(&self) -> &Endpoint {
         &self.endpoint
+    }
+
+    /// The data folder the engine checked and uses, by its resolved path
+    /// (ARCHITECTURE §9.1): where the process running it may write.
+    pub fn data_dir(&self) -> &Path {
+        &self.data_dir
     }
 
     /// Returns once the engine is asked to stop: by a client

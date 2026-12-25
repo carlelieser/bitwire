@@ -1816,7 +1816,14 @@ one removed first, never opened in place. On Unix a folder missing above the
 data folder is made `0755`, whatever the umask, and read back, so a umask of
 `002` does not leave it open to the group; on Windows it gets the system's
 defaults. Only the engine makes the data folder: the app keeps its own files
-in it only once it is there, and makes no folder above it.
+in it only once it is there, and makes no folder above it. `bitwired` installs
+its panic hook, which makes the `crashes` folder and its run lock in the data
+folder, only once the engine has checked the folder, over its resolved path, so
+nothing is made in a data folder the engine refuses; no report is lost by that,
+as `telemetry.crash_reports` is only read by a started engine. The CLI's and
+the shell's hooks still go in before any engine has checked the folder, and
+make the same folder and lock in a data folder that is already there (a known
+limit, below).
 
 At every start the engine checks a data folder that is already there. A path
 that ends in a link (or, on Windows, a junction) owned by another user is
@@ -1918,6 +1925,10 @@ Known limits:
 - The managed policy's location, a system path an administrator chose, is
   still named in a policy refusal off a terminal; and the engine's warnings,
   free text, are its log's (A-123).
+- The CLI's and the shell's panic hooks make the `crashes` folder (`0700`) and
+  a run lock (`0600`) in a data folder that is already there before any engine
+  has checked it, through its configured path; they never make the data folder
+  itself.
 - A data folder an earlier elevated run left owned by the Administrators group
   is refused as another's. Files are opened with `GENERIC_WRITE` alone, which
   some network shares do not honour as expected.

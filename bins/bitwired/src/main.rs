@@ -132,11 +132,11 @@ async fn serve() -> ExitCode {
     let is_terminal = std::io::stderr().is_terminal();
     let notice = OldConfig::of(&config);
     let listening = Listening::of(&config);
-    let crash_reports = crash_hook(&config);
     let engine = match Engine::start(config).await {
         Ok(engine) => engine,
         Err(error) => return refused(&error, notice.as_ref(), is_terminal),
     };
+    let crash_reports = crash_hook(&engine);
     notice
         .iter()
         .for_each(|notice| say(format_args!("{}", notice.on_stderr(is_terminal))));
@@ -173,10 +173,13 @@ fn refused(error: &bw_engine::StartError, notice: Option<&OldConfig>, is_termina
     ExitCode::from(error.exit_code())
 }
 
-/// The panic hook over the engine's data folder, installed before the
-/// engine starts and off until its setting says otherwise (FEATURES F-7.3).
-fn crash_hook(config: &EngineConfig) -> Switch {
-    let reports = Reports::in_data_dir(config.data_dir());
+/// The panic hook over the engine's data folder, off until its setting
+/// says otherwise (FEATURES F-7.3). It is installed once the engine has
+/// checked the folder, as it makes its own folder and run lock there
+/// (ARCHITECTURE §9.1); no report is lost by that, as the setting is only
+/// read by a started engine.
+fn crash_hook(engine: &Engine) -> Switch {
+    let reports = Reports::in_data_dir(engine.data_dir());
     bw_crash::install(reports, Process::Engine, Arc::new(bw_crash::system_wall))
 }
 
