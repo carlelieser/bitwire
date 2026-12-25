@@ -2210,6 +2210,8 @@ are not updated until scrolled into view.
 
    This is not built yet on Linux: until it is, Bitwire there doesn't check whether a site's certificate was withdrawn, so it connects to such a site as to any other, and "Certificate withdrawn" and "Certificate status unknown" show only on macOS and Windows.
 
+   Beyond the issue — spec only (not built yet): The host named is the one whose certificate was refused, which may be a host the link redirected to; the link's own host is named only when the engine doesn't say which host refused.
+
    A download added with Overwrite (`conflict: overwrite` in `job.get`'s view,
    as in the list's) that has not finished says, as an info alert above the
    progress: "Replaces an existing file with the same name."
