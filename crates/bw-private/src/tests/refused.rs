@@ -80,6 +80,46 @@ fn a_repaired_folder_that_cannot_be_read_back_is_refused() {
     assert_eq!(fake.repairs.get(), 1);
 }
 
+#[test]
+fn a_link_with_no_owner_is_refused_as_a_volume_that_keeps_nothing() {
+    let (_dir, path) = existing();
+    let fake = Fake {
+        link: Some(Owner::Missing),
+        ..Fake::with(0o700)
+    };
+
+    let made = ensure_dir_with(&fake, &path);
+
+    assert!(matches!(made, Err(Refusal::NotKept)), "{made:?}");
+    assert_eq!(fake.reads.get(), 0, "followed a link with no owner");
+}
+
+#[test]
+fn a_folder_others_could_write_in_is_refused_and_left_as_it_is() {
+    let (_dir, path) = existing();
+    let fake = Fake::with(0o775);
+
+    let made = ensure_dir_with(&fake, &path);
+
+    assert!(matches!(made, Err(Refusal::OthersCanChange)), "{made:?}");
+    assert_eq!(fake.repairs.get(), 0, "repaired a folder others could fill");
+    assert_eq!(fake.mode.get(), 0o775);
+}
+
+#[test]
+fn a_folder_whose_folders_above_others_could_change_is_refused() {
+    let (_dir, path) = existing();
+    let fake = Fake {
+        is_safe_above: false,
+        ..Fake::with(0o700)
+    };
+
+    let made = ensure_dir_with(&fake, &path);
+
+    assert!(matches!(made, Err(Refusal::OthersCanChange)), "{made:?}");
+    assert_eq!(fake.reads.get(), 0, "read a folder others could replace");
+}
+
 /// A file whose read-back fails, as on a volume with no access lists.
 struct Unreadable;
 
@@ -103,6 +143,10 @@ impl Maker for Unreadable {
     }
 
     fn link_owner(&self, _: &Path) -> io::Result<Option<Owner>> {
+        Err(io::Error::other("not reached"))
+    }
+
+    fn is_safe_above(&self, _: &Path) -> io::Result<bool> {
         Err(io::Error::other("not reached"))
     }
 

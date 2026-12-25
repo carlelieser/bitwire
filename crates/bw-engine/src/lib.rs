@@ -114,8 +114,8 @@ pub struct Engine {
 
 impl Engine {
     pub async fn start(config: EngineConfig) -> Result<Self, StartError> {
-        let ensured = data_folder::ensure(&config.data_dir)?;
-        let data_dir = &ensured.path;
+        let (data_folder, config) = data_folder::checked(config)?;
+        let data_dir = &config.data_dir;
         let lock = lock_data_dir(data_dir)?;
         let layers = layers::read(&config)?;
         let database = paths::database(data_dir);
@@ -149,7 +149,7 @@ impl Engine {
             shutdown,
             server,
             plugins: lifecycle.map(Plugins::resume),
-            data_folder: ensured.folder,
+            data_folder,
             _lock: lock,
         })
     }

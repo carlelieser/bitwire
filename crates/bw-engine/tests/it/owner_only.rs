@@ -1,7 +1,10 @@
 //! Fail closed (NFR-S3, ARCHITECTURE §9.1): an engine that cannot make its
 //! data folder, token or endpoint record owner-only does not start, and
 //! leaves nothing after the step that failed; one open to others is made
-//! owner-only, and another user's stops the start by its code.
+//! owner-only, and another user's stops the start by its code. A data
+//! folder given through a link is used by the folder it names, its
+//! `config.toml` included: on every system the link's path is not the
+//! folder's, so a step that took the link would show it.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -30,20 +33,41 @@ async fn a_data_folder_that_cannot_be_made_stops_the_start() {
     let data_dir = dir.path().join("data");
     std::fs::write(&data_dir, "").expect("a file where the folder goes");
 
-    let failed = failed_step(Engine::start(config(&data_dir)).await);
+    let started = Engine::start(config(&data_dir)).await;
 
-    assert_eq!(failed, Ok(("create", data_dir)));
+    assert!(
+        matches!(&started, Err(StartError::DataFolderNotMade { path, .. }) if *path == data_dir),
+        "{:?}",
+        started.err()
+    );
+}
+
+/// A data folder made in a temporary folder, the path the engine is given,
+/// and the folder's real path: on Unix the path given is a link of the
+/// user's to it; on Windows, where a link needs a privilege, the folder.
+fn linked_data_folder() -> (tempfile::TempDir, std::path::PathBuf, std::path::PathBuf) {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let data_dir = dir.path().join("data");
+    std::fs::create_dir(&data_dir).expect("the data folder");
+    #[cfg(unix)]
+    let given = {
+        let link = dir.path().join("link");
+        std::os::unix::fs::symlink(&data_dir, &link).expect("a link to it");
+        link
+    };
+    #[cfg(not(unix))]
+    let given = data_dir.clone();
+    let data_dir = std::fs::canonicalize(&data_dir).expect("the folder's real path");
+    (dir, given, data_dir)
 }
 
 #[tokio::test]
 async fn a_token_that_cannot_be_made_stops_the_start_before_it_listens() {
-    let dir = tempfile::tempdir().expect("temp dir");
-    let data_dir = dir.path().join("data");
+    let (_dir, link, data_dir) = linked_data_folder();
     std::fs::create_dir_all(paths::token(&data_dir)).expect("a folder where the token goes");
 
-    let failed = failed_step(Engine::start(config(&data_dir)).await);
+    let failed = failed_step(Engine::start(config(&link)).await);
 
-    let data_dir = std::fs::canonicalize(&data_dir).expect("the folder's real path");
     assert_eq!(failed, Ok(("write", paths::token(&data_dir))));
     assert!(
         !paths::endpoint_record(&data_dir).exists(),
@@ -53,15 +77,28 @@ async fn a_token_that_cannot_be_made_stops_the_start_before_it_listens() {
 
 #[tokio::test]
 async fn an_endpoint_record_that_cannot_be_made_stops_the_start() {
-    let dir = tempfile::tempdir().expect("temp dir");
-    let data_dir = dir.path().join("data");
+    let (_dir, link, data_dir) = linked_data_folder();
     let record = paths::endpoint_record(&data_dir);
     std::fs::create_dir_all(&record).expect("a folder where the record goes");
 
-    let failed = failed_step(Engine::start(config(&data_dir)).await);
+    let failed = failed_step(Engine::start(config(&link)).await);
 
-    let record = paths::endpoint_record(&std::fs::canonicalize(&data_dir).expect("the folder's real path"));
     assert_eq!(failed, Ok(("write", record)));
+}
+
+#[tokio::test]
+async fn the_config_file_is_read_from_the_folder_the_link_names() {
+    let (_dir, link, data_dir) = linked_data_folder();
+    std::fs::write(paths::config_file(&data_dir), "not = [toml").expect("a config file");
+
+    let started = Engine::start(config(&link)).await;
+
+    let read = paths::config_file(&data_dir).display().to_string();
+    assert!(
+        matches!(&started, Err(StartError::Settings(reason)) if reason.starts_with(&format!("{read}:"))),
+        "{:?}",
+        started.err()
+    );
 }
 
 /// A data folder of the user's, made open to others by an earlier Bitwire
@@ -108,19 +145,28 @@ async fn an_owner_only_data_folder_is_left_as_it_is_and_nothing_is_logged() {
     assert_eq!(notice, None);
 }
 
+/// A folder of another user's that exists: as root, one made in `dir` and
+/// given to `nobody`; else `/usr`, root's. No test is skipped as root.
 #[cfg(unix)]
-#[tokio::test]
-#[allow(clippy::print_stderr, reason = "a skipped test says so, and why")]
-async fn another_users_data_folder_stops_the_start_by_its_code() {
+fn foreign_folder(dir: &Path) -> std::path::PathBuf {
     use std::os::unix::fs::MetadataExt;
     let made = tempfile::tempfile().expect("a file of this process's");
-    if made.metadata().expect("its metadata").uid() == 0 {
-        eprintln!("skipped: run as root, every folder is this user's");
-        return;
+    if made.metadata().expect("its metadata").uid() != 0 {
+        return "/usr".into();
     }
-    let usr = Path::new("/usr");
+    let theirs = dir.join("theirs");
+    std::fs::create_dir(&theirs).expect("a folder to give away");
+    std::os::unix::fs::chown(&theirs, Some(65_534), Some(65_534)).expect("give it to nobody");
+    theirs
+}
 
-    let started = Engine::start(config(usr)).await;
+#[cfg(unix)]
+#[tokio::test]
+async fn another_users_data_folder_stops_the_start_by_its_code() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let theirs = foreign_folder(dir.path());
+
+    let started = Engine::start(config(&theirs)).await;
 
     let Err(error) = started else {
         panic!("started in another user's folder");
@@ -136,4 +182,18 @@ async fn another_users_data_folder_stops_the_start_by_its_code() {
         "{error}"
     );
     assert_eq!(error.exit_code(), bw_core::exit::DATA_FOLDER_FOREIGN);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_data_folder_others_could_write_in_stops_the_start_and_is_left_as_it_is() {
+    let (_dir, data_dir) = data_folder_with(0o770);
+
+    let started = Engine::start(config(&data_dir)).await;
+
+    let Err(error) = started else {
+        panic!("started in a folder others could fill");
+    };
+    assert_eq!(error.exit_code(), bw_core::exit::OTHERS_CAN_CHANGE, "{error}");
+    assert_eq!(mode(&data_dir), 0o770);
 }

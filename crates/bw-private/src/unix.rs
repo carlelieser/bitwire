@@ -8,7 +8,7 @@ use std::io;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::Path;
 
-use crate::{Found, Maker, Object, Owner, is_owner_only_mode};
+use crate::{Found, Maker, Object, Owner, is_owner_only_mode, is_safe_above, lets_others_write_mode};
 
 pub(crate) struct Native;
 
@@ -39,12 +39,24 @@ impl Maker for Native {
         Ok(Found {
             owner: owner(metadata.uid()),
             is_private: is_owner_only_mode(metadata.mode(), *mode),
+            others_can_write: lets_others_write_mode(metadata.mode()),
         })
     }
 
     fn link_owner(&self, path: &Path) -> io::Result<Option<Owner>> {
         let metadata = fs::symlink_metadata(path)?;
         Ok(metadata.file_type().is_symlink().then(|| owner(metadata.uid())))
+    }
+
+    fn is_safe_above(&self, path: &Path) -> io::Result<bool> {
+        for above in path.ancestors().skip(1) {
+            let metadata = fs::metadata(above)?;
+            let is_trusted = metadata.uid() == ROOT || owner(metadata.uid()) == Owner::User;
+            if !is_safe_above(is_trusted, metadata.mode()) {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     fn is_private_file(&self, file: &File, mode: &u32) -> io::Result<bool> {
@@ -57,6 +69,8 @@ impl Maker for Native {
         fs::set_permissions(path, Permissions::from_mode(current & mode))
     }
 }
+
+const ROOT: u32 = 0;
 
 /// A Unix owner is always there: a uid.
 fn owner(uid: u32) -> Owner {

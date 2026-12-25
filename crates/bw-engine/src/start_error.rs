@@ -19,6 +19,12 @@ pub enum StartError {
         path: PathBuf,
         refusal: FolderRefusal,
     },
+    /// The data folder could not be made, or its protection had; `path`
+    /// is the one asked for, shown only to a person.
+    DataFolderNotMade {
+        path: PathBuf,
+        source: io::Error,
+    },
     Io {
         action: &'static str,
         path: PathBuf,
@@ -38,12 +44,13 @@ pub enum StartError {
 impl std::fmt::Display for StartError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::AlreadyRunning(dir) => write!(
-                formatter,
-                "another engine is already running with {}",
-                dir.display()
-            ),
+            Self::AlreadyRunning(_) => {
+                formatter.write_str("another engine is already running with the data folder")
+            }
             Self::DataFolder { refusal, .. } => formatter.write_str(&refusal.role_text()),
+            Self::DataFolderNotMade { source, .. } => {
+                write!(formatter, "could not create the data folder: {source}")
+            }
             Self::Io { action, path, source } => {
                 write!(formatter, "could not {action} {}: {source}", path.display())
             }
@@ -84,13 +91,19 @@ impl StartError {
 }
 
 impl StartError {
-    /// The refusal as `bitwired` says it on stderr. A data folder's names
-    /// the folder only when stderr is a terminal, a person who started
-    /// `bitwired` themselves; collected by a service manager it is a log,
-    /// so it names the folder by its role (A-76).
+    /// The refusal as `bitwired` says it on stderr. The data folder is
+    /// named only when stderr is a terminal, a person who started
+    /// `bitwired` themselves (and who may keep that terminal as a log, their
+    /// own choice); collected by a service manager it is a log, so the
+    /// folder is named by its role (A-76, A-140).
     pub fn for_stderr(&self, is_terminal: bool) -> String {
         match self {
-            Self::DataFolder { path, refusal } if is_terminal => refusal.sentence(path),
+            _ if !is_terminal => self.to_string(),
+            Self::DataFolder { path, refusal } => refusal.sentence(path),
+            Self::DataFolderNotMade { path, source } => {
+                format!("could not create {}: {source}", path.display())
+            }
+            Self::AlreadyRunning(dir) => format!("another engine is already running with {}", dir.display()),
             other => other.to_string(),
         }
     }
@@ -101,4 +114,38 @@ impl std::error::Error for StartError {}
 pub(crate) fn io_error(action: &'static str, path: &Path) -> impl FnOnce(io::Error) -> StartError {
     let path = path.to_owned();
     move |source| StartError::Io { action, path, source }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PATH: &str = "/home/me/.local/share/bitwire";
+
+    #[test]
+    fn a_folder_not_made_or_held_names_its_path_only_on_a_terminal() {
+        let held = || StartError::AlreadyRunning(PATH.into());
+        let not_made = || StartError::DataFolderNotMade {
+            path: PATH.into(),
+            source: io::Error::from_raw_os_error(13),
+        };
+        let denied = io::Error::from_raw_os_error(13);
+
+        for error in [held(), not_made()] {
+            assert!(!error.for_stderr(false).contains(PATH), "{error:?}");
+            assert!(!error.refused().line().contains(PATH), "{error:?}");
+        }
+        assert_eq!(
+            held().for_stderr(true),
+            format!("another engine is already running with {PATH}")
+        );
+        assert_eq!(
+            not_made().for_stderr(true),
+            format!("could not create {PATH}: {denied}")
+        );
+        assert_eq!(
+            not_made().for_stderr(false),
+            format!("could not create the data folder: {denied}")
+        );
+    }
 }

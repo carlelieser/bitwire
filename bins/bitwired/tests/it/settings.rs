@@ -20,11 +20,13 @@ cap = "10m"
 channel = "beta"
 "#;
 
+/// The file written, by its real path: the engine reads it by the data
+/// folder's resolved path.
 fn write_config(data_dir: &std::path::Path, text: &str) -> std::path::PathBuf {
     std::fs::create_dir_all(data_dir).expect("create data dir");
     let path = data_dir.join("config.toml");
     std::fs::write(&path, text).expect("write config.toml");
-    path
+    std::fs::canonicalize(&path).expect("its real path")
 }
 
 #[tokio::test]

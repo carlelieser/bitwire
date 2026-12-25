@@ -139,7 +139,7 @@ fn a_repair_the_volume_does_not_keep_is_refused() {
     let (_dir, path) = existing();
     let fake = Fake {
         keeps: false,
-        ..Fake::with(OPEN)
+        ..Fake::with(0o755)
     };
 
     let made = ensure_dir_with(&fake, &path);

@@ -30,7 +30,15 @@ use windows_sys::Win32::Storage::FileSystem::{
 
 pub use sid::current_user_sid;
 
-use crate::{Found, Maker, Object, Owner, UserSid, is_owner_only_list, owner_only_entries, verbatim};
+use crate::{
+    Found, Maker, Object, Owner, UserSid, is_owner_only_list, lets_others_write_list, owner_only_entries,
+    verbatim,
+};
+
+/// Who may write in a folder without making it others': the system, the
+/// Administrators group, which may take any folder's ownership anyway, and
+/// the owner and creator-owner entries, which are the user's.
+const TRUSTED: [&str; 4] = ["SY", "BA", "OW", "CO"];
 
 /// The attributes a pipe is made with to be owner-only: `CreateNamedPipeW`'s
 /// last argument, or tokio's `create_with_security_attributes_raw`.
@@ -130,9 +138,11 @@ impl Maker for Native {
 
     fn folder(&self, path: &Path, protection: &SecurityAttributes) -> io::Result<Found> {
         let (owner, list) = read::folder(&verbatim_wide(path)?)?;
+        let trusted: Vec<&str> = TRUSTED.into_iter().chain([protection.user.as_str()]).collect();
         Ok(Found {
             owner: protection.owner(owner.as_ref()),
             is_private: is_owner_only_list(&list, &protection.expected),
+            others_can_write: lets_others_write_list(&list, &trusted),
         })
     }
 
@@ -148,6 +158,11 @@ impl Maker for Native {
             Some(_) => Owner::Other,
             None => Owner::Missing,
         }))
+    }
+
+    /// The folders above are not checked on Windows (ARCHITECTURE §9.1).
+    fn is_safe_above(&self, _: &Path) -> io::Result<bool> {
+        Ok(true)
     }
 
     fn is_private_file(&self, file: &File, protection: &SecurityAttributes) -> io::Result<bool> {
@@ -196,13 +211,11 @@ fn descriptor(sddl: &str) -> io::Result<Local> {
 /// paths, as NUL-terminated UTF-16.
 fn verbatim_wide(path: &Path) -> io::Result<Vec<u16>> {
     let absolute = std::path::absolute(path)?;
-    let text = absolute.to_str().ok_or_else(|| {
-        io::Error::new(
-            io::ErrorKind::InvalidInput,
-            format!("{} is not Unicode", absolute.display()),
-        )
-    })?;
-    let prefixed = verbatim(text).map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
+    let text = absolute
+        .to_str()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "the path is not Unicode"))?;
+    let prefixed = verbatim(text)
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "the path has no drive or share"))?;
     wide(OsStr::new(&prefixed))
 }
 
@@ -211,7 +224,7 @@ fn wide(text: &OsStr) -> io::Result<Vec<u16>> {
     if wide.contains(&0) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            format!("{} holds a NUL", text.display()),
+            "a path or text holds a NUL",
         ));
     }
     wide.push(0);

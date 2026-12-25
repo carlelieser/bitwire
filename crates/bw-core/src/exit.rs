@@ -29,8 +29,12 @@ pub const INVALID_POLICY: u8 = 79;
 pub const DATA_FOLDER_FOREIGN: u8 = 80;
 /// The data folder could not be read or made private to the user.
 pub const DATA_FOLDER_NOT_PRIVATE: u8 = 81;
-/// The data folder's drive keeps no owner or access settings.
+/// The data folder's drive keeps no owner or access settings, or the link
+/// its path ends in has no owner.
 pub const DATA_FOLDER_UNKEPT: u8 = 82;
+/// Others could change the data folder: they could write in it when it was
+/// found, or a folder above it lets them replace it.
+pub const OTHERS_CAN_CHANGE: u8 = 83;
 
 /// A refused start, told by its exit status alone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -43,6 +47,7 @@ pub enum Refusal {
     DataFolderForeign,
     DataFolderNotPrivate,
     DataFolderUnkept,
+    OthersCanChange,
     /// A kind a newer `bitwired` writes that this version does not know.
     #[serde(other)]
     Unknown,
@@ -60,12 +65,13 @@ impl Refusal {
             DATA_FOLDER_FOREIGN => Some(Self::DataFolderForeign),
             DATA_FOLDER_NOT_PRIVATE => Some(Self::DataFolderNotPrivate),
             DATA_FOLDER_UNKEPT => Some(Self::DataFolderUnkept),
+            OTHERS_CAN_CHANGE => Some(Self::OthersCanChange),
             _ => None,
         }
     }
 
     /// What a person reads for a refused data folder, in the Product
-    /// owner's words (P-83): `path` is the folder the client asked for,
+    /// owner's words (P-83, P-114): `path` is the folder the client asked for,
     /// which the engine's stderr does not name, and `reason` the marked
     /// reason. None for any other refusal.
     pub fn data_folder_sentence(self, path: &Path, reason: &str) -> Option<String> {
@@ -81,6 +87,9 @@ impl Refusal {
             ),
             Self::DataFolderUnkept => format!(
                 "Bitwire didn't start because its data folder, {path}, is on a drive that can't keep it private to your account. Choose a folder on another drive."
+            ),
+            Self::OthersCanChange => format!(
+                "Bitwire didn't start because other people on this computer can change its data folder, {path}. Choose a folder inside your home folder, or have its permissions set so only your account can change it."
             ),
             Self::AlreadyRunning
             | Self::NewerDatabase
@@ -149,6 +158,8 @@ mod tests {
         assert_eq!(Refusal::of_status(80), Some(Refusal::DataFolderForeign));
         assert_eq!(Refusal::of_status(81), Some(Refusal::DataFolderNotPrivate));
         assert_eq!(Refusal::of_status(82), Some(Refusal::DataFolderUnkept));
+        assert_eq!(Refusal::of_status(83), Some(Refusal::OthersCanChange));
+        assert_eq!(Refusal::of_status(84), None);
         assert_eq!(Refusal::of_status(1), None);
         assert_eq!(Refusal::of_status(-1), None);
     }
@@ -172,6 +183,10 @@ mod tests {
                 Refusal::DataFolderUnkept,
                 "Bitwire didn't start because its data folder, /home/me/.local/share/bitwire, is on a drive that can't keep it private to your account. Choose a folder on another drive.",
             ),
+            (
+                Refusal::OthersCanChange,
+                "Bitwire didn't start because other people on this computer can change its data folder, /home/me/.local/share/bitwire. Choose a folder inside your home folder, or have its permissions set so only your account can change it.",
+            ),
         ];
         for (refusal, expected) in table {
             assert_eq!(sentence(refusal).as_deref(), Some(expected), "{refusal:?}");
@@ -181,16 +196,16 @@ mod tests {
 
     #[test]
     fn a_data_folder_refusal_is_marked_by_its_code() {
-        let refused = Refused {
-            kind: Some(Refusal::DataFolderUnkept),
-            reason: String::new(),
+        let line = |kind| {
+            Refused {
+                kind: Some(kind),
+                reason: String::new(),
+            }
+            .line()
         };
 
-        assert!(
-            refused.line().contains("\"kind\":\"data_folder_unkept\""),
-            "{}",
-            refused.line()
-        );
+        assert!(line(Refusal::DataFolderUnkept).contains("\"kind\":\"data_folder_unkept\""));
+        assert!(line(Refusal::OthersCanChange).contains("\"kind\":\"others_can_change\""));
     }
 
     fn settings(reason: &str) -> Refused {

@@ -2,7 +2,7 @@
 //! (ARCHITECTURE §9.1): made so, repaired, or refused. A refusal is written
 //! by the folder's role and its code (`bw_core::exit`), as stderr may be a
 //! log; the person reads the Product owner's sentence with the path
-//! (P-83), filled in by the client that asked for the folder, or by
+//! (P-83, P-114), filled in by the client that asked for the folder, or by
 //! `bitwired` itself when its stderr is a terminal. The line a repair
 //! leaves names no path.
 
@@ -10,9 +10,9 @@ use std::io;
 use std::path::Path;
 
 use bw_core::exit::{self, Refusal as Code};
-use bw_private::{Ensured, Refusal};
+use bw_private::{Folder, Refusal};
 
-use crate::StartError;
+use crate::{EngineConfig, StartError};
 
 /// The one line a repair leaves, for the process that runs the engine to
 /// log.
@@ -26,8 +26,12 @@ pub enum FolderRefusal {
     ForeignOwner,
     /// It could not be read or made owner-only.
     NotPrivate(io::Error),
-    /// Its volume keeps no owners, modes or access lists.
+    /// Its volume keeps no owners, modes or access lists, or the link its
+    /// path ends in has no owner.
     NotKept,
+    /// Others could change it: they could write in it when it was found,
+    /// or a folder above it lets them replace it.
+    OthersCanChange,
 }
 
 impl FolderRefusal {
@@ -36,6 +40,7 @@ impl FolderRefusal {
             Self::ForeignOwner => exit::DATA_FOLDER_FOREIGN,
             Self::NotPrivate(_) => exit::DATA_FOLDER_NOT_PRIVATE,
             Self::NotKept => exit::DATA_FOLDER_UNKEPT,
+            Self::OthersCanChange => exit::OTHERS_CAN_CHANGE,
         }
     }
 
@@ -45,6 +50,7 @@ impl FolderRefusal {
             Self::ForeignOwner => Code::DataFolderForeign,
             Self::NotPrivate(_) => Code::DataFolderNotPrivate,
             Self::NotKept => Code::DataFolderUnkept,
+            Self::OthersCanChange => Code::OthersCanChange,
         }
     }
 
@@ -55,15 +61,17 @@ impl FolderRefusal {
             Self::ForeignOwner => "it belongs to another user of this computer".to_owned(),
             Self::NotPrivate(error) => error.to_string(),
             Self::NotKept => "its drive can't keep it private to this account".to_owned(),
+            Self::OthersCanChange => "other people on this computer can change it".to_owned(),
         }
     }
 
     /// Without a path: the folder by its role, and the code.
     pub(crate) fn role_text(&self) -> String {
-        let code = match self.code() {
-            Code::DataFolderForeign => "data_folder_foreign",
-            Code::DataFolderNotPrivate => "data_folder_not_private",
-            _ => "data_folder_unkept",
+        let code = match self {
+            Self::ForeignOwner => "data_folder_foreign",
+            Self::NotPrivate(_) => "data_folder_not_private",
+            Self::NotKept => "data_folder_unkept",
+            Self::OthersCanChange => "others_can_change",
         };
         format!("the data folder is refused ({code}): {}", self.reason())
     }
@@ -85,23 +93,37 @@ pub(crate) fn folder_refusal(refusal: Refusal) -> Result<FolderRefusal, io::Erro
         Refusal::ForeignOwner => Ok(FolderRefusal::ForeignOwner),
         Refusal::NotPrivate(error) => Ok(FolderRefusal::NotPrivate(error)),
         Refusal::NotKept => Ok(FolderRefusal::NotKept),
+        Refusal::OthersCanChange => Ok(FolderRefusal::OthersCanChange),
     }
 }
 
-/// The data folder checked, with its resolved path, which the engine uses
-/// from then on: a link re-pointed after the check is not followed.
-pub(crate) fn ensure(data_dir: &Path) -> Result<Ensured, StartError> {
-    bw_private::ensure_dir_private(data_dir).map_err(|refusal| match folder_refusal(refusal) {
-        Ok(refusal) => StartError::DataFolder {
-            path: data_dir.to_owned(),
-            refusal,
-        },
-        Err(source) => StartError::Io {
-            action: "create",
-            path: data_dir.to_owned(),
-            source,
-        },
-    })
+/// `config` with its data folder checked: the folder's resolved path from
+/// then on, so a link re-pointed after the check is not followed, for the
+/// data folder and for the config folder when that is the data folder.
+pub(crate) fn checked(config: EngineConfig) -> Result<(Folder, EngineConfig), StartError> {
+    let data_dir = &config.data_dir;
+    let ensured =
+        bw_private::ensure_dir_private(data_dir).map_err(|refusal| match folder_refusal(refusal) {
+            Ok(refusal) => StartError::DataFolder {
+                path: data_dir.to_owned(),
+                refusal,
+            },
+            Err(source) => StartError::DataFolderNotMade {
+                path: data_dir.to_owned(),
+                source,
+            },
+        })?;
+    let config_dir = if config.config_dir == config.data_dir {
+        ensured.path.clone()
+    } else {
+        config.config_dir.clone()
+    };
+    let config = EngineConfig {
+        data_dir: ensured.path,
+        config_dir,
+        ..config
+    };
+    Ok((ensured.folder, config))
 }
 
 #[cfg(test)]
@@ -148,6 +170,12 @@ mod tests {
                 exit::DATA_FOLDER_UNKEPT,
                 "the data folder is refused (data_folder_unkept): its drive can't keep it private to this account".to_owned(),
                 format!("Bitwire didn't start because its data folder, {PATH}, is on a drive that can't keep it private to your account. Choose a folder on another drive."),
+            ),
+            (
+                Refusal::OthersCanChange,
+                exit::OTHERS_CAN_CHANGE,
+                "the data folder is refused (others_can_change): other people on this computer can change it".to_owned(),
+                format!("Bitwire didn't start because other people on this computer can change its data folder, {PATH}. Choose a folder inside your home folder, or have its permissions set so only your account can change it."),
             ),
         ];
         for (refusal, status, logged, shown) in table {

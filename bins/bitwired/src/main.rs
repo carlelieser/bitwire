@@ -7,10 +7,18 @@
 //! is read from `--config-dir`, else from the data folder when it holds
 //! both, else from the platform's config folder. Each `--set` sets one setting over `config.toml`, the
 //! stored settings, and `BITWIRE_*` variables. A refused start exits with
-//! `bw_core::exit` codes: 3 when another engine runs, 78 when a settings
-//! layer is invalid, 1 otherwise; 2 is a usage error. A refused start
-//! writes `bw_core::exit::Refused`'s marked line first, which clients read,
-//! then the refusal and its notices for a person.
+//! a `bw_core::exit` code:
+//! - 3, another engine runs with the data folder;
+//! - 65, the database was written by a newer engine;
+//! - 78, a settings layer is invalid; 79, the managed policy;
+//! - 80, the data folder is another user's; 81, it could not be read or
+//!   made private; 82, its drive keeps nothing private; 83, others could
+//!   change it;
+//! - 1 for any other refusal, and 2 for a usage error.
+//!
+//! A refused start writes `bw_core::exit::Refused`'s marked line first,
+//! which clients read, then the refusal and its notices for a person. The
+//! data folder is named in them only when stderr is a terminal.
 
 use std::io::{IsTerminal, Write};
 use std::path::PathBuf;

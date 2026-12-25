@@ -104,9 +104,12 @@ fn meaning(refusal: Option<Refusal>) -> &'static str {
         Some(Refusal::NewerDatabase) => "its data was written by a newer Bitwire",
         Some(Refusal::InvalidSettings) => "it refused its settings",
         Some(Refusal::InvalidPolicy) => "the managed policy can't be applied",
-        Some(Refusal::DataFolderForeign | Refusal::DataFolderNotPrivate | Refusal::DataFolderUnkept) => {
-            "it refused its data folder"
-        }
+        Some(
+            Refusal::DataFolderForeign
+            | Refusal::DataFolderNotPrivate
+            | Refusal::DataFolderUnkept
+            | Refusal::OthersCanChange,
+        ) => "it refused its data folder",
         Some(Refusal::Unknown) => "it refused to start",
         None => "it stopped",
     }
@@ -121,6 +124,7 @@ fn fix(refusal: Option<Refusal>) -> Option<&'static str> {
         | Refusal::DataFolderForeign
         | Refusal::DataFolderNotPrivate
         | Refusal::DataFolderUnkept
+        | Refusal::OthersCanChange
         | Refusal::Unknown => None,
     }
 }

@@ -15,6 +15,8 @@ use std::sync::{Mutex, MutexGuard};
 use bw_private::{Ensured, Folder, Refusal, create_dir_private, create_file_private, ensure_dir_private};
 use rustix::fs::Mode;
 
+mod others;
+
 static UMASK: Mutex<()> = Mutex::new(());
 
 /// The umask set until dropped, then the one before.
@@ -212,7 +214,7 @@ fn a_file_already_there_is_refused_and_left_as_it_is() {
 #[test]
 fn a_repair_takes_nothing_from_the_owner() {
     let _umask = usual_umask();
-    let (_dir, path) = folder_with(0o570);
+    let (_dir, path) = folder_with(0o554);
 
     let ensured = state_of(&path);
 
@@ -234,21 +236,4 @@ fn a_link_of_the_users_is_resolved_once_to_the_folder_it_names() {
         ensured.path,
         fs::canonicalize(&target).expect("the folder's real path")
     );
-}
-
-#[test]
-#[allow(clippy::print_stderr, reason = "a skipped test says so, and why")]
-fn another_users_folder_is_refused_and_left_as_it_is() {
-    if rustix::process::geteuid().is_root() {
-        eprintln!("skipped: run as root, every folder is this user's");
-        return;
-    }
-    let _umask = usual_umask();
-    let usr = Path::new("/usr");
-    let before = fs::metadata(usr).expect("/usr").permissions().mode();
-
-    let ensured = state_of(usr);
-
-    assert!(matches!(ensured, Err(Refusal::ForeignOwner)), "{ensured:?}");
-    assert_eq!(fs::metadata(usr).expect("/usr").permissions().mode(), before);
 }

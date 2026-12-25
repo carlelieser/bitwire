@@ -20,7 +20,10 @@ use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
 
-pub use check::{Found, Owner, Verdict, decide, is_owner_only_list, is_owner_only_mode};
+pub use check::{
+    Found, Owner, Verdict, decide, is_owner_only_list, is_owner_only_mode, is_safe_above,
+    lets_others_write_list, lets_others_write_mode,
+};
 pub use entries::{Access, Entry, Object, OwnerOnly, Trustee, UserSid, owner_only_entries};
 pub use long_path::{NotAbsolute, verbatim};
 #[cfg(unix)]
@@ -59,10 +62,13 @@ pub enum Refusal {
     ForeignOwner,
     /// It could not be read, or repaired.
     NotPrivate(io::Error),
-    /// It has no owner, or read back after it was made or repaired it is
-    /// still open to others: its volume keeps no owners, modes or access
-    /// lists.
+    /// It, or the link its path ends in, has no owner, or read back after
+    /// it was made or repaired it is still open to others: its volume keeps
+    /// no owners, modes or access lists.
     NotKept,
+    /// Others could change it: it was found open to their writes, so what
+    /// it holds may be theirs, or a folder above it lets them replace it.
+    OthersCanChange,
 }
 
 /// Makes the folder `path` owner-only, and any folder missing above it as
@@ -72,13 +78,16 @@ pub fn create_dir_private(path: &Path) -> io::Result<()> {
     create_dir_with(&Native, path)
 }
 
-/// Makes the folder `path` owner-only, or checks the one already there:
-/// one open to others is made owner-only when it is the user's and refused
-/// when it is not, and one that reads back open to others once made or
-/// repaired is refused. A path that ends in a link of another user's is
-/// refused; any other link is resolved once, and the folder it names is
-/// the one checked and returned. A folder ABOVE re-pointed between the
-/// check and a later use is not caught: that needs handle-relative opens.
+/// Makes the folder `path` owner-only, or checks the one already there.
+/// Another user's is refused; the user's that others could write in is
+/// refused, as what it holds may be theirs; the user's that others could
+/// only read is made owner-only; and one that reads back open to others
+/// once made or repaired is refused, and left where it is. A path that
+/// ends in a link of another user's is refused; any other link is resolved
+/// once, and the folder it names is the one checked and returned. On Unix
+/// every folder above it must be the user's or root's and closed to
+/// others' writes, unless sticky, so nobody else can replace it later; on
+/// Windows the folders above are not checked.
 pub fn ensure_dir_private(path: &Path) -> Result<Ensured, Refusal> {
     ensure_dir_with(&Native, path)
 }
@@ -103,6 +112,9 @@ trait Maker {
     fn folder(&self, path: &Path, protection: &Self::Protection) -> io::Result<Found>;
     /// The owner of the link at `path` itself; none when it is no link.
     fn link_owner(&self, path: &Path) -> io::Result<Option<Owner>>;
+    /// No folder above `path`, a path with no link in it, lets another user
+    /// replace what it holds.
+    fn is_safe_above(&self, path: &Path) -> io::Result<bool>;
     fn is_private_file(&self, file: &File, protection: &Self::Protection) -> io::Result<bool>;
     /// Makes the user's folder owner-only, keeping its owner and taking
     /// nothing from the user.
@@ -119,13 +131,20 @@ fn ensure_dir_with(maker: &impl Maker, path: &Path) -> Result<Ensured, Refusal> 
     let is_new = make_new_dir(maker, path, &protection).map_err(Refusal::NotMade)?;
     match maker.link_owner(path).map_err(Refusal::NotPrivate)? {
         None | Some(Owner::User) => {}
-        Some(Owner::Other | Owner::Missing) => return Err(Refusal::ForeignOwner),
+        Some(Owner::Other) => return Err(Refusal::ForeignOwner),
+        Some(Owner::Missing) => return Err(Refusal::NotKept),
     }
     let path = std::fs::canonicalize(path).map_err(Refusal::NotPrivate)?;
+    if !maker.is_safe_above(&path).map_err(Refusal::NotPrivate)? {
+        return Err(Refusal::OthersCanChange);
+    }
     let found = maker.folder(&path, &protection).map_err(Refusal::NotPrivate)?;
     let folder = match (decide(found), is_new) {
         (Verdict::Refuse, _) => return Err(Refusal::ForeignOwner),
-        (Verdict::Unkept | Verdict::Repair, true) | (Verdict::Unkept, false) => return Err(Refusal::NotKept),
+        (Verdict::Changeable, false) => return Err(Refusal::OthersCanChange),
+        (Verdict::Unkept | Verdict::Repair | Verdict::Changeable, true) | (Verdict::Unkept, false) => {
+            return Err(Refusal::NotKept);
+        }
         (Verdict::Leave, true) => Folder::Made,
         (Verdict::Leave, false) => Folder::Kept,
         (Verdict::Repair, false) => repair_with(maker, &path, &protection)?,
@@ -138,7 +157,7 @@ fn repair_with<M: Maker>(maker: &M, path: &Path, protection: &M::Protection) -> 
     let found = maker.folder(path, protection).map_err(Refusal::NotPrivate)?;
     match decide(found) {
         Verdict::Leave => Ok(Folder::Repaired),
-        Verdict::Repair | Verdict::Refuse | Verdict::Unkept => Err(Refusal::NotKept),
+        Verdict::Repair | Verdict::Refuse | Verdict::Unkept | Verdict::Changeable => Err(Refusal::NotKept),
     }
 }
 

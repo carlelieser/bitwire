@@ -38,6 +38,10 @@ impl Maker for Unprotectable {
         Err(io::Error::other("not reached"))
     }
 
+    fn is_safe_above(&self, _: &Path) -> io::Result<bool> {
+        Err(io::Error::other("not reached"))
+    }
+
     fn is_private_file(&self, _: &File, (): &()) -> io::Result<bool> {
         Err(io::Error::other("not reached"))
     }
@@ -53,6 +57,8 @@ struct Fake {
     owner: Owner,
     /// The owner of the link the path ends in; none for no link.
     link: Option<Owner>,
+    /// No folder above lets others replace it.
+    is_safe_above: bool,
     mode: Cell<u32>,
     /// The volume keeps the modes it is given.
     keeps: bool,
@@ -69,6 +75,7 @@ impl Fake {
         Self {
             owner: Owner::User,
             link: None,
+            is_safe_above: true,
             mode: Cell::new(mode),
             keeps: true,
             repair_fails: false,
@@ -108,11 +115,16 @@ impl Maker for Fake {
         Ok(Found {
             owner: self.owner,
             is_private: is_owner_only_mode(self.mode.get(), *mode),
+            others_can_write: lets_others_write_mode(self.mode.get()),
         })
     }
 
     fn link_owner(&self, _: &Path) -> io::Result<Option<Owner>> {
         Ok(self.link)
+    }
+
+    fn is_safe_above(&self, _: &Path) -> io::Result<bool> {
+        Ok(self.is_safe_above)
     }
 
     fn is_private_file(&self, _: &File, _: &u32) -> io::Result<bool> {

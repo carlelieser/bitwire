@@ -76,6 +76,12 @@ fn write_config(config_dir: &Path, text: &str) -> PathBuf {
     path
 }
 
+/// `path` by its real path, as the engine names the settings file in the
+/// data folder: it reads it by the data folder's resolved path.
+fn real(path: PathBuf) -> PathBuf {
+    std::fs::canonicalize(path).expect("its real path")
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn an_invalid_config_file_is_an_invalid_configuration_with_the_engines_message() {
     let dir = tempfile::tempdir().expect("temp dir");
@@ -96,7 +102,7 @@ async fn an_invalid_config_file_is_an_invalid_configuration_with_the_engines_mes
 async fn a_notice_said_after_the_refusal_is_not_taken_for_it() {
     let dir = tempfile::tempdir().expect("temp dir");
     let data_dir = dir.path().join("data");
-    let path = write_config(&data_dir, BAD_FILE);
+    let path = real(write_config(&data_dir, BAD_FILE));
     let notice = format!(
         "export {NOTICE}='bitwired: notice: /old/config.toml is not read; settings come from /new/config.toml'"
     );
@@ -114,7 +120,7 @@ async fn a_notice_said_after_the_refusal_is_not_taken_for_it() {
 async fn a_long_reason_still_offers_to_set_the_file_aside() {
     let dir = tempfile::tempdir().expect("temp dir");
     let data_dir = dir.path().join("data");
-    let path = write_config(&data_dir, &format!("{} = 2\n", "k".repeat(20_000)));
+    let path = real(write_config(&data_dir, &format!("{} = 2\n", "k".repeat(20_000))));
 
     let failure = refused(&Folders::in_data(data_dir), &launcher(dir.path(), "")).await;
 
