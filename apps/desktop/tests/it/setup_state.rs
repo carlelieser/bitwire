@@ -200,17 +200,6 @@ fn a_reload_during_the_flow_drops_an_add_that_waited() {
 }
 
 #[tokio::test]
-async fn a_reload_closes_the_state_so_a_request_acts_at_once_until_the_page_says_open_again() {
-    let (app, _) = open_app();
-    setup_state::set_open(app.handle(), true);
-
-    setup_state::on_page_load(app.handle(), "main", PageLoadEvent::Started);
-    tray::choose(app.handle(), "settings").await.expect("at once");
-
-    assert!(app.get_webview_window(settings_window::LABEL).is_some());
-}
-
-#[tokio::test]
 async fn another_windows_page_start_and_the_main_pages_finish_leave_the_flow_open() {
     let (app, _) = open_app();
     setup_state::set_open(app.handle(), true);
@@ -260,11 +249,12 @@ fn an_open_main_window_still_shows_the_add_dialog_as_its_sheet_during_the_flow()
 
 #[test]
 fn what_waited_is_carried_out_once_whatever_the_state_is_told_next() {
-    let state = SetupState::default();
+    let state = SetupState::new(Arc::new(ManualClock::new()));
     let held = |request| Held {
         request,
         trigger: Trigger::Tray,
     };
+    assert!(state.set_open(false).is_empty());
     assert_eq!(state.hold(held(Request::Settings)), Err(held(Request::Settings)));
     assert!(state.set_open(true).is_empty());
     assert_eq!(state.hold(held(Request::ShowJob("a".into()))), Ok(()));

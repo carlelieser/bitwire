@@ -4010,16 +4010,26 @@ deltas rather than full snapshots:
 - The welcome flow and the shell (#401, FEATURES F-5.1): the window tells the
   shell with `setup_state { open }` when the flow shows (`true`) and when it
   ends (`false`: Done, Skip setup, or the mark set from elsewhere). The shell
-  holds that state in `setup_state::SetupState`, closed at its start. While
-  it is open the shell keeps, in order, the tray's **Settings…**, the macOS
+  holds that state in `setup_state::SetupState`, unknown at its start (#596).
+  While it is open or unknown the shell keeps, in order, the tray's **Settings…**, the macOS
   app menu's **Settings…**, an add dialog that would open in a window of its
   own (the main window hidden, minimized, or gone), and 'show job' and 'show
   view', and brings the main window forward for each. When the state closes
   they are carried out in the order they came: Settings opens its window, an
   add opens as the main window's sheet, and a job or view is told to the
   main window. A start of the main window's page (a reload or a crash)
-  resets the state to closed and carries out nothing; the window sends
-  `open` again if the flow shows again.
+  resets the state to unknown and carries out nothing; the window sends
+  `open` again if the flow shows again. The state is unknown from launch
+  and from each such start, until the page's first `setup_state`: `open:
+  false` carries out what waited at once, and `open: true` keeps it waiting
+  until the flow closes, as above. Only what opens a view waits while the
+  state is unknown; Quit, Pause all, Resume all, showing or hiding the
+  window, and **Open Bitwire** act at once, whatever the state. When the
+  page's load has finished (`PageLoadEvent::Finished`, not the launch) and
+  10 s have passed on the shell's clock with no `setup_state`, the shell
+  counts the state as closed, carries out what waited, and writes the log
+  line `setup_state_timeout` with no other detail, so a page that never
+  answers does not leave Settings out of reach.
 - Front end (`apps/ui`): TypeScript + SolidJS (fine-grained reactivity keeps
   10k-row updates cheap), virtualized list, Fluent i18n.
 - Strings and direction (DESIGN §2 *Language, formats, and direction*): the

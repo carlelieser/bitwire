@@ -216,9 +216,9 @@ fn first_appearance(is_hidden: bool, given: Given, clock: &Arc<ManualClock>) -> 
 
 fn started(app: App<MockRuntime>, activator: Arc<FakeActivator>, clock: Arc<ManualClock>) -> Started {
     let timer: Arc<dyn ClockPort> = Arc::clone(&clock) as _;
-    app.manage(TrayWatch::new(timer));
+    app.manage(TrayWatch::new(Arc::clone(&timer)));
     app.manage(add::Pending::default());
-    app.manage(bitwire_desktop::setup_state::SetupState::default());
+    app.manage(crate::activation::fakes::page_told_closed(&timer));
     app.manage(bitwire_desktop::refusals::Refusals::default());
     Started {
         activator,
