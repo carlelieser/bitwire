@@ -157,7 +157,11 @@ async fn remote_dns_alone_is_accepted_under_a_policy_manual_mode_and_still_fails
         ..SettingsPatch::default()
     };
 
-    let view = fixture.engine.patch_settings(&local_lookups).await.expect("accepted");
+    let view = fixture
+        .engine
+        .patch_settings(&local_lookups)
+        .await
+        .expect("accepted");
 
     assert!(!view.proxy.remote_dns);
     assert_eq!(used(&fixture).await, ProxyUse::Unusable);
@@ -167,7 +171,11 @@ async fn remote_dns_alone_is_accepted_under_a_policy_manual_mode_and_still_fails
 async fn a_host_and_port_patched_under_a_policy_manual_mode_take_effect() {
     let fixture = start(manual_by_policy(), Arc::default()).await;
 
-    fixture.engine.patch_settings(&host_and_port()).await.expect("accepted");
+    fixture
+        .engine
+        .patch_settings(&host_and_port())
+        .await
+        .expect("accepted");
 
     assert_eq!(used(&fixture).await, proxy_10_0_0_1());
 }
@@ -214,7 +222,11 @@ async fn removing_the_port_of_a_manual_proxy_is_refused_and_changes_nothing() {
         proxy_mode: Some(ProxyMode::Manual),
         ..host_and_port()
     };
-    fixture.engine.patch_settings(&manual).await.expect("a manual proxy");
+    fixture
+        .engine
+        .patch_settings(&manual)
+        .await
+        .expect("a manual proxy");
     let without_port = SettingsPatch {
         proxy_port: Some(None),
         ..SettingsPatch::default()
@@ -252,7 +264,11 @@ async fn a_stored_manual_proxy_outlives_a_restart() {
         proxy_mode: Some(ProxyMode::Manual),
         ..host_and_port()
     };
-    fixture.engine.patch_settings(&manual).await.expect("a manual proxy");
+    fixture
+        .engine
+        .patch_settings(&manual)
+        .await
+        .expect("a manual proxy");
     drop(fixture);
 
     let restarted = start(Layers::default(), state).await;

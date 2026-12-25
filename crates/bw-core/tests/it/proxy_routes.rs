@@ -126,7 +126,13 @@ fn an_unusable_proxy_routes_every_target_nowhere_loopback_and_bypassed_included(
         bypass: bypass(&["*.internal.example"]),
     };
 
-    for target in ["files.example", "nas.internal.example", "localhost", "127.0.0.1", "[::1]"] {
+    for target in [
+        "files.example",
+        "nas.internal.example",
+        "localhost",
+        "127.0.0.1",
+        "[::1]",
+    ] {
         assert_eq!(proxy.route_for(&host(target)), Route::Unusable, "{target}");
     }
 }

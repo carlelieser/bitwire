@@ -38,5 +38,9 @@ async fn every_request_fails_as_proxy_unreachable_and_none_connects() {
     }
     assert_eq!(through.server.connections().accepted, 0);
     assert!(through.proxy.asked().is_empty(), "{:?}", through.proxy.asked());
-    assert!(through.lookups.asked().is_empty(), "{:?}", through.lookups.asked());
+    assert!(
+        through.lookups.asked().is_empty(),
+        "{:?}",
+        through.lookups.asked()
+    );
 }
