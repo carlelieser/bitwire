@@ -25,7 +25,7 @@ mod plugin;
 mod result;
 mod rows;
 
-use gate::check_torrents;
+use gate::{check_private_torrent, check_torrents};
 use result::add_result;
 use rows::{add_refused, links, row_key};
 pub(crate) use rows::{check_categories, directory, key_path, supported};
@@ -57,6 +57,7 @@ pub async fn add(engine: &Engine, params: Value, bounds: &Bounds) -> Outcome {
         new.context.plugin = plugin::values(input, &params.options);
         new.key = row_key(index, input)?;
         new.facts = facts::of(index, input)?;
+        check_private_torrent(index, input, &new)?;
         adds.push(new);
     }
     let locators: Vec<_> = adds.iter().map(|add| add.job.input.clone()).collect();
