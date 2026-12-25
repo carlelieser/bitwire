@@ -85,7 +85,7 @@ fn apply_torrent(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::
         StateWrite::PutTorrentPriorities { job, priorities } => {
             torrents::put_priorities(transaction, job, &priorities)
         }
-        other => unreachable!("not a torrent write: {other:?}"),
+        _ => unreachable!("not a torrent write"),
     }
 }
 
@@ -98,7 +98,7 @@ fn apply_removal(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::
         }
         StateWrite::DeleteRemovalWork(job) => crate::removal_work::delete(transaction, job),
         StateWrite::RefuseRemovalWork(job) => crate::removal_work::refuse(transaction, job),
-        other => unreachable!("not a removal write: {other:?}"),
+        _ => unreachable!("not a removal write"),
     }
 }
 

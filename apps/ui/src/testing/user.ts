@@ -8,6 +8,11 @@ export function settle(): void {
   vi.advanceTimersByTime(0);
 }
 
+/** Lets a question that just opened take keys: it ignores all but Esc in its first 250 ms (P-101 b). */
+export async function afterTypedAhead(): Promise<void> {
+  await vi.advanceTimersByTimeAsync(250);
+}
+
 /** Its pauses between actions run on the fake clock; call after the setup file's `useFakeTimers`. */
 export function person(): UserEvent {
   return userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });

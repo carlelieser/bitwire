@@ -121,6 +121,8 @@ impl Frames {
         self.wait_at_gate().await;
         let frame = self.take_frame();
         self.wire.shape(self.owed).await;
+        // Counted once the link has released it, not when it is made.
+        self.wire.sent(self.owed);
         Some((Ok(frame), self))
     }
 
@@ -160,7 +162,6 @@ impl Frames {
         let end = (self.at + self.body.frame_len()).min(limit);
         let frame = self.body.slice(self.at..end);
         self.owed = frame.len();
-        self.wire.sent(frame.len());
         self.at = end;
         Frame::data(frame)
     }

@@ -188,6 +188,10 @@ impl Maker for Unreadable {
     fn repair(&self, _: &Path, (): &()) -> io::Result<()> {
         Err(io::Error::other("not reached"))
     }
+
+    fn strip_extended(&self, _: &Path) -> io::Result<()> {
+        Err(io::Error::other("not reached"))
+    }
 }
 
 #[test]

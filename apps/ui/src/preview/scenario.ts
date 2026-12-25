@@ -9,6 +9,7 @@ import { logJobs } from "./logJobs";
 import { longPathJobs, withDeepCategory } from "./longPathJobs";
 import { manyJobs, manyLinks } from "./manyJobs";
 import { duplicateScenarios } from "./duplicateScenarios";
+import { proxyNotSetScenarios } from "./proxyNotSetScenarios";
 import { rerunScenarios } from "./rerunScenarios";
 import { proxyScenarios } from "./proxyScenarios";
 import { retentionScenarios } from "./retentionScenarios";
@@ -201,6 +202,7 @@ export const SCENARIOS = {
   ...duplicateScenarios(EVERYTHING),
   ...rerunScenarios(EVERYTHING),
   ...retentionScenarios(EVERYTHING),
+  ...proxyNotSetScenarios(EVERYTHING),
   ...proxyScenarios(EVERYTHING),
   "start-failed-newer": {
     ...EVERYTHING,

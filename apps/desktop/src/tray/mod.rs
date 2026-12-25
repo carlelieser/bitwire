@@ -30,6 +30,7 @@ use crate::link::TokioClock;
 use crate::logged::{self, Why};
 use crate::{link, session, window};
 pub use act::{choose, on_menu};
+pub(crate) use act::{show_job, show_view};
 use face::{Engine, Face, Link, face};
 use jobs::{Applied, Jobs};
 use limits::Limits;

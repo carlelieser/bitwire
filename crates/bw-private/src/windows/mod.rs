@@ -8,6 +8,7 @@
 )]
 
 pub(crate) mod checked;
+pub(crate) mod file;
 mod read;
 mod sid;
 
@@ -29,7 +30,7 @@ use windows_sys::Win32::Storage::FileSystem::{
     FILE_SHARE_WRITE,
 };
 
-pub use sid::current_user_sid;
+pub use sid::{current_user_sid, process_user_sid};
 
 use crate::{
     Found, Maker, Object, Owner, UserSid, is_owner_only_list, is_trusted_link_owner, lets_others_write_list,
@@ -202,6 +203,11 @@ impl Maker for Native {
 
     fn repair(&self, path: &Path, protection: &SecurityAttributes) -> io::Result<()> {
         read::set_folder(&verbatim_wide(path)?, protection.descriptor.0)
+    }
+
+    /// The repair gives the whole access list: nothing is kept beside it.
+    fn strip_extended(&self, _: &Path) -> io::Result<()> {
+        Ok(())
     }
 }
 

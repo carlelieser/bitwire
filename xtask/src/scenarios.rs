@@ -14,8 +14,12 @@ pub(crate) const HELP: &str = r#"usage: cargo xtask bench <scenario>        (Uni
   idle  NFR-P4 and NFR-P5: no jobs; 60 s to settle, then engine CPU and peak RSS over 60 s
   p9    NFR-P9: p1's run; bytes the whole engine process wrote over bytes the server sent
 
-It runs target/release/bitwired and target/release/bw-bench-server, which it does not build:
-  cargo build --release --locked -p bitwired -p bw-testkit --bins
+It runs bitwired and bw-bench-server from the release folder of CARGO_TARGET_DIR (or target),
+which it does not build. Build them in two invocations: one build of both unifies their features
+and changes the engine under test (bench/README.md). A binary older than the newest commit that
+changed source is named on every row it measures.
+The loopback link shapes body bytes to 1 Gbit/s, which is easier than SPEC 6.1's 1 Gbit/s Ethernet,
+where a TLS payload tops out near 941 Mbit/s.
 The engine runs with --set tls.insecure_hosts=127.0.0.1, so it takes the bench server's
 certificate unchecked, and every result line says so. Results are printed and appended to
 bench/results/v0.1.md.

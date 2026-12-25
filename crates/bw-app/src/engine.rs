@@ -26,7 +26,7 @@ use crate::settings::{Layers, LiveSettings};
 use crate::startup::{default_queue, regain_unknown, requeue_interrupted};
 use crate::torrent::Announcing;
 use crate::{AppError, Ports, Settings};
-use crate::{limits, link_logins, retention, schedule};
+use crate::{limits, link_logins, network_input, retention, schedule};
 
 pub(crate) use self::defaults::absolute;
 use self::defaults::check_defaults;
@@ -109,6 +109,7 @@ impl Engine {
         let default_queue = default_queue(&jobs).await?;
         let started = finish_owed_work(&jobs, &*ports.storage, &settings.get()).await?;
         requeue_interrupted(&jobs).await?;
+        network_input::fail_saved(&jobs, &*ports.drives).await?;
         regain_unknown(&jobs, &settings.get()).await?;
         let (kick, kicks) = mpsc::unbounded_channel();
         limits::configure(&jobs, &settings).await?;
@@ -134,7 +135,7 @@ impl Engine {
             logins: Logins::new(),
         };
         let core = Arc::new(Core::new(shared, kick));
-        let warnings = started.warnings.into_iter();
+        let warnings = crate::start_warning::lines(started.warnings, &core.shared.settings.get());
         warnings.for_each(|warning| drop(core.warnings.send(warning)));
         link_logins::at_start(&core.shared).await?;
         run_beside(&core, kicks, default_queue);

@@ -21,7 +21,10 @@ pub fn scrub(connection: &mut Connection, path: &Path) -> rusqlite::Result<()> {
         rusqlite::Error::SqliteFailure(ffi::Error::new(ffi::SQLITE_IOERR), Some(message))
     })?;
     for (_, backup) in backups {
-        connection.execute("ATTACH DATABASE ?1 AS backup", [backup.to_string_lossy()])?;
+        let named = migrate::sql_path(&backup).map_err(|error| {
+            rusqlite::Error::SqliteFailure(ffi::Error::new(ffi::SQLITE_CANTOPEN), Some(error.to_string()))
+        })?;
+        connection.execute("ATTACH DATABASE ?1 AS backup", [named])?;
         let scrubbed = scrub_attached(connection);
         let detached = connection.execute_batch("DETACH DATABASE backup");
         scrubbed.and(detached)?;

@@ -5,7 +5,7 @@ import { Stepper } from "./Stepper";
 
 function open() {
   const committed: string[] = [];
-  render(() => <Stepper label="Connections" text="4" value={4} min={1} max={32} isInvalid={false} onInput={() => undefined} onCommit={(text) => committed.push(text)} />);
+  render(() => <Stepper label="Connections" text="4" value={4} min={1} max={32} isInvalid={false} onInput={() => undefined} onCommit={(text) => void committed.push(text)} />);
   return { committed, field: screen.getByRole("spinbutton") };
 }
 

@@ -9,25 +9,50 @@
 //! nothing is ever loosened; and what is made or repaired is read back and
 //! refused when the system did not keep it private.
 
+#[cfg(unix)]
+mod above;
+mod acl;
+#[cfg(target_os = "linux")]
+#[path = "acl_linux.rs"]
+mod acl_native;
+#[cfg(target_os = "macos")]
+#[path = "acl_macos.rs"]
+mod acl_native;
+#[cfg(all(unix, not(any(target_os = "linux", target_os = "macos"))))]
+#[path = "acl_none.rs"]
+mod acl_native;
 mod check;
 mod checked;
+mod client;
+mod config;
 mod entries;
 mod long_path;
+#[cfg(unix)]
+#[path = "file_unix.rs"]
+mod native_file;
 #[cfg(unix)]
 mod unix;
 #[cfg(windows)]
 mod windows;
+#[cfg(windows)]
+use windows::file as native_file;
 
 use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
 
+pub use acl::{
+    AccessList, AclEntry, Principal, acl_lets_others_change, is_decided_by_access_list, is_extended_posix,
+    parse_acl_text, posix_base_mode,
+};
 pub use check::{
     Account, Accounts, Found, Group, Owner, ROOT, UnixFolder, Verdict, decide, is_owner_only_list,
     is_owner_only_mode, is_private_group, is_safe_above, is_trusted_link_owner, is_trusted_owner,
     lets_others_write_list, lets_others_write_unix, trusted_sids,
 };
 pub use checked::CheckedFolder;
+pub use client::{FileRefusal, FileStat, decide_file, read_private};
+pub use config::{ConfigFolder, ConfigPart, ConfigState, ensure_config_private};
 pub use entries::{Access, Entry, Object, OwnerOnly, Trustee, UserSid, owner_only_entries};
 pub use long_path::{NotAbsolute, verbatim};
 #[cfg(unix)]
@@ -35,7 +60,7 @@ use unix::Native;
 #[cfg(windows)]
 use windows::Native;
 #[cfg(windows)]
-pub use windows::{SecurityAttributes, current_user_sid, pipe_security};
+pub use windows::{SecurityAttributes, current_user_sid, pipe_security, process_user_sid};
 
 /// What [`ensure_dir_private`] found and did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -143,6 +168,10 @@ trait Maker {
     /// Makes the user's folder owner-only, keeping its owner and taking
     /// nothing from the user.
     fn repair(&self, path: &Path, protection: &Self::Protection) -> io::Result<()>;
+    /// Removes the whole extended access list of the user's thing at
+    /// `path`, kept beside its mode on macOS and Linux (A-167); nothing
+    /// where the protection itself is the access list.
+    fn strip_extended(&self, path: &Path) -> io::Result<()>;
 }
 
 fn ensure_dir_with(maker: &impl Maker, path: &Path) -> Result<Ensured, Refusal> {
@@ -164,7 +193,10 @@ fn ensure_dir_with(maker: &impl Maker, path: &Path) -> Result<Ensured, Refusal> 
     Ok(Ensured { folder, path })
 }
 
+/// An extended access list that cannot be removed is refused as one its
+/// volume does not let go of ([`Refusal::NotKept`], A-167).
 fn repair_with<M: Maker>(maker: &M, path: &Path, protection: &M::Protection) -> Result<Folder, Refusal> {
+    maker.strip_extended(path).map_err(|_| Refusal::NotKept)?;
     maker.repair(path, protection).map_err(Refusal::NotPrivate)?;
     let found = maker.folder(path, protection).map_err(Refusal::NotPrivate)?;
     match decide(found) {
@@ -261,6 +293,8 @@ fn make_new_dir<M: Maker>(maker: &M, path: &Path, protection: &M::Protection) ->
     }
     is_still_own(maker, path)?;
     maker.set_made(path, protection).map_err(Refusal::NotMade)?;
+    // What it took from the folder above.
+    maker.strip_extended(path).map_err(|_| Refusal::NotKept)?;
     Ok(true)
 }
 

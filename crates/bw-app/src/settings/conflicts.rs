@@ -69,7 +69,8 @@ impl Resolved {
     }
 
     /// The error for `conflict`, naming both keys and where each value
-    /// comes from.
+    /// comes from; one with a proxy field names it, wherever the values
+    /// come from, as only a change is refused for it.
     pub(super) fn conflict_error(&self, conflict: &Conflict, stored: &Map<String, Value>) -> AppError {
         let (first, second) = (conflict.first, conflict.second);
         let reason = conflict.reason;
@@ -80,16 +81,16 @@ impl Resolved {
         }
         let (from_a, from_b) = (describe(&a), describe(&b));
         let message = format!("{first} {reason} {second} ({first} from {from_a}, {second} from {from_b})");
+        if let Some(field) = conflict.field {
+            return AppError::Proxy {
+                field,
+                reason: message,
+            };
+        }
         if a.layer == SettingLayer::File || b.layer == SettingLayer::File {
             return AppError::InvalidConfigFile(ConfigRefusal { at: None, message });
         }
-        match conflict.field {
-            Some(field) => AppError::Proxy {
-                field,
-                reason: message,
-            },
-            None => AppError::InvalidInput(message),
-        }
+        AppError::InvalidInput(message)
     }
 
     fn is_fixed(&self, name: &str) -> bool {

@@ -7,11 +7,12 @@ import { ConnectionBanner } from "../engine/ConnectionBanner";
 import { StatusText } from "../engine/StatusText";
 
 export function WindowSkeleton(props: { connection: Connection; onRestart: () => void }) {
+  let content: HTMLElement | undefined;
   return (
     <div class="window" aria-busy={true}>
       <aside class="sidebar" />
-      <main class="content">
-        <ConnectionBanner connection={props.connection} onRestart={props.onRestart} />
+      <main class="content" tabindex="-1" ref={content}>
+        <ConnectionBanner connection={props.connection} onRestart={props.onRestart} mainRegion={() => content} />
         <div class="job-list" />
       </main>
       <footer class="status-bar">

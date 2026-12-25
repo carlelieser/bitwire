@@ -3,10 +3,7 @@ use std::path::PathBuf;
 
 use bw_core::dotted;
 use bw_core::ports::{ManagedPolicy, PolicyError, PolicyPort};
-use bw_core::text_position::line_and_column;
-
-/// Why a file that TOML must be written in UTF-8 is not TOML.
-const NOT_UTF8: &str = "not UTF-8";
+use bw_core::text_position::{NOT_UTF8, line_and_column, utf8_or_position};
 
 /// A TOML file shaped like `config.toml`: the policy of Linux and FreeBSD.
 #[derive(Clone, Debug)]
@@ -30,11 +27,8 @@ impl TomlPolicy {
     /// of fault; never the parser error's `Display`, which quotes the line,
     /// as an administrator's file can hold a proxy's credentials (A-150).
     fn table(&self, bytes: &[u8]) -> Result<toml::Table, PolicyError> {
-        let text = std::str::from_utf8(bytes).map_err(|error| {
-            let valid = &bytes[..error.valid_up_to()];
-            let before = std::str::from_utf8(valid).expect("the bytes before the first bad one are UTF-8");
-            self.stopped(before, Some(before.len()), NOT_UTF8)
-        })?;
+        let text = utf8_or_position(bytes)
+            .map_err(|(line, column)| self.refused(format!("line {line}, column {column}: {NOT_UTF8}")))?;
         text.parse().map_err(|error: toml::de::Error| {
             self.stopped(text, error.span().map(|span| span.start), error.message())
         })

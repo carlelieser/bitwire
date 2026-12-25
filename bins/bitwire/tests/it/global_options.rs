@@ -39,7 +39,7 @@ async fn verbose_names_the_connection_and_each_request() {
     assert_eq!((ran.code, ran.out.as_str()), (0, "8\n"));
     let lines: Vec<&str> = ran.err.lines().collect();
     assert_eq!(lines.len(), 2, "{}", ran.err);
-    let endpoint = match bw_rpc_client::location::endpoint(&server.data_dir()) {
+    let endpoint = match bw_rpc_client::location::endpoint(&server.data_dir()).expect("the record read") {
         bw_core::paths::Endpoint::Socket(path) => path.display().to_string(),
         bw_core::paths::Endpoint::Pipe(name) => name,
     };

@@ -8,6 +8,7 @@ use super::route::{Destination, MainWindow, Offer, Pending, Waiting, destination
 use crate::activation::{Activation, bring_forward};
 use crate::appearance::FirstAppearance;
 use crate::first_showing::waits_for_first_appearance;
+use crate::setup_state::{self, Request};
 use crate::window as main_window;
 
 /// The front end shows the add dialog in the window with this label.
@@ -50,10 +51,25 @@ pub fn open<R: Runtime>(app: &AppHandle<R>, offer: &Offer<'_>, activation: &Acti
     match destination(main_state(app)) {
         Destination::Sheet => open_in_main(app, offer, activation),
         Destination::Standalone => {
+            if wait_for_flow(app, offer, activation) {
+                return Ok(());
+            }
             app.state::<Pending>().push(Destination::Standalone, offer);
             open_standalone(app, activation)
         }
     }
+}
+
+/// While the welcome flow is open, a dialog that would open in a window of
+/// its own waits for the flow's end instead, and opens as the main
+/// window's sheet then, with the flow's window brought forward meanwhile
+/// (P-103). `false` when the flow is not open.
+fn wait_for_flow<R: Runtime>(app: &AppHandle<R>, offer: &Offer<'_>, activation: &Activation) -> bool {
+    let request = Request::Add {
+        text: offer.text.to_owned(),
+        origin: offer.origin,
+    };
+    setup_state::hold(app, request, activation)
 }
 
 /// The offered text waits for the main window's first showing, or, with

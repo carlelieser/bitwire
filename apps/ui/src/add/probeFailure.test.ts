@@ -51,6 +51,16 @@ describe("probeFailure", () => {
     );
   });
 
+  it("words a file not on this computer's own drives from the rule, not from the message", () => {
+    const refused = new EngineError({
+      code: 1201,
+      message: "\\\\nas\\share\\a.torrent isn't on one of this computer's own drives",
+      data: { kind: "unsupported_locator", path: "input", rule: { name: "networkPath" } },
+    });
+
+    expect(probeFailure(refused)).toBe("Bitwire only opens files on this computer's own drives. Copy it to one, then add it.");
+  });
+
   it("says why a probe that never reached the engine failed", () => {
     expect(probeFailure(new LinkError({ kind: "notConnected" }))).toBe("Bitwire isn't connected to the engine.");
   });

@@ -2,8 +2,13 @@
 //! usage, deciding v0.1's performance criteria, and, on Unix, running a
 //! release engine and the bench server and speaking the engine's RPC.
 
+pub mod binaries;
 #[cfg(unix)]
 pub mod engine;
+#[cfg(unix)]
+pub mod folder;
+#[cfg(unix)]
+pub mod follow;
 #[cfg(unix)]
 pub mod rpc;
 pub mod sampler;

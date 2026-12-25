@@ -1,3 +1,8 @@
+## The job list (FEATURES §5 "Job list").
+
+# What follows "Failed · " in the State column: manual proxy mode with no host or port (P-130).
+jobs-failed-proxy-not-set = proxy not set
+
 ## A job action whose connection closed before the engine answered (P-122).
 ## One message per action: -named for the one download it was for, by name;
 ## the other for $count (number) downloads. $name (file name) The download's name.

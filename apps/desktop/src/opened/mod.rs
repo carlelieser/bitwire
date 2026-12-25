@@ -3,10 +3,12 @@
 //! links, a list of links is read, and any other file goes in as its path
 //! for the engine to accept or refuse.
 
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::{Mutex, PoisonError};
 
+use bw_core::ports::{DriveKind, DriveLetter, DrivesPort};
 use tauri::Url;
 
 mod arguments;
@@ -49,20 +51,19 @@ pub struct StartText {
 /// after, is ignored. A list's lines on another host are dropped, by the
 /// rule its arguments are held to.
 pub fn start_text(urls: &[Url], read: impl Fn(&Path) -> Option<String>) -> StartText {
-    start_text_on(urls, read, &network::is_refused_drive)
+    start_text_on(urls, read, &network::SystemDrives)
 }
 
-/// [`start_text`], with `is_refused_drive` as for [`arguments_on`], asked
-/// once per drive letter.
+/// [`start_text`], with `drives` as for [`arguments_on`], asked once per
+/// drive letter.
 pub fn start_text_on(
     urls: &[Url],
     read: impl Fn(&Path) -> Option<String>,
-    is_refused_drive: &dyn Fn(char) -> bool,
+    drives: &dyn DrivesPort,
 ) -> StartText {
     let network_lines = Cell::new(0);
-    let is_refused_drive = remembered(is_refused_drive);
-    let read_local =
-        |path: &Path| read(path).map(|text| local_lines(&text, &is_refused_drive, &network_lines));
+    let drives = Remembered::new(drives);
+    let read_local = |path: &Path| read(path).map(|text| local_lines(&text, &drives, &network_lines));
     let mut entries: Vec<String> = Vec::new();
     let (mut size, mut ignored) = (0, 0);
     for url in urls {
@@ -90,9 +91,9 @@ pub fn start_text_on(
 
 /// `text`'s lines, without those on another host, counted in `dropped`:
 /// the lines the rule judges are the rows the dialog gets.
-fn local_lines(text: &str, is_refused_drive: &dyn Fn(char) -> bool, dropped: &Cell<usize>) -> String {
+fn local_lines(text: &str, drives: &dyn DrivesPort, dropped: &Cell<usize>) -> String {
     let (network, local): (Vec<&str>, Vec<&str>) =
-        list_lines(text).partition(|line| is_network_location(line, is_refused_drive));
+        list_lines(text).partition(|line| is_network_location(line, drives));
     dropped.set(dropped.get() + network.len());
     local.join("\n")
 }
@@ -112,16 +113,26 @@ fn is_trimmed(character: char) -> bool {
     character.is_whitespace() || character == BYTE_ORDER_MARK
 }
 
-/// `is_refused_drive`, asked once per drive letter however many lines name
-/// it: on Windows each answer is a call to the system.
-fn remembered(is_refused_drive: &dyn Fn(char) -> bool) -> impl Fn(char) -> bool + '_ {
-    let known: RefCell<HashMap<char, bool>> = RefCell::default();
-    move |letter| {
-        let letter = letter.to_ascii_uppercase();
-        *known
-            .borrow_mut()
-            .entry(letter)
-            .or_insert_with(|| is_refused_drive(letter))
+/// `drives`, asked once per drive letter however many lines name it: on
+/// Windows each answer is a call to the system.
+struct Remembered<'a> {
+    drives: &'a dyn DrivesPort,
+    known: Mutex<HashMap<DriveLetter, DriveKind>>,
+}
+
+impl<'a> Remembered<'a> {
+    fn new(drives: &'a dyn DrivesPort) -> Self {
+        Self {
+            drives,
+            known: Mutex::default(),
+        }
+    }
+}
+
+impl DrivesPort for Remembered<'_> {
+    fn kind(&self, drive: DriveLetter) -> DriveKind {
+        let mut known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
+        *known.entry(drive).or_insert_with(|| self.drives.kind(drive))
     }
 }
 

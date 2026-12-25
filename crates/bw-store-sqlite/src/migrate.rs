@@ -118,11 +118,25 @@ pub fn backup_path(path: &Path, schema: u32) -> PathBuf {
     path.with_file_name(format!("{name}.pre-{schema}"))
 }
 
+/// `path` as the text SQL takes. A path that is not valid Unicode is
+/// refused, never copied lossily to name another file (#450); the engine
+/// refuses such a data folder at start, so this is the store's own guard.
+pub fn sql_path(path: &Path) -> Result<&str, StateError> {
+    path.to_str().ok_or_else(|| {
+        StateError::new(
+            StateErrorKind::Io,
+            "a database path is not valid Unicode".to_owned(),
+        )
+    })
+}
+
 fn back_up(connection: &Connection, path: &Path, schema: u32) -> Result<(), StateError> {
+    sql_path(path)?;
     let target = backup_path(path, schema);
-    let _ = fs::remove_file(&target);
+    let target = sql_path(&target)?;
+    let _ = fs::remove_file(target);
     connection
-        .execute("VACUUM INTO ?1", [target.to_string_lossy()])
+        .execute("VACUUM INTO ?1", [target])
         .map_err(state_error)?;
     prune_backups(path);
     Ok(())
@@ -189,5 +203,22 @@ mod tests {
         let kept = |schema| backup_path(&path, schema).exists();
         assert_eq!([kept(1), kept(2), kept(3), kept(10)], [false, false, true, true]);
         assert!(dir.path().join("bitwire.db.pre-x").exists());
+    }
+
+    /// #450: a lossy copy of the path would write the copy under another
+    /// name than the database's.
+    #[cfg(unix)]
+    #[test]
+    fn a_database_path_that_is_not_utf8_is_refused_and_nothing_is_written() {
+        use std::os::unix::ffi::OsStrExt;
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join(std::ffi::OsStr::from_bytes(b"bitwire-\xff.db"));
+        let connection = Connection::open_in_memory().expect("a database");
+
+        let backed_up = back_up(&connection, &path, 1);
+
+        let written: Vec<_> = fs::read_dir(dir.path()).expect("read").collect();
+        assert!(backed_up.is_err(), "backed up under a lossy name: {written:?}");
+        assert!(written.is_empty(), "wrote {written:?}");
     }
 }

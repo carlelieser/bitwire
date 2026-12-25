@@ -23,7 +23,7 @@ use bw_core::location::{self, Location, Surroundings};
 use bw_core::own_path::{Home, OwnPath, Roots};
 use bw_core::paths::{self, Endpoint};
 use bw_core::ports::PolicyPort;
-use bw_private::Folder;
+use bw_private::{ConfigState, Folder};
 use bw_rpc::{Bounds, Listener, ServerConfig};
 /// The engine's own database, which a test opens to give an engine jobs.
 pub use bw_store_sqlite::SqliteStore;
@@ -158,6 +158,7 @@ pub struct Engine {
     server: JoinHandle<()>,
     plugins: Option<Plugins>,
     data_folder: Folder,
+    config_file: ConfigState,
     /// The data folder as checked: its resolved path.
     data_dir: PathBuf,
     _lock: File,
@@ -171,6 +172,7 @@ impl Engine {
         let own = roots.data();
         let lock = lock_data_dir(&own)?;
         let layers = layers::read(&config)?;
+        let config_file = layers.state;
         let database = paths::database(data_dir);
         let store = tokio::task::spawn_blocking(move || SqliteStore::open(&database))
             .await
@@ -198,6 +200,7 @@ impl Engine {
             server,
             plugins: lifecycle.map(Plugins::resume),
             data_folder,
+            config_file,
             data_dir: data_dir.to_path_buf(),
             _lock: lock,
         })
@@ -207,6 +210,12 @@ impl Engine {
     /// data folder was open to others and is now owner-only: no path.
     pub fn data_folder_notice(&self) -> Option<&'static str> {
         (self.data_folder == Folder::Repaired).then_some(data_folder::REPAIRED)
+    }
+
+    /// The typed warning, by its kind alone, when `config.toml` was read
+    /// though others may read it and it could not be made private (A-167).
+    pub fn config_warning(&self) -> Option<&'static str> {
+        (self.config_file == ConfigState::NotPrivate).then_some("config_not_private")
     }
 
     /// What the engine left out of the managed policy, one line each, for
@@ -252,13 +261,25 @@ impl Engine {
 
     /// Stops accepting connections, checkpoints and closes every running
     /// job, and releases the data folder.
-    pub async fn shutdown(self) {
+    pub async fn shutdown(mut self) {
+        self.stop_serving().await;
+        self.app.stop().await;
+    }
+
+    /// As [`Engine::shutdown`], for an exit forced by a signal or by the
+    /// system: an owed scrub is left to the next start (ARCHITECTURE §7.3).
+    pub async fn shutdown_forced(mut self) {
+        self.stop_serving().await;
+        self.app.stop_forced().await;
+    }
+
+    /// Stops the server and the plugins; the data folder stays held.
+    async fn stop_serving(&mut self) {
         self.shutdown.send_replace(true);
-        let _ = self.server.await;
-        if let Some(plugins) = self.plugins {
+        let _ = (&mut self.server).await;
+        if let Some(plugins) = self.plugins.take() {
             plugins.stop().await;
         }
-        self.app.stop().await;
     }
 }
 

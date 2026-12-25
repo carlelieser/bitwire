@@ -26,7 +26,7 @@ import type { View } from "./sidebar/views";
 import { type ClientSettingsStore, ROW_HEIGHTS } from "./settings/client";
 import type { Shell } from "./shell";
 import { UpdateNotice } from "./update/UpdateNotice";
-import { afterFlow, followFlowEnd, followLanding, replayEarlyRequests } from "./welcome/beforeWindow";
+import { afterFlow, followFlowEnd, followLanding, replayEarlyRequests, reportSetupState } from "./welcome/beforeWindow";
 import { createWelcomeGate, type WelcomeGate, type WelcomeGateStore } from "./welcome/gate";
 import { createWindowMemory, type WindowMemory } from "./welcome/windowMemory";
 import { BUILT_STEPS } from "./welcome/steps";
@@ -49,6 +49,7 @@ export function App(props: AppProps) {
   const settings = createEngineSettings(new EngineApi(props.transport), props.transport, engine.isConnected);
   const welcome = createWelcomeGate(settings, engine.connection);
   createSettingsShortcut(props.shell, welcome.gate);
+  reportSetupState(props.shell, welcome.gate);
   const stopRunSetup = props.shell.onRunSetup?.(() => welcome.runAgain() && props.shell.refuseSetup?.());
   onCleanup(() => stopRunSetup?.());
   /** Made here, as the gate is, so the window starts again from it after the flow run again. */
@@ -154,7 +155,7 @@ function Window(props: AppProps & { engine: EngineConnection; memory: WindowMemo
       <ToastHost queue={toasts} />
       <Sidebar state={sidebar} controls={queueControls} isDimmed={isDimmed} isMac={/mac/i.test(navigator.platform)} chooseFolder={props.shell.chooseFolder} />
       <main class="content" tabindex="-1" ref={content}>
-        <ConnectionBanner connection={connection()} onRestart={props.engine.restart} />
+        <ConnectionBanner connection={connection()} onRestart={props.engine.restart} mainRegion={() => content?.querySelector<HTMLElement>(".job-grid") ?? content} />
         <Show when={session()} keyed fallback={<div class="job-list" aria-busy={true} />}>
           <JobsView transport={props.transport} shell={props.shell} sidebar={sidebar} isDimmed={isDimmed} rowHeight={ROW_HEIGHTS[props.client.settings().density]} skipAddDialog={() => props.client.settings().skipAddDialog} client={props.client} limit={limit} onRestartEngine={props.engine.restart} searchInput={props.memory.search} selection={props.memory.selection} scheduler={props.scheduler ?? BROWSER_SCHEDULER} />
         </Show>

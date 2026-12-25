@@ -4,13 +4,15 @@
 //! in memory, so another owner, a failed repair and a volume that keeps no
 //! modes can be had without them.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 use super::*;
+use crate::acl::{PosixList, Removal, remove_posix_lists};
 
 mod checked;
 mod made;
 mod refused;
+mod trusted;
 
 /// A system that cannot build the protection, but would make the thing
 /// with the access it inherits if asked.
@@ -66,6 +68,10 @@ impl Maker for Unprotectable {
     fn repair(&self, _: &Path, (): &()) -> io::Result<()> {
         Err(io::Error::other("not reached"))
     }
+
+    fn strip_extended(&self, _: &Path) -> io::Result<()> {
+        Err(io::Error::other("not reached"))
+    }
 }
 
 /// One folder's owner and mode, kept here; the folder itself is real, so
@@ -90,6 +96,14 @@ struct Fake {
     given: Cell<u32>,
     repair_fails: bool,
     repairs: Cell<u32>,
+    /// It has an extended access list, which makes it open to others.
+    has_extended: Cell<bool>,
+    /// The list whose removal fails while it has one.
+    failing_list: Option<PosixList>,
+    /// The volume keeps access lists.
+    keeps_lists: bool,
+    /// The lists removed, in order.
+    removed: RefCell<Vec<PosixList>>,
     /// The read of the folder that fails, counted from 1; none never.
     failing_read: Option<u32>,
     reads: Cell<u32>,
@@ -110,6 +124,10 @@ impl Fake {
             given: Cell::new(0),
             repair_fails: false,
             repairs: Cell::new(0),
+            has_extended: Cell::new(false),
+            failing_list: None,
+            keeps_lists: true,
+            removed: RefCell::new(Vec::new()),
             failing_read: None,
             reads: Cell::new(0),
         }
@@ -162,7 +180,7 @@ impl Maker for Fake {
         }
         Ok(Found {
             owner: self.owner,
-            is_private: is_owner_only_mode(self.mode.get(), *mode),
+            is_private: !self.has_extended.get() && is_owner_only_mode(self.mode.get(), *mode),
             others_can_write: self.mode.get() & 0o022 != 0,
         })
     }
@@ -192,6 +210,26 @@ impl Maker for Fake {
             self.mode.set(self.mode.get() & mode);
         }
         Ok(())
+    }
+
+    /// Removes its lists as Linux does, one by one.
+    fn strip_extended(&self, _: &Path) -> io::Result<()> {
+        remove_posix_lists(|list| self.remove_list(list))?;
+        self.has_extended.set(false);
+        Ok(())
+    }
+}
+
+impl Fake {
+    fn remove_list(&self, list: PosixList) -> Removal {
+        if !self.keeps_lists {
+            return Removal::Unkept;
+        }
+        if self.failing_list == Some(list) && self.has_extended.get() {
+            return Removal::Failed(io::Error::from(io::ErrorKind::PermissionDenied));
+        }
+        self.removed.borrow_mut().push(list);
+        Removal::Removed
     }
 }
 

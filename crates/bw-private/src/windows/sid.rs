@@ -8,14 +8,35 @@ use std::ptr::null_mut;
 use windows_sys::Win32::Foundation::{ERROR_INSUFFICIENT_BUFFER, HANDLE};
 use windows_sys::Win32::Security::Authorization::ConvertSidToStringSidW;
 use windows_sys::Win32::Security::{GetTokenInformation, PSID, TOKEN_QUERY, TOKEN_USER, TokenUser};
-use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+use windows_sys::Win32::System::Threading::{
+    GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION,
+};
 use windows_sys::core::PWSTR;
 
 use super::{Local, wide_text};
 use crate::UserSid;
 
 pub fn current_user_sid() -> io::Result<UserSid> {
-    let token = process_token()?;
+    // SAFETY: GetCurrentProcess gives a pseudo-handle that needs no closing.
+    user_of(unsafe { GetCurrentProcess() })
+}
+
+/// The user the process `id` runs as, such as the server of a pipe a
+/// client opened (A-167). Another user's process, or its token, may not be
+/// opened at all: that is `PermissionDenied`.
+pub fn process_user_sid(id: u32) -> io::Result<UserSid> {
+    // SAFETY: a plain call; the handle it returns is owned below.
+    let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, id) };
+    if process.is_null() {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: OpenProcess opened the handle for this call alone.
+    let process = unsafe { OwnedHandle::from_raw_handle(process) };
+    user_of(process.as_raw_handle())
+}
+
+fn user_of(process: HANDLE) -> io::Result<UserSid> {
+    let token = process_token(process)?;
     let user = token_user(&token)?;
     // SAFETY: `user` holds the TOKEN_USER GetTokenInformation wrote, at the
     // start of a buffer aligned for it; the SID it points at is in the same
@@ -24,11 +45,11 @@ pub fn current_user_sid() -> io::Result<UserSid> {
     sid_text(sid)
 }
 
-fn process_token() -> io::Result<OwnedHandle> {
+fn process_token(process: HANDLE) -> io::Result<OwnedHandle> {
     let mut token: HANDLE = null_mut();
-    // SAFETY: GetCurrentProcess gives a pseudo-handle that needs no
-    // closing; the system writes one handle to `token`.
-    let is_open = unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) } != 0;
+    // SAFETY: the process handle is open past the call; the system writes
+    // one handle to `token`.
+    let is_open = unsafe { OpenProcessToken(process, TOKEN_QUERY, &mut token) } != 0;
     if !is_open {
         return Err(io::Error::last_os_error());
     }

@@ -78,10 +78,15 @@ impl Error for ProxyFailure {
 /// the target's.
 pub(crate) fn as_failure(proxy: &ProxyFailure, message: String) -> AdapterFailure {
     let (kind, retry, detail) = match proxy {
-        ProxyFailure::Unreachable(_) | ProxyFailure::Unset | ProxyFailure::Silent(_) => (
+        ProxyFailure::Unreachable(_) | ProxyFailure::Silent(_) => (
             JobErrorKind::Network,
             Retry::Transient,
             FailureDetail::ProxyUnreachable,
+        ),
+        ProxyFailure::Unset => (
+            JobErrorKind::Network,
+            Retry::Transient,
+            FailureDetail::ProxyNotSet,
         ),
         ProxyFailure::Tls(_) => (JobErrorKind::Tls, Retry::Fatal, FailureDetail::Proxy),
         ProxyFailure::SignInNeeded => (

@@ -2,6 +2,7 @@
 // fundamentals", FEATURES §5 "Job list").
 
 import type { JobState, JobView, PausedReason } from "../engine/rpc.gen";
+import { message } from "../i18n";
 import errorDetails from "./errorDetails.json";
 import failureDetails from "./failureDetails.json";
 
@@ -160,6 +161,19 @@ const ERROR_DETAILS: Record<string, string> = errorDetails;
 /** The detail of a failure whose `error.detail` has words of its own, before its kind's; the shell's notifications use these too. */
 const FAILURE_DETAILS: Record<string, string> = failureDetails;
 
+/** Failure details the catalogue words, by message id, before the JSON the shell reads too (P-130). */
+const CATALOGUED_DETAILS: Partial<Record<string, string>> = { proxy_not_set: "jobs-failed-proxy-not-set" };
+
+/** What follows the Failed label: the detail's words, else the kind's, else the kind itself. */
+function failedDetail(error: JobView["error"]): string {
+  const kind = error?.kind ?? "";
+  const id = CATALOGUED_DETAILS[error?.detail ?? ""];
+  if (id !== undefined) {
+    return message(id);
+  }
+  return FAILURE_DETAILS[error?.detail ?? ""] ?? ERROR_DETAILS[kind] ?? kind.replaceAll("_", " ");
+}
+
 export type Tone = "normal" | "warning" | "danger";
 
 /** The waiting label, with the countdown while the retry time is still ahead; `now` is Unix seconds. */
@@ -182,8 +196,7 @@ export function stateText(job: Pick<JobView, "state" | "pausedReason" | "error" 
   }
   const label = VIEW_LABELS[viewState(job.state)];
   if (job.state === "failed") {
-    const kind = job.error?.kind ?? "";
-    const detail = FAILURE_DETAILS[job.error?.detail ?? ""] ?? ERROR_DETAILS[kind] ?? kind.replaceAll("_", " ");
+    const detail = failedDetail(job.error);
     return { label: detail === "" ? label : `${label} · ${detail}`, tone: "danger" };
   }
   const detail = job.pausedReason === undefined ? undefined : PAUSE_DETAILS[job.pausedReason];

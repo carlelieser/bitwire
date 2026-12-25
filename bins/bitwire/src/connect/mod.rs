@@ -163,7 +163,7 @@ impl<L: Launch> Connect for LocalEngine<L> {
             drop(reports.hold_run(bw_crash::system_wall()));
         }
         if let Some(log) = &self.log {
-            let endpoint = attempt::shown(&location::endpoint(at.data()));
+            let endpoint = attempt::shown(&attempt::endpoint_of(&at)?);
             log.lock()
                 .expect("the log")
                 .push(format!("connected to {endpoint}"));

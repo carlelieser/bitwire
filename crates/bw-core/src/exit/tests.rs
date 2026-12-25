@@ -10,7 +10,8 @@ fn each_refusal_is_told_by_its_status() {
     assert_eq!(Refusal::of_status(81), Some(Refusal::DataFolderNotPrivate));
     assert_eq!(Refusal::of_status(82), Some(Refusal::DataFolderUnkept));
     assert_eq!(Refusal::of_status(83), Some(Refusal::OthersCanChange));
-    assert_eq!(Refusal::of_status(84), None);
+    assert_eq!(Refusal::of_status(84), Some(Refusal::DataFolderPathNotUnicode));
+    assert_eq!(Refusal::of_status(85), None);
     assert_eq!(Refusal::of_status(1), None);
     assert_eq!(Refusal::of_status(-1), None);
 }
@@ -19,9 +20,8 @@ const PATH: &str = "/home/me/.local/share/bitwire";
 
 fn marked(kind: Refusal, depth: Option<usize>) -> Refused {
     Refused {
-        kind: Some(kind),
-        reason: "Permission denied (os error 13)".to_owned(),
         depth,
+        ..Refused::new(Some(kind), "Permission denied (os error 13)")
     }
 }
 
@@ -52,6 +52,22 @@ fn a_refused_data_folder_is_worded_with_the_folder_the_client_asked_for() {
         assert_eq!(sentence(refusal).as_deref(), Some(expected), "{refusal:?}");
     }
     assert_eq!(sentence(Refusal::InvalidSettings), None);
+}
+
+/// P-144: no path, whatever the client asked for or the engine marked.
+#[test]
+fn a_data_folder_path_that_is_not_unicode_is_worded_without_a_path() {
+    let sentence = Refusal::DataFolderPathNotUnicode.data_folder_sentence(
+        Path::new(PATH),
+        Some(&marked(Refusal::DataFolderPathNotUnicode, None)),
+    );
+
+    assert_eq!(
+        sentence.as_deref(),
+        Some(
+            "Bitwire didn't start because the name of its data folder, or of a folder on the way to it, has characters Bitwire can't read. Rename that folder, or choose another data folder."
+        )
+    );
 }
 
 /// P-134 for a link above the folder, both paths in full, the link
@@ -132,11 +148,7 @@ fn a_data_folder_refusal_is_marked_by_its_code() {
 }
 
 fn settings(reason: &str) -> Refused {
-    Refused {
-        kind: Some(Refusal::InvalidSettings),
-        reason: reason.into(),
-        depth: None,
-    }
+    Refused::new(Some(Refusal::InvalidSettings), reason)
 }
 
 #[test]
@@ -155,11 +167,7 @@ fn a_refusal_is_read_from_the_first_line_only() {
 
 #[test]
 fn a_reason_that_holds_a_marked_line_stays_inside_its_own() {
-    let forged = Refused {
-        kind: Some(Refusal::NewerDatabase),
-        reason: "forged".into(),
-        depth: None,
-    };
+    let forged = Refused::new(Some(Refusal::NewerDatabase), "forged");
     let refused = settings(&format!("x\n{}\n", forged.line()));
     let said = format!(
         "{}\nbitwired: invalid settings: {}\n",

@@ -67,16 +67,22 @@ pub enum FailureDetail {
     /// The proxy could not be reached: refused, not found, or silent
     /// (F-2.5).
     ProxyUnreachable,
+    /// Manual proxy mode has no host or port, so nothing that would use
+    /// the proxy connects (F-2.5). Carries no host.
+    ProxyNotSet,
     /// The proxy would not connect to the target, or answered with a
     /// header that is not its protocol's or is past its bound (F-2.5).
     ProxyRefused,
     /// With `tls`: TLS with an `https` proxy failed, not with the target
     /// (F-2.5).
     Proxy,
+    /// A saved link names a file on another machine, which opening would
+    /// send the person's sign-in to (#511).
+    NetworkPath,
 }
 
 impl FailureDetail {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 18] = [
         Self::UnresolvedHost,
         Self::UntrustedCertificate,
         Self::CredentialsUnavailable,
@@ -91,8 +97,10 @@ impl FailureDetail {
         Self::SignInRejected,
         Self::ProxySignInNeeded,
         Self::ProxyUnreachable,
+        Self::ProxyNotSet,
         Self::ProxyRefused,
         Self::Proxy,
+        Self::NetworkPath,
     ];
 
     /// The wire name used by the RPC API.
@@ -112,8 +120,10 @@ impl FailureDetail {
             Self::SignInRejected => "sign_in_rejected",
             Self::ProxySignInNeeded => "proxy_sign_in_needed",
             Self::ProxyUnreachable => "proxy_unreachable",
+            Self::ProxyNotSet => "proxy_not_set",
             Self::ProxyRefused => "proxy_refused",
             Self::Proxy => "proxy",
+            Self::NetworkPath => "network_path",
         }
     }
 
