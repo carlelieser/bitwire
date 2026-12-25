@@ -546,6 +546,8 @@ segmented FTP where the server allows parallel sessions.
 | Shared budget            | Uses the same queues and bandwidth hierarchy as HTTP         |
 | Binding                  | Optional bind to a network interface (e.g. VPN) with kill switch |
 
+Torrents are decided as this section says, but not yet: until the part store's contract is met (see [TODO](TODO.md)), Bitwire refuses a torrent or magnet link ("Torrents aren't available in this build yet.") and shows no torrent controls.
+
 - No DHT, tracker, or peer traffic occurs unless a torrent job is active or seeding.
 - No port mapping: Bitwire asks no router to forward a port (no UPnP, no
   NAT-PMP); a person who wants incoming connections through a router
@@ -619,8 +621,14 @@ Details the table leaves open.
 - **One input per torrent.** A torrent job's input is its magnet link with
   only its hashes (`magnet:?xt=urn:btih:…&xt=urn:btmh:…`), whether it was
   added from a file or from a link, so one torrent added twice is a
-  duplicate (F-1.1). The trackers and peers it was given with are kept
-  with the job.
+  duplicate (F-1.1), and so is a link of either hash of a hybrid
+  already added with both, or the other way round: both hashes are of one
+  info dictionary, so two links that share one name one torrent. The
+  trackers and peers it was given with are kept with the job. The job is
+  named after the torrent, else the link's `dn`, else its hash in hex,
+  and numbered like any job's name; its files go below that name. A duplicate is settled as F-1.1 settles any, with the treatments in **Added again** below. A hash the new input adds (a hybrid `.torrent` added after a v1 link of it) and the peers it names are never merged into the existing job. Its trackers and web seeds, and a waiting magnet link's metadata, are merged under **Skip**, but not yet: until that merge is built, **Skip** leaves the existing job as it is. A link that takes one hash from each of two
+  torrents other jobs have is refused whatever the add does with
+  duplicates, so no add skips for, or replaces, both.
 - **Priorities.** Each file is **Skip**, **Low**, **Normal** (the default),
   or **High**; at least one file must download. A magnet link's `so`
   selects its files at Normal and skips the rest.
@@ -634,13 +642,43 @@ Details the table leaves open.
   (`torrent.seed_time`, none), whichever comes first; time held on a
   metered network does not count. A ratio limit is at most 100; a job's
   own larger one is kept as 100.
+- **A job's files.** Under **Skip**, a torrent job whose folder (or
+  single file) or any selected file already has its place fails with
+  `file_exists` before it fetches a byte. The part store stays as long as
+  the job does, finished or not, since the pieces it completes are seeded
+  from it; removing the job removes it.
+- **Its folder and other downloads.** A torrent job's folder (or single file) and its part store belong to it as long as the job exists, finished or not, and while Undo can bring it back: another download's name is numbered around them, and a download whose folder lies inside a torrent's folder is refused at its Folder field, naming the torrent, since every name there may be the torrent's. Its conflict policy applies to its folder as to a file's name: **Rename** numbers the folder (`album (1)`), **Skip** skips the job, **Fail** fails it, and **Overwrite** writes into the existing folder, replacing only the files the torrent places and leaving everything else in it; a file or a link where the folder should be is refused under every policy. An existing folder is never refused at add: **Skip** and **Fail** act on it at the first start, after its files are checked (**Existing files**), and only when none of them is the torrent's; the add dialog says such a folder exists and will be checked. These apply to the folder only when it holds no file the torrent can prove is its own; one that does is the torrent's folder, and its other files are settled one by one (**Existing files** below).
+- **Existing files.** When a torrent job first starts (a magnet link once its metadata arrives), before anything is fetched, each selected file already at its path at its exact size is checked against the torrent's pieces, while the job shows `Verifying`; one check runs at a time, and a job waiting for one says so, but not yet: until that check is built, the job's conflict policy applies to an existing folder at its first start without it. A file a verified piece covers is the torrent's own: it is kept with its verified pieces, and what fails in it is fetched again in place. Any other file at one of its paths is another's, and the job's conflict policy applies to it as to any file. So a torrent whose files are all on disk downloads nothing again, and no file the torrent cannot prove is its own is rewritten. The log says how much was found on disk.
+- **Removing it with its data** trashes every file still its own and leaves alone a file another download replaced, as for any download (F-4.2); until seeding is built, a torrent job one of whose files was replaced leaves all of its files, and the confirmation says so.
+- **Moving and renaming.** A torrent job's folder and name change as any
+  job's do (F-3.2 **Edit**): saving pauses it, moves every file it placed,
+  its parts, and its part store, keeps its verified pieces, and resumes
+  it; its name is the first part of every file's path, so a rename renames
+  a multi-file torrent's folder or a single-file torrent's file. Files
+  already finished or seeding move too, and seeding goes on from the new
+  place. This is not built yet: until it is, saving a new folder or name
+  for a torrent job is refused, and the job stays where it is.
+- **No peers.** A torrent job never fails for lack of peers and never uses
+  an attempt for it, a magnet link waiting for its metadata included.
+  After `torrent.stalled_after` (30 minutes by default, 1 minute to 24
+  hours) with no data from any peer, it leaves its queue's running count
+  and shows as `Waiting` for peers with no retry time, so the jobs behind
+  it can start, but not yet: until that is built, a torrent with no peers
+  stays `Downloading` and keeps its place in its queue. It keeps
+  announcing, using the DHT, and holding its peers, but asks for no
+  pieces. When a peer can send it a piece it lacks, it is queued again
+  and starts in its place in the queue's order.
 - **Trackers and web seeds.** The engine announces to trackers itself
   and hands the peers they return to the swarm; the swarm library makes
-  no request of its own (ADR-0007). Trackers have a stricter reach rule
+  no request of its own (ADR-0007): libtorrent is built with its own
+  hashing and peer encryption and without OpenSSL, so it could not make
+  an HTTPS request if it tried. Trackers have a stricter reach rule
   than HTTP jobs (below: public addresses only) and ignore
   `tls.insecure_hosts`, so their certificates are always checked; they
-  go through the proxy as HTTP jobs do once F-2.5 exists. Web seeds are kept with
-  the job but not used yet. A tracker or web seed URL that holds a user
+  go through the proxy as HTTP jobs do once F-2.5 exists. Web seeds are
+  kept with the job but not used yet: they are to be fetched by the
+  engine's HTTP adapter under the same rules, and no part of the engine
+  fetches them until that is built. A tracker or web seed URL that holds a user
   name or password is left out, since no sign-in goes with it. A private
   torrent (BEP 27), whether read from a file or fetched from peers, gets
   peers from its trackers only, never from DHT, PEX, or LSD. The next
@@ -679,6 +717,33 @@ Details the table leaves open.
   announces its v2 hash cut to 20 bytes, and a hybrid announces both
   hashes. A magnet link whose metadata has not arrived announces 16 KiB
   left, so trackers count it as downloading.
+- **When the engine announces.** A torrent announces only while its job's
+  session is joined: `started` as it joins, then again at the tracker's
+  interval, never sooner than its minimum interval, and within the
+  bounds above (5 minutes to an hour); `completed` once
+  every selected file is complete; and `stopped` as the session leaves
+  (pause, removal, failure, or the engine stopping), sent only to trackers
+  that answered during the session and given at most 5 s on the engine's
+  clock in all, so a dead tracker never holds a pause or a shutdown.
+  Trackers follow their BEP 12 tiers in the order the torrent lists them
+  (they are not shuffled, so announces are reproducible): the first tier's
+  trackers are asked in turn, the next tier only once each failed, and a
+  tracker that answers moves to the front of its tier. Each round
+  announces every hash the torrent has. A tracker that fails waits 30 s
+  before it is asked again, twice as long after each further failure in a
+  row, up to 1 hour; a failure never fails the job, and a torrent whose
+  trackers all fail keeps its swarm and its queue slot. One announce of a
+  torrent is in flight at a time, at most 8 over the engine, each given at
+  most 4 minutes. The port announced is the one the swarm listens on;
+  while it listens on none nothing is announced (never port 0), looked at
+  again every minute. Announces ask for 50 peers (`stopped` for none) and
+  report the bytes sent and received since the session joined. The peer
+  id is `-BW0000-` and 12 random characters, new each time the engine
+  starts; the key is random for each torrent, the same across its
+  announces in one run of the engine. Neither comes from the computer or
+  the person. A client sees each tracker by its origin, its tier, and
+  what it last said while the job runs: its peer, seeder, and leecher
+  counts and warning, or its failure's kind and reason, cleaned as below.
 - **Where a torrent may reach.** Trackers must be on the public internet:
   an address in a block the one table refuses ("Peer addresses", below:
   this computer, a private, shared (CGNAT), or link-local network, a
@@ -1350,7 +1415,7 @@ Free-form tags on jobs; filter and rules can match on tags.
   A job's policy is fixed when it is added (its own, else the setting as
   it is then), so changing the setting never changes what a queued or
   running download does to an existing file.
-  Results: rename saves under the first free numbered name; overwrite
+  Results: rename saves under the first free numbered name, up to `(9999)`; with every number taken, the job fails (`names_exhausted`); overwrite
   replaces the file once the download is complete and verified, by moving
   the old file to the Trash and then saving the download under its name;
   it never replaces a folder ("Failed · a folder has this name") and
@@ -1369,11 +1434,10 @@ Free-form tags on jobs; filter and rules can match on tags.
   under skip and "Failed · stopped, a file has this name" under fail
   (detail `conflict_skip`, `conflict_fail`). A name
   another job holds is numbered under every policy, and a numbered name
-  never lands on an existing file. Names are compared as the folder's
-  volume compares them, so `Report.pdf` clashes with `report.pdf` where
-  case is ignored. A file that appears
+  never lands on an existing file. A file that appears
   during the download meets the same policy at finalize
   ([ARCHITECTURE §7.5](ARCHITECTURE.md#75-disk-io)).
+- Two downloads never write paths that any volume would hold as one: their paths are compared folder by folder, ignoring letter case and Unicode form, so a download to `Album` while another owns `album` is numbered or refused as any clash is, also on a volume that tells them apart. A file already on disk is compared by its own volume's rule.
 - OS origin marker applied with the origin URL (NFR-S6); private jobs record no URL. This is not built yet (see [TODO](TODO.md)): until it is, Bitwire sets no origin marker.
 - **Accept:** no file exists at the final path at any point before
   verification; each conflict policy yields its documented result; the
@@ -1543,7 +1607,12 @@ at the latest 1 s after the first of them; until
 the first read comes an item shows no number, and a read that fails shows
 the last numbers and is tried again after 1 s, then 2 s, doubling up to
 30 s; while reads fail, the window shows "Bitwire couldn't load your download
-counts: {reason}." above the list, and it goes as soon as a read answers. A
+counts: {reason}." above the list, and it goes as soon as a read answers. Every
+banner about a failed load in the main window goes in the same way when a read
+of what it names answers. When several loads fail, the banner shows one at a
+time, in this order: downloads, queues, categories, history, counts. Each of
+those loads, after a failed read, is read again after 1 s, then 2 s, doubling
+up to 30 s, and when the engine connection returns, until it answers. A
 count the engine gives for a queue or category the window does not
 list counts in no item. The selection at launch is the last view
 used; on first launch it is **All**. With nothing selected in the job list,
@@ -1573,7 +1642,8 @@ hint reads "Or paste a URL anywhere with ⌘V." (`Ctrl+V` off macOS). "No jobs
 ever" comes from the engine (`engine.status` `hasHadJobs`): any job added,
 even if since removed, makes All read "No downloads". All shows no empty state
 until the engine has answered; if it cannot, the list's banner says
-"Bitwire couldn't load your download history: {reason}".
+"Bitwire couldn't load your download history: {reason}", and the read is tried
+again after 1 s, then 2 s, doubling up to 30 s.
 
 The list reads every job a page at a time, following each page's cursor,
 on opening and again when the engine asks for a fresh read
@@ -1874,7 +1944,7 @@ the code and data.
 | Progress | Shown | 4 pt bar and percentage; during `Verifying` and `PostProcessing` the bar tracks that step and the label names it ("Verifying 63%") | Size unknown: indeterminate bar and bytes so far ("312 MB") |
 | Speed | Shown | "12.4 MB/s" | Blank when not downloading |
 | ETA | Shown | "<1 min", "3 min", "1 h 12 min", "2 d 4 h" | "—" |
-| State | Shown | Icon, sidebar state label, and detail when present: "Waiting · retry in 30 s", "Paused · disk full", "Failed · 404 Not Found", "Extracting"; a failure the credential store caused reads "Failed · keychain unavailable" or "Failed · saved cookies unreadable"; a sign-in "Failed · sign-in needed" (`sign_in_needed`), "Failed · sign-in not sent" (`sign_in_not_sent`), "Failed · sign-in refused" (`sign_in_rejected`), or "Failed · proxy sign-in needed" (`proxy_sign_in_needed`); "Failed · problem in Bitwire" (`internal`) | — |
+| State | Shown | Icon, sidebar state label, and detail when present: "Waiting · retry in 30 s", "Paused · disk full", "Failed · 404 Not Found", "Extracting"; a failure the credential store caused reads "Failed · keychain unavailable" or "Failed · saved cookies unreadable"; a sign-in "Failed · sign-in needed" (`sign_in_needed`), "Failed · sign-in not sent" (`sign_in_not_sent`), "Failed · sign-in refused" (`sign_in_rejected`), or "Failed · proxy sign-in needed" (`proxy_sign_in_needed`); "Failed · problem in Bitwire" (`internal`); "Failed · no free name" (`names_exhausted`) | — |
 | Added | Shown | Relative within 24 h ("12 min ago"), otherwise localized date; absolute time in a tooltip | — |
 | Connections | Hidden | Active connection count | Blank when not downloading |
 | Checksum | Hidden | "Mismatch" in the error color, "Unverified" muted, or "Verified" (F-4.1); sorts mismatches first | Blank without a checksum the engine computes |
@@ -2067,6 +2137,8 @@ are not updated until scrolled into view.
    | `file_exists`, `detail: conflict_skip` | "A file in the folder already has this name, so the download was skipped. Move that file or rename this download with Edit…, then retry." | **Retry** (checks the name again) |
    | `file_exists`, `detail: conflict_fail` or none | "A file in the folder already has this name, so the download stopped. Move that file or rename this download with Edit…, then retry." | **Retry** |
    | `file_exists`, `detail: folder_in_the_way` | "A folder in the download's folder has this name, and a download never replaces a folder. Move the folder or rename this download with Edit…, then retry." | **Retry** |
+   | `file_exists`, `detail: file_in_the_way` | "A file in the download's folder has this torrent's folder name, and a download never replaces a file it didn't place. Move or rename that file, then retry." | **Retry** |
+   | `file_exists`, `detail: names_exhausted` | "Every numbered name up to {name} (9999) is taken in this folder. Move or remove some of those files, or rename this download with Edit…, then retry." (a torrent job leaves out "or rename this download with Edit…" while its rename is not built) | **Retry** |
    | `adapter_disabled` | "Paused because {plugin} is turned off." | **Turn on {plugin}** |
    | `internal` | "This download failed because of a problem in Bitwire, not in its source. Retry it; if it fails again, remove it and add it again. Please report the problem, with the file from Settings → Advanced → Export diagnostics." | **Retry** |
    | Any other | The engine's error message | **Retry** |
@@ -2483,7 +2555,7 @@ Linux shows neither; no standard interface covers them.
 
 | Property | Value |
 | --- | --- |
-| Window | Separate, 760 × 560 pt, centered, single instance; opened by `⌘,` / `Ctrl+,`, the tray, or the app menu |
+| Window | Separate, 760 × 560 pt, centered, single instance; opened by `⌘,` / `Ctrl+,`, the tray, or the app menu; opening it while it is open brings it to the front with focus, by the system's activation request where focus is guarded (Wayland's `xdg-activation`), and asks for attention if even that is refused. The same holds for the main window and the standalone add window. On Linux this is built when the window is opened by starting Bitwire again (from the app launcher or a terminal), from the tray, or by clicking a Bitwire notification, each asking for attention where the desktop gives no way to come to the front; but not yet from inside Bitwire: until it is, a menu item or shortcut such as `Ctrl+,` may leave an open window behind the others, without asking for attention, on desktops that guard focus (GNOME and other Wayland desktops). |
 | Layout | Section list on the left (200 pt) with a search field filtering settings; section content on the right |
 | Saving | Every change applies immediately; no Save button. Text and number fields apply on blur or `Enter` |
 | Invalid value | Field message, error, under the field; the previous value stays |
@@ -3890,6 +3962,7 @@ by the name `/Volumes` lists.
 | Sign-in required (probe failed with `auth_required`) | Row status | Status column, the server's answer ("401 Unauthorized") on the second line; the row's Advanced section opens on the Sign-in field | "Sign-in required" | **Sign in** (probes again with the typed sign-in, as does focus leaving its fields once whole) | Row unchecked until the probe succeeds with the sign-in, which checks it |
 | Duplicate of an existing job (the engine decides, `job.checkDuplicates`: links are compared as it stores them, without the login either holds) | Row status, info | Second line under the name | "Already in downloads ({state})", {state} the State column's name for the job's state in lowercase, without its detail ("completed", "paused") | Segmented control: **Skip** (default), **Add again**, **Replace** | Skipped rows excluded |
 | The duplicate check failed (`job.checkDuplicates` refused) | Inline alert, info | Below the list | "Bitwire couldn't check these links against your downloads, so one you already have may be added again." | — | Enabled; the check runs again at once when the rows change or the engine returns, and otherwise after 1 s, doubling up to 30 s; any failure other than the engine being away shows this alert; it goes when a check answers |
+| Nothing to add (no checked row would add a download or change one: every checked row is a skipped duplicate, no link is there, none can be downloaded, or none is checked) | Field message, info | Beside **Download** | "Nothing to add: these links are already in downloads." when every checked row is a skipped duplicate; otherwise the line below the table | — | Disabled; a torrent row on **Skip** that gives its job trackers or web seeds counts as changing it, and **Download** stays enabled |
 | Overwrite not yet possible (no name typed) | Field message, info | Under the Overwrite checkbox, which is disabled | "Type the name of the file to replace." | — | — |
 | Overwrite checked | Field message, info | Under the Overwrite checkbox | "If {name} exists in {folder}, it goes to the Trash when the download is complete." ({folder} is the folder the row will be saved to, resolved as in "Folder resolution"; "the folder it is saved to" while that cannot be known); not shown while the row's name line says the name is numbered around another download's or a folder has it, since nothing is then replaced | — | — |
 | Overwrite checked, among several rows | Row note | Under the row in the list, selected or not | "Overwrite is on: an existing {name} is replaced."; not shown while the row's name line says the name is numbered or a folder has it | — | — |
@@ -3901,7 +3974,9 @@ by the name `/Volumes` lists.
 | Name clash under Skip with the server's name, or under Fail | Row status, warning | Second line under the name | "Will stop at once: a file has this name" | — | — |
 | A folder has the name under Overwrite | Row status, warning | Second line under the name | "Can't replace: a folder has this name" | — | — |
 | Folder source | Field message, info | Under the folder field | "From the {category} category", "From each file's category", "From queue {queue}", or "Default folder", or for a row whose category's folder is too long (`folderKept`), "The {category} category's folder path would be too long, so this saves to {folder}." (info; Download stays enabled) | — | — |
+| A magnet line or a local `.torrent` file while torrents are not available, found by the dialog or listed in the engine's `data.inputs` (`detail: torrents_unavailable`) | Row status, error | Status column; "Torrents aren't available in this build yet." on the second line | "Not available" | — | The row is unchecked and can't be checked; Download is disabled when no other row is checked |
 | A given folder too long once the name is in it (`job.previewNames` row `error`, or `job.add` `invalid_input` naming the row) | Row status, error; field message, error, under the Folder field the folder came from | Status column, "The folder and name together are too long. Choose a shorter folder or name." on the second line | "Path too long" | — | Row stays checked; Download disabled until the folder or name is edited |
+| Folder inside a torrent's folder (`invalid_input`, `data.path` `options.directory` or `inputs[N]`, `data.jobId` the torrent) | Field message, error | Under the Folder field the path names: the shared one, or the row's own (its Advanced section opens) | "This folder is inside the folder of {torrent}, which holds that download's files. Choose another folder." ({torrent} the job's name, isolated; "another download" when it can't be read); each row it applies to reads "Folder refused", "See Folder" below | — | Disabled until the folder is edited |
 | The engine refuses a row's category (`data.path` `inputs[N].category`) | Row status, error; field message, error, under that row's Category | Status column, with "See Category" on the second line | "Category refused"; "This category no longer exists. Choose another, or Automatic." | — | Row stays checked; Download disabled until the category is chosen again |
 | Folder not writable | Field message, error | Under the folder field | "Bitwire can't write to this folder." | — | Disabled |
 | Checksum recognized | Field message, info | Under the checksum field | Algorithm name, e.g. "SHA-256"; a bare 64-digit digest says "SHA-256 (for BLAKE3, write blake3: before it)" | — | — |
@@ -3918,6 +3993,8 @@ by the name `/Volumes` lists.
 | Repeat of an earlier checked row, with options typed (a login included) | Row status, info | Third line under the name | "Its options won't be applied while it repeats an earlier row." | — | — |
 | Added, main window hidden | OS notification | — | "Added {name}" or "Added {n} downloads", with "Options not applied to {names}: already in downloads." as its body when a skipped duplicate's options were not applied (its title when no job was added, with no button) | **Show** (opens the window with the jobs selected) | — |
 | Quick add | Toast | Bottom-center | "Added {name}" | **Undo** (removes the job) | — |
+
+Beside a disabled **Download**: with no links, "Paste or type a link to download."; with only links that can't be downloaded, "None of these links can be downloaded yet."; otherwise, with none checked, "Select a link to download."
 
 Free space is checked when the dialog opens, when the folder changes, and
 when rows are checked or unchecked.
@@ -3962,7 +4039,7 @@ bitwire config set connections.per_job 12
   `engine restart`), `integrate`, and from
   v0.2 `rule`, `plugin` (including `plugin action` and `plugin run`), and
   `job answer`; plus `completions`.
-- Of these, only `config`, `ls`, and `show` are built yet (see [TODO](TODO.md)): until the others are, `bitwire` refuses them as unrecognized subcommands, exit `2`.
+- Of these, `config`, `ls`, `show`, `pause`, `resume`, `retry`, `rm`, `mv`, and `limit` are built; the others are not yet (see [TODO](TODO.md)): until they are, `bitwire` refuses them as unrecognized subcommands, exit `2`.
 - Exit codes: `0` success, `1` failure, `2` usage, `3` engine unavailable, `4` checksum mismatch, `130` interrupted.
 - Shell completions for bash, zsh, fish, PowerShell.
 
@@ -3975,7 +4052,7 @@ bitwire config set connections.per_job 12
 | Color and progress | Only when the stream is a TTY; honors `NO_COLOR`; `--color auto\|always\|never` |
 | Verbosity | `-q` prints errors only; `-v` adds request detail and timings |
 | Units | Output uses IEC units (`4.4 GiB`, `24.3 MiB/s`) so scripts read exact values. Input: `K`, `M`, `G` decimal; `Ki`, `Mi`, `Gi` binary; rates per second |
-| Job references | Full ULID or a prefix of 4 to 26 characters, in either case, which the engine matches against every job; an ambiguous prefix exits `2` listing up to 10 candidates (id and name, then `and more`), and one that matches none is `error: no download matches {prefix}`, exit `1`; text that cannot be an id is `error: '{text}' is not a download's id` / `hint: give 4 to 26 characters of its id, as 'bitwire ls' prints it.`, exit `2`. Every job id the CLI prints is cut to the shortest prefix that tells its job apart from every other job (the engine's `idPrefixLength`, `job.list` with `fields: "withPrefix"`), and to at least 8 characters, so it resolves unless a job added since shares it |
+| Job references | Full ULID or a prefix of 4 to 26 characters, in either case, which the engine matches against every job; an ambiguous prefix exits `2` listing up to 10 candidates (id and name, then `and more`), and one that matches none is `error: no download matches {prefix}`, exit `2`; text that cannot be an id is `error: '{text}' is not a download's id` / `hint: give 4 to 26 characters of its id, as 'bitwire ls' prints it.`, exit `2`. Every job id the CLI prints is cut to the shortest prefix that tells its job apart from every other job (the engine's `idPrefixLength`, `job.list` with `fields: "withPrefix"`), and to at least 8 characters, so it resolves unless a job added since shares it |
 | Errors | `error: {message}`, optionally followed by `hint: {fix}` |
 | Engine unavailable | The CLI starts the engine unless `--no-spawn`. With `--no-spawn` and no engine: `error: Bitwire engine isn't running.` / `hint: run the command without --no-spawn to start it.`, exit `3`. An engine the CLI cannot start: with no such program, `error: Bitwire can't start the engine: {program}: {reason}` / `hint: install bitwired beside bitwire or on the PATH.`; with a data folder it cannot create, `error: Bitwire can't create the engine's data folder {folder}: {reason}` / `hint: pass --data-dir with a folder you may write to.`; with any other refusal of the system, such as a program that may not be run, the error line alone; exit `3`. An engine the CLI started that ends before it listens ends the wait at once: `error: the engine didn't start: {its kind's meaning}: {the reason it marked on stderr}` (ARCHITECTURE §12.4 *A refused start*), or its exit status's meaning (F-5.1 *Engine connection*) when it marked none; what else it said, such as a notice, is shown with `-v` as `bitwire: the engine said: {line}`; with a hint by that status (invalid settings: correct the setting it names; managed policy: ask the administrator; newer data: update Bitwire), exit `3`. One that ends because another engine holds the data folder (exit `3`), and an engine that closes the connection before it answers the hello, are no failure: that engine is still starting or on its way out (ARCHITECTURE §2), so the CLI keeps trying the endpoint and starts the engine again 500 ms after each such end, until one holds the lock and listens; if the wait ends while another still holds the folder it says `error: an engine holds {data folder} but does not listen at {endpoint}`, exit `3` |
 | Waiting for the engine | An engine the CLI started is tried every 100 ms for up to 30 s. A connection and its hello may take 5 s, and each call 30 s; past either the command ends with `error: {what} got no answer within {n} s`, exit `3`. An engine that refuses the token the CLI read is tried again, as it may have just rotated it; a token the CLI may not read is `error: Bitwire can't read the engine's access token {path}: {reason}`, exit `3`, never "isn't running" |
@@ -3989,8 +4066,9 @@ bitwire config set connections.per_job 12
 | `add <url>…` | `Added 01HF8Q2K  big.iso  4.4 GiB → ~/iso  [night]`. Duplicates: TTY prompt *skip / add again / replace*; otherwise `--on-duplicate skip\|add\|replace`, default `skip`, printing `Skipped big.iso (already 01HF8Q2K)` with exit `0`. Flags: `--dir`, `--name`, `--queue`, `--checksum`, `--header`, `--user`, `--paused`, `--private` |
 | `ls` | Non-terminal jobs by default; `--all` adds history; `--limit N`. Filters: `--state downloading\|queued\|waiting\|paused\|completed\|failed`, `--queue`, `--category`, `--search`. Columns `ID` (the shortest prefix unique among all jobs, at least 8 characters, as every printed id is), `NAME`, `SIZE`, `PROGRESS`, `SPEED`, `ETA`, `STATE`; names truncated in the middle on a TTY, untruncated when piped. `SPEED` and `ETA` are decided but not yet filled: until live rates reach the CLI, they print `-` for every job and `--json` leaves them out. `STATE` reads `downloading`, `queued`, `waiting`, `paused`, `completed`, or `failed`. `--state` takes those names, repeated or comma-separated; `--queue` takes a queue's name ignoring case; one that names no queue is `error: no queue named {name}` / `hint: run 'bitwire queue ls' to list them.`, exit `2`. No rows: `No downloads.` on stderr, empty stdout |
 | `show <id>` | Detail pane sections as text: Overview, Sources, Connections, Checksums, Request (names only: `(values hidden)` for headers, `(hidden)` after a sign-in's scheme), and the last 20 log lines; an empty section reads `none`; `--log` prints the full log; when the engine or the tail left earlier entries out, `(earlier entries are not shown)` comes first. A log line is `{UTC time}  {level}  {event words}[: message]` |
-| `pause`, `resume`, `retry`, `mv` | One line per job: `Paused 01HF8Q2K big.iso` |
-| `rm <id>…` | Keeps files by default; `--trash` moves them to the Trash; incomplete jobs require `--cancel`, which deletes partial data. Confirms per *Confirmations* |
+| `pause <job>…`, `resume <job>…`, `retry <job>…` | One line per job: `Paused 01HF8Q2K big.iso`, `Resumed …`, `Retried …`. A job the command does not apply to in its state is `error: {id} can't be paused while completed`; one the engine no longer has, `error: {id} is gone` |
+| `mv <job>… [--queue <name>] [--before <job> \| --first \| --last]` | One line per job: `Moved 01HF8Q2K big.iso`. `--queue` names the queue by name, ignoring case; `--first` and `--last` place the jobs first or last, `--before` just before another download; at least one is needed and the three places exclude each other, else exit `2` |
+| `rm <job>…` | Keeps files by default; `--trash` moves them to the Trash; incomplete jobs require `--cancel`, which deletes partial data. Confirms per *Confirmations*, `-y` or `--yes` skips it. One line per job: `Removed 01HF8Q2K big.iso` |
 | `get <url>` | TTY: one line redrawn in place, `big.iso  42% ██████▌░░░░░░  1.9/4.4 GiB  24.3 MiB/s  ETA 2m`; off a TTY, a plain line every 5 s. Done: `Saved ./big.iso (4.4 GiB in 3m 12s, sha256 verified)`. `Ctrl-C` cancels, deletes the partial file unless `--keep-partial`, prints `Cancelled.`, exits `130` |
 | `watch` | Full-screen TUI: header with total speeds, active count, limit; the `ls` table; footer with key hints. Keys: `↑↓`/`jk` select, `p` pause or resume, `r` retry, `d` remove (inline confirm), `/` filter, `s` cycle sort, `?` help, `q` quit. Refreshes at 4 Hz; on disconnect the header reads `Engine disconnected, reconnecting…`. Off a TTY: exit `2`, `hint: use 'bitwire watch --json' to stream progress` |
 | `limit [rate\|off]` | No argument prints global and per-queue limits; `limit 5M` sets 5 MB/s; `off` clears; `--queue <name>` targets a queue |
@@ -4065,6 +4143,15 @@ every page followed, the first page's `total`, and the last page's
 `nextCursor`, present only when `--limit` stopped the list before the
 end. Its rows carry
 `idPrefixLength`. Both validate against those methods' result schemas.
+
+**The job commands** (`pause`, `resume`, `retry`, `rm`, `mv`, `limit`):
+
+- A job is named as everywhere (*Job references*); each reference is resolved before anything changes, and a job named twice is changed once. A reference that fails is that input's failure. With one input it ends the command with its own status (`2` for text that is no id, an ambiguous prefix, or one that matches none); with several, the others still go through, each failure is an `error:` line, and the last line is `{Verb} {k} of {n}.` on stderr, exit `1`. `-q` keeps the `error:` lines and the status.
+- Every id printed, in a line or an error, is cut as *Job references* says; the lengths are read after the command, and for `rm`, before the removal.
+- `rm`: off a terminal without `--yes` it ends before the engine is asked (exit `2`). A download that is not finished and no `--cancel` is `error: {id} isn't finished` / `hint: add --cancel to remove it and delete its partial data.`, exit `2`, and nothing is removed. Every reference is resolved first; each that matches nothing prints its `error:` line before the question, which asks only about the downloads matched, and when none matched there is no question. The question is `Remove {n} downloads: {what happens}? [y/N]`, or `Remove 1 download: {what happens}? [y/N]` for one, where what happens is `keep finished files` or `move finished files to the Trash` and, for unfinished downloads, `delete the partial data of {k}`; anything but `y` or `yes` says `Nothing removed.` on stderr and exits with the status of the references that failed (`2`), else `0`. Finished and unfinished downloads are removed in two `job.remove` calls, each naming its group. A removed job whose data the disk would not let go is an `error:` line (`{id} was removed, but its data stays where it was`).
+- `limit`: a speed is a number with an optional unit per second, in either case: `K`, `M`, `G` decimal and `Ki`, `Mi`, `Gi` binary, with an optional `B` and `/s` (`5M`, `512Ki`, `1.5GB/s`); a bare number is MB/s, as in the palette. The byte mark is `B` only: `5Mb` is `error: '5Mb' is not a speed` / `hint: Bitwire's speeds are in bytes: use 5M or 5MB, or off.`, exit `2`. A limit of 0 is `error: a limit of 0 would stop every download` / `hint: use 'bitwire limit off' to remove the limit, or 'bitwire pause' to stop downloads.`, exit `2`. A speed above 100 GB/s is `error: '{text}' is out of range` / `hint: give a speed of at most 100 GB/s, or off.`, exit `2`. `off` removes the limit. Setting prints `Limit set to 4.8 MiB/s` or `Limit removed`, and with `--queue`, `Limit of queue night set to 4.8 MiB/s`. A speed that is none is `error: '{text}' is not a speed` / `hint: give a number with a unit per second, such as 5M or 512Ki, or off.`, exit `2`, before the engine is asked; one the engine refuses prints its reason, exit `2`. Without a speed, a table `LIMIT`, `SPEED` of `all downloads` and each `queue {name}`; `--queue` prints only that queue.
+- Exit codes of a failed call, from the engine's typed error: a value or reference it refuses (`invalid_params`, `invalid_input`, `not_found`) is `2`; a connection that fails or goes unanswered is `3`; any other error is `1`.
+- `--json`: `pause`, `resume`, `retry`, and `mv` print the `job.pause`, `job.resume`, `job.retry`, `job.move` result exactly (with inputs that failed, the result of the others, then the failures on stderr and exit `1`); `limit N` prints the `engine.setLimits` result, or with `--queue` the `queue.update` result. `rm` prints one `job.remove` result that adds up its two calls (`api/cli/rm.json`), and `limit` with no speed `{"download", "queues"}` (`api/cli/limit.json`: `download` is bytes per second or `null`, left out with `--queue`, and `queues` are `queue.list`'s views).
 
 `--help` groups commands as Downloads (`add`, `get`, `ls`, `show`),
 Control (`pause`, `resume`, `retry`, `rm`, `mv`, `limit`), Organize

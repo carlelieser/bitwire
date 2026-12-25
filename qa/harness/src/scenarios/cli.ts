@@ -4,6 +4,7 @@ import type { Scenario, ScenarioContext } from "../run/context.ts";
 import type { CheckSpec } from "../run/recorder.ts";
 import { waitFor } from "../run/wait.ts";
 import { describeCli, runCli, type CliResult } from "./steps/cli.ts";
+import { addThroughDialog } from "./steps/dialogs.ts";
 import { fixtureUrl, partFiles } from "./steps/files.ts";
 import { engineOf, waitForState } from "./steps/jobs.ts";
 
@@ -18,7 +19,8 @@ const CLI1 = {
   added: spec("2.1", [`${CMDS}, add: "\`Added 01HF8Q2K  big.iso  4.4 GiB → ~/iso  [night]\`"`, `${CONV}, Units: "Output uses IEC units"`], "exit 0; one line: Added, the job's 8-character id, small.bin, an IEC size, → and the folder", "S3"),
   skipped: spec("2.2", [`${CMDS}, add: "otherwise \`--on-duplicate skip|add|replace\`, default \`skip\`, printing \`Skipped big.iso (already 01HF8Q2K)\` with exit \`0\`"`], "exit 0; `Skipped small.bin (already <id>)`; no second job", "S3"),
   empty: spec("3.1", [`${CMDS}, ls: "Non-terminal jobs by default … No rows: \`No downloads.\` on stderr, empty stdout"`], "with only a completed job: stdout empty, stderr `No downloads.`", "S3"),
-  all: spec("3.2", [`${CMDS}, ls: "\`--all\` adds history … Columns \`ID\` (8-character prefix), \`NAME\`, \`SIZE\`, \`PROGRESS\`, \`SPEED\`, \`ETA\`, \`STATE\`"`], "exit 0; header ID NAME SIZE PROGRESS SPEED ETA STATE; a row with the job's 8-character id and small.bin", "S3"),
+  all: spec("3.2", [`${CMDS}, ls: "\`--all\` adds history … Columns \`ID\` (the shortest prefix unique among all jobs, at least 8 characters, as every printed id is), \`NAME\`, \`SIZE\`, \`PROGRESS\`, \`SPEED\`, \`ETA\`, \`STATE\`"`], "exit 0; header ID NAME SIZE PROGRESS SPEED ETA STATE; a row with the job's 8-character id and small.bin", "S3"),
+  shown: spec("3.3", [`${CMDS}, show: "\`show <id>\` Detail pane sections as text: Overview, Sources, Connections, Checksums, Request (names only: \`(values hidden)\` for headers, \`(hidden)\` after a sign-in's scheme), and the last 20 log lines; an empty section reads \`none\`"`], "exit 0; stdout names small.bin and has the sections Overview, Sources, Connections, Checksums and Request", "S3"),
   control: spec("4.1", [`${CMDS}, pause/resume: "One line per job: \`Paused 01HF8Q2K big.iso\`"`, `${F52}: "\`bitwire pause 01HF8...         # ULID or unique prefix\`"`], "resume by 8-character prefix starts the paused job; pause prints `Paused <id> large.bin`, exit 0, and the job is Paused", "S2"),
   refuse: spec("5.1", [`${CONV}, Confirmations: "Off a TTY without \`--yes\`: \`error: refusing to {action} without --yes\`, exit \`2\`"`], "exit 2; stderr `error: refusing to … without --yes`; the job still listed", "S2"),
   removed: spec("5.2", [`${CMDS}, rm: "incomplete jobs require \`--cancel\`, which deletes partial data"`], "exit 0; the job gone from the engine; no part file left", "S2"),
@@ -57,6 +59,25 @@ async function stepAdd(context: ScenarioContext): Promise<JobView> {
   const isSkipped = again.code === 0 && again.stdout.trim() === `Skipped small.bin (already ${id})` && count === 1;
   context.record.verify(CLI1.skipped, { isMet: isSkipped, observed: `${describeCli(again)}\njobs for the link: ${count}`, evidence: await note(context, "step2-again", [again]) });
   return job;
+}
+
+/** With no `bitwire add`, the download `ls` and `show` read is added in the window, by the add dialog. */
+async function seedSmall(context: ScenarioContext): Promise<JobView> {
+  const url = fixtureUrl("FX-SMALL");
+  await addThroughDialog(context, [url], "step2-seed");
+  const job = await jobByInput(context, url, 10_000);
+  await waitForState(context, "small.bin", "complete", 30_000);
+  return job;
+}
+
+async function stepShow(context: ScenarioContext, job: JobView): Promise<void> {
+  const shown = await runCli(context, ["show", job.id.slice(0, 8)]);
+  const sections = ["Overview", "Sources", "Connections", "Checksums", "Request"];
+  const lines = shown.stdout.split("\n").map((line) => line.trim());
+  const missing = sections.filter((name) => !lines.some((line) => line.startsWith(name)));
+  const isMet = shown.code === 0 && shown.stdout.includes("small.bin") && missing.length === 0;
+  const observed = `${describeCli(shown)}\nsections not found at a line's start: ${missing.join(", ") || "none"}`;
+  context.record.verify(CLI1.shown, { isMet, observed, evidence: await note(context, "step3-show", [shown]) });
 }
 
 async function stepList(context: ScenarioContext, job: JobView): Promise<void> {
@@ -147,7 +168,7 @@ async function commandsMissing(context: ScenarioContext, names: string[]): Promi
   return { missing: names.filter((_, index) => shown[index]?.code !== 0), shown };
 }
 
-const STATUS = `${F52}: "Of these, only \`config\` is built yet (see [TODO](TODO.md)): until the others are, \`bitwire\` refuses them as unrecognized subcommands, exit \`2\`."`;
+const STATUS = `${F52}: "Of these, only \`config\`, \`ls\`, and \`show\` are built yet (see [TODO](TODO.md)): until the others are, \`bitwire\` refuses them as unrecognized subcommands, exit \`2\`."`;
 
 /**
  * A missing command's checks are NOT BUILT while F-5.2's status clause stands and the CLI refuses the command with
@@ -155,7 +176,7 @@ const STATUS = `${F52}: "Of these, only \`config\` is built yet (see [TODO](TODO
  */
 async function recordMissing(context: ScenarioContext, found: { missing: string[]; shown: CliResult[] }): Promise<void> {
   const said = await note(context, "commands", found.shown);
-  const owned: [string, CheckSpec[]][] = [["add", [CLI1.added, CLI1.skipped]], ["ls", [CLI1.empty, CLI1.all]], ["pause", [CLI1.control]], ["resume", [CLI1.control]], ["rm", [CLI1.refuse, CLI1.removed]], ["limit", [CLI1.limit]]];
+  const owned: [string, CheckSpec[]][] = [["add", [CLI1.added, CLI1.skipped]], ["ls", [CLI1.empty, CLI1.all]], ["show", [CLI1.shown]], ["pause", [CLI1.control]], ["resume", [CLI1.control]], ["rm", [CLI1.refuse, CLI1.removed]], ["limit", [CLI1.limit]]];
   const recorded = new Set<string>();
   for (const [name, specs] of owned) {
     const result = found.shown.find((shown) => shown.command === `bitwire ${name} --help`);
@@ -170,22 +191,27 @@ async function recordMissing(context: ScenarioContext, found: { missing: string[
   }
 }
 
+/** The downloads steps: each runs when its commands are built; a check left without its download is BLOCKED. */
+async function stepsWithJobs(context: ScenarioContext, isMissing: (name: string) => boolean): Promise<void> {
+  const isReading = !isMissing("ls") || !isMissing("show");
+  const small = isMissing("add") ? (isReading ? await seedSmall(context) : undefined) : await stepAdd(context);
+  if (small !== undefined && !isMissing("ls")) await stepList(context, small);
+  if (small !== undefined && !isMissing("show")) await stepShow(context, small);
+  const canControl = !isMissing("add") && !isMissing("pause") && !isMissing("resume");
+  if (canControl) {
+    const large = await stepControl(context);
+    if (!isMissing("rm")) await stepRemove(context, large);
+  }
+  const reason = canControl ? "step 4 failed: `bitwire rm` does not exist" : "step 4 failed: `bitwire add`, `pause` or `resume` does not exist, so no paused download could be made from the CLI";
+  context.record.blockRemaining([CLI1.empty, CLI1.all, CLI1.shown, CLI1.control, CLI1.refuse, CLI1.removed], reason);
+}
+
 async function runCli01(context: ScenarioContext): Promise<boolean> {
   await stepNoSpawn(context);
-  const found = await commandsMissing(context, ["add", "ls", "pause", "resume", "rm", "limit"]);
+  const found = await commandsMissing(context, ["add", "ls", "show", "pause", "resume", "rm", "limit"]);
   await recordMissing(context, found);
   const isMissing = (name: string) => found.missing.includes(name);
-  const blocked = (specs: CheckSpec[], reason: string) => context.record.blockRemaining(specs, reason);
-  if (!isMissing("add")) {
-    const small = await stepAdd(context);
-    if (!isMissing("ls")) await stepList(context, small);
-    if (!isMissing("pause") && !isMissing("resume")) {
-      const large = await stepControl(context);
-      if (!isMissing("rm")) await stepRemove(context, large);
-    }
-  }
-  const reason = isMissing("add") ? "step 2 failed: `bitwire add` does not exist, so no download could be added from the CLI" : "step 4 failed: `bitwire pause` or `bitwire resume` does not exist";
-  blocked([CLI1.empty, CLI1.all, CLI1.control, CLI1.refuse, CLI1.removed], reason);
+  await stepsWithJobs(context, isMissing);
   await stepConfig(context);
   if (!isMissing("limit")) await stepLimit(context);
   // P-42: a command the status clause says is not built does not keep the goal from being reached.

@@ -32,7 +32,7 @@ impl Engine {
     }
 }
 
-async fn nearest(storage: &dyn StoragePort, folder: &Path) -> Result<FreeSpace, StorageError> {
+pub(crate) async fn nearest(storage: &dyn StoragePort, folder: &Path) -> Result<FreeSpace, StorageError> {
     let mut missing = None;
     for candidate in folder.ancestors() {
         match storage.free_space(candidate).await {

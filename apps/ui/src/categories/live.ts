@@ -8,6 +8,7 @@ import { type Accessor, createSignal, onCleanup } from "solid-js";
 
 import { createBackoff } from "../detail/retry";
 import { reasonOf } from "../engine/errors";
+import type { LoadReport } from "../engine/loadFailures";
 import type { EngineApi, ResyncEvent, SettingsChangedEvent } from "../engine/rpc.gen";
 import type { EngineNotification, EngineTransport } from "../engine/transport";
 import { categoriesOf, FALLBACK_CATEGORIES, type LiveCategories } from "./list";
@@ -18,7 +19,7 @@ import { categoriesOf, FALLBACK_CATEGORIES, type LiveCategories } from "./list";
  * setting, so a read that was under way when one arrived is dropped, and a
  * change that is not newer than the last one seen is ignored.
  */
-export function createLiveCategories(api: EngineApi, transport: EngineTransport, onFailure?: (error: unknown) => void): Accessor<LiveCategories> {
+export function createLiveCategories(api: EngineApi, transport: EngineTransport, report?: LoadReport): Accessor<LiveCategories> {
   const [categories, setCategories] = createSignal<LiveCategories>(FALLBACK_CATEGORIES);
   let newest = -1;
   let current = 0;
@@ -38,11 +39,12 @@ export function createLiveCategories(api: EngineApi, transport: EngineTransport,
         if (isCurrent(mine)) {
           nextRetry = createBackoff();
           setCategories(categoriesOf(settings));
+          report?.recovered();
         }
       },
       (error: unknown) => {
         if (isCurrent(mine)) {
-          onFailure?.(error);
+          report?.failed(error);
           setCategories((last) => (last.isLoaded ? last : { ...last, failure: reasonOf(error) }));
           timer = setTimeout(read, nextRetry());
         }
@@ -56,6 +58,7 @@ export function createLiveCategories(api: EngineApi, transport: EngineTransport,
         newest = event.seq;
         supersede();
         setCategories(categoriesOf(event.settings));
+        report?.recovered();
       }
     } else if (notification.method === "events.resync") {
       newest = (notification.params as ResyncEvent).seq;

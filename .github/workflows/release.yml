@@ -1,6 +1,6 @@
 name: Release
 
-# Builds the desktop bundle (app + bitwired + bitwire) on every target
+# Builds the desktop bundle (app + bitwired + bitwire + bitwire-nmhost) on every target
 # (ARCHITECTURE §15). Run it by hand for a dry run; a v* tag runs the same
 # build. Signing turns on per platform once its secrets exist (see
 # docs/RELEASING.md); without them the packages are unsigned. Publishing is
@@ -54,6 +54,8 @@ jobs:
         run: cargo xtask release-check --tag "$GITHUB_REF_NAME"
       - name: No QA feature in the build
         run: cargo xtask check-release-features
+      - name: Every bundled binary is built and named
+        run: cargo xtask check-bundled-binaries
       - name: Install WebKitGTK and packaging tools (Linux)
         if: runner.os == 'Linux'
         run: |
@@ -67,8 +69,8 @@ jobs:
           cache: pnpm
       - name: Install front-end dependencies
         run: pnpm install --frozen-lockfile
-      - name: Build the engine and CLI
-        run: cargo build --release --locked -p bitwired -p bitwire
+      - name: Build the engine, CLI and browser host
+        run: cargo build --release --locked -p bitwired -p bitwire -p bitwire-nmhost
       - name: Stage them for the bundle
         shell: bash
         run: |
@@ -76,7 +78,7 @@ jobs:
           exe=""
           if [ "$RUNNER_OS" = "Windows" ]; then exe=".exe"; fi
           mkdir -p apps/desktop/binaries
-          for bin in bitwired bitwire; do
+          for bin in bitwired bitwire bitwire-nmhost; do
             cp "target/release/$bin$exe" "apps/desktop/binaries/$bin-$triple$exe"
           done
       - name: Turn on signing where configured

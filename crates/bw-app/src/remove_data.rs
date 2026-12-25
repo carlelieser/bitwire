@@ -6,16 +6,18 @@
 //! Undo no longer holds it. The work of both stays owed in the store, and
 //! the next start finishes it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use bw_core::ids::{JobId, RemovalId};
-use bw_core::path::TargetPath;
+use bw_core::path::{PartHandle, TargetPath};
 use bw_core::ports::{
-    FileWork, Preallocate, RemovalWork, StateWrite, StorageErrorKind, StoragePort, Trashed,
+    Beneath, FileWork, Preallocate, RemovalWork, StateWrite, StorageError, StorageErrorKind, StoragePort,
+    Trashed,
 };
 
 use crate::Engine;
 use crate::remove_batch::BatchRemoved;
+use crate::remove_torrent::TorrentWork;
 
 /// What a removed job's data needs once the job is off the list.
 pub(crate) enum Work {
@@ -24,12 +26,18 @@ pub(crate) enum Work {
     Trash(TargetPath),
     /// Its part, when it has one, is deleted, which makes the removal final.
     Discard(Option<TargetPath>),
+    /// A torrent's files and parts (ARCHITECTURE §6.3).
+    Torrent(TorrentWork),
 }
 
 impl Work {
     /// Whether the data needs a call to the disk.
     fn is_on_disk(&self) -> bool {
-        matches!(self, Self::Trash(_) | Self::Discard(Some(_)))
+        match self {
+            Self::Trash(_) | Self::Discard(Some(_)) => true,
+            Self::Torrent(work) => !work.entries.is_empty(),
+            Self::Nothing | Self::Discard(None) => false,
+        }
     }
 
     /// The row that keeps this work owed in the store until it is done.
@@ -37,7 +45,8 @@ impl Work {
         let work = match self {
             Self::Trash(file) => FileWork::Trash(file.as_path().to_path_buf()),
             Self::Discard(Some(target)) => FileWork::Discard(target.as_path().to_path_buf()),
-            Self::Nothing | Self::Discard(None) => return None,
+            Self::Torrent(work) if self.is_on_disk() => work.owed(),
+            Self::Nothing | Self::Discard(None) | Self::Torrent(_) => return None,
         };
         Some(RemovalWork { job, work })
     }
@@ -52,13 +61,31 @@ enum Stayed {
 }
 
 /// How a removed job's data was dealt with.
-enum Dealt {
+pub(crate) enum Dealt {
     /// Undo can bring the job back, with its file from the Trash if it went.
     Restorable(Option<Trashed>),
+    /// Undo can bring the torrent back, with the files that went to the Trash.
+    RestorableFiles(Vec<(TargetPath, Trashed)>),
+    /// Dealt with as the first says, but for entries the disk refused, which
+    /// stay where they are, the first refusal's kind.
+    Kept(Box<Dealt>, StorageErrorKind),
     /// Its part is gone, so the removal is final.
     Final,
     /// A stop's bound passed while its data moved: where it is is unknown.
     Unknown,
+    /// Dealt with as it says, but the store missed how far a file got, so
+    /// the work stays owed and the next start finds it done (A-113).
+    Unrecorded(Box<Dealt>),
+}
+
+impl Dealt {
+    /// This, with the first refusal's kind when entries stayed.
+    pub(crate) fn kept_for(self, kept: Option<StorageErrorKind>) -> Self {
+        match kept {
+            Some(kind) => Self::Kept(Box::new(self), kind),
+            None => self,
+        }
+    }
 }
 
 impl Engine {
@@ -69,9 +96,21 @@ impl Engine {
         let mut dealt = HashMap::with_capacity(taken.len());
         let mut owed = Vec::new();
         for (id, work) in taken {
-            match self.deal_with_until_stop(work).await {
+            let outcome = match self.deal_with_until_stop(*id, work).await {
+                Ok(Dealt::Unrecorded(one)) => {
+                    owed.push(*id);
+                    Ok(*one)
+                }
+                outcome => outcome,
+            };
+            match outcome {
+                Ok(Dealt::Kept(one, kind)) => {
+                    removed.data_kept.push((*id, kind));
+                    removed.trashed += usize::from(one.has_trashed());
+                    dealt.insert(*id, *one);
+                }
                 Ok(one) => {
-                    removed.trashed += usize::from(matches!(one, Dealt::Restorable(Some(_))));
+                    removed.trashed += usize::from(one.has_trashed());
                     owed.extend(matches!(one, Dealt::Unknown).then_some(*id));
                     dealt.insert(*id, one);
                 }
@@ -83,29 +122,38 @@ impl Engine {
             }
         }
         self.clear_owed(taken, &owed).await;
-        let removals = &self.core.shared.removals;
         let ids = taken.iter().map(|(id, _)| *id).collect();
-        removals.settle(undo, &ids, |removed| match dealt.remove(&removed.job.id) {
-            Some(Dealt::Final | Dealt::Unknown) => false,
+        self.settle_undo(undo, &ids, dealt);
+        removed
+    }
+
+    /// Keeps in `undo` the jobs whose files can come back, as `dealt` says.
+    fn settle_undo(&self, undo: RemovalId, ids: &HashSet<JobId>, mut dealt: HashMap<JobId, Dealt>) {
+        let removals = &self.core.shared.removals;
+        removals.settle(undo, ids, |removed| match dealt.remove(&removed.job.id) {
+            Some(Dealt::Final | Dealt::Unknown | Dealt::Kept(..) | Dealt::Unrecorded(_)) => false,
             Some(Dealt::Restorable(trashed)) => {
                 removed.trashed = trashed;
                 true
             }
+            Some(Dealt::RestorableFiles(files)) => {
+                removed.files = files;
+                true
+            }
             None => true,
         });
-        removed
     }
 
     /// [`Engine::deal_with`] within a stop's bound: work on disk not begun
     /// by then leaves the data where it is, and the job is reported as kept.
-    async fn deal_with_until_stop(&self, work: &Work) -> Result<Dealt, Stayed> {
+    async fn deal_with_until_stop(&self, id: JobId, work: &Work) -> Result<Dealt, Stayed> {
         if !work.is_on_disk() {
-            return self.deal_with(work).await.map_err(Stayed::Refused);
+            return self.deal_with(id, work).await.map_err(Stayed::Refused);
         }
         if self.is_past_stop_bound() {
             return Err(Stayed::Unbegun);
         }
-        let dealt = self.until_stop(self.deal_with(work)).await;
+        let dealt = self.until_stop(self.deal_with(id, work)).await;
         dealt.unwrap_or(Ok(Dealt::Unknown)).map_err(Stayed::Refused)
     }
 
@@ -125,13 +173,25 @@ impl Engine {
         }
     }
 
-    async fn deal_with(&self, work: &Work) -> Result<Dealt, StorageErrorKind> {
+    async fn deal_with(&self, id: JobId, work: &Work) -> Result<Dealt, StorageErrorKind> {
         let storage = &*self.core.shared.storage;
         match work {
             Work::Nothing => Ok(Dealt::Restorable(None)),
             Work::Trash(file) => trash_file(storage, file).await.map(Dealt::Restorable),
             Work::Discard(None) => Ok(Dealt::Final),
             Work::Discard(Some(target)) => discard_part(storage, target).await.map(|()| Dealt::Final),
+            Work::Torrent(work) => Ok(self.deal_with_torrent(id, work).await),
+        }
+    }
+}
+
+impl Dealt {
+    fn has_trashed(&self) -> bool {
+        match self {
+            Self::Restorable(trashed) => trashed.is_some(),
+            Self::RestorableFiles(files) => !files.is_empty(),
+            Self::Kept(dealt, _) | Self::Unrecorded(dealt) => dealt.has_trashed(),
+            Self::Final | Self::Unknown => false,
         }
     }
 }
@@ -149,6 +209,15 @@ pub(crate) async fn trash_file(
     }
 }
 
+/// [`discard_part`] for a part opened beneath its folder.
+pub(crate) async fn discard_beneath(
+    storage: &dyn StoragePort,
+    place: &Beneath,
+) -> Result<(), StorageErrorKind> {
+    let part = storage.prepare_beneath(place, None, Preallocate::None).await;
+    discard_opened(storage, part).await
+}
+
 /// Deletes the part of the file at `target`; a part already gone leaves
 /// nothing to do.
 pub(crate) async fn discard_part(
@@ -156,6 +225,14 @@ pub(crate) async fn discard_part(
     target: &TargetPath,
 ) -> Result<(), StorageErrorKind> {
     let part = storage.prepare(target, None, Preallocate::Auto).await;
+    discard_opened(storage, part).await
+}
+
+/// Deletes `part` once it opened; one already gone needs nothing more.
+async fn discard_opened(
+    storage: &dyn StoragePort,
+    part: Result<PartHandle, StorageError>,
+) -> Result<(), StorageErrorKind> {
     let discarded = match part {
         Ok(part) => storage.discard(part).await,
         Err(error) => Err(error),

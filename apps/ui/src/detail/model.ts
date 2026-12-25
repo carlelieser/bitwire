@@ -1,6 +1,7 @@
 // What the detail pane says about the selected jobs (FEATURES §5 "Detail pane").
 
 import type { ConnectionView, FailureDetail, JobErrorView, JobView } from "../engine/rpc.gen";
+import { message } from "../i18n";
 import type { Command } from "../jobs/commands";
 import { formatSize, type SizeBase, type ViewState, viewState } from "../jobs/format";
 import type { Row } from "../jobs/table";
@@ -44,6 +45,12 @@ const FAILED: Partial<Record<string, Problem>> = {
     action: RETRY,
   },
 };
+
+/** Every numbered name of the job's is taken (P-36); a torrent's leaves out renaming, which is not built for it yet. */
+function namesExhausted(job: Partial<Pick<JobView, "name" | "input">>): Problem {
+  const kind = /^magnet:/i.test(job.input ?? "") ? "torrent" : "other";
+  return { text: message("detail-names-exhausted", { name: job.name ?? "", kind }), action: RETRY };
+}
 
 /** Failures worded from their detail, whatever their kind. */
 const FAILED_DETAIL: Partial<Record<FailureDetail, Problem>> = {
@@ -102,7 +109,7 @@ function diskFull(job: Pick<JobView, "diskFull">, base: SizeBase): Problem {
 }
 
 /** Failed jobs, and paused jobs that wait on something other than the user's own pause. */
-export function problem(job: Pick<JobView, "state" | "pausedReason" | "diskFull" | "error"> & Partial<Pick<JobView, "input">>, base: SizeBase): Problem | undefined {
+export function problem(job: Pick<JobView, "state" | "pausedReason" | "diskFull" | "error"> & Partial<Pick<JobView, "input" | "name">>, base: SizeBase): Problem | undefined {
   if (job.state === "paused") {
     return job.pausedReason === "disk_full" ? diskFull(job, base) : PAUSED[job.pausedReason ?? ""];
   }
@@ -113,6 +120,12 @@ export function problem(job: Pick<JobView, "state" | "pausedReason" | "diskFull"
   const detail = job.error?.detail;
   if (job.error !== undefined && isSignInRequest(job.error)) {
     return signIn(job.error, job.input ?? "");
+  }
+  if (detail === "names_exhausted") {
+    return namesExhausted(job);
+  }
+  if (detail === "file_in_the_way") {
+    return { text: message("detail-file-in-the-way"), action: RETRY };
   }
   const worded = (detail === undefined ? undefined : FAILED_DETAIL[detail]) ?? FAILED[kind];
   return worded ?? { text: job.error?.message ?? UNEXPLAINED[kind] ?? "The download failed.", action: RETRY };

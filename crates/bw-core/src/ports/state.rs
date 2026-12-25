@@ -4,7 +4,9 @@ use super::records::{
     Ageing, HistoryCut, HistoryEntry, HostProfile, JobBelongings, JobRecord, QueueRecord, ResourceRecord,
     SealedContext,
 };
-use super::{FoundJobs, JobCounts, JobCursor, JobMatch, JobPage, JobQuery, RemovalWork, StateError};
+use super::{
+    FileState, FoundJobs, JobCounts, JobCursor, JobMatch, JobPage, JobQuery, RemovalWork, StateError,
+};
 use crate::add_key::{AddKey, Fingerprint, HeldKey};
 use crate::checksum::Checksum;
 use crate::ids::{JobId, QueueId, ResourceId};
@@ -12,7 +14,7 @@ use crate::locator::Locator;
 use crate::log::{JobLog, LogEntry, LoggedEntry};
 use crate::response::ProbeResponse;
 use crate::time::Timestamp;
-use crate::torrent::{FilePriority, TorrentProgress, TorrentRecord};
+use crate::torrent::{FilePriority, InfoHashes, TorrentProgress, TorrentRecord};
 
 /// Engine state: queues, jobs, resources, segment maps, settings
 /// (ARCHITECTURE §8.1). Writes go through [`StatePort::commit`], which
@@ -108,6 +110,11 @@ pub trait StatePort: Send + Sync {
     /// their checksums.
     async fn jobs_with_inputs(&self, inputs: &[Locator]) -> Result<Vec<JobRecord>, StateError>;
 
+    /// The jobs whose input is a magnet link that shares a hash with one
+    /// of `hashes`, by position, then id, with their checksums; found by
+    /// an index of the hashes, never by reading every job.
+    async fn jobs_sharing_hashes(&self, hashes: &[InfoHashes]) -> Result<Vec<JobRecord>, StateError>;
+
     /// The keys of `keys` a job holds, each with its job and fingerprint,
     /// in no set order.
     async fn held_keys(&self, keys: &[AddKey]) -> Result<Vec<HeldKey>, StateError>;
@@ -186,7 +193,14 @@ pub enum StateWrite {
     },
     /// Inserts or replaces the file work a removal owes a job.
     PutRemovalWork(RemovalWork),
-    /// Removes the file work owed a job, if any is.
+    /// Records how far the work on file `ordinal` of a torrent's owed
+    /// work got, if the job owes it (A-113).
+    SetRemovalFile {
+        job: JobId,
+        ordinal: u32,
+        state: FileState,
+    },
+    /// Removes the file work owed a job, if any is, its files' rows too.
     DeleteRemovalWork(JobId),
     /// Counts one more refusal of the file work owed a job, if any is, so
     /// it is read after rows refused fewer times.

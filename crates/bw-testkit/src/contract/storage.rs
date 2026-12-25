@@ -7,8 +7,11 @@ use bw_core::path::{ConflictPolicy, PartHandle, TargetPath};
 use bw_core::ports::{Preallocate, StorageErrorKind, StoragePort};
 use bytes::Bytes;
 
+pub mod beneath;
+mod create;
 mod finalize;
 mod finished;
+mod folders;
 mod trash;
 
 /// Runs the suite with targets under `root`, an existing empty directory.
@@ -16,12 +19,14 @@ pub async fn run(storage: &dyn StoragePort, root: &Path) {
     out_of_order_writes_read_back(storage, root).await;
     a_part_s_size_is_the_end_of_its_furthest_write(storage, root).await;
     a_closed_part_reopens_with_its_bytes(storage, root).await;
+    create::run(storage, root).await;
     finalize::run(storage, root).await;
     discarded_parts_are_unknown(storage, root).await;
     a_part_says_how_long_it_is(storage, root).await;
     a_closed_part_moves_with_its_bytes(storage, root).await;
     trash::run(storage, root).await;
     finished::run(storage, root).await;
+    folders::run(storage, root).await;
     only_a_finished_file_takes_a_name(storage, root).await;
     only_an_existing_folder_passes_the_check(storage, root).await;
     only_a_folder_is_a_folder(storage, root).await;

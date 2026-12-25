@@ -17,12 +17,12 @@ use bw_core::add_key::AddKey;
 use bw_core::api::add::{AddStart, OnDuplicate};
 use bw_core::checksum::Checksum;
 use bw_core::ids::{JobId, QueueId};
-use bw_core::job::{PauseReason, State};
 use bw_core::locator::Locator;
 use bw_core::path::ConflictPolicy;
 use bw_core::ports::{DomainEvent, JobRecord, SealedContext};
 use bw_core::request::RequestContext;
 
+use crate::torrent::TorrentRow;
 use crate::{AppError, Engine, category};
 
 /// A new download.
@@ -90,6 +90,8 @@ struct Extras {
     left_out: HashSet<JobId>,
     /// Each keyed job's key and fingerprint.
     keys: HashMap<JobId, keys::Keyed>,
+    /// What torrent jobs store beside their rows.
+    torrents: HashMap<JobId, TorrentRow>,
 }
 
 /// The positions of the adds whose context no job took, in order.
@@ -111,20 +113,12 @@ pub struct Batch {
     pub start: AddStart,
 }
 
-/// The state a job of an add begins in.
-fn begun(start: AddStart) -> State {
-    match start {
-        AddStart::Queued => State::Queued,
-        AddStart::Paused => State::Paused {
-            reason: PauseReason::User,
-            resume_step: None,
-        },
-    }
-}
-
 /// The records of an add's rows, what they store beside them, and their
 /// contexts by job, each with its row's position.
 type Recorded = (Vec<JobRecord>, Extras, HashMap<JobId, (usize, RequestContext)>);
+
+/// One row an add records: its job, its key, and its torrent.
+type Row = (NewJob, Option<keys::Keyed>, Option<TorrentRow>);
 
 /// What `Engine::add_all` did.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -178,33 +172,43 @@ impl Engine {
     /// As [`add_all`](Self::add_all), each job begun as `batch.start` says
     /// in the write that stores it.
     pub async fn add_batch(&self, adds: Vec<impl Into<NewJob>>, batch: Batch) -> Result<Added, AppError> {
+        let rows = adds.into_iter().map(|add| (add.into(), None)).collect();
+        self.add_rows(rows, batch).await
+    }
+
+    /// Adds every row or, when one is refused, none; a row with a torrent
+    /// stores it with its job, and a magnet link without one is read as
+    /// one.
+    pub(crate) async fn add_rows(
+        &self,
+        rows: Vec<(NewJob, Option<TorrentRow>)>,
+        batch: Batch,
+    ) -> Result<Added, AppError> {
         let on_duplicate = batch.on_duplicate;
         let _adding = self.core.adding.lock().await;
-        let news = adds.into_iter().map(|add| record::checked(add.into()));
-        let news = news.collect::<Result<Vec<_>, _>>()?;
+        let rows = rows.into_iter().enumerate();
+        let rows = rows.map(|(index, (new, torrent))| record::with_torrent(new, torrent, index));
+        let (news, torrents): (Vec<_>, Vec<_>) = rows.collect::<Result<Vec<_>, _>>()?.into_iter().unzip();
         let keyed = keys::keyed(&news, batch.start)?;
         let same = self.same_adds(&keyed).await?;
         let repeats = keys::repeats(&news, on_duplicate);
-        let rows = news.into_iter().zip(keyed).enumerate();
+        let rows = news.into_iter().zip(keyed).zip(torrents);
+        let rows = rows
+            .map(|((new, keyed), torrent)| (new, keyed, torrent))
+            .enumerate();
         let rows = rows.filter(|(index, _)| !same.contains_key(index)).collect();
         let (mut records, mut extras, contexts) = self.row_records(rows).await?;
         let repeat = |id: &JobId| extras.positions.get(id).is_some_and(|row| repeats.contains(row));
         records.retain(|record| !repeat(&record.id));
         records
             .iter_mut()
-            .for_each(|record| record.state = begun(batch.start));
-        let skipped = if on_duplicate == OnDuplicate::Add {
-            Vec::new()
-        } else {
-            let answered = same.values().copied().collect();
-            self.settle_duplicates(&mut records, on_duplicate, &answered)
-                .await?
-        };
+            .for_each(|record| record.state = record::begun(batch.start));
+        let skipped = self.skip_duplicates(&mut records, on_duplicate, &same).await?;
         let not_added = self.leave_out_existing(&mut records, &mut extras).await?;
         self.seal_kept(&records, &contexts, &mut extras).await?;
         let unapplied_contexts = unsealed(&contexts, &extras);
         let _naming = self.core.shared.naming.lock().await;
-        self.number_taken(&mut records).await?;
+        self.number_taken(&mut records, &extras.positions).await?;
         self.store_new(&mut records, &extras).await?;
         Ok(Added {
             jobs: records,
@@ -216,17 +220,21 @@ impl Engine {
     }
 
     /// The records of `rows`, each with its position in the adds, and what
-    /// they store beside them: their chosen names, keys, and contexts.
-    async fn row_records(
-        &self,
-        rows: Vec<(usize, (NewJob, Option<keys::Keyed>))>,
-    ) -> Result<Recorded, AppError> {
+    /// they store beside them: their chosen names, keys, torrents, and
+    /// contexts.
+    async fn row_records(&self, rows: Vec<(usize, Row)>) -> Result<Recorded, AppError> {
         let mut records = Vec::with_capacity(rows.len());
         let mut extras = Extras::default();
         let mut contexts = HashMap::new();
-        for (index, (new, keyed)) in rows {
+        for (index, (new, keyed, torrent)) in rows {
             let context = new.context.clone();
-            let (record, chosen_name) = self.record(new).await.map_err(|error| error.at_row(index))?;
+            let suggested = torrent.as_ref().map(|torrent| torrent.name.as_str());
+            let recorded = self.record(new, suggested).await;
+            let (mut record, chosen_name) = recorded.map_err(|error| error.at_row(index))?;
+            if let Some(torrent) = torrent {
+                torrent.shape(&mut record);
+                extras.torrents.insert(record.id, torrent);
+            }
             extras.named.extend(chosen_name);
             extras.positions.insert(record.id, index);
             extras.keys.extend(keyed.map(|keyed| (record.id, keyed)));

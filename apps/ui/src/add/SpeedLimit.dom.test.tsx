@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { JobView } from "../engine/rpc.gen";
 import { fakeApi } from "../request/fakeApi";
-import { person, settleReads } from "../testing/user";
+import { isUnavailable, person, settleReads } from "../testing/user";
 import { AddDialog } from "./AddDialog";
 
 const FIRST = "https://files.example/first.iso";
@@ -51,7 +51,7 @@ describe("the speed limit of each row in the add dialog", () => {
     expect(sent[0]).toMatchObject({ inputs: [{ input: FIRST, options: { downloadLimit: 1_000_000 } }, { input: CAPPED, options: { downloadLimit: 5_000_000 } }] });
     expect(screen.getByText("Enter a speed from 1 KB/s to 2 MB/s.")).toBeTruthy();
     expect(amount().getAttribute("aria-invalid")).toBe("true");
-    expect(download().disabled).toBe(true);
+    expect(isUnavailable(download())).toBe(true);
     expect(within(row("capped")).getByText("Options refused")).toBeTruthy();
 
     await user.click(row("first"));
@@ -72,7 +72,7 @@ describe("the speed limit of each row in the add dialog", () => {
     await user.clear(amount());
     await user.type(amount(), "2");
     await vi.advanceTimersByTimeAsync(300);
-    expect(download().disabled).toBe(false);
+    expect(isUnavailable(download())).toBe(false);
     await user.click(download());
     await settleReads();
 
@@ -87,11 +87,11 @@ describe("the speed limit of each row in the add dialog", () => {
 
     await limitRow(user, "capped", "fast");
     expect(screen.getByText("Enter a speed such as 5 or 500k.")).toBeTruthy();
-    expect(download().disabled).toBe(true);
+    expect(isUnavailable(download())).toBe(true);
 
     await user.clear(amount());
     await user.type(amount(), "1");
-    expect(download().disabled).toBe(false);
+    expect(isUnavailable(download())).toBe(false);
     await user.click(download());
     await settleReads();
 

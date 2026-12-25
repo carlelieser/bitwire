@@ -14,6 +14,7 @@ use bw_core::locator::Locator;
 use bw_core::ports::JobRecord;
 use serde_json::{Value, json};
 
+use super::changes;
 use super::fake::{serve, welcome};
 
 pub fn default_queue() -> String {
@@ -59,8 +60,13 @@ impl Seen {
     }
 }
 
-/// Serves `jobs`, at most `page` to a page, in `data_dir`.
-pub fn serve_library(data_dir: &Path, jobs: Vec<JobView>, page: usize) -> Seen {
+/// What a test answers a call with instead of the library; `None` leaves
+/// the call to it.
+pub type Override = Arc<dyn Fn(&Request) -> Option<Result<Value, RpcError>> + Send + Sync>;
+
+/// Serves `jobs`, at most `page` to a page, in `data_dir`, answering first
+/// as `first` says.
+pub fn serve_library(data_dir: &Path, (jobs, page): (Vec<JobView>, usize), first: Override) -> Seen {
     let seen = Seen::default();
     let kept = seen.clone();
     let mut jobs = jobs;
@@ -70,7 +76,7 @@ pub fn serve_library(data_dir: &Path, jobs: Vec<JobView>, page: usize) -> Seen {
             return Some(welcome(request));
         }
         kept.0.lock().expect("seen").push(request.clone());
-        let result = answer(request, &jobs, page);
+        let result = first(request).unwrap_or_else(|| answer(request, &jobs, page));
         Some(match result {
             Ok(value) => Response::success(request.id.clone(), value),
             Err(error) => Response::failure(request.id.clone(), error),
@@ -85,16 +91,19 @@ fn answer(request: &Request, jobs: &[JobView], page: usize) -> Result<Value, Rpc
         "job.list" => Ok(list(&request.params, jobs, page)),
         "job.get" => get(&request.params, jobs),
         "queue.list" => Ok(queues()),
-        other => Err(RpcError::new(
-            ErrorKind::Internal,
-            format!("the fake has no {other}"),
-        )),
+        "job.pause" | "job.resume" | "job.retry" | "job.move" => {
+            Ok(changes::change(&request.method, &request.params, jobs))
+        }
+        "job.remove" => Ok(changes::remove(&request.params, jobs)),
+        other => changes::other(other, &request.params),
     }
 }
 
 fn queues() -> Value {
     let queue = |id: String, name: &str, is_default: bool| json!({ "id": id, "name": name, "maxActive": 3, "isPaused": false, "isDefault": is_default });
-    json!({ "queues": [queue(default_queue(), "Default", true), queue(night_queue(), "night", false)] })
+    let mut night = queue(night_queue(), "night", false);
+    night["downloadLimit"] = json!(1_048_576);
+    json!({ "queues": [queue(default_queue(), "Default", true), night] })
 }
 
 fn get(params: &Value, jobs: &[JobView]) -> Result<Value, RpcError> {
@@ -157,15 +166,26 @@ fn prefix_length(jobs: &[JobView], id: &str) -> usize {
 
 /// A running fake engine of fixed jobs, and the data folder it lives in.
 pub struct Held {
-    dir: tempfile::TempDir,
+    _dir: tempfile::TempDir,
+    data: std::path::PathBuf,
     pub seen: Seen,
 }
 
 impl Held {
     pub fn start(jobs: Vec<JobView>, page: usize) -> Self {
+        Self::answering(jobs, page, Arc::new(|_| None))
+    }
+
+    /// `start`, with the calls `first` answers answered so.
+    pub fn answering(jobs: Vec<JobView>, page: usize, first: Override) -> Self {
         let dir = tempfile::tempdir().expect("temp dir");
-        let seen = serve_library(&dir.path().join("data"), jobs, page);
-        Self { dir, seen }
+        let data = dir.path().join("data");
+        let seen = serve_library(&data, (jobs, page), first);
+        Self {
+            _dir: dir,
+            data,
+            seen,
+        }
     }
 
     /// Runs `bitwire` with `args` against the fake, its stdout piped.
@@ -173,14 +193,35 @@ impl Held {
         self.bitwire_on(args, bitwire::Terminal::default()).await
     }
 
+    /// Runs `bitwire` on a terminal where the person types `answers`.
+    pub async fn bitwire_asked(&self, args: &[&str], answers: &str) -> super::Ran {
+        self.run(args, bitwire::Terminal::default(), Some(answers)).await
+    }
+
     pub async fn bitwire_on(&self, args: &[&str], terminal: bitwire::Terminal) -> super::Ran {
-        let data = self.dir.path().join("data");
-        let data = data.to_str().expect("UTF-8");
-        let args: Vec<&str> = args
-            .iter()
+        self.run(args, terminal, None).await
+    }
+
+    /// Runs `bitwire` with a console that asks as the production one does:
+    /// only when `terminals` says stdin and stderr are both terminals.
+    pub async fn bitwire_at(
+        &self,
+        args: &[&str],
+        terminals: bitwire::Terminals,
+        answers: &str,
+    ) -> super::Ran {
+        super::run_asking(&self.args(args), terminals, answers, bitwire::LocalEngine::new).await
+    }
+
+    async fn run(&self, args: &[&str], terminal: bitwire::Terminal, answers: Option<&str>) -> super::Ran {
+        super::run_answering(&self.args(args), (terminal, answers), bitwire::LocalEngine::new).await
+    }
+
+    fn args<'a>(&'a self, args: &[&'a str]) -> Vec<&'a str> {
+        let data = self.data.to_str().expect("UTF-8");
+        args.iter()
             .copied()
             .chain(["--no-spawn", "--data-dir", data])
-            .collect();
-        super::run_on(&args, terminal, bitwire::LocalEngine::new).await
+            .collect()
     }
 }

@@ -172,7 +172,8 @@ impl Attempt<'_> {
         Ok(())
     }
 
-    async fn mark_replaced(&self, owners: &[JobId], is_replaced: bool) -> Result<(), Halt> {
+    /// Marks each of `owners` as having had its file replaced, or not.
+    pub(crate) async fn mark_replaced(&self, owners: &[JobId], is_replaced: bool) -> Result<(), Halt> {
         if owners.is_empty() {
             return Ok(());
         }

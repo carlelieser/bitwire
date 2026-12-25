@@ -69,8 +69,21 @@ pub(crate) fn read_range(part: &Queue, range: Range<u64>) -> Result<Bytes, Stora
 pub(crate) fn part_size(part: &Path) -> Result<Option<u64>, StorageError> {
     match std::fs::symlink_metadata(part) {
         Ok(metadata) if metadata.is_file() => Ok(Some(metadata.len())),
+        // A link at the part's name is no part, but something is there that
+        // an open beneath its folder refuses (A-70).
+        Ok(metadata) if metadata.file_type().is_symlink() => Ok(Some(0)),
         Ok(_) => Ok(None),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(storage_error("part_size", part, &error)),
+    }
+}
+
+/// The refusal of a second open part for one target.
+pub(crate) fn already_open(operation: &'static str, target: &Path) -> StorageError {
+    StorageError {
+        kind: StorageErrorKind::AlreadyExists,
+        operation,
+        path: Some(part_path(target)),
+        message: "another open part already writes to this target".to_owned(),
     }
 }

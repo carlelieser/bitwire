@@ -1,20 +1,40 @@
 //! Where results and errors go: results to stdout, errors to stderr.
 
-use std::io::{self, IsTerminal, Write};
+use std::io::{self, BufRead, IsTerminal, Write};
 
 use crate::failure::Failure;
 
-/// What a command prints: its result on stdout, and a line on stderr that
-/// says what an empty result means.
+/// What a command prints: its result on stdout, the `error:` lines of the
+/// inputs that failed, and a line on stderr that says what an empty result
+/// means or how many inputs went through. `code` is the exit status.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Printed {
     pub out: String,
+    pub errors: Vec<String>,
     pub notice: Option<String>,
+    pub code: u8,
+    /// A failure that ended the command after `out` was done, told last.
+    pub ended: Option<Failure>,
+}
+
+impl Printed {
+    /// What was printed so far, then `failure`, which ends the command.
+    #[must_use]
+    pub fn ended_by(self, failure: Failure) -> Self {
+        Self {
+            code: failure.code,
+            ended: Some(failure),
+            ..self
+        }
+    }
 }
 
 impl From<String> for Printed {
     fn from(out: String) -> Self {
-        Self { out, notice: None }
+        Self {
+            out,
+            ..Self::default()
+        }
     }
 }
 
@@ -30,6 +50,28 @@ pub struct Terminal {
 }
 
 const FALLBACK_WIDTH: usize = 80;
+
+/// Whether stdin and stderr are terminals: a person can be asked only
+/// when both are, as the question goes to one and the answer comes from
+/// the other.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Terminals {
+    pub is_stdin: bool,
+    pub is_stderr: bool,
+}
+
+impl Terminals {
+    pub fn detect() -> Self {
+        Self {
+            is_stdin: io::stdin().is_terminal(),
+            is_stderr: io::stderr().is_terminal(),
+        }
+    }
+
+    fn can_ask(self) -> bool {
+        self.is_stdin && self.is_stderr
+    }
+}
 
 impl Terminal {
     pub fn detect() -> Self {
@@ -63,6 +105,7 @@ pub struct Console<'a> {
     out: &'a mut dyn Write,
     err: &'a mut dyn Write,
     terminal: Terminal,
+    answers: Option<&'a mut dyn BufRead>,
 }
 
 impl<'a> Console<'a> {
@@ -72,7 +115,45 @@ impl<'a> Console<'a> {
             out,
             err,
             terminal: Terminal::default(),
+            answers: None,
         }
+    }
+
+    /// A console on a terminal: `answers` is what the person types.
+    #[must_use]
+    pub fn with_answers(self, answers: &'a mut dyn BufRead) -> Self {
+        Self {
+            answers: Some(answers),
+            ..self
+        }
+    }
+
+    /// A console that asks on `answers`, what the person types, when
+    /// `terminals` says one is there to answer.
+    #[must_use]
+    pub fn asking(self, terminals: Terminals, answers: &'a mut dyn BufRead) -> Self {
+        if terminals.can_ask() {
+            self.with_answers(answers)
+        } else {
+            self
+        }
+    }
+
+    /// A person is there to answer a question.
+    pub fn can_ask(&self) -> bool {
+        self.answers.is_some()
+    }
+
+    /// Asks `question` on stderr; only `y` and `yes`, in either case, say
+    /// yes, and a closed input says no.
+    pub fn ask(&mut self, question: &str) -> io::Result<bool> {
+        write!(self.err, "{question} [y/N] ")?;
+        self.err.flush()?;
+        let mut line = String::new();
+        if let Some(answers) = self.answers.as_mut() {
+            answers.read_line(&mut line)?;
+        }
+        Ok(matches!(line.trim().to_lowercase().as_str(), "y" | "yes"))
     }
 
     #[must_use]
@@ -105,6 +186,11 @@ impl<'a> Console<'a> {
         if let Some(hint) = &failure.hint {
             let _ = writeln!(self.err, "hint: {hint}");
         }
+    }
+
+    /// An `error:` line of an input that failed, which does not end the run.
+    pub fn error(&mut self, message: &str) {
+        let _ = writeln!(self.err, "error: {message}");
     }
 
     /// A line of `-v` detail, on stderr.
