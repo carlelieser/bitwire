@@ -4,7 +4,7 @@
 #![cfg(unix)]
 
 use bitwire::Process;
-use bw_core::location::Location;
+use bw_core::location::{Surroundings, locate};
 use bw_testkit::executable::write_executable;
 use rustix::process::{Pid, getpgid};
 
@@ -13,11 +13,14 @@ fn the_started_engine_is_in_a_process_group_of_its_own() {
     let dir = tempfile::tempdir().expect("temp dir");
     let program = dir.path().join("bitwired");
     write_executable(&program, "#!/bin/sh\nexec sleep 600\n");
-    let location = Location {
-        data: dir.path().join("data"),
-        config: dir.path().join("config"),
-        endpoint: bw_core::paths::endpoint(&dir.path().join("data"), None),
-    };
+    let location = locate(
+        &Surroundings {
+            config_dir: Some(dir.path().join("config")),
+            ..Surroundings::default()
+        },
+        Some(&dir.path().join("data")),
+    )
+    .expect("a location");
 
     let mut engine = Process::new(program).spawn(&location).expect("spawn");
     let id = i32::try_from(engine.id()).expect("a pid");
@@ -36,11 +39,14 @@ fn the_started_engine_works_in_its_data_folder_which_is_created() {
     let program = dir.path().join("bitwired");
     write_executable(&program, "#!/bin/sh\npwd -P >&2\n");
     let data = dir.path().join("new").join("data");
-    let location = Location {
-        data: data.clone(),
-        config: dir.path().join("config"),
-        endpoint: bw_core::paths::endpoint(&data, None),
-    };
+    let location = locate(
+        &Surroundings {
+            config_dir: Some(dir.path().join("config")),
+            ..Surroundings::default()
+        },
+        Some(&data),
+    )
+    .expect("a location");
 
     let mut engine = Process::new(program).spawn(&location).expect("spawn");
     let exited = engine.wait().expect("wait");

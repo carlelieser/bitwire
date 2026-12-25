@@ -214,7 +214,7 @@ async fn a_refused_batch_fails_the_call_only_when_nothing_changed() {
     );
     assert!(removed.undo.is_some(), "what was removed can come back");
     let warning = warnings.try_recv().expect("the failure is logged");
-    assert_eq!(warning, "1 jobs skipped: their batch failed (Store)");
+    assert_eq!(warning, "1 jobs skipped: their batch failed (the state store)");
     assert!(warnings.try_recv().is_err(), "once per call");
 }
 

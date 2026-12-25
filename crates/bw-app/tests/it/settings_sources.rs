@@ -20,6 +20,7 @@ fn layers() -> Layers {
         file: Some(ConfigFile {
             path: support::folder().join("config.toml"),
             values,
+            ..ConfigFile::default()
         }),
         environment: vec![("BITWIRE_CONNECTIONS_PER_JOB".into(), "4".into())],
         flags: vec![(FLAG_KEY.into(), "false".into())],
@@ -55,6 +56,9 @@ async fn every_setting_names_the_layer_that_holds_its_value() {
         connections_per_host: Some(20),
         // So every optional key is in the view.
         download_limit: Some(Some("5MB".to_owned())),
+        proxy_host: Some(Some("proxy.example".to_owned())),
+        proxy_port: Some(Some(3128)),
+        proxy_user: Some(Some("person".to_owned())),
         ..SettingsPatch::default()
     };
 

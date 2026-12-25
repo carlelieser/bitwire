@@ -425,13 +425,15 @@ RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
 
 ### F-2.5 Proxies — `MVP` · FR-T11
 
-Proxies are decided as this section says, but not built yet (see [TODO](TODO.md)): until they are, every connection goes direct, and Settings has no Proxies section.
+Proxies are decided as this section says, but built only in part (see [TODO](TODO.md)): for now a manual HTTP, HTTPS, or SOCKS5 proxy works when set with `bitwire config set` (`proxy.mode manual`, `proxy.manual.host`, `proxy.manual.port`), with the bypass list (`proxy.bypass`), without a sign-in; the update check doesn't use the proxy yet and connects directly; the system proxy, credentials, and Settings → Proxies are not built yet, so with `proxy.mode` left at its default every connection goes direct.
 
 - System proxy by default, including PAC/WPAD through the OS resolver
   (WinHTTP, CFNetwork, the XDG desktop portal; `*_PROXY` environment
   variables where no portal exists). Bitwire embeds no script engine.
 - Manual HTTP/HTTPS/SOCKS5 with remote DNS; Basic and Digest proxy authentication.
 - Per-host bypass list (per-profile proxy arrives with rules, F-3.6).
+- `localhost` and the names under it are this machine: they always go direct, and are never looked up. A link or redirect to an unspecified address (`0.0.0.0`, `::`), which names no host, is refused: at the add as a link Bitwire can't download, and after a redirect as a failed download.
+- A changed proxy setting applies from each download's next request; a request already sent, with its redirects and sign-in answers, finishes under the setting it started with.
 - Credentials in OS keychain.
 - **Accept:** downloads complete through HTTP CONNECT, SOCKS5, and a PAC-selected proxy; with SOCKS5 remote DNS the client host issues no DNS query for the target.
 
@@ -816,18 +818,18 @@ Details the table leaves open.
   allowed local trackers (A-6), and until then every tracker at a local
   address is refused, so only `torrent.allow_local_peers` allows local
   peers.
-- **Proxies.** Proxy settings are not built yet (F-2.5); until they are,
-  all swarm traffic goes direct. Once built: trackers go through the
-  proxy as HTTP jobs do. Peer and
-  DHT traffic goes through a manual SOCKS5 proxy (`proxy.manual`), with
-  host names resolved by it; through it no peer can connect in, so the
-  swarm then neither listens nor runs LSD, and uTP and the DHT go through
-  its UDP relay. A manual HTTP or HTTPS proxy carries peer connections by
-  `CONNECT`, over TCP alone; the DHT and uTP are then off, since such a
-  proxy carries no UDP. With the system proxy (including PAC), whose
-  choice the swarm library cannot follow, peer traffic goes direct, and
-  the job's detail says "Peers connect directly, not through the proxy".
-  Proxy credentials go to the proxy only, as for HTTP jobs.
+- **Proxies.** Torrents don't use the proxy settings yet (F-2.5); until
+  they do, all swarm traffic goes direct. Once built: trackers go through
+  the proxy as HTTP jobs do. Peer and DHT traffic goes through a manual
+  SOCKS5 proxy (`proxy.manual`), with host names resolved by it; through
+  it no peer can connect in, so the swarm then neither listens nor runs
+  LSD, and uTP and the DHT go through its UDP relay. A manual HTTP or
+  HTTPS proxy carries peer connections by `CONNECT`, over TCP alone; the
+  DHT and uTP are then off, since such a proxy carries no UDP. With the
+  system proxy (including PAC), whose choice the swarm library cannot
+  follow, peer traffic goes direct, and the job's detail says "Peers
+  connect directly, not through the proxy". Proxy credentials go to the
+  proxy only, as for HTTP jobs.
 - **Accept:** v1, v2, and hybrid test torrents complete and verify against
   libtorrent, Transmission, and qBittorrent peers; under a global cap the
   combined HTTP + torrent rate stays within ±5%; with the bound interface
@@ -2129,6 +2131,7 @@ are not updated until scrolled into view.
    | `auth_required` with a `challenge` from an origin the link's credentials are never sent to (another site, as after a redirect) | "Another site asked for a sign-in. This download's credentials only go to its own site." | — |
    | `input_required` | "{plugin} needs more information." | **Answer…** (the plugin's form sheet; `job.answer`) |
    | 404, 410, expired link | "The link no longer works." | **Update link…** (sheet: URL field; `job.refreshSource`) |
+   | `403` on an `http` link while `proxy.mode` is `manual` | This is not built yet (#418): until it is, a 403 on an `http` link through a manual proxy shows only the site's-refusal text. Once built: "The link no longer works. Your proxy may be the one refusing." Bitwire can't yet tell a proxy's refusal from the site's: until it can, every 403 on an `http` link through a manual proxy shows this sentence, whoever refused. | **Update link…** |
    | `checksum_mismatch` | "The file doesn't match its checksum." | **Re-download** |
    | `disk_full` | "{volume} is full. Needs {n} more." | **Resume** |
    | `disk_full`, size unknown or room freed since | "{volume} ran out of space." | **Resume** |
@@ -4091,7 +4094,7 @@ CLI never has a list of limits of its own.
 
 | Command | Behavior |
 | --- | --- |
-| `config show [--effective]` | One `key = value` line per setting. A list is comma-separated, a list of categories is JSON, and no speed limit reads `unlimited`. `--effective` ends each line with where the value comes from, `(default)`, `(file: {path})`, `(stored)`, `(environment: {variable})`, `(flag: --set)`, or `(policy: {origin})`, then names the managed policy and the keys it names that this version leaves out |
+| `config show [--effective]` | One `key = value` line per setting. A list is comma-separated, a list of categories is JSON, no speed limit reads `unlimited`, and another unset value (the manual proxy's host, port, or user) is empty. `--effective` ends each line with where the value comes from, `(default)`, `(file: {path})`, `(stored)`, `(environment: {variable})`, `(flag: --set)`, or `(policy: {origin})`, then names the managed policy and the keys it names that this version leaves out |
 | `config get <key>` | The value alone, written as `show` writes it |
 | `config set <key> <value>` | Keeps the value, as the settings window does, and prints it. Text, numbers, and `true` or `false` are written as they are; a list is comma-separated (`a.example, b.example`) and empty text is the empty list, with no escape for a comma as no list setting can hold one (host names, file extensions, and speeds have none); `categories.builtin` and `categories.user` are JSON; `limits.download` is a speed such as `5MB`, or `unlimited` |
 | `config reset [<key>…]` | Forgets what was kept for the keys, so the file's value or the default applies, and prints what is in effect. With no key it resets every setting **except the two category lists**, which are the person's own and are reset only when named; the help says so. It prints `Reset every setting except the category lists.`, or, when a variable, an engine `--set` flag, or the managed policy fixes some keys, `Reset every setting except the category lists and these, which another layer fixes:` and a `show --effective` line for each. It asks no confirmation (*Confirmations* is for commands that lose downloads or files): it forgets only kept preferences, which `config set` puts back |
@@ -4284,7 +4287,7 @@ binary. Credentials use the file vault; no browser integration is registered.
 - **Diagnostics.** A diagnostics file (`bitwire-diagnostics-{YYYY-MM-DD-HHMM}.zip`, at most 20 MB) is made on this computer and never sent. It holds `summary.txt` (the versions of the app, engine and CLI; the system, its version and architecture, the Linux desktop, and the language; the schema version; the engine's uptime or "Engine not reachable"; settings that differ from their defaults by key, paths with `~` and secrets as `[secret]`; downloads counted by state; the number of queues and categories; each plugin's id, version, state and faults in the last 24 h; the extension's browser and version if it connected; and, if logs were cut, the line "Logs from {time}"), the engine's and the app's logs newest first until the file would pass 20 MB, the saved crash reports, and the engine's recent warnings. It never holds a download's link path, name, or file name, a header, cookie, sign-in, or token, the list of downloads, or a path of the person's own; a download is named by its id and host only. This is not built yet: until it is, Bitwire makes no diagnostics file.
 - Bitwire collects no usage statistics and shows no switch for them while it has nowhere to send them. Should it gain a destination, sending statistics or crash reports becomes its own opt-in, off by default, with what is sent shown in plain words and a crash report shown in full before it goes.
 - "Forget job" removes its history row, request context, and audit events.
-  The engine's and the app's log files identify a job by its id and host only, never its link's path, its name, or a file's name; a job's own log, shown in its Log tab, is the job's and is removed with it.
+  What Bitwire writes to its logs (its log files, and its processes' output when another Bitwire process or the system keeps it as a log) and to the diagnostics bundle identifies a job by its id and host only, never its link's path, its name, a file's name, a header, or a sign-in name; a path of Bitwire's own is written there with the home folder as `~` (`%USERPROFILE%` on Windows). A message to the person, such as the engine's refusal to start, names the full path of the file it is about so they can find it; the app or the CLI that started the engine shows that message, and writes it to a log only with the home folder as `~`. A job's own log, shown in its Log tab, is the job's and is removed with it. What the CLI prints, a refusal's full path included, goes only where its output is sent: a terminal, a file, or a service manager's journal or mail when the person runs it from one.
 - Private jobs (`--private`): no history entry after completion, no host profile, no origin URL in the file marker. A filename template's `{counter}` still advances for a private download, which records that a file was named, never which. This is not built yet: until it is, `--private` is not an option, and every job keeps its history.
 - **Accept:** after forgetting a job, its URL and filename appear nowhere in the database or logs; NFR-S7 verification passes.
 

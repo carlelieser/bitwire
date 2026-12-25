@@ -164,7 +164,7 @@ async fn the_insecure_hosts_are_reported_patched_whole_and_checked() {
     let message = &wildcard.error.as_ref().expect("an error").message;
     assert_eq!(
         message,
-        "tls.insecure_hosts \"*.local\" is a wildcard; list each host name"
+        "tls.insecure_hosts entry 1 is a wildcard; list each host name"
     );
     assert_eq!(error_kind(&not_a_list), Some(ErrorKind::InvalidParams));
     assert_eq!(peer.ok("settings.get", json!(null)).await, patched);

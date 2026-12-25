@@ -9,6 +9,7 @@ use super::keys::{KEYS, Key, key};
 use super::layers::{ConfigFile, Entry, Origin};
 use super::parse::Refusal;
 use crate::AppError;
+use crate::error::ConfigRefusal;
 
 pub(super) fn refused(origin: &Origin, name: &str, reason: &str) -> AppError {
     in_layer(origin, &format!("{name} {reason}"))
@@ -23,21 +24,33 @@ pub(super) fn refused_entry(entry: &Entry, refusal: &Refusal) -> AppError {
     }
 }
 
+/// The refusal of a layer's value. One in `config.toml` names where in
+/// the file, not the file, which the engine names in each line's form.
 fn in_layer(origin: &Origin, message: &str) -> AppError {
-    let message = format!("{origin}: {message}");
     match origin {
-        Origin::Policy(_) => AppError::InvalidPolicy(message),
-        _ => AppError::InvalidInput(message),
+        Origin::Policy(_) => AppError::InvalidPolicy(format!("{origin}: {message}")),
+        Origin::File { at, .. } => AppError::InvalidConfigFile(ConfigRefusal {
+            at: *at,
+            message: message.to_owned(),
+        }),
+        Origin::Environment(_) | Origin::Flag => AppError::InvalidInput(format!("{origin}: {message}")),
     }
 }
 
 pub(super) fn from_file(file: ConfigFile) -> Result<Vec<Entry>, AppError> {
-    let origin = Origin::File(file.path);
-    file.values
+    let ConfigFile {
+        path,
+        values,
+        positions,
+    } = file;
+    values
         .into_iter()
         .map(|(name, value)| {
+            let origin = Origin::File {
+                path: path.clone(),
+                at: positions.get(&name).copied(),
+            };
             let key = key(&name).ok_or_else(|| refused(&origin, &name, "is not a setting"))?;
-            let origin = origin.clone();
             Ok(Entry { key, value, origin })
         })
         .collect()

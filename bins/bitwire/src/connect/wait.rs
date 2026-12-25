@@ -63,10 +63,10 @@ impl<L: Launch> LocalEngine<L> {
                 Err(Missed::Absent | Missed::Gone) => {}
             }
         }
-        let endpoint = location::endpoint(&at.data);
+        let endpoint = location::endpoint(at.data());
         Err(match last {
             Waiting::Refused(endpoint) => Failure::refused_token(&endpoint),
-            Waiting::Held => Failure::held_elsewhere(&at.data, &endpoint),
+            Waiting::Held => Failure::held_elsewhere(at.data(), &endpoint),
             Waiting::Absent => Failure::not_listening(&endpoint, self.start.pace.bound()),
         })
     }

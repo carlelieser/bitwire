@@ -60,6 +60,7 @@ fn file(values: Value) -> Option<ConfigFile> {
     Some(ConfigFile {
         path: config_path(),
         values,
+        ..ConfigFile::default()
     })
 }
 
@@ -146,6 +147,7 @@ async fn each_layer_wins_over_the_ones_below_it() {
 async fn refusal(layers: Layers) -> String {
     match start(layers, None).await {
         Err(AppError::InvalidInput(reason)) => reason,
+        Err(AppError::InvalidConfigFile(refusal)) => refusal.to_string(),
         Err(other) => panic!("refused for another reason: {other}"),
         Ok(_) => panic!("started"),
     }
@@ -153,14 +155,13 @@ async fn refusal(layers: Layers) -> String {
 
 #[tokio::test(start_paused = true)]
 async fn an_invalid_value_in_any_layer_refuses_the_start_and_names_its_source() {
-    let path = config_path().display().to_string();
     let cases = [
         (
             Layers {
                 file: file(json!({ "connections.per_job": 99 })),
                 ..Layers::default()
             },
-            path.as_str(),
+            "config.toml",
         ),
         (
             Layers {
@@ -198,7 +199,7 @@ async fn an_unknown_key_in_the_file_or_a_flag_refuses_the_start() {
     };
 
     let reason = refusal(in_file).await;
-    assert!(reason.contains(&config_path().display().to_string()), "{reason}");
+    assert!(reason.starts_with("config.toml: "), "{reason}");
     assert!(
         reason.contains("connections.per_jobs is not a setting"),
         "{reason}"

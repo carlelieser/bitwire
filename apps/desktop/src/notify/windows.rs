@@ -62,7 +62,8 @@ fn sweep(registered: &Registered) {
             Sweep::Everything => history.ClearWithId(&app_id),
         });
     if let Err(error) = removed {
-        eprintln!("bitwire: can't remove the notifications no later run can answer: {error}");
+        let code = crate::logged::Why::Code(error.code().0.cast_unsigned());
+        crate::logged::failed("can't remove the notifications no later run can answer", code);
     }
 }
 

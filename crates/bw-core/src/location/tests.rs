@@ -44,6 +44,32 @@ fn a_data_dir_flag_wins_over_the_variable() {
 }
 
 #[test]
+fn a_config_dir_flag_moves_only_the_config_folder() {
+    let flagged = Surroundings {
+        config_dir: Some("/settings".into()),
+        ..per_user()
+    };
+
+    let located = folders(locate(&flagged, Some(Path::new("/flag"))));
+
+    assert_eq!(located, ("/flag".into(), "/settings".into()));
+}
+
+#[test]
+fn an_endpoint_the_caller_names_wins_over_the_data_folders() {
+    let elsewhere = Endpoint::Socket("/elsewhere/rpc.sock".into());
+    let listening = Surroundings {
+        listening: Some(elsewhere.clone()),
+        ..per_user()
+    };
+
+    let location = locate(&listening, Some(Path::new("/flag"))).expect("a location");
+
+    assert_eq!(location.endpoint, elsewhere);
+    assert_eq!(location.data, Path::new("/flag"));
+}
+
+#[test]
 fn without_a_platform_folder_there_is_no_location() {
     let no_config = Surroundings {
         config_base: None,
@@ -80,4 +106,37 @@ fn an_endpoint_record_reads_back_as_the_endpoint() {
     }
     assert_eq!(Endpoint::from_record("socket "), None);
     assert_eq!(Endpoint::from_record("rpc.sock"), None);
+}
+
+#[test]
+fn a_debug_of_a_location_names_no_folder() {
+    let socket = Endpoint::Socket("/run/user/1000/bitwire/rpc-0123456789abcdef.sock".into());
+    let surroundings = Surroundings {
+        config_dir: Some("/home/S3NT1NEL/settings".into()),
+        listening: Some(socket),
+        ..per_user()
+    };
+
+    let location = locate(&surroundings, Some(Path::new("/home/S3NT1NEL/data")));
+    let debugged = format!("{location:?}");
+
+    assert!(!debugged.contains("S3NT1NEL"), "{debugged}");
+    assert!(!debugged.contains("0123456789abcdef"), "{debugged}");
+}
+
+#[test]
+fn a_debug_of_the_surroundings_names_no_folder() {
+    let surroundings = Surroundings {
+        moved: Some("/home/S3NT1NEL/moved".into()),
+        data_base: Some("/home/S3NT1NEL/.local/share".into()),
+        config_base: Some("/home/S3NT1NEL/.config".into()),
+        runtime_dir: Some("/run/user/S3NT1NEL".into()),
+        config_dir: Some("/home/S3NT1NEL/settings".into()),
+        listening: Some(Endpoint::Pipe(r"\\.\pipe\bitwire-S3NT1NEL".to_owned())),
+    };
+
+    let debugged = format!("{surroundings:?}");
+
+    assert!(!debugged.contains("S3NT1NEL"), "{debugged}");
+    assert!(debugged.contains("config_dir: true"), "{debugged}");
 }

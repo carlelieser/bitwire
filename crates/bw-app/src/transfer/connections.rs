@@ -32,6 +32,7 @@ impl Attempt<'_> {
             validator: prepared.resource.validator.clone(),
             size: prepared.resource.size,
             options: self.shared.settings.get().request_options(),
+            settings: self.shared.settings.reader(),
             clock: Arc::clone(&self.shared.jobs.clock),
             verifiers: self.shared.verifiers.clone(),
             range_checks,
