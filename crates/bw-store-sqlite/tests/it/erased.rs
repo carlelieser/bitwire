@@ -1,8 +1,3 @@
-//! A request context deleted with its job, or replaced by another, is
-//! overwritten in the database, not left in the free space of its page, and
-//! leaves the WAL at once, even when the engine stopped before it could
-//! empty the WAL.
-
 use bw_core::ids::{JobId, QueueId};
 use bw_core::locator::Locator;
 use bw_core::ports::{JobRecord, QueueRecord, SealedContext, StatePort, StateWrite};
@@ -51,7 +46,6 @@ fn sealed(ciphertext: &[u8]) -> SealedContext {
     }
 }
 
-/// A job with `ciphertext` as its sealed context, committed to `store`.
 async fn job_sealed_as(store: &SqliteStore, ciphertext: &[u8]) -> JobId {
     let queue = queue();
     let job = job(queue.id);
@@ -71,9 +65,6 @@ async fn sealed_job(store: &SqliteStore) -> JobId {
     job_sealed_as(store, SEALED).await
 }
 
-/// Replaces the job's sealed `original` with `replacement` and reports
-/// whether any of `SEALED`, which `original` is made of, is still anywhere
-/// in the data folder.
 async fn replacing_leaves_trace(original: &[u8], replacement: &[u8]) -> bool {
     let dir = tempfile::tempdir().expect("temp dir");
     let store = SqliteStore::open(&dir.path().join("bitwire.db")).expect("open");

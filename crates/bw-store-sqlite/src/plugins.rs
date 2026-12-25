@@ -1,5 +1,3 @@
-//! Rows of `plugins`: one installed plugin each, with its package.
-
 use bw_core::plugin::{Capability, PluginId};
 use bw_core::ports::{DisabledReason, PluginRecord};
 use bw_core::time::Timestamp;
@@ -10,7 +8,6 @@ use crate::codec::{Column, corrupt};
 const COLUMNS: &str =
     "id, version, manifest, digest, is_verified, disabled, grants, settings, installed_at, updated_at";
 
-/// Inserts a row, or replaces every column of one.
 const UPSERT: &str =
     "INSERT INTO plugins (id, version, manifest, digest, is_verified, disabled, grants, settings,
      installed_at, updated_at, package) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
@@ -19,7 +16,6 @@ const UPSERT: &str =
      grants = excluded.grants, settings = excluded.settings, installed_at = excluded.installed_at,
      updated_at = excluded.updated_at, package = excluded.package";
 
-/// Replaces every column of a row but its package.
 const UPDATE: &str = "UPDATE plugins SET version = ?2, manifest = ?3, digest = ?4, is_verified = ?5,
      disabled = ?6, grants = ?7, settings = ?8, installed_at = ?9, updated_at = ?10 WHERE id = ?1";
 
@@ -44,8 +40,6 @@ pub fn package(connection: &mut Connection, id: &PluginId) -> rusqlite::Result<O
         .optional()
 }
 
-/// Whether a row was written: false when there was no row to give a
-/// package-less write to.
 pub fn put(
     connection: &mut Connection,
     record: &PluginRecord,

@@ -1,9 +1,6 @@
-//! Rows of `plugin_kv`: each plugin's private key-value store, with the
-//! plugin's running total in `plugins.kv_bytes`. A write drops the
-//! plugin's expired keys, checks the quota against the total, and keeps
-//! the total in the same transaction, so two instances writing at once
-//! cannot overrun it and no write reads the plugin's other rows; the
-//! expired keys stay dropped when the write is refused.
+//! The quota is checked against the plugin's running total and the total
+//! kept in the same transaction, so two instances writing at once cannot
+//! overrun it and no write reads the plugin's other rows.
 
 use bw_core::plugin::PluginId;
 use bw_core::ports::{KvKey, KvListing, KvSet, KvWrite, kv_row_bytes};
@@ -13,18 +10,13 @@ use rusqlite::{Connection, OptionalExtension, ToSql, Transaction, params};
 
 use crate::codec::{from_sql_int, to_sql_int};
 
-/// A key is live when it has no expiry or expires after `?2`.
 const LIVE: &str = "(expires_at IS NULL OR expires_at > ?2)";
 
-/// The plugin's expired rows, with what each counted, key and value.
 pub(crate) const EXPIRED: &str = "DELETE FROM plugin_kv WHERE plugin_id = ?1 AND expires_at <= ?2
      RETURNING length(CAST(key AS BLOB)), length(value)";
-/// What the row a write replaces counted.
 pub(crate) const REPLACED: &str =
     "SELECT length(CAST(key AS BLOB)), length(value) FROM plugin_kv WHERE plugin_id = ?1 AND key = ?2";
-/// The plugin's running total.
 pub(crate) const TOTAL: &str = "SELECT kv_bytes FROM plugins WHERE id = ?1";
-/// A deleted row, with what it counted.
 const DELETED: &str = "DELETE FROM plugin_kv WHERE plugin_id = ?1 AND key = ?2
      RETURNING length(CAST(key AS BLOB)), length(value)";
 
@@ -38,7 +30,6 @@ pub fn get(connection: &mut Connection, key: &KvKey, now: Timestamp) -> rusqlite
         .optional()
 }
 
-/// What the rows `statement` returned the key and value lengths of counted.
 fn counted(statement: &mut rusqlite::Statement<'_>, values: impl rusqlite::Params) -> rusqlite::Result<u64> {
     let rows = statement.query_map(values, |row| {
         let (key, value): (i64, i64) = (row.get(0)?, row.get(1)?);
@@ -64,7 +55,6 @@ fn keep_total(transaction: &Transaction<'_>, plugin: &str, bytes: u64) -> rusqli
     Ok(())
 }
 
-/// `None` when there is no such plugin.
 pub fn set(connection: &mut Connection, write: &KvWrite) -> rusqlite::Result<Option<KvSet>> {
     let transaction = connection.transaction()?;
     let entry = write.entry();
@@ -109,8 +99,8 @@ pub fn delete(connection: &mut Connection, key: &KvKey) -> rusqlite::Result<()> 
     transaction.commit()
 }
 
-/// Text bound as raw bytes: a prefix's end need not be UTF-8, and SQLite
-/// compares text byte by byte under the key's binary collation.
+/// A prefix's end need not be UTF-8, and SQLite compares text byte by byte
+/// under the key's binary collation.
 struct TextBytes<'a>(&'a [u8]);
 
 impl ToSql for TextBytes<'_> {
@@ -119,10 +109,8 @@ impl ToSql for TextBytes<'_> {
     }
 }
 
-/// The read behind one listing: a range on the table's `(plugin_id, key)`
-/// key, from the listing's start (`?3`) to below its prefix's end (`?5`),
-/// so `%` and `_` in a prefix are not patterns and no key outside the
-/// page's range is read.
+/// A range on the `(plugin_id, key)` key, so `%` and `_` in a prefix are
+/// not patterns and no key outside the page's range is read.
 pub(crate) fn listing_query(listing: &KvListing) -> String {
     let from = if listing.start().1 { ">=" } else { ">" };
     let below = if listing.end().is_some() {

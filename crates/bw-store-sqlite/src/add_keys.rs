@@ -1,5 +1,4 @@
-//! The add keys jobs hold (schema v25), in their own columns of `jobs`,
-//! which only the add's own write sets.
+//! Only the add's own write sets these columns.
 
 use std::collections::BTreeSet;
 
@@ -29,7 +28,6 @@ pub fn put(
     Ok(updated)
 }
 
-/// The keys of `keys` a job holds.
 pub fn held(connection: &Connection, keys: &[AddKey]) -> rusqlite::Result<Vec<HeldKey>> {
     let distinct: BTreeSet<&AddKey> = keys.iter().collect();
     let mut statement =

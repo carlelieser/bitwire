@@ -1,7 +1,5 @@
-//! The plans of what a key-value write or listing reads, over a plugin
-//! with 10,000 rows on the bundled SQLite: each finds its rows by a key or
-//! a range of keys, so it costs the same however many rows the plugin
-//! holds.
+//! Each read finds its rows by a key or a range of keys, so it costs the
+//! same however many rows the plugin holds.
 
 use bw_core::ports::{KvKey, KvListing};
 use rusqlite::Connection;

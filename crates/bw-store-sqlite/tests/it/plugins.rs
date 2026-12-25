@@ -1,5 +1,3 @@
-//! The `plugins` and `plugin_kv` tables against the port's contract.
-
 use bw_store_sqlite::SqliteStore;
 use bw_testkit::contract;
 

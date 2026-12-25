@@ -1,5 +1,3 @@
-//! `PluginStatePort` on the same database as the engine's state.
-
 use async_trait::async_trait;
 use bw_core::plugin::PluginId;
 use bw_core::ports::{

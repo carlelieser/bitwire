@@ -1,5 +1,3 @@
-//! The jobs the find module's tests read, and the queries they ask.
-
 use bw_core::ids::QueueId;
 use bw_core::job::JobState;
 use bw_core::ports::{Direction, JobMatch, JobOrder, JobQuery, SortBy};
@@ -11,10 +9,7 @@ use super::FEW_MATCHES;
 pub const COMMON_QUEUE: QueueId = QueueId::from_parts(1, 1);
 pub const RARE_QUEUE: QueueId = QueueId::from_parts(1, 2);
 
-/// Twice `FEW_MATCHES` jobs and one more: all `complete` in the common
-/// queue and category and named `common`, but for ten `paused` and ten
-/// `failed` ones, ten in the rare queue and category, and one named `rare`. Positions repeat and go negative:
-/// `(x * 7) % 13 - 4`.
+/// Positions repeat and go negative: `(x * 7) % 13 - 4`.
 pub fn filled(connection: &Connection) {
     connection
         .execute_batch(&format!(

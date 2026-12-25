@@ -1,8 +1,3 @@
-//! The plans SQLite picks for the statement a page really runs, and for a
-//! count: each filter and order reads its index, a page in an index's
-//! order needs no sort, and filters that keep many jobs walk the order's
-//! index rather than sort every job they keep.
-
 use bw_core::job::JobState;
 use bw_core::ports::{
     Direction, JobCursor, JobMatch, JobOrder, JobQuery, SizeRange, SortBy, SortKey, TimeRange,
@@ -16,8 +11,6 @@ use super::walk::{WALK_BUDGET, Walk};
 use super::{filtered, page, page_conditions};
 use crate::SqliteStore;
 
-/// Each line of the plan, with whether it reads for the page itself (the
-/// `page` subquery) rather than for its checksums.
 pub(super) fn plan(connection: &Connection, sql: &str, values: Vec<Value>) -> Vec<(String, bool)> {
     let mut statement = connection
         .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
@@ -44,8 +37,6 @@ pub(super) fn plan(connection: &Connection, sql: &str, values: Vec<Value>) -> Ve
     lines
 }
 
-/// The plan of the statement a page of `query` runs first: a walked one
-/// kept to its first round.
 fn page_plan(connection: &Connection, query: &JobQuery) -> Vec<(String, bool)> {
     let page = page_conditions(connection, query)
         .expect("conditions")
@@ -64,8 +55,6 @@ fn page_plan(connection: &Connection, query: &JobQuery) -> Vec<(String, bool)> {
     plan(connection, &page::sql(&conditions, query.order), values)
 }
 
-/// The page itself reads `index` and no index whose name starts with it,
-/// and sorts only when `index` does not hold the order.
 pub(super) fn assert_reads(plan: &[(String, bool)], index: &str, is_sorted_by_index: bool) {
     let page: Vec<&str> = plan
         .iter()
@@ -85,8 +74,6 @@ pub(super) fn assert_reads(plan: &[(String, bool)], index: &str, is_sorted_by_in
     assert_eq!(sorts, !is_sorted_by_index, "a sort in {plan:?}");
 }
 
-/// A filter and order, the index its page reads, and whether that index
-/// alone orders it.
 type Case = (JobMatch, JobOrder, &'static str, bool);
 
 const ORDERS: [(SortBy, &str); 6] = [
@@ -98,8 +85,6 @@ const ORDERS: [(SortBy, &str); 6] = [
     (SortBy::Position, "jobs_by_position"),
 ];
 
-/// Filters that keep few jobs read their index; ones held in order by
-/// their index read it in order.
 fn rare_filter_cases() -> Vec<Case> {
     let newest = by(SortBy::Added, Direction::Descending);
     let id = JobOrder::default();
@@ -133,8 +118,6 @@ fn rare_filter_cases() -> Vec<Case> {
     ]
 }
 
-/// A common state, queue, and category, and many states, in each order:
-/// each walks the order's index, or one of theirs that holds the order.
 fn common_filter_cases() -> Vec<Case> {
     let complete = states(&[JobState::Complete]);
     let many_states = states(&[JobState::Complete, JobState::Paused]);
@@ -207,7 +190,7 @@ fn a_page_after_a_cursor_searches_its_index_either_way() {
     }
 }
 
-/// Either state index serves a count; both lead with the state.
+/// Both state indexes lead with the state, so either serves a count.
 #[test]
 fn a_count_of_a_state_searches_its_index() {
     let store = SqliteStore::in_memory().expect("open");
@@ -224,8 +207,6 @@ fn a_count_of_a_state_searches_its_index() {
     assert!(plan.iter().any(|line| is_searched(&line.0)), "{plan:?}");
 }
 
-/// A common state in state order reads only that state's part of the rank
-/// index, not the ranks before it.
 #[test]
 fn a_common_state_in_state_order_searches_its_rank() {
     let store = SqliteStore::in_memory().expect("open");

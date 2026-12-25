@@ -1,8 +1,5 @@
-//! The keys the engine writes into `settings` by itself (ARCHITECTURE
-//! §8.1): its marks, never a setting the person set.
-
-/// Every engine mark. A `settings` row under any other key is the person's.
-/// A new mark goes here only, never into a migration already written.
+/// A `settings` row under any other key is the person's. A new mark goes
+/// here only, never into a migration already written.
 pub const ENGINE_MARKS: &[&str] = &[
     "queues.default",
     "contexts.key_id",
@@ -18,13 +15,9 @@ pub const ENGINE_MARKS: &[&str] = &[
     crate::scrub_mark::KEY,
 ];
 
-/// The engine marks schema v26 reads as no sign of use, which its SQL
-/// lists: those the engine writes whatever the person does. The marks of
-/// something the person did (`history.started`, a download added;
-/// `contexts.key_id`, a request context sealed for one; `capture.connected`,
-/// a browser's extension connected) are left out, so they count as use. The
-/// migration library checksums each migration, so that list never changes
-/// once released, and this one does not either.
+/// The migration library checksums each migration, so v26's list never
+/// changes once released, and this one does not either. Marks of something
+/// the person did are left out, so they count as use.
 pub const ENGINE_MARKS_AT_V26: &[&str] = &[
     "queues.default",
     "history.seen",
@@ -39,7 +32,6 @@ pub const ENGINE_MARKS_AT_V26: &[&str] = &[
 mod tests {
     use super::*;
 
-    /// The keys the welcome migration leaves out, as its SQL lists them.
     fn left_out_by_the_welcome_migration() -> Vec<String> {
         let sql = include_str!("../migrations/V26__welcome_version.sql");
         let start = sql.find("NOT IN (").expect("the list of marks") + "NOT IN (".len();

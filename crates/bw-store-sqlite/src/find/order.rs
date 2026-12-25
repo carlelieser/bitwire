@@ -1,7 +1,5 @@
-//! A [`JobOrder`] in SQL: each sort's column, then id, both in its
-//! direction, and where a page after a cursor starts. Every column is in
-//! an index that ends in id (schema v18); a page read by sorting writes
-//! each as `+column`, so SQLite cannot walk that index instead.
+//! A page read by sorting writes each column as `+column`, so SQLite cannot
+//! walk that index instead.
 
 use bw_core::job::JobState;
 use bw_core::ports::{Direction, JobCursor, JobMatch, JobOrder, SizeRange, SortBy, SortKey, TimeRange};
@@ -11,8 +9,7 @@ use rusqlite::types::Value;
 
 use crate::codec::{Column, corrupt, from_sql_int, to_sql_int};
 
-/// The column jobs sort by; an unknown size is -1 in `size_key`, and a
-/// state its rank in `state_rank`.
+/// An unknown size is -1 in `size_key`.
 pub fn column(by: SortBy) -> &'static str {
     match by {
         SortBy::Id => "id",
@@ -25,8 +22,6 @@ pub fn column(by: SortBy) -> &'static str {
     }
 }
 
-/// Whether a page is read in its order from the order's index, or read
-/// from the filters' own indexes and sorted.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Reading {
     #[default]
@@ -66,11 +61,9 @@ pub fn order_by(order: JobOrder, reading: Reading) -> String {
     )
 }
 
-/// How a read of the filters' own index, sorting what it keeps, writes the
-/// cursor: plainly where the order's column is one that index can hold
-/// (id after equalities, or a column the filter tests), so it starts at the
-/// cursor; as `+column` otherwise, so it cannot swap the filters' index for
-/// one it would walk from the start.
+/// Plain where the filters' index can hold the order's column, so it
+/// starts at the cursor; `+column` otherwise, so it cannot swap that index
+/// for one it would walk from the start.
 pub fn seeking(order: JobOrder, filter: &JobMatch) -> Reading {
     let is_tested = match order.by {
         SortBy::Id => true,
@@ -85,7 +78,6 @@ pub fn seeking(order: JobOrder, filter: &JobMatch) -> Reading {
     }
 }
 
-/// Only jobs past `cursor`, whose key is of `order.by`.
 pub fn after(order: JobOrder, cursor: &JobCursor, reading: Reading) -> (String, Vec<Value>) {
     let past = match order.direction {
         Direction::Ascending => ">",
@@ -100,10 +92,8 @@ pub fn after(order: JobOrder, cursor: &JobCursor, reading: Reading) -> (String, 
     (clause, vec![key, id])
 }
 
-/// A job's place in an order, as its index holds it: its key and id.
 pub type Edge = (Value, Value);
 
-/// Only jobs up to and with the one at `edge` in `order`.
 pub fn through(order: JobOrder, edge: Edge) -> (String, Vec<Value>) {
     let within = match order.direction {
         Direction::Ascending => "<=",
@@ -112,7 +102,6 @@ pub fn through(order: JobOrder, edge: Edge) -> (String, Vec<Value>) {
     compared(order, within, edge)
 }
 
-/// Only jobs past the one at `edge` in `order`.
 pub fn beyond(order: JobOrder, edge: Edge) -> (String, Vec<Value>) {
     let past = match order.direction {
         Direction::Ascending => ">",
@@ -129,8 +118,6 @@ fn compared(order: JobOrder, operator: &str, (key, id): Edge) -> (String, Vec<Va
     (clause, vec![key, id])
 }
 
-/// The key a job sorted at by `by`, as the store keeps it, from column
-/// `at` of its row.
 pub fn key(by: SortBy, row: &Row<'_>, at: usize) -> rusqlite::Result<SortKey> {
     Ok(match by {
         SortBy::Id => SortKey::Id,

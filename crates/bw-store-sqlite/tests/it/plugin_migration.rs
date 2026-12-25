@@ -1,8 +1,3 @@
-//! A database of the schema before plugins opens with the real `plugins`
-//! and `plugin_kv` tables in place of schema v1's placeholders, and one
-//! with key-value rows from before the running totals opens with each
-//! plugin's total as its rows count.
-
 use bw_core::plugin::PluginId;
 use bw_core::ports::{PluginStatePort, kv_row_bytes};
 use bw_store_sqlite::SqliteStore;
@@ -14,9 +9,7 @@ mod embedded {
     refinery::embed_migrations!("migrations");
 }
 
-/// The schema just before plugins.
 const BEFORE_PLUGINS: i32 = 19;
-/// The schema just before each plugin's key-value total.
 const BEFORE_TOTALS: i32 = 20;
 
 fn before_plugins(path: &std::path::Path) {
@@ -25,8 +18,7 @@ fn before_plugins(path: &std::path::Path) {
 
 fn at_version(path: &std::path::Path, version: i32) -> Connection {
     let mut connection = Connection::open(path).expect("raw open");
-    // The schema's triggers and backfills call the store's functions; no
-    // job is written, so what they return does not matter.
+    // No job is written, so what the schema's triggers return does not matter.
     connection
         .create_scalar_function("bw_search_words", 2, FunctionFlags::SQLITE_UTF8, |_| {
             Ok(String::new())
@@ -65,7 +57,7 @@ async fn a_database_before_plugins_opens_with_no_plugins() {
     assert!(has_package, "the placeholder is replaced");
 }
 
-/// Rows of two plugins: multibyte keys, an empty value, an expired row.
+/// Multibyte keys, an empty value, an expired row.
 const ROWS: &[(&str, &str, &[u8], Option<i64>)] = &[
     ("dev.a", "é/clé", &[1, 2], None),
     ("dev.a", "k", &[], Some(100)),

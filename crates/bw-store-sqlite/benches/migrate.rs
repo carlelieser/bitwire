@@ -1,7 +1,4 @@
-//! What schema v19 (the indexes of the input and of the stored state)
-//! costs a database of 100,000 and 1,000,000 jobs: the time to migrate one
-//! at schema 18 as the engine does at startup, its backup copy included,
-//! and the bytes it adds. The links are about 200 bytes long, as a signed one is.
+//! The links are about 200 bytes long, as a signed one is.
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -15,7 +12,6 @@ use tokio::runtime::Runtime;
 
 mod support;
 
-/// The database's size once compacted, in bytes.
 fn compacted_size(path: &Path) -> u64 {
     let connection = Connection::open(path).expect("raw open");
     connection.execute_batch("VACUUM;").expect("vacuum");
@@ -23,9 +19,8 @@ fn compacted_size(path: &Path) -> u64 {
     std::fs::metadata(path).expect("size").len()
 }
 
-/// Takes a database back to schema 18: v24, the torrents, goes first, then
-/// v23, the removal journal, then v22, the completion order, then v21 and v20, whose plugin
-/// tables v20 replaces again as it runs.
+/// Later migrations are undone newest first; v20 replaces the plugin tables
+/// of v21 again as it runs.
 const TO_SCHEMA_18: &str = "
     DROP TABLE torrent_progress; DROP TABLE torrents;
     DELETE FROM refinery_schema_history WHERE version = 24;
@@ -40,7 +35,6 @@ const TO_SCHEMA_18: &str = "
     DROP INDEX jobs_by_input; DROP INDEX jobs_by_stored_state;
     DELETE FROM refinery_schema_history WHERE version = 19;";
 
-/// Lengthens the job's link to about 200 bytes, as one with a signature is.
 fn signed(mut job: JobRecord) -> JobRecord {
     let signature = format!(
         "{:0>140x}",

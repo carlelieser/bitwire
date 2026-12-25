@@ -1,20 +1,18 @@
-//! Keeping old pages out of the store's files: the write-ahead log emptied
-//! into the database, and the database rebuilt without free pages.
+//! Old pages are kept out of the store's files, as they may hold erased
+//! secrets.
 
 use std::time::Duration;
 
 use bw_core::ports::{Checkpoint, StorageErrorKind};
 use rusqlite::{Connection, ErrorCode, ffi};
 
-/// Copies the WAL into the database and empties it.
 pub fn truncate_wal(connection: &Connection) -> rusqlite::Result<()> {
     truncate_wal_of(connection, "main")
 }
 
-/// Copies the WAL of `schema`, the main database or one attached, into it
-/// and empties it. A checkpoint that cannot finish, as while another
-/// connection reads the log's frames, is an error, never ignored (A-164).
-/// A database with no log has nothing to copy, and that is no error.
+/// A checkpoint that cannot finish, as while another connection reads the
+/// log's frames, is an error, never ignored. A database with no log has
+/// nothing to copy, and that is no error.
 pub fn truncate_wal_of(connection: &Connection, schema: &str) -> rusqlite::Result<()> {
     let (busy, log, copied) = checkpoint_once(connection, schema)?;
     if busy == 0 && log == copied {
@@ -29,10 +27,8 @@ pub fn truncate_wal_of(connection: &Connection, schema: &str) -> rusqlite::Resul
     ))
 }
 
-/// One TRUNCATE checkpoint of `schema`, which never waits on a lock, as
-/// one that waits for a reader would hold up the engine (#651): its busy
-/// flag, the log's frames and how many were copied. The connection's busy
-/// timeout, which its other statements keep, is restored on every path.
+/// Never waits on a lock, as one that waits for a reader would hold up the
+/// engine. The connection's busy timeout is restored on every path.
 fn checkpoint_once(connection: &Connection, schema: &str) -> rusqlite::Result<(i64, i64, i64)> {
     let waits: u32 = connection.query_row("PRAGMA busy_timeout", [], |row| row.get(0))?;
     connection.busy_timeout(Duration::ZERO)?;
@@ -45,7 +41,6 @@ fn checkpoint_once(connection: &Connection, schema: &str) -> rusqlite::Result<(i
     restored.map(|()| counted)
 }
 
-/// The busy timeout each checkpoint on this thread ran with.
 #[cfg(test)]
 pub mod seen {
     use std::cell::RefCell;
@@ -63,15 +58,13 @@ pub mod seen {
         WAITS.with_borrow_mut(|waits| waits.push(wait));
     }
 
-    /// The busy timeouts recorded so far, in milliseconds.
     pub fn waits() -> Vec<i64> {
         WAITS.with_borrow(Clone::clone)
     }
 }
 
-/// Empties the WAL as an open does. A checkpoint that cannot finish, busy
-/// or with frames left, does not fail the open: a scrub owed stays owed,
-/// and the engine tries it again (A-164, #551). Any other error does.
+/// A checkpoint that cannot finish does not fail the open: a scrub owed
+/// stays owed, and the engine tries it again. Any other error does.
 pub fn truncate_wal_at_open(connection: &Connection) -> rusqlite::Result<()> {
     match truncate_wal(connection) {
         Err(error) if is_unfinished(&error) => Ok(()),
@@ -79,13 +72,11 @@ pub fn truncate_wal_at_open(connection: &Connection) -> rusqlite::Result<()> {
     }
 }
 
-/// Whether `error` is a checkpoint that ran but could not empty the log.
 fn is_unfinished(error: &rusqlite::Error) -> bool {
     error.sqlite_error_code() == Some(ErrorCode::DatabaseBusy)
 }
 
-/// What a commit's checkpoint came to; a fault is named by its kind alone,
-/// with no path and no SQL (#607).
+/// A fault is named by its kind alone, with no path and no SQL.
 pub fn outcome(checkpointed: rusqlite::Result<()>) -> Checkpoint {
     match checkpointed {
         Ok(()) => Checkpoint::Done,
@@ -103,8 +94,6 @@ fn fault_kind(error: &rusqlite::Error) -> StorageErrorKind {
     }
 }
 
-/// Merges the search index so deleted words leave it, rebuilds the file
-/// without free pages, and empties the write-ahead log.
 pub fn purge(connection: &mut Connection) -> rusqlite::Result<()> {
     connection.execute_batch(
         "INSERT INTO jobs_fts (jobs_fts) VALUES ('optimize');
@@ -117,9 +106,7 @@ pub fn purge(connection: &mut Connection) -> rusqlite::Result<()> {
 mod tests {
     use super::*;
 
-    /// A database in WAL mode, written through a connection that never
-    /// waits on a lock, so a held checkpoint answers at once, and a second
-    /// connection that reads it.
+    /// The writer never waits on a lock, so a held checkpoint answers at once.
     struct Shared {
         _folder: tempfile::TempDir,
         writer: Connection,
@@ -151,14 +138,12 @@ mod tests {
                 .expect("write");
         }
 
-        /// Opens a read on the frames the log holds now.
         fn read(&self) {
             self.reader
                 .execute_batch("BEGIN; SELECT value FROM rows;")
                 .expect("read");
         }
 
-        /// The log's frames, and how many of them are in the database.
         fn frames(&self) -> (i64, i64) {
             let sql = "PRAGMA wal_checkpoint(PASSIVE)";
             let frames = |row: &rusqlite::Row<'_>| Ok((row.get(1)?, row.get(2)?));
@@ -166,7 +151,6 @@ mod tests {
         }
     }
 
-    /// A reader's open read on the log's frames holds the checkpoint back.
     #[test]
     fn a_checkpoint_a_reader_holds_back_is_an_error() {
         let shared = Shared::new();
@@ -188,7 +172,6 @@ mod tests {
         assert_eq!(shared.frames(), (0, 0));
     }
 
-    /// Busy: the reader's frames cannot be copied.
     #[test]
     fn an_open_goes_on_when_a_reader_holds_the_log_back() {
         let shared = Shared::new();
@@ -202,7 +185,6 @@ mod tests {
         assert!(copied < log, "{copied} of {log} frames copied");
     }
 
-    /// Every frame copied, but the log is not emptied while it is read.
     #[test]
     fn an_open_goes_on_when_a_reader_keeps_a_copied_log_from_being_emptied() {
         let shared = Shared::new();
@@ -217,8 +199,7 @@ mod tests {
         assert_eq!(copied, log);
     }
 
-    /// A checkpoint that fails other than busy, here because the
-    /// connection itself is reading, still fails the open.
+    /// The connection itself reading is a failure other than busy.
     #[test]
     fn an_open_fails_when_its_checkpoint_fails_other_than_busy() {
         let shared = Shared::new();

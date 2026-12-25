@@ -1,9 +1,6 @@
-//! The copy written before a migration holds no private download (FEATURES
-//! F-7.3, ARCHITECTURE §8.1). It is written as `<db>.scrub-<schema>`;
-//! every private job's rows are deleted from it, it is vacuumed with
-//! `secure_delete` on, and only then is it renamed `<db>.pre-<schema>`.
-//! A copy that cannot be scrubbed is deleted and the migration refused,
-//! and every open first deletes a copy a crash left unscrubbed.
+//! The copy is scrubbed as `<db>.scrub-<schema>` and only then renamed
+//! `<db>.pre-<schema>`, so no unscrubbed copy ever holds the backup's name.
+//! A copy that cannot be scrubbed is deleted and the migration refused.
 
 use std::fs;
 use std::io;
@@ -15,25 +12,19 @@ use rusqlite::{Connection, OpenFlags};
 use crate::codec::state_error;
 use crate::{kept_options, search_index};
 
-/// The files SQLite may keep beside a database.
 const SIDE_FILES: [&str; 3] = ["-wal", "-shm", "-journal"];
 
-/// Where the copy of the database at `path` is scrubbed before it becomes
-/// the backup of `schema`.
 pub(crate) fn copy_path(path: &Path, schema: u32) -> PathBuf {
     let prefix = copy_prefix(path).unwrap_or_default();
     path.with_file_name(format!("{prefix}{schema}"))
 }
 
-/// `None` for a database name that is not valid Unicode, which is never
-/// backed up, so has no copy.
+/// A database name that is not valid Unicode is never backed up.
 fn copy_prefix(path: &Path) -> Option<String> {
     let name = path.file_name()?.to_str()?;
     Some(format!("{name}.scrub-"))
 }
 
-/// Deletes every copy, and its side files, that an open interrupted
-/// before it was scrubbed.
 pub(crate) fn remove_leftovers(path: &Path) -> Result<(), StateError> {
     let (Some(folder), Some(prefix)) = (path.parent(), copy_prefix(path)) else {
         return Ok(());
@@ -62,7 +53,6 @@ pub(crate) fn remove_leftovers(path: &Path) -> Result<(), StateError> {
     Ok(())
 }
 
-/// Writes the copy of the database `connection` has open to `copy`.
 pub(crate) fn write_copy(connection: &Connection, copy: &Path) -> Result<(), StateError> {
     remove_with_side_files(copy)?;
     let written = connection.execute("VACUUM INTO ?1", [super::sql_path(copy)?]);
@@ -73,8 +63,7 @@ pub(crate) fn write_copy(connection: &Connection, copy: &Path) -> Result<(), Sta
     Err(joined(state_error(error), remove_with_side_files(copy)))
 }
 
-/// `failed`, with the failure to delete what it left, if any, named after
-/// it, so that failure never hides the first.
+/// The failure to delete is named after the first, so it never hides it.
 fn joined(mut failed: StateError, removed: Result<(), StateError>) -> StateError {
     if let Err(removal) = removed {
         failed.message = format!("{}; {}", failed.message, removal.message);
@@ -82,8 +71,6 @@ fn joined(mut failed: StateError, removed: Result<(), StateError>) -> StateError
     failed
 }
 
-/// Deletes every private job's rows from `copy` and vacuums it; a copy that
-/// fails is deleted, and the failure refuses the migration.
 pub(crate) fn scrub(copy: &Path) -> Result<(), StateError> {
     let scrubbed = delete_private(copy).map_err(state_error);
     let Err(error) = scrubbed.and_then(|()| remove_side_files(copy)) else {
@@ -99,7 +86,8 @@ pub(crate) fn scrub(copy: &Path) -> Result<(), StateError> {
 }
 
 fn delete_private(copy: &Path) -> rusqlite::Result<()> {
-    // Never created here: a copy that is missing fails, and the migration with it.
+    // Never created here: a copy that is missing fails, and the migration with
+    // it.
     let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
     let connection = Connection::open_with_flags(copy, flags)?;
     connection.query_row("PRAGMA journal_mode = DELETE", [], |_| Ok(()))?;
@@ -115,7 +103,7 @@ fn delete_private(copy: &Path) -> rusqlite::Result<()> {
     connection.close().map_err(|(_, error)| error)
 }
 
-/// Whether the copy's schema marks private jobs; one from before it holds none.
+/// A schema from before the marker holds no private jobs.
 fn has_private_marker(connection: &Connection) -> rusqlite::Result<bool> {
     let sql = "SELECT count(*) FROM pragma_table_info('jobs') WHERE name = 'private_download'";
     connection
@@ -123,8 +111,8 @@ fn has_private_marker(connection: &Connection) -> rusqlite::Result<bool> {
         .map(|count| count > 0)
 }
 
-/// Makes the scrubbed `copy` the backup at `target`, durably: the copy
-/// reaches the disk before the rename, and the rename before this returns.
+/// Durably: the copy reaches the disk before the rename, and the rename
+/// before this returns.
 pub(crate) fn seal(copy: &Path, target: &Path) -> Result<(), StateError> {
     let synced = fs::File::open(copy).and_then(|file| file.sync_all());
     synced.map_err(|error| io_error("write the backup to disk", copy, error))?;

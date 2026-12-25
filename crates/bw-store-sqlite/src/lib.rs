@@ -1,7 +1,3 @@
-//! `StatePort` adapter backed by SQLite (ARCHITECTURE §8.1): one database
-//! per engine, WAL mode, `synchronous=NORMAL`, embedded forward-only
-//! migrations. Queries run on Tokio's blocking pool.
-
 mod add_keys;
 mod backup_scrub;
 mod by_ids;
@@ -13,7 +9,7 @@ mod counts_tests;
 mod find;
 #[cfg(test)]
 mod full_tests;
-/// The retention pass's queries, public so their plans can be checked.
+/// Public so their plans can be checked.
 pub mod history;
 mod jobs;
 mod kept_options;
@@ -53,22 +49,19 @@ use rusqlite::Connection;
 pub use marks::{ENGINE_MARKS, ENGINE_MARKS_AT_V26};
 pub use migrate::{current_schema, latest_schema};
 
-/// The engine's state database.
 #[derive(Clone, Debug)]
 pub struct SqliteStore {
     connection: Arc<Mutex<Connection>>,
-    /// Where the database is, so its backups can be found; `None` in memory.
+    /// So its backups can be found; `None` in memory.
     path: Option<Arc<Path>>,
 }
 
 impl SqliteStore {
-    /// Opens or creates the database at `path` and migrates it.
     pub fn open(path: &Path) -> Result<Self, StateError> {
         let connection = Connection::open(path).map_err(codec::state_error)?;
         Self::configure(connection, Some(path))
     }
 
-    /// A private database that vanishes when the store is dropped.
     pub fn in_memory() -> Result<Self, StateError> {
         let connection = Connection::open_in_memory().map_err(codec::state_error)?;
         Self::configure(connection, None)
@@ -96,7 +89,6 @@ impl SqliteStore {
         })
     }
 
-    /// Where the backup taken before migrating away from `schema` is written.
     pub fn backup_path(path: &Path, schema: u32) -> PathBuf {
         migrate::backup_path(path, schema)
     }

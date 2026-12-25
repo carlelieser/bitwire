@@ -1,8 +1,3 @@
-//! A list of more ids than SQLite binds in one statement is read in
-//! chunks inside the store: it keeps exactly the named jobs that exist, in
-//! the order asked for, page after page, in SQLite as in the memory fake
-//! (#471).
-
 use crate::support;
 
 use bw_core::ids::{JobId, QueueId};
@@ -14,7 +9,6 @@ use bw_testkit::fakes::MemoryState;
 const QUEUE: QueueId = QueueId::from_parts(1, 1);
 /// Past SQLite's limit of 32,766 variables in one statement.
 const NAMED: u128 = 40_000;
-/// Every this-th named id belongs to a job.
 const EVERY: u128 = 67;
 const PAGE: usize = 50;
 
@@ -22,7 +16,6 @@ fn id(n: u128) -> JobId {
     JobId::from_parts(1, n)
 }
 
-/// The jobs that exist, with names and times that run against their ids.
 fn jobs() -> Vec<JobRecord> {
     (1..=NAMED / EVERY)
         .map(|n| {
@@ -35,8 +28,7 @@ fn jobs() -> Vec<JobRecord> {
         .collect()
 }
 
-/// Every id up to `NAMED`, the ones of no job among them, shuffled so the
-/// jobs' ids fall into every chunk, in no order.
+/// Shuffled so the jobs' ids fall into every chunk, in no order.
 fn named() -> Vec<JobId> {
     let mut ids: Vec<JobId> = (1..=NAMED).map(id).collect();
     ids.reverse();
@@ -56,8 +48,6 @@ fn orders() -> Vec<JobOrder> {
         .collect()
 }
 
-/// Every page of `query`, followed by its cursors: the ids of the jobs, and
-/// of the ids alone.
 async fn walked(state: &dyn StatePort, mut query: JobQuery) -> (Vec<JobId>, Vec<JobId>) {
     let (mut jobs, mut ids) = (Vec::new(), Vec::new());
     loop {

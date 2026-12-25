@@ -1,8 +1,3 @@
-//! What a list reads: its page, of jobs or of ids alone, walks the rounds
-//! a found page one past its limit walks, row for row, then its total is
-//! counted; a list of ids reads only the jobs it names, and nothing of the
-//! search index, even beside a search.
-
 use bw_core::id_prefix::IdPrefix;
 use bw_core::ids::JobId;
 use bw_core::ports::{Direction, JobMatch, JobQuery, SortBy, TimeRange};
@@ -26,8 +21,6 @@ fn ids(page: &[JobId]) -> Vec<usize> {
         .collect()
 }
 
-/// A walk past its first round, one that sorts its matches from their
-/// index, and a search.
 fn walked() -> Vec<JobQuery> {
     let since = |at: usize| TimeRange {
         since: Some(Timestamp(i64::try_from(at).expect("small"))),
@@ -48,8 +41,6 @@ fn walked() -> Vec<JobQuery> {
     ]
 }
 
-/// What the found page one past `query`'s limit and the count of its
-/// filter visit, and that page's jobs.
 fn found_then_counted(connection: &Connection, query: &JobQuery) -> (Vec<JobId>, usize) {
     let one_more = JobQuery {
         limit: query.limit + 1,
@@ -88,8 +79,7 @@ fn a_list_walks_as_a_found_page_one_longer_does_then_counts() {
     }
 }
 
-/// Jobs 0, 5, and 7 and an id of no job, beside a word all but job 0
-/// have, with the search index gone: any read of it would fail.
+/// The search index is gone, so any read of it would fail.
 #[test]
 fn a_list_of_ids_beside_a_search_reads_only_the_named_jobs() {
     let store = SqliteStore::in_memory().expect("open");
@@ -115,9 +105,6 @@ fn a_list_of_ids_beside_a_search_reads_only_the_named_jobs() {
     assert_eq!(jobs_visits, 3);
 }
 
-/// An id prefix that 100 of the 4,001 jobs start with is read as a range
-/// of the primary key: each job of it is visited once by the page and
-/// once by the count, and no job outside it, in any order.
 #[test]
 fn a_list_by_id_prefix_visits_only_the_jobs_in_its_range() {
     let store = SqliteStore::in_memory().expect("open");

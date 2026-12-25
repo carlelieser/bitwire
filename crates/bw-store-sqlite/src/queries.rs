@@ -10,18 +10,15 @@ use crate::codec::{
 };
 use crate::{checksums, jobs, log, responses, scrub_mark, search_index, torrents, wal};
 
-/// Applies `writes` in one transaction and returns what became of its
-/// checkpoint. One that deletes a sealed request context, alone, with its
-/// job, or to put another in its place, or a private download's row
-/// (FEATURES F-7.3), also marks the scrub owed in that transaction and
-/// then empties the WAL, whose older frames still hold it. The mark stays
-/// for the engine's scrub, as a backup may still hold the context, and a
-/// checkpoint that cannot finish fails no commit (#570, #607).
+/// A commit that erases a sealed request context or a private row also
+/// marks the scrub owed in its transaction, then empties the WAL, whose
+/// older frames still hold it. The mark stays for the engine's scrub, as a
+/// backup may still hold the context, and a checkpoint that cannot finish
+/// fails no commit.
 pub fn commit(connection: &mut Connection, writes: Vec<StateWrite>) -> rusqlite::Result<Checkpoint> {
     commit_then(connection, writes, wal::truncate_wal)
 }
 
-/// As [`commit`], emptying the WAL with `checkpoint`.
 pub fn commit_then(
     connection: &mut Connection,
     writes: Vec<StateWrite>,
@@ -39,7 +36,6 @@ pub fn commit_then(
     Ok(wal::outcome(checkpoint(connection)))
 }
 
-/// Applies `writes`; how many sealed contexts and private rows they erased.
 /// The search words of a private row are merged out of the index too.
 fn apply_all(transaction: &Transaction<'_>, writes: Vec<StateWrite>) -> rusqlite::Result<usize> {
     let (mut erased, mut private) = (0, 0);
@@ -71,8 +67,8 @@ fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<(
         StateWrite::PutChecksums { job, checksums } => {
             checksums::put(transaction, job, &checksums).map(|()| checksums.len())
         }
-        // Any row before it was deleted in `commit`, which counts it to
-        // empty the WAL.
+        // Any row before it was deleted in `commit`, which counts it to empty the
+        // WAL.
         StateWrite::PutRequestContext { job, sealed } => put_request_context(transaction, job, &sealed),
         // Deleted in `commit`, which counts it to empty the WAL.
         StateWrite::DeleteRequestContext(_) => Ok(0),
@@ -104,7 +100,6 @@ fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<(
     .map(|_| ())
 }
 
-/// A write of a torrent job's own rows.
 fn apply_torrent(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<usize> {
     match write {
         StateWrite::PutTorrent { job, torrent } => torrents::put(transaction, job, &torrent),
@@ -118,7 +113,6 @@ fn apply_torrent(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::
     }
 }
 
-/// A write of the file work removals owe.
 fn apply_removal(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<usize> {
     match write {
         StateWrite::PutRemovalWork(row) => crate::removal_work::put(transaction, &row),

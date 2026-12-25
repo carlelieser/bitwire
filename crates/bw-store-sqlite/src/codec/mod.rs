@@ -1,10 +1,3 @@
-//! Text forms of domain values in the database.
-//!
-//! States are stored as `name`, `name:detail`, or `name:detail:step`, for
-//! example `paused:input_required:2` or `failed:network`. Validators are
-//! `etag:<tag>`, `modified:<seconds>`, `btih:<hex>`, `btmh:<hex>`, or
-//! `opaque:<value>`; job options are a JSON object.
-
 mod corrupt;
 mod options;
 mod path_text;
@@ -123,7 +116,6 @@ pub fn from_sql_int(value: i64) -> u64 {
     u64::try_from(value).unwrap_or(0)
 }
 
-/// Maps SQLite errors to the port's error kinds.
 pub fn state_error(error: rusqlite::Error) -> StateError {
     let kind = match &error {
         rusqlite::Error::SqliteFailure(failure, _)
@@ -144,7 +136,6 @@ pub fn state_error(error: rusqlite::Error) -> StateError {
         _ => StateErrorKind::Io,
     };
     let message = match &error {
-        // The cause alone, which names the column whose value does not decode.
         rusqlite::Error::FromSqlConversionFailure(_, _, cause)
         | rusqlite::Error::ToSqlConversionFailure(cause) => cause.to_string(),
         _ => error.to_string(),
@@ -152,7 +143,7 @@ pub fn state_error(error: rusqlite::Error) -> StateError {
     StateError::new(kind, message)
 }
 
-/// The profile column holds JSON, so fields can be added without a migration.
+/// JSON, so fields can be added without a migration.
 pub fn encode_profile(profile: &HostProfile) -> String {
     serde_json::json!({ "connections": profile.connections }).to_string()
 }
@@ -169,7 +160,6 @@ pub fn decode_profile(text: &str, updated_at: Timestamp) -> rusqlite::Result<Hos
     })
 }
 
-/// A queue's folder and paused flag, as the `policy` column holds them.
 pub fn encode_queue_policy(queue: &QueueRecord) -> rusqlite::Result<String> {
     let directory = queue.directory.as_deref().map(path_text).transpose()?;
     let policy = serde_json::json!({
@@ -180,7 +170,6 @@ pub fn encode_queue_policy(queue: &QueueRecord) -> rusqlite::Result<String> {
     Ok(policy.to_string())
 }
 
-/// What a queue's `policy` column holds.
 pub struct QueuePolicy {
     pub directory: Option<PathBuf>,
     pub is_paused: bool,

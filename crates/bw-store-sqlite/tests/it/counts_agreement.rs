@@ -1,8 +1,3 @@
-//! The SQLite store and the memory fake give the same counts and find the
-//! same jobs by input, for generated jobs in every state, several queues
-//! and categories, links several jobs share, and jobs changed or deleted
-//! after they were added.
-
 use crate::support;
 
 use crate::support::Draw;

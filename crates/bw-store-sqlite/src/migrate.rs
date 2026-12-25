@@ -1,7 +1,5 @@
-//! Forward-only migrations, run in one transaction at startup
-//! (ARCHITECTURE §8.1). Before migrating an existing database, a copy
-//! scrubbed of private downloads is written to `<db>.pre-<schema>`; the two
-//! newest copies are kept.
+//! Before migrating an existing database, a copy scrubbed of private
+//! downloads is written to `<db>.pre-<schema>`.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -19,7 +17,6 @@ mod embedded {
 
 const BACKUPS_KEPT: usize = 2;
 
-/// The newest schema this build knows.
 pub fn latest_schema() -> u32 {
     let versions = embedded_versions();
     u32::try_from(versions.last().copied().unwrap_or(0)).expect("migration versions are positive")
@@ -36,7 +33,6 @@ fn embedded_versions() -> Vec<i64> {
     versions
 }
 
-/// The schema a database is at; 0 for a new one.
 pub fn current_schema(connection: &Connection) -> Result<u32, StateError> {
     let versions = applied_versions(connection)?;
     Ok(versions
@@ -64,7 +60,6 @@ fn applied_versions(connection: &Connection) -> Result<Vec<i64>, StateError> {
     rows.collect::<Result<_, _>>().map_err(state_error)
 }
 
-/// `versions` are exactly 1 to their newest, so none was skipped.
 fn is_contiguous(versions: &[i64]) -> bool {
     versions
         .iter()
@@ -72,10 +67,8 @@ fn is_contiguous(versions: &[i64]) -> bool {
         .all(|(&version, expected)| version == expected)
 }
 
-/// The schema a database is at, after checking that its applied versions
-/// and this build's are both 1 to their newest without a gap: the runner
-/// applies only versions above the newest applied, so a migration with a
-/// lower number than one already applied would be skipped silently.
+/// The runner applies only versions above the newest applied, so a
+/// migration numbered below one already applied would be skipped silently.
 fn checked_schemas(connection: &Connection) -> Result<(u32, u32), StateError> {
     let embedded = embedded_versions();
     if !is_contiguous(&embedded) {
@@ -96,9 +89,6 @@ fn checked_schemas(connection: &Connection) -> Result<(u32, u32), StateError> {
     Ok((current, latest))
 }
 
-/// Brings the database at `path` to [`latest_schema`], refusing newer
-/// ones and histories with a gap, after deleting any copy a crash left
-/// unscrubbed.
 pub fn migrate(connection: &mut Connection, path: Option<&Path>) -> Result<(), StateError> {
     if let Some(path) = path {
         scrub::remove_leftovers(path)?;
@@ -123,9 +113,9 @@ pub fn backup_path(path: &Path, schema: u32) -> PathBuf {
     path.with_file_name(name)
 }
 
-/// `path` as the text SQL takes. A path that is not valid Unicode is
-/// refused, never copied lossily to name another file (#450); the engine
-/// refuses such a data folder at start, so this is the store's own guard.
+/// A lossy copy of a path that is not valid Unicode would name another
+/// file. The engine refuses such a data folder at start; this is the
+/// store's own guard.
 pub fn sql_path(path: &Path) -> Result<&str, StateError> {
     path.to_str().ok_or_else(|| {
         StateError::new(
@@ -135,8 +125,6 @@ pub fn sql_path(path: &Path) -> Result<&str, StateError> {
     })
 }
 
-/// Writes the backup of `schema`, scrubbed of private downloads, before
-/// the database at `path` migrates away from it.
 pub(crate) fn back_up(connection: &Connection, path: &Path, schema: u32) -> Result<(), StateError> {
     sql_path(path)?;
     let copy = scrub::copy_path(path, schema);
@@ -147,8 +135,7 @@ pub(crate) fn back_up(connection: &Connection, path: &Path, schema: u32) -> Resu
     Ok(())
 }
 
-/// Deletes all but the newest [`BACKUPS_KEPT`] backups. Best effort: a
-/// leftover backup costs disk space, not correctness.
+/// Best effort: a leftover backup costs disk space, not correctness.
 fn prune_backups(path: &Path) {
     let Ok(backups) = backups(path) else {
         return;
@@ -158,7 +145,6 @@ fn prune_backups(path: &Path) {
     }
 }
 
-/// The backups of the database at `path`, newest schema first.
 pub fn backups(path: &Path) -> std::io::Result<Vec<(u32, PathBuf)>> {
     let (Some(dir), Some(name)) = (path.parent(), path.file_name().and_then(|name| name.to_str())) else {
         return Ok(Vec::new());
@@ -210,8 +196,8 @@ mod tests {
         assert!(dir.path().join("bitwire.db.pre-x").exists());
     }
 
-    /// #450: a lossy copy of the path would write the copy under another
-    /// name than the database's.
+    /// A lossy copy of the path would write the copy under another name than
+    /// the database's.
     #[cfg(unix)]
     #[test]
     fn a_database_path_that_is_not_utf8_is_refused_and_nothing_is_written() {

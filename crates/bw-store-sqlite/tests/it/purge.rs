@@ -17,7 +17,6 @@ fn main_queue() -> QueueRecord {
     }
 }
 
-/// Every file of the database, the write-ahead log included, as one buffer.
 fn database_bytes(dir: &std::path::Path) -> Vec<u8> {
     let mut bytes = Vec::new();
     for entry in std::fs::read_dir(dir).expect("read dir") {
@@ -35,7 +34,6 @@ fn contains(haystack: &[u8], needle: &str) -> bool {
         .any(|window| window == needle.as_bytes())
 }
 
-/// A queued job whose name and URL hold `secret`.
 fn queued(queue: QueueId, secret: &str) -> JobRecord {
     JobRecord {
         name: format!("{secret}.zip"),

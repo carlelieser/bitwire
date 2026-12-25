@@ -1,5 +1,3 @@
-//! A job's options as the `options` column keeps them: a JSON object.
-
 use std::path::PathBuf;
 
 use bw_core::category::FolderKept;
@@ -9,10 +7,8 @@ use bw_core::text_bounds::CutTexts;
 
 use crate::option_keys as key;
 
-/// `{"directory": "...", "maxConnections": 4, "downloadLimit": 500000,
-/// "conflict": "...", "fileReplaced": true, "folderKept": {...},
-/// "cut": ["mime"]}`, all but `conflict` only when set; a directory that
-/// is not valid Unicode is refused.
+/// All but `conflict` only when set; a directory that is not valid Unicode
+/// is refused.
 pub fn encode_options(job: &JobRecord) -> rusqlite::Result<String> {
     let mut options = serde_json::Map::new();
     if let Some(directory) = &job.directory {
@@ -42,8 +38,6 @@ pub fn encode_options(job: &JobRecord) -> rusqlite::Result<String> {
     Ok(serde_json::Value::Object(options).to_string())
 }
 
-/// Whether another job's download replaced the job's file; `None` when the
-/// JSON is damaged.
 pub fn decode_file_replaced(text: &str) -> Option<bool> {
     let options: serde_json::Value = serde_json::from_str(text).ok()?;
     match options.get(key::FILE_REPLACED) {
@@ -52,8 +46,6 @@ pub fn decode_file_replaced(text: &str) -> Option<bool> {
     }
 }
 
-/// The job's own connection limit from stored options; `None` when the
-/// JSON is damaged.
 pub fn decode_max_connections(text: &str) -> Option<Option<u16>> {
     let options: serde_json::Value = serde_json::from_str(text).ok()?;
     match options.get(key::MAX_CONNECTIONS) {
@@ -62,8 +54,7 @@ pub fn decode_max_connections(text: &str) -> Option<Option<u16>> {
     }
 }
 
-/// The stored value of a job's policy: one this version does not know is
-/// written back as it was read.
+/// One this version does not know is written back as it was read.
 fn encode_conflict(conflict: &JobConflict) -> serde_json::Value {
     let unknown = conflict.unknown.as_deref().map(serde_json::from_str);
     match unknown {
@@ -72,10 +63,9 @@ fn encode_conflict(conflict: &JobConflict) -> serde_json::Value {
     }
 }
 
-/// The conflict policy from stored options; `None` when the JSON is
-/// damaged. A job stored before jobs kept their policy was always placed
-/// under `Rename`, so it keeps that. A value this version does not know
-/// never makes the job unreadable: the job acts under `Fail` and keeps it.
+/// A job stored before jobs kept their policy was always placed under
+/// `Rename`, so it keeps that. An unknown value never makes the job
+/// unreadable: the job acts under `Fail` and keeps it.
 pub fn decode_conflict(text: &str) -> Option<JobConflict> {
     let options: serde_json::Value = serde_json::from_str(text).ok()?;
     let Some(conflict) = options.get(key::CONFLICT) else {
@@ -91,8 +81,6 @@ pub fn decode_conflict(text: &str) -> Option<JobConflict> {
     ))
 }
 
-/// The job's own download limit from stored options; `None` when the
-/// JSON is damaged.
 pub fn decode_download_limit(text: &str) -> Option<Option<u64>> {
     let options: serde_json::Value = serde_json::from_str(text).ok()?;
     match options.get(key::DOWNLOAD_LIMIT) {
@@ -101,7 +89,6 @@ pub fn decode_download_limit(text: &str) -> Option<Option<u64>> {
     }
 }
 
-/// The directory from stored options; `None` when the JSON is damaged.
 pub fn decode_directory(text: &str) -> Option<Option<PathBuf>> {
     let options: serde_json::Value = serde_json::from_str(text).ok()?;
     match options.get(key::DIRECTORY) {
@@ -110,9 +97,8 @@ pub fn decode_directory(text: &str) -> Option<Option<PathBuf>> {
     }
 }
 
-/// The texts cut as they were stored; `None` when the JSON is damaged. A
-/// name this version does not know is left out, as the text it named is
-/// one this version never shows.
+/// An unknown name is left out, as the text it named is one this version
+/// never shows.
 pub fn decode_cut(text: &str) -> Option<CutTexts> {
     let options: serde_json::Value = serde_json::from_str(text).ok()?;
     match options.get(key::CUT) {
@@ -121,9 +107,7 @@ pub fn decode_cut(text: &str) -> Option<CutTexts> {
     }
 }
 
-/// Why category sorting kept the job's folder; `None` when the JSON is
-/// damaged. A reason this version does not know reads as none, as it
-/// could not show it.
+/// An unknown reason reads as none, as this version could not show it.
 pub fn decode_folder_kept(text: &str) -> Option<Option<FolderKept>> {
     let options: serde_json::Value = serde_json::from_str(text).ok()?;
     let kept = options.get(key::FOLDER_KEPT).cloned();

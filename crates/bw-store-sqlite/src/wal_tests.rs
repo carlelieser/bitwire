@@ -1,6 +1,5 @@
-//! Every TRUNCATE checkpoint makes one attempt that never waits on a
-//! lock, so a reader holding the log back answers it at once as busy; the
-//! store's other statements keep their 5 s busy timeout (#651).
+//! A reader holding the log back must answer a checkpoint at once as busy,
+//! while the store's other statements keep their 5 s busy timeout.
 
 use bw_core::ports::{Checkpoint, StateWrite};
 use rusqlite::Connection;
@@ -16,8 +15,6 @@ fn busy_timeout(connection: &Connection) -> i64 {
         .expect("the busy timeout")
 }
 
-/// The open's checkpoint, a commit's, the engine's checkpoint, the
-/// purge's and the backup scrub's two.
 #[test]
 fn no_truncate_checkpoint_waits_on_a_lock() {
     let folder = tempfile::tempdir().expect("folder");
@@ -39,8 +36,6 @@ fn no_truncate_checkpoint_waits_on_a_lock() {
     assert_eq!(busy_timeout(&connection), ORDINARY_WAIT);
 }
 
-/// A checkpoint that fails, here because the connection itself is
-/// reading, still gives the connection its busy timeout back.
 #[test]
 fn a_failed_checkpoint_keeps_the_busy_timeout_of_ordinary_statements() {
     let folder = tempfile::tempdir().expect("folder");

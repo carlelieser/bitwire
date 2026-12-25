@@ -1,6 +1,3 @@
-//! How much of a job id tells it apart from every other job: its two
-//! neighbours in the primary key's order, one probe each, never a walk.
-
 use bw_core::id_prefix::distinguishing_length;
 use bw_core::ids::JobId;
 use rusqlite::{Connection, OptionalExtension};
@@ -33,8 +30,8 @@ mod tests {
     use crate::SqliteStore;
     use crate::find::plan_tests::plan;
 
-    /// Each probe is one search of the primary key: no scan of the ids and
-    /// no sort, so a job costs two index probes however many jobs there are.
+    /// No scan of the ids and no sort, so a job costs two index probes however
+    /// many jobs there are.
     #[test]
     fn each_probe_searches_the_primary_key_and_scans_nothing() {
         let store = SqliteStore::in_memory().expect("open");

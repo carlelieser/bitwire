@@ -1,7 +1,5 @@
-//! `bw_kept_options(stored, written)`: the options JSON a job write
-//! stores. The keys this version reads come from `written` alone, so one
-//! it no longer sets goes; any other key of `stored` stays, so a newer
-//! version's options outlive a save by this one.
+//! Keys of `stored` this version does not read stay, so a newer version's
+//! options outlive a save by this one.
 
 use rusqlite::Connection;
 use rusqlite::functions::{Context, FunctionFlags};
@@ -26,8 +24,6 @@ fn kept(context: &mut Context<'_>) -> rusqlite::Result<String> {
     Ok(Value::Object(options).to_string())
 }
 
-/// The keys of `stored` this version does not read; none when it is not
-/// a JSON object.
 fn unknown(stored: Option<&str>) -> Map<String, Value> {
     let parsed = stored.and_then(|text| serde_json::from_str::<Value>(text).ok());
     let Some(Value::Object(mut options)) = parsed else {

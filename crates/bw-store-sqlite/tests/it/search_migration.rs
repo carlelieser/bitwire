@@ -4,7 +4,6 @@ use bw_core::search::SearchText;
 use bw_store_sqlite::SqliteStore;
 use rusqlite::{Connection, params};
 
-/// A database at schema 1 holding one job named `name`.
 fn schema_one_with_job(path: &std::path::Path, job: JobId, name: &str) {
     let mut connection = Connection::open(path).expect("raw open");
     let first =
@@ -90,9 +89,8 @@ async fn jobs_added_before_sorting_sort_by_their_folded_name() {
     assert_eq!(jobs.iter().map(|job| job.id).collect::<Vec<_>>(), [alpha, zeta]);
 }
 
-/// The sort name is kept by a trigger through `bw_sort_name`, which only
-/// the store's connection has, so a write from elsewhere fails instead of
-/// leaving the job without one.
+/// Only the store's connection has `bw_sort_name`, so a write from
+/// elsewhere fails instead of leaving the job without a sort name.
 #[tokio::test]
 async fn a_job_written_past_the_store_is_refused_rather_than_left_unsorted() {
     let dir = tempfile::tempdir().expect("temp dir");

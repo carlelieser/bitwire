@@ -1,7 +1,5 @@
-//! A page as a list shows it: read one past its limit, as a walked page
-//! reads, to learn whether more follow; the cursor after its last item at
-//! the key the store sorted it at; and its total, read in the same
-//! transaction so the two agree.
+//! The page is read one past its limit to learn whether more follow, and
+//! its total in the same transaction so the two agree.
 
 use bw_core::ports::{JobCursor, JobPage, JobQuery, JobRecord};
 use rusqlite::Connection;
@@ -21,8 +19,6 @@ pub fn list_jobs(connection: &mut Connection, query: &JobQuery) -> rusqlite::Res
     })
 }
 
-/// As [`list_jobs`], each job as its id and the key it sorted at; it reads
-/// no job row past the order's index and the filters' columns.
 pub fn list_job_ids(connection: &mut Connection, query: &JobQuery) -> rusqlite::Result<JobPage<JobCursor>> {
     listed(connection, query, ids::read)
 }

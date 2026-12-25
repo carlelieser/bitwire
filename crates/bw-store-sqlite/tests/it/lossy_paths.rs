@@ -1,6 +1,5 @@
-//! A path that is not valid Unicode is never stored as a lossy copy, which
-//! would name another file (#598): the commit that holds one is refused
-//! with a typed error and writes nothing.
+//! A lossy copy of a path that is not valid Unicode would name another
+//! file.
 
 use std::path::{Path, PathBuf};
 
@@ -8,7 +7,6 @@ use bw_core::ids::{JobId, QueueId};
 use bw_core::ports::{FileWork, QueueRecord, RemovalWork, StateErrorKind, StatePort, StateWrite};
 use bw_store_sqlite::SqliteStore;
 
-/// The SQL code of the crate holds no lossy conversion of a path.
 #[test]
 fn no_source_file_converts_a_path_lossily() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");

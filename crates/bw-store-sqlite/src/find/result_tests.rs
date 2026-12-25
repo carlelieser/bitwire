@@ -1,6 +1,4 @@
-//! The jobs a page reads when it walks the order's index, testing the
-//! filters on each job, against the memory fake's: the agreement test's
-//! history keeps too few jobs for a page to walk.
+//! The agreement test's history keeps too few jobs for a page to walk.
 
 use bw_core::job::JobState;
 use bw_core::ports::{
@@ -22,8 +20,6 @@ const SORTS: [SortBy; 7] = [
     SortBy::Position,
 ];
 
-/// A common state, queue, and category in every order both ways, two
-/// states newest first, a common state in state order, and a search.
 fn walked_cases() -> Vec<(JobMatch, JobOrder)> {
     let complete = states(&[JobState::Complete]);
     let mut cases = Vec::new();
@@ -47,7 +43,6 @@ fn walked_cases() -> Vec<(JobMatch, JobOrder)> {
     cases
 }
 
-/// The memory fake holding every job of `connection`.
 fn reference(connection: &mut Connection, runtime: &tokio::runtime::Runtime) -> MemoryState {
     let memory = MemoryState::default();
     let mut writes: Vec<StateWrite> = [COMMON_QUEUE, RARE_QUEUE]
@@ -99,8 +94,6 @@ fn a_walked_page_holds_the_jobs_the_fake_reads_in_order() {
     }
 }
 
-/// A list's page, of jobs and of ids alone, its cursor and its total,
-/// against the fake's, first and after that cursor.
 #[test]
 fn a_walked_list_holds_what_the_fake_lists() {
     let runtime = tokio::runtime::Builder::new_current_thread()

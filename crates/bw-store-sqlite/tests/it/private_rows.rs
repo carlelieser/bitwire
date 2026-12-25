@@ -1,11 +1,3 @@
-//! A private job's row (FEATURES F-7.3) leaves every file of the data
-//! folder once it is deleted, the WAL included, even with no request
-//! context to erase; when another connection's reader holds the WAL, the
-//! scrub stays owed until a later checkpoint. An ordinary job's deletion
-//! leaves the WAL to the idle checkpoint. The marker reads back across a
-//! reopen, rows from before it read ordinary, and any stored value but 0
-//! reads private.
-
 use std::path::Path;
 
 use bw_core::ids::{JobId, QueueId};
@@ -21,12 +13,10 @@ mod embedded {
     refinery::embed_migrations!("migrations");
 }
 
-/// The schema before private downloads.
 const BEFORE_PRIVATE: i32 = 30;
 const SCRUB_OWED: &str = "credentials.scrub_owed";
-/// One word each, as the search index holds the words of a name and link,
-/// each starting with a letter of its own: the index stores a word after
-/// the shared start of the word before it, which would hide it from a scan.
+/// Each starts with a letter of its own: the index stores a word after the
+/// shared start of the word before it, which would hide it from a scan.
 const SENTINELS: [&str; 4] = ["zebraname", "yakhost", "walruspath", "vulturequery"];
 
 fn job(n: u64, is_private: bool) -> JobRecord {
@@ -59,7 +49,6 @@ fn wal_len(dir: &Path) -> u64 {
     std::fs::metadata(dir.join("bitwire.db-wal")).map_or(0, |meta| meta.len())
 }
 
-/// The sentinels some file of `dir` holds.
 fn held(dir: &Path) -> Vec<&'static str> {
     let files: Vec<Vec<u8>> = std::fs::read_dir(dir)
         .expect("read dir")
@@ -79,7 +68,6 @@ async fn stored(dir: &Path, job: &JobRecord) -> SqliteStore {
     store
 }
 
-/// `job` stored in a new store at `dir`, then deleted.
 async fn stored_then_deleted(dir: &Path, job: JobRecord) -> SqliteStore {
     let store = stored(dir, &job).await;
     store
@@ -173,7 +161,6 @@ async fn the_search_index_has_fts5_secure_delete_set_on_sqlite_3_44_or_later() {
     drop(store);
 }
 
-/// A data folder at the schema before private downloads, holding one job.
 fn before_private(path: &Path, id: JobId) {
     let mut connection = Connection::open(path).expect("raw open");
     for (name, arity) in [("bw_search_words", 2), ("bw_sort_name", 1)] {
@@ -244,8 +231,7 @@ async fn a_stored_marker_other_than_zero_or_one_reads_private() {
     assert!(read.is_private_download, "a marker of 7 read ordinary");
 }
 
-/// The mark outlives the process, so a crash before the checkpoint leaves
-/// the next start's scrub to make it.
+/// A crash before the checkpoint leaves the next start's scrub to make it.
 #[tokio::test]
 async fn deleting_a_private_job_marks_the_scrub_owed_across_a_reopen() {
     let dir = tempfile::tempdir().expect("temp dir");

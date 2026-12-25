@@ -1,5 +1,5 @@
-//! One read of a page: its jobs, each joined with its checksums, so a page
-//! costs one statement however many jobs it holds.
+//! Each job is joined with its checksums, so a page costs one statement
+//! however many jobs it holds.
 
 use bw_core::ports::{JobOrder, JobQuery, JobRecord, SortKey};
 use rusqlite::types::Value;
@@ -9,7 +9,6 @@ use super::Conditions;
 use super::order::{column, key, keyword, order_by};
 use crate::{checksums, jobs};
 
-/// A job of a page and the key it sorted at, as the store keeps it.
 pub struct Sorted {
     pub job: JobRecord,
     pub key: SortKey,
@@ -48,8 +47,7 @@ pub fn read(
     Ok(page)
 }
 
-/// The page's jobs with the key they sort by; its last parameter is the
-/// limit.
+/// Its last parameter is the limit.
 pub fn select(conditions: &Conditions, order: JobOrder) -> String {
     format!(
         "SELECT {columns}, {key} AS sort_key FROM jobs{filters} {order} LIMIT ?",
@@ -60,7 +58,6 @@ pub fn select(conditions: &Conditions, order: JobOrder) -> String {
     )
 }
 
-/// The page's jobs, then each row of their checksums, in the page's order.
 pub fn sql(conditions: &Conditions, order: JobOrder) -> String {
     let direction = keyword(order.direction);
     format!(

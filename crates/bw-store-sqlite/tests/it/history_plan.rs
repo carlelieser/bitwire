@@ -1,16 +1,9 @@
-//! The retention pass's queries are served by the partial indexes on
-//! complete jobs, and the rebuild of a lost `history.highest` reads only
-//! complete jobs, in a history of 100k rows (FEATURES F-3.4): no query
-//! scans the table or sorts outside an index.
-
 use bw_store_sqlite::{SqliteStore, history};
 use rusqlite::functions::FunctionFlags;
 use rusqlite::{Connection, params};
 
 const ROWS: i64 = 100_000;
 
-/// A store of `ROWS` jobs, a tenth of them failed, the rest complete and
-/// in the order they aged.
 fn long_history(path: &std::path::Path) -> Connection {
     drop(SqliteStore::open(path).expect("open"));
     let mut connection = Connection::open(path).expect("raw open");
@@ -47,7 +40,6 @@ fn long_history(path: &std::path::Path) -> Connection {
     connection
 }
 
-/// The plan's lines, as `EXPLAIN QUERY PLAN` gives them.
 fn plan(connection: &Connection, sql: &str) -> Vec<String> {
     let mut statement = connection
         .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))

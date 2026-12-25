@@ -1,7 +1,3 @@
-//! A job's stored conflict policy: a value this version does not know never
-//! makes the job unreadable, and saving the job keeps it. So is the mark
-//! that another job's download replaced its file.
-
 use bw_core::ids::{JobId, QueueId};
 use bw_core::locator::Locator;
 use bw_core::path::ConflictPolicy;

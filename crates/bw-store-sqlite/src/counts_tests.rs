@@ -1,6 +1,5 @@
-//! The plans of the counts and of the lookup by input over 100,000 jobs
-//! on the bundled SQLite: each counts from a covering index, which reads
-//! no job row, where a read of the table would say `SCAN jobs` alone.
+//! A read of the table would say `SCAN jobs` alone, where a covering index
+//! reads no job row.
 
 use rusqlite::Connection;
 

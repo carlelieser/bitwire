@@ -1,8 +1,3 @@
-//! The first trusted pass starts the history from before the upgrade
-//! ageing set-wise, a bounded batch per write (FEATURES F-3.4): over 100k
-//! such jobs, each write starts at most its batch, through the partial
-//! index on the age, and leaves the jobs of other states alone.
-
 use bw_core::ports::{Ageing, HistoryCut, StatePort};
 use bw_core::time::Timestamp;
 use bw_store_sqlite::{SqliteStore, history};
@@ -12,7 +7,6 @@ use rusqlite::{Connection, params};
 const ROWS: i64 = 100_000;
 const FAILED: i64 = 10_000;
 const BATCH: u32 = 10_000;
-/// Half the jobs completed after it.
 const AT: i64 = ROWS / 2;
 
 fn raw(path: &std::path::Path) -> Connection {
@@ -27,8 +21,6 @@ fn raw(path: &std::path::Path) -> Connection {
     connection
 }
 
-/// `rows` complete jobs and `FAILED` failed ones, placed in the order and
-/// not yet ageing, as an upgrade leaves them.
 fn unaged_history(path: &std::path::Path, rows: i64) -> Connection {
     drop(SqliteStore::open(path).expect("open"));
     let mut connection = raw(path);

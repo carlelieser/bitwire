@@ -1,7 +1,5 @@
-//! A stored value that no longer decodes fails its read as corrupt, and the
-//! error names the table, the column, and the job where it has one, never
-//! the value, which can hold a header, a sign-in name, or a file's name
-//! (FEATURES F-7.3).
+//! The error must never name the value, which can hold a header, a sign-in
+//! name, or a file's name.
 
 mod cases;
 
@@ -20,7 +18,6 @@ use crate::support::{filled, job};
 
 use self::cases::{CASES, KEY, Read, SENTINEL};
 
-/// A page of every job, in `by`.
 fn every_job(by: SortBy) -> JobQuery {
     JobQuery {
         filter: JobMatch::default(),
@@ -48,7 +45,6 @@ fn raw(path: &std::path::Path) -> Connection {
     connection
 }
 
-/// A store at `path` with one job and its last response.
 async fn stored(path: &std::path::Path) -> (SqliteStore, JobId) {
     let store = SqliteStore::open(path).expect("open");
     let queue = QueueId::from_parts(1, 1);
@@ -60,7 +56,6 @@ async fn stored(path: &std::path::Path) -> (SqliteStore, JobId) {
     (store, id)
 }
 
-/// [`stored`], then `damage` done to it with a bad value holding the sentinel.
 async fn damaged(dir: &std::path::Path, damage: &str) -> (SqliteStore, JobId) {
     let path = dir.join("bitwire.db");
     let (store, id) = stored(&path).await;
@@ -143,8 +138,6 @@ async fn a_deleted_job_leaves_no_last_response() {
     assert_eq!(rows, 0, "the last response outlives its job");
 }
 
-/// A job's own row names the job where its id reads, as its other stored
-/// values do (A-123 S4).
 #[tokio::test]
 async fn a_value_of_a_jobs_row_names_the_job() {
     for column in ["queue_id", "input", "state", "options"] {

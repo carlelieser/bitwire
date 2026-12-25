@@ -1,5 +1,4 @@
-//! A job's last probe response, kept apart from its row so that reading
-//! jobs never loads it.
+//! Kept apart from the job's row so that reading jobs never loads it.
 
 use bw_core::ids::JobId;
 use bw_core::response::ProbeResponse;

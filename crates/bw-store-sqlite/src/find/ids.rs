@@ -1,8 +1,5 @@
-//! One read of a page's ids, each with the key it sorted at as stored, so
-//! a client holding the jobs learns which match and in what order. It
-//! reads the order's index and the filters' columns, never the jobs'
-//! checksums, and by name the index alone (`jobs_by_name` holds
-//! `name_key` and `id`).
+//! Never reads the jobs' checksums; by name it reads the index alone, as
+//! `jobs_by_name` holds `name_key` and `id`.
 
 use bw_core::ports::{JobCursor, JobOrder, JobQuery};
 use rusqlite::types::Value;
@@ -30,7 +27,7 @@ pub fn read(
     rows.collect()
 }
 
-/// The page's ids and keys; its last parameter is the limit.
+/// Its last parameter is the limit.
 pub fn sql(conditions: &Conditions, order: JobOrder) -> String {
     format!(
         "SELECT id, {key} FROM jobs{filters} {order} LIMIT ?",

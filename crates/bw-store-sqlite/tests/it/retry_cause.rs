@@ -53,8 +53,7 @@ async fn a_waiting_jobs_cause_is_read_back_after_the_store_reopens() {
 
 fn before_retry_kinds(path: &std::path::Path, job: JobId) {
     let mut connection = Connection::open(path).expect("raw open");
-    // The schema's triggers call the store's functions; what they return
-    // does not matter here.
+    // What the schema's triggers return does not matter here.
     connection
         .create_scalar_function("bw_search_words", 2, FunctionFlags::SQLITE_UTF8, |_| {
             Ok(String::new())

@@ -1,5 +1,3 @@
-//! The store as the engine's `StatePort`.
-
 use async_trait::async_trait;
 use bw_core::add_key::{AddKey, HeldKey};
 use bw_core::ids::{JobId, QueueId, ResourceId};
@@ -205,7 +203,6 @@ impl StatePort for SqliteStore {
     }
 }
 
-/// `query`, refused when its cursor is of another order.
 fn of_its_order(query: &JobQuery) -> Result<JobQuery, StateError> {
     if !query.has_cursor_of_order() {
         return Err(StateError::new(

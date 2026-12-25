@@ -1,6 +1,3 @@
-//! Jobs stored before the schema with categories get a category from the built-in rules
-//! when the store opens, by their name, else their media type.
-
 use bw_core::ids::{JobId, QueueId};
 use bw_core::ports::StatePort;
 use bw_store_sqlite::{SqliteStore, current_schema, latest_schema};
@@ -60,7 +57,6 @@ const BEFORE_CATEGORIES: [(&str, &str); 14] = [
     ),
 ];
 
-/// Names and media types of the stored jobs, with the category each gets.
 const STORED: [(&str, Option<&str>, &str); 5] = [
     ("film.MKV", None, "video"),
     ("report", Some("application/pdf; charset=binary"), "documents"),
@@ -69,8 +65,8 @@ const STORED: [(&str, Option<&str>, &str); 5] = [
     ("README", None, "other"),
 ];
 
-/// The schema before categories, with its search index fed each job's
-/// name: only the store's own connection has the engine's search words.
+/// The search index is fed each job's name, as only the store's own
+/// connection has the engine's search words.
 fn schema_fourteen_with_jobs(path: &std::path::Path) -> Vec<JobId> {
     let mut connection = Connection::open(path).expect("raw open");
     connection

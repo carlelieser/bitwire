@@ -1,8 +1,5 @@
-//! The damage each stored value can take, and the read that meets it.
-
 pub const SENTINEL: &str = "S3NT1NEL";
 
-/// Which read meets the damaged value.
 #[derive(Clone, Copy, Debug)]
 pub enum Read {
     Job,
@@ -24,10 +21,9 @@ pub enum Read {
     HeldKeys,
 }
 
-/// An add key a damaged row holds, so the read selects it.
+/// A damaged row holds it, so the read selects it.
 pub const KEY: &str = "0123456789abcdef0123456789abcdef";
 
-/// A plugin row whose columns are whole, for a case to damage one.
 macro_rules! plugin {
     ($id:literal, $disabled:literal, $grants:literal) => {
         concat!(
@@ -37,17 +33,15 @@ macro_rules! plugin {
     };
 }
 
-/// A torrent's removal, whose file rows a read then decodes; the damage
-/// that follows it is a second statement.
+/// The damage that follows it is a second statement.
 macro_rules! torrent_removal {
     () => {
         "INSERT INTO removal_work (job_id, kind, path) VALUES ('{job}', 'torrent', '/x');\n"
     };
 }
 
-/// Each stored value a read decodes: the damage, as SQL taking the bad
-/// value as `?1` (`{job}` is the job's id; statements end in `;` and a line
-/// break), what reads it, and the column the error names.
+/// The bad value is `?1` and `{job}` the job's id; statements end in `;`
+/// and a line break.
 pub const CASES: &[(&str, Read, &str)] = &[
     ("UPDATE jobs SET state = ?1", Read::Job, "jobs.state"),
     ("UPDATE jobs SET input = ?1", Read::Job, "jobs.input"),

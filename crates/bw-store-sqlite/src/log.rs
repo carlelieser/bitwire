@@ -1,6 +1,4 @@
-//! Job log rows in `events`: the event as JSON in `data`, its kind beside
-//! it. Every append and put-back trims the oldest rows past the bounds,
-//! read from the counts the schema's triggers keep.
+//! Bounds are read from the counts the schema's triggers keep.
 
 use bw_core::ids::JobId;
 use bw_core::log::{ENTRIES_KEPT, ENTRIES_PER_JOB, JobLog, LogEntry, LogEvent, LoggedEntry};
@@ -11,15 +9,12 @@ use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 use crate::codec::{Column, corrupt, from_sql_int, to_sql_int};
 use crate::jobs;
 
-/// The `event_counts` scope that counts every row.
 const EVERY_ROW: &str = "*";
 
 const OLDEST_OF_JOB: &str =
     "DELETE FROM events WHERE seq IN (SELECT seq FROM events WHERE job_id = ?1 ORDER BY seq LIMIT ?2)";
 const OLDEST: &str = "DELETE FROM events WHERE seq IN (SELECT seq FROM events ORDER BY seq LIMIT ?1)";
 
-/// Appends `entry`, or merges it into the job's newest entry when it
-/// repeats it ([`LogEntry::merged`]); the merged entry takes a new `seq`.
 pub fn append(transaction: &Transaction<'_>, job: JobId, entry: &LogEntry) -> rusqlite::Result<()> {
     let merged = if entry.can_merge() {
         merged_into_newest(transaction, job, entry)?
@@ -35,7 +30,6 @@ pub fn append(transaction: &Transaction<'_>, job: JobId, entry: &LogEntry) -> ru
     trim(transaction, job)
 }
 
-/// `entry` taken into the job's newest entry, which goes, when it repeats it.
 fn merged_into_newest(
     transaction: &Transaction<'_>,
     job: JobId,
@@ -73,7 +67,6 @@ pub fn put(transaction: &Transaction<'_>, job: JobId, entries: &[LoggedEntry]) -
     trim(transaction, job)
 }
 
-/// The event's kind, and the event as JSON.
 fn encoded(event: &LogEvent) -> rusqlite::Result<(String, String)> {
     let data = serde_json::to_value(event)
         .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
@@ -81,8 +74,6 @@ fn encoded(event: &LogEvent) -> rusqlite::Result<(String, String)> {
     Ok((kind, data.to_string()))
 }
 
-/// Deletes the job's oldest rows past [`ENTRIES_PER_JOB`], then the
-/// store's oldest past [`ENTRIES_KEPT`].
 fn trim(transaction: &Transaction<'_>, job: JobId) -> rusqlite::Result<()> {
     let id = job.to_string();
     let of_job = excess(transaction, &id, ENTRIES_PER_JOB)?;
@@ -96,7 +87,6 @@ fn trim(transaction: &Transaction<'_>, job: JobId) -> rusqlite::Result<()> {
     Ok(())
 }
 
-/// How many rows `scope` has beyond `bound`.
 fn excess(transaction: &Transaction<'_>, scope: &str, bound: u64) -> rusqlite::Result<i64> {
     let rows: Option<i64> = transaction
         .query_row("SELECT rows FROM event_counts WHERE scope = ?1", [scope], |row| {
@@ -106,8 +96,8 @@ fn excess(transaction: &Transaction<'_>, scope: &str, bound: u64) -> rusqlite::R
     Ok(rows.unwrap_or(0) - to_sql_int(bound))
 }
 
-/// Counts the rows again, so a count that drifted from the table never
-/// makes the bounds drop entries they should keep.
+/// So a count that drifted from the table never makes the bounds drop
+/// entries they should keep.
 pub fn recount(connection: &mut Connection) -> rusqlite::Result<()> {
     let transaction = connection.transaction()?;
     transaction.execute_batch(
@@ -119,7 +109,6 @@ pub fn recount(connection: &mut Connection) -> rusqlite::Result<()> {
     transaction.commit()
 }
 
-/// The job and its log in one read transaction.
 pub fn with_job(
     connection: &mut Connection,
     id: JobId,

@@ -1,7 +1,6 @@
-//! A page's cursor carries the key the store sorted its last job at, so
-//! pages follow on even where a stored name key differs from the engine's
-//! fold, as after a change to `sort_name` that shipped without a refill:
-//! a found page's, and a listed page's of jobs and of ids alone.
+//! A stored name key can differ from the engine's fold, as after a change
+//! to `sort_name` that shipped without a refill; pages must still follow
+//! on.
 
 use crate::support;
 
@@ -67,8 +66,6 @@ async fn found(store: &SqliteStore, mut query: JobQuery) -> Vec<JobId> {
     found
 }
 
-/// Every page of `query`, of ids alone when `is_ids`, each after the
-/// cursor the last carries.
 async fn listed(store: &SqliteStore, mut query: JobQuery, is_ids: bool) -> Vec<JobId> {
     let mut listed = Vec::new();
     while listed.len() <= 3 {

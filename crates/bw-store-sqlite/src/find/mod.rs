@@ -1,8 +1,6 @@
-//! Pages of the jobs a [`JobQuery`] matches, in its order (FEATURES F-3.4,
-//! §5 "Sorting and order"). Every condition is fixed SQL text and every
-//! value a bound parameter, so nothing a client types reaches the SQL, and
-//! search words are quoted FTS5 strings, so none of them is read as query
-//! syntax.
+//! Every condition is fixed SQL text and every value a bound parameter, so
+//! nothing a client types reaches the SQL; search words are quoted FTS5
+//! strings, so none is read as query syntax.
 
 mod apart;
 #[cfg(test)]
@@ -42,12 +40,10 @@ use crate::codec::{from_sql_int, to_sql_int};
 pub use self::list::{list_job_ids, list_jobs};
 pub use self::neighbours::id_prefix_lengths;
 
-/// A text search, or filters, keeping more jobs than this walk the order's
-/// index as `walk` lets them; ones keeping fewer read their jobs and sort
-/// them, which is cheaper than walking the index past jobs that miss.
+/// Searches or filters keeping fewer jobs than this read and sort them,
+/// which is cheaper than walking the order's index past jobs that miss.
 const FEW_MATCHES: i64 = 2_000;
 
-/// One condition of a read and the values of its parameters.
 #[derive(Clone)]
 struct Clause {
     sql: String,
@@ -75,8 +71,7 @@ impl Conditions {
         self.clauses.push(Clause { sql, values });
     }
 
-    /// The clauses an index reads: those written `+column` are tested on
-    /// each job it reads instead.
+    /// Clauses written `+column` are tested on each job the index reads.
     fn indexed(&self) -> Self {
         let clauses = self.clauses.iter().filter(|clause| !clause.sql.starts_with('+'));
         Self {
@@ -103,9 +98,8 @@ impl Conditions {
     }
 }
 
-/// The page of `query`; its cursor carries the key the last job sorted at
-/// as stored, so a page follows on even from a key the engine would now
-/// fold otherwise.
+/// The cursor carries the key as stored, so a page follows on even from a
+/// key the engine would now fold otherwise.
 pub fn find(connection: &Connection, query: &JobQuery) -> rusqlite::Result<FoundJobs> {
     let page = walk::find_with(connection, query, page::read)?;
     let next = page.last().map(|last| JobCursor {
@@ -117,8 +111,8 @@ pub fn find(connection: &Connection, query: &JobQuery) -> rusqlite::Result<Found
     Ok(FoundJobs { jobs, next })
 }
 
-/// How many jobs `filter` matches in all. The index holds one row a job,
-/// so a search without other filters is counted from it alone.
+/// The index holds one row a job, so a search without other filters is
+/// counted from it alone.
 pub fn count(connection: &Connection, filter: &JobMatch) -> rusqlite::Result<u64> {
     let Some(parts) = apart::parts(filter) else {
         return counted(connection, filter);
@@ -126,7 +120,6 @@ pub fn count(connection: &Connection, filter: &JobMatch) -> rusqlite::Result<u64
     parts.iter().map(|part| counted(connection, part)).sum()
 }
 
-/// As [`count`], for a list of ids that one statement binds.
 fn counted(connection: &Connection, filter: &JobMatch) -> rusqlite::Result<u64> {
     let Some(conditions) = filtered(filter) else {
         return Ok(0);
@@ -146,14 +139,11 @@ fn counted(connection: &Connection, filter: &JobMatch) -> rusqlite::Result<u64> 
     Ok(from_sql_int(total))
 }
 
-/// What a page keeps, and whether it reads an index in the page's order
-/// testing, on each job, conditions that index does not hold.
 struct PageRead {
     conditions: Conditions,
     is_walked: bool,
 }
 
-/// What a page of `query` keeps; `None` when no job can match.
 fn page_conditions(connection: &Connection, query: &JobQuery) -> rusqlite::Result<Option<PageRead>> {
     let Some(mut page) = page_filtered(connection, &query.filter, query.order)? else {
         return Ok(None);
@@ -165,7 +155,6 @@ fn page_conditions(connection: &Connection, query: &JobQuery) -> rusqlite::Resul
     Ok(Some(page))
 }
 
-/// What a page of `query` keeps, read as a count reads it, then sorted.
 fn sorted_conditions(query: &JobQuery) -> Option<Conditions> {
     let mut conditions = sorted(&query.filter)?;
     if let Some(cursor) = &query.after {
@@ -175,8 +164,6 @@ fn sorted_conditions(query: &JobQuery) -> Option<Conditions> {
     Some(conditions)
 }
 
-/// The conditions of `filter` as a count reads them, for a page that
-/// sorts what they keep.
 fn sorted(filter: &JobMatch) -> Option<Conditions> {
     let conditions = filtered(filter)?;
     Some(Conditions {
@@ -185,9 +172,6 @@ fn sorted(filter: &JobMatch) -> Option<Conditions> {
     })
 }
 
-/// Every condition of `filter` as a count reads them: each filter through
-/// its index, and a search's matches by rowid, or a list of ids by its
-/// primary key; `None` when its text has no words.
 fn filtered(filter: &JobMatch) -> Option<Conditions> {
     let terms = search_terms(filter)?;
     if named::is_named(filter) {
@@ -201,8 +185,7 @@ fn filtered(filter: &JobMatch) -> Option<Conditions> {
     Some(conditions)
 }
 
-/// The terms of `filter`'s text: `Some(None)` without text, `None` for
-/// text without words.
+/// `Some(None)` without text, `None` for text without words.
 fn search_terms(filter: &JobMatch) -> Option<Option<String>> {
     match &filter.text {
         Some(text) => fts_terms(text).map(Some),
@@ -210,10 +193,8 @@ fn search_terms(filter: &JobMatch) -> Option<Option<String>> {
     }
 }
 
-/// Every condition of `filter` as a page in `order` reads them. A list of
-/// ids, a search or filters that keep few jobs read them and sort them;
-/// ones that keep many are tested on each job the order's index reads, so
-/// the page stops after a page of them.
+/// Filters that keep many jobs are tested on each job the order's index
+/// reads, so the page stops after a page of them.
 fn page_filtered(
     connection: &Connection,
     filter: &JobMatch,
@@ -256,9 +237,8 @@ fn page_filtered(
     }))
 }
 
-/// The filters other than the text. With `walked`, the column whose index
-/// the page reads in order, every other filter column is written
-/// `+column`, so SQLite reads none of their indexes.
+/// Every filter column but `walked` is written `+column`, so SQLite reads
+/// none of their indexes.
 fn conditions(filter: &JobMatch, walked: Option<&str>) -> Conditions {
     let column = |name: &str| match walked {
         Some(order) if order != name => format!("+{name}"),
@@ -286,8 +266,7 @@ fn conditions(filter: &JobMatch, walked: Option<&str>) -> Conditions {
     conditions
 }
 
-/// Each word as a quoted prefix term; FTS5 ANDs them. A search word
-/// holds no quote, so none ends its string early.
+/// A search word holds no quote, so none ends its string early.
 fn fts_terms(text: &SearchText) -> Option<String> {
     let terms: Vec<String> = text.words().iter().map(|word| format!("\"{word}\"*")).collect();
     (!terms.is_empty()).then(|| terms.join(" "))

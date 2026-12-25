@@ -1,6 +1,4 @@
-//! A torrent removal's file work, one row a file (schema v28, A-113): its
-//! path as the system's own bytes, tagged by their encoding, what the
-//! removal does with it, and how far that got.
+//! A path is kept as the system's own bytes, tagged by their encoding.
 
 use std::path::PathBuf;
 
@@ -14,7 +12,6 @@ const PATH: Column = Column::new("removal_work_files", "path", 0);
 const ACTION: Column = Column::new("removal_work_files", "action", 1);
 const STATE: Column = Column::new("removal_work_files", "state", 2);
 
-/// Writes `files` as the job's rows, in place of any it had.
 pub fn put(transaction: &Transaction<'_>, job: JobId, files: &[RemovalFile]) -> rusqlite::Result<usize> {
     delete(transaction, job)?;
     let mut statement = transaction.prepare_cached(
@@ -40,7 +37,6 @@ pub fn put(transaction: &Transaction<'_>, job: JobId, files: &[RemovalFile]) -> 
     Ok(files.len())
 }
 
-/// Records how far the work on file `ordinal` of the job got.
 pub fn set(
     transaction: &Transaction<'_>,
     job: JobId,
@@ -61,7 +57,6 @@ pub fn delete(transaction: &Transaction<'_>, job: JobId) -> rusqlite::Result<usi
     )
 }
 
-/// The job's rows, by ordinal.
 pub fn of_job(connection: &Connection, job: JobId) -> rusqlite::Result<Vec<RemovalFile>> {
     let mut statement = connection.prepare_cached(
         "SELECT path, action, state, trash_ref FROM removal_work_files WHERE job_id = ?1 ORDER BY ordinal",
@@ -94,8 +89,8 @@ fn state_columns(state: &FileState) -> (&'static str, Option<&str>) {
     }
 }
 
-/// `path` as the system's own bytes: `u:` and its bytes on Unix, `w:` and
-/// its UTF-16 units little-endian on Windows.
+/// `u:` and its bytes on Unix, `w:` and its UTF-16 units little-endian on
+/// Windows.
 fn path_bytes(path: &std::path::Path) -> Vec<u8> {
     #[cfg(unix)]
     {
@@ -110,7 +105,7 @@ fn path_bytes(path: &std::path::Path) -> Vec<u8> {
     }
 }
 
-/// The path `bytes` hold; none when they are of another system's encoding.
+/// None when they are of another system's encoding.
 fn path_of(bytes: &[u8]) -> Option<PathBuf> {
     #[cfg(unix)]
     {

@@ -1,5 +1,4 @@
-//! A torrent job's torrent and progress, kept apart from its row so that
-//! reading jobs never loads them (schema v24).
+//! Kept apart from the job's row so that reading jobs never loads them.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -36,8 +35,8 @@ pub fn put(transaction: &Transaction<'_>, job: JobId, torrent: &TorrentRecord) -
     )
 }
 
-/// Rewrites the priorities alone; a job without a stored torrent fails as
-/// a missing parent, as a row whose job is missing does.
+/// A job without a stored torrent fails as a missing parent, as a row
+/// whose job is missing does.
 pub fn put_priorities(
     transaction: &Transaction<'_>,
     job: JobId,
@@ -159,7 +158,7 @@ fn ranks(priorities: &[FilePriority]) -> Vec<u8> {
     priorities.iter().map(|&priority| rank(priority)).collect()
 }
 
-/// The paths, each ended by a NUL, which no cleaned path holds.
+/// No cleaned path holds a NUL.
 fn split_placed(joined: &str) -> Vec<String> {
     let mut paths: Vec<String> = joined.split('\0').map(str::to_owned).collect();
     paths.pop();

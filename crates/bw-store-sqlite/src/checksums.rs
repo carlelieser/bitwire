@@ -1,6 +1,3 @@
-//! A job's checksum rows, written apart from the job's row. Scopes are
-//! stored as `whole` or `<start>-<end>`.
-
 use std::collections::HashMap;
 
 use bw_core::checksum::{Algorithm, Checksum, ChecksumOrigin, ChecksumScope, Digest};
@@ -12,7 +9,6 @@ use crate::codec::{Column, corrupt, from_sql_int, to_sql_int};
 
 pub const COLUMNS: &str = "job_id, algorithm, expected, actual, scope, origin, verified_at, resource_id";
 
-/// Replaces the job's rows with `checksums`, in order.
 pub fn put(transaction: &Transaction<'_>, job: JobId, checksums: &[Checksum]) -> rusqlite::Result<()> {
     let id = job.to_string();
     transaction.execute("DELETE FROM checksums WHERE job_id = ?1", [&id])?;
@@ -43,7 +39,6 @@ pub fn of_job(connection: &Connection, job: JobId) -> rusqlite::Result<Vec<Check
     rows.collect()
 }
 
-/// Every job's checksums, by job.
 pub fn by_job(connection: &Connection) -> rusqlite::Result<HashMap<String, Vec<Checksum>>> {
     let sql = format!("SELECT {COLUMNS} FROM checksums ORDER BY job_id, position");
     let mut statement = connection.prepare(&sql)?;
@@ -58,7 +53,6 @@ pub fn by_job(connection: &Connection) -> rusqlite::Result<HashMap<String, Vec<C
     Ok(grouped)
 }
 
-/// `COLUMNS` of the `checksums` table in a join.
 pub fn joined_columns() -> String {
     let columns: Vec<String> = COLUMNS
         .split(", ")
@@ -67,8 +61,6 @@ pub fn joined_columns() -> String {
     columns.join(", ")
 }
 
-/// The checksum in [`joined_columns`] from column `first` on; `None` for
-/// a job a left join found none for.
 pub fn joined(row: &Row<'_>, first: usize) -> rusqlite::Result<Option<Checksum>> {
     if row.get::<_, Option<String>>(first)?.is_none() {
         return Ok(None);
@@ -76,7 +68,6 @@ pub fn joined(row: &Row<'_>, first: usize) -> rusqlite::Result<Option<Checksum>>
     checksum_from_row(row, first).map(Some)
 }
 
-/// The checksum in `COLUMNS` from column `first` on.
 pub fn checksum_from_row(row: &Row<'_>, first: usize) -> rusqlite::Result<Checksum> {
     let scope: String = row.get(first + 4)?;
     let origin: String = row.get(first + 5)?;
