@@ -28,7 +28,7 @@ pub use environment::take_activation_token;
 pub use hand_over::{Handed, PATIENCE, SessionBus, hand_over_within};
 #[cfg(target_os = "linux")]
 pub use linux::hand_over;
-pub use report::{Observed, Parent};
+pub use report::{Observed, Parent, start_line};
 pub use start::{
     ARGUMENT, BusAddress, Given, SecondStart, Taken, VARIABLES, bus_address, second_start, taken, with_token,
 };

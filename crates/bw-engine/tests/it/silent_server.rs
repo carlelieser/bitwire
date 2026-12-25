@@ -67,6 +67,7 @@ impl Download {
             verifiers: Vec::new(),
             credentials: Arc::new(bw_testkit::fakes::MemoryCredentials::default()),
             random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
+            trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
         };
         let settings = Settings {
             checkpoint_interval: Duration::from_secs(3_600),

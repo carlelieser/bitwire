@@ -8,7 +8,9 @@ import { render } from "solid-js/web";
 
 import { AddWindow } from "../add/AddWindow";
 import { App } from "../App";
+import { startLocale } from "../i18n";
 import { LimitWindow } from "../limits/LimitWindow";
+import { engineGateway } from "../plugins/engineGateway";
 import { SettingsWindow } from "../settings/SettingsWindow";
 import { createClientSettingsFor } from "../settings/apply";
 import { FakeEngine } from "./engine";
@@ -27,6 +29,7 @@ if (root === null) {
 }
 const query = parseQuery(location.search);
 seedStorage(localStorage, query);
+startLocale({ locale: query.locale }, document.documentElement);
 document.documentElement.dataset["bitwirePreview"] = query.scenario;
 document.title = `bitwire-preview: ${query.scenario}`;
 
@@ -53,7 +56,7 @@ function mountWindow(window: PreviewWindow, element: HTMLElement): void {
   render(() => {
     const client = createClientSettingsFor(shell);
     if (window === "settings") {
-      return <SettingsWindow transport={transport} shell={shell} client={client} plugins={plugins} />;
+      return <SettingsWindow transport={transport} shell={shell} client={client} plugins={plugins} pluginsFor={scenario.hasEnginePlugins === true ? (methods) => engineGateway(transport, methods) : undefined} />;
     }
     if (window === "limit") {
       return <LimitWindow transport={transport} shell={shell} />;

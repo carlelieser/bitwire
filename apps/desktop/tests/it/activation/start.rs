@@ -45,13 +45,16 @@ const ACCENTED_TOKEN: &str = "gnome-shell/Bitwire Qé/2817-0-qa-guest_TIME1234";
 /// started from a shell: 36 bytes, all printable ASCII (QA-APP-18).
 const UNMATCHED_TOKEN: &str = "6f1c2d3e-4b5a-4c6d-8e7f-90a1b2c3d4e5";
 
+/// The path QA-APP-17 failed on: the second start's own environment check,
+/// then the hand-over's argument, then the running instance's.
 #[test]
 fn a_launcher_token_that_holds_the_entrys_name_reaches_the_main_window() {
     for token in [MATCHED_TOKEN, ACCENTED_TOKEN, UNMATCHED_TOKEN] {
         let activator = Arc::new(FakeActivator::default());
         let app = app(&activator);
+        let given = taken(environment(&[("XDG_ACTIVATION_TOKEN", token.as_bytes())])).given;
 
-        on_second_start(app.handle(), with_token(arguments(&[START]), Some(token)));
+        on_second_start(app.handle(), with_token(arguments(&[START]), given.token()));
 
         assert_eq!(activator.told(), [presented("main", Some(token))], "{token}");
     }
@@ -114,6 +117,19 @@ fn a_token_is_1_to_1024_bytes_of_utf_8_with_no_control_character() {
     assert_eq!(given_of("gnome\u{7}token"), given(Given::Rejected));
     assert_eq!(given_of("gnome\u{85}token"), given(Given::Rejected));
     assert_eq!(given_of(""), given(Given::None));
+}
+
+/// The limit counts bytes, not characters: "é" is two.
+#[test]
+fn the_token_limit_counts_bytes_not_characters() {
+    let given_of = |text: &str| second_start(vec![START.to_owned(), token_argument(text)]).activation;
+    let given = |given: Given| Activation::given(Trigger::SecondInstance, given);
+    let bytes_1024 = "t".repeat(1022) + "é";
+    let bytes_1025 = "t".repeat(1023) + "é";
+
+    assert_eq!(given_of(&bytes_1024), given(token(&bytes_1024)));
+    assert_eq!(bytes_1025.chars().count(), 1024);
+    assert_eq!(given_of(&bytes_1025), given(Given::Rejected));
 }
 
 #[test]

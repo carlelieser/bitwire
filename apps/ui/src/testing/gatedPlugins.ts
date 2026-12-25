@@ -3,6 +3,7 @@
 
 import type { JobView, ProbeResult } from "../engine/rpc.gen";
 import type { PluginGateway } from "../plugins/gateway";
+import type { PluginPart } from "../plugins/parts";
 import type { JobPluginFields, PluginChangedEvent, ProbePluginFields } from "../plugins/wire";
 
 export interface GatedCall {
@@ -12,12 +13,14 @@ export interface GatedCall {
   refuse: (error: unknown) => void;
 }
 
-type Method = Exclude<keyof PluginGateway, "isAvailable" | "jobFields" | "probeFields" | "listen">;
+type Method = Exclude<keyof PluginGateway, "isAvailable" | "has" | "jobFields" | "probeFields" | "listen">;
 
 const METHODS: readonly Method[] = ["list", "ui", "options", "invoke", "getSettings", "setSettings", "enable", "disable", "uninstall", "grant", "revoke", "update", "inspect", "install", "logs", "run", "answer", "planSteps"];
 
 export class GatedPlugins {
   readonly calls: GatedCall[] = [];
+  /** Parts the engine does not serve. */
+  readonly absent = new Set<PluginPart>();
   private readonly listeners = new Set<(event: PluginChangedEvent) => void>();
   fields: (job: JobView) => JobPluginFields = () => ({});
   probed: (probe: ProbeResult) => ProbePluginFields = () => ({});
@@ -30,6 +33,7 @@ export class GatedPlugins {
     this.gateway = {
       ...(gated as Pick<PluginGateway, Method>),
       isAvailable: true,
+      has: (part) => !this.absent.has(part),
       jobFields: (job) => this.fields(job),
       probeFields: (probe) => this.probed(probe),
       listen: (listener) => {

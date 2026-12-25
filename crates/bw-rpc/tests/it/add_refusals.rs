@@ -5,7 +5,9 @@
 use crate::support::{Peer, URL};
 use serde_json::{Value, json};
 
-const MAGNET: &str = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567";
+/// An input no protocol of the test engine takes, and not a torrent, which
+/// the torrent gate refuses before the engine looks (A-89).
+const UNSUPPORTED: &str = "gopher://nowhere.invalid/file.bin";
 const PLAIN: &str = "http://example.com/file.bin";
 const GONE_QUEUE: &str = "01HF8Q2K0000000000000000QQ";
 
@@ -69,8 +71,9 @@ fn signed_in(input: &str) -> Value {
 
 /// The call's options and each row's own come before any row's input.
 fn option_cases() -> Vec<Case> {
-    let shared_overwrite = json!({ "inputs": [MAGNET], "options": { "conflict": "overwrite" } });
-    let own_overwrite = json!({ "inputs": [{ "input": MAGNET, "options": { "conflict": "overwrite" } }] });
+    let shared_overwrite = json!({ "inputs": [UNSUPPORTED], "options": { "conflict": "overwrite" } });
+    let own_overwrite =
+        json!({ "inputs": [{ "input": UNSUPPORTED, "options": { "conflict": "overwrite" } }] });
     vec![
         Case::new(
             "shared overwrite",
@@ -84,24 +87,24 @@ fn option_cases() -> Vec<Case> {
         ),
         Case::new(
             "row 0's checksum before row 1's input",
-            json!({ "inputs": [{ "input": URL, "checksum": "nope0" }, MAGNET] }),
+            json!({ "inputs": [{ "input": URL, "checksum": "nope0" }, UNSUPPORTED] }),
             invalid(),
         )
         .saying("nope0"),
         Case::new(
             "row 1's checksum before row 0's input",
-            json!({ "inputs": [MAGNET, { "input": URL, "checksum": "nope1" }] }),
+            json!({ "inputs": [UNSUPPORTED, { "input": URL, "checksum": "nope1" }] }),
             invalid(),
         )
         .saying("nope1"),
         Case::new(
             "row 0's credentials before row 1's input",
-            json!({ "inputs": [signed_in(PLAIN), MAGNET] }),
+            json!({ "inputs": [signed_in(PLAIN), UNSUPPORTED] }),
             credentials_at("inputs[0].options.credentials"),
         ),
         Case::new(
             "row 1's credentials before row 0's input",
-            json!({ "inputs": [MAGNET, signed_in(PLAIN)] }),
+            json!({ "inputs": [UNSUPPORTED, signed_in(PLAIN)] }),
             credentials_at("inputs[1].options.credentials"),
         ),
     ]
@@ -113,32 +116,32 @@ fn engine_cases() -> Vec<Case> {
     vec![
         Case::new(
             "the first of two unsupported inputs",
-            json!({ "inputs": [MAGNET, { "input": MAGNET }] }),
+            json!({ "inputs": [UNSUPPORTED, { "input": UNSUPPORTED }] }),
             unsupported_at("inputs[0]"),
         ),
         Case::new(
             "an unsupported entry after a good input",
-            json!({ "inputs": [URL, { "input": MAGNET }, MAGNET] }),
+            json!({ "inputs": [URL, { "input": UNSUPPORTED }, UNSUPPORTED] }),
             unsupported_at("inputs[1].input"),
         ),
         Case::new(
             "a row's name before its input",
-            json!({ "inputs": [{ "input": MAGNET, "name": "a/b.pdf" }] }),
+            json!({ "inputs": [{ "input": UNSUPPORTED, "name": "a/b.pdf" }] }),
             invalid(),
         ),
         Case::new(
             "row 0's name before row 1's input",
-            json!({ "inputs": [named("a/b.pdf"), MAGNET] }),
+            json!({ "inputs": [named("a/b.pdf"), UNSUPPORTED] }),
             invalid(),
         ),
         Case::new(
             "row 0's input before row 1's name",
-            json!({ "inputs": [MAGNET, named("a/b.pdf")] }),
+            json!({ "inputs": [UNSUPPORTED, named("a/b.pdf")] }),
             unsupported_at("inputs[0]"),
         ),
         Case::new(
             "the input before a queue that is gone",
-            json!({ "inputs": [MAGNET], "options": { "queue": GONE_QUEUE } }),
+            json!({ "inputs": [UNSUPPORTED], "options": { "queue": GONE_QUEUE } }),
             unsupported_at("inputs[0]"),
         ),
     ]

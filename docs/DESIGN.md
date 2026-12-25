@@ -39,7 +39,7 @@ Bitwire is a download manager people leave running for hours. The interface is a
 - In a right-to-left language the window mirrors: sidebar on the right, detail pane on the left, columns and text from the right, direction icons reversed, dialog buttons in the system's RTL order, progress and the segment map filling from the right, shortcut hints on the left. Values keep their own direction; icons that show a thing, not a direction, don't mirror.
 - Labels, buttons, headings, and messages hold text 40% longer than English without clipping; only names, paths, links, and hosts are cut, in the middle, with the whole value in a tooltip.
 - Two development-only test locales, a 40%-longer bracketed pseudo-locale and a right-to-left one, verify NFR-C4 by screenshots of the main window, the add dialog, Settings, the palette, the detail pane, and a confirmation: no English left, nothing clipped.
-- This is not built yet: until it is, the app's text is written in its code, only some numbers and times follow the system's format, values in a sentence are not set apart by direction, and the layout does not mirror.
+- Built so far: the catalogue, both test locales, and the Start failed screen. Until every screen is extracted, the other screens' text is written in their code, only some numbers and times follow the system's format, values in their sentences are not set apart by direction, and a stylesheet that still uses a physical left or right does not mirror.
 
 ### Visual foundations
 

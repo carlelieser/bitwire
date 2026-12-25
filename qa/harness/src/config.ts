@@ -30,6 +30,8 @@ export type HarnessConfig = {
   /** Where run folders are written: `<runsDir>/<date>-<platform>-<sha>/`. */
   runsDir: string;
   mainCommit: string;
+  /** Optional: a build of an earlier commit (the same files as `--build`), for scenarios that open a data folder an earlier version made. */
+  olderBuildDir?: string;
 };
 
 export class ConfigError extends Error {}

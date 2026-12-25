@@ -2,7 +2,9 @@
 
 use std::sync::Arc;
 
-use bitwire_desktop::activation::{Activation, Observed, Parent, Trigger, with_token};
+use bitwire_desktop::activation::{
+    Activation, Given, Observed, Parent, Trigger, start_line, taken, with_token,
+};
 use bitwire_desktop::{on_second_start, settings_window};
 
 use super::fakes::{FakeActivator, START, app, arguments, asked_anew, presented};
@@ -138,4 +140,30 @@ fn an_empty_token_argument_is_none_given() {
 
     let lines = activator.lines();
     assert!(lines[0].contains(" token=false "), "{lines:?}");
+}
+
+/// A-114: only the process that refused a token says `rejected`. A second
+/// start writes it from its own environment check, hands nothing over, and
+/// the running instance's raise line says `false`.
+#[test]
+fn a_second_start_that_refuses_its_token_says_so_itself_and_the_raise_says_false() {
+    for refused in [&b"tab\tbetween"[..], b"delete\x7fafter", b"not\xffutf-8"] {
+        let activator = Arc::new(FakeActivator::default());
+        let app = app(&activator);
+        let given = taken(|name: &str| (name == "XDG_ACTIVATION_TOKEN").then(|| refused.to_vec())).given;
+
+        let second = start_line(&given);
+        on_second_start(app.handle(), with_token(arguments(&[START]), given.token()));
+
+        assert_eq!(second, Some("debug window.start token=rejected"));
+        let lines = activator.lines();
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert!(lines[0].contains(" token=false "), "{lines:?}");
+    }
+}
+
+#[test]
+fn a_start_given_a_token_or_none_writes_no_start_line() {
+    assert_eq!(start_line(&Given::Token("launcher-token".to_owned())), None);
+    assert_eq!(start_line(&Given::None), None);
 }

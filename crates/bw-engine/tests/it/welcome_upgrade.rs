@@ -71,6 +71,7 @@ async fn start(data: &Path, folder: &Path) -> Engine {
         verifiers: Vec::new(),
         credentials: Arc::new(MemoryCredentials::default()),
         random: Arc::new(SeededRandom::default()),
+        trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
     };
     let settings = Settings::new(folder.to_owned());
     Engine::start(ports, settings, Layers::default())

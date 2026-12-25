@@ -45,6 +45,7 @@ impl Fakes {
             verifiers: vec![Arc::new(FnvVerifier::default())],
             credentials: Arc::new(MemoryCredentials::default()),
             random: self.random.clone(),
+            trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
         }
     }
 }

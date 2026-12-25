@@ -2,7 +2,7 @@
 
 The **Release** workflow (`.github/workflows/release.yml`) builds the desktop
 bundle on all six targets in [ARCHITECTURE §15](ARCHITECTURE.md#15-build-and-release).
-Each bundle holds the app, `bitwired`, and `bitwire`.
+Each bundle holds the app, `bitwired`, `bitwire`, and `bitwire-nmhost`.
 
 | Platform      | Packages                |
 | ------------- | ----------------------- |
@@ -62,6 +62,11 @@ packages are uploaded as workflow artifacts. Nothing is published.
   WebDriver server QA drives the macOS app through
   ([ADR-0014](adr/0014-end-to-end-qa-in-vms.md)). The Release workflow runs
   it too.
+- [ ] Run `cargo xtask check-bundled-binaries`: the workflow builds and
+  stages, and the release Tauri config names, every binary
+  [ARCHITECTURE §15](ARCHITECTURE.md#15-build-and-release) puts in the
+  bundle (the list is `BUNDLED` in `xtask/src/bundled_binaries.rs`). The
+  Release workflow runs it too.
 
 ## Signing
 
@@ -147,6 +152,14 @@ of `route.h` acknowledge the University of California, Berkeley and its
 contributors. APSL-2.0 is not accepted for a package yet (TODO, "Needs
 the maintainer"): no macOS package ships the feature until that is
 decided.
+
+The front end also bundles npm packages, which cargo-deny does not see. Only
+the package below is listed so far; the licences of the other bundled npm
+packages are not yet audited or listed (#392):
+
+| Component | License | Notice to carry | Packages |
+| --- | --- | --- | --- |
+| `@fluent/bundle` 0.19.1 (Mozilla) | Apache-2.0 | the Apache License 2.0 text; the package ships no `NOTICE` file | all |
 
 ## Still to do
 
