@@ -2,7 +2,8 @@
 
 import { createSignal, Show } from "solid-js";
 
-import { Button, ConfirmDialog } from "../components";
+import { Button, ConfirmDialog, FieldMessage } from "../components";
+import { unknownOutcome } from "../engine/errors";
 import { restore, type Stores } from "./actions";
 import type { Section } from "./catalog";
 import { sectionRestoreBlock } from "./categories/restore";
@@ -17,7 +18,7 @@ export function RestoreDefaults(props: Stores & { section: Section }) {
       <Button disabled={!isEnabled()} onClick={() => setAsking(true)}>
         Restore defaults
       </Button>
-      <Show when={problem()}>{(text) => <p role="alert">{text()}</p>}</Show>
+      <Show when={problem()}>{(text) => (text() === unknownOutcome() ? <FieldMessage id="restore-message" severity="warning" text={text()} /> : <p role="alert">{text()}</p>)}</Show>
       <Show when={isAsking()}>
         <ConfirmDialog
           title={`Restore defaults for ${props.section.label}?`}

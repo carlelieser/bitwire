@@ -426,7 +426,7 @@ RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
 
 ### F-2.5 Proxies — `MVP` · FR-T11
 
-Proxies are decided as this section says, but built only in part (see [TODO](TODO.md)): for now a manual HTTP, HTTPS, or SOCKS5 proxy works when set with `bitwire config set` (`proxy.mode manual`, `proxy.manual.host`, `proxy.manual.port`), with the bypass list (`proxy.bypass`), without a sign-in; the update check doesn't use the proxy yet and connects directly; the system proxy, credentials, and Settings → Proxies are not built yet, so with `proxy.mode` left at its default every connection goes direct.
+Proxies are decided as this section says, but built only in part (see [TODO](TODO.md)): for now a manual HTTP, HTTPS, or SOCKS5 proxy works when set in Settings → Proxies or with `bitwire config set` (`proxy.mode manual`, `proxy.manual.host`, `proxy.manual.port`), with the bypass list (`proxy.bypass`), without a sign-in; the update check doesn't use the proxy yet and connects directly; the proxy sign-in in Settings, **Test proxy**, and the system proxy are not built yet, so with `proxy.mode` left at its default every connection goes direct.
 
 - System proxy by default, including PAC/WPAD through the OS resolver
   (WinHTTP, CFNetwork, the XDG desktop portal; `*_PROXY` environment
@@ -1749,6 +1749,40 @@ position, text, and action for each message.
 - A surface's own content never reports through a toast or OS notification.
 - Modal alert dialogs are reserved for destructive confirmations (Cancel,
   Remove with the delete-file question, F-3.2).
+- An action whose outcome is unknown, because the connection to the engine
+  closed before the engine answered (the shell marks its rejection
+  `outcome: "unknown"`, [ARCHITECTURE §10.1](ARCHITECTURE.md#101-desktop-tauri-2)),
+  shows where that action's failure would show (toast or inline), in the
+  warning style, never as a failure, and with no retry button: a retry could
+  repeat an action that happened. By kind:
+  - Add: "Bitwire lost its connection to the engine before hearing back, so
+    {n} downloads may or may not have been added. Check the list once it
+    reconnects, before adding them again." For one: "…so {name} may or may
+    not have been added. …"; for one whose name is not known, "1 download".
+  - Job action: "Bitwire lost its connection to the engine before hearing
+    back, so {name} may or may not have been {paused / resumed / removed /
+    moved / retried / restarted / re-downloaded}. Check it once Bitwire
+    reconnects." For several: "{n} downloads may or may not have been
+    {verb}." A move or removal sent in runs counts in {n} only the run that
+    was lost; the runs never sent are told in the same toast, "{m} more
+    weren't {verb}." ("1 more wasn't {verb}." for one), and the runs already
+    done are not counted.
+  - Settings change: "Bitwire lost its connection to the engine before
+    hearing back, so {setting} may or may not have been saved. Check it once
+    Bitwire reconnects." {setting} is the row's label; the row then shows what
+    the engine reports after it reconnects.
+  - A welcome step's write: "Bitwire lost its connection to the engine before
+    hearing back, so {step}'s choices may or may not have been saved. Check
+    them once Bitwire reconnects." {step} is the step's name; the alert keeps
+    **Try again** and never says the settings haven't changed.
+  - Anything else, Reset all settings and Restore defaults among them:
+    "Bitwire lost its connection to the engine before hearing back, so it
+    can't tell whether that worked. Check once it reconnects."
+- A call the shell never sent, because the connection had already closed or
+  the write failed, is a failure the window states as one: it was not done.
+- Restart engine whose stop fails leaves the engine running and the window as
+  it was, with a toast where Restart was pressed: "Bitwire couldn't restart
+  the engine: {reason}. It's still running."
 
 **Engine errors.** A refused call reaches the window as the engine's code,
 message, and data ([ARCHITECTURE §9.3](ARCHITECTURE.md#93-errors)), never as
@@ -2037,8 +2071,11 @@ the code and data.
 | `⌘/Ctrl+C` | Copy URL(s) |
 | `⌘/Ctrl+E` | Edit |
 
-With two or more rows selected, the detail pane shows "{n} selected",
-combined size and progress, and buttons for every applicable action.
+With two or more rows selected, the detail pane shows "{n} selected" ({n} in the
+system's number format), combined size and progress, and buttons for every
+applicable action, in the context menu's order and groups, with **Cancel…** and
+**Remove…** last; those that don't fit its width go into a **More** menu button
+at the end, and none is left out.
 
 **Row action button:** one icon button at the end of the State column,
 visible while the row is hovered, focused, or selected:
@@ -2212,7 +2249,8 @@ are not updated until scrolled into view.
    for batch, Done, or Failed with reason.
 5. **Details**: Folder (path, **Reveal**), URL (**Copy**), Queue, Category,
    Added, Completed, Type (MIME), Resumable (Yes or No, from range support).
-   With `folderKept`, an info line under the folder: "Saved here: the
+   The Folder row's **Reveal** shows the job's file, as the row's does, so it
+   is off while the job has no folder or no file to show. With `folderKept`, an info line under the folder: "Saved here: the
    {category} category's folder path would be too long." ({category} the
    category's label, else its id)
 6. **Plugin panels** (v0.2): one section per plugin `jobPanels` entry whose
@@ -2775,12 +2813,12 @@ policy." The same sentences stand under a locked row in Settings.
 
 | Setting | Control | Default | Key |
 | --- | --- | --- | --- |
-| Mode | Radio: System, Manual, None | System | `proxy.mode` |
-| Type, host, port | Select (HTTP, HTTPS, SOCKS5), text, number; Manual only | — | `proxy.manual.type`, `.host`, `.port` |
-| Username, password | Text, password; stored via `CredentialPort` | — | keychain |
+| Mode | Radio: System, Manual, None; info line under it for System (the system's proxy, its configuration script, none, or unreadable); help "Changes apply to new connections at once, including those of downloads already running."; "Update checks use this computer's proxy settings, not these, for now." until the update check follows Bitwire's proxy setting. This is not built yet: until the system proxy is, the info line for System reads "Bitwire doesn't use this computer's proxy settings yet, so downloads connect directly." | System | `proxy.mode` |
+| Type, host, port | Select (HTTP, HTTPS, SOCKS5), text, number; shown for Manual only; "Enter a host name or address, such as proxy.example.com.", "Enter a port from 1 to 65535.", and for a port the engine won't use "That port can't be used for a proxy. Enter another port."; Manual takes effect once both are valid ("Enter the proxy's host and port to use it."); "A host or port typed without the other stays in its field until Settings closes, and isn't used." | — | `proxy.manual.type`, `.host`, `.port` |
+| User name, password | Text, password; Manual only; a saved password reads "Saved" with **Clear** and is never shown; stored via `CredentialPort`. This is not built yet: until it is, Settings has no User name or Password rows. | — | keychain |
 | Resolve DNS through proxy | Switch, SOCKS5 only | On | `proxy.remote_dns` |
-| Bypass | Text area, one host per line | Empty | `proxy.bypass` |
-| **Test proxy** | Button; result as an inline alert under it: success ("Connected in 84 ms") or error with the reason | — | — |
+| Bypass | Text area, one per line: a host, `*.domain` or `.domain`, an address, or a CIDR range; loopback always goes direct; at most 256; shown for System and Manual; "Downloads from these go directly, not through the proxy."; "Line {n} isn't a host, a *.domain, an address, or an address range."; "There can be at most 256 bypass entries." | Empty | `proxy.bypass` |
+| **Test proxy** | Button; connects through the settings in force to `example.com:443` within 10 s; result as an inline alert under it: "Connected through the proxy in 84 ms.", "This connection goes directly, not through a proxy.", or the reason it failed. This is not built yet: until it is, Settings has no **Test proxy** button. | — | — |
 
 **Browser integration:** *Show the add dialog for captured downloads*
 (select: Always, Only when needed, Never; default Only when needed;
@@ -4062,7 +4100,7 @@ bitwire config set connections.per_job 12
   `engine restart`), `integrate`, and from
   v0.2 `rule`, `plugin` (including `plugin action` and `plugin run`), and
   `job answer`; plus `completions`.
-- Of these, `config`, `ls`, `show`, `pause`, `resume`, `retry`, `rm`, `mv`, and `limit` are built; the others are not yet (see [TODO](TODO.md)): until they are, `bitwire` refuses them as unrecognized subcommands, exit `2`.
+- Of these, `config`, `ls`, `show`, `pause`, `resume`, `retry`, `rm`, `mv`, and `limit` are built, and `add` without its duplicate question on a terminal and without `--name`, `--header`, `--user`, `--paused`, and `--private` (it asks no question: `--on-duplicate` decides, `skip` when left out); the others are not yet (see [TODO](TODO.md)): until they are, `bitwire` refuses them as unrecognized subcommands, exit `2`.
 - Exit codes: `0` success, `1` failure, `2` usage, `3` engine unavailable, `4` checksum mismatch, `130` interrupted.
 - Shell completions for bash, zsh, fish, PowerShell.
 
@@ -4086,7 +4124,7 @@ bitwire config set connections.per_job 12
 
 | Command | Human output and behavior |
 | --- | --- |
-| `add <url>…` | `Added 01HF8Q2K  big.iso  4.4 GiB → ~/iso  [night]`. Duplicates: TTY prompt *skip / add again / replace*; otherwise `--on-duplicate skip\|add\|replace`, default `skip`, printing `Skipped big.iso (already 01HF8Q2K)` with exit `0`. Flags: `--dir`, `--name`, `--queue`, `--checksum`, `--header`, `--user`, `--paused`, `--private` |
+| `add <url>…` | `Added 01HF8Q2K  big.iso  4.4 GiB → ~/iso  [night]`: an unknown size is left out (`Added 01HF8Q2K  big.iso → ~/iso`), `[queue]` is shown only when it is not the default queue, and the home folder is written `~`; `--json` prints the `job.add` result, the folder in full. Duplicates: TTY prompt *skip / add again / replace*; otherwise `--on-duplicate skip\|add\|replace`, default `skip`, printing `Skipped big.iso (already 01HF8Q2K)` with exit `0`. Each link is sent with an add key of its own, so a reply lost to a dropped connection is sent again once, with the same keys, and adds nothing twice; a random source that fails ends the command before anything is sent, exit `1`. With several links, a link the engine refuses is that link's `error: {link}: {reason}` and the others are added, per *Partial failure*; with one, its reason alone, exit `2` for a link no protocol takes. `--dir` is sent as an absolute folder, a relative one from where the command runs. `--checksum` is one file's: with several links it is `error: --checksum is one file's, so it takes one link` / `hint: add each link with its own checksum in a command of its own.`, exit `2`, before the engine is asked. Flags: `--dir`, `--name`, `--queue`, `--checksum`, `--header`, `--user`, `--paused`, `--private` |
 | `ls` | Non-terminal jobs by default; `--all` adds history; `--limit N`. Filters: `--state downloading\|queued\|waiting\|paused\|completed\|failed`, `--queue`, `--category`, `--search`. Columns `ID` (the shortest prefix unique among all jobs, at least 8 characters, as every printed id is), `NAME`, `SIZE`, `PROGRESS`, `SPEED`, `ETA`, `STATE`; names truncated in the middle on a TTY, untruncated when piped. `SPEED` and `ETA` are decided but not yet filled: until live rates reach the CLI, they print `-` for every job and `--json` leaves them out. `STATE` reads `downloading`, `queued`, `waiting`, `paused`, `completed`, or `failed`. `--state` takes those names, repeated or comma-separated; `--queue` takes a queue's name ignoring case; one that names no queue is `error: no queue named {name}` / `hint: run 'bitwire queue ls' to list them.`, exit `2`. No rows: `No downloads.` on stderr, empty stdout |
 | `show <id>` | Detail pane sections as text: Overview, Sources, Connections, Checksums, Request (names only: `(values hidden)` for headers, `(hidden)` after a sign-in's scheme), and the last 20 log lines; an empty section reads `none`; `--log` prints the full log; when the engine or the tail left earlier entries out, `(earlier entries are not shown)` comes first. A log line is `{UTC time}  {level}  {event words}[: message]` |
 | `pause <job>…`, `resume <job>…`, `retry <job>…` | One line per job: `Paused 01HF8Q2K big.iso`, `Resumed …`, `Retried …`. A job the command does not apply to in its state is `error: {id} can't be paused while completed`; one the engine no longer has, `error: {id} is gone` |
@@ -4173,8 +4211,8 @@ end. Its rows carry
 - A job is named as everywhere (*Job references*); each reference is resolved before anything changes, and a job named twice is changed once. A reference that fails is that input's failure. With one input it ends the command with its own status (`2` for text that is no id, an ambiguous prefix, or one that matches none); with several, the others still go through, each failure is an `error:` line, and the last line is `{Verb} {k} of {n}.` on stderr, exit `1`. `-q` keeps the `error:` lines and the status.
 - Every id printed, in a line or an error, is cut as *Job references* says; the lengths are read after the command, and for `rm`, before the removal.
 - `rm`: off a terminal without `--yes` it ends before the engine is asked (exit `2`). A download that is not finished and no `--cancel` is `error: {id} isn't finished` / `hint: add --cancel to remove it and delete its partial data.`, exit `2`, and nothing is removed; each reference that matches nothing is told before it. Every reference is resolved first; each that matches nothing prints its `error:` line, and its `hint:` line when it has one, before the question, which asks only about the downloads matched, and when none matched there is no question. The question is `Remove {n} downloads: {what happens}? [y/N]`, or `Remove 1 download: {what happens}? [y/N]` for one, where what happens is `keep finished files` or `move finished files to the Trash` and, for unfinished downloads, `delete the partial data of {k}`; anything but `y` or `yes` says `Nothing removed.` on stderr and exits with the status of the references that failed (`2`), else `0`. Finished and unfinished downloads are removed in two `job.remove` calls, each naming its group. A removed job whose data the disk would not let go is an `error:` line (`{id} was removed, but its data stays where it was`).
-- `limit`: a speed is a number with an optional unit per second, in either case: `K`, `M`, `G` decimal and `Ki`, `Mi`, `Gi` binary, with an optional `B` and `/s` (`5M`, `512Ki`, `1.5GB/s`); a bare number is MB/s, as in the palette. The byte mark is `B` only: `5Mb` is `error: '5Mb' is not a speed` / `hint: Bitwire's speeds are in bytes: use 5M or 5MB, or off.`, exit `2`. A limit of 0 is `error: a limit of 0 would stop every download` / `hint: use 'bitwire limit off' to remove the limit, or 'bitwire pause' to stop downloads.`, exit `2`. A speed above 100 GB/s is `error: '{text}' is out of range` / `hint: give a speed of at most 100 GB/s, or off.`, exit `2`. `off` removes the limit. Setting prints `Limit set to 4.8 MiB/s` or `Limit removed`, and with `--queue`, `Limit of queue night set to 4.8 MiB/s`. A speed that is none is `error: '{text}' is not a speed` / `hint: give a number with a unit per second, such as 5M or 512Ki, or off.`, exit `2`, before the engine is asked; one the engine refuses prints its reason, exit `2`. Without a speed, a table `LIMIT`, `SPEED` of `all downloads` and each `queue {name}`; `--queue` prints only that queue.
-- Exit codes of a failed call, from the engine's typed error: a value or reference it refuses (`invalid_params`, `invalid_input`, `not_found`) is `2`; a connection that fails or goes unanswered is `3`; any other error is `1`.
+- `limit`: a speed is a number with an optional unit per second, in either case: `K`, `M`, `G` decimal and `Ki`, `Mi`, `Gi` binary, with an optional `B` and `/s` (`5M`, `512Ki`, `1.5GB/s`); a bare number is MB/s, as in the palette. The byte mark is `B` only: `5Mb` is `error: '5Mb' is not a speed` / `hint: Bitwire's speeds are in bytes: use 5M or 5MB, or off.`, exit `2`. A limit of 0 is `error: a limit of 0 would stop every download` / `hint: use 'bitwire limit off' to remove the limit, or 'bitwire pause' to stop downloads.`, exit `2`. A speed above 0 but below 1 B/s, such as `0.5B`, is `error: '{text}' is below 1 B/s` / `hint: give at least 1 B/s, or off to remove the limit.`, exit `2`, before the engine is asked. A speed above 100 GB/s is `error: '{text}' is out of range` / `hint: give a speed of at most 100 GB/s, or off.`, exit `2`. `off` removes the limit. Setting prints `Limit set to 4.8 MiB/s` or `Limit removed`, and with `--queue`, `Limit of queue night set to 4.8 MiB/s`. A speed that is none is `error: '{text}' is not a speed` / `hint: give a number with a unit per second, such as 5M or 512Ki, or off.`, exit `2`, before the engine is asked; one the engine refuses prints its reason, exit `2`. Without a speed, a table `LIMIT`, `SPEED` of `all downloads` and each `queue {name}`; `--queue` prints only that queue.
+- Exit codes of a failed call, from the engine's typed error: a value, link, or reference it refuses (`invalid_params`, `invalid_input`, `not_found`, `unsupported_locator`) is `2`; a connection that fails or goes unanswered is `3`; any other error is `1`.
 - `--json`: `pause`, `resume`, `retry`, and `mv` print the `job.pause`, `job.resume`, `job.retry`, `job.move` result exactly (with inputs that failed, the result of the others, then the failures on stderr and exit `1`); `limit N` prints the `engine.setLimits` result, or with `--queue` the `queue.update` result. `rm` prints one `job.remove` result that adds up its two calls (`api/cli/rm.json`), and `limit` with no speed `{"download", "queues"}` (`api/cli/limit.json`: `download` is bytes per second or `null`, left out with `--queue`, and `queues` are `queue.list`'s views).
 
 `--help` groups commands as Downloads (`add`, `get`, `ls`, `show`),

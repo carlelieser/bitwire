@@ -30,16 +30,19 @@ use inbox::Inbox;
 
 #[derive(Debug)]
 pub enum ClientError {
+    /// The connection failed once the call was sent: the engine may have
+    /// done it.
     Io(io::Error),
+    /// The connection had closed, or failed as the call was written: the
+    /// call never reached the engine, which did not do it.
+    NotSent(io::Error),
     /// The engine answered with an error.
     Rpc(RpcError),
     /// The engine's reply was not valid for the request.
     Protocol(String),
     /// The call is larger than one message holds: it was not sent, and the
     /// connection stays.
-    TooLarge {
-        len: usize,
-    },
+    TooLarge { len: usize },
 }
 
 /// A refusal reads as the engine's message alone; its code and data stay in
@@ -47,7 +50,7 @@ pub enum ClientError {
 impl fmt::Display for ClientError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Io(error) => write!(formatter, "connection failed: {error}"),
+            Self::Io(error) | Self::NotSent(error) => write!(formatter, "connection failed: {error}"),
             Self::Rpc(error) => formatter.write_str(&error.message),
             Self::Protocol(message) => write!(formatter, "bad reply from engine: {message}"),
             Self::TooLarge { len } => write!(
@@ -59,6 +62,16 @@ impl fmt::Display for ClientError {
 }
 
 impl std::error::Error for ClientError {}
+
+impl ClientError {
+    /// As this error, for a call that never reached the engine.
+    fn unsent(self) -> Self {
+        match self {
+            Self::Io(error) => Self::NotSent(error),
+            other => other,
+        }
+    }
+}
 
 impl From<io::Error> for ClientError {
     fn from(error: io::Error) -> Self {
@@ -98,6 +111,12 @@ pub fn read_token(data_dir: &Path) -> io::Result<String> {
 impl Client {
     pub async fn connect(endpoint: &Endpoint) -> io::Result<Self> {
         Ok(Self::over(transport::connect(endpoint).await?))
+    }
+
+    /// Whether the connection has closed: its reader has ended, and every
+    /// call on it fails.
+    pub fn is_closed(&self) -> bool {
+        self.reading.is_finished()
     }
 
     /// A client on an already-open connection, such as an in-memory pipe.
@@ -142,10 +161,10 @@ impl Client {
 
     pub async fn call(&self, method: &str, params: Value) -> Result<Value, ClientError> {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed) + 1;
-        let reply = self.inbox.expect(id)?;
+        let reply = self.inbox.expect(id).map_err(ClientError::unsent)?;
         if let Err(error) = self.send(Request::new(Id::Number(id), method, params)).await {
             self.inbox.forget(id);
-            return Err(error);
+            return Err(error.unsent());
         }
         let response = reply.await.map_err(|_| inbox::gone())??;
         match (response.result, response.error) {

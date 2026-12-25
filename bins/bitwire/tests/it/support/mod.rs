@@ -4,6 +4,8 @@
 use std::sync::Arc;
 
 #[cfg(unix)]
+pub mod adding;
+#[cfg(unix)]
 pub mod changes;
 #[cfg(unix)]
 pub mod changing;
@@ -238,6 +240,33 @@ pub async fn run_asking<C: Connect>(
     let mut typed = std::io::Cursor::new(answers.to_owned());
     let code = {
         let mut console = Console::new(&mut out, &mut err).asking(terminals, &mut typed);
+        let args = std::iter::once("bitwire")
+            .chain(args.iter().copied())
+            .map(Into::into);
+        bitwire::run(args, &mut console, connector).await
+    };
+    Ran {
+        code,
+        out: String::from_utf8(out).expect("UTF-8"),
+        err: String::from_utf8(err).expect("UTF-8"),
+    }
+}
+
+/// A random source that always fails.
+struct NoRandom;
+
+impl bitwire::KeySource for NoRandom {
+    fn fill(&mut self, _: &mut [u8]) -> Result<(), String> {
+        Err("no random source".to_owned())
+    }
+}
+
+/// A run whose random source fails, so no add key can be made.
+pub async fn run_without_keys<C: Connect>(args: &[&str], connector: impl FnOnce(&GlobalArgs) -> C) -> Ran {
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let mut keys = NoRandom;
+    let code = {
+        let mut console = Console::new(&mut out, &mut err).with_keys(&mut keys);
         let args = std::iter::once("bitwire")
             .chain(args.iter().copied())
             .map(Into::into);

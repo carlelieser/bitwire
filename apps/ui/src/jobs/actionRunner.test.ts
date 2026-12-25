@@ -108,7 +108,7 @@ describe("moveRunner", () => {
   it("names the reason in a toast when the engine refuses", async () => {
     const queue = new ToastQueue();
     const api = new EngineApi({ call: () => Promise.reject(new Error("no such queue")) } as unknown as EngineTransport);
-    await moveRunner(api, queue)("moveToQueue", ["a", "b"], "gone");
+    await moveRunner(api, { queue })("moveToQueue", ["a", "b"], "gone");
 
     expect(queue.items.map((toast) => toast.message)).toEqual(["Bitwire couldn't move 2 downloads: no such queue"]);
   });

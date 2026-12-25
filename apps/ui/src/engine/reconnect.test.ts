@@ -4,10 +4,10 @@ import type { Connection } from "./connection";
 import { startReconnecting } from "./reconnect";
 import type { EngineInfo, EngineTransport } from "./transport";
 
-const info: EngineInfo = { engine: "0.0.0", apiVersion: 1, dataDir: "/data", methods: [] };
+const info: EngineInfo = { engine: "0.0.0", apiVersion: 1, dataDir: "/data", methods: [], generation: 1 };
 
 function transport(connect: () => Promise<EngineInfo>): EngineTransport {
-  return { connect, restart: connect, watch: () => () => undefined, call: () => Promise.resolve(null), listen: () => () => undefined };
+  return { connect, restart: connect, watch: () => () => undefined, call: () => Promise.resolve(null), listen: () => () => undefined, generation: () => 1 };
 }
 
 describe("startReconnecting", () => {
