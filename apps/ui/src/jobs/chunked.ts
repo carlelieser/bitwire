@@ -56,7 +56,8 @@ export class LostRun extends Error {
   readonly lost: Lost;
 
   constructor(lost: Lost) {
-    super("lost run");
+    // No message: it is never shown; `failedActionToast` words it.
+    super();
     this.name = "LostRun";
     this.lost = lost;
   }
