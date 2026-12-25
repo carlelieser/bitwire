@@ -88,7 +88,7 @@ fn token_and_socket_are_owner_only() {
     let mode = |path: &Path| std::fs::metadata(path).expect("metadata").permissions().mode() & 0o777;
 
     assert_eq!(mode(&config.data_dir().join("rpc.token")), 0o600);
-    let endpoint = bw_rpc_client::location::endpoint(config.data_dir());
+    let endpoint = bw_rpc_client::location::endpoint(config.data_dir()).expect("the record read");
     let bw_core::paths::Endpoint::Socket(socket) = &endpoint else {
         panic!("socket")
     };

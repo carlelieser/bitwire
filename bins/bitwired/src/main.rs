@@ -10,10 +10,11 @@
 //! a `bw_core::exit` code:
 //! - 3, another engine runs with the data folder;
 //! - 65, the database was written by a newer engine;
-//! - 78, a settings layer is invalid; 79, the managed policy;
+//! - 78, a settings layer is invalid, a relative folder among them; 79,
+//!   the managed policy;
 //! - 80, the data folder is another user's; 81, it could not be read or
 //!   made private; 82, its drive keeps nothing private; 83, others could
-//!   change it;
+//!   change it, or `config.toml` or Bitwire's own folder for it;
 //! - 1 for any other refusal, and 2 for a usage error.
 //!
 //! A refused start writes `bw_core::exit::Refused`'s marked line first,
@@ -83,16 +84,11 @@ fn add_setting(settings: &mut Vec<(String, String)>, flag: &str) -> Result<(), S
 
 fn config_from_args() -> Result<EngineConfig, String> {
     let args = parse_args()?;
-    let config_dir = args
-        .config_dir
-        .map(std::path::absolute)
-        .transpose()
-        .map_err(|error| error.to_string())?;
-    let location = location::flagged(args.data_dir.as_deref(), config_dir)
+    let location = location::flagged(args.data_dir.as_deref(), args.config_dir)
         .ok_or("no per-user data folder on this system; pass --data-dir")?;
     let mut config = EngineConfig::at(location);
     if let Some(dir) = args.download_dir {
-        config.download_dir = std::path::absolute(dir).map_err(|error| error.to_string())?;
+        config.download_dir = dir;
     }
     config.settings_flags = args.settings;
     Ok(config)
@@ -142,6 +138,9 @@ async fn serve() -> ExitCode {
         .for_each(|notice| say(format_args!("{}", notice.on_stderr(is_terminal))));
     if let Some(notice) = engine.data_folder_notice() {
         say(format_args!("{notice}"));
+    }
+    if let Some(kind) = engine.config_warning() {
+        say(format_args!("warning: {kind}"));
     }
     for notice in engine.policy_notices() {
         say(format_args!("warning: {notice}"));

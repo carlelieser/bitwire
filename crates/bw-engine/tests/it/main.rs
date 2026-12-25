@@ -19,6 +19,7 @@ mod privacy_scan;
 mod refreshed_origin;
 mod request_changes;
 mod request_context;
+mod settings_file;
 mod sidecars;
 mod silent_server;
 mod speed;

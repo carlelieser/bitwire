@@ -18,7 +18,7 @@ async fn a_client_without_the_engines_runtime_folder_finds_it_by_the_record() {
 
     let record = std::fs::read_to_string(paths::endpoint_record(config.data_dir())).expect("a record");
     let recorded = Endpoint::from_record(&record).expect("an endpoint");
-    let found = location::endpoint(config.data_dir());
+    let found = location::endpoint(config.data_dir()).expect("the record read");
 
     assert_eq!(found, recorded);
     assert_eq!(recorded, paths::endpoint(config.data_dir(), Some(&runtime)));

@@ -104,6 +104,7 @@ pub(crate) fn folder_refusal(refusal: Refusal) -> Result<FolderRefusal, io::Erro
 /// The endpoint stays as configured. The home folder is also told by its
 /// resolved path, so the log still writes a resolved folder in it as `~`.
 pub(crate) fn checked(config: EngineConfig) -> Result<(Folder, EngineConfig), StartError> {
+    refuse_relative(&config)?;
     let asked = config.roots().data();
     let ensured = bw_private::ensure_dir_private(config.data_dir()).map_err(|refusal| {
         let path = asked.clone();
@@ -130,6 +131,22 @@ pub(crate) fn checked(config: EngineConfig) -> Result<(Folder, EngineConfig), St
             ..config
         },
     ))
+}
+
+/// The engine uses no relative path: the folder it is relative to is its
+/// working folder, never the client's (#519). Each is refused by its role,
+/// as a relative setting is, with no path; a client makes its own
+/// absolute before it starts the engine.
+fn refuse_relative(config: &EngineConfig) -> Result<(), StartError> {
+    let folders = [
+        ("the data folder", config.data_dir()),
+        ("the config folder", config.config_dir()),
+        ("the download folder", config.download_dir.as_path()),
+    ];
+    match folders.into_iter().find(|(_, path)| !path.is_absolute()) {
+        Some((role, _)) => Err(StartError::Settings(format!("{role} is not an absolute path"))),
+        None => Ok(()),
+    }
 }
 
 #[cfg(test)]
