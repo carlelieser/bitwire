@@ -6,6 +6,7 @@ import { useCategories } from "../categories/context";
 import { keptNote } from "../category/kept";
 import { categoryName } from "../category/match";
 import { FieldMessage } from "../components";
+import { message } from "../i18n";
 import { openableIds } from "../jobs/actions";
 import { formatAbsolute } from "../jobs/format";
 import type { Row } from "../jobs/table";
@@ -25,15 +26,15 @@ export function Details(props: DetailsProps) {
   return (
     <dl class="detail-list">
       <Folder row={props.row} onReveal={props.onReveal} />
-      <Item label="URL">
+      <Item label={message("detail-url")}>
         {job().input} <CopyButton text={job().input} />
       </Item>
-      <Show when={props.queueName}>{(name) => <Item label="Queue">{name()}</Item>}</Show>
-      <Item label="Category">{categoryName(job().category, categories().items)}</Item>
-      <Item label="Added">{formatAbsolute(job().createdAt)}</Item>
-      <Show when={job().completedAt}>{(at) => <Item label="Completed">{formatAbsolute(at())}</Item>}</Show>
-      <Show when={job().mime}>{(mime) => <Item label="Type">{mime()}</Item>}</Show>
-      <Show when={resumable(job())}>{(answer) => <Item label="Resumable">{answer()}</Item>}</Show>
+      <Show when={props.queueName}>{(name) => <Item label={message("detail-queue")}>{name()}</Item>}</Show>
+      <Item label={message("detail-category")}>{categoryName(job().category, categories().items)}</Item>
+      <Item label={message("detail-added")}>{formatAbsolute(job().createdAt)}</Item>
+      <Show when={job().completedAt}>{(at) => <Item label={message("detail-completed")}>{formatAbsolute(at())}</Item>}</Show>
+      <Show when={job().mime}>{(mime) => <Item label={message("detail-type")}>{mime()}</Item>}</Show>
+      <Show when={resumable(job())}>{(answer) => <Item label={message("detail-resumable")}>{answer()}</Item>}</Show>
     </dl>
   );
 }
@@ -44,10 +45,10 @@ function Folder(props: { row: Row; onReveal: () => void }) {
   const job = () => props.row.job;
   const canReveal = () => job().directory !== undefined && openableIds([props.row]).length > 0;
   return (
-    <Item label="Folder">
+    <Item label={message("detail-folder")}>
       {job().directory ?? "—"}{" "}
       <button type="button" class="bw-link-button" disabled={!canReveal()} onClick={() => props.onReveal()}>
-        Reveal
+        {message("detail-reveal")}
       </button>
       <Show when={job().folderKept}>{(kept) => <FieldMessage id={`folder-kept-${job().id}`} severity="info" text={keptNote(kept().category, categories().items)} />}</Show>
     </Item>
@@ -68,7 +69,7 @@ const copyText = copier();
 function CopyButton(props: { text: string }) {
   return (
     <button type="button" class="bw-link-button" onClick={() => void copyText(props.text, "URL")}>
-      Copy
+      {message("detail-copy")}
     </button>
   );
 }

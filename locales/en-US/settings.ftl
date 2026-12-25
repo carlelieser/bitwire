@@ -49,3 +49,8 @@ settings-proxy-bypass-too-many = There can be at most 256 bypass entries.
 # $setting (the row's label) What was being saved.
 # $reason (the engine's reason, without its key) Without its closing period: the message ends the sentence.
 settings-save-refused = Bitwire couldn't save { $setting }: { $reason }.
+
+## A confirmation that waits on the engine: the pressed button's verb while it waits (FEATURES §5 "Confirmations").
+
+settings-removing = Removing…
+settings-restoring = Restoring…
