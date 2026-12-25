@@ -65,9 +65,42 @@ fn the_logged_module_may_write() {
             "apps/desktop/src/logged/sink.rs",
             "fn write() {\n    std::io::stderr();\n}\n",
         ),
+        (LIB, "fn run() {}\n"),
     ]);
 
     assert_eq!(found(root.path()), []);
+}
+
+/// The scan cannot tell where a test module ends whose `}` sits at
+/// another indent than its `mod` line, or that never ends, so it fails
+/// rather than skip what follows; it reads on after a misplaced end.
+#[test]
+fn a_test_module_with_no_closing_line_at_its_indent_is_refused() {
+    let misplaced = "#[cfg(test)]\nmod tests {\n    fn t() {}\n  }\n\nfn run() {\n    eprintln!();\n}\n";
+    let never = "fn run() {}\n\n#[cfg(test)]\nmod tests {\n    fn t() {}\n";
+    let root = tree(&[(LIB, misplaced), ("apps/desktop/src/window.rs", never)]);
+
+    assert_eq!(
+        found(root.path()),
+        [
+            (PathBuf::from(LIB), 2, "#[cfg(test)] mod"),
+            (PathBuf::from(LIB), 7, "eprintln!"),
+            (PathBuf::from("apps/desktop/src/window.rs"), 4, "#[cfg(test)] mod"),
+        ]
+    );
+}
+
+/// A check that reads nothing passes on nothing, so it fails instead.
+#[test]
+fn a_missing_or_empty_shell_folder_fails_the_check() {
+    let missing = tree(&[("apps/other/src/lib.rs", "fn run() {}\n")]);
+    let empty = tree(&[("apps/desktop/src/logged.rs", "fn write() {}\n")]);
+
+    for root in [&missing, &empty] {
+        let checked = check(root.path());
+
+        assert!(checked.is_err(), "{checked:?}");
+    }
 }
 
 #[test]
