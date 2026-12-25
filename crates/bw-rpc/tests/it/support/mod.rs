@@ -11,14 +11,16 @@ use bw_core::api::{Id, Request, Response, frame_header, frame_len};
 use bw_core::ports::{DomainEvent, EventSink, PluginsPort};
 use bw_rpc::{Bounds, ServerConfig, serve_connection};
 use bw_testkit::fakes::{MemoryCredentials, MemoryState, MemoryStorage, PausedClock};
-use serde_json::{Value, json};
+use serde_json::Value;
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
 use tokio::sync::broadcast;
 
 mod example;
 pub mod keyed;
+mod messages;
 
 pub use example::{BAD, Example, HANGING, MOVED, QUIETING, SLOW, UNSIZED};
+pub use messages::{hello, options_only};
 
 pub const TOKEN: &str = "0123456789abcdef";
 pub const URL: &str = "https://example.com/file.bin";
@@ -33,16 +35,6 @@ impl EventSink for Broadcast {
     fn publish(&self, event: DomainEvent) {
         let _ = self.0.send(event);
     }
-}
-
-/// A request view's options alone: the tests of options leave the method
-/// and the last response to their own.
-pub fn options_only(mut request: Value) -> Value {
-    if let Some(fields) = request.as_object_mut() {
-        fields.remove("method");
-        fields.remove("lastResponse");
-    }
-    request
 }
 
 pub struct Peer {
@@ -296,8 +288,4 @@ impl Peer {
 
 fn no_plugins() -> Arc<dyn PluginsPort> {
     Arc::new(bw_testkit::fakes::NoPlugins::default())
-}
-
-pub fn hello(token: &str, versions: &[u32]) -> Value {
-    json!({ "token": token, "client": { "name": "test", "version": "0" }, "versions": versions })
 }
