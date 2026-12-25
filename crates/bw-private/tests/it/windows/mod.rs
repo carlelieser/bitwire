@@ -7,7 +7,7 @@
 
 use std::io::ErrorKind;
 
-use bw_private::{Folder, create_dir_private, create_file_private, ensure_dir_private};
+use bw_private::{Folder, create_file_private, ensure_dir_private};
 
 use self::read::{
     access_list, assert_owner_only, handle_access_list, owner, owner_only_pipe, skipped, user_sid,
@@ -24,7 +24,7 @@ fn a_new_folder_and_file_are_the_users() {
         return;
     };
 
-    create_dir_private(&path).expect("make the folder");
+    ensure_dir_private(&path).expect("make the folder");
     drop(create_file_private(&path.join("rpc.token")).expect("make the file"));
 
     assert_eq!(owner(&path), sid);
@@ -36,7 +36,7 @@ fn a_new_folder_has_exactly_the_user_and_system() {
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().join("data");
 
-    create_dir_private(&path).expect("make the folder");
+    ensure_dir_private(&path).expect("make the folder");
 
     assert_owner_only(&access_list(&path), "OICI");
 }
@@ -45,7 +45,7 @@ fn a_new_folder_has_exactly_the_user_and_system() {
 fn a_file_made_in_the_folder_inherits_only_its_entries() {
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().join("data");
-    create_dir_private(&path).expect("make the folder");
+    ensure_dir_private(&path).expect("make the folder");
 
     std::fs::write(path.join("bitwire.db"), "").expect("a file in it");
 

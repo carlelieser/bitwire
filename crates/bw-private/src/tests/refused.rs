@@ -153,7 +153,7 @@ impl Maker for Unreadable {
         Err(io::Error::other("not reached"))
     }
 
-    fn make_above(&self, _: &Path) -> io::Result<()> {
+    fn make_above(&self, _: &Path) -> io::Result<bool> {
         Err(io::Error::other("not reached"))
     }
 

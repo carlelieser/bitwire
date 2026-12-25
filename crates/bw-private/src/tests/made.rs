@@ -7,10 +7,8 @@ fn a_folder_whose_protection_fails_is_not_made() {
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().join("data");
 
-    let made = create_dir_with(&Unprotectable, &path);
     let ensured = ensure_dir_with(&Unprotectable, &path);
 
-    assert!(made.is_err(), "made without its protection");
     assert!(matches!(ensured, Err(Refusal::NotMade(_))), "{ensured:?}");
     assert!(!path.exists(), "a folder was made with inherited access");
 }
@@ -159,6 +157,48 @@ fn a_new_folder_the_volume_does_not_keep_is_refused() {
     let made = ensure_dir_with(&fake, &dir.path().join("data"));
 
     assert!(matches!(made, Err(Refusal::NotKept)), "{made:?}");
+}
+
+/// Its volume keeps no modes: refused as one that keeps nothing (82), not
+/// as a folder that could not be made, and nothing more is made in it.
+#[test]
+fn a_folder_made_above_that_reads_back_open_is_refused_as_unkept() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("above").join("data");
+    let fake = Fake {
+        keeps: false,
+        ..Fake::with(0)
+    };
+
+    let made = ensure_dir_with(&fake, &path);
+
+    assert!(matches!(made, Err(Refusal::NotKept)), "{made:?}");
+    assert!(!path.exists(), "the data folder was made under it");
+}
+
+/// Another process made a folder missing above as this one did: the
+/// folder is made in it, and the walk after it checks what that one is.
+#[test]
+fn a_folder_above_made_meanwhile_is_made_in() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("above").join("data");
+    let fake = Fake {
+        made_meanwhile: true,
+        ..Fake::with(0)
+    };
+
+    let made = ensure_dir_with(&fake, &path);
+
+    assert!(
+        matches!(
+            made,
+            Ok(Ensured {
+                folder: Folder::Made,
+                ..
+            })
+        ),
+        "{made:?}"
+    );
 }
 
 #[test]
