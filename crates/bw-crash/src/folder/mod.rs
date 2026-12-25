@@ -11,7 +11,6 @@
 //! runs: pruned as each process holds its lock, after each write, and at a
 //! clean exit.
 
-use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -108,25 +107,56 @@ impl Reports {
     /// The reports saved, the newest second first and, within a second, by
     /// the process that wrote them and then in the order it wrote them, so
     /// a run's first crash comes before the panics that followed it; none
-    /// when the folder does not exist.
+    /// when the folder does not exist. Read through the checked data
+    /// folder (#553): a name that is not the user's own file, a link
+    /// included, is passed over.
     pub fn list(&self) -> io::Result<Vec<Saved>> {
-        let entries = match fs::read_dir(&self.folder) {
-            Ok(entries) => entries,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(error) => return Err(error),
+        let Some(crashes) = self.saved_folder()? else {
+            return Ok(Vec::new());
         };
         let mut saved = Vec::new();
-        for entry in entries {
-            let name = entry?.file_name();
-            saved.extend(name.to_str().and_then(Saved::named));
+        for name in crashes.names()? {
+            let Some(report) = Saved::named(&name) else {
+                continue;
+            };
+            if is_own_report(&crashes, &name)? {
+                saved.push(report);
+            }
         }
         saved.sort_by(Saved::is_listed_before);
         Ok(saved)
     }
 
-    /// A saved report's text, exactly as it was written.
+    /// A saved report's text, exactly as it was written, read through the
+    /// checked data folder; refused when it is not the user's own file.
     pub fn text(&self, saved: &Saved) -> io::Result<String> {
-        fs::read_to_string(self.folder.join(saved.name()))
+        let path = self.folder.join(saved.name());
+        let missing = || {
+            io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("{} is not there", path.display()),
+            )
+        };
+        let bytes = self.saved_folder()?.ok_or_else(missing)?.read(saved.name())?;
+        String::from_utf8(bytes).map_err(|_| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("{} is not text", path.display()),
+            )
+        })
+    }
+
+    /// The folder of reports, reached through the data folder once it
+    /// passes the check; none when either is missing.
+    fn saved_folder(&self) -> io::Result<Option<CheckedFolder>> {
+        let opened = CheckedFolder::open(&self.data_dir)
+            .map_err(io::Error::from)
+            .and_then(|data| data.open_folder(FOLDER));
+        match opened {
+            Ok(crashes) => Ok(Some(crashes)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error),
+        }
     }
 
     /// This run's warning, as the diagnostics summary's warnings give it:
@@ -169,6 +199,24 @@ impl Reports {
             run.wait(&self.folder, &kept);
         }
         Err(io::Error::other("this process holds no lock in the folder yet"))
+    }
+}
+
+/// Whether the report `name` opens through `crashes` as the user's own
+/// file: a link, a pipe or another user's file is not, nor is one removed
+/// since the folder was read.
+fn is_own_report(crashes: &CheckedFolder, name: &str) -> io::Result<bool> {
+    match crashes.open_file(name) {
+        Ok(_) => Ok(true),
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::PermissionDenied | io::ErrorKind::NotFound
+            ) =>
+        {
+            Ok(false)
+        }
+        Err(error) => Err(error),
     }
 }
 

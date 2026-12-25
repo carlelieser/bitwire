@@ -2218,10 +2218,6 @@ Known limits:
   `0755` and the engine refuses it (82) once it fails to repair it, but a
   client's hook may already have left an empty `crashes` folder and run lock
   there.
-- The saved crash reports' list and text are read by their paths. Nothing
-  reads them yet; they must move behind the client's check and through its
-  handle before their first readers land: the next start's offer to send them
-  (A-71, P-126) and the diagnostics file (#502).
 - A data folder an earlier elevated run left owned by the Administrators group
   is refused as another's. Files are opened with `GENERIC_WRITE` alone, which
   some network shares do not honour as expected.
@@ -4439,7 +4435,9 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
     writes none, and a fatal crash before the first passing check loses
     what waited, as memory is all it was kept in. Every file in the folder
     is made, renamed and removed through the folder's checked handle
-    (§9.1).
+    (§9.1), and the saved reports are listed and read through it too:
+    a report's name that is not the user's own file, a link included, is
+    not listed, and its text is refused (#553).
   - The folder is pruned as each process starts, once it holds its lock
     and whatever the setting; after each write; and as it exits cleanly,
     once it has given its lock back (`bw_crash::end_runs`). Pruning ranks

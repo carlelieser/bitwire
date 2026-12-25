@@ -86,10 +86,13 @@ impl Handle {
 
     pub(super) fn open_file(&self, name: &str) -> io::Result<File> {
         let flags = OFlags::RDONLY | AS_ITSELF;
-        own_file(
-            openat(&self.folder, name, flags, Mode::empty())?,
-            &self.path.join(name),
-        )
+        let path = self.path.join(name);
+        // One name, opened `O_NOFOLLOW`: a loop can only be a link there.
+        let opened = match openat(&self.folder, name, flags, Mode::empty()) {
+            Err(Errno::LOOP) => return Err(not_own(&path)),
+            opened => opened?,
+        };
+        own_file(opened, &path)
     }
 
     pub(super) fn exists(&self, name: &str) -> io::Result<bool> {
