@@ -1761,7 +1761,7 @@ export interface QueueView {
 /**
  * Which `invalid_input` refusal it is, beyond the code.
  */
-export type RefusalDetail = "torrents_unavailable";
+export type RefusalDetail = "torrents_unavailable" | "folder_not_unicode";
 
 /**
  * What refused the batch of a `failed` job.
@@ -2174,6 +2174,13 @@ export interface SettingsView {
   "connections.per_job": number;
   "connections.read_timeout": string;
   "connections.stall_after": string;
+  /**
+   * Whether no download folder is set because the system's own is a
+   * folder whose name is not valid Unicode; `storage.default_dir` is
+   * then empty, and an add with no folder is refused (#598). Absent
+   * when false.
+   */
+  defaultDirUnusable?: boolean;
   /**
    * How long the engine runs with no client and no work before it
    * exits, such as `"10m"`, or `"never"`.

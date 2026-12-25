@@ -109,8 +109,10 @@ export function FolderSetting(props: FolderSettingProps) {
     }
   };
   const problem = () => draft.problem() ?? props.refusal;
+  /** No folder is set, and the system's own can't be used (P-146). */
+  const unusable = () => (props.engine.view()?.defaultDirUnusable === true && draft.text() === "" ? message("settings-system-folder-not-unicode") : undefined);
   return (
-    <Row label={props.label} messageId={FOLDER_MESSAGE_ID} problem={problem()} fixedBy={props.engine.fixedBy("storage.default_dir")}>
+    <Row label={props.label} messageId={FOLDER_MESSAGE_ID} problem={problem()} note={unusable()} fixedBy={props.engine.fixedBy("storage.default_dir")}>
       <div class="setting-folder">
         <FolderInput label={props.label} text={draft.text()} problem={problem()} refusal={props.refusal} isDisabled={!props.engine.isEditable("storage.default_dir")} onEdit={(text) => (props.onEdit?.(), draft.edit(text))} onCommit={(text) => void commit(text)} />
         <Button disabled={!props.engine.isEditable("storage.default_dir")} onClick={() => void choose()}>

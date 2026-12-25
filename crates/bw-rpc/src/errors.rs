@@ -2,7 +2,7 @@
 
 use bw_app::AppError;
 use bw_core::api::settings::SettingLocked;
-use bw_core::api::{ErrorCause, ErrorData, ErrorField, ErrorKind, RpcError};
+use bw_core::api::{ErrorCause, ErrorData, ErrorField, ErrorKind, RefusalDetail, RpcError};
 use bw_core::ports::{AdapterFailure, PluginRefusal, PluginRefusalKind};
 use bw_core::text_bounds::TooLong;
 
@@ -70,6 +70,12 @@ fn folder_path(row: Option<usize>, is_by_category: bool) -> String {
     }
 }
 
+/// Where a refused value is: the field and, when the call knows, the place.
+fn place(data: &mut ErrorData, field: ErrorField, path: Option<String>) {
+    data.field = Some(field);
+    data.path = path;
+}
+
 /// The typed data of a refused value: where it is, and the rule it broke
 /// or what its setting allows.
 fn refused_value(error: &AppError, data: &mut ErrorData) {
@@ -79,13 +85,11 @@ fn refused_value(error: &AppError, data: &mut ErrorData) {
             data.path = Some(refusal.path.clone());
         }
         AppError::Category(refusal) => {
-            data.field = Some(refusal.field.into());
-            data.path = Some(refusal.path.clone());
+            place(data, refusal.field.into(), Some(refusal.path.clone()));
             data.rule = refusal.folder.map(Into::into);
         }
         AppError::Folder(refusal) => {
-            data.field = Some(refusal.field);
-            data.path.clone_from(&refusal.path);
+            place(data, refusal.field, refusal.path.clone());
             data.rule = Some(refusal.rule.into());
         }
         AppError::Limit(refusal) => {
@@ -93,6 +97,10 @@ fn refused_value(error: &AppError, data: &mut ErrorData) {
             data.rule = Some(refusal.rule.into());
         }
         AppError::Proxy { field, .. } => data.field = Some((*field).into()),
+        AppError::FolderNotUnicode(field) => {
+            data.field = Some(*field);
+            data.detail = Some(RefusalDetail::FolderNotUnicode);
+        }
         AppError::Unsupported { rule: Some(rule), .. } => data.rule = Some((*rule).into()),
         AppError::Retention(rule) => {
             data.field = Some(ErrorField::HistoryRetention);

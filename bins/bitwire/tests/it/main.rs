@@ -6,6 +6,8 @@ mod add;
 #[cfg(unix)]
 mod add_batches;
 #[cfg(unix)]
+mod add_folder;
+#[cfg(unix)]
 mod add_follow;
 mod add_real;
 #[cfg(unix)]

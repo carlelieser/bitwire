@@ -18,6 +18,7 @@ mod ids_search;
 mod kept_options;
 mod last_response;
 mod log;
+mod lossy_paths;
 mod plugin_migration;
 mod plugins;
 mod purge;

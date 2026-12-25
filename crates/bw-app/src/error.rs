@@ -1,9 +1,9 @@
 use std::fmt;
 
 use bw_core::add_key::KeyRefusal;
-use bw_core::api::ConnectionLimit;
 use bw_core::api::job::JobState;
 use bw_core::api::settings::SettingLayer;
+use bw_core::api::{ConnectionLimit, ErrorField};
 use bw_core::category::CategoryRefusal;
 use bw_core::ids::{JobId, QueueId, RemovalId};
 use bw_core::job::State;
@@ -50,6 +50,8 @@ pub enum AppError {
     RequestOption(RequestRefusal),
     /// A link or folder longer than a job's may be.
     TooLong(TooLong),
+    /// The folder `field` names is not valid Unicode (#598).
+    FolderNotUnicode(ErrorField),
     /// A new job's file path, its folder and name together, is longer than
     /// a job's folder may be; `row` is the job's place in an add of several.
     PathTooLong {
@@ -158,6 +160,8 @@ impl From<StateError> for AppError {
 }
 
 impl fmt::Display for AppError {
+    // One arm for each error the engine has, which is why it is long.
+    #[allow(clippy::too_many_lines)]
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::UnknownJob(job) => write!(formatter, "no job {job}"),
@@ -184,9 +188,11 @@ impl fmt::Display for AppError {
             Self::Limit(refusal) => write!(formatter, "{refusal}"),
             Self::Retention(rule) => write!(formatter, "history.retention {rule}"),
             Self::Setting(refusal) => write_setting(formatter, refusal),
-            Self::NameTaken(_) | Self::NamesExhausted(_) | Self::FolderClaimed { .. } | Self::Folder(_) => {
-                self.name_reason(formatter)
-            }
+            Self::NameTaken(_)
+            | Self::NamesExhausted(_)
+            | Self::FolderClaimed { .. }
+            | Self::FolderNotUnicode(_)
+            | Self::Folder(_) => self.name_reason(formatter),
             Self::Duplicate(job) => write!(formatter, "job {job} already downloads this"),
             Self::Torrent(refusal) => write!(formatter, "{refusal}"),
             Self::Unsupported { input, rule, .. } => unsupported::write(formatter, input, *rule),
@@ -203,7 +209,7 @@ impl fmt::Display for AppError {
 }
 
 impl AppError {
-    /// Why a name, or a folder, is not free.
+    /// Why a name, or a folder, is not free, or a folder not readable as text.
     fn name_reason(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NameTaken(name) => {
@@ -222,6 +228,10 @@ impl AppError {
                 )
             }
             Self::Folder(refusal) => write!(formatter, "{refusal}"),
+            Self::FolderNotUnicode(ErrorField::StorageDefaultDir) => {
+                formatter.write_str("storage.default_dir is a folder whose name is not valid Unicode")
+            }
+            Self::FolderNotUnicode(_) => formatter.write_str("the folder's name is not valid Unicode"),
             _ => Ok(()),
         }
     }

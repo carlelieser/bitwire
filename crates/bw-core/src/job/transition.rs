@@ -22,8 +22,9 @@ impl fmt::Display for TransitionError {
 impl std::error::Error for TransitionError {}
 
 /// Applies `event` to a job in `state`, returning the next state and the
-/// effects to carry out. Pausing an already paused job keeps its reason and
-/// has no effects; resuming a job paused during post-processing continues at
+/// effects to carry out. Pausing an already paused job has no effects: a pause
+/// by the user replaces any other reason, and no other reason replaces the
+/// user's; resuming a job paused during post-processing continues at
 /// the paused step.
 pub fn transition(state: State, event: Event) -> Result<(State, Vec<Effect>), TransitionError> {
     let next = next_state(state, event).ok_or(TransitionError { state, event })?;
@@ -48,6 +49,9 @@ fn next_state(state: State, event: Event) -> Option<State> {
 
 fn pause(state: State, reason: PauseReason) -> Option<State> {
     match state {
+        State::Paused { resume_step, .. } if reason == PauseReason::User => {
+            Some(State::Paused { reason, resume_step })
+        }
         State::Paused { .. } => Some(state),
         _ if state.is_terminal() => None,
         State::PostProcessing { step } => Some(State::Paused {

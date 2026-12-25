@@ -41,6 +41,7 @@ impl AppError {
             Self::InvalidInput(_)
             | Self::Folder(_)
             | Self::TooLong(_)
+            | Self::FolderNotUnicode(_)
             | Self::PathTooLong { .. }
             | Self::InvalidConfigFile(_)
             | Self::InvalidPolicy(_)

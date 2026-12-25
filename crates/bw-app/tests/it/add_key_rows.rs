@@ -1,6 +1,6 @@
 //! Keyed adds through the engine (ARCHITECTURE §9.2): two adds of one row
 //! at once add one job, `Engine::add` answers a same add with its job, and
-//! folders count as the system's bytes.
+//! a folder that is not valid Unicode holds no key.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -66,18 +66,24 @@ async fn an_add_of_a_row_already_added_answers_its_job() {
     assert_eq!(again.map(|job| job.id), Ok(added.id));
 }
 
+/// A folder that is not valid Unicode is refused before its row's key is
+/// held (#598), so the key stays free for the row given again.
 #[cfg(unix)]
 #[tokio::test(start_paused = true)]
-async fn folders_that_differ_in_a_byte_text_cannot_hold_are_different_rows() {
+async fn a_row_whose_folder_text_cannot_hold_is_refused_before_its_key_is_held() {
     use std::ffi::OsStr;
     use std::os::unix::ffi::OsStrExt;
     use std::path::PathBuf;
 
     let fixture = Fixture::start(GatedProtocol::held()).await;
-    let folder = |last: u8| PathBuf::from(OsStr::from_bytes(&[b'/', b'd', b'/', last]));
-    fixture.engine.add(keyed(Some(folder(0xfe)))).await.expect("add");
+    let unreadable = PathBuf::from(OsStr::from_bytes(b"/d/\xff"));
+    let refused = fixture.engine.add(keyed(Some(unreadable))).await;
 
-    let again = fixture.engine.add(keyed(Some(folder(0xff)))).await;
+    let again = fixture.engine.add(keyed(Some(crate::support::folder()))).await;
 
-    assert!(matches!(again, Err(AppError::AddKey { row: 0, .. })), "{again:?}");
+    assert!(
+        matches!(refused, Err(AppError::FolderNotUnicode(_))),
+        "{refused:?}"
+    );
+    assert!(again.is_ok(), "{again:?}");
 }

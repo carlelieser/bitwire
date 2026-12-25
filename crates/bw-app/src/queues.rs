@@ -11,7 +11,6 @@ use bw_core::ports::{DomainEvent, JobRecord, QueueRecord, StateWrite};
 
 use crate::actor::Stop;
 use crate::bulk::{Bulk, Skip, Skipped};
-use crate::engine::absolute;
 use crate::jobs::Placement;
 use crate::{AppError, Engine, fresh};
 
@@ -274,6 +273,6 @@ fn slots(count: u16) -> Result<u16, AppError> {
 }
 
 fn folder(directory: PathBuf) -> Result<PathBuf, AppError> {
-    absolute(&directory)?;
+    crate::engine::absolute(&directory)?;
     Ok(directory)
 }

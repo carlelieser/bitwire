@@ -1613,7 +1613,7 @@
           },
           {
             "const": "storage.default_dir",
-            "description": "The setting `storage.default_dir`.",
+            "description": "The setting `storage.default_dir`: where a job with no folder of its\nown or its queue's goes.",
             "type": "string"
           },
           {
@@ -4283,6 +4283,11 @@
             "const": "torrents_unavailable",
             "description": "`job.add` held a magnet link or a `.torrent` file while torrents are\nswitched off in this build (FEATURES F-2.10).",
             "type": "string"
+          },
+          {
+            "const": "folder_not_unicode",
+            "description": "The folder `data.field` names is not valid Unicode, so no text of\nit names the same folder (#598).",
+            "type": "string"
           }
         ]
       },
@@ -5163,6 +5168,10 @@
           },
           "connections.stall_after": {
             "type": "string"
+          },
+          "defaultDirUnusable": {
+            "description": "Whether no download folder is set because the system's own is a\nfolder whose name is not valid Unicode; `storage.default_dir` is\nthen empty, and an add with no folder is refused (#598). Absent\nwhen false.",
+            "type": "boolean"
           },
           "engine.idle_exit": {
             "description": "How long the engine runs with no client and no work before it\nexits, such as `\"10m\"`, or `\"never\"`.",
