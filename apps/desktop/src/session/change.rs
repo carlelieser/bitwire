@@ -41,3 +41,46 @@ pub(super) fn announce<R: Runtime>(app: &AppHandle<R>, change: Change) {
     // An emit fails only when no window is left to hear it.
     drop(app.emit(ENGINE_STATE, change));
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{Change, SessionInfo};
+    use crate::link::EngineInfo;
+
+    fn joined() -> SessionInfo {
+        SessionInfo {
+            info: EngineInfo {
+                engine: "0.1.0".to_owned(),
+                api_version: 1,
+                data_dir: "/data".into(),
+                methods: vec!["job.add".to_owned()],
+            },
+            generation: 2,
+        }
+    }
+
+    #[test]
+    fn a_window_joining_is_told_the_generation_beside_the_engines_hello() {
+        let told = serde_json::to_value(joined()).expect("JSON");
+
+        let expected = json!({
+            "engine": "0.1.0",
+            "apiVersion": 1,
+            "dataDir": "/data",
+            "methods": ["job.add"],
+            "generation": 2,
+        });
+        assert_eq!(told, expected);
+    }
+
+    #[test]
+    fn every_window_is_told_the_generation_of_a_new_connection_in_its_info() {
+        let told = serde_json::to_value(Change::Connected { info: joined() }).expect("JSON");
+
+        assert_eq!(told["kind"], "connected");
+        assert_eq!(told["info"]["generation"], 2);
+        assert_eq!(told["info"]["methods"], json!(["job.add"]));
+    }
+}
