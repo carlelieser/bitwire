@@ -90,7 +90,37 @@ pub(super) fn generate_for(extra: Option<&str>) -> Tls {
     signed(extra, &offer)
 }
 
+/// A certificate from a CA the client trusts that is not valid now.
+pub(super) fn expired() -> Tls {
+    let mut leaf = leaf_params(None);
+    let now = OffsetDateTime::now_utc();
+    leaf.not_before = now - Duration::days(3);
+    leaf.not_after = now - Duration::days(1);
+    signed_leaf(leaf, &default_offer())
+}
+
+/// A certificate from a CA the client trusts that names neither
+/// `localhost` nor `127.0.0.1`.
+pub(super) fn wrong_name() -> Tls {
+    let mut leaf = leaf_params(None);
+    leaf.subject_alt_names = CertificateParams::new(vec!["other.example".to_owned()])
+        .expect("server params")
+        .subject_alt_names;
+    signed_leaf(leaf, &default_offer())
+}
+
+fn default_offer() -> Offer<'static> {
+    Offer {
+        versions: rustls::DEFAULT_VERSIONS,
+        alpn: &ALPN,
+    }
+}
+
 fn signed(extra: Option<&str>, offer: &Offer<'_>) -> Tls {
+    signed_leaf(leaf_params(extra), offer)
+}
+
+fn signed_leaf(leaf: CertificateParams, offer: &Offer<'_>) -> Tls {
     let ca_key = KeyPair::generate().expect("CA key");
     let mut ca = CertificateParams::new(Vec::<String>::new()).expect("CA params");
     ca.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
@@ -105,7 +135,7 @@ fn signed(extra: Option<&str>, offer: &Offer<'_>) -> Tls {
     let issuer = Issuer::new(ca, ca_key);
 
     let leaf_key = KeyPair::generate().expect("server key");
-    let certificate = leaf_params(extra)
+    let certificate = leaf
         .signed_by(&leaf_key, &issuer)
         .expect("server certificate")
         .der()
