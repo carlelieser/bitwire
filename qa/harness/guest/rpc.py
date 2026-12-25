@@ -11,7 +11,7 @@ import struct
 import sys
 
 DATA = os.path.expanduser("~/.local/share/bitwire")
-READ_ONLY = ("job.get", "job.list", "job.counts", "settings.get")
+READ_ONLY = ("job.get", "job.list", "job.counts", "settings.get", "queue.list")
 
 
 def frame(message):

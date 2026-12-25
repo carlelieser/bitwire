@@ -42,6 +42,17 @@ describe("parseRange", () => {
 });
 
 describe("fixture server", () => {
+  it("answers FX-AUTH with a Basic challenge until its sign-in is sent, and logs the request's headers", async () => {
+    const base = await startServer();
+    const refused = await fetch(`${base}/auth/basic.bin`, { headers: { "User-Agent": "qa-test" } });
+    expect(refused.status).toBe(401);
+    expect(refused.headers.get("www-authenticate")).toBe('Basic realm="QA files"');
+    expect(server?.records.at(-1)?.headers["user-agent"]).toBe("qa-test");
+    const signed = await fetch(`${base}/auth/basic.bin`, { headers: { Authorization: `Basic ${Buffer.from(`qa-user:qa-seed-${6}`).toString("base64")}` } });
+    expect(signed.status).toBe(200);
+    expect(Buffer.from(await signed.arrayBuffer())).toEqual(fixtureBytes(6, 0, 1_000_000));
+  });
+
   it("serves a range of FX-SMALL with its content range and logs it", async () => {
     const base = await startServer();
     const response = await fetch(`${base}/files/small.bin`, { headers: { Range: "bytes=100-199" } });

@@ -6,7 +6,8 @@ use std::process::ExitCode;
 
 use xtask::vendor::{self, Origin, Outcome};
 use xtask::{
-    bridge_symbols, bundled_binaries, feed, fuzz_lock, msi, own_paths, release_features, release_git, test_time, version,
+    bridge_symbols, bundled_binaries, feed, fuzz_lock, msi, own_paths, release_features, release_git,
+    shell_lines, test_time, version,
 };
 
 mod benching;
@@ -88,7 +89,11 @@ fn run_check_layers(args: &[String]) -> Result<(), Failure> {
     for finding in &opened {
         eprintln!("check-layers: {finding}");
     }
-    let count = violations.len() + opened.len();
+    let written = shell_lines::check(&root).map_err(|error| format!("check-layers: {error}"))?;
+    for direct in &written {
+        eprintln!("check-layers: {direct}");
+    }
+    let count = violations.len() + opened.len() + written.len();
     if count > 0 {
         return Err(format!("check-layers: {count} violation(s)").into());
     }

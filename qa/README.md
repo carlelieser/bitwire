@@ -55,6 +55,24 @@ arm64 builds are exercised.
 | QA-CRH-01 | Crash reports are off until the person turns them on | C1 |
 | QA-CRH-02 | A crash with crash reports on | C1 |
 | QA-CRH-03 | At most ten reports are kept | C3 |
+| QA-CRH-04 | Crash reports: off by default, turned on from the CLI, and what a process ended by a signal leaves (Linux) | C1 |
+| QA-PRX-01 | An HTTP proxy carries a download, and what goes around it | C1 |
+| QA-PRX-02 | A SOCKS5 proxy, and who looks up the name | C1 |
+| QA-PRX-03 | A proxy that goes away or refuses never leads to a direct connection | C1 |
+| QA-PRX-04 | Settings and links the proxy rules refuse | C2 |
+| QA-DET-01 | One download's detail pane, while it downloads and once it completes | C2 |
+| QA-QUE-01 | A new queue, a queue's downloads at once, pausing a queue, and deleting one | C2 |
+| QA-REQ-01 | A download's own header, cookie, user agent and referrer reach the server | C2 |
+| QA-REQ-02 | A download behind a Basic sign-in, signed in from the add dialog | C2 |
+| QA-EXT-01 | A clicked link is taken over and completes in Bitwire | C1 |
+| QA-EXT-02 | A download behind a cookie sign-in | C1 |
+| QA-EXT-03 | With Bitwire not running, the browser downloads | C1 |
+| QA-EXT-04 | Letting the browser keep one download, and turning capture off | C2 |
+| QA-EXT-05 | Site rules, from the popup and shared with the app | C2 |
+| QA-EXT-06 | The context menu's three items | C2 |
+| QA-EXT-07 | What is not captured | C2 |
+| QA-EXT-08 | When Bitwire cannot take a download | C2 |
+| QA-EXT-09 | The welcome tab, the popup and the options page | C2 |
 | QA-PRV-01 | A private download leaves no history | C1 |
 | QA-SET-00 | The sections the Settings window has | C2 |
 | QA-SET-40 | Every section shows the documented defaults | C2 |
