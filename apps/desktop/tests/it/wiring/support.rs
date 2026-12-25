@@ -119,15 +119,19 @@ pub struct Running {
 
 pub async fn engine() -> Running {
     let dir = tempfile::tempdir().expect("temp dir");
-    let data_dir = dir.path().join("data");
-    let mut config = EngineConfig::for_data_dir(data_dir.clone()).with_policy(Arc::new(NoPolicy));
-    config.download_dir = dir.path().join("downloads");
-    let engine = Engine::start(config).await.expect("engine");
     Running {
-        engine,
-        data_dir,
+        engine: engine_at(dir.path()).await,
+        data_dir: dir.path().join("data"),
         _dir: dir,
     }
+}
+
+/// A real engine for the data in `dir`'s `data` folder, downloading to its
+/// `downloads` folder.
+pub async fn engine_at(dir: &Path) -> Engine {
+    let mut config = EngineConfig::for_data_dir(dir.join("data")).with_policy(Arc::new(NoPolicy));
+    config.download_dir = dir.join("downloads");
+    Engine::start(config).await.expect("engine")
 }
 
 pub async fn connect(app: &App<MockRuntime>) {
