@@ -136,6 +136,20 @@ pub fn lets_others_write_unix(folder: UnixFolder, user: u32, accounts: &impl Acc
         || (folder.mode & GROUP_WRITE != 0 && !is_private_group(folder, user, accounts))
 }
 
+/// Others may write in the data folder, or in a thing Bitwire keeps in it,
+/// as its mode's own entries say ([`lets_others_write_unix`]). An extended
+/// list never makes it theirs: its lists are always Bitwire's to remove, so
+/// its group passes as the user's private group by the mode alone (A-167,
+/// #594). Read by its base entries, a named entry never shows in its group
+/// bits.
+pub fn lets_others_write_own(folder: UnixFolder, user: u32, accounts: &impl Accounts) -> bool {
+    let unlisted = UnixFolder {
+        has_extended_acl: false,
+        ..folder
+    };
+    lets_others_write_unix(unlisted, user, accounts)
+}
+
 /// A Unix folder above the data folder keeps it from others when the user
 /// (`user`, a uid) or root owns it and nobody else may write in it
 /// ([`lets_others_write_unix`]), unless it is sticky, as `/tmp` is: there

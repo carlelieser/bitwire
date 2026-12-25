@@ -1,7 +1,11 @@
 //! The user's-private-group acceptance of a folder above the data folder,
-//! with its access list (A-167, #566): pure, so on every system.
+//! with its access list (A-167, #566), and of the data folder itself,
+//! whose lists are Bitwire's to remove (#594): pure, so on every system.
 
-use bw_private::{AccessList, AclEntry, Principal, is_decided_by_access_list, is_safe_above};
+use bw_private::{
+    AccessList, AclEntry, Principal, is_decided_by_access_list, is_safe_above, lets_others_write_own,
+    posix_base_mode,
+};
 
 use crate::support::{BASE, Book, ME, MY_GROUP, NO_ID, folder, group, posix, private};
 
@@ -113,6 +117,34 @@ fn a_macos_list_with_any_entry_keeps_the_group_from_passing_as_private() {
         ME,
         &private()
     ));
+}
+
+/// The data folder itself, `0770` and of my private group, with another
+/// user's `r-x` entry: read by its base entries, its list is Bitwire's to
+/// remove, not others' write (#594).
+#[test]
+fn a_private_group_data_folder_with_a_named_entry_is_not_others_to_write_in() {
+    let group_entry = (0x04, 7, NO_ID);
+    let entries = [BASE[0], (USER, 5, 1001), group_entry, (MASK, 7, NO_ID), BASE[2]];
+    let list = AccessList::Posix(posix(&entries));
+    let mode = posix_base_mode(GROUP_WRITABLE, &posix(&entries));
+    let mine = folder(ME, MY_GROUP, mode).with_access_list(&list);
+
+    assert!(mine.has_extended_acl, "the list is read as extended");
+    assert!(!lets_others_write_own(mine, ME, &private()));
+}
+
+#[test]
+fn a_data_folder_another_group_may_write_in_is_others_to_write_in_with_or_without_a_list() {
+    let staff = Book {
+        group: Some(group("staff", &[])),
+        ..private()
+    };
+    let theirs = folder(ME, STAFF, GROUP_WRITABLE);
+    let listed = theirs.with_access_list(&named(7));
+
+    assert!(lets_others_write_own(theirs, ME, &staff));
+    assert!(lets_others_write_own(listed, ME, &staff));
 }
 
 #[test]
