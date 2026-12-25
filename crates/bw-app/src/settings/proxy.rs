@@ -118,7 +118,8 @@ fn port(value: &Value) -> Result<Option<u16>, Refusal> {
     }
     let port = count(value, &PORTS)?;
     if is_blocked_port(port) {
-        let reason = format!("{port} is on the blocked-port list");
+        // Named by its key, never its value: the value is the person's (A-123).
+        let reason = "is on the blocked-port list".to_owned();
         return Err(Refusal::Proxy(ProxyField::Port, reason));
     }
     Ok(Some(port))

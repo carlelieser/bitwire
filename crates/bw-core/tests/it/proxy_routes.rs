@@ -146,10 +146,10 @@ fn an_entry_that_is_none_of_the_four_forms_is_refused() {
         "fd00::/129",
         "10.0.0.1/x",
     ] {
-        let refused = Bypass::parse([entry]);
+        let refused = Bypass::parse(["files.example", entry]);
 
         assert!(
-            matches!(refused, Err(InvalidBypass::Entry { .. })),
+            matches!(refused, Err(InvalidBypass::Entry { position: 2, .. })),
             "{entry}: {refused:?}"
         );
     }

@@ -176,7 +176,7 @@ fn bad_values() -> [SettingsPatch; 6] {
             ..SettingsPatch::default()
         },
         SettingsPatch {
-            proxy_bypass: Some(vec!["example.com:443".to_owned()]),
+            proxy_bypass: Some(vec!["files.example".to_owned(), "example.com:443".to_owned()]),
             ..SettingsPatch::default()
         },
         SettingsPatch {
@@ -201,10 +201,10 @@ async fn a_bad_host_port_user_or_bypass_is_refused() {
         reasons[0]
     );
     assert!(reasons[1].starts_with("proxy.manual.port"), "{}", reasons[1]);
-    assert_eq!(reasons[2], "proxy.manual.port 25 is on the blocked-port list");
+    assert_eq!(reasons[2], "proxy.manual.port is on the blocked-port list");
     assert_eq!(reasons[3], "proxy.manual.user may hold at most 256 bytes");
     assert!(
-        reasons[4].starts_with("proxy.bypass \"example.com:443\" is not a host"),
+        reasons[4].starts_with("proxy.bypass entry 2 is not a host"),
         "{}",
         reasons[4]
     );

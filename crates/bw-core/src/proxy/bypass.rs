@@ -30,17 +30,19 @@ enum Entry {
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct Bypass(Arc<Vec<(String, Entry)>>);
 
-/// Why `proxy.bypass` is refused.
+/// Why `proxy.bypass` is refused. An entry is named by its place in the
+/// list, from 1: what it holds is the person's, and the caller has it
+/// (A-123).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum InvalidBypass {
-    Entry { entry: String, reason: &'static str },
+    Entry { position: usize, reason: &'static str },
     TooMany,
 }
 
 impl fmt::Display for InvalidBypass {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Entry { entry, reason } => write!(formatter, "\"{entry}\" {reason}"),
+            Self::Entry { position, reason } => write!(formatter, "entry {position} {reason}"),
             Self::TooMany => write!(formatter, "has more than {MAX_BYPASS_ENTRIES} entries"),
         }
     }
@@ -57,7 +59,10 @@ impl Bypass {
             if index == MAX_BYPASS_ENTRIES {
                 return Err(InvalidBypass::TooMany);
             }
-            let parsed = entry(text)?;
+            let parsed = entry(text).map_err(|reason| InvalidBypass::Entry {
+                position: index + 1,
+                reason,
+            })?;
             if !kept.contains(&parsed) {
                 kept.push(parsed);
             }
@@ -141,13 +146,9 @@ fn in_range(address: IpAddr, network: IpAddr, length: u8) -> bool {
     bits(address) & mask == bits(network) & mask
 }
 
-fn entry(text: &str) -> Result<(String, Entry), InvalidBypass> {
-    let invalid = |reason| InvalidBypass::Entry {
-        entry: text.to_owned(),
-        reason,
-    };
+fn entry(text: &str) -> Result<(String, Entry), &'static str> {
     if let Some((network, length)) = text.split_once('/') {
-        let range = cidr(network, length).ok_or_else(|| invalid("is not an address range"))?;
+        let range = cidr(network, length).ok_or("is not an address range")?;
         return Ok((format!("{}/{}", range.0, range.1), Entry::Range(range.0, range.1)));
     }
     if let Some(address) = bare_address(text).map(|address| address.to_canonical()) {
@@ -158,9 +159,7 @@ fn entry(text: &str) -> Result<(String, Entry), InvalidBypass> {
         None => text.strip_prefix('.').map_or(("", text), |rest| (".", rest)),
     };
     let Some(Host::Domain(name)) = exact_host(rest.strip_suffix('.').unwrap_or(rest)) else {
-        return Err(invalid(
-            "is not a host, a *.domain, an address, or an address range",
-        ));
+        return Err("is not a host, a *.domain, an address, or an address range");
     };
     let written = format!("{prefix}{name}");
     let kept = if prefix.is_empty() {
