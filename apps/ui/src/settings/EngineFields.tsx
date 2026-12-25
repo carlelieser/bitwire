@@ -94,8 +94,6 @@ export function FolderSetting(props: FolderSettingProps) {
   });
   createEffect(on(props.engine.resets, draft.clear, { defer: true }));
   createEffect(() => props.onProblem?.(draft.problem()));
-  let input: HTMLInputElement | undefined;
-  createEffect(() => props.refusal !== undefined && input?.focus());
   const commit = async (text: string) => {
     if (props.onEmptied !== undefined && text.trim() === "") {
       props.onEmptied();
@@ -111,29 +109,50 @@ export function FolderSetting(props: FolderSettingProps) {
       await commit(folder);
     }
   };
-  const messageId = "storage.default_dir-message";
   const problem = () => draft.problem() ?? props.refusal;
   return (
-    <Row label={props.label} messageId={messageId} problem={problem()} fixedBy={props.engine.fixedBy("storage.default_dir")}>
+    <Row label={props.label} messageId={FOLDER_MESSAGE_ID} problem={problem()} fixedBy={props.engine.fixedBy("storage.default_dir")}>
       <div class="setting-folder">
-        <input
-          ref={input}
-          class="bw-input"
-          type="text"
-          spellcheck={false}
-          aria-label={props.label}
-          aria-invalid={problem() !== undefined}
-          aria-describedby={problem() === undefined ? undefined : messageId}
-          disabled={!props.engine.isEditable("storage.default_dir")}
-          value={draft.text()}
-          onInput={(event) => (props.onEdit?.(), draft.edit(event.currentTarget.value))}
-          onBlur={(event) => void commit(event.currentTarget.value)}
-          onKeyDown={(event) => event.key === "Enter" && !isComposingKey(event) && void commit(event.currentTarget.value)}
-        />
+        <FolderInput label={props.label} text={draft.text()} problem={problem()} refusal={props.refusal} isDisabled={!props.engine.isEditable("storage.default_dir")} onEdit={(text) => (props.onEdit?.(), draft.edit(text))} onCommit={(text) => void commit(text)} />
         <Button disabled={!props.engine.isEditable("storage.default_dir")} onClick={() => void choose()}>
           Choose…
         </Button>
       </div>
     </Row>
+  );
+}
+
+const FOLDER_MESSAGE_ID = "storage.default_dir-message";
+
+interface FolderInputProps {
+  label: string;
+  text: string;
+  /** The message under the field, which the field points to. */
+  problem: string | undefined;
+  /** A refusal of the folder held elsewhere: the field takes the focus when it appears. */
+  refusal: string | undefined;
+  isDisabled: boolean;
+  onEdit: (text: string) => void;
+  onCommit: (text: string) => void;
+}
+
+function FolderInput(props: FolderInputProps) {
+  let input: HTMLInputElement | undefined;
+  createEffect(() => props.refusal !== undefined && input?.focus());
+  return (
+    <input
+      ref={input}
+      class="bw-input"
+      type="text"
+      spellcheck={false}
+      aria-label={props.label}
+      aria-invalid={props.problem !== undefined}
+      aria-describedby={props.problem === undefined ? undefined : FOLDER_MESSAGE_ID}
+      disabled={props.isDisabled}
+      value={props.text}
+      onInput={(event) => props.onEdit(event.currentTarget.value)}
+      onBlur={(event) => props.onCommit(event.currentTarget.value)}
+      onKeyDown={(event) => event.key === "Enter" && !isComposingKey(event) && props.onCommit(event.currentTarget.value)}
+    />
   );
 }

@@ -34,16 +34,8 @@ export function createWelcome(options: WelcomeOptions) {
   const problems = createProblems();
   const isLast = () => index() >= options.stepCount() - 1;
   const mark = (): SettingsPatchParams => (options.isMarkFixed() ? {} : MARK);
-  const moveTo = (position: number) => {
-    staged.discard();
-    step.clearError();
-    problems.clear();
-    setIndex(position);
-  };
-  const finish = () => {
-    staged.discard();
-    options.onFinish();
-  };
+  const moveTo = (position: number) => (staged.discard(), step.clearError(), problems.clear(), setIndex(position));
+  const finish = () => (staged.discard(), options.onFinish());
   const leave = (changes: () => SettingsPatchParams) => {
     const isEnding = isLast();
     return step.attempt(() => (isEnding ? { ...changes(), ...mark() } : changes()), isEnding, isEnding ? finish : () => moveTo(index() + 1));
