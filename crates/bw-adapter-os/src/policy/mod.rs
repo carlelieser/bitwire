@@ -1,7 +1,3 @@
-//! `PolicyPort` from where each system keeps managed settings
-//! (ARCHITECTURE §12.4): a TOML file, a managed preferences file, or the
-//! registry.
-
 mod file;
 mod plist;
 mod registry;
@@ -19,7 +15,6 @@ pub use registry::{RegistryContents, RegistryValue, from_registry};
 #[cfg(windows)]
 pub use windows::WindowsPolicy;
 
-/// A machine with no managed policy.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct NoPolicy;
 
@@ -29,7 +24,6 @@ impl PolicyPort for NoPolicy {
     }
 }
 
-/// The policy of the system the engine runs on.
 #[derive(Debug)]
 pub struct OsPolicy {
     reader: Box<dyn PolicyPort>,
@@ -54,9 +48,8 @@ fn system_reader() -> Box<dyn PolicyPort> {
     Box::new(WindowsPolicy::new())
 }
 
-/// The file macOS keeps the preferences a profile manages for the desktop
-/// app's bundle identifier in for the whole device. A profile installed for
-/// one user is written under that user's name and is not read.
+/// Device-wide managed preferences: a profile installed for one user is
+/// written under that user's name and is not read.
 #[cfg(target_os = "macos")]
 fn system_reader() -> Box<dyn PolicyPort> {
     let path = "/Library/Managed Preferences/io.github.carlelieser.bitwire.plist";
@@ -68,8 +61,7 @@ fn system_reader() -> Box<dyn PolicyPort> {
     Box::new(TomlPolicy::new(toml_location(std::env::consts::OS).into()))
 }
 
-/// Where a system that keeps the policy in a TOML file has it: FreeBSD keeps
-/// configuration of what it does not ship under `/usr/local/etc`.
+/// FreeBSD keeps configuration of what it does not ship under `/usr/local/etc`.
 #[cfg(any(test, not(any(windows, target_os = "macos"))))]
 fn toml_location(os: &str) -> &'static str {
     match os {

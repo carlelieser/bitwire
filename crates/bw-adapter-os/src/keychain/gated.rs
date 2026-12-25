@@ -1,6 +1,4 @@
-//! A keyring store for tests whose reads wait on a gate and are counted,
-//! with the thread each ran on, as a Secret Service that hangs would hold
-//! them.
+//! Reads wait on a gate, as a Secret Service that hangs would hold them.
 
 use std::any::Any;
 use std::collections::{HashMap, HashSet};
@@ -23,7 +21,6 @@ pub struct Seen {
 pub struct Gate {
     seen: Mutex<Seen>,
     opened: Condvar,
-    /// Notified as each read starts.
     pub entered: Notify,
 }
 
@@ -57,7 +54,6 @@ impl Gate {
     }
 }
 
-/// The one gate the store opens with.
 pub fn gate() -> &'static Gate {
     static GATE: OnceLock<Gate> = OnceLock::new();
     GATE.get_or_init(Gate::default)

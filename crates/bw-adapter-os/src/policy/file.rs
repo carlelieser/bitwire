@@ -5,7 +5,6 @@ use bw_core::dotted;
 use bw_core::ports::{ManagedPolicy, PolicyError, PolicyPort};
 use bw_core::text_position::{NOT_UTF8, line_and_column, utf8_or_position};
 
-/// A TOML file shaped like `config.toml`: the policy of Linux and FreeBSD.
 #[derive(Clone, Debug)]
 pub struct TomlPolicy {
     path: PathBuf,
@@ -23,9 +22,8 @@ impl TomlPolicy {
         }
     }
 
-    /// `bytes` as a TOML table, or where they stop being one and the kind
-    /// of fault; never the parser error's `Display`, which quotes the line,
-    /// as an administrator's file can hold a proxy's credentials (A-150).
+    /// Never the parser error's `Display`, which quotes the line, as an
+    /// administrator's file can hold a proxy's credentials.
     fn table(&self, bytes: &[u8]) -> Result<toml::Table, PolicyError> {
         let text = utf8_or_position(bytes)
             .map_err(|(line, column)| self.refused(format!("line {line}, column {column}: {NOT_UTF8}")))?;
@@ -34,8 +32,6 @@ impl TomlPolicy {
         })
     }
 
-    /// The refusal of a file that stops being TOML at the byte `at` of
-    /// `text`, for the reason `kind`, which quotes none of it.
     fn stopped(&self, text: &str, at: Option<usize>, kind: &str) -> PolicyError {
         match at.map(|at| line_and_column(text, at)) {
             Some((line, column)) => self.refused(format!("line {line}, column {column}: {kind}")),
@@ -104,11 +100,8 @@ mod tests {
         assert!(!error.reason.is_empty());
     }
 
-    /// A value an administrator's file can hold: a proxy's password or host.
     const SECRET: &str = "S3CR3T";
 
-    /// `error` names `policy.toml`, the line `line`, a column and `kind`,
-    /// in its `Display` and its `Debug`, and quotes none of the file.
     fn assert_named_never_quoted(error: &PolicyError, line: usize, kind: &str) {
         for shown in [error.to_string(), format!("{error:?}")] {
             assert!(!shown.contains(SECRET), "the file is quoted: {shown}");
@@ -119,7 +112,6 @@ mod tests {
         assert!(error.reason.ends_with(&format!(": {kind}")), "{error}");
     }
 
-    /// The parser's own words for why `text` is not TOML.
     fn kind_of(text: &str) -> String {
         let error = text.parse::<toml::Table>().expect_err("not TOML");
         error.message().to_owned()

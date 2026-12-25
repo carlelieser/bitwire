@@ -1,12 +1,8 @@
-//! `CredentialPort` on the OS keychain: Keychain Services on macOS, the
-//! Credential Manager on Windows, the Secret Service elsewhere (NFR-S2).
-//! The store opens on first use, so an engine that never stores a secret
-//! never reaches the keychain. Calls run one at a time on a thread of
-//! their own, and fetches of a reference already being fetched share that
-//! call's result, so a keychain that hangs parks one thread and nothing
-//! piles up behind it on the runtime. A queued call whose every caller has
-//! gone never reaches the keychain, so calls abandoned behind a hung one
-//! do not pile up on that thread either (#687).
+//! `CredentialPort` on the OS keychain. The store opens on first use, so an
+//! engine that never stores a secret never reaches the keychain. Calls run one
+//! at a time on a thread of their own and fetches of one reference share the
+//! call in flight, so a hung keychain parks one thread and nothing piles up
+//! behind it; a queued call whose callers have all gone never runs.
 
 mod worker;
 
@@ -32,15 +28,12 @@ mod gated;
 #[cfg(test)]
 mod tests;
 
-/// Opens a credential store.
 type OpenStore = fn() -> keyring_core::Result<Arc<CredentialStore>>;
 
 type Fetched = Result<Option<Secret>, CredentialError>;
 
-/// Callers waiting on the fetch in flight for each reference.
 type Waiting = Arc<Mutex<HashMap<String, Vec<oneshot::Sender<Fetched>>>>>;
 
-/// Secrets under one service name, each by its reference.
 pub struct Keychain {
     service: String,
     open: OpenStore,
@@ -50,18 +43,15 @@ pub struct Keychain {
 }
 
 impl Keychain {
-    /// The system's keychain.
     pub fn native(service: impl Into<String>) -> Self {
         Self::on(service, native_store)
     }
 
-    /// A keychain in memory, empty at first and gone with the process: for
-    /// an engine that must never reach the system's, as a test's.
+    /// For an engine that must never reach the system's keychain, as a test's.
     pub fn in_memory(service: impl Into<String>) -> Self {
         Self::on(service, memory_store)
     }
 
-    /// The store `open` gives, opened on first use.
     fn on(service: impl Into<String>, open: OpenStore) -> Self {
         Self {
             service: service.into(),
@@ -72,7 +62,6 @@ impl Keychain {
         }
     }
 
-    /// `call` on the entry for `reference`, as a closure for the worker.
     fn on_entry<T>(
         &self,
         reference: &CredentialRef,
@@ -86,8 +75,6 @@ impl Keychain {
         }
     }
 
-    /// `call` on the entry for `reference`, run on the worker unless the
-    /// caller has gone by then; fails while the worker is gone.
     async fn on_worker<T: Send + 'static>(
         &self,
         reference: &CredentialRef,
@@ -101,8 +88,6 @@ impl Keychain {
         done.await.map_err(|_| gone(reference))
     }
 
-    /// Runs the fetch for `reference` and hands its result to every caller
-    /// waiting on it.
     fn start_fetch(&self, reference: &CredentialRef) {
         let fetch = self.on_entry(reference, |entry| entry.get_password());
         let (fetching, name) = (Arc::clone(&self.fetching), reference.clone());
@@ -123,8 +108,7 @@ impl Keychain {
     }
 }
 
-/// Whether no caller still waits on the fetch of `reference`; if none
-/// does, the fetch is dropped so the next caller starts a fresh one.
+/// Drops the fetch once no caller waits, so the next caller starts a fresh one.
 fn is_abandoned(fetching: &Waiting, reference: &CredentialRef) -> bool {
     let mut fetching = fetching.lock().expect("keychain lock");
     let is_abandoned = fetching
@@ -136,8 +120,6 @@ fn is_abandoned(fetching: &Waiting, reference: &CredentialRef) -> bool {
     is_abandoned
 }
 
-/// `call`, run for a caller that still waits on `sender`, its answer sent
-/// there; nothing when the caller has gone.
 fn answering<T: Send + 'static>(
     sender: oneshot::Sender<T>,
     call: impl FnOnce() -> T + Send + 'static,
@@ -160,7 +142,6 @@ fn gone(reference: &CredentialRef) -> CredentialError {
     CredentialError::new(reference, "the keychain thread is gone")
 }
 
-/// The store, opened on first use.
 fn opened(
     store: &Mutex<Option<Arc<CredentialStore>>>,
     open: OpenStore,
@@ -210,8 +191,7 @@ impl CredentialPort for Keychain {
         replaced.await?.map_err(|error| failure(reference, &error))
     }
 
-    /// Deletes the entry under this keychain's service with exactly this
-    /// name; an entry that is not there is no failure.
+    /// An entry that is not there is no failure.
     async fn delete(&self, reference: &CredentialRef) -> Result<(), CredentialError> {
         let deleted = self.on_worker(reference, |entry| match entry.delete_credential() {
             Ok(()) | Err(Error::NoEntry) => Ok(()),

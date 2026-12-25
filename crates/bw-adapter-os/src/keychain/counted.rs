@@ -1,6 +1,3 @@
-//! A keyring store for tests that records, in order, the name of each
-//! entry a read, write or delete reaches.
-
 use std::any::Any;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -8,7 +5,6 @@ use std::sync::{Arc, Mutex, OnceLock};
 use keyring_core::api::{CredentialApi, CredentialStoreApi};
 use keyring_core::{Credential, CredentialStore, Entry, mock};
 
-/// The names the store's calls reached, in order.
 pub fn reached() -> Vec<String> {
     calls().lock().expect("counted lock").clone()
 }

@@ -1,5 +1,3 @@
-//! Operating-system adapters: credentials, notifications, power, network environment.
-
 mod keychain;
 mod net_env;
 mod policy;

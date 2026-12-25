@@ -14,9 +14,7 @@ pub(super) struct Worker {
 }
 
 impl Worker {
-    /// Queues `call`, starting the thread on first use; `false` when the
-    /// thread is gone. The thread ends once the worker is dropped and the
-    /// calls queued before it have run.
+    /// `false` when the thread is gone.
     pub fn queue(&self, call: Call) -> bool {
         let mut calls = self.calls.lock().expect("keychain worker lock");
         let sender = calls.get_or_insert_with(start);

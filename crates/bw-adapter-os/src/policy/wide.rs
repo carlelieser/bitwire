@@ -1,10 +1,8 @@
 //! The wide text the registry holds, read strictly: text that is not
-//! Unicode is refused, never replaced (#619).
+//! Unicode is refused, never replaced.
 
 use std::string::FromUtf16Error;
 
-/// A `REG_MULTI_SZ`'s items: its data split at each 0, less the empty items
-/// its terminator leaves at the end.
 pub(crate) fn multi_string(wide: &[u16]) -> Result<Vec<String>, FromUtf16Error> {
     let end = wide
         .iter()
@@ -16,7 +14,6 @@ pub(crate) fn multi_string(wide: &[u16]) -> Result<Vec<String>, FromUtf16Error> 
     items.split(|unit| *unit == 0).map(String::from_utf16).collect()
 }
 
-/// A value's or a subkey's name.
 pub(crate) fn name(wide: &[u16]) -> Result<String, FromUtf16Error> {
     String::from_utf16(wide)
 }
@@ -31,8 +28,6 @@ mod tests {
         text.encode_utf16().collect()
     }
 
-    /// A list as the registry stores it: each item ended by 0, then one
-    /// more 0 for the list.
     fn stored(items: &[&str]) -> Vec<u16> {
         let mut data: Vec<u16> = items
             .iter()
