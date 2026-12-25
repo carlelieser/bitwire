@@ -64,7 +64,7 @@ export function App(props: AppProps) {
       }
     >
       <Match when={engine.connection().kind === "failed" && engine.connection()}>
-        {(failed) => <FailedScreen failure={failed() as FailedConnection} shell={props.shell} onRestart={engine.start} />}
+        {(failed) => <FailedScreen failure={failed() as FailedConnection} shell={props.shell} onRestart={engine.restart} />}
       </Match>
     </Switch>
   );
