@@ -3124,6 +3124,62 @@ deltas rather than full snapshots:
   screen by window label. The shell's own file-drop handler is off, so links
   and text dropped on a window reach the page as ordinary drops; files and
   links dropped on the macOS Dock icon arrive as the app's `Opened` event.
+- Start: the main window is created hidden (`visible: false` in
+  `tauri.conf.json`), and one shell function first shows it. On a start
+  that is not `--hidden`, that first showing waits for the page to load, so
+  the window shows its page rather than a blank one, unless the page takes
+  over 10 s (it then shows anyway) or something asks for the window first.
+  A request that comes earlier (a second start, the tray, the Dock icon, a
+  notification) shows the window at once, and the first showing then does
+  nothing. One that comes before the window exists asks the first showing
+  for the window, which shows it once the page has loaded, on a `--hidden`
+  start too. The first showing shows and focuses the window, with the
+  activation token the start took from its environment on Linux, and asks
+  for no attention. It runs on the main thread, in one step with the end of
+  the first showing, as a second start's showing does, and while it is due
+  the main window counts as open for the macOS Dock icon, so a normal start
+  never hides it. A start with `--hidden` hides the Dock icon at setup and
+  keeps the window hidden in the tray; its page load plays no part.
+  A window hidden in the tray, by a `--hidden` start or by the person
+  closing it, never stays so with no tray host to bring it back. The shell
+  follows the tray host for as long as it runs: whenever the window is
+  hidden there and no host is there, or the host goes, the window shows
+  10 s later unless a host is there by then, and once shown, nothing the
+  host does hides it. A `--hidden` start asks the host at setup within
+  those 10 s, so a host that does not answer counts as none, and a login
+  start whose desktop's tray host is not up yet waits for it. On Linux a
+  host is there only while the session bus's `org.kde.StatusNotifierWatcher`
+  answers that `IsStatusNotifierHostRegistered` is true: the shell asks
+  again whenever the watcher's name changes owner and whenever the watcher
+  signals `StatusNotifierHostRegistered`, `StatusNotifierHostUnregistered`
+  or a `PropertiesChanged` of its own, and listens for no other signal; the
+  answer decides, never the signal. The watcher losing its owner, a
+  question not answered within 5 s, and the shell's watch of the bus
+  ending, however it ends, each count as no host; the watch does not start
+  again. Elsewhere the system tray or menu bar is always there, and never
+  counts as gone. The window coming back is the start's first showing
+  while it has not shown since a `--hidden` start, and otherwise writes
+  `trigger=tray_lost`; either way it asks for no attention. The shell
+  decides that the wait is over and brings the window back in one step on
+  the main thread, so a show or hide by the person cannot come between the
+  two. On macOS, with *Always show in Dock* on, a `--hidden` start hides
+  the Dock icon at setup and the page shows it again when it applies its
+  settings, since the shell cannot read a client setting before the page
+  loads. A
+  link or file opened before the first showing (on macOS, one the start
+  was opened with) waits for it and opens in the main window's add dialog.
+  One opened while a `--hidden` start keeps the window hidden makes the
+  window first show, then its add dialog: at once once the page has
+  loaded, else when it loads, within 10 s. The tray's **Add…**, with no
+  text, does the same; when the page was already listening it hears that
+  request twice, which opens the dialog it already shows. Once the window
+  has shown, a link, a file or **Add…** while it is hidden in the tray
+  opens the add dialog in a window of its own. `--hidden` counts only
+  exactly, after the program and before a `--` argument. A second start
+  ignores it: the
+  running instance shows its window as for any second start, and takes the
+  argument out, as it does the token, so it is never taken as a link or
+  file.
 - Bringing an open window forward (FEATURES F-5.1 *Settings*): the main,
   settings, and standalone add windows go through one activator. A request
   from inside the app, which holds focus (`⌘,` / `Ctrl+,`, the command
@@ -3189,8 +3245,10 @@ deltas rather than full snapshots:
   one, and a value that starts with `--` is a token like any other. Every
   other argument passes on unchanged and in order. A request from outside
   the app with no token (the tray, whose StatusNotifierItem calls reach the
-  shell through `tray-icon` without one; a notification; a start without
-  one, or with a refused one) also asks for attention. Each time it checks
+  shell through `tray-icon` without one; a notification; a second start
+  without one, or with a refused one) also asks for attention; the start's
+  own first showing of the main window, and the window coming back from the
+  tray with no tray host, ask for none. Each time it checks
   focus, clears the window's urgency hint and sets it again, as one step on
   the main thread, and asks for nothing if the window already has focus.
   On X11 it sets the hint again; whether the window manager announces it
@@ -3206,8 +3264,11 @@ deltas rather than full snapshots:
   line says `has_urgency_hint=false`. Each attempt writes one line
   to the shell's stderr, `bitwire: debug window.raise` followed by:
   - `window` (its label);
-  - `trigger` (`second_instance`, `tray`, `menu` for an in-app command: a menu
-    item or a button in Bitwire's own windows, `shortcut`, `notification`, or `dock`);
+  - `trigger` (`start` for this start's own first showing of the main
+    window, `second_instance`, `tray`, `menu` for an in-app command: a menu
+    item or a button in Bitwire's own windows, `shortcut`, `notification`,
+    `dock`, or `tray_lost` for the window coming back from the tray with no
+    tray host);
   - `token` (`true` when one came; `rejected` when the arguments carried
     one that this process refused; `false` when none came or it was empty,
     including when a second start refused its own and handed nothing over;
