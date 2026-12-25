@@ -67,11 +67,11 @@ pub async fn app(
 fn refused(error: AppError, file: OwnPath) -> StartError {
     match error {
         AppError::InvalidInput(reason) => StartError::Settings(reason),
-        AppError::InvalidConfigFile(refusal) => StartError::ConfigFile(ConfigFileRefusal {
+        AppError::InvalidConfigFile(refusal) => StartError::ConfigFile(Box::new(ConfigFileRefusal {
             file,
             at: refusal.at,
             message: refusal.message,
-        }),
+        })),
         AppError::InvalidPolicy(reason) => StartError::Policy(reason),
         error => StartError::Setup(error.logged().to_string()),
     }

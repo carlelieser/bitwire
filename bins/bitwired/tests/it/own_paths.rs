@@ -1,9 +1,8 @@
-//! How `bitwired` names its own folders on stderr: in full, as stderr is
-//! the person's own terminal (A-123), but for a data folder it refused or
-//! found held, which it names by its role when stderr is no terminal
-//! (A-140), as here. The log's copy, with the home folder
-//! as `~`, is tested in bw-engine's `start_lines`. The home folder is a
-//! temporary one, given as `HOME`.
+//! How `bitwired` names its own folders on stderr: in full when stderr
+//! is the person's own terminal (A-123), and by their roles, with no path
+//! at all, when it is no terminal (A-140), as here. The log's copy, with
+//! the home folder as `~`, is tested in bw-engine's `start_lines`. The
+//! home folder is a temporary one, given as `HOME`.
 
 #![cfg(unix)]
 
@@ -24,7 +23,7 @@ fn in_home(home: &Path) -> (EngineConfig, Command) {
 }
 
 #[test]
-fn the_startup_lines_write_each_own_folder_in_full() {
+fn the_startup_lines_name_no_folder_on_a_stderr_that_is_no_terminal() {
     let home = tempfile::tempdir().expect("temp dir");
     let (config, mut command) = in_home(home.path());
     std::fs::create_dir_all(config.data_dir()).expect("data folder");
@@ -37,16 +36,12 @@ fn the_startup_lines_write_each_own_folder_in_full() {
     let mut stderr = daemon.child.stderr.take().expect("stderr");
     stderr.read_to_string(&mut said).expect("read stderr");
 
-    let old = config.data_dir().join("config.toml");
-    let current = config.config_dir().join("config.toml");
-    let notice = format!(
-        "notice: {} is not read; settings come from {}",
-        old.display(),
-        current.display()
-    );
-    assert!(said.contains(&notice), "{said}");
-    let listening = format!("listening on {}", config.data_dir().display());
-    assert!(said.contains(&listening), "{said}");
+    let notice = "notice: config.toml in the data folder is not read; \
+                  settings come from config.toml in the config folder";
+    assert!(said.contains(notice), "{said}");
+    let listening = "listening on the endpoint rpc.endpoint in the data folder records";
+    assert!(said.contains(listening), "{said}");
+    assert!(!said.contains(&home.path().display().to_string()), "{said}");
     assert!(!said.contains("~"), "{said}");
 }
 

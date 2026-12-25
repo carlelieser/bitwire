@@ -17,8 +17,10 @@
 //! - 1 for any other refusal, and 2 for a usage error.
 //!
 //! A refused start writes `bw_core::exit::Refused`'s marked line first,
-//! which clients read, then the refusal and its notices for a person. The
-//! data folder is named in them only when stderr is a terminal.
+//! which clients read, then the refusal and its notices for a person. A
+//! path is named on stderr only when it is a terminal: off one, as when a
+//! client or a service manager reads it, each own path is named by its
+//! folder's role (A-140), and the marked line's reason always is.
 
 use std::io::{IsTerminal, Write};
 use std::path::PathBuf;
@@ -120,22 +122,23 @@ async fn serve() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    let is_terminal = std::io::stderr().is_terminal();
     let notice = OldConfig::of(&config);
     let listening = Listening::of(&config);
     let engine = match Engine::start(config).await {
         Ok(engine) => engine,
-        Err(error) => return refused(&error, notice.as_ref()),
+        Err(error) => return refused(&error, notice.as_ref(), is_terminal),
     };
     notice
         .iter()
-        .for_each(|notice| say(format_args!("{}", notice.terminal())));
+        .for_each(|notice| say(format_args!("{}", notice.on_stderr(is_terminal))));
     if let Some(notice) = engine.data_folder_notice() {
         say(format_args!("{notice}"));
     }
     for notice in engine.policy_notices() {
         say(format_args!("warning: {notice}"));
     }
-    say(format_args!("{}", listening.terminal()));
+    say(format_args!("{}", listening.on_stderr(is_terminal)));
     tokio::spawn(write_warnings(engine.warnings(), |line| {
         say(format_args!("warning: {line}"));
     }));
@@ -148,20 +151,16 @@ async fn serve() -> ExitCode {
 }
 
 /// The refusal: the marked line, then the engine's own words, then the
-/// notice. stderr is the person's own terminal, so these write each own
-/// path in full (A-123), but for the data folder, which is named only
-/// when stderr is a terminal (A-140). The log file's copy of a line is
-/// its `Display` (`StartError`, `OldConfig`, `Listening`), which writes
-/// the home folder as `~`; never `terminal()` or `refused()`.
-fn refused(error: &bw_engine::StartError, notice: Option<&OldConfig>) -> ExitCode {
+/// notice. On the person's own terminal these write each own path in full
+/// (A-123); off one, by its folder's role (A-140). The log file's copy of
+/// a line is its `Display` (`StartError`, `OldConfig`, `Listening`), which
+/// writes the home folder as `~`; never `on_stderr` or `refused()`.
+fn refused(error: &bw_engine::StartError, notice: Option<&OldConfig>, is_terminal: bool) -> ExitCode {
     write_line(format_args!("{}", error.refused().line()));
-    say(format_args!(
-        "{}",
-        error.for_stderr(std::io::stderr().is_terminal())
-    ));
+    say(format_args!("{}", error.for_stderr(is_terminal)));
     notice
         .iter()
-        .for_each(|notice| say(format_args!("{}", notice.terminal())));
+        .for_each(|notice| say(format_args!("{}", notice.on_stderr(is_terminal))));
     ExitCode::from(error.exit_code())
 }
 

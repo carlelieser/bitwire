@@ -7,6 +7,8 @@ use std::path::Path;
 use std::time::Duration;
 
 use bw_core::exit::{Refusal, Refused};
+use bw_core::location::Location;
+use bw_core::own_path::in_full;
 use bw_core::paths::Endpoint;
 use bw_rpc_client::start::StartError;
 
@@ -57,10 +59,12 @@ impl Failure {
     }
 
     /// The engine this run started ended before it listened: worded from
-    /// the refusal it marked, else from its exit status. A refused data
-    /// folder is the Product owner's sentence, naming `data`, the folder
-    /// this run asked for, as the engine's stderr does not.
-    pub(super) fn ended(exited: &Exited, data: &Path) -> Self {
+    /// the refusal it marked, else from its exit status. The engine's
+    /// stderr names no path, so the folders this run asked for, `at`, are
+    /// named in full in their roles' place: a refused data folder in the
+    /// Product owner's sentence, any other reason by `in_full` (A-140).
+    pub(super) fn ended(exited: &Exited, at: &Location) -> Self {
+        let data = at.data();
         let (marked, _) = Refused::read(&exited.said);
         let refusal = match &marked {
             Some(refused) => refused.kind,
@@ -71,7 +75,7 @@ impl Failure {
             return Self::unreachable(sentence);
         }
         let reason = match marked {
-            Some(refused) => format!("{}: {}", meaning(refusal), refused.reason),
+            Some(refused) => format!("{}: {}", meaning(refusal), in_full(&refused.reason, data, at.config())),
             None => format!("{} ({})", meaning(refusal), status(exited.code)),
         };
         let failure = Self::unreachable(format!("the engine didn't start: {reason}"));
@@ -83,18 +87,17 @@ impl Failure {
 }
 
 /// What else the engine said, each line as `-v` shows it: its notices
-/// and warnings, never the refusal it opened with.
-pub(super) fn said_besides(exited: &Exited) -> impl Iterator<Item = String> + '_ {
+/// and warnings, never the refusal it opened with, with the folders this
+/// run asked for, `at`, named in full in their roles' place.
+pub(super) fn said_besides<'a>(exited: &'a Exited, at: &'a Location) -> impl Iterator<Item = String> + 'a {
     let (_, besides) = Refused::read(&exited.said);
     besides
         .lines()
         .map(str::trim_end)
         .filter(|line| !line.is_empty())
         .map(|line| {
-            format!(
-                "the engine said: {}",
-                line.strip_prefix("bitwired: ").unwrap_or(line)
-            )
+            let line = line.strip_prefix("bitwired: ").unwrap_or(line);
+            format!("the engine said: {}", in_full(line, at.data(), at.config()))
         })
 }
 

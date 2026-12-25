@@ -81,9 +81,9 @@ impl<L: Launch> LocalEngine<L> {
                 let Some(exited) = exited else {
                     return Ok(Started::Running(engine));
                 };
-                self.note(said_besides(&exited));
+                self.note(said_besides(&exited, at));
                 if !start::is_started_again(exited.code) {
-                    return Err(Failure::ended(&exited, at.data()));
+                    return Err(Failure::ended(&exited, at));
                 }
                 Ok(Started::Paused)
             }
