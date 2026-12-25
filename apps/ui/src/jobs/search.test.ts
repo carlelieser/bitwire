@@ -210,6 +210,22 @@ describe("JobSearch", () => {
     expect(latest().result).toMatchObject({ query: "ab", ids: new Set(["j2"]) });
   });
 
+  it("lists no match once the engine is back, until the new connection's answer comes (#441)", async () => {
+    const { search, latest, pause, answer } = harness();
+    search.setText("a");
+    await pause();
+    await answer(found("j1"));
+
+    search.setConnected(false);
+    expect(latest().result).toMatchObject({ ids: new Set(["j1"]) });
+    search.setConnected(true);
+
+    expect(latest()).toMatchObject({ query: "a", result: null, isReading: true });
+    await pause();
+    await answer(found("j2"));
+    expect(latest().result).toMatchObject({ query: "a", ids: new Set(["j2"]) });
+  });
+
   it("says nothing of a read the engine's going away cut off, and reads again once it is back", async () => {
     const { search, calls, latest, pause, answer } = harness();
     search.setText("a");
