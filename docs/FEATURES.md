@@ -2614,7 +2614,7 @@ Linux shows neither; no standard interface covers them.
 | --- | --- |
 | Window | Separate, 760 × 560 pt, centered, single instance; opened by `⌘,` / `Ctrl+,`, the tray, or the app menu; opening it while it is open brings it to the front with focus, by the system's activation request where focus is guarded (Wayland's `xdg-activation`), and asks for attention if even that is refused. The same holds for the main window and the standalone add window. On Linux this is built when the window is opened by starting Bitwire again (from the app launcher or a terminal), by opening a link or file with Bitwire, from the tray, or by clicking a Bitwire notification, each asking for attention where the desktop gives no way to come to the front; but not yet from inside Bitwire: until it is, a menu item or shortcut such as `Ctrl+,` may leave an open window behind the others, without asking for attention, on desktops that guard focus (GNOME and other Wayland desktops). |
 | Layout | Section list on the left (200 pt) with a search field filtering settings; section content on the right |
-| Saving | Every change applies immediately; no Save button. Text and number fields apply on blur or `Enter` |
+| Saving | Every change applies immediately; no Save button. Text and number fields apply on blur or `Enter`. A number field is saved on `Enter` or when it loses focus, never per arrow step or click of its + and − buttons, which put the focus in the field; `Esc` restores the saved value |
 | Invalid value | Field message, error, under the field; the previous value stays |
 | Engine rejects a change | Field message, error, with the engine's reason; the control reverts |
 | Engine disconnected | Inline alert, warning, atop the content: "Settings are unavailable while the engine is disconnected." with **Restart engine**; engine settings disabled, per-client settings stay editable |
@@ -2746,7 +2746,7 @@ policy), with the note of who fixes it after it. Changing the value to
 Overwrite asks first (Confirmation dialogs); a value fixed to it asks nothing,
 since nothing changes.
 | Look for published checksums | Switch | Off | `checksum.sidecar_discovery` |
-| Keep history | Select: Forever, Days…, Items… (number field for the last two); a value that would remove downloads now asks first (Confirmation dialogs); the number is saved on `Enter` or when the field loses focus, never per arrow step or click of its + and − buttons, which put the focus in the field; `Esc` restores the saved value. When the engine refuses the value after the question is answered, the question stays open with the reason as an inline alert, error, at its top, and the field keeps what was typed; **Keep current setting** closes it and restores the saved value | Forever | `history.retention` |
+| Keep history | Select: Forever, Days…, Items… (number field for the last two); a value that would remove downloads now asks first (Confirmation dialogs); the number is saved as every Settings number field is. When the engine refuses the value after the question is answered, the question stays open with the reason as an inline alert, error, at its top, and the field keeps what was typed; **Keep current setting** closes it and restores the saved value | Forever | `history.retention` |
 | Clear completed | Button, confirmation dialog | — | — |
 
 **Keep history** is a select and, for Days… and Items…, a number field beside it
