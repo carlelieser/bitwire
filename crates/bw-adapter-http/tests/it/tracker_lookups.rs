@@ -1,9 +1,5 @@
-//! How a tracker's host becomes the addresses it is reached at: only the
-//! public ones of a name are connected to, a literal address is checked
-//! without a lookup, a lookup that never ends frees its announce at the
-//! announce's deadline, and an announce cancelled while queued for a
-//! lookup takes no place with it. Each test steps the announce one poll at
-//! a time, so code that waits where it should answer fails at once.
+//! Each test steps the announce one poll at a time, so code that waits where
+//! it should answer fails at once.
 
 use std::net::SocketAddr;
 use std::task::Poll;
@@ -61,8 +57,6 @@ fn a_literal_udp_address_is_checked_and_reached_without_a_lookup() {
     assert_eq!(network.binds(), [SocketAddr::new(PUBLIC, 6969)]);
 }
 
-/// A lookup that never returns ends its announce at the announce's own
-/// deadline; its place among the lookups stays taken until the lookup ends.
 #[tokio::test]
 async fn a_lookup_that_never_returns_ends_its_announce_at_the_deadline() {
     let server = tracker(REPLY).await;
@@ -87,9 +81,6 @@ async fn a_lookup_that_never_returns_ends_its_announce_at_the_deadline() {
     assert!(server.requests().is_empty());
 }
 
-/// Four lookups hold every place and a fifth announce waits for one; it is
-/// cancelled there, and once the four lookups end, four places are free
-/// again and no more.
 #[test]
 fn an_announce_cancelled_in_the_lookup_queue_takes_no_place() {
     let network = FakeNetwork::new();

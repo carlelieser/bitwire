@@ -1,7 +1,3 @@
-//! A connection for a request's target: a TCP stream of its own, a tunnel
-//! through a proxy, or a connection to an HTTP proxy that takes the
-//! request in absolute form.
-
 use std::io;
 use std::pin::Pin;
 use std::task::{Context, Poll};
@@ -10,7 +6,6 @@ use hyper_util::client::legacy::connect::{Connected, Connection};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::TcpStream;
 
-/// What a tunnel runs over: TCP, or TLS to the proxy.
 pub(crate) trait TunnelIo: AsyncRead + AsyncWrite + Send + Unpin {}
 
 impl<T: AsyncRead + AsyncWrite + Send + Unpin> TunnelIo for T {}
@@ -18,7 +13,6 @@ impl<T: AsyncRead + AsyncWrite + Send + Unpin> TunnelIo for T {}
 pub(crate) enum Link {
     Direct(TcpStream),
     Tunnel(Box<dyn TunnelIo>),
-    /// To an HTTP proxy, which is sent each request in absolute form.
     Proxied(Box<dyn TunnelIo>),
 }
 

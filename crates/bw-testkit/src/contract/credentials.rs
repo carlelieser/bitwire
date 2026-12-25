@@ -1,13 +1,7 @@
-//! `CredentialPort`: a created secret reads back exactly under its own
-//! reference, a second create under it is refused and changes nothing, an
-//! unknown reference has none, and a delete removes exactly its own
-//! reference's entry, an absent one included. A replace makes an entry or
-//! takes the place of one, under its own reference alone.
-
 use bw_core::ports::{CredentialErrorKind, CredentialPort};
 use bw_core::request::{CredentialRef, Secret};
 
-/// Runs the suite; `credentials` must hold nothing under the suite's references.
+/// `credentials` must hold nothing under the suite's references.
 pub async fn run(credentials: &dyn CredentialPort) {
     let key = CredentialRef("bitwire-contract-key".to_owned());
     let other = CredentialRef("bitwire-contract-other".to_owned());
@@ -51,7 +45,6 @@ async fn creates(credentials: &dyn CredentialPort, key: &CredentialRef, other: &
     deletes(credentials, key, other).await;
 }
 
-/// `key` holds a secret and `other` none.
 async fn deletes(credentials: &dyn CredentialPort, key: &CredentialRef, other: &CredentialRef) {
     let near = CredentialRef(format!("{}-near", key.0));
     let kept = Secret::new("kept secret");
@@ -70,7 +63,6 @@ async fn deletes(credentials: &dyn CredentialPort, key: &CredentialRef, other: &
     );
 }
 
-/// `key` and `other` hold none.
 async fn replaces(credentials: &dyn CredentialPort, key: &CredentialRef, other: &CredentialRef) {
     let made = Secret::new("made by a replace");
     replace(credentials, key, &made).await;

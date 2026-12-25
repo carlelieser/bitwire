@@ -1,7 +1,5 @@
-//! Imports whose capability this host does not provide yet: `http`,
-//! `credentials`, `exec`, `engine`, and `notifications`. Each call asks the
-//! broker, so an ungranted call is `denied` and a granted one
-//! `unsupported`; none reaches anything.
+//! None of these is provided; calls still ask the broker, so an ungranted
+//! call is `denied` and a granted one `unsupported`.
 
 use bw_core::plugin::Capability;
 use wasmtime::component::Resource;
@@ -14,8 +12,6 @@ use super::denied;
 type Answer<T> = wasmtime::Result<Result<T, HostError>>;
 
 impl HostState {
-    /// The broker's refusal; with every capability here unprovided, a
-    /// granted call is refused as `unsupported`.
     fn refuse<T>(&self, capability: Capability) -> Answer<T> {
         let refusal = self
             .broker

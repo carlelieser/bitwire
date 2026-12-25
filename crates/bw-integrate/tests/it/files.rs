@@ -29,8 +29,6 @@ fn an_entry_is_written_whole_read_back_and_removed() {
     assert_eq!(SystemFiles.read(&file).expect("read"), None);
 }
 
-/// The new entry replaces the old one whole, by a rename: an entry that may
-/// not be written over in place is still replaced.
 #[cfg(unix)]
 #[test]
 fn an_entry_is_replaced_by_a_rename_not_written_over() {
@@ -45,8 +43,6 @@ fn an_entry_is_replaced_by_a_rename_not_written_over() {
     assert_eq!(std::fs::read_to_string(&file).expect("read"), "new");
 }
 
-/// A link planted at the part file's name is replaced, never followed: the
-/// file it points at keeps what it held. A part file left over is replaced.
 #[cfg(unix)]
 #[test]
 fn the_part_file_never_follows_a_link_planted_at_its_name() {

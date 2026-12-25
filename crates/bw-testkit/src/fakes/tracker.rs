@@ -1,8 +1,5 @@
 //! A tracker port that answers from a script and remembers every announce,
-//! so engine tests see when and what the engine announced without a
-//! network. A test can hold a tracker's answers to see how many announces
-//! are in flight at once, and wait for the next announce instead of
-//! polling.
+//! so engine tests need no network.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
@@ -16,7 +13,6 @@ use url::Url;
 
 use super::Changes;
 
-/// One announce the fake received.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Announced {
     pub tracker: Url,
@@ -25,13 +21,10 @@ pub struct Announced {
     pub at: Option<Instant>,
 }
 
-/// Answers each tracker with its scripted results in order, then with
-/// [`FakeTracker::DEFAULT_INTERVAL`] and no peers.
 #[derive(Default)]
 pub struct FakeTracker {
     inner: Mutex<Inner>,
     clock: Option<Arc<dyn ClockPort>>,
-    /// The trackers whose answers wait until released.
     held: watch::Sender<HashSet<String>>,
     changes: Changes,
 }
@@ -47,7 +40,6 @@ struct Inner {
 impl FakeTracker {
     pub const DEFAULT_INTERVAL: Duration = Duration::from_secs(1800);
 
-    /// A fake that notes when each announce came on `clock`.
     pub fn on(clock: Arc<dyn ClockPort>) -> Self {
         Self {
             clock: Some(clock),
@@ -55,37 +47,31 @@ impl FakeTracker {
         }
     }
 
-    /// Queues `result` as the next answer of `tracker`.
     pub fn answer(&self, tracker: &Url, result: Result<AnnounceReply, TrackerError>) {
         let mut inner = self.lock();
         let script = inner.scripts.entry(tracker.to_string()).or_default();
         script.push_back(result);
     }
 
-    /// Every announce so far, in the order received.
     pub fn announced(&self) -> Vec<Announced> {
         self.lock().announced.clone()
     }
 
-    /// Makes `tracker`'s answers wait until [`FakeTracker::release`].
     pub fn hold(&self, tracker: &Url) {
         self.held.send_modify(|held| {
             held.insert(tracker.to_string());
         });
     }
 
-    /// Lets every held answer go, and every later one.
     pub fn release(&self) {
         self.held.send_modify(HashSet::clear);
     }
 
-    /// Announces received and not answered yet, now and at most at once.
     pub fn in_flight(&self) -> (usize, usize) {
         let inner = self.lock();
         (inner.in_flight, inner.most_in_flight)
     }
 
-    /// Sees every announce received, and every one answered, after this call.
     pub fn changes(&self) -> watch::Receiver<u64> {
         self.changes.subscribe()
     }

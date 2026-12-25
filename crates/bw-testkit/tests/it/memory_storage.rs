@@ -1,7 +1,3 @@
-//! The memory storage keeps a part's bytes as a disk does: a discard takes
-//! them away from every handle on the target, and a process that ends
-//! leaves its open parts' bytes for the next to pick up.
-
 use std::path::{Path, PathBuf};
 
 use bw_core::path::TargetPath;

@@ -1,6 +1,5 @@
-//! A part file on Windows is sparse under `auto` and is not under `full`
-//! (ARCHITECTURE §7.5). The runners' temp folders are NTFS or ReFS, which
-//! both support sparse files, so a plain resize cannot pass.
+//! The runners' temp folders are NTFS or ReFS, which both support sparse
+//! files, so a plain resize cannot pass.
 
 #![cfg(windows)]
 

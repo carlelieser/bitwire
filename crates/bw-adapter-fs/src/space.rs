@@ -1,5 +1,3 @@
-//! How much room the volume under a folder has left, and what to call it.
-
 use std::path::Path;
 
 use bw_core::ports::{FreeSpace, StorageError, StorageErrorKind};

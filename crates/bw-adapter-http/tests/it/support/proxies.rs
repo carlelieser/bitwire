@@ -1,5 +1,3 @@
-//! A source behind a fake proxy, and name lookups that record each name.
-
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::sync::{Arc, Mutex};
@@ -21,19 +19,15 @@ use super::{BODY, PATH, failure, serving};
 /// A name no system resolves: only [`Lookups`] knows it.
 pub const TARGET: &str = "files.example";
 
-/// A name [`Lookups`] answers with `::` alone.
 pub const UNSPECIFIED_NAME: &str = "unspecified.example";
 
-/// A name [`Lookups`] answers with `0.0.0.0`, then [`PUBLIC`].
 pub const MIXED_NAME: &str = "mixed.example";
 
 /// An address on no network a test reaches (RFC 5737).
 pub const PUBLIC: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 1);
 
-/// Knows [`TARGET`] and `localhost` as `127.0.0.1`, the names under
-/// `localhost` as [`PUBLIC`], as a resolver that should not be asked
-/// might, [`UNSPECIFIED_NAME`] as `::` and [`MIXED_NAME`] as `0.0.0.0`
-/// and [`PUBLIC`]; no other name. Records every name it is asked for.
+/// Answers the names under `localhost` with [`PUBLIC`], as a resolver that
+/// should not be asked might.
 #[derive(Debug, Default)]
 pub struct Lookups {
     asked: Mutex<Vec<String>>,
@@ -65,22 +59,17 @@ impl NameLookup for Lookups {
     }
 }
 
-/// How the source is served.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Serving {
     Http,
-    /// HTTPS with a certificate for [`TARGET`] the adapter trusts.
     Https,
-    /// HTTPS with a self-signed certificate no client trusts.
     SelfSigned,
 }
 
-/// What [`Through::with`] starts.
 pub struct Setup {
     pub protocol: ProxyProtocol,
     pub answer: ProxyAnswer,
     pub serving: Serving,
-    /// Whether the adapter trusts the CA of an `https` proxy.
     pub trusts_proxy: bool,
     pub clock: Arc<dyn ClockPort>,
 }
@@ -97,8 +86,6 @@ impl Setup {
     }
 }
 
-/// [`BODY`] on a server reached as [`TARGET`], a proxy that tunnels to it,
-/// and an adapter that looks names up through [`Lookups`].
 pub struct Through {
     pub server: FaultServer,
     pub proxy: FakeProxy,
@@ -146,7 +133,6 @@ impl Through {
         }
     }
 
-    /// The proxy as a manual proxy of `kind`, with remote DNS.
     pub fn manual(&self, kind: ProxyKind) -> ProxySettings {
         ProxySettings {
             using: ProxyUse::Manual(ManualProxy {
@@ -159,12 +145,10 @@ impl Through {
         }
     }
 
-    /// The source as [`TARGET`] names it.
     pub fn target(&self) -> Url {
         self.target_as(TARGET)
     }
 
-    /// The source as `host` names it, such as an address in brackets.
     pub fn target_as(&self, host: &str) -> Url {
         let url = format!("{}://{host}:{}{PATH}", self.scheme, port_of(&self.server));
         Url::parse(&url).expect("URL")
@@ -179,7 +163,6 @@ impl Through {
         request_for(url, options)
     }
 
-    /// The whole body of `url`, through `proxy` unless it is bypassed.
     pub async fn download(&self, url: Url, proxy: ProxySettings) -> Result<Vec<u8>, AdapterFailure> {
         let options = RequestOptions {
             proxy,
@@ -202,7 +185,6 @@ impl Through {
     }
 }
 
-/// The rest of `stream`'s bytes.
 pub async fn read_all(mut stream: Box<dyn ByteStream>) -> Result<Vec<u8>, AdapterFailure> {
     let mut body = Vec::new();
     while let Some(chunk) = stream.next_chunk().await.map_err(failure)? {

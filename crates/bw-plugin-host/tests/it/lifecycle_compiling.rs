@@ -1,9 +1,9 @@
-//! Compiling a stored plugin (PLUGINS §8.1): one package compiles at a
-//! time, and never while the change lock is held, so a start waiting for
-//! its compile holds up no other change. The store holds the reading of
-//! one plugin's package; each check then polls another call once, which
-//! on the test's single thread runs it as far as it goes without waiting,
-//! so a broken rule fails the check instead of leaving the test waiting.
+//! One package compiles at a time, and never while the change lock is held,
+//! so a start waiting for its compile holds up no other change. The store
+//! holds the reading of one plugin's package; each check then polls another
+//! call once, which on the test's single thread runs it as far as it goes
+//! without waiting, so a broken rule fails the check instead of leaving the
+//! test waiting.
 
 use std::future::Future;
 use std::sync::Arc;
@@ -25,7 +25,6 @@ fn plugin(id: &str) -> PluginId {
     id.parse().expect("plugin id")
 }
 
-/// Both plugins stored on, neither running, the first one's package held.
 async fn stored() -> (Plugins, Arc<WatchedState>) {
     let state = Arc::new(MemoryState::default());
     let port = Arc::new(WatchedState::new(state.clone(), Hold::Package(plugin(HELD))));
@@ -36,8 +35,6 @@ async fn stored() -> (Plugins, Arc<WatchedState>) {
     (plugins, port)
 }
 
-/// Starts `start`, held as it reads its package, then checks that turning
-/// the other plugin off goes through at once.
 async fn holds_no_change<F: Future>(plugins: &Plugins, held: &WatchedState, start: F) {
     let mut start = std::pin::pin!(start);
     assert!(poll_once(&mut start).await.is_pending(), "held at its package");

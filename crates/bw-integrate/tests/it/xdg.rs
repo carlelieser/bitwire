@@ -258,7 +258,6 @@ fn a_start_keeps_an_entry_naming_this_program_or_one_it_cannot_read() {
     );
 }
 
-/// A program the start cannot look at (a stat error) is not gone.
 #[test]
 fn a_start_keeps_an_entry_whose_program_it_cannot_look_at() {
     let files = MemoryFiles::default();

@@ -1,6 +1,5 @@
-//! A throwaway CA and a certificate for `localhost` and `127.0.0.1`, so the
-//! server can speak HTTPS and offer HTTP/2 through ALPN; or a self-signed
-//! certificate for those names, which no trust store accepts.
+//! A throwaway CA so the server can speak HTTPS and offer HTTP/2 through
+//! ALPN.
 
 use std::sync::Arc;
 
@@ -12,7 +11,6 @@ use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use time::{Duration, OffsetDateTime};
 use tokio_rustls::TlsAcceptor;
 
-/// What a client must trust, and the acceptor that uses it.
 pub(super) struct Tls {
     pub root: CertificateDer<'static>,
     pub acceptor: TlsAcceptor,
@@ -27,7 +25,6 @@ fn valid_for_a_week(params: &mut CertificateParams) {
 
 const NAMES: [&str; 2] = ["localhost", "127.0.0.1"];
 
-/// What a TLS client asked for when it connected.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Handshake {
     /// The name it sent (SNI); none when it connected to an address.
@@ -80,8 +77,6 @@ pub(super) fn generate() -> Tls {
     generate_for(None)
 }
 
-/// A CA and a certificate it signed for `localhost`, `127.0.0.1`, and
-/// `extra`.
 pub(super) fn generate_for(extra: Option<&str>) -> Tls {
     let offer = Offer {
         versions: rustls::DEFAULT_VERSIONS,
@@ -90,7 +85,6 @@ pub(super) fn generate_for(extra: Option<&str>) -> Tls {
     signed(extra, &offer)
 }
 
-/// A certificate from a CA the client trusts that is not valid now.
 pub(super) fn expired() -> Tls {
     let mut leaf = leaf_params(None);
     let now = OffsetDateTime::now_utc();
@@ -99,8 +93,6 @@ pub(super) fn expired() -> Tls {
     signed_leaf(leaf, &default_offer())
 }
 
-/// A certificate from a CA the client trusts that names neither
-/// `localhost` nor `127.0.0.1`.
 pub(super) fn wrong_name() -> Tls {
     let mut leaf = leaf_params(None);
     leaf.subject_alt_names = CertificateParams::new(vec!["other.example".to_owned()])
@@ -146,7 +138,6 @@ fn signed_leaf(leaf: CertificateParams, offer: &Offer<'_>) -> Tls {
     }
 }
 
-/// The TLS versions and ALPN protocols a server offers.
 struct Offer<'a> {
     versions: &'a [&'static rustls::SupportedProtocolVersion],
     alpn: &'a [&'a [u8]],
@@ -154,7 +145,6 @@ struct Offer<'a> {
 
 const ALPN: [&[u8]; 2] = [b"h2", b"http/1.1"];
 
-/// What a benchmark's server offers: TLS 1.3 alone, and HTTP/2 only when asked.
 pub(super) fn bench(offers_h2: bool) -> Tls {
     let alpn: &[&[u8]] = if offers_h2 { &ALPN } else { &ALPN[1..] };
     let offer = Offer {

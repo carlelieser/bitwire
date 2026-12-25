@@ -1,6 +1,3 @@
-//! Parsing the response headers a probe reads: `Content-Range`,
-//! `Content-Disposition`, and dates.
-
 use std::time::UNIX_EPOCH;
 
 use http::HeaderMap;
@@ -11,7 +8,6 @@ pub(crate) fn text(headers: &HeaderMap, name: impl http::header::AsHeaderName) -
     headers.get(name)?.to_str().ok().map(str::trim)
 }
 
-/// A `Content-Range` of `bytes first-last/total`; `total` is `None` for `*`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct ContentRange {
     pub first: u64,
@@ -39,7 +35,6 @@ pub(crate) fn http_date(value: &str) -> Option<Timestamp> {
     Some(Timestamp(i64::try_from(seconds).ok()?))
 }
 
-/// The file name from `Content-Disposition`, preferring `filename*`.
 pub(crate) fn disposition_name(value: &str) -> Option<String> {
     let parameters: Vec<(String, String)> = parameters(value).collect();
     let extended = parameters
@@ -66,7 +61,6 @@ fn extended_value(value: &str) -> Option<String> {
     Some(decoded.into_owned())
 }
 
-/// `name=value` pairs after the first `;`, names lowercased, quotes removed.
 fn parameters(value: &str) -> impl Iterator<Item = (String, String)> + '_ {
     split_unquoted(value, ';').skip(1).filter_map(|parameter| {
         let (name, value) = parameter.split_once('=')?;

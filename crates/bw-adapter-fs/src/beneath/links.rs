@@ -1,5 +1,3 @@
-//! Telling a link from other refusals, and how many names a part has.
-
 use std::ffi::OsStr;
 use std::fs::File;
 use std::io;
@@ -8,8 +6,6 @@ use cap_std::fs::Dir;
 
 use super::Refusal;
 
-/// `error` from opening `name` in `parent` without following a link: a
-/// link refused when one is there, else the error itself.
 pub(super) fn refusal(parent: &Dir, name: &OsStr, error: io::Error) -> Refusal {
     match parent.symlink_metadata(name) {
         Ok(metadata) if metadata.file_type().is_symlink() => Refusal::Link,
@@ -17,15 +13,13 @@ pub(super) fn refusal(parent: &Dir, name: &OsStr, error: io::Error) -> Refusal {
     }
 }
 
-/// How many names the open `file` has.
 #[cfg(unix)]
 pub(super) fn count(file: &File) -> io::Result<u64> {
     use std::os::unix::fs::MetadataExt;
     Ok(file.metadata()?.nlink())
 }
 
-/// How many names the open `file` has, read from its handle, as cap-fs-ext
-/// reads it only on a nightly build there.
+/// cap-fs-ext reads this only on a nightly build on Windows.
 #[cfg(windows)]
 #[allow(unsafe_code, reason = "GetFileInformationByHandle has no safe wrapper")]
 pub(super) fn count(file: &File) -> io::Result<u64> {

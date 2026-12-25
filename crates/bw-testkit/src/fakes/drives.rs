@@ -10,7 +10,6 @@ pub struct FakeDrives {
 }
 
 impl FakeDrives {
-    /// These drives, with `letter` set to `kind`.
     #[must_use]
     pub fn with(mut self, letter: char, kind: DriveKind) -> Self {
         let drive = DriveLetter::new(letter).expect("a drive letter");

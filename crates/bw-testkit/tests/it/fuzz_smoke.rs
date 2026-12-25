@@ -1,6 +1,3 @@
-//! Runs every fuzz target on its seeds plus deterministic mutations
-//! (`bw_testkit::fuzz_smoke`).
-
 use bw_testkit::fuzz::TARGETS;
 use bw_testkit::fuzz_smoke;
 

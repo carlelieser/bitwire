@@ -29,7 +29,6 @@ use meeting::Meeting;
 use rules::{error, to_index, unknown};
 use trash_bin::TrashBin;
 
-/// Part files and finalized files held in memory.
 #[derive(Debug, Default)]
 pub struct MemoryStorage {
     state: Mutex<State>,
@@ -44,27 +43,18 @@ struct State {
     next_part: u64,
     parts: HashMap<u64, Part>,
     files: HashMap<PathBuf, Vec<u8>>,
-    /// Links by where each is, to what it points.
     links: HashMap<PathBuf, PathBuf>,
-    /// The identity each file got when it was last put: the count of puts.
     identities: HashMap<PathBuf, u64>,
     puts: u64,
-    /// Bytes of closed parts by target, picked up by the next `prepare`.
     closed: HashMap<PathBuf, Vec<u8>>,
     trash: TrashBin,
-    /// Folders that exist, and whether files can be created in each.
     folders: HashMap<PathBuf, bool>,
     /// What each folder's volume has left; a folder without an entry has plenty.
     spaces: HashMap<PathBuf, FreeSpace>,
-    /// Whether every write fails for lack of space.
     is_full: bool,
-    /// How every folder compares names; exact unless a test says otherwise.
     folding: NameFolding,
-    /// The operation whose next call fails.
     failing: Option<(&'static str, StorageErrorKind)>,
-    /// The operation every call of which fails once this many more pass.
     failing_after: Option<(&'static str, usize)>,
-    /// What the storage did, in order.
     ops: Vec<StorageOp>,
 }
 

@@ -1,6 +1,5 @@
-//! Reserving a part file's space before the first write (ARCHITECTURE §7.5,
-//! `storage.preallocate`), so a full disk shows up at the start and the
-//! file stays contiguous.
+//! Reserving a part file's space before the first write, so a full disk
+//! shows up at the start and the file stays contiguous.
 
 use std::fs::File;
 use std::io;
@@ -8,8 +7,7 @@ use std::io;
 use bw_core::ports::Preallocate;
 use fs4::FileExt;
 
-/// Sizes `file` to `size` as `mode` says; a filesystem that cannot reserve
-/// space gets a plain size change instead.
+/// A filesystem that cannot reserve space gets a plain size change instead.
 pub(crate) fn reserve(file: &File, size: u64, mode: Preallocate) -> io::Result<()> {
     let reserved = match mode {
         Preallocate::None => return Ok(()),
@@ -44,8 +42,7 @@ mod sparse {
     use windows_sys::Win32::System::IO::DeviceIoControl;
     use windows_sys::Win32::System::Ioctl::FSCTL_SET_SPARSE;
 
-    /// Marks `file` sparse, so NTFS does not write zeros into the gap before
-    /// a write past the end.
+    /// So NTFS does not write zeros into the gap before a write past the end.
     #[allow(unsafe_code, reason = "FSCTL_SET_SPARSE has no safe wrapper")]
     pub(super) fn mark(file: &File) -> io::Result<()> {
         let mut returned = 0u32;
@@ -69,8 +66,6 @@ mod sparse {
         Ok(())
     }
 
-    /// A volume that has no sparse files answers with one of two codes; it
-    /// is reported as unsupported, and any other failure stays an error.
     fn refusal(error: io::Error) -> io::Error {
         let is_unsupported = [ERROR_INVALID_FUNCTION, ERROR_NOT_SUPPORTED]
             .into_iter()

@@ -1,5 +1,5 @@
-//! What the engine holds a plugin to however it is installed or resumed
-//! (PLUGINS §4, §8; ADR-0005: a plugin fault never takes the engine down).
+//! A plugin fault never takes the engine down, however the plugin is
+//! installed or resumed.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -16,9 +16,7 @@ use bw_plugin_host::lifecycle::{Unavailable, is_device_or_share};
 use bw_testkit::fakes::MemoryState;
 
 const INIT: &str = "lifecycle@1.0.0-rc.1|init";
-/// Each plugin's `shutdown` at exit, all at once (PLUGINS §8.1).
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
-/// `init`'s default timeout (PLUGINS §3.2).
 const INIT_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[tokio::test]
@@ -80,8 +78,7 @@ fn hold_both_ends(path: &std::path::Path) -> [std::fs::File; 2] {
 }
 
 /// The pipe's other ends are held open, so a broken check fails this test
-/// rather than leaving it waiting; that a pipe with no writer opens at once
-/// is the unit test beside the opening code.
+/// rather than hangs.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_named_pipe_is_refused_as_not_a_file() {
@@ -141,10 +138,8 @@ async fn without_a_host_nothing_is_listed_and_every_change_says_why() {
     );
 }
 
-/// Three plugins stored on: one whose `init` never returns, one whose
-/// `init` traps, and one that starts. The list answers while the first holds
-/// the resume, which then ends at its timeout on the test's clock and goes
-/// on past the trap.
+/// The list answers while the never-returning `init` holds the resume,
+/// which then ends at its timeout and goes on past the trap.
 #[tokio::test]
 async fn resuming_goes_on_past_plugins_that_do_not_start_and_lists_meanwhile() {
     let plugins = Plugins::new();

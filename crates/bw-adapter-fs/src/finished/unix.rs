@@ -56,9 +56,8 @@ pub(super) fn open_below(folder: &Path, names: &[&str]) -> Result<File, Refusal>
     Ok(File::from(file))
 }
 
-/// The folder `name` below `above`. A link there is refused as a link,
-/// whichever error the system gives: `ELOOP` on macOS, `ENOTDIR` on Linux,
-/// where `O_DIRECTORY` is checked first.
+/// A link is refused as a link whichever error the system gives: `ELOOP`
+/// on macOS, `ENOTDIR` on Linux, where `O_DIRECTORY` is checked first.
 fn open_folder(above: &OwnedFd, name: &str) -> Result<OwnedFd, Refusal> {
     openat(above, name, BELOW, Mode::empty()).map_err(|errno| {
         let seen = statat(above, name, AtFlags::SYMLINK_NOFOLLOW);
@@ -66,8 +65,6 @@ fn open_folder(above: &OwnedFd, name: &str) -> Result<OwnedFd, Refusal> {
     })
 }
 
-/// Why a folder did not open, from the error and what the name was seen to
-/// be afterwards, if it could be.
 fn folder_refusal(errno: Errno, seen: Option<FileType>) -> Refusal {
     match seen {
         Some(FileType::Symlink) => Refusal::Link,
@@ -84,7 +81,6 @@ fn check_kind(stat: &Stat) -> Result<(), Refusal> {
     }
 }
 
-/// The device, inode, and change time of `file`.
 pub(super) fn identity(file: &File) -> io::Result<FileIdentity> {
     let metadata = file.metadata()?;
     Ok(packed([

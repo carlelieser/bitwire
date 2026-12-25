@@ -1,7 +1,3 @@
-//! The fixture plugin, built by a real toolchain, through the lifecycle:
-//! installed and started with `init`, stopped with `shutdown` at exit, and
-//! removed with its `on-uninstall` run, at debug and at release.
-
 use crate::support::fixture::{Profile, component};
 use crate::support::host::id;
 use crate::support::lifecycle::Plugins;

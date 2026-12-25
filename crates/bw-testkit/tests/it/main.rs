@@ -1,5 +1,5 @@
-//! The integration tests: one test binary for the crate, one module per
-//! file (CONTRIBUTING.md, "Tests").
+//! One test binary for the crate, one module per file (CONTRIBUTING.md,
+//! "Tests").
 
 mod bench_server;
 mod contracts;

@@ -3,8 +3,6 @@ use std::sync::Mutex;
 
 use tokio::sync::watch;
 
-/// Holds the first `exists` call on a path until a second arrives or the
-/// test releases it.
 #[derive(Debug, Default)]
 pub(super) struct Meeting {
     at: Mutex<Option<PathBuf>>,
@@ -26,7 +24,6 @@ impl Meeting {
         self.progress.borrow().arrivals
     }
 
-    /// Completes once a call is held, or one has been.
     pub(super) async fn held(&self) {
         let _ = self
             .progress
@@ -35,7 +32,6 @@ impl Meeting {
             .await;
     }
 
-    /// Lets the held call and every later one go.
     pub(super) fn release(&self) {
         self.progress.send_modify(|progress| progress.is_released = true);
     }

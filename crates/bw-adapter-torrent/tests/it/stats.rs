@@ -1,7 +1,3 @@
-//! Each torrent's `Stats` comes once a second on the clock the session was
-//! given (A-43 C3, A-58 Q4), repeated for a torrent whose counts do not
-//! change, and never while that clock stands.
-
 use std::time::Duration;
 
 use bw_adapter_torrent::session::{Alert, Session, Settings, TorrentId};
@@ -13,7 +9,6 @@ use crate::support::session::{Side, manual_clock, tick, torrent};
 /// in which a repeat on another clock would come.
 const WATCHED_TICKS: u32 = 30;
 
-/// How many `Stats` of `id` come within [`WATCHED_TICKS`].
 async fn stats_of(session: &Session, id: TorrentId) -> u32 {
     let (mut ticks, mut count) = (0, 0);
     while ticks < WATCHED_TICKS {

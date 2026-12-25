@@ -1,10 +1,6 @@
-//! `Keychain` over keyring's in-memory store: it meets the `CredentialPort`
-//! contract, a keychain that cannot open fails each call instead of the
-//! engine's start, and one that hangs holds one thread of its own while
-//! fetches of the same reference share the call in flight. The store is
-//! chosen inside the crate, so no build of Bitwire can point the keychain
-//! anywhere but the system's or one in memory. A test of the system's own
-//! runs only by hand.
+//! The store is chosen inside the crate, so no build can point the keychain
+//! anywhere but the system's or one in memory. The test of the system's own
+//! keychain runs only by hand.
 
 use std::sync::{Arc, OnceLock};
 
@@ -19,7 +15,6 @@ fn memory_store() -> keyring_core::Result<Arc<CredentialStore>> {
     Ok(mock::Store::new()?)
 }
 
-/// One in-memory store every keychain built on it shares.
 fn shared_store() -> keyring_core::Result<Arc<CredentialStore>> {
     static STORE: OnceLock<Arc<CredentialStore>> = OnceLock::new();
     Ok(Arc::clone(
@@ -41,8 +36,7 @@ async fn the_keychain_in_memory_meets_the_contract() {
     contract::credentials::run(&Keychain::in_memory("bitwire-test")).await;
 }
 
-/// The system's own keychain, under a service and an instance id of the
-/// test's own, which it leaves empty; run by hand on each OS.
+/// Run by hand on each OS; it leaves the system's keychain empty.
 #[tokio::test]
 #[ignore = "reaches the system keychain; run by hand"]
 async fn the_system_keychain_replaces_and_deletes_a_proxy_password() {

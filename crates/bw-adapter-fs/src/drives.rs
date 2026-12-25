@@ -1,16 +1,11 @@
-//! Which drive letters are on another machine, as the system tells it.
-
 use bw_core::ports::{DriveKind, DriveLetter, DrivesPort};
 
-/// `GetDriveTypeW`'s answers that name a drive, as `winbase.h` numbers them.
 const DRIVE_REMOVABLE: u32 = 2;
 const DRIVE_FIXED: u32 = 3;
 const DRIVE_REMOTE: u32 = 4;
 const DRIVE_CDROM: u32 = 5;
 const DRIVE_RAMDISK: u32 = 6;
 
-/// The system's own drives: on Windows, as `GetDriveTypeW` names them;
-/// elsewhere there are no drive letters, so none is on another machine.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SystemDrives;
 
@@ -26,9 +21,7 @@ impl DrivesPort for SystemDrives {
     }
 }
 
-/// The kind of a drive `GetDriveTypeW` answered `drive_type` for; one
-/// the system cannot place, or does not have, is `Unknown`, which no file
-/// is read from.
+/// A drive the system cannot place is `Unknown`, which no file is read from.
 #[cfg_attr(
     not(any(windows, test)),
     expect(dead_code, reason = "only Windows asks the system for drive types")
@@ -53,7 +46,6 @@ mod windows {
     const _: () = assert!(super::DRIVE_CDROM == system::DRIVE_CDROM);
     const _: () = assert!(super::DRIVE_RAMDISK == system::DRIVE_RAMDISK);
 
-    /// What `GetDriveTypeW` answers for the drive's root.
     #[allow(unsafe_code, reason = "GetDriveTypeW has no safe wrapper")]
     pub(super) fn drive_type(drive: DriveLetter) -> u32 {
         let root: Vec<u16> = format!("{}:\\", drive.as_char())

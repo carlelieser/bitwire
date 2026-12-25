@@ -1,5 +1,3 @@
-//! Building one HTTP request from a job's request context.
-
 use std::ops::Range;
 use std::time::{Duration, UNIX_EPOCH};
 
@@ -18,11 +16,8 @@ use bw_core::validator::Validator;
 use crate::auth::Sessions;
 
 const USER_AGENT: &str = concat!("Bitwire/", env!("CARGO_PKG_VERSION"));
-/// Asks for whole-file digests and digests of each response's content
-/// (RFC 9530), SHA-256 preferred.
 const WANT_DIGEST: &str = "sha-256=10, sha-512=5";
 
-/// What to ask a source for.
 pub(crate) struct RequestPlan<'a> {
     pub url: &'a Url,
     pub context: &'a RequestContext,
@@ -30,18 +25,13 @@ pub(crate) struct RequestPlan<'a> {
     pub validator: Option<&'a Validator>,
     pub insecure_hosts: &'a InsecureHosts,
     pub source: SourceId,
-    /// How each source's origin asked for a sign-in last.
     pub sessions: &'a Sessions,
 }
 
-/// The request for `plan` sent to `url`, a redirect target or the original.
-/// Cookies and extra headers go only to the origin (scheme, host, and
-/// port) the context binds them to, so neither a redirect nor a new link
-/// carries them to another server. The referrer follows [`referer_for`].
-/// `authorization`, a sign-in the caller checked may go to `url`, replaces
-/// any `Authorization` among the headers. The target never holds a user
-/// name or password (RFC 9110 §4.2.4), which a proxy would otherwise read
-/// in a request in absolute form.
+/// Cookies and extra headers go only to the origin the context binds them to,
+/// so neither a redirect nor a new link carries them to another server. The
+/// target never holds a login (RFC 9110 §4.2.4), which a proxy would read in
+/// an absolute-form request.
 pub(crate) fn build(
     plan: &RequestPlan<'_>,
     url: &Url,
@@ -112,8 +102,7 @@ fn if_range(validator: &Validator) -> Option<String> {
     }
 }
 
-/// Adds the cookie and extra headers; on failure says which was invalid,
-/// a header by its place in `headers`, never by its name.
+/// A header is named by its place in `headers`, never by its name.
 fn add_secrets(headers: &mut http::HeaderMap, context: &RequestContext) -> Result<(), String> {
     if let Some(cookies) = &context.cookies {
         let mut value = HeaderValue::from_str(cookies.expose()).map_err(|_| "invalid cookies".to_owned())?;
@@ -139,7 +128,6 @@ fn invalid(url: &Url, what: &str) -> AdapterFailure {
     )
 }
 
-/// `url` without its user name and password.
 fn without_login(url: &Url) -> Url {
     let mut bare = url.clone();
     // Only a URL with a host holds a login, and such a URL can drop it.

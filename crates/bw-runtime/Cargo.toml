@@ -9,7 +9,7 @@ repository.workspace = true
 publish.workspace = true
 
 [lib]
-# No doc examples to run (CONTRIBUTING.md, Tests).
+# No doc examples to run.
 doctest = false
 
 [dependencies]

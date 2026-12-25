@@ -1,7 +1,3 @@
-//! Reports are written only in a data folder this process checked itself,
-//! and never through a link planted in it (#489): until the check passes
-//! they wait in memory, bounded as a run's writing is (A-125).
-
 use bw_core::time::Timestamp;
 use bw_crash::{Location, Process, Report, Reports};
 
@@ -23,7 +19,6 @@ fn a_report_of_before_the_folder_is_there_is_written_once_it_passes() {
     assert_eq!(fatal_by_time(&reports), [(5, false)]);
 }
 
-/// A report not known to be fatal, of a panic from line `line`.
 fn not_fatal_at(line: u32) -> Report {
     Report {
         fatal: false,
@@ -55,8 +50,6 @@ fn reports_wait_in_memory_under_the_runs_cap() {
     assert_eq!(reports.warning().as_deref(), Some("1 more not written"));
 }
 
-/// A run that catches fatal panics keeps at most [`KEPT`] and
-/// [`NOT_FATAL_PER_RUN`] of them waiting; past that, each is counted.
 #[test]
 fn fatal_reports_wait_in_memory_under_their_own_cap() {
     let dir = crate::support::data_folder();

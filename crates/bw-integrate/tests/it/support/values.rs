@@ -5,7 +5,6 @@ use std::sync::{Arc, Mutex};
 
 use bw_integrate::login_item::RunValues;
 
-/// A stored registry value.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Stored {
     Text(OsString),
@@ -14,7 +13,6 @@ pub enum Stored {
 
 type Values = BTreeMap<(String, String), Stored>;
 
-/// The current user's values in memory; a clone shares them.
 #[derive(Clone, Default)]
 pub struct MemoryValues {
     values: Arc<Mutex<Values>>,
@@ -24,7 +22,6 @@ pub struct MemoryValues {
 }
 
 impl MemoryValues {
-    /// Every call on `key` fails, as one the person may not open does.
     pub fn failing_at(key: &'static str) -> Self {
         Self {
             failing_key: Some(key),
@@ -32,8 +29,6 @@ impl MemoryValues {
         }
     }
 
-    /// Removing a value under `key` fails, as a policy that keeps it does;
-    /// reading it works.
     pub fn refusing_removal_at(key: &'static str) -> Self {
         Self {
             refusing_key: Some(key),
@@ -49,7 +44,6 @@ impl MemoryValues {
         self.values().get(&(key.to_owned(), name.to_owned())).cloned()
     }
 
-    /// How many removals were asked for under `key`, refused ones too.
     pub fn removals_at(&self, key: &str) -> usize {
         let removals = self.removals.lock().expect("the removals");
         removals.iter().filter(|removed| *removed == key).count()

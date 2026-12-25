@@ -12,21 +12,15 @@ use bytes::Bytes;
 use super::SlotNaming;
 use super::session::FakeSession;
 
-/// A piece being written, and how far.
 pub(super) struct Fetch {
     pub piece: u32,
     is_corrupt: bool,
-    /// The spans of the piece written so far, in order.
     written: usize,
-    /// The header writes naming its slot, when it took one now.
     pub naming: Option<Naming>,
-    /// How many times its slot was named.
     namings: u8,
 }
 
 impl FakeSession {
-    /// The missing piece of the best priority, lowest first, that holds a
-    /// byte of a file with a part, can be held whole, and did not stall.
     pub(super) fn wanted(&self, torrent: &Metainfo) -> Option<u32> {
         let priorities = self.settings().priorities.clone();
         let worth = |piece: u64| {
@@ -52,8 +46,6 @@ impl FakeSession {
         self.job.parts.get(file).is_some_and(Option::is_some)
     }
 
-    /// Whether every byte of `piece` has a place: its file's part, or a
-    /// slot of the part store.
     fn is_holdable(&self, torrent: &Metainfo, piece: u64) -> bool {
         let can_store = self.job.part_store.is_some()
             && self
@@ -64,7 +56,6 @@ impl FakeSession {
         spans.iter().all(|span| self.has_part(span.file) || can_store)
     }
 
-    /// The part and offset span `span` of `piece` is written at.
     pub(super) fn place_of(
         &self,
         torrent: &Metainfo,
@@ -99,9 +90,6 @@ impl FakeSession {
         self.report(torrent, event).await
     }
 
-    /// Writes the spans of the fetch in flight not yet written, naming the
-    /// slot before the first, or where a fault says so; a piece whose
-    /// peers stall stops after its first span.
     async fn write_spans(
         &mut self,
         torrent: &Metainfo,
@@ -136,8 +124,7 @@ impl FakeSession {
         Ok(())
     }
 
-    /// Writes the first half of `span`, names the slot, then writes the
-    /// rest: the fault of an adapter that names a slot too late.
+    /// The fault of an adapter that names a slot too late.
     async fn write_named_midway(
         &mut self,
         torrent: &Metainfo,
@@ -159,8 +146,6 @@ impl FakeSession {
         self.write(torrent, piece, &tail, is_corrupt).await
     }
 
-    /// Whether the fetch in flight took its slot now and named it fewer
-    /// than `times` times.
     fn is_naming_due(&self, times: u8) -> bool {
         let Some(fetch) = self.in_flight.as_ref() else {
             return false;
@@ -176,8 +161,6 @@ impl FakeSession {
         Ok(())
     }
 
-    /// Puts `piece` in flight, taking the next slot of the part store for
-    /// it when some of `spans` have no part and it holds none.
     fn start(&mut self, piece: u32, spans: &[FileSpan]) {
         let is_corrupt = self.context.seeded.script.corrupt.contains(&piece) && self.corrupted.insert(piece);
         let is_stored = spans.iter().any(|span| !self.has_part(span.file));
@@ -234,9 +217,6 @@ impl FakeSession {
         SwarmEvent::PieceVerified(piece)
     }
 
-    /// `event`, or first the `Durable` that follows it, as a broken
-    /// adapter the script makes reports a piece durable before verified;
-    /// or `event` followed by its piece failing, as another reports.
     async fn report(&mut self, torrent: &Metainfo, event: SwarmEvent) -> SwarmEvent {
         let SwarmEvent::PieceVerified(piece) = event else {
             return event;

@@ -1,7 +1,3 @@
-//! `StatePort::jobs_sharing_hashes`: the jobs whose magnet link input
-//! shares a hash with any one asked for, by position, found again after a
-//! job write, and gone with their job.
-
 use bw_core::ports::{JobRecord, StatePort, StateWrite};
 use bw_core::torrent::InfoHashes;
 

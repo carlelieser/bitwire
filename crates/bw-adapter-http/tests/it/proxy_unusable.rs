@@ -1,8 +1,3 @@
-//! Manual mode without a host or port (ARCHITECTURE §12.4): a request
-//! that would go through the proxy fails as `network` / `proxy_not_set`,
-//! to be retried, without connecting or looking anything up; this machine
-//! and bypassed targets connect directly, as under a complete proxy.
-
 use bw_core::job::JobErrorKind;
 use bw_core::ports::{FailureDetail, Retry};
 use bw_core::proxy::{Bypass, ProxySettings, ProxyUse};

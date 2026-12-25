@@ -1,11 +1,7 @@
-//! `ResolverPort`: a resolver claims and resolves what it handles, and
-//! passes on what it does not with `NotApplicable`.
-
 use bw_core::locator::{Handles, Locator};
 use bw_core::ports::{ResolveError, ResolveRequest, ResolverPort};
 use bw_core::request::RequestContext;
 
-/// One input the resolver handles and one it does not.
 #[derive(Clone, Debug)]
 pub struct Fixture {
     pub handled: Locator,

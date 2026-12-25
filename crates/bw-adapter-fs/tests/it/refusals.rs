@@ -1,6 +1,4 @@
-//! Targets a real volume will not let go of or take: each refusal is typed,
-//! and neither the file nor the part is lost. Unix permissions and the
-//! macOS lock flag; Windows read-only and open files are listed in TODO.
+//! Windows read-only and open files are not covered yet; see TODO.
 
 #![cfg(unix)]
 

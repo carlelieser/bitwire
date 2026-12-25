@@ -1,6 +1,3 @@
-//! Concurrent ranges: HTTP/2 multiplexing, a connection per HTTP/1.1
-//! range, and TLS trust.
-
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -50,7 +47,6 @@ async fn drain(mut stream: Box<dyn ByteStream>) -> Result<Vec<u8>, ProtocolError
     Ok(bytes)
 }
 
-/// Fetches `ranges` at once and returns them in order.
 async fn fetch_all(port: &HttpProtocol, source: &SourceRef, ranges: &[Range<u64>]) -> Vec<Vec<u8>> {
     let tasks: Vec<_> = ranges
         .iter()

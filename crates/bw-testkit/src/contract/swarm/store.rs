@@ -1,9 +1,3 @@
-//! The part store: a skipped file's bytes in a piece it shares with a
-//! selected file are kept there, in a slot taken and named in the header
-//! when the piece is first written, before its bytes, so the
-//! piece is whole on disk, is served to peers, and gives the file those
-//! bytes once it is selected.
-
 use bw_core::job::JobErrorKind;
 use bw_core::path::PartHandle;
 use bw_core::ports::{ProtocolError, Retry, StoragePort as _, SwarmEvent, SwarmJob};
@@ -54,7 +48,6 @@ async fn a_damaged_store_fails_as_internal(suite: &Suite<'_>, skipped: usize) {
     assert_eq!(trial.storage.writes(), [], "a write with a damaged part store");
 }
 
-/// Skips `skipped`, fetches, serves an edge piece, then selects it.
 async fn skipped_then_selected(suite: &Suite<'_>, skipped: usize) {
     let trial = suite.trial(10);
     let mut parts = trial.parts(&[skipped]).await;
@@ -95,8 +88,6 @@ async fn skipped_then_selected(suite: &Suite<'_>, skipped: usize) {
     );
 }
 
-/// The store holds a slot for each of the `stored` verified pieces written
-/// to it, the lowest ones, and nothing past them.
 async fn is_compact(trial: &Trial<'_>, store: PartHandle, stored: usize) {
     let torrent = trial.suite.torrent();
     let slots = trial.slots(store).await;
@@ -109,8 +100,6 @@ async fn is_compact(trial: &Trial<'_>, store: PartHandle, stored: usize) {
     assert_eq!(past, None, "a write past the slots taken");
 }
 
-/// What the core does when a skipped file is selected: a part for it,
-/// with the bytes the store holds for its verified pieces moved in.
 async fn selected(trial: &Trial<'_>, file: usize, store: PartHandle, have: &PieceSet) -> PartHandle {
     let torrent = trial.suite.torrent();
     let part = trial
@@ -130,9 +119,6 @@ async fn selected(trial: &Trial<'_>, file: usize, store: PartHandle, have: &Piec
     part
 }
 
-/// A peer asks `job`'s session for a verified piece shared with the
-/// skipped file: nothing goes while the upload rate is 0, then the whole
-/// piece does.
 async fn serves_an_edge_piece(trial: &Trial<'_>, mut job: SwarmJob) {
     let slots = trial.slots(job.part_store.expect("a part store")).await;
     let edge = job

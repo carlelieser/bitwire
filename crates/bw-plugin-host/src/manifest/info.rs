@@ -1,5 +1,3 @@
-//! The `[plugin]` table (PLUGINS §3.1).
-
 use bw_core::plugin::PluginId;
 use semver::Version;
 use url::Url;
@@ -7,7 +5,6 @@ use url::Url;
 use super::error::{ManifestError, ManifestErrorKind};
 use super::section::Section;
 
-/// Who the plugin is and what it targets.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PluginInfo {
     pub id: PluginId,
@@ -17,9 +14,7 @@ pub struct PluginInfo {
     pub authors: Vec<String>,
     pub license: Option<String>,
     pub homepage: Option<Url>,
-    /// The `bitwire:plugin` version the component targets; gates instantiation.
     pub api: Version,
-    /// The oldest engine that may install it.
     pub min_engine: Version,
 }
 

@@ -1,7 +1,3 @@
-//! What an HTTP(S) tracker cannot make an announce do: reach this
-//! computer through a redirect, drop to plain HTTP, redirect for good,
-//! send an endless reply, or hold the announce past 30 s on the clock.
-
 use std::time::Duration;
 
 use bw_core::ports::TrackerPort;

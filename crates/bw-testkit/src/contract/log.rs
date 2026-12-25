@@ -1,7 +1,3 @@
-//! `StatePort` job log: entries read back in order and after a `seq`, stay
-//! within their bounds, leave with their job, and come back with their
-//! `seq` when put back.
-
 use bw_core::ids::JobId;
 use bw_core::job::JobErrorKind;
 use bw_core::log::{ENTRIES_KEPT, ENTRIES_PER_JOB, LogEntry, LogEvent, LoggedMessage};
@@ -44,7 +40,6 @@ fn failed() -> LogEvent {
     }
 }
 
-/// A job with an `added` entry and then `count` more, in one batch.
 async fn logged(state: &dyn StatePort, n: u64, count: usize) -> JobId {
     let logged = job(n, MAIN, "logged.bin", "https://example.com/logged.bin");
     let id = logged.id;
@@ -108,8 +103,6 @@ async fn entry_count(state: &dyn StatePort, jobs: &[JobId]) -> usize {
     count
 }
 
-/// A job flooding its log keeps only its newest entries and takes none of
-/// another job's; the store as a whole keeps its newest rows.
 async fn the_store_keeps_only_its_newest_rows(state: &dyn StatePort) {
     let per_job = usize::try_from(ENTRIES_PER_JOB).expect("small bound");
     let kept = usize::try_from(ENTRIES_KEPT).expect("small bound");
@@ -142,8 +135,6 @@ async fn the_store_keeps_only_its_newest_rows(state: &dyn StatePort) {
     commit(state, jobs.into_iter().map(StateWrite::DeleteJob).collect()).await;
 }
 
-/// Entries put back while the store is full are the oldest, so they go;
-/// a log the bounds emptied says entries were removed.
 async fn a_log_the_bounds_emptied_says_so(state: &dyn StatePort) {
     let per_job = usize::try_from(ENTRIES_PER_JOB).expect("small bound");
     let kept = usize::try_from(ENTRIES_KEPT).expect("small bound");
@@ -172,7 +163,6 @@ fn connection_failed(job: JobId, at: i64, error: JobErrorKind) -> StateWrite {
     StateWrite::AppendLog { job, entry }
 }
 
-/// A thousand network failures, from 10 to 1,009, as one entry.
 fn merged_failures() -> LogEntry {
     LogEntry {
         at: Timestamp(1_009),
@@ -189,8 +179,6 @@ fn refused(at: i64) -> LogEntry {
     LogEntry::connection_failed(Timestamp(at), JobErrorKind::HttpStatus, format!("failed at {at}"))
 }
 
-/// Connection failures of one kind in a row become one entry, with their
-/// count and first time, that a follower sees as new.
 async fn repeated_connection_failures_become_one_entry(state: &dyn StatePort) {
     let id = logged(state, 48, 0).await;
     commit(state, vec![connection_failed(id, 10, JobErrorKind::Network)]).await;

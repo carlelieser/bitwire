@@ -1,6 +1,3 @@
-//! `wit/` resolves against its vendored WASI packages, and every world
-//! builds into a component that validates (PLUGINS §6).
-
 use crate::support;
 
 use bw_plugin_host::wit::{API_VERSION, PACKAGE, WASI_VERSION};

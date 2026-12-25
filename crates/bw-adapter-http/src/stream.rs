@@ -1,6 +1,3 @@
-//! An opened range: checking the response matches the request, then
-//! yielding its body chunk by chunk.
-
 use async_trait::async_trait;
 use bytes::Bytes;
 use http::response::Parts;
@@ -22,14 +19,11 @@ use crate::patience::Patience;
 pub(crate) struct HttpStream {
     body: Incoming,
     url: Url,
-    /// Bytes still owed for a closed range; `None` for an open-ended one.
     remaining: Option<u64>,
-    /// How long each wait for the next frame may last.
     patience: Patience,
     digests: Option<ContentDigests>,
 }
 
-/// The stream for `fetched`, or why the response is not the requested range.
 pub(crate) fn accept(
     request: &RangeRequest,
     fetched: Fetched,
@@ -48,9 +42,7 @@ pub(crate) fn accept(
     })
 }
 
-/// The response's content digests and the bytes they cover: the range of
-/// a `206`, or the whole body of a `200`, to its end when it gives no
-/// length. They are of the content as sent, any content coding included,
+/// Content digests are of the content as sent, any content coding included,
 /// which is what is written, since nothing here decodes it.
 fn content_digests(parts: &Parts) -> Option<ContentDigests> {
     let headers = &parts.headers;
@@ -68,7 +60,6 @@ fn content_digests(parts: &Parts) -> Option<ContentDigests> {
     (!digests.is_empty()).then_some(ContentDigests { covers, digests })
 }
 
-/// Why the response in `parts` is not the requested range, if it is not.
 /// `200` to a request that carried `If-Range` means the remote changed.
 fn check(request: &RangeRequest, parts: &Parts, url: &Url) -> Result<(), AdapterFailure> {
     let start = request.range.start;

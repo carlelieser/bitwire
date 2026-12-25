@@ -1,5 +1,3 @@
-//! One announce to an HTTP(S) tracker, following its redirects.
-
 use std::error::Error;
 
 use ::http::{Request, Response, StatusCode, header};
@@ -58,7 +56,6 @@ async fn send(client: &TrackerClient, url: &Url) -> Result<Response<Incoming>, T
         .map_err(|error| transport(&error))
 }
 
-/// At most [`MAX_REPLY_BYTES`] of the body; a longer one is malformed.
 async fn body(response: Response<Incoming>) -> Result<Bytes, TrackerError> {
     let limited = Limited::new(response.into_body(), MAX_REPLY_BYTES);
     match limited.collect().await {
@@ -78,9 +75,8 @@ fn transport(error: &(dyn Error + 'static)) -> TrackerError {
     )
 }
 
-/// Where a redirect points, when it stays on HTTP(S); a redirect from
-/// HTTPS to HTTP is refused, since it would send the info hash, the peer
-/// id, and any passkey in the clear.
+/// A redirect from HTTPS to HTTP is refused: it would send the info hash, the
+/// peer id, and any passkey in the clear.
 fn redirect_target(current: &Url, response: &Response<Incoming>) -> Result<Option<Url>, TrackerError> {
     if !response.status().is_redirection() {
         return Ok(None);

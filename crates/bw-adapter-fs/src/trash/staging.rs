@@ -15,15 +15,12 @@ use crate::trash::handle;
 
 const FOLDER: &str = ".bitwire-restore";
 
-/// A folder this process made, beside the name a file comes back to.
 /// Dropping it removes it if it is empty, and never anything in it.
 pub(crate) struct Staging {
     folder: PathBuf,
 }
 
 impl Staging {
-    /// Makes the folder beside `path`, and `path`'s own folder again if it
-    /// was deleted.
     pub(crate) fn beside(path: &Path) -> Result<Self, StorageError> {
         handle::reopen_folder(path)?;
         let wanted = path.with_file_name(FOLDER);
@@ -46,9 +43,7 @@ impl Staging {
         &self.folder
     }
 
-    /// Moves the file the Trash put here under `path`'s name on to `path`,
-    /// unless that is taken. A file that cannot go on goes back to the
-    /// Trash through `retrash`, and the error says why it did not come back.
+    /// A file that cannot go on goes back to the Trash through `retrash`.
     pub(crate) fn settle(
         self,
         path: &Path,

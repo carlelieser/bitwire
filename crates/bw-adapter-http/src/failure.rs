@@ -1,6 +1,3 @@
-//! Classifying HTTP statuses and transport errors for retry decisions
-//! (ARCHITECTURE §7.3, §12.1).
-
 use std::error::Error;
 use std::time::{Duration, SystemTime};
 
@@ -16,7 +13,6 @@ use rustls::{CertificateError, OtherError};
 use crate::proxy::{self, ProxyFailure};
 use crate::resolver::Unresolved;
 
-/// The failure for a non-success status from `url`.
 pub(crate) fn from_status(url: &Url, status: StatusCode, headers: &HeaderMap) -> AdapterFailure {
     let (kind, retry) = match status {
         StatusCode::UNAUTHORIZED | StatusCode::PROXY_AUTHENTICATION_REQUIRED => {
@@ -34,7 +30,6 @@ pub(crate) fn from_status(url: &Url, status: StatusCode, headers: &HeaderMap) ->
     AdapterFailure::new(kind, retry, format!("{} answered {status}", host(url))).with_status(status.as_u16())
 }
 
-/// `Retry-After` as seconds or an HTTP date; plain backoff without it.
 fn retry_after(headers: &HeaderMap) -> Retry {
     let Some(value) = headers
         .get(header::RETRY_AFTER)
@@ -54,7 +49,6 @@ fn retry_after(headers: &HeaderMap) -> Retry {
     delay.map_or(Retry::Transient, Retry::TransientAfter)
 }
 
-/// The failure for a request to `url` that got no response.
 pub(crate) fn from_transport(url: &Url, error: &(dyn Error + 'static)) -> AdapterFailure {
     if let Some(proxy) = find::<ProxyFailure>(error) {
         let message = format!("request to {} failed: {}", host(url), chain(proxy));
@@ -139,13 +133,10 @@ fn is_revocation_unknown(error: &rustls::Error) -> bool {
 /// identifies them.
 const PLATFORM_NOT_TRUSTED: [&str; 2] = [": -67843", " (os error -2146762486)"];
 
-/// Whether the system's trust store, or the roots given, do not vouch for
-/// the certificate. Windows (`CERT_E_UNTRUSTEDROOT`) reports that as
-/// `UnknownIssuer`, or, for a chain it can't build, `CERT_E_CHAINING`;
-/// macOS as `errSecCreateChainFailed` (`UnknownIssuer`)
-/// or `errSecNotTrusted`; Linux (webpki) as `UnknownIssuer`, or, for a
-/// self-signed certificate marked CA:TRUE as `openssl req -x509` makes it,
-/// `CaUsedAsEndEntity`, which no trust store can overcome.
+/// Each platform reports an untrusted root its own way: Windows as
+/// `UnknownIssuer` or `CERT_E_CHAINING`, macOS as `UnknownIssuer` or
+/// `errSecNotTrusted`, and webpki as `UnknownIssuer` or, for a self-signed
+/// CA:TRUE certificate, `CaUsedAsEndEntity`.
 fn is_untrusted(error: &rustls::Error) -> bool {
     match error {
         rustls::Error::InvalidCertificate(CertificateError::UnknownIssuer) => true,
@@ -168,7 +159,6 @@ fn is_ca_as_end_entity(other: &OtherError) -> bool {
     )
 }
 
-/// `url` sent nothing for `timeout` while a response or body bytes were due.
 pub(crate) fn silent(url: &Url, timeout: Duration) -> AdapterFailure {
     AdapterFailure::new(
         JobErrorKind::Network,
@@ -177,8 +167,6 @@ pub(crate) fn silent(url: &Url, timeout: Duration) -> AdapterFailure {
     )
 }
 
-/// The proxy on the way to `url` sent nothing for `timeout` before the
-/// connection was made.
 pub(crate) fn silent_proxy(url: &Url, timeout: Duration) -> AdapterFailure {
     let message = format!(
         "request to {} failed: {}",
@@ -188,8 +176,7 @@ pub(crate) fn silent_proxy(url: &Url, timeout: Duration) -> AdapterFailure {
     proxy::as_failure(&ProxyFailure::Silent(timeout), message)
 }
 
-/// A hop to a host longer than any name can be: refused before a lookup,
-/// which could never resolve it, and without quoting it.
+/// Refused before a lookup, which could never resolve a name that long.
 pub(crate) fn host_too_long() -> AdapterFailure {
     AdapterFailure::new(
         JobErrorKind::Network,
@@ -220,7 +207,6 @@ pub(crate) fn too_many_redirects(url: &Url) -> AdapterFailure {
     )
 }
 
-/// A response that does not carry the bytes that were asked for.
 pub(crate) fn wrong_response(url: &Url, kind: JobErrorKind, reason: &str) -> AdapterFailure {
     let retry = match kind {
         JobErrorKind::RemoteChanged => Retry::Fatal,
@@ -233,13 +219,12 @@ fn host(url: &Url) -> &str {
     url.host_str().unwrap_or("the server")
 }
 
-/// The first cause of type `T`, through the io errors that wrap it.
 pub(crate) fn find<'a, T: Error + 'static>(error: &'a (dyn Error + 'static)) -> Option<&'a T> {
     causes(error).find_map(|cause| unwrap_io(cause).downcast_ref::<T>())
 }
 
-/// What an `io::Error` wraps, through any number of nested ones: its
-/// `source()` skips a level, so walking causes alone misses TLS errors.
+/// `io::Error::source()` skips a level, so walking causes alone misses TLS
+/// errors.
 fn unwrap_io<'a>(mut error: &'a (dyn Error + 'static)) -> &'a (dyn Error + 'static) {
     while let Some(inner) = error
         .downcast_ref::<std::io::Error>()

@@ -1,31 +1,20 @@
-//! Moves that fail with `AlreadyExists` instead of replacing the new name.
-
 use std::io;
 use std::path::Path;
 
 use crate::claim;
 
-/// How a no-replace move is made.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Mover {
-    /// The platform's rename-unless-taken; `Linked` where the filesystem or
-    /// kernel lacks it.
     Native,
-    /// A hard link to the new name, which the filesystem creates only when
-    /// the name is free, then removal of the old name; `Claimed` where the
-    /// filesystem has no hard links.
+    /// The filesystem creates a hard link only when the name is free.
     Linked,
-    /// A placeholder created only when the name is free, then a rename over
-    /// it (see [`crate::claim`]).
     Claimed,
 }
 
-/// Every mover, each forced on its own.
 #[cfg(test)]
 pub(crate) const MOVERS: [Mover; 3] = [Mover::Native, Mover::Linked, Mover::Claimed];
 
 impl Mover {
-    /// Moves `from` to `to` unless `to` exists.
     pub(crate) fn move_if_free(self, from: &Path, to: &Path) -> io::Result<()> {
         match self {
             Mover::Native => match native::rename(from, to) {
@@ -43,8 +32,6 @@ impl Mover {
     }
 }
 
-/// `renameat2(RENAME_NOREPLACE)` on Linux, `renameatx_np(RENAME_EXCL)` on
-/// Apple systems.
 #[cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple"))]
 mod native {
     use std::io;
@@ -76,7 +63,6 @@ mod native {
     }
 }
 
-/// `MoveFileExW` without `MOVEFILE_REPLACE_EXISTING`.
 #[cfg(windows)]
 mod native {
     use std::io;
@@ -126,7 +112,6 @@ mod native {
     }
 }
 
-/// Elsewhere every move takes the hard-link path.
 #[cfg(not(any(windows, target_os = "linux", target_os = "android", target_vendor = "apple")))]
 mod native {
     use std::io;

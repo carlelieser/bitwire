@@ -1,7 +1,3 @@
-//! libtorrent never announces to a tracker (ADR-0004, A-55): the core runs
-//! every announce, so a torrent whose metainfo names trackers moves between
-//! two sessions while those trackers receive nothing.
-
 use bw_adapter_torrent::session::Alert;
 use bw_core::torrent::Metainfo;
 use bw_testkit::torrent::{TorrentBuilder, Version};
@@ -9,7 +5,6 @@ use tokio::net::{TcpListener, UdpSocket};
 
 use crate::support::session::{PIECE, Side, Transfer, contents, tick};
 
-/// Ticks the trackers are watched once the transfer is done.
 const WATCHED_TICKS: u32 = 30;
 
 #[tokio::test]

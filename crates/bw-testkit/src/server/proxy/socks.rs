@@ -1,5 +1,3 @@
-//! The fake proxy's SOCKS5 side, without a sign-in.
-
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};

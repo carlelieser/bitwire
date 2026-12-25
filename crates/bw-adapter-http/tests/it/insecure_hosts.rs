@@ -1,7 +1,3 @@
-//! `tls.insecure_hosts` as each request carries it: a listed host's
-//! certificate is not checked, every other host's is, and connections
-//! opened one way never carry a request made the other way.
-
 use std::sync::Arc;
 
 use bw_adapter_http::HttpProtocol;

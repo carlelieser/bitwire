@@ -1,8 +1,3 @@
-//! A link at a job's name holds it as a file does, wherever it points, so
-//! no policy mistakes the name for free before fetching, and no link below
-//! a job's folder is followed to read a finished file; a hard link is the
-//! file and is read, and a FIFO is never waited on.
-
 #![cfg(unix)]
 
 use bw_adapter_fs::FsStorage;
@@ -23,8 +18,6 @@ async fn a_link_that_points_nowhere_holds_its_name() {
     assert!(is_taken);
 }
 
-/// A seeding torrent reads only what it put in the job's folder: a link
-/// planted at a file's name, to a file or a folder outside, is not read.
 #[tokio::test]
 async fn a_finished_file_behind_a_link_is_not_opened() {
     let dir = tempfile::tempdir().expect("temp dir");
@@ -43,9 +36,6 @@ async fn a_finished_file_behind_a_link_is_not_opened() {
     }
 }
 
-/// A link in a folder above the file is not followed either, wherever it
-/// points, and is refused as a link on every system, while the job's
-/// folder itself may be reached through one.
 #[tokio::test]
 async fn a_finished_file_below_a_linked_folder_is_not_opened() {
     let dir = tempfile::tempdir().expect("temp dir");
@@ -64,8 +54,6 @@ async fn a_finished_file_below_a_linked_folder_is_not_opened() {
     assert_eq!(linked_folder.map(|opened| opened.size), Ok(7));
 }
 
-/// A hard link is the file itself, as tools that link finished downloads
-/// into a library make them, so it is read.
 #[tokio::test]
 async fn a_hard_linked_finished_file_is_opened() {
     let dir = tempfile::tempdir().expect("temp dir");

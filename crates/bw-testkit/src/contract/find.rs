@@ -1,8 +1,3 @@
-//! `StatePort::find_jobs`: pages by id with checksums, search words start
-//! words of the name or URL in any case and accent, query syntax is read
-//! as words, and each filter keeps only its jobs, which `count_jobs`
-//! counts.
-
 use bw_core::checksum::{Checksum, ChecksumOrigin};
 use bw_core::id_prefix::IdPrefix;
 use bw_core::ids::QueueId;
@@ -17,7 +12,7 @@ use super::state::{commit, job, queue};
 const SEARCHED: QueueId = QueueId::from_parts(6, 1);
 const ASIDE: QueueId = QueueId::from_parts(6, 2);
 
-/// Runs the suite; no other suite uses its queues.
+/// No other suite uses its queues.
 pub async fn run(state: &dyn StatePort) {
     let jobs = seed(state).await;
     pages_by_id_with_checksums(state, &jobs).await;
@@ -28,7 +23,6 @@ pub async fn run(state: &dyn StatePort) {
     a_prefix_length_tells_a_job_apart_from_every_other(state, &jobs).await;
 }
 
-/// The four jobs searched, by id: complete, failed, paused, and one aside.
 fn searched_jobs() -> Vec<JobRecord> {
     let mut complete = job(
         600,
@@ -225,8 +219,6 @@ async fn an_id_prefix_keeps_the_jobs_that_start_with_it(state: &dyn StatePort, j
     }
 }
 
-/// Each length leaves exactly the job at its prefix among all the stored
-/// jobs, and one character less leaves more.
 async fn a_prefix_length_tells_a_job_apart_from_every_other(state: &dyn StatePort, jobs: &[JobRecord]) {
     let stored: Vec<String> = state
         .jobs(None)
@@ -251,7 +243,6 @@ async fn a_prefix_length_tells_a_job_apart_from_every_other(state: &dyn StatePor
     }
 }
 
-/// `filter` finds `expected` and counts as many.
 async fn assert_found(state: &dyn StatePort, filter: JobMatch, expected: &[JobRecord]) {
     let message = format!("{filter:?}");
     let total = state.count_jobs(&filter).await.expect("count jobs");

@@ -60,7 +60,6 @@ fn check_kind(kind: FileType) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// The volume serial number, the file id, and `ChangeTime` of `file`.
 pub(super) fn identity(file: &File) -> io::Result<FileIdentity> {
     let mut id = FILE_ID_INFO::default();
     information(file, FileIdInfo, &mut id)?;

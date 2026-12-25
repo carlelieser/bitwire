@@ -21,8 +21,6 @@ fn without_comments(text: &str) -> String {
         .join("\n")
 }
 
-/// The top-level items, `package`, `interface`, and `world`, each with
-/// its whitespace collapsed.
 fn items(text: &str) -> Vec<String> {
     let mut items = Vec::new();
     let (mut depth, mut current) = (0_usize, String::new());
@@ -42,7 +40,6 @@ fn items(text: &str) -> Vec<String> {
     items
 }
 
-/// Whether the item is a deferred interface or a world exporting one.
 fn is_deferred(item: &str) -> bool {
     DEFERRED_INTERFACES.iter().any(|name| {
         let is_interface = item.starts_with(&format!("interface {name} "));

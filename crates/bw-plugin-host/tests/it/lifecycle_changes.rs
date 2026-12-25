@@ -1,6 +1,3 @@
-//! Turning installed plugins on and off, regranting, and removing them
-//! (PLUGINS §4, §8).
-
 use crate::support::guest::{DATA, Guest, RESULT};
 use crate::support::host::{NOW, id};
 use crate::support::lifecycle::Plugins;
@@ -10,7 +7,6 @@ use bw_core::ports::{Grant, KvEntry, KvKey, KvWrite, PluginRefusalKind, PluginSt
 
 const STORAGE: &str = "[capabilities]\nstorage = {}";
 
-/// A plugin whose `shutdown` and `on-uninstall` each write `said` to the log.
 fn saying(said: &str) -> Vec<u8> {
     let guest = Guest::new().data(DATA, said);
     let write = guest.import("bitwire:plugin/log", "write");

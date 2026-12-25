@@ -42,8 +42,6 @@ impl FakeSession {
         }
     }
 
-    /// The bytes of `piece` as the job's storage holds them; padding reads
-    /// as zeros.
     async fn read_piece(&self, torrent: &Metainfo, piece: u32) -> Result<Vec<u8>, StorageError> {
         let start = u64::from(piece) * torrent.piece_length();
         let size = usize::try_from(torrent.piece_size(u64::from(piece))).expect("in memory");

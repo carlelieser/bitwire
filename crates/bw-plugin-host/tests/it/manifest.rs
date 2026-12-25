@@ -1,5 +1,3 @@
-//! The manifest format of PLUGINS §3.1: what parses, and to what.
-
 use crate::support;
 
 use std::time::Duration;

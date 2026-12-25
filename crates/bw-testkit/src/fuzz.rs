@@ -9,8 +9,7 @@ use bw_core::job::{Event, JobErrorKind, PauseReason, ResumeScope, State, StepInd
 use bw_core::locator::Locator;
 use bw_core::text::invisible;
 
-/// Every target by name; the names match `fuzz/fuzz_targets/*.rs`.
-/// A fuzz target: takes arbitrary bytes, panics on a broken property.
+/// The names match `fuzz/fuzz_targets/*.rs`.
 pub type Target = fn(&[u8]);
 
 pub const TARGETS: &[(&str, Target)] = &[

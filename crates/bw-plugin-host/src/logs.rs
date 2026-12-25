@@ -1,6 +1,3 @@
-//! What plugins write to their log (PLUGINS §3.2): redacted, cut to
-//! size, bounded per call, and kept in a ring per plugin.
-
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
@@ -9,13 +6,9 @@ use bw_core::text::shown;
 use bw_core::time::Timestamp;
 use url::Url;
 
-/// The longest message kept, in bytes; a longer one is cut at a character
-/// and ends in `…`.
 pub const MAX_LINE_BYTES: usize = 2048;
 const ELLIPSIS: char = '…';
-/// Lines one call may write; past it, one line says how many were dropped.
 pub const LINES_PER_CALL: usize = 100;
-/// Lines kept per plugin, oldest dropped first.
 pub const LINES_KEPT: usize = 1000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -48,14 +41,12 @@ pub struct LogLine {
     pub message: String,
 }
 
-/// Every plugin's log ring.
 #[derive(Debug, Default)]
 pub struct PluginLogs {
     rings: Mutex<BTreeMap<PluginId, VecDeque<LogLine>>>,
 }
 
 impl PluginLogs {
-    /// The plugin's kept lines, oldest first.
     pub fn lines(&self, plugin: &PluginId) -> Vec<LogLine> {
         let rings = self.rings.lock().expect("plugin logs lock");
         rings
@@ -64,7 +55,6 @@ impl PluginLogs {
             .unwrap_or_default()
     }
 
-    /// Forgets a plugin's log, as uninstalling it does.
     pub fn clear(&self, plugin: &PluginId) {
         self.rings.lock().expect("plugin logs lock").remove(plugin);
     }
@@ -79,8 +69,6 @@ impl PluginLogs {
     }
 }
 
-/// One call's writer into the plugin's ring: it counts the lines the
-/// call wrote.
 #[derive(Debug)]
 pub struct CallLog {
     logs: Arc<PluginLogs>,
@@ -99,8 +87,6 @@ impl CallLog {
         }
     }
 
-    /// Keeps `message` redacted and cut to size, unless the call wrote its
-    /// share; the first line past it says so.
     pub fn write(&mut self, at: Timestamp, level: Level, message: &str) {
         self.written = self.written.saturating_add(1);
         let message = match self.written {
@@ -120,18 +106,15 @@ impl CallLog {
     }
 }
 
-/// `message` with each URL cut to its origin, as the job log keeps URLs
-/// (ARCHITECTURE §8.1), shown by the one rule for plugin text (so a line
-/// break or a bidirectional override cannot forge or reorder a line), and
-/// its length capped. Best effort: a secret written without a URL stays.
+/// URLs are cut to their origin, as the job log keeps them; a line break or
+/// bidirectional override cannot forge a line. Best effort: a secret written
+/// without a URL stays.
 pub fn redacted(message: &str) -> String {
     let words: Vec<String> = message.split(' ').map(redacted_word).collect();
     let line = shown(&words.join(" "));
     cut_marked(&line, MAX_LINE_BYTES)
 }
 
-/// `text` within `limit` bytes; a cut one ends in `…`, which fits within
-/// the limit too, as all cut text ends.
 fn cut_marked(text: &str, limit: usize) -> String {
     if text.len() <= limit {
         return text.to_owned();
@@ -156,8 +139,6 @@ fn redacted_word(word: &str) -> String {
     }
 }
 
-/// The longest prefix of `text` within `limit` bytes that ends on a
-/// character boundary.
 pub fn cut(text: &str, limit: usize) -> &str {
     if text.len() <= limit {
         return text;

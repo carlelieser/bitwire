@@ -1,5 +1,5 @@
-//! `OsNetEnv` decides from what the system answers. The "no route" answers
-//! are each system's own error codes, so every runner feeds its own.
+//! The "no route" answers are each system's own error codes, so every
+//! runner feeds its own.
 
 use std::io::{self, ErrorKind};
 use std::net::{IpAddr, Ipv4Addr};
@@ -7,8 +7,6 @@ use std::net::{IpAddr, Ipv4Addr};
 use bw_adapter_os::{OsNetEnv, Routes, SystemRoutes};
 use bw_core::ports::NetEnvPort;
 
-/// The codes this system returns when a socket has no route: network
-/// unreachable, host unreachable, and address not available.
 #[cfg(target_os = "linux")]
 const NO_ROUTE: [i32; 3] = [101, 113, 99];
 #[cfg(target_os = "macos")]
@@ -23,7 +21,6 @@ enum Reply {
     Refused,
 }
 
-/// Answers by address family.
 struct Answers {
     v4: Reply,
     v6: Reply,

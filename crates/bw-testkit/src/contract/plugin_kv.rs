@@ -1,9 +1,5 @@
-//! `PluginStatePort` key-value stores: values read back, keys list by
-//! prefix in byte order, expired keys read as absent and count for
-//! nothing, and the quota, which counts each row's key, value, and fixed
-//! overhead, refuses a write without storing it. Another plugin's rows
-//! are in the store throughout, so a count or a delete that reaches past
-//! its plugin fails.
+//! Another plugin's rows stay in the store throughout, so a count or a
+//! delete that reaches past its plugin fails.
 
 use bw_core::ports::{KV_ROW_OVERHEAD_BYTES, KvKey, KvSet, PluginStatePort, StateErrorKind};
 use bw_core::time::Timestamp;
@@ -125,7 +121,6 @@ async fn expired_keys_are_absent(state: &dyn PluginStatePort) {
     state.kv_delete(&key(PLUGIN, "seen")).await.expect("delete");
 }
 
-/// Fills the other plugin's store well past every quota below.
 async fn seed_other(state: &dyn PluginStatePort) {
     set(state, write(OTHER, "z", &[9; 2000])).await;
 }
@@ -134,7 +129,6 @@ async fn unseed_other(state: &dyn PluginStatePort) {
     state.kv_delete(&key(OTHER, "z")).await.expect("delete");
 }
 
-/// A row of a one-byte key and `value` bytes, as the quota counts it.
 fn row(value: u64) -> u64 {
     1 + value + KV_ROW_OVERHEAD_BYTES
 }

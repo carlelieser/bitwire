@@ -5,8 +5,7 @@ use bw_core::dotted;
 use bw_core::ports::{ManagedPolicy, PolicyError, PolicyPort};
 use serde_json::{Map, Number, Value};
 
-/// The managed preferences file of the desktop app's domain: the policy of
-/// macOS. Nested dictionaries read as dotted keys.
+/// Nested dictionaries read as dotted keys.
 #[derive(Clone, Debug)]
 pub struct PlistPolicy {
     path: PathBuf,

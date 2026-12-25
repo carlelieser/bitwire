@@ -1,6 +1,3 @@
-//! `bitwire-plugin.toml` (PLUGINS §3.1): parsed into typed values, with a
-//! typed refusal for anything the format does not allow.
-
 mod capability;
 mod dispatch;
 mod error;
@@ -27,14 +24,12 @@ pub use self::place::Place;
 use self::section::Section;
 pub use self::section::{MAX_ITEMS, MAX_STRING_BYTES};
 
-/// The largest manifest, in bytes.
 pub const MAX_MANIFEST_BYTES: usize = 64 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Manifest {
     pub plugin: PluginInfo,
     pub extensions: Vec<Extension>,
-    /// What the plugin asks for, by capability; granting is the user's.
     pub capabilities: Vec<Request>,
     pub limits: Limits,
 }
@@ -65,7 +60,6 @@ impl Manifest {
         Ok(manifest)
     }
 
-    /// The capability the manifest asks for, if it does.
     pub fn request(&self, capability: bw_core::plugin::Capability) -> Option<&Request> {
         self.capabilities
             .iter()

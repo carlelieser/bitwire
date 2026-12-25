@@ -1,7 +1,3 @@
-//! What the fault server reports as it sends a rate-capped body, so a test
-//! can tell when every response waits on the clock and how many body bytes
-//! went out.
-
 use std::sync::Arc;
 use std::time::Duration;
 

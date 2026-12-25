@@ -6,9 +6,7 @@ use bw_core::api::plugin::{PluginInspectResult, PluginLogsResult, PluginView};
 use bw_core::plugin::{PluginChange, PluginId};
 use bw_core::ports::{Grant, PluginInstall, PluginRefusal, PluginRefusalKind, PluginsPort};
 
-/// An engine without a plugin host: nothing is installed, and no package
-/// can be. Records each install it refused, for tests of the settings
-/// passed down.
+/// Records each install it refused, for tests of the settings passed down.
 #[derive(Debug, Default)]
 pub struct NoPlugins {
     installs: Mutex<Vec<PluginInstall>>,

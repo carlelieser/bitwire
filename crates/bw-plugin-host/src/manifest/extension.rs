@@ -1,5 +1,3 @@
-//! `[[extension]]` tables and the keys each kind takes (PLUGINS §3.1).
-
 use std::time::Duration;
 
 use bw_core::plugin::{ExtensionKind, ExtensionName};
@@ -10,11 +8,8 @@ use super::error::{ManifestError, ManifestErrorKind};
 use super::section::Section;
 use crate::wit::{API_VERSION, DEFERRED_INTERFACES};
 
-/// The shortest interval a scheduled task may ask for.
 pub const MIN_INTERVAL: Duration = Duration::from_secs(5 * 60);
-/// The longest `when` predicate (PLUGINS §7.3).
 pub const MAX_PREDICATE_BYTES: usize = 256;
-/// Engine event kinds an event handler may subscribe to (PLUGINS §3.1).
 pub const EVENT_KINDS: [&str; 6] = [
     "job.added",
     "job.state",
@@ -24,7 +19,6 @@ pub const EVENT_KINDS: [&str; 6] = [
     "job.failed",
 ];
 
-/// Keys each kind takes besides `kind` and `name`.
 const KIND_KEYS: [(ExtensionKind, &[&str]); 7] = [
     (
         ExtensionKind::Resolver,
@@ -38,7 +32,6 @@ const KIND_KEYS: [(ExtensionKind, &[&str]); 7] = [
     (ExtensionKind::Ui, &[]),
 ];
 
-/// What a post-processing step runs over (PLUGINS §5.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PostScope {
     Resource,

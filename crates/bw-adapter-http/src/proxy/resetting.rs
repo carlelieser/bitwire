@@ -7,8 +7,6 @@ use std::task::{Context, Poll};
 
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
-/// Answers with its bytes, then fails every read as a reset; takes every
-/// write.
 pub(super) struct Resetting {
     answer: Vec<u8>,
 }

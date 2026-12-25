@@ -4,7 +4,7 @@ use sha2::{Digest as _, Sha256};
 
 use super::archive::Entry;
 
-/// The package digest (PLUGINS §3): the SHA-256 of the lines
+/// The SHA-256 of the lines
 /// `<sha256-hex>  <path>\n` for every file but the signature, sorted by
 /// path. A Sigstore bundle signs this value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

@@ -1,7 +1,3 @@
-//! The integration tests: one test binary for the crate, one module per
-//! file (CONTRIBUTING.md, "Tests"). Modules that drive libtorrent build only
-//! with the `libtorrent` feature.
-
 #[cfg(feature = "libtorrent")]
 mod adding;
 #[cfg(feature = "libtorrent")]

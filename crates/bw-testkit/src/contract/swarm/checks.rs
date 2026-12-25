@@ -1,6 +1,3 @@
-//! What the checks compare against: the fixture's bytes, and what a
-//! session left on disk.
-
 use bw_core::path::PartHandle;
 use bw_core::ports::StoragePort as _;
 use bw_core::torrent::{PartStoreLayout, PieceSet, SlotTable};
@@ -8,7 +5,6 @@ use bw_core::torrent::{PartStoreLayout, PieceSet, SlotTable};
 use super::Trial;
 
 impl Trial<'_> {
-    /// The bytes of file `file`; empty for one that is not written.
     pub(super) fn content(&self, file: usize) -> &[u8] {
         let files = self.suite.torrent().files();
         if !files[file].is_written() {
@@ -18,7 +14,7 @@ impl Trial<'_> {
         &self.suite.fixture.contents[index]
     }
 
-    /// The bytes piece `piece` holds; padding is zeros.
+    /// Padding is zeros.
     pub(super) fn expected_piece(&self, piece: u32) -> Vec<u8> {
         let torrent = self.suite.torrent();
         let start = u64::from(piece) * torrent.piece_length();
@@ -31,7 +27,6 @@ impl Trial<'_> {
         bytes
     }
 
-    /// The bytes of `piece` as the parts and the part store hold them.
     pub(super) async fn piece_on_disk(
         &self,
         parts: &[Option<PartHandle>],
@@ -66,7 +61,6 @@ impl Trial<'_> {
         bytes
     }
 
-    /// The pieces holding a byte of a file that has a part.
     pub(super) fn wanted(&self, parts: &[Option<PartHandle>]) -> PieceSet {
         let mut wanted = PieceSet::empty(self.suite.piece_count());
         for (file, part) in parts.iter().enumerate() {
@@ -80,14 +74,11 @@ impl Trial<'_> {
         wanted
     }
 
-    /// Whether some bytes of `piece` belong to a file without a part, so
-    /// they go to the part store.
     pub(super) fn is_stored(&self, parts: &[Option<PartHandle>], piece: u32) -> bool {
         let spans = self.suite.torrent().spans_of_piece(u64::from(piece));
         spans.iter().any(|span| parts[span.file].is_none())
     }
 
-    /// The slots the part store's header names now.
     pub(super) async fn slots(&self, store: PartHandle) -> SlotTable {
         let layout = PartStoreLayout::of(self.suite.torrent());
         let storage = &self.suite.fixture.storage;
@@ -98,9 +89,6 @@ impl Trial<'_> {
         slots.expect("a part store with a header")
     }
 
-    /// Every write landed inside a part the session was given: within its
-    /// file's bytes, or in the part store within its header or a named
-    /// slot's span of a file that has no part.
     pub(super) async fn check_writes(&self, parts: &[Option<PartHandle>], store: Option<PartHandle>) {
         let torrent = self.suite.torrent();
         let allowed = match store {
@@ -142,7 +130,6 @@ impl Trial<'_> {
     }
 }
 
-/// The pieces of `set`, as a list.
 pub(super) fn pieces(set: &PieceSet) -> Vec<u32> {
     set.iter().collect()
 }

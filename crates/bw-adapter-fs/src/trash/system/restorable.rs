@@ -14,8 +14,6 @@ use crate::noreplace::Mover;
 use crate::trash::handle;
 use crate::trash::staging::Staging;
 
-/// Trashes `path` and finds the item the Trash made of it: the one with
-/// its name that was not there before.
 pub fn take(path: &Path) -> Result<Trashed, StorageError> {
     let before = stamp::before(path)?;
     let held = held_as(path, "trash")?;
@@ -32,7 +30,6 @@ pub fn take(path: &Path) -> Result<Trashed, StorageError> {
     }))
 }
 
-/// Brings the item `trashed` names back to `path`, never over a file there.
 pub fn give_back(trashed: &str, path: &Path, mover: Mover) -> Result<(), StorageError> {
     let (stamp, held) = handle::split(trashed, path)?;
     let items = list().map_err(|error| failure("restore", path, &error))?;
@@ -50,7 +47,6 @@ pub fn give_back(trashed: &str, path: &Path, mover: Mover) -> Result<(), Storage
     staging.settle(path, mover, |staged| take(staged).map(drop))
 }
 
-/// The ids of the items the Trash holds under `path`'s file name.
 fn held_as(path: &Path, operation: &'static str) -> Result<HashSet<String>, StorageError> {
     let name = path.file_name().unwrap_or_default();
     let items = list().map_err(|error| failure(operation, path, &error))?;
@@ -105,7 +101,6 @@ mod stamp {
     }
 }
 
-/// By the deletion time the Recycle Bin records for each item.
 #[cfg(windows)]
 mod stamp {
     use std::path::Path;

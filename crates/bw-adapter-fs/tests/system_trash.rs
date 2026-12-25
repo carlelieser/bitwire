@@ -1,13 +1,6 @@
-//! The system Trash, or Recycle Bin, takes a file and gives it back,
-//! without touching the Trash of whoever runs the tests:
-//!
-//! - Linux: `XDG_DATA_HOME` points into a temp folder, where the Trash is.
-//! - macOS: the file lives on a disk image, which has its own `.Trashes`.
-//! - Windows: the Recycle Bin cannot be redirected, so the test runs only on
-//!   CI, where the runner is thrown away.
-//!
-//! This binary holds one test, so nothing else reads the environment while
-//! Linux sets it.
+//! None of this touches the Trash of whoever runs the tests: Linux points
+//! `XDG_DATA_HOME` into a temp folder, macOS uses a disk image's own
+//! `.Trashes`, and Windows runs only on CI, whose runner is thrown away.
 
 #![allow(
     unsafe_code,
@@ -25,7 +18,6 @@ use bw_core::ports::{StoragePort, Trashed};
 
 const NAME: &str = "bitwire-trash-test.txt";
 
-/// Where the file starts, and how to find it afterwards.
 struct Sandbox {
     folder: PathBuf,
     #[cfg(target_os = "linux")]
@@ -43,7 +35,8 @@ impl Sandbox {
         let data = root.path().join("data");
         let folder = root.path().join("files");
         std::fs::create_dir_all(&folder).expect("folders");
-        // SAFETY: see the module comment; no other thread reads the environment.
+        // SAFETY: this binary holds one test, so no other thread reads the
+        // environment.
         unsafe { std::env::set_var("XDG_DATA_HOME", &data) };
         Some(Self {
             folder,

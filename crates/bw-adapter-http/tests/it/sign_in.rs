@@ -1,8 +1,5 @@
-//! A server that asks for a sign-in (F-2.6): the job answers with its
-//! credentials once asked, in the strongest scheme offered; without
-//! usable credentials, or with wrong ones, it fails with `auth_required`
-//! and never retries. Each test's requests run one after another on one
-//! task, so the server sees them in the order they are sent.
+//! Each test's requests run one after another on one task, so the server sees
+//! them in the order they are sent.
 
 use bw_core::bounded::OriginText;
 use bw_core::job::JobErrorKind;
@@ -205,7 +202,6 @@ async fn an_answer_called_stale_is_given_once_more() {
     }
 }
 
-/// The value of `name` in a Digest answer.
 fn param(answer: &str, name: &str) -> String {
     let start = answer.find(&format!("{name}=")).expect("the parameter") + name.len() + 1;
     let value = answer[start..].split(',').next().expect("a value");

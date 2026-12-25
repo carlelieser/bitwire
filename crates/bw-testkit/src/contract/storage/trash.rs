@@ -1,6 +1,3 @@
-//! `trash` takes a finished file away, and `restore` gives it back without
-//! replacing a file that took its name meanwhile.
-
 use std::path::Path;
 
 use bw_core::path::{ConflictPolicy, TargetPath};

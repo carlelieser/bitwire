@@ -37,12 +37,10 @@ namespace bitwire {
 
 rust::String text(std::string const& s) noexcept;
 
-// Frees the buffers of completed reads.
 lt::buffer_allocator_interface& heap_buffers() noexcept;
 
 lt::storage_error storage_error(DiskErrorCode code, lt::operation_t op) noexcept;
 
-// The disk interface of a session, forwarding every job to `host`.
 std::unique_ptr<lt::disk_interface> disk_io(lt::io_context& io, lt::settings_interface const& settings,
                                             Host const& host);
 

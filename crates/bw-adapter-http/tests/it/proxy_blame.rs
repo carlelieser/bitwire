@@ -1,7 +1,3 @@
-//! Whom a silence is blamed on (F-2.5): the proxy only while a proxied
-//! request is still connecting; a direct request's silence, and a target's
-//! once the proxy has passed its request on, are the target's own.
-
 use std::future::{Future, pending, poll_fn};
 use std::io;
 use std::net::IpAddr;
@@ -24,7 +20,6 @@ use crate::support::proxies::{Setup, TARGET, Through};
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 
-/// A lookup that never answers, and says when it was asked.
 #[derive(Default)]
 struct Unanswered {
     asked: Notify,
@@ -38,7 +33,6 @@ impl NameLookup for Unanswered {
     }
 }
 
-/// How `open` fails once `clock` moves past the read timeout.
 async fn failure_after_timeout<F>(clock: &ManualClock, mut open: Pin<&mut F>) -> AdapterFailure
 where
     F: Future<Output = Result<Box<dyn ByteStream>, ProtocolError>>,

@@ -1,7 +1,3 @@
-//! Storage that passes every call to another, records where each write
-//! landed and each flush, and can hold writes or flushes or fail them:
-//! what a swarm session under test is given.
-
 use std::ops::Range;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -15,7 +11,6 @@ use bw_core::ports::{
 use bytes::Bytes;
 use tokio::sync::watch;
 
-/// Watches the writes and reads made through it.
 pub struct WatchedStorage {
     inner: Arc<dyn StoragePort>,
     accesses: Mutex<Vec<Access>>,
@@ -26,21 +21,17 @@ pub struct WatchedStorage {
     held: watch::Sender<Hold>,
 }
 
-/// A write that landed, or a flush that succeeded, in the order they did.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Access {
     Write(PartHandle, Range<u64>),
     Flush(PartHandle),
 }
 
-/// Which writes wait.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Hold {
     None,
     All,
-    /// Writes to the part that start below the offset.
     Below(PartHandle, u64),
-    /// Flushes of the part.
     Flushes(PartHandle),
 }
 
@@ -72,7 +63,6 @@ impl WatchedStorage {
         })
     }
 
-    /// Every write so far: the part and the bytes it covered.
     pub fn writes(&self) -> Vec<(PartHandle, Range<u64>)> {
         let accesses = self.accesses();
         let writes = accesses.into_iter().filter_map(|access| match access {
@@ -82,7 +72,6 @@ impl WatchedStorage {
         writes.collect()
     }
 
-    /// Every write and flush so far, in order.
     pub fn accesses(&self) -> Vec<Access> {
         self.lock().clone()
     }
@@ -91,18 +80,14 @@ impl WatchedStorage {
         self.accesses.lock().expect("accesses lock")
     }
 
-    /// How many reads and writes were made through it.
     pub fn calls(&self) -> usize {
         self.calls.load(Ordering::SeqCst)
     }
 
-    /// How many writes, and flushes held, wait for
-    /// [`WatchedStorage::release`] now.
     pub fn waiting(&self) -> usize {
         self.waiting.load(Ordering::SeqCst)
     }
 
-    /// Makes every later write fail for lack of space.
     pub fn fail_writes(&self) {
         self.is_failing.store(true, Ordering::SeqCst);
     }
@@ -112,7 +97,6 @@ impl WatchedStorage {
         self.is_flush_failing.store(true, Ordering::SeqCst);
     }
 
-    /// Makes writes wait until [`WatchedStorage::release`].
     pub fn hold(&self) {
         self.held.send_replace(Hold::All);
     }
@@ -123,8 +107,6 @@ impl WatchedStorage {
         self.held.send_replace(Hold::Below(part, end));
     }
 
-    /// Makes flushes of `part`, and no write, wait until
-    /// [`WatchedStorage::release`].
     pub fn hold_flushes(&self, part: PartHandle) {
         self.held.send_replace(Hold::Flushes(part));
     }

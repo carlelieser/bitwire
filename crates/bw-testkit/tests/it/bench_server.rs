@@ -1,6 +1,3 @@
-//! The benchmark server's parts: seeded content served whole and by range,
-//! the shaped link's rate, what it counts per source, and its TLS offer.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -151,7 +148,6 @@ async fn the_bench_server_speaks_tls_1_3_alone_and_offers_h2_when_asked() {
     assert_eq!(handshake(&plain, &rustls::version::TLS12).await, None);
 }
 
-/// The version and protocol a client offering only `version` settles on.
 async fn handshake(
     server: &FaultServer,
     version: &'static SupportedProtocolVersion,

@@ -1,9 +1,6 @@
-//! Digest fields of a response (ARCHITECTURE §7.6). `Repr-Digest` (RFC
-//! 9530) and the obsolete `Digest` (RFC 3230, an instance digest) cover the
-//! whole file, whatever part a response carries. `Content-Digest` (RFC 9530)
-//! and the obsolete `Content-MD5` (RFC 1864, RFC 2616 §14.15) cover the
-//! content of one response: on a `206`, its range. An obsolete field is read
-//! only when its replacement is absent.
+//! `Repr-Digest` and the obsolete `Digest` cover the whole file, whatever part a
+//! response carries; `Content-Digest` and `Content-MD5` cover one response's
+//! content. An obsolete field is read only when its replacement is absent.
 
 use base64::Engine;
 use http::HeaderMap;
@@ -26,7 +23,6 @@ const REGISTERED: [(&str, Algorithm); 3] = [
 /// are not base64; only these names are read from it.
 const OBSOLETE_NAMES: [&str; 6] = ["md5", "sha", "sha-256", "sha-512", "id-sha-256", "id-sha-512"];
 
-/// Whole-file checksums: `Repr-Digest`, else `Digest`.
 pub(crate) fn whole_file(headers: &HeaderMap) -> Vec<Checksum> {
     let digests = match joined(headers, "repr-digest") {
         Some(value) => dictionary(&value),
@@ -39,7 +35,6 @@ pub(crate) fn whole_file(headers: &HeaderMap) -> Vec<Checksum> {
         .collect()
 }
 
-/// Digests of this response's content: `Content-Digest`, else `Content-MD5`.
 pub(crate) fn of_content(headers: &HeaderMap) -> Vec<(Algorithm, Digest)> {
     match joined(headers, "content-digest") {
         Some(value) => dictionary(&value),
@@ -60,9 +55,7 @@ fn joined(headers: &HeaderMap, name: &str) -> Option<String> {
     (!lines.is_empty()).then(|| lines.join(","))
 }
 
-/// The byte sequences of a structured-field dictionary (RFC 8941 §3.2),
-/// as `Repr-Digest` and `Content-Digest` send it; none when it is not one.
-/// Each member's parameters, which RFC 9530 gives no meaning, are ignored.
+/// Member parameters are ignored: RFC 9530 gives them no meaning.
 fn dictionary(value: &str) -> Vec<(Algorithm, Digest)> {
     let members = dictionary::parse(value).unwrap_or_default();
     let digest = |(name, bytes): (String, Option<Vec<u8>>)| sized_bytes(algorithm(&name), bytes?);
@@ -87,12 +80,10 @@ fn algorithm(name: &str) -> Algorithm {
     registered.map_or_else(|| Algorithm::from_name(&name), |(_, algorithm)| algorithm.clone())
 }
 
-/// The digest `encoded` holds, if it is as long as the algorithm's.
 fn sized(algorithm: Algorithm, encoded: &str) -> Option<(Algorithm, Digest)> {
     sized_bytes(algorithm, BYTE_SEQUENCE.decode(encoded).ok()?)
 }
 
-/// `bytes` as a digest, if they fit the algorithm and the bounds.
 fn sized_bytes(algorithm: Algorithm, bytes: Vec<u8>) -> Option<(Algorithm, Digest)> {
     checksum::fits(&algorithm, bytes.len()).then(|| (algorithm, Digest::from_bytes(bytes)))
 }

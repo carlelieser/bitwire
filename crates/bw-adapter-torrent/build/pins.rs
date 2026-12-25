@@ -1,6 +1,3 @@
-//! The pinned sources, and whether the vendored folder holds exactly
-//! their trees.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -20,8 +17,6 @@ pub struct Pin {
     pub tree_sha256: String,
 }
 
-/// The vendored sources: `BITWIRE_TORRENT_VENDOR`, else the repository's
-/// `.vendor/torrent`.
 pub fn vendor_folder(manifest: &Path) -> PathBuf {
     println!("cargo::rerun-if-env-changed=BITWIRE_TORRENT_VENDOR");
     match std::env::var_os("BITWIRE_TORRENT_VENDOR") {
@@ -30,7 +25,6 @@ pub fn vendor_folder(manifest: &Path) -> PathBuf {
     }
 }
 
-/// The pins in `vendor/sources.toml`.
 pub fn load(manifest: &Path) -> Vec<Pin> {
     let path = manifest.join("vendor/sources.toml");
     println!("cargo::rerun-if-changed={}", path.display());
@@ -40,10 +34,8 @@ pub fn load(manifest: &Path) -> Vec<Pin> {
     pins.source
 }
 
-/// Fails the build unless every pinned source's tree in `vendor` is the
-/// one whose manifest is pinned, naming the first file that differs and
-/// the command that unpacks it again. The trees are listed and hashed each
-/// time this runs, which is whenever a file in them changes.
+/// The trees are listed and hashed each time this runs, which is whenever a
+/// file in them changes.
 pub fn check(pins: &[Pin], vendor: &Path) {
     for pin in pins {
         let folder = vendor.join(&pin.name);

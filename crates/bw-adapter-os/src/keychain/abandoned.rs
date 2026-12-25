@@ -1,10 +1,5 @@
-//! A call whose caller gave up at the engine's 10 s deadline never reaches
-//! the keychain, so calls abandoned behind one that hangs cannot pile up
-//! and run once it answers; a call whose caller still waits runs as
-//! before, and each caller waits 10 s at most, its time in the queue
-//! included (#687). Order: the calls queue on the keychain's one thread in
-//! the order they are polled, and the hung call holds that thread until
-//! the test releases it, after every abandoned caller has given up.
+//! A call whose caller gave up at the deadline never reaches the keychain,
+//! so calls abandoned behind a hung one cannot pile up and run once it answers.
 
 use std::future::Future;
 use std::sync::mpsc;
@@ -16,15 +11,13 @@ use tokio::time::Instant;
 
 use super::{Keychain, counted};
 
-/// How long the engine gives each keychain call (ARCHITECTURE §5).
 const DEADLINE: Duration = Duration::from_secs(10);
 
 fn reference(name: &str) -> CredentialRef {
     CredentialRef(name.to_owned())
 }
 
-/// Holds the keychain's thread, as a call hung on the system does, until
-/// the returned sender sends.
+/// Holds the keychain's thread as a call hung on the system would.
 fn hang(keychain: &Keychain) -> mpsc::Sender<()> {
     let (release, released) = mpsc::channel::<()>();
     let hung = move || {
@@ -37,17 +30,12 @@ fn hang(keychain: &Keychain) -> mpsc::Sender<()> {
     release
 }
 
-/// `call` under the deadline the engine puts on each keychain call, and
-/// how long its caller waited.
 async fn bounded<T>(call: impl Future<Output = T>) -> (Option<T>, Duration) {
     let started = Instant::now();
     let answered = tokio::time::timeout(DEADLINE, call).await.ok();
     (answered, started.elapsed())
 }
 
-/// An add's create, then three Retries of it, each deleting the key the
-/// timed-out create may have left before any new create, as the engine
-/// does: every one fails at exactly 10 s behind a hung call.
 #[tokio::test(start_paused = true)]
 async fn calls_abandoned_behind_a_hung_one_never_reach_the_keychain() {
     let keychain = Keychain::on("bitwire-test", counted::open);

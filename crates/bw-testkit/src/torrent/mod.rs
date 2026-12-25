@@ -16,7 +16,6 @@ use sha2::Sha256;
 pub use self::bencode::Bencode;
 use self::tree::FileTree;
 
-/// The BitTorrent versions a built torrent speaks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Version {
     V1,
@@ -24,8 +23,6 @@ pub enum Version {
     Hybrid,
 }
 
-/// One file: its path below the torrent's name, as raw components, and
-/// its bytes.
 #[derive(Clone, Debug)]
 pub struct File {
     pub path: Vec<Vec<u8>>,
@@ -65,21 +62,18 @@ impl TorrentBuilder {
         self
     }
 
-    /// A file at `path` (components below the torrent's name).
     #[must_use]
     pub fn file(self, path: &[&str], data: Vec<u8>) -> Self {
         let raw = path.iter().map(|part| part.as_bytes().to_vec()).collect();
         self.raw_file(raw, data)
     }
 
-    /// A file whose path components are any bytes.
     #[must_use]
     pub fn raw_file(mut self, path: Vec<Vec<u8>>, data: Vec<u8>) -> Self {
         self.files.push(File { path, data });
         self
     }
 
-    /// A single-file torrent: the file is the torrent's name.
     #[must_use]
     pub fn single(mut self, data: Vec<u8>) -> Self {
         self.single = Some(data);
@@ -98,12 +92,10 @@ impl TorrentBuilder {
         self
     }
 
-    /// The torrent's bytes.
     pub fn build(&self) -> Vec<u8> {
         self.root().encode()
     }
 
-    /// The torrent as a value, to change before encoding.
     pub fn root(&self) -> Bencode {
         let info = self.info();
         let mut root = BTreeMap::new();
@@ -122,12 +114,10 @@ impl TorrentBuilder {
         Bencode::Dict(root)
     }
 
-    /// The info dictionary as encoded.
     pub fn info_bytes(&self) -> Vec<u8> {
         self.info().encode()
     }
 
-    /// The SHA-1 and SHA-256 of the info dictionary as encoded.
     pub fn info_hashes(&self) -> ([u8; 20], [u8; 32]) {
         let info = self.info_bytes();
         (Sha1::digest(&info).into(), Sha256::digest(&info).into())
@@ -153,7 +143,6 @@ impl TorrentBuilder {
         Bencode::Dict(info)
     }
 
-    /// The files as v2 lists them: the single file under the torrent's name.
     fn v2_files(&self) -> Vec<File> {
         match &self.single {
             Some(data) => vec![File {
@@ -164,7 +153,6 @@ impl TorrentBuilder {
         }
     }
 
-    /// The files in the order every list of the torrent gives them.
     fn listed(&self) -> Vec<File> {
         let mut files = self.files.clone();
         if self.version != Version::V1 {
@@ -201,8 +189,6 @@ impl TorrentBuilder {
     }
 }
 
-/// v1's file list, with a padding file after each file but the last when
-/// `is_padded`, and the bytes its pieces hash.
 fn v1_list(files: &[File], piece_length: u64, is_padded: bool) -> (Vec<Bencode>, Vec<u8>) {
     let mut listed = Vec::new();
     let mut stream = Vec::new();

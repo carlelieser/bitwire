@@ -1,5 +1,3 @@
-//! Every fake passes its port's contract (M0 exit criterion).
-
 use std::path::Path;
 
 use bw_core::ids::{ResourceId, SourceId};

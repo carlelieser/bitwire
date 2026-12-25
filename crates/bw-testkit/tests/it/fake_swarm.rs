@@ -1,7 +1,6 @@
-//! The fake swarm meets the `SwarmPort` contract, and follows its script
-//! one step per event. Every event is taken with `now_or_never`: the fake
-//! never waits on anything but its script, so a step that does not come
-//! at once fails the test instead of hanging it.
+//! Every event is taken with `now_or_never`: the fake never waits on
+//! anything but its script, so a step that does not come at once fails the
+//! test instead of hanging it.
 
 use bw_core::ports::{StorageErrorKind, SwarmEvent};
 use bw_core::torrent::FilePriority;

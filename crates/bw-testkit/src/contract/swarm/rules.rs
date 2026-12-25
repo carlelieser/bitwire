@@ -1,7 +1,3 @@
-//! What the port asks of a join and a leave: a job that does not fit its
-//! torrent is refused, a flush that fails is reported, and allowing
-//! discovery changes nothing about the peers a session was given.
-
 use std::sync::Arc;
 
 use bw_core::job::JobErrorKind;

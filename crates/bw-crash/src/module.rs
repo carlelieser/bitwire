@@ -1,20 +1,13 @@
-//! The module a frame is in, for a frame whose symbol is not read: its
-//! file name alone, such as `bitwired.exe` or `ntdll.dll`, when it is one of
-//! Bitwire's own binaries or the system's, never the folder it was loaded
-//! from; [`OTHER`] for any other module, whose name would tell what the
-//! person has installed (A-125).
+//! An unresolved frame's module is named by its file name only when it is
+//! Bitwire's own or the system's; any other is [`OTHER`], since its name
+//! would tell what the person has installed.
 
 use std::path::Path;
 
-/// The longest module name a report holds.
 const MAX_LEN: usize = 64;
 
-/// What a report holds for a module that is neither Bitwire's nor the
-/// system's, such as a shell extension or an antivirus's hook.
 pub(crate) const OTHER: &str = "other";
 
-/// The folders whose modules a report names, read when the hook is
-/// installed: the one Bitwire's binary runs from and the system's.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Places {
     own: Option<String>,
@@ -39,11 +32,6 @@ impl Places {
         }
     }
 
-    /// The name a module loaded from `path` is written with: its file
-    /// name, when the module is in one of these folders and the name is
-    /// plain ASCII letters, digits, dots, dashes and underscores, at most
-    /// [`MAX_LEN`] of them; [`OTHER`] when it is in no such folder; none
-    /// for a name of theirs that is not plain.
     pub(crate) fn name(&self, path: &str) -> Option<String> {
         let (folder, name) = path.rsplit_once(['\\', '/']).unwrap_or(("", path));
         let mut known = [&self.own, &self.system].into_iter().flatten();
@@ -56,8 +44,7 @@ impl Places {
     }
 }
 
-/// Whether two of the system's paths are one folder: Windows's names are
-/// the same in either case, and may be written in its long-path form.
+/// Windows paths compare in either case and may be in long-path form.
 fn is_same_folder(place: &str, folder: &str) -> bool {
     let bare = |path: &'_ str| {
         let path = path.strip_prefix(r"\\?\").unwrap_or(path);
@@ -67,10 +54,9 @@ fn is_same_folder(place: &str, folder: &str) -> bool {
     !place.is_empty() && place.eq_ignore_ascii_case(&bare(folder))
 }
 
-/// The path the system loaded the module at `base` from. Never called
-/// while backtrace's lock is held: the call can wait for the loader's lock,
-/// which must not be asked for under another (Microsoft, "Dynamic-Link
-/// Library Best Practices").
+/// Never called while backtrace's lock is held: the call can wait for the
+/// loader's lock, which must not be taken under another (Microsoft,
+/// "Dynamic-Link Library Best Practices").
 #[cfg(windows)]
 pub(crate) fn path_of(base: usize) -> Option<String> {
     let mut path = [0_u16; 1024];
@@ -101,7 +87,6 @@ pub(crate) fn path_of(_base: usize) -> Option<String> {
     None
 }
 
-/// The system's folder of its own libraries, such as `C:\Windows\System32`.
 #[cfg(windows)]
 fn system_folder() -> Option<String> {
     let mut folder = [0_u16; 1024];

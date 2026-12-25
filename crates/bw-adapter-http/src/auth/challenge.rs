@@ -1,10 +1,6 @@
-//! Reading `WWW-Authenticate` (RFC 9110 §11.6.1): a list of challenges,
-//! each a scheme and its parameters, over one or more header lines.
-
 use http::HeaderMap;
 use http::header::WWW_AUTHENTICATE;
 
-/// One challenge; names are in lower case, values unquoted.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Challenge {
     pub scheme: String,
@@ -20,8 +16,6 @@ impl Challenge {
     }
 }
 
-/// Every challenge in the response's `WWW-Authenticate` lines, in order;
-/// a line that is not text is skipped.
 pub(crate) fn read(headers: &HeaderMap) -> Vec<Challenge> {
     headers
         .get_all(WWW_AUTHENTICATE)
@@ -51,15 +45,11 @@ fn parse(line: &str) -> Vec<Challenge> {
     challenges
 }
 
-/// Walks a header line: tokens, `=`, quoted strings, and `token68`s,
-/// skipping the spaces and commas between them.
 struct Cursor<'a> {
     rest: &'a str,
 }
 
 impl<'a> Cursor<'a> {
-    /// The next token, after spaces and commas; `None` at the end or at
-    /// anything that cannot start one.
     fn next_token(&mut self) -> Option<&'a str> {
         let start = self.rest.trim_start_matches([' ', '\t', ',']);
         let end = start
@@ -70,8 +60,6 @@ impl<'a> Cursor<'a> {
         (!token.is_empty()).then_some(token)
     }
 
-    /// The value after `=` when the token just read names a parameter;
-    /// otherwise `None`, and nothing is read.
     fn value(&mut self) -> Option<String> {
         let after = self.rest.trim_start_matches([' ', '\t']).strip_prefix('=')?;
         let value = after.trim_start_matches([' ', '\t']);
@@ -90,8 +78,7 @@ impl<'a> Cursor<'a> {
         Some(value[..end].to_owned())
     }
 
-    /// Skips the `token68` of RFC 9110 §11.2 that may follow a scheme: its
-    /// letters, then any `=`, then the end of the line or a comma.
+    /// The `token68` of RFC 9110 §11.2 that may follow a scheme.
     fn skip_token68(&mut self) {
         let start = self.rest.trim_start_matches([' ', '\t']);
         let body = start.trim_start_matches(is_token68);
@@ -105,8 +92,6 @@ impl<'a> Cursor<'a> {
     }
 }
 
-/// A quoted string's text up to its closing quote, with `\` escapes
-/// undone, and what follows it.
 fn unquote(quoted: &str) -> (String, &str) {
     let mut text = String::new();
     let mut letters = quoted.char_indices();

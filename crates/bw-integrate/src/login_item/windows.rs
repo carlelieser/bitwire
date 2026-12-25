@@ -1,5 +1,3 @@
-//! The current user's registry values, through `windows-registry`.
-
 use std::ffi::{OsStr, OsString};
 use std::io;
 
@@ -11,7 +9,6 @@ use super::{NOT_FOUND, RunValues};
 // The rule's code, which every system's tests use, is Windows' own.
 const _: () = assert!(HRESULT::from_win32(2).0 == NOT_FOUND);
 
-/// The real registry.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SystemRunValues;
 

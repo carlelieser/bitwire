@@ -1,7 +1,6 @@
-//! Which addresses a tracker may be reached at: public ones only
-//! (`bw_core::special_addresses`), checked on every lookup, redirect, and connection, so
-//! a name that later resolves to this computer or its network (DNS
-//! rebinding) is still refused. Lookups run a few at a time.
+//! Trackers are reached at public addresses only, checked on every lookup,
+//! redirect, and connection, so a name that later resolves to this computer or
+//! its network (DNS rebinding) is still refused.
 
 use std::fmt;
 use std::net::{IpAddr, SocketAddr};
@@ -16,19 +15,16 @@ use url::{Host, Url};
 use super::network::{LookupPermit, TrackerNetwork};
 use super::unreachable;
 
-/// Name lookups trackers may have running at once, for every torrent
-/// together, so slow DNS for many trackers cannot take the blocking pool
-/// file I/O also runs on; the engine shares announces out among torrents.
+/// Lookups trackers may have running at once, for every torrent together, so
+/// slow DNS cannot take the blocking pool file I/O also runs on.
 const MAX_LOOKUPS: usize = 4;
 
-/// The network trackers are reached over, and the lookups it may run.
 #[derive(Clone)]
 pub(super) struct Guard {
     network: Arc<dyn TrackerNetwork>,
     lookups: Arc<Semaphore>,
 }
 
-/// Why no connection to a tracker was made.
 #[derive(Debug)]
 pub(super) enum Unreached {
     Lookup,
@@ -48,7 +44,6 @@ impl Guard {
         self.network.as_ref()
     }
 
-    /// The public addresses of `host`, an address or a name; none is an error.
     pub(super) async fn addresses(&self, host: &str, port: u16) -> Result<Vec<SocketAddr>, Unreached> {
         let found = match host.parse::<IpAddr>() {
             Ok(address) => vec![SocketAddr::new(address, port)],
@@ -70,9 +65,8 @@ impl Guard {
     }
 }
 
-/// Refuses `url` when it holds a user name or password, which no sign-in
-/// goes with, its port is another service's, or its host is an address
-/// that is not public; a name is checked when it is looked up.
+/// A user name or password is refused, since no sign-in goes with it. A name
+/// is checked when it is looked up.
 pub(super) fn check(url: &Url) -> Result<(), TrackerError> {
     if !url.username().is_empty() || url.password().is_some() {
         return Err(TrackerError::new(

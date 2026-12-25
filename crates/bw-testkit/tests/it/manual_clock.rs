@@ -1,6 +1,3 @@
-//! The manual clock wakes each sleep exactly when the test moves time to
-//! its due time, and shows the sleeps still pending.
-
 use std::future::{Future, poll_fn};
 use std::pin::pin;
 use std::task::Poll;
@@ -17,7 +14,6 @@ fn clock() -> ManualClock {
     ManualClock::new(Timestamp(1_700_000_000))
 }
 
-/// Polls `future` once and reports whether it finished.
 async fn is_done(future: &mut std::pin::Pin<&mut impl Future<Output = ()>>) -> bool {
     poll_fn(|context| Poll::Ready(future.as_mut().poll(context).is_ready())).await
 }

@@ -1,7 +1,7 @@
-//! A host as PLUGINS §4 reads it, whatever the scheme: the host of an
-//! `http` address, in Punycode and lower case, IPv4 in dotted form, IPv6 as
-//! the WHATWG URL Standard serializes it, without one trailing dot. A host
-//! with an empty label is no host.
+//! Whatever the scheme, a host reads as an `http` address's host: in
+//! Punycode and lower case, IPv4 in dotted form, IPv6 as the WHATWG URL
+//! Standard serializes it, without one trailing dot. A host with an empty
+//! label is no host.
 
 use std::fmt;
 
@@ -14,23 +14,20 @@ pub enum HostKind {
     Ipv6,
 }
 
-/// A canonical host; two addresses name one place when their hosts are equal.
+/// Two addresses name one place when their hosts are equal.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Host {
-    /// The canonical text; an IPv6 address in brackets.
     text: String,
     kind: HostKind,
 }
 
 impl Host {
-    /// The host of `url`, its text as typed read as an `http` address's
-    /// host would be, never decoded first.
+    /// Read as typed, as an `http` address's host would be, never decoded
+    /// first.
     pub fn of_url(url: &Url) -> Option<Self> {
         Self::parse(url.host_str()?)
     }
 
-    /// `text` read as the host of `http://<text>/`; `None` when that is
-    /// no host, or the text holds more than a host.
     pub fn parse(text: &str) -> Option<Self> {
         if text.is_empty() {
             return None;

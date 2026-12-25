@@ -11,10 +11,8 @@ use super::wide;
 use enumerate::RawValue;
 
 const POLICY_KEY: &str = r"Software\Policies\Bitwire";
-/// `ERROR_FILE_NOT_FOUND`: no such key.
 const NOT_FOUND: u32 = 2;
 
-/// `HKEY_LOCAL_MACHINE\Software\Policies\Bitwire`: the policy of Windows.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct WindowsPolicy;
 
@@ -31,7 +29,6 @@ impl PolicyPort for WindowsPolicy {
     }
 }
 
-/// The policy under `path` in `root`, refused naming `origin`.
 fn read_key(root: &Key, path: &str, origin: &str) -> Result<Option<ManagedPolicy>, PolicyError> {
     let refused = |reason: String| PolicyError {
         origin: origin.to_owned(),
@@ -102,8 +99,6 @@ mod tests {
 
     const ORIGIN: &str = r"HKEY_CURRENT_USER\test policy";
 
-    /// A key of this test process's own under the current user, removed as
-    /// the test ends.
     struct TestKey {
         path: String,
         key: Key,

@@ -1,7 +1,3 @@
-//! `StatePort` owed torrent work (A-113): its files read back in order
-//! with their paths byte for byte, each file's state is set alone, and
-//! the files go with their row.
-
 use std::path::PathBuf;
 
 use bw_core::ids::JobId;
@@ -46,7 +42,6 @@ pub async fn run(state: &dyn StatePort) {
     commit(state, vec![StateWrite::DeleteRemovalWork(job)]).await;
 }
 
-/// Three files of `job`'s torrent, one with a name that is not UTF-8.
 fn owed(job: JobId) -> RemovalWork {
     let files = vec![
         file("/d/album/a.bin", FileAction::Trash),

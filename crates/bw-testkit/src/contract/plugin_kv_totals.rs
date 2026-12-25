@@ -1,7 +1,4 @@
-//! `PluginStatePort::kv_bytes`: the running total a store keeps with each
-//! write equals the sum an independent model recomputes from its rows,
-//! after a seeded run of writes, refused writes, deletes, and expiry
-//! across two plugins.
+//! The running total is checked against an independent model of the rows.
 
 use std::collections::BTreeMap;
 
@@ -29,7 +26,6 @@ impl Rng {
     }
 }
 
-/// A plugin's rows as the port must hold them: value length and expiry.
 type Rows = BTreeMap<String, (usize, Option<Timestamp>)>;
 
 /// The port's rules, written apart from either store.

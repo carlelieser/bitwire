@@ -12,8 +12,6 @@ use super::SlotNaming;
 use super::session::FakeSession;
 
 impl FakeSession {
-    /// Reads the slots the part store's header names, the first time; a
-    /// new store is given its empty header first.
     pub(super) async fn load_slots(&mut self, torrent: &Metainfo) -> Result<(), SwarmEvent> {
         let Some(store) = self.job.part_store.filter(|_| self.slots.is_none()) else {
             return Ok(());
@@ -38,9 +36,6 @@ impl FakeSession {
         Ok(())
     }
 
-    /// Writes the header's entry naming `piece`'s slot and the count that
-    /// takes it in, each flushed, before any byte of the piece enters the
-    /// slot.
     pub(super) async fn name_slot(&self, piece: u32) -> Result<(), StorageError> {
         let Some(naming) = self.naming_of(piece) else {
             return Ok(());
@@ -65,9 +60,6 @@ impl FakeSession {
             .naming
     }
 
-    /// Flushes the part store, when it holds bytes of the piece last
-    /// reported verified, then each other part holding them, once each,
-    /// then reports it durable; nothing while no piece waits.
     pub(super) async fn make_durable(&mut self, torrent: &Metainfo) -> Option<SwarmEvent> {
         let piece = self.durable_due?;
         for part in self.parts_of(torrent, piece)? {
@@ -81,8 +73,6 @@ impl FakeSession {
         Some(SwarmEvent::Durable { pieces: vec![piece] })
     }
 
-    /// The parts holding bytes of `piece`: the store first when it holds
-    /// some, then the files' parts, each once.
     fn parts_of(&self, torrent: &Metainfo, piece: u32) -> Option<Vec<PartHandle>> {
         let spans = torrent.spans_of_piece(u64::from(piece));
         let files = spans

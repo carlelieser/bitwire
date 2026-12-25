@@ -1,5 +1,4 @@
-//! The `[capabilities]` table (PLUGINS §4): what the plugin asks for, with
-//! each capability's scope. Nothing here is granted; the user grants.
+//! Nothing here is granted; the user grants.
 
 use bw_core::plugin::Capability;
 use bw_core::units::parse_size;
@@ -8,21 +7,16 @@ use super::error::{ManifestError, ManifestErrorKind};
 use super::glob::HostGlob;
 use super::section::Section;
 
-/// The KV quota when `storage` names none (PLUGINS §3.2).
 pub const DEFAULT_KV_QUOTA: u64 = 1 << 20;
-/// The largest KV quota a plugin may ask for.
 pub const MAX_KV_QUOTA: u64 = 16 << 20;
 
-/// Which hosts a network or socket capability reaches.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Hosts {
-    /// `hosts = "*"`.
     Any,
     /// Only these, plus hosts the user enters in `url` settings fields.
     Listed(Vec<HostGlob>),
 }
 
-/// How far `engine.jobs` reaches.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum EngineAccess {
     Read,
@@ -51,15 +45,12 @@ pub enum Scope {
         programs: Vec<String>,
     },
     EngineJobs(EngineAccess),
-    /// `files.read`, `files.write`, `files.fs`, and `notify` take no parameters.
     Plain,
 }
 
-/// One capability the manifest asks for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Request {
     pub capability: Capability,
-    /// Install succeeds without it (PLUGINS §3.1).
     pub is_optional: bool,
     pub scope: Scope,
 }
@@ -227,7 +218,6 @@ fn exec(table: &Section<'_>) -> Result<Scope, ManifestError> {
     })
 }
 
-/// A required, non-empty list of plain names: no paths, no spaces.
 fn names(table: &Section<'_>, key: &str) -> Result<Vec<String>, ManifestError> {
     let texts = table.strings(key)?;
     if texts.is_empty() {

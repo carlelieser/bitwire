@@ -1,6 +1,3 @@
-//! `<id>-<version>.bwx` packages (PLUGINS §3): a zip holding the manifest,
-//! the component, and optional icon, locales, docs, and signature.
-
 mod archive;
 mod central;
 pub mod code;
@@ -15,39 +12,29 @@ pub use self::error::{PackageError, PackageErrorKind};
 pub use self::target::{Origin, Target};
 use crate::manifest::Manifest;
 
-/// The largest archive (PLUGINS §3).
 pub const MAX_ARCHIVE_BYTES: usize = 32 << 20;
-/// The most bytes all files of a package may unpack to together.
 pub const MAX_UNPACKED_BYTES: usize = 64 << 20;
-/// The most files a package may hold.
 pub const MAX_FILES: usize = 256;
 
 pub(crate) const MANIFEST: &str = "bitwire-plugin.toml";
 pub(crate) const COMPONENT: &str = "plugin.wasm";
 pub(crate) const SIGNATURE: &str = "signature.sigstore.json";
 pub(crate) const ICON: &str = "icon.svg";
-/// The largest `icon.svg` once unpacked (PLUGINS §3).
 pub const MAX_ICON_BYTES: usize = 64 << 10;
 
-/// A package whose layout, manifest, and component exports checked out,
-/// and that the engine it was read for may install and run.
 #[derive(Clone, Debug)]
 pub struct Package {
     pub manifest: Manifest,
-    /// `bitwire-plugin.toml` as the package has it.
     pub manifest_text: String,
     pub component: Vec<u8>,
     pub digest: PackageDigest,
-    /// The Sigstore bundle, when the package carries one. A sideloaded
-    /// package is unverified whether or not it has one (PLUGINS §9.2).
+    /// A sideloaded package is unverified whether or not it has one.
     pub signature: Option<Vec<u8>>,
     pub icon: Option<Vec<u8>>,
-    /// Fluent files by locale tag.
     pub locales: Vec<(String, String)>,
 }
 
 impl Package {
-    /// Reads a package from the bytes of its archive, for `target`.
     pub fn read(archive: &[u8], target: &Target) -> Result<Self, PackageError> {
         if archive.len() > MAX_ARCHIVE_BYTES {
             let reason = format!("the archive is larger than {MAX_ARCHIVE_BYTES} bytes");

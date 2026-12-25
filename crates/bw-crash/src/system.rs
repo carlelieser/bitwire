@@ -1,11 +1,5 @@
-//! The system's version, read from the system's own record of it.
-
-/// The longest version a report holds.
 const MAX_LEN: usize = 64;
 
-/// Such as `15.2` (macOS), `10.0.22631` (Windows), or `ubuntu 24.04`
-/// (os-release's `ID` and `VERSION_ID`); none when it cannot be read, or
-/// holds anything but letters, digits, spaces, dots, dashes, and underscores.
 pub(crate) fn os_version() -> Option<String> {
     read().filter(|version| is_plain(version))
 }

@@ -1,6 +1,3 @@
-//! A finished file opens with its size, modification time, and identity
-//! as the system has them, so the engine can tell a file someone replaced.
-
 use bw_adapter_fs::FsStorage;
 use bw_core::ports::StoragePort;
 
@@ -21,8 +18,6 @@ async fn a_finished_file_opens_with_its_size_and_time() {
     storage.close(opened.handle).await.expect("close");
 }
 
-/// Another program that puts a file of the same size in its place and
-/// sets its modification time back is still seen: the file is another.
 #[tokio::test]
 async fn a_same_size_replacement_that_kept_the_time_is_seen() {
     let dir = tempfile::tempdir().expect("temp dir");

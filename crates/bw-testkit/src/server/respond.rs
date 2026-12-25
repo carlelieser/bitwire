@@ -50,7 +50,6 @@ pub(super) async fn respond(state: State, request: Request<Incoming>) -> Result<
     Ok(response.map(|body| hold_until_sent(body, open)))
 }
 
-/// The answer a fault gives in place of the body.
 fn refused(fault: Option<&Fault>) -> Option<Response<Body>> {
     match fault? {
         Fault::Status(code) => Some(empty(StatusCode::from_u16(*code).expect("valid injected status"))),
@@ -61,7 +60,6 @@ fn refused(fault: Option<&Fault>) -> Option<Response<Body>> {
     }
 }
 
-/// Keeps the response counted as in flight until its body is gone.
 fn hold_until_sent(body: Body, open: Open) -> Body {
     body.map_frame(move |frame| {
         let _open = &open;
@@ -70,7 +68,6 @@ fn hold_until_sent(body: Body, open: Open) -> Body {
     .boxed_unsync()
 }
 
-/// The clock the server was given, and the flushes of the request's connection.
 fn wire_of(state: &State, request: &Request<Incoming>) -> Wire {
     let clock = Arc::clone(&state.lock().expect("fault server lock").timing.clock);
     let flushes = request
@@ -86,20 +83,16 @@ fn wire_of(state: &State, request: &Request<Incoming>) -> Wire {
     }
 }
 
-/// What the server has for one request.
 struct Taken {
     fault: Option<Fault>,
     resource: Option<Resource>,
     generated: Option<Generated>,
     redirect: Option<Redirect>,
     is_digest_wrong: bool,
-    /// The challenges to answer with when the path asks for a sign-in
-    /// the request did not give.
     challenge: Option<Vec<String>>,
 }
 
-/// Records the request, pops its fault, and applies a pending ETag change.
-/// A request a sign-in turns away takes no fault and nothing else.
+/// A request a sign-in turns away takes no fault.
 fn take(state: &State, request: &Request<Incoming>) -> Taken {
     let path = request.uri().path().to_owned();
     let mut shared = state.lock().expect("fault server lock");
@@ -164,7 +157,6 @@ fn recorded(request: &Request<Incoming>) -> Recorded {
     }
 }
 
-/// Whether `range` is among the `chosen` ones, which then forget it.
 fn take_chosen((chosen, range): (&mut Vec<String>, String)) -> bool {
     let Some(at) = chosen.iter().position(|wanted| *wanted == range) else {
         return false;

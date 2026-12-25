@@ -1,6 +1,3 @@
-//! A job's part store across crashes: created as far as a step, joined
-//! with the fake swarm, and read back as a session reads it.
-
 use std::sync::Arc;
 
 use bw_core::job::JobErrorKind;
@@ -24,7 +21,6 @@ pub struct Run {
     pub storage: Arc<WatchedStorage>,
 }
 
-/// How far the core got in creating the store before a crash.
 #[derive(Clone, Copy, Debug)]
 pub enum Created {
     Opened,
@@ -52,7 +48,6 @@ impl Run {
         store.expect("prepare the part store")
     }
 
-    /// Creates the store as the core does, as far as `created`.
     pub async fn create(&self, created: Created) -> PartHandle {
         let store = self.store().await;
         if matches!(created, Created::Opened) {

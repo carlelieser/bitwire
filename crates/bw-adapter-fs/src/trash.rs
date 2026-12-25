@@ -20,11 +20,9 @@ use bw_core::ports::{StorageError, StorageErrorKind, Trashed};
 use crate::io::storage_error;
 use crate::noreplace::Mover;
 
-/// Where trashed files go.
 #[derive(Clone, Debug)]
 pub enum Trash {
     System,
-    /// A folder on the same volume, for tests and machines with no Trash.
     Folder(PathBuf),
 }
 
@@ -48,8 +46,6 @@ impl Trash {
         }
     }
 
-    /// Moves the file `trashed` names back to `path`, unless `path` is
-    /// taken, making `path`'s folder again if it was deleted.
     pub fn give_back(&self, trashed: &str, path: &Path, mover: Mover) -> Result<(), StorageError> {
         match self {
             Self::System => system::give_back(trashed, path, mover),
@@ -63,8 +59,6 @@ impl Trash {
     }
 }
 
-/// Moves `path` into `folder` under the first of its name, `name (1)`, and
-/// so on, that the folder does not hold yet.
 fn into_folder(folder: &Path, path: &Path, mover: Mover) -> Result<Trashed, StorageError> {
     let wanted = folder.join(path.file_name().unwrap_or_default());
     let mut attempt = 0;

@@ -1,7 +1,6 @@
-//! The check an install makes before it stores anything (PLUGINS §8.1):
-//! instantiating runs the component's core start functions, which may call
-//! imports, so it runs them with nothing granted and into a log and
-//! counters of its own, and leaves no trace on the plugin it checks.
+//! Instantiating runs the component's core start functions, which may call
+//! imports, so the install check runs them with nothing granted and into a
+//! log and counters of its own, leaving no trace on the plugin it checks.
 
 use std::sync::Arc;
 
@@ -13,13 +12,10 @@ use crate::support::{component_with_mistyped_resolve, with_items};
 use bw_core::ports::{PluginRefusalKind, PluginStatePort, PluginsPort};
 use bw_testkit::fakes::MemoryState;
 
-/// A manifest tail requiring `storage`, which installing grants.
 const STORAGE: &str = "[capabilities]\nstorage = {}";
 
-/// A core module whose start function writes a log line and sets the key
-/// `k`, instantiated once the component's own memory exists, through
-/// imports lowered as the component's are but allocating from a module of
-/// its own, since the component's `realloc` traps.
+/// Allocates from a module of its own, since the component's `realloc`
+/// traps.
 const STARTING: &str = r#"
 (core module $allocating
   (import "host" "memory" (memory 0))
@@ -49,17 +45,14 @@ const STARTING: &str = r#"
 (core instance (instantiate $starting (with "host" (instance $starting-host))))
 "#;
 
-/// A lifecycle over a store that can hide a plugin from one lookup.
 fn watched() -> (Plugins, Arc<WatchedState>) {
     let state = Arc::new(MemoryState::default());
     let port = Arc::new(WatchedState::new(state.clone(), Hold::Nothing));
     (Plugins::reading(port.clone(), state), port)
 }
 
-/// The store keeps key-value rows only for a stored plugin, so the check
-/// is of a second install of a plugin already installed, which looked
-/// for the id before the first was stored: the store hides the first
-/// from that lookup.
+/// The store keeps key-value rows only for a stored plugin, so this checks
+/// a second install, the first hidden from its id lookup.
 #[tokio::test]
 async fn the_check_runs_start_functions_with_nothing_granted_and_leaves_nothing() {
     let (plugins, port) = watched();

@@ -1,7 +1,3 @@
-//! A panic off the main path writes a report too, not known to be fatal; a
-//! place that panics again writes one such report in a run; and a crash's
-//! report is left out by no limit, nor written over (A-125).
-
 use crate::support::{fatal_by_time, installed, on_thread, panic_with, previous_calls, the_report};
 
 #[test]

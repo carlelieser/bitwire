@@ -1,6 +1,3 @@
-//! How each source's origin last asked for a sign-in, so later requests
-//! answer at once: the scheme, and for Digest the nonce and its count.
-
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -28,7 +25,6 @@ pub(crate) enum Session {
     Bearer,
     Digest {
         challenge: DigestChallenge,
-        /// The nonce's uses so far.
         uses: AtomicU32,
         /// The key its answers are made with, made once with the first
         /// answer's `cnonce` (RFC 7616 §3.4.2).
@@ -50,8 +46,6 @@ impl fmt::Debug for Session {
 }
 
 impl Session {
-    /// The scheme to answer `challenges` with for `login`: Bearer for a
-    /// token; for a password Digest, SHA-256 first, else Basic.
     pub fn choose(login: &Login, challenges: &[Challenge]) -> Option<Self> {
         let offers = |scheme: &str| challenges.iter().any(|challenge| challenge.scheme == scheme);
         if let Login::Bearer(_) = login {
@@ -71,8 +65,6 @@ impl Session {
         }
     }
 
-    /// The `Authorization` for a request to `url`, marked sensitive;
-    /// `None` when the session's scheme does not fit the credentials.
     pub fn authorize(
         &self,
         credentials: &Credentials,
@@ -107,7 +99,6 @@ impl Session {
     }
 }
 
-/// 128 random bits in hex.
 fn cnonce() -> Result<String, AdapterFailure> {
     let mut bytes = [0; 16];
     getrandom::fill(&mut bytes)
@@ -135,9 +126,8 @@ impl Sessions {
         Ok(self.held()?.get(&key(source, url)).cloned())
     }
 
-    /// Forgets every origin's session of `source`, whose attempt ended.
-    /// A request that panicked while it held the map left it whole, as
-    /// each change is one call, so it is forgotten from all the same.
+    /// A request that panicked while holding the map left it whole, since each
+    /// change is one call.
     pub fn forget(&self, source: SourceId) {
         let mut sessions = self.by_source.lock().unwrap_or_else(PoisonError::into_inner);
         sessions.retain(|(kept, _), _| *kept != source);

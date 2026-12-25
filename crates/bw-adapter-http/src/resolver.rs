@@ -16,15 +16,12 @@ use hyper_util::client::legacy::connect::dns::{GaiResolver, Name};
 use tower_service::Service;
 use url::Host;
 
-/// The name lookups of the HTTP adapter's connections. Injected so that a
-/// test can see which names were looked up.
+/// Injected so that a test can see which names were looked up.
 #[async_trait]
 pub trait NameLookup: Send + Sync + 'static {
-    /// The addresses of `host`.
     async fn lookup(&self, host: &str) -> io::Result<Vec<IpAddr>>;
 }
 
-/// The system's: `getaddrinfo` on Tokio's blocking pool.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SystemLookup;
 
@@ -38,11 +35,9 @@ impl NameLookup for SystemLookup {
     }
 }
 
-/// Looks names up through a [`NameLookup`], for hyper's connector; a
-/// loopback name is never looked up. For a target, an unspecified address
-/// in an answer is dropped: it names no host, and connecting to it reaches
-/// this machine (A-141). An answer with no other address is a name that
-/// did not resolve. The proxy's own answer is the person's and kept whole.
+/// An unspecified address in a target's answer is dropped: it names no host,
+/// and connecting to it reaches this machine. The proxy's own answer is the
+/// person's and kept whole.
 #[derive(Clone)]
 pub(crate) struct Resolver {
     lookup: Arc<dyn NameLookup>,
@@ -50,7 +45,6 @@ pub(crate) struct Resolver {
 }
 
 impl Resolver {
-    /// For the targets of direct connections.
     pub(crate) fn for_targets(lookup: Arc<dyn NameLookup>) -> Self {
         Self {
             lookup,
@@ -58,7 +52,6 @@ impl Resolver {
         }
     }
 
-    /// For the manual proxy's own host.
     pub(crate) fn for_proxy(lookup: Arc<dyn NameLookup>) -> Self {
         Self {
             lookup,
@@ -67,7 +60,6 @@ impl Resolver {
     }
 }
 
-/// A host name the system could not resolve.
 #[derive(Debug)]
 pub(crate) struct Unresolved(pub(crate) io::Error);
 
@@ -108,8 +100,6 @@ impl Service<Name> for Resolver {
     }
 }
 
-/// The addresses a lookup answered that name a host, in its order: at
-/// least one, by its type.
 pub(crate) struct Connectable {
     first: IpAddr,
     rest: Vec<IpAddr>,
@@ -125,9 +115,6 @@ impl Connectable {
     }
 }
 
-/// The addresses a lookup of `name` answered that name a host: an
-/// unspecified one is dropped, and none left is a name that did not
-/// resolve (A-141).
 pub(crate) fn connectable(name: &str, addresses: Vec<IpAddr>) -> Result<Connectable, Unresolved> {
     let mut kept = addresses
         .into_iter()
@@ -168,7 +155,6 @@ mod tests {
 
     use super::{NameLookup, Resolver};
 
-    /// Answers every name with the same addresses.
     struct Answering(Vec<IpAddr>);
 
     #[async_trait]

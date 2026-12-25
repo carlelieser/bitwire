@@ -1,10 +1,5 @@
-//! A resolver plugin that does what its input names, so the plugin host's
-//! tests can run its lifecycle and guards against a real toolchain's
-//! output: `fixture:kv` stores and reads back a value, `fixture:log`
-//! writes a line, `fixture:loop` never returns, and `fixture:alloc:<n>`
-//! fills `n` bytes of memory. `init` refuses, traps, or sleeps for a year
-//! when its settings hold `"refuse"`, `"trap"`, or `"sleep"`; `shutdown`
-//! and `on-uninstall` each write a line.
+//! Does what its input names, so the plugin host's tests can run its
+//! lifecycle and guards against a real toolchain's output.
 
 wit_bindgen::generate!({
     path: "../../../../wit",

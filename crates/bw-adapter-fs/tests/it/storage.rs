@@ -230,8 +230,6 @@ fn link_file(at: &std::path::Path, points_to: &std::path::Path) -> Result<(), St
     }
 }
 
-/// A part with another name, a hard link to a file elsewhere on the
-/// volume, is never written into, so that file stays as it was (A-70).
 #[tokio::test]
 async fn a_part_that_is_a_hard_link_is_never_written() {
     let dir = tempfile::tempdir().expect("temp dir");

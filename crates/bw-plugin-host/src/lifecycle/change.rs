@@ -1,5 +1,3 @@
-//! Installing, removing, and regranting.
-
 use bw_core::api::plugin::text;
 use bw_core::plugin::{Capability, PluginChange, PluginId, Risk};
 use bw_core::ports::{Grant, PluginInstall, PluginRecord, PluginRefusal, PluginRefusalKind};
@@ -10,16 +8,11 @@ use crate::broker::PROVIDED;
 use crate::manifest::Manifest;
 use crate::package::Package;
 
-/// The longest compile or link error a refusal carries.
 const MAX_REASON_CHARS: usize = 512;
 
 impl Lifecycle {
-    /// Reads, checks, compiles and instantiates the package once, calling
-    /// nothing, before taking the change lock, so a slow file or
-    /// compilation holds no other change up and an export of the wrong
-    /// type is refused before anything is stored; the lock covers storing
-    /// it and its `init`. An installed id is refused before compiling, and
-    /// again under the lock.
+    /// Compiles before taking the change lock, so a slow compile holds no other
+    /// change up and a bad export is refused before anything is stored.
     pub(super) async fn install_package(
         &self,
         install: PluginInstall,
@@ -53,9 +46,8 @@ impl Lifecycle {
         Ok((id, change))
     }
 
-    /// The record to store for `package`, if it is the one reviewed: the
-    /// `packageHash` the client sends is the digest of the package whose
-    /// manifest the person approved, and it is the consent checked here.
+    /// The `packageHash` the client sends is the digest of the package whose
+    /// manifest the person approved; it is the consent checked here.
     fn reviewed(&self, package: &Package, package_hash: &str) -> Result<PluginRecord, PluginRefusal> {
         let id = package.manifest.plugin.id.clone();
         let digest = package.digest.to_hex();
@@ -86,8 +78,6 @@ impl Lifecycle {
         Ok(())
     }
 
-    /// Runs `on-uninstall` if it is running, then forgets it with its
-    /// package, key-value store, log, and counters.
     pub(super) async fn remove(&self, id: &PluginId) -> Result<(), PluginRefusal> {
         self.record(id).await?;
         let running = self.running.lock().await.remove(id);
@@ -103,8 +93,7 @@ impl Lifecycle {
         Ok(())
     }
 
-    /// Grants or revokes one requested capability; a running plugin is
-    /// restarted so the change holds from its next call.
+    /// A running plugin restarts so the change holds from its next call.
     pub(super) async fn regrant(
         &self,
         id: &PluginId,
@@ -140,8 +129,6 @@ impl Lifecycle {
     }
 }
 
-/// Refuses a grant change the manifest does not ask for, and a grant of
-/// a capability this engine does not provide.
 pub(super) fn check_grantable(
     id: &PluginId,
     record: &PluginRecord,
@@ -165,10 +152,8 @@ pub(super) fn check_grantable(
     Ok(())
 }
 
-/// What installing grants (PLUGINS §4, §8): each required capability
-/// that is not high risk. A required capability this engine does not
-/// provide refuses the install, and a high-risk one waits for
-/// `plugin.grant`, so nothing becomes live without an approval.
+/// A high-risk capability waits for `plugin.grant`, so nothing becomes live
+/// without an approval.
 fn granted_at_install(manifest: &Manifest) -> Result<Vec<Capability>, PluginRefusal> {
     let required = manifest
         .capabilities

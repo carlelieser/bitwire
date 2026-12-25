@@ -1,6 +1,3 @@
-//! A keyring store for tests whose every read fails with the error its
-//! entry's name names.
-
 use std::any::Any;
 use std::collections::HashMap;
 use std::sync::Arc;

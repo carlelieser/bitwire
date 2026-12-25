@@ -19,7 +19,6 @@ use wit_component::{ComponentEncoder, StringEncoding, dummy_module, embed_compon
 use wit_parser::{ManglingAndAbi, PackageId, Resolve};
 use zip::write::SimpleFileOptions;
 
-/// A resolver plugin's manifest that every check accepts.
 pub const RESOLVER_MANIFEST: &str = r#"
 [plugin]
 id = "dev.example.releases"
@@ -34,7 +33,6 @@ name = "releases"
 match = ["https://github.com/*/*/releases/*"]
 "#;
 
-/// What the tests read packages for: a sideloaded package on engine 0.2.0.
 pub fn target() -> Target {
     Target {
         engine: Version::new(0, 2, 0),
@@ -56,7 +54,6 @@ pub fn resolve() -> (Resolve, PackageId) {
     (resolve, package)
 }
 
-/// A component of `world` whose exports trap when called.
 pub fn component(world: &str) -> Vec<u8> {
     let (resolve, package) = resolve();
     let id = resolve
@@ -66,8 +63,6 @@ pub fn component(world: &str) -> Vec<u8> {
     encode(world, module)
 }
 
-/// The core module `component(world)` wraps, as text, for a fixture to
-/// change.
 pub fn dummy_text(world: &str) -> String {
     let (resolve, package) = resolve();
     let id = resolve
@@ -77,7 +72,6 @@ pub fn dummy_text(world: &str) -> String {
     wasmprinter::print_bytes(&module).expect("dummy module prints")
 }
 
-/// A component of `world` around the core module `text`.
 pub fn encode_text(world: &str, text: &str) -> Vec<u8> {
     encode(world, wat::parse_str(text).expect("fixture module parses"))
 }
@@ -97,15 +91,13 @@ fn encode(world: &str, mut module: Vec<u8>) -> Vec<u8> {
         .expect("component encodes")
 }
 
-/// A resolver component that also imports an interface outside the WIT.
-/// `component` printed as text, changed by `edit`, and parsed again.
 pub fn edited(component: &[u8], edit: impl FnOnce(String) -> String) -> Vec<u8> {
     let text = wasmprinter::print_bytes(component).expect("the component prints");
     wat::parse_str(edit(text)).expect("the edited component parses")
 }
 
-/// `component` with `items` added after its last item, so no index of
-/// its own items moves.
+/// Added after the last item, so no index of the component's own items
+/// moves.
 pub fn with_items(component: &[u8], items: &str) -> Vec<u8> {
     edited(component, |text| {
         let at = text.rfind(')').expect("the component closes");
@@ -121,8 +113,6 @@ pub fn component_with_extra_import() -> Vec<u8> {
     dummy_component(&resolve, package, "evil")
 }
 
-/// A resolver component whose `resolve` export has its name but takes
-/// nothing and returns nothing.
 pub fn component_with_mistyped_resolve() -> Vec<u8> {
     let (mut resolve, package) = resolve();
     let resolver = resolve.packages[package].interfaces["resolver"];
@@ -149,7 +139,6 @@ fn dummy_component(resolve: &Resolve, package: PackageId, world: &str) -> Vec<u8
         .expect("component encodes")
 }
 
-/// A zip of `files`, deflated, in the given order.
 pub fn bwx(files: &[(&str, &[u8])]) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     for (path, bytes) in files {
@@ -160,8 +149,6 @@ pub fn bwx(files: &[(&str, &[u8])]) -> Vec<u8> {
     zip.finish().expect("finish zip").into_inner()
 }
 
-/// `archive` with every entry flagged as encrypted, in its local and
-/// central headers, as a writer with a password would leave it.
 pub fn flag_encrypted(mut archive: Vec<u8>) -> Vec<u8> {
     for at in 0..archive.len().saturating_sub(10) {
         let flags = match &archive[at..at + 4] {
@@ -174,8 +161,7 @@ pub fn flag_encrypted(mut archive: Vec<u8>) -> Vec<u8> {
     archive
 }
 
-/// The archive with every occurrence of the name `from`, in local and
-/// central headers, written as `to`: zip writers refuse a duplicate name.
+/// Zip writers refuse a duplicate name, so one is renamed after writing.
 pub fn rename(mut archive: Vec<u8>, from: &[u8], to: &[u8]) -> Vec<u8> {
     for at in 0..=archive.len() - from.len() {
         if &archive[at..at + from.len()] == from {
@@ -185,7 +171,6 @@ pub fn rename(mut archive: Vec<u8>, from: &[u8], to: &[u8]) -> Vec<u8> {
     archive
 }
 
-/// A resolver package: the manifest and a resolver-plugin component.
 pub fn resolver_package() -> Vec<u8> {
     bwx(&[
         ("bitwire-plugin.toml", RESOLVER_MANIFEST.as_bytes()),
@@ -193,12 +178,10 @@ pub fn resolver_package() -> Vec<u8> {
     ])
 }
 
-/// A manifest of the plugin table and one extension of `body`.
 pub fn with_extension(body: &str) -> String {
     format!("{}\n[[extension]]\n{body}\n", plugin_table())
 }
 
-/// A `[plugin]` table that every check accepts.
 pub fn plugin_table() -> &'static str {
     r#"[plugin]
 id = "dev.example.test"

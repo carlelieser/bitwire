@@ -1,6 +1,5 @@
 //! The orders in `api/sort-cases.json`, which the preview's fake engine
-//! runs too: each case's jobs come in its pages, a page after the last
-//! one's cursor, as jobs and as ids, the first page with the total.
+//! runs too.
 
 use bw_core::checksum::{Checksum, ChecksumOrigin, ChecksumScope, Digest};
 use bw_core::ids::{JobId, QueueId};
@@ -14,7 +13,7 @@ use super::state::{commit, job, queue};
 const CASES: &str = include_str!("../../../../api/sort-cases.json");
 const CASED: QueueId = QueueId::from_parts(12, 1);
 
-/// Runs the suite; no other suite uses its queue.
+/// No other suite uses its queue.
 pub async fn run(state: &dyn StatePort) {
     let cases: Value = serde_json::from_str(CASES).expect("the file lists cases");
     let jobs: Vec<JobRecord> = listed(&cases["jobs"]).iter().map(record).collect();
@@ -62,7 +61,6 @@ fn record(case: &Value) -> JobRecord {
     record
 }
 
-/// A state of the named kind, with any details it needs.
 fn state_of(name: &Value) -> State {
     let kind: JobState = serde_json::from_value(name.clone()).expect("a state");
     match kind {
@@ -85,9 +83,8 @@ fn state_of(name: &Value) -> State {
     }
 }
 
-/// A checksum with the status the window shows: `ignored` is a piece of
-/// a job that stopped checking `Content-Digest`, and `unsupported` is
-/// stored as unverified, as the store cannot know the verifiers.
+/// `unsupported` is stored as unverified, as the store cannot know the
+/// verifiers.
 fn checksum(status: &Value) -> Checksum {
     let mut checksum = Checksum::from_text(&"ab".repeat(32), ChecksumOrigin::User).expect("SHA-256");
     match status.as_str().expect("a status") {
@@ -136,8 +133,6 @@ fn names(ids: impl Iterator<Item = JobId>, jobs: &[JobRecord]) -> Vec<String> {
     .collect()
 }
 
-/// Every page of `query` as names, each after the cursor the last one
-/// carries while more follow; only the first carries the total.
 async fn pages(state: &dyn StatePort, mut query: JobQuery, jobs: &[JobRecord]) -> Vec<Vec<String>> {
     let mut pages = Vec::new();
     loop {
@@ -153,8 +148,6 @@ async fn pages(state: &dyn StatePort, mut query: JobQuery, jobs: &[JobRecord]) -
     }
 }
 
-/// Every page of `query` as ids, each after the cursor the last one
-/// carries while more follow.
 async fn id_pages(state: &dyn StatePort, mut query: JobQuery, jobs: &[JobRecord]) -> Vec<Vec<String>> {
     let mut pages = Vec::new();
     loop {

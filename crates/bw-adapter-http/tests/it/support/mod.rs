@@ -1,5 +1,3 @@
-//! One source on a test server and one adapter that remembers its sign-ins.
-
 pub mod network;
 pub mod proxies;
 pub mod trackers;
@@ -20,13 +18,11 @@ use url::Url;
 pub const BODY: &[u8] = b"0123456789abcdefghijklmnopqrstuvwxyz";
 pub const PATH: &str = "/files/alphabet.txt";
 
-/// `server` with [`BODY`] at [`PATH`].
 pub async fn serving(server: FaultServer) -> FaultServer {
     server.serve(PATH, Resource::new(Bytes::from_static(BODY)));
     server
 }
 
-/// [`BODY`] on a plain HTTP server, asked by one adapter.
 pub async fn plain() -> Signed {
     Signed::new(serving(FaultServer::start().await).await)
 }
@@ -52,7 +48,6 @@ fn signing_in(login: Login) -> RequestContext {
     }
 }
 
-/// A source at `start` fetched by one adapter, and the server it asks first.
 pub struct Signed {
     pub server: FaultServer,
     pub http: HttpProtocol,
@@ -65,7 +60,6 @@ impl Signed {
         Self::starting_at(server, start, Vec::new())
     }
 
-    /// Asks `server` first at `start`, trusting `roots` too.
     pub fn starting_at(server: FaultServer, start: Url, roots: Vec<CertificateDer<'static>>) -> Self {
         let http = HttpProtocol::trusting(roots, Arc::new(TokioClock)).expect("client builds");
         let source = SourceRef {
@@ -93,7 +87,6 @@ impl Signed {
         failure(probed.expect_err("the probe must fail"))
     }
 
-    /// The whole body, read through one range request.
     pub async fn download(&self, context: &RequestContext) -> Result<Vec<u8>, AdapterFailure> {
         let request = RangeRequest {
             source: self.source.clone(),
@@ -116,7 +109,6 @@ impl Signed {
         context.clone().bound_to(&self.source.locator)
     }
 
-    /// The `Authorization` of each request the first server got, in order.
     pub fn authorizations(&self) -> Vec<Option<String>> {
         authorizations(&self.server)
     }

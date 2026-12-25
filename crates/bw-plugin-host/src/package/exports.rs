@@ -1,7 +1,3 @@
-//! What `plugin.wasm` exports, read without compiling it: the host only
-//! accepts a component within the code limits ([`super::code`]) whose
-//! exports cover `lifecycle` and every manifest extension (PLUGINS §6).
-
 use wasmparser::{Parser, Payload, Validator, WasmFeatures};
 
 use super::code::CodeSize;
@@ -9,8 +5,6 @@ use super::error::{PackageError, PackageErrorKind};
 use crate::manifest::Manifest;
 use crate::wit::{API_VERSION, PACKAGE};
 
-/// Checks the component's code size, validates it, and returns its
-/// top-level export names.
 pub(crate) fn exports(wasm: &[u8]) -> Result<Vec<String>, PackageError> {
     if !Parser::is_component(wasm) {
         let reason = "plugin.wasm is not a WebAssembly component";
@@ -43,12 +37,10 @@ pub(crate) fn exports(wasm: &[u8]) -> Result<Vec<String>, PackageError> {
     Ok(names)
 }
 
-/// The exported interface name of `interface` at this host's version.
 pub(crate) fn interface_name(interface: &str) -> String {
     format!("{PACKAGE}/{interface}@{API_VERSION}")
 }
 
-/// Refuses a component that lacks `lifecycle` or an extension's interface.
 pub(crate) fn check_covers(manifest: &Manifest, names: &[String]) -> Result<(), PackageError> {
     let kinds = manifest.extensions.iter().map(|extension| extension.kind.name());
     for interface in std::iter::once("lifecycle").chain(kinds) {

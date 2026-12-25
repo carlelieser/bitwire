@@ -1,6 +1,3 @@
-//! Checking that a download folder is there and can be written to, and
-//! removing an empty one a removal leaves.
-
 use std::fs::OpenOptions;
 use std::io;
 use std::path::Path;
@@ -10,9 +7,7 @@ use bw_core::ports::{StorageError, StorageErrorKind};
 use crate::io::storage_error;
 
 /// Creating and removing a file is the one test of writability that holds
-/// for every permission model. A file where the folder should be, or a
-/// file in the way of its path, is `NotADirectory`, and nothing there is
-/// `NotFound`.
+/// for every permission model.
 pub fn check(folder: &Path) -> Result<(), StorageError> {
     let failed = |error: std::io::Error| storage_error("check_folder", folder, &error);
     let metadata = folder.metadata().map_err(|error| {
@@ -40,9 +35,8 @@ pub fn check(folder: &Path) -> Result<(), StorageError> {
     std::fs::remove_file(&probe).map_err(failed)
 }
 
-/// Removes `folder` only when it holds nothing: the system's own refusal
-/// of a folder that is not empty is the check, so nothing in it is ever
-/// removed. A link or a file at its name stays, never followed.
+/// The system's own refusal of a folder that is not empty is the check, so
+/// nothing in it is ever removed.
 pub fn remove_if_empty(folder: &Path) -> Result<(), StorageError> {
     const OPERATION: &str = "remove_dir_if_empty";
     let refused = |kind, message: &str| StorageError {

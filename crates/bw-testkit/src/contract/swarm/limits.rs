@@ -1,6 +1,3 @@
-//! Rates of 0, a full disk, a dropped `next_event`, and what is left of a
-//! session after `leave` or a drop.
-
 use std::sync::Arc;
 
 use bw_core::ports::{StorageErrorKind, SwarmEvent};

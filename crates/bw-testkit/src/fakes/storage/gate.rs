@@ -2,13 +2,10 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use tokio::sync::watch;
 
-/// Holds the next call it is set for until the test lets it through.
 #[derive(Debug)]
 pub(super) struct Gate {
     is_set: AtomicBool,
-    /// Calls let through before the one held.
     passing: AtomicUsize,
-    /// Calls held now.
     held: watch::Sender<usize>,
     is_open: watch::Sender<bool>,
 }
@@ -29,7 +26,6 @@ impl Gate {
         self.set_after(0);
     }
 
-    /// Holds the call after the next `passing`.
     pub(super) fn set_after(&self, passing: usize) {
         self.passing.store(passing, Ordering::SeqCst);
         self.is_open.send_replace(false);
@@ -40,7 +36,6 @@ impl Gate {
         self.is_open.send_replace(true);
     }
 
-    /// Once a call waits at the gate.
     pub(super) async fn reached(&self) {
         let mut held = self.held.subscribe();
         held.wait_for(|count| *count > 0)

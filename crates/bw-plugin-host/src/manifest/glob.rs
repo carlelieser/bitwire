@@ -1,7 +1,6 @@
-//! URL globs (`match`) and host globs (capability `hosts`). A `*` in a URL
-//! glob's path matches any run of characters, `/` included; a host pattern
-//! is a host in canonical form, `*.` before a domain of two or more labels
-//! for its subdomains, or `*` for every host (PLUGINS §4).
+//! A `*` in a URL glob's path matches any run of characters, `/` included;
+//! a host pattern is a host in canonical form, `*.` before a domain of two
+//! or more labels for its subdomains, or `*` for every host.
 
 use std::fmt;
 
@@ -10,17 +9,14 @@ use url::{Position, Url};
 
 use super::host::{Host, HostKind};
 
-/// The longest DNS label and name, in bytes.
 const MAX_LABEL_BYTES: usize = 63;
 const MAX_NAME_BYTES: usize = 253;
 /// The fewest labels after `*.`, so `*.com` covers no top-level domain.
 const MIN_WILDCARD_LABELS: usize = 2;
 
-/// Which hosts a pattern covers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HostGlob {
     Any,
-    /// The domain's subdomains, not the domain itself.
     Subdomains(Host),
     Exact(Host),
 }
@@ -54,8 +50,7 @@ fn is_below(host: &str, base: &str) -> bool {
         .is_some_and(|prefix| prefix.len() > 1 && prefix.ends_with('.'))
 }
 
-/// `text` when it is a domain or dotted IPv4 address written as PLUGINS §4
-/// reads it, so `0x7f.1`, `Example.com`, or `a..b` is no pattern.
+/// Canonical form only, so `0x7f.1`, `Example.com`, or `a..b` is no pattern.
 fn canonical(text: &str) -> Option<Host> {
     let is_charset = text
         .bytes()
@@ -76,7 +71,6 @@ impl fmt::Display for HostGlob {
     }
 }
 
-/// A manifest `match` entry such as `https://github.com/*/*/releases/*`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UrlGlob {
     text: String,
@@ -111,8 +105,6 @@ impl UrlGlob {
         })
     }
 
-    /// `Host` when the glob names a host, `Scheme` when it is scheme-only
-    /// (ARCHITECTURE §6.6); `No` when the URL does not match.
     pub fn handles(&self, url: &Url) -> Handles {
         if !self.is_match(url) {
             return Handles::No;
@@ -154,7 +146,6 @@ fn is_scheme(text: &str) -> bool {
     is_first_letter && is_rest_valid
 }
 
-/// Whether `text` matches `pattern`, where `*` matches any run of bytes.
 fn wildcard(pattern: &str, text: &str) -> bool {
     let (pattern, text) = (pattern.as_bytes(), text.as_bytes());
     let (mut at_pattern, mut at_text) = (0, 0);

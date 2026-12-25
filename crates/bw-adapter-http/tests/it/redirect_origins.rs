@@ -1,7 +1,3 @@
-//! What a request carries across a redirect: the cookie and the extra
-//! headers go only to the origin the context binds them to, whatever URL
-//! the request starts at (ARCHITECTURE §12.3).
-
 use std::sync::Arc;
 
 use bw_adapter_http::HttpProtocol;
@@ -48,7 +44,6 @@ fn http() -> HttpProtocol {
     HttpProtocol::new(Arc::new(TokioClock)).expect("client builds")
 }
 
-/// Downloads `start` with secrets bound to `bound`.
 async fn download_bound(start: Url, bound: Option<url::Origin>) -> Vec<u8> {
     let context = RequestContext {
         origin: bound,

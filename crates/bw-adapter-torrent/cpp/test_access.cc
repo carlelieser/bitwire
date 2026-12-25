@@ -1,6 +1,5 @@
-// Test-only reads of libtorrent's own state (A-79): what libtorrent will
-// do, not the adapter's copy of it. Compiled only with the adapter's
-// `test-support` feature, so no release build holds them.
+// What libtorrent will do, not the adapter's copy of it. Compiled only with
+// the `test-support` feature, so no release build holds them.
 
 #ifdef BITWIRE_TEST_SUPPORT
 

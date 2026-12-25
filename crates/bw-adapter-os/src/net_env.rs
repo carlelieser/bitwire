@@ -10,14 +10,11 @@ use bw_core::ports::NetEnvPort;
 const IPV4_TARGET: IpAddr = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1));
 const IPV6_TARGET: IpAddr = IpAddr::V6(Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1));
 
-/// What the system says when asked to route to an address.
 pub trait Routes: Send + Sync {
-    /// `Ok` when a route exists; an error says why none was found.
     fn route_to(&self, target: IpAddr) -> io::Result<()>;
 }
 
-/// Asks the operating system. Connecting a UDP socket only picks a route,
-/// so nothing is sent.
+/// Connecting a UDP socket only picks a route, so nothing is sent.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SystemRoutes;
 
@@ -31,17 +28,14 @@ impl Routes for SystemRoutes {
     }
 }
 
-/// Online unless the system has no route to the internet over IPv4 and over
-/// IPv6. Only an answer that names a missing route counts as one; any other
-/// error leaves the machine online, so a failure that is not about routing
-/// never waives a retry.
+/// Only an answer that names a missing route counts as offline, so a
+/// failure that is not about routing never waives a retry.
 #[derive(Clone, Copy, Debug)]
 pub struct OsNetEnv<R = SystemRoutes> {
     routes: R,
 }
 
 impl OsNetEnv {
-    /// Asks the operating system.
     pub fn new() -> Self {
         Self::over(SystemRoutes)
     }
@@ -54,7 +48,6 @@ impl Default for OsNetEnv {
 }
 
 impl<R: Routes> OsNetEnv<R> {
-    /// Decides from what `routes` answers, such as a fake that has none.
     pub fn over(routes: R) -> Self {
         Self { routes }
     }
@@ -68,7 +61,6 @@ impl<R: Routes> NetEnvPort for OsNetEnv<R> {
     }
 }
 
-/// Whether `answer` says there is no route.
 fn is_missing(answer: &io::Result<()>) -> bool {
     matches!(
         answer.as_ref().err().map(io::Error::kind),

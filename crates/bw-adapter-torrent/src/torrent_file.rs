@@ -1,11 +1,6 @@
-//! The torrent libtorrent is given: what the core checked, and nothing it
-//! could announce to or fetch from.
-
 use bw_core::torrent::Metainfo;
 
-/// `d4:info…12:piece layers…e`: the info dictionary as it was hashed, and
-/// the layer of each v2 file larger than a piece, keyed by its root in
-/// ascending order as bencode wants.
+/// Layers are keyed by root in ascending order, as bencode wants.
 pub fn of(metainfo: &Metainfo) -> Vec<u8> {
     let mut layers: Vec<(&[u8; 32], &[u8])> = metainfo
         .files()

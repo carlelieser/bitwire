@@ -1,7 +1,3 @@
-//! The WASI a plugin sees (PLUGINS §5 "WASI base"), through the real WASI
-//! imports: sockets and name lookups refused, `wasi:http` not linked,
-//! `exit` a fault, and stdout bounded on its way to the plugin log.
-
 use crate::support::guest::{DATA, Guest, RESULT, SCRATCH, byte};
 use crate::support::host::{Harness, request};
 use crate::support::with_items;
@@ -11,8 +7,6 @@ use bw_plugin_host::logs::MAX_LINE_BYTES;
 
 const RESOLVE: &str = "resolver@1.0.0-rc.1|resolve";
 
-/// Runs `call`, which leaves a WASI `result` at `SCRATCH`, and answers
-/// `retry-after(1)` when it was an error, or an empty resolution.
 fn erred(call: &str) -> String {
     format!(
         "{call}\n i32.const {SCRATCH}\n i32.load8_u\n (if (then {}{}))\n i32.const {RESULT}",

@@ -1,11 +1,10 @@
-//! Programs a test writes and then runs. A file this process opens for
-//! writing is held open by any child another test forks at that moment,
-//! until that child execs, and running the file then fails with ETXTBSY.
-//! On Unix a child process writes it, so this process never opens it.
+//! A file this process opens for writing is held open by any child another
+//! test forks at that moment, until that child execs, and running the file
+//! then fails with ETXTBSY. On Unix a child process writes it, so this
+//! process never opens it.
 
 use std::path::Path;
 
-/// Writes `text` to `path`, runnable by its owner.
 pub fn write_executable(path: &Path, text: &str) {
     #[cfg(unix)]
     run_sh(
@@ -16,7 +15,6 @@ pub fn write_executable(path: &Path, text: &str) {
     std::fs::write(path, text).unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
 }
 
-/// Copies the program at `from` to `to`, runnable by its owner.
 pub fn copy_executable(from: &Path, to: &Path) {
     #[cfg(unix)]
     run_sh(

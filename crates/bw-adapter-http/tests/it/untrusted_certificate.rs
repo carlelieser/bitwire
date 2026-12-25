@@ -1,6 +1,3 @@
-//! A certificate the system does not trust is named as untrusted on every
-//! OS; one that is bad for another reason is not.
-
 use std::sync::Arc;
 
 use bw_adapter_http::HttpProtocol;

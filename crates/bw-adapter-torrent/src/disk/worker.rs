@@ -1,6 +1,5 @@
-//! One torrent's disk jobs, done in the order they came, through the
-//! core's storage. In order, so a read or hash sees every write before
-//! it and a fence means what it says, with no cache of its own.
+//! Jobs run in order, so a read or hash sees every write before it and a
+//! fence means what it says, with no cache of its own.
 
 use std::future::Future;
 use std::ops::Range;
@@ -14,15 +13,13 @@ use tokio::sync::mpsc;
 use super::hash::{self, BLOCK};
 use super::{Completions, DiskDone, DiskJob, Layout, PieceHashes, Target};
 
-/// Hands jobs to a torrent's worker. `submit` never blocks, so it may be
-/// called from libtorrent's network thread.
+/// `submit` never blocks, so it may be called from the network thread.
 #[derive(Clone, Debug)]
 pub struct DiskQueue {
     jobs: mpsc::UnboundedSender<DiskJob>,
 }
 
 impl DiskQueue {
-    /// Queues `job`; `false` once the worker has stopped.
     pub fn submit(&self, job: DiskJob) -> bool {
         self.jobs.send(job).is_ok()
     }
@@ -33,12 +30,8 @@ struct Worker {
     storage: Arc<dyn StoragePort>,
 }
 
-/// A torrent's worker, for its owner to run or spawn. It holds the
-/// torrent's storage until it ends or is dropped.
 pub type DiskWorker = Pin<Box<dyn Future<Output = ()> + Send>>;
 
-/// The worker of one torrent and the queue that feeds it. The worker ends
-/// once every queue is dropped and the jobs before are done.
 pub fn worker(
     layout: Layout,
     storage: Arc<dyn StoragePort>,
@@ -62,10 +55,8 @@ pub fn worker(
     (DiskQueue { jobs }, Box::pin(run))
 }
 
-/// The jobs not done when the worker stops or is dropped, the one it was
-/// in the middle of included: each completes as a failure, since
-/// libtorrent waits for every job it handed over before its session can
-/// end.
+/// Each completes as a failure, since libtorrent waits for every job it
+/// handed over before its session can end.
 struct Pending {
     queued: mpsc::UnboundedReceiver<DiskJob>,
     running: Option<DiskJob>,
@@ -202,8 +193,6 @@ impl Worker {
             .map_err(|error| hashing_failed(&error))
     }
 
-    /// Flushes every part, the rest still after one fails; the first
-    /// failure is the outcome.
     async fn flush(&self) -> Result<(), StorageError> {
         let mut outcome = Ok(());
         for part in self.layout.parts() {

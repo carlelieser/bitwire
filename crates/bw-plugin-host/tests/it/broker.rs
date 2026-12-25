@@ -1,8 +1,6 @@
-//! The capability broker on every import (PLUGINS §4): anything not
-//! granted is denied, a granted capability this host lacks is
-//! unsupported, and nothing ambient reaches a plugin. Each fixture calls
-//! one import and answers `retry-after(n)`, `n` being the `host-error`
-//! case it got back, or an empty resolution when the call succeeded.
+//! Each fixture calls one import and answers `retry-after(n)`, `n` being
+//! the `host-error` case it got back, or an empty resolution when the call
+//! succeeded.
 
 use crate::support;
 
@@ -14,19 +12,15 @@ use bw_plugin_host::broker::{Denial, DenialKind};
 use bw_plugin_host::host::bindings::bitwire::plugin::types::PluginError;
 use bw_plugin_host::host::{Fault, FaultKind, LoadError, ResolverInstance};
 
-/// `host-error` cases, as the guest sees them.
 const DENIED: u32 = 0;
 const UNSUPPORTED: u32 = 1;
 const QUOTA_EXCEEDED: u32 = 2;
 
-/// A manifest tail asking for `storage`.
 const STORAGE: &str = "[capabilities]\nstorage = {}";
 
 /// Where a fixture keeps its key, past the 64 bytes of value at `DATA`.
 const KEY: u32 = 2200;
 
-/// Runs `call`, which leaves a `result<_, host-error>` at `SCRATCH`, and
-/// answers with what it found.
 fn reporting(call: &str) -> String {
     format!(
         "{call}\n i32.const {SCRATCH}\n i32.load8_u\n (if (then {}{} i32.const {} i32.const {SCRATCH} i32.load8_u offset=4 i32.store))\n i32.const {RESULT}",
@@ -36,7 +30,6 @@ fn reporting(call: &str) -> String {
     )
 }
 
-/// `kv.set("k", <len bytes from DATA>)`.
 fn kv_set(guest: &Guest, len: u32) -> String {
     let set = guest.import("bitwire:plugin/kv", "set");
     format!(
@@ -44,7 +37,6 @@ fn kv_set(guest: &Guest, len: u32) -> String {
     )
 }
 
-/// What the `started` instance's `resolve` answered.
 async fn answer(started: Result<ResolverInstance, Fault>) -> Result<(), u32> {
     let mut instance = started.expect("starts");
     match instance.resolve(&request()).await.expect("no fault") {
@@ -150,8 +142,6 @@ fn net_guest() -> Guest {
     )
 }
 
-/// The denial `net` ended the call with, the plugin asking for `network`
-/// and the user granting `grants`.
 async fn net_denial(grants: &[Capability]) -> Option<Denial> {
     let harness = Harness::new();
     let tail = "[capabilities]\nnetwork = { hosts = [\"example.com\"] }";

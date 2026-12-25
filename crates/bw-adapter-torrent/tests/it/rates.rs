@@ -1,7 +1,3 @@
-//! A torrent's rates and selection while it runs: a rate of zero moves no
-//! piece in that direction until it is lifted, a stopped upload holds only
-//! so many reads, and a skipped file is fetched once it is selected.
-
 use std::net::SocketAddr;
 
 use bw_adapter_torrent::session::{Alert, Session, Settings, TorrentId};
@@ -10,11 +6,9 @@ use bw_testkit::torrent::Version;
 
 use crate::support::session::{Side, clock, tick, torrent, within_ticks};
 
-/// Ticks a stopped direction is watched; the whole test torrent moves in
-/// far fewer.
+/// The whole test torrent moves in far fewer ticks.
 const WATCHED_TICKS: u32 = 30;
 
-/// A seeder and a leecher not yet given the seeder's address.
 struct Pair {
     seeder: Session,
     leecher: Session,
@@ -52,8 +46,6 @@ impl Pair {
         self.leecher.add_peers(self.id, &[self.peer]);
     }
 
-    /// Fails the test if a piece of `pieces` finishes in the leecher within
-    /// [`WATCHED_TICKS`]; `each_tick` runs on every tick.
     async fn watch(&self, pieces: &[u32], mut each_tick: impl FnMut()) {
         let mut ticks = 0;
         while ticks < WATCHED_TICKS {
@@ -72,7 +64,6 @@ impl Pair {
         }
     }
 
-    /// Waits until every piece of `pieces` has finished in the leecher.
     async fn finish(&self, pieces: &[u32]) {
         let mut finished = PieceSet::empty(4);
         let mut ticks = 0;
@@ -152,7 +143,6 @@ async fn a_stopped_upload_holds_no_more_reads_than_its_limit() {
     for (session, _) in others {
         within_ticks("leecher end", session.shutdown()).await;
     }
-    // The seeder ends with a read still held.
     pair.end().await;
 }
 

@@ -1,6 +1,5 @@
 use http::StatusCode;
 
-/// A redirect the server answers a path with.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Redirect {
     pub status: StatusCode,

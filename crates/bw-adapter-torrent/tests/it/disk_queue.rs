@@ -1,7 +1,3 @@
-//! Back-pressure (ADR-0007 "The disk"): while a torrent's writes wait on
-//! its storage, the bytes it takes from peers stop at libtorrent's
-//! `max_queued_disk_bytes`, and flow again once the writes go on.
-
 use std::time::Duration;
 
 use bw_adapter_torrent::session::{Alert, Settings};
@@ -10,10 +6,8 @@ use crate::support::session::{PIECE, Side, Transfer, large_torrent, tick};
 
 /// libtorrent's floor for the bytes written but not yet on disk.
 const QUEUED: u32 = 16 * 1024;
-/// The seeder's upload rate while the writes wait: unchecked, the leecher
-/// would take about this much each tick's second.
+/// Unchecked, the leecher would take about this much each tick.
 const RATE: u64 = 256 * 1024;
-/// Ticks the held download is watched, the clock moving a second at each.
 const WATCHED_TICKS: u32 = 30;
 /// What may come in while the writes wait: the queued bytes, the block
 /// that crossed them, and what was already read from the connection.

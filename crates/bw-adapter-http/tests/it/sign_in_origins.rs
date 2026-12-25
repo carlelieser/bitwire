@@ -1,8 +1,5 @@
-//! Where a job's credentials go (ARCHITECTURE §12.3): only to the origin
-//! of its own input, so never after a redirect to another origin nor to
-//! `http` from `https`, and over `http` only when the person allowed it.
-//! Each test's requests run one after another on one task, so each
-//! server sees them in the order they are sent.
+//! Each test's requests run one after another on one task, so each server sees
+//! them in the order they are sent.
 
 use crate::support;
 

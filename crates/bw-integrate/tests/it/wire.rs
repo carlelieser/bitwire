@@ -1,5 +1,3 @@
-//! The item's state and refusals as the window reads them.
-
 use bw_integrate::login_item::{LoginItemError, LoginItemState, Operation};
 use serde_json::{json, to_value};
 

@@ -1,15 +1,11 @@
-//! Disk images for tests that need a volume of their own, on macOS.
-
 use std::process::Command;
 
-/// A disk image attached for the life of the value.
 pub struct Volume {
     mountpoint: tempfile::TempDir,
     _image: tempfile::TempDir,
 }
 
 impl Volume {
-    /// A 16 MiB volume formatted as `format`, such as `ExFAT` or `APFS`.
     pub fn attach(format: &str) -> Self {
         let image = tempfile::tempdir().expect("temp dir");
         let mountpoint = tempfile::tempdir().expect("temp dir");

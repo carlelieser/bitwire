@@ -6,12 +6,10 @@ use bw_core::ports::{StorageError, StorageErrorKind, Trashed};
 use super::State;
 use super::rules::error;
 
-/// Trashed files by the name the Trash gave them, with the path they had.
 #[derive(Debug, Default)]
 pub(super) struct TrashBin {
     held: HashMap<u64, (PathBuf, Vec<u8>)>,
     next: u64,
-    /// Whether nothing taken can come back.
     pub is_final: bool,
 }
 
@@ -32,7 +30,6 @@ impl TrashBin {
         self.held.remove(&number).map(|(_, data)| data)
     }
 
-    /// The contents of the file taken last from `path`.
     pub fn newest(&self, path: &Path) -> Option<Vec<u8>> {
         let from_path = self.held.iter().filter(|(_, (from, _))| from == path);
         let newest = from_path.max_by_key(|(number, _)| **number);
@@ -41,7 +38,6 @@ impl TrashBin {
 }
 
 impl State {
-    /// Moves the file whose name `path` is to the Trash, unless refused.
     pub(super) fn trash_now(&mut self, path: &Path) -> Result<Trashed, StorageError> {
         self.refuse_trash(path)?;
         let held = self.file_key(path);
@@ -50,8 +46,6 @@ impl State {
         Ok(self.trash.take(held.as_deref().unwrap_or(path), data))
     }
 
-    /// Brings the file the Trash calls `trashed` back to `path`, unless
-    /// refused or a file has the name.
     pub(super) fn untrash_now(&mut self, trashed: &str, path: &Path) -> Result<(), StorageError> {
         self.fail_if_asked("restore", path)?;
         if self.files.contains_key(path) {

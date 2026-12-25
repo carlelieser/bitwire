@@ -1,6 +1,3 @@
-//! One torrent's disk as the session sees it: its worker's queue, the
-//! reads held while uploading is off, and the first storage failure.
-
 use std::sync::{Arc, Mutex};
 
 use bw_core::ports::{StorageError, StoragePort};
@@ -11,10 +8,7 @@ use super::forward::Forward;
 use super::lock;
 use crate::disk::{Completions as _, DiskDone, DiskJob, DiskQueue, Layout};
 
-/// One torrent's disk, from before libtorrent opens its storage until the
-/// session leaves.
 pub struct TorrentDisk {
-    /// `None` while only the metadata is fetched: every job then fails.
     pub(super) layout: Option<Layout>,
     pub(super) storage: Arc<dyn StoragePort>,
     failure: Mutex<Option<StorageError>>,
@@ -28,13 +22,12 @@ pub(super) struct Io {
     pub(super) queue: Option<DiskQueue>,
     pub(super) worker: Option<JoinHandle<()>>,
     pub(super) completions: Option<Arc<Forward>>,
-    /// Reads wait here while uploading is off: no byte is sent for them.
     held: Option<Vec<DiskJob>>,
 }
 
 impl Io {
-    /// Lets the worker go; reads still held complete as failures, as
-    /// libtorrent waits for every job before its session can end.
+    /// Held reads complete as failures, as libtorrent waits for every job
+    /// before its session can end.
     pub(super) fn stop(&mut self) {
         self.queue = None;
         let held = self.held.take().unwrap_or_default();
@@ -64,7 +57,6 @@ impl TorrentDisk {
         }
     }
 
-    /// Holds at most `max` reads while uploading is off.
     pub fn with_held_reads(self, max: usize) -> Self {
         Self {
             max_held_reads: max,
@@ -76,12 +68,10 @@ impl TorrentDisk {
         lock(&self.io).held.as_ref().map_or(0, Vec::len)
     }
 
-    /// The first write or read that failed, which stopped the torrent.
     pub fn failure(&self) -> Option<StorageError> {
         lock(&self.failure).clone()
     }
 
-    /// Whether reads for peers are served; when off they wait.
     pub fn set_uploading(&self, is_on: bool) {
         let mut io = lock(&self.io);
         if !is_on {
@@ -96,9 +86,6 @@ impl TorrentDisk {
         }
     }
 
-    /// Lets the worker go, and waits until every job it was given is done:
-    /// from then on no job of this torrent reaches its storage, as any
-    /// later one is refused.
     pub async fn drain(&self) {
         let worker = {
             let mut io = lock(&self.io);
@@ -111,9 +98,6 @@ impl TorrentDisk {
         }
     }
 
-    /// Drains the worker, then flushes every part, the rest still after
-    /// one fails; the first failure is the torrent's storage failure, and
-    /// the outcome.
     pub async fn close(&self) -> Result<(), StorageError> {
         self.drain().await;
         let parts = self.layout.as_ref().map(Layout::parts).unwrap_or_default();
@@ -128,8 +112,7 @@ impl TorrentDisk {
         outcome
     }
 
-    /// Fails every job at once, the one in progress included, without
-    /// waiting: the worker is dropped at its next await.
+    /// The worker is dropped at its next await.
     pub fn abort(&self) {
         let mut io = lock(&self.io);
         io.stop();

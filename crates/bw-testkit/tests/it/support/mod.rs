@@ -1,7 +1,5 @@
-//! What the tests share: a raw TCP client for the fault server, so its
-//! faults are observed exactly as sent, a way to run a test's steps while
-//! a reply comes in, a swarm job's setup (`swarm`), and its part store
-//! across crashes (`part_store`).
+//! A raw TCP client for the fault server, so its faults are observed
+//! exactly as sent.
 
 pub mod part_store;
 pub mod swarm;
@@ -62,7 +60,6 @@ fn parse(raw: &[u8]) -> Reply {
     }
 }
 
-/// Runs `steps` while `reply` comes in, and fails if the reply ends first.
 /// No timer bounds the wait: paused time jumps to a pending timer whenever
 /// the runtime parks, even while a socket's bytes are still on their way.
 pub async fn alongside<T>(reply: impl Future<Output = T>, steps: impl Future<Output = ()>) -> T {

@@ -5,7 +5,6 @@ use tokio::sync::watch;
 
 use super::Changes;
 
-/// Keeps every published event, in order.
 #[derive(Debug, Default)]
 pub struct RecordingSink {
     events: Mutex<Vec<DomainEvent>>,
@@ -17,7 +16,6 @@ impl RecordingSink {
         self.events.lock().expect("sink lock").clone()
     }
 
-    /// Sees every event published after this call.
     pub fn published(&self) -> watch::Receiver<u64> {
         self.published.subscribe()
     }

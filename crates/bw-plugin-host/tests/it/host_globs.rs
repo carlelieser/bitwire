@@ -1,5 +1,5 @@
-//! Host patterns and the hosts they cover (PLUGINS §4), and the shared
-//! `grants` cases of `api/plugin-ui-cases.json`, which the client reads too.
+//! The client reads the shared `grants` cases of `api/plugin-ui-cases.json`
+//! too.
 
 use bw_core::plugin::Capability;
 use bw_plugin_host::manifest::{Host, HostGlob, Hosts, Manifest, ManifestErrorKind, Place, Scope, UrlGlob};
@@ -18,8 +18,8 @@ fn strings(value: &Value) -> impl Iterator<Item = &str> {
     value.as_array().into_iter().flatten().filter_map(Value::as_str)
 }
 
-/// The scope a case's capability view shows, its patterns read as a
-/// manifest's are: one the manifest would refuse covers nothing.
+/// Patterns read as a manifest's are: one the manifest would refuse covers
+/// nothing.
 fn scope(capability: Capability, view: &Value) -> Scope {
     let hosts = match view["isAnyHost"].as_bool() {
         Some(true) => Hosts::Any,
@@ -38,7 +38,6 @@ fn scope(capability: Capability, view: &Value) -> Scope {
     }
 }
 
-/// Whether a host an earlier field added names the place.
 fn is_field_place(view: &Value, place: &Place) -> bool {
     let entries = view["fieldHosts"].as_array().into_iter().flatten();
     entries.into_iter().any(|entry| {

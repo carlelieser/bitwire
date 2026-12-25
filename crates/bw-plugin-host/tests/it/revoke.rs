@@ -1,7 +1,6 @@
-//! A revoke reaches a call already in flight (PLUGINS §4): the next import
-//! the running instance makes is refused. The call stops in `kv.get` at
-//! the store's gate, the test revokes while it waits there, and only then
-//! opens the gate, so the order is the gate's, not the scheduler's.
+//! The call stops in `kv.get` at the store's gate, the test revokes while it
+//! waits there, and only then opens the gate, so the order is the gate's,
+//! not the scheduler's.
 
 use crate::support::guest::{DATA, Guest, RESULT, SCRATCH, byte};
 use crate::support::host::{Harness, request};
@@ -9,7 +8,6 @@ use bw_core::plugin::Capability;
 use bw_plugin_host::broker::Grants;
 use bw_plugin_host::host::bindings::bitwire::plugin::types::PluginError;
 
-/// Where the key sits, past the value at `DATA`.
 const KEY: u32 = 2200;
 
 /// `kv.get("k")`, then `kv.set("k", "v")`, answering `retry-after(n)` with

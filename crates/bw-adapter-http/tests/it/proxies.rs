@@ -1,10 +1,3 @@
-//! Downloads through a manual proxy (F-2.5): through an HTTP or HTTPS
-//! proxy a plain-http target's requests go in absolute form and an
-//! `https` target's through a `CONNECT` tunnel, its TLS checked against
-//! its own name; SOCKS5 tunnels with and without remote DNS; bypassed and
-//! loopback hosts go direct, loopback names to loopback without a lookup,
-//! and a name that resolves only to an unspecified address is not reached.
-
 use std::net::SocketAddr;
 use std::time::Duration;
 
@@ -138,7 +131,6 @@ async fn with_remote_dns_socks5_sends_the_name_and_nothing_is_looked_up() {
     );
 }
 
-/// The SOCKS5 proxy, with names looked up here.
 fn without_remote_dns(through: &Through) -> ProxySettings {
     let mut proxy = through.manual(ProxyKind::Socks5);
     if let ProxyUse::Manual(manual) = &mut proxy.using {

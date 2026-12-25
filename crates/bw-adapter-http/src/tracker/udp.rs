@@ -1,6 +1,4 @@
-//! One announce to a UDP tracker (BEP 15): connect unless a connection id
-//! from the last minute is kept, then announce, each sent again with a
-//! longer wait when nothing comes back, all within the announce's deadline.
+//! UDP tracker announces (BEP 15).
 
 use std::net::SocketAddr;
 use std::time::Duration;
@@ -53,7 +51,6 @@ pub(super) async fn announce(
     Err(unreachable("the tracker sent nothing in time"))
 }
 
-/// The tracker's first public address.
 async fn address(client: &TrackerClient, tracker: &Url) -> Result<SocketAddr, TrackerError> {
     let unsupported = |message| TrackerError::new(TrackerErrorKind::Unsupported, message);
     let port = tracker
@@ -74,7 +71,6 @@ async fn address(client: &TrackerClient, tracker: &Url) -> Result<SocketAddr, Tr
 }
 
 impl<'a> Exchange<'a> {
-    /// A socket for the tracker's first public address.
     async fn open(client: &'a TrackerClient, tracker: &Url) -> Result<Self, TrackerError> {
         let address = address(client, tracker).await?;
         let socket = client.guard.network().bind(address).await;
@@ -86,7 +82,6 @@ impl<'a> Exchange<'a> {
         })
     }
 
-    /// Asks for a connection id and keeps it; whether one came in time.
     async fn connect(&self, attempt: Attempt) -> Result<bool, TrackerError> {
         let request = udp::connect_request(attempt.transaction);
         let Some(answer) = self.ask(&request, attempt).await? else {
@@ -97,8 +92,6 @@ impl<'a> Exchange<'a> {
         Ok(true)
     }
 
-    /// Sends `request` and waits the attempt's time for its answer; `None`
-    /// when it does not come.
     async fn ask(&self, request: &[u8], attempt: Attempt) -> Result<Option<Vec<u8>>, TrackerError> {
         let sent = self.socket.send(request).await;
         sent.map_err(|_| unreachable("the tracker could not be reached"))?;
@@ -109,9 +102,8 @@ impl<'a> Exchange<'a> {
         }
     }
 
-    /// The first datagram from the tracker for `transaction`; others are
-    /// passed over. One longer than any reply is kept a byte too long, for
-    /// the reply's reader to refuse.
+    /// One longer than any reply is kept a byte too long, for the reply's reader
+    /// to refuse.
     async fn answer(&self, transaction: u32) -> Result<Vec<u8>, TrackerError> {
         let mut buffer = vec![0; udp::MAX_DATAGRAM_BYTES + 1];
         loop {

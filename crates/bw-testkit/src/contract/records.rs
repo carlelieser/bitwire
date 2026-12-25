@@ -1,6 +1,3 @@
-//! `StatePort` job records: every field and every state reads back exactly,
-//! and jobs list in position order.
-
 use bw_core::bounded::{Label, Message};
 use bw_core::category::FolderKept;
 use bw_core::ids::JobId;
@@ -11,7 +8,7 @@ use bw_core::time::Timestamp;
 
 use super::state::{MAIN, OTHER, commit, job, queue};
 
-/// Runs the cases; creates the queues the rest of the state suite uses.
+/// Creates the queues the rest of the state suite uses.
 pub async fn run(state: &dyn StatePort) {
     records_read_back_exactly(state).await;
     every_state_round_trips(state).await;

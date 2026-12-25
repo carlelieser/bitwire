@@ -2,7 +2,6 @@ use bw_core::api::events::SUBSCRIBER_BUFFER;
 use bw_core::ports::{DomainEvent, EventSink};
 use tokio::sync::broadcast;
 
-/// Fans domain events out to every subscriber without blocking the publisher.
 #[derive(Clone, Debug)]
 pub struct BroadcastEvents {
     sender: broadcast::Sender<DomainEvent>,

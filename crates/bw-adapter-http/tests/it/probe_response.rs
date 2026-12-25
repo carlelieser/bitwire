@@ -1,8 +1,3 @@
-//! The status and redacted headers a probe keeps (ARCHITECTURE §5): those
-//! of the answer it ended on, whether a plain `206`, the `416` of an empty
-//! resource, or the last hop of a redirect; and, for a probe that fails, the
-//! response that failed it.
-
 use std::sync::Arc;
 
 use bw_adapter_http::HttpProtocol;
@@ -84,7 +79,6 @@ async fn a_redirect_keeps_the_response_of_its_last_hop() {
     );
 }
 
-/// The response a failed probe carries.
 async fn failed_with(server: &FaultServer, path: &str) -> ProbeResponse {
     let http = HttpProtocol::new(Arc::new(TokioClock)).expect("client builds");
     let failed = http

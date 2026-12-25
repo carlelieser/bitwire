@@ -1,6 +1,5 @@
-//! A piece is recorded verified only once it is durable (A-90): a crash
-//! after its hash passed and before the flush that makes it durable
-//! leaves it unrecorded, and the next session fetches it again.
+//! A crash after a piece's hash passed and before the flush that makes it
+//! durable leaves it unrecorded, and the next session fetches it again.
 
 use std::sync::Arc;
 
@@ -14,16 +13,12 @@ use crate::support::swarm::{builder, contents, job, pieces, prepare, storage};
 
 const PRIORITIES: [FilePriority; 2] = [FilePriority::Skip, FilePriority::Normal];
 
-/// What the core does with a session's events: it records a piece
-/// verified only from the events that say it is durable.
 fn record(have: &mut PieceSet, event: &SwarmEvent) {
     for piece in event.durable_pieces() {
         have.insert(*piece);
     }
 }
 
-/// Takes and records events until `is_done` says so of one, or of none
-/// waiting; whether that came within 100 events.
 fn record_until(
     session: &mut dyn SwarmSession,
     recorded: &mut PieceSet,

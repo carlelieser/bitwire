@@ -1,11 +1,7 @@
-//! The guards a call cannot outrun (ADR-0005, PLUGINS §3.2, §5): the
-//! epoch ticker ends a call at its timeout however little fuel it spends
-//! per unit of time, host work is charged as fuel, tables count against
-//! the memory budget, and the store's resources, random bytes, instances
-//! and stack are bounded. Each fixture whose guard is missing ends another
-//! way (out of fuel, or succeeding), so a broken guard fails the test and
-//! never hangs it. Ticks come only from the test (`ManualTicker`) and the
-//! timeout only from its clock, so the tests run alike on any schedule.
+//! Each fixture whose guard is missing ends another way (out of fuel, or
+//! succeeding), so a broken guard fails the test and never hangs it. Ticks
+//! come only from the test (`ManualTicker`) and the timeout only from its
+//! clock, so the tests run alike on any schedule.
 
 use crate::support::guest::{DATA, Guest, RESULT};
 use crate::support::host::{Harness, request};
@@ -15,8 +11,6 @@ use bw_plugin_host::host::{FaultKind, MAX_RESOURCES};
 
 const RESOLVE: &str = "resolver@1.0.0-rc.1|resolve";
 
-/// `guest`'s `resolve`, under the resolver manifest plus `tail`, driven
-/// to its timeout one tick at a time.
 async fn timed(harness: &Harness, guest: Guest, tail: &str) -> FaultKind {
     let mut instance = harness.start(&guest.build(), tail, &[]).await.expect("starts");
     timed_out(harness, &mut instance, &request()).await
@@ -170,7 +164,6 @@ async fn a_store_holds_a_bounded_number_of_resources() {
     assert_eq!(fault.kind, FaultKind::Trap);
 }
 
-/// `resolve` asking WASI for `len` random bytes, with room for them.
 fn random(len: u32) -> Vec<u8> {
     let guest = Guest::new();
     let get = guest.import("wasi:random/random", "get-random-bytes");

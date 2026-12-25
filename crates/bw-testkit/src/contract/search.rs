@@ -1,8 +1,3 @@
-//! `StatePort::find_jobs` reads text by `bw_core::search`: decomposed
-//! accents, Turkish i, Greek final sigma, case pairs Unicode added late,
-//! compatibility symbols, scripts with marks, decoded URLs and paths, and
-//! substrings of scripts written without spaces.
-
 use bw_core::ids::QueueId;
 use bw_core::locator::Locator;
 use bw_core::ports::{JobMatch, JobOrder, JobQuery, JobRecord, StatePort, StateWrite};
@@ -12,7 +7,7 @@ use super::state::{commit, job, queue};
 
 const SEARCHED: QueueId = QueueId::from_parts(7, 1);
 
-/// Names and inputs of the jobs searched, by id; `None` is a local file.
+/// `None` is a local file.
 const JOBS: [(&str, Option<&str>); 12] = [
     ("re\u{301}sume\u{301} final.pdf", Some("https://example.com/r")),
     ("İstanbul.jpg", Some("https://example.com/i")),
@@ -28,7 +23,7 @@ const JOBS: [(&str, Option<&str>); 12] = [
     ("ไม่มีปัญหา.txt", Some("https://example.com/h")),
 ];
 
-/// Runs the suite; no other suite uses its queue.
+/// No other suite uses its queue.
 pub async fn run(state: &dyn StatePort) {
     let jobs = seed(state).await;
     let cases: Vec<(String, &[usize])> = vec![

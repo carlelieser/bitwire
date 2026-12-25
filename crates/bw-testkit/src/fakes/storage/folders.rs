@@ -1,6 +1,3 @@
-//! `remove_dir_if_empty`: a folder goes only when nothing is beneath it,
-//! as a non-recursive rmdir behaves (A-113).
-
 use std::path::Path;
 
 use bw_core::ports::{StorageError, StorageErrorKind};
@@ -29,7 +26,6 @@ impl State {
         Ok(())
     }
 
-    /// Whether a file, part, link, or folder is anywhere beneath `folder`.
     fn holds_anything(&self, folder: &Path) -> bool {
         let is_beneath = |path: &Path| path != folder && path.starts_with(folder);
         let open = self.parts.values().filter(|part| !part.is_unlinked);

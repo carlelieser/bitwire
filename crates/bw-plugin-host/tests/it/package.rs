@@ -1,6 +1,3 @@
-//! The package format of PLUGINS §3: the layout, the digest, the component
-//! exports, and the typed refusal for each defect.
-
 use crate::support;
 
 use std::io::Cursor;
@@ -66,7 +63,6 @@ fn the_digest_covers_every_file_but_the_signature_in_path_order() {
     );
 }
 
-/// A third file beside a valid manifest and component, and what it causes.
 const EXTRA_FILE_DEFECTS: [(&str, &[u8], PackageErrorKind); 4] = [
     ("run.sh", b"", PackageErrorKind::UnexpectedFile),
     ("../LICENSE", b"", PackageErrorKind::UnsafePath),

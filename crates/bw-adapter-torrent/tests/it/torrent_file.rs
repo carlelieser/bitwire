@@ -1,6 +1,3 @@
-//! The torrent libtorrent is given holds the info dictionary as it was
-//! hashed and every v2 piece layer, and no tracker or web seed.
-
 use bw_adapter_torrent::torrent_file;
 use bw_core::torrent::Metainfo;
 use bw_testkit::torrent::{TorrentBuilder, Version};

@@ -1,8 +1,3 @@
-//! `open_finished` reads a finished file below a job's folder as a
-//! seeding torrent does, says how large it is and which file it is, takes
-//! only a path below the folder, and its handle never writes, moves, or
-//! deletes the file.
-
 use std::path::Path;
 
 use bw_core::path::{ConflictPolicy, TargetPath};

@@ -1,6 +1,3 @@
-//! `ClockPort`: monotonic time and time since boot never go back, and
-//! `sleep` lasts at least as long as asked.
-
 use std::time::Duration;
 
 use bw_core::ports::ClockPort;

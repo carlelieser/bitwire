@@ -1,7 +1,3 @@
-//! What the retention pass reads of the history (FEATURES F-3.4): only
-//! `Complete` jobs with a place in the completion order, oldest first, cut
-//! by when they started to age or by how many newer ones there are.
-
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State, StepIndex};
 use bw_core::ports::{Ageing, HistoryCut, HistoryEntry, JobRecord, StatePort, StateWrite};
@@ -11,7 +7,7 @@ use super::state::{commit, job, queue};
 
 const AGED: QueueId = QueueId::from_parts(7, 1);
 
-/// Runs the suite on a store holding no `Complete` job; it leaves none.
+/// `state` must hold no `Complete` job; the suite leaves none.
 pub async fn run(state: &dyn StatePort) {
     let none = state.latest_ageing_start().await.expect("latest");
     assert_eq!(none, None, "no complete job ages");
@@ -44,9 +40,6 @@ fn completed(n: u64, order: u64, ages_from: Option<i64>) -> JobRecord {
     job
 }
 
-/// Five complete jobs whose order and age disagree with their ids and
-/// shown times, one without an age yet, one without an order, and jobs in
-/// other states that once completed later.
 fn seeded() -> Vec<JobRecord> {
     let mut jobs = vec![
         completed(705, 1, Some(100)),
@@ -114,9 +107,6 @@ async fn cut_by_age_is_strict_and_oldest_first(state: &dyn StatePort, jobs: &[Jo
     );
 }
 
-/// The latest believed time a complete job started to age at: of one
-/// placed before the newest, not its later completion time, and not of a
-/// failed job that ages later than any.
 async fn latest_ageing_start_is_of_complete_jobs(state: &dyn StatePort) {
     let mut failed = completed(730, 50, Some(400));
     failed.state = State::Failed(Failure {
@@ -169,8 +159,6 @@ async fn counts_are_of_the_jobs_listed(state: &dyn StatePort) {
     }
 }
 
-/// Jobs not yet ageing: complete ones placed 30 to 32 and 40, and a
-/// failed one placed 33.
 fn unaged() -> Vec<JobRecord> {
     let mut failed = completed(723, 33, None);
     failed.state = State::Failed(Failure {
@@ -186,10 +174,6 @@ fn unaged() -> Vec<JobRecord> {
     ]
 }
 
-/// Starts the complete jobs not yet ageing and placed up to the place
-/// given, two a write, each at the time given or its completion time where
-/// that is later; the jobs of other states, already ageing, placed later,
-/// or out of the order are left as they were.
 async fn ageing_starts_a_batch_at_a_time(state: &dyn StatePort) {
     let extra = unaged();
     commit(state, extra.iter().cloned().map(StateWrite::put_job).collect()).await;

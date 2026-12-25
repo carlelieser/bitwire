@@ -1,6 +1,3 @@
-// A session's torrents: adding and removing them, and what the engine
-// changes or asks of each.
-
 #include "bw-adapter-torrent/cpp/state.h"
 
 #include <algorithm>
@@ -24,7 +21,6 @@ lt::tcp::endpoint endpoint_of(Endpoint const& e) {
 
 namespace {
 
-// What a torrent uses to find peers beyond its trackers and the engine's.
 constexpr auto kDiscovery =
     lt::torrent_flags::disable_dht | lt::torrent_flags::disable_lsd | lt::torrent_flags::disable_pex;
 

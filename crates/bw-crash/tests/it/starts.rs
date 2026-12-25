@@ -1,8 +1,3 @@
-//! A folder is pruned as each process starts, whatever the setting, and as
-//! it exits cleanly, once its lock is given back (A-125): the newest ten of
-//! every run are kept, and a running one's beyond them, so the newest ten
-//! are what is left once they have all quit.
-
 use std::fs::File;
 use std::path::Path;
 
@@ -17,7 +12,6 @@ fn sorted(names: impl IntoIterator<Item = String>) -> Vec<String> {
     names
 }
 
-/// Process 1's report of `second`, as [`names_in`] gives it.
 fn of_process_1(second: i64) -> String {
     format!("{second}-1-0.json")
 }
@@ -87,8 +81,6 @@ fn with_the_setting_off_a_start_still_prunes() {
     assert_eq!(names_in(&folder), sorted((3..=12).map(of_process_1)));
 }
 
-/// The engine, process 1, running since 0 with its ten reports of 1 to 10,
-/// running until the file is dropped.
 fn the_engine_holding_ten(folder: &Path) -> File {
     for second in 1..=10 {
         from_an_earlier_run(folder, second);

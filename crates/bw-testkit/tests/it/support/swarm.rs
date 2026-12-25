@@ -1,5 +1,3 @@
-//! A fake swarm joined for one job, and the steps tests take with it.
-
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -36,7 +34,6 @@ pub fn storage() -> Arc<MemoryStorage> {
     Arc::new(MemoryStorage::default().with_folder(folder()))
 }
 
-/// The next event, which the fake has at once.
 pub fn event(session: &mut dyn SwarmSession) -> SwarmEvent {
     session
         .next_event()
@@ -52,7 +49,6 @@ pub struct Joined {
     pub session: Box<dyn SwarmSession>,
 }
 
-/// A part for each selected file.
 pub async fn prepare(
     storage: &dyn StoragePort,
     torrent: &Metainfo,
@@ -111,8 +107,6 @@ pub fn join(script: Script, priorities: Vec<FilePriority>) -> Joined {
         .expect("joins at once")
 }
 
-/// Events up to the first that is not a piece, its durability, or its
-/// stats; a session still fetching after 100 events fails the test.
 pub fn pieces(session: &mut dyn SwarmSession) -> (Vec<SwarmEvent>, SwarmEvent) {
     let mut seen = Vec::new();
     for _ in 0..100 {

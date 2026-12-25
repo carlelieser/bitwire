@@ -4,19 +4,14 @@
 
 use std::path::{Path, PathBuf};
 
-/// Generated inputs per target.
 pub const ROUNDS: usize = 20_000;
 
-/// A fuzz target: takes arbitrary bytes, panics on a broken property.
 pub type Target = fn(&[u8]);
 
-/// The seeds folder, `fuzz/seeds`, from a crate's manifest directory.
 pub fn seeds_root(manifest_dir: &str) -> PathBuf {
     Path::new(manifest_dir).join("../../fuzz/seeds")
 }
 
-/// Runs each target on its seeds in `seeds_root/<name>` and [`ROUNDS`]
-/// mutations of them; panics naming the target, round, and input that broke.
 pub fn run(targets: &[(&str, Target)], seeds_root: &Path) {
     for (name, target) in targets {
         let seeds = seeds(seeds_root, name);
@@ -63,7 +58,6 @@ impl Rng {
     }
 }
 
-/// A seed with a few random edits, or fresh random bytes.
 fn mutate(rng: &mut Rng, seeds: &[Vec<u8>]) -> Vec<u8> {
     if rng.below(4) == 0 {
         return (0..rng.below(64)).map(|_| rng.byte()).collect();

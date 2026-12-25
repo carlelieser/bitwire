@@ -1,10 +1,5 @@
-//! StoragePort adapter for the local filesystem, and the DrivesPort one
-//! that tells which drive letters are on another machine.
-//!
 //! A part file lives beside its target as `<name>.bwpart`, so finalize is a
 //! same-filesystem move and a restarted engine reopens the same part.
-//! Writes are queued to a pool of writer threads; every other operation on
-//! a part waits for its queue to drain first.
 
 mod allocate;
 mod beneath;
@@ -43,7 +38,6 @@ use crate::writer::Pool;
 
 pub use drives::SystemDrives;
 
-/// Part files on the local filesystem.
 #[derive(Debug)]
 pub struct FsStorage {
     parts: Parts,
@@ -52,10 +46,8 @@ pub struct FsStorage {
     mover: Mover,
 }
 
-/// How [`FsStorage`] writes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FsOptions {
-    /// Writer threads shared by every part.
     pub writer_threads: usize,
 }
 
@@ -85,15 +77,12 @@ impl FsStorage {
         }
     }
 
-    /// Finalizes with `mover` instead of trying each in turn.
     #[cfg(test)]
     fn with_mover(mut self, mover: Mover) -> Self {
         self.mover = mover;
         self
     }
 
-    /// Moves trashed files to `folder`, on the same volume, instead of the
-    /// system's Trash.
     #[must_use]
     pub fn with_trash_folder(mut self, folder: PathBuf) -> Self {
         self.trash = Trash::Folder(folder);
@@ -186,13 +175,11 @@ impl StoragePort for FsStorage {
         .await
     }
 
-    /// Writes what is queued, then lets go of the part.
     async fn close(&self, handle: PartHandle) -> Result<(), StorageError> {
         self.parts.take(handle, "close")?.queue.drain().await
     }
 
-    /// Releases the handle either way; a part that could not be placed stays
-    /// on disk, and `prepare` reopens it.
+    /// A part that could not be placed stays on disk, and `prepare` reopens it.
     async fn finalize(&self, handle: PartHandle, policy: ConflictPolicy) -> Result<FinalPath, StorageError> {
         let part = self.parts.take_part(handle, "finalize")?;
         part.queue.drain().await?;

@@ -1,6 +1,3 @@
-//! Fuzz target bodies for the core's torrent parsers; each checks a
-//! property of what it accepts.
-
 use std::collections::HashSet;
 
 use bw_core::path::NameFolding;

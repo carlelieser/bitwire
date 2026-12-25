@@ -1,6 +1,3 @@
-//! The digest fields a server sends, as the HTTP adapter reports them:
-//! whole-file digests on the probe, and each response's own on its stream.
-
 use std::ops::Range;
 use std::sync::Arc;
 

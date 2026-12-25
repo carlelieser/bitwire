@@ -1,7 +1,3 @@
-//! The fake swarm's peers: a private torrent's come only from the core,
-//! one call takes a bounded number, and metadata a peer lies about is
-//! refused by the core.
-
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 
@@ -74,8 +70,6 @@ fn metadata_a_lying_peer_sends_is_refused_by_the_core() {
     assert_eq!(refused.kind, MetainfoErrorKind::InfoHashMismatch);
 }
 
-/// A session joined by magnet link for `torrent`, which `is_allowed` to
-/// find peers of its own, given none.
 fn magnet_session(swarm: &FakeSwarm, torrent: &Arc<Metainfo>, is_allowed: bool) -> Box<dyn SwarmSession> {
     let mut job = job(torrent, &[], Vec::new());
     job.torrent = None;

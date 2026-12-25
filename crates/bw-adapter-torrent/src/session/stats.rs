@@ -1,4 +1,3 @@
-//! Every torrent's `Stats` once a second on the core's clock (A-43 C3):
 //! libtorrent reports only the torrents whose counts changed, so the last
 //! totals it gave are repeated for the rest.
 
@@ -32,8 +31,6 @@ impl Repeat {
         }
     }
 
-    /// Takes libtorrent's `Stats` out of `alerts`, keeping each as the
-    /// last totals of a torrent `is_added` names.
     pub(super) fn keep(&self, alerts: &mut Vec<Alert>, is_added: impl Fn(TorrentId) -> bool) {
         let mut state = lock(&self.state);
         alerts.retain(|alert| match alert {
@@ -47,8 +44,6 @@ impl Repeat {
         });
     }
 
-    /// The last totals of each of `ids`, once a second has passed on the
-    /// clock since the last round; `None` before.
     pub(super) fn round(&self, mut ids: Vec<TorrentId>) -> Option<Vec<Alert>> {
         let mut state = lock(&self.state);
         let now = self.clock.now();
@@ -64,7 +59,6 @@ impl Repeat {
         Some(stats.collect())
     }
 
-    /// Completes once the next round is due.
     pub(super) async fn due(&self) {
         let next = lock(&self.state).next;
         let wait = next.saturating_duration_since(self.clock.now());

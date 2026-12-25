@@ -1,5 +1,3 @@
-//! The startup volume's name and external volumes' labels on macOS.
-
 use std::path::Path;
 
 /// `/Volumes/<name>` for an external volume; for anything else the startup

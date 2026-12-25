@@ -1,10 +1,7 @@
-//! How a volume compares file names (ARCHITECTURE §7.5).
-//!
 //! Case is learned from the volume: the deepest existing folder on the path
-//! whose name has letters is looked up with their case swapped, and the
-//! volume ignores case when that finds the same folder. Normalization
-//! follows the platform: Apple's file systems hold the composed and
-//! decomposed forms of a name as one; others compare the bytes.
+//! whose name has letters is looked up with its case swapped. Apple's file
+//! systems hold the composed and decomposed forms of a name as one; others
+//! compare the bytes.
 
 use std::fs::Metadata;
 use std::io;
@@ -12,8 +9,6 @@ use std::path::Path;
 
 use bw_core::path::NameFolding;
 
-/// How the volume holding `folder`, or its nearest existing folder above,
-/// compares names.
 pub(crate) fn of(folder: &Path) -> io::Result<NameFolding> {
     let is_normalization_insensitive = cfg!(target_vendor = "apple");
     for candidate in folder.ancestors() {
@@ -39,7 +34,6 @@ pub(crate) fn of(folder: &Path) -> io::Result<NameFolding> {
     })
 }
 
-/// `path`'s last name with each letter's case swapped, when that changes it.
 fn swapped_case(path: &Path) -> Option<String> {
     let name = path.file_name()?.to_str()?;
     let swapped: String = name

@@ -1,6 +1,3 @@
-//! What the engine's overwrite does on a real volume: the Trash takes a
-//! link itself and refuses a folder, and finalize never replaces either.
-
 use std::path::Path;
 
 use bw_adapter_fs::FsStorage;

@@ -1,7 +1,5 @@
-//! `tls.insecure_hosts` across redirects: each hop is checked on its own
-//! host, and secrets still go only to the origin they were captured for
-//! (ARCHITECTURE §12.3). The servers answer `localhost` and `127.0.0.1`, so
-//! one is named each way to put the two hops on different hosts.
+//! The servers answer `localhost` and `127.0.0.1`, so one is named each way to
+//! put the two hops on different hosts.
 
 use std::sync::Arc;
 
@@ -79,7 +77,6 @@ fn named(server: &FaultServer, host: &str, path: &str) -> Url {
     url
 }
 
-/// `from` answers [`START`] with a redirect to [`PATH`] on `to`, named `host`.
 fn redirect(from: &FaultServer, to: &FaultServer, host: &str) {
     to.serve(PATH, Resource::new(Bytes::from_static(BODY)));
     from.redirect(START, Redirect::new(302, named(to, host, PATH).as_str()));

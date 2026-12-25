@@ -14,7 +14,6 @@ use crate::support::FakeService;
 const JOB_NOT_FOUND: isize = 6;
 const ALREADY_REGISTERED: isize = 12;
 
-/// `SMAppServiceErrorDomain`, as the binding will pass it on.
 const DOMAIN: &str = "SMAppServiceErrorDomain";
 
 fn error(code: isize) -> ServiceError {

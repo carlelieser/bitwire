@@ -1,8 +1,3 @@
-//! `StatePort` owed file work: a row reads back exactly, outlives the
-//! deletion of its job in the same batch, is replaced by a later one, is
-//! listed by job id up to a limit, waits behind rows refused fewer times,
-//! and is deleted alone.
-
 use std::path::PathBuf;
 
 use bw_core::ids::JobId;

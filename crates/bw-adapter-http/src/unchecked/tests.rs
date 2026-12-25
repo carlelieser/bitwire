@@ -3,7 +3,6 @@ use rustls::{CertificateError, OtherError};
 
 use super::*;
 
-/// A platform verifier whose verdict is fixed.
 #[derive(Debug)]
 struct Verdict(Result<(), Error>);
 
@@ -42,7 +41,6 @@ impl ServerCertVerifier for Verdict {
     }
 }
 
-/// What the insecure path makes of a certificate the platform judged so.
 fn insecure_verdict(platform: Result<(), Error>) -> Result<(), Error> {
     let key = KeyPair::generate().expect("key");
     let params = CertificateParams::new(vec!["localhost".to_owned()]).expect("params");

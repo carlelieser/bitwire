@@ -1,6 +1,3 @@
-//! `create_part`: a new part with its head, flushed, only where the target
-//! has none open or closed.
-
 use std::path::Path;
 
 use bw_core::path::PartHandle;

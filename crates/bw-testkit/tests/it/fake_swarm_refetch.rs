@@ -1,6 +1,6 @@
 //! A crash after a stored piece's slot is named and flushed, and before
-//! the piece is durable (A-92): the slot is kept, and the piece is
-//! fetched again into it.
+//! the piece is durable: the slot is kept, and the piece is fetched again
+//! into it.
 
 use bw_core::ports::{StoragePort as _, SwarmEvent, SwarmSession};
 use bw_core::torrent::PartStoreLayout;
@@ -9,7 +9,6 @@ use futures_util::FutureExt as _;
 use crate::support::part_store::{Created, Run};
 use crate::support::swarm::event;
 
-/// Every event up to `Finished`, which the fake sends within 100.
 fn until_finished(session: &mut dyn SwarmSession) -> Vec<SwarmEvent> {
     let mut seen = Vec::new();
     for _ in 0..100 {

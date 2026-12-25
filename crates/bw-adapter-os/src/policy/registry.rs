@@ -3,28 +3,19 @@ use std::collections::BTreeMap;
 use bw_core::ports::{ManagedPolicy, PolicyError};
 use serde_json::{Map, Value};
 
-/// What a value under the policy key holds, by its registry type.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RegistryValue {
-    /// `REG_DWORD`: a number, or a switch as 0 or 1.
     Number(u32),
-    /// `REG_SZ`: text, such as `"5MB"`, or a number or a list written as
-    /// text (`"3"`, `"a, b"`) as a variable writes it.
     Text(String),
-    /// `REG_EXPAND_SZ`: text the system expands variables in when asked to;
-    /// the engine does not ask, so it is refused.
+    /// The engine does not expand variables, so this is refused.
     ExpandText(String),
-    /// `REG_MULTI_SZ`: a list.
     List(Vec<String>),
-    /// Any other type, by its registry name.
     Other(String),
 }
 
-/// What is under the policy key.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RegistryContents {
     pub values: Vec<(String, RegistryValue)>,
-    /// Names of the keys under it, which the policy has no use for.
     pub subkeys: Vec<String>,
 }
 
@@ -33,9 +24,7 @@ enum Converted {
     Text(String),
 }
 
-/// The contents of the key `origin` as a policy: each value named by its
-/// dotted key, in lowercase since the registry does not tell case apart. A
-/// subkey, or a value of a type no setting takes, refuses it naming that.
+/// Names are lowercased since the registry does not tell case apart.
 pub fn from_registry(origin: &str, contents: RegistryContents) -> Result<ManagedPolicy, PolicyError> {
     let refused = |reason: String| PolicyError {
         origin: origin.to_owned(),
@@ -72,7 +61,6 @@ fn convert(value: RegistryValue) -> Result<Converted, String> {
     }
 }
 
-/// A list's end marks read as empty items.
 fn without_blanks(items: Vec<String>) -> Value {
     items
         .into_iter()

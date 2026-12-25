@@ -1,7 +1,6 @@
-//! Fetching until `Finished`, and the rule that a piece is reported
-//! `Durable` only once it was reported verified in the session, and after
-//! a flush that covers each of its bytes written there (A-90): the core
-//! records a piece verified from that event alone.
+//! A piece is reported `Durable` only after it was verified and a flush
+//! covered each of its bytes, because the core records it verified from
+//! that event alone.
 
 use std::ops::Range;
 
@@ -12,7 +11,6 @@ use bw_core::torrent::PieceSet;
 use super::{MAX_STATS, Trial};
 use crate::fakes::Access;
 
-/// Where a job's bytes go: its files' parts, and its part store.
 #[derive(Clone, Copy)]
 pub(super) struct Places<'a> {
     pub parts: &'a [Option<PartHandle>],
@@ -20,10 +18,8 @@ pub(super) struct Places<'a> {
 }
 
 impl Trial<'_> {
-    /// The pieces verified until `Finished`, each reported durable after
-    /// its bytes in `parts` and `store` were flushed. A piece may fail and
-    /// come again, but not without end: the wait is bounded by a count of
-    /// events.
+    /// A piece may fail and come again, but not without end: the wait is
+    /// bounded by a count of events.
     pub(super) async fn fetch_all(
         &self,
         session: &mut dyn SwarmSession,
@@ -34,8 +30,6 @@ impl Trial<'_> {
         self.fetch_rest(session, Places { parts, store }, none).await
     }
 
-    /// As [`Trial::fetch_all`], for a session that reported `verified`
-    /// already; those are among the pieces it gives.
     pub(super) async fn fetch_rest(
         &self,
         session: &mut dyn SwarmSession,
@@ -78,9 +72,6 @@ impl Trial<'_> {
         panic!("no Finished after {} pieces", verified.count());
     }
 
-    /// Checks that each of `piece`'s bytes was written, and its last write
-    /// followed by a flush of its part, before the piece was reported
-    /// durable.
     async fn is_durable(&self, places: Places<'_>, piece: u32) {
         let accesses = self.storage.accesses();
         for (part, range) in self.places(places, piece).await {
@@ -96,7 +87,6 @@ impl Trial<'_> {
         }
     }
 
-    /// Where each byte of `piece` sits: its file's part, or its slot.
     async fn places(&self, places: Places<'_>, piece: u32) -> Vec<(PartHandle, Range<u64>)> {
         let Places { parts, store } = places;
         let torrent = self.suite.torrent();
