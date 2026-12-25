@@ -27,6 +27,8 @@ Bitwire is a download manager people leave running for hours. The interface is a
 - Name things by what people see, not engine terms: "Downloading", not `Active`; "Turned off after repeated errors", not "fault threshold".
 - Buttons are verbs that say the outcome: **Download**, **Keep**, **Remove**, **Restart engine**. A destructive confirmation never uses OK/Cancel.
 - In a confirmation of a change that removes or replaces something, the safe button says what stays (**Keep**, **Keep current setting**), never **Cancel**, and the title names what would be removed, never starting with the safe button's verb. **Cancel** is for a dialog, sheet, or form whose closing changes nothing.
+- A confirmation takes no key but `Esc` in its first 250 ms, so a key typed ahead never moves off or presses its safe button.
+- A confirmation whose change the engine must accept stays open until it answers: the pressed button reads its verb with "…" and can't be pressed again, and a refusal shows in the dialog.
 - Numbers: sizes and speeds with one decimal ("4.4 GB", "24.3 MB/s"), ETAs coarse ("3 min", "1 h 12 min", "<1 min"). Use "—" for unknown, never "0" or "N/A".
 - A message with a count takes the form that count needs in the system's language, by that language's plural rules: in English, the singular for exactly 1 and the plural for any other number ("1 download", "0 downloads", "3 downloads"), never "download(s)". When a table gives only a `{n}` form, its singular follows this rule, and each count in a message takes its own form.
 - Every message's component, placement, and wording is specified per screen in FEATURES §5 (F-5.1 *Feedback components*). Use those strings verbatim.

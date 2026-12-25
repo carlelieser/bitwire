@@ -65,19 +65,13 @@ function Header(props: PluginPageProps) {
 /** **Uninstall…** asks first; "Keep saved credentials" starts off. */
 function UninstallButton(props: { plugins: Plugins; entry: PluginEntry; onDone: () => void }) {
   const [isAsking, setAsking] = createSignal(false);
-  const [isBusy, setBusy] = createSignal(false);
-  const [problem, setProblem] = createSignal<string>();
   const uninstall = async (checked: ReadonlySet<string>) => {
-    setBusy(true);
-    setProblem(undefined);
     try {
       await props.plugins.gateway.uninstall(props.entry.plugin.id, checked.has("keep"));
-      setAsking(false);
       props.onDone();
+      return undefined;
     } catch (error: unknown) {
-      setProblem(`Couldn't uninstall ${props.entry.plugin.name}: ${endSentence(pluginReason(error))}`);
-    } finally {
-      setBusy(false);
+      return `Couldn't uninstall ${props.entry.plugin.name}: ${endSentence(pluginReason(error))}`;
     }
   };
   return (
@@ -92,11 +86,10 @@ function UninstallButton(props: { plugins: Plugins; entry: PluginEntry; onDone: 
           keep="Keep plugin"
           confirm="Uninstall"
           checks={[{ id: "keep", label: "Keep saved credentials", isOn: false }]}
+          busy="Uninstalling…"
           isHeld={true}
-          isBusy={isBusy()}
-          problem={problem()}
           onClose={() => setAsking(false)}
-          onConfirm={(checked) => void uninstall(checked)}
+          onConfirm={uninstall}
         />
       </Show>
     </>
