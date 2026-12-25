@@ -76,6 +76,29 @@ pub(super) fn distinct_names(categories: &Categories) -> Result<(), CategoryRefu
     }
 }
 
+/// Takes out of `categories` each built-in category that one of the
+/// person's is named as, so it is neither used nor listed while they
+/// clash; the person's stay. Returns the names of theirs that clash.
+pub(super) fn set_aside(categories: &mut Categories) -> Vec<String> {
+    let builtin: HashSet<String> = categories
+        .builtin
+        .iter()
+        .map(|category| folder_key(&category.name))
+        .collect();
+    let clashing = |category: &&Category| builtin.contains(&folder_key(&category.name));
+    let names: Vec<String> = categories
+        .user
+        .iter()
+        .filter(clashing)
+        .map(|category| category.name.clone())
+        .collect();
+    let taken: HashSet<String> = names.iter().map(|name| folder_key(name)).collect();
+    categories
+        .builtin
+        .retain(|category| !taken.contains(&folder_key(&category.name)));
+    names
+}
+
 /// Refuses a folder of a list `patch` sets, as `next` reads it, that is
 /// missing or cannot be written to, as `storage.default_dir` is refused.
 pub(super) async fn usable_folders(

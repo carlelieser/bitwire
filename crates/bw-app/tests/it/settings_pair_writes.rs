@@ -50,7 +50,11 @@ async fn started_on(state: Arc<MemoryState>, layers: Layers) -> Fixture {
 
 /// An engine that started on a store whose base is past its cap.
 async fn started_refusing_retry() -> Fixture {
-    started_on(store_of(json!({ BASE: "20m", CAP: "10m" })).await, Layers::default()).await
+    started_on(
+        store_of(json!({ BASE: "20m", CAP: "10m" })).await,
+        Layers::default(),
+    )
+    .await
 }
 
 fn retry_base(text: &str) -> SettingsPatch {
@@ -68,7 +72,7 @@ fn refused(keys: &[&str]) -> StartWarning {
 
 fn pair_of(result: Result<SettingsView, AppError>) -> (String, PairRefusal) {
     match result {
-        Err(AppError::Pair { reason, refusal }) => (reason, refusal),
+        Err(AppError::Pair { reason, refusal }) => (reason, *refusal),
         other => panic!("not refused as a pair: {other:?}"),
     }
 }
@@ -79,11 +83,20 @@ async fn a_base_past_the_cap_that_is_stored_but_left_out_is_refused_naming_it() 
 
     let (reason, refusal) = pair_of(fixture.engine.patch_settings(&retry_base("25m")).await);
 
-    assert_eq!(reason, "retry.base must not exceed retry.cap (10m from your settings)");
+    assert_eq!(
+        reason,
+        "retry.base must not exceed retry.cap (10m from your settings)"
+    );
     assert_eq!(refusal.keys, [BASE, CAP]);
-    assert_eq!((refusal.other.key.as_str(), refusal.other.value.as_str()), (CAP, "10m"));
+    assert_eq!(
+        (refusal.other.key.as_str(), refusal.other.value.as_str()),
+        (CAP, "10m")
+    );
     assert_eq!(refusal.other.source.layer, SettingLayer::Stored);
-    assert_eq!(fixture.state.setting(BASE).await.expect("read").as_deref(), Some("\"20m\""));
+    assert_eq!(
+        fixture.state.setting(BASE).await.expect("read").as_deref(),
+        Some("\"20m\"")
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -91,7 +104,11 @@ async fn a_base_under_the_stored_cap_is_taken_and_brings_the_pair_into_force() {
     let fixture = started_refusing_retry().await;
     assert_eq!(fixture.engine.settings().start_warnings, [refused(&[BASE, CAP])]);
 
-    let view = fixture.engine.patch_settings(&retry_base("7m")).await.expect("a valid pair");
+    let view = fixture
+        .engine
+        .patch_settings(&retry_base("7m"))
+        .await
+        .expect("a valid pair");
 
     assert_eq!((view.retry.base.as_str(), view.retry.cap.as_str()), ("7m", "10m"));
     assert_eq!(view.sources[CAP].layer, SettingLayer::Stored);
@@ -105,7 +122,10 @@ async fn a_base_past_the_default_cap_is_refused_naming_it_when_no_cap_is_stored(
 
     let (reason, refusal) = pair_of(fixture.engine.patch_settings(&retry_base("25m")).await);
 
-    assert_eq!(reason, "retry.base must not exceed retry.cap (5m from the default)");
+    assert_eq!(
+        reason,
+        "retry.base must not exceed retry.cap (5m from the default)"
+    );
     assert_eq!(refusal.other.source.layer, SettingLayer::Default);
     assert_eq!(refusal.other.value, "5m");
 }
@@ -122,8 +142,15 @@ async fn both_keys_of_a_left_out_pair_in_one_patch_are_checked_as_that_pair() {
     assert!(matches!(backwards, Err(AppError::Pair { .. })), "{backwards:?}");
     assert_eq!(fixture.engine.settings().start_warnings, [refused(&[BASE, CAP])]);
 
-    let view = fixture.engine.patch_settings(&patch("30m", "40m")).await.expect("a valid pair");
-    assert_eq!((view.retry.base.as_str(), view.retry.cap.as_str()), ("30m", "40m"));
+    let view = fixture
+        .engine
+        .patch_settings(&patch("30m", "40m"))
+        .await
+        .expect("a valid pair");
+    assert_eq!(
+        (view.retry.base.as_str(), view.retry.cap.as_str()),
+        ("30m", "40m")
+    );
     assert_eq!(view.start_warnings, []);
 }
 
@@ -135,7 +162,11 @@ async fn a_patch_beside_a_left_out_pair_leaves_it_out_with_its_warning() {
         ..SettingsPatch::default()
     };
 
-    let view = fixture.engine.patch_settings(&patch).await.expect("beside the pair");
+    let view = fixture
+        .engine
+        .patch_settings(&patch)
+        .await
+        .expect("beside the pair");
 
     assert_eq!(view.retry.max_attempts, 3);
     assert_eq!((view.retry.base.as_str(), view.retry.cap.as_str()), ("1ms", "5m"));
@@ -152,7 +183,10 @@ async fn a_reset_of_the_base_makes_the_left_out_pair_valid_and_brings_it_into_fo
         .await
         .expect("a valid pair");
 
-    assert_eq!((view.retry.base.as_str(), view.retry.cap.as_str()), ("1ms", "10m"));
+    assert_eq!(
+        (view.retry.base.as_str(), view.retry.cap.as_str()),
+        ("1ms", "10m")
+    );
     assert_eq!(view.start_warnings, []);
 }
 
@@ -186,7 +220,8 @@ async fn a_stall_past_the_stored_read_timeout_that_was_left_out_is_refused_namin
 
     let (reason, refusal) = pair_of(fixture.engine.patch_settings(&patch).await);
 
-    let expected = "connections.stall_after must be shorter than connections.read_timeout (15s from your settings)";
+    let expected =
+        "connections.stall_after must be shorter than connections.read_timeout (15s from your settings)";
     assert_eq!(reason, expected);
     assert_eq!(refusal.other.key, READ);
 }
@@ -208,7 +243,11 @@ fn user_categories(names: &[(&str, &str)]) -> SettingsPatch {
 }
 
 fn builtin_ids(view: &SettingsView) -> Vec<&str> {
-    view.categories.builtin.iter().map(|category| category.id.as_str()).collect()
+    view.categories
+        .builtin
+        .iter()
+        .map(|category| category.id.as_str())
+        .collect()
 }
 
 async fn started_with_clashing_video() -> Fixture {
@@ -216,7 +255,11 @@ async fn started_with_clashing_video() -> Fixture {
         { "id": "mine", "name": "Video", "extensions": [] },
         { "id": "work", "name": "Work", "extensions": [] },
     ]);
-    started_on(store_of(json!({ "categories.user": user })).await, Layers::default()).await
+    started_on(
+        store_of(json!({ "categories.user": user })).await,
+        Layers::default(),
+    )
+    .await
 }
 
 #[tokio::test(start_paused = true)]
@@ -225,7 +268,12 @@ async fn a_built_in_category_named_as_one_of_the_persons_is_set_aside_and_theirs
 
     let view = fixture.engine.settings();
 
-    let user: Vec<&str> = view.categories.user.iter().map(|category| category.name.as_str()).collect();
+    let user: Vec<&str> = view
+        .categories
+        .user
+        .iter()
+        .map(|category| category.name.as_str())
+        .collect();
     assert_eq!(user, ["Video", "Work"]);
     assert!(!builtin_ids(&view).contains(&"video"), "{:?}", builtin_ids(&view));
     assert!(builtin_ids(&view).contains(&"audio"));
@@ -233,7 +281,14 @@ async fn a_built_in_category_named_as_one_of_the_persons_is_set_aside_and_theirs
         names: vec!["Video".to_owned()],
     };
     assert_eq!(view.start_warnings, [warning]);
-    assert!(fixture.state.setting("categories.user").await.expect("read").is_some());
+    assert!(
+        fixture
+            .state
+            .setting("categories.user")
+            .await
+            .expect("read")
+            .is_some()
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -258,7 +313,11 @@ async fn a_patch_beside_a_set_aside_category_keeps_it_set_aside() {
         ..SettingsPatch::default()
     };
 
-    let view = fixture.engine.patch_settings(&patch).await.expect("beside the categories");
+    let view = fixture
+        .engine
+        .patch_settings(&patch)
+        .await
+        .expect("beside the categories");
 
     assert!(!builtin_ids(&view).contains(&"video"));
     assert_eq!(view.start_warnings.len(), 1);

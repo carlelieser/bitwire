@@ -14,7 +14,7 @@ use serde_json::{Map, Value};
 use super::conflicts::Moment;
 use super::entries::{from_environment, from_file, from_flags, refused_entry};
 use super::keys::{KEYS, Key, key};
-use super::pairs::first_broken;
+use super::pairs::{Effect, first_broken};
 use super::policy::PolicyLayer;
 use super::values::{invalid, refused_value};
 use crate::{AppError, Settings};
@@ -122,11 +122,11 @@ impl Resolved {
 
     /// The settings in effect with `stored` between the file and the
     /// variables.
-    pub fn effective(&self, stored: &Map<String, Value>) -> Result<Settings, AppError> {
+    pub(super) fn effective(&self, stored: &Map<String, Value>) -> Result<Effect, AppError> {
         let settings = self.build(stored)?;
         match first_broken(&settings) {
             Some(broken) => Err(self.pair_error(broken, stored, Moment::Start)),
-            None => Ok(settings),
+            None => Ok(Effect::of(settings)),
         }
     }
 

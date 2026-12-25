@@ -2,7 +2,7 @@
 //! lower layer's value disagrees with one the policy fixes (ARCHITECTURE
 //! §12.4).
 
-use bw_core::api::settings::{SettingLayer, SettingSource};
+use bw_core::api::settings::{PairMember, PairRefusal, SettingLayer, SettingSource};
 use bw_core::proxy::ProxyField;
 use serde_json::{Map, Value};
 
@@ -27,6 +27,9 @@ pub(super) struct Conflict {
     pub reason: &'static str,
     /// The proxy key a refusal names in its data, if any.
     pub field: Option<ProxyField>,
+    /// The two values as `settings.get` shows them, for the pairs whose
+    /// refusal quotes the other key's.
+    pub values: Option<[String; 2]>,
 }
 
 /// The first pair of keys in `settings` that disagree, of the rules
@@ -108,6 +111,41 @@ impl Resolved {
         AppError::InvalidInput(message)
     }
 
+    /// The refusal of a write of `written` that leaves `conflict`'s keys
+    /// disagreeing: it names the key `written` does not, with its value
+    /// and where the value comes from, as typed data too.
+    pub(super) fn write_error(
+        &self,
+        conflict: &Conflict,
+        stored: &Map<String, Value>,
+        written: &[String],
+    ) -> AppError {
+        let Some([first_value, second_value]) = &conflict.values else {
+            return self.conflict_error(conflict, stored, Moment::Write);
+        };
+        let is_written = |key: &str| written.iter().any(|name| name == key);
+        let is_first_other = is_written(conflict.second) && !is_written(conflict.first);
+        let (other, value) = if is_first_other {
+            (conflict.first, first_value)
+        } else {
+            (conflict.second, second_value)
+        };
+        let source = self.source(other, stored);
+        let (first, second, reason) = (conflict.first, conflict.second, conflict.reason);
+        let from = describe(&source);
+        AppError::Pair {
+            reason: format!("{first} {reason} {second} ({value} from {from})"),
+            refusal: Box::new(PairRefusal {
+                keys: vec![first.to_owned(), second.to_owned()],
+                other: PairMember {
+                    key: other.to_owned(),
+                    value: value.clone(),
+                    source,
+                },
+            }),
+        }
+    }
+
     fn is_fixed(&self, name: &str) -> bool {
         self.policy.entry(name).is_some()
     }
@@ -143,7 +181,7 @@ fn describe(source: &SettingSource) -> String {
     match (&source.origin, source.layer) {
         (_, SettingLayer::File) => "config.toml".to_owned(),
         (Some(origin), _) => origin.clone(),
-        (None, SettingLayer::Stored) => "the stored settings".to_owned(),
+        (None, SettingLayer::Stored) => "your settings".to_owned(),
         (None, _) => "the default".to_owned(),
     }
 }

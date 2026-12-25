@@ -89,7 +89,7 @@ pub enum AppError {
     /// the other one and where its value comes from.
     Pair {
         reason: String,
-        refusal: PairRefusal,
+        refusal: Box<PairRefusal>,
     },
     /// A file of this name is already in the folder.
     NameTaken(String),
@@ -183,9 +183,7 @@ impl fmt::Display for AppError {
                 write!(formatter, "{refusal}")
             }
             Self::Category(refusal) => write!(formatter, "{refusal}"),
-            Self::Locked { key, origin, .. } => {
-                write!(formatter, "{key} is set by {origin}, which takes precedence")
-            }
+            Self::Locked { key, origin, .. } => locked(formatter, key, origin),
             Self::Limit(refusal) => write!(formatter, "{refusal}"),
             Self::Retention(rule) => write!(formatter, "history.retention {rule}"),
             Self::Setting(refusal) => write_setting(formatter, refusal),
@@ -251,6 +249,11 @@ fn not_allowed(formatter: &mut fmt::Formatter<'_>, job: JobId, state: State, com
 fn write_setting(formatter: &mut fmt::Formatter<'_>, refusal: &SettingRefusal) -> fmt::Result {
     let reason = crate::settings::allowed_reason(&refusal.allowed);
     write!(formatter, "{} {reason}", refusal.key)
+}
+
+/// A setting a variable, a flag, or the policy fixes.
+fn locked(formatter: &mut fmt::Formatter<'_>, key: &str, origin: &str) -> fmt::Result {
+    write!(formatter, "{key} is set by {origin}, which takes precedence")
 }
 
 /// Why a probe found no connection free under `limit`.
