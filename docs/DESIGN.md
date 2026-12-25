@@ -67,7 +67,7 @@ Bitwire is a download manager people leave running for hours. The interface is a
 
 - Spacing is a 4px scale, `space-1` to `space-6`. Pane and sheet padding is `space-4`; form fields stack at `space-3`; sections at `space-5`.
 - Two densities change only row height: `row-comfortable` (36px) and `row-compact` (28px). Controls stay `control-height` in both.
-- Default layout: sidebar `sidebar-width`, job list fills, detail pane `detail-pane-width`, status bar `status-bar-height`. Panes are divided by a `border` hairline, never by shadow. The sidebar keeps `sidebar-width`: it neither resizes nor collapses.
+- Default layout: sidebar `sidebar-width`, job list fills, detail pane `detail-pane-width`, status bar `status-bar-height`. Panes are divided by a `border` hairline, never by shadow. The sidebar keeps `sidebar-width`: it neither resizes nor collapses. When the window can't fit the sidebar, a 300 px list and the pane's width, the pane narrows to fit; nothing is ever cut off.
 
 #### Shape and elevation
 
@@ -190,7 +190,7 @@ the app; the web UI serves the same files.
 | `control-height` | `28px` | Buttons, fields, selects at both densities. |
 | `icon` | `16px` | Icons in rows, buttons, menus. |
 | `sidebar-width` | `220px` | Sidebar default width. |
-| `detail-pane-width` | `360px` | Detail pane default width (300–560). |
+| `detail-pane-width` | `360px` | Detail pane default width (300–560; narrower only when the window leaves less, down to what the 800 px minimum window leaves). |
 | `status-bar-height` | `24px` | Status bar height. |
 
 ## 4. Component guidelines
