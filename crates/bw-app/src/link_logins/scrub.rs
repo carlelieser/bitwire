@@ -9,9 +9,10 @@
 //! next start; the engine goes on meanwhile, as the login is no more
 //! exposed than it was before the move. A clean exit runs it whenever the
 //! mark is set ([`at_exit`]); once the engine begins to stop, no other
-//! scrub starts or tries again (#676).
+//! scrub starts, and one under way ends its attempt and waits for no
+//! retry (#676).
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
@@ -74,8 +75,9 @@ pub(crate) async fn is_marked(jobs: &Jobs) -> bool {
 }
 
 /// Empties the log, purges, scrubs the backups, then clears the mark.
-async fn settle(jobs: &Jobs) -> Result<(), AppError> {
-    flushed(jobs).await?;
+/// Once `stopping` is set, no further retry is waited for.
+async fn settle(jobs: &Jobs, stopping: Option<&AtomicBool>) -> Result<(), AppError> {
+    flushed(jobs, stopping).await?;
     jobs.state.purge().await?;
     jobs.state.scrub_backups().await?;
     let cleared = StateWrite::DeleteSetting(OWED_MARK.to_owned());
@@ -83,11 +85,13 @@ async fn settle(jobs: &Jobs) -> Result<(), AppError> {
     Ok(())
 }
 
-/// The log emptied, tried again after each of [`RETRIES`].
-async fn flushed(jobs: &Jobs) -> Result<(), AppError> {
+/// The log emptied, tried again after each of [`RETRIES`] until
+/// `stopping` is set.
+async fn flushed(jobs: &Jobs, stopping: Option<&AtomicBool>) -> Result<(), AppError> {
+    let is_stopping = || stopping.is_some_and(|stopping| stopping.load(Ordering::SeqCst));
     let mut flushed = jobs.state.checkpoint().await;
     for wait in RETRIES {
-        if flushed.is_ok() {
+        if flushed.is_ok() || is_stopping() {
             break;
         }
         jobs.clock.sleep(wait).await;
@@ -100,24 +104,25 @@ async fn flushed(jobs: &Jobs) -> Result<(), AppError> {
 /// its warning written once.
 pub(crate) async fn settle_or_owe(shared: &Shared) {
     let _settling = shared.logins.settling.lock().await;
-    settled_or_owed(shared).await;
+    settled_or_owed(shared, None).await;
 }
 
 /// As [`settle_or_owe`], for a scrub beside the engine's calls, which runs
 /// only while the engine is not stopping. The stop is read under the lock
-/// the exit's scrub holds for its whole run, so one begun before the stop
-/// is waited out by the exit's, and none starts or tries again after it.
+/// the exit's scrub holds for its whole run, so none starts after it; one
+/// begun before it ends the attempt under way, waits for no retry, and
+/// stays owed, so the exit's retries are the only ones after the stop.
 async fn settle_beside(core: &Core) {
     let shared = &core.shared;
     let _settling = shared.logins.settling.lock().await;
     if !core.is_stopping.load(Ordering::SeqCst) {
-        settled_or_owed(shared).await;
+        settled_or_owed(shared, Some(&core.is_stopping)).await;
     }
 }
 
 /// Settles, or owes the scrub, with the lock held.
-async fn settled_or_owed(shared: &Shared) {
-    if settle(&shared.jobs).await.is_ok() {
+async fn settled_or_owed(shared: &Shared, stopping: Option<&AtomicBool>) {
+    if settle(&shared.jobs, stopping).await.is_ok() {
         shared.logins.owed.send_replace(false);
         return;
     }

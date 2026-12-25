@@ -1233,8 +1233,11 @@ system skips it, and the mark stays owed for the next start, which runs
 it. Once the engine begins to stop, by either exit, no other scrub starts
 or tries again: the scrub soon after a commit and the one at each
 checkpoint interval read the stop under the lock the exit's scrub holds
-for its whole run, so one already under way is waited out before the
-exit's runs, and the exit's retries are the last (#676).
+for its whole run, so none starts after it. One already under way ends
+the attempt it is in, waits for no further retry and stays owed; the
+exit's scrub then runs its own full retries, which are the last, so a
+clean exit waits out at most that one attempt and its own sequence
+(#676).
 A start whose own checkpoint is busy or leaves frames behind still opens
 the store, and the scrub stays owed (§8.1). A copy written before schema 13
 has no context revision, so a restore of it opens with the job's context

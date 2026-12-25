@@ -142,6 +142,31 @@ async fn a_scrub_due_during_the_exits_retries_runs_no_retry_of_its_own() {
     assert_eq!(waits, RETRIES, "a scrub besides the exit's tried again");
 }
 
+/// #676: the scrub that follows the deletion is inside its first retry's
+/// wait when the stop begins. That wait ends and its attempt runs, but no
+/// further wait or attempt follows: the exit's three retries come next,
+/// and are the last.
+#[tokio::test]
+async fn a_scrub_inside_its_retries_as_the_stop_begins_gives_up_after_its_attempt() {
+    let (_folders, opened) = Folders::opened().await;
+    opened.store.fail_checkpoints(usize::MAX);
+    remove(&opened).await;
+    let quiet = quiet_wait(&opened).await;
+    opened.clock.advance_to(quiet.due);
+    let first = opened.clock.sleeping(is_retry_after(quiet.started)).await;
+    assert_eq!(first.started, quiet.due, "the scrub's first retry waits");
+
+    let mut waits = stopped_driven(&opened).await;
+    waits.extend(retried_until_gone(opened).await);
+
+    let [first, ..] = RETRIES;
+    assert_eq!(
+        waits,
+        [&[first][..], &RETRIES].concat(),
+        "the scrub went on after the stop began"
+    );
+}
+
 /// R6: the mark alone, with no scrub failed yet.
 #[tokio::test]
 async fn an_exit_forced_after_a_deletion_leaves_the_scrub_to_the_next_start() {
