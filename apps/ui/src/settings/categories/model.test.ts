@@ -22,11 +22,11 @@ describe("the category the sheet sends", () => {
 });
 
 describe("a draft", () => {
-  it("has a problem for each field the engine would refuse", () => {
+  it("has a problem for the name the engine would refuse, and none for a folder, which is the engine's to judge", () => {
     const others: CategoryItem[] = [{ id: "video", name: "Video", extensions: [], isBuiltin: true }];
 
-    expect(draftProblems({ name: "video", extensions: [], folder: "relative" }, others, "MacIntel")).toEqual({ name: "Another category has this name.", folder: "Enter a full path." });
-    expect(draftProblems({ name: "Clips", extensions: [], folder: "" }, others, "MacIntel")).toEqual({});
+    expect(draftProblems({ name: "video", extensions: [], folder: "relative" }, others)).toEqual({ name: "Another category has this name." });
+    expect(draftProblems({ name: "Clips", extensions: [], folder: "C:\\x" }, others)).toEqual({});
   });
 });
 

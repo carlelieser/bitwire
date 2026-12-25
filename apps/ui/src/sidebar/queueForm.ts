@@ -6,6 +6,7 @@ import { endSentence, engineData, reasonOf } from "../engine/errors";
 import type { QueueCreateParams, QueueUpdateParams, QueueView } from "../engine/rpc.gen";
 import { limitRefusal } from "../limits/refusal";
 import { checkRate, type RateDraft, rateDraftOf } from "../limits/rateDraft";
+import { folderWords } from "../settings/folderRefusal";
 import { wholeNumber } from "../settings/values";
 
 export const MAX_NAME_CHARS = 64;
@@ -105,8 +106,12 @@ export function updateParams(queue: QueueView, draft: QueueDraft): QueueUpdatePa
   };
 }
 
-/** Where a refused save is shown: the limit field for a refused queue limit, the sheet otherwise. */
-export function saveRefusal(error: unknown): { field: "limit" | "sheet"; text: string } {
+/** Where a refused save is shown: the limit field for a refused queue limit, the folder field for a refused folder, in the words of its rule, the sheet otherwise. */
+export function saveRefusal(error: unknown): { field: "limit" | "folder" | "sheet"; text: string } {
+  const folder = folderWords(error);
+  if (folder !== undefined) {
+    return { field: "folder", text: folder };
+  }
   const text = limitRefusal(error);
   if (text !== undefined && engineData(error)?.field === "downloadLimit") {
     return { field: "limit", text };

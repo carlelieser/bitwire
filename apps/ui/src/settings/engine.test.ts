@@ -29,12 +29,14 @@ describe("engine settings", () => {
     expect(settings.view()?.["connections.per_job"]).toBe(4);
   });
 
-  it("keeps the value in effect and says why when refused", async () => {
-    const refusal = "connections.per_job must be from 1 to 32";
+  it("keeps the value in effect and says why when refused, by the row's label and without the key", async () => {
+    const refusal = "connections.per_job must not exceed connections.per_host";
     const { settings, send } = subject(() => Promise.reject(new EngineError({ code: 1104, message: refusal, data: { kind: "invalid_input" } })));
     send({ method: "settings.changed", params: { seq: 1, settings: { "connections.per_job": 8 } } });
 
-    expect(await settings.patch({ "connections.per_job": 99 })).toBe(refusal);
+    const said = await settings.patch({ "connections.per_job": 99 });
+    expect(said).toMatch(/^Bitwire couldn't save .+: /);
+    expect(said).not.toContain("connections.per_job");
     expect(settings.view()?.["connections.per_job"]).toBe(8);
     await settings.reset();
     expect(settings.resets()).toBe(0);

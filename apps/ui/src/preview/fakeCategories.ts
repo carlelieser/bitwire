@@ -5,8 +5,8 @@
 import { sanitizeName } from "../category/filename";
 import { folderKey } from "../category/folderKey";
 import { isDeviceName, isShortName } from "../category/windowsNames";
-import type { CategorySetting, SettingsPatchParams, SettingsView } from "../engine/rpc.gen";
-import { refused } from "./refusals";
+import type { CategorySetting, FolderRule, SettingsPatchParams, SettingsView } from "../engine/rpc.gen";
+import { folderBroken, isFullFolder, refused } from "./refusals";
 
 const BUILTIN_IDS = ["documents", "archives", "audio", "video", "images", "programs", "disk_images", "other"];
 const MAX_USER = 64;
@@ -14,15 +14,9 @@ const MAX_EXTENSIONS = 64;
 
 type ListKey = "categories.builtin" | "categories.user";
 
-/** Why the engine would refuse a folder, chosen by words in its path, as for `storage.default_dir`. */
-const FOLDER_REFUSALS: readonly (readonly [string, string])[] = [
-  ["missing", "is not an existing folder"],
-  ["read-only", "is not writable"],
-];
-
-function refuse(list: ListKey, place: string, reason: string): never {
+function refuse(list: ListKey, place: string, reason: string, rule?: FolderRule): never {
   const path = `${list}${place}`;
-  throw refused({ kind: "invalid_input", field: list, path }, `${path} ${reason}`);
+  throw refused({ kind: "invalid_input", field: list, path, ...(rule === undefined ? {} : { rule }) }, `${path} ${reason}`);
 }
 
 function extensionsOf(list: ListKey, index: number, given: readonly string[] | undefined): string[] {
@@ -48,8 +42,8 @@ function entryOf(list: ListKey, index: number, setting: CategorySetting): Catego
     refuse(list, `[${index}].name`, "cannot be a folder's name as it is");
   }
   const extensions = extensionsOf(list, index, setting.extensions);
-  if (setting.folder !== undefined && !/^(\/|[A-Za-z]:[\\/])/.test(setting.folder)) {
-    refuse(list, `[${index}].folder`, "is not an absolute path");
+  if (setting.folder !== undefined && !isFullFolder(setting.folder)) {
+    refuse(list, `[${index}].folder`, "is not an absolute path", { name: "notAbsolute" });
   }
   return { id: setting.id, name, extensions, ...(setting.folder === undefined ? {} : { folder: setting.folder }) };
 }
@@ -101,9 +95,9 @@ function checkedUser(given: readonly CategorySetting[]): CategorySetting[] {
 
 function checkedFolders(list: ListKey, entries: readonly CategorySetting[]): void {
   entries.forEach((entry, index) => {
-    const found = FOLDER_REFUSALS.find(([word]) => entry.folder?.includes(word) === true);
-    if (found !== undefined) {
-      refuse(list, `[${index}].folder`, found[1]);
+    const broken = folderBroken(entry.folder);
+    if (broken !== undefined) {
+      refuse(list, `[${index}].folder`, broken.reason, broken.rule);
     }
   });
 }

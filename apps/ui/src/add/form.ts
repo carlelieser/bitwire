@@ -7,6 +7,7 @@ import type { EngineApi } from "../engine/rpc.gen";
 import { BROWSER_SCHEDULER, type Scheduler } from "../engine/scheduler";
 import type { DuplicateTransport } from "./duplicates";
 import { addRefusal } from "./addRefusal";
+import { folderWords } from "../settings/folderRefusal";
 import { folderClaimOf, folderClaimWords } from "./folderClaim";
 import { createEntries, createSelection } from "./entries";
 import { createFolderField } from "./folderField";
@@ -42,6 +43,12 @@ function refuser({ plugins, paths, folder }: { plugins: AddPlugins; paths: PathR
   return (error: unknown) => {
     if (plugins.refuse(error)) {
       setFailure(null);
+      return;
+    }
+    const refusedFolder = folderWords(error instanceof AddFailure ? error.cause : error);
+    if (refusedFolder !== undefined) {
+      setFailure(null);
+      folder.refuse(refusedFolder);
       return;
     }
     const claim = folderClaimOf(error);

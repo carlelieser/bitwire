@@ -7,7 +7,7 @@ import { isComposingKey } from "../components/composition";
 import type { QueueView } from "../engine/rpc.gen";
 import { RateField } from "../limits/RateField";
 import { isSameRate, type RateDraft } from "../limits/rateDraft";
-import { canSave, CONCURRENCY, concurrencyValue, type DraftProblems, draftOf, draftProblems, type QueueDraft, saveFailure, saveRefusal } from "./queueForm";
+import { canSave, CONCURRENCY, concurrencyValue, draftOf, draftProblems, type QueueDraft, saveFailure, saveRefusal } from "./queueForm";
 
 export interface QueueSheetProps {
   /** Absent for a new queue. */
@@ -25,12 +25,17 @@ function createSheetState(props: QueueSheetProps) {
   const [failure, setFailure] = createSignal<string>();
   /** The engine's reason for refusing the limit, until the limit changes. */
   const [limitRefusal, setLimitRefusal] = createSignal<string>();
+  /** The engine's words for refusing the folder, until the folder changes. */
+  const [folderRefusal, setFolderRefusal] = createSignal<string>();
   const [isSaving, setSaving] = createSignal(false);
   const others = () => props.queues.filter((queue) => queue.id !== props.queue?.id);
   const problems = createMemo(() => draftProblems(draft(), others()));
   const edit = (change: Partial<QueueDraft>) => {
     if ("limit" in change) {
       setLimitRefusal(undefined);
+    }
+    if ("folder" in change) {
+      setFolderRefusal(undefined);
     }
     setDraft({ ...draft(), ...change });
   };
@@ -46,12 +51,13 @@ function createSheetState(props: QueueSheetProps) {
       props.onClose();
     } catch (error: unknown) {
       const refusal = saveRefusal(error);
-      (refusal.field === "limit" ? setLimitRefusal : setFailure)(refusal.text);
+      const place = { limit: setLimitRefusal, folder: setFolderRefusal, sheet: setFailure }[refusal.field];
+      place(refusal.text);
     } finally {
       setSaving(false);
     }
   };
-  return { draft, edit, problems, shown, failure, limitRefusal, isSaving, submit };
+  return { draft, edit, problems, shown, failure, limitRefusal, folderRefusal, isSaving, submit };
 }
 
 type SheetState = ReturnType<typeof createSheetState>;
@@ -124,15 +130,15 @@ function ConcurrencyField(props: { state: SheetState; fallback: number | undefin
   );
 }
 
-function folderMessage(folder: string, problems: DraftProblems): { severity: "info" | "danger"; text: string } {
-  if (problems.folder !== undefined) {
-    return { severity: "danger", text: problems.folder };
+function folderMessage(folder: string, problem: string | undefined): { severity: "info" | "danger"; text: string } {
+  if (problem !== undefined) {
+    return { severity: "danger", text: problem };
   }
   return { severity: "info", text: folder.trim() === "" ? "Default folder" : "New downloads in this queue go here." };
 }
 
 function FolderField(props: { state: SheetState; onChoose: () => void }) {
-  const message = () => folderMessage(props.state.draft().folder, props.state.problems());
+  const message = () => folderMessage(props.state.draft().folder, props.state.folderRefusal() ?? props.state.problems().folder);
   return (
     <div class="bw-field">
       <label for="queue-folder">Folder</label>

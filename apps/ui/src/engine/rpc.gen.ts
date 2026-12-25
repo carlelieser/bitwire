@@ -686,8 +686,8 @@ export interface ErrorData {
    */
   retryAt?: number;
   /**
-   * `invalid_input`: the rule the refused speed limit or
-   * `history.retention` broke.
+   * `invalid_input`: the rule the refused speed limit,
+   * `history.retention`, or folder broke.
    */
   rule?: RefusedRule;
   /**
@@ -711,7 +711,7 @@ export interface ErrorData {
  * gave it. Each value is named on its own, so fields of other methods and
  * settings join the list as they are, whatever their spelling.
  */
-export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "history.retention" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "conflict" | "credentials" | "answers" | "query" | "category" | "categories.builtin" | "categories.user" | "cursor" | "ids" | "idPrefix" | "input" | "key" | "directory" | "host" | "proxy.manual.host" | "proxy.manual.port";
+export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "history.retention" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "conflict" | "credentials" | "answers" | "query" | "category" | "categories.builtin" | "categories.user" | "cursor" | "ids" | "idPrefix" | "input" | "key" | "directory" | "storage.default_dir" | "host" | "proxy.manual.host" | "proxy.manual.port";
 
 /**
  * Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
@@ -762,6 +762,20 @@ export interface FolderKept {
  * Why category sorting left a job in the folder it has.
  */
 export type FolderKeptReason = "tooLong";
+
+/**
+ * The rule a refused folder broke, told apart by its `name`. A folder
+ * that is too long is `data.size`, not a rule.
+ */
+export type FolderRule = {
+  name: "notAbsolute";
+} | {
+  name: "notFound";
+} | {
+  name: "notADirectory";
+} | {
+  name: "notWritable";
+};
 
 export interface FreeSpaceResult {
   freeBytes: number;
@@ -1749,7 +1763,7 @@ export type RefusedBy = "store" | "disk" | "engine";
 /**
  * The rule a refused value broke (`data.rule`), told apart by its `name`.
  */
-export type RefusedRule = LimitRule | RetentionRule | LocatorRule;
+export type RefusedRule = LimitRule | RetentionRule | LocatorRule | FolderRule;
 
 /**
  * What to do when the stored bytes cannot be confirmed against the source
@@ -2298,7 +2312,7 @@ export type StateGroup = "finished" | "unfinished";
 /**
  * What went wrong on disk; `NoSpace` pauses jobs with `disk_full`.
  */
-export type StorageErrorKind = "no_space" | "permission_denied" | "not_found" | "unknown_part" | "other" | "already_exists" | "is_folder" | "part_linked" | "not_empty";
+export type StorageErrorKind = "no_space" | "permission_denied" | "not_found" | "unknown_part" | "other" | "already_exists" | "is_folder" | "part_linked" | "not_empty" | "not_a_directory";
 
 /**
  * A failure on disk as a client is told it: what went wrong, and the

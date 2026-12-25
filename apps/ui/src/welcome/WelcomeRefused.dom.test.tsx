@@ -197,10 +197,13 @@ describe("a folder that fails its check", () => {
 
     await typeFolder("relative/folder");
 
+    expect(screen.queryByText("Enter a full folder path.")).toBeNull();
+    await press("Done");
+    expect(patch).toHaveBeenCalledTimes(1);
     expect(screen.getByText("Enter a full folder path.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Done" })).toHaveProperty("disabled", true);
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
-    expect(patch).not.toHaveBeenCalled();
+    expect(patch).toHaveBeenCalledTimes(1);
     await typeFolder(CHOSEN);
     expect(screen.getByRole("button", { name: "Done" })).toHaveProperty("disabled", false);
   });
@@ -224,7 +227,9 @@ describe("a folder that fails its check", () => {
     const { press } = await openFlow(THREE_STEPS);
     await press("Get started");
     await typeFolder("relative/folder");
+    await press("Continue");
 
+    expect(screen.getByText("Enter a full folder path.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Continue" })).toHaveProperty("disabled", true);
     await press("Skip");
 

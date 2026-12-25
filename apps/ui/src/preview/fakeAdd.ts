@@ -11,7 +11,7 @@ import { checkKeychainAdd } from "./fakeKeychain";
 import { pathRefusal } from "./fakePaths";
 import { type Planned, planAdd, withoutLogin } from "./fakeRequest";
 import { factsAtAdd } from "./probes";
-import { refused } from "./refusals";
+import { isFullFolder, refused } from "./refusals";
 
 const MAX_ROWS = 10_000;
 const MAX_LISTED = 1_000;
@@ -94,6 +94,13 @@ function entriesOf(host: AddHost, params: JobAddParams): AddEntry[] {
   return entries;
 }
 
+/** Refuses the add whose folder is no full path, in the shape the engine sends: the folder's field, its place, and its rule. */
+function checkDirectory(directory: string | undefined): void {
+  if (directory !== undefined && !isFullFolder(directory)) {
+    throw refused({ kind: "invalid_input", field: "directory", path: "options.directory", rule: { name: "notAbsolute" } }, "directory must be an absolute path");
+  }
+}
+
 /** Refuses the add when a row's folder and name together are too long, as the engine does before adding any. */
 function checkPaths(entries: readonly AddEntry[], directory: string | undefined): void {
   entries.forEach((entry, index) => {
@@ -119,6 +126,7 @@ export function addJobs(host: AddHost, params: JobAddParams, conflict: ConflictP
   const placed = (entry: AddEntry): Placement => ({ queue, checksums: checksums.get(entry.input) ?? [], directory: params.options?.directory, isPaused: params.options?.start === "paused" });
   const plans = planAdd(params.inputs, params.options);
   checkKeychainAdd(entries.map((entry) => entry.input));
+  checkDirectory(params.options?.directory);
   checkPaths(entries, params.options?.directory);
   const existing = byInput(host.all());
   for (const [index, entry] of entries.entries()) {
