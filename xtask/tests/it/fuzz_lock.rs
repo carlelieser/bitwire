@@ -1,0 +1,75 @@
+//! The check that the fuzz lock holds the workspace lock's versions.
+
+use std::path::Path;
+
+use xtask::fuzz_lock::{Lock, Mismatch, check, mismatches};
+
+fn lock(packages: &[(&str, &str)]) -> Lock {
+    let text: String = packages
+        .iter()
+        .map(|(name, version)| format!("[[package]]\nname = \"{name}\"\nversion = \"{version}\"\n\n"))
+        .collect();
+    Lock::parse(&format!("version = 4\n\n{text}")).expect("parsed")
+}
+
+#[test]
+fn the_repository_locks_agree() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+
+    assert_eq!(check(&root).expect("checked"), []);
+}
+
+#[test]
+fn equal_versions_pass() {
+    let workspace = lock(&[("zip", "9.0.5"), ("serde", "1.0.228")]);
+    let fuzz = lock(&[("zip", "9.0.5"), ("serde", "1.0.228")]);
+
+    assert_eq!(mismatches(&workspace, &fuzz), []);
+}
+
+#[test]
+fn a_different_zip_fails_and_is_named() {
+    let workspace = lock(&[("zip", "9.0.5"), ("serde", "1.0.228")]);
+    let fuzz = lock(&[("zip", "9.1.0"), ("serde", "1.0.228")]);
+
+    let found = mismatches(&workspace, &fuzz);
+
+    let expected = Mismatch {
+        name: "zip".to_owned(),
+        workspace: vec!["9.0.5".to_owned()],
+        fuzz: vec!["9.1.0".to_owned()],
+    };
+    assert_eq!(found, [expected]);
+    assert_eq!(
+        found[0].to_string(),
+        "zip: fuzz/Cargo.lock has 9.1.0, Cargo.lock has 9.0.5"
+    );
+}
+
+#[test]
+fn a_crate_in_only_one_lock_is_ignored() {
+    let workspace = lock(&[("zip", "9.0.5"), ("tokio", "1.48.0")]);
+    let fuzz = lock(&[("zip", "9.0.5"), ("libfuzzer-sys", "0.4.10")]);
+
+    assert_eq!(mismatches(&workspace, &fuzz), []);
+}
+
+#[test]
+fn a_fuzz_version_among_the_workspace_versions_passes() {
+    let workspace = lock(&[("syn", "2.0.119"), ("syn", "3.0.10")]);
+    let fuzz = lock(&[("syn", "2.0.119")]);
+
+    assert_eq!(mismatches(&workspace, &fuzz), []);
+}
+
+#[test]
+fn a_fuzz_version_the_workspace_lacks_fails() {
+    let workspace = lock(&[("syn", "2.0.119"), ("syn", "3.0.10")]);
+    let fuzz = lock(&[("syn", "2.0.119"), ("syn", "2.0.120")]);
+
+    let names: Vec<String> = mismatches(&workspace, &fuzz)
+        .into_iter()
+        .map(|mismatch| mismatch.name)
+        .collect();
+    assert_eq!(names, ["syn"]);
+}

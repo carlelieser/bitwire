@@ -5,6 +5,7 @@ pub mod bench;
 pub mod bridge_symbols;
 pub mod bundled_binaries;
 pub mod feed;
+pub mod fuzz_lock;
 mod layers;
 mod library_time;
 mod metadata;

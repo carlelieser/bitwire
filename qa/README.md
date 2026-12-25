@@ -62,6 +62,8 @@ arm64 builds are exercised.
 | QA-PRX-04 | Settings and links the proxy rules refuse | C2 |
 | QA-DET-01 | One download's detail pane, while it downloads and once it completes | C2 |
 | QA-QUE-01 | A new queue, a queue's downloads at once, pausing a queue, and deleting one | C2 |
+| QA-REQ-01 | A download's own header, cookie, user agent and referrer reach the server | C2 |
+| QA-REQ-02 | A download behind a Basic sign-in, signed in from the add dialog | C2 |
 | QA-EXT-01 | A clicked link is taken over and completes in Bitwire | C1 |
 | QA-EXT-02 | A download behind a cookie sign-in | C1 |
 | QA-EXT-03 | With Bitwire not running, the browser downloads | C1 |

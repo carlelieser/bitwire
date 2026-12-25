@@ -1,5 +1,6 @@
 //! Which window shows the add dialog, and the text waiting for it.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 /// The main window as the shell finds it.
@@ -30,6 +31,9 @@ pub fn destination(main: Option<MainWindow>) -> Destination {
 pub struct Pending {
     sheet: Mutex<Vec<String>>,
     standalone: Mutex<Vec<String>>,
+    /// The main window's dialog was asked for with no text before the
+    /// window first showed, when its page may not have been listening.
+    is_sheet_asked: AtomicBool,
 }
 
 impl Pending {
@@ -49,6 +53,17 @@ impl Pending {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push(text.trim().to_owned());
+    }
+
+    /// Remembers a request for the main window's dialog with no text.
+    pub fn ask_for_sheet(&self) {
+        self.is_sheet_asked.store(true, Ordering::Relaxed);
+    }
+
+    /// Whether the main window's dialog was asked for with no text; `false`
+    /// after.
+    pub fn take_sheet_ask(&self) -> bool {
+        self.is_sheet_asked.swap(false, Ordering::Relaxed)
     }
 
     /// Everything waiting, one entry per line; the queue is empty after.

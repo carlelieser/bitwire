@@ -5,7 +5,7 @@ use std::io;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use bw_core::api::settings::{SettingsResetParams, SettingsView};
+use bw_core::api::settings::SettingsResetParams;
 use bw_crash::Switch;
 use bw_rpc_client::{Client, ClientError};
 use serde::de::DeserializeOwned;
@@ -46,10 +46,12 @@ impl Session {
         }
     }
 
-    /// The settings an answer carried: the panic hook follows them.
-    pub fn heard(&self, view: &SettingsView) {
-        if let Some(switch) = &self.crash_reports {
-            switch.set(view.telemetry.crash_reports);
+    /// The settings an answer carried: the panic hook follows them. An
+    /// engine whose build has no such setting leaves the switch as it is.
+    pub fn heard(&self, view: &Value) {
+        let is_on = view.get("telemetry.crash_reports").and_then(Value::as_bool);
+        if let (Some(switch), Some(is_on)) = (&self.crash_reports, is_on) {
+            switch.set(is_on);
         }
     }
 
@@ -82,15 +84,14 @@ impl Session {
         }
     }
 
-    pub async fn settings_get(&mut self) -> Result<SettingsView, ClientError> {
+    /// `settings.get`'s answer as the engine sent it: an engine of
+    /// another build may hold other keys than this one's `SettingsView`.
+    pub async fn settings_get(&mut self) -> Result<Value, ClientError> {
         let value = self.call("settings.get", Value::Null).await?;
         self.settings_in(value)
     }
 
-    pub async fn settings_reset(
-        &mut self,
-        params: &SettingsResetParams,
-    ) -> Result<SettingsView, ClientError> {
+    pub async fn settings_reset(&mut self, params: &SettingsResetParams) -> Result<Value, ClientError> {
         let params =
             serde_json::to_value(params).map_err(|error| ClientError::Protocol(error.to_string()))?;
         let value = self.call("settings.reset", params).await?;
@@ -98,10 +99,9 @@ impl Session {
     }
 
     /// The settings in `value`, which the panic hook follows.
-    fn settings_in(&self, value: Value) -> Result<SettingsView, ClientError> {
-        let view: SettingsView = decoded(value)?;
-        self.heard(&view);
-        Ok(view)
+    fn settings_in(&self, value: Value) -> Result<Value, ClientError> {
+        self.heard(&value);
+        Ok(value)
     }
 }
 
