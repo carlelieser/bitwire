@@ -150,12 +150,23 @@ async fn serve() -> ExitCode {
     tokio::spawn(write_warnings(engine.warnings(), |line| {
         say(format_args!("warning: {line}"));
     }));
-    tokio::select! {
-        () = wait_for_stop_signal() => {}
-        () = engine.stop_requested() => {}
-    }
-    engine.shutdown().await;
+    shut_down_when_asked(engine).await;
     ExitCode::SUCCESS
+}
+
+/// Shuts the engine down once a client or the idle exit asks, or once a
+/// signal forces it, which leaves an owed scrub to the next start
+/// (ARCHITECTURE §7.3).
+async fn shut_down_when_asked(engine: Engine) {
+    let is_forced = tokio::select! {
+        () = wait_for_stop_signal() => true,
+        () = engine.stop_requested() => false,
+    };
+    if is_forced {
+        engine.shutdown_forced().await;
+    } else {
+        engine.shutdown().await;
+    }
 }
 
 /// The refusal: the marked line, then the engine's own words, then the
