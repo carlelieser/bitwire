@@ -1,7 +1,7 @@
 import { Popover as Primitive } from "@kobalte/core/popover";
 import type { JSX } from "solid-js";
 
-import { useCover } from "./cover";
+import { closeUnderCover, useCover } from "./cover";
 
 import "./popover.css";
 
@@ -23,9 +23,15 @@ export interface PopoverProps {
 /** Controls that open above the control that asked for them, such as the status bar's (DESIGN §4.3). */
 export function Popover(props: PopoverProps) {
   const cover = useCover();
+  let trigger: HTMLButtonElement | undefined;
+  closeUnderCover(
+    () => props.isOpen,
+    () => props.onOpenChange(false),
+    () => trigger,
+  );
   return (
     <Primitive open={props.isOpen && !cover.isOn()} onOpenChange={props.onOpenChange} placement={props.placement ?? "top-start"} gutter={4}>
-      <Primitive.Trigger class={props.triggerClass ?? "bw-popover-trigger"} disabled={props.isDisabled}>
+      <Primitive.Trigger ref={trigger} class={props.triggerClass ?? "bw-popover-trigger"} disabled={props.isDisabled}>
         {props.trigger}
       </Primitive.Trigger>
       <Primitive.Portal>

@@ -1,4 +1,4 @@
-import { type Accessor, createMemo, Match, onCleanup, Show, Switch, untrack } from "solid-js";
+import { type Accessor, createEffect, createMemo, Match, on, onCleanup, Show, Switch, untrack } from "solid-js";
 
 import { showStartRefusals } from "./add/refused";
 import { ToastHost, toasts } from "./components";
@@ -63,6 +63,9 @@ export function App(props: AppProps) {
   const cover: Cover = { isOn: engine.isFailed, restarts: engine.restarts };
   /** Whether the window's content has been made: Start failed covers it from then on and does not take it down, so a restart brings back what the person was doing (P-159). */
   const isMade = createMemo<boolean>((was) => was || !engine.isFailed(), false);
+  /** The toasts of an action of unknown outcome that Start failed found showing show again once, when the window returns (P-163). */
+  createEffect(on(engine.isFailed, (isFailed) => isFailed && toasts.shelve(), { defer: true }));
+  createEffect(on(engine.restarts, () => toasts.unshelve(), { defer: true }));
   return (
     <>
       <Show when={isMade()}>

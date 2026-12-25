@@ -1,8 +1,9 @@
 import { Select as Primitive } from "@kobalte/core/select";
 import { Check, ChevronDown } from "lucide-solid";
+import { createSignal } from "solid-js";
 
 import { isComposingKey } from "./composition";
-import { useCover } from "./cover";
+import { closeUnderCover, useCover } from "./cover";
 
 export interface SelectOption<Value extends string> {
   value: Value;
@@ -34,9 +35,13 @@ function ignoreComposing(event: KeyboardEvent): void {
 export function Select<Value extends string>(props: SelectProps<Value>) {
   const selected = () => props.options.find((option) => option.value === props.value) ?? { value: props.value, label: props.value };
   const cover = useCover();
+  const [isOpen, setOpen] = createSignal(false);
+  let trigger: HTMLButtonElement | undefined;
+  closeUnderCover(isOpen, () => setOpen(false), () => trigger);
   return (
     <Primitive<SelectOption<Value>>
-      open={cover.isOn() ? false : undefined}
+      open={isOpen() && !cover.isOn()}
+      onOpenChange={setOpen}
       options={props.options}
       optionValue="value"
       optionTextValue="label"
@@ -54,7 +59,7 @@ export function Select<Value extends string>(props: SelectProps<Value>) {
         </Primitive.Item>
       )}
     >
-      <Primitive.Trigger id={props.id} class="bw-button bw-select" aria-label={props.label} aria-describedby={props.describedBy} aria-invalid={props.invalid} on:keydown={ignoreComposing}>
+      <Primitive.Trigger ref={trigger} id={props.id} class="bw-button bw-select" aria-label={props.label} aria-describedby={props.describedBy} aria-invalid={props.invalid} on:keydown={ignoreComposing}>
         <Primitive.Value<SelectOption<Value>>>{(state) => state.selectedOption()?.label ?? selected().label}</Primitive.Value>
         <ChevronDown size={14} stroke-width={1.75} aria-hidden={true} />
       </Primitive.Trigger>

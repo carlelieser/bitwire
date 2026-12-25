@@ -1,4 +1,4 @@
-import { type Accessor, createContext, useContext } from "solid-js";
+import { type Accessor, createContext, createEffect, on, untrack, useContext } from "solid-js";
 
 /**
  * What covers a window that is kept under it: the Start failed screen. The window is not taken down, so what the person was
@@ -17,4 +17,28 @@ export const CoverContext = createContext<Cover>(NO_COVER);
 
 export function useCover(): Cover {
   return useContext(CoverContext);
+}
+
+/**
+ * A menu, select or popover that is open when the cover appears closes, and stays closed when the window is back; focus goes to the
+ * control that opened it then (P-163, P-145), as the window was hidden when it would have.
+ */
+export function closeUnderCover(isOpen: () => boolean, close: () => void, opener: () => HTMLElement | null | undefined): void {
+  const cover = useCover();
+  let isClosedByCover = false;
+  createEffect(
+    on(
+      cover.isOn,
+      (isOn) => {
+        if (isOn && untrack(isOpen)) {
+          isClosedByCover = true;
+          close();
+        } else if (!isOn && isClosedByCover) {
+          isClosedByCover = false;
+          opener()?.focus();
+        }
+      },
+      { defer: true },
+    ),
+  );
 }
