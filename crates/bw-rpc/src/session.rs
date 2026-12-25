@@ -15,6 +15,8 @@ use crate::{
 
 mod apart;
 mod hello;
+#[cfg(test)]
+mod hello_tests;
 mod probes;
 #[cfg(test)]
 mod scope_tests;

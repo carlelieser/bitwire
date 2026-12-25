@@ -4844,7 +4844,7 @@
         "type": "object"
       },
       "Scope": {
-        "description": "What a connection may call (ARCHITECTURE §9.1).",
+        "description": "What a connection may call (ARCHITECTURE §9.1). Scopes are not ordered:\na token carries the set of them it may be granted.",
         "enum": [
           "capture",
           "read",
@@ -5504,7 +5504,7 @@
                 "type": "null"
               }
             ],
-            "description": "The scope asked for. The engine grants the lower of it and the\nscope the token allows; when absent, what the token allows."
+            "description": "The scope asked for. The engine grants it if it is one the token\nmay be granted, and refuses the hello if not; when absent or `null`,\nthe token's default."
           }
         },
         {

@@ -6,6 +6,35 @@ use serde_json::Value;
 use super::Session;
 use crate::{Outcome, ServerConfig, catalog, parse, reply};
 
+/// The scopes a token may be granted, with no order among them, and the one
+/// it gets when it asks for none (ARCHITECTURE §9.1).
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct Grants {
+    allowed: &'static [Scope],
+    default: Scope,
+}
+
+pub(super) const SESSION: Grants = Grants {
+    allowed: &[Scope::Admin, Scope::Read, Scope::Capture],
+    default: Scope::Admin,
+};
+
+pub(super) const CAPTURE: Grants = Grants {
+    allowed: &[Scope::Capture],
+    default: Scope::Capture,
+};
+
+impl Grants {
+    /// The scope granted for `asked`: the default when absent, else `asked`
+    /// if it is one of the set, else none.
+    fn grant(&self, asked: Option<Scope>) -> Option<Scope> {
+        let Some(asked) = asked else {
+            return Some(self.default);
+        };
+        self.allowed.contains(&asked).then_some(asked)
+    }
+}
+
 impl Session {
     pub(super) fn hello(&mut self, id: Option<&Id>, params: &Value) -> Outcome {
         if id.is_none() {
@@ -15,11 +44,13 @@ impl Session {
             ));
         }
         let params: HelloParams = parse(params.clone())?;
-        let allowed = allowed_by(&self.config, &params.token)
+        let grants = grants_of(&self.config, &params.token)
             .ok_or_else(|| RpcError::new(ErrorKind::Unauthorized, "invalid token"))?;
+        let scope = grants
+            .grant(params.scope)
+            .ok_or_else(|| RpcError::new(ErrorKind::Forbidden, "scope not allowed for this token"))?;
         let version = select_version(&params.versions)
             .ok_or_else(|| RpcError::new(ErrorKind::VersionUnsupported, "no common API version"))?;
-        let scope = params.scope.map_or(allowed, |asked| asked.min(allowed));
         self.scope = Some(scope);
         reply(&HelloResult {
             version,
@@ -30,15 +61,21 @@ impl Session {
     }
 }
 
-/// The most `given` allows. It is compared with both tokens in full each
+/// What `given` may be granted. It is compared with both tokens in full each
 /// time, so neither the answer nor its timing tells which one a wrong token
-/// is nearer; the capture token is matched first, so it never allows more.
-fn allowed_by(config: &ServerConfig, given: &str) -> Option<Scope> {
+/// is nearer.
+fn grants_of(config: &ServerConfig, given: &str) -> Option<&'static Grants> {
     let is_capture = same_secret(given.as_bytes(), config.capture_token.as_bytes());
     let is_session = same_secret(given.as_bytes(), config.token.as_bytes());
+    matched(is_capture, is_session)
+}
+
+/// The capture token is matched first, so a token equal to both never
+/// allows more than capture.
+pub(super) fn matched(is_capture: bool, is_session: bool) -> Option<&'static Grants> {
     match (is_capture, is_session) {
-        (true, _) => Some(Scope::Capture),
-        (false, true) => Some(Scope::Admin),
+        (true, _) => Some(&CAPTURE),
+        (false, true) => Some(&SESSION),
         (false, false) => None,
     }
 }

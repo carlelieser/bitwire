@@ -83,8 +83,7 @@ fn version_selection_needs_a_common_version() {
 }
 
 #[test]
-fn scopes_are_ordered_and_lowercase() {
-    assert!(Scope::Admin > Scope::Control && Scope::Control > Scope::Read && Scope::Read > Scope::Capture);
+fn scopes_are_lowercase() {
     assert_eq!(serde_json::to_value(Scope::Capture).unwrap(), "capture");
 }
 

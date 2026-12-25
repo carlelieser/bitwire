@@ -59,12 +59,14 @@ pub fn find(name: &str) -> Option<&'static Method> {
     all().find(|method| method.name == name)
 }
 
-/// Whether a connection granted `granted` may call `method`.
+/// Whether a connection granted `granted` may call `method`. Each scope is
+/// its own set of methods (ARCHITECTURE §9.1); none is ranked above another.
 pub fn allows(granted: Scope, method: &Method) -> bool {
     match granted {
         Scope::Admin => true,
+        Scope::Control => method.scope != Scope::Admin,
+        Scope::Read => matches!(method.scope, Scope::Read | Scope::Capture),
         Scope::Capture => method.is_capture,
-        _ => granted >= method.scope,
     }
 }
 

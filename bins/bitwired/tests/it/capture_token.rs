@@ -61,7 +61,7 @@ async fn after_a_restart_the_new_capture_token_works_and_the_old_one_is_refused(
     let old = read_capture_token(config.data_dir()).expect("capture token");
     let opened = client(&config)
         .await
-        .hello_scoped(&old, client_info(), Scope::Admin)
+        .hello_scoped(&old, client_info(), Scope::Capture)
         .await;
     assert_eq!(opened.expect("hello").scope, Scope::Capture);
     stopped(&config, first).await;

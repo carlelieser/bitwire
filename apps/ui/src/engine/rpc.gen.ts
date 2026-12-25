@@ -2052,7 +2052,8 @@ export interface SameAdd {
 }
 
 /**
- * What a connection may call (ARCHITECTURE §9.1).
+ * What a connection may call (ARCHITECTURE §9.1). Scopes are not ordered:
+ * a token carries the set of them it may be granted.
  */
 export type Scope = "capture" | "read" | "control" | "admin";
 
@@ -2315,8 +2316,9 @@ export type Verification = "verified" | "signed" | "unsigned";
 export interface ApiHelloParams {
   client: ClientInfo;
   /**
-   * The scope asked for. The engine grants the lower of it and the
-   * scope the token allows; when absent, what the token allows.
+   * The scope asked for. The engine grants it if it is one the token
+   * may be granted, and refuses the hello if not; when absent or `null`,
+   * the token's default.
    */
   scope?: Scope;
   token: string;

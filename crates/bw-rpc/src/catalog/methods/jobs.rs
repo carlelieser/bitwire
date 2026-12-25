@@ -87,7 +87,6 @@ pub const ENGINE_AND_JOBS: [Method; 21] = [
         )
     },
     Method {
-        is_capture: true,
         params: Some(inline::<ProbeParams>),
         result: reference::<ProbeResult>,
         ..method(
@@ -158,7 +157,6 @@ pub const ENGINE_AND_JOBS: [Method; 21] = [
         ..method("job.retry", "Queues failed jobs again.", Scope::Control)
     },
     Method {
-        is_capture: true,
         params: Some(inline::<RefreshParams>),
         result: reference::<JobView>,
         ..method(

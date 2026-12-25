@@ -1,22 +1,16 @@
-//! The scope `api.hello` grants (ARCHITECTURE §9.1): the lower of the one
-//! asked for and the one the token allows. The capture token allows
-//! `capture` alone, whatever is asked; the session token allows any.
+//! The scope `api.hello` grants (ARCHITECTURE §9.1): each token carries
+//! the set of scopes it may be granted, with no order among them, and a
+//! default for a hello that asks for none. The session token may be granted
+//! `admin`, `read` or `capture` (default `admin`); the capture token
+//! `capture` alone.
 
 use bw_core::api::{ErrorKind, Response};
 use serde_json::{Value, json};
 
-use crate::support::{CAPTURE_TOKEN, Peer, TOKEN, hello, server};
+use crate::support::{CAPTURE_TOKEN, Peer, TOKEN, URL, hello, server};
 
 /// The methods a capture connection may call, written out.
-const CAPTURE: [&str; 5] = [
-    "api.hello",
-    "engine.status",
-    "job.add",
-    "job.probe",
-    "job.refreshSource",
-];
-
-const SCOPES: [&str; 4] = ["capture", "read", "control", "admin"];
+const CAPTURE: [&str; 3] = ["api.hello", "engine.status", "job.add"];
 
 fn kind(response: &Response) -> Option<ErrorKind> {
     response.error.as_ref().and_then(|error| error.kind())
@@ -55,26 +49,62 @@ async fn the_capture_token_asking_for_nothing_is_granted_capture() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn the_capture_token_is_granted_capture_whatever_it_asks_for() {
-    for asked in SCOPES {
-        let (mut peer, result) = granted(asking(CAPTURE_TOKEN, asked)).await;
+async fn the_capture_token_asking_for_capture_is_granted_capture() {
+    let (_, result) = granted(asking(CAPTURE_TOKEN, "capture")).await;
 
-        assert_eq!(result["scope"], "capture", "asked for {asked}");
-        let listed = peer.call("job.list", json!({})).await;
-        assert_eq!(kind(&listed), Some(ErrorKind::Forbidden), "asked for {asked}");
+    assert_eq!(result["scope"], "capture");
+    assert_eq!(result["methods"], json!(CAPTURE));
+}
+
+/// A hello `token` asking for `scope` is refused as not this token's, and
+/// opens no session.
+async fn refuses(token: &str, scope: &str) {
+    let mut peer = Peer::start().await;
+
+    let refused = peer.call("api.hello", asking(token, scope)).await;
+    let after = peer.call("engine.status", Value::Null).await;
+
+    let error = refused.error.expect("the hello was granted");
+    assert_eq!(error.kind(), Some(ErrorKind::Forbidden), "asked for {scope}");
+    assert_eq!(error.message, "scope not allowed for this token");
+    assert_eq!(kind(&after), Some(ErrorKind::Unauthorized), "asked for {scope}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_capture_token_asking_for_any_other_scope_is_refused() {
+    for asked in ["read", "control", "admin"] {
+        refuses(CAPTURE_TOKEN, asked).await;
     }
 }
 
 #[tokio::test(start_paused = true)]
-async fn the_session_token_is_granted_the_scope_it_asks_for() {
+async fn the_session_token_is_granted_each_scope_of_its_set() {
     let (_, unasked) = granted(hello(TOKEN, &[1])).await;
     assert_eq!(unasked["scope"], "admin");
 
-    for asked in SCOPES {
+    for asked in ["admin", "read", "capture"] {
         let (_, result) = granted(asking(TOKEN, asked)).await;
 
         assert_eq!(result["scope"], asked);
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_session_token_asking_for_control_is_refused() {
+    refuses(TOKEN, "control").await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_capture_connection_may_neither_probe_nor_refresh_a_source() {
+    let (mut peer, _) = granted(hello(CAPTURE_TOKEN, &[1])).await;
+
+    let probed = peer.call("job.probe", json!({ "input": URL })).await;
+    let refreshed = peer
+        .call("job.refreshSource", json!({ "id": "a-job", "input": URL }))
+        .await;
+
+    assert_eq!(kind(&probed), Some(ErrorKind::Forbidden));
+    assert_eq!(kind(&refreshed), Some(ErrorKind::Forbidden));
 }
 
 #[tokio::test(start_paused = true)]
