@@ -1,5 +1,4 @@
-//! `plugin.*` (PLUGINS §8): sideloaded plugins, installed, turned on and
-//! off, granted, and removed.
+//! PLUGINS §8.
 
 use std::path::PathBuf;
 
@@ -56,8 +55,7 @@ async fn install(engine: &Engine, params: Value) -> Outcome {
     reply(&PluginDone {})
 }
 
-/// `keepCredentials` asks nothing yet: no plugin can save credentials
-/// until the `credentials` import lands.
+/// `keepCredentials` is ignored: no plugin can save credentials yet.
 async fn uninstall(engine: &Engine, params: Value) -> Outcome {
     let params: PluginUninstallParams = parse(params)?;
     let id = plugin_id(&params.id)?;

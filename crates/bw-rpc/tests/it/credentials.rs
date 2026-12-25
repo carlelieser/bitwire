@@ -1,9 +1,3 @@
-//! Credentials over RPC: `job.add` takes them shared and per
-//! entry, and from a link's user name and password, which leave the link;
-//! `job.get` with `include: ["request"]` names their scheme alone;
-//! `job.update` replaces and clears them; refusals name where they are and
-//! no result, event, or error shows a user name, password, or token.
-
 use crate::support::{Peer, URL, options_only};
 use serde_json::{Value, json};
 
@@ -23,7 +17,6 @@ fn password() -> Value {
     json!({ "scheme": "password", "userName": "ann-us3r", "password": "pa55-s3cret" })
 }
 
-/// A peer whose default queue is paused, so jobs stay as they were added.
 async fn held() -> Peer {
     let mut peer = Peer::ready().await;
     for url in [URL, OTHER_SITE] {

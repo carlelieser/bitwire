@@ -1,5 +1,4 @@
-//! A file on another machine is refused as a link Bitwire can't download
-//! by every call that takes a link, before anything opens it (#464).
+//! A network path is refused as a link by every call that takes one, before anything opens it (#464).
 
 use std::sync::Arc;
 
@@ -13,7 +12,6 @@ use crate::support::{Peer, Setup, folder};
 const UNC: &str = r"\\server\share\a.torrent";
 const GONE_JOB: &str = "01HF8Q2K0000000000000000QQ";
 
-/// The refusal of a network path at `path`.
 fn network_path_at(path: &str) -> Value {
     json!({
         "kind": "unsupported_locator",
@@ -22,7 +20,6 @@ fn network_path_at(path: &str) -> Value {
     })
 }
 
-/// Each call taking `link`, with where in its params the link is.
 fn calls(link: &str) -> [(&'static str, Value, &'static str); 6] {
     [
         ("job.add", json!({ "inputs": [link] }), "inputs[0]"),
@@ -46,7 +43,6 @@ fn calls(link: &str) -> [(&'static str, Value, &'static str); 6] {
     ]
 }
 
-/// What each call answers `link` with: its error's data, or null.
 async fn refusals(peer: &mut Peer, link: &str) -> Vec<(String, Value)> {
     let mut answers = Vec::new();
     for (method, params, path) in calls(link) {

@@ -14,9 +14,8 @@ use serde_json::{Map, Value, json};
 
 use crate::catalog::{self, Method};
 
-/// Every method, `api.hello` first, with shared types under
-/// `components.schemas`. `x-error` is the shape of every refused call;
-/// OpenRPC lists errors only as fixed code and message pairs.
+/// `x-error` is the shape of every refused call; OpenRPC lists errors only as
+/// fixed code and message pairs.
 pub fn document() -> Value {
     let mut settings = SchemaSettings::draft2020_12();
     settings.definitions_path = "/components/schemas".into();
@@ -51,8 +50,7 @@ fn describe(method: &Method, generator: &mut SchemaGenerator) -> Value {
     })
 }
 
-/// What `events.subscribe` pushes; OpenRPC has no place for server-sent
-/// notifications, so they sit under an extension key.
+/// OpenRPC has no place for server-sent notifications, so they sit under an extension key.
 fn notifications(generator: &mut SchemaGenerator) -> Vec<Value> {
     let schemas = [
         ("job.added", generator.subschema_for::<JobEvent>()),
@@ -76,7 +74,6 @@ fn notifications(generator: &mut SchemaGenerator) -> Vec<Value> {
         .collect()
 }
 
-/// One content descriptor per property of a params object.
 fn by_name(params: Schema) -> Vec<Value> {
     let required: Vec<Value> = params
         .get("required")

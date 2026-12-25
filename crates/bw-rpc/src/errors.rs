@@ -1,5 +1,3 @@
-//! The wire error an application error becomes.
-
 use bw_app::{AppError, PasswordRefusal};
 use bw_core::api::settings::SettingLocked;
 use bw_core::api::{ErrorCause, ErrorData, ErrorField, ErrorKind, RefusalDetail, RpcError};
@@ -13,8 +11,6 @@ pub fn invalid_params(message: impl Into<String>) -> RpcError {
     RpcError::new(ErrorKind::InvalidParams, message)
 }
 
-/// A refused `plugin.*` call: the plugin and capability it concerns, and
-/// for an unreadable package, the parameter that named it.
 fn plugin_error(refusal: &PluginRefusal) -> RpcError {
     let mut data = ErrorData::of(AppError::plugin_kind(refusal.kind));
     data.plugin_id = refusal.plugin.as_ref().map(ToString::to_string);
@@ -38,7 +34,6 @@ fn job_error(error: AppError) -> RpcError {
     RpcError::with_data(data, error.to_string())
 }
 
-/// The typed facts `error` carries beyond its kind.
 fn fill(data: &mut ErrorData, error: &AppError) {
     match error {
         AppError::Adapter(failure) | AppError::Credentials(failure) => data.error = Some(cause(failure)),
@@ -68,8 +63,7 @@ fn fill(data: &mut ErrorData, error: &AppError) {
     }
 }
 
-/// Where a folder inside a torrent's is in `job.add`'s params: the row,
-/// as for a folder too long, when its category chose it, else the call's.
+/// The row when its category chose the folder, else the call's.
 fn folder_path(row: Option<usize>, is_by_category: bool) -> String {
     match row {
         Some(row) if is_by_category => format!("inputs[{row}]"),
@@ -77,7 +71,6 @@ fn folder_path(row: Option<usize>, is_by_category: bool) -> String {
     }
 }
 
-/// The typed data of a refused folder: where it is, and the rule it broke.
 fn refused_folder(error: &AppError, data: &mut ErrorData) {
     match error {
         AppError::Category(refusal) => {
@@ -94,8 +87,6 @@ fn refused_folder(error: &AppError, data: &mut ErrorData) {
     }
 }
 
-/// The typed data of a refused value: where it is, and the rule it broke
-/// or what its setting allows.
 fn refused_value(error: &AppError, data: &mut ErrorData) {
     match error {
         AppError::RequestOption(refusal) => {
@@ -135,7 +126,6 @@ fn refused_value(error: &AppError, data: &mut ErrorData) {
     }
 }
 
-/// The parameter a refused proxy password is about, and which rule.
 fn password_refusal(refusal: PasswordRefusal, data: &mut ErrorData) {
     let (field, detail) = match refusal {
         PasswordRefusal::Empty => (ErrorField::Password, RefusalDetail::PasswordEmpty),
@@ -146,7 +136,6 @@ fn password_refusal(refusal: PasswordRefusal, data: &mut ErrorData) {
     data.detail = Some(detail);
 }
 
-/// Why a call that reached the source failed, as a failed job says it.
 fn cause(failure: &AdapterFailure) -> ErrorCause {
     ErrorCause {
         kind: failure.kind,
@@ -156,7 +145,6 @@ fn cause(failure: &AdapterFailure) -> ErrorCause {
     }
 }
 
-/// A link or folder past its bound, at `path` in the params.
 pub fn too_long(refusal: TooLong, path: &str) -> RpcError {
     let mut data = too_long_data(refusal);
     data.path = Some(path.to_owned());

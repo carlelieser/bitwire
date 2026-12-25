@@ -1,22 +1,15 @@
-//! A Windows command line from a program and its arguments, as
-//! `CommandLineToArgvW` and the C runtime split it again
+//! Quoted so `CommandLineToArgvW` and the C runtime split it back
 //! (<https://learn.microsoft.com/en-us/cpp/c-language/parsing-c-command-line-arguments>):
-//! the program in quotes, read without escapes; each argument as it is
-//! unless it is empty or holds a space, a tab, a line break, or a quote,
-//! else in quotes, with a quote escaped by a backslash and the
-//! backslashes before a quote, or before the closing one, doubled.
+//! the program in quotes, read without escapes.
 
 use std::io;
 
 const QUOTE: u16 = b'"' as u16;
 const BACKSLASH: u16 = b'\\' as u16;
 const SPACE: u16 = b' ' as u16;
-/// What makes an argument need quotes: a space, a tab, a line feed, a
-/// vertical tab, and a quote.
 const SPLITS: [u16; 5] = [b' ' as u16, b'\t' as u16, b'\n' as u16, 0x0B, QUOTE];
 
-/// The command line, without its closing NUL. A NUL anywhere, or a quote
-/// in the program, which a file name never holds, cannot be written.
+/// A NUL anywhere, or a quote in the program (a file name never holds one), cannot be written.
 pub(super) fn command_line(program: &[u16], arguments: &[&[u16]]) -> io::Result<Vec<u16>> {
     let has_nul = std::iter::once(program)
         .chain(arguments.iter().copied())
@@ -77,7 +70,6 @@ mod tests {
         Ok(String::from_utf16(&line).expect("UTF-16"))
     }
 
-    /// Each argument and how it is written, by the documented rules.
     const QUOTED: [(&str, &str); 11] = [
         ("plain", "plain"),
         ("", r#""""#),

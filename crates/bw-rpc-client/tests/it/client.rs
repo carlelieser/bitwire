@@ -1,5 +1,3 @@
-//! The client against a scripted engine on an in-memory pipe.
-
 use bw_core::api::events::SubscribeParams;
 use bw_core::api::job::JobState;
 use bw_core::api::select::Selection;
@@ -8,7 +6,6 @@ use bw_rpc_client::{Client, ClientError, Event};
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
 
-/// Plays the engine's side: reads requests, writes scripted replies.
 struct Engine(DuplexStream);
 
 impl Engine {

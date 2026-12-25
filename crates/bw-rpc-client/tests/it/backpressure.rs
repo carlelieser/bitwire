@@ -1,10 +1,6 @@
-//! A consumer that does not read its notifications: the client stops
-//! reading the connection once 1,024 wait, and a call made then fails
-//! rather than wait for a reply it cannot read.
-//!
-//! Each test runs on one thread with paused time: the clock moves only
-//! once every task is parked, so a timeout that fires shows the reader
-//! has stopped, and broken code fails fast instead of hanging.
+//! Paused time moves the clock only once every task is parked, so a timeout
+//! that fires shows the reader has stopped, and broken code fails fast
+//! instead of hanging.
 
 use std::time::Duration;
 

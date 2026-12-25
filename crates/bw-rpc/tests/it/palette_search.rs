@@ -1,7 +1,4 @@
-//! What the command palette's Downloads group reads: `job.list` with the
-//! query, `limit` 5, and the sort `added` descending (FEATURES §5
-//! "Command palette"): the newest five matches of the engine's search,
-//! whatever the window holds.
+//! The command palette's Downloads group reads this `job.list` shape (FEATURES §5 "Command palette").
 
 use crate::support::Peer;
 use serde_json::{Value, json};

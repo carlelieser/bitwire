@@ -1,9 +1,6 @@
-//! Where a method's result may hold text of any value: each field of its
-//! schema whose type is a string with no fixed list of values.
-
 use serde_json::Value;
 
-/// The paths of `method`'s free texts, such as `plugins[].id`, sorted.
+/// Free texts are string fields with no fixed list of values.
 pub fn free_texts(method: &str) -> Vec<String> {
     let document = bw_rpc::openrpc_document();
     let methods = document["methods"].as_array().expect("methods");

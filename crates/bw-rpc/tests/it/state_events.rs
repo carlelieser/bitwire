@@ -1,8 +1,3 @@
-//! `job.state` tells each change once, in order, with its own `previous`
-//! and `current`: a subscriber that is slow to be told of a job's changes
-//! is told every one, and each names the states of the change, not the
-//! job's state when it is sent.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -13,15 +8,13 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
 
 use crate::support::{Example, Setup, TOKEN, URL, boot, hello};
 
-/// Longer than anything here waits for; time is paused, so it passes only
-/// once nothing but time is left to happen.
+/// Time is paused, so this passes only once nothing but time is left to happen.
 const PATIENCE: Duration = Duration::from_secs(2 * 60 * 60);
 /// About one message: a client that does not read holds the server's writes.
 const PIPE_BYTES: usize = 512;
 /// Enough `job.added` events to hold the slow subscriber's feed in a send.
 const FILLERS: usize = 8;
 
-/// A connection that reads only when told to.
 struct Connection {
     stream: DuplexStream,
     next_id: i64,
@@ -50,7 +43,6 @@ impl Connection {
         tokio::time::timeout(PATIENCE, read).await.expect("a message")
     }
 
-    /// The call's result, skipping notifications that arrive first.
     async fn call(&mut self, method: &str, params: Value) -> Value {
         self.next_id += 1;
         let id = self.next_id;
@@ -68,8 +60,6 @@ impl Connection {
         }
     }
 
-    /// Reads until an event `is_last`; the `job.state` events told of `id`
-    /// on the way.
     async fn changes_until(&mut self, id: &Value, is_last: impl Fn(&Value) -> bool) -> Vec<Value> {
         let mut changes = Vec::new();
         loop {
@@ -84,7 +74,6 @@ impl Connection {
     }
 }
 
-/// The `(previous, current)` of each change.
 fn pairs(changes: &[Value]) -> Vec<(String, String)> {
     let name = |state: &Value| state.as_str().expect("a state").to_owned();
     changes
@@ -93,7 +82,6 @@ fn pairs(changes: &[Value]) -> Vec<(String, String)> {
         .collect()
 }
 
-/// A subscriber whose feed is held in a send, and a connection to add with.
 async fn held_subscriber_and_adder(protocol: Arc<Example>) -> (Connection, Connection) {
     let setup = Setup {
         bounds: Bounds {
@@ -129,7 +117,6 @@ async fn held_subscriber_and_adder(protocol: Arc<Example>) -> (Connection, Conne
     (slow, adder)
 }
 
-/// Holds the slow subscriber, until `queue.create` of "After" is told.
 async fn told_after(slow: &mut Connection, adder: &mut Connection, id: &Value) -> Vec<Value> {
     adder
         .call("queue.create", json!({ "name": "After", "maxActive": 1 }))

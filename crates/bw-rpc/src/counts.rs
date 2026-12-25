@@ -1,5 +1,3 @@
-//! `job.counts`: the numbers beside the sidebar's items.
-
 use bw_app::Engine;
 use bw_core::api::counts::CountsResult;
 

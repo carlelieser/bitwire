@@ -1,8 +1,4 @@
-//! The bounds of `job.add`'s plugin values (PLUGINS §7.5 "Bounds"):
-//! at most 1 key in an entry's `answers`, 16 in an entry's or the call's
-//! `stepOptions`, 64 fields in one section's values, and each value at
-//! most 4,096 characters, counted as Unicode scalar values, or 1,000
-//! items. Past a bound is `invalid_params` with `data.path` where it is.
+//! The bounds of `job.add`'s plugin values (PLUGINS §7.5 "Bounds"); characters count as Unicode scalar values.
 
 use serde_json::{Map, Value, json};
 
@@ -13,7 +9,6 @@ const STEP: &str = "plugin:dev.example.releases/unpack";
 /// An astral character: one scalar value, two UTF-16 units, four bytes.
 const EMOJI: &str = "\u{1F600}";
 
-/// `count` extensions, each with `values`.
 fn extensions(count: usize, values: &Value) -> Value {
     let map: Map<String, Value> = (0..count)
         .map(|n| (format!("plugin:dev.example.p{n}/main"), values.clone()))
@@ -21,12 +16,10 @@ fn extensions(count: usize, values: &Value) -> Value {
     Value::Object(map)
 }
 
-/// One entry of `URL` whose `map` is `values`.
 fn entry(map: &str, values: Value) -> Value {
     json!({ "inputs": [{ "input": URL, map: values }] })
 }
 
-/// One entry whose answers give the resolver's `field` as `value`.
 fn answered(field: &str, value: Value) -> Value {
     entry("answers", json!({ RESOLVER: { field: value } }))
 }
@@ -35,7 +28,6 @@ fn at_field(map: &str, key: &str, field: &str) -> String {
     format!(r#"{map}["{key}"]["{field}"]"#)
 }
 
-/// Asserts that `params` are refused at `path` and add nothing.
 async fn assert_refused_at(peer: &mut Peer, params: Value, path: &str) {
     let error = peer.call("job.add", params).await.error.expect("refused");
 
@@ -43,7 +35,6 @@ async fn assert_refused_at(peer: &mut Peer, params: Value, path: &str) {
     assert_eq!(peer.ok("job.counts", json!({})).await["all"], json!(0));
 }
 
-/// Asserts that `params` add their job, though an earlier one has its input.
 async fn assert_taken(peer: &mut Peer, mut params: Value) {
     params["onDuplicate"] = json!("add");
     let added = peer.call("job.add", params).await;

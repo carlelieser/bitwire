@@ -1,7 +1,3 @@
-//! What a client trusts before it sends the engine anything: a
-//! data folder the engine's walk refuses is not read; a token or record
-//! that is a link, a FIFO, or open to others is refused; and a program at
-//! the endpoint that runs as another user is sent nothing.
 #![cfg(unix)]
 
 use std::os::unix::fs::PermissionsExt;
@@ -16,7 +12,6 @@ use tokio::net::UnixListener;
 
 use crate::support::write_private;
 
-/// A data folder holding a private token, in a folder of `mode`.
 fn data_in(mode: u32) -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().expect("temp dir");
     let open = dir.path().join("open");
@@ -28,7 +23,6 @@ fn data_in(mode: u32) -> (tempfile::TempDir, PathBuf) {
     (dir, data)
 }
 
-/// The refusal and reason `error` carries as a distrusted folder.
 fn folder_refusal(error: &std::io::Error) -> (Refusal, String) {
     match Distrust::of(error) {
         Some(Distrust::Folder { refusal, reason, .. }) => (*refusal, reason.clone()),
@@ -108,9 +102,7 @@ fn a_data_folder_not_there_is_not_made_and_reads_as_absent() {
     assert!(!data.exists(), "made the data folder");
 }
 
-/// #565: a refused file ends with the engine's own status for a data
-/// folder it couldn't read or make private, and is named by its role,
-/// never by a path, so error text and logs carry no home folder.
+/// #565: named by its role, never a path, so errors and logs carry no home folder.
 #[test]
 fn a_refused_file_has_the_engines_status_and_is_named_by_its_role_alone() {
     let (_dir, data) = data_in(0o700);
@@ -137,9 +129,7 @@ fn a_refused_file_has_the_engines_status_and_is_named_by_its_role_alone() {
     }
 }
 
-/// A client walks again at every read, so a folder it found absent and
-/// that then appears under a folder others can change is refused, never
-/// read as still absent.
+/// The walk repeats at every read, so a folder first found absent is not remembered as absent.
 #[test]
 fn a_folder_read_as_absent_is_walked_again_at_the_next_read() {
     let dir = tempfile::tempdir().expect("temp dir");
@@ -164,7 +154,6 @@ fn mkfifo(path: &Path) {
     assert!(made.success(), "mkfifo {}", path.display());
 }
 
-/// Tells every program it is another user's.
 struct AnotherUser;
 
 impl PeerCheck for AnotherUser {

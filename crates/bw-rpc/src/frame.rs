@@ -5,7 +5,6 @@ use bw_core::api::{
 };
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
-/// The next message, or `None` when the peer closed between messages.
 pub async fn read<R: AsyncRead + Unpin>(reader: &mut R) -> io::Result<Option<Vec<u8>>> {
     let mut header = [0; 4];
     match reader.read_exact(&mut header).await {
@@ -27,9 +26,8 @@ pub async fn write<W: AsyncWrite + Unpin>(writer: &mut W, message: &[u8]) -> io:
     writer.flush().await
 }
 
-/// `response` as one message of at most `max_bytes`. A reply too large
-/// for one is answered with an error in its place, so no reply breaks the
-/// connection.
+/// A reply too large is answered with an error in its place, so no reply breaks
+/// the connection.
 pub fn response_bytes(response: &Response, max_bytes: usize) -> io::Result<Vec<u8>> {
     let bytes = serde_json::to_vec(response).map_err(io::Error::other)?;
     if bytes.len() <= max_bytes {

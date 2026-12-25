@@ -1,7 +1,3 @@
-//! A plugin host with two plugins installed, listed out of id order, each
-//! with a name, a description, a publisher, and pages that no report may
-//! hold.
-
 use std::path::PathBuf;
 
 use async_trait::async_trait;
@@ -10,7 +6,7 @@ use bw_core::plugin::{PluginChange, PluginId};
 use bw_core::ports::{Grant, PluginInstall, PluginRefusal, PluginsPort};
 use bw_testkit::fakes::NoPlugins;
 
-/// Texts of the listed plugins other than their ids and versions.
+/// No report may hold these.
 pub const KEPT_OUT: [&str; 4] = [
     "Sentinel Name",
     "sentinel-desc",

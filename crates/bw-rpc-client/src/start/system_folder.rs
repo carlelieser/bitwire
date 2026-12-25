@@ -1,19 +1,13 @@
-//! The folder an engine started on Windows works in (#519): the system's
-//! own Windows folder, as `GetSystemWindowsDirectoryW` gives it, which no
-//! user can change, never the temporary folder, which `TMP` or `TEMP`
-//! names and anyone may point anywhere. The engine is given only absolute
-//! folders, so where it works changes nothing it reads.
+//! The system Windows folder, which no user can change, never `TMP`/`TEMP`,
+//! which anyone may point anywhere (#519).
 
 use std::io;
 
-/// The UTF-16 characters a first read is given room for.
 const ROOM: usize = 260;
 
-/// The folder `read` writes, NUL-ended for `CreateProcessW`. `read` is
-/// `GetSystemWindowsDirectoryW` over a buffer: it gives the characters it
-/// wrote, without the NUL; or, when the buffer is too small, the room it
-/// needs, with the NUL; or 0 when it failed. One more read is made with
-/// the room asked for; a second shortfall is refused.
+/// `read` is `GetSystemWindowsDirectoryW`: it returns the characters written
+/// (no NUL), or when too small the room needed (with NUL), or 0 on failure.
+/// One more read gets the room asked for; a second shortfall is refused.
 pub(crate) fn system_folder(mut read: impl FnMut(&mut [u16]) -> u32) -> io::Result<Vec<u16>> {
     let mut buffer = vec![0; ROOM];
     for _ in 0..2 {
@@ -31,7 +25,6 @@ pub(crate) fn system_folder(mut read: impl FnMut(&mut [u16]) -> u32) -> io::Resu
     Err(io::Error::other("the Windows folder's path kept growing"))
 }
 
-/// The system's Windows folder, NUL-ended.
 #[cfg(windows)]
 #[allow(unsafe_code, reason = "GetSystemWindowsDirectoryW has no safe wrapper")]
 pub(crate) fn windows_folder() -> io::Result<Vec<u16>> {
@@ -48,7 +41,6 @@ pub(crate) fn windows_folder() -> io::Result<Vec<u16>> {
 mod tests {
     use super::*;
 
-    /// A read that writes `folder` where it fits, as the system call does.
     fn writing(folder: &str) -> impl FnMut(&mut [u16]) -> u32 {
         let folder: Vec<u16> = folder.encode_utf16().collect();
         move |buffer: &mut [u16]| {

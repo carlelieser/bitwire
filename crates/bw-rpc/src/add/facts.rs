@@ -1,16 +1,12 @@
-//! An entry's facts on `job.add` (PLUGINS §7.5): what its probe found, held to
-//! `job.probe`'s bounds, and kept with its row so a row sent again with other facts is another add.
+//! PLUGINS §7.5. Kept with the row, so a row sent again with other facts is another add.
 
 use bw_app::Facts;
 use bw_core::api::add::{AddEntry, AddInput};
 use bw_core::api::{ErrorData, ErrorKind, RpcError};
 use bw_core::text_bounds::{self, JobText};
 
-/// Why a fact was refused, without it.
 const PAST_BOUND: &str = "a fact is past the bound job.probe gives it";
 
-/// The facts of `input`, at `inputs[index]`, or the refusal of the first
-/// past its bound: `suggestedName`, `mime`, then `size`.
 pub(super) fn of(index: usize, input: &AddInput) -> Result<Facts, RpcError> {
     let AddInput::Entry(entry) = input else {
         return Ok(Facts::default());
@@ -30,7 +26,6 @@ pub(super) fn of(index: usize, input: &AddInput) -> Result<Facts, RpcError> {
     })
 }
 
-/// The first text fact longer than `job.probe` gives it.
 fn long_text(entry: &AddEntry) -> Option<&'static str> {
     let texts = [
         ("suggestedName", JobText::Name, &entry.suggested_name),

@@ -1,12 +1,9 @@
-//! An entry's facts on `job.add` (PLUGINS §7.5):
-//! checked against `job.probe`'s bounds, and part of the row its add key
-//! is held for (ARCHITECTURE §9.2), as is starting paused.
+//! An entry's facts on `job.add` (PLUGINS §7.5, ARCHITECTURE §9.2).
 
 use crate::support::keyed::{KEY, job_count, refusal, refused_key};
 use crate::support::{Peer, URL};
 use serde_json::{Value, json};
 
-/// A keyed row of `URL` that its probe named `name`.
 fn named(name: &str) -> Value {
     json!({ "input": URL, "key": KEY, "suggestedName": name, "mime": "application/zip", "size": 12 })
 }
@@ -16,7 +13,6 @@ fn past_u64() -> Value {
     serde_json::from_str("18446744073709551616").expect("a number")
 }
 
-/// Asserts that a row whose `fact` is `value` is refused at its path.
 async fn assert_fact_refused(peer: &mut Peer, fact: &str, value: Value) {
     let row = json!({ "input": URL, fact: value });
 

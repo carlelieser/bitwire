@@ -1,6 +1,3 @@
-//! The pipe's access list read back from the system, for the instance
-//! made at bind and for the one made after an accept.
-
 use std::os::windows::io::AsRawHandle;
 use std::ptr::null_mut;
 
@@ -19,7 +16,6 @@ fn endpoint(tag: &str) -> Endpoint {
     Endpoint::Pipe(format!(r"\\.\pipe\bw-rpc-test-{}-{tag}", std::process::id()))
 }
 
-/// The access list of the pipe instance waiting for the next client, as SDDL.
 fn waiting_access_list(inner: &Inner) -> String {
     let mut descriptor: PSECURITY_DESCRIPTOR = null_mut();
     // SAFETY: the handle is open while `inner` is borrowed; only the

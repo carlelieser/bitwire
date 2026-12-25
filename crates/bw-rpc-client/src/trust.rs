@@ -1,9 +1,6 @@
-//! What a client trusts before it sends the engine anything: the
-//! data folder, which must pass the engine's own walk before a file in it
-//! is read; each file the engine left there, read only when it is the
-//! user's own private regular file, never through a link; and the program
-//! answering at the endpoint, which must run as this user before the token
-//! is sent to it.
+//! Checks run before the token is sent: the data folder passes the engine's
+//! walk, files are the user's own private regular files, and the endpoint's
+//! program runs as this user.
 
 use std::fmt;
 use std::io;
@@ -13,35 +10,24 @@ use bw_core::exit::{Refusal, Refused};
 use bw_core::paths::Endpoint;
 use bw_private::{CheckedFolder, FileRefusal, Refusal as Walked};
 
-/// Why a client did not trust what it found. It travels as the
-/// [`io::Error`] of the call that met it, `PermissionDenied`, and is read
-/// back with [`Distrust::of`].
+/// Travels as a `PermissionDenied` [`io::Error`]; read back with [`Distrust::of`].
 #[derive(Debug)]
 pub enum Distrust {
-    /// The data folder, or a file in it, does not pass: the refusal the
-    /// engine's start gives such a folder, its reason, and for a link of
-    /// another user's above it, how far above it is, as the engine marks
-    /// it.
     Folder {
         refusal: Refusal,
         reason: String,
         depth: Option<usize>,
-        /// The file the engine left that was refused, by name; none when
-        /// the folder itself was.
+        /// None when the folder itself was refused.
         file: Option<String>,
     },
-    /// The program answering at `endpoint` runs as another user: nothing
-    /// was sent to it.
     EngineNotYours { endpoint: Endpoint },
 }
 
 impl Distrust {
-    /// The distrust `error` carries; none for any other error.
     pub fn of(error: &io::Error) -> Option<&Self> {
         error.get_ref()?.downcast_ref()
     }
 
-    /// Its typed kind, as the engine's marks are written.
     pub fn kind(&self) -> &'static str {
         match self {
             Self::EngineNotYours { .. } => "engine_not_yours",
@@ -55,8 +41,6 @@ impl Distrust {
         }
     }
 
-    /// A refused folder as the engine would mark it, for the sentence
-    /// `bw_core::exit` words it in; none for any other distrust.
     pub fn marked(&self) -> Option<Refused> {
         let Self::Folder {
             refusal,
@@ -97,8 +81,7 @@ impl From<Distrust> for io::Error {
     }
 }
 
-/// The data folder at `data_dir`, checked by the engine's walk and held
-/// (#489); `NotFound` when it is not there, for the engine to make.
+/// Held after the engine's walk (#489); `NotFound` is left for the engine to make.
 fn folder(data_dir: &Path) -> io::Result<CheckedFolder> {
     match CheckedFolder::open(data_dir) {
         Ok(folder) => Ok(folder),
@@ -139,8 +122,6 @@ fn walk_distrust(walked: Walked) -> Distrust {
 
 const FOREIGN: &str = "it belongs to another user of this computer";
 
-/// The text of the file `name` the engine left in the data folder,
-/// once the folder passes; `NotFound` when either is not there.
 pub(crate) fn read(data_dir: &Path, name: &str) -> io::Result<String> {
     let bytes = bw_private::read_private(&folder(data_dir)?, name).map_err(|refused| match refused {
         FileRefusal::Unread(error) => error,

@@ -11,7 +11,6 @@ async fn add(peer: &mut Peer, input: &str) -> Value {
     added["jobs"][0]["id"].clone()
 }
 
-/// Waits for `id` to reach `state`, from a subscription opened earlier.
 async fn wait_for_state(peer: &mut Peer, id: &Value, state: &str) {
     loop {
         let event = peer.notification_named("job.state").await;
@@ -192,7 +191,6 @@ async fn bad_commands_are_refused_with_their_kind() {
     );
 }
 
-/// The kind and rule of a refusal of an unspecified address.
 fn unspecified(response: bw_core::api::Response) -> (Option<ErrorKind>, Value) {
     let refused = kind(&response);
     let rule = response.error.map(|error| error.data["rule"].clone());

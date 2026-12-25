@@ -1,9 +1,3 @@
-//! A row whose file path would pass a job's folder bound: one that
-//! category sorting would put too deep is added in the folder it has
-//! without its category's, and says so; one whose own folder and name are
-//! too long together is refused at its row, and `job.previewNames` names
-//! that refusal for the row instead of refusing the call.
-
 use bw_core::api::{ErrorKind, Response};
 use bw_core::text_bounds::MAX_DIRECTORY_BYTES;
 use bw_testkit::fakes::MemoryStorage;
@@ -14,7 +8,6 @@ use crate::text_bounds::long_folder;
 
 const ARCHIVE: &str = "https://example.com/files/a.zip";
 
-/// A peer whose default folder is `len` bytes, with category sorting on.
 async fn sorting_into(default: &str) -> Peer {
     let mut peer = Peer::ready_on(MemoryStorage::default().with_folder(default)).await;
     let sorted = json!({ "storage.default_dir": default, "storage.sort_by_category": true });
@@ -22,7 +15,6 @@ async fn sorting_into(default: &str) -> Peer {
     peer
 }
 
-/// The too-long refusal of the row at `inputs[0]`, as `bytes` long.
 fn assert_row_refused(error: &Value, bytes: usize) {
     assert_eq!(error["code"], json!(ErrorKind::InvalidInput.code()), "{error}");
     assert_eq!(error["data"]["path"], json!("inputs[0]"), "{error}");

@@ -1,7 +1,4 @@
-//! Idle exit through `serve`: each accepted connection is a client, and
-//! once the engine has had none and no work for `engine.idle_exit` (10
-//! minutes by default), serving stops as `engine.shutdown` stops it and no
-//! connection is accepted after.
+//! Once the engine has had no client and no work for `engine.idle_exit`, `serve` stops as `engine.shutdown` does.
 
 use std::io;
 use std::sync::Arc;
@@ -16,11 +13,9 @@ use tokio::task::JoinHandle;
 use tokio::time::{Instant, sleep, timeout};
 
 const GRACE: Duration = Duration::from_secs(10 * 60);
-/// Longer than any wait here, on paused time, which moves only once every
-/// task waits.
+/// Paused time moves only once every task waits.
 const PATIENCE: Duration = Duration::from_secs(2 * 60 * 60);
 
-/// Connections handed over in memory; none come once the test lets go.
 struct Pipes(mpsc::Receiver<DuplexStream>);
 
 impl Accept for Pipes {
@@ -51,7 +46,6 @@ async fn serving() -> Serving {
 }
 
 impl Serving {
-    /// Connects a client, which stays until the returned end is dropped.
     async fn connect(&self) -> Result<DuplexStream, &'static str> {
         let (client, server) = tokio::io::duplex(1024);
         self.connect.send(server).await.map_err(|_| "refused")?;

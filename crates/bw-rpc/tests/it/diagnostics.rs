@@ -1,8 +1,3 @@
-//! `engine.diagnostics` over the wire: the same bytes for
-//! the same state, changed settings shown by their key's kind, plugins by
-//! id with nothing but their version and state, uptime on the engine's
-//! clock, and a result whose free texts are a closed list.
-
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -26,7 +21,6 @@ fn object(value: Value) -> Map<String, Value> {
     map
 }
 
-/// A file and a policy that change five settings, one of each kind.
 fn changed_layers() -> Layers {
     let elsewhere = folder().join("elsewhere").display().to_string();
     let values = json!({
@@ -57,7 +51,6 @@ async fn report(peer: &mut Peer) -> String {
     serde_json::to_string(&report).expect("serializes")
 }
 
-/// The reply as the wire carries it, each object's keys sorted by name.
 const EXPECTED: &str = concat!(
     r#"{"changedSettings":["#,
     r#"{"key":"connections.per_job","shown":"value","value":16},"#,

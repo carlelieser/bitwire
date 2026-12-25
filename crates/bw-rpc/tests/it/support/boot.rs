@@ -1,5 +1,3 @@
-//! The engine and server config a test connection is served by.
-
 use std::sync::Arc;
 
 use bw_app::{Engine, Layers, Ports, Settings};
@@ -19,32 +17,24 @@ impl EventSink for Broadcast {
     }
 }
 
-/// What a test's engine and server start with besides their protocol and
-/// storage.
 #[derive(Default)]
 pub struct Setup {
-    /// Where the engine keeps its request-context key.
     pub credentials: Arc<MemoryCredentials>,
-    /// Read over the default settings.
     pub layers: Layers,
     pub bounds: Bounds,
-    /// The jobs and queues the engine finds as it starts.
     pub state: Arc<MemoryState>,
-    /// How many events each subscriber's buffer holds; the engine's
-    /// `SUBSCRIBER_BUFFER` when absent.
+    /// The engine's `SUBSCRIBER_BUFFER` when absent.
     pub subscriber_buffer: Option<usize>,
-    /// The plugins the engine runs; none when absent.
+    /// None when absent.
     pub plugins: Option<Arc<dyn PluginsPort>>,
-    /// The system's drive letters; every one local when absent.
+    /// Every drive is local when absent.
     pub drives: Option<Arc<dyn DrivesPort>>,
 }
 
-/// A server for an engine over `protocol` and `storage`.
 pub async fn server(protocol: Arc<Example>, storage: Arc<MemoryStorage>) -> Arc<ServerConfig> {
     boot(protocol, storage, Setup::default()).await
 }
 
-/// A server for an engine over `protocol` and `storage`, started with `setup`.
 pub async fn boot(protocol: Arc<Example>, storage: Arc<MemoryStorage>, setup: Setup) -> Arc<ServerConfig> {
     let (sender, _) = broadcast::channel(setup.subscriber_buffer.unwrap_or(SUBSCRIBER_BUFFER));
     let credentials = setup.credentials;

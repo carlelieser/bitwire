@@ -1,8 +1,3 @@
-//! `settings.get`, `settings.patch`, `settings.reset`,
-//! `engine.setLimits`, which sets `limits.download`,
-//! `history.countExpired`, which counts what a `history.retention` would
-//! remove, and `proxy.setPassword` and `proxy.clearPassword`.
-
 use bw_app::{AppError, Engine};
 use bw_core::api::engine::{EngineLimits, SetLimitsParams};
 use bw_core::api::history::CountExpiredParams;
@@ -15,7 +10,6 @@ use serde_json::Value;
 use crate::errors::app_error;
 use crate::{Outcome, parse, reply};
 
-/// Answers a `settings.*` method.
 pub async fn call(engine: &Engine, method: &str, params: Value) -> Outcome {
     match method {
         "settings.get" => get(engine),
@@ -32,10 +26,8 @@ fn get(engine: &Engine) -> Outcome {
     reply(&engine.settings())
 }
 
-/// A value of the right JSON type that the params' types still refuse, a
-/// choice that is none or a number past the wire type, is refused as the
-/// key's own rule words it, with its typed data; any other stays a refusal
-/// of the params.
+/// A value of the right JSON type that the params' types still refuse is
+/// refused as the key's own rule words it; any other stays a refusal of the params.
 async fn patch(engine: &Engine, params: Value) -> Outcome {
     refuse_read_only(&params)?;
     let patch: SettingsPatch =
@@ -44,7 +36,6 @@ async fn patch(engine: &Engine, params: Value) -> Outcome {
     reply(&view)
 }
 
-/// A key `settings.get` shows but no client sets, named as such.
 fn refuse_read_only(params: &Value) -> Result<(), RpcError> {
     let named = READ_ONLY_KEYS.into_iter().find(|key| params.get(key).is_some());
     let Some(key) = named else {
@@ -97,7 +88,6 @@ pub async fn count_expired(engine: &Engine, params: Value) -> Outcome {
     reply(&counted)
 }
 
-/// `proxy.setPassword` and `proxy.clearPassword`.
 pub async fn proxy(engine: &Engine, method: &str, params: Value) -> Outcome {
     match method {
         "proxy.setPassword" => set_proxy_password(engine, params).await,

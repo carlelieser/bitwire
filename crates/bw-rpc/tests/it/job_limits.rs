@@ -1,7 +1,3 @@
-//! A job's own `downloadLimit`: given to `job.add` shared and per entry,
-//! changed and cleared with `job.update`, shown in the job's view, and
-//! refused out of range with the rule and where it is.
-
 use crate::support::{Peer, URL};
 use serde_json::{Value, json};
 
@@ -9,7 +5,6 @@ const BODY: &[u8] = b"twelve bytes";
 const OTHER: &str = "https://example.com/other.bin";
 const THIRD: &str = "https://example.com/third.bin";
 
-/// A peer whose default queue is paused, so jobs stay as they were added.
 async fn held() -> Peer {
     let mut peer = Peer::ready().await;
     for url in [URL, OTHER, THIRD] {

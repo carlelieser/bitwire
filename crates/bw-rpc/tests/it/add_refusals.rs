@@ -1,18 +1,13 @@
-//! The order `job.add` refuses a batch with several faults in (ARCHITECTURE
-//! §9.2): the call's options, then every row's own options in row order,
-//! then the engine's checks of each row in row order.
+//! The order `job.add` refuses a batch with several faults in (ARCHITECTURE §9.2).
 
 use crate::support::{Peer, URL};
 use serde_json::{Value, json};
 
-/// An input no protocol of the test engine takes, and not a torrent, which
-/// the torrent gate refuses before the engine looks.
+/// Not a torrent, which the torrent gate refuses before the engine looks.
 const UNSUPPORTED: &str = "gopher://nowhere.invalid/file.bin";
 const PLAIN: &str = "http://example.com/file.bin";
 const GONE_QUEUE: &str = "01HF8Q2K0000000000000000QQ";
 
-/// One batch and the refusal it gets: its data, and a word of the message
-/// where the data names no place.
 struct Case {
     what: &'static str,
     params: Value,
@@ -69,7 +64,6 @@ fn signed_in(input: &str) -> Value {
     json!({ "input": input, "options": { "credentials": password() } })
 }
 
-/// The call's options and each row's own come before any row's input.
 fn option_cases() -> Vec<Case> {
     let shared_overwrite = json!({ "inputs": [UNSUPPORTED], "options": { "conflict": "overwrite" } });
     let own_overwrite =
@@ -110,7 +104,6 @@ fn option_cases() -> Vec<Case> {
     ]
 }
 
-/// The engine's checks, row by row: the name, the input, the queue.
 fn engine_cases() -> Vec<Case> {
     let named = |name: &str| json!({ "input": URL, "name": name });
     vec![
@@ -147,7 +140,6 @@ fn engine_cases() -> Vec<Case> {
     ]
 }
 
-/// A link a protocol would take but whose host names none.
 fn unspecified_case() -> Case {
     Case::new(
         "an unspecified address, which names no host",

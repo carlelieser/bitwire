@@ -1,5 +1,3 @@
-//! Opening a session: the token files, and the scope a hello asks for.
-
 use std::path::Path;
 
 use bw_core::api::{ClientInfo, Scope, frame_header, frame_len};
@@ -15,7 +13,6 @@ fn client_info() -> ClientInfo {
     }
 }
 
-/// Reads one request and answers it as a hello granting `scope`.
 async fn welcome(engine: &mut DuplexStream, scope: &str) -> Value {
     let mut header = [0; 4];
     engine.read_exact(&mut header).await.expect("read");
@@ -73,7 +70,6 @@ async fn a_plain_hello_asks_for_no_scope() {
     assert!(!params.contains_key("scope"), "{params:?}");
 }
 
-/// Writes `text` to `path`, created with `mode` on Unix.
 fn write(path: &Path, text: &str, mode: u32) {
     let mut options = std::fs::File::options();
     options.create(true).truncate(true).write(true);

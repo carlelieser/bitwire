@@ -1,8 +1,6 @@
-//! `job.list`'s cursor. In the default order it is the last job's id;
-//! sorted, it is `<by>.<direction>.<id>.<key>`, the key being what the
-//! last job sorted at, so the next page starts where the last ended even
-//! if that job changed or went. A cursor of another order, or a malformed
-//! one, is refused with `data.field` `cursor` rather than read as this one.
+//! Default order: the last job's id. Sorted: `<by>.<direction>.<id>.<key>`, the
+//! key being what the last job sorted at, so the next page starts right even
+//! if that job changed or went.
 
 use bw_core::api::{ErrorData, ErrorField, ErrorKind, RpcError};
 use bw_core::job::JobState;
@@ -11,7 +9,6 @@ use bw_core::time::Timestamp;
 
 use crate::jobs::job_id;
 
-/// The cursor of a page that ends at `last`, whose key is of `order.by`.
 pub fn encode(last: &JobCursor, order: JobOrder) -> String {
     let key = match &last.key {
         SortKey::Id => return last.id.to_string(),
@@ -25,9 +22,7 @@ pub fn encode(last: &JobCursor, order: JobOrder) -> String {
     format!("{}.{}.{key}", prefix(order), last.id)
 }
 
-/// The cursor `text` names in `order`. Its key is of `order.by` and its
-/// direction `order.direction`, so the store never finds it of another
-/// order; text of another order is refused here instead.
+/// A cursor of another order is refused here, so the store never sees one.
 pub fn decode(text: &str, order: JobOrder) -> Result<JobCursor, RpcError> {
     let sorted: Vec<&str> = text.splitn(4, '.').collect();
     let [by, direction, id, key] = sorted[..] else {

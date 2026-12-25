@@ -32,7 +32,6 @@ function frameBytes(request: Request): Result<number, EncodeError> {
   }
 }
 
-/** Checks a request against the protocol's bounds before the port carries it. */
 export function encodeRequest(request: Request): Result<Request, EncodeError> {
   if (!isId(request.id)) return { ok: false, error: { kind: "bad_id", id: request.id } };
   if (request.type === "open" && !ROUTE.test(request.route)) {
@@ -60,7 +59,6 @@ function decodeOutcome(body: Record<string, unknown>): Result<Outcome, DecodeErr
   return error.ok ? { ok: true, value: { type: "error", error: error.value } } : error;
 }
 
-/** Reads one message the host sent: `{ id, result }` or `{ id, error }`, nothing else. */
 export function decodeReply(value: unknown): Result<Reply, DecodeError> {
   if (!isRecord(value)) return malformed("reply is not an object");
   const { id, ...body } = value;

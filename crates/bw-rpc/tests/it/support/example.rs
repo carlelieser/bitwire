@@ -1,6 +1,3 @@
-//! The protocol the RPC tests run against: [`Example`], serving registered
-//! bodies and answering every probe with [`ANSWER`].
-
 use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use std::time::Duration;
 
@@ -16,27 +13,20 @@ use bw_testkit::fakes::{FNV1A_64, MemoryProtocol};
 use bytes::Bytes;
 use url::Url;
 
-/// Claims every URL of `example.com` and its subdomains: serves registered bodies,
-/// answers 404 for the rest, never answers a probe under `/hang/`, so
-/// those jobs stay running until a command stops them, never answers a
-/// request for a file under `/slow/` other than [`SLOW`] itself, and
-/// reports a probe under `/moved/` as redirected to [`MOVED_TO`], and
-/// answers a probe under `/unsized/` without a size and stalls once it has
-/// sent its body, so a job there holds bytes and no size. Each
-/// response under `/bad/` sends other bytes than the last, under a content
-/// digest none of them match. A probe under `/quiet/` is answered 503 with
-/// `Retry-After: 30`. It counts the probes it gets.
+/// Serves registered bodies under `example.com` and 404s the rest. Special paths: `/hang/` probes
+/// never answer, so those jobs stay running until stopped; `/slow/` requests never answer except
+/// [`SLOW`]; `/moved/` probes redirect to [`MOVED_TO`]; `/unsized/` has no size and stalls after
+/// its body; `/bad/` sends other bytes each time under a digest none match; `/quiet/` probes get
+/// 503 with `Retry-After: 30`.
 #[derive(Default)]
 pub struct Example(pub(super) MemoryProtocol, AtomicU8, AtomicUsize);
 
 impl Example {
-    /// Serves `body` at `url`.
     pub fn serve(&self, url: &str, body: &[u8]) {
         let locator = Locator::parse(url).expect("test URL");
         self.0.serve(&locator, body.to_vec());
     }
 
-    /// The probes it got so far, answered or not.
     pub fn probes(&self) -> usize {
         self.2.load(Ordering::SeqCst)
     }
@@ -48,7 +38,7 @@ pub const BAD: &str = "https://example.com/bad/file.bin";
 pub const MOVED: &str = "https://example.com/moved/file.bin";
 pub const UNSIZED: &str = "https://example.com/unsized/file.bin";
 pub const QUIETING: &str = "https://example.com/quiet/file.bin";
-/// Where [`MOVED`] ends, with credentials and a signature in the URL.
+/// Carries credentials and a signature in the URL.
 pub const MOVED_TO: &str =
     "https://user:hunter2@mirror.example.net:8443/t0ken/file.bin?signature=s3cr3t#part";
 
@@ -150,7 +140,7 @@ fn is_unsized(locator: &Locator) -> bool {
     matches!(locator, Locator::Url(url) if url.path().starts_with("/unsized/"))
 }
 
-/// A stream that never ends: it stalls after its last chunk.
+/// Stalls after its last chunk instead of ending.
 struct Stalls(Box<dyn ByteStream>);
 
 #[async_trait]
@@ -171,7 +161,7 @@ impl ByteStream for Stalls {
     }
 }
 
-/// A stream whose first byte is replaced, under a digest of no bytes.
+/// Its first byte is replaced, under a digest of no bytes.
 struct Spoiled {
     stream: Box<dyn ByteStream>,
     first: Option<u8>,

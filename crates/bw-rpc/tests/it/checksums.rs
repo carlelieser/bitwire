@@ -15,7 +15,6 @@ async fn fnv(bytes: &[u8]) -> String {
     hasher.finish().to_hex()
 }
 
-/// Adds `entry` and waits, on a subscription opened here, for it to settle.
 async fn settled(peer: &mut Peer, entry: Value, state: &str) -> Value {
     peer.ok("events.subscribe", json!({ "kinds": ["job.state"] }))
         .await;
@@ -211,8 +210,6 @@ async fn a_probe_replies_by_the_deadline_while_a_sidecar_never_answers() {
     assert_eq!(started.elapsed(), bw_app::SIDECAR_DEADLINE);
 }
 
-/// Every fetch of the file sends other bytes, none matching the server's
-/// digest: the job fails, and shows the failed range and its digest.
 #[tokio::test(start_paused = true)]
 async fn a_range_that_fails_its_content_digest_twice_shows_its_blocks_and_digest() {
     let mut peer = Peer::ready().await;

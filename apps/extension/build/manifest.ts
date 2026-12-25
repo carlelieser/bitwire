@@ -1,4 +1,3 @@
-/** Builds each browser's manifest from the base file and its overlay. */
 import { parse } from "smol-toml";
 
 export type Browser = "chromium" | "firefox";

@@ -1,7 +1,4 @@
-//! `job.add`'s bounds: how many inputs one call takes, and an answer that
-//! lists the first views and every id; and a reply too large for a
-//! message answered with an error. The bounds are set small, so each is
-//! reached with a few jobs; the engine's own are checked by arithmetic.
+//! The bounds are set small to reach them with few jobs; the engine's own are checked by arithmetic.
 
 use bw_core::api::add::MAX_ADD_ROWS;
 use bw_core::api::listing::{Listing, MAX_LISTED, MAX_LISTED_BYTES, encoded_len};
@@ -18,7 +15,6 @@ fn links(count: usize) -> Vec<String> {
         .collect()
 }
 
-/// A peer of a server with `bounds`.
 async fn bounded(bounds: Bounds) -> Peer {
     Peer::ready_in(
         MemoryStorage::default(),
@@ -41,7 +37,6 @@ fn listing(max_entries: usize, max_bytes: usize) -> Bounds {
     }
 }
 
-/// A queue that starts nothing, so the jobs added to it stay as they are.
 async fn held_queue(peer: &mut Peer) -> Value {
     let held = peer
         .ok("queue.create", json!({ "name": "Held", "maxActive": 1 }))
@@ -171,13 +166,11 @@ async fn a_reply_too_large_for_a_message_is_an_error_and_the_connection_stays() 
     assert_eq!(job_count(&mut peer).await, json!(12));
 }
 
-/// The longest id a result gives, with its quotes and the comma after it.
 const LISTED_ID_BYTES: usize = "\"01JZ0000000000000000000000\",".len();
-/// `requestOptionsNotApplied` and `notAdded` at their longest: an index of
-/// five digits, and `{"index":…,"reason":"file_exists"},`.
+/// `requestOptionsNotApplied` and `notAdded` at their longest: a five-digit index and a `file_exists` reason.
 const INDICES_BYTES: usize =
     MAX_ADD_ROWS * ("12345,".len() + "{\"index\":12345,\"reason\":\"file_exists\"},".len());
-/// The counts, the field names, and the response around the result.
+/// Counts, field names, and the response around the result.
 const ENVELOPE_BYTES: usize = 4 * 1024;
 
 #[test]

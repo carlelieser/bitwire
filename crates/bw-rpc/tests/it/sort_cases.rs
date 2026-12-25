@@ -1,7 +1,4 @@
-//! `job.list`'s cursors and `ids` in `api/sort-cases.json`, which the
-//! preview's fake engine runs too: a well-formed cursor only sets where
-//! the page starts, and a malformed one, or one of another order, is
-//! refused with its field, as is a malformed list of ids.
+//! `api/sort-cases.json` is also run by the preview's fake engine.
 
 use crate::support::Peer;
 use bw_core::api::ErrorKind;
@@ -9,8 +6,6 @@ use serde_json::{Value, json};
 
 const CASES: &str = include_str!("../../../../api/sort-cases.json");
 
-/// A peer whose engine holds the cases' cursor jobs, added in order, and
-/// the jobs' names by id.
 async fn listed(cases: &Value) -> (Peer, Vec<(Value, String)>) {
     let mut peer = Peer::ready().await;
     let names: Vec<String> = cases["cursorJobs"]
@@ -39,8 +34,6 @@ fn names(ids: &[Value], named: &[(Value, String)]) -> Vec<String> {
     ids.iter().map(|id| name(id).expect("a case's job")).collect()
 }
 
-/// Runs each case of `cases[list]`: `params` of it are sent, and the
-/// answer lists `after` (or `found`) by name, or is refused with `refused`.
 async fn check(list: &str, params: fn(&Value) -> Value) {
     let cases: Value = serde_json::from_str(CASES).expect("the file lists cases");
     let (mut peer, named) = listed(&cases).await;

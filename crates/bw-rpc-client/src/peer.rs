@@ -1,25 +1,17 @@
-//! Whose the program answering at the engine's endpoint is, asked before
-//! a client writes anything to it: on Unix the socket's peer
-//! credentials (`getpeereid` on macOS and the BSDs, `SO_PEERCRED` on
-//! Linux, as tokio reads them); on Windows the pipe server's process and
-//! the user of its token.
+//! Asked before a client writes anything: on Unix the socket's peer
+//! credentials; on Windows the pipe server's process and the user of its token.
 
 use std::io;
 
-/// A connection to the engine's endpoint, before anything is sent on it.
 #[cfg(unix)]
 pub type Connection = tokio::net::UnixStream;
-/// A connection to the engine's endpoint, before anything is sent on it.
 #[cfg(windows)]
 pub type Connection = tokio::net::windows::named_pipe::NamedPipeClient;
 
-/// Tells whose the program at the other end of a connection is.
 pub trait PeerCheck {
-    /// Whether it runs as the user this process runs as.
     fn is_this_users(&self, connection: &Connection) -> io::Result<bool>;
 }
 
-/// The system's own answer.
 pub struct ThisUser;
 
 #[cfg(unix)]

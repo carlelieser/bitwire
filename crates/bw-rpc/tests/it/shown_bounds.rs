@@ -1,7 +1,4 @@
-//! What `job.get` includes stays within its bound whatever a job holds
-//! (ARCHITECTURE §9.2): ranges past `MAX_SHOWN_RANGES` are read in cells,
-//! and a connection's host from a link stored before the host bound is cut
-//! to an origin's.
+//! What `job.get` includes stays within its bound whatever a job holds (ARCHITECTURE §9.2).
 
 use std::sync::Arc;
 
@@ -15,8 +12,7 @@ use serde_json::{Value, json};
 
 use crate::support::{Peer, Setup, URL};
 
-/// A peer over `state` with a job in a paused queue, so it holds no slot:
-/// the peer, the job's id, and the queue's.
+/// The queue is paused, so the job holds no slot.
 async fn held_job(state: &Arc<MemoryState>) -> (Peer, JobId, Value) {
     let setup = Setup {
         state: Arc::clone(state),
@@ -70,9 +66,7 @@ async fn ranges_past_the_bound_a_list_shows_are_read_in_cells() {
     assert!(got["segments"]["cellBytes"].is_u64(), "{}", got["segments"]);
 }
 
-/// The job's connections once it has one: a read each tenth of a second of
-/// the paused clock, for a minute of it, so a job that never connects fails
-/// the test rather than hanging it.
+/// Reads each tenth of a second of paused clock for a minute, so a job that never connects fails the test rather than hanging it.
 async fn connections_of(peer: &mut Peer, job: JobId) -> Vec<Value> {
     let asked = json!({ "id": job.to_string(), "include": ["connections"] });
     let mut got = Value::Null;

@@ -1,6 +1,4 @@
-//! `job.get` with `include: ["request"]` (ARCHITECTURE §9.2): the method,
-//! and the status and redacted headers of the job's last probe, once it
-//! was probed.
+//! `job.get` with `include: ["request"]` shows the job's last probe, headers redacted (ARCHITECTURE §9.2).
 
 use crate::support::{Peer, URL};
 use serde_json::{Value, json};

@@ -1,13 +1,10 @@
-//! `api.hello`: the token checked, the API version chosen, the scope granted.
-
 use bw_core::api::{ErrorKind, HelloParams, HelloResult, Id, RpcError, Scope, select_version};
 use serde_json::Value;
 
 use super::Session;
 use crate::{Outcome, ServerConfig, catalog, parse, reply};
 
-/// The scopes a token may be granted, with no order among them, and the one
-/// it gets when it asks for none (ARCHITECTURE §9.1).
+/// The scopes have no order among them (ARCHITECTURE §9.1).
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Grants {
     allowed: &'static [Scope],
@@ -25,8 +22,6 @@ pub(super) const CAPTURE: Grants = Grants {
 };
 
 impl Grants {
-    /// The scope granted for `asked`: the default when absent, else `asked`
-    /// if it is one of the set, else none.
     fn grant(&self, asked: Option<Scope>) -> Option<Scope> {
         let Some(asked) = asked else {
             return Some(self.default);
@@ -61,9 +56,8 @@ impl Session {
     }
 }
 
-/// What `given` may be granted. It is compared with both tokens in full each
-/// time, so neither the answer nor its timing tells which one a wrong token
-/// is nearer.
+/// Compared with both tokens in full each time, so neither the answer nor its
+/// timing tells which one a wrong token is nearer.
 fn grants_of(config: &ServerConfig, given: &str) -> Option<&'static Grants> {
     let is_capture = same_secret(given.as_bytes(), config.capture_token.as_bytes());
     let is_session = same_secret(given.as_bytes(), config.token.as_bytes());

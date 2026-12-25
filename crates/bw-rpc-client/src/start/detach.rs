@@ -1,14 +1,11 @@
-//! Between fork and exec the engine's process starts a session of its own,
-//! which also makes it lead a process group of its own, with no
-//! controlling terminal: the hang-up and `Ctrl-C` of the terminal the
-//! client was run from reach neither. The engine keeps the default SIGHUP
-//! action, so one a person runs in a terminal still ends with it.
+//! A session of its own means no controlling terminal, so the client's
+//! terminal hang-up and `Ctrl-C` do not reach the engine. SIGHUP stays default,
+//! so one a person runs in a terminal still ends with it.
 
 use std::io;
 use std::os::unix::process::CommandExt;
 use std::process::Command;
 
-/// A failed `setsid` fails the start with its errno.
 #[allow(unsafe_code, reason = "pre_exec has no safe form")]
 pub(super) fn own_session(command: &mut Command) {
     let setsid = || match rustix::process::setsid() {

@@ -1,8 +1,3 @@
-//! Request options after `job.add` over RPC: `job.get` with `include:
-//! ["request"]` names them without a value, `job.update` replaces and
-//! clears them, `job.probe` and `job.update` refuse with the option's
-//! field, and no result, event, or error shows a secret.
-
 use crate::support::{Peer, URL, options_only};
 use serde_json::{Value, json};
 
@@ -16,7 +11,6 @@ fn assert_hidden(what: &str, value: &Value) {
     }
 }
 
-/// A peer with one paused job that has every request option.
 async fn with_job() -> (Peer, Value) {
     let mut peer = Peer::ready().await;
     peer.serve(URL, BODY);

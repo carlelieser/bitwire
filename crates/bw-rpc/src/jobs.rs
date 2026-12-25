@@ -1,5 +1,3 @@
-//! `job.*` and `engine.status`, answered from the engine.
-
 use std::path::{Path, PathBuf};
 
 use bw_app::{AppError, Data, Engine, Group, Removal};
@@ -25,7 +23,6 @@ use crate::request::{app_error_within, refused, request_context};
 use crate::select::Selected;
 use crate::{Outcome, parse, reply};
 
-/// Where a call's shared options are in its params.
 pub const OPTIONS: &str = "options";
 
 pub async fn status(engine: &Engine, version: &str) -> Outcome {
@@ -43,8 +40,6 @@ pub async fn status(engine: &Engine, version: &str) -> Outcome {
     })
 }
 
-/// Probes the input and, while discovery is on, looks for a published
-/// checksum at the same time.
 pub async fn probe(engine: &Engine, params: Value) -> Outcome {
     let params: ProbeParams = parse(params)?;
     let within = |error| app_error_within(OPTIONS, error);
@@ -123,12 +118,11 @@ fn undo_id(text: &str) -> Result<RemovalId, RpcError> {
         .map_err(|_| invalid_params(format!("{text:?} is not an undo id")))
 }
 
-/// The job as clients see it; checksums no verifier computes show as unsupported.
+/// Checksums no verifier computes show as unsupported.
 pub fn job_view(engine: &Engine, job: &JobRecord) -> JobView {
     JobView::new(job, |algorithm| engine.supports(algorithm))
 }
 
-/// A checksum as `job.add` and `job.update` take it.
 pub fn user_checksum(text: &str) -> Result<Checksum, RpcError> {
     checksum(text, ChecksumOrigin::User, "checksum")
 }
@@ -137,8 +131,7 @@ pub fn published_checksum(text: &str) -> Result<Checksum, RpcError> {
     checksum(text, ChecksumOrigin::Sidecar, "published checksum")
 }
 
-/// `text` as a checksum from `origin`; a refusal quotes it only when it is
-/// no longer than a checksum can be.
+/// A refusal quotes the text only when it is no longer than a checksum can be.
 fn checksum(text: &str, origin: ChecksumOrigin, what: &str) -> Result<Checksum, RpcError> {
     Checksum::from_text(text, origin).map_err(|_| {
         let message = if text.len() > MAX_CHECKSUM_TEXT_BYTES {
@@ -155,15 +148,12 @@ pub fn job_id(text: &str) -> Result<JobId, RpcError> {
         .map_err(|_| invalid_params(format!("{text:?} is not a job id")))
 }
 
-/// A URL, magnet link, `file:` URL, or absolute path, given as `input`.
 pub fn locator(engine: &Engine, input: &str) -> Result<Locator, RpcError> {
     locator_at(engine, input, "input")
 }
 
-/// A URL, magnet link, `file:` URL, or absolute path, refused at `path`
-/// when it is longer than a job's link may be, as given or as a view
-/// would show it; that refusal never quotes it. A file on another
-/// machine is refused there too, for every source (#464).
+/// A refusal never quotes the input. A file on another machine is refused too,
+/// for every source (#464).
 pub fn locator_at(engine: &Engine, input: &str, path: &str) -> Result<Locator, RpcError> {
     text_bounds::check(JobText::Input, input).map_err(|refusal| too_long(refusal, path))?;
     engine
@@ -176,7 +166,6 @@ pub fn locator_at(engine: &Engine, input: &str, path: &str) -> Result<Locator, R
     Ok(link)
 }
 
-/// A folder given as `directory`, refused when longer than a job's may be.
 pub fn folder(text: &str) -> Result<PathBuf, RpcError> {
     text_bounds::check(JobText::Directory, text).map_err(|refusal| too_long(refusal, "directory"))?;
     Ok(PathBuf::from(text))

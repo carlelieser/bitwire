@@ -1,5 +1,3 @@
-//! The engine as a child process, started with `std::process`.
-
 use std::io;
 use std::process::{Child, ChildStderr, Command, ExitStatus, Stdio};
 

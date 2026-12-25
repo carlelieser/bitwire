@@ -1,5 +1,3 @@
-//! `fs.*`, answered from the engine.
-
 use std::path::PathBuf;
 
 use bw_core::api::fs::{FreeSpaceParams, FreeSpaceResult, Unmeasured};

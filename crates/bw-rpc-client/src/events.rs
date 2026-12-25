@@ -1,5 +1,3 @@
-//! Typed `events.subscribe` notifications.
-
 use bw_core::api::Request;
 use bw_core::api::events::{
     JobEvent, JobRemovedEvent, JobStateEvent, JobUpdatedEvent, ProgressEvent, ResyncEvent, SubscribeParams,
@@ -22,8 +20,7 @@ pub enum Event {
 }
 
 impl Event {
-    /// The event a notification carries; `None` for kinds this client
-    /// does not know, which a newer engine may send.
+    /// `None` for kinds this client does not know, which a newer engine may send.
     pub fn from_notification(notification: Request) -> Result<Option<Self>, ClientError> {
         let params = notification.params;
         let event = match notification.method.as_str() {
@@ -44,8 +41,6 @@ fn decode<T: DeserializeOwned>(params: Value) -> Result<T, ClientError> {
 }
 
 impl Client {
-    /// Starts receiving the event kinds named in `params`; read them with
-    /// [`Client::next_event`].
     pub async fn subscribe(&mut self, params: &SubscribeParams) -> Result<SubscribeResult, ClientError> {
         self.request("events.subscribe", params).await
     }
@@ -57,7 +52,6 @@ impl Client {
         Ok(())
     }
 
-    /// The next event this client knows, skipping unknown kinds.
     pub async fn next_event(&mut self) -> Result<Event, ClientError> {
         loop {
             if let Some(event) = Event::from_notification(self.notification().await?)? {

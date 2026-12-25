@@ -1,6 +1,3 @@
-//! Calls made at once on one client: each gets its own reply, in whatever
-//! order the engine answers, and all learn when the connection ends.
-
 use bw_core::api::{frame_header, frame_len};
 use bw_rpc_client::{Client, ClientError};
 use serde_json::{Value, json};

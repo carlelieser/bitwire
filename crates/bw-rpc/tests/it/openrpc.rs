@@ -1,6 +1,5 @@
-//! `api/bitwire-rpc.json` must match the server's methods; clients and the
-//! CLI's command table are generated from it. Run this test with
-//! `BITWIRE_BLESS=1` to rewrite it after changing a method.
+//! Clients and the CLI command table are generated from `api/bitwire-rpc.json`;
+//! run with `BITWIRE_BLESS=1` to rewrite it after changing a method.
 
 use std::path::PathBuf;
 
@@ -50,8 +49,6 @@ fn every_method_names_its_scope_and_result() {
     }
 }
 
-/// Every `$ref` under `value`, resolved against the document, with the
-/// names of the schemas it reached.
 fn reached(document: &Value, value: &Value, seen: &mut Vec<String>) {
     match value {
         Value::Object(map) => {
@@ -101,7 +98,6 @@ fn the_error_shape_is_described_and_resolves() {
     assert_eq!(error["required"], serde_json::json!(["code", "message"]));
 }
 
-/// Every value the document offers a client as a sample or a fallback.
 fn samples<'a>(value: &'a Value, found: &mut Vec<&'a Value>) {
     match value {
         Value::Object(map) => {
@@ -135,8 +131,6 @@ fn no_sample_or_default_value_holds_a_request_option() {
     assert!(secret.get("default").is_none() && secret.get("examples").is_none());
 }
 
-/// Every object schema under `value` that names its properties, with where
-/// it is, without following a `$ref`.
 fn objects<'a>(value: &'a Value, place: &str, found: &mut Vec<(String, &'a Value)>) {
     match value {
         Value::Object(map) => {

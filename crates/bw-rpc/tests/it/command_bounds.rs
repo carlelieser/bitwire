@@ -1,8 +1,5 @@
-//! What a command that changes many jobs answers (ARCHITECTURE §9.2
-//! "Listing"): the first views as the listing rule lists them, how many
-//! jobs it changed, and their ids up to the ids' bound. The bounds are set
-//! small, so each is reached with a few jobs; the engine's own are checked
-//! by counting.
+//! What a command that changes many jobs answers (ARCHITECTURE §9.2 "Listing"); bounds are set
+//! small to reach them with few jobs, and the engine's own are checked by counting.
 
 use std::collections::HashSet;
 
@@ -21,7 +18,6 @@ fn links(count: usize) -> Vec<String> {
         .collect()
 }
 
-/// A peer whose results list at most `max_entries` views and `max_ids` ids.
 async fn bounded(max_entries: usize, max_ids: usize) -> Peer {
     let listing = Listing {
         max_entries,
@@ -38,7 +34,6 @@ async fn bounded(max_entries: usize, max_ids: usize) -> Peer {
     Peer::ready_in(MemoryStorage::default(), setup).await
 }
 
-/// The ids of `count` jobs added to a queue that starts none of them.
 async fn add_held(peer: &mut Peer, count: usize) -> Vec<Value> {
     let held = peer
         .ok("queue.create", json!({ "name": "Held", "maxActive": 1 }))
@@ -53,8 +48,6 @@ async fn add_held(peer: &mut Peer, count: usize) -> Vec<Value> {
     added["ids"].as_array().expect("ids").clone()
 }
 
-/// `result` lists the views of the first `views` of `changed`, counts them
-/// all, and gives the ids of the first `ids`, in the order they changed.
 fn assert_listed(result: &Value, changed: &[Value], views: usize, ids: usize) {
     let listed: Vec<&Value> = result["jobs"]
         .as_array()
@@ -68,7 +61,6 @@ fn assert_listed(result: &Value, changed: &[Value], views: usize, ids: usize) {
     assert_eq!(listed, changed[..views].iter().collect::<Vec<_>>());
 }
 
-/// Whether every id `result` gives is one of `ids`.
 fn is_among(result: &Value, ids: &[Value]) -> bool {
     let known: HashSet<&Value> = ids.iter().collect();
     result["ids"]
@@ -136,9 +128,7 @@ async fn a_restore_lists_the_first_views_and_brings_back_every_job() {
     assert_eq!(peer.ok("job.counts", json!({})).await["all"], json!(5));
 }
 
-/// A peer over a Trash that gives nothing back, so no file of a removal
-/// comes back, with `listing` as its rule, and the ids of three finished
-/// jobs whose removal moved their files to it.
+/// The Trash gives nothing back, so no file of a removal comes back.
 async fn removed_without_files(listing: Listing) -> (Peer, Vec<Value>, Value) {
     let setup = Setup {
         bounds: Bounds {
@@ -202,7 +192,6 @@ async fn files_not_restored_stop_before_the_one_that_would_pass_the_listed_bytes
     assert_eq!(restored["filesNotRestored"], json!(ids[..2]));
 }
 
-/// How many bytes the view of a paused job of [`add_held`] takes.
 async fn paused_view_bytes() -> usize {
     let mut peer = Peer::ready().await;
     let ids = add_held(&mut peer, 1).await;
@@ -235,9 +224,7 @@ async fn views_stop_before_the_one_that_would_pass_the_listed_bytes() {
     assert_listed(&paused, &ids, 2, 4);
 }
 
-/// The longest id a result gives, with its quotes and the comma after it.
 const LISTED_ID_BYTES: usize = 2 + 26 + 1;
-/// The count, the field names, and the response around the result.
 const ENVELOPE_BYTES: usize = 4 * 1024;
 
 #[test]

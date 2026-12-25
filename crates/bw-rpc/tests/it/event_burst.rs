@@ -1,8 +1,4 @@
-//! A burst of `job.added` that a subscriber does not read: the engine
-//! keeps a bounded buffer for it and tells it to resync (ARCHITECTURE
-//! §9.4), however many jobs one call added; and an event too large for a
-//! message, sent as a resync. The buffers and the message bound are set
-//! small, so each is passed with a few jobs.
+//! An unread burst of `job.added` ends in a resync (ARCHITECTURE §9.4); bounds are set small to reach it with few jobs.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -15,19 +11,14 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
 
 use crate::support::{Setup, TOKEN, boot, hello};
 
-/// Longer than anything here waits for; time is paused, so it passes only
-/// once nothing but time is left to happen.
+/// Time is paused, so this passes only once nothing but time is left to happen.
 const PATIENCE: Duration = Duration::from_secs(2 * 60 * 60);
 
-/// The bytes the pipe between client and server holds: about two
-/// messages, so a client that does not read soon holds the server's writes.
+/// About two messages, so a client that does not read soon holds the server's writes.
 const PIPE_BYTES: usize = 2 * 1024;
-/// The events each subscriber's buffer holds here.
 const SUBSCRIBER_EVENTS: usize = 8;
-/// The messages each connection holds here while its client does not read.
 const OUTBOUND_MESSAGES: usize = 2;
 
-/// A connection that reads only when told to.
 struct Connection {
     stream: DuplexStream,
     next_id: i64,
@@ -56,7 +47,6 @@ impl Connection {
         tokio::time::timeout(PATIENCE, read).await.expect("a message")
     }
 
-    /// The call's result; the connection carries nothing else before it.
     async fn call(&mut self, method: &str, params: Value) -> Value {
         self.next_id += 1;
         let request = json!({ "jsonrpc": "2.0", "id": self.next_id, "method": method, "params": params });
@@ -72,8 +62,6 @@ impl Connection {
     }
 }
 
-/// A subscriber to `job.added`, and a connection with a paused queue to
-/// add to, on a server with `bounds`.
 async fn watched(bounds: Bounds) -> (Connection, Connection, Value) {
     let setup = Setup {
         bounds: Bounds {
@@ -105,7 +93,6 @@ async fn a_subscriber_that_does_not_read_a_burst_is_told_to_resync() {
         .map(|index| format!("https://example.com/{index}.bin"))
         .collect();
 
-    // The add answers once it has announced every job, all while the watcher read nothing.
     let added = adder
         .call(
             "job.add",

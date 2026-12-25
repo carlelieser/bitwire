@@ -1,7 +1,6 @@
-//! Calls answered on a task of their own, so a call that waits on a slow
-//! volume holds up no later call on the connection (ARCHITECTURE §9.2).
-//! One preview runs at a time on a connection, and one newer one waits; a
-//! newer still replaces the waiting one, which is refused as superseded.
+//! Answered on a task of their own, so a call that waits on a slow volume holds
+//! up no later call (ARCHITECTURE §9.2). One preview runs at a time, and one
+//! newer waits; a newer still replaces it, which is refused as superseded.
 
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -12,10 +11,8 @@ use tokio::task::JoinHandle;
 use super::respond;
 use crate::{ServerConfig, names};
 
-/// The methods answered apart.
 pub(super) const APART: [&str; 1] = ["job.previewNames"];
 
-/// Where the previews' answers go.
 #[derive(Clone)]
 struct Replies {
     config: Arc<ServerConfig>,
@@ -33,7 +30,6 @@ impl Replies {
     }
 }
 
-/// Whether a preview runs, and the one that waits for it.
 #[derive(Default)]
 struct Queue {
     is_running: bool,
@@ -52,7 +48,7 @@ impl Lane {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// The preview to run next, if one waits; else the lane is free.
+    /// `None` frees the lane.
     fn next(&self) -> Option<Request> {
         let mut queue = self.lock();
         let next = queue.waiting.take();
@@ -61,7 +57,6 @@ impl Lane {
     }
 }
 
-/// One connection's calls answered apart.
 pub(super) struct Apart {
     replies: Replies,
     lane: Arc<Lane>,
@@ -77,10 +72,8 @@ impl Apart {
         }
     }
 
-    /// Answers `request` on a task of its own once the preview running
-    /// before it is answered, so later calls are answered meanwhile. The
-    /// refusal of the preview it replaces, if one waited, is returned to
-    /// be sent in turn.
+    /// The refusal of the waiting preview this one replaces is returned to be
+    /// sent in turn.
     pub(super) fn answer(&mut self, request: Request) -> Option<Response> {
         let mut queue = self.lane.lock();
         if queue.is_running {
@@ -101,7 +94,6 @@ impl Apart {
     }
 }
 
-/// The refusal of a preview a newer one replaced before it ran.
 fn superseded() -> RpcError {
     RpcError::new(
         ErrorKind::Superseded,

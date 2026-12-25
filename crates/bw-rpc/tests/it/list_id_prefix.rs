@@ -1,8 +1,3 @@
-//! `job.list` with `idPrefix`: the jobs whose id starts with it, in any
-//! state and in the history, beside the other filters. The jobs are put in
-//! the store with fixed ids, so each prefix matches the jobs it is named
-//! for and no others.
-
 use crate::support::Peer;
 use bw_core::api::ErrorKind;
 use bw_core::ids::{JobId, QueueId};
@@ -32,8 +27,7 @@ fn record(id: &str, name: &str, state: State, queue: QueueId) -> JobRecord {
     }
 }
 
-/// Two active jobs and two of the history that share four characters of
-/// their ids, and one that shares none.
+/// Fixed ids, so each prefix matches the jobs it is named for and no others.
 async fn seeded() -> Peer {
     let peer = Peer::ready().await;
     let queue = peer.state.queues().await.expect("queues")[0].id;

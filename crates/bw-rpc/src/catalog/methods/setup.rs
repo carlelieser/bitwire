@@ -1,7 +1,3 @@
-//! The methods on the disk, queues, settings, history, and event
-//! subscriptions, in the order the OpenRPC document lists them, after
-//! the jobs'.
-
 use crate::catalog::{Method, inline, method, reference};
 use bw_core::api::Scope;
 use bw_core::api::events::{SubscribeParams, SubscribeResult, UnsubscribeParams};

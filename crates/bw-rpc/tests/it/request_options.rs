@@ -1,7 +1,3 @@
-//! `job.add`'s request options: accepted, never reported back, and refused
-//! with the option they are about, or where they went wrong, without
-//! quoting a secret.
-
 use crate::support::{Peer, URL};
 use serde_json::{Value, json};
 

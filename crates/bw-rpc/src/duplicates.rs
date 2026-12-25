@@ -1,5 +1,3 @@
-//! `job.checkDuplicates`: which inputs an add would treat as duplicates.
-
 use bw_app::{Duplicate, Engine};
 use bw_core::api::RpcError;
 use bw_core::api::duplicates::{
@@ -36,8 +34,7 @@ pub async fn check(engine: &Engine, params: Value) -> Outcome {
     })
 }
 
-/// The input as `job.add` refuses it: one no protocol takes, or whose
-/// login could not be sent, at its place in the params.
+/// Refuses what `job.add` refuses, so the check agrees with the add.
 fn link(engine: &Engine, index: usize, input: &str) -> Result<Locator, RpcError> {
     let path = format!("inputs[{index}]");
     let link = locator_at(engine, input, &path)?;

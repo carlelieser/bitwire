@@ -1,7 +1,3 @@
-//! `job.counts` over the wire: every number of the sidebar in one read,
-//! the same as `job.list` totals them, following the jobs, and what a
-//! selection's totals read (`job.list` with `ids`).
-
 use std::collections::BTreeMap;
 
 use crate::support::{Peer, UNSIZED, URL};
@@ -36,8 +32,6 @@ async fn add_to(peer: &mut Peer, inputs: &[&str], queue: &Value) -> Vec<Value> {
         .collect()
 }
 
-/// A paused queue's two jobs, one paused, and a finished one in another
-/// queue: queued, paused, and complete.
 async fn seeded(peer: &mut Peer) -> (Value, Value, Vec<Value>) {
     peer.ok("events.subscribe", json!({ "kinds": ["job.state"] }))
         .await;
@@ -149,7 +143,6 @@ async fn counts_follow_a_removed_a_moved_and_a_resumed_job() {
     assert_eq!(by_id(&counts["categories"]).get("disk_images"), None);
 }
 
-/// The next `job.updated` about `id`.
 async fn updated(peer: &mut Peer, id: &Value) -> Value {
     loop {
         let event = peer.notification_named("job.updated").await;
@@ -177,7 +170,6 @@ async fn an_update_says_whether_the_job_moved_to_another_queue() {
     assert_eq!(stayed["hasMoved"], false);
 }
 
-/// A job in `queue` that has twelve bytes and no size, paused.
 async fn paused_without_a_size(peer: &mut Peer, queue: &Value) -> Value {
     peer.ok("events.subscribe", json!({ "kinds": ["job.progress"] }))
         .await;
@@ -202,8 +194,6 @@ async fn paused_without_a_size(peer: &mut Peer, queue: &Value) -> Value {
     }
 }
 
-/// What the case of the totals file that the wire shows says the jobs
-/// are: their state, size, and bytes done.
 fn wire_case() -> Vec<(String, Option<u64>, u64)> {
     let cases: Vec<Value> = serde_json::from_str(TOTALS_CASES).expect("cases");
     let case = cases.iter().find(|case| case["isOnTheWire"] == true);

@@ -1,7 +1,3 @@
-//! A folder inside a torrent job's folder: `job.add`
-//! refuses it as the call's `directory`, where the params give it, and
-//! names the torrent by `jobId`.
-
 use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::locator::Locator;
@@ -14,8 +10,7 @@ const ARCHIVE: &str = "https://example.com/files/a.zip";
 const MAGNET: &str = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567";
 const TORRENT: &str = "01BX5ZZKBKACTAV9WEVGEMMVR1";
 
-/// Puts a finished torrent job whose folder is `name` in the default
-/// folder in the store; a finished torrent holds its folder as it seeds.
+/// A finished torrent holds its folder as it seeds.
 async fn torrent_named(peer: &Peer, name: &str) -> JobId {
     let queue = peer.state.queues().await.expect("queues")[0].id;
     let id = TORRENT.parse::<JobId>().expect("a job id");

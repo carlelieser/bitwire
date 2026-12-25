@@ -1,6 +1,3 @@
-//! `job.get` with `include: ["log"]`: what a job's life records, in order,
-//! with levels, without secrets, and a page at a time with `logAfter`.
-
 use crate::support;
 
 use crate::support::{HANGING, MOVED, Peer, URL};
@@ -11,7 +8,6 @@ use serde_json::{Value, json};
 
 const BODY: &[u8] = b"twelve bytes";
 
-/// Adds `entry` and waits, on a subscription opened here, until it is in `state`.
 async fn added_until(peer: &mut Peer, entry: Value, state: &str) -> String {
     peer.ok("events.subscribe", json!({ "kinds": ["job.state"] }))
         .await;

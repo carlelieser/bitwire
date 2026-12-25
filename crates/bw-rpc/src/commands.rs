@@ -1,6 +1,3 @@
-//! `job.get` with its includes, the job editor's and history's commands,
-//! and the commands on every job at once.
-
 use bw_app::ConnectionStatus as Live;
 use bw_app::{Engine, JobChange};
 use bw_core::api::RpcError;
@@ -57,13 +54,11 @@ pub async fn get(engine: &Engine, params: Value) -> Outcome {
     reply(&view)
 }
 
-/// The job's running connections, the target, and the host's limit.
 async fn add_connections(engine: &Engine, id: JobId, view: &mut JobView) -> Result<(), RpcError> {
     let open = engine.connections(id).await.map_err(app_error)?;
     let views = open.connections.iter().map(|connection| ConnectionView {
         status: status(connection.status),
-        // The host is read from the job's link; one from a link stored
-        // before links were bounded is cut as it is shown.
+        // A host from a link stored before links were bounded is cut as shown.
         host: open
             .host
             .as_deref()

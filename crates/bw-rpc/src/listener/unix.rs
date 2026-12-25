@@ -1,5 +1,3 @@
-//! A Unix domain socket, `0600` in a private folder, peer UID checked.
-
 use std::fs;
 use std::io;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
@@ -42,7 +40,6 @@ pub fn bind(endpoint: &Endpoint) -> io::Result<Inner> {
     })
 }
 
-/// The socket's folder refused by `bw-private`, as the system's error.
 fn refused(refusal: Refusal) -> io::Error {
     let reason = match refusal {
         Refusal::NotMade(error) | Refusal::NotPrivate(error) => return error,
@@ -57,7 +54,6 @@ fn refused(refusal: Refusal) -> io::Error {
     )
 }
 
-/// Accepts the next client running as the same user as the engine.
 pub async fn accept(inner: &mut Inner) -> io::Result<Box<dyn Connection>> {
     loop {
         let (stream, _) = inner.listener.accept().await?;

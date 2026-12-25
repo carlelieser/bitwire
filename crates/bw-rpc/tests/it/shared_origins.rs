@@ -1,8 +1,4 @@
-//! Cookies and headers given once in `job.add` reach one origin only: the
-//! inputs that take them, those whose entry does not replace them, must
-//! share one, and a refusal adds nothing and makes no key. An entry's own
-//! secrets go only to its own input; the user agent and referrer go
-//! anywhere.
+//! Shared cookies and headers reach one origin only; the user agent and referrer go anywhere.
 
 use crate::support::{Peer, URL};
 use serde_json::{Value, json};
@@ -11,7 +7,6 @@ const BODY: &[u8] = b"twelve bytes";
 const COOKIE: &str = "session=c00k1e-s3cret";
 const TOKEN: &str = "Bearer t0ken-s3cret";
 const SAME_SITE: &str = "https://example.com/other.bin";
-/// The same host on another port: another origin.
 const OTHER_SITE: &str = "https://example.com:8443/file.bin";
 
 fn cookies() -> Value {
@@ -26,7 +21,6 @@ fn refusal(field: &str) -> Value {
     json!({ "kind": "invalid_input", "field": field, "path": format!("options.{field}") })
 }
 
-/// A peer whose default queue is paused, so jobs stay as they were added.
 async fn held() -> Peer {
     let mut peer = Peer::ready().await;
     for url in [URL, SAME_SITE, OTHER_SITE] {

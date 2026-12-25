@@ -1,5 +1,4 @@
-//! Stopping: `serve` returns only once its connections are done, because
-//! the process ends right after it.
+//! `serve` returns only once its connections are done, because the process ends right after.
 #![cfg(unix)]
 
 use std::io::{Read, Write};
@@ -13,8 +12,7 @@ use bw_core::paths::Endpoint;
 use bw_rpc::{Listener, serve};
 use serde_json::{Value, json};
 
-/// Serves `socket` until a client stops it, then keeps the frozen runtime
-/// until `checked`, so nothing a connection still owes can go out late.
+/// Keeps the frozen runtime until `checked`, so nothing a connection still owes can go out late.
 fn serve_until_stopped(socket: PathBuf, ready: &mpsc::Sender<()>, checked: &mpsc::Receiver<()>) {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()

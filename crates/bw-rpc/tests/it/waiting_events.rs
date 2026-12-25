@@ -1,5 +1,4 @@
-//! Time is paused, so the 30 s wait the source asks for passes only once
-//! nothing else is left to happen.
+//! Time is paused, so the 30 s wait passes only once nothing else is left to happen.
 
 use serde_json::{Value, json};
 

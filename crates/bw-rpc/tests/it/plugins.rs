@@ -1,5 +1,4 @@
-//! `plugin.*` over the wire (PLUGINS §7.5, §8): routing, refusals as typed
-//! errors, the sideload setting passed down, and `plugin.changed`.
+//! `plugin.*` over the wire (PLUGINS §7.5, §8).
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
