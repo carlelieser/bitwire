@@ -130,14 +130,21 @@ async fn an_events_stream_that_cannot_be_opened_again_ends_the_session() {
 
 #[tokio::test(start_paused = true)]
 async fn an_events_stream_that_ends_with_the_call_connection_ends_the_session_untried() {
-    let (calls, call_engine) = connection();
+    let (calls, mut call_engine) = connection();
     let (events, events_engine) = connection();
     let (again, _again_engine) = connection();
     let fake = Fake::reopening(again);
-    drop(call_engine);
-    while !calls.is_closed() {
-        tokio::task::yield_now().await;
-    }
+    // The engine takes a call, then closes the call connection: the call
+    // fails only once the client has read the close.
+    let closing = async {
+        request(&mut call_engine).await;
+        drop(call_engine);
+    };
+    let (lost, ()) = tokio::join!(calls.call("job.probe", json!({})), closing);
+    assert!(
+        lost.is_err() && calls.is_closed(),
+        "the call connection is still open"
+    );
     drop(events_engine);
 
     let ended = tokio::time::timeout(LONG, follow(&fake, events, &calls)).await;
