@@ -2,15 +2,13 @@
 //! reach the engine only through these commands, never the socket
 //! (ARCHITECTURE §10.1).
 
-// The app owns its process: what the window cannot show goes to its stderr.
-#![allow(clippy::print_stderr)]
-
 pub mod activation;
 pub mod add;
 mod appearance;
 pub mod call_failure;
 pub mod clipboard;
 mod complaint;
+pub mod crash_reports;
 mod data_folder;
 mod first_showing;
 pub mod job_file;
@@ -29,17 +27,19 @@ pub mod settings_file;
 pub mod settings_window;
 pub mod shell_settings;
 pub mod tray;
-#[cfg(target_os = "linux")]
-mod tray_host;
+pub mod tray_host;
+pub mod tray_watch;
 pub mod update;
 mod web_link;
 mod window;
-pub use appearance::{FirstAppearance, SHOWING_PATIENCE, SystemTrayHost, TrayHost};
+pub use appearance::{FirstAppearance, SHOWING_PATIENCE};
 pub use first_showing::{
     before_first_appearance, first_appear, is_first_showing_signal, is_main_open, on_first_load,
     waits_for_first_appearance,
 };
-pub use window::{Dock, on_second_start, on_window_event};
+pub use tray_host::{SystemTrayHost, TrayHost};
+pub use tray_watch::TrayWatch;
+pub use window::{Dock, on_second_start, on_window_event, run_setup_again, toggle};
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -85,6 +85,7 @@ fn with_state(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry>
             std::sync::Arc::new(link::TokioClock),
         ))
         .manage(add::Pending::default())
+        .manage(tray_watch::TrayWatch::new(std::sync::Arc::new(link::TokioClock)))
         .manage(update::Updates::default())
         .manage(notify::Alerts::new(
             std::sync::Arc::new(link::TokioClock),
@@ -119,6 +120,7 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         window::apply_shell_settings,
         window::has_tray,
         window::view_shown,
+        window::show_welcome,
         login_item::system_view,
         login_item::set_launch_at_login,
         login_item::open_login_items,
@@ -152,7 +154,24 @@ pub fn run() {
     }
     #[cfg(not(target_os = "linux"))]
     let given = activation::Given::None;
-    let builder = with_commands(with_state(tauri::Builder::default()))
+    // A panic on this path, the event loop's, ends the app.
+    let _main = bw_crash::fatal_here();
+    let builder = builder_for(given);
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(settings_window::menu);
+    #[cfg(all(feature = "qa-webdriver", target_os = "macos"))]
+    let builder = with_qa_webdriver(builder);
+    builder
+        .build(context)
+        .expect("the Bitwire window failed to start")
+        .run(on_run_event);
+}
+
+/// The app this start builds: its state, commands, plugins and handlers,
+/// with the crash reports kept from here on.
+fn builder_for(given: activation::Given) -> tauri::Builder<tauri::Wry> {
+    let keeping = crash_reports::install();
+    with_commands(with_state(tauri::Builder::default().manage(keeping)))
         .manage(this_start(given))
         // First, so a second start ends before it does anything else.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _| {
@@ -161,26 +180,16 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .setup(setup)
+        .setup(start_services)
         .on_window_event(window::on_window_event)
         .on_page_load(on_page_load)
-        .on_menu_event(on_menu_event);
-    #[cfg(target_os = "macos")]
-    let builder = builder.menu(settings_window::menu);
-    #[cfg(all(feature = "qa-webdriver", target_os = "macos"))]
-    let builder = qa_webdriver::with_server(builder, std::env::args_os()).unwrap_or_else(|error| {
-        eprintln!("bitwire: {error}");
-        std::process::exit(2)
-    });
-    builder
-        .build(context)
-        .expect("the Bitwire window failed to start")
-        .run(on_run_event);
+        .on_menu_event(on_menu_event)
 }
 
-/// What the shell starts once the app is built.
-fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
-    first_showing::before_first_appearance(app.handle(), Arc::new(SystemTrayHost));
+/// Starts what runs beside the windows, once the app is set up, after
+/// setting this start's first showing of the main window going.
+fn start_services(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    first_showing::before_first_appearance(app.handle(), Arc::new(SystemTrayHost::watch()));
     login_item::refresh_at_start(app.handle());
     update::start(app.handle());
     notify::start(app.handle());
@@ -207,6 +216,22 @@ fn this_start(given: activation::Given) -> FirstAppearance {
     FirstAppearance::for_start(&argv, given, Arc::new(link::TokioClock))
 }
 
+/// The builder with the QA WebDriver server its arguments ask for; the
+/// process ends when they ask for it wrongly. Its line is fixed words, as
+/// the error's own text quotes what followed the argument.
+#[cfg(all(feature = "qa-webdriver", target_os = "macos"))]
+fn with_qa_webdriver<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
+    use qa_webdriver::PortArgumentError;
+    qa_webdriver::with_server(builder, std::env::args_os()).unwrap_or_else(|error| {
+        let why = match error {
+            PortArgumentError::NotAPort { .. } => "--qa-webdriver-port needs a port from 1 to 65535",
+            PortArgumentError::Repeated { .. } => "--qa-webdriver-port is given more than once",
+        };
+        logged::failed("can't start the QA WebDriver server", logged::Why::Said(why));
+        std::process::exit(2)
+    })
+}
+
 /// Writes this start's line when it refused its token, then hands the start
 /// over to a running instance if there is one.
 /// It acts, though named as a question: `true` once a running instance took the start.
@@ -216,7 +241,7 @@ fn is_handed_over(identifier: &str, given: &activation::Given) -> bool {
         // Before the hand-over: a second start ends in the single-instance
         // plugin's exit(0), which runs no destructors. stderr is unbuffered,
         // so the line is out; a buffered log writer (#260) must flush here.
-        eprintln!("bitwire: {line}");
+        logged::said(line);
     }
     activation::hand_over(identifier, given)
 }
@@ -230,10 +255,12 @@ fn on_menu_event<R: Runtime>(app: &AppHandle<R>, event: tauri::menu::MenuEvent) 
 }
 
 /// What the shell does as the run goes: on quitting, removes the
-/// notifications no later run can answer.
+/// notifications no later run can answer, and prunes the crash reports as
+/// a finished run's.
 pub fn on_run_event<R: Runtime>(app: &AppHandle<R>, event: RunEvent) {
     if let RunEvent::Exit = event {
         notify::stop(app);
+        bw_crash::end_runs();
     }
     #[cfg(target_os = "macos")]
     on_macos_event(app, &event);

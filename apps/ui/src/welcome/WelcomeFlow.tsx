@@ -27,8 +27,10 @@ export interface WelcomeFlowProps {
   onFinish: () => void;
   /** Called with `true` as a write that ends the flow starts, and with `false` if it is refused. */
   onEnding: (isEnding: boolean) => void;
-  /** **Open Bitwire anyway**: the main window, with nothing written. */
+  /** **Open Bitwire anyway**, or **Keep current settings** on a re-run: the main window, with nothing written. */
   onLeave: () => void;
+  /** The flow is run again from Settings: read when it draws, as it is the same flow after Start failed. */
+  isAgain: () => boolean;
 }
 
 export function WelcomeFlow(props: WelcomeFlowProps) {
@@ -38,7 +40,7 @@ export function WelcomeFlow(props: WelcomeFlowProps) {
       <ConnectionBanner connection={props.connection} onRestart={props.onRestartEngine} />
       <div class="welcome-body">
         <Show when={props.steps[flow.index()]} keyed>
-          {(step) => <StepView step={step} flow={flow} shell={props.shell} />}
+          {(step) => <StepView step={step} flow={flow} shell={props.shell} isAgain={props.isAgain} />}
         </Show>
       </div>
     </div>
@@ -46,7 +48,7 @@ export function WelcomeFlow(props: WelcomeFlowProps) {
 }
 
 /** A step is a new element, so focus starts on its title and a screen reader hears it with the progress. */
-function StepView(props: { step: WelcomeStepSpec; flow: Welcome; shell: Shell }) {
+function StepView(props: { step: WelcomeStepSpec; flow: Welcome; shell: Shell; isAgain: () => boolean }) {
   let title: HTMLHeadingElement | undefined;
   onMount(() => title?.focus());
   return (
@@ -59,7 +61,7 @@ function StepView(props: { step: WelcomeStepSpec; flow: Welcome; shell: Shell })
       </p>
       <props.step.Content settings={props.flow.settings} shell={props.shell} reportProblem={props.flow.reportProblem} unstage={props.flow.unstage} fieldRefusal={props.flow.fieldRefusal} clearFieldRefusal={props.flow.clearFieldRefusal} />
       <Show when={props.flow.error() !== undefined}>
-        <Refused flow={props.flow} />
+        <Refused flow={props.flow} isAgain={props.isAgain} />
       </Show>
       <Buttons step={props.step} flow={props.flow} />
     </section>
@@ -67,14 +69,14 @@ function StepView(props: { step: WelcomeStepSpec; flow: Welcome; shell: Shell })
 }
 
 /** The engine refused a write that is not about a field: why, and the two ways on. It stays while the write is tried again, so focus stays on **Try again**, and each refusal is a new alert, which is announced. */
-function Refused(props: { flow: Welcome }) {
+function Refused(props: { flow: Welcome; isAgain: () => boolean }) {
   return (
     <div class="welcome-refused">
       <Show when={props.flow.error()} keyed>
         {(refusal) => (
           <InlineAlert severity="danger">
             <p>{message("welcome-save-refused", { reason: withoutStop(refusal.text) })}</p>
-            <p>{message("welcome-setup-returns")}</p>
+            <p>{message(props.isAgain() ? "welcome-settings-unchanged" : "welcome-setup-returns")}</p>
           </InlineAlert>
         )}
       </Show>
@@ -83,7 +85,7 @@ function Refused(props: { flow: Welcome }) {
           {message("welcome-try-again")}
         </Button>
         <Button disabled={props.flow.isBusy()} onClick={props.flow.openAnyway}>
-          {message("welcome-open-anyway")}
+          {message(props.isAgain() ? "welcome-keep-current" : "welcome-open-anyway")}
         </Button>
       </div>
     </div>

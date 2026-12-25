@@ -81,7 +81,13 @@ pub const SETUP: [Method; 14] = [
     },
     Method {
         result: reference::<SettingsView>,
-        ..method("settings.get", "Every engine setting in effect.", Scope::Read)
+        ..method(
+            "settings.get",
+            "Every engine setting in effect. A key without a default (`limits.download`, \
+             `proxy.manual.host`, `proxy.manual.port`, `proxy.manual.user`) is absent while it has \
+             no value, never `null`.",
+            Scope::Read,
+        )
     },
     Method {
         params: Some(inline::<SettingsPatch>),

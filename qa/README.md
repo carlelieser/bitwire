@@ -31,6 +31,7 @@ arm64 builds are exercised.
 | QA-ADD-02 | Add several links at once, with bad lines | C1 |
 | QA-ADD-03 | Adding a link that is already in the list | C1 |
 | QA-ADD-20 | One link given twice in an add, and duplicate answers that come late (Linux) | C2 |
+| QA-ADD-21 | The line beside an unavailable Download, and that it adds nothing (Linux) | C2 |
 | QA-CTL-01 | Pause and resume a download | C1 |
 | QA-RES-01 | Quit the app mid-download and start it again | C1 |
 | QA-RES-02 | The engine dies mid-download | C1 |
@@ -44,16 +45,34 @@ arm64 builds are exercised.
 | QA-REM-01 | Remove a finished download and keep its file | C1 |
 | QA-REM-02 | Remove a finished download and send its file to the Trash | C1 |
 | QA-CAN-01 | Cancel an unfinished download | C1 |
-| QA-WEL-10 | Walk every step and keep the defaults | C1 |
-| QA-WEL-11 | Choose something on every step | C1 |
-| QA-WEL-12 | Skip setup part-way through | C2 |
-| QA-WEL-13 | Run setup again from Settings | C2 |
+| QA-WEL-10 | Walk every built step and keep the defaults | C1 |
+| QA-WEL-11 | Choose a folder and sorting in the flow, and folders it refuses | C1 |
+| QA-WEL-12 | Back and Skip setup part-way through | C2 |
+| QA-WEL-13 | Run setup again from Settings, and where the main window returns | C2 |
 | QA-WEL-14 | A data folder that was already in use | C1 |
 | QA-WEL-15 | The browser step | C2 |
 | QA-WEL-16 | What counts as a data folder already set up (the engine's rule, through the CLI) | C2 |
 | QA-CRH-01 | Crash reports are off until the person turns them on | C1 |
 | QA-CRH-02 | A crash with crash reports on | C1 |
 | QA-CRH-03 | At most ten reports are kept | C3 |
+| QA-CRH-04 | Crash reports: off by default, turned on from the CLI, and what a process ended by a signal leaves (Linux) | C1 |
+| QA-PRX-01 | An HTTP proxy carries a download, and what goes around it | C1 |
+| QA-PRX-02 | A SOCKS5 proxy, and who looks up the name | C1 |
+| QA-PRX-03 | A proxy that goes away or refuses never leads to a direct connection | C1 |
+| QA-PRX-04 | Settings and links the proxy rules refuse | C2 |
+| QA-DET-01 | One download's detail pane, while it downloads and once it completes | C2 |
+| QA-QUE-01 | A new queue, a queue's downloads at once, pausing a queue, and deleting one | C2 |
+| QA-REQ-01 | A download's own header, cookie, user agent and referrer reach the server | C2 |
+| QA-REQ-02 | A download behind a Basic sign-in, signed in from the add dialog | C2 |
+| QA-EXT-01 | A clicked link is taken over and completes in Bitwire | C1 |
+| QA-EXT-02 | A download behind a cookie sign-in | C1 |
+| QA-EXT-03 | With Bitwire not running, the browser downloads | C1 |
+| QA-EXT-04 | Letting the browser keep one download, and turning capture off | C2 |
+| QA-EXT-05 | Site rules, from the popup and shared with the app | C2 |
+| QA-EXT-06 | The context menu's three items | C2 |
+| QA-EXT-07 | What is not captured | C2 |
+| QA-EXT-08 | When Bitwire cannot take a download | C2 |
+| QA-EXT-09 | The welcome tab, the popup and the options page | C2 |
 | QA-PRV-01 | A private download leaves no history | C1 |
 | QA-SET-00 | The sections the Settings window has | C2 |
 | QA-SET-40 | Every section shows the documented defaults | C2 |
@@ -65,11 +84,14 @@ arm64 builds are exercised.
 | QA-SET-01 | Add a category of my own and have downloads sorted into it | C2 |
 | QA-SET-02 | What the category sheet refuses | C2 |
 | QA-SET-03 | Edit a built-in category, remove my own, restore | C2 |
+| QA-SET-46 | Categories: the Remove and Restore questions while the engine is asked, and a refusal shown in the question (Linux) | C2 |
 | QA-SET-10 | Download through a manual proxy | C2 |
 | QA-SET-20 | Browser integration section | C2 |
 | QA-SET-30 | Plugins section | C2 |
+| QA-SET-31 | Settings → Plugins with nothing installed: the list, Install from file…, and the engine ending (Linux) | C2 |
 | QA-LSU-01 | The sidebar's numbers follow the engine | C2 |
 | QA-LSU-02 | More than 1,000 selected: five actions are disabled with a reason | C3 |
+| QA-LSU-03 | No failed-load banner is left after the engine ends or is held (Linux) | C2 |
 | QA-APP-10 | Opening Bitwire again brings its window forward (Linux) | C2 |
 | QA-APP-11 | A second start from the launcher hands its activation token on (Linux) | C3 |
 | QA-APP-12 | A link or file handed to a second start reaches the add dialog (Linux; evidence for #286) | C2 |

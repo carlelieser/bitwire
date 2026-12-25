@@ -1,4 +1,5 @@
 import { waitForMainWindow } from "../app/screens.ts";
+import { waitForLimitText } from "../app/statusLimit.ts";
 import type { JobView } from "../guest/engine.ts";
 import type { Scenario, ScenarioContext } from "../run/context.ts";
 import type { CheckSpec } from "../run/recorder.ts";
@@ -21,7 +22,7 @@ const CLI1 = {
   empty: spec("3.1", [`${CMDS}, ls: "Non-terminal jobs by default … No rows: \`No downloads.\` on stderr, empty stdout"`], "with only a completed job: stdout empty, stderr `No downloads.`", "S3"),
   all: spec("3.2", [`${CMDS}, ls: "\`--all\` adds history … Columns \`ID\` (the shortest prefix unique among all jobs, at least 8 characters, as every printed id is), \`NAME\`, \`SIZE\`, \`PROGRESS\`, \`SPEED\`, \`ETA\`, \`STATE\`"`], "exit 0; header ID NAME SIZE PROGRESS SPEED ETA STATE; a row with the job's 8-character id and small.bin", "S3"),
   shown: spec("3.3", [`${CMDS}, show: "\`show <id>\` Detail pane sections as text: Overview, Sources, Connections, Checksums, Request (names only: \`(values hidden)\` for headers, \`(hidden)\` after a sign-in's scheme), and the last 20 log lines; an empty section reads \`none\`"`], "exit 0; stdout names small.bin and has the sections Overview, Sources, Connections, Checksums and Request", "S3"),
-  control: spec("4.1", [`${CMDS}, pause/resume: "One line per job: \`Paused 01HF8Q2K big.iso\`"`, `${F52}: "\`bitwire pause 01HF8...         # ULID or unique prefix\`"`], "resume by 8-character prefix starts the paused job; pause prints `Paused <id> large.bin`, exit 0, and the job is Paused", "S2"),
+  control: spec("4.1", [`${CMDS}, pause/resume: "One line per job: \`Paused 01HF8Q2K big.iso\`"`, `${F52}: "\`bitwire pause 01HF8...         # ULID or unique prefix\`"`], "resume by 8-character prefix starts the paused job; pause prints `Paused <id> large.bin` (the id a prefix of the job's, at least 8 characters), exit 0, and the job is Paused", "S2"),
   refuse: spec("5.1", [`${CONV}, Confirmations: "Off a TTY without \`--yes\`: \`error: refusing to {action} without --yes\`, exit \`2\`"`], "exit 2; stderr `error: refusing to … without --yes`; the job still listed", "S2"),
   removed: spec("5.2", [`${CMDS}, rm: "incomplete jobs require \`--cancel\`, which deletes partial data"`], "exit 0; the job gone from the engine; no part file left", "S2"),
   unknown: spec("6.1", [`${F52}, bitwire config: "An unknown key exits \`2\` with \`hint: run 'bitwire config show' to list the settings.\`"`], "exit 2; that hint line on stderr", "S3"),
@@ -91,6 +92,38 @@ async function stepList(context: ScenarioContext, job: JobView): Promise<void> {
   context.record.verify(CLI1.all, { isMet: all.code === 0 && isHeader && hasRow, observed: describeCli(all), evidence: await note(context, "step3-ls-all", [all]) });
 }
 
+/** Whether a job command's line is `{verb} {id} {name}`, the id a prefix of the job's of at least 8 characters. */
+function isJobLine(result: CliResult, verb: string, job: JobView): boolean {
+  const match = new RegExp(`^${verb} (\\S{8,}) ${job.name.replace(".", "\\.")}\\n$`).exec(result.stdout);
+  return result.code === 0 && match !== null && job.id.startsWith(match[1] ?? "-");
+}
+
+/** With no `bitwire add`, the download the job commands act on is added in the window while it downloads. */
+async function seedLarge(context: ScenarioContext): Promise<JobView> {
+  const url = fixtureUrl("FX-LARGE");
+  await addThroughDialog(context, [url], "step4-seed");
+  const job = await jobByInput(context, url, 10_000);
+  await waitForState(context, "large.bin", "active", 10_000);
+  return job;
+}
+
+/** Pauses the downloading job, resumes it, and pauses it again, all by the 8-character prefix. */
+async function stepControlSeeded(context: ScenarioContext, job: JobView): Promise<void> {
+  const id = job.id.slice(0, 8);
+  const first = await runCli(context, ["pause", id]);
+  const isFirstPaused = await waitForState(context, "large.bin", "paused", 5_000).then(() => true, () => false);
+  const resumed = await runCli(context, ["resume", id]);
+  const isRunning = await waitFor("large.bin running", 10_000, async () => {
+    const state = (await engineOf(context).job(job.id)).state;
+    return state !== "paused" && state !== "queued" ? true : undefined;
+  }).catch(() => false);
+  const paused = await runCli(context, ["pause", id]);
+  const isPaused = await waitForState(context, "large.bin", "paused", 5_000).then(() => true, () => false);
+  const isMet = isJobLine(first, "Paused", job) && isFirstPaused && isRunning && isJobLine(paused, "Paused", job) && isPaused;
+  const observed = `${describeCli(first)}\npaused: ${isFirstPaused}\n\n${describeCli(resumed)}\nrunning after resume: ${isRunning}\n\n${describeCli(paused)}\npaused after: ${isPaused}`;
+  context.record.verify(CLI1.control, { isMet, observed, evidence: await note(context, "step4-control", [first, resumed, paused]) });
+}
+
 async function stepControl(context: ScenarioContext): Promise<JobView> {
   const url = fixtureUrl("FX-LARGE");
   const added = await runCli(context, ["add", "--paused", url]);
@@ -134,27 +167,14 @@ async function stepConfig(context: ScenarioContext): Promise<void> {
   context.record.verify(CLI1.kept, { isMet: set.code === 0 && got.code === 0 && got.stdout === "12\n", observed: `${describeCli(set)}\n\n${describeCli(got)}`, evidence: await note(context, "step6-kept", [set, got]) });
 }
 
-/** The status bar's speed limit text as the window shows it, waited for up to the bound. */
-async function waitForLimitText(context: ScenarioContext, text: string, boundMs: number): Promise<{ shown: string; afterMs: number }> {
-  const app = await context.launchedApp();
-  const started = Date.now();
-  let shown = "";
-  const read = async () => {
-    shown = await app.browser.execute(() => /Speed limit: [^\n]*/.exec(document.body.innerText)?.[0] ?? "");
-    return shown === text ? true : undefined;
-  };
-  await waitFor(text, boundMs, read).catch(() => undefined);
-  return { shown, afterMs: Date.now() - started };
-}
-
 async function stepLimit(context: ScenarioContext): Promise<void> {
   const app = await context.launchedApp();
   await waitForMainWindow(app, 30_000);
   const set = await runCli(context, ["limit", "5M"]);
-  const limited = await waitForLimitText(context, "Speed limit: 5 MB/s", 1_000);
+  const limited = await waitForLimitText(app, "Speed limit: 5 MB/s", 1_000);
   const shots = await context.evidence.step("step7-limited", app);
   const off = await runCli(context, ["limit", "off"]);
-  const cleared = await waitForLimitText(context, "Speed limit: Unlimited", 1_000);
+  const cleared = await waitForLimitText(app, "Speed limit: Unlimited", 1_000);
   shots.push(...(await context.evidence.step("step7-unlimited", app)));
   const isMet = set.code === 0 && off.code === 0 && limited.shown === "Speed limit: 5 MB/s" && cleared.shown === "Speed limit: Unlimited";
   const observed = `${describeCli(set)}\nstatus bar: "${limited.shown}" after ${limited.afterMs} ms\n\n${describeCli(off)}\nstatus bar: "${cleared.shown}" after ${cleared.afterMs} ms`;
@@ -168,7 +188,7 @@ async function commandsMissing(context: ScenarioContext, names: string[]): Promi
   return { missing: names.filter((_, index) => shown[index]?.code !== 0), shown };
 }
 
-const STATUS = `${F52}: "Of these, only \`config\`, \`ls\`, and \`show\` are built yet (see [TODO](TODO.md)): until the others are, \`bitwire\` refuses them as unrecognized subcommands, exit \`2\`."`;
+const STATUS = `${F52}: "Of these, \`config\`, \`ls\`, \`show\`, \`pause\`, \`resume\`, \`retry\`, \`rm\`, \`mv\`, and \`limit\` are built; the others are not yet (see [TODO](TODO.md)): until they are, \`bitwire\` refuses them as unrecognized subcommands, exit \`2\`."`;
 
 /**
  * A missing command's checks are NOT BUILT while F-5.2's status clause stands and the CLI refuses the command with
@@ -197,13 +217,19 @@ async function stepsWithJobs(context: ScenarioContext, isMissing: (name: string)
   const small = isMissing("add") ? (isReading ? await seedSmall(context) : undefined) : await stepAdd(context);
   if (small !== undefined && !isMissing("ls")) await stepList(context, small);
   if (small !== undefined && !isMissing("show")) await stepShow(context, small);
-  const canControl = !isMissing("add") && !isMissing("pause") && !isMissing("resume");
-  if (canControl) {
-    const large = await stepControl(context);
-    if (!isMissing("rm")) await stepRemove(context, large);
-  }
-  const reason = canControl ? "step 4 failed: `bitwire rm` does not exist" : "step 4 failed: `bitwire add`, `pause` or `resume` does not exist, so no paused download could be made from the CLI";
+  if (!isMissing("pause") && !isMissing("resume")) await stepsControl(context, isMissing);
+  const reason = "step 4 failed: `bitwire pause` or `bitwire resume` does not exist";
   context.record.blockRemaining([CLI1.empty, CLI1.all, CLI1.shown, CLI1.control, CLI1.refuse, CLI1.removed], reason);
+}
+
+/** Steps 4 and 5: the paused download is made by `bitwire add --paused`, or, with no `add`, added in the window. */
+async function stepsControl(context: ScenarioContext, isMissing: (name: string) => boolean): Promise<void> {
+  let large: JobView;
+  if (isMissing("add")) {
+    large = await seedLarge(context);
+    await stepControlSeeded(context, large);
+  } else large = await stepControl(context);
+  if (!isMissing("rm")) await stepRemove(context, large);
 }
 
 async function runCli01(context: ScenarioContext): Promise<boolean> {

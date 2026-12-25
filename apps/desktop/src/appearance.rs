@@ -1,59 +1,30 @@
 //! This start's request for the main window until the window first shows:
-//! whether the start asked for no window, and the activation token it was
-//! given, and the desktop's tray host a hidden start asks (ARCHITECTURE
-//! §10.1).
+//! whether the start asked for no window, the activation token it was
+//! given, and whether the main page has loaded (ARCHITECTURE §10.1).
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use async_trait::async_trait;
 use bw_core::ports::ClockPort;
 use tauri::async_runtime::JoinHandle;
 
 use crate::activation::Given;
-use crate::launch;
+use crate::launch::{self, Appearance};
 
-/// How long a start waits before it shows its window anyway: for its page
-/// to load, or, on a hidden start with no tray host, for one to come.
+/// How long the shell waits before it shows the main window anyway: for its
+/// page to load, or, while the window is hidden in the tray, for a tray
+/// host to be there.
 pub const SHOWING_PATIENCE: Duration = Duration::from_secs(10);
 
-/// What shows tray icons on this desktop, as a hidden start asks it.
-#[async_trait]
-pub trait TrayHost: Send + Sync {
-    /// Whether one shows tray icons now; `false` when it can't be asked.
-    async fn is_present(&self) -> bool;
-    /// Ends once one has come; never where none can come.
-    async fn appeared(&self);
-}
-
-/// The desktop's own: on Linux the StatusNotifierWatcher on the session
-/// bus; elsewhere the system tray or menu bar, always there.
-pub struct SystemTrayHost;
-
-#[async_trait]
-impl TrayHost for SystemTrayHost {
-    async fn is_present(&self) -> bool {
-        #[cfg(target_os = "linux")]
-        return crate::tray_host::is_present().await;
-        #[cfg(not(target_os = "linux"))]
-        true
-    }
-
-    async fn appeared(&self) {
-        #[cfg(target_os = "linux")]
-        crate::tray_host::appeared().await;
-        #[cfg(not(target_os = "linux"))]
-        std::future::pending::<()>().await;
-    }
-}
-
-/// Managed as app state; once taken, or settled by an earlier showing, the
-/// window's first showing is over.
+/// Managed as app state; once taken, the window's first showing is over. A
+/// hidden start keeps its request until the window shows.
 pub struct FirstAppearance {
     pending: Mutex<Option<Pending>>,
     clock: Arc<dyn ClockPort>,
     wait: Mutex<Option<JoinHandle<()>>>,
     deadline: Mutex<Option<Instant>>,
+    is_page_loaded: AtomicBool,
 }
 
 pub(crate) struct Pending {
@@ -81,6 +52,7 @@ impl FirstAppearance {
             clock,
             wait: Mutex::new(None),
             deadline: Mutex::new(None),
+            is_page_loaded: AtomicBool::new(false),
         }
     }
 
@@ -92,15 +64,38 @@ impl FirstAppearance {
         self.pending().take()
     }
 
+    /// The request, when its first showing shows the window, on a desktop
+    /// with a tray or without; a hidden start with a tray keeps it.
+    pub(crate) fn take_shown(&self, has_tray: bool) -> Option<Pending> {
+        self.pending()
+            .take_if(|pending| launch::first_appearance(pending.is_hidden, has_tray) == Appearance::Shown)
+    }
+
+    /// Whether the window has not shown since this start.
+    pub fn is_pending(&self) -> bool {
+        self.pending().is_some()
+    }
+
     /// Whether this start's first showing is still to come and will show
     /// the window.
     pub fn is_window_due(&self) -> bool {
         self.pending().as_ref().is_some_and(|pending| !pending.is_hidden)
     }
 
-    /// Whether this start asked for no window and has not shown it yet.
+    /// Whether this start asked for no window, and the window has not shown
+    /// since.
     pub fn is_hidden_pending(&self) -> bool {
         self.pending().as_ref().is_some_and(|pending| pending.is_hidden)
+    }
+
+    /// The main page has loaded.
+    pub(crate) fn page_loaded(&self) {
+        self.is_page_loaded.store(true, Ordering::Relaxed);
+    }
+
+    /// Whether the main page has loaded at least once.
+    pub fn is_page_loaded(&self) -> bool {
+        self.is_page_loaded.load(Ordering::Relaxed)
     }
 
     /// A request for the window before it first shows: a hidden start then

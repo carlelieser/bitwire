@@ -23,9 +23,10 @@ pub struct Limits {
 impl Limits {
     pub fn of(settings: &SettingsView) -> Self {
         Self {
-            current: settings.download_limit.as_deref().and_then(parse_size),
+            current: settings.limits.download.as_deref().and_then(parse_size),
             presets: settings
-                .limit_presets
+                .limits
+                .presets
                 .iter()
                 .filter_map(|text| parse_size(text))
                 .collect(),

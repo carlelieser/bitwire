@@ -4,7 +4,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use tauri::{AppHandle, Manager, Runtime, WebviewWindow, Window, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewWindow, Window, WindowEvent};
 
 use crate::activation::{self, Activation, Trigger};
 use crate::appearance::FirstAppearance;
@@ -12,8 +12,12 @@ use crate::first_showing::is_main_open;
 use crate::notify;
 use crate::shell_settings::ShellSettings;
 use crate::tray::Tray;
+use crate::tray_watch;
 
 pub const MAIN: &str = "main";
+
+/// Asks the main window to run the welcome flow again.
+const SHOW_WELCOME: &str = "show-welcome";
 
 /// *Always show in Dock*; off means only while the main window is open.
 pub struct Dock {
@@ -54,13 +58,22 @@ pub fn is_main_attended<R: Runtime>(app: &AppHandle<R>) -> bool {
 }
 
 /// Opens the main window, or brings it forward. Whatever shows it first
-/// ends this start's own first showing of it; nothing ends it before the
-/// window exists.
+/// ends this start's own first showing of it. Before the window exists it
+/// asks that first showing for the window instead, so a hidden start shows
+/// it too.
 pub fn show<R: Runtime>(app: &AppHandle<R>, activation: &Activation) {
+    let first = app.try_state::<FirstAppearance>();
+    if main(app).is_none() {
+        if let Some(first) = first {
+            let _ = first.ask_for_window();
+        }
+        return;
+    }
     with_main(app, |window| {
-        if let Some(first) = app.try_state::<FirstAppearance>() {
+        if let Some(first) = first {
             drop(first.take());
         }
+        tray_watch::shown(app);
         set_dock(app, true)?;
         window.unminimize()?;
         window.show()?;
@@ -68,11 +81,34 @@ pub fn show<R: Runtime>(app: &AppHandle<R>, activation: &Activation) {
     });
 }
 
-/// A second start of the app brings the main window forward, with the
-/// activation token it passed on, `--hidden` or not; its other arguments
-/// are unused.
+/// Brings the main window forward for the welcome flow run again from
+/// Settings → General (FEATURES F-5.1), and tells it so. Raising the window
+/// logs its own failure, as every other raise does, and does not fail the
+/// request; a missing main window or an event that cannot be sent does.
+pub fn run_setup_again<R: Runtime>(app: &AppHandle<R>, activation: &Activation) -> tauri::Result<()> {
+    main(app).ok_or(tauri::Error::WindowNotFound)?;
+    show(app, activation);
+    app.emit_to(MAIN, SHOW_WELCOME, ())
+}
+
+/// **Run setup again**, from the settings window.
+#[tauri::command]
+pub fn show_welcome(app: AppHandle) -> Result<(), String> {
+    run_setup_again(&app, &Activation::by(Trigger::Menu)).map_err(|error| error.to_string())
+}
+
+/// A second start of the app brings the main window forward, on the main
+/// thread, with the activation token it passed on, `--hidden` or not; its
+/// other arguments are unused.
 pub fn on_second_start<R: Runtime>(app: &AppHandle<R>, argv: Vec<String>) {
-    show(app, &activation::second_start(argv).activation);
+    let activation = activation::second_start(argv).activation;
+    let target = app.clone();
+    if app
+        .run_on_main_thread(move || show(&target, &activation))
+        .is_err()
+    {
+        crate::logged::said("can't show the main window");
+    }
 }
 
 pub fn toggle<R: Runtime>(app: &AppHandle<R>) {
@@ -89,6 +125,7 @@ pub fn toggle<R: Runtime>(app: &AppHandle<R>) {
 fn hide<R: Runtime>(app: &AppHandle<R>) {
     with_main(app, |window| {
         window.hide()?;
+        tray_watch::hidden(app);
         set_dock(app, false)
     });
 }
@@ -124,12 +161,7 @@ fn stop_asking_for_attention<R: Runtime>(window: &Window<R>) {
     let Some(window) = window.app_handle().get_webview_window(window.label()) else {
         return;
     };
-    if activation::on_focused(&window).is_err() {
-        eprintln!(
-            "bitwire: the {} window can't stop asking for attention",
-            window.label()
-        );
-    }
+    activation::on_focused(&window);
 }
 
 /// Every window applies the client settings it loads or changes.

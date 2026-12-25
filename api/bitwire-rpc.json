@@ -1615,6 +1615,16 @@
             "const": "host",
             "description": "The host of a job's link: past 253 bytes no name lookup resolves it.",
             "type": "string"
+          },
+          {
+            "const": "proxy.manual.host",
+            "description": "The setting `proxy.manual.host`: missing while `proxy.mode` is\nmanual.",
+            "type": "string"
+          },
+          {
+            "const": "proxy.manual.port",
+            "description": "The setting `proxy.manual.port`: missing while `proxy.mode` is\nmanual, or on the blocked-port list.",
+            "type": "string"
           }
         ]
       },
@@ -1749,6 +1759,21 @@
           {
             "const": "proxy_sign_in_needed",
             "description": "A proxy asked for a sign-in (`407`); proxies sign in with their own\nsettings (F-2.5), never with the job's credentials.",
+            "type": "string"
+          },
+          {
+            "const": "proxy_unreachable",
+            "description": "The proxy could not be reached: refused, not found, or silent\n(F-2.5).",
+            "type": "string"
+          },
+          {
+            "const": "proxy_refused",
+            "description": "The proxy would not connect to the target, or answered with a\nheader that is not its protocol's or is past its bound (F-2.5).",
+            "type": "string"
+          },
+          {
+            "const": "proxy",
+            "description": "With `tls`: TLS with an `https` proxy failed, not with the target\n(F-2.5).",
             "type": "string"
           }
         ]
@@ -2784,6 +2809,24 @@
           "direction"
         ],
         "type": "object"
+      },
+      "LocatorRule": {
+        "description": "Why a link is refused before any protocol is asked (`data.rule` of\n`unsupported_locator`).",
+        "oneOf": [
+          {
+            "description": "Its host is `0.0.0.0` or `::`, which names no host: direct it\nreaches this machine, and through a proxy the proxy's (A-141).",
+            "properties": {
+              "name": {
+                "const": "unspecifiedAddress",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "LogEntryView": {
         "description": "One thing that happened to a job.",
@@ -3922,6 +3965,46 @@
         ],
         "type": "object"
       },
+      "ProxyKind": {
+        "description": "How the engine talks to a manual proxy (`proxy.manual.type`).",
+        "oneOf": [
+          {
+            "const": "http",
+            "description": "HTTP over plain TCP: a plain-http target's requests in absolute\nform, and a `CONNECT` tunnel for an `https` target.",
+            "type": "string"
+          },
+          {
+            "const": "https",
+            "description": "The same over TLS to the proxy, its certificate always checked.",
+            "type": "string"
+          },
+          {
+            "const": "socks5",
+            "description": "SOCKS5 (RFC 1928).",
+            "type": "string"
+          }
+        ]
+      },
+      "ProxyMode": {
+        "description": "Where the engine takes its proxy from (`proxy.mode`).",
+        "oneOf": [
+          {
+            "const": "system",
+            "description": "The operating system's proxy settings, including a PAC script.",
+            "type": "string"
+          },
+          {
+            "const": "manual",
+            "description": "The proxy `proxy.manual.*` names.",
+            "type": "string"
+          },
+          {
+            "const": "none",
+            "description": "Every connection goes direct.",
+            "type": "string"
+          }
+        ]
+      },
       "PublishedChecksum": {
         "description": "A checksum published next to a download.",
         "properties": {
@@ -4128,6 +4211,9 @@
           },
           {
             "$ref": "#/components/schemas/RetentionRule"
+          },
+          {
+            "$ref": "#/components/schemas/LocatorRule"
           }
         ],
         "description": "The rule a refused value broke (`data.rule`), told apart by its `name`."
@@ -5011,6 +5097,48 @@
             ],
             "description": "The managed policy, when the machine has one."
           },
+          "proxy.bypass": {
+            "description": "What goes direct, in canonical form and in order: hosts, `*.domain`\nor `.domain`, addresses, and CIDR ranges.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "proxy.manual.host": {
+            "description": "The manual proxy's host name or IP address; absent until set.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "proxy.manual.port": {
+            "description": "The manual proxy's port; absent until set.",
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "proxy.manual.type": {
+            "$ref": "#/components/schemas/ProxyKind"
+          },
+          "proxy.manual.user": {
+            "description": "The user name the manual proxy signs in with; absent until set.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "proxy.mode": {
+            "$ref": "#/components/schemas/ProxyMode",
+            "description": "Where connections take their proxy from."
+          },
+          "proxy.remote_dns": {
+            "description": "Whether a SOCKS5 proxy looks up the names of targets.",
+            "type": "boolean"
+          },
           "resume.on_remote_change": {
             "$ref": "#/components/schemas/RemoteChange"
           },
@@ -5047,6 +5175,10 @@
           },
           "storage.sort_by_category": {
             "description": "Whether a job with no folder of its own or its queue's goes to its\ncategory's folder.",
+            "type": "boolean"
+          },
+          "telemetry.crash_reports": {
+            "description": "Whether a crash writes a report on this machine, kept there and\nsent nowhere (FEATURES F-7.3).",
             "type": "boolean"
           },
           "tls.insecure_hosts": {
@@ -5094,7 +5226,12 @@
           "clipboard.extensions",
           "update.check",
           "update.channel",
+          "telemetry.crash_reports",
           "tls.insecure_hosts",
+          "proxy.mode",
+          "proxy.manual.type",
+          "proxy.remote_dns",
+          "proxy.bypass",
           "engine.idle_exit",
           "plugins.allow_sideload",
           "welcome.version",
@@ -6725,7 +6862,7 @@
           "$ref": "#/components/schemas/SettingsView"
         }
       },
-      "summary": "Every engine setting in effect.",
+      "summary": "Every engine setting in effect. A key without a default (`limits.download`, `proxy.manual.host`, `proxy.manual.port`, `proxy.manual.user`) is absent while it has no value, never `null`.",
       "x-scope": "read"
     },
     {
@@ -6921,6 +7058,97 @@
           }
         },
         {
+          "name": "proxy.bypass",
+          "required": false,
+          "schema": {
+            "description": "At most 256 entries; the whole list, replacing the one in effect.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "proxy.manual.host",
+          "required": false,
+          "schema": {
+            "description": "At most 253 bytes, or an IP address; `null` unsets it.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-clearable": true
+          }
+        },
+        {
+          "name": "proxy.manual.port",
+          "required": false,
+          "schema": {
+            "description": "1 to 65535; `null` unsets it.",
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ],
+            "x-clearable": true
+          }
+        },
+        {
+          "name": "proxy.manual.type",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProxyKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "name": "proxy.manual.user",
+          "required": false,
+          "schema": {
+            "description": "At most 256 bytes; `null` unsets it.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-clearable": true
+          }
+        },
+        {
+          "name": "proxy.mode",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProxyMode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "name": "proxy.remote_dns",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        {
           "name": "resume.on_remote_change",
           "required": false,
           "schema": {
@@ -7016,6 +7244,16 @@
         },
         {
           "name": "storage.sort_by_category",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "telemetry.crash_reports",
           "required": false,
           "schema": {
             "type": [

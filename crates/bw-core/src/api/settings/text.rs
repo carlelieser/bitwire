@@ -41,7 +41,15 @@ pub const SETTING_KINDS: &[(&str, SettingKind)] = &[
     ("clipboard.extensions", SettingKind::List),
     ("update.check", SettingKind::Switch),
     ("update.channel", SettingKind::Text),
+    ("telemetry.crash_reports", SettingKind::Switch),
     ("tls.insecure_hosts", SettingKind::List),
+    ("proxy.mode", SettingKind::Text),
+    ("proxy.manual.type", SettingKind::Text),
+    ("proxy.manual.host", SettingKind::Text),
+    ("proxy.manual.port", SettingKind::Number),
+    ("proxy.remote_dns", SettingKind::Switch),
+    ("proxy.manual.user", SettingKind::Text),
+    ("proxy.bypass", SettingKind::List),
     ("limits.download", SettingKind::Text),
     ("limits.presets", SettingKind::List),
     ("engine.idle_exit", SettingKind::Text),
@@ -49,8 +57,17 @@ pub const SETTING_KINDS: &[(&str, SettingKind)] = &[
     ("welcome.version", SettingKind::Number),
 ];
 
-/// The one key `settings.get` leaves out: when there is no download limit.
+/// The key `settings.get` leaves out when there is no download limit.
 pub const ABSENT_WHEN_UNLIMITED: &str = "limits.download";
+
+/// The keys without a default: `settings.get` leaves each out while it has
+/// no value, and never writes it as `null`.
+pub const KEYS_WITHOUT_DEFAULT: [&str; 4] = [
+    ABSENT_WHEN_UNLIMITED,
+    "proxy.manual.host",
+    "proxy.manual.port",
+    "proxy.manual.user",
+];
 
 /// How `key` is written, or none when it is not a setting.
 pub fn kind_of(key: &str) -> Option<SettingKind> {

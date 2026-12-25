@@ -1,27 +1,13 @@
 //! The engine settings by key (ARCHITECTURE §12.4): the one table every
 //! layer is read and checked through.
 
-use std::ops::RangeInclusive;
-use std::time::Duration;
-
-use bw_core::api::settings::MAX_CONNECTIONS_PER_JOB;
-
-use super::categories;
+use super::bounds::{
+    GLOBAL, IDLE_EXIT, MAX_ATTEMPTS, MIN_SEGMENT, PER_HOST, PER_JOB, READ_TIMEOUT, RETRY_BASE, RETRY_CAP,
+    RETRY_MAX_AFTER, STALL_AFTER, WELCOME_VERSION,
+};
 use super::keys::{Key, Kind};
 use super::parse::{choice, count, duration, extensions, folder, hosts, rate, rates, size, unless_never};
-
-pub(crate) const PER_JOB: RangeInclusive<u16> = 1..=MAX_CONNECTIONS_PER_JOB;
-const PER_HOST: RangeInclusive<u16> = 1..=64;
-const GLOBAL: RangeInclusive<u16> = 1..=256;
-const MIN_SEGMENT: RangeInclusive<u64> = 256 * 1024..=16 * 1024 * 1024;
-const READ_TIMEOUT: RangeInclusive<Duration> = Duration::from_secs(5)..=Duration::from_secs(600);
-const STALL_AFTER: RangeInclusive<Duration> = Duration::from_secs(1)..=Duration::from_secs(600);
-const MAX_ATTEMPTS: RangeInclusive<u32> = 0..=50;
-const RETRY_BASE: RangeInclusive<Duration> = Duration::from_millis(100)..=Duration::from_secs(3_600);
-const RETRY_CAP: RangeInclusive<Duration> = Duration::from_secs(1)..=Duration::from_secs(86_400);
-const RETRY_MAX_AFTER: RangeInclusive<Duration> = Duration::from_secs(1)..=Duration::from_secs(86_400);
-const IDLE_EXIT: RangeInclusive<Duration> = Duration::from_secs(60)..=Duration::from_secs(86_400);
-const WELCOME_VERSION: RangeInclusive<u32> = 0..=u32::MAX;
+use super::{categories, proxy};
 
 pub(crate) const KEYS: &[Key] = &[
     Key {
@@ -233,6 +219,15 @@ pub(crate) const KEYS: &[Key] = &[
         },
     },
     Key {
+        name: "telemetry.crash_reports",
+        kind: Kind::Switch,
+        kept_by_reset_all: false,
+        set: |settings, value| {
+            settings.crash_reports = value.as_bool().ok_or("must be true or false")?;
+            Ok(())
+        },
+    },
+    Key {
         name: "tls.insecure_hosts",
         kind: Kind::List,
         kept_by_reset_all: false,
@@ -241,6 +236,13 @@ pub(crate) const KEYS: &[Key] = &[
             Ok(())
         },
     },
+    proxy::MODE,
+    proxy::KIND,
+    proxy::HOST,
+    proxy::PORT,
+    proxy::REMOTE_DNS,
+    proxy::USER,
+    proxy::BYPASS,
     Key {
         name: "limits.download",
         kind: Kind::Text,

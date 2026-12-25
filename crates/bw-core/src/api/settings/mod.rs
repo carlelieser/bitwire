@@ -7,20 +7,25 @@ use std::collections::BTreeMap;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::path::ConflictPolicy;
-use crate::ports::Preallocate;
-
 mod categories;
 mod patch;
 mod text;
+mod view;
 
 pub use categories::CategorySetting;
+pub use view::{
+    CategoriesSettings, ChecksumSettings, ClipboardSettings, ConnectionsSettings, EngineSettings,
+    HistorySettings, LimitsSettings, PluginsSettings, ProxySettings, ResumeSettings, RetrySettings,
+    SettingsView, StorageSettings, TelemetrySettings, TlsSettings, UpdateSettings, WelcomeSettings,
+};
 
 /// The most connections one job may hold (`connections.per_job`, and a
 /// job's own `maxConnections`).
 pub const MAX_CONNECTIONS_PER_JOB: u16 = 32;
 pub use patch::SettingsPatch;
-pub use text::{ABSENT_WHEN_UNLIMITED, KindRefusal, SETTING_KINDS, SettingKind, kind_of};
+pub use text::{
+    ABSENT_WHEN_UNLIMITED, KEYS_WITHOUT_DEFAULT, KindRefusal, SETTING_KINDS, SettingKind, kind_of,
+};
 
 /// Which releases the desktop app offers (`update.channel`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -123,94 +128,6 @@ pub struct PolicyView {
 
 /// Where each setting comes from, by its key.
 pub type SettingSources = BTreeMap<String, SettingSource>;
-
-/// Every engine setting in effect; also the `settings.changed` payload.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct SettingsView {
-    #[serde(rename = "connections.per_job")]
-    pub connections_per_job: u16,
-    #[serde(rename = "connections.per_host")]
-    pub connections_per_host: u16,
-    #[serde(rename = "connections.global")]
-    pub connections_global: u16,
-    #[serde(rename = "connections.min_segment")]
-    pub min_segment: String,
-    #[serde(rename = "connections.read_timeout")]
-    pub read_timeout: String,
-    #[serde(rename = "connections.stall_after")]
-    pub stall_after: String,
-    #[serde(rename = "retry.max_attempts")]
-    pub max_attempts: u32,
-    #[serde(rename = "retry.base")]
-    pub retry_base: String,
-    #[serde(rename = "retry.cap")]
-    pub retry_cap: String,
-    #[serde(rename = "retry.max_after")]
-    pub retry_max_after: String,
-    #[serde(rename = "resume.on_remote_change")]
-    pub on_remote_change: RemoteChange,
-    #[serde(rename = "storage.preallocate")]
-    pub preallocate: Preallocate,
-    /// What a job does when a file already has its name.
-    #[serde(rename = "storage.conflict")]
-    pub conflict: ConflictPolicy,
-    #[serde(rename = "storage.default_dir")]
-    pub default_dir: String,
-    /// Whether a job with no folder of its own or its queue's goes to its
-    /// category's folder.
-    #[serde(rename = "storage.sort_by_category")]
-    pub sort_by_category: bool,
-    /// The built-in categories, each once, in the order they are matched.
-    #[serde(rename = "categories.builtin")]
-    pub categories_builtin: Vec<CategorySetting>,
-    /// The person's categories, matched before the built-in ones.
-    #[serde(rename = "categories.user")]
-    pub categories_user: Vec<CategorySetting>,
-    /// Whether `job.probe` looks for a checksum file published next to the URL.
-    #[serde(rename = "checksum.sidecar_discovery")]
-    pub sidecar_discovery: bool,
-    /// How long finished downloads stay in the history: `"forever"`,
-    /// `"30d"`, or `"500 items"`.
-    #[serde(rename = "history.retention")]
-    pub history_retention: String,
-    /// Whether the desktop app watches the clipboard for links to offer.
-    #[serde(rename = "clipboard.enabled")]
-    pub clipboard_enabled: bool,
-    /// The file extensions the clipboard monitor offers, lowercase and without a dot.
-    #[serde(rename = "clipboard.extensions")]
-    pub clipboard_extensions: Vec<String>,
-    /// Whether the desktop app looks for updates by itself.
-    #[serde(rename = "update.check")]
-    pub update_check: bool,
-    #[serde(rename = "update.channel")]
-    pub update_channel: UpdateChannel,
-    /// Hosts whose certificates are not checked: exact host names or IP
-    /// addresses in canonical form, sorted.
-    #[serde(rename = "tls.insecure_hosts")]
-    pub insecure_hosts: Vec<String>,
-    /// The engine's download limit per second, such as `"5MB"`; absent is
-    /// unlimited.
-    #[serde(rename = "limits.download", default, skip_serializing_if = "Option::is_none")]
-    pub download_limit: Option<String>,
-    /// The limits per second the tray and status bar offer, slowest first.
-    #[serde(rename = "limits.presets", default)]
-    pub limit_presets: Vec<String>,
-    /// How long the engine runs with no client and no work before it
-    /// exits, such as `"10m"`, or `"never"`.
-    #[serde(rename = "engine.idle_exit")]
-    pub idle_exit: String,
-    /// Whether a plugin may be installed from a file.
-    #[serde(rename = "plugins.allow_sideload")]
-    pub allow_sideload: bool,
-    /// The welcome flow last finished or skipped; 0 until one is.
-    #[serde(rename = "welcome.version")]
-    pub welcome_version: u32,
-    /// The layer each setting above comes from, by its key.
-    pub sources: SettingSources,
-    /// The managed policy, when the machine has one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub policy: Option<PolicyView>,
-}
 
 /// `settings.reset`: back to the defaults.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

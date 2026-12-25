@@ -21,3 +21,6 @@ welcome-try-again = Try again
 welcome-open-anyway = Open Bitwire anyway
 
 welcome-set-up-elsewhere = Bitwire was set up from another window, so setup closed.
+
+welcome-settings-unchanged = Your settings haven't changed.
+welcome-keep-current = Keep current settings

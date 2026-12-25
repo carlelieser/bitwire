@@ -45,7 +45,7 @@ has decided yet.
 | Pass an add's plugin values to plugins: `request-context.answers` from `RequestContext::answers_for` for the resolver a job's probe selects, and `step-input.options` from `step_options_for`; they are stored with the job until then | The engine running resolvers and post-processing steps for jobs (PLUGINS §5.2, §5.3) | v0.2 |
 | Check an add's plugin values against each plugin's description (PLUGINS §7.5 "What the engine checks") and judge the add's rules on its facts `mime`, `suggestedName`, and `size` (FEATURES F-3.6); the add takes and bounds them today | Plugin descriptions in the engine, and rules on facts at the add | v0.2 |
 | Portable mode (F-7.2): read `portable.flag` beside the program to put every folder in `<binary dir>/data` (ARCHITECTURE §8.2); until then the flag changes nothing, as secrets would still go to the OS keychain | The file vault (`credentials.backend = "vault"`, ARCHITECTURE §12.3) | v1 |
-| Proxies (F-2.5): system proxy and PAC through the OS, manual HTTP, HTTPS, and SOCKS5 with remote DNS, proxy sign-in, the bypass list, and Settings → Proxies | Proxies | MVP |
+| Proxies (F-2.5): system proxy and PAC through the OS, proxy sign-in, and Settings → Proxies | Proxies | MVP |
 | The OS origin marker (F-4.2, NFR-S6): quarantine with `kMDItemWhereFroms` on macOS, `Zone.Identifier` on Windows; private downloads keep the flag without the link | Origin marker | MVP |
 
 ## API
@@ -85,10 +85,10 @@ Running downloads keep the settings they started with, except speed limits, whic
 | --- | --- | --- |
 | The add dialog after a lost reply (FEATURES "Add dialog"): send each row's add key, and send the call's rows again with the same keys, so a resend never adds a job twice; until then the alert says the connection closed and Download may add the call's rows again | The dialog's follow-up; the engine takes add keys since #226 (A-37) | v0.1 |
 | The add dialog's name lines, "Path too long" and kept-folder notes past the first 500 rows (P-40): rows past one `job.previewNames` show none, and a path too long there is refused at Download on its row | `job.previewNames` asked page by page over a whole Download, with each page numbered after the rows before it | v0.1 |
-| Settings → General **Run setup again** and the re-run's finish (FEATURES F-5.1): not built; until they are, the flow cannot be run again and finishing never returns to the view the person was on | MVP build | MVP |
 | Welcome flow steps 4 and 5 (FEATURES F-5.1): not built; until they are, the flow shows without them | MVP build | MVP |
 | Welcome flow step 3, Browser integration (FEATURES F-5.1): not built; until it is, the flow shows without it | Browser extension | With the extension |
-| Crash reports (FEATURES F-7.3): not built; until they are, Bitwire saves none | MVP build | MVP |
+| Crash reports, the rest (FEATURES F-7.3): the **Keep crash reports** switch in Settings → Privacy and welcome step 5; the next-launch preview with **Save report…**; removing reports; a report for a crash of the app before it reaches the engine, and of every CLI command, not only `config`; QA's crash trigger | Crash reports, later slices | MVP |
+| The crash reports' `N more not written` warning (ARCHITECTURE §12.2): not yet reported by `engine.diagnostics` among the warnings of its summary (P-78: `summary.txt` gains `Crash reports not saved: {n}` when n is above 0) | Diagnostics | MVP |
 | Private jobs (FEATURES F-7.3, `--private`): not built; until they are, every job keeps its history | MVP build | MVP |
 | Sidebar **Tags** group | Tags in the engine (v1) | v1 |
 | Empty-state extras: **Set up browser integration** on All, and the retention note on Completed | Browser extension, history retention (F-3.4) | With each feature |
@@ -125,6 +125,7 @@ Running downloads keep the settings they started with, except speed limits, whic
 | --- | --- | --- |
 | Publish packages and feeds from the release workflow; they are uploaded as workflow artifacts | The real signing key | Phase 5 |
 | `nightly` channel; ARCHITECTURE §15 names it, but nothing defines its feed file, its version numbers (they must be MSI-safe and order against `0.2.0-1` and `0.2.0`), which releases reach it, what switching to or from it does, or its settings label | Those rules in [RELEASING](RELEASING.md) and FEATURES | After v0.3 |
+| The update check through Bitwire's proxy (A-110, `proxy.resolveFor`) | Proxies (F-2.5) | MVP |
 | Release notes in the update UI (plain text, FEATURES F-5.1): the feed (ARCHITECTURE §15, RELEASING) has no `notes` field yet | A feed field in [RELEASING](RELEASING.md), and the offer | v0.1 |
 | Public benchmark suite (SPEC §8, 20 hosts): not in the repository; bench/ holds baselines only | A benchmark suite and its 20 hosts | v0.1 phase 5 |
 

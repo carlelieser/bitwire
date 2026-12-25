@@ -14,6 +14,7 @@ publish = false
 [workspace.dependencies]
 bw-core = { path = "crates/bw-core" }
 bw-app = { path = "crates/bw-app" }
+bw-crash = { path = "crates/bw-crash" }
 bw-runtime = { path = "crates/bw-runtime" }
 bw-engine = { path = "crates/bw-engine" }
 bw-store-sqlite = { path = "crates/bw-store-sqlite" }

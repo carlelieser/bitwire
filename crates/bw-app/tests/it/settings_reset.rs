@@ -9,6 +9,7 @@ use bw_core::category::builtin_defaults;
 use bw_core::locator::Locator;
 use bw_core::path::ConflictPolicy;
 use bw_core::ports::{Preallocate, StatePort};
+use bw_core::proxy::{ProxyKind, ProxyMode};
 use bw_testkit::fakes::MemoryState;
 
 fn patch() -> SettingsPatch {
@@ -68,7 +69,15 @@ fn every_key() -> SettingsPatch {
         clipboard_extensions: Some(vec!["pdf".to_owned()]),
         update_check: Some(false),
         update_channel: Some(UpdateChannel::Beta),
+        crash_reports: Some(true),
         insecure_hosts: Some(vec!["nas.local".to_owned()]),
+        proxy_mode: Some(ProxyMode::Manual),
+        proxy_type: Some(ProxyKind::Socks5),
+        proxy_host: Some(Some("proxy.example".to_owned())),
+        proxy_port: Some(Some(1080)),
+        proxy_remote_dns: Some(false),
+        proxy_user: Some(Some("person".to_owned())),
+        proxy_bypass: Some(vec![".internal.example".to_owned()]),
         download_limit: Some(Some("5MB".to_owned())),
         limit_presets: Some(vec!["2MB".to_owned()]),
         idle_exit: Some("never".to_owned()),
@@ -93,10 +102,13 @@ async fn a_reset_forgets_the_stored_values_of_its_keys() {
     let keys = keys.map(str::to_owned).to_vec();
     let view = fixture.engine.reset_settings(Some(keys)).await.expect("reset");
 
-    assert_eq!(view.connections_per_job, 8);
-    assert_eq!(view.connections_per_host, 16);
-    assert_eq!(view.connections_global, 64);
-    assert_eq!(view.min_segment, before.min_segment, "other keys stay");
+    assert_eq!(view.connections.per_job, 8);
+    assert_eq!(view.connections.per_host, 16);
+    assert_eq!(view.connections.global, 64);
+    assert_eq!(
+        view.connections.min_segment, before.connections.min_segment,
+        "other keys stay"
+    );
     assert_eq!(fixture.engine.settings(), view);
     assert_eq!(state.setting("connections.per_job").await.expect("read"), None);
     assert_eq!(state.setting("connections.per_host").await.expect("read"), None);
@@ -117,9 +129,8 @@ async fn a_reset_without_keys_keeps_only_the_categories_and_the_welcome_flow() {
     };
     let defaults = Fixture::start_with(fresh, GatedProtocol::open()).await;
     let mut expected = SettingsView {
-        categories_builtin: kept.categories_builtin,
-        categories_user: kept.categories_user,
-        welcome_version: kept.welcome_version,
+        categories: kept.categories,
+        welcome: kept.welcome,
         ..defaults.engine.settings()
     };
     for key in ["categories.builtin", "categories.user", "welcome.version"] {
@@ -194,10 +205,10 @@ async fn a_reset_naming_a_category_list_clears_it() {
     let builtin = vec!["categories.builtin".to_owned()];
 
     let view = fixture.engine.reset_settings(Some(user)).await.expect("reset");
-    assert_eq!(view.categories_user, Vec::new());
-    assert_eq!(view.categories_builtin, reversed_builtins());
+    assert_eq!(view.categories.user, Vec::new());
+    assert_eq!(view.categories.builtin, reversed_builtins());
 
     let view = fixture.engine.reset_settings(Some(builtin)).await.expect("reset");
     let defaults: Vec<CategorySetting> = builtin_defaults().iter().map(CategorySetting::from).collect();
-    assert_eq!(view.categories_builtin, defaults);
+    assert_eq!(view.categories.builtin, defaults);
 }

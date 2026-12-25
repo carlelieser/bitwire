@@ -167,6 +167,7 @@ bitwire/
 │   ├── bw-store-sqlite/      StatePort adapter (SQLite, WAL)
 │   ├── bw-rpc/               JSON-RPC server, method registry, schema export
 │   ├── bw-rpc-client/        typed client used by CLI, desktop, tests
+│   ├── bw-crash/             panic hook and crash-report folder of bitwired, desktop, CLI
 │   ├── bw-adapter-http/      ProtocolPort: HTTP/1.1, HTTP/2, HTTP/3 (feature, v0.4)
 │   ├── bw-adapter-ftp/       ProtocolPort: FTP, FTPS, SFTP            (v0.3)
 │   ├── bw-adapter-torrent/   ProtocolPort + SwarmPort: BitTorrent     (v0.3)
@@ -2018,6 +2019,10 @@ Conventions:
   engine's limit from `settings.get` and see it change in
   `engine.limits` and `settings.changed`, and a queue's in
   `queue.changed`.
+- A setting without a default (`KEYS_WITHOUT_DEFAULT`: `limits.download`,
+  `proxy.manual.host`, `proxy.manual.port`, `proxy.manual.user`) is absent
+  from `settings.get` and `settings.changed` while it has no value, never
+  `null`; `settings.patch` unsets one with `null`.
 - `settings.get` reports the managed policy when the machine has one, as
   `policy { origin, ignoredKeys[] }`: where it was read from, and each
   entry of any layer the engine left out, as `{ key, layer, reason }` with
@@ -2909,7 +2914,7 @@ the frame limit (§9.2).
 | 1102 | `invalid_state`       | Transition not allowed from the current state        |
 | 1103 | `duplicate`           | Input matches an existing job (`data.jobId`)         |
 | 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`, or a sign-in's, with `data.error.challenge`, as on a failed job); a refused request option, connection limit, or conflict policy (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `credentials`, `maxConnections`, `conflict`, for `job.add` also `answers` and `stepOptions` (a plugin's values, [PLUGINS §7.5](PLUGINS.md#75-client-contract)), and for `job.refreshSource` also `answers`; `data.path`, where it is in the params, or the saved option's name); a setting a variable, a flag, or the managed policy fixes (`data.locked`: `{ key, layer }`, the layer being `environment`, `flag`, or `policy`); a refused speed limit (`data.field`: `download`, `downloadLimit` (a queue's or a job's; a job's also has `data.path`), `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`); a refused `history.retention` (`data.field`: `history.retention`; `data.rule`: `{ name: "notARetention" }`, `{ name: "notACount" }`, or `{ name: "tooLarge" }` / `{ name: "tooSmall" }` with `range: { unit, min, max }`, `unit` being `days` or `items`); a refused category (`data.field`: `category`, `categories.builtin`, `categories.user`; `data.path`, where it is: `options.category`, `inputs[1].category`, `category`, `filter.category`, `categories.user[2].name`); a refused value of any other setting whose rule is a choice or a range (`data.path`: the key, such as `connections.per_job`; `data.allowed`: `{ name: "oneOf", values }`, `{ name: "wholeNumber", min, max }`, `{ name: "size", min, max }` in bytes, or `{ name: "duration", min, max }` in milliseconds); a link or folder longer than a job's may be, or a link whose host is longer than any name can be (`data.field`: `input`, `directory`, or `host`; `data.path`, where it is: `inputs[3]`, `inputs[3].input`, `options.directory`, `input`, `directory`; `data.size`: `{ bytes, maxBytes }`; §9.2); a folder inside a torrent's tree (`data.field`: `directory`, with `data.jobId` naming the torrent; `data.path`: `options.directory`, or `inputs[1]` for a row whose category chose its folder, as for a folder too long) |
-| 1201 | `unsupported_locator` | No adapter handles the input                         |
+| 1201 | `unsupported_locator` | No adapter handles the input; or its host is an unspecified address (`0.0.0.0`, `::`, `::ffff:0.0.0.0`), which names no host (`data.rule` `{ "name": "unspecifiedAddress" }`, §12.3) |
 | 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `is_folder`, `unknown_part`, `other`); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the store holds the key in a form it cannot hand back, such as two matching entries or one that is not text, or the key is malformed); a database that fails while the key is looked up is `internal` |
 | 1401 | `plugin`              | Plugin fault, rejected package, or a refusal of the plugin's own (`on-settings-changed`, `on-action`, or `ui.options` returning an error; the plugin's words are `message`, `data.pluginId` names it) |
 | 1402 | `capability_denied`   | Plugin lacks a required capability                   |
@@ -2928,7 +2933,14 @@ A failed job carries `error { kind, message, detail?, challenge?, source_id? }` 
 such as a swarm job the core built that does not fit its torrent; never
 retried, and never what a plugin reports).
 `detail` says what the failure was beyond its kind, when the engine could
-tell: `unresolved_host`, `untrusted_certificate`, for `file_exists` the
+tell: `unresolved_host`, `proxy_unreachable` (for `network`: the job's
+proxy could not be reached, or sent nothing for `connections.read_timeout`),
+`proxy_refused` (for `network`: the proxy would not connect to the target,
+or answered with something other than its protocol or past its 16 KiB
+header bound; on plain `http` its own `403` or `5xx` reads as the
+target's, §12.3), `proxy` (for `tls`: TLS failed with the `https` proxy,
+not with the target),
+`untrusted_certificate`, for `file_exists` the
 policy that kept the file (`conflict_skip`, `conflict_fail`) or a folder
 with the name (`folder_in_the_way`), and for `storage`,
 `credentials_unavailable` (the credential store was locked, refused, or
@@ -3093,33 +3105,56 @@ deltas rather than full snapshots:
   the window shows its page rather than a blank one, unless the page takes
   over 10 s (it then shows anyway) or something asks for the window first.
   A request that comes earlier (a second start, the tray, the Dock icon, a
-  notification) shows the window at once once it exists, and the first
-  showing then does nothing. The first showing shows and focuses the
-  window, with the activation token the start took from its environment on
-  Linux, and asks for no attention. It runs on the main thread, in one
-  step with the end of the first showing, and while it is due the main
-  window counts as open for the macOS Dock icon, so a normal start never
-  hides it. A start with `--hidden` hides the Dock icon at setup and asks
-  the tray host then, once; its page load plays no part. With a host the
-  window stays hidden, and the tray icon brings it back. With none (Linux
-  with no StatusNotifierItem host) it waits 10 s for one, watching the
-  session bus for `org.kde.StatusNotifierWatcher` to get an owner: one
-  that comes keeps the window hidden, and the tray icon registers with it;
-  none, and the window shows, so the app never runs with nothing on
-  screen. That also covers a login start whose desktop's tray host is not
-  up yet. A hidden start already shown by a later start stays shown. On
-  macOS, with *Always show in Dock* on, a `--hidden` start hides the Dock
-  icon at setup and the page shows it again when it applies its settings,
-  since the shell cannot read a client setting before the page loads. A
-  link or file always shows the window and its add dialog: one opened
-  before the first showing (on macOS, one the start was opened with) waits
-  for it and opens in the main window's add dialog, and one opened during a
-  `--hidden` start makes the window first show, then the dialog. The tray's
-  **Add…**, with no text, does the same. `--hidden` counts only exactly,
-  after the program and before a `--` argument. A second start ignores
-  it: the running instance shows its window as for any second start, and
-  takes the argument out, as it does the token, so it is never taken as a
-  link or file.
+  notification) shows the window at once, and the first showing then does
+  nothing. One that comes before the window exists asks the first showing
+  for the window, which shows it once the page has loaded, on a `--hidden`
+  start too. The first showing shows and focuses the window, with the
+  activation token the start took from its environment on Linux, and asks
+  for no attention. It runs on the main thread, in one step with the end of
+  the first showing, as a second start's showing does, and while it is due
+  the main window counts as open for the macOS Dock icon, so a normal start
+  never hides it. A start with `--hidden` hides the Dock icon at setup and
+  keeps the window hidden in the tray; its page load plays no part.
+  A window hidden in the tray, by a `--hidden` start or by the person
+  closing it, never stays so with no tray host to bring it back. The shell
+  follows the tray host for as long as it runs: whenever the window is
+  hidden there and no host is there, or the host goes, the window shows
+  10 s later unless a host is there by then, and once shown, nothing the
+  host does hides it. A `--hidden` start asks the host at setup within
+  those 10 s, so a host that does not answer counts as none, and a login
+  start whose desktop's tray host is not up yet waits for it. On Linux a
+  host is there only while the session bus's `org.kde.StatusNotifierWatcher`
+  answers that `IsStatusNotifierHostRegistered` is true: the shell asks
+  again whenever the watcher's name changes owner and whenever the watcher
+  signals `StatusNotifierHostRegistered`, `StatusNotifierHostUnregistered`
+  or a `PropertiesChanged` of its own, and listens for no other signal; the
+  answer decides, never the signal. The watcher losing its owner, a
+  question not answered within 5 s, and the shell's watch of the bus
+  ending, however it ends, each count as no host; the watch does not start
+  again. Elsewhere the system tray or menu bar is always there, and never
+  counts as gone. The window coming back is the start's first showing
+  while it has not shown since a `--hidden` start, and otherwise writes
+  `trigger=tray_lost`; either way it asks for no attention. The shell
+  decides that the wait is over and brings the window back in one step on
+  the main thread, so a show or hide by the person cannot come between the
+  two. On macOS, with *Always show in Dock* on, a `--hidden` start hides
+  the Dock icon at setup and the page shows it again when it applies its
+  settings, since the shell cannot read a client setting before the page
+  loads. A
+  link or file opened before the first showing (on macOS, one the start
+  was opened with) waits for it and opens in the main window's add dialog.
+  One opened while a `--hidden` start keeps the window hidden makes the
+  window first show, then its add dialog: at once once the page has
+  loaded, else when it loads, within 10 s. The tray's **Add…**, with no
+  text, does the same; when the page was already listening it hears that
+  request twice, which opens the dialog it already shows. Once the window
+  has shown, a link, a file or **Add…** while it is hidden in the tray
+  opens the add dialog in a window of its own. `--hidden` counts only
+  exactly, after the program and before a `--` argument. A second start
+  ignores it: the
+  running instance shows its window as for any second start, and takes the
+  argument out, as it does the token, so it is never taken as a link or
+  file.
 - Launch at login (FEATURES F-5.1 *Startup*): the system's own login item,
   with no setting and no copy, so a change made in the system's settings
   shows. The port's `status()` reads it each time it is asked: `off`, `on`,
@@ -3289,7 +3324,8 @@ deltas rather than full snapshots:
   the app with no token (the tray, whose StatusNotifierItem calls reach the
   shell through `tray-icon` without one; a notification; a second start
   without one, or with a refused one) also asks for attention; the start's
-  own first showing of the main window asks for none. Each time it checks
+  own first showing of the main window, and the window coming back from the
+  tray with no tray host, ask for none. Each time it checks
   focus, clears the window's urgency hint and sets it again, as one step on
   the main thread, and asks for nothing if the window already has focus.
   On X11 it sets the hint again; whether the window manager announces it
@@ -3306,8 +3342,10 @@ deltas rather than full snapshots:
   to the shell's stderr, `bitwire: debug window.raise` followed by:
   - `window` (its label);
   - `trigger` (`start` for this start's own first showing of the main
-    window, `second_instance`, `tray`, `menu` for the command palette and
-    the macOS app menu, `shortcut`, `notification`, or `dock`);
+    window, `second_instance`, `tray`, `menu` for an in-app command: a menu
+    item or a button in Bitwire's own windows, `shortcut`, `notification`,
+    `dock`, or `tray_lost` for the window coming back from the tray with no
+    tray host);
   - `token` (`true` when one came; `rejected` when the arguments carried
     one that this process refused; `false` when none came or it was empty,
     including when a second start refused its own and handed nothing over;
@@ -3342,13 +3380,23 @@ deltas rather than full snapshots:
   build, never committed, served by the dev server and to the tests only, and
   chosen with `?locale=`; a release build that holds one fails. Two UI tests
   hold new work to this, each beyond a per-file count that may only fall: one
-  parses every screen `.tsx` with the TypeScript compiler's parser and fails
-  text written outside the catalogue as JSX text, a child expression, or a
-  person-facing attribute or prop; one fails a physical left or right in a
-  stylesheet. The literal check does not see yet `.ts` modules, templates with
-  substitutions, or strings in a `.tsx` outside JSX (constants, helper
-  returns, ternaries in plain code; about 20); the next pull request covers
-  them (`apps/ui/README.md`, *What the checks see*). NFR-C4's string half,
+  parses every non-test `.ts` and `.tsx` under `apps/ui/src` (not the dev-only
+  `src/preview/`, which the release build never holds, nor tests, their support
+  or the check itself) with the TypeScript compiler's parser and fails text written outside the catalogue,
+  inside JSX or not: JSX text and child expressions, the value of a prop or
+  property on one shared list of person-facing names (`label:` anywhere,
+  `action`, `actions`, `alternatives` and `checks` included), an argument of a
+  call that shows text, and any other string or template that reads as words
+  (two words of two letters or more, or one capitalised word); it also counts
+  the entries of the JSON that holds person-facing wording
+  (`failureDetails.json`, `errorDetails.json`). One fails a physical left or
+  right in a stylesheet. When widened it counted 1335 strings in 201 files, none
+  extracted by that change, so an empty allowlist is still the goal and not
+  yet the state. The checks do not see the desktop shell's own text in Rust
+  (tray, menus, dialogs, notifications), which gets its own check when it reads
+  the catalogue, nor a lone lowercase word outside a listed position, nor text
+  computed or received at run time
+  (`apps/ui/README.md`, *What the checks see*). NFR-C4's string half,
   and #321, are done when all three hold (P-108): the literal allowlist is
   empty, QA's en-XA pass over every screen and state shows no text outside
   the brackets but the values P-80 never translates, and every count in it
@@ -3478,6 +3526,171 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
   lines reach it where `logged::write_to` sends them now. The RPC
   error-text rule (§9.3) is for RPC errors, not the log.
 - `engine.diagnostics` RPC returns a redacted bundle for bug reports.
+- Crash reports (FEATURES F-7.3) are written on this machine and sent
+  nowhere. `bitwired`, the desktop shell, and the CLI each install the
+  panic hook of `bw-crash` (a crate of the client layer, which all three
+  may depend on; it depends on no engine crate, only on std, serde, the
+  crates that read the stack and the system's version, and bw-core's plain
+  types) as they start. It writes a report only while
+  `telemetry.crash_reports` is on as that process last learned it: the
+  engine from its own settings, at start and at each change; the shell
+  from `settings.get` once connected and each `settings.changed`, an
+  answer older than a change left out; the CLI only from the settings a
+  `bitwire config` run hears, until the next slice's marker lets it read
+  the setting before it connects (A-125). Until a process has learned the
+  setting, a panic writes nothing.
+  - Every panic writes one, from any thread: a task's, which the async
+    runtime catches, a thread's, or one the shell catches in a system
+    callback (`bw_crash::caught`). Such a report has `fatal: false`, which
+    means not known to be fatal, never recovered from: the process may
+    still end after the hook has run, as when a panic cannot unwind past a
+    foreign callback or comes from a destructor during unwinding. The
+    label is not exact (A-125). `fatal: true` is a panic on the path the
+    process marked as its main one (`bw_crash::fatal_here`: `bitwired`'s
+    and the CLI's `main`, the shell's event loop), which nothing catches.
+    A report with `fatal: false` is written at most once per place in the
+    source per run of a process, so a panic caught in a loop cannot push
+    out the reports kept, and at most 10 in all per run: past them each is
+    only counted, and the count is the warning `N more not written`
+    (`bw_crash::Reports::warning`; not yet: reported by
+    engine.diagnostics, among the warnings of the summary it returns,
+    P-78, and until then nothing shows the count, which lives only in
+    that process's memory). A fatal one is written past them all the same,
+    unless its folder cannot be written.
+  - A report is `<data_dir>/crashes/<time>-<pid>-<counter>.json`: `<time>`
+    in seconds since 1970 (UTC) by the system clock, read by the hook as
+    each panic is written (the writer takes the time as an argument),
+    `<pid>` the id of the process that wrote it, and `<counter>` how many
+    names that process took before it. A report is made new under a
+    `.partial` name no file holds, then renamed to its name once it is
+    whole, after a check that no file holds that name: a name another file
+    has, left over or held open by another program, is passed over. The
+    check and the rename are two steps, and std's rename replaces a file
+    silently on unix and on Windows, so a report replaces none only while
+    no other running process has its id and writes to the same folder; two
+    containers on one data volume can, and then one's report can replace
+    the other's. A hard link that refuses to replace would close that gap,
+    but FAT and exFAT volumes have no hard links (A-125). Of two reports
+    not known to be fatal of one run in one second the first stays; a fatal
+    one is written beside any report of its second, so a later panic, such
+    as one in a destructor while the crash unwinds, never replaces it, and
+    the run's first crash is listed before the panics that followed it. The
+    threads of a process write one at a time.
+  - Each process that installs the hook holds `run-<pid>-<start>.lock` in
+    the `crashes` folder, `<start>` the second it started (UTC), with std's
+    `File::try_lock`, for as long as it runs; folder and lock are made as
+    the hook is installed, whether the setting is on or off, and the lock
+    holds nothing (A-125). A held lock, not whether a process of that id
+    runs, tells a running process, as an id is used again once its process
+    is gone. A process that cannot make or hold its lock, such as an engine
+    started before its data folder exists, writes no report in that run.
+  - The folder is pruned as each process starts, once it holds its lock
+    and whatever the setting; after each write; and as it exits cleanly,
+    once it has given its lock back (`bw_crash::end_runs`). Pruning ranks
+    every file by time, reports and half-written ones alike and whatever
+    their run, keeps the newest 10, and of the older ones removes each but
+    a running process's: the current run's, whatever the clock said when it
+    was written, and each whose process's lock is held and that is not
+    older than that lock's start second, so a report of an earlier process
+    that had the same id still goes (A-125). A running process's reports
+    thus never push out a newer one of a run that is over; they stay beyond
+    the 10 while that run lasts, and are ranked with the others once it is
+    over. A lock that pruning can take is a run that is over, and is
+    removed, once pruning has checked that its name still names the file it
+    holds (device and inode on unix; volume and file index on Windows, from
+    `GetFileInformationByHandle`, never run there): another's pruning may
+    have removed it, and its process made it again, meanwhile. A starting
+    process checks the same way that its name still names the lock it
+    holds, and tries again otherwise, as often as it tries a lock another's
+    pruning has. That check is only as good as the volume's file numbers:
+    where they follow a slot of the folder, as they may on FAT and exFAT
+    (not known), a lock made again in the slot of the one removed may pass
+    for it, and then another's pruning can remove a running process's new
+    lock, so that run's reports are pruned as a finished run's. The
+    `crashes` folder is inside the data folder, so this needs a data folder
+    on such a volume: where the engine refuses a data folder its volume
+    cannot keep private to its owner (`data_folder_unkept`), as FAT and
+    exFAT cannot, it cannot happen; wherever such a volume is not refused,
+    it is a limit. So once every process has quit cleanly, the folder holds
+    the newest 10 reports; after a crash or a kill, only from the next
+    start. While processes run, it holds the newest 10 reports, of any run,
+    and beyond them only running processes' own: per running process at
+    most 10 and the reports of its crash (one crash, its unwinding
+    included).
+  - "Newest" goes by the clock in each report's name, as it read when the
+    report was written. Reports written while the clock was set ahead are
+    kept over later ones until real time passes them; a clock set back
+    before a run's start second makes that run's new reports older than
+    its lock, and another process's pruning can then remove them while it
+    runs.
+  - A panic after `end_runs` writes no report: in `bitwired`, blocking work
+    left past its exit wait; in the CLI, a task still running as `main`
+    returns; in the shell, the moment between `Exit` and the end of the
+    process. Two clean exits skip `end_runs`: a second start of the shell on
+    macOS and Windows, which the single-instance plugin ends with
+    `exit(0)` once the hook is in, and an update's restart asked for on the
+    main thread, where Tauri restarts without the exit events. Each leaves
+    its lock file, which the next start removes; the second start wrote no
+    report.
+  - The locks have three limits. On a volume shared between machines that
+    do not honour each other's locks, such as NFS without locking, one
+    machine's pruning can remove another's running reports, and where
+    locking fails no report is written. The shell's whole first session
+    writes no report: its hook goes in before the engine has made the data
+    folder. And a process id used again within its run's start second takes
+    the ended run's lock name, so that run's reports of that second are
+    kept while the new run lasts, which errs toward keeping.
+  - The `crashes` folder is made with the owner's permissions alone (0700
+    on unix, as the data folder is) and each report and lock is 0600. On
+    Windows the folder inherits the data folder's access. A data folder that is
+    gone is not made again from inside a panic, and the report is dropped.
+  - Its fields are fixed by type: `version`; `channel`, `beta` for a
+    version with a pre-release part and `stable` for a plain one, as the
+    update feeds publish them (RELEASING; `bw_crash::Channel::of` is the
+    one function for it); `os` and `arch` as Rust names them; `osVersion`
+    from the system's own record (`ProductVersion` of macOS's
+    `SystemVersion.plist`, the Windows registry's `CurrentVersion`,
+    os-release's `ID` and `VERSION_ID`), read as the hook is installed and
+    none unless it is at most 64 letters, digits, spaces, dots, dashes, and
+    underscores; `process`; `fatal`; `location`, the panic's file and line
+    when the file is in Bitwire's source (a relative path of plain names,
+    written with `/` on every system), else none, since a dependency's or
+    the standard library's path names folders of the build machine; and
+    `backtrace`, at most 128 frames. A frame is resolved while its panic
+    holds the process's one turn at reading symbols
+    (`bw_crash::symbol_turn`): a demangled symbol name without its hash, and
+    the offset into that symbol. Otherwise it is unresolved: the module it
+    is in and the offset into that module, each none where the system does
+    not say it. A panic that comes while another holds the turn writes
+    unresolved frames, so the system's symbol reader is never entered twice
+    at once; it still waits for the first panic's symbols to be read, as the
+    stack walk takes the same lock, and elsewhere than Windows its frames
+    are empty. On Windows no symbol is read in a panic at all, since its
+    reader can fetch from a symbol server and is not safe on two threads;
+    only Windows names a frame's module without reading symbols. A module is
+    named only when it is one of Bitwire's own binaries, in the folder the
+    process runs from, or the system's, in its system folder (both read as
+    the hook is installed): by its file name, never its folder, kept only
+    when it is plain ASCII letters, digits, dots, dashes, and underscores,
+    at most 64 of them. Any other module is written `other`, as its name
+    would tell what the person has installed. The modules are named after
+    the stack is walked and its lock given back, once for each module: the
+    system call that tells a module's path can wait for the loader's lock,
+    which must not be asked for under another lock (Microsoft, "Dynamic-Link
+    Library Best Practices"). Every frame's symbol is kept, Bitwire's or
+    not; no frame holds a file path. Never the panic's message: free text
+    can hold a path, link, or file name, and no redaction by type can clean
+    it.
+  - The hook it replaced runs after it, once, so the panic still reaches
+    stderr. A report that cannot be written is dropped, as nobody can be
+    told while the process panics; the hook never panics itself. A crash
+    in native code, such as libtorrent's C++, is not a panic and writes
+    nothing.
+  - `bw-crash` lists a data folder's reports newest second first and,
+    within a second, by process and then in the order that process wrote
+    them (its `counter`), and reads one back exactly as
+    written, for the shell to offer at the next launch;
+    the shell reads them there itself, with no engine method (A-125).
 - Prometheus endpoint (`/metrics`) in remote mode.
 - Engine and library code never prints: its stderr may be a pipe whose
   reader, the `bitwire` that started it, has ended. What it must say goes
@@ -3489,9 +3702,21 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
   lints deny `clippy::print_stdout`, `clippy::print_stderr`, and
   `clippy::dbg_macro` in every crate, binaries included, outside test
   functions and `#[cfg(test)]` code (`clippy.toml`); the binaries write
-  through handles they own. Three crates allow them in their crate root:
-  `bw-testkit`, which runs only in tests and benchmarks; `xtask`; and the
-  desktop app, whose own stderr takes what its window cannot show.
+  through handles they own. Two crates allow them in their crate root:
+  `bw-testkit`, which runs only in tests and benchmarks, and `xtask`. The
+  desktop app's own stderr takes what its window cannot show, written
+  only by its `logged` module, the one place the lint is allowed. Its
+  lines are fixed words, a failure's kind, or a window's line the
+  activation code builds from the shell's window and trigger names; no
+  function there takes other text. `cargo xtask check-layers` fails on a
+  direct write anywhere else in `apps/desktop/src`, on every system's
+  code: a structural guard on the shell's output paths outside
+  `logged.rs`, not a pattern over free strings, so it fits A-141 (d).
+  It is not a proof: it does not see a renamed import, `io::stderr` used
+  as a value, a raw descriptor write, a panic's message through the
+  default hook (#301), or a child process that inherits stdio; it knows
+  test code by file name; and it counts braces in literals and after
+  `//`, so a test module holding a lone `'{'` fails it loudly.
 
 ### 12.3 Security
 
@@ -3561,6 +3786,64 @@ follow a redirect only to the same origin, as above. Connections to listed
 hosts are pooled apart from checked ones, so neither kind ever carries a
 request meant for the other.
 
+**Proxies.** The HTTP adapter has its own connector (A-105). Through an
+HTTP proxy, over TCP or over TLS to an `https` proxy, a plain-`http`
+target's requests go in absolute form (`GET http://host/path`), and an
+`https` target gets an HTTP CONNECT tunnel: common proxies allow CONNECT
+to port 443 only. SOCKS5, with no sign-in, tunnels both; it is sent the
+target's name when `proxy.remote_dns` is on, so the name is never looked
+up here, and else the address looked up here. An `https` proxy's
+certificate is always checked: `tls.insecure_hosts` names targets only,
+so listing the proxy's host changes nothing for it. Reaching the proxy
+and a tunnel's handshake must end within `connections.read_timeout` on
+the engine's clock, and a CONNECT answer's header may hold at most 16
+KiB, past which it is not read and the request fails. Every failure on
+the way names the proxy in its detail ([§9.3](#93-errors)):
+`proxy_unreachable` when it cannot be reached or sends nothing before
+the connection is made, whichever of that bound and the request's own
+wait runs out first; `proxy_refused` when it will not connect or answers
+with something other than its protocol, retried unless no retry can
+change it (a `403` to CONNECT; SOCKS5's "not allowed by ruleset",
+"command not supported", "address type not supported", or a method
+Bitwire did not offer); `tls` with `proxy` when TLS with it fails;
+`proxy_sign_in_needed` for a `407`. A proxy that closes or resets the
+connection before its first byte is `proxy_unreachable`, and one that
+closes or resets it partway through its answer is `proxy_refused`, the
+same for CONNECT and SOCKS5. On plain `http` through an HTTP or HTTPS
+proxy, the proxy's own `403` or `5xx` cannot be told from the target's
+and is treated as the target's (`Proxy-Status` is not read in v0.1,
+#390); a `407` stays `proxy_sign_in_needed`, and CONNECT failures are
+the proxy's. A request in absolute form never holds a user name or
+password (RFC 9110 §4.2.4). The route is decided on the target's name or
+address before any lookup, so a bypass entry that names an address does
+not match a name that resolves to it. `localhost` and the names under
+it, a target's or the proxy's own, are this machine (RFC 6761) in every
+proxy mode: they are never looked up, so a hosts-file entry for one is
+ignored, and connect to `127.0.0.1`, then `::1`, so no resolver can send
+them past the proxy. A link or redirect to an unspecified address
+(`0.0.0.0`, `::`, `::ffff:0.0.0.0`) is refused, since it names no host:
+direct it would reach this machine, and through a proxy the proxy's. On
+a direct connection, the unspecified addresses a name's lookup answers
+are dropped before connecting; a name that resolves to them alone fails
+as `network` / `unresolved_host`, and the job's log says it resolved
+only to an unspecified address, naming the host. Through SOCKS5 with
+remote DNS off, Bitwire looks the name up itself and drops them the same
+way before choosing the address to send; through SOCKS5 with remote DNS,
+or an HTTP or HTTPS proxy, the proxy looks the name up and nothing can
+be checked. The proxy's own host keeps its lookup's answer whole, since
+its address is the person's choice (A-105): a name for it that answers
+`0.0.0.0` reaches this machine at the proxy's port, never a target
+directly. A target that goes silent during its TLS handshake inside an
+open tunnel is blamed on the proxy (`proxy_unreachable`), since the
+request is still connecting. Each request takes the proxy setting in
+effect when it is made, a running download's next request included; a
+redirect or a sign-in's re-send is part of its request and finishes
+under the setting the request started with. Connections are pooled per
+setting, so none made under the old one carries a new request after a
+change, and the old pools go once no request holds them. Credentials,
+the system proxy, and PAC are not built yet: `system` goes direct
+(F-2.5).
+
 **File vault.** With `credentials.backend = "vault"` (headless installs
 without a keychain), secrets live in `<data_dir>/vault`, encrypted with
 XChaCha20-Poly1305 under a key read from the file named by
@@ -3609,17 +3892,19 @@ is the empty list.
 | `capture.site_rules`           | `[]`          | Per-site `always` or `never` capture                 |
 | `clipboard.enabled`            | `false`       | Clipboard monitor                                    |
 | `clipboard.extensions`         | `["iso", "zip", "dmg", "exe", "msi", "7z", "rar"]` | Extensions the clipboard monitor offers: at most 64, each 1 to 16 letters or digits, read without a dot and in lowercase, repeats dropped; an empty list offers nothing. Variables and `--set` list them between commas |
-| `proxy.mode`                   | `"system"`    | `system`, `manual`, `none`                           |
-| `proxy.manual.type`, `.host`, `.port` | unset  | Manual proxy: `http`, `https`, `socks5`; credentials via `CredentialPort` |
-| `proxy.remote_dns`             | `true`        | Resolve target names through a SOCKS5 proxy          |
-| `proxy.bypass`                 | `[]`          | Hosts that skip the proxy                            |
+| `proxy.mode`                   | `"system"`    | `system`, `manual`, `none`; `manual` takes effect only with `proxy.manual.host` and `.port` set, and is refused without them. `system` is not built yet (F-2.5): it connects directly |
+| `proxy.manual.type`            | `"http"`      | `http` (requests in absolute form, CONNECT for `https` targets), `https` (the same over TLS to the proxy, its certificate always checked), `socks5` |
+| `proxy.manual.host`, `.port`   | unset         | The manual proxy: a host name of at most 253 bytes (IDNA, lower case) or an IP address; a port from 1 to 65535 that is not on the Fetch standard's blocked-port list; `null` unsets either |
+| `proxy.remote_dns`             | `true`        | A SOCKS5 proxy is sent the target's name, which Bitwire never looks up; an HTTP proxy is always sent the target's name |
+| `proxy.manual.user`            | unset         | At most 256 bytes; the password is held by `CredentialPort`, not here |
+| `proxy.bypass`                 | `[]`          | At most 256 entries going direct: a host, `*.domain` or `.domain` (that domain and every name under it, on a label boundary), an IP address, or a CIDR range (an IPv4-mapped IPv6 address or range is kept as the IPv4 one); a trailing dot is dropped; matched on the target's name or address before any lookup; loopback (`localhost` and every name under it, 127.0.0.0/8, `::1`) always goes direct |
 | `tls.insecure_hosts`           | `[]`          | Hosts exempt from certificate validation ([§12.3](#123-security)); set from any layer, like every key |
 | `credentials.backend`, `credentials.vault_key_file` | `"keychain"`, unset | `keychain` or `vault` ([§12.3](#123-security)) |
 | `engine.idle_exit`             | `"10m"`       | How long the engine runs idle before it exits ([§2](#2-system-context)): 1 minute to 24 hours, or `"never"`; `never` on headless installs |
 | `events.progress_interval`     | `"250ms"`     | Default `job.progress` batching                      |
 | `update.check`, `update.channel` | `true`, `"stable"` | Update checks                                 |
 | `welcome.version`              | `0`           | The welcome flow last finished or skipped (F-5.1) |
-| `telemetry.crash_reports`, `telemetry.usage` | `false` | Opt-in reporting                           |
+| `telemetry.crash_reports`      | `false`       | Opt-in reporting: crash reports are written locally while on; nothing is sent (no destination yet) ([§12.2](#122-observability)) |
 | `extract.max_ratio`, `extract.max_size` | `100`, `"64GiB"` | Archive-bomb limits for the `extract` step |
 | `extract.passwords`            | empty         | Global archive password list; values held in `CredentialPort`, config stores references |
 | `plugins.allow_sideload`       | `true`        | Permit packages that come from no registry (a local file or URL, signed or not); `false` refuses them all and hides **Install from file…** ([PLUGINS §9.2](PLUGINS.md#92-sideloading)) |
@@ -3686,7 +3971,13 @@ another type), or that names a value its key refuses, refuses the start
 with the reason naming the file or key, and the exit status 79, which the
 shell tells apart from an invalid setting (78) to say that an administrator
 must act; the engine never runs without a policy that is there, since that
-would lift what it locks.
+would lift what it locks. No error ever quotes a line of a settings-bearing
+file, the managed policy included: an administrator's file can hold proxy
+credentials or hosts. The refusal of a policy file that is not TOML names
+the file's path, line, column and the kind of parse error, and nothing more:
+the parser's message, which quotes none of it, or `not UTF-8` at the first
+byte that is not. A property list that cannot be read is named by its path,
+the reader's kind of fault and its byte offset.
 
 A policy key this version has no setting for does not refuse the start: a
 fleet policy may be written for a newer version, and may name keys of the

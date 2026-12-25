@@ -1,10 +1,11 @@
 // Whether the main window shows the welcome flow (FEATURES F-5.1): decided
 // from `welcome.version`, which the engine keeps per data folder (A-71).
 
-import { type Accessor, createMemo, createSignal } from "solid-js";
+import { type Accessor, createEffect, createMemo, createSignal } from "solid-js";
 
 import type { Connection } from "../engine/connection";
 import type { EngineSettingsStore } from "../settings/engine";
+import { createRerun } from "./rerun";
 
 /** The version of the flow in this build; a data folder below it is shown the flow. */
 export const WELCOME_VERSION = 1;
@@ -39,6 +40,7 @@ export function gateFor(facts: GateFacts): WelcomeGate {
 export function createWelcomeGate(settings: EngineSettingsStore, connection: Accessor<Connection>) {
   const [isLeft, setIsLeft] = createSignal(false);
   const [isEnding, setIsEnding] = createSignal(false);
+  const rerun = createRerun(connection);
   const decide = (): WelcomeGate => {
     const view = settings.view();
     const facts = { hasView: view !== undefined, version: view?.["welcome.version"], hasReadFailed: settings.failure() !== undefined, isStopped: connection().kind === "stopped" };
@@ -47,16 +49,21 @@ export function createWelcomeGate(settings: EngineSettingsStore, connection: Acc
     }
     return gateFor(facts);
   };
-  const gate = createMemo<WelcomeGate>((previous) => (previous === "window" || isLeft() ? "window" : decide()), "unread");
+  const gate = createMemo<WelcomeGate>((previous) => (rerun.isOpen() ? "flow" : previous === "window" || isLeft() ? "window" : decide()), "unread");
+  createEffect(() => rerun.settle(gate(), settings.view() !== undefined));
   return {
     gate,
-    /** Whether a variable, a flag or the policy fixes the mark, so it is never written. */
-    isMarkFixed: () => settings.fixedBy("welcome.version") !== undefined,
+    /** Whether the mark is never written: a variable, a flag or the policy fixes it, or the flow is run again, which finds it at the current version already. */
+    isMarkFixed: () => rerun.isOpen() || settings.fixedBy("welcome.version") !== undefined,
+    /** Whether the flow is, or was last, run again from Settings, so it started from the person's values and ends where they were. */
+    isAgain: rerun.isAgain,
+    /** Whether Start failed refused it. */
+    runAgain: () => rerun.request(gate()) === "refused",
     /** Whether the flow itself is ending, so its closing is not another client's doing. */
     isEnding,
     setEnding: setIsEnding,
     /** Shows the main window now, writing nothing; the flow shows again at the next start unless the mark was written. */
-    leave: () => (setIsEnding(true), setIsLeft(true)),
+    leave: () => (setIsEnding(true), setIsLeft(true), rerun.end()),
   };
 }
 
