@@ -4,6 +4,7 @@
 //! is touched, so a second engine fails without rotating the token or
 //! opening the database.
 
+mod config_warning;
 mod data_folder;
 mod layers;
 mod notices;
@@ -23,13 +24,14 @@ use bw_core::location::{self, Location, Surroundings};
 use bw_core::own_path::{Home, OwnPath, Roots};
 use bw_core::paths::{self, Endpoint};
 use bw_core::ports::PolicyPort;
-use bw_private::{ConfigState, Folder};
+use bw_private::Folder;
 use bw_rpc::{Bounds, Listener, ServerConfig};
 /// The engine's own database, which a test opens to give an engine jobs.
 pub use bw_store_sqlite::SqliteStore;
 use tokio::sync::{broadcast, watch};
 use tokio::task::JoinHandle;
 
+pub use self::config_warning::ConfigWarning;
 pub use self::data_folder::FolderRefusal;
 pub use self::notices::{Listening, OldConfig};
 use self::plugins::Plugins;
@@ -158,7 +160,7 @@ pub struct Engine {
     server: JoinHandle<()>,
     plugins: Option<Plugins>,
     data_folder: Folder,
-    config_file: ConfigState,
+    config_warning: Option<ConfigWarning>,
     /// The data folder as checked: its resolved path.
     data_dir: PathBuf,
     _lock: File,
@@ -172,7 +174,7 @@ impl Engine {
         let own = roots.data();
         let lock = lock_data_dir(&own)?;
         let layers = layers::read(&config)?;
-        let config_file = layers.state;
+        let config_warning = ConfigWarning::of(&layers.file, &layers.state);
         let database = paths::database(data_dir);
         let store = tokio::task::spawn_blocking(move || SqliteStore::open(&database))
             .await
@@ -200,7 +202,7 @@ impl Engine {
             server,
             plugins: lifecycle.map(Plugins::resume),
             data_folder,
-            config_file,
+            config_warning,
             data_dir: data_dir.to_path_buf(),
             _lock: lock,
         })
@@ -212,10 +214,10 @@ impl Engine {
         (self.data_folder == Folder::Repaired).then_some(data_folder::REPAIRED)
     }
 
-    /// The typed warning, by its kind alone, when `config.toml` was read
-    /// though others may read it and it could not be made private (A-167).
-    pub fn config_warning(&self) -> Option<&'static str> {
-        (self.config_file == ConfigState::NotPrivate).then_some("config_not_private")
+    /// The warning, when `config.toml` was read though others may read it
+    /// and it could not be made private (A-167, P-139).
+    pub fn config_warning(&self) -> Option<&ConfigWarning> {
+        self.config_warning.as_ref()
     }
 
     /// What the engine left out of the managed policy, one line each, for

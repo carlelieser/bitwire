@@ -100,9 +100,7 @@ async fn execute(
 ) -> Result<Printed, Failure> {
     match &cli.command {
         Command::Add(args) => add::run(args, ctx, console).await,
-        Command::Config { command } => config::run(command, cli.global.json, ctx.connector)
-            .await
-            .map(Printed::from),
+        Command::Config { command } => config::run(command, cli.global.json, ctx.connector).await,
         Command::Ls(args) => ls::run(args, ctx.output, ctx.connector).await,
         Command::Show(args) => show::run(args, ctx.output, ctx.connector).await,
         Command::Pause(args) => jobs::control::run(jobs::PAUSE, args, ctx).await,

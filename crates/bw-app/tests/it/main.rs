@@ -133,6 +133,7 @@ mod settings_clipboard;
 mod settings_crash_reports;
 mod settings_idle_exit;
 mod settings_layers;
+mod settings_not_private;
 mod settings_pair_kinds;
 mod settings_pairs;
 mod settings_policy;
