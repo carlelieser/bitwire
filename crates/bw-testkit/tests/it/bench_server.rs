@@ -91,6 +91,19 @@ fn senders_at_one_moment_share_the_link() {
     assert_eq!(waits, [1, 2, 3, 4]);
 }
 
+#[test]
+fn an_idle_link_fills_only_to_its_burst() {
+    let clock = ManualClock::new(Timestamp(0));
+    let start = clock.now();
+    let mut link = Link::new(1000, 100);
+
+    let first = link.take(start, 100);
+    let after_idling = link.take(start + Duration::from_secs(10), 200);
+
+    assert_eq!(first, Duration::ZERO);
+    assert_eq!(after_idling, Duration::from_millis(100));
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_shaped_body_waits_on_the_clock_and_counts_its_source() {
     let clock = Arc::new(ManualClock::new(Timestamp(0)));
