@@ -42,9 +42,18 @@ fn opens_the_menu_on_macos_and_linux_and_toggles_on_windows() {
 
 #[test]
 fn windows_toggles_on_a_left_click_once_the_button_comes_up() {
-    assert!(toggles(System::Windows, &click(MouseButton::Left, MouseButtonState::Up)));
-    assert!(!toggles(System::Windows, &click(MouseButton::Left, MouseButtonState::Down)));
-    assert!(!toggles(System::Windows, &click(MouseButton::Right, MouseButtonState::Up)));
+    assert!(toggles(
+        System::Windows,
+        &click(MouseButton::Left, MouseButtonState::Up)
+    ));
+    assert!(!toggles(
+        System::Windows,
+        &click(MouseButton::Left, MouseButtonState::Down)
+    ));
+    assert!(!toggles(
+        System::Windows,
+        &click(MouseButton::Right, MouseButtonState::Up)
+    ));
     assert!(!toggles(System::Windows, &double_click()));
 }
 
