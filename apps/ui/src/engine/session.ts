@@ -33,8 +33,14 @@ export function createConnection(transport: EngineTransport, queue: ToastQueue =
       onCleanup(startReconnecting(transport, setConnection));
     }
   });
+  /** The number of the last connection this window joined, 0 before the first: what the engine owns is read again when it changes (#441). */
+  const generation = createMemo<number>((previous) => {
+    const current = connection();
+    return current.kind === "connected" ? current.info.generation : previous;
+  }, 0);
   return {
     connection,
+    generation,
     isConnected: () => connection().kind === "connected",
     /** The outcome arrives as a change, like one from another window. */
     restart: () => void transport.restart().catch((error: unknown) => restartFailed(error, queue)),
