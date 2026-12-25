@@ -1,6 +1,6 @@
 //! `job.list`: jobs oldest first or in a sort, a page at a time, and the
 //! ones its search and filters match, with their total on the first page
-//! (FEATURES F-3.4, §5 "Sorting and order"). A page of jobs ends early when
+//! (FEATURES §5 "Sorting and order"). A page of jobs ends early when
 //! its views would pass the listing's bytes (ARCHITECTURE §9.2), at a cursor
 //! the store gave, so the next page follows on exactly.
 

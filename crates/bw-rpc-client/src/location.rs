@@ -11,7 +11,7 @@ use bw_core::paths::{self, Endpoint};
 use crate::Client;
 
 /// The variables and platform folders of this process. A `portable.flag`
-/// beside the program is not read: portable mode (F-7.2) is not built.
+/// beside the program is not read: portable mode is not built.
 pub fn surroundings() -> Surroundings {
     Surroundings {
         moved: std::env::var_os("BITWIRE_DATA_DIR")

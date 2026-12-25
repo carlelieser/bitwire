@@ -1,5 +1,5 @@
 //! `api.hello`'s answer as an engine of any earlier build sends it: one
-//! that lacks `methods` (added after #488's baseline) still welcomes.
+//! that lacks `methods` still welcomes.
 
 use bw_core::api::{HelloResult, Scope};
 use serde::Deserialize;

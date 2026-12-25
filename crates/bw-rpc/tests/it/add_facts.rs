@@ -1,4 +1,4 @@
-//! An entry's facts on `job.add` (PLUGINS §7.5, FEATURES F-3.6, A-138):
+//! An entry's facts on `job.add` (PLUGINS §7.5):
 //! checked against `job.probe`'s bounds, and part of the row its add key
 //! is held for (ARCHITECTURE §9.2), as is starting paused.
 

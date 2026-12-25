@@ -1,6 +1,6 @@
-/** The extension's side of the native-messaging protocol (A-102 A6). */
+/** The extension's side of the native-messaging protocol. */
 
-/** The host's name in its native-messaging manifest (A-102 A9). */
+/** The host's name in its native-messaging manifest. */
 export const HOST_NAME = "bitwire.nmhost";
 
 /** One integer; a host and an extension work when theirs are equal. */
@@ -22,7 +22,7 @@ export interface RequestHeader {
   value: string;
 }
 
-/** The request options a capture may send (A-102 A4). */
+/** The request options a capture may send. */
 export interface CaptureOptions {
   cookies?: string;
   headers?: RequestHeader[];
@@ -32,10 +32,10 @@ export interface CaptureOptions {
 
 export type SiteRule = "always" | "never" | "default";
 
-/** `main`, `job/<id>` or `add/<intake id>` (A-102 A11). */
+/** `main`, `job/<id>` or `add/<intake id>`. */
 export type Route = "main" | `job/${string}` | `add/${string}`;
 
-/** Placeholder (A-116): `probe` has no payload in A-102, and `key` has no type; both are minimal guesses. */
+/** Placeholder shape: `probe` has no defined payload and `key` no defined type. */
 export interface CaptureBody {
   inputs: CaptureInput[];
   options?: CaptureOptions;
@@ -63,7 +63,7 @@ export interface HelloInfo {
   engine: string;
 }
 
-/** `{ kind, … }`: the kinds A-102 names are `invalid`, `unreachable` and `busy`; others pass through (placeholder until A-102 is amended, A-116). */
+/** `{ kind, … }`: `invalid`, `unreachable` and `busy` are the named kinds; others pass through. */
 export interface HostError {
   kind: string;
   details: Readonly<Record<string, unknown>>;

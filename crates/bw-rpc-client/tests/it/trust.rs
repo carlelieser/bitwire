@@ -1,4 +1,4 @@
-//! What a client trusts before it sends the engine anything (A-167): a
+//! What a client trusts before it sends the engine anything: a
 //! data folder the engine's walk refuses is not read; a token or record
 //! that is a link, a FIFO, or open to others is refused; and a program at
 //! the endpoint that runs as another user is sent nothing.
@@ -137,9 +137,9 @@ fn a_refused_file_has_the_engines_status_and_is_named_by_its_role_alone() {
     }
 }
 
-/// #565, the Architect's second condition: a client walks again at every
-/// read, so a folder it found absent and that then appears under a folder
-/// others can change is refused, never read as still absent.
+/// A client walks again at every read, so a folder it found absent and
+/// that then appears under a folder others can change is refused, never
+/// read as still absent.
 #[test]
 fn a_folder_read_as_absent_is_walked_again_at_the_next_read() {
     let dir = tempfile::tempdir().expect("temp dir");

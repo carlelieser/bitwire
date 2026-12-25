@@ -26,7 +26,6 @@ type Reply = oneshot::Sender<Result<Response, ClientError>>;
 /// buffers for a subscriber.
 pub(crate) const QUEUED_NOTIFICATIONS: usize = 1024;
 
-/// Where a call's reply arrives.
 pub(crate) type Answer = oneshot::Receiver<Result<Response, ClientError>>;
 
 /// The calls waiting for a reply, and why the connection closed once it has.

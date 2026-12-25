@@ -1,8 +1,7 @@
-//! The torrent gate (ARCHITECTURE A-89, FEATURES F-2.10): until the part
-//! store meets its contract, `job.add` refuses a call that holds a magnet
-//! link or a `.torrent` file, naming every such input, so a front end
-//! drops exactly those and sends the rest once. The store-contract PR
-//! removes it.
+//! The torrent gate: until the part store meets its contract, `job.add`
+//! refuses a call that holds a magnet link or a `.torrent` file, naming
+//! every such input, so a front end drops exactly those and sends the rest
+//! once. It goes once the store meets that contract.
 
 use bw_app::NewJob;
 use bw_core::api::add::AddInput;
@@ -30,7 +29,7 @@ pub(super) fn check_torrents(inputs: &[Locator]) -> Result<(), RpcError> {
     ))
 }
 
-/// Refuses a private download of a torrent (A11) at the `private` that
+/// Refuses a private download of a torrent at the `private` that
 /// asked for it, the entry's own or the shared one, while no private
 /// torrent rule (stop at data complete, never seed) exists. It stands
 /// apart from the torrent gate above and outlives it.

@@ -210,7 +210,6 @@ impl Client {
         Ok(welcome.into())
     }
 
-    /// One call with typed params and result.
     pub async fn request<P: Serialize, R: DeserializeOwned>(
         &self,
         method: &str,

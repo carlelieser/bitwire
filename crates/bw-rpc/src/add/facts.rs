@@ -1,6 +1,5 @@
-//! An entry's facts on `job.add` (PLUGINS §7.5, FEATURES F-3.6 "Facts at
-//! the add"): what its probe found, held to `job.probe`'s bounds, and kept
-//! with its row so a row sent again with other facts is another add.
+//! An entry's facts on `job.add` (PLUGINS §7.5): what its probe found, held to
+//! `job.probe`'s bounds, and kept with its row so a row sent again with other facts is another add.
 
 use bw_app::Facts;
 use bw_core::api::add::{AddEntry, AddInput};

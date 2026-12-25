@@ -97,9 +97,8 @@ class NativeHostSession implements HostSession {
   }
 
   /**
-   * A port that closes before any reply never reached a host: the browser found none (A-102 A6).
-   * Marked for the protocol PR: a host that starts and exits looks the same here; A-127 splits
-   * missing from failed by the host's first `hello` and the browser's own error text.
+   * A port that closes before any reply never reached a host: the browser found none.
+   * A host that starts and exits looks the same here.
    */
   private handleDisconnect(reason: string | undefined): void {
     this.closeWith(this.hasReplied ? { kind: "disconnected", reason } : { kind: "host_missing", reason });
@@ -119,7 +118,7 @@ class NativeHostSession implements HostSession {
   }
 }
 
-/** One port to the native host; the host exits when the port closes (A-102 A6). */
+/** One port to the native host; the host exits when the port closes. */
 export function openHostSession(api: BrowserApi): HostSession {
   return new NativeHostSession(api.connectNative(HOST_NAME));
 }

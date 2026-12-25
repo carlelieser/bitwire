@@ -102,7 +102,6 @@ impl Launcher<'_> {
     }
 }
 
-/// An engine process a client started.
 pub struct Started {
     process: process::Process,
     said: Option<JoinHandle<io::Result<String>>>,

@@ -1,4 +1,4 @@
-//! `job.add`'s `private` (FEATURES F-7.3): shared by the call, or an
+//! `job.add`'s `private`: shared by the call, or an
 //! entry's own in its `options`, which wins; every view of the job says
 //! `isPrivate`, absent for an ordinary one; `job.update` cannot change it.
 
@@ -102,7 +102,7 @@ async fn refusal(params: Value) -> Value {
     error.data
 }
 
-/// A private torrent is refused at the `private` that asked for it (A11),
+/// A private torrent is refused at the `private` that asked for it,
 /// apart from the torrent gate, whose refusal names inputs, not a path.
 #[tokio::test(start_paused = true)]
 async fn a_torrent_shared_private_is_refused_at_options_private() {

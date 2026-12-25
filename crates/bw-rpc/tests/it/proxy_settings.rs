@@ -1,4 +1,4 @@
-//! The `proxy.*` keys on the wire (F-2.5): their names, the keys left out
+//! The `proxy.*` keys on the wire: their names, the keys left out
 //! while unset, and the refusals that name the key they are about.
 
 use crate::support::Peer;

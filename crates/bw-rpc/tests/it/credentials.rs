@@ -1,4 +1,4 @@
-//! Credentials over RPC (F-2.6): `job.add` takes them shared and per
+//! Credentials over RPC: `job.add` takes them shared and per
 //! entry, and from a link's user name and password, which leave the link;
 //! `job.get` with `include: ["request"]` names their scheme alone;
 //! `job.update` replaces and clears them; refusals name where they are and

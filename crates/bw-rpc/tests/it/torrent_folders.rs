@@ -1,4 +1,4 @@
-//! A folder inside a torrent job's folder (A-81, P-24 point 1): `job.add`
+//! A folder inside a torrent job's folder: `job.add`
 //! refuses it as the call's `directory`, where the params give it, and
 //! names the torrent by `jobId`.
 

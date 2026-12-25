@@ -24,7 +24,6 @@ pub(crate) fn views(engine: &Engine, jobs: &[JobRecord], listing: Listing) -> Re
         .map_err(|error| RpcError::new(ErrorKind::Internal, error.to_string()))
 }
 
-/// A count as the wire carries it.
 pub(crate) fn count(count: usize) -> u64 {
     u64::try_from(count).unwrap_or(u64::MAX)
 }

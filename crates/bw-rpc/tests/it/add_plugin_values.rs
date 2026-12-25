@@ -1,4 +1,4 @@
-//! `job.add`'s plugin values (PLUGINS §7.5 "The add dialog", A-97): an
+//! `job.add`'s plugin values (PLUGINS §7.5 "The add dialog"): an
 //! entry's `answers` and `stepOptions`, and the call's
 //! `options.stepOptions`, are taken, bounded, and stored sealed with each
 //! job's request context, where a resolver reads only the answers keyed by

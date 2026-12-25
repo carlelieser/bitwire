@@ -1,4 +1,4 @@
-//! `engine.diagnostics` over the wire (FEATURES F-7.3): the same bytes for
+//! `engine.diagnostics` over the wire: the same bytes for
 //! the same state, changed settings shown by their key's kind, plugins by
 //! id with nothing but their version and state, uptime on the engine's
 //! clock, and a result whose free texts are a closed list.

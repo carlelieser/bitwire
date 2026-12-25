@@ -6,7 +6,7 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
 /// Writes `text` to `path` as the engine writes its files, private to this
-/// user, as a client reads none other (A-167). A file that exists keeps
+/// user, as a client reads none other. A file that exists keeps
 /// its mode.
 pub fn write_private(path: &Path, text: &str) {
     let mut file = std::fs::OpenOptions::new()

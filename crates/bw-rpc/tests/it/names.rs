@@ -7,7 +7,7 @@ use bw_testkit::fakes::MemoryStorage;
 use serde_json::json;
 
 /// An input no protocol of the test engine takes, and not a torrent, which
-/// the torrent gate refuses before the engine looks (A-89).
+/// the torrent gate refuses before the engine looks.
 const UNSUPPORTED: &str = "gopher://nowhere.invalid/file.bin";
 
 #[tokio::test(start_paused = true)]

@@ -1,4 +1,4 @@
-//! `job.add`'s plugin values (PLUGINS §7.5 "The add dialog", A-97): checked
+//! `job.add`'s plugin values (PLUGINS §7.5 "The add dialog"): checked
 //! against their bounds before anything is added, then kept with each
 //! job's request context: its entry's answers and step options, and the
 //! call's options for its `batch` steps.

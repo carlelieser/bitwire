@@ -1,4 +1,4 @@
-//! The bounds of `job.add`'s plugin values (PLUGINS §7.5 "Bounds", A-138):
+//! The bounds of `job.add`'s plugin values (PLUGINS §7.5 "Bounds"):
 //! at most 1 key in an entry's `answers`, 16 in an entry's or the call's
 //! `stepOptions`, 64 fields in one section's values, and each value at
 //! most 4,096 characters, counted as Unicode scalar values, or 1,000

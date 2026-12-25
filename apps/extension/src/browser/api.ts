@@ -1,4 +1,4 @@
-/** A small own wrapper over the two WebExtension namespaces; no polyfill (A-102 A1). */
+/** A small own wrapper over the two WebExtension namespaces; no polyfill. */
 
 export interface NativePort {
   postMessage(message: unknown): void;

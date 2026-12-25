@@ -19,7 +19,7 @@ test-hooks = []
 
 [dependencies]
 bw-core.workspace = true
-# The data folder's walk and a client's owner-only reads (A-167).
+# The data folder's walk and a client's owner-only reads.
 bw-private.workspace = true
 dirs = "7"
 serde = "1"

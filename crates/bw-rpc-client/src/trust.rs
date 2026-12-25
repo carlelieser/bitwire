@@ -1,4 +1,4 @@
-//! What a client trusts before it sends the engine anything (A-167): the
+//! What a client trusts before it sends the engine anything: the
 //! data folder, which must pass the engine's own walk before a file in it
 //! is read; each file the engine left there, read only when it is the
 //! user's own private regular file, never through a link; and the program
@@ -21,7 +21,7 @@ pub enum Distrust {
     /// The data folder, or a file in it, does not pass: the refusal the
     /// engine's start gives such a folder, its reason, and for a link of
     /// another user's above it, how far above it is, as the engine marks
-    /// it (P-134).
+    /// it.
     Folder {
         refusal: Refusal,
         reason: String,

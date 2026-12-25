@@ -228,7 +228,6 @@ impl Delivery {
     }
 }
 
-/// One notification as a message.
 fn notification(method: &str, params: serde_json::Value) -> Result<Vec<u8>, Closed> {
     let notification = Request {
         jsonrpc: "2.0".to_owned(),

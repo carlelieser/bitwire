@@ -1,4 +1,4 @@
-//! A row whose file path would pass a job's folder bound (P-40): one that
+//! A row whose file path would pass a job's folder bound: one that
 //! category sorting would put too deep is added in the folder it has
 //! without its category's, and says so; one whose own folder and name are
 //! too long together is refused at its row, and `job.previewNames` names

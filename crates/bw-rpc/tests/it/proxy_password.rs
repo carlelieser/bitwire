@@ -1,4 +1,4 @@
-//! `proxy.setPassword` and `proxy.clearPassword` on the wire (A-105): the
+//! `proxy.setPassword` and `proxy.clearPassword` on the wire: the
 //! password goes to the credential store and never comes back, in a
 //! result, `settings.get`, or `settings.changed`, which show only
 //! `proxy.manual.passwordSaved` and `proxy.passwordRemoved`; both keys are

@@ -1,4 +1,4 @@
-//! The torrent gate (A-89, FEATURES F-2.10): `job.add` refuses a call
+//! The torrent gate: `job.add` refuses a call
 //! holding a magnet link or a `.torrent` file as a whole, naming each such
 //! input, and adds nothing.
 

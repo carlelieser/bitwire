@@ -1,5 +1,5 @@
 //! Whose the program answering at the engine's endpoint is, asked before
-//! a client writes anything to it (A-167): on Unix the socket's peer
+//! a client writes anything to it: on Unix the socket's peer
 //! credentials (`getpeereid` on macOS and the BSDs, `SO_PEERCRED` on
 //! Linux, as tokio reads them); on Windows the pipe server's process and
 //! the user of its token.

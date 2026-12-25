@@ -6,7 +6,7 @@ use crate::support::{Peer, URL};
 use serde_json::{Value, json};
 
 /// An input no protocol of the test engine takes, and not a torrent, which
-/// the torrent gate refuses before the engine looks (A-89).
+/// the torrent gate refuses before the engine looks.
 const UNSUPPORTED: &str = "gopher://nowhere.invalid/file.bin";
 const PLAIN: &str = "http://example.com/file.bin";
 const GONE_QUEUE: &str = "01HF8Q2K0000000000000000QQ";
