@@ -3630,7 +3630,8 @@ deltas rather than full snapshots:
   and is never a link or a path; the bare `--` goes, and what follows it is
   taken by the rules below. An argument over 32 KiB, or holding U+FFFD (a
   name that was not Unicode), is ignored. A network location is refused in
-  every spelling (`opened::is_network_location`), so no argument, and no
+  every spelling (`opened::is_network_location`, which asks the engine's
+  own rule, `bw_core::locator::check_local`), so no argument, and no
   line of a list one names, makes the shell reach another host:
   `\\server\share`, `\\?\UNC\`, a device or volume path, a `file:` URL
   naming a host other than `localhost`, and a drive the system reports as
