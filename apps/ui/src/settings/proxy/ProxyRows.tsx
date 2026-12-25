@@ -34,7 +34,7 @@ export function ProxyRows(props: { engine: EngineSettingsStore; section: Section
         <PortSetting {...field} label={label} />
       ))}
       {row("remoteDns", () => isManual() && isSocks(), (label) => (
-        <EngineSwitchSetting engine={state.heldEngine} setting="proxy.remote_dns" label={label} />
+        <EngineSwitchSetting engine={state.heldEngine} setting="proxy.remote_dns" label={label} refusal={state.problemOf("remoteDns")} onEdit={() => state.edited("remoteDns")} />
       ))}
       {row("bypass", () => state.shownMode() !== "none", (label) => (
         <BypassSetting {...field} label={label} />
