@@ -30,6 +30,7 @@ export function renderReport(identity: RunIdentity, results: ScenarioResult[]): 
     `- Ran beside (A-99): ${identity.beside}`,
     `- ${ARM64_NOTE}`,
     `- ${METHOD_NOTE}`,
+    ...welcomeNote(results),
     "",
     "| Scenario | Verdict | Score |",
     "| --- | --- | --- |",
@@ -38,6 +39,16 @@ export function renderReport(identity: RunIdentity, results: ScenarioResult[]): 
   ];
   for (const result of results) lines.push(...detail(result));
   return lines.join("\n");
+}
+
+/** Names the scenarios whose launch left the welcome flow by **Skip setup**, and those with a launch that never showed which screen it was; no line when there is none. */
+function welcomeNote(results: ScenarioResult[]): string[] {
+  const skipped = results.filter((result) => (result.welcomeSkips ?? 0) > 0).map((result) => result.id);
+  const undecided = results.filter((result) => (result.undecidedLaunches ?? 0) > 0).map((result) => result.id);
+  return [
+    ...(skipped.length > 0 ? [`- Welcome flow skipped at launch (**Skip setup**, by the harness): ${skipped.join(", ")}`] : []),
+    ...(undecided.length > 0 ? [`- A launch showed neither the welcome flow, the main window nor Start failed within 30 s, and the scenario went on: ${undecided.join(", ")}`] : []),
+  ];
 }
 
 /** The build as `builds/<commit>/<platform>`: a report is public, so it never carries the host's folders. */

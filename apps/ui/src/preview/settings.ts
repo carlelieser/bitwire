@@ -41,6 +41,7 @@ export const SETTING_DEFAULTS: SettingsValues = {
   "storage.default_dir": "/Users/preview/Downloads",
   "storage.preallocate": "auto",
   "storage.sort_by_category": false,
+  "telemetry.crash_reports": false,
   "tls.insecure_hosts": [],
   "update.channel": "stable",
   "update.check": true,
