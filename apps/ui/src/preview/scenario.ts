@@ -14,6 +14,7 @@ import { proxyNotSetScenarios } from "./proxyNotSetScenarios";
 import { keepsStoppingScenarios } from "./keepsStoppingScenarios";
 import { rerunScenarios } from "./rerunScenarios";
 import { startedElsewhereScenarios } from "./startedElsewhereScenarios";
+import { pairScenarios } from "./pairScenarios";
 import { proxyRefusalScenarios } from "./proxyRefusalScenarios";
 import { proxyScenarios } from "./proxyScenarios";
 import { retentionScenarios } from "./retentionScenarios";
@@ -216,6 +217,7 @@ export const SCENARIOS = {
   ...proxyNotSetScenarios(EVERYTHING),
   ...proxyScenarios(EVERYTHING),
   ...proxyRefusalScenarios(EVERYTHING),
+  ...pairScenarios(EVERYTHING),
   "start-failed-newer": {
     ...EVERYTHING,
     description: "The data is newer than this version; checking for updates finds one.",

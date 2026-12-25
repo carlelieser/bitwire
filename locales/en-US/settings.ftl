@@ -55,6 +55,41 @@ settings-proxy-bypass-too-many = There can be at most 256 bypass entries.
 # $reason (the engine's reason, without its key) Without its closing period: the message ends the sentence.
 settings-save-refused = Bitwire couldn't save { $setting }: { $reason }.
 
+## Two settings that have to fit together (P-159): a write refused because of the other one, and what a start left out.
+
+# A setting that no row shows, named inside another setting's reason or warning.
+settings-another-setting = another setting
+# $other (label) The other setting.
+# $value (the engine's text) Its value.
+# $source (stored, default, file, policy or started) Where that value comes from.
+settings-pair-at-most = This can't be more than { $other }, which { $source ->
+        [stored] is { $value } in your settings.
+        [default] is { $value } by default.
+        [file] config.toml sets to { $value }.
+        [policy] your organization's settings set to { $value }.
+       *[started] Bitwire was started with set to { $value }.
+    }
+# $other (label) The other setting.
+# $value (the engine's text) Its value.
+# $source (stored, default, file, policy or started) Where that value comes from.
+settings-pair-at-least = This can't be less than { $other }, which { $source ->
+        [stored] is { $value } in your settings.
+        [default] is { $value } by default.
+        [file] config.toml sets to { $value }.
+        [policy] your organization's settings set to { $value }.
+       *[started] Bitwire was started with set to { $value }.
+    }
+# An inline alert at the top of the section that holds the pair.
+# $first (label) $second (label) The two saved settings.
+settings-pair-warning = Your saved { $first } and { $second } don't fit together, so Bitwire isn't using them. Change one of them so they fit.
+# $setting (label) The one saved setting, when the other value is not a saved one.
+settings-pair-warning-alone = Your saved { $setting } doesn't fit with another setting, so Bitwire isn't using it. Change it so they fit.
+# An inline alert at the top of Settings → Categories.
+# $name (a category's name) The person's category.
+settings-category-clash = One of your categories is named { $name }, like a built-in category, so Bitwire isn't using the built-in { $name }. Rename yours to use both.
+# $names (the names, separated by commas) The person's categories.
+settings-category-clashes = Some of your categories have the names of built-in categories ({ $names }), so Bitwire isn't using those built-ins. Rename yours to use both.
+
 ## A confirmation that waits on the engine: the pressed button's verb while it waits (FEATURES §5 "Confirmations").
 
 settings-removing = Removing…
