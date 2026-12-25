@@ -6,7 +6,7 @@ mod route;
 pub mod window;
 
 pub use place::{Display, centered, display_at};
-pub use route::{Destination, MainWindow, Pending, destination};
+pub use route::{Destination, MainWindow, Offer, Origin, Pending, Waiting, destination};
 pub use window::open;
 
 /// What the shell asks a window to do when text for the dialog is waiting.

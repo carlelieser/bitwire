@@ -4,13 +4,13 @@ import { parseQuery, previewHref, seedStorage } from "./query";
 
 describe("parseQuery", () => {
   it("defaults to the full scenario in light theme with no window", () => {
-    expect(parseQuery("")).toEqual({ window: undefined, scenario: "all", theme: "light", density: "comfortable", view: undefined, isAddOpen: false, isSkippingAdd: false, text: "", locale: "en-US" });
+    expect(parseQuery("")).toEqual({ window: undefined, scenario: "all", theme: "light", density: "comfortable", view: undefined, isAddOpen: false, isSkippingAdd: false, text: "", refused: [], locale: "en-US" });
   });
 
   it("reads each choice", () => {
     const query = parseQuery("?window=settings&scenario=low-space&theme=dark&density=compact&view=state:waiting&add=1&locale=ar-XB");
 
-    expect(query).toEqual({ window: "settings", scenario: "low-space", theme: "dark", density: "compact", view: "state:waiting", isAddOpen: true, isSkippingAdd: false, text: "", locale: "ar-XB" });
+    expect(query).toEqual({ window: "settings", scenario: "low-space", theme: "dark", density: "compact", view: "state:waiting", isAddOpen: true, isSkippingAdd: false, text: "", refused: [], locale: "ar-XB" });
   });
 
   it("names the choices when a scenario is unknown", () => {
