@@ -12,6 +12,11 @@ publish.workspace = true
 # No doc examples to run (CONTRIBUTING.md, Tests).
 doctest = false
 
+[features]
+# Lets tests learn when `Started::reap` has collected an engine's exit
+# (`Started::collected`); a release build has none.
+test-hooks = []
+
 [dependencies]
 bw-core.workspace = true
 # The data folder's walk and a client's owner-only reads (A-167).
@@ -34,6 +39,7 @@ libc = "0.2"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Pipes", "Win32_System_SystemInformation", "Win32_System_Threading"] }
 
 [dev-dependencies]
+bw-rpc-client = { path = ".", features = ["test-hooks"] }
 tempfile = "3"
 tokio = { version = "1", features = ["io-util", "macros", "rt-multi-thread", "signal", "test-util"] }
 
