@@ -5,7 +5,6 @@ use std::collections::BTreeMap;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
-use bw_core::api::settings::{SettingsPatch, SettingsView};
 use bw_core::checksum::Algorithm;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Event, PauseReason, ResumeScope};
@@ -33,6 +32,7 @@ pub(crate) use self::defaults::absolute;
 use self::defaults::check_defaults;
 
 mod defaults;
+mod settings;
 
 /// What the job actors share.
 pub(crate) struct Shared {
@@ -215,37 +215,6 @@ impl Engine {
         verifiers
             .iter()
             .any(|verifier| verifier.algorithms().contains(algorithm))
-    }
-
-    pub fn settings(&self) -> SettingsView {
-        self.core.shared.settings.view()
-    }
-
-    /// Puts `keys`, or every setting but the category lists and `welcome.version`, back to its default.
-    pub async fn reset_settings(&self, keys: Option<Vec<String>>) -> Result<SettingsView, AppError> {
-        let shared = &self.core.shared;
-        let before = self.download_limit();
-        let kept = self.retention();
-        let next = shared.settings.reset(&shared.jobs, keys).await?;
-        shared.caps.sync(&shared.settings);
-        limits::sync(shared, before);
-        self.recheck_retention_if_changed(kept);
-        Ok(next)
-    }
-
-    /// Applies `patch` to the settings, or changes nothing if any value is invalid.
-    pub async fn patch_settings(&self, patch: &SettingsPatch) -> Result<SettingsView, AppError> {
-        let shared = &self.core.shared;
-        let before = self.download_limit();
-        let kept = self.retention();
-        let next = shared
-            .settings
-            .patch(&shared.jobs, shared.storage.as_ref(), patch)
-            .await?;
-        shared.caps.sync(&shared.settings);
-        limits::sync(shared, before);
-        self.recheck_retention_if_changed(kept);
-        Ok(next)
     }
 
     pub async fn pause(&self, id: JobId) -> Result<JobRecord, AppError> {
