@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use bw_core::checksum::{Checksum, with_added};
 use bw_core::job::JobErrorKind;
 use bw_core::ports::{AdapterFailure, ContentDigests, JobRecord, Retry};
+use bw_core::request::RequestOptions;
 
 use super::Fetch;
 use super::content_check::{ContentCheck, Opened};
@@ -220,7 +221,10 @@ async fn open<'p>(fetch: &Fetch, permit: &'p mut Permit, asked: &Range<u64>) -> 
 fn ask(fetch: &Fetch, asked: &Range<u64>) -> Ask {
     Ask {
         context: fetch.context.clone(),
-        options: fetch.options.clone(),
+        options: RequestOptions {
+            proxy: fetch.settings.get().proxy.settings(),
+            ..fetch.options.clone()
+        },
         range: asked.clone(),
         validator: (asked.start > 0).then(|| fetch.validator.clone()).flatten(),
     }

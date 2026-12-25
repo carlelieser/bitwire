@@ -426,13 +426,15 @@ RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
 
 ### F-2.5 Proxies — `MVP` · FR-T11
 
-Proxies are decided as this section says, but not built yet (see [TODO](TODO.md)): until they are, every connection goes direct, and Settings has no Proxies section.
+Proxies are decided as this section says, but built only in part (see [TODO](TODO.md)): for now a manual HTTP, HTTPS, or SOCKS5 proxy works when set with `bitwire config set` (`proxy.mode manual`, `proxy.manual.host`, `proxy.manual.port`), with the bypass list (`proxy.bypass`), without a sign-in; the update check doesn't use the proxy yet and connects directly; the system proxy, credentials, and Settings → Proxies are not built yet, so with `proxy.mode` left at its default every connection goes direct.
 
 - System proxy by default, including PAC/WPAD through the OS resolver
   (WinHTTP, CFNetwork, the XDG desktop portal; `*_PROXY` environment
   variables where no portal exists). Bitwire embeds no script engine.
 - Manual HTTP/HTTPS/SOCKS5 with remote DNS; Basic and Digest proxy authentication.
 - Per-host bypass list (per-profile proxy arrives with rules, F-3.6).
+- `localhost` and the names under it are this machine: they always go direct, and are never looked up. A link or redirect to an unspecified address (`0.0.0.0`, `::`), which names no host, is refused: at the add as a link Bitwire can't download, and after a redirect as a failed download.
+- A changed proxy setting applies from each download's next request; a request already sent, with its redirects and sign-in answers, finishes under the setting it started with.
 - Credentials in OS keychain.
 - **Accept:** downloads complete through HTTP CONNECT, SOCKS5, and a PAC-selected proxy; with SOCKS5 remote DNS the client host issues no DNS query for the target.
 
@@ -817,18 +819,18 @@ Details the table leaves open.
   allowed local trackers (A-6), and until then every tracker at a local
   address is refused, so only `torrent.allow_local_peers` allows local
   peers.
-- **Proxies.** Proxy settings are not built yet (F-2.5); until they are,
-  all swarm traffic goes direct. Once built: trackers go through the
-  proxy as HTTP jobs do. Peer and
-  DHT traffic goes through a manual SOCKS5 proxy (`proxy.manual`), with
-  host names resolved by it; through it no peer can connect in, so the
-  swarm then neither listens nor runs LSD, and uTP and the DHT go through
-  its UDP relay. A manual HTTP or HTTPS proxy carries peer connections by
-  `CONNECT`, over TCP alone; the DHT and uTP are then off, since such a
-  proxy carries no UDP. With the system proxy (including PAC), whose
-  choice the swarm library cannot follow, peer traffic goes direct, and
-  the job's detail says "Peers connect directly, not through the proxy".
-  Proxy credentials go to the proxy only, as for HTTP jobs.
+- **Proxies.** Torrents don't use the proxy settings yet (F-2.5); until
+  they do, all swarm traffic goes direct. Once built: trackers go through
+  the proxy as HTTP jobs do. Peer and DHT traffic goes through a manual
+  SOCKS5 proxy (`proxy.manual`), with host names resolved by it; through
+  it no peer can connect in, so the swarm then neither listens nor runs
+  LSD, and uTP and the DHT go through its UDP relay. A manual HTTP or
+  HTTPS proxy carries peer connections by `CONNECT`, over TCP alone; the
+  DHT and uTP are then off, since such a proxy carries no UDP. With the
+  system proxy (including PAC), whose choice the swarm library cannot
+  follow, peer traffic goes direct, and the job's detail says "Peers
+  connect directly, not through the proxy". Proxy credentials go to the
+  proxy only, as for HTTP jobs.
 - **Accept:** v1, v2, and hybrid test torrents complete and verify against
   libtorrent, Transmission, and qBittorrent peers; under a global cap the
   combined HTTP + torrent rate stays within ±5%; with the bound interface
@@ -1520,11 +1522,11 @@ licensed component (see [ARCHITECTURE §15](ARCHITECTURE.md#15-build-and-release
 
 #### Welcome flow
 
-The flow is built only in part: steps 3 (Browser integration), 4 (Startup) and 5 (Privacy) are not built yet, and until they are it shows without them; it can't be run again from Settings → General yet.
+The flow is built only in part: steps 3 (Browser integration), 4 (Startup) and 5 (Privacy) are not built yet, and until they are it shows without them.
 
 Shown on first launch, before the main window's content. Every step has a
 default and a **Skip**. A step's choices apply when **Continue** (or **Done**, on the last step) is pressed; **Skip** leaves its settings as they were when the step opened, **Back** returns without applying them, and **Skip setup** skips every remaining step, so on a first run each keeps its default. Re-runnable from Settings → General. Restoring every setting to its default leaves the flow finished; only a new data folder shows it again on its own.
-It shows on the first launch with a new data folder; a data folder in which a download was ever added, or that holds a setting the person changed, a queue they created, or an installed plugin, or that the browser extension has connected to, when this version first opens it, counts as set up. Run again, it starts from the current values and changes only what is changed in it. A step with nothing to offer is left out, as the browser step is when no browser's extension can be installed yet.
+It shows on the first launch with a new data folder; a data folder in which a download was ever added, or that holds a setting the person changed, a queue they created, or an installed plugin, or that the browser extension has connected to, when this version first opens it, counts as set up. Run again, it starts from the current values and changes only what is changed in it. Run setup again opens the flow in the main window; Settings stays open behind it and shows what the flow saved. However a re-run ends, the main window returns to the view, selection, and search it had. Pressed before the main window knows whether a first run is due, Run setup again waits; if a first run is due, it runs instead. While the main window is at Start failed, Run setup again opens nothing and shows "Restart the engine first, then run setup again." under it. If the flow can't be opened, "Bitwire couldn't open setup: {reason}." shows under it. Until #433, the line stays until Run setup again is pressed again. A step with nothing to offer is left out, as the browser step is when no browser's extension can be installed yet.
 
 | Step | Contents                                                                 | Default                      |
 | ---- | ------------------------------------------------------------------------ | ---------------------------- |
@@ -1538,9 +1540,9 @@ Finishing the first run lands on the **All** view with its first-run empty state
 
 While the engine has not said whether the data folder is set up, the window shows its skeleton, with the connection banner and status text as the window has them. When the answer cannot be read, or the engine stops first, the main window shows and the flow shows again at the next start. Once the main window shows it stays, even if the mark is cleared meanwhile. A mark that a variable, a flag or the policy fixes is final and the flow never writes it: fixed at the current version or above, there is no flow; fixed below it, the flow shows and **Done**, **Skip** and **Skip setup** close it for this run without writing the mark (a step's held choices are still written, in one write, without it). A settings answer without the mark counts as set up. If the mark is set from another window while the flow is open, the flow closes to the main window, nothing from the flow is saved, and a toast says "Bitwire was set up from another window, so setup closed."
 
-If the engine refuses the last write (from **Continue**, **Done** or **Skip setup**) and the refusal is not about a field, the step stays and an alert shows "Bitwire couldn't save your setup: {reason}." with **Try again**, which sends what the step holds then, **Open Bitwire anyway**, which opens the main window and keeps nothing from the flow, and the line "Setup will show again the next time Bitwire starts." The alert stays, with **Try again** busy and keeping focus, until the retry has an answer; a second refusal is a new alert, which is announced. Only a refusal about the download folder shows under the folder field, never in the alert, and focus moves to the field: that is a plain `invalid_input` that names no other setting, and it reads "Choose a folder that exists and that Bitwire can save to."; a path that is not full reads "Enter a full folder path." Every other refusal, whatever its kind, raises the alert with the engine's own reason, even when the write holds the folder. (Settings → General words any other refusal of the folder as "Bitwire couldn't use that folder: {reason}."; a plain `invalid_input` reads "Choose a folder that exists and that Bitwire can save to." there too.) Until the engine names the rule for a refused folder (issue #400), another stored setting that fails the engine's check on a write comes back as the same plain refusal and reads as the folder's. **Continue** and **Done** wait while a field holds text that fails its check, or the folder the engine refused, with the field's message showing, until the field is edited or another folder is chosen; clearing the folder field returns it to the folder in effect.
+If the engine refuses the last write (from **Continue**, **Done** or **Skip setup**) and the refusal is not about a field, the step stays and an alert shows "Bitwire couldn't save your setup: {reason}." with **Try again**, which sends what the step holds then, **Open Bitwire anyway**, which opens the main window and keeps nothing from the flow, and the line "Setup will show again the next time Bitwire starts." The alert stays, with **Try again** busy and keeping focus, until the retry has an answer; a second refusal is a new alert, which is announced. On a re-run the alert reads "Bitwire couldn't save your setup: {reason}." then "Your settings haven't changed.", with **Try again** and **Keep current settings**. Only a refusal about the download folder shows under the folder field, never in the alert, and focus moves to the field: that is a plain `invalid_input` that names no other setting, and it reads "Choose a folder that exists and that Bitwire can save to."; a path that is not full reads "Enter a full folder path." Every other refusal, whatever its kind, raises the alert with the engine's own reason, even when the write holds the folder. (Settings → General words any other refusal of the folder as "Bitwire couldn't use that folder: {reason}."; a plain `invalid_input` reads "Choose a folder that exists and that Bitwire can save to." there too.) Until the engine names the rule for a refused folder (issue #400), another stored setting that fails the engine's check on a write comes back as the same plain refusal and reads as the folder's. **Continue** and **Done** wait while a field holds text that fails its check, or the folder the engine refused, with the field's message showing, until the field is edited or another folder is chosen; clearing the folder field returns it to the folder in effect.
 
-Each step shows "Step {n} of {m}" under its title. {m} counts the steps that are built. Focus moves to the step's title when it opens, and finishing moves focus to the main window. A request from the tray, a notification, or a shortcut made while the flow is open brings the flow forward and is carried out when it ends. This holds for the add dialog, a view or a download to show, and the Settings shortcut (`⌘,` / `Ctrl+,`). It is not built yet for what the shell opens at once: the tray's **Settings…**, the macOS app menu's **Settings…**, and **Add download…** while the main window is hidden or minimized each open their own window at once, over the flow (issue #401). The flow stays open behind them.
+The selection and search survive a reconnect to the engine and a restart from Start failed; downloads that no longer exist drop out of the selection once the list loads. Each step shows "Step {n} of {m}" under its title. {m} counts the steps that are built. Focus moves to the step's title when it opens, and finishing moves focus to the main window. A request from the tray, a notification, or a shortcut made while the flow is open brings the flow forward and is carried out when it ends. This holds for the add dialog, a view or a download to show, and the Settings shortcut (`⌘,` / `Ctrl+,`). It is not built yet for what the shell opens at once: the tray's **Settings…**, the macOS app menu's **Settings…**, and **Add download…** while the main window is hidden or minimized each open their own window at once, over the flow (issue #401). The flow stays open behind them.
 
 Step texts: 1: "Welcome to Bitwire", "Downloads that resume, run on schedule, and keep going when the window is closed.", **Get started**, **Skip setup**. 2: "Where should downloads go?", with Settings → General's folder row and sorting switch. 4: "Start with your computer", with Settings' **Launch at login** switch and "Bitwire keeps scheduled and active downloads running while its window is closed."; a refused change shows "Bitwire couldn't change the login item: {reason}." under the switch, which goes back. Buttons **Back**, **Skip**, **Skip setup**, **Continue**, and **Done** on the last step.
 
@@ -2130,6 +2132,7 @@ are not updated until scrolled into view.
    | `auth_required` with a `challenge` from an origin the link's credentials are never sent to (another site, as after a redirect) | "Another site asked for a sign-in. This download's credentials only go to its own site." | — |
    | `input_required` | "{plugin} needs more information." | **Answer…** (the plugin's form sheet; `job.answer`) |
    | 404, 410, expired link | "The link no longer works." | **Update link…** (sheet: URL field; `job.refreshSource`) |
+   | `403` on an `http` link while `proxy.mode` is `manual` | This is not built yet (#418): until it is, a 403 on an `http` link through a manual proxy shows only the site's-refusal text. Once built: "The link no longer works. Your proxy may be the one refusing." Bitwire can't yet tell a proxy's refusal from the site's: until it can, every 403 on an `http` link through a manual proxy shows this sentence, whoever refused. | **Update link…** |
    | `checksum_mismatch` | "The file doesn't match its checksum." | **Re-download** |
    | `disk_full` | "{volume} is full. Needs {n} more." | **Resume** |
    | `disk_full`, size unknown or room freed since | "{volume} ran out of space." | **Resume** |
@@ -2580,6 +2583,8 @@ Linux shows neither; no standard interface covers them.
 | Clipboard monitor | Switch; when on, an extension tag list | Off; `.iso .zip .dmg .exe .msi .7z .rar` | `clipboard.enabled`, `clipboard.extensions` |
 | Check for updates automatically | Switch, channel select (Stable, Beta), **Check now** with result text under it | On, Stable | `update.check`, `update.channel` |
 | Run setup again | Button | — | — |
+
+In the browser preview, where no desktop shell runs the flow, the row is left out.
 
 A refused download folder reads "Choose a folder that exists and that Bitwire can save to." for a plain refusal of the value, "Bitwire couldn't use that folder: {reason}." for any other refusal of the folder, or, for a path that is not full, "Enter a full folder path.", under the field and never with the setting's key.
 
@@ -4092,7 +4097,7 @@ CLI never has a list of limits of its own.
 
 | Command | Behavior |
 | --- | --- |
-| `config show [--effective]` | One `key = value` line per setting. A list is comma-separated, a list of categories is JSON, and no speed limit reads `unlimited`. `--effective` ends each line with where the value comes from, `(default)`, `(file: {path})`, `(stored)`, `(environment: {variable})`, `(flag: --set)`, or `(policy: {origin})`, then names the managed policy and the keys it names that this version leaves out |
+| `config show [--effective]` | One `key = value` line per setting. A list is comma-separated, a list of categories is JSON, no speed limit reads `unlimited`, and another unset value (the manual proxy's host, port, or user) is empty. `--effective` ends each line with where the value comes from, `(default)`, `(file: {path})`, `(stored)`, `(environment: {variable})`, `(flag: --set)`, or `(policy: {origin})`, then names the managed policy and the keys it names that this version leaves out |
 | `config get <key>` | The value alone, written as `show` writes it |
 | `config set <key> <value>` | Keeps the value, as the settings window does, and prints it. Text, numbers, and `true` or `false` are written as they are; a list is comma-separated (`a.example, b.example`) and empty text is the empty list, with no escape for a comma as no list setting can hold one (host names, file extensions, and speeds have none); `categories.builtin` and `categories.user` are JSON; `limits.download` is a speed such as `5MB`, or `unlimited` |
 | `config reset [<key>…]` | Forgets what was kept for the keys, so the file's value or the default applies, and prints what is in effect. With no key it resets every setting **except the two category lists**, which are the person's own and are reset only when named; the help says so. It prints `Reset every setting except the category lists.`, or, when a variable, an engine `--set` flag, or the managed policy fixes some keys, `Reset every setting except the category lists and these, which another layer fixes:` and a `show --effective` line for each. It asks no confirmation (*Confirmations* is for commands that lose downloads or files): it forgets only kept preferences, which `config set` puts back |

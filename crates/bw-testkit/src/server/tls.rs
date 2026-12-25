@@ -27,8 +27,29 @@ fn valid_for_a_week(params: &mut CertificateParams) {
 
 const NAMES: [&str; 2] = ["localhost", "127.0.0.1"];
 
-fn leaf_params() -> CertificateParams {
-    let mut leaf = CertificateParams::new(NAMES.map(str::to_owned).to_vec()).expect("server params");
+/// What a TLS client asked for when it connected.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Handshake {
+    /// The name it sent (SNI); none when it connected to an address.
+    pub server_name: Option<String>,
+    /// The protocol ALPN settled on, such as `h2`; none without ALPN.
+    pub alpn: Option<String>,
+}
+
+impl Handshake {
+    pub(super) fn of(connection: &rustls::ServerConnection) -> Self {
+        Self {
+            server_name: connection.server_name().map(str::to_owned),
+            alpn: connection
+                .alpn_protocol()
+                .map(|protocol| String::from_utf8_lossy(protocol).into_owned()),
+        }
+    }
+}
+
+fn leaf_params(extra: Option<&str>) -> CertificateParams {
+    let names: Vec<String> = NAMES.into_iter().chain(extra).map(str::to_owned).collect();
+    let mut leaf = CertificateParams::new(names).expect("server params");
     leaf.distinguished_name.push(DnType::CommonName, "localhost");
     leaf.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
     valid_for_a_week(&mut leaf);
@@ -37,7 +58,7 @@ fn leaf_params() -> CertificateParams {
 
 pub(super) fn self_signed() -> Tls {
     let key = KeyPair::generate().expect("server key");
-    let certificate = leaf_params()
+    let certificate = leaf_params(None)
         .self_signed(&key)
         .expect("self-signed certificate")
         .der()
@@ -49,6 +70,12 @@ pub(super) fn self_signed() -> Tls {
 }
 
 pub(super) fn generate() -> Tls {
+    generate_for(None)
+}
+
+/// A CA and a certificate it signed for `localhost`, `127.0.0.1`, and
+/// `extra`.
+pub(super) fn generate_for(extra: Option<&str>) -> Tls {
     let ca_key = KeyPair::generate().expect("CA key");
     let mut ca = CertificateParams::new(Vec::<String>::new()).expect("CA params");
     ca.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
@@ -63,7 +90,7 @@ pub(super) fn generate() -> Tls {
     let issuer = Issuer::new(ca, ca_key);
 
     let leaf_key = KeyPair::generate().expect("server key");
-    let certificate = leaf_params()
+    let certificate = leaf_params(extra)
         .signed_by(&leaf_key, &issuer)
         .expect("server certificate")
         .der()

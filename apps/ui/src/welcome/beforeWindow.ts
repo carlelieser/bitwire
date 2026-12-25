@@ -52,7 +52,7 @@ export function afterFlow(gate: Accessor<WelcomeGate>, run: () => void): () => v
   return () => (gate() === "window" ? run() : setIsWaiting(true));
 }
 
-/** The window the flow ended in: whether it follows the flow, where it lands (every ending lands on All, P-111; a request held during the flow decides otherwise, as it is carried out after), and a toast when the flow closed because something else set the mark. */
+/** The window the flow ended in: whether it follows the flow, where it lands (the first run's every ending lands on All, P-111; a re-run's lands where the person was, so it names no view; a request held during the flow decides otherwise, as it is carried out after), and a toast when the flow closed because something else set the mark. */
 export function followFlowEnd(welcome: WelcomeGateStore): { isAfterFlow: Accessor<boolean>; landing: Accessor<View | undefined> } {
   const [hasFollowedFlow, setHasFollowedFlow] = createSignal(false);
   const [landing, setLanding] = createSignal<View>();
@@ -60,7 +60,7 @@ export function followFlowEnd(welcome: WelcomeGateStore): { isAfterFlow: Accesso
   createComputed(
     on(welcome.gate, (now, before) => {
       if (before === "flow" && now === "window") {
-        setLanding(ALL);
+        setLanding(welcome.isAgain() ? undefined : ALL);
       }
     }),
   );

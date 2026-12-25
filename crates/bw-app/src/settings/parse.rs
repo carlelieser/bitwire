@@ -7,6 +7,7 @@ use std::time::Duration;
 use bw_core::category::CategoryRefusal;
 use bw_core::insecure_hosts::InsecureHosts;
 use bw_core::limit_rules::{LimitField, LimitRefusal, LimitRule, MAX_PRESETS, checked_rate};
+use bw_core::proxy::ProxyField;
 use bw_core::retention::RetentionRule;
 use bw_core::setting_rules::{AllowedValues, choices};
 use bw_core::text_bounds::{self, JobText};
@@ -26,6 +27,8 @@ pub(crate) enum Refusal {
     Limit(LimitRefusal),
     Category(CategoryRefusal),
     Retention(RetentionRule),
+    /// A proxy key's value, refused with that key named in its data.
+    Proxy(ProxyField, Reason),
 }
 
 impl From<RetentionRule> for Refusal {
@@ -54,6 +57,7 @@ impl std::fmt::Display for Refusal {
             Self::Limit(refusal) => write!(formatter, "{refusal}"),
             Self::Category(refusal) => write!(formatter, "{refusal}"),
             Self::Retention(rule) => write!(formatter, "{rule}"),
+            Self::Proxy(_, reason) => formatter.write_str(reason),
         }
     }
 }

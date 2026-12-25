@@ -44,6 +44,13 @@ export interface Shell {
   openSettings(section: string | undefined, trigger: SettingsTrigger): Promise<void>;
   /** The settings window, already open, was asked to show a section. */
   onShowSection(listener: (section: string) => void): () => void;
+  /** Brings the main window forward and has it run the welcome flow again; rejects with the reason when it can't. Absent where no desktop shell runs the flow (FEATURES F-5.4). */
+  runSetupAgain?(): Promise<void>;
+  /** The main window was asked to run the welcome flow again. */
+  onRunSetup?(listener: () => void): () => void;
+  /** The main window refused to run the flow, as Start failed shows there; the settings window says so. */
+  refuseSetup?(): void;
+  onSetupRefused?(listener: () => void): () => void;
   /** Asks for a folder, starting in `current`; `null` when cancelled. */
   chooseFolder(current: string): Promise<string | null>;
   /** Asks for a plugin package (`.bwx`) to install; `null` when cancelled. */
@@ -121,6 +128,10 @@ export const tauriShell: Shell = {
   openNotificationSettings: () => invoke("open_notification_settings"),
   openSettings: (section, trigger) => invoke("open_settings", { section, trigger }),
   onShowSection: (listener) => subscribe("show-section", listener),
+  runSetupAgain: () => invoke("show_welcome"),
+  onRunSetup: (listener) => subscribe("show-welcome", listener),
+  refuseSetup: () => void emit("setup-refused"),
+  onSetupRefused: (listener) => subscribe("setup-refused", listener),
   chooseFolder: (current) => invoke<string | null>("choose_folder", { current }),
   choosePluginPackage: () => invoke<string | null>("choose_plugin_package"),
   announceClientSettings: () => void emit(CLIENT_SETTINGS),

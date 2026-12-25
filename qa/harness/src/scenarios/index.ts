@@ -1,9 +1,13 @@
+import { PLUGINS_EMPTY_SCENARIOS } from "./pluginsEmpty.ts";
+import { LOAD_BANNER_SCENARIOS } from "./loadBanners.ts";
+import { ADD_NOTHING_SCENARIOS } from "./addNothing.ts";
 import { ADD_REPEAT_SCENARIOS } from "./addRepeats.ts";
 import { START_FAILED_SCENARIOS } from "./startFailed.ts";
 import type { Scenario } from "../run/context.ts";
 import { ADD_SCENARIOS } from "./add.ts";
 import { CATEGORY_SCENARIOS } from "./categories.ts";
 import { CATEGORY_EDIT_SCENARIOS } from "./categoryEdits.ts";
+import { CATEGORY_WAIT_SCENARIOS } from "./categoryWaits.ts";
 import { CATEGORY_REFUSAL_SCENARIOS } from "./categoryRefusals.ts";
 import { CLI_SCENARIOS } from "./cli.ts";
 import { LAUNCHER_START_SCENARIOS } from "./launcherStart.ts";
@@ -67,5 +71,9 @@ export const SCENARIOS: readonly Scenario[] = [
   ...CATEGORY_SCENARIOS,
   ...CATEGORY_REFUSAL_SCENARIOS,
   ...CATEGORY_EDIT_SCENARIOS,
+  ...CATEGORY_WAIT_SCENARIOS,
   ...START_FAILED_SCENARIOS,
+  ...ADD_NOTHING_SCENARIOS,
+  ...PLUGINS_EMPTY_SCENARIOS,
+  ...LOAD_BANNER_SCENARIOS,
 ];
