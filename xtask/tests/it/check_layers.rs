@@ -13,56 +13,46 @@ fn repository_workspace_follows_layer_rules() {
     assert_eq!(violations, []);
 }
 
+/// A dependency the fixture's `from` may not have on `to`.
+fn edge(from: &str, from_layer: Layer, to: &str, to_layer: Layer) -> Violation {
+    Violation::ForbiddenEdge {
+        from: from.into(),
+        from_layer,
+        to: to.into(),
+        to_layer,
+    }
+}
+
 /// Every rule the mislayered fixture breaks, once each.
 fn expected_violations() -> [Violation; 8] {
     [
-        Violation::ForbiddenEdge {
-            from: "bw-core".into(),
-            from_layer: Layer::Core,
-            to: "bw-adapter-http".into(),
-            to_layer: Layer::Adapter,
-        },
+        edge("bw-core", Layer::Core, "bw-adapter-http", Layer::Adapter),
         Violation::ForbiddenExternal {
             from: "bw-core".into(),
             layer: Layer::Core,
             dependency: "tokio".into(),
         },
-        Violation::ForbiddenEdge {
-            from: "bw-adapter-http".into(),
-            from_layer: Layer::Adapter,
-            to: "bw-testkit".into(),
-            to_layer: Layer::TestSupport,
-        },
+        edge(
+            "bw-adapter-http",
+            Layer::Adapter,
+            "bw-testkit",
+            Layer::TestSupport,
+        ),
         Violation::Unclassified {
             package: "bw-mystery".into(),
         },
         // Crates in apps/ are executables: they may not reach past the client layer.
-        Violation::ForbiddenEdge {
-            from: "bitwire-desktop".into(),
-            from_layer: Layer::Binary,
-            to: "bw-app".into(),
-            to_layer: Layer::App,
-        },
+        edge("bitwire-desktop", Layer::Binary, "bw-app", Layer::App),
         // Of the adapters, the desktop shell may use bw-integrate alone (A-102 A9, A-150).
-        Violation::ForbiddenEdge {
-            from: "bitwire-desktop".into(),
-            from_layer: Layer::Binary,
-            to: "bw-adapter-http".into(),
-            to_layer: Layer::Adapter,
-        },
+        edge(
+            "bitwire-desktop",
+            Layer::Binary,
+            "bw-adapter-http",
+            Layer::Adapter,
+        ),
         // No other executable may: the engine and the CLI have no login item.
-        Violation::ForbiddenEdge {
-            from: "bitwired".into(),
-            from_layer: Layer::Binary,
-            to: "bw-integrate".into(),
-            to_layer: Layer::Adapter,
-        },
-        Violation::ForbiddenEdge {
-            from: "bitwire".into(),
-            from_layer: Layer::Binary,
-            to: "bw-integrate".into(),
-            to_layer: Layer::Adapter,
-        },
+        edge("bitwired", Layer::Binary, "bw-integrate", Layer::Adapter),
+        edge("bitwire", Layer::Binary, "bw-integrate", Layer::Adapter),
     ]
 }
 
