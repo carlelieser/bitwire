@@ -2498,9 +2498,11 @@ Conventions:
 - `settings.get` and `settings.changed` carry the engine's typed start
   warnings in `startWarnings[]`, each once, absent when there are none:
   what the start left out of the settings, for the client to word
-  ([§12.4](#124-configuration)). The one kind is
+  ([§12.4](#124-configuration)). The kinds are
   `{ kind: "settings_pair_refused", keys[] }`: stored values of keys
-  checked together that disagreed as a whole, none of which is in effect.
+  checked together that disagreed as a whole, none of which is in effect;
+  and `{ kind: "config_not_private", path, reason? }`: `config.toml`, read
+  though others may read it, as it could not be made private.
 - `job.add` takes `inputs[]`, shared `options`, and `onDuplicate`
   (`error` default, `add`, `skip`, `replace`). An input is a string, or
   `{ input, name?, checksum?, options?, key? }` for the options only its own job
@@ -4738,8 +4740,11 @@ a default list, are removed with the repair; one that lets others change the
 file is never removed, unlike the data folder's (#648); any other folder, one
 `--config-dir` names or a shared one such as `/etc`, is never changed. A file
 others may only read is made owner-only; if that fails it is still read, and
-`bitwired` writes the typed warning `config_not_private`, which has no words
-yet. With no file nothing is checked, so **Start with default settings**,
+the engine gives the typed start warning `{ kind: "config_not_private", path,
+reason? }` in `settings.get`'s `startWarnings`: the file's path in full and
+the system's reason, when it gave one (none when what it read back was
+still open). The clients word it (P-139), and `bitwired` writes it with the
+file by its role off a terminal. With no file nothing is checked, so **Start with default settings**,
 which sets the file aside, answers both refusals. The app and the CLI give
 the Product owner's sentence (P-136), naming the file, or for `part: folder`
 its folder, as they asked for it: "Bitwire didn't start because other people
