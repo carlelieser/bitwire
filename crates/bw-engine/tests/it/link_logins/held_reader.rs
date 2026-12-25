@@ -132,7 +132,9 @@ async fn a_start_whose_checkpoints_another_program_holds_back_with_no_scrub_owed
     assert!(!*opened.engine.scrub_owed().borrow(), "the scrub is owed");
     assert_eq!(opened.engine.login_warnings(), Vec::new());
     let lines = opened.lines();
-    let is_warned = lines.iter().any(|line| line.starts_with("credentials_scrub_owed"));
+    let is_warned = lines
+        .iter()
+        .any(|line| line.starts_with("credentials_scrub_owed"));
     assert!(!is_warned, "{lines:?}");
     end_read(reader);
     drop(journal);
