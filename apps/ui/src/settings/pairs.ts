@@ -1,6 +1,5 @@
-// Settings that have to fit together (P-159, ARCHITECTURE §12.4): the words of
-// a write the engine refused because of the other one, and of what a start
-// left out of the settings because they did not fit.
+// Settings that have to fit together (ARCHITECTURE §12.4): the words of a
+// write refused because of the other one, and of what a start left out.
 
 import { engineData } from "../engine/errors";
 import type { SettingLayer, SettingsPatchParams, StartWarning } from "../engine/rpc.gen";
@@ -18,7 +17,7 @@ const SOURCE: Record<SettingLayer, string> = {
   flag: "started",
 };
 
-/** The label a row gives `key`; a setting no row shows is "another setting" (P-159). */
+/** The label a row gives `key`; a setting no row shows is "another setting". */
 const labelOrAnother = (key: string): string => settingLabel(key) ?? message("settings-another-setting");
 
 /** A write refused because of the other setting of its pair, in the field's own words: what it can't be, and the other's value and where it comes from; `undefined` for any other refusal. */

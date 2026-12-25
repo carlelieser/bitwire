@@ -79,8 +79,6 @@ fn valued(first: &'static str, reason: &'static str, second: &'static str, value
     }
 }
 
-/// The settings in effect, and the names of the person's categories that
-/// a built-in one was set aside for.
 pub(super) struct Effect {
     pub settings: Settings,
     pub aside: Vec<String>,
@@ -101,8 +99,6 @@ pub(super) fn first_broken(settings: &Settings) -> Option<Broken> {
         .find_map(|pair| (pair.broken)(settings))
 }
 
-/// What a start or a change left out: each rule's stored keys `held` back,
-/// and the person's categories that a built-in one was set aside for.
 pub(super) fn warnings(held: &Map<String, Value>, aside: &[String]) -> Vec<StartWarning> {
     let refused = PAIRS.iter().filter_map(|pair| {
         let keys: Vec<String> = pair

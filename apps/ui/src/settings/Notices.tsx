@@ -1,4 +1,4 @@
-// Notices at the top of a section of Settings.
+// Notices at the top of the general section.
 
 import { createResource, For, Show } from "solid-js";
 
@@ -10,7 +10,6 @@ import type { EngineSettingsStore } from "./engine";
 import { createLeftOver, leftOverText } from "./leftOver";
 import { startAlerts } from "./pairs";
 
-/** What the engine's start left out of the settings that this section shows (P-159): saved settings that don't fit together, or a built-in category set aside, until a change makes them fit. */
 export function StartWarnings(props: { engine: EngineSettingsStore; section: SectionId }) {
   return <For each={startAlerts(props.engine.view()?.startWarnings, props.section)}>{(text) => <InlineAlert severity="warning">{text}</InlineAlert>}</For>;
 }

@@ -1,20 +1,14 @@
-//! The values stored by key: those in effect, and those a rule between
-//! keys left out at start, whose rows stay (ARCHITECTURE §12.4).
-
 use serde_json::{Map, Value};
 
 use super::pairs::PAIRS;
 
-/// What the store holds.
 #[derive(Clone, Default)]
 pub(super) struct Stored {
-    /// Each value that is in effect, as its layer.
     pub values: Map<String, Value>,
-    /// Each value of a rule that was left out at start.
+    /// Stored values a rule left out at start; their rows stay in the store.
     pub held: Map<String, Value>,
 }
 
-/// A change to the store: the values written and the keys forgotten.
 #[derive(Default)]
 pub(super) struct Edit {
     pub set: Map<String, Value>,
@@ -22,17 +16,14 @@ pub(super) struct Edit {
 }
 
 impl Edit {
-    /// Every key the change writes or forgets.
     pub(super) fn keys(&self) -> Vec<String> {
         self.set.keys().chain(&self.removed).cloned().collect()
     }
 }
 
 impl Stored {
-    /// The store once `edit` is made. A rule one of its keys belongs to is
-    /// checked on what will be stored: its other keys' values left out at
-    /// start come back, so a write that makes the stored rule hold brings
-    /// it into effect whole.
+    /// Held values of a rule the edit touches come back, so the rule is
+    /// checked on what will be stored.
     pub(super) fn after(&self, edit: &Edit) -> Self {
         let touched = edit.keys();
         let mut next = self.clone();

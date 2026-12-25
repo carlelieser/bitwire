@@ -79,7 +79,6 @@ pub struct LocalEngine<L = Process> {
     crash_reports: Option<Switch>,
     /// The hook's folder, held once the engine is reached.
     reports: Option<Reports>,
-    /// What the engine said it left out at start, as the run heard it.
     warned: Warned,
 }
 

@@ -1,12 +1,10 @@
-//! What a command says, once, of what the engine's start left out of the
-//! settings (FEATURES F-5.2 *Conventions*, ARCHITECTURE §12.4): a
-//! `warning:` and its `hint:` on stderr, hidden by `-q`.
+//! The `warning:` and `hint:` lines for what the engine's start left out of
+//! the settings (ARCHITECTURE §12.4).
 
 use bw_core::api::settings::StartWarning;
 
 use crate::console::Console;
 
-/// One warning's words: the line and what to do.
 struct Said {
     line: String,
     hint: String,
@@ -26,8 +24,6 @@ fn words(warning: &StartWarning) -> Vec<Said> {
     }
 }
 
-/// Two saved settings that do not fit together; one alone when the other
-/// value of their rule is not the person's saved one.
 fn pair(keys: &[String]) -> Option<Said> {
     let first = keys.first()?;
     let hint = format!("set one of them so they fit, for example with 'bitwire config set {first} <value>'.");

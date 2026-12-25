@@ -251,7 +251,6 @@ fn write_setting(formatter: &mut fmt::Formatter<'_>, refusal: &SettingRefusal) -
     write!(formatter, "{} {reason}", refusal.key)
 }
 
-/// A setting a variable, a flag, or the policy fixes.
 fn locked(formatter: &mut fmt::Formatter<'_>, key: &str, origin: &str) -> fmt::Result {
     write!(formatter, "{key} is set by {origin}, which takes precedence")
 }

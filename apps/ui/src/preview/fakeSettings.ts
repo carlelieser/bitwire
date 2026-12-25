@@ -64,7 +64,6 @@ export class FakeSettings {
   private view: SettingsView;
   private readonly baseline: SettingsView;
   private readonly bus: EventBus;
-  /** The stored values of a pair the start left out, whose rows stay. */
   private held: Held;
 
   constructor(initial: SettingsView, bus: EventBus) {

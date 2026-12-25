@@ -1,19 +1,13 @@
-// The scenarios of what a start left out of the settings because saved values
-// did not fit together (P-159, #558): a pair of timeouts, and a built-in
-// category set aside for the person's of the same name.
-
 import type { CategorySetting, SettingsView } from "../engine/rpc.gen";
 import type { Scenario } from "./scenario";
 import { sampleSettings } from "./settings";
 
 const VIDEO: CategorySetting = { id: "my-video", name: "Video", extensions: ["mkv"] };
 
-/** The sample settings after a start left out a stored stall time of 20s and silent server timeout of 15s, which did not fit. */
 function leftOutTimeouts(): SettingsView {
   return { ...sampleSettings(), startWarnings: [{ kind: "settings_pair_refused", keys: ["connections.stall_after", "connections.read_timeout"] }] };
 }
 
-/** The sample settings with the person's own Video, so the built-in one is set aside and left out of the list. */
 function setAsideVideo(): SettingsView {
   const settings = sampleSettings();
   const builtin = settings["categories.builtin"].filter((category) => category.name !== "Video");
@@ -21,7 +15,6 @@ function setAsideVideo(): SettingsView {
   return { ...settings, "categories.builtin": builtin, "categories.user": [VIDEO], sources, startWarnings: [{ kind: "builtin_category_set_aside", names: ["Video"] }] };
 }
 
-/** The scenarios built on `base`, a scenario with everything in it. */
 export function pairScenarios(base: Scenario) {
   return {
     "pair-left-out": {

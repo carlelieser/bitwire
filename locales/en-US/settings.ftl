@@ -68,7 +68,7 @@ settings-proxy-bypass-too-many = There can be at most 256 bypass entries.
 # $reason (the engine's reason, without its key) Without its closing period: the message ends the sentence.
 settings-save-refused = Bitwire couldn't save { $setting }: { $reason }.
 
-## Two settings that have to fit together (P-159): a write refused because of the other one, and what a start left out.
+## Two settings that have to fit together: a write refused because of the other one, and what a start left out.
 
 # $other (label) The other setting.
 # $value (the engine's text) Its value.

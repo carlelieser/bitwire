@@ -56,7 +56,6 @@ export const SETTING_KEYS = Object.keys(ROW_OF) as SettingsKey[];
 /** A key, with the place in a list a category's refusal adds: `categories.user[2].folder`. */
 const KEY = new RegExp(`(${[...SETTING_KEYS].sort((a, b) => b.length - a.length).map((key) => key.replaceAll(".", "\\.")).join("|")})(?:\\[\\d+\\](?:\\.\\w+)?)?(\\s*)`, "g");
 
-/** The section whose row shows `key`; `undefined` when no row shows it. */
 export function sectionOf(key: string): SectionId | undefined {
   return ROW_OF[key as SettingsKey]?.[0];
 }
