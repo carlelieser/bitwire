@@ -16,6 +16,12 @@ describe("the files that reach into the dev-only preview", () => {
     ["a dynamic import", 'export const a = () => import("./preview/engine");', "src/a.ts imports ./preview/engine"],
     ["a require", 'export const a = require("./preview/engine");', "src/a.ts imports ./preview/engine"],
     ["the preview folder itself", 'import { x } from "./preview";\nexport const a = x;', "src/a.ts imports ./preview"],
+    ["an import = require", 'import x = require("./preview/engine");\nexport const a = x;', "src/a.ts imports ./preview/engine"],
+    ["a template-literal dynamic import", "export const a = (n: string) => import(`./preview/${n}`);", "src/a.ts imports ./preview/"],
+    ["an import.meta.glob of a preview path", 'export const a = import.meta.glob("./preview/*.ts");', "src/a.ts imports ./preview/*.ts"],
+    ["an import.meta.glob array holding one", 'export const a = import.meta.glob(["./x.ts", "!./preview/*.ts"]);', "src/a.ts imports ./preview/*.ts"],
+    ["the fake engine's api through request/fakeApi", 'import { fakeApi } from "./request/fakeApi";\nexport const a = fakeApi;', "src/a.ts imports ./request/fakeApi"],
+    ["test support", 'import { person } from "../testing/user";\nexport const a = person;', "src/add/a.ts imports ../testing/user"],
   ])("are found: %s", (_name, source, expected) => {
     const path = expected.split(" ")[0] ?? "";
 
@@ -28,6 +34,7 @@ describe("the files that reach into the dev-only preview", () => {
       "src/testing/a.ts": 'import { x } from "../preview/engine";\nexport const a = x;',
       "src/request/fakeApi.ts": 'import { x } from "../preview/engine";\nexport const a = x;',
       "src/add/a.test.ts": 'import { x } from "../preview/engine";\nexport const a = x;',
+      "src/add/pluginHarness.tsx": 'import { fakeApi } from "../request/fakeApi";\nimport { person } from "../testing/user";\nexport const a = [fakeApi, person];',
       "src/add/b.ts": 'import { x } from "../engine/rpc.gen";\nimport { y } from "solid-js";\nexport const a = [x, y, import("./preview-notes")];',
     };
 

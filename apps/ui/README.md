@@ -215,8 +215,12 @@ shows the message's id.
   it, three things are counted. Left out are tests (`*.test.ts(x)`),
   `src/testing/`, `src/preview/` (dev-only; two guards keep it out of the release. The real gate is
   `src/testing/previewImports.test.ts`: no non-test file outside `src/preview/`,
-  `src/testing/` and `src/request/fakeApi.ts` imports from it, by `import`,
-  `export ... from`, `import()` or `require`. The build guard is a backstop:
+  `src/testing/` and `src/request/fakeApi.ts` imports from it, and none outside
+  `src/preview/`, `src/testing/` and `src/add/pluginHarness.tsx` imports
+  `src/testing/` or `src/request/fakeApi.ts`, which reach it; the finder reads
+  `import`, `export ... from`, `import x = require()`, `import()` (also with a
+  template), `require()` and `import.meta.glob`, and does not see a specifier
+  built from a variable or `new URL(path, import.meta.url)`. The build guard is a backstop:
   `vite.config.ts` fails a release build whose output holds the marker that
   every `FakeEngine` carries, so it catches a bundled fake engine, not a bundled
   `fakeSettings.ts` alone), and by exact path the check
