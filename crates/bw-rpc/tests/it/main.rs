@@ -52,6 +52,7 @@ mod select;
 mod settings;
 mod shared_origins;
 mod shown_bounds;
+mod socket_folder;
 mod sort_cases;
 mod state_events;
 mod stop;
