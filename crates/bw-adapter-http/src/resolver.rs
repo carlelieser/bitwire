@@ -165,7 +165,10 @@ mod tests {
 
         let sockets = resolved(vec![IpAddr::V4(Ipv4Addr::UNSPECIFIED), public]).await;
 
-        assert_eq!(sockets.expect("one address is left"), [SocketAddr::new(public, 0)]);
+        assert_eq!(
+            sockets.expect("one address is left"),
+            [SocketAddr::new(public, 0)]
+        );
     }
 
     #[tokio::test]
@@ -199,6 +202,9 @@ mod tests {
         let unresolved = resolved(vec![IpAddr::V6(Ipv6Addr::UNSPECIFIED), IpAddr::V6(mapped)]).await;
 
         let error = unresolved.expect_err("no address is left");
-        assert_eq!(error.to_string(), "files.example resolved only to an unspecified address");
+        assert_eq!(
+            error.to_string(),
+            "files.example resolved only to an unspecified address"
+        );
     }
 }

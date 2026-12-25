@@ -150,7 +150,12 @@ impl Connector {
                 .map_err(ProxyFailure::reaching)?;
             return Ok(Box::new(TokioIo::new(stream)));
         }
-        let stream = self.proxy_tcp.clone().call(uri).await.map_err(ProxyFailure::reaching)?;
+        let stream = self
+            .proxy_tcp
+            .clone()
+            .call(uri)
+            .await
+            .map_err(ProxyFailure::reaching)?;
         Ok(Box::new(stream.into_inner()))
     }
 
