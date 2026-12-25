@@ -9,5 +9,6 @@
   "sign_in_needed": "sign-in needed",
   "sign_in_not_sent": "sign-in not sent",
   "sign_in_rejected": "sign-in refused",
-  "proxy_sign_in_needed": "proxy sign-in needed"
+  "proxy_sign_in_needed": "proxy sign-in needed",
+  "proxy_not_set": "proxy not set"
 }
