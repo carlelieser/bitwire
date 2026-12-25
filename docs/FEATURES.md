@@ -471,7 +471,9 @@ Bearer), TLS insecure opt-out (explicit, per host).
   `job.refreshSource` link that holds them is refused, and while a job
   has credentials, so is one on another origin. A job added before
   this keeps its link's login only until the engine next opens or tries
-  it, which moves the login into its credentials.
+  it, which moves the login into its credentials and then clears the old
+  copy from the engine's files and its pre-upgrade backups (ARCHITECTURE
+  §7.3).
 - **Upgrades.** Credentials of an `http` link also go where a redirect
   only upgrades it: `https` on the same host, both on their scheme's
   default port (`http://host/` to `https://host/`). No other origin gets

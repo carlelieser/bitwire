@@ -1144,17 +1144,40 @@ link to a site they were not given for; reading them needs the credential
 store, whose failure is the error returned.
 
 A job stored before a link's user name and password moved into its
-credentials still holds them in its link. As the engine opens, a pass
-apart from its start moves each into the job's sealed context, unless it
-has credentials of its own, strips the link, bumps the context revision,
-in one commit, and then purges the store's files; it stops at the first
-job the credential store does not answer for. An attempt moves its own
+credentials still holds them in its link. Before `Engine::start` returns,
+the engine moves each into the job's sealed context, unless it has
+credentials of its own: it strips the link and bumps the context revision
+in one commit, which also writes the engine mark `credentials.scrub_owed`
+([§8.1](#81-engine-state-sqlite)). The pass's credential work shares one
+10 s deadline on the engine clock (A-105). It stops at the first job the
+credential store does not answer for, or at the deadline. The logins left
+stay in their links, are counted in the typed warning
+`link_logins_not_moved {count}`, and are moved at the next start. Jobs
+without a stored login are served as usual. An attempt moves its own
 job's login before it plans a request, and fails with
 `credentials_unavailable` while the store does not answer, sending
-nothing; the login then stays only in the stored link, and every view,
-event, and message shows the link without it. A login no job could send
-is dropped with it. The pre-migration copy of the database is left as it
-was.
+nothing; the login then stays only in the stored link. Every view, event,
+message, and `Debug` format shows the link without it: `Debug` shows the
+user as `Some(<redacted>)` or `None` and the password as `<redacted>`. A
+login no job could send is dropped with it.
+
+After a move commits, the engine settles the store's files in this order:
+1. A checked `wal_checkpoint(TRUNCATE)`, retried after 100 ms, 400 ms and
+   1.6 s on the engine clock.
+2. The purge.
+3. A scrub of each pre-migration copy `bitwire.db.pre-<N>`. The moved jobs'
+   links there are stripped, and their sealed context and revision are
+   replaced with the live ones, so a restored copy still signs in. Then
+   the copy gets a checked TRUNCATE and a VACUUM. The copy is never
+   deleted.
+
+The mark is cleared only when all three succeed. Otherwise the start goes
+on and the scrub is owed, with the typed warning
+`credentials_scrub_owed`. It is tried again at each checkpoint interval,
+at a clean exit, and at the next start. A copy written before schema 13
+has no context revision, so a restore of it opens with the job's context
+unreadable. The freed blocks of the file system and the drive stay out of
+reach ([§8.1](#81-engine-state-sqlite)).
 
 ### 7.4 Bandwidth control
 
@@ -1595,8 +1618,18 @@ implementations where available.
   `wal_checkpoint(TRUNCATE)`, and so does every open, for a commit a crash
   cut off before its checkpoint. The old context then leaves the database
   file and the WAL before the commit returns; a commit that only adds a
-  row leaves the WAL to the idle checkpoint. Backups written before the
-  delete still hold it, sealed. `secure_delete` costs nothing measurable
+  row leaves the WAL to the idle checkpoint. A checkpoint that cannot
+  finish, because it is busy or leaves frames behind, is an error, never
+  ignored. At open it refuses the open, and after a commit the commit
+  returns it. After a link login's move it is retried, and the scrub is
+  owed until it finishes ([§7.3](#73-resume-and-validation)).
+  Backups written before the
+  delete still hold it, sealed. These overwrite the pages SQLite frees,
+  not the blocks the file system or the drive frees. A copy-on-write file
+  system (APFS, Btrfs), local snapshots, an SSD's wear levelling and the
+  file system's journal may keep an old block, a moved login's included,
+  until it is reused. Only full-disk encryption covers those (A-104).
+  `secure_delete` costs nothing measurable
   on the checkpoint benchmark; the checkpoint adds about 0.6 ms to
   removing a job with a context (0.83–0.93 ms against 0.21–0.24 ms
   without, release build, macOS, 200 removals) and about 0.2 ms to a
@@ -1605,6 +1638,8 @@ implementations where available.
 - Migrations embedded and versioned (`refinery`), forward-only, run in a
   transaction at startup. Before migrating, the engine writes
   `bitwire.db.pre-<schema>` with `VACUUM INTO` and keeps the two newest.
+  A link login's move scrubs them in place and never deletes one
+  ([§7.3](#73-resume-and-validation)).
 - Migrations are numbered 1, 2, 3, … without a gap. A new migration takes
   main's highest number plus one at the time it merges, renumbered if main
   gained one meanwhile; numbers are never reserved for work in flight. The
@@ -1658,7 +1693,7 @@ implementations where available.
 | `plugins`       | Installed plugins (PLUGINS §8) from schema v20: the manifest and `.bwx` package as installed, its digest, whether its signature was verified, why it is disabled (`user`, `faults`, `failed`; none while enabled), granted capabilities, settings (JSON), and, from schema v21, `kv_bytes`, the running total of its `plugin_kv` rows. Listing plugins never reads the package column. Schema v1's placeholder, which no engine wrote, is replaced |
 | `plugin_kv`     | Per-plugin key-value store (PLUGINS §3.2, §6 `kv`): bytes per key, with an optional expiry; deleted with its plugin. An expired key reads as absent and counts for nothing; a write drops the plugin's expired keys and checks its quota (key bytes, value bytes and 64 bytes per row of its live keys) against `plugins.kv_bytes`, which it keeps, in one transaction, and a refused write still drops them, so instances writing at once cannot overrun it and no write reads the plugin's other rows; expired keys are found through `plugin_kv_by_expiry` |
 | `tokens`        | Remote access tokens (SHA-256 hashes, scope, label)   |
-| `settings`      | Key/value settings with schema version; also the engine's own marks (`queues.default`, `contexts.key_id`, `history.started`, `history.seen`, `history.highest`, `history.pending`, `history.read`, `history.ageing`, `history.completions`, `capture.connected`), which the store lists as `ENGINE_MARKS`; a test that drives a first start, a download with a request context, a browser connection and a stop fails when the engine writes a key that is neither a setting nor listed there, and another when a listed key is a setting; `capture.connected` holds a JSON map from each browser whose extension has connected to this engine (`chrome`, `edge`, `brave`, `vivaldi`, `opera`, `chromium`, `firefox`, or `other` for any it does not name) to `{ lastAt, extensionId }`: the wall time of its last connection, and the extension id the browser gave (a Chromium extension's 32 letters `a` to `p`, or a Firefox add-on's id as Firefox takes one: a GUID in braces, or `name@domain` of letters, digits, `-`, `.`, and `_`, at most 80 characters; any other is refused and not quoted back); it keeps at most 16 entries, dropping the one with the oldest `lastAt`, for the welcome flow's browser step (FEATURES F-5.1), and one the store cannot read counts as none, which the engine log reports at each read, until the next connection rewrites it; schema v26 gives a data folder that already holds a job, a setting row whose key is none of the marks the engine writes whatever the person does (`queues.default`, `history.seen`, `history.highest`, `history.pending`, `history.read`, `history.ageing`, `history.completions`; so `history.started`, `contexts.key_id` and `capture.connected`, which mark a download once added, a request context sealed for one and a browser's extension connected, count as use), a queue other than the default one `queues.default` names, or an installed plugin `welcome.version` 1, so no one who used Bitwire before sees the welcome flow, and a new data folder keeps the key absent; that list of marks is frozen with the migration (`ENGINE_MARKS_AT_V26`), and a later mark grows `ENGINE_MARKS` only; a start that cannot read `history.read` counts as one behind the last reading (FEATURES F-3.4); a start that cannot read `history.highest` rebuilds it from the latest of `history.seen`, the time `history.ageing` holds, and the latest `ageing_at` of a complete job, writes it back, and reports it in the engine log, so the floor is never lowered past what the store still shows was believed |
+| `settings`      | Key/value settings with schema version; also the engine's own marks (`queues.default`, `contexts.key_id`, `history.started`, `history.seen`, `history.highest`, `history.pending`, `history.read`, `history.ageing`, `history.completions`, `capture.connected`, `credentials.scrub_owed`), which the store lists as `ENGINE_MARKS`; `credentials.scrub_owed` is written in a link login's move and cleared once the store's files and its backups are scrubbed (§7.3), so it needs no migration; a test that drives a first start, a download with a request context, a browser connection and a stop fails when the engine writes a key that is neither a setting nor listed there, and another when a listed key is a setting; `capture.connected` holds a JSON map from each browser whose extension has connected to this engine (`chrome`, `edge`, `brave`, `vivaldi`, `opera`, `chromium`, `firefox`, or `other` for any it does not name) to `{ lastAt, extensionId }`: the wall time of its last connection, and the extension id the browser gave (a Chromium extension's 32 letters `a` to `p`, or a Firefox add-on's id as Firefox takes one: a GUID in braces, or `name@domain` of letters, digits, `-`, `.`, and `_`, at most 80 characters; any other is refused and not quoted back); it keeps at most 16 entries, dropping the one with the oldest `lastAt`, for the welcome flow's browser step (FEATURES F-5.1), and one the store cannot read counts as none, which the engine log reports at each read, until the next connection rewrites it; schema v26 gives a data folder that already holds a job, a setting row whose key is none of the marks the engine writes whatever the person does (`queues.default`, `history.seen`, `history.highest`, `history.pending`, `history.read`, `history.ageing`, `history.completions`; so `history.started`, `contexts.key_id` and `capture.connected`, which mark a download once added, a request context sealed for one and a browser's extension connected, count as use), a queue other than the default one `queues.default` names, or an installed plugin `welcome.version` 1, so no one who used Bitwire before sees the welcome flow, and a new data folder keeps the key absent; that list of marks is frozen with the migration (`ENGINE_MARKS_AT_V26`), and a later mark grows `ENGINE_MARKS` only; a start that cannot read `history.read` counts as one behind the last reading (FEATURES F-3.4); a start that cannot read `history.highest` rebuilds it from the latest of `history.seen`, the time `history.ageing` holds, and the latest `ageing_at` of a complete job, writes it back, and reports it in the engine log, so the floor is never lowered past what the store still shows was believed |
 | `events`        | Bounded audit log (ring, default 10k rows)            |
 
 **Job log.** Every entry in `events` today belongs to a job and makes up

@@ -131,14 +131,21 @@ fn back_up(connection: &Connection, path: &Path, schema: u32) -> Result<(), Stat
 /// Deletes all but the newest [`BACKUPS_KEPT`] backups. Best effort: a
 /// leftover backup costs disk space, not correctness.
 fn prune_backups(path: &Path) {
-    let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
+    let Ok(backups) = backups(path) else {
         return;
+    };
+    for (_, stale) in backups.into_iter().skip(BACKUPS_KEPT) {
+        let _ = fs::remove_file(stale);
+    }
+}
+
+/// The backups of the database at `path`, newest schema first.
+pub fn backups(path: &Path) -> std::io::Result<Vec<(u32, PathBuf)>> {
+    let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
+        return Ok(Vec::new());
     };
     let prefix = format!("{}.pre-", name.to_string_lossy());
-    let Ok(entries) = fs::read_dir(dir) else {
-        return;
-    };
-    let mut backups: Vec<(u32, PathBuf)> = entries
+    let mut backups: Vec<(u32, PathBuf)> = fs::read_dir(dir)?
         .filter_map(Result::ok)
         .filter_map(|entry| {
             let file_name = entry.file_name().to_string_lossy().into_owned();
@@ -147,9 +154,7 @@ fn prune_backups(path: &Path) {
         })
         .collect();
     backups.sort_by_key(|(schema, _)| std::cmp::Reverse(*schema));
-    for (_, stale) in backups.into_iter().skip(BACKUPS_KEPT) {
-        let _ = fs::remove_file(stale);
-    }
+    Ok(backups)
 }
 
 #[cfg(test)]
