@@ -57,7 +57,9 @@ pub enum Status {
 pub struct Updates {
     status: Mutex<Status>,
     last: Mutex<Option<Check>>,
-    /// Held by the one check or install that may run.
+    /// Held by the one check or install that may run. Whoever takes both
+    /// takes this first and the session lock second, so neither waits for
+    /// the other while holding it (#461).
     turn: tokio::sync::Mutex<()>,
 }
 
@@ -136,6 +138,7 @@ pub async fn update_install(app: AppHandle) -> Result<(), String> {
 /// **Restart to update** with the update `kept` keeps.
 pub async fn install<R: Runtime>(app: &AppHandle<R>, kept: &impl Kept<R>) -> Result<(), String> {
     let updates = app.state::<Updates>();
+    // The updates turn, then the session in `update_from` (`Updates::turn`).
     let _turn = updates.turn.lock().await;
     match session::update_from(app, kept).await {
         Installation::Installed => Ok(()),
@@ -165,7 +168,8 @@ pub fn failed<R: Runtime>(app: &AppHandle<R>, cause: String) -> String {
 
 async fn check(app: &AppHandle, channel: UpdateChannel) {
     let updates = app.state::<Updates>();
-    // Another check or an install has the answer soon.
+    // The updates turn alone, never the session (`Updates::turn`). Another
+    // check or an install has the answer soon.
     let Some(_turn) = updates.try_turn() else {
         return;
     };

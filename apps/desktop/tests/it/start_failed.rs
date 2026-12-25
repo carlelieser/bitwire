@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use bitwire_desktop::session::{self, Connection};
 use bitwire_desktop::tray::Tray;
+use bitwire_desktop::update::Updates;
 use serde_json::{Value, json};
 use tauri::test::{MockRuntime, mock_builder, mock_context, noop_assets};
 use tauri::{App, Listener, Manager};
@@ -15,6 +16,7 @@ fn app() -> App<MockRuntime> {
     let app = mock_builder().build(mock_context(noop_assets())).expect("app");
     app.manage(Connection::new(None));
     app.manage(Tray::default());
+    app.manage(Updates::default());
     app
 }
 

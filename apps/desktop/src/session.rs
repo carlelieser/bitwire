@@ -12,7 +12,7 @@ use tokio::sync::Mutex;
 use crate::call_failure::{CallFailure, Rejection};
 use crate::link::{self, EngineInfo, Failure, Folders};
 use crate::tray;
-use crate::update::{self, Kept, KeptPackage};
+use crate::update::{self, Kept, KeptPackage, Updates};
 use crate::{crash_reports, notify, settings_file};
 
 mod calls;
@@ -123,6 +123,11 @@ pub async fn connect_from<R: Runtime>(
     connection: &Connection,
     kept: &impl Kept<R>,
 ) -> Result<SessionInfo, NotOpen> {
+    // The updates turn, then the session (`Updates::turn`). A check saving
+    // a package or an install holds it: the kept update is theirs, and
+    // connecting never waits on a download.
+    let updates = app.state::<Updates>();
+    let turn = updates.try_turn();
     let mut session = connection.session.lock().await;
     if let Some(open) = session.as_ref() {
         return Ok(session_info(connection, open));
@@ -130,7 +135,9 @@ pub async fn connect_from<R: Runtime>(
     if let Some(failed) = connection.current.failed() {
         return Err(NotOpen::Failed(failed));
     }
-    install_kept(app, connection, kept).await;
+    if let Some(_turn) = turn {
+        install_kept(app, connection, kept).await;
+    }
     let started = open(app, &mut session).await;
     started.map_err(|failure| start_refused(app, connection, failure))
 }
