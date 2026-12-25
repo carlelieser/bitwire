@@ -120,7 +120,8 @@ impl fmt::Display for Finding {
 }
 
 /// Every place under `root` that would turn on one of `features` in a
-/// release.
+/// release; a line that names a pattern several features share is found
+/// once.
 pub fn check(root: &Path, features: &[QaFeature]) -> Result<Vec<Finding>, String> {
     let mut findings = Vec::new();
     for feature in features {
@@ -131,11 +132,15 @@ pub fn check(root: &Path, features: &[QaFeature]) -> Result<Vec<Finding>, String
             });
         }
     }
-    let patterns: Vec<&'static str> = features
+    let mut patterns: Vec<&'static str> = Vec::new();
+    let named = features
         .iter()
-        .flat_map(|feature| feature.source_patterns.iter().copied())
-        .chain([EVERY_FEATURE])
-        .collect();
+        .flat_map(|feature| feature.source_patterns.iter().copied());
+    for pattern in named.chain([EVERY_FEATURE]) {
+        if !patterns.contains(&pattern) {
+            patterns.push(pattern);
+        }
+    }
     for path in release_files(root)? {
         let text = read(&path)?;
         let relative = path.strip_prefix(root).unwrap_or(&path).to_path_buf();

@@ -13,8 +13,25 @@ version = \"0.1.0\"
 qa-webdriver = [\"dep:tauri-plugin-wdio-webdriver\"]
 ";
 
-/// A tree with the shell's manifest, its Tauri configs and a release
-/// workflow, none of which turns the feature on.
+/// A crate's manifest that defines `test-support`, off.
+const SUPPORT_MANIFEST: &str = "[package]
+name = \"bw-engine\"
+version = \"0.1.0\"
+
+[features]
+test-support = []
+";
+
+/// The crates whose `test-support` no release may turn on, in the table's
+/// order.
+const SUPPORTED: [&str; 3] = [
+    "crates/bw-engine/Cargo.toml",
+    "crates/bw-adapter-http/Cargo.toml",
+    "crates/bw-adapter-torrent/Cargo.toml",
+];
+
+/// A tree with the manifests, the shell's Tauri configs and a release
+/// workflow, none of which turns a feature on.
 fn release_tree() -> tempfile::TempDir {
     let root = tempfile::tempdir().expect("a folder");
     let files = [
@@ -30,6 +47,9 @@ fn release_tree() -> tempfile::TempDir {
     ];
     for (relative, text) in files {
         write(root.path(), relative, text);
+    }
+    for manifest in SUPPORTED {
+        write(root.path(), manifest, SUPPORT_MANIFEST);
     }
     root
 }
@@ -205,6 +225,33 @@ fn default_features_that_reach_the_feature_are_found() {
     let manifest = PathBuf::from("apps/desktop/Cargo.toml");
     let feature = "qa-webdriver";
     assert_eq!(found(&root), [Finding::Default { manifest, feature }]);
+}
+
+#[test]
+fn a_release_that_names_test_support_is_found_once() {
+    let root = release_tree();
+    let workflow = "jobs:\n  package:\n    steps:\n      - run: cargo build --release --features bw-engine/test-support\n";
+    write(root.path(), ".github/workflows/release.yml", workflow);
+
+    assert_eq!(
+        found(&root),
+        [named(".github/workflows/release.yml", 4, "test-support")]
+    );
+}
+
+#[test]
+fn every_test_support_its_default_features_reach_is_found() {
+    let root = release_tree();
+    let manifest = format!("{SUPPORT_MANIFEST}default = [\"test-support\"]\n");
+    for supported in SUPPORTED {
+        write(root.path(), supported, &manifest);
+    }
+
+    let default = |manifest: &str| Finding::Default {
+        manifest: PathBuf::from(manifest),
+        feature: "test-support",
+    };
+    assert_eq!(found(&root), SUPPORTED.map(default));
 }
 
 #[test]
