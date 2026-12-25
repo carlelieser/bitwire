@@ -31,6 +31,7 @@ arm64 builds are exercised.
 | QA-ADD-02 | Add several links at once, with bad lines | C1 |
 | QA-ADD-03 | Adding a link that is already in the list | C1 |
 | QA-ADD-20 | One link given twice in an add, and duplicate answers that come late (Linux) | C2 |
+| QA-ADD-21 | The line beside an unavailable Download, and that it adds nothing (Linux) | C2 |
 | QA-CTL-01 | Pause and resume a download | C1 |
 | QA-RES-01 | Quit the app mid-download and start it again | C1 |
 | QA-RES-02 | The engine dies mid-download | C1 |
