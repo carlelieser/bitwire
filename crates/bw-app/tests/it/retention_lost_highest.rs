@@ -33,7 +33,7 @@ async fn lose_the_highest(state: &dyn StatePort) {
 
 /// The warnings that say `history.highest` was rebuilt.
 fn rebuilt(warnings: &[String]) -> Vec<&String> {
-    let is_rebuilt = |warning: &&String| warning.starts_with("history.highest holds \"lost\"");
+    let is_rebuilt = |warning: &&String| warning.starts_with("history.highest does not hold a time");
     warnings.iter().filter(is_rebuilt).collect()
 }
 
@@ -90,8 +90,8 @@ async fn a_lost_highest_with_nothing_aged_rebuilds_to_the_seen_time() {
     let warnings = history.warnings();
     let lines = rebuilt(&warnings);
     assert_eq!(lines.len(), 1, "{warnings:?}");
-    let source = format!("rebuilt as {START}, the latest of history.seen ({START})");
-    assert!(lines[0].contains(&source), "{}", lines[0]);
+    // The rebuilt time is in the mark; the line names keys only (A-123 Q2).
+    assert!(!lines[0].contains(&START.to_string()), "{}", lines[0]);
 }
 
 /// A download completes on a clock three days ahead, never believed, and
@@ -186,47 +186,9 @@ async fn a_failed_rebuild_reports_the_other_marks_once() {
     let warnings = history.warnings();
     let seen = warnings
         .iter()
-        .filter(|line| line.starts_with("history.seen holds \"x\""));
+        .filter(|line| line.starts_with("history.seen does not hold a time"));
     assert_eq!(seen.count(), 1, "{warnings:?}");
     assert_eq!(rebuilt(&warnings).len(), 1, "{warnings:?}");
-}
-
-/// Stored text the log quotes is cut to its first 64 bytes, back to the
-/// start of a character that 64 bytes would split, and escaped.
-#[tokio::test(start_paused = true)]
-async fn the_log_quotes_a_marks_first_64_bytes_escaped() {
-    let text = format!("\n{}é and more", "a".repeat(62));
-    let setup = Setup::default();
-    let damaged = ["history.highest", "history.completions"].map(|key| StateWrite::PutSetting {
-        key: key.to_owned(),
-        value: text.clone(),
-    });
-    setup
-        .state
-        .commit(damaged.into_iter().collect())
-        .await
-        .expect("damaged");
-
-    let history = History::begin(Begin {
-        setup,
-        seen: Some(text.clone()),
-        ..Begin::new(Retention::Days(30))
-    })
-    .await;
-
-    let quoted = format!("\"\\n{}\"", "a".repeat(62));
-    let warnings = history.warnings();
-    for (key, what) in [
-        (SEEN, "a time"),
-        (HIGHEST, "a time"),
-        ("history.completions", "a count"),
-    ] {
-        let line = format!("{key} holds {quoted}, which is not {what}");
-        assert!(
-            warnings.iter().any(|warning| warning.starts_with(&line)),
-            "{line} in {warnings:?}"
-        );
-    }
 }
 
 /// The rebuild runs at the first pass, before anyone asks for the

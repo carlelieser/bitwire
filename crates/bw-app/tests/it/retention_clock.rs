@@ -189,7 +189,7 @@ async fn an_unreadable_seen_time_is_reported_and_held() {
     assert!(
         warnings
             .iter()
-            .any(|warning| warning.contains("\"yesterday\", which is not a time")),
+            .any(|warning| warning.starts_with("history.seen does not hold a time")),
         "{warnings:?}"
     );
     history.passes_until(HOUR).await;
@@ -233,7 +233,7 @@ async fn an_unreadable_last_reading_is_taken_as_a_start_behind_it() {
     assert!(
         warnings
             .iter()
-            .any(|warning| warning.contains("\"soon\", which is not a time")),
+            .any(|warning| warning.starts_with("history.read does not hold a time")),
         "{warnings:?}"
     );
 }

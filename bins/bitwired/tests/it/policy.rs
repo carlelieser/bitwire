@@ -13,16 +13,16 @@ use bw_rpc_client::{Client, read_token};
 
 fn config(folder: &Path) -> EngineConfig {
     let policy = Arc::new(TomlPolicy::new(folder.join("policy.toml")));
-    let mut config = EngineConfig::for_data_dir(folder.join("data")).with_policy(policy);
+    let mut config =
+        EngineConfig::for_folders(folder.join("data"), folder.join("config")).with_policy(policy);
     config.download_dir = folder.join("downloads");
-    config.config_dir = folder.join("config");
     config
 }
 
 async fn settings_of(config: &EngineConfig) -> SettingsView {
     let engine = Engine::start(config.clone()).await.expect("engine starts");
-    let token = read_token(&config.data_dir).expect("token");
-    let mut client = Client::connect(&config.endpoint).await.expect("connect");
+    let token = read_token(config.data_dir()).expect("token");
+    let mut client = Client::connect(config.endpoint()).await.expect("connect");
     let info = ClientInfo {
         name: "policy-test".into(),
         version: "0".into(),
@@ -47,9 +47,9 @@ async fn refusal(config: EngineConfig) -> StartError {
 async fn the_policy_file_locks_its_keys_over_the_config_file_and_flags() {
     let folder = tempfile::tempdir().expect("temp dir");
     let mut config = config(folder.path());
-    std::fs::create_dir_all(&config.config_dir).expect("config folder");
+    std::fs::create_dir_all(config.config_dir()).expect("config folder");
     std::fs::write(
-        config.config_dir.join("config.toml"),
+        config.config_dir().join("config.toml"),
         "[connections]\nper_job = 4\n",
     )
     .expect("config.toml");
@@ -141,8 +141,12 @@ async fn a_policy_value_a_setting_refuses_refuses_the_start_naming_the_key() {
 async fn a_config_value_that_disagrees_with_the_policy_starts_and_is_warned_of_with_its_layer() {
     let folder = tempfile::tempdir().expect("temp dir");
     let config = config(folder.path());
-    std::fs::create_dir_all(&config.config_dir).expect("config folder");
-    std::fs::write(config.config_dir.join("config.toml"), "[retry]\nbase = \"2m\"\n").expect("config.toml");
+    std::fs::create_dir_all(config.config_dir()).expect("config folder");
+    std::fs::write(
+        config.config_dir().join("config.toml"),
+        "[retry]\nbase = \"2m\"\n",
+    )
+    .expect("config.toml");
     std::fs::write(folder.path().join("policy.toml"), "[retry]\ncap = \"1m\"\n").expect("policy");
 
     let engine = Engine::start(config).await.expect("starts");

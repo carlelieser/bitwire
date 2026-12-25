@@ -16,6 +16,7 @@ mod launch;
 pub mod left_over;
 pub mod limit_window;
 pub mod link;
+pub mod logged;
 pub mod notify;
 pub mod opened;
 #[cfg(all(feature = "qa-webdriver", target_os = "macos"))]
@@ -224,8 +225,8 @@ fn on_macos_event<R: Runtime>(app: &AppHandle<R>, event: &RunEvent) {
         RunEvent::Opened { urls } => {
             let dropped = opened::text(urls, opened::read_list);
             let dock = activation::Activation::by(activation::Trigger::Dock);
-            if let Err(error) = add::open(app, &dropped, &dock) {
-                eprintln!("bitwire: can't open the add dialog: {error}");
+            if add::open(app, &dropped, &dock).is_err() {
+                logged::said("can't open the add dialog");
             }
         }
         _ => {}

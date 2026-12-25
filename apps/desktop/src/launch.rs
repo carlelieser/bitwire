@@ -7,7 +7,7 @@
 use tauri::{AppHandle, Manager, Runtime};
 
 use crate::add::{self, Destination, Pending};
-use crate::{activation, opened, window};
+use crate::{activation, logged, opened, window};
 
 /// A first start: what its arguments open waits for the main window's add
 /// dialog, which takes it as its page starts. The window shows by itself.
@@ -26,7 +26,7 @@ pub fn on_second_start<R: Runtime>(app: &AppHandle<R>, argv: Vec<String>) {
         return window::show(app, &start.activation);
     }
     let text = opened::text(&urls, opened::read_list);
-    if let Err(error) = add::open(app, &text, &start.activation) {
-        eprintln!("bitwire: can't open the add dialog: {error}");
+    if add::open(app, &text, &start.activation).is_err() {
+        logged::said("can't open the add dialog");
     }
 }
