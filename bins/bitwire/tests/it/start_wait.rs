@@ -66,6 +66,39 @@ mod over_the_wire {
         assert_eq!((ran.code, ran.err.as_str()), (1, "error: the call after hello\n"));
     }
 
+    // The fake refuses every token, so only the tries running out can end the wait.
+    #[tokio::test(start_paused = true)]
+    async fn a_token_the_engine_always_refuses_ends_the_wait_with_exit_3() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let data = dir.path().join("data");
+        let (heard, methods) = std::sync::mpsc::channel();
+        let refusing = Arc::new(move |request: &bw_core::api::Request, _: &std::path::Path| {
+            heard.send(request.method.clone()).expect("the test is listening");
+            let refused = bw_core::api::RpcError::new(
+                bw_core::api::ErrorKind::Unauthorized,
+                "the token is not this engine's",
+            );
+            Some(bw_core::api::Response::failure(request.id.clone(), refused))
+        });
+        let socket = serve(&data, "t", refusing);
+
+        let ran = get_paused(&data, start(Scripted::Nothing, 3)).await;
+
+        let expected = format!(
+            "error: the engine at {} refused the access token\n",
+            socket.display()
+        );
+        assert_eq!((ran.code, ran.out.as_str(), ran.err), (3, "", expected));
+        let after_hello: Vec<String> = methods
+            .try_iter()
+            .filter(|method| method != "api.hello")
+            .collect();
+        assert!(
+            after_hello.is_empty(),
+            "calls after a refused hello: {after_hello:?}"
+        );
+    }
+
     // Nothing ever answers, so only the deadline can end the wait.
     #[tokio::test(start_paused = true)]
     async fn a_silent_hello_fails_at_its_deadline() {

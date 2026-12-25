@@ -1,5 +1,6 @@
 //! Which window shows the add dialog, and the text waiting for it.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use serde::Serialize;
@@ -82,6 +83,9 @@ struct Queue {
 pub struct Pending {
     sheet: Mutex<Queue>,
     standalone: Mutex<Queue>,
+    /// The main window's dialog was asked for with no text before the
+    /// window first showed, when its page may not have been listening.
+    is_sheet_asked: AtomicBool,
 }
 
 impl Pending {
@@ -104,6 +108,17 @@ impl Pending {
             .unwrap_or_else(PoisonError::into_inner);
         queue.entries.push(offer.text.trim().to_owned());
         queue.is_from_start |= offer.origin == Origin::Start;
+    }
+
+    /// Remembers a request for the main window's dialog with no text.
+    pub fn ask_for_sheet(&self) {
+        self.is_sheet_asked.store(true, Ordering::Relaxed);
+    }
+
+    /// Whether the main window's dialog was asked for with no text; `false`
+    /// after.
+    pub fn take_sheet_ask(&self) -> bool {
+        self.is_sheet_asked.swap(false, Ordering::Relaxed)
     }
 
     /// Everything waiting; the queue is empty after.

@@ -167,7 +167,7 @@ bitwire/
 │   ├── bw-adapter-stream/    ResolverPort + PostProcessPort: HLS, DASH (v0.3)
 │   ├── bw-adapter-resolve/   ResolverPort: direct, metalink (v0.2)
 │   ├── bw-adapter-post/      PostProcessPort: move, extract, exec, scan (v0.2)
-│   ├── bw-adapter-fs/        StoragePort: preallocation, sparse, rename
+│   ├── bw-adapter-fs/        StoragePort: preallocation, sparse, rename; DrivesPort
 │   ├── bw-adapter-digest/    VerifyPort: MD5, SHA-1, SHA-256, SHA-512, BLAKE3
 │   ├── bw-adapter-os/        CredentialPort, NotifyPort, PowerPort, NetEnvPort per OS
 │   ├── bw-plugin-host/       Wasmtime host, WIT bindings, capability broker (v0.2)
@@ -407,6 +407,7 @@ allocation is negligible at chunk granularity (≥ 16 KiB).
 | `PostProcessPort` | Run a step on a finalized resource, a whole job, or a batch     | `move`, `extract`, `exec`, `notify`, `scan`, `merge` |
 | `NotifyPort`      | User notifications                                              | `os`, `none`                           |
 | `TrackerPort`     | Announce a torrent to an HTTP(S) or UDP tracker on the public internet; the engine hands the peers to the swarm (ADR-0007) | `http` (it shares that adapter's TLS stack, as adapters do not depend on one another; its network, `TrackerNetwork`, is injected so tests reach a loopback tracker as a public one, and every address it gives is checked against `bw_core::special_addresses`; name lookups run four at a time for every torrent together, each bounded by its announce's deadline on the clock, though a lookup the system has not answered keeps its place until the call returns, so the engine gives each torrent a fair share of the announces in flight) |
+| `DrivesPort`      | Whether a drive letter is local, on another machine (a mapped network drive), or not known, so a file on another machine is never opened as a link (`GetDriveTypeW` on Windows; no drive letters elsewhere) | `fs`, `fake` (tests) |
 | `NetEnvPort`      | Whether the machine is online; proxy resolution (incl. PAC), network change, metered state | `os`                  |
 | `PowerPort`       | Inhibit sleep during transfers; battery state; completion actions | `os`                                 |
 | `ClockPort`       | Monotonic and wall time, timers; time since boot that counts through sleep (`CLOCK_BOOTTIME`, `mach_continuous_time`, the Windows interrupt time) | `tokio`, `fake` (tests) |
@@ -2906,7 +2907,7 @@ the frame limit (§9.2).
 | 1102 | `invalid_state`       | Transition not allowed from the current state        |
 | 1103 | `duplicate`           | Input matches an existing job (`data.jobId`)         |
 | 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`, or a sign-in's, with `data.error.challenge`, as on a failed job); a refused request option, connection limit, or conflict policy (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `credentials`, `maxConnections`, `conflict`, for `job.add` also `answers` and `stepOptions` (a plugin's values, [PLUGINS §7.5](PLUGINS.md#75-client-contract)), and for `job.refreshSource` also `answers`; `data.path`, where it is in the params, or the saved option's name); a setting a variable, a flag, or the managed policy fixes (`data.locked`: `{ key, layer }`, the layer being `environment`, `flag`, or `policy`); a refused speed limit (`data.field`: `download`, `downloadLimit` (a queue's or a job's; a job's also has `data.path`), `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`); a refused `history.retention` (`data.field`: `history.retention`; `data.rule`: `{ name: "notARetention" }`, `{ name: "notACount" }`, or `{ name: "tooLarge" }` / `{ name: "tooSmall" }` with `range: { unit, min, max }`, `unit` being `days` or `items`); a refused category (`data.field`: `category`, `categories.builtin`, `categories.user`; `data.path`, where it is: `options.category`, `inputs[1].category`, `category`, `filter.category`, `categories.user[2].name`); a refused value of any other setting whose rule is a choice or a range (`data.path`: the key, such as `connections.per_job`; `data.allowed`: `{ name: "oneOf", values }`, `{ name: "wholeNumber", min, max }`, `{ name: "size", min, max }` in bytes, or `{ name: "duration", min, max }` in milliseconds); a link or folder longer than a job's may be, or a link whose host is longer than any name can be (`data.field`: `input`, `directory`, or `host`; `data.path`, where it is: `inputs[3]`, `inputs[3].input`, `options.directory`, `input`, `directory`; `data.size`: `{ bytes, maxBytes }`; §9.2); a folder inside a torrent's tree (`data.field`: `directory`, with `data.jobId` naming the torrent; `data.path`: `options.directory`, or `inputs[1]` for a row whose category chose its folder, as for a folder too long) |
-| 1201 | `unsupported_locator` | No adapter handles the input; or its host is an unspecified address (`0.0.0.0`, `::`, `::ffff:0.0.0.0`), which names no host (`data.rule` `{ "name": "unspecifiedAddress" }`, §12.3) |
+| 1201 | `unsupported_locator` | No adapter handles the input; or its host is an unspecified address (`0.0.0.0`, `::`, `::ffff:0.0.0.0`), which names no host (`data.rule` `{ "name": "unspecifiedAddress" }`, §12.3); or it names, or could reach, a file on another machine: a UNC path in either slash, any device or NT object path other than a verbatim one on a local drive's root, `\\?\X:\` with backslashes and no `.` or `..` segment (so `\\.\`, `//?/`, `\??\`, `\\?\UNC\` and `\\?\GLOBALROOT\` are refused), a `file:` URL with a host other than `localhost` or one the URL parser refuses (a port or a login), or a path on a drive the system does not call local, a mapped network drive or one it cannot place (`data.rule` `{ "name": "networkPath" }`, `data.path` the link's place in the params; refused by every call that takes a link before anything opens it, #464) |
 | 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `is_folder`, `unknown_part`, `other`); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the store holds the key in a form it cannot hand back, such as two matching entries or one that is not text, or the key is malformed); a database that fails while the key is looked up is `internal` |
 | 1401 | `plugin`              | Plugin fault, rejected package, or a refusal of the plugin's own (`on-settings-changed`, `on-action`, or `ui.options` returning an error; the plugin's words are `message`, `data.pluginId` names it) |
 | 1402 | `capability_denied`   | Plugin lacks a required capability                   |
@@ -3091,6 +3092,66 @@ deltas rather than full snapshots:
   screen by window label. The shell's own file-drop handler is off, so links
   and text dropped on a window reach the page as ordinary drops; files and
   links dropped on the macOS Dock icon arrive as the app's `Opened` event.
+- Start: the main window is created hidden (`visible: false` in
+  `tauri.conf.json`), and one shell function first shows it. On a start
+  that is not `--hidden`, that first showing waits for the page to load, so
+  the window shows its page rather than a blank one, unless the page takes
+  over 10 s (it then shows anyway) or something asks for the window first.
+  A request that comes earlier (a second start, the tray, the Dock icon, a
+  notification) shows the window at once, and the first showing then does
+  nothing. One that comes before the window exists asks the first showing
+  for the window, which shows it once the page has loaded, on a `--hidden`
+  start too. The first showing shows and focuses the window, with the
+  activation token the start took from its environment on Linux, and asks
+  for no attention. It runs on the main thread, in one step with the end of
+  the first showing, as a second start's showing does, and while it is due
+  the main window counts as open for the macOS Dock icon, so a normal start
+  never hides it. A start with `--hidden` hides the Dock icon at setup and
+  keeps the window hidden in the tray; its page load plays no part.
+  A window hidden in the tray, by a `--hidden` start or by the person
+  closing it, never stays so with no tray host to bring it back. The shell
+  follows the tray host for as long as it runs: whenever the window is
+  hidden there and no host is there, or the host goes, the window shows
+  10 s later unless a host is there by then, and once shown, nothing the
+  host does hides it. A `--hidden` start asks the host at setup within
+  those 10 s, so a host that does not answer counts as none, and a login
+  start whose desktop's tray host is not up yet waits for it. On Linux a
+  host is there only while the session bus's `org.kde.StatusNotifierWatcher`
+  answers that `IsStatusNotifierHostRegistered` is true: the shell asks
+  again whenever the watcher's name changes owner and whenever the watcher
+  signals `StatusNotifierHostRegistered`, `StatusNotifierHostUnregistered`
+  or a `PropertiesChanged` of its own, and listens for no other signal; the
+  answer decides, never the signal. The watcher losing its owner, a
+  question not answered within 5 s, and the shell's watch of the bus
+  ending, however it ends, each count as no host; the watch does not start
+  again. Elsewhere the system tray or menu bar is always there, and never
+  counts as gone. The window coming back is the start's first showing
+  while it has not shown since a `--hidden` start, and otherwise writes
+  `trigger=tray_lost`; either way it asks for no attention. The shell
+  decides that the wait is over and brings the window back in one step on
+  the main thread, so a show or hide by the person cannot come between the
+  two. On macOS, with *Always show in Dock* on, a `--hidden` start hides
+  the Dock icon at setup and the page shows it again when it applies its
+  settings, since the shell cannot read a client setting before the page
+  loads. A
+  link or file opened before the first showing (on macOS, one the start
+  was opened with) waits for it and opens in the main window's add dialog.
+  One opened while a `--hidden` start keeps the window hidden makes the
+  window first show, then its add dialog: at once once the page has
+  loaded, else when it loads, within 10 s. The tray's **Add…**, with no
+  text, does the same; when the page was already listening it hears that
+  request twice, which opens the dialog it already shows. Once the window
+  has shown, a link, a file or **Add…** while it is hidden in the tray
+  opens the add dialog in a window of its own. `--hidden` counts only
+  exactly, after the program and before a `--` argument, and a first start
+  whose arguments also give a link or file to open shows the window
+  (`launch::is_hidden_first_start`). One whose only files are on another
+  host opens nothing, so it stays hidden, and the window takes their names
+  once it is first shown. A second start ignores `--hidden`: the running
+  instance takes it out, as it does the token, so it is never taken as a
+  link or file, and the start shows the window or opens its links and files
+  as any second start does, on the main thread. Its files on another host
+  are told to the main window while the first showing is still to come.
 - Bringing an open window forward (FEATURES F-5.1 *Settings*): the main,
   settings, and standalone add windows go through one activator. A request
   from inside the app, which holds focus (`⌘,` / `Ctrl+,`, the command
@@ -3156,8 +3217,10 @@ deltas rather than full snapshots:
   one, and a value that starts with `--` is a token like any other. Every
   other argument passes on unchanged and in order. A request from outside
   the app with no token (the tray, whose StatusNotifierItem calls reach the
-  shell through `tray-icon` without one; a notification; a start without
-  one, or with a refused one) also asks for attention. Each time it checks
+  shell through `tray-icon` without one; a notification; a second start
+  without one, or with a refused one) also asks for attention; the start's
+  own first showing of the main window, and the window coming back from the
+  tray with no tray host, ask for none. Each time it checks
   focus, clears the window's urgency hint and sets it again, as one step on
   the main thread, and asks for nothing if the window already has focus.
   On X11 it sets the hint again; whether the window manager announces it
@@ -3173,8 +3236,11 @@ deltas rather than full snapshots:
   line says `has_urgency_hint=false`. Each attempt writes one line
   to the shell's stderr, `bitwire: debug window.raise` followed by:
   - `window` (its label);
-  - `trigger` (`second_instance`, `tray`, `menu` for an in-app command: a menu
-    item or a button in Bitwire's own windows, `shortcut`, `notification`, or `dock`);
+  - `trigger` (`start` for this start's own first showing of the main
+    window, `second_instance`, `tray`, `menu` for an in-app command: a menu
+    item or a button in Bitwire's own windows, `shortcut`, `notification`,
+    `dock`, or `tray_lost` for the window coming back from the tray with no
+    tray host);
   - `token` (`true` when one came; `rejected` when the arguments carried
     one that this process refused; `false` when none came or it was empty,
     including when a second start refused its own and handed nothing over;

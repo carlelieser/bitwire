@@ -6,6 +6,8 @@ use super::ADD_DOWNLOAD;
 use super::place::{Display, centered, display_at};
 use super::route::{Destination, MainWindow, Offer, Pending, Waiting, destination};
 use crate::activation::{Activation, bring_forward};
+use crate::appearance::FirstAppearance;
+use crate::first_showing::waits_for_first_appearance;
 use crate::window as main_window;
 
 /// The front end shows the add dialog in the window with this label.
@@ -23,9 +25,15 @@ fn main_state<R: Runtime>(app: &AppHandle<R>) -> Option<MainWindow> {
 }
 
 /// The label of the window [`open`] shows the dialog in now: the main
-/// window's, or this one's while the main window is hidden, minimized, or
-/// gone.
+/// window's, before it first shows too, or this one's while the main window
+/// is hidden, minimized, or gone. It asks for no window.
 pub fn dialog_label<R: Runtime>(app: &AppHandle<R>) -> &'static str {
+    let is_first_showing_pending = app
+        .try_state::<FirstAppearance>()
+        .is_some_and(|first| first.is_pending());
+    if is_first_showing_pending {
+        return main_window::MAIN;
+    }
     match destination(main_state(app)) {
         Destination::Sheet => main_window::MAIN,
         Destination::Standalone => LABEL,
@@ -33,8 +41,12 @@ pub fn dialog_label<R: Runtime>(app: &AppHandle<R>) -> &'static str {
 }
 
 /// Opens the add dialog with the offered text in it, where the main
-/// window's state says.
+/// window's state says. Before the main window first shows, the dialog
+/// waits for it and opens as its sheet, with no text too.
 pub fn open<R: Runtime>(app: &AppHandle<R>, offer: &Offer<'_>, activation: &Activation) -> tauri::Result<()> {
+    if waits_for_first_appearance(app) {
+        return wait_for_main(app, offer);
+    }
     match destination(main_state(app)) {
         Destination::Sheet => open_in_main(app, offer, activation),
         Destination::Standalone => {
@@ -42,6 +54,18 @@ pub fn open<R: Runtime>(app: &AppHandle<R>, offer: &Offer<'_>, activation: &Acti
             open_standalone(app, activation)
         }
     }
+}
+
+/// The offered text waits for the main window's first showing, or, with
+/// none, the request for its dialog does.
+fn wait_for_main<R: Runtime>(app: &AppHandle<R>, offer: &Offer<'_>) -> tauri::Result<()> {
+    let pending = app.state::<Pending>();
+    if offer.text.trim().is_empty() {
+        pending.ask_for_sheet();
+    } else {
+        pending.push(Destination::Sheet, offer);
+    }
+    app.emit_to(main_window::MAIN, ADD_DOWNLOAD, ())
 }
 
 /// Brings the main window forward and gives the text to its dialog, whatever
@@ -102,12 +126,26 @@ fn place<R: Runtime>(app: &AppHandle<R>, window: &WebviewWindow<R>) -> tauri::Re
 /// What waits for the dialog in the window that asks.
 #[tauri::command]
 pub fn take_add_text(app: AppHandle, window: WebviewWindow) -> Waiting {
-    let destination = if window.label() == LABEL {
+    take_text(&app, window.label())
+}
+
+/// What waits for the dialog in the window labelled `label`. The main
+/// window, which takes its text as its page starts, is told again of a
+/// request with no text made before it first showed, which the page may
+/// not have been listening for.
+pub fn take_text<R: Runtime>(app: &AppHandle<R>, label: &str) -> Waiting {
+    let destination = if label == LABEL {
         Destination::Standalone
     } else {
         Destination::Sheet
     };
-    app.state::<Pending>().take(destination)
+    let pending = app.state::<Pending>();
+    let waiting = pending.take(destination);
+    let is_asked = destination == Destination::Sheet && pending.take_sheet_ask();
+    if is_asked && app.emit_to(main_window::MAIN, ADD_DOWNLOAD, ()).is_err() {
+        crate::logged::said("can't open the add dialog");
+    }
+    waiting
 }
 
 /// Closes the standalone window once the dialog is done.

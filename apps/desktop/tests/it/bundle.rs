@@ -1,9 +1,10 @@
-//! The packages' registrations (ARCHITECTURE §10.1): the Linux desktop
-//! entry asks the launcher for an activation token, which it hands only to
-//! an entry with startup notification, and passes the links and files a
-//! person opens with Bitwire; the AppImage takes the deb's entry
-//! (tauri-bundler 2.13, `linuxdeploy.rs`). Bitwire is offered for a type,
-//! never imposed on it (FEATURES F-1.3).
+//! The bundle's configuration and the packages' registrations (ARCHITECTURE
+//! §10.1): the main window is created hidden, so the shell alone first
+//! shows it; the Linux desktop entry asks the launcher for an activation
+//! token, which it hands only to an entry with startup notification, and
+//! passes the links and files a person opens with Bitwire; the AppImage
+//! takes the deb's entry (tauri-bundler 2.13, `linuxdeploy.rs`). Bitwire is
+//! offered for a type, never imposed on it (FEATURES F-1.3).
 
 use serde_json::Value;
 
@@ -12,6 +13,18 @@ const DIR: &str = env!("CARGO_MANIFEST_DIR");
 fn config(name: &str) -> Value {
     let text = std::fs::read_to_string(format!("{DIR}/{name}")).expect(name);
     serde_json::from_str(&text).expect("JSON")
+}
+
+#[test]
+fn the_main_window_is_created_hidden_for_the_shell_to_show() {
+    let config = config("tauri.conf.json");
+    let windows = config["app"]["windows"].as_array().expect("the windows");
+    let main = windows
+        .iter()
+        .find(|window| window["label"] == "main")
+        .expect("the main window");
+
+    assert_eq!(main["visible"], Value::Bool(false), "{main}");
 }
 
 /// The Linux packages' desktop entry, the same for the deb and the rpm.
