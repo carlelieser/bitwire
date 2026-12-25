@@ -17,8 +17,15 @@ pub fn is_network_location(text: &str, drives: &dyn DrivesPort) -> bool {
 /// The last component of a file on another host, as the person gave it:
 /// never a folder; the host only for a `file:` link with no path segment.
 /// `None` when `text` is no network location, is a device, or names no file
-/// (`\\server\share`).
+/// (`\\server\share`). A name that doesn't decode cleanly is shown never:
+/// the name is then empty, and the window says "A file passed to Bitwire"
+/// in its place (P-159).
 pub fn network_file_name(text: &str, drives: &dyn DrivesPort) -> Option<String> {
+    let name = last_component(text, drives)?;
+    Some(if name.contains(char::REPLACEMENT_CHARACTER) { String::new() } else { name })
+}
+
+fn last_component(text: &str, drives: &dyn DrivesPort) -> Option<String> {
     if !is_network_location(text, drives) {
         return None;
     }
