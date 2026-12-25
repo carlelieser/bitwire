@@ -10,6 +10,7 @@ mod keys;
 mod layers;
 mod parse;
 mod policy;
+mod proxy;
 mod table;
 mod values;
 
@@ -45,8 +46,19 @@ struct Effective {
     sources: SettingSources,
 }
 
+/// The settings in effect each time they are read, for work that outlives
+/// one read, such as a transfer's connections.
+#[derive(Clone)]
+pub(crate) struct SettingsReader(Arc<RwLock<Effective>>);
+
+impl SettingsReader {
+    pub fn get(&self) -> Arc<Settings> {
+        Arc::clone(&self.0.read().expect("settings lock").settings)
+    }
+}
+
 pub(crate) struct LiveSettings {
-    current: RwLock<Effective>,
+    current: Arc<RwLock<Effective>>,
     layers: Resolved,
     /// The stored values by key; held for a whole change, so the stored
     /// values and the ones in effect match.
@@ -80,7 +92,7 @@ impl LiveSettings {
         let settings = Arc::new(layers.effective(&stored)?);
         let sources = layers.sources(&stored);
         Ok(Self {
-            current: RwLock::new(Effective { settings, sources }),
+            current: Arc::new(RwLock::new(Effective { settings, sources })),
             layers,
             stored: Mutex::new(stored),
         })
@@ -88,6 +100,10 @@ impl LiveSettings {
 
     pub fn get(&self) -> Arc<Settings> {
         Arc::clone(&self.current.read().expect("settings lock").settings)
+    }
+
+    pub fn reader(&self) -> SettingsReader {
+        SettingsReader(Arc::clone(&self.current))
     }
 
     /// The settings in effect with the layer of each value.
