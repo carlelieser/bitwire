@@ -1,8 +1,9 @@
 // Controls for plugin fields that hold one value (FEATURES §5 "Plugins").
 
-import { createSignal } from "solid-js";
+import { createSignal, Show } from "solid-js";
 
-import { Button, Stepper, Switch } from "../components";
+import { Button, FieldMessage, Stepper, Switch } from "../components";
+import { createFolderPick } from "../folderPick";
 import { SecretInput } from "../request/SecretInput";
 import type { ControlProps } from "./PluginField";
 import { TEXT_BOUNDS } from "./text";
@@ -106,21 +107,25 @@ export function SecretControl(props: ControlProps) {
   );
 }
 
-/** `path`: a folder, typed or chosen; the choice is the `files.fs` grant (PLUGINS §4). */
+/** `path`: a folder, typed or chosen; the choice is the `files.fs` grant (PLUGINS §4). A chosen folder whose path isn't valid text is said under the control, which keeps its value (P-146). */
 export function PathControl(props: ControlProps) {
+  const pick = createFolderPick("plugins-folder-not-unicode");
   const choose = async () => {
-    const chosen = await props.chooseFolder?.(textOf(props.value));
-    if (typeof chosen === "string") {
-      props.onChange(chosen);
-    }
+    const picker = props.chooseFolder;
+    await (picker === undefined ? undefined : pick.choose(picker, textOf(props.value), props.onChange));
   };
+  const pickId = () => `${props.inputId}-pick`;
+  const describedBy = () => [props.describedBy, pick.problem() === undefined ? undefined : pickId()].filter((id) => id !== undefined).join(" ") || undefined;
   return (
-    <div class="plugin-path">
-      <input id={props.inputId} class="bw-input" spellcheck={false} disabled={props.isDisabled} aria-invalid={props.isInvalid} aria-describedby={props.describedBy} value={textOf(props.value)} onInput={(event) => props.onChange(event.currentTarget.value)} />
-      <Button disabled={props.isDisabled || props.chooseFolder === undefined} label={`Choose a folder for ${props.field.label}`} onClick={() => void choose()}>
-        Choose…
-      </Button>
-    </div>
+    <>
+      <div class="plugin-path">
+        <input id={props.inputId} class="bw-input" spellcheck={false} disabled={props.isDisabled} aria-invalid={props.isInvalid || pick.problem() !== undefined} aria-describedby={describedBy()} value={textOf(props.value)} onInput={(event) => (pick.clear(), props.onChange(event.currentTarget.value))} />
+        <Button disabled={props.isDisabled || props.chooseFolder === undefined} label={`Choose a folder for ${props.field.label}`} onClick={() => void choose()}>
+          Choose…
+        </Button>
+      </div>
+      <Show when={pick.problem()}>{(text) => <FieldMessage id={pickId()} severity="danger" text={text()} />}</Show>
+    </>
   );
 }
 

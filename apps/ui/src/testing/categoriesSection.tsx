@@ -16,6 +16,7 @@ import { RestoreDefaults } from "../settings/RestoreDefaults";
 import { CategoriesRows } from "../settings/categories/CategoriesSection";
 import { createEngineSettings } from "../settings/engine";
 import { EngineSwitchSetting } from "../settings/EngineFields";
+import type { Picked } from "../shell";
 import { LiveCategoriesWindow } from "./liveCategories";
 import { person } from "./user";
 
@@ -47,7 +48,7 @@ export async function openCategories(scenario: ScenarioName | Scenario = "catego
     throw new Error("The settings catalog has no Categories section.");
   }
   const client = createRoot(() => createClientSettings({ storage: localStorage, announce: () => undefined }));
-  const chooseFolder = vi.fn(async (_current: string): Promise<string | null> => null);
+  const chooseFolder = vi.fn(async (_current: string): Promise<Picked | null> => null);
   await flush();
   render(() => (
     <LiveCategoriesWindow api={api} transport={transport}>

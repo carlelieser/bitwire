@@ -16,8 +16,8 @@ mod list;
 mod network;
 
 pub use arguments::{
-    ARGUMENT_LIMIT, arguments, arguments_on, is_device_name, is_windows_refused_name, refused_names,
-    refused_names_on,
+    ARGUMENT_LIMIT, NOT_UNICODE, against_folder, argument_text, arguments, arguments_on, is_device_name,
+    is_windows_refused_name, refused_names, refused_names_on, unreadable_count,
 };
 pub use list::read_list;
 pub use network::{is_network_location, network_file_name};
@@ -43,21 +43,27 @@ pub struct Dropped {
     /// The names of the lists read that hold no link, each left out of
     /// `text`: the person is told about each, never given an empty dialog.
     pub empty_lists: Vec<String>,
+    /// How many files dropped have a path that isn't valid text: none is in
+    /// `text`, and nothing of their paths goes on (#617).
+    pub not_unicode: usize,
 }
 
 /// [`text`], with the names of the lists that held nothing to add.
 pub fn dropped(urls: &[Url], read: impl Fn(&Path) -> Option<String>) -> Dropped {
     let mut entries = Vec::new();
     let mut empty_lists = Vec::new();
+    let mut not_unicode = 0;
     for entry in urls.iter().filter_map(|url| entry(url, &read, &str::to_owned)) {
         match entry {
             Entry::Text(text) => entries.push(text),
             Entry::EmptyList(name) => empty_lists.push(name),
+            Entry::NotUnicode => not_unicode += 1,
         }
     }
     Dropped {
         text: entries.join("\n"),
         empty_lists,
+        not_unicode,
     }
 }
 
@@ -74,6 +80,9 @@ pub struct StartText {
     /// The names of the lists read that hold no link, none of them in
     /// `text`.
     pub empty_lists: Vec<String>,
+    /// How many `file:` links name a path that isn't valid text, as
+    /// [`Dropped`]'s.
+    pub not_unicode: usize,
 }
 
 /// The text a start's arguments give, as [`text`] reads it, up to
@@ -94,35 +103,53 @@ pub fn start_text_on(
     let network_lines = Cell::new(0);
     let drives = Remembered::new(drives);
     let local = |text: &str| local_lines(text, &drives, &network_lines);
-    let mut entries: Vec<String> = Vec::new();
-    let mut empty_lists = Vec::new();
-    let (mut size, mut ignored) = (0, 0);
+    let mut gathered = Gathered::default();
     for url in urls {
-        if ignored > 0 {
-            ignored += 1;
+        if gathered.ignored > 0 {
+            gathered.ignored += 1;
             continue;
         }
-        let entry = match entry(url, &read, &local) {
-            None => continue,
-            Some(Entry::EmptyList(name)) => {
-                empty_lists.push(name);
-                continue;
-            }
-            Some(Entry::Text(entry)) => entry,
-        };
-        let grown = size + entry.len() + usize::from(!entries.is_empty());
-        if grown > START_LIMIT {
-            ignored = 1;
-            continue;
+        match entry(url, &read, &local) {
+            None => {}
+            Some(Entry::EmptyList(name)) => gathered.empty_lists.push(name),
+            Some(Entry::Text(entry)) => gathered.push(entry),
+            Some(Entry::NotUnicode) => gathered.not_unicode += 1,
         }
-        size = grown;
-        entries.push(entry);
     }
-    StartText {
-        text: entries.join("\n"),
-        ignored,
-        network_lines: network_lines.get(),
-        empty_lists,
+    gathered.start_text(network_lines.get())
+}
+
+/// A start's entries as they are read, up to [`START_LIMIT`].
+#[derive(Default)]
+struct Gathered {
+    entries: Vec<String>,
+    size: usize,
+    ignored: usize,
+    empty_lists: Vec<String>,
+    not_unicode: usize,
+}
+
+impl Gathered {
+    /// Keeps `entry`, unless it would pass the limit: then it is ignored, as
+    /// is every one after it.
+    fn push(&mut self, entry: String) {
+        let grown = self.size + entry.len() + usize::from(!self.entries.is_empty());
+        if grown > START_LIMIT {
+            self.ignored = 1;
+            return;
+        }
+        self.size = grown;
+        self.entries.push(entry);
+    }
+
+    fn start_text(self, network_lines: usize) -> StartText {
+        StartText {
+            text: self.entries.join("\n"),
+            ignored: self.ignored,
+            network_lines,
+            empty_lists: self.empty_lists,
+            not_unicode: self.not_unicode,
+        }
     }
 }
 
@@ -178,6 +205,8 @@ enum Entry {
     Text(String),
     /// A list with no link in it, by its file's name.
     EmptyList(String),
+    /// A `file:` link whose path isn't valid text: counted, never shown.
+    NotUnicode,
 }
 
 /// A list's own text goes through `refine` once it is known to hold a link.
@@ -189,11 +218,14 @@ fn entry(
     match url.scheme() {
         "file" => {
             let path = url.to_file_path().ok()?;
+            let Some(shown) = path.to_str() else {
+                return Some(Entry::NotUnicode);
+            };
             let list = is_list(&path).then(|| read(&path)).flatten();
             Some(match list {
                 Some(text) if !has_link(&text) => Entry::EmptyList(file_name(&path)),
                 Some(text) => Entry::Text(refine(&text)),
-                None => Entry::Text(path.display().to_string()),
+                None => Entry::Text(shown.to_owned()),
             })
         }
         // The app's own address, for the deep links.
@@ -207,9 +239,12 @@ fn has_link(text: &str) -> bool {
     list_lines(text).any(|line| !line.starts_with(COMMENT))
 }
 
+/// Asked only of a path that is valid text, whose name is too.
 fn file_name(path: &Path) -> String {
     path.file_name()
-        .map_or_else(String::new, |name| name.to_string_lossy().into_owned())
+        .and_then(|name| name.to_str())
+        .unwrap_or_default()
+        .to_owned()
 }
 
 fn is_list(path: &Path) -> bool {

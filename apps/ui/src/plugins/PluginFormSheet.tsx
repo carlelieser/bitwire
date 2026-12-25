@@ -7,6 +7,7 @@ import { Button, InlineAlert, Sheet, SheetDescription } from "../components";
 import { endSentence } from "../engine/errors";
 import { type FormHandlers, FormFields } from "./FormFields";
 import type { InvokeFailure } from "./refusal";
+import type { FolderPicker } from "../shell";
 import type { Group } from "./schema";
 import type { Availability, FormSession, FormView } from "./session";
 
@@ -18,7 +19,7 @@ export interface PluginFormSheetProps {
   session: FormSession;
   groups?: readonly Group[];
   idPrefix: string;
-  chooseFolder?: (current: string) => Promise<string | null>;
+  chooseFolder?: FolderPicker;
   /** Opens the plugin's Permissions tab, for a capability it lacks. */
   onOpenPermissions?: () => void;
   onClose: () => void;

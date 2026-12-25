@@ -8,13 +8,20 @@ import { NAME_LIMIT, showStartRefusals } from "./refused";
 const SAID = " isn't on one of this computer's own drives, so Bitwire didn't open it. Copy it to one, then open it.";
 
 /** A shell holding `waiting` when the window starts, that can send more later. */
-function shell(waiting: string[], waitingEmpty: string[] = []) {
+function shell(waiting: string[], waitingEmpty: string[] = [], waitingNotUnicode: number[] = []) {
   let listener: ((names: string[]) => void) | undefined;
   let emptyListener: ((names: string[]) => void) | undefined;
+  let notUnicodeListener: ((counts: number[]) => void) | undefined;
   return {
     send: (names: string[]) => listener?.(names),
     sendEmpty: (names: string[]) => emptyListener?.(names),
+    sendNotUnicode: (counts: number[]) => notUnicodeListener?.(counts),
     source: {
+      onStartNotUnicode: (heard: (counts: number[]) => void) => {
+        notUnicodeListener = heard;
+        waitingNotUnicode.length > 0 && heard(waitingNotUnicode);
+        return () => (notUnicodeListener = undefined);
+      },
       onStartRefused: (heard: (names: string[]) => void) => {
         listener = heard;
         waiting.length > 0 && heard(waiting);
@@ -108,5 +115,33 @@ describe("files a start was given on another host", () => {
     later.send(["links.txt"]);
 
     expect(messages()).toEqual([]);
+  });
+});
+
+describe("files a start, a second start or a drop gave whose path isn't valid text (#617, P-151)", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  const ONE = "A file passed to Bitwire has characters Bitwire can't read in its name, or in a folder above it, so Bitwire didn't open it. Rename it, then open it again.";
+  const TWO = "2 files passed to Bitwire have characters Bitwire can't read in their names, or in folders above them, so Bitwire didn't open them. Rename them, then open them again.";
+
+  it("are told in one info toast with no action for each start, counting its files and naming none", () => {
+    const { messages } = shown(shell([], [], [1, 2]).source);
+
+    expect(messages()).toEqual([
+      [ONE, undefined],
+      [TWO, undefined],
+    ]);
+  });
+
+  it("sent later are told too, and no longer once the window is gone", () => {
+    const later = shell([]);
+    const { messages, dispose } = shown(later.source);
+
+    later.sendNotUnicode([2]);
+    dispose();
+    later.sendNotUnicode([1]);
+
+    expect(messages()).toEqual([[TWO, undefined]]);
   });
 });

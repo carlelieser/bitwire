@@ -7,6 +7,7 @@ import { createMemo, For, Show } from "solid-js";
 import type { FormView } from "./session";
 import { PluginField } from "./PluginField";
 import { fieldMessages, fieldNotes } from "./problemText";
+import type { FolderPicker } from "../shell";
 import type { Field, FieldValue, Group } from "./schema";
 import { shownFields } from "./form";
 
@@ -14,7 +15,7 @@ export interface FormHandlers {
   edit: (fieldId: string, value: FieldValue) => void;
   retryOptions: (fieldId: string) => void;
   press: (fieldId: string) => void;
-  chooseFolder?: (current: string) => Promise<string | null>;
+  chooseFolder?: FolderPicker;
 }
 
 export interface FormFieldsProps {

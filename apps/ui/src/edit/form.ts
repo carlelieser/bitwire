@@ -6,6 +6,8 @@ import { type Accessor, createMemo, createSignal } from "solid-js";
 import { useCategories } from "../categories/context";
 import { reasonOf } from "../engine/errors";
 import type { EngineApi, JobView, RequestView } from "../engine/rpc.gen";
+import { message } from "../i18n";
+import type { FolderPicker } from "../shell";
 import { failureReason } from "../request/credentials";
 import { formatRate } from "../limits/rate";
 import { draftOf, draftProblem, type RequestDraft, requestUpdate, type SavedRequest, savedOf, typedHeaders, typedSignIn } from "../request/model";
@@ -34,14 +36,16 @@ function createDraft(jobs: Accessor<readonly JobView[]>, onEdit: () => void) {
   return { draft, value, placeholder, moved, set };
 }
 
-/** The folder picker: a cancelled pick changes nothing, a failed one is shown under the field. */
+/** The folder picker: a cancelled pick changes nothing, a failed one, or one whose path isn't valid text, is shown under the field (P-146). */
 function createFolderPicker(value: () => string, set: (folder: string) => void) {
   const [failure, setFailure] = createSignal<string | undefined>(undefined);
-  const choose = async (pick: (current: string) => Promise<string | null>) => {
+  const choose = async (pick: FolderPicker) => {
     try {
       const picked = await pick(value());
-      if (picked !== null) {
-        set(picked);
+      if (picked?.kind === "chosen") {
+        set(picked.path);
+      } else if (picked?.kind === "not_unicode") {
+        setFailure(message("edit-folder-not-unicode"));
       }
     } catch (error: unknown) {
       setFailure(`Bitwire couldn't open the folder picker: ${reasonOf(error)}`);

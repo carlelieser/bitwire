@@ -20,6 +20,7 @@ pub mod logged;
 pub mod login_item;
 pub mod notify;
 pub mod opened;
+pub mod picked;
 #[cfg(all(feature = "qa-webdriver", target_os = "macos"))]
 pub mod qa_webdriver;
 pub mod refusals;
@@ -52,7 +53,7 @@ use tauri_plugin_dialog::DialogExt;
 
 /// Asks for a folder, starting in `current`; `None` when cancelled.
 #[tauri::command]
-async fn choose_folder(window: WebviewWindow, current: Option<PathBuf>) -> Option<String> {
+async fn choose_folder(window: WebviewWindow, current: Option<PathBuf>) -> Option<picked::Picked> {
     let mut dialog = window.dialog().file().set_parent(&window);
     if let Some(folder) = current.filter(|folder| folder.is_dir()) {
         dialog = dialog.set_directory(folder);
@@ -60,12 +61,12 @@ async fn choose_folder(window: WebviewWindow, current: Option<PathBuf>) -> Optio
     let (sender, chosen) = tokio::sync::oneshot::channel();
     dialog.pick_folder(move |folder| drop(sender.send(folder)));
     let folder = chosen.await.ok().flatten()?;
-    Some(folder.into_path().ok()?.display().to_string())
+    Some(picked::Picked::of(folder.into_path().ok()?))
 }
 
 /// Asks for a plugin package to install (`.bwx`); `None` when cancelled.
 #[tauri::command]
-async fn choose_plugin_package(window: WebviewWindow) -> Option<String> {
+async fn choose_plugin_package(window: WebviewWindow) -> Option<picked::Picked> {
     let dialog = window
         .dialog()
         .file()
@@ -74,7 +75,7 @@ async fn choose_plugin_package(window: WebviewWindow) -> Option<String> {
     let (sender, chosen) = tokio::sync::oneshot::channel();
     dialog.pick_file(move |file| drop(sender.send(file)));
     let file = chosen.await.ok().flatten()?;
-    Some(file.into_path().ok()?.display().to_string())
+    Some(picked::Picked::of(file.into_path().ok()?))
 }
 
 /// The state the commands share.
@@ -113,6 +114,7 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         add::window::take_add_text,
         refusals::take_start_refusals,
         refusals::take_start_empty,
+        refusals::take_start_not_unicode,
         add::window::close_add,
         choose_folder,
         choose_plugin_package,
@@ -188,8 +190,8 @@ fn builder_for(given: activation::Given) -> tauri::Builder<tauri::Wry> {
             Arc::new(link::TokioClock),
         ))
         // First, so a second start ends before it does anything else.
-        .plugin(tauri_plugin_single_instance::init(|app, argv, _| {
-            launch::on_second_start(app, argv);
+        .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
+            launch::on_second_start(app, opened::against_folder(argv, &cwd));
         }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -224,12 +226,11 @@ fn on_page_load(webview: &tauri::Webview, payload: &tauri::webview::PageLoadPayl
     }
 }
 
-/// This start's arguments, the program first, as the single-instance
-/// plugin passes a second start's on.
+/// This start's arguments, the program first; one that isn't valid text
+/// stands as [`opened::NOT_UNICODE`], as a second start's, which the
+/// single-instance plugin rewrites, holds U+FFFD.
 fn start_arguments() -> Vec<String> {
-    std::env::args_os()
-        .map(|argument| argument.to_string_lossy().into_owned())
-        .collect()
+    std::env::args_os().map(opened::argument_text).collect()
 }
 
 /// The builder with the QA WebDriver server its arguments ask for; the

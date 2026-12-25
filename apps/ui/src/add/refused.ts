@@ -1,6 +1,7 @@
 // Files a start of the app was given that aren't on a drive of this
-// computer, and lists of links with no link in them, which Bitwire didn't
-// open (FEATURES F-1.3): one info toast each,
+// computer, lists of links with no link in them, and files whose path isn't
+// valid text, which Bitwire didn't open (FEATURES F-1.3, P-151): one info
+// toast each, the last kind one per start or drop,
 // as the toasts' own rule stacks them, in whichever window is mounted and
 // shown: the main window, Start failed, or the add dialog's own window.
 
@@ -16,9 +17,10 @@ import { keep } from "../text/invisible";
 export const NAME_LIMIT = 255;
 
 /** Shows a toast for each name the shell holds now and each it sends later, until the window is gone. */
-export function showStartRefusals(shell: Pick<Shell, "onStartRefused" | "onStartEmpty">, queue: ToastQueue = toasts): void {
+export function showStartRefusals(shell: Pick<Shell, "onStartRefused" | "onStartEmpty" | "onStartNotUnicode">, queue: ToastQueue = toasts): void {
   onCleanup(shell.onStartRefused((names) => names.forEach((name) => queue.show({ message: sentence("add-file-not-on-this-computer", { name: shownName(name) }) }))));
   onCleanup(shell.onStartEmpty((names) => names.forEach((name) => queue.show({ message: sentence("add-list-has-no-links", { name: shownName(name) }) }))));
+  onCleanup(shell.onStartNotUnicode((counts) => counts.forEach((count) => queue.show({ message: sentence("add-files-not-unicode", { count }) }))));
 }
 
 /** A name from a link can hold control and direction characters, and be long: the invisible-character rule removes the first, and the cut ends with `…`. */

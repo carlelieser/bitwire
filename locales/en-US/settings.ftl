@@ -2,6 +2,8 @@
 
 settings-folder-not-full = Enter a full folder path.
 settings-folder-unusable = Choose a folder that exists and that Bitwire can save to.
+# The folder picker gave a folder whose name, or a name above it, is not valid text: under the download folder and a category's folder (P-146).
+settings-folder-not-unicode = This folder's name, or the name of a folder above it, has characters Bitwire can't read. Choose another folder, or rename it.
 # No download folder is set, and the system's own has a name that is not valid text (P-146).
 settings-system-folder-not-unicode = Your system's download folder has characters in its name that Bitwire can't read. Choose a folder for this download, or set one in Settings → General.
 # $reason (the engine's reason) Without its closing period: the message ends the sentence.

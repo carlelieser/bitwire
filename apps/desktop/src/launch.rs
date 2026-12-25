@@ -86,6 +86,8 @@ pub fn on_first_start<R: Runtime>(app: &AppHandle<R>, argv: &[String]) {
     tell_refused(app, opened::refused_names(argv), window::MAIN);
     let read = read(&opened::arguments(argv));
     tell_empty(app, read.empty_lists, window::MAIN);
+    let not_unicode = opened::unreadable_count(argv) + read.not_unicode;
+    tell_not_unicode(app, not_unicode, window::MAIN);
     app.state::<Pending>()
         .push(Destination::Sheet, &Offer::by_start(&read.text));
 }
@@ -100,13 +102,16 @@ struct Opening {
     refused: Vec<String>,
     /// Lists with no link in them.
     empty: Vec<String>,
+    /// How many files' paths aren't valid text.
+    not_unicode: usize,
     activation: Activation,
 }
 
 /// The text to open the add dialog with: none when every list given was
-/// empty, which the person is told instead, never given an empty dialog.
-fn offered(text: String, empty: &[String]) -> Option<String> {
-    (!text.is_empty() || empty.is_empty()).then_some(text)
+/// empty, or every file's path isn't valid text, which the person is told
+/// instead, never given an empty dialog.
+fn offered(text: String, empty: &[String], not_unicode: usize) -> Option<String> {
+    (!text.is_empty() || (empty.is_empty() && not_unicode == 0)).then_some(text)
 }
 
 /// A second start of the app brings the main window forward, on the main
@@ -120,14 +125,20 @@ pub fn on_second_start<R: Runtime>(app: &AppHandle<R>, argv: Vec<String>) {
     let start = activation::second_start(argv);
     let urls = opened::arguments(&start.argv);
     let read = (!urls.is_empty()).then(|| read(&urls));
+    let not_unicode =
+        opened::unreadable_count(&start.argv) + read.as_ref().map_or(0, |read| read.not_unicode);
     let (text, empty) = read.map_or((None, Vec::new()), |read| {
-        (offered(read.text, &read.empty_lists), read.empty_lists)
+        (
+            offered(read.text, &read.empty_lists, not_unicode),
+            read.empty_lists,
+        )
     });
     let opening = Opening {
         text,
         origin: Origin::Start,
         refused: opened::refused_names(&start.argv),
         empty,
+        not_unicode,
         activation: start.activation,
     };
     let target = app.clone();
@@ -142,10 +153,11 @@ pub fn on_second_start<R: Runtime>(app: &AppHandle<R>, argv: Vec<String>) {
 pub fn on_dropped<R: Runtime>(app: &AppHandle<R>, urls: &[Url]) {
     let dropped = opened::dropped(urls, opened::read_list);
     let opening = Opening {
-        text: offered(dropped.text, &dropped.empty_lists),
+        text: offered(dropped.text, &dropped.empty_lists, dropped.not_unicode),
         origin: Origin::Person,
         refused: Vec::new(),
         empty: dropped.empty_lists,
+        not_unicode: dropped.not_unicode,
         activation: Activation::by(Trigger::Dock),
     };
     open(app, opening);
@@ -155,6 +167,7 @@ fn open<R: Runtime>(app: &AppHandle<R>, opening: Opening) {
     let Some(text) = opening.text else {
         window::show(app, &opening.activation);
         tell_refused(app, opening.refused, window::MAIN);
+        tell_not_unicode(app, opening.not_unicode, window::MAIN);
         return tell_empty(app, opening.empty, window::MAIN);
     };
     let dialog = add::window::dialog_label(app);
@@ -166,12 +179,19 @@ fn open<R: Runtime>(app: &AppHandle<R>, opening: Opening) {
         logged::said("can't open the add dialog");
     }
     tell_refused(app, opening.refused, dialog);
+    tell_not_unicode(app, opening.not_unicode, dialog);
     tell_empty(app, opening.empty, dialog);
 }
 
 fn tell_refused<R: Runtime>(app: &AppHandle<R>, names: Vec<String>, window: &str) {
     if refusals::tell(app, names, window).is_err() {
         logged::said("can't tell a window which files are on another host");
+    }
+}
+
+fn tell_not_unicode<R: Runtime>(app: &AppHandle<R>, count: usize, window: &str) {
+    if refusals::tell_not_unicode(app, count, window).is_err() {
+        logged::said("can't tell a window how many files' paths aren't valid text");
     }
 }
 

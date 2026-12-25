@@ -32,6 +32,7 @@ import type { Arrival } from "./session";
 import { createFreeSpace, shortage, shortageText } from "./space";
 import { folderShare, sortedFolders } from "./sorted";
 import { createTally } from "./tally";
+import type { FolderPicker } from "../shell";
 import { addsOnKey } from "./submitKey";
 import "./add.css";
 
@@ -52,7 +53,7 @@ export interface AddDialogProps {
   onClose: () => void;
   /** The jobs made, by id and as the views read back, and what the add has to say of its rows. */
   onAdded: (added: AddedJobs, notice: string | undefined) => void;
-  chooseFolder: (current: string) => Promise<string | null>;
+  chooseFolder: FolderPicker;
   /** How much one call and one read carry: the engine's own, unless a test sets smaller. */
   limits?: Limits | undefined;
 }

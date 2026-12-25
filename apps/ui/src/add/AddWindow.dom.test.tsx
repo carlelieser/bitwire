@@ -33,6 +33,7 @@ async function openWith(text: string, options: { refused?: string[]; plugins?: P
     takeAddText: async () => ({ text, isFromStart: false }),
     onStartRefused: (listener: (names: string[]) => void) => (refused.length > 0 && listener(refused), () => undefined),
     onStartEmpty: () => () => undefined,
+    onStartNotUnicode: () => () => undefined,
     closeAddWindow: vi.fn(async () => undefined),
     notifyAdded: vi.fn(),
     chooseFolder: async () => null,
