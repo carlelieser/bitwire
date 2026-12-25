@@ -1,5 +1,5 @@
 use bw_core::ids::{JobId, ResourceId};
-use bw_core::ports::{HostProfile, QueueRecord, ResourceRecord, SealedContext, StateWrite};
+use bw_core::ports::{Checkpoint, HostProfile, QueueRecord, ResourceRecord, SealedContext, StateWrite};
 use bw_core::time::Timestamp;
 use bw_core::validator::Validator;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
@@ -10,12 +10,14 @@ use crate::codec::{
 };
 use crate::{checksums, jobs, log, responses, scrub_mark, torrents, wal};
 
-/// Applies `writes` in one transaction and returns its result. One that
-/// deletes a sealed request context, alone, with its job, or to put
-/// another in its place, also marks the scrub owed in that transaction and
-/// then empties the WAL, whose older frames still hold it; a checkpoint
-/// that cannot finish leaves the scrub owed and fails no commit (#570).
-pub fn commit(connection: &mut Connection, writes: Vec<StateWrite>) -> rusqlite::Result<()> {
+/// Applies `writes` in one transaction and returns what became of its
+/// checkpoint. One that deletes a sealed request context, alone, with its
+/// job, or to put another in its place, also marks the scrub owed in that
+/// transaction and then empties the WAL, whose older frames still hold it.
+/// The mark stays for the engine's scrub, as a backup may still hold the
+/// context, and a checkpoint that cannot finish fails no commit (#570,
+/// #607).
+pub fn commit(connection: &mut Connection, writes: Vec<StateWrite>) -> rusqlite::Result<Checkpoint> {
     commit_then(connection, writes, wal::truncate_wal)
 }
 
@@ -24,7 +26,7 @@ pub fn commit_then(
     connection: &mut Connection,
     writes: Vec<StateWrite>,
     checkpoint: impl FnOnce(&Connection) -> rusqlite::Result<()>,
-) -> rusqlite::Result<()> {
+) -> rusqlite::Result<Checkpoint> {
     let transaction = connection.transaction()?;
     let mut erased = 0;
     for write in writes {
@@ -36,12 +38,14 @@ pub fn commit_then(
         }
         apply(&transaction, write)?;
     }
-    let is_own_mark = erased > 0 && scrub_mark::set(&transaction)?;
-    transaction.commit()?;
     if erased > 0 {
-        scrub_mark::settle(connection, checkpoint(connection), is_own_mark);
+        scrub_mark::set(&transaction)?;
     }
-    Ok(())
+    transaction.commit()?;
+    if erased == 0 {
+        return Ok(Checkpoint::NotNeeded);
+    }
+    Ok(wal::outcome(checkpoint(connection)))
 }
 
 fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<()> {

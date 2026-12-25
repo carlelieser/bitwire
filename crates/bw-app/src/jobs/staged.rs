@@ -101,7 +101,7 @@ impl Jobs {
             changed.push((one.job, one.previous));
         }
         writes.extend(placed);
-        if let Err(error) = self.state.commit(writes).await {
+        if let Err(error) = self.write(writes).await {
             waiting.into_iter().for_each(Waiting::restore);
             return Err(error.into());
         }
