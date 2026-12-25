@@ -129,6 +129,7 @@ mod segmented;
 mod settings;
 mod settings_categories;
 mod settings_category_layers;
+mod settings_category_removal;
 mod settings_clipboard;
 mod settings_crash_reports;
 mod settings_idle_exit;

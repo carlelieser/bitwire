@@ -1,6 +1,7 @@
 //! The integration tests: one test binary for the crate, one module per
 //! file (CONTRIBUTING.md, "Tests").
 
+mod category_folder_gone;
 mod cleared_context;
 mod closed_home;
 mod conflicts;
