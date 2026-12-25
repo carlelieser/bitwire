@@ -1712,6 +1712,16 @@
             "type": "string"
           },
           {
+            "const": "revoked_certificate",
+            "description": "The authority that issued the server's certificate withdrew it. No\nhost in `tls.insecure_hosts` overrides this.",
+            "type": "string"
+          },
+          {
+            "const": "revocation_unknown",
+            "description": "The system's verifier could not tell whether the server's\ncertificate was withdrawn, and failed the check.",
+            "type": "string"
+          },
+          {
             "const": "credentials_unavailable",
             "description": "The credential store is locked, refused access, or missing; the job\ncan run once it is available again.",
             "type": "string"

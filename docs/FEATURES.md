@@ -2009,7 +2009,7 @@ the code and data.
 | Progress | Shown | 4 pt bar and percentage; during `Verifying` and `PostProcessing` the bar tracks that step and the label names it ("Verifying 63%") | Size unknown: indeterminate bar and bytes so far ("312 MB") |
 | Speed | Shown | "12.4 MB/s" | Blank when not downloading |
 | ETA | Shown | "<1 min", "3 min", "1 h 12 min", "2 d 4 h" | "—" |
-| State | Shown | Icon, sidebar state label, and detail when present: "Waiting · retry in 30 s", "Paused · disk full", "Failed · 404 Not Found", "Extracting"; a failure the credential store caused reads "Failed · keychain unavailable" or "Failed · saved cookies unreadable"; a sign-in "Failed · sign-in needed" (`sign_in_needed`), "Failed · sign-in not sent" (`sign_in_not_sent`), "Failed · sign-in refused" (`sign_in_rejected`), or "Failed · proxy sign-in needed" (`proxy_sign_in_needed`); "Failed · problem in Bitwire" (`internal`); "Failed · no free name" (`names_exhausted`) | — |
+| State | Shown | Icon, sidebar state label, and detail when present: "Waiting · retry in 30 s", "Paused · disk full", "Failed · 404 Not Found", "Extracting"; a failure the credential store caused reads "Failed · keychain unavailable" or "Failed · saved cookies unreadable"; a sign-in "Failed · sign-in needed" (`sign_in_needed`), "Failed · sign-in not sent" (`sign_in_not_sent`), "Failed · sign-in refused" (`sign_in_rejected`), or "Failed · proxy sign-in needed" (`proxy_sign_in_needed`); "Failed · problem in Bitwire" (`internal`); "Failed · no free name" (`names_exhausted`); "Failed · certificate withdrawn" (`revoked_certificate`), "Failed · certificate status unknown" (`revocation_unknown`) | — |
 | Added | Shown | Relative within 24 h ("12 min ago"), otherwise localized date; absolute time in a tooltip | — |
 | Connections | Hidden | Active connection count | Blank when not downloading |
 | Checksum | Hidden | "Mismatch" in the error color, "Unverified" muted, or "Verified" (F-4.1); sorts mismatches first | Blank without a checksum the engine computes |
@@ -2199,6 +2199,8 @@ are not updated until scrolled into view.
    | `disk_full`, size unknown or room freed since | "{volume} ran out of space." | **Resume** |
    | `disk_full`, volume unreadable | "The disk ran out of space." | **Resume** |
    | Credential store unavailable (`detail: credentials_unavailable`) | "Bitwire couldn't reach the system keychain. Unlock it, then retry." | **Retry** |
+   | Certificate withdrawn (`detail: revoked_certificate`), {host} the link's host | "The certificate of {host} was withdrawn by the authority that issued it, so Bitwire won't connect to it. Try again later, or ask the site's owner." | — (**Retry** stays in the pane's header) |
+   | Certificate status unknown (`detail: revocation_unknown`), {host} the link's host | "Bitwire couldn't check whether the certificate of {host} is still valid, so it didn't connect. Check your connection, then try again." | — (**Retry** stays in the pane's header) |
    | Saved request context unreadable (`detail: credentials_unreadable`) | "This download's saved cookies and headers can't be read." | — |
    | Credentials that may not go where the sign-in was asked (`detail: sign_in_not_sent`) | "Another site asked for a sign-in. This download's credentials only go to its own site." | — |
    | Sign-in refused (`detail: sign_in_rejected`) | "The server refused the sign-in." | **Sign in…** |
@@ -2211,6 +2213,10 @@ are not updated until scrolled into view.
    | `adapter_disabled` | "Paused because {plugin} is turned off." | **Turn on {plugin}** |
    | `internal` | "This download failed because of a problem in Bitwire, not in its source. Retry it; if it fails again, remove it and add it again. Please report the problem, with the file from Settings → Advanced → Export diagnostics." | **Retry** |
    | Any other | The engine's error message | **Retry** |
+
+   This is not built yet on Linux: until it is, Bitwire there doesn't check whether a site's certificate was withdrawn, so it connects to such a site as to any other, and "Certificate withdrawn" and "Certificate status unknown" show only on macOS and Windows.
+
+   Not built yet: the host named is the one whose certificate was refused, which may be a host the link redirected to; the link's own host is named only when the engine doesn't say which host refused.
 
    A download added with Overwrite (`conflict: overwrite` in `job.get`'s view,
    as in the list's) that has not finished says, as an info alert above the
@@ -3275,9 +3281,11 @@ full name. Wildcards aren't allowed.", "Enter the host name alone, without
 https://, a port, or a path.", "Enter a host name or IP address, such as
 nas.local or 192.168.1.20.", "{host} is already on the list."; the
 engine's reason when it refuses. Then it confirms (NFR-S1): "Skip
-certificate checks for {host}?" / "Bitwire won't check {host}'s
-certificate. Downloads from it aren't protected against tampering." /
-**Cancel**, **Skip checks**. **Remove** does not ask. A list from
+certificate checks for {host}?" / on macOS and Windows "Bitwire won't
+check whether {host}'s certificate is trusted, but still refuses one its
+issuer withdrew. Downloads from it aren't protected against tampering.",
+on Linux "Bitwire won't check {host}'s certificate. Downloads from it
+aren't protected against tampering." / **Cancel**, **Skip checks**. **Remove** does not ask. A list from
 `config.toml` shows an info line "Set in {path}." so the file that turns
 checks off is always named. Matching rules are in
 [ARCHITECTURE §12.3](ARCHITECTURE.md#123-security) ("Insecure hosts").
@@ -4062,7 +4070,7 @@ by the name `/Volumes` lists.
 | Invalid lines in input | Inline alert, warning | Above the list | "{n} lines aren't valid URLs and were skipped."; one: "1 line isn't a valid URL and was skipped." | **Show lines** (expands the rejected lines inside the alert) | Enabled |
 | Probing | Row status | Status column | Spinner, "Checking…" | — | Enabled; probing continues in the engine after adding |
 | Size unknown | Row status | Status column | "Size unknown", secondary color | — | Enabled |
-| Probe failed | Row status, error | Status column; reason on the second line: the HTTP status the server answered with its reason phrase ("404 Not Found"), "Couldn't resolve host", "Certificate not trusted", "keychain unavailable" or "saved cookies unreadable" for the credential store, "Bitwire only opens files on this computer's own drives. Copy it to one, then add it." for a file that isn't on one of this computer's own drives (P-132), else the engine's reason | "Failed" | **Retry** in the row | Row unchecked |
+| Probe failed | Row status, error | Status column; reason on the second line: the HTTP status the server answered with its reason phrase ("404 Not Found"), "Couldn't resolve host", "Certificate not trusted", "Certificate withdrawn" (`revoked_certificate`), "Certificate status unknown" (`revocation_unknown`), "keychain unavailable" or "saved cookies unreadable" for the credential store, "Bitwire only opens files on this computer's own drives. Copy it to one, then add it." for a file that isn't on one of this computer's own drives (P-132), else the engine's reason | "Failed" | **Retry** in the row | Row unchecked |
 | Server's connections in use (no free connection within 5 s under the per-host limit; probe answered `connections_in_use`, `limit` `host`) | Row status, info | Status column; "Other downloads use Bitwire's connections to this server; details come when it starts" on the second line | "Connections in use" | **Retry** in the row | Enabled; the row stays checked, and the download probes when it starts |
 | All connections in use (no free connection within 5 s under the global limit; probe answered `connections_in_use`, `limit` `global`) | Row status, info | Status column; "Other downloads use all of Bitwire's connections; details come when it starts" on the second line | "Connections in use" | **Retry** in the row | Enabled; the row stays checked, and the download probes when it starts |
 | Server asked to wait (probe answered `host_busy`: the host is quiet after a `Retry-After` until `retryAt`) | Row status, info | Status column; "Until {time}; the download starts then" on the second line, {time} as the Log tab's `host_busy` entry shows it | "Server asked to wait" | **Retry** in the row | Enabled; the row stays checked, and the download starts after that time |

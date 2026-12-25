@@ -81,6 +81,13 @@ describe("state text", () => {
     expect(failed("unresolved_host")).toBe("Failed · can't write the file");
   });
 
+  it("says a certificate was withdrawn, or that its status is unknown", () => {
+    const failed = (detail: "revoked_certificate" | "revocation_unknown") => stateText({ state: "failed", error: { kind: "tls", message: "an engine message", detail } });
+
+    expect(failed("revoked_certificate")).toEqual({ label: "Failed · certificate withdrawn", tone: "danger" });
+    expect(failed("revocation_unknown")).toEqual({ label: "Failed · certificate status unknown", tone: "danger" });
+  });
+
   it("says the proxy is not set once a manual proxy with no host or port failed the download, and never names an empty proxy", () => {
     const failed = stateText({ state: "failed", error: { kind: "network", message: "request to files.example failed: the manual proxy has no host or port", detail: "proxy_not_set" } });
 

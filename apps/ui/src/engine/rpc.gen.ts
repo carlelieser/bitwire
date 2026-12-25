@@ -737,7 +737,7 @@ export interface ExtensionView {
  * What went wrong, beyond the kind, for a client to word the failure
  * itself (FEATURES §5 "Engine errors").
  */
-export type FailureDetail = "unresolved_host" | "untrusted_certificate" | "credentials_unavailable" | "credentials_unreadable" | "conflict_skip" | "conflict_fail" | "folder_in_the_way" | "file_in_the_way" | "names_exhausted" | "sign_in_needed" | "sign_in_not_sent" | "sign_in_rejected" | "proxy_sign_in_needed" | "proxy_unreachable" | "proxy_not_set" | "proxy_refused" | "proxy" | "network_path";
+export type FailureDetail = "unresolved_host" | "untrusted_certificate" | "revoked_certificate" | "revocation_unknown" | "credentials_unavailable" | "credentials_unreadable" | "conflict_skip" | "conflict_fail" | "folder_in_the_way" | "file_in_the_way" | "names_exhausted" | "sign_in_needed" | "sign_in_not_sent" | "sign_in_rejected" | "proxy_sign_in_needed" | "proxy_unreachable" | "proxy_not_set" | "proxy_refused" | "proxy" | "network_path";
 
 /**
  * A field's value, as the add dialog sends it: `string`, `text`, `url`,

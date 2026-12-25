@@ -26,6 +26,8 @@ describe("refusals", () => {
     });
     await expect(probe("https://unresolvable.example/a.zip")).rejects.toMatchObject({ data: { error: { kind: "network", detail: "unresolved_host" } } });
     await expect(probe("https://untrusted.example/a.zip")).rejects.toMatchObject({ data: { error: { kind: "tls", detail: "untrusted_certificate" } } });
+    await expect(probe("https://withdrawn.example/a.zip")).rejects.toMatchObject({ data: { error: { kind: "tls", detail: "revoked_certificate" } } });
+    await expect(probe("https://revocation-unknown.example/a.zip")).rejects.toMatchObject({ data: { error: { kind: "tls", detail: "revocation_unknown" } } });
   });
 
   it("refuses a name another download has, naming it in the data", async () => {
