@@ -167,16 +167,19 @@ pub async fn engine_start_with_default_settings<R: Runtime>(
 }
 
 /// Installs the update that is ready and starts the app again. Comes back
-/// only when that failed, with the engine running again.
+/// only when that failed, with the engine running again. With nothing to
+/// install the engine is never stopped, so its session, its generation and
+/// the calls out on it stay (ARCHITECTURE §10.1).
 pub async fn update<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     let connection = app.state::<Connection>();
     let mut session = connection.session.lock().await;
+    let data_dir = connection.folders()?.data;
+    let Some(package) = update::take_kept(app, &data_dir)? else {
+        return Ok(());
+    };
     announce(app, Change::Restarting);
     drop(session.take());
-    let installed = match connection.folders() {
-        Ok(folders) => update::install_kept(app, &folders.data).await,
-        Err(cause) => Err(cause),
-    };
+    let installed = update::install_taken(app, package, &data_dir).await;
     if let Err(failure) = open(app, &mut session).await {
         announce(app, Change::Failed { failure });
     }

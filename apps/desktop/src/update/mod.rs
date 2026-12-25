@@ -124,15 +124,34 @@ pub async fn update_install(app: AppHandle) -> Result<(), String> {
 
 /// Installs the update kept from an earlier check beside the engine's data
 /// in `data_dir`, then starts the app again. Returns when there was none,
-/// or it failed. The engine must have no session with this app; it is
-/// stopped first, so its files can change and its jobs resume from their
-/// checkpoints.
+/// or it failed. The engine must have no session with this app.
 pub async fn install_kept<R: Runtime>(app: &AppHandle<R>, data_dir: &Path) -> Result<(), String> {
+    match take_kept(app, data_dir)? {
+        Some(package) => install_taken(app, package, data_dir).await,
+        None => Ok(()),
+    }
+}
+
+/// Takes the update kept from an earlier check beside the engine's data in
+/// `data_dir` out of its folder; `None` when there is none, or it is
+/// damaged, or it is no newer than this app. Nothing is stopped.
+pub fn take_kept<R: Runtime>(app: &AppHandle<R>, data_dir: &Path) -> Result<Option<Package>, String> {
     let folder = folder_in(data_dir);
     let package = Package::restore(app, &folder);
     // One try only: a package that fails must not do so on every start.
     release::discard(&folder).map_err(|error| cannot_keep(&error))?;
-    let Some(package) = package else { return Ok(()) };
+    Ok(package)
+}
+
+/// Installs `package`, then starts the app again; returns only when it
+/// failed. The engine must have no session with this app; it is stopped
+/// first, so its files can change and its jobs resume from their
+/// checkpoints.
+pub async fn install_taken<R: Runtime>(
+    app: &AppHandle<R>,
+    package: Package,
+    data_dir: &Path,
+) -> Result<(), String> {
     let installed = install(package, data_dir).await;
     if let Err(cause) = installed {
         set(app, Status::Failed { cause: cause.clone() });

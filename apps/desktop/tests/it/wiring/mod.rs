@@ -11,6 +11,7 @@ mod limits;
 mod logged_lines;
 mod plugins;
 mod support;
+mod updating;
 
 use std::sync::Arc;
 
