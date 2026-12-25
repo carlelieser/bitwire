@@ -41,7 +41,8 @@ pub(super) fn run(name: &str) -> Result<(), Failure> {
     let root = repo_root();
     let release = root.join("target/release");
     let engine = built(release.join("bitwired"))?;
-    let folder = root.join("target/bench").join(name);
+    // The temporary folder, not the checkout: a socket's path is short on Unix.
+    let folder = std::env::temp_dir().join(format!("bitwire-bench-{name}"));
     fresh(&folder)?;
     let outcomes = if name == "idle" {
         idle(&engine, &folder)?.to_vec()
