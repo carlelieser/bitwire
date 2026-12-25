@@ -24,6 +24,7 @@ mod content_paced;
 mod content_refetch;
 mod context_keys;
 mod context_revisions;
+mod credential_deadline;
 mod disk_full;
 mod duplicate_check;
 mod duplicates;
