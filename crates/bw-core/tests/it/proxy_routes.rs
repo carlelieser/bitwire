@@ -120,6 +120,18 @@ fn a_bypassed_host_goes_direct_and_others_through_the_proxy() {
 }
 
 #[test]
+fn an_unusable_proxy_routes_every_target_nowhere_loopback_and_bypassed_included() {
+    let proxy = ProxySettings {
+        using: ProxyUse::Unusable,
+        bypass: bypass(&["*.internal.example"]),
+    };
+
+    for target in ["files.example", "nas.internal.example", "localhost", "127.0.0.1", "[::1]"] {
+        assert_eq!(proxy.route_for(&host(target)), Route::Unusable, "{target}");
+    }
+}
+
+#[test]
 fn entries_are_kept_in_canonical_form_in_their_order_each_once() {
     let list = bypass(&[
         "Files.Example.COM",
