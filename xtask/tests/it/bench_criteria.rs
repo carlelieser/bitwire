@@ -134,7 +134,7 @@ fn every_result_line_records_its_conditions_and_the_tls_setting() {
 
     let expected = "| NFR-P9 | 1.0000 (1000 bytes written by the engine / 1000 sent) | ≤ 1.01 | met \
                     | abc1234 | 2026-12-25 | macos aarch64 \
-                    | loopback; engine run with --set tls.insecure_hosts=[\"127.0.0.1\"] |";
+                    | loopback; engine run with --set tls.insecure_hosts=127.0.0.1 |";
     assert_eq!(line, expected);
 }
 

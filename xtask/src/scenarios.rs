@@ -16,7 +16,7 @@ pub(crate) const HELP: &str = r#"usage: cargo xtask bench <scenario>        (Uni
 
 It runs target/release/bitwired and target/release/bw-bench-server, which it does not build:
   cargo build --release --locked -p bitwired -p bw-testkit --bins
-The engine runs with --set tls.insecure_hosts=["127.0.0.1"], so it takes the bench server's
+The engine runs with --set tls.insecure_hosts=127.0.0.1, so it takes the bench server's
 certificate unchecked, and every result line says so. Results are printed and appended to
 bench/results/v0.1.md.
 

@@ -12,5 +12,6 @@ pub mod server;
 pub mod verdict;
 
 /// How the engine takes the bench server's certificate: unchecked for that
-/// one host, as every result line says.
-pub const TLS_SETTING: &str = r#"tls.insecure_hosts=["127.0.0.1"]"#;
+/// one host, as every result line says. A `--set` list is comma-separated
+/// text (ARCHITECTURE §12.4).
+pub const TLS_SETTING: &str = "tls.insecure_hosts=127.0.0.1";

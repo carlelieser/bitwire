@@ -41,7 +41,7 @@ scenarios.
   offers HTTP/2. When its stdin closes it prints the bytes it sent and the
   attempt times for each path.
 - The engine gets a fresh data folder and default settings, plus
-  `--set tls.insecure_hosts=["127.0.0.1"]`; each result row says so.
+  `--set tls.insecure_hosts=127.0.0.1`; each result row says so.
 - The sampler reads the engine process: `proc_pid_rusage` (CPU, bytes
   written) and `proc_pidinfo(PROC_PIDTASKINFO)` (RSS) on macOS, `/proc` on
   Linux. NFR-P9's bytes written are the whole process's.
