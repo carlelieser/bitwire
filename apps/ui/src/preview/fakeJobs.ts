@@ -90,8 +90,7 @@ export class FakeJobs {
       const hasMoved = after.queue !== before.queue || after.category !== before.category;
       this.bus.emit("job.updated", { job: after, hasMoved });
     } else {
-      const error = after.state === "failed" ? after.error : undefined;
-      this.bus.emit("job.state", { id, name: after.name, error, lastError: after.lastError, job: after, previous: before.state, current: after.state });
+      this.bus.emit("job.state", { id, name: after.name, error: after.state === "failed" ? after.error : undefined, lastError: after.lastError, job: after, previous: before.state, current: after.state });
     }
     return after;
   }
