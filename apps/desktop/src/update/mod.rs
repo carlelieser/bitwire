@@ -88,8 +88,8 @@ pub fn start(app: &AppHandle) {
                 continue;
             };
             let last = *lock(&app.state::<Updates>().last);
-            if settings.update_check && is_due(last, settings.update_channel, Instant::now()) {
-                check(&app, settings.update_channel).await;
+            if settings.update.check && is_due(last, settings.update.channel, Instant::now()) {
+                check(&app, settings.update.channel).await;
             }
         }
     });
@@ -107,7 +107,7 @@ pub async fn update_check(app: AppHandle) -> Result<(), String> {
         let settings = session::settings(&app)
             .await
             .map_err(|failure| failure.to_string())?;
-        check(&app, settings.update_channel).await;
+        check(&app, settings.update.channel).await;
     }
     Ok(())
 }
