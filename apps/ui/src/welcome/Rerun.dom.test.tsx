@@ -74,6 +74,19 @@ describe("the flow, run again", () => {
   });
 });
 
+describe("a request while the first run's flow is open", () => {
+  it("changes nothing: the first run still writes the mark when it ends", async () => {
+    const { engine, runSetup } = await mountMainWindow(SCENARIOS.welcome);
+    const patch = vi.spyOn(engine, "settingsPatch");
+    runSetup();
+    await settleReads();
+
+    await pressAndBack("Skip setup");
+
+    expect(patch.mock.calls).toEqual([[{ "welcome.version": 1 }]]);
+  });
+});
+
 describe("ending the flow run again", () => {
   it("with Skip setup writes nothing, the mark included", async () => {
     const { engine, runSetup } = await mountMainWindow(RERUN);
@@ -125,6 +138,18 @@ describe("ending the flow run again", () => {
     expect(lastView(shellCalls)).toBe("viewShown state:paused");
     expect(localStorage.getItem("sidebar-view")).toBe("state:paused");
     expect(selectedRows().map((row) => row.textContent)).toEqual(before);
+  });
+
+  it("returns to the view chosen after a first run, not to the All that the first run landed on", async () => {
+    const { runSetup, shellCalls } = await mountMainWindow(SCENARIOS.welcome);
+    await pressAndBack("Skip setup");
+    await person().click(screen.getByRole("button", { name: /^Paused/ }));
+    runSetup();
+    await settleReads();
+
+    await pressAndBack("Skip setup");
+
+    expect(lastView(shellCalls)).toBe("viewShown state:paused");
   });
 
   it("on the view a request held during it asked for", async () => {
