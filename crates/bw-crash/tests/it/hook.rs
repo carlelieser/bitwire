@@ -172,7 +172,7 @@ fn holding(folder: &Path, needle: &str) -> Vec<String> {
 
 #[test]
 fn a_token_in_a_panic_message_reaches_no_report() {
-    let dir = tempfile::tempdir().expect("temp dir");
+    let dir = crate::support::data_folder();
     let token = "c4ptur3-t0k3n-5e1f0d2a9b8c7e6f";
     std::fs::write(bw_core::paths::capture_token(dir.path()), token).expect("the token");
     let (reports, switch, _) = installed(dir.path());
