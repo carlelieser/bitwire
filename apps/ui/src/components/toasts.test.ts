@@ -26,6 +26,38 @@ describe("ToastQueue", () => {
     expect(messages(queue)).toEqual(["b", "c", "d"]);
   });
 
+  it("makes room with the oldest toast that has no action, so an Undo stays", () => {
+    const queue = new ToastQueue();
+    const undo = { label: "Undo", onClick: () => undefined };
+    queue.show({ message: "Added a", action: undo });
+    ["b", "c", "d"].forEach((message) => queue.show({ message }));
+
+    expect(messages(queue)).toEqual(["Added a", "c", "d"]);
+  });
+
+  it("drops the oldest when a toast with an action finds only toasts with one", () => {
+    const queue = new ToastQueue();
+    const undo = { label: "Undo", onClick: () => undefined };
+    ["a", "b", "c", "d"].forEach((message) => queue.show({ message, action: undo }));
+
+    expect(messages(queue)).toEqual(["b", "c", "d"]);
+  });
+
+  it("holds a toast without an action while three with one show, and shows it once one goes", () => {
+    const queue = new ToastQueue();
+    const undo = { label: "Undo", onClick: () => undefined };
+    const first = queue.show({ message: "a", action: undo });
+    ["b", "c"].forEach((message) => queue.show({ message, action: undo }));
+
+    queue.show({ message: "told" });
+    expect(messages(queue)).toEqual(["a", "b", "c"]);
+
+    queue.dismiss(first);
+    expect(messages(queue)).toEqual(["b", "c", "told"]);
+    vi.advanceTimersByTime(TOAST_MS);
+    expect(messages(queue)).toEqual([]);
+  });
+
   it("keeps the time left while hovered and resumes on leave", () => {
     const queue = new ToastQueue();
     const id = queue.show({ message: "Hold me" });

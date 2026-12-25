@@ -4,6 +4,7 @@
 
 pub mod capped;
 pub mod deadline;
+pub mod flaky_store;
 pub mod sign_in;
 pub mod stored;
 pub mod tap;
@@ -39,6 +40,19 @@ pub struct Download {
     pub trash: tempfile::TempDir,
 }
 
+/// A server holding the test's file at `PATH`, with the `digests` fields,
+/// and the file's bytes.
+async fn served(digests: Vec<DigestField>) -> (FaultServer, Vec<u8>) {
+    let server = FaultServer::start().await;
+    let body: Vec<u8> = (0..SIZE).map(|index| (index % 251) as u8).collect();
+    let resource = Resource {
+        digests,
+        ..Resource::new(body.clone())
+    };
+    server.serve(PATH, resource);
+    (server, body)
+}
+
 impl Download {
     pub async fn start(settings: impl FnOnce(Settings) -> Settings) -> Self {
         Self::serving(
@@ -51,13 +65,7 @@ impl Download {
     /// An engine on defaults changed by `settings`, and a file served with
     /// the `digests` fields.
     pub async fn serving(digests: Vec<DigestField>, settings: impl FnOnce(Settings) -> Settings) -> Self {
-        let server = FaultServer::start().await;
-        let body: Vec<u8> = (0..SIZE).map(|index| (index % 251) as u8).collect();
-        let resource = Resource {
-            digests,
-            ..Resource::new(body.clone())
-        };
-        server.serve(PATH, resource);
+        let (server, body) = served(digests).await;
         let clock = Arc::new(ManualClock::new(Timestamp(1_700_000_000)));
         let folder = tempfile::tempdir().expect("temp dir");
         let trash = tempfile::tempdir().expect("temp dir");
@@ -73,6 +81,7 @@ impl Download {
             credentials: Arc::new(MemoryCredentials::default()),
             random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
             trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
+            drives: Arc::new(bw_testkit::fakes::FakeDrives::default()),
         };
         let settings = settings(Settings {
             checkpoint_interval: Duration::from_secs(3_600),

@@ -4,6 +4,7 @@
 
 import { engineData, reasonOf } from "../engine/errors";
 import type { FailureDetail } from "../engine/rpc.gen";
+import { message } from "../i18n";
 import { failureWords } from "../request/credentials";
 import type { Busy } from "./model";
 
@@ -65,6 +66,9 @@ export function busyOf(error: unknown): Busy | undefined {
 /** The second line of a failed row. */
 export function probeFailure(error: unknown): string {
   const cause = engineData(error)?.error;
+  if (cause?.kind === "auth_required" && cause.detail === "sign_in_needed") {
+    return message("add-probe-sign-in-answer");
+  }
   const worded = (cause?.detail === undefined ? undefined : DETAILS[cause.detail]) ?? failureWords(error);
   if (worded !== undefined) {
     return worded;

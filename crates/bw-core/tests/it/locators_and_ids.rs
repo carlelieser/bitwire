@@ -109,7 +109,7 @@ fn file_url_on_another_machine_is_rejected() {
     for input in ["file://)tmp{a.orret", "file://server/share/a.torrent"] {
         let error = Locator::parse(input).unwrap_err();
 
-        assert_eq!(error.kind, LocatorErrorKind::RemoteFile, "{input}");
+        assert_eq!(error.kind, LocatorErrorKind::NetworkPath, "{input}");
     }
 }
 
@@ -178,6 +178,25 @@ fn an_unspecified_address_names_no_host_in_any_form() {
 
     assert_eq!(unspecified(&named), [true; 8]);
     assert_eq!(unspecified(&hosts), [false, false, false, false]);
+}
+
+#[test]
+fn a_link_formatted_for_debugging_shows_no_login() {
+    let with_login = Locator::parse("https://ann-us3r:pa55-s3cret@example.com/file.bin").expect("a link");
+    let with_user = Locator::parse("https://ann-us3r@example.com/file.bin").expect("a link");
+    let bare = Locator::parse("https://example.com/file.bin").expect("a link");
+
+    let shown = [&with_login, &with_user, &bare].map(|link| format!("{link:?}"));
+
+    for text in &shown {
+        assert!(!text.contains("ann-us3r"), "{text}");
+        assert!(!text.contains("pa55-s3cret"), "{text}");
+        assert!(text.contains("https://example.com/file.bin"), "{text}");
+        assert!(text.contains("password: <redacted>"), "{text}");
+    }
+    assert!(shown[0].contains("user: Some(<redacted>)"), "{}", shown[0]);
+    assert!(shown[1].contains("user: Some(<redacted>)"), "{}", shown[1]);
+    assert!(shown[2].contains("user: None"), "{}", shown[2]);
 }
 
 #[test]

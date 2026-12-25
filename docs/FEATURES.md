@@ -187,6 +187,7 @@ menu-bar icon, or the Dock icon. Windows and Linux tray icons accept no drops.
   in as its path, which the engine accepts or refuses in the row's status. The
   drop opens the add dialog where F-5.1 says: a sheet while the main window is
   open, the standalone window otherwise.
+- Opening a link, a text file of links, or a file an installed adapter accepts with Bitwire, from the file manager's **Open with** or a double-click where Bitwire is that type's app, acts as a drop on the Dock icon on every system, whether Bitwire is running or not, except that links and files passed to Bitwire when it starts always open the add dialog, even with **Skip the add dialog** on, since another program chose them; on macOS, one opened with Bitwire from Finder or another app arrives as a drop on the Dock icon and follows **Skip the add dialog** as a drop does. A file Bitwire can tell isn't on one of this computer's own drives (on Windows, a network share, a mapped network drive, or a drive whose kind can't be read; anywhere, a `file:` link that names another computer) isn't opened, and a toast says so; on macOS and Linux, a share mounted as a folder opens like any other file. The add dialog opens where F-5.1 says, and an open window comes to the front. Bitwire is listed under **Open with** for those kinds, and is the default only for an adapter's own type (`.torrent`) when no other app claims it or the person chooses it; it is never made the default for `.txt`. This is not built yet on Linux and Windows (#430): until it is, Bitwire isn't listed under **Open with** there, and only a program or a command that starts Bitwire with a link or file opens the add dialog.
 - **Accept:** dropping a link and a 10-line `.txt` opens the add dialog with 11 entries.
 
 ### F-1.4 Browser capture — `MVP` · FR-A2, FR-A3
@@ -425,7 +426,7 @@ RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
 
 ### F-2.5 Proxies — `MVP` · FR-T11
 
-Proxies are decided as this section says, but built only in part (see [TODO](TODO.md)): for now a manual HTTP, HTTPS, or SOCKS5 proxy works when set with `bitwire config set` (`proxy.mode manual`, `proxy.manual.host`, `proxy.manual.port`), with the bypass list (`proxy.bypass`), without a sign-in; the update check doesn't use the proxy yet and connects directly; the system proxy, credentials, and Settings → Proxies are not built yet, so with `proxy.mode` left at its default every connection goes direct.
+Proxies are decided as this section says, but built only in part (see [TODO](TODO.md)): for now a manual HTTP, HTTPS, or SOCKS5 proxy works when set in Settings → Proxies or with `bitwire config set` (`proxy.mode manual`, `proxy.manual.host`, `proxy.manual.port`), with the bypass list (`proxy.bypass`), without a sign-in; the update check doesn't use the proxy yet and connects directly; the proxy sign-in in Settings, **Test proxy**, and the system proxy are not built yet, so with `proxy.mode` left at its default every connection goes direct.
 
 - System proxy by default, including PAC/WPAD through the OS resolver
   (WinHTTP, CFNetwork, the XDG desktop portal; `*_PROXY` environment
@@ -470,7 +471,9 @@ Bearer), TLS insecure opt-out (explicit, per host).
   `job.refreshSource` link that holds them is refused, and while a job
   has credentials, so is one on another origin. A job added before
   this keeps its link's login only until the engine next opens or tries
-  it, which moves the login into its credentials.
+  it, which moves the login into its credentials and then clears the old
+  copy from the engine's files and its pre-upgrade backups (ARCHITECTURE
+  §7.3).
 - **Upgrades.** Credentials of an `http` link also go where a redirect
   only upgrades it: `https` on the same host, both on their scheme's
   default port (`http://host/` to `https://host/`). No other origin gets
@@ -1697,6 +1700,7 @@ The Start failed screen adds one action for the cause the engine reports:
 | Migration failed or database corrupt | **Restore backup** (`bitwired --restore-backup`); shown only when a `bitwire.db.pre-<schema>` backup exists |
 | Database newer than this engine | Message "This version is older than your data. Update Bitwire." with **Check for updates**; no restart offered |
 | Managed policy cannot be applied (exit status 79) | Message "Your organization's policy for Bitwire can't be applied: {reason}. Contact your administrator.", the reason naming the policy file or registry key and the setting at fault (for a file, its line and column), never what the setting holds; **Restart engine** reads the policy again once an administrator has fixed it |
+| Data folder another user's, not private, or one others can change (exit status 80 to 83) | The sentence for the cause from F-7.3's list, naming the data folder ([ARCHITECTURE §9.1](ARCHITECTURE.md#91-transport)) |
 | Data folder not writable | **Reveal data folder** |
 | Engine binary missing or corrupt | **Reinstall Bitwire** (opens the download page) |
 
@@ -1747,6 +1751,40 @@ position, text, and action for each message.
 - A surface's own content never reports through a toast or OS notification.
 - Modal alert dialogs are reserved for destructive confirmations (Cancel,
   Remove with the delete-file question, F-3.2).
+- An action whose outcome is unknown, because the connection to the engine
+  closed before the engine answered (the shell marks its rejection
+  `outcome: "unknown"`, [ARCHITECTURE §10.1](ARCHITECTURE.md#101-desktop-tauri-2)),
+  shows where that action's failure would show (toast or inline), in the
+  warning style, never as a failure, and with no retry button: a retry could
+  repeat an action that happened. By kind:
+  - Add: "Bitwire lost its connection to the engine before hearing back, so
+    {n} downloads may or may not have been added. Check the list once it
+    reconnects, before adding them again." For one: "…so {name} may or may
+    not have been added. …"; for one whose name is not known, "1 download".
+  - Job action: "Bitwire lost its connection to the engine before hearing
+    back, so {name} may or may not have been {paused / resumed / removed /
+    moved / retried / restarted / re-downloaded}. Check it once Bitwire
+    reconnects." For several: "{n} downloads may or may not have been
+    {verb}." A move or removal sent in runs counts in {n} only the run that
+    was lost; the runs never sent are told in the same toast, "{m} more
+    weren't {verb}." ("1 more wasn't {verb}." for one), and the runs already
+    done are not counted.
+  - Settings change: "Bitwire lost its connection to the engine before
+    hearing back, so {setting} may or may not have been saved. Check it once
+    Bitwire reconnects." {setting} is the row's label; the row then shows what
+    the engine reports after it reconnects.
+  - A welcome step's write: "Bitwire lost its connection to the engine before
+    hearing back, so {step}'s choices may or may not have been saved. Check
+    them once Bitwire reconnects." {step} is the step's name; the alert keeps
+    **Try again** and never says the settings haven't changed.
+  - Anything else, Reset all settings and Restore defaults among them:
+    "Bitwire lost its connection to the engine before hearing back, so it
+    can't tell whether that worked. Check once it reconnects."
+- A call the shell never sent, because the connection had already closed or
+  the write failed, is a failure the window states as one: it was not done.
+- Restart engine whose stop fails leaves the engine running and the window as
+  it was, with a toast where Restart was pressed: "Bitwire couldn't restart
+  the engine: {reason}. It's still running."
 
 **Engine errors.** A refused call reaches the window as the engine's code,
 message, and data ([ARCHITECTURE §9.3](ARCHITECTURE.md#93-errors)), never as
@@ -2035,8 +2073,11 @@ the code and data.
 | `⌘/Ctrl+C` | Copy URL(s) |
 | `⌘/Ctrl+E` | Edit |
 
-With two or more rows selected, the detail pane shows "{n} selected",
-combined size and progress, and buttons for every applicable action.
+With two or more rows selected, the detail pane shows "{n} selected" ({n} in the
+system's number format), combined size and progress, and buttons for every
+applicable action, in the context menu's order and groups, with **Cancel…** and
+**Remove…** last; those that don't fit its width go into a **More** menu button
+at the end, and none is left out.
 
 **Row action button:** one icon button at the end of the State column,
 visible while the row is hovered, focused, or selected:
@@ -2210,7 +2251,8 @@ are not updated until scrolled into view.
    for batch, Done, or Failed with reason.
 5. **Details**: Folder (path, **Reveal**), URL (**Copy**), Queue, Category,
    Added, Completed, Type (MIME), Resumable (Yes or No, from range support).
-   With `folderKept`, an info line under the folder: "Saved here: the
+   The Folder row's **Reveal** shows the job's file, as the row's does, so it
+   is off while the job has no folder or no file to show. With `folderKept`, an info line under the folder: "Saved here: the
    {category} category's folder path would be too long." ({category} the
    category's label, else its id)
 6. **Plugin panels** (v0.2): one section per plugin `jobPanels` entry whose
@@ -2562,7 +2604,7 @@ Linux shows neither; no standard interface covers them.
 
 | Property | Value |
 | --- | --- |
-| Window | Separate, 760 × 560 pt, centered, single instance; opened by `⌘,` / `Ctrl+,`, the tray, or the app menu; opening it while it is open brings it to the front with focus, by the system's activation request where focus is guarded (Wayland's `xdg-activation`), and asks for attention if even that is refused. The same holds for the main window and the standalone add window. On Linux this is built when the window is opened by starting Bitwire again (from the app launcher or a terminal), from the tray, or by clicking a Bitwire notification, each asking for attention where the desktop gives no way to come to the front; but not yet from inside Bitwire: until it is, a menu item or shortcut such as `Ctrl+,` may leave an open window behind the others, without asking for attention, on desktops that guard focus (GNOME and other Wayland desktops). |
+| Window | Separate, 760 × 560 pt, centered, single instance; opened by `⌘,` / `Ctrl+,`, the tray, or the app menu; opening it while it is open brings it to the front with focus, by the system's activation request where focus is guarded (Wayland's `xdg-activation`), and asks for attention if even that is refused. The same holds for the main window and the standalone add window. On Linux this is built when the window is opened by starting Bitwire again (from the app launcher or a terminal), by opening a link or file with Bitwire, from the tray, or by clicking a Bitwire notification, each asking for attention where the desktop gives no way to come to the front; but not yet from inside Bitwire: until it is, a menu item or shortcut such as `Ctrl+,` may leave an open window behind the others, without asking for attention, on desktops that guard focus (GNOME and other Wayland desktops). |
 | Layout | Section list on the left (200 pt) with a search field filtering settings; section content on the right |
 | Saving | Every change applies immediately; no Save button. Text and number fields apply on blur or `Enter` |
 | Invalid value | Field message, error, under the field; the previous value stays |
@@ -2577,7 +2619,7 @@ Linux shows neither; no standard interface covers them.
 | --- | --- | --- | --- |
 | Download folder | Path, **Choose…** | OS Downloads folder | `storage.default_dir` |
 | Sort into category folders | Switch | Off | `storage.sort_by_category` |
-| Launch at login | Switch | Off | client |
+| Launch at login | Switch | Off | `system.launchAtLogin`, the system's own item |
 | Skip the add dialog | Switch | Off | client |
 | Clipboard monitor | Switch; when on, an extension tag list | Off; `.iso .zip .dmg .exe .msi .7z .rar` | `clipboard.enabled`, `clipboard.extensions` |
 | Check for updates automatically | Switch, channel select (Stable, Beta), **Check now** with result text under it | On, Stable | `update.check`, `update.channel` |
@@ -2601,6 +2643,13 @@ switch is on. A newer release downloads by itself; then the status bar says
 | Built without an update key | "This build doesn't get updates." |
 
 The offer shows the version's release notes as plain text, their first 12 lines, then **Full release notes**, which opens the release's page; a version without notes shows the link alone. This is not built yet: until it is, the offer shows no release notes.
+
+Launch at login: the switch shows the system's own login item, read from the system each time Settings opens, never a stored setting ([ARCHITECTURE §10.1](ARCHITECTURE.md#101-desktop-tauri-2)). The shell reads, sets and opens it; the row and these texts are not built yet and land with the welcome flow's startup step (W5):
+
+- macOS, under the switch: "macOS lists this in System Settings → General → Login Items, under Allow in the Background."
+- macOS, when macOS still needs the person's approval after they turn the switch on: the switch stays off, and under it, in the info style: "macOS needs you to allow Bitwire in Login Items before it can start at login." with the button **Open Login Items**, which opens that pane. The line goes once the switch next reads on.
+- Windows, when Windows refuses to clear Task Manager's "disabled" mark as the switch turns on: the switch stays off, and under it, in the info style: "Windows is keeping Bitwire from starting at login. Turn it on in Task Manager → Startup apps." No button.
+- Windows, Task Manager's "disabled" mark alone: it is the person's own choice, and turning the switch on clears it, so with only that mark the switch reads plain off with no line. The line above shows whenever a fresh read finds Windows actually holding Bitwire off (a policy, or a mark that cannot be cleared), as a fourth state, `blocked`, if a read alone can tell; if it cannot, the line shows only right after the refused attempt. The mark itself is read, and reads plain off; what a read cannot prove is whether clearing it would be refused, and nothing probes by writing. Two reads that write nothing could suggest it, opening the mark's key for writing and the policy that has Windows skip the run list, but neither is used, and neither has run on Windows. So the status keeps its three states until #442, and the line shows only right after the refused attempt, as `keptOff` ([ARCHITECTURE §10.1](ARCHITECTURE.md#101-desktop-tauri-2)).
 
 **Appearance** (client)
 
@@ -2766,12 +2815,12 @@ policy." The same sentences stand under a locked row in Settings.
 
 | Setting | Control | Default | Key |
 | --- | --- | --- | --- |
-| Mode | Radio: System, Manual, None | System | `proxy.mode` |
-| Type, host, port | Select (HTTP, HTTPS, SOCKS5), text, number; Manual only | — | `proxy.manual.type`, `.host`, `.port` |
-| Username, password | Text, password; stored via `CredentialPort` | — | keychain |
+| Mode | Radio: System, Manual, None; info line under it for System (the system's proxy, its configuration script, none, or unreadable); help "Changes apply to new connections at once, including those of downloads already running."; "Update checks use this computer's proxy settings, not these, for now." until the update check follows Bitwire's proxy setting. This is not built yet: until the system proxy is, the info line for System reads "Bitwire doesn't use this computer's proxy settings yet, so downloads connect directly." | System | `proxy.mode` |
+| Type, host, port | Select (HTTP, HTTPS, SOCKS5), text, number; shown for Manual only; "Enter a host name or address, such as proxy.example.com.", "Enter a port from 1 to 65535.", and for a port the engine won't use "That port can't be used for a proxy. Enter another port."; Manual takes effect once both are valid ("Enter the proxy's host and port to use it."); "A host or port typed without the other stays in its field until Settings closes, and isn't used." | — | `proxy.manual.type`, `.host`, `.port` |
+| User name, password | Text, password; Manual only; a saved password reads "Saved" with **Clear** and is never shown; stored via `CredentialPort`. This is not built yet: until it is, Settings has no User name or Password rows. | — | keychain |
 | Resolve DNS through proxy | Switch, SOCKS5 only | On | `proxy.remote_dns` |
-| Bypass | Text area, one host per line | Empty | `proxy.bypass` |
-| **Test proxy** | Button; result as an inline alert under it: success ("Connected in 84 ms") or error with the reason | — | — |
+| Bypass | Text area, one per line: a host, `*.domain` or `.domain`, an address, or a CIDR range; loopback always goes direct; at most 256; shown for System and Manual; "Downloads from these go directly, not through the proxy."; "Line {n} isn't a host, a *.domain, an address, or an address range."; "There can be at most 256 bypass entries." | Empty | `proxy.bypass` |
+| **Test proxy** | Button; connects through the settings in force to `example.com:443` within 10 s; result as an inline alert under it: "Connected through the proxy in 84 ms.", "This connection goes directly, not through a proxy.", or the reason it failed. This is not built yet: until it is, Settings has no **Test proxy** button. | — | — |
 
 **Browser integration:** *Show the add dialog for captured downloads*
 (select: Always, Only when needed, Never; default Only when needed;
@@ -4016,14 +4065,15 @@ when rows are checked or unchecked.
 When on, a single URL from paste, the clipboard toast, or drag and drop is
 added with resolved defaults and confirmed by the Quick add toast. Deep
 links always open the dialog, and so do `⌘/Ctrl+N` and the tray's **Add
-download…**, which ask for the dialog. The defaults are the dialog's: the
-remembered queue, and the folder that folder resolution gives. The dialog
-opens instead when the text holds several entries or a line that isn't a
-URL, when the URL is already a job (which only the dialog's **Skip / Add
-again / Replace** can answer), when the dialog is already open (the entry
-joins its list), and when the engine refuses the add (the dialog then shows
-why). **Undo** removes the job and its unfinished data, as **Remove** does,
-and says so in a toast if the engine refuses.
+download…**, which ask for the dialog. Links and files passed to Bitwire
+when it starts always open the dialog (F-1.3). The defaults are the
+dialog's: the remembered queue, and the folder that folder resolution gives.
+The dialog opens instead when the text holds several entries or a line that
+isn't a URL, when the URL is already a job (which only the dialog's **Skip /
+Add again / Replace** can answer), when the dialog is already open (the
+entry joins its list), and when the engine refuses the add (the dialog then
+shows why). **Undo** removes the job and its unfinished data, as **Remove**
+does, and says so in a toast if the engine refuses.
 
 **Captured downloads:** Settings → Browser integration → *Show the add
 dialog for captured downloads*: **Always**, **Only when needed** (default:
@@ -4052,7 +4102,7 @@ bitwire config set connections.per_job 12
   `engine restart`), `integrate`, and from
   v0.2 `rule`, `plugin` (including `plugin action` and `plugin run`), and
   `job answer`; plus `completions`.
-- Of these, `config`, `ls`, `show`, `pause`, `resume`, `retry`, `rm`, `mv`, and `limit` are built; the others are not yet (see [TODO](TODO.md)): until they are, `bitwire` refuses them as unrecognized subcommands, exit `2`.
+- Of these, `config`, `ls`, `show`, `pause`, `resume`, `retry`, `rm`, `mv`, and `limit` are built, and `add` without its duplicate question on a terminal and without `--name`, `--header`, `--user`, `--paused`, and `--private` (it asks no question: `--on-duplicate` decides, `skip` when left out); the others are not yet (see [TODO](TODO.md)): until they are, `bitwire` refuses them as unrecognized subcommands, exit `2`.
 - Exit codes: `0` success, `1` failure, `2` usage, `3` engine unavailable, `4` checksum mismatch, `130` interrupted.
 - Shell completions for bash, zsh, fish, PowerShell.
 
@@ -4067,7 +4117,7 @@ bitwire config set connections.per_job 12
 | Units | Output uses IEC units (`4.4 GiB`, `24.3 MiB/s`) so scripts read exact values. Input: `K`, `M`, `G` decimal; `Ki`, `Mi`, `Gi` binary; rates per second |
 | Job references | Full ULID or a prefix of 4 to 26 characters, in either case, which the engine matches against every job; an ambiguous prefix exits `2` listing up to 10 candidates (id and name, then `and more`), and one that matches none is `error: no download matches {prefix}`, exit `2`; text that cannot be an id is `error: '{text}' is not a download's id` / `hint: give 4 to 26 characters of its id, as 'bitwire ls' prints it.`, exit `2`. Every job id the CLI prints is cut to the shortest prefix that tells its job apart from every other job (the engine's `idPrefixLength`, `job.list` with `fields: "withPrefix"`), and to at least 8 characters, so it resolves unless a job added since shares it |
 | Errors | `error: {message}`, optionally followed by `hint: {fix}` |
-| Engine unavailable | The CLI starts the engine unless `--no-spawn`. With `--no-spawn` and no engine: `error: Bitwire engine isn't running.` / `hint: run the command without --no-spawn to start it.`, exit `3`. An engine the CLI cannot start: with no such program, `error: Bitwire can't start the engine: {program}: {reason}` / `hint: install bitwired beside bitwire or on the PATH.`; with a data folder it cannot create, `error: Bitwire can't create the engine's data folder {folder}: {reason}` / `hint: pass --data-dir with a folder you may write to.`; with any other refusal of the system, such as a program that may not be run, the error line alone; exit `3`. An engine the CLI started that ends before it listens ends the wait at once: `error: the engine didn't start: {its kind's meaning}: {the reason it marked on stderr}` (ARCHITECTURE §12.4 *A refused start*), or its exit status's meaning (F-5.1 *Engine connection*) when it marked none; what else it said, such as a notice, is shown with `-v` as `bitwire: the engine said: {line}`; with a hint by that status (invalid settings: correct the setting it names; managed policy: ask the administrator; newer data: update Bitwire), exit `3`. One that ends because another engine holds the data folder (exit `3`), and an engine that closes the connection before it answers the hello, are no failure: that engine is still starting or on its way out (ARCHITECTURE §2), so the CLI keeps trying the endpoint and starts the engine again 500 ms after each such end, until one holds the lock and listens; if the wait ends while another still holds the folder it says `error: an engine holds {data folder} but does not listen at {endpoint}`, exit `3` |
+| Engine unavailable | The CLI starts the engine unless `--no-spawn`. With `--no-spawn` and no engine: `error: Bitwire engine isn't running.` / `hint: run the command without --no-spawn to start it.`, exit `3`. An engine the CLI cannot start: with no such program, `error: Bitwire can't start the engine: {program}: {reason}` / `hint: install bitwired beside bitwire or on the PATH.`; with any other refusal of the system, such as a program that may not be run, the error line alone; exit `3`. An engine the CLI started that ends before it listens ends the wait at once: `error: the engine didn't start: {its kind's meaning}: {the reason it marked on stderr}`, each folder the reason names by its role written as the folder this run asked for, so `could not create the data folder` names it in full (ARCHITECTURE §12.4 *A refused start*), or its exit status's meaning (F-5.1 *Engine connection*) when it marked none; what else it said, such as a notice, is shown with `-v` as `bitwire: the engine said: {line}`, its folders written so too; with a hint by that status (invalid settings: correct the setting it names; managed policy: ask the administrator; newer data: update Bitwire), exit `3`. One that ends because another engine holds the data folder (exit `3`), and an engine that closes the connection before it answers the hello, are no failure: that engine is still starting or on its way out (ARCHITECTURE §2), so the CLI keeps trying the endpoint and starts the engine again 500 ms after each such end, until one holds the lock and listens; if the wait ends while another still holds the folder it says `error: an engine holds {data folder} but does not listen at {endpoint}`, exit `3` |
 | Waiting for the engine | An engine the CLI started is tried every 100 ms for up to 30 s. A connection and its hello may take 5 s, and each call 30 s; past either the command ends with `error: {what} got no answer within {n} s`, exit `3`. An engine that refuses the token the CLI read is tried again, as it may have just rotated it; a token the CLI may not read is `error: Bitwire can't read the engine's access token {path}: {reason}`, exit `3`, never "isn't running" |
 | Confirmations | On a TTY: `{question} [y/N]`, default No. Off a TTY without `--yes`: `error: refusing to {action} without --yes`, exit `2` |
 | Partial failure | One `error:` line per failed job, with its `hint:` line when it has one, then `{Verb} {k} of {n}.`, exit `1` |
@@ -4076,7 +4126,7 @@ bitwire config set connections.per_job 12
 
 | Command | Human output and behavior |
 | --- | --- |
-| `add <url>…` | `Added 01HF8Q2K  big.iso  4.4 GiB → ~/iso  [night]`. Duplicates: TTY prompt *skip / add again / replace*; otherwise `--on-duplicate skip\|add\|replace`, default `skip`, printing `Skipped big.iso (already 01HF8Q2K)` with exit `0`. Flags: `--dir`, `--name`, `--queue`, `--checksum`, `--header`, `--user`, `--paused`, `--private` |
+| `add <url>…` | `Added 01HF8Q2K  big.iso  4.4 GiB → ~/iso  [night]`: an unknown size is left out (`Added 01HF8Q2K  big.iso → ~/iso`), `[queue]` is shown only when it is not the default queue, and the home folder is written `~`; `--json` prints the `job.add` result, the folder in full. Duplicates: TTY prompt *skip / add again / replace*; otherwise `--on-duplicate skip\|add\|replace`, default `skip`, printing `Skipped big.iso (already 01HF8Q2K)` with exit `0`. Each link is sent with an add key of its own, so a reply lost to a dropped connection is sent again once, with the same keys, and adds nothing twice; a random source that fails ends the command before anything is sent, exit `1`. With several links, a link the engine refuses is that link's `error: {link}: {reason}` and the others are added, per *Partial failure*; with one, its reason alone, exit `2` for a link no protocol takes. `--dir` is sent as an absolute folder, a relative one from where the command runs. `--checksum` is one file's: with several links it is `error: --checksum is one file's, so it takes one link` / `hint: add each link with its own checksum in a command of its own.`, exit `2`, before the engine is asked. Flags: `--dir`, `--name`, `--queue`, `--checksum`, `--header`, `--user`, `--paused`, `--private` |
 | `ls` | Non-terminal jobs by default; `--all` adds history; `--limit N`. Filters: `--state downloading\|queued\|waiting\|paused\|completed\|failed`, `--queue`, `--category`, `--search`. Columns `ID` (the shortest prefix unique among all jobs, at least 8 characters, as every printed id is), `NAME`, `SIZE`, `PROGRESS`, `SPEED`, `ETA`, `STATE`; names truncated in the middle on a TTY, untruncated when piped. `SPEED` and `ETA` are decided but not yet filled: until live rates reach the CLI, they print `-` for every job and `--json` leaves them out. `STATE` reads `downloading`, `queued`, `waiting`, `paused`, `completed`, or `failed`. `--state` takes those names, repeated or comma-separated; `--queue` takes a queue's name ignoring case; one that names no queue is `error: no queue named {name}` / `hint: run 'bitwire queue ls' to list them.`, exit `2`. No rows: `No downloads.` on stderr, empty stdout |
 | `show <id>` | Detail pane sections as text: Overview, Sources, Connections, Checksums, Request (names only: `(values hidden)` for headers, `(hidden)` after a sign-in's scheme), and the last 20 log lines; an empty section reads `none`; `--log` prints the full log; when the engine or the tail left earlier entries out, `(earlier entries are not shown)` comes first. A log line is `{UTC time}  {level}  {event words}[: message]` |
 | `pause <job>…`, `resume <job>…`, `retry <job>…` | One line per job: `Paused 01HF8Q2K big.iso`, `Resumed …`, `Retried …`. A job the command does not apply to in its state is `error: {id} can't be paused while completed`; one the engine no longer has, `error: {id} is gone` |
@@ -4163,8 +4213,8 @@ end. Its rows carry
 - A job is named as everywhere (*Job references*); each reference is resolved before anything changes, and a job named twice is changed once. A reference that fails is that input's failure. With one input it ends the command with its own status (`2` for text that is no id, an ambiguous prefix, or one that matches none); with several, the others still go through, each failure is an `error:` line, and the last line is `{Verb} {k} of {n}.` on stderr, exit `1`. `-q` keeps the `error:` lines and the status.
 - Every id printed, in a line or an error, is cut as *Job references* says; the lengths are read after the command, and for `rm`, before the removal.
 - `rm`: off a terminal without `--yes` it ends before the engine is asked (exit `2`). A download that is not finished and no `--cancel` is `error: {id} isn't finished` / `hint: add --cancel to remove it and delete its partial data.`, exit `2`, and nothing is removed; each reference that matches nothing is told before it. Every reference is resolved first; each that matches nothing prints its `error:` line, and its `hint:` line when it has one, before the question, which asks only about the downloads matched, and when none matched there is no question. The question is `Remove {n} downloads: {what happens}? [y/N]`, or `Remove 1 download: {what happens}? [y/N]` for one, where what happens is `keep finished files` or `move finished files to the Trash` and, for unfinished downloads, `delete the partial data of {k}`; anything but `y` or `yes` says `Nothing removed.` on stderr and exits with the status of the references that failed (`2`), else `0`. Finished and unfinished downloads are removed in two `job.remove` calls, each naming its group. A removed job whose data the disk would not let go is an `error:` line (`{id} was removed, but its data stays where it was`).
-- `limit`: a speed is a number with an optional unit per second, in either case: `K`, `M`, `G` decimal and `Ki`, `Mi`, `Gi` binary, with an optional `B` and `/s` (`5M`, `512Ki`, `1.5GB/s`); a bare number is MB/s, as in the palette. The byte mark is `B` only: `5Mb` is `error: '5Mb' is not a speed` / `hint: Bitwire's speeds are in bytes: use 5M or 5MB, or off.`, exit `2`. A limit of 0 is `error: a limit of 0 would stop every download` / `hint: use 'bitwire limit off' to remove the limit, or 'bitwire pause' to stop downloads.`, exit `2`. A speed above 100 GB/s is `error: '{text}' is out of range` / `hint: give a speed of at most 100 GB/s, or off.`, exit `2`. `off` removes the limit. Setting prints `Limit set to 4.8 MiB/s` or `Limit removed`, and with `--queue`, `Limit of queue night set to 4.8 MiB/s`. A speed that is none is `error: '{text}' is not a speed` / `hint: give a number with a unit per second, such as 5M or 512Ki, or off.`, exit `2`, before the engine is asked; one the engine refuses prints its reason, exit `2`. Without a speed, a table `LIMIT`, `SPEED` of `all downloads` and each `queue {name}`; `--queue` prints only that queue.
-- Exit codes of a failed call, from the engine's typed error: a value or reference it refuses (`invalid_params`, `invalid_input`, `not_found`) is `2`; a connection that fails or goes unanswered is `3`; any other error is `1`.
+- `limit`: a speed is a number with an optional unit per second, in either case: `K`, `M`, `G` decimal and `Ki`, `Mi`, `Gi` binary, with an optional `B` and `/s` (`5M`, `512Ki`, `1.5GB/s`); a bare number is MB/s, as in the palette. The byte mark is `B` only: `5Mb` is `error: '5Mb' is not a speed` / `hint: Bitwire's speeds are in bytes: use 5M or 5MB, or off.`, exit `2`. A limit of 0 is `error: a limit of 0 would stop every download` / `hint: use 'bitwire limit off' to remove the limit, or 'bitwire pause' to stop downloads.`, exit `2`. A speed above 0 but below 1 B/s, such as `0.5B`, is `error: '{text}' is below 1 B/s` / `hint: give at least 1 B/s, or off to remove the limit.`, exit `2`, before the engine is asked. A speed above 100 GB/s is `error: '{text}' is out of range` / `hint: give a speed of at most 100 GB/s, or off.`, exit `2`. `off` removes the limit. Setting prints `Limit set to 4.8 MiB/s` or `Limit removed`, and with `--queue`, `Limit of queue night set to 4.8 MiB/s`. A speed that is none is `error: '{text}' is not a speed` / `hint: give a number with a unit per second, such as 5M or 512Ki, or off.`, exit `2`, before the engine is asked; one the engine refuses prints its reason, exit `2`. Without a speed, a table `LIMIT`, `SPEED` of `all downloads` and each `queue {name}`; `--queue` prints only that queue.
+- Exit codes of a failed call, from the engine's typed error: a value, link, or reference it refuses (`invalid_params`, `invalid_input`, `not_found`, `unsupported_locator`) is `2`; a connection that fails or goes unanswered is `3`; any other error is `1`.
 - `--json`: `pause`, `resume`, `retry`, and `mv` print the `job.pause`, `job.resume`, `job.retry`, `job.move` result exactly (with inputs that failed, the result of the others, then the failures on stderr and exit `1`); `limit N` prints the `engine.setLimits` result, or with `--queue` the `queue.update` result. `rm` prints one `job.remove` result that adds up its two calls (`api/cli/rm.json`), and `limit` with no speed `{"download", "queues"}` (`api/cli/limit.json`: `download` is bytes per second or `null`, left out with `--queue`, and `queues` are `queue.list`'s views).
 
 `--help` groups commands as Downloads (`add`, `get`, `ls`, `show`),
@@ -4292,6 +4342,11 @@ binary. Credentials use the file vault; no browser integration is registered.
 - "Forget job" removes its history row, request context, and audit events.
   What Bitwire writes to its logs (its log files, and its processes' output when another Bitwire process or the system keeps it as a log) and to the diagnostics bundle identifies a job by its id and host only, never its link's path, its name, a file's name, a header, or a sign-in name; a path of Bitwire's own is written there with the home folder as `~` (`%USERPROFILE%` on Windows). A message to the person, such as the engine's refusal to start, names the full path of the file it is about so they can find it; the app or the CLI that started the engine shows that message, and writes it to a log only with the home folder as `~`. A job's own log, shown in its Log tab, is the job's and is removed with it. What the CLI prints, a refusal's full path included, goes only where its output is sent: a terminal, a file, or a service manager's journal or mail when the person runs it from one.
 - Private jobs (`--private`): no history entry after completion, no host profile, no origin URL in the file marker. A filename template's `{counter}` still advances for a private download, which records that a file was named, never which. This is not built yet: until it is, `--private` is not an option, and every job keeps its history.
+- Bitwire's data folder, which holds your downloads list, settings, sign-in token, logs, and crash reports, can be opened only by your own account on this computer: Bitwire makes it so when it starts, and doesn't start if it can't. When it doesn't start for its data folder, it says why, naming the folder, as the app's Start failed screen and the CLI's `error:` line:
+  - "Bitwire can't use its data folder, {path}, because it belongs to another user of this computer."
+  - "Bitwire didn't start because it couldn't make its data folder, {path}, private to your account: {reason}."
+  - "Bitwire didn't start because its data folder, {path}, is on a drive that can't keep it private to your account. Choose a folder on another drive."
+  - "Bitwire didn't start because other people on this computer can change its data folder, {path}. Choose a folder inside your home folder, or have its permissions set so only your account can change it."
 - **Accept:** after forgetting a job, its URL and filename appear nowhere in the database or logs; NFR-S7 verification passes.
 
 ---

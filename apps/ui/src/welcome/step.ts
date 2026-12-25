@@ -24,6 +24,8 @@ export interface WelcomeStepSpec {
   id: string;
   /** Read when the step draws, since the window's language is set just before the first render. */
   title: () => string;
+  /** The step's name, as a sentence about its choices gives it. */
+  name: () => string;
   Content: Component<StepProps>;
   /** The word on the forward button where it is not **Continue**; **Done** replaces it on the last step. */
   forwardLabel?: () => string;

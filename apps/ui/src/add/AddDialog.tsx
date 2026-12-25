@@ -141,6 +141,7 @@ function AddBody(props: AddBodyProps) {
           </InlineAlert>
         )}
       </Show>
+      <Show when={form.unknownOutcome()}>{(warning) => <InlineAlert severity="warning">{warning()}</InlineAlert>}</Show>
       <InputField form={form} />
       <Rejected lines={form.rejected()} />
       <Show when={form.count() > 0}>

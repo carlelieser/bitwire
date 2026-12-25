@@ -97,20 +97,6 @@ pub fn show_welcome(app: AppHandle) -> Result<(), String> {
     run_setup_again(&app, &Activation::by(Trigger::Menu)).map_err(|error| error.to_string())
 }
 
-/// A second start of the app brings the main window forward, on the main
-/// thread, with the activation token it passed on, `--hidden` or not; its
-/// other arguments are unused.
-pub fn on_second_start<R: Runtime>(app: &AppHandle<R>, argv: Vec<String>) {
-    let activation = activation::second_start(argv).activation;
-    let target = app.clone();
-    if app
-        .run_on_main_thread(move || show(&target, &activation))
-        .is_err()
-    {
-        crate::logged::said("can't show the main window");
-    }
-}
-
 pub fn toggle<R: Runtime>(app: &AppHandle<R>) {
     let is_open = main(app).is_some_and(|window| {
         window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false)

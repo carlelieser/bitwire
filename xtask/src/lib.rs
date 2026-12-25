@@ -28,6 +28,9 @@ pub use metadata::MetadataError;
 
 /// Checks the workspace at `manifest_path` against the dependency rules in
 /// `docs/ARCHITECTURE.md` §3.
+///
+/// It sees the workspace's members only: `fuzz/`, excluded from the
+/// workspace, is outside the layer rule.
 pub fn check_layers(manifest_path: &Path) -> Result<Vec<Violation>, MetadataError> {
     let workspace = metadata::load(manifest_path)?;
     Ok(layers::check(&workspace))

@@ -9,3 +9,43 @@ settings-run-setup-again = Run setup again
 # $reason (the shell's reason) Without its closing period: the message ends the sentence.
 settings-run-setup-failed = Bitwire couldn't open setup: { $reason }.
 settings-run-setup-restart-first = Restart the engine first, then run setup again.
+
+## A change whose connection closed before the engine answered (P-122).
+
+# $setting (label) The row's label.
+settings-unknown-outcome = Bitwire lost its connection to the engine before hearing back, so { $setting } may or may not have been saved. Check it once Bitwire reconnects.
+
+## Settings → Proxies (FEATURES F-2.5, F-5.1).
+
+settings-proxies = Proxies
+settings-proxy-mode = Mode
+settings-proxy-mode-system = System
+settings-proxy-mode-manual = Manual
+settings-proxy-mode-none = None
+settings-proxy-type = Type
+settings-proxy-host = Host
+settings-proxy-port = Port
+settings-proxy-remote-dns = Resolve DNS through proxy
+settings-proxy-bypass = Bypass
+
+settings-proxy-kind-http = HTTP
+settings-proxy-kind-https = HTTPS
+settings-proxy-kind-socks5 = SOCKS5
+
+settings-proxy-changes-apply = Changes apply to new connections at once, including those of downloads already running.
+settings-proxy-system-unread = Bitwire doesn't use this computer's proxy settings yet, so downloads connect directly.
+settings-proxy-manual-pending = Enter the proxy's host and port to use it.
+settings-proxy-updates = Update checks use this computer's proxy settings, not these, for now.
+
+settings-proxy-host-invalid = Enter a host name or address, such as proxy.example.com.
+settings-proxy-port-invalid = Enter a port from 1 to 65535.
+settings-proxy-port-blocked = That port can't be used for a proxy. Enter another port.
+
+settings-proxy-bypass-help = Downloads from these go directly, not through the proxy.
+# $line (a number) The place of the first line that is none of the four forms, counted from 1.
+settings-proxy-bypass-invalid = Line { $line } isn't a host, a *.domain, an address, or an address range.
+settings-proxy-bypass-too-many = There can be at most 256 bypass entries.
+
+# $setting (the row's label) What was being saved.
+# $reason (the engine's reason, without its key) Without its closing period: the message ends the sentence.
+settings-save-refused = Bitwire couldn't save { $setting }: { $reason }.

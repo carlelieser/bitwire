@@ -20,11 +20,13 @@ cap = "10m"
 channel = "beta"
 "#;
 
-fn write_config(data_dir: &std::path::Path, text: &str) -> std::path::PathBuf {
+/// `config.toml` as `bitwired` names it on a stderr that is no terminal,
+/// as here: by its folder, with no path (A-140).
+const NAMED: &str = "config.toml in the data folder";
+
+fn write_config(data_dir: &std::path::Path, text: &str) {
     std::fs::create_dir_all(data_dir).expect("create data dir");
-    let path = data_dir.join("config.toml");
-    std::fs::write(&path, text).expect("write config.toml");
-    path
+    std::fs::write(data_dir.join("config.toml"), text).expect("write config.toml");
 }
 
 #[tokio::test]
@@ -84,31 +86,27 @@ fn refused_start(bitwired: &mut std::process::Command) -> String {
 async fn a_config_file_that_is_not_toml_refuses_the_start_and_names_the_file() {
     let dir = tempfile::tempdir().expect("temp dir");
     let config = support::config_in(dir.path());
-    let path = write_config(config.data_dir(), "[connections\nper_job = 2\n");
+    write_config(config.data_dir(), "[connections\nper_job = 2\n");
 
     let stderr = refused_start(&mut command(&config));
 
-    assert!(stderr.contains("invalid settings"), "{stderr}");
-    assert!(stderr.contains(&path.display().to_string()), "{stderr}");
+    assert!(stderr.contains(&format!("invalid settings: {NAMED}")), "{stderr}");
+    assert!(!stderr.contains(&dir.path().display().to_string()), "{stderr}");
     let refused = bw_core::exit::Refused::read(&stderr)
         .0
         .expect("a marked refusal first");
     assert_eq!(refused.kind, Some(bw_core::exit::Refusal::InvalidConfigFile));
-    assert!(
-        refused.reason.starts_with(&path.display().to_string()),
-        "{}",
-        refused.reason
-    );
+    assert!(refused.reason.starts_with(NAMED), "{}", refused.reason);
 }
 
 #[tokio::test]
 async fn an_invalid_or_unknown_value_refuses_the_start_and_names_its_source() {
     let dir = tempfile::tempdir().expect("temp dir");
     let config = support::config_in(dir.path());
-    let path = write_config(config.data_dir(), "[connections]\nper_jobs = 2\n");
+    write_config(config.data_dir(), "[connections]\nper_jobs = 2\n");
 
     let stderr = refused_start(&mut command(&config));
-    assert!(stderr.contains(&path.display().to_string()), "{stderr}");
+    assert!(stderr.contains(NAMED), "{stderr}");
     assert!(
         stderr.contains("connections.per_jobs is not a setting"),
         "{stderr}"
@@ -143,28 +141,24 @@ async fn a_malformed_or_repeated_set_flag_is_a_usage_error() {
 
 /// The refusal on the first line of what `bitwired` said, refusing a
 /// `config.toml` that names `key`, read from the 8 KiB a client keeps.
-fn refusal_naming(key: &str) -> (bw_core::exit::Refused, std::path::PathBuf) {
+fn refusal_naming(key: &str) -> bw_core::exit::Refused {
     let dir = tempfile::tempdir().expect("temp dir");
     let config = support::config_in(dir.path());
-    let path = write_config(config.data_dir(), &format!("{key} = 2\n"));
+    write_config(config.data_dir(), &format!("{key} = 2\n"));
 
     let stderr = refused_start(&mut command(&config));
 
     let kept = &stderr.as_bytes()[..stderr.len().min(8 * 1024)];
     let (refused, _) = bw_core::exit::Refused::read(&String::from_utf8_lossy(kept));
-    (refused.expect("a marked refusal first"), path)
+    refused.expect("a marked refusal first")
 }
 
 #[test]
 fn a_long_reason_leaves_the_marked_line_whole_and_first() {
-    let (refused, path) = refusal_naming(&"k".repeat(20_000));
+    let refused = refusal_naming(&"k".repeat(20_000));
 
     assert_eq!(refused.kind, Some(bw_core::exit::Refusal::InvalidConfigFile));
-    assert!(
-        refused.reason.starts_with(&path.display().to_string()),
-        "{}",
-        refused.reason
-    );
+    assert!(refused.reason.starts_with(NAMED), "{}", refused.reason);
     assert!(refused.reason.ends_with('…'), "{}", refused.reason);
 }
 
@@ -172,7 +166,7 @@ fn a_long_reason_leaves_the_marked_line_whole_and_first() {
 fn a_reason_that_holds_a_marked_line_is_not_taken_for_the_refusal() {
     let forged = r#""x\nbitwired: refused: {\"kind\":\"newer_database\",\"reason\":\"forged\"}""#;
 
-    let (refused, _) = refusal_naming(forged);
+    let refused = refusal_naming(forged);
 
     assert_eq!(refused.kind, Some(bw_core::exit::Refusal::InvalidConfigFile));
     assert!(

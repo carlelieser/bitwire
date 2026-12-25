@@ -14,6 +14,7 @@ pub const ENGINE_MARKS: &[&str] = &[
     "history.ageing",
     "history.completions",
     "capture.connected",
+    "credentials.scrub_owed",
 ];
 
 /// The engine marks schema v26 reads as no sign of use, which its SQL

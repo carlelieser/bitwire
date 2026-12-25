@@ -217,6 +217,24 @@ async fn a_limit_of_0_is_refused_before_the_engine_is_asked() {
 }
 
 #[tokio::test]
+async fn a_speed_below_one_byte_per_second_is_refused_before_the_engine_is_asked() {
+    let held = held();
+
+    for text in ["0.5B", "0.000001K", "0.0000001"] {
+        let ran = held.bitwire(&["limit", text]).await;
+
+        assert_eq!((ran.code, ran.out.as_str()), (2, ""), "{text}");
+        assert_eq!(
+            ran.err,
+            format!(
+                "error: '{text}' is below 1 B/s\nhint: give at least 1 B/s, or off to remove the limit.\n"
+            )
+        );
+    }
+    assert!(held.seen.params_of("engine.setLimits").is_empty());
+}
+
+#[tokio::test]
 async fn a_number_too_large_for_a_limit_is_out_of_range() {
     let held = held();
 
