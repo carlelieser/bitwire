@@ -176,7 +176,34 @@ const FAILED: &str = "error";
 
 #[cfg(test)]
 mod tests {
-    use super::{Trigger, attention_line, cannot_ask_line, cannot_stop_asking_line};
+    use super::{
+        Activation, After, Before, Observed, Parent, Trigger, attention_line, cannot_ask_line,
+        cannot_stop_asking_line,
+    };
+
+    /// Each of the raise line's three labels: the window raised, each
+    /// open window, and the one it is transient for.
+    #[test]
+    fn a_raise_line_names_a_window_not_of_the_shell_other_in_each_place() {
+        let label = "S3NT1NEL-window";
+        let before = Before {
+            active: vec![(label.to_owned(), Some(true))],
+            observed: Observed::TransientFor(Parent::Window(label.to_owned())),
+        };
+        let after = After {
+            is_raised: true,
+            has_urgency_hint: false,
+        };
+
+        let written = before
+            .line(label, &Activation::by(Trigger::Tray), &after)
+            .to_string();
+
+        assert!(!written.contains("S3NT1NEL"), "{written}");
+        for named in ["window=other ", "active=other:true ", "transient_for=other "] {
+            assert!(written.contains(named), "{named} in {written}");
+        }
+    }
 
     #[test]
     fn a_window_not_of_the_shell_is_named_other_never_by_its_label() {
