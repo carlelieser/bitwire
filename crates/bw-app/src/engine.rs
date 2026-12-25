@@ -67,6 +67,8 @@ pub(crate) struct Core {
     pub(crate) activity: watch::Sender<()>,
     /// Lines for the engine's log, sent as they happen.
     pub(crate) warnings: Arc<Warnings>,
+    /// When the engine started, on its clock.
+    pub(crate) started: std::time::Instant,
 }
 
 /// The running engine. Cloning shares it.
@@ -80,6 +82,7 @@ impl Core {
     fn new(shared: Shared, kick: mpsc::UnboundedSender<()>) -> Self {
         Self {
             warnings: Arc::clone(&shared.jobs.warnings),
+            started: shared.jobs.clock.now(),
             shared,
             running: Mutex::new(BTreeMap::new()),
             kick,

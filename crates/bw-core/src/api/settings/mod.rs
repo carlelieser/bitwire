@@ -8,11 +8,13 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 mod categories;
+mod diagnosed;
 mod patch;
 mod text;
 mod view;
 
 pub use categories::CategorySetting;
+pub use diagnosed::{Diagnosed, SETTING_DIAGNOSTICS, diagnosed};
 pub use view::{
     CategoriesSettings, ChecksumSettings, ClipboardSettings, ConnectionsSettings, EngineSettings,
     HistorySettings, LimitsSettings, PluginsSettings, ProxySettings, ResumeSettings, RetrySettings,

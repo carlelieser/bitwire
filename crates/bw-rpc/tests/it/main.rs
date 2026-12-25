@@ -18,6 +18,7 @@ mod commands;
 mod conflicts;
 mod counts;
 mod credentials;
+mod diagnostics;
 mod duplicates;
 mod entry_options;
 mod event_burst;

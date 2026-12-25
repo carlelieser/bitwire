@@ -14,6 +14,7 @@ mod checkpoint;
 mod claims;
 mod commands;
 mod contexts;
+mod diagnostics;
 mod disk_full;
 mod duplicates;
 mod edit;

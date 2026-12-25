@@ -25,6 +25,7 @@ import { isSignInRequest } from "../signin/ask";
 import { FakeUndo } from "./fakeUndo";
 import { checkDuplicates, failCheck } from "./fakeDuplicates";
 import { jobCounts } from "./fakeCounts";
+import { diagnosticsOf } from "./fakeDiagnostics";
 import { previewNames } from "./fakeNames";
 import { fakeEnginePlugins } from "./fakeEnginePlugins";
 import { pluginEngineMethods } from "./fakePluginEngine";
@@ -137,6 +138,10 @@ export class FakeEngine implements EngineMethods {
   enginePauseAll = async (): Promise<JobsResult> => this.changed({}, this.jobs.pause({}));
   engineResumeAll = async (): Promise<JobsResult> => this.changed({}, this.jobs.resume({}, this.queues.isPaused.bind(this.queues)));
   engineShutdown = async (): Promise<null> => null;
+  engineDiagnostics: EngineApi["engineDiagnostics"] = async () => {
+    const { plugins } = await this.pluginList();
+    return diagnosticsOf({ version: VERSION, jobs: this.jobs.all(), queues: this.queues.list().length, categories: this.jobs.categories().length, plugins });
+  };
   private readonly plugins = fakeEnginePlugins(() => this.settings.get()["plugins.allow_sideload"]);
   pluginList = this.plugins.pluginList;
   pluginInspect = this.plugins.pluginInspect;

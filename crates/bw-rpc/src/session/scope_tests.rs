@@ -38,6 +38,7 @@ async fn session(scope: Scope) -> (Session, mpsc::Receiver<Vec<u8>>) {
     let config = ServerConfig {
         token: "token".into(),
         engine_version: "9.9.9".into(),
+        schema_version: 1,
         engine,
         events: Arc::new(move || events.subscribe()),
         shutdown: watch::Sender::new(false),
@@ -130,4 +131,32 @@ async fn the_plugin_list_and_logs_are_read_methods_and_the_rest_need_admin() {
             );
         }
     }
+}
+
+/// The diagnostics report names the engine's version, plugins and
+/// settings: an admin's, as `settings.patch` is; no read or capture
+/// connection gets it.
+#[tokio::test(start_paused = true)]
+async fn diagnostics_need_admin() {
+    let request = Request::new(Id::Number(1), "engine.diagnostics", json!({}));
+    let message = serde_json::to_vec(&request).expect("request");
+
+    for scope in [Scope::Read, Scope::Control, Scope::Capture] {
+        let response = session(scope).await.0.handle(&message).await.expect("a reply");
+
+        assert_eq!(
+            response.error.map(|error| error.code),
+            Some(1002),
+            "under {scope:?}"
+        );
+    }
+    let response = session(Scope::Admin)
+        .await
+        .0
+        .handle(&message)
+        .await
+        .expect("a reply");
+    assert!(response.error.is_none(), "{:?}", response.error);
+    let report = response.result.expect("a report");
+    assert_eq!(report["engine"]["version"], "9.9.9");
 }
