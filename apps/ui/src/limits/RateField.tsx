@@ -6,7 +6,6 @@ import "./rate.css";
 import { RATE_UNITS, type RateDraft, type RateUnit, settled, withSwitch, withUnit } from "./rateDraft";
 
 export interface RateFieldProps {
-  /** Ids the visible label's `for` and the message's `aria-describedby`. */
   id: string;
   /** The accessible name of the group and the switch; the number and the unit extend it. */
   label: string;

@@ -45,7 +45,6 @@ impl SystemOwners for Native {
     }
 }
 
-/// What the folder `config.toml` is read from is to Bitwire.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConfigFolder {
     /// Bitwire's own, `<config dir>/bitwire`: checked and repaired as the
@@ -56,14 +55,12 @@ pub enum ConfigFolder {
     Shared,
 }
 
-/// Which of the two others could change.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConfigPart {
     File,
     Folder,
 }
 
-/// What became of `config.toml`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConfigState {
     /// There is none: nothing is read, so nothing is checked.

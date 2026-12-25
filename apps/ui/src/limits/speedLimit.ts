@@ -27,7 +27,6 @@ export function limitParams(bytesPerSecond: number | null): EngineSetLimitsParam
   return { download: bytesPerSecond };
 }
 
-/** What an `engine.limits` event says: absent is none. */
 export const limitOfEvent = (event: LimitsEvent): number | null => event.download ?? null;
 
 /**

@@ -76,7 +76,6 @@ export function createUpdates(shell: Pick<Shell, "updateStatus" | "onUpdateStatu
     /** Why the last check or install came to nothing. */
     problem: () => refusal() ?? failure(),
     check: () => attempt(() => shell.checkForUpdate()),
-    /** Restarts the app; comes back only when that failed. */
     install: () => attempt(() => shell.installUpdate()),
   };
 }

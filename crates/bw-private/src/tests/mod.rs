@@ -118,7 +118,6 @@ struct Fake {
     is_private_group: bool,
 }
 
-/// The user the fake's folders are of, and their group.
 const ANA: u32 = 501;
 const ANAS_GROUP: u32 = 501;
 /// A group of many users, Ana's primary group when hers is not private.

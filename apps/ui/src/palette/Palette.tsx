@@ -14,14 +14,12 @@ export interface PaletteProps {
   isOpen: boolean;
   onClose: () => void;
   sources: () => Sources;
-  /** Ids of the commands run last. */
   recent: () => readonly string[];
   onChoose: (item: Item) => void;
 }
 
 interface Row {
   item: Item;
-  /** Set on the first row of a group. */
   heading?: GroupName;
 }
 

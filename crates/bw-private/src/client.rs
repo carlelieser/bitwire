@@ -16,7 +16,6 @@ pub struct FileStat {
     pub is_private: bool,
 }
 
-/// Why [`read_private`] refused a file.
 #[derive(Debug)]
 pub enum FileRefusal {
     /// A link, a pipe, a folder or a device; or, as the checked folder

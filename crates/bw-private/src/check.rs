@@ -2,10 +2,8 @@
 //! what to do with a folder that was already there. Pure, so it is tested
 //! on every system; each system's layer only reads the facts.
 
-/// Whose a folder, a file or a link is, as the system says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Owner {
-    /// The user Bitwire runs as.
     User,
     /// Another user, or a group such as Administrators.
     Other,
@@ -13,7 +11,6 @@ pub enum Owner {
     Missing,
 }
 
-/// What the system says of a folder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Found {
     pub owner: Owner,
@@ -24,7 +21,6 @@ pub struct Found {
     pub others_can_write: bool,
 }
 
-/// What becomes of a folder that was already there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Verdict {
     Leave,
@@ -65,7 +61,6 @@ pub fn is_owner_only_mode(mode: u32, requested: u32) -> bool {
     mode & 0o777 & !requested == 0
 }
 
-/// What Unix says of a folder: its owner, its group and its mode.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UnixFolder {
     pub uid: u32,
@@ -76,7 +71,6 @@ pub struct UnixFolder {
     pub has_extended_acl: bool,
 }
 
-/// A user, as the system's account database has it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Account {
     pub name: String,
@@ -84,7 +78,6 @@ pub struct Account {
     pub gid: u32,
 }
 
-/// A group, as the system's account database has it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Group {
     pub name: String,

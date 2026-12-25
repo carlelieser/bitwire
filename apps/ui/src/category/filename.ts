@@ -16,7 +16,6 @@ function trimName(name: string): string {
   return name.replace(LEADING, "").replace(TRAILING, "");
 }
 
-/** The longest start of `text` within the limit that ends on a whole character. */
 function cutToBytes(text: string, limit: number): string {
   let used = 0;
   let end = 0;
@@ -30,7 +29,6 @@ function cutToBytes(text: string, limit: number): string {
   return text.slice(0, end);
 }
 
-/** The name the engine saves a file suggested as `suggested` under. */
 export function sanitizeName(suggested: string): string {
   let name = suggested;
   for (let passes = 0; passes < MAX_PASSES; passes += 1) {

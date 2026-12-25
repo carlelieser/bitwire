@@ -2,7 +2,6 @@
 //! user and SYSTEM with full access, nothing inherited from the folder
 //! above. Pure, so it is tested on every system.
 
-/// A security identifier in its string form, `S-1-5-21-…`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UserSid(String);
 

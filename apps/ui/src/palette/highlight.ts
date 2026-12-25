@@ -7,11 +7,9 @@ import { type Accessor, createEffect, createMemo, createSignal } from "solid-js"
 import { type Item, nextEnabled } from "./model";
 
 export interface Highlight {
-  /** The index of the highlighted row; -1 when there are no rows to choose. */
   index: Accessor<number>;
   /** The highlighted row, or `undefined` while Enter must do nothing: the row the person chose vanished and no key has moved the highlight since. */
   chosen: Accessor<Item | undefined>;
-  /** A new query: the first row, which Enter runs. */
   reset: () => void;
   step: (step: 1 | -1) => void;
   point: (item: Item) => void;

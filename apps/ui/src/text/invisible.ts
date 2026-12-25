@@ -52,13 +52,11 @@ const canJoinPrevious = (code: number) => isIn(tables.rightJoining, code) || isI
 
 const isSurrogate = (code: number) => code >= FIRST_SURROGATE && code <= LAST_SURROGATE;
 
-/** Whether `character` is of a category the rule removes outside the contexts where it joins. */
 export function isInvisible(character: string): boolean {
   const code = codeOf(character);
   return isIn(tables.invisible, code) || isSurrogate(code);
 }
 
-/** The code of the nearest point before `index` that `skip` does not pass over; -1 when none. */
 function before(points: readonly string[], index: number, skip: (code: number) => boolean): number {
   for (let at = index - 1; at >= 0; at -= 1) {
     const code = codeOf(points[at]);
@@ -95,7 +93,6 @@ function isTagBase(points: readonly string[], start: number): boolean {
   return last === BLACK_FLAG || (last === EMOJI_PRESENTATION && codeOf(points[start - 2]) === BLACK_FLAG);
 }
 
-/** Whether the tag at `index` belongs to a flag tag sequence whose tags spell a subdivision id. */
 function isFlagTag(points: readonly string[], index: number): boolean {
   let start = index;
   while (start > 0 && index - start <= MAX_FLAG_TAGS && isTag(codeOf(points[start - 1]))) {
@@ -112,7 +109,6 @@ function isFlagTag(points: readonly string[], index: number): boolean {
   return codeOf(points[end]) === CANCEL_TAG && index <= end && SUBDIVISION_ID.test(spec);
 }
 
-/** Whether the code point at `index` of `points` stays: it is not invisible, or it joins where it is. */
 export function isKept(points: readonly string[], index: number): boolean {
   const point = points[index] ?? "";
   if (!isInvisible(point)) {

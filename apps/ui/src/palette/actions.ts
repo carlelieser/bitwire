@@ -14,7 +14,6 @@ export interface ActionDeps {
   shell: Pick<Shell, "openSettings" | "checkForUpdate">;
   client: Pick<ClientSettingsStore, "patch">;
   queue?: ToastQueue;
-  /** The window's own actions. */
   window: Pick<Actions, "jobAction" | "showJob" | "showView" | "add" | "searchDownloads" | "restartEngine">;
 }
 
@@ -25,7 +24,6 @@ function failing(queue: ToastQueue, what: string, call: () => Promise<unknown>, 
 
 const limitReason = (error: unknown) => limitRefusal(error) ?? reasonOf(error);
 
-/** The engine's newest matches for `query`. */
 function finding(api: EngineApi): Actions["findDownloads"] {
   return async (query, limit) => (await api.jobList({ query, limit, sort: { by: "added", direction: "descending" } })).jobs;
 }

@@ -39,7 +39,6 @@ export interface AppProps {
   transport: EngineTransport;
   shell: Shell;
   client: ClientSettingsStore;
-  /** Plugins the window is given as they are. */
   plugins?: PluginGateway | undefined;
   /** The gateway for the methods `api.hello` listed; without either, the window shows no plugins. */
   pluginsFor?: PluginsFor | undefined;
@@ -47,7 +46,6 @@ export interface AppProps {
   scheduler?: Scheduler;
 }
 
-/** The window draws at once; the engine connection fills in (FEATURES §5). */
 export function App(props: AppProps) {
   const engine = createConnection(props.transport);
   const settings = createEngineSettings(new EngineApi(props.transport), props.transport, engine.isConnected);
@@ -102,7 +100,6 @@ interface FirstScreenProps extends AppProps {
   memory: WindowMemory;
 }
 
-/** Before the main window's content, the welcome flow, when the data folder has not been set up (FEATURES F-5.1). */
 function FirstScreen(props: FirstScreenProps) {
   const { isAfterFlow, landing } = followFlowEnd(props.welcome);
   const listed = createListedMethods(props.engine.connection);

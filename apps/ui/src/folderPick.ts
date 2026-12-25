@@ -9,7 +9,6 @@ import type { FolderPicker } from "./shell";
 /** `notUnicodeId` is the field's own message for a folder whose path isn't valid text; it stands until the field changes or a folder is chosen. */
 export function createFolderPick(notUnicodeId: string) {
   const [problem, setProblem] = createSignal<string>();
-  /** Asks `pick`, starting in `current`; a cancelled pick changes nothing. */
   const choose = async (pick: FolderPicker, current: string, onChosen: (path: string) => unknown): Promise<void> => {
     const picked = await pick(current);
     if (picked?.kind === "not_unicode") {

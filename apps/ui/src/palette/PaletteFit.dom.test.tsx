@@ -78,7 +78,6 @@ async function openPalette(windowHeight: number, query = ""): Promise<HTMLElemen
   return screen.getByRole("listbox", { name: "Results" });
 }
 
-/** The height that holds the first `count` rows and every heading above them, with the list's padding. */
 function heightOfFirst(list: HTMLElement, count: number): number {
   const items = [...list.children];
   const last = items.indexOf(screen.getAllByRole("option")[count - 1] as HTMLElement);

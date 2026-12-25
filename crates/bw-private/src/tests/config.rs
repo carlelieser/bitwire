@@ -131,7 +131,6 @@ fn posix_list(named: (u16, u16, u32)) -> AccessList {
     AccessList::Posix(bytes)
 }
 
-/// The user's thing at `mode`, with the access list `list`.
 fn with_list(mode: u32, list: AccessList) -> Fake {
     let fake = Fake::with(mode);
     fake.has_extended.set(true);

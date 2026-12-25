@@ -23,7 +23,6 @@ mod volume;
 
 static UMASK: Mutex<()> = Mutex::new(());
 
-/// The umask set until dropped, then the one before.
 struct Umask {
     earlier: Mode,
     _held: MutexGuard<'static, ()>,
@@ -55,7 +54,6 @@ fn mode(path: &Path) -> u32 {
     fs::metadata(path).expect("metadata").permissions().mode() & 0o777
 }
 
-/// What `ensure_dir_private` found and did, or why it refused.
 fn state_of(path: &Path) -> Result<Folder, Refusal> {
     ensure_dir_private(path).map(|Ensured { folder, .. }| folder)
 }

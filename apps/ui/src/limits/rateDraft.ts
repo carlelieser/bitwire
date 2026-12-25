@@ -6,7 +6,6 @@ import type { ErrorField } from "../engine/rpc.gen";
 import { isBareAmount, parseRate, parseTypedRate } from "./rate";
 import { limitProblem } from "./refusal";
 
-/** The range the engine accepts, in bytes per second (F-2.4). */
 export const RATE_RANGE = { min: 1_000, max: 100_000_000_000 } as const;
 
 export type RateUnit = "KB" | "MB";
@@ -18,7 +17,6 @@ export const RATE_UNITS: readonly { value: RateUnit; label: string }[] = [
 
 export interface RateDraft {
   isOn: boolean;
-  /** What the number field holds, which may not be a number yet. */
   amount: string;
   unit: RateUnit;
 }
@@ -40,13 +38,11 @@ export function isSameRate(first: RateDraft, second: RateDraft): boolean {
   return first.isOn === second.isOn && first.amount === second.amount && first.unit === second.unit;
 }
 
-/** The switch turned on or off; a field with no number yet gets the first one. */
 export function withSwitch(draft: RateDraft, isOn: boolean): RateDraft {
   const amount = draft.amount.trim() === "" ? FIRST_AMOUNT : draft.amount;
   return isOn ? { ...draft, isOn, amount } : { ...draft, isOn };
 }
 
-/** Bytes per second the field stands for, `null` for none; or why the number is not one. */
 export function checkRate(draft: RateDraft): { value: number | null } | { problem: string } {
   if (!draft.isOn) {
     return { value: null };
@@ -88,13 +84,11 @@ const SETTING_UNITS: readonly (readonly [string, number])[] = [
   ["KB", 1_000],
 ];
 
-/** A limit as the engine's settings write it, in the largest decimal unit that holds it exactly: `5MB`, `1500KB`. */
 export function rateSetting(bytesPerSecond: number): string {
   const unit = SETTING_UNITS.find(([, size]) => bytesPerSecond % size === 0);
   return unit === undefined ? `${bytesPerSecond}B` : `${bytesPerSecond / unit[1]}${unit[0]}`;
 }
 
-/** Bytes per second for a limit the engine wrote; `null` for none or text that is not a rate. */
 export function settingRate(text: string | undefined): number | null {
   return text === undefined ? null : (parseRate(text) ?? null);
 }

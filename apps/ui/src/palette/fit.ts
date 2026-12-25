@@ -7,7 +7,6 @@ export function wholeRowsBottom(bottoms: readonly number[], limit: number): numb
   return fitting.length > 0 ? Math.max(...fitting) : (bottoms[0] ?? 0);
 }
 
-/** The height of the list that shows as many whole rows as fit, up to `MAX_ROWS`, under the panel's one-third top. */
 export function fitList(list: HTMLElement, root: HTMLElement): number {
   const options = [...list.querySelectorAll<HTMLElement>("[role=option]")].slice(0, MAX_ROWS);
   const panelMax = parseFloat(getComputedStyle(root.parentElement ?? root).maxHeight);

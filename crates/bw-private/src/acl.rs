@@ -5,7 +5,6 @@
 
 use crate::{Accounts, ROOT, UnixFolder, is_private_group, is_safe_above, is_trusted_owner};
 
-/// Who a macOS entry is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Principal {
     /// A user, by uid.
@@ -14,7 +13,6 @@ pub enum Principal {
     Other,
 }
 
-/// One entry of a macOS extended access list.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AclEntry {
     pub principal: Principal,
@@ -214,7 +212,6 @@ pub fn is_decided_by_access_list(folder: UnixFolder, user: u32, accounts: &impl 
     is_safe_above(unlisted, user, accounts) && !is_safe_above(listed, user, accounts)
 }
 
-/// One of the two POSIX lists a Linux thing may have.
 #[cfg(any(test, target_os = "linux"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PosixList {
@@ -225,7 +222,6 @@ pub(crate) enum PosixList {
     Default,
 }
 
-/// How removing one POSIX list went.
 #[cfg(any(test, target_os = "linux"))]
 #[derive(Debug)]
 pub(crate) enum Removal {

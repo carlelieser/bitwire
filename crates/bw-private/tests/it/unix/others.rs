@@ -99,7 +99,7 @@ fn the_users_own_link_above_the_folder_is_followed() {
 /// `another_users_link_above_the_folder_is_refused_naming_it` holds the
 /// rule through the reported owner.
 #[test]
-#[ignore = "root: QA guest"]
+#[ignore = "needs root"]
 fn another_users_link_above_the_folder_is_refused_naming_it_as_root() {
     assert!(is_root(), "run as root: no other user's link can be had");
     let _umask = usual_umask();
@@ -164,7 +164,7 @@ fn a_sticky_folder_above_like_tmp_passes() {
 /// with `--ignored` as root; without root,
 /// `a_folder_above_reported_as_another_users_is_refused` holds the rule.
 #[test]
-#[ignore = "root: QA guest"]
+#[ignore = "needs root"]
 fn a_folder_above_of_another_users_is_refused_as_root() {
     assert!(is_root(), "run as root: no other user's folder can hold ours");
     let _umask = usual_umask();

@@ -19,7 +19,6 @@ use unix::Handle;
 
 use crate::{Accepted, Maker, Native, Object, Refusal, accept, walk_after};
 
-/// A folder this process checked, held open; see the module.
 #[derive(Debug)]
 pub struct CheckedFolder {
     handle: Handle,
@@ -88,14 +87,12 @@ impl CheckedFolder {
         self.handle.open_file(one(name)?)
     }
 
-    /// What the file `name` holds, opened as [`Self::open_file`] opens it.
     pub fn read(&self, name: &str) -> io::Result<Vec<u8>> {
         let mut bytes = Vec::new();
         self.open_file(name)?.read_to_end(&mut bytes)?;
         Ok(bytes)
     }
 
-    /// Whether anything has the name `name`; a link there is not followed.
     pub fn exists(&self, name: &str) -> io::Result<bool> {
         self.handle.exists(one(name)?)
     }
@@ -154,7 +151,6 @@ fn one(name: &str) -> io::Result<&str> {
     Ok(name)
 }
 
-/// The engine's start walk with nothing made or repaired.
 pub(crate) fn check_dir_with(maker: &impl Maker, path: &Path) -> Result<(PathBuf, Accepted), Refusal> {
     let protection = maker.protection(Object::Folder).map_err(Refusal::NotMade)?;
     let path = std::path::absolute(path).map_err(Refusal::NotMade)?;

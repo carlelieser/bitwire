@@ -14,8 +14,6 @@ use tempfile::TempDir;
 
 use super::{mode, usual_umask};
 
-/// A data folder of the user's, owner-only, checked; and a folder
-/// elsewhere that planted links point into.
 /// The uid of `nobody`, another user on every Unix.
 const NOBODY: u32 = 65_534;
 
@@ -228,7 +226,7 @@ fn a_pipe_at_a_name_is_refused_without_waiting_on_it() {
 /// `a_file_reported_as_another_users_is_neither_read_nor_removed` holds the
 /// rule through the reported owner.
 #[test]
-#[ignore = "root: QA guest"]
+#[ignore = "needs root"]
 fn another_users_file_is_refused_and_not_read_as_root() {
     let (data, checked, _elsewhere) = planted();
     let file = data.path().join("release.json");

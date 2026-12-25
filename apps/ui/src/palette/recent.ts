@@ -14,7 +14,6 @@ export function loadRecent(storage: RecentStorage): string[] {
   }
 }
 
-/** Puts `id` first; it is not listed twice. */
 export function remember(storage: RecentStorage, id: string): void {
   const next = [id, ...loadRecent(storage).filter((known) => known !== id)].slice(0, RECENT_COUNT);
   storage.setItem(KEY, JSON.stringify(next));

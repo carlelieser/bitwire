@@ -69,7 +69,6 @@ use windows::Native;
 #[cfg(windows)]
 pub use windows::{SecurityAttributes, current_user_sid, pipe_security, process_user_sid};
 
-/// What [`ensure_dir_private`] found and did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Folder {
     Made,
@@ -87,7 +86,6 @@ pub struct Ensured {
     pub path: PathBuf,
 }
 
-/// Why [`ensure_dir_private`] refused the folder.
 #[derive(Debug)]
 pub enum Refusal {
     /// It could not be made, or its protection could not be had.
