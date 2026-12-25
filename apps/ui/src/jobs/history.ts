@@ -1,6 +1,3 @@
-// Whether any download was ever added: the engine's answer, or jobs seen
-// since; tells the All view's first run from a cleared history.
-
 import { createEffect, createSignal, onCleanup } from "solid-js";
 
 import { createBackoff } from "../detail/retry";
@@ -15,7 +12,7 @@ export interface HistoryEngine {
   transport: Pick<EngineTransport, "listen">;
 }
 
-/** `undefined` until the engine answers; a failed read leaves it unknown and is read again on the detail pane's backoff, and at once when the engine asks for a fresh read while it has not answered. */
+/** `undefined` until the engine answers; a failed read is retried. */
 export function createHistory(engine: HistoryEngine, hasJobs: () => boolean, report: LoadReport) {
   const [reported, setReported] = createSignal<boolean | undefined>(undefined);
   const [hasSeenJobs, setSeenJobs] = createSignal(false);

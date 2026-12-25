@@ -12,7 +12,6 @@ import { DownloadLimitSetting, PresetsSetting } from "./LimitFields";
 
 const NOW = 1_800_000_000;
 
-/** Lets the fake engine's answers reach the screen. */
 const flush = () => vi.advanceTimersByTimeAsync(0);
 
 async function open(scenario: ScenarioName = "all") {

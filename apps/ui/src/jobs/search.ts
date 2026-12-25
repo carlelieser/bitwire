@@ -1,8 +1,6 @@
-// The job list's search (FEATURES F-3.4, §5 "Job list"): which jobs the
-// engine says match the query. Typing waits for a pause, the answer is read
-// a page at a time, and an event that can change who matches reads only what
-// it touched (ARCHITECTURE §9.2). An answer for a query that is no longer the
-// query is never shown.
+// The job list's search: which jobs the engine says match the query. Typing
+// waits for a pause, the answer is read a page at a time, and an answer for a
+// query that is no longer current is never shown.
 
 import { createBackoff } from "../detail/retry";
 import { engineData } from "../engine/errors";
@@ -37,12 +35,10 @@ export const NO_SEARCH: SearchState = { query: "", result: null, isReading: fals
 /** Only spaces and characters that draw nothing, such as a zero-width space. */
 const INVISIBLE_ONLY = /^[\p{White_Space}\p{Default_Ignorable_Code_Point}]*$/u;
 
-/** The query a field's text is: trimmed, and none at all when it holds nothing a person can see. */
 export function queryOf(text: string): string {
   return INVISIBLE_ONLY.test(text) ? "" : text.trim();
 }
 
-/** Where a search stands, as the list shows it. */
 export type SearchPhase = "idle" | "pending" | "results" | "refused" | "failed";
 
 export function phaseOf(state: SearchState): SearchPhase {
@@ -58,7 +54,6 @@ export function phaseOf(state: SearchState): SearchPhase {
   return state.failure === null ? "pending" : "failed";
 }
 
-/** The limit in a refusal of the query, from the error's data alone. */
 export function queryLimitOf(error: unknown): QueryLimit | undefined {
   const data = engineData(error);
   const limit = data?.queryLimit;

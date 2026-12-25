@@ -33,7 +33,6 @@ type Compare = (left: Row, right: Row) => number;
 export const byAdded: Compare = (left, right) =>
   left.job.createdAt - right.job.createdAt || (left.job.id < right.job.id ? -1 : left.job.id > right.job.id ? 1 : 0);
 
-/** A queue's own order: queue position, lowest first. */
 export const byPosition: Compare = (left, right) =>
   (left.job.position ?? Number.POSITIVE_INFINITY) - (right.job.position ?? Number.POSITIVE_INFINITY) || byAdded(left, right);
 

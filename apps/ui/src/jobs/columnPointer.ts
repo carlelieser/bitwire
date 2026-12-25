@@ -1,6 +1,3 @@
-// Pointer drags on the job list header: resizing a column by its edge and
-// moving a column by its title.
-
 import type { ColumnKey } from "./columns";
 
 /** Pixels the pointer must travel before a press on a title becomes a drag. */
@@ -12,7 +9,6 @@ interface Drag {
   onCancel: () => void;
 }
 
-/** Follows the pointer from `start` until it lifts; Esc or a lost pointer cancels. */
 export function trackPointer(start: PointerEvent, drag: Drag): void {
   const element = start.currentTarget as HTMLElement;
   element.setPointerCapture(start.pointerId);
@@ -32,7 +28,6 @@ export function trackPointer(start: PointerEvent, drag: Drag): void {
   document.addEventListener("keydown", escape, true);
 }
 
-/** The column whose header cell is under `clientX`. */
 export function columnAt(header: HTMLElement, clientX: number): ColumnKey | undefined {
   const cells = header.querySelectorAll<HTMLElement>("[data-column]");
   const hit = [...cells].find((cell) => {

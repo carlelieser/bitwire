@@ -15,7 +15,6 @@ async function answered() {
   await settleReads();
 }
 
-/** The engine's `job.list` refuses a query for as long as the returned switch is on. */
 async function failingSearch() {
   const { engine } = await mountMainWindow();
   const real = engine.jobList;

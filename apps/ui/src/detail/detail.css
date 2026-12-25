@@ -18,7 +18,7 @@
   display: flex;
   flex: 0 1 auto;
   flex-direction: column;
-  /* The list gives way to its minimum first; the pane then takes what the window leaves (P-169). */
+  /* The list gives way to its minimum first; the pane then takes what the window leaves. */
   min-width: 0;
   outline: none;
 }

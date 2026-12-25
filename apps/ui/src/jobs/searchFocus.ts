@@ -1,5 +1,3 @@
-// Where focus goes between the search field and the list.
-
 import { createEffect, createSignal, on } from "solid-js";
 
 import type { SearchPhase } from "./search";
@@ -7,7 +5,6 @@ import { EMPTY, move } from "./selection";
 import type { SelectedJobs } from "./selected";
 import type { JobTable } from "./table";
 
-/** What focus needs to know of the search: its query, and whether the first rows are still to come. */
 export interface SearchProgress {
   query: () => string;
   phase: () => SearchPhase;

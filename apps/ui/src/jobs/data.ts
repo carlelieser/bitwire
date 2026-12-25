@@ -1,6 +1,3 @@
-// What the jobs view reads: the table kept current from the engine, the
-// queues, and the live counts shared with the sidebar.
-
 import { createComputed, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 
 import { createQueues } from "../detail/live";

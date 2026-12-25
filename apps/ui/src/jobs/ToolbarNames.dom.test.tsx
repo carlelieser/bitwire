@@ -5,7 +5,7 @@ import { SCENARIOS } from "../preview/scenario";
 import { mountMainWindow } from "../testing/mainWindow";
 import { ViewTitle } from "./ViewTitle";
 
-describe("the list toolbar's buttons when their words are hidden in a narrow list (P-172)", () => {
+describe("the list toolbar's buttons when their words are hidden in a narrow list", () => {
   it("Add keeps its name as its accessible name and its tooltip", () => {
     render(() => <ViewTitle name="All" count="3" onAdd={() => undefined}>{null}</ViewTitle>);
 

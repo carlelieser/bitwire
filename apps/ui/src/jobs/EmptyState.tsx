@@ -1,5 +1,3 @@
-// A view with no jobs says why (FEATURES §5 "Empty states").
-
 import { Download } from "lucide-solid";
 import { For, Show } from "solid-js";
 

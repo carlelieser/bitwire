@@ -12,7 +12,6 @@ type IconComponent = Component<{ size: number; "stroke-width": number }>;
 
 const row = (state: JobState): Row => ({ job: { id: "j1", name: "a.bin", state } as JobView, speed: 0, connections: 0, revision: 0 });
 
-/** The markup an icon draws, as the button draws it. */
 function drawn(Icon: IconComponent): string {
   const { container, unmount } = render(() => <Icon size={16} stroke-width={1.75} />);
   const markup = container.innerHTML;

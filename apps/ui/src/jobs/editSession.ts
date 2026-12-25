@@ -1,6 +1,3 @@
-// The edit sheet's jobs: read by id when it opens, then kept current from
-// the engine's events for those ids.
-
 import { createSignal, onCleanup } from "solid-js";
 
 import { toasts, type ToastQueue } from "../components/toasts";
@@ -8,10 +5,8 @@ import type { EngineApi, JobView } from "../engine/rpc.gen";
 import type { EngineNotification, EngineTransport } from "../engine/transport";
 import { allGoneText, readFailedText, readJobsById } from "./byId";
 
-/** The field the edit sheet opens on. */
 export type EditFocus = "name" | "checksum";
 
-/** The job an event carries for the list, when it carries one. */
 function carried(notification: EngineNotification): JobView | undefined {
   const params = notification.params as { job?: JobView };
   const isUpdate = notification.method === "job.added" || notification.method === "job.updated" || notification.method === "job.state";
@@ -22,7 +17,7 @@ function sameJobs(before: readonly JobView[] | null, after: readonly JobView[] |
   return before === after || (before !== null && after !== null && before.length === after.length && before.every((job, index) => job === after[index]));
 }
 
-/** The jobs the sheet is about while it is open, as the engine has them now, and those it lost, which stay as last seen. */
+/** Jobs the engine lost while the sheet is open stay as last seen. */
 export function createEdit(api: Pick<EngineApi, "jobList">, transport: Pick<EngineTransport, "listen">, queue: ToastQueue = toasts) {
   const [jobs, setJobs] = createSignal<readonly JobView[] | null>(null, { equals: sameJobs });
   const [gone, setGone] = createSignal<readonly string[]>([]);

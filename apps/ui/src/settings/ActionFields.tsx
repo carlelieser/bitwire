@@ -1,5 +1,3 @@
-// The settings that are buttons: restart, clear, reveal, and reset.
-
 import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 
 import { reasonOf, refusalOf } from "../engine/errors";
@@ -22,7 +20,6 @@ export function RestartEngine(props: { connection: EngineConnection; label: stri
   );
 }
 
-/** What an action said, under its button. */
 function createResult() {
   const [problem, setProblem] = createSignal<string>();
   const [note, setNote] = createSignal<string>();
@@ -88,7 +85,7 @@ export function DataFolder(props: { shell: Shell; dataDir: string | undefined; l
   );
 }
 
-/** While Start failed shows, here or in the main window, which tells this one, the flow cannot open, so the button says to restart the engine first. */
+/** While Start failed shows, the flow cannot open, so the button says to restart the engine first. */
 export function RunSetup(props: { shell: Shell; connection: EngineConnection; label: string }) {
   const [problem, setProblem] = createSignal<Words>();
   const [isRefused, setIsRefused] = createSignal(false);

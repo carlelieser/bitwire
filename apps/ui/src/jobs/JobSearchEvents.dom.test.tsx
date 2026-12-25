@@ -14,7 +14,6 @@ const title = () => document.querySelector(".job-list-title")?.textContent ?? ""
 const announcement = () => document.querySelector(".search-announcement")?.textContent ?? "";
 const rowNames = () => within(grid() ?? document.createElement("div")).queryAllByRole("row").slice(1).map((row) => row.querySelector(".file-name")?.textContent ?? "");
 
-/** The pause passes, the engine answers, and the list redraws on its beat (FEATURES §5 "Live updates"). */
 async function answered() {
   await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
   await settleReads();

@@ -11,7 +11,6 @@ import { createEdit } from "./editSession";
 
 const job = (id: string, name = `${id}.iso`) => ({ id, name, state: "paused" }) as JobView;
 
-/** An engine whose reads wait to be answered, and events that can be sent. */
 function setup(existing: JobView[]) {
   const reads: { ids: string[]; answer: (jobs: JobView[]) => void }[] = [];
   const api = {

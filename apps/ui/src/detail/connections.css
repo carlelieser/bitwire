@@ -1,4 +1,4 @@
-/* The Connections table takes the width the pane has (P-172): retries go first, then the byte range; host, speed and status always stay.
+/* The Connections table takes the width the pane has: retries go first, then the byte range; host, speed and status always stay.
    The other columns take a fixed width and the host the rest, down to about 88 px, then it is cut in the middle. */
 
 .connections {

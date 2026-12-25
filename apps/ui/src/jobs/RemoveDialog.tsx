@@ -9,11 +9,10 @@ import { type RemovalPlan, removalDialog } from "./removal";
 export interface RemoveDialogProps {
   removal: ReturnType<typeof createRemoval>;
   sizeBase: SizeBase;
-  /** Puts the focus on the list, where the removed rows were (P-142). */
+  /** Puts the focus on the list, where the removed rows were. */
   focusList: () => void;
 }
 
-/** Asks whether to cancel or remove the planned jobs (FEATURES §5.1 "Confirmation dialogs"). */
 export function RemoveDialog(props: RemoveDialogProps) {
   return <Show when={props.removal.plan()}>{(plan) => <Question plan={plan()} sizeBase={props.sizeBase} removal={props.removal} focusList={props.focusList} />}</Show>;
 }

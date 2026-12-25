@@ -1,6 +1,3 @@
-// What the Categories section has open: the sheet, and the question about a
-// removal or a restore.
-
 import { type Accessor, createSignal } from "solid-js";
 
 import type { CategoryItem } from "../../categories/list";
@@ -9,7 +6,6 @@ import type { EngineSettingsStore } from "../engine";
 import { type CategoryEditor, type Count, countInCategory, createCategoryEditor } from "./editor";
 import type { ListKey } from "./problems";
 
-/** What a sheet is open for: a category, or a new one. */
 export interface Editing {
   item?: CategoryItem | undefined;
   /** The category is shown and cannot be changed, because its list is fixed. */

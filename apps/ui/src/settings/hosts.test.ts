@@ -9,7 +9,6 @@ import { SECTIONS } from "./catalog";
 import { createEngineSettings } from "./engine";
 import { createHostEditor, fromFile, hostEntry, RISK, skipChecksBody } from "./hosts";
 
-/** An editor over an engine that answers each patch with `answer`. */
 function subject(hosts: string[], answer: (params: unknown) => Promise<unknown> = (params) => Promise.resolve(params)) {
   let notify: (notification: EngineNotification) => void = () => undefined;
   const patches: unknown[] = [];

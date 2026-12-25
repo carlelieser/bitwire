@@ -1,6 +1,3 @@
-// The engine's settings in the settings window: read once connected, kept
-// current from `settings.changed`, and changed one key at a time.
-
 import { type Accessor, createEffect, createSignal, getOwner, on, onCleanup, runWithOwner } from "solid-js";
 
 import { fullReason } from "../engine/dataFolder";
@@ -22,19 +19,16 @@ export type SettingsKey = Exclude<
   "sources" | "policy" | "startWarnings" | "defaultDirUnusable" | "proxy.manual.passwordSaved" | "proxy.passwordRemoved"
 >;
 
-/** Where a value fixed by the environment, a flag, or the managed policy comes from, in words; `undefined` when a change can still take effect. */
 export function fixedBy(source: SettingSource | undefined): string | undefined {
   return source === undefined ? undefined : lockedNote(source.layer, source.origin);
 }
 
-/** Why the engine refused, or `undefined` when it did as asked. */
 export type Outcome = Promise<Refusal | undefined>;
 
-/** The refusal of a field's value in that field's own words (#402): a speed limit's, a retention's, what a setting allows, what its pair allows, or a folder's; `undefined` for a refusal that is of no field the window words. */
 const fieldRefusal = (error: unknown, changes: SettingsPatchParams): Words | undefined =>
   limitRefusal(error) ?? retentionRefusal(error) ?? allowedRefusal(error) ?? pairRefusal(error, changes) ?? folderWords(error);
 
-/** Any other refusal of a setting: "Bitwire couldn't save {setting}: {reason}.", the setting by its row's label and the reason as the engine says it, with no settings key (P-109), or as the window words a lost connection (P-157); any other failure says as it is. */
+/** Names the setting by its row's label, never its key. */
 function saveRefused(error: unknown, changes: SettingsPatchParams): Words {
   const isLink = error instanceof LinkError;
   if (engineData(error) === undefined && !isLink) {
@@ -60,13 +54,12 @@ function fullRefused(error: unknown, changes: SettingsPatchParams): string | und
   return setting === undefined ? message("engine-full-refused", { reason: opening }) : message("settings-save-full", { setting, reason });
 }
 
-/** A refused change in words, with the folder's wording when the change included the download folder. */
 export function describeRefusal(error: unknown, changes: SettingsPatchParams): Words {
   const folder = "storage.default_dir" in changes ? folderRefusal(error) : undefined;
   return fullRefused(error, changes) ?? folder ?? fieldRefusal(error, changes) ?? saveRefused(error, changes);
 }
 
-/** A refused write of the welcome flow: only the folder's refusal, by its rule, is shown under the folder's field; every other refusal, with the engine's reason and no key, is for the alert. */
+/** Only the folder's refusal is shown under the folder's field; every other refusal is for the alert. */
 export function describeSetupRefusal(error: unknown, changes: SettingsPatchParams): { text: string; isFolder: boolean } {
   const folder = "storage.default_dir" in changes && isFolderRefusal(error) ? folderWords(error) : undefined;
   if (folder !== undefined) {
@@ -121,7 +114,7 @@ export function createEngineSettings(api: EngineApi, transport: EngineTransport,
   return {
     view,
     failure,
-    /** Makes what a section keeps for the whole window: it is owned by this store, so it goes when the window does. */
+    /** What `make` builds is owned by this store, so it goes when the window does. */
     own: <Made>(make: () => Made): Made => {
       let made!: Made;
       runWithOwner(owner, () => {
@@ -129,20 +122,17 @@ export function createEngineSettings(api: EngineApi, transport: EngineTransport,
       });
       return made;
     },
-    /** Whether the settings can be changed now. */
     isReady,
-    /** Why `key` cannot be changed, when a variable, a flag, or the policy sets it. */
     fixedBy: (key: SettingsKey) => fixedBy(view()?.sources?.[key]),
-    /** Whether the managed policy locks `key`, which a reset by name is refused for too. */
+    /** The engine refuses a reset by name of a policy-locked key too. */
     isPolicyLocked: (key: SettingsKey) => view()?.sources?.[key]?.layer === "policy",
-    /** Whether `key` can be changed now. */
     isEditable: (key: SettingsKey) => isReady() && fixedBy(view()?.sources?.[key]) === undefined,
     patch: (changes: SettingsPatchParams) => change(api.settingsPatch(changes), changes),
-    /** The refusal itself, for a section that words it from the engine's data; `undefined` when the engine did as asked. */
+    /** The raw refusal, for a section that words it from the engine's data. */
     tryPatch: (changes: SettingsPatchParams) => attempt(api.settingsPatch(changes)),
-    /** Every setting but the category lists and `welcome.version` when no keys are given. */
+    /** With no keys, every setting but the category lists and `welcome.version`. */
     reset,
-    /** Grows with each reset, so fields drop what was typed in them. */
+    /** Grows with each reset so fields drop what was typed in them. */
     resets,
   };
 }

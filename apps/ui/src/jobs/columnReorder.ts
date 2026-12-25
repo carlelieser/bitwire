@@ -1,5 +1,3 @@
-// Dragging a column title across the header to a new place.
-
 import { createSignal } from "solid-js";
 
 import type { ColumnState } from "./columnState";
@@ -11,7 +9,6 @@ export interface Drop {
   side: "before" | "after";
 }
 
-/** The header cell the dragged column would land on, and which side of it. */
 function dropFor(columns: ColumnState, dragged: ColumnKey, target: ColumnKey | undefined): Drop | null {
   if (target === undefined || target === dragged) {
     return null;

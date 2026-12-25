@@ -1,5 +1,3 @@
-// The categories of one list, each with Edit and, for the person's own, Remove.
-
 import { For, Show } from "solid-js";
 
 import type { CategoryItem } from "../../categories/list";

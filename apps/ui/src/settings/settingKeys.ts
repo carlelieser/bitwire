@@ -1,5 +1,4 @@
-// The row each engine setting has in Settings, so a refusal can name the
-// setting by its label and never by its key (P-109, #402).
+// A refusal names a setting by its row's label, never by its key (#402).
 
 import type { SettingsPatchParams } from "../engine/rpc.gen";
 import { engineData, withoutStop } from "../engine/errors";
@@ -9,7 +8,7 @@ import type { SettingsKey } from "./engine";
 
 type Row = readonly [SectionId, string];
 
-/** The row that shows each setting, by its place in the catalogue; `undefined` for one no row shows. A new setting fails to compile here until it is listed. */
+/** A new setting fails to compile here until it is listed. */
 const ROW_OF: Readonly<Record<SettingsKey, Row | undefined>> = {
   "categories.builtin": ["categories", "builtin"],
   "categories.user": ["categories", "user"],
@@ -50,29 +49,26 @@ const ROW_OF: Readonly<Record<SettingsKey, Row | undefined>> = {
   "welcome.version": undefined,
 };
 
-/** Every setting the engine keeps. */
 export const SETTING_KEYS = Object.keys(ROW_OF) as SettingsKey[];
 
-/** A key, with the place in a list a category's refusal adds: `categories.user[2].folder`. */
+/** A category's refusal adds the place in a list: `categories.user[2].folder`. */
 const KEY = new RegExp(`(${[...SETTING_KEYS].sort((a, b) => b.length - a.length).map((key) => key.replaceAll(".", "\\.")).join("|")})(?:\\[\\d+\\](?:\\.\\w+)?)?(\\s*)`, "g");
 
 export function sectionOf(key: string): SectionId | undefined {
   return ROW_OF[key as SettingsKey]?.[0];
 }
 
-/** `key`'s label in Settings, as its row shows it; `undefined` when no row shows it. */
 export function settingLabel(key: string): string | undefined {
   const row = ROW_OF[key as SettingsKey];
   return row === undefined ? undefined : labelOf(row[0], row[1]);
 }
 
-/** The engine's reason with no closing period and no setting key: its first word is the key of the setting it is about, which is taken out; any other key it names is that setting's label, or "another setting" when Settings has no row for it (#673). */
+/** The reason's first word is the key of the setting it is about, which is taken out; other keys become labels, or "another setting" when no row shows them (#673). */
 export function withoutKeys(text: string): string {
   const named = text.replace(KEY, (_found, key: string, space: string, offset: number) => (offset === 0 ? "" : `${settingLabel(key) ?? message("settings-another-setting")}${space}`));
   return withoutStop(named.trim());
 }
 
-/** The setting a refusal of `changes` is about: the key the refusal names, else the one the patch held, else the one the engine's text begins with. */
 export function refusedKey(error: unknown, changes: SettingsPatchParams, text: string): string | undefined {
   const data = engineData(error);
   const named = [data?.path, data?.field].find((name) => name !== undefined && name in ROW_OF);

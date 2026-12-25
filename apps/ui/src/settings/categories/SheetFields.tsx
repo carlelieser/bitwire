@@ -1,5 +1,3 @@
-// The sheet's three fields: name, extensions, folder.
-
 import { Show } from "solid-js";
 
 import { Button, FieldMessage, TagList } from "../../components";
@@ -20,7 +18,6 @@ export function NameField(props: { state: SheetState }) {
 
 const EXTENSIONS_HINT = "Without the dot, such as pdf. Press Enter or a comma to add.";
 
-/** What is said under the extensions; nothing while they are only read, unless another category lists one of them. */
 function extensionsMessage(state: SheetState): { severity: "info" | "danger"; text: Words } | undefined {
   const problem = state.engineProblem("extensions") ?? state.tagProblem();
   if (problem !== undefined) {

@@ -4,14 +4,12 @@
 import type { ToastQueue } from "../components/toasts";
 import type { RefusedBy, SkippedJob, SkipReason } from "../engine/rpc.gen";
 
-/** What a result says of the jobs it skipped. */
 export interface Skips {
   skipped?: SkippedJob[];
   /** Absent from an engine from before the counts, which skipped none. */
   skippedCount?: number;
 }
 
-/** Why the engine left one job as it was, in the person's words. */
 function why(reason: SkipReason, refusedBy: RefusedBy | undefined): string {
   switch (reason) {
     case "gone":
@@ -25,7 +23,6 @@ function why(reason: SkipReason, refusedBy: RefusedBy | undefined): string {
   }
 }
 
-/** "Couldn't pause 3 of 12 downloads."; for a single download, why, as the engine said it; nothing when the command skipped none. */
 export function showSkipped(queue: ToastQueue, verb: string, skips: Skips, total: number): void {
   const count = skips.skippedCount ?? 0;
   if (count === 0) {

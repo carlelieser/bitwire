@@ -1,6 +1,3 @@
-// The virtualized job list (FEATURES §5 "Job list", DESIGN §4.2): only rows
-// in view exist in the DOM, so 10,000 jobs scroll like 10.
-
 import { type Accessor, createEffect, createMemo, Index, on, Show } from "solid-js";
 
 import type { SizeBase } from "./format";
@@ -53,7 +50,6 @@ export interface JobListProps {
   reorder: RowMoves;
 }
 
-/** The rows in view, each with its place in the list. */
 function createWindow(ids: Accessor<readonly string[]>, rowHeight: Accessor<number>, onWidth: (width: number) => void) {
   const view = createListWindow(fixedRows(() => ids().length, rowHeight), { onWidth });
   const visible = createMemo(() => {
@@ -69,7 +65,6 @@ interface Keys {
   ids: Accessor<readonly string[]>;
 }
 
-/** Where the keyboard opens the context menu: at the row it is on. */
 function openMenuAtFocus(props: JobListProps, focus: string | null) {
   const anchor = focus === null ? null : rowAnchor(focus);
   if (anchor !== null) {
@@ -110,7 +105,6 @@ function run(props: JobListProps, keys: Keys, intent: KeyIntent) {
   }
 }
 
-/** Alt+↑/↓ reorders, arrows move, ⌘/Ctrl+A selects all, Space pauses or resumes, ⌘/Ctrl+R reveals, Delete removes, Shift+F10 opens the menu. */
 function keyHandler(props: JobListProps, keys: Keys) {
   return (event: KeyboardEvent) => {
     const step = props.reorder.isAllowed() ? reorderKey(event) : undefined;
@@ -135,7 +129,6 @@ interface Pointer {
   rows: () => HTMLElement | undefined;
 }
 
-/** A click selects; a right-click, or Ctrl+click on macOS, selects what the menu is about and opens it. */
 function pointerHandlers(props: JobListProps, ids: Accessor<readonly string[]>, place: Pick<Pointer, "drag" | "rows">): Pointer {
   const isMenuClick = (event: MouseEvent) => event.button === 2 || (props.isMac && event.ctrlKey);
   return {
@@ -154,7 +147,6 @@ function pointerHandlers(props: JobListProps, ids: Accessor<readonly string[]>, 
   };
 }
 
-/** Selects the jobs asked to be revealed once they are all in the list; a list that appears with nothing asked leaves the selection alone. */
 function selectRevealed(reveal: Accessor<readonly string[]>, ids: Accessor<readonly string[]>, select: (next: Selection) => void) {
   let revealed: readonly string[] = [];
   createEffect(() => {
@@ -210,7 +202,6 @@ function startDrag(pointer: Pointer, id: string, event: PointerEvent) {
   }
 }
 
-/** One visible position; shows whichever job scrolled into it. */
 function Slot(props: { list: JobListProps; pointer: Pointer; id: string; index: number; isSelected: boolean }) {
   const { row, isOutside } = createRowSignals(props.list.table, props.list.revision, () => props.id);
   return (

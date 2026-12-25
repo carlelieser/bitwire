@@ -51,22 +51,18 @@ function formatter(key: string, options: Intl.DateTimeFormatOptions, locale: str
   return format;
 }
 
-/** `HH:MM:SS` in the 24-hour clock, for Unix seconds. */
 export function clockTime(at: number, zone?: string): string {
   return formatter("time", { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }, "en-GB", zone).format(at * 1000);
 }
 
-/** The day of Unix seconds as `YYYY-MM-DD`, for telling days apart. */
 export function dayKey(at: number, zone?: string): string {
   return formatter("day", { year: "numeric", month: "2-digit", day: "2-digit" }, "en-CA", zone).format(at * 1000);
 }
 
-/** The header that opens a day: the localized date. */
 export function dayLabel(at: number, zone?: string, locale?: string): string {
   return formatter("label", { dateStyle: "medium" }, locale, zone).format(at * 1000);
 }
 
-/** A time in a message: the clock time, with the date when it is not today. */
 export function momentText(at: number, wording: Pick<Wording, "zone" | "locale" | "now">): string {
   const isToday = dayKey(at, wording.zone) === dayKey(wording.now, wording.zone);
   return isToday ? clockTime(at, wording.zone) : `${dayLabel(at, wording.zone, wording.locale)} ${clockTime(at, wording.zone)}`;
@@ -106,7 +102,6 @@ function algorithmList(algorithms: readonly string[], locale: string | undefined
   return new Intl.ListFormat(locale, { type: "conjunction" }).format(algorithms.map(algorithmLabel));
 }
 
-/** Kinds that say the same thing every time. */
 const FIXED: ReadonlyMap<string, string> = new Map(Object.entries({
   added: "Added",
   started: "Started",
@@ -145,7 +140,6 @@ function fieldText(entry: LogEntryView, wording: Wording): string | undefined {
   }
 }
 
-/** The line for an entry. */
 export function describe(entry: LogEntryView, wording: Wording): string {
   return FIXED.get(entry.kind) ?? fieldText(entry, wording) ?? UNKNOWN_EVENT;
 }

@@ -9,7 +9,7 @@ function hidesBelow(column: string): number {
   return Number(rule?.[1] ?? 0);
 }
 
-describe("the Connections table's width rules (P-172)", () => {
+describe("the Connections table's width rules", () => {
   it("drops Retries first and the byte range at a narrower pane", () => {
     const retries = hidesBelow("col-retries");
     const range = hidesBelow("col-range");

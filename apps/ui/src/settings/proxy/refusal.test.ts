@@ -5,14 +5,13 @@ import { plain } from "../../i18n";
 import type { ErrorData, SettingsPatchParams } from "../../engine/rpc.gen";
 import { proxyRefusal as typedRefusal } from "./refusal";
 
-/** The row and the words of the refusal, which the cases below are about. */
 const proxyRefusal = (error: unknown, changes: SettingsPatchParams) => {
   const { field, text } = typedRefusal(error, changes);
   return { field, text: plain(text) };
 };
 
 describe("a proxy change's refusal, typed", () => {
-  it("is unknown, with P-122's words and a retry, when the connection closed before the engine answered", () => {
+  it("is unknown, with the unknown-outcome words and a retry, when the connection closed before the engine answered", () => {
     const lost = new LinkError({ kind: "closed", cause: "reset", outcome: "unknown" });
 
     expect(typedRefusal(lost, { "proxy.manual.host": "proxy.example" })).toMatchObject({ field: "host", isUnknown: true, canRetry: true });

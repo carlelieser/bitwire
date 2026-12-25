@@ -3,7 +3,6 @@ import type { JSX } from "solid-js";
 
 import { Button } from "../components";
 
-/** The view's name and job count, the search field, and the Add button (FEATURES §5 "Job list"). */
 export function ViewTitle(props: { name: string; count: string | undefined; onAdd: () => void; children: JSX.Element }) {
   return (
     <header class="job-list-title">

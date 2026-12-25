@@ -1,6 +1,3 @@
-// The Notifications section (FEATURES §5 "Settings"): a switch per event,
-// what the system allows, and a way to its own settings.
-
 import { createSignal, Show } from "solid-js";
 
 import { reasonOf } from "../engine/errors";
@@ -14,7 +11,7 @@ import { Row } from "./Row";
 
 export type NotifySetting = "notifyFinished" | "notifyFailed" | "notifyAdded" | "notifyClipboard";
 
-/** The notice for what the system allows, asked again each time the window comes forward; nothing when it allows all or does not say. */
+/** Asked again each time the window comes forward, since the person may change it in system settings. */
 export function PermissionNotice(props: { shell: Pick<Shell, "notificationPermission">; onForward?: OnForward }) {
   const permission = createAsked(() => props.shell.notificationPermission(), () => true, props.onForward ?? windowForward);
   return <Show when={permissionMessage(permission())}>{(message) => <InlineAlert severity={message().severity}>{message().text}</InlineAlert>}</Show>;

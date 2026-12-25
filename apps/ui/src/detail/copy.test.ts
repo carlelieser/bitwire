@@ -13,7 +13,7 @@ describe("copier", () => {
     expect(messages(queue)).toEqual(["Copied URL"]);
   });
 
-  it("writes the text with no direction mark, whatever it holds (P-125)", async () => {
+  it("writes the text with no direction mark, whatever it holds", async () => {
     const written: string[] = [];
 
     await copier((text) => Promise.resolve(void written.push(text)), new ToastQueue())("\u2068https://example.com/\u200Fa.iso\u2069\u2066", "URL");

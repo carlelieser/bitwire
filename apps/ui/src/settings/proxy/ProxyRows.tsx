@@ -1,6 +1,3 @@
-// The Proxies section (FEATURES F-5.1): the rows that apply to the mode shown,
-// and no others (P-47 point 2).
-
 import { type JSX, Show } from "solid-js";
 
 import { EngineSwitchSetting } from "../EngineFields";

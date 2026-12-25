@@ -1,6 +1,3 @@
-// **Keep history** (FEATURES §5 "Settings", Downloads): forever, a number of
-// days, or a number of downloads, over `history.retention`.
-
 import { Show } from "solid-js";
 
 import { ConfirmDialog, Select, Stepper } from "../components";
@@ -13,7 +10,7 @@ import { removalBody, removalTitle } from "./removal";
 import { KEEP_BOUNDS, KEEP_CHOICES, type KeepUnit, RETENTION_KEY } from "./retention";
 import { Row } from "./Row";
 
-/** Moves to the number once a unit that needs one is chosen, after the list has given the focus back. */
+/** Runs after the list has given the focus back, or the list would take it again. */
 function focusCount(row: HTMLElement | undefined, scheduler: Scheduler): void {
   scheduler.after(0, () => row?.querySelector("input")?.focus());
 }

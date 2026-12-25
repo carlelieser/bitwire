@@ -1,5 +1,3 @@
-// What the settings window's buttons do beyond changing one setting.
-
 import type { EngineApi } from "../engine/rpc.gen";
 import { reasonOf, withoutStop } from "../engine/errors";
 import { sentence, type Words } from "../i18n";
@@ -11,7 +9,6 @@ import type { ClientSettings, ClientSettingsStore } from "./client";
 import type { EngineSettingsStore, Outcome, SettingsKey } from "./engine";
 import type { SectionId } from "./catalog";
 
-/** The engine settings each section's **Restore defaults** resets. */
 const SECTION_KEYS: Partial<Record<SectionId, SettingsKey[]>> = {
   general: ["storage.default_dir", "storage.sort_by_category", "clipboard.enabled", "clipboard.extensions", "update.check", "update.channel"],
   downloads: ["storage.conflict", "checksum.sidecar_discovery", "history.retention"],
@@ -31,7 +28,6 @@ const SECTION_KEYS: Partial<Record<SectionId, SettingsKey[]>> = {
   advanced: ["storage.preallocate", "resume.on_remote_change", "tls.insecure_hosts", "engine.idle_exit"],
 };
 
-/** And the settings this app keeps itself. */
 const CLIENT_KEYS: Partial<Record<SectionId, (keyof ClientSettings)[]>> = {
   general: ["showSpeed", "alwaysInDock", "skipAddDialog"],
   appearance: ["theme", "density"],
@@ -43,12 +39,11 @@ export interface Stores {
   client: ClientSettingsStore;
 }
 
-/** Whether **Restore defaults** has anything to do in `section`. */
 export function canRestore(section: SectionId): boolean {
   return SECTION_KEYS[section] !== undefined || CLIENT_KEYS[section] !== undefined;
 }
 
-/** The engine's first: if it refuses, nothing at all has changed. What the policy locks stays as it sets it. */
+/** The engine goes first so that a refusal leaves nothing changed. Policy-locked keys are skipped. */
 export async function restore(stores: Stores, section: SectionId): Outcome {
   const engineKeys = SECTION_KEYS[section]?.filter((key) => !stores.engine.isPolicyLocked(key));
   const refusal = engineKeys === undefined ? undefined : await stores.engine.reset(engineKeys);
@@ -58,7 +53,6 @@ export async function restore(stores: Stores, section: SectionId): Outcome {
   return refusal;
 }
 
-/** In the same order as `restore`. */
 export async function resetAll(stores: Stores): Outcome {
   const refusal = await stores.engine.reset();
   if (refusal === undefined) {
@@ -72,7 +66,6 @@ export async function countCompleted(api: EngineApi): Promise<number> {
   return jobs.filter((job) => job.state === "complete").length;
 }
 
-/** Takes finished downloads off the list, leaving their files; a toast says how many, with **Undo**. */
 export async function clearCompleted(api: EngineApi, queue: ToastQueue = toasts): Promise<number> {
   const result = await api.jobRemove({ filter: { state: "complete" } });
   const removed = result.removedCount ?? 0;
@@ -80,12 +73,10 @@ export async function clearCompleted(api: EngineApi, queue: ToastQueue = toasts)
   return removed;
 }
 
-/** "1 completed download", "2 completed downloads". */
 export function downloads(count: number, kind = ""): string {
   return `${count.toLocaleString()} ${kind}${count === 1 ? "download" : "downloads"}`;
 }
 
-/** Why the data folder could not be shown; `undefined` when it was. */
 export async function revealDataFolder(shell: Pick<Shell, "revealDataFolder">): Promise<string | undefined> {
   try {
     await shell.revealDataFolder();
@@ -95,7 +86,6 @@ export async function revealDataFolder(shell: Pick<Shell, "revealDataFolder">): 
   }
 }
 
-/** Why the welcome flow could not be run again; `undefined` when the shell took the request. */
 export async function runSetupAgain(shell: Pick<Shell, "runSetupAgain">): Promise<Words | undefined> {
   try {
     await shell.runSetupAgain?.();

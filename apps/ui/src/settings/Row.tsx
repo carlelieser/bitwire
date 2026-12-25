@@ -21,7 +21,6 @@ export interface RowProps {
   children: JSX.Element;
 }
 
-/** One setting: its label, its control, and what went wrong under it. */
 export function Row(props: RowProps) {
   return (
     <div class="setting">
@@ -34,7 +33,7 @@ export function Row(props: RowProps) {
   );
 }
 
-/** The one message a row shows: a problem first, then a warning, then a note and what fixes the value. A change the engine may or may not have saved is a warning that names the row (P-122). */
+/** The one message a row shows: a problem first, then a warning, then a note and what fixes the value. A change the engine may or may not have saved is a warning that names the row. */
 function message(props: RowProps): { severity: "info" | "warning" | "danger"; text: Words } | undefined {
   if (props.problem !== undefined && isUnknownProblem(props.problem)) {
     return { severity: "warning", text: props.isAction === true ? problemText(props.problem) : sentence("settings-unknown-outcome", { setting: props.label }) };

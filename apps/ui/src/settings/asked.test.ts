@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 
 import { type Asked, createAsked } from "./asked";
 
-/** A question the test answers by hand, and a window the test brings forward. */
 function setup(over: { isAsking?: boolean } = {}) {
   const answers: Array<{ resolve: (value: string) => void; reject: (error: unknown) => void }> = [];
   const ask = () => new Promise<string>((resolve, reject) => void answers.push({ resolve, reject }));

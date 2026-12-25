@@ -1,5 +1,4 @@
-// The Settings window and the plugins it is given: the Plugins section
-// follows the methods the engine lists when it connects (A-103).
+// The Plugins section follows the methods the engine lists when it connects.
 
 import { render, screen, within } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
@@ -17,7 +16,6 @@ import { SettingsWindow } from "./SettingsWindow";
 const WITHOUT_UI = ["plugin.disable", "plugin.enable", "plugin.grant", "plugin.inspect", "plugin.install", "plugin.list", "plugin.logs", "plugin.revoke", "plugin.uninstall"];
 const WITH_UI = [...WITHOUT_UI, "plugin.getSettings", "plugin.invoke", "plugin.options", "plugin.setSettings", "plugin.ui"].sort();
 
-/** Says each connect's own list, as an engine replaced under the window would. */
 class Relisting extends FakeTransport {
   constructor(
     engine: FakeEngine,

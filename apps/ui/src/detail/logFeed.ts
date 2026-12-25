@@ -16,7 +16,6 @@ export interface LogWatch {
 export interface LogListener {
   /** The log after a read that changed it, with the entries that read added; none for a job's first read. */
   onLog: (log: LogState, added: readonly LogEntryView[]) => void;
-  /** A read answered, whether or not it changed anything. */
   onRead: () => void;
   onFailure: (error: unknown) => void;
 }
@@ -30,7 +29,6 @@ function requireLog(log: JobLogView | undefined, id: string): JobLogView {
 
 type Outcome = { log: JobLogView } | { error: unknown };
 
-/** Returns a stop function; nothing is reported after it is called. */
 export function watchLog(api: EngineApi, watch: LogWatch, listener: LogListener): () => void {
   let isStopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;

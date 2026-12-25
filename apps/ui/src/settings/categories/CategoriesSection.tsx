@@ -1,7 +1,3 @@
-// The Categories section (FEATURES §5 "Settings"): the built-in categories,
-// which can be edited but not removed, and the person's own, which can be
-// added, edited, and removed.
-
 import { Show } from "solid-js";
 
 import type { CategoryItem } from "../../categories/list";
@@ -21,7 +17,6 @@ export interface CategoriesProps {
   chooseFolder: FolderPicker;
 }
 
-/** Who fixes the list `item` is in, when something does. */
 function fixedByList(engine: EngineSettingsStore, item: CategoryItem | undefined): string | undefined {
   return item === undefined ? undefined : engine.fixedBy(item.isBuiltin ? "categories.builtin" : "categories.user");
 }

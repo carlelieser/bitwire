@@ -1,6 +1,3 @@
-// **When a file already exists** (FEATURES §5 "Settings", Downloads). Overwrite
-// moves files to the Trash for every add, so it says so and asks first.
-
 import { createSignal, Show } from "solid-js";
 
 import { ConfirmDialog, Select } from "../components";
@@ -14,7 +11,7 @@ import { conflictChoices } from "./values";
 type Policy = SettingsView["storage.conflict"];
 
 const KEY = "storage.conflict";
-/** The select, which the question gives the focus back to: what had the focus when it opened was a list item that is gone. */
+/** The dialog returns focus here: the list item that had it is gone once the question opens. */
 const TRIGGER_ID = `${KEY}-select`;
 
 export const OVERWRITE_NOTE = "Overwrite moves an existing file with the same name to the Trash when a download completes.";

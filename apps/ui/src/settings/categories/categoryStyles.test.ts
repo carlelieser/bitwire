@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import css from "../settings.css?raw";
 
-/** The declarations of the first rule whose selector is exactly `selector`. */
 function rule(selector: string): string {
   const start = css.indexOf(`\n${selector} {`);
   return start < 0 ? "" : css.slice(start, css.indexOf("}", start));

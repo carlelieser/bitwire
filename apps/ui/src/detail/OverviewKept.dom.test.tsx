@@ -1,5 +1,5 @@
 // The detail pane's line under the folder of a job that category sorting
-// left out of its category's folder, which was too long (P-40).
+// left out of its category's folder, which was too long.
 
 import { render, screen } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";

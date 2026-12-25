@@ -1,5 +1,4 @@
-// Settings each client keeps for itself (FEATURES §5 "Settings", marked
-// *client*): stored on this device, applied without the engine.
+// Stored on this device and applied without the engine.
 
 import { createSignal } from "solid-js";
 
@@ -13,9 +12,9 @@ export interface ClientSettings {
   showSpeed: boolean;
   /** Keeps the Dock icon while the main window is closed; macOS only. */
   alwaysInDock: boolean;
-  /** A single new link from a paste or a drop is added with the usual defaults (FEATURES §5 "Quick add"). */
+  /** A single new link from a paste or a drop is added with the usual defaults. */
   skipAddDialog: boolean;
-  /** An OS notification for each event while the window is hidden or unfocused (FEATURES §5 "Settings"). */
+  /** An OS notification for each event while the window is hidden or unfocused. */
   notifyFinished: boolean;
   notifyFailed: boolean;
   notifyAdded: boolean;
@@ -24,12 +23,11 @@ export interface ClientSettings {
 
 export const DEFAULTS: ClientSettings = { theme: "system", density: "comfortable", showSpeed: false, alwaysInDock: false, skipAddDialog: false, notifyFinished: true, notifyFailed: true, notifyAdded: true, notifyClipboard: true };
 
-/** Job list row heights, as the tokens `row-comfortable` and `row-compact`. */
+/** Keep in step with the tokens `row-comfortable` and `row-compact`. */
 export const ROW_HEIGHTS: Record<ClientSettings["density"], number> = { comfortable: 36, compact: 28 };
 
 const KEY = "client-settings";
 
-/** What was stored, with the default wherever it makes no sense to this build. */
 export function parseClientSettings(text: string | null): ClientSettings {
   let stored: Partial<Record<keyof ClientSettings, unknown>> = {};
   try {
@@ -53,7 +51,6 @@ export function parseClientSettings(text: string | null): ClientSettings {
 
 export interface ClientSettingsDeps {
   storage: Pick<Storage, "getItem" | "setItem">;
-  /** Tells this app's other windows that something changed. */
   announce: () => void;
 }
 
@@ -68,7 +65,6 @@ export function createClientSettings(deps: ClientSettingsDeps) {
   return {
     settings,
     patch,
-    /** The defaults of the given settings, or of every one. */
     reset: (keys?: readonly (keyof ClientSettings)[]) => patch(keys === undefined ? DEFAULTS : pick(DEFAULTS, keys)),
     reload: () => setSettings(read()),
   };
@@ -80,7 +76,6 @@ function pick(settings: ClientSettings, keys: readonly (keyof ClientSettings)[])
 
 export type ClientSettingsStore = ReturnType<typeof createClientSettings>;
 
-/** Puts the theme and density on the root element, where the stylesheets read them. */
 export function applyTo(dataset: DOMStringMap, settings: ClientSettings): void {
   if (settings.theme === "system") {
     delete dataset.theme;

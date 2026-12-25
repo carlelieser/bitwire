@@ -4,7 +4,6 @@ import { refused } from "../preview/refusals";
 import { found, harness } from "../testing/searchModel";
 import { SEARCH_DEBOUNCE_MS } from "./search";
 
-/** A search for "report" that has its answer: j1 and j2. */
 async function answered() {
   const model = harness();
   model.search.setText("report");

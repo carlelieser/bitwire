@@ -4,14 +4,13 @@ const STYLESHEETS = import.meta.glob<string>("./*.css", { query: "?raw", import:
 const TITLE = STYLESHEETS["./listtitle.css"] ?? "";
 const SEARCH = STYLESHEETS["./search.css"] ?? "";
 
-/** The container width at or below which the rule hiding `hidden` applies. */
 function hidesBelow(hidden: string): number {
   const escaped = hidden.replaceAll(".", "\\.");
   const rule = new RegExp(`@container \\(max-width: (\\d+)px\\) \\{[^@]*?${escaped}[^}]*\\{[^}]*display: none`).exec(TITLE);
   return Number(rule?.[1] ?? 0);
 }
 
-describe("the list toolbar in a narrow list (P-172)", () => {
+describe("the list toolbar in a narrow list", () => {
   it("hides Filter's words first and Add's words after, at a narrower list", () => {
     const filter = hidesBelow(".filter-button .collapsible");
     const add = hidesBelow(".job-list-title > .bw-button .collapsible");

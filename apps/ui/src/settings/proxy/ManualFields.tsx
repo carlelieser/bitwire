@@ -1,5 +1,3 @@
-// Type, Host, and Port: the rows of a manual proxy (FEATURES F-5.1, Proxies).
-
 import { createEffect, on } from "solid-js";
 
 import { isComposingKey } from "../../components/composition";
@@ -19,14 +17,13 @@ interface FieldProps {
   label: string;
 }
 
-/** The proxy's kinds, read when the list is drawn. */
+/** Read when the list is drawn: the window's language is set just before the first render. */
 const kinds = () => [
   { value: "http" as const, label: message("settings-proxy-kind-http") },
   { value: "https" as const, label: message("settings-proxy-kind-https") },
   { value: "socks5" as const, label: message("settings-proxy-kind-socks5") },
 ];
 
-/** A Type the engine refused once a held send went out shows its refusal here, until the next change (P-159). */
 export function TypeSetting(props: Pick<FieldProps, "state" | "label">) {
   return (
     <ChoiceSetting
@@ -45,18 +42,15 @@ interface TextFieldProps {
   messageId: string;
   text: string;
   problem: Problem | undefined;
-  /** The row shows a message, a problem or what fixes the value, for the field to point to. */
   isDescribed: boolean;
   isDisabled: boolean;
   inputMode?: "numeric";
   onEdit: (text: string) => void;
   onCommit: (text: string) => void;
   onLeave: (text: string) => void;
-  /** Esc: the value in force comes back. */
   onCancel: () => void;
 }
 
-/** A field whose text applies on Enter or on leaving it, with its message as its description. */
 function TextField(props: TextFieldProps) {
   return (
     <input

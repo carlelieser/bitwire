@@ -1,5 +1,3 @@
-// Bypass (FEATURES F-5.1, Proxies): the hosts that skip the proxy, one per line.
-
 import { createEffect, on } from "solid-js";
 
 import { isComposingKey } from "../../components/composition";

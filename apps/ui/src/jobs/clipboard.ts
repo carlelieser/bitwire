@@ -1,5 +1,3 @@
-// What Copy URL puts on the clipboard (FEATURES §5 "Context menu").
-
 import type { JobView } from "../engine/rpc.gen";
 
 export interface UrlCopy {

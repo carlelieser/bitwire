@@ -13,7 +13,6 @@ export const DEFAULT_WIDTH = 360;
 const WIDTH_KEY = "detail-pane-width";
 const TAB_KEY = "detail-pane-tab";
 
-/** Within the limits, and the default when nothing usable was stored. */
 export function paneWidth(wanted: number): number {
   return Number.isFinite(wanted) && wanted > 0 ? Math.round(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, wanted))) : DEFAULT_WIDTH;
 }

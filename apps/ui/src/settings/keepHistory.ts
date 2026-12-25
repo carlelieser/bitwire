@@ -1,6 +1,5 @@
-// What changing **Keep history** does: a value that would remove no download
-// is set at once, any other asks first, from `history.countExpired`, and a
-// value the engine refuses stays in the field with the reason.
+// A value that would remove no download is set at once; any other asks first,
+// from `history.countExpired`.
 
 import { createEffect, createMemo, createSignal, on } from "solid-js";
 
@@ -11,7 +10,6 @@ import type { EngineSettingsStore, Outcome } from "./engine";
 import { type KeepUnit, keptOf, keptValue, RETENTION_KEY, retentionRefusal } from "./retention";
 import { removalOf, type Removal } from "./removal";
 
-/** A change waiting for the person's answer. */
 export interface Asked {
   value: string;
   removal: Removal;
@@ -85,7 +83,6 @@ export function createKeepHistory(engine: EngineSettingsStore, api: Pick<EngineA
       setProblem(undefined);
       setTyped(text);
     },
-    /** A number committed: sent when it is a change and not just left as it stands. */
     commit: (text: string) => {
       const unit = picked() ?? kept().unit;
       const next = keptValue(unit, text);
@@ -97,7 +94,7 @@ export function createKeepHistory(engine: EngineSettingsStore, api: Pick<EngineA
       setTyped(text);
       void (next === value() ? clear() : request(next));
     },
-    /** A unit chosen: applied at once when a number is there to go with it; otherwise it waits for one, which this says by returning `true`. */
+    /** Returns `true` when no number is there yet, so the unit waits for one. */
     choose: (unit: KeepUnit): boolean => {
       setProblem(undefined);
       if (unit === "forever" || kept().count !== "") {
@@ -108,9 +105,8 @@ export function createKeepHistory(engine: EngineSettingsStore, api: Pick<EngineA
       setTyped("");
       return true;
     },
-    /** The safe button, Esc, or any other way of closing the question: the saved number comes back. The dialog does not offer it while a confirmed change is under way. */
+    /** Not offered by the dialog while a confirmed change is under way. */
     keep: clear,
-    /** Sent while the question stays open: the dialog closes when the engine has taken the value, and shows the refusal when not. */
     confirm: (next: string): Outcome => apply(next),
   };
 }

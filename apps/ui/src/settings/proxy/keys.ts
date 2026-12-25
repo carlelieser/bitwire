@@ -1,6 +1,3 @@
-// The proxy settings (FEATURES F-2.5) as one value, so the section reads
-// them in one way.
-
 import type { ProxyKind, ProxyMode, SettingsView } from "../../engine/rpc.gen";
 
 export interface ProxyKeys {
@@ -14,7 +11,6 @@ export interface ProxyKeys {
   bypass: readonly string[];
 }
 
-/** The `proxy.*` keys of `settings` the window shows. */
 export function proxyKeysOf(settings: SettingsView): ProxyKeys {
   return {
     mode: settings["proxy.mode"],

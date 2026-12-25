@@ -1,4 +1,4 @@
-// The Overview tab's Details list (FEATURES §5 "Detail pane", Overview item 5).
+// The Overview tab's Details list (FEATURES §5 "Detail pane").
 
 import { type JSX, Show } from "solid-js";
 
@@ -16,7 +16,6 @@ import { resumable } from "./model";
 export interface DetailsProps {
   row: Row;
   queueName: string | undefined;
-  /** Shows the job's file in the file manager. */
   onReveal: () => void;
 }
 
@@ -39,7 +38,7 @@ export function Details(props: DetailsProps) {
   );
 }
 
-/** The job's folder, and why it is there when category sorting left it out of its category's (P-40). */
+/** The job's folder, and why it is there when category sorting left it out of its category's. */
 function Folder(props: { row: Row; onReveal: () => void }) {
   const categories = useCategories();
   const job = () => props.row.job;

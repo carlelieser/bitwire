@@ -1,6 +1,5 @@
 // What the main window keeps open across a reconnect to the engine, what it
-// reads again, and the one case that covers it (P-147, FEATURES F-5.1
-// "Engine connection").
+// reads again, and the one case that covers it (FEATURES "Engine connection").
 
 import { fireEvent, screen } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
@@ -17,7 +16,6 @@ const links = () => screen.queryByRole("textbox", { name: "Links" }) as HTMLText
 const grid = () => screen.queryByRole("grid", { name: "Downloads" });
 const firstRow = () => grid()?.querySelectorAll<HTMLElement>("[role=row]")[1] as HTMLElement;
 
-/** The engine's calls of `method` from now on, counted. */
 function counted(engine: FakeEngine, method: "jobProbe" | "jobCheckDuplicates") {
   const calls = { count: 0 };
   const call = engine[method].bind(engine) as (params: never) => Promise<never>;
@@ -31,7 +29,6 @@ async function reconnected(reconnect: () => Promise<void>) {
   await redrawn();
 }
 
-/** The add dialog open, with `text` typed and checked. */
 async function typed(showAdd: () => void, text: string) {
   showAdd();
   await settleReads();

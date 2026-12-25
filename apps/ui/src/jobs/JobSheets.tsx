@@ -1,5 +1,3 @@
-// The sheets and dialogs the job view opens over the list: remove, re-download, edit, and add.
-
 import { Show } from "solid-js";
 
 import { AddDialog } from "../add/AddDialog";
@@ -24,7 +22,7 @@ export interface JobSheetsProps {
   onAdded: (added: AddedJobs, notice: string | undefined) => void;
   sizeBase: SizeBase;
   isMac: boolean;
-  /** The list's focused row, else the list, takes the focus when a question closes with what had it gone (P-142). */
+  /** The list's focused row, else the list, takes the focus when a question closes with what had it gone. */
   focusList: () => void;
 }
 

@@ -1,6 +1,6 @@
-// The Keep history question while the engine is asked, and the number shown
-// behind it (P-101): the focus never falls to the page body. The saved value
-// is 400 days over 12 finished downloads, so 30 days asks first.
+// While the engine is asked the Keep history question, the focus never falls to
+// the page body. The saved value is 400 days over 12 finished downloads, so 30
+// days asks first.
 
 import { screen, within } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
@@ -12,7 +12,6 @@ useBrowserFocus();
 
 const NAME = "Days to keep";
 const button = (name: string) => within(asked() as HTMLElement).getByRole("button", { name }) as HTMLButtonElement;
-/** The field even where the page behind a question is hidden from the accessibility tree. */
 const numberField = () => screen.getByRole("spinbutton", { name: NAME, hidden: true }) as HTMLInputElement;
 const plus = () => screen.getByRole("button", { name: `Increase ${NAME}` });
 
@@ -21,7 +20,6 @@ async function type(session: Session, text: string) {
   await session.user.type(field(NAME), text);
 }
 
-/** 30 typed over the saved 400 and committed with Enter, the question open for 250 ms. */
 async function question() {
   const session = await open("history-retention-stored");
   await type(session, "30{Enter}");

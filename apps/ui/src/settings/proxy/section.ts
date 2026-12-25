@@ -1,6 +1,5 @@
-// The Proxies section's entry in the catalogue. Its labels come from the
-// string catalogue, so it is built when the window asks for the sections,
-// after the window's language is set.
+// Labels come from the string catalogue, so this is built when the window asks
+// for the sections, after the window's language is set.
 
 import { message } from "../../i18n";
 import type { Section } from "../catalog";

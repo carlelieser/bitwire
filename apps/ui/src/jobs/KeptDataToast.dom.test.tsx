@@ -10,7 +10,6 @@ import { planRemoval } from "./removal";
 import { removalRunner } from "./runners";
 import type { Row } from "./table";
 
-/** An engine whose removals keep the data of the second job, and that records each call. */
 function keepingEngine(trashed: number) {
   const calls: string[] = [];
   const transport = {

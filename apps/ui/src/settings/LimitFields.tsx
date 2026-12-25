@@ -1,6 +1,3 @@
-// The Limits section's settings (FEATURES §5 "Settings"): the download limit
-// and the presets the tray and the status bar offer.
-
 import { For, Show } from "solid-js";
 
 import { Button } from "../components";
@@ -14,7 +11,6 @@ import { fromFile } from "./hosts";
 import { createPresetEditor, type PresetEditor, PRESETS } from "./presets";
 import { Row } from "./Row";
 
-/** The limit as a person reads it, or the text the engine wrote when it is not a rate. */
 function presetLabel(text: string): string {
   const rate = settingRate(text);
   return rate === null ? text : formatRate(rate);

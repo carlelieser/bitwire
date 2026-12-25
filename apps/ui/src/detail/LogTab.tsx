@@ -23,7 +23,6 @@ export interface LogTabProps {
   api: EngineApi;
   row: Row;
   sizeBase: SizeBase;
-  /** The engine answers; a log that could not be read is read again when it returns. */
   isConnected: boolean;
 }
 

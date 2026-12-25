@@ -98,7 +98,6 @@ function isDownloading(row: Row): boolean {
   return viewState(row.job.state) === "downloading";
 }
 
-/** A mismatch is in the danger color, with its word (DESIGN §2). */
 function ChecksumCell(props: { checksums: readonly ChecksumView[] | undefined }) {
   const status = () => listChecksumStatus(props.checksums);
   return (
@@ -152,7 +151,6 @@ export function JobRow(props: JobRowProps) {
   );
 }
 
-/** The name truncates in the middle: the stem shortens, the extension stays. */
 function NameCell(props: { name: string; onDragStart: ((event: PointerEvent) => void) | undefined }) {
   const parts = () => splitName(props.name);
   return (
@@ -173,7 +171,6 @@ function NameCell(props: { name: string; onDragStart: ((event: PointerEvent) => 
   );
 }
 
-/** Without a known size the bar is indeterminate and the label shows bytes so far. */
 function ProgressCell(props: { row: Row; sizeBase: SizeBase; hasRoomForPercent: boolean }) {
   const shown = () => shownProgress(props.row, props.sizeBase);
   return (

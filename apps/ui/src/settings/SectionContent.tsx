@@ -1,5 +1,3 @@
-// The content of each settings section (FEATURES §5 "Settings").
-
 import { type JSX, Match, Show, Switch } from "solid-js";
 
 import type { EngineApi } from "../engine/rpc.gen";
@@ -35,7 +33,6 @@ export interface SectionsProps extends Stores {
   scheduler?: Scheduler;
 }
 
-/** A section with the settings `section` lists, which a search may have narrowed. */
 export function SectionContent(props: SectionsProps & { section: Section }) {
   const row = (id: string, content: (label: string) => JSX.Element) => <Show when={props.section.settings[id]}>{(label) => content(label())}</Show>;
   return (

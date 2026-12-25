@@ -15,7 +15,6 @@ const busyRows = () => rowNames().filter((name) => (BUSY_NAMES as readonly strin
 
 const NOW = 1_800_000_000;
 
-/** One tick of the busy engine, and the list's next redraw. */
 async function tick(engine: { tick: (now: number) => void }, beat: number) {
   engine.tick(NOW + beat);
   await settleReads();

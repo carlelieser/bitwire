@@ -24,7 +24,7 @@
   white-space: nowrap;
 }
 
-/* The search field starts at its 120 px minimum and grows to 240, so a long name is cut short only when even the minimum does not fit. */
+/* The field grows from 120 px to 240, so a long name is cut only when the minimum does not fit. */
 .job-list-title h1 {
   flex-shrink: 0.01;
   min-width: 0;
@@ -45,7 +45,7 @@
   margin-left: calc(-1 * var(--space-1));
 }
 
-/* In a narrow list the buttons give up their words, Filter first and then Add; each keeps its name as its tooltip and accessible name, and Filter keeps its count (P-172). */
+/* In a narrow list the buttons drop their words, Filter first then Add; the name stays as tooltip and accessible name. */
 @container (max-width: 400px) {
   .filter-button .collapsible {
     display: none;

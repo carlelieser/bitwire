@@ -1,5 +1,3 @@
-// The fields of the Filter popover (FEATURES §5 "Job list"): state, queue, category, date added, and size.
-
 import { type JSX, Show } from "solid-js";
 
 import { Checkbox, FieldMessage, Select, type SelectOption } from "../components";
@@ -44,7 +42,6 @@ export function QueueField(props: FieldsProps & { queues: ReadonlyMap<string, st
   );
 }
 
-/** The select's choice for no category filter. */
 const ANY_CATEGORY = "any";
 
 export function CategoryField(props: FieldsProps & { categories: readonly CategoryItem[] }) {

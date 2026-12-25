@@ -12,13 +12,11 @@ const grid = () => screen.queryByRole("grid", { name: "Downloads" });
 const rowNames = () => within(grid() ?? document.body).queryAllByRole("row").slice(1).map((row) => row.querySelector(".file-name")?.textContent ?? "");
 const selectedRows = () => within(grid() ?? document.body).queryAllByRole("row", { selected: true });
 
-/** The pause after the last keystroke passes: the slow search has been asked, and has not answered. */
 async function asked() {
   await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
   await settleReads();
 }
 
-/** The slow answer comes, and the list redraws on its beat (FEATURES §5 "Live updates"). */
 async function slowAnswer() {
   await vi.advanceTimersByTimeAsync(SLOW_SEARCH_MS);
   await settleReads();

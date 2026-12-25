@@ -1,9 +1,6 @@
-// What a settings field accepts before it is sent, and how values read.
-
 import type { SettingsView } from "../engine/rpc.gen";
 import type { Words } from "../i18n";
 
-/** A number to send, or why the text is not one. */
 export type Checked<Value> = { value: Value } | { problem: Words };
 
 export function wholeNumber(text: string, min: number, max: number): Checked<number> {
@@ -15,7 +12,6 @@ export function wholeNumber(text: string, min: number, max: number): Checked<num
   return { value };
 }
 
-/** The number a stepper counts from: the one the field shows when it is a whole number, held within the bounds, else the one in effect. */
 export function countShown(text: string, fallback: number, min: number, max: number): number {
   const trimmed = text.trim();
   return /^\d+$/.test(trimmed) ? Math.min(max, Math.max(min, Number(trimmed))) : fallback;
@@ -36,7 +32,7 @@ export const CONFLICT: { value: Policy; label: string }[] = [
   { value: "fail", label: "Fail" },
 ];
 
-/** The policies, with one an engine of another version stored kept first, so the list shows what the setting holds. */
+/** A policy stored by an engine of another version is kept first, so the list shows what the setting holds. */
 export function conflictChoices(current: string): typeof CONFLICT {
   const isKnown = CONFLICT.some((choice) => choice.value === current);
   return isKnown ? CONFLICT : [{ value: current as Policy, label: current }, ...CONFLICT];

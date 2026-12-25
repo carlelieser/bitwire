@@ -31,22 +31,17 @@ const KEY_STEP = 16;
 
 export interface DetailPaneProps {
   api: EngineApi;
-  /** The selected jobs; at least one. */
   rows: readonly Row[];
   queueNames: Accessor<ReadonlyMap<string, string>>;
   layout: Layout;
   sizeBase: SizeBase;
   onAction: (action: JobAction, ids: string[], queue?: string) => void;
-  /** Opens the settings window at `section`. */
   onOpenSettings?: (section: string) => void;
   proxyMode?: Accessor<ProxyMode | undefined> | undefined;
   /** The engine is away: engine actions show disabled. */
   isDimmed: boolean;
-  /** Whether the ⋯ menu has anything to list. */
   hasMenu: boolean;
-  /** The ⋯ button: open the job's context menu. */
   onMenu: (anchor: MenuAnchor) => void;
-  /** Esc: back to the list. */
   onLeave: () => void;
   attach: (pane: HTMLElement) => void;
 }
@@ -138,7 +133,6 @@ function Header(props: { row: Row; isDimmed: boolean; hasMenu: boolean; onAction
   );
 }
 
-/** Drag, or use the arrow keys, to share the window between list and pane. */
 function Divider(props: { layout: Layout }) {
   const onPointerDown = (event: PointerEvent & { currentTarget: HTMLElement }) => {
     const handle = event.currentTarget;

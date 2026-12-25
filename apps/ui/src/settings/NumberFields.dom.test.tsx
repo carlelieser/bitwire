@@ -1,4 +1,4 @@
-// Every Settings number field (P-71, #293): a step fills the field and sends nothing; Enter or leaving it sends once; Esc puts the saved value back.
+// Every Settings number field: a step fills the field and sends nothing; Enter or leaving it sends once; Esc puts the saved value back.
 
 import { screen } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
@@ -13,7 +13,6 @@ const FIELDS = [
   { name: "Longest requested wait", key: "retry.max_after", stored: "1", stepped: "2", sent: "2h" },
 ] as const;
 
-/** What the engine is sent for `count`: a plain number, or the count with the unit of the example `sent`. */
 const sentFor = (sent: number | string, count: number) => (typeof sent === "number" ? count : `${count}${sent.slice(-1)}`);
 
 async function open() {

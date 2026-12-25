@@ -15,7 +15,6 @@ export type SearchEvent =
   | { kind: "removed"; id: string }
   | { kind: "resync" };
 
-/** The event a notification is to a search, given what the table made of it; `undefined` when it cannot change who matches. */
 export function searchEventOf(notification: EngineNotification, change: Change): SearchEvent | undefined {
   const params = notification.params as { id?: string; job?: JobView };
   switch (notification.method) {
@@ -37,7 +36,6 @@ export type ReadPlan =
   | { kind: "all" }
   | { kind: "changes"; addedSince: number | undefined; renamed: ReadonlyMap<string, number> };
 
-/** What the next read has to learn: all of the answer, or only what the events since the last read touched. */
 export class PendingWork {
   private isAll = false;
   private addedSince: number | undefined;

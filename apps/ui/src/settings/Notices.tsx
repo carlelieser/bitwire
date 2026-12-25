@@ -1,5 +1,3 @@
-// Notices at the top of the general section.
-
 import { createResource, For, Show } from "solid-js";
 
 import { InlineAlert, Prose } from "../components";
@@ -14,7 +12,6 @@ export function StartWarnings(props: { engine: EngineSettingsStore; section: Sec
   return <For each={startAlerts(props.engine.view()?.startWarnings, props.section)}>{(text) => <InlineAlert severity="warning">{text}</InlineAlert>}</For>;
 }
 
-/** While the engine reads a settings file others may read and couldn't make private (P-139): no action, no toast, no notification. */
 export function ConfigNotPrivateNotice(props: { engine: EngineSettingsStore }) {
   return (
     <Show when={configNotPrivate(props.engine.view())}>
@@ -27,7 +24,6 @@ export function ConfigNotPrivateNotice(props: { engine: EngineSettingsStore }) {
   );
 }
 
-/** A `config.toml` in the data folder, which the engine no longer reads. */
 export function LeftOverNotice(props: { shell: Shell }) {
   const left = createLeftOver(props.shell, localStorage);
   return (

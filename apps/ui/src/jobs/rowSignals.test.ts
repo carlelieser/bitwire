@@ -9,7 +9,6 @@ function progress(id: string, completedBytes: number) {
   return { method: "job.progress", params: { seq: 1, jobs: [{ id, completedBytes, totalBytes: 100, bytesPerSecond: 5, connections: 4 }] } };
 }
 
-/** A table of two jobs, a revision to bump, and what each job's row told its readers. */
 function watched() {
   const table = new JobTable();
   table.load([job("j1", { state: "active", totalBytes: 100 }), job("j2", { state: "active", totalBytes: 100 })]);

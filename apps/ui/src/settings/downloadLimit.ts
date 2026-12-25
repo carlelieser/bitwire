@@ -1,6 +1,5 @@
-// The download limit setting: what the field shows, and what committing it
-// sends. Every change applies at once (FEATURES §5 "Settings"): the switch and
-// the unit when changed, the number on Enter or when left.
+// Every change applies at once: the switch and the unit when changed, the
+// number on Enter or when left.
 
 import { createEffect, createSignal, on } from "solid-js";
 
@@ -15,7 +14,6 @@ export function createDownloadLimit(engine: EngineSettingsStore) {
   const [typed, setTyped] = createSignal<RateDraft>();
   const [problem, setProblem] = createSignal<Problem>();
   createEffect(on(engine.resets, () => (setTyped(undefined), setProblem(undefined)), { defer: true }));
-  /** Sends what the field says, once it is a valid limit that differs from the one in effect. */
   const commit = async (next: RateDraft) => {
     const checked = checkRate(next);
     if ("problem" in checked) {

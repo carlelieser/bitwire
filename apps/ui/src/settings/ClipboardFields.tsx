@@ -1,6 +1,3 @@
-// The clipboard monitor: its switch, and while it is on the extensions it
-// offers (FEATURES F-1.2, §5 "Settings").
-
 import { createSignal, Show } from "solid-js";
 
 import { accessMessage } from "../clipboard/accessMessage";

@@ -1,5 +1,3 @@
-// What the section's controls do: save a change, save a manual proxy, choose a mode.
-
 import type { ProxyMode, SettingsPatchParams } from "../../engine/rpc.gen";
 import type { EngineSettingsStore } from "../engine";
 import type { ProxyHold, TypedProxy } from "./hold";
@@ -20,7 +18,6 @@ type Save = (changes: SettingsPatchParams) => Promise<boolean>;
 
 const isUsable = (host: unknown, port: unknown) => host !== undefined && port !== undefined;
 
-/** Sends `changes`; true when the engine took them. */
 async function saveChanges({ engine, hold, refusals }: ActionContext, changes: SettingsPatchParams): Promise<boolean> {
   const seen = refusals.mark();
   const error = await engine.tryPatch(changes);
@@ -35,7 +32,6 @@ async function saveChanges({ engine, hold, refusals }: ActionContext, changes: S
   return true;
 }
 
-/** Saves the typed host or port with what is held, once both are there; until then holds it. */
 async function saveManualChange(context: ActionContext, save: Save, typed: TypedProxy): Promise<void> {
   const { hold, keys, isHolding } = context;
   const change = manualChange(typed, hold.typed(), keys());
@@ -57,7 +53,7 @@ async function saveManualChange(context: ActionContext, save: Save, typed: Typed
   }
 }
 
-/** Sends the Type or Resolve DNS chosen while a send was out, once the saved proxy has a host and a port (P-155); a refusal drops them. `undefined` when there is nothing to send. */
+/** Waits for the saved proxy to have a host and a port; a refusal drops the held values. */
 function sendLeft({ hold, keys }: ActionContext, save: Save): Promise<void> | undefined {
   const { kind, isRemoteDns } = hold.typed();
   const left: TypedProxy = { kind, isRemoteDns };

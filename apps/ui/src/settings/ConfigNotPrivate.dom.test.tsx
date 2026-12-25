@@ -1,7 +1,3 @@
-// Settings → General while the engine reads a settings file others may
-// read and couldn't make private (P-139): a warning at the top, the file
-// in full and the engine's reason as values, and no action.
-
 import { render, screen } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";
 
@@ -26,7 +22,6 @@ async function open(scenario: Scenario) {
   await settleReads();
 }
 
-/** The warning alert at the top of the General section, if any. */
 function warning(): Element | null {
   const section = document.querySelector(".settings-section");
   const first = section?.querySelector(".bw-inline-alert");

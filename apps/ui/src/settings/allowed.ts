@@ -1,5 +1,4 @@
-// The window's words for a setting the engine refused by what it allows
-// (`data.allowed`), never from the engine's message.
+// Worded from `data.allowed`, never from the engine's message.
 
 import { engineData } from "../engine/errors";
 import type { AllowedValues } from "../engine/rpc.gen";
@@ -7,7 +6,6 @@ import { inWords } from "./durations";
 
 const IEC_UNITS = ["B", "KiB", "MiB", "GiB", "TiB"];
 
-/** "256 KiB": a size in the largest binary unit that holds it whole. */
 function sizeInWords(bytes: number): string {
   let value = bytes;
   let unit = 0;
@@ -31,7 +29,6 @@ export function allowedProblem(allowed: AllowedValues): string {
   }
 }
 
-/** The wording for a value outside what its setting allows; `undefined` when `error` is no such refusal. */
 export function allowedRefusal(error: unknown): string | undefined {
   const data = engineData(error);
   if (data?.kind !== "invalid_input" || data.allowed === undefined) {

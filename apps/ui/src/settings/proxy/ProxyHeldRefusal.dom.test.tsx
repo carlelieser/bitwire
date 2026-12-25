@@ -1,5 +1,5 @@
-// A held Resolve DNS change that the engine refuses shows its reason on its own row (P-165, #709).
-// Type is the other control held behind the pair's send (P-159); a Type and a Resolve DNS held together are refused as one change.
+// A held Resolve DNS change that the engine refuses shows its reason on its own row (#709).
+// Type is the other control held behind the pair's send; a Type and a Resolve DNS held together are refused as one change.
 
 import { screen } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
@@ -19,7 +19,6 @@ type Opened = Awaited<ReturnType<typeof open>>;
 const dnsSwitch = () => screen.getByRole("switch", { name: "Resolve DNS through proxy" }) as HTMLInputElement;
 const labelOf = (id: string) => document.getElementById(id)?.closest(".setting")?.querySelector(".setting-label")?.textContent;
 
-/** Another client has stored SOCKS5, so Resolve DNS is shown; Manual is chosen and the pair is sent, which the engine has not answered. */
 async function sendPairWithSocks5(user: Opened["user"], engine: Opened["engine"]) {
   const outside = vi.mocked(engine.settingsPatch).getMockImplementation() as typeof engine.settingsPatch;
   await outside({ "proxy.manual.type": "socks5" });
@@ -31,7 +30,6 @@ async function sendPairWithSocks5(user: Opened["user"], engine: Opened["engine"]
   return held;
 }
 
-/** Turns Resolve DNS off while the pair is out, and lets the pair be answered so the held change goes out. */
 async function sendHeldDns(user: Opened["user"], engine: Opened["engine"]) {
   const held = await sendPairWithSocks5(user, engine);
   await user.click(dnsSwitch());

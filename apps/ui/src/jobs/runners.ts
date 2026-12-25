@@ -15,7 +15,6 @@ import { failedActionToast, lostRunToast, type NameOf, showIfAny } from "./unkno
 
 export type FileAction = "open" | "reveal";
 
-/** Opens or reveals each job's file; one toast tells what could not be done. */
 export function fileRunner(shell: Shell, queue: ToastQueue = toasts) {
   return async (action: FileAction, ids: readonly string[]) => {
     const call = action === "open" ? shell.openJobFile : shell.revealJobFile;
@@ -30,7 +29,6 @@ export function fileRunner(shell: Shell, queue: ToastQueue = toasts) {
   };
 }
 
-/** Opens or reveals the files of the jobs that still exist, asked of the reader; says so when none do, and when too many are selected. */
 export function fileReader(reader: Pick<JobReader, "existing">, shell: Shell, queue: ToastQueue = toasts) {
   const file = fileRunner(shell, queue);
   return async (action: FileAction, ids: readonly string[]) => {
@@ -51,10 +49,7 @@ export function fileReader(reader: Pick<JobReader, "existing">, shell: Shell, qu
   };
 }
 
-/**
- * Cancels the unfinished jobs and removes the finished ones as the person chose. Answers why the engine refused the first call it refused, for the
- * question to show; a call whose outcome is unknown shows its P-122 warning as a toast and is no refusal.
- */
+/** Resolves to the first refusal, for the dialog to show; an unknown outcome is a toast, not a refusal. */
 export function removalRunner(api: EngineApi, queue: ToastQueue = toasts) {
   return async (plan: RemovalPlan, checked: ReadonlySet<string>): Promise<string | undefined> => {
     let refusal: string | undefined;
@@ -85,7 +80,6 @@ export function removalRunner(api: EngineApi, queue: ToastQueue = toasts) {
   };
 }
 
-/** The names of the jobs a removal is about, by id. */
 function namesIn(plan: RemovalPlan): NameOf {
   const names = new Map([...plan.finished, ...plan.unfinished].map((row) => [row.job.id, row.job.name]));
   return (id) => names.get(id);
@@ -93,7 +87,6 @@ function namesIn(plan: RemovalPlan): NameOf {
 
 export type MoveAction = "moveTop" | "moveBottom" | "moveToQueue";
 
-/** What `job.move` is asked for each way of moving; a queue move needs the queue. */
 export function moveParams(action: MoveAction, ids: string[], queue?: string): JobMoveParams {
   switch (action) {
     case "moveTop":
@@ -105,13 +98,12 @@ export function moveParams(action: MoveAction, ids: string[], queue?: string): J
   }
 }
 
-/** Where a move tells of a failure, and the names of the jobs it moves, for one whose outcome is unknown. */
 export interface MoveReport {
   queue?: ToastQueue;
   nameOf?: NameOf | undefined;
 }
 
-/** Sends `job.move`, in several calls when one takes too few ids: to the top, the last run goes first, so the runs keep their order; a refusal shows as a toast. */
+/** Split into runs when one call takes too few ids; to the top, the last run goes first so the runs keep their order. */
 export async function sendMove(api: EngineApi, params: JobMoveParams, report: MoveReport = {}): Promise<void> {
   const queue = report.queue ?? toasts;
   try {
@@ -129,7 +121,6 @@ export async function sendMove(api: EngineApi, params: JobMoveParams, report: Mo
   }
 }
 
-/** Moves the jobs; a failure shows as a toast. */
 export function moveRunner(api: EngineApi, report: MoveReport = {}) {
   return (action: MoveAction, ids: string[], target?: string) => sendMove(api, moveParams(action, ids, target), report);
 }

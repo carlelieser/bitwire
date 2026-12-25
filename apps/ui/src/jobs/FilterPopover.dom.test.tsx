@@ -16,7 +16,6 @@ const title = () => document.querySelector(".job-list-title .count")?.textConten
 /** What a filter edit shows needs no read. */
 const applied = settleReads;
 
-/** The pause after the last keystroke of a query passes, and the engine's answer arrives. */
 async function answered() {
   await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
   await settleReads();

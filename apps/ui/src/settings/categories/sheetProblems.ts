@@ -1,6 +1,3 @@
-// What the engine refused, as the open sheet shows it: under its own fields,
-// as an alert for the whole category, or as an alert about another category.
-
 import type { Accessor } from "solid-js";
 
 import { aboutOther, isAboutCategory, type Leaf, type Problem } from "./problems";

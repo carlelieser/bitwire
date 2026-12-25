@@ -11,20 +11,15 @@ const MAX_ROWS = 8;
 
 const countFormat = new Intl.NumberFormat();
 
-/** Cells that fill `width` pixels in whole rows. */
 export function cellCapacity(width: number): number {
   return Math.max(0, Math.floor((width + GAP) / (CELL + GAP))) * MAX_ROWS;
 }
 
-/** `[start, end)` of cell `index` when `size` bytes fill `count` cells. */
 export function cellRange(index: number, count: number, size: number): [number, number] {
   return [Math.floor((index * size) / count), Math.floor(((index + 1) * size) / count)];
 }
 
-/**
- * The next byte a connection writes. Its range is sampled less often than the
- * written bytes, so it may start inside what is already complete.
- */
+/** A connection's range is sampled less often than the written bytes, so it may start inside what is already complete. */
 function heads(segments: SegmentsView, connections: readonly ConnectionView[]): number[] {
   return connections.flatMap(({ remaining: [start = 0, end = 0] }) => {
     const written = segments.complete.find(([from = 0, to = 0]) => from <= start && start < to);
@@ -33,16 +28,10 @@ function heads(segments: SegmentsView, connections: readonly ConnectionView[]): 
   });
 }
 
-/** Whether any byte of `[start, end)` lies in one of `ranges`. */
 function touches(ranges: readonly number[][], start: number, end: number): boolean {
   return ranges.some(([from = 0, to = 0]) => from < end && to > start);
 }
 
-/**
- * A cell is failed while any of its bytes failed a per-chunk checksum and
- * is not written again, complete once every byte is written, and in flight
- * while a connection writes into it.
- */
 export function cells(segments: SegmentsView, connections: readonly ConnectionView[], capacity: number): CellStatus[] {
   const size = segments.size ?? 0;
   const count = Math.min(capacity, size);
@@ -65,7 +54,6 @@ export function cells(segments: SegmentsView, connections: readonly ConnectionVi
   });
 }
 
-/** What a screen reader hears for the whole map. */
 export function summary(all: readonly CellStatus[]): string {
   const count = (status: CellStatus) => all.filter((cell) => cell === status).length;
   const blocks = `${countFormat.format(count("done"))} of ${countFormat.format(all.length)} blocks complete`;

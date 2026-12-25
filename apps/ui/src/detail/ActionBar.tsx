@@ -14,12 +14,10 @@ interface Popup {
 }
 
 export interface ActionBarProps {
-  /** The context menu's groups. */
   groups: readonly (readonly MenuItemSpec[])[];
   onSelect: (id: string) => void;
 }
 
-/** The menu's actions as buttons; those that don't fit the width go under More (FEATURES §5 "Detail pane"). */
 export function ActionBar(props: ActionBarProps) {
   const parts = createMemo(() => paneParts(props.groups));
   const [shown, setShown] = createSignal(Number.MAX_SAFE_INTEGER);

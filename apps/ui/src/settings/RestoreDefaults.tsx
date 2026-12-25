@@ -1,5 +1,3 @@
-// **Restore defaults**, which ends each section.
-
 import { createSignal, Show } from "solid-js";
 
 import { Button, ConfirmDialog } from "../components";

@@ -6,7 +6,6 @@ import type { JobRemoveParams } from "../engine/rpc.gen";
 import { formatSize, type SizeBase } from "./format";
 import type { Row } from "./table";
 
-/** The jobs to remove, by whether they are done. */
 export interface RemovalPlan {
   /** Complete: their files stay or go to the Trash. */
   finished: readonly Row[];
@@ -32,7 +31,6 @@ export function isTrashable(row: Row): boolean {
   return row.job.fileReplaced !== true;
 }
 
-/** The Trash check for `finished` jobs, none when no file of theirs can go; with some replaced, it says how many it applies to. */
 function trashChecks(finished: readonly Row[]): ConfirmCheck[] {
   const files = finished.filter(isTrashable).length;
   if (files === 0) {
@@ -42,7 +40,6 @@ function trashChecks(finished: readonly Row[]): ConfirmCheck[] {
   return [{ id: TRASH_CHECK, label, isOn: false }];
 }
 
-/** What the dialog says of finished jobs whose files another download replaced, which stay as they are. */
 function replacedNote(finished: readonly Row[]): string {
   const replaced = finished.length - finished.filter(isTrashable).length;
   if (replaced === 0) {
@@ -65,7 +62,6 @@ function downloads(rows: readonly Row[]): string {
   return rows.length === 1 ? (rows[0] as Row).job.name : `${rows.length} downloads`;
 }
 
-/** Only unfinished jobs: Cancel. Only finished: Remove. Both: Remove, saying what is cancelled. */
 export function removalDialog(plan: RemovalPlan, base: SizeBase): RemovalDialog {
   const { finished, unfinished } = plan;
   if (finished.length === 0) {
@@ -96,13 +92,12 @@ export function removalDialog(plan: RemovalPlan, base: SizeBase): RemovalDialog 
   };
 }
 
-/** One engine call. */
 export interface RemovalRequest {
   isFinished: boolean;
   params: JobRemoveParams;
 }
 
-/** One call for each kind, since the engine takes one choice per call; each names the group the person confirmed, so a job that changed group since stays. */
+/** One call per kind: the engine takes one delete choice per call, and `expect` keeps a job that changed group since the dialog. */
 export function removalRequests(plan: RemovalPlan, checked: ReadonlySet<string>): RemovalRequest[] {
   const request = (rows: readonly Row[], isFinished: boolean): RemovalRequest => ({
     isFinished,
@@ -111,7 +106,6 @@ export function removalRequests(plan: RemovalPlan, checked: ReadonlySet<string>)
   return [request(plan.unfinished, false), request(plan.finished, true)].filter((one) => (one.params.ids ?? []).length > 0);
 }
 
-/** What shows after finished jobs left the list, `trashed` of whose files went to the Trash; cancelling shows nothing. */
 export function removalToast(count: number, trashed: number): string | undefined {
   if (count === 0) {
     return undefined;
@@ -134,7 +128,6 @@ export function cancelToast(count: number, kept: number): string | undefined {
   return `${canceled} ${stayed}`;
 }
 
-/** What a Remove toast adds when files would not go to the Trash: they stayed in their folders. */
 export function keptNote(kept: number): string {
   if (kept === 0) {
     return "";

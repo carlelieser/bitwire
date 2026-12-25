@@ -1,5 +1,5 @@
 // The multi-selection pane: the context menu's actions, those that don't fit
-// under More, the limit line, and the heading (FEATURES §5 "Detail pane", P-74).
+// under More, the limit line, and the heading (FEATURES §5 "Detail pane").
 
 import { render, screen, within } from "@solidjs/testing-library";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

@@ -1,16 +1,11 @@
-// The job list's filters (FEATURES F-3.4, §5 "Job list"): what the Filter
-// popover holds, as typed, and the `job.list` params it stands for.
-
 import type { JobListParams, JobState, JobView } from "../engine/rpc.gen";
 import type { View } from "../sidebar/views";
 import { type SizeBase, type ViewState, viewState } from "./format";
 
-/** The params a filter narrows `job.list` by; a key is present only when its filter is on. */
 export type FilterParams = Pick<JobListParams, "states" | "queue" | "category" | "addedSince" | "addedBefore" | "minSize" | "maxSize">;
 
 export type SizeUnit = "KB" | "MB" | "GB";
 
-/** Each unit's power of the size base. */
 export const SIZE_UNITS: Readonly<Record<SizeUnit, number>> = { KB: 1, MB: 2, GB: 3 };
 
 /** What the popover holds, as typed: dates as `YYYY-MM-DD`, sizes as an amount in `unit`; an empty text or queue is no filter. */
@@ -27,16 +22,14 @@ export interface JobFilters {
 
 export const NO_FILTERS: JobFilters = { states: [], queue: "", category: "", addedFrom: "", addedTo: "", minSize: "", maxSize: "", unit: "MB" };
 
-/** The two inputs of a range. */
 export type RangeEnd = "first" | "last";
 
-/** What is wrong with a range's text and in which of its inputs. */
 export interface FilterProblem {
   text: string;
   ends: readonly RangeEnd[];
 }
 
-/** What is wrong with a filter's text; a filter with a problem is not applied. */
+/** A filter with a problem is not applied. */
 export interface FilterProblems {
   date?: FilterProblem;
   size?: FilterProblem;
@@ -44,7 +37,6 @@ export interface FilterProblems {
 
 const BOTH_ENDS: readonly RangeEnd[] = ["first", "last"];
 
-/** The ends of a range whose value is not a number. */
 function badEnds(first: number | undefined, last: number | undefined): RangeEnd[] {
   return [...(Number.isNaN(first) ? ["first" as const] : []), ...(Number.isNaN(last) ? ["last" as const] : [])];
 }
@@ -70,7 +62,6 @@ const DAY_TEXT = /^(\d+)-(\d{2})-(\d{2})$/;
 const AMOUNT_TEXT = /^(\d+\.?\d*|\.\d+)$/;
 const MIN_YEAR = 1000;
 
-/** What is wrong with a day's text, or `undefined` for a day that exists in the years the filter accepts. */
 function dayProblem(text: string): string | undefined {
   const parts = DAY_TEXT.exec(text);
   if (parts === null) {
@@ -84,13 +75,12 @@ function dayProblem(text: string): string | undefined {
   return isReal ? undefined : DATE_PROBLEM;
 }
 
-/** The start of the day in the person's time zone, in Unix seconds; the text must be a day `dayProblem` accepts. */
+/** Unix seconds at local midnight; the text must pass `dayProblem`. */
 function dayStart(text: string, daysAfter: number): number {
   const [year, month, day] = text.split("-").map(Number) as [number, number, number];
   return new Date(year, month - 1, day + daysAfter).getTime() / 1000;
 }
 
-/** The first problem of the two dates' text, and which of the two have one. */
 function dateTextProblem(filters: JobFilters): FilterProblem | undefined {
   const problems = [filters.addedFrom, filters.addedTo].map((text) => (text === "" ? undefined : dayProblem(text)));
   const text = problems.find((problem) => problem !== undefined);
@@ -110,7 +100,6 @@ function dateParams(filters: JobFilters): { params: FilterParams; problem?: Filt
   return { params: { ...(since === undefined ? {} : { addedSince: since }), ...(before === undefined ? {} : { addedBefore: before }) } };
 }
 
-/** The bytes an amount in `unit` is; `NaN` for text that is no amount. */
 function bytesOf(text: string, filters: JobFilters, base: SizeBase): number {
   const amount = text.trim().replace(",", ".");
   if (!AMOUNT_TEXT.test(amount)) {
@@ -137,7 +126,6 @@ function statesParams(states: readonly ViewState[]): FilterParams {
   return states.length === 0 ? {} : { states: EVERY_STATE.filter((state) => states.includes(viewState(state))) };
 }
 
-/** The params the filters stand for, how many are in force, and what is wrong with the text of those that are not. */
 export function resolveFilters(filters: JobFilters, base: SizeBase): ResolvedFilters {
   const date = dateParams(filters);
   const size = sizeParams(filters, base);
@@ -150,11 +138,7 @@ export function resolveFilters(filters: JobFilters, base: SizeBase): ResolvedFil
   };
 }
 
-/**
- * The filters once `view` is chosen. A state view is one state and a category
- * view one category, so the popover has no control for that filter; the one set
- * before would apply unseen, and goes. Anything else is kept as it is.
- */
+/** A state or category view has no popover control for that filter, so one set earlier would apply unseen. */
 export function filtersForView(filters: JobFilters, view: View): JobFilters {
   if (view.kind === "state" && filters.states.length > 0) {
     return { ...filters, states: [] };
@@ -165,13 +149,12 @@ export function filtersForView(filters: JobFilters, view: View): JobFilters {
   return filters;
 }
 
-/** Whether the popover holds nothing: no filter, and no text left in a field. */
 export function isUnfiltered(filters: JobFilters): boolean {
   const texts = [filters.queue, filters.category, filters.addedFrom, filters.addedTo, filters.minSize, filters.maxSize];
   return filters.states.length === 0 && texts.every((text) => text === "");
 }
 
-/** Whether the total size is inside the bounds; a job of unknown size is outside any bound, 0 included. */
+/** A job of unknown size is outside any bound, 0 included. */
 function isSizeAllowed(totalBytes: number | undefined, params: FilterParams): boolean {
   if (params.minSize === undefined && params.maxSize === undefined) {
     return true;
@@ -184,7 +167,7 @@ function isAddedAllowed(createdAt: number, params: FilterParams): boolean {
   return createdAt >= (params.addedSince ?? Number.NEGATIVE_INFINITY) && createdAt < (params.addedBefore ?? Number.POSITIVE_INFINITY);
 }
 
-/** What the engine's `job.list` keeps for these params, decided from the job alone (ARCHITECTURE §9.2). */
+/** Mirrors the engine's `job.list` filtering (ARCHITECTURE §9.2). */
 export function jobPredicate(params: FilterParams): (job: JobView) => boolean {
   return (job) => {
     const isInState = params.states === undefined || params.states.includes(job.state);
@@ -194,7 +177,7 @@ export function jobPredicate(params: FilterParams): (job: JobView) => boolean {
   };
 }
 
-/** The filter the popover's fields stand for, resolved when asked: the days are those of the time zone now, so a change of zone shows at the next ask. The same function comes back while neither the fields nor the zone changed. */
+/** Resolved when asked, so a change of time zone shows at the next ask; the same function comes back while nothing changed. */
 export function filterSource(filters: () => JobFilters, base: SizeBase): () => ((job: JobView) => boolean) | null {
   let cached: { fields: JobFilters; zone: string; test: ((job: JobView) => boolean) | null } | undefined;
   return () => {

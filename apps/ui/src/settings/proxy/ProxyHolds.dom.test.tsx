@@ -19,7 +19,6 @@ const PORT_REFUSAL = () => refused({ kind: "invalid_input", field: "proxy.manual
 
 type Opened = Awaited<ReturnType<typeof open>>;
 
-/** Chooses Manual and SOCKS5, which the window holds while no host and port are saved. */
 async function holdSocks5(user: Opened["user"]) {
   await user.click(radio("Manual"));
   await user.click(typeSelect());
@@ -27,7 +26,6 @@ async function holdSocks5(user: Opened["user"]) {
   await flush();
 }
 
-/** The engine's answer to a change another client sends, as the window gets it. */
 const outsideOf = (engine: Opened["engine"]) => vi.mocked(engine.settingsPatch).getMockImplementation() as typeof engine.settingsPatch;
 
 describe("an outside change to the stored proxy", () => {

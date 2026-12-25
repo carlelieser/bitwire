@@ -17,11 +17,8 @@ export interface LogListProps {
   entries: readonly LogEntryView[];
   hasEarlier: boolean;
   wording: Wording;
-  /** Said when there is nothing to list. */
   emptyText: string | undefined;
-  /** What a screen reader hears of the entries that just arrived. */
   announcement: string;
-  /** The first read has not answered. */
   isBusy: boolean;
 }
 

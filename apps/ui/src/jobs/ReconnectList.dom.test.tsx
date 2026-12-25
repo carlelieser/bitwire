@@ -1,5 +1,5 @@
 // What the job list keeps across a reconnect to the engine, and what it reads
-// again (P-147, FEATURES F-5.1 "Engine connection"): the window is never built
+// again (FEATURES "Engine connection"): the window is never built
 // again, and the new connection's full list is reconciled by job id.
 
 import { fireEvent, screen, within } from "@solidjs/testing-library";
@@ -20,7 +20,6 @@ const header = (label: string) => screen.getByRole("columnheader", { name: label
 const viewport = () => grid().querySelector(".job-viewport") as HTMLElement;
 const pane = () => document.querySelector<HTMLElement>(".detail-pane");
 
-/** Every job the engine has now, as `job.list` gives it. */
 async function jobsOf(engine: FakeEngine): Promise<JobView[]> {
   return (await engine.jobList({ limit: 1000 })).jobs;
 }

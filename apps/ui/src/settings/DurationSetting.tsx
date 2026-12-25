@@ -1,5 +1,3 @@
-// A setting that is a length of time: a whole number and a unit.
-
 import { createEffect, on } from "solid-js";
 
 import { Select, Stepper } from "../components";

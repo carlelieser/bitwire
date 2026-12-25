@@ -1,12 +1,8 @@
-// The categories the section edits: what the sheet holds, and the lists that
-// go to `settings.patch`, each replaced whole.
-
 import type { CategoryItem } from "../../categories/list";
 import type { CategorySetting } from "../../engine/rpc.gen";
 import type { Words } from "../../i18n";
 import { MAX_USER_CATEGORIES, nameProblem } from "./rules";
 
-/** What the sheet holds while a category is added or edited. */
 export interface CategoryDraft {
   name: string;
   extensions: string[];
@@ -24,19 +20,17 @@ export interface DraftProblems {
   name?: Words;
 }
 
-/** What is wrong with the draft among the categories it must differ from. The folder is the engine's to judge, by its own system's rules, and its refusal shows under the field. */
+/** The folder is not checked here: the engine judges it by its own system's rules. */
 export function draftProblems(draft: CategoryDraft, others: readonly CategoryItem[]): DraftProblems {
   const name = nameProblem(draft.name, others);
   return name === undefined ? {} : { name };
 }
 
-/** The category as the setting holds it. */
 export function settingOf(id: string, draft: CategoryDraft): CategorySetting {
   const folder = draft.folder.trim();
   return { id, name: draft.name.trim().normalize("NFC"), extensions: draft.extensions, ...(folder === "" ? {} : { folder }) };
 }
 
-/** `list` with `setting` in place of the entry of its id, or after the last when none has it. */
 export function withEntry(list: readonly CategorySetting[], setting: CategorySetting): CategorySetting[] {
   const isListed = list.some((entry) => entry.id === setting.id);
   return isListed ? list.map((entry) => (entry.id === setting.id ? setting : entry)) : [...list, setting];
@@ -52,7 +46,6 @@ export function canAddCategory(userCount: number): boolean {
 
 const SUMMARY_EXTENSIONS = 6;
 
-/** The extensions a category lists, the first few and how many more. */
 export function extensionsSummary(extensions: readonly string[]): string {
   if (extensions.length === 0) {
     return "No extensions";
@@ -62,7 +55,6 @@ export function extensionsSummary(extensions: readonly string[]): string {
   return more > 0 ? `${shown} and ${more} more` : shown;
 }
 
-/** Where a category's downloads go. */
 export function folderSummary(item: Pick<CategoryItem, "name" | "folder">): string {
   return item.folder ?? `A folder named ${item.name} in the download folder`;
 }

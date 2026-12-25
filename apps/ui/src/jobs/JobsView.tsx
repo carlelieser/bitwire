@@ -1,6 +1,3 @@
-// The job list for the selected sidebar view: title, the list or its empty
-// state, and job commands.
-
 import { type Accessor, onCleanup, type Signal } from "solid-js";
 
 import { createDesktopAlerts } from "../alerts/desktopAlerts";

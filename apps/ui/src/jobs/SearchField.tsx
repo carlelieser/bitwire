@@ -1,6 +1,3 @@
-// The job list's search field (FEATURES §5 "Job list"): ⌘/Ctrl+F focuses it,
-// Esc clears it, and ↓ goes on into the results.
-
 import { Search, X } from "lucide-solid";
 import { Show } from "solid-js";
 
