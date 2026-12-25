@@ -43,13 +43,11 @@ export const MAX_WIDTH = 640;
 /** Shown only while the list is wide enough; the first goes first. Checksum and Connections are last: they are shown only because the person asked for them. */
 const DROP_ORDER: readonly ColumnKey[] = ["added", "eta", "size", "speed", "checksum", "connections"];
 
-/** Once the others have gone, the columns that stay narrow in this order (P-167): Name is cut first, then Progress keeps its bar alone, then State's detail is cut. Each stops at its minimum: Name about 12 characters, Progress its bar, State its icon and longest label. */
+/** State narrows last, so its icon and label are never cut. */
 const NARROW_ORDER: readonly ColumnKey[] = ["name", "progress", "state"];
 
-/** Pixels of Progress that hold its bar and its percentage; narrower, the bar is shown alone (P-167). */
 export const PROGRESS_ROOM_FOR_PERCENT = 104;
 
-/** Pixels of State that hold its icon, its longest label, and the row's action button; narrower, the button is not shown (P-173). */
 export const STATE_ROOM_FOR_ACTION = 168;
 
 const KEYS = Object.keys(SPECS) as ColumnKey[];
@@ -125,7 +123,7 @@ export function neighbour(keys: readonly ColumnKey[], key: ColumnKey, step: -1 |
   return keys[keys.indexOf(key) + step];
 }
 
-/** The shown columns that fit in `available` pixels, in layout order, narrowed toward their minimums in `NARROW_ORDER` if they still do not. */
+/** The shown columns that fit in `available` pixels, in layout order, narrowed toward their minimums if they still do not. */
 export function fitColumns(layout: ColumnLayout, available: number): ColumnLayout {
   let shown = shownColumns(layout);
   for (const dropped of DROP_ORDER) {

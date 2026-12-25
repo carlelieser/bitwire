@@ -21,7 +21,7 @@ export class Simulation {
   private readonly retrying: ReadonlySet<string>;
   /** When each retrying job that runs fails again. */
   private readonly failsAt = new Map<string, number>();
-  /** The failure each retried attempt waited after, which it fails with again (#680). */
+  /** A retried attempt fails again with the failure it waited after. */
   private readonly causes = new Map<string, JobErrorView | undefined>();
   /** Bytes hashed so far by each job that is being verified. */
   private readonly hashed = new Map<string, number>();

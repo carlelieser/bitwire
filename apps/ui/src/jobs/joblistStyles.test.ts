@@ -2,13 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import css from "./joblist.css?raw";
 
-/** The declarations of the first rule whose selector is exactly `selector`. */
 function rule(selector: string): string {
   const start = css.indexOf(`\n${selector} {`);
   return start < 0 ? "" : css.slice(start, css.indexOf("}", start));
 }
 
-describe("the State column as the list narrows (P-167)", () => {
+describe("the State column as the list narrows", () => {
   it("never cuts the state's word", () => {
     expect(rule(".cell.state .state-word")).toMatch(/flex: none;/);
   });

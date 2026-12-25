@@ -67,8 +67,6 @@ impl JobErrorView {
         Self::shown(job, &mut Shown::default())
     }
 
-    /// What `job` waits to retry, its message within its bound; none unless
-    /// it waits for a retry after a failure.
     pub fn retried(job: &JobRecord) -> Option<Self> {
         Self::retried_shown(job, &mut Shown::default())
     }
@@ -88,7 +86,6 @@ impl JobErrorView {
         Some(Self::recorded(kind, job, shown))
     }
 
-    /// The failure `job` recorded, as one of `kind`.
     fn recorded(kind: JobErrorKind, job: &JobRecord, shown: &mut Shown) -> Self {
         Self {
             kind: kind.name().to_owned(),

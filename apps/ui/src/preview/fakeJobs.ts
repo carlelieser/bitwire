@@ -80,7 +80,7 @@ export class FakeJobs {
     return { ...entry, ...detailOf(entry), ...request };
   }
 
-  /** Applies the changes and tells listeners: a state change when the state moved, else an update. A job shows the failure it waits to retry only while it waits (#680). */
+  /** Applies the changes and tells listeners: a state change when the state moved, else an update. */
   change(id: string, changes: Partial<JobView>): JobView {
     const before = this.require(id);
     const { lastError, ...rest } = { ...before, ...changes };

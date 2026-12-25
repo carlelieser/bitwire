@@ -1,8 +1,3 @@
-// What gives way in a row as the list narrows, once the columns that can go
-// have gone (P-167, P-173): Progress shows its bar alone, State keeps its
-// icon and word whole and cuts only its detail, and the row's action button
-// is not shown without room beside them; Space still runs that action.
-
 import { render, screen, waitFor, within } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
 
@@ -59,13 +54,13 @@ describe("a row as the list narrows", () => {
     expect(cell.textContent?.replace(/\s+/g, " ")).toBe("Paused · queue paused");
   });
 
-  it("shows the row's action button with room beside the state, and not without (P-173)", () => {
+  it("shows the row's action button with room beside the state, and not without", () => {
     expect(within(mountRow("active", WIDE)).queryByRole("button", { name: "Pause" })).not.toBeNull();
     expect(within(mountRow("active", NARROWEST)).queryByRole("button", { name: "Pause" })).toBeNull();
   });
 });
 
-/** A list the window gives 300 px, as at 800 px with the detail pane open. */
+/** 300 px is the list's width at 800 px with the detail pane open. */
 class NarrowObserver {
   constructor(private readonly told: () => void) {}
   observe(target: Element): void {

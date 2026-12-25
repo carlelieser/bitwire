@@ -1,6 +1,4 @@
-//! A job waiting for a retry keeps the failure that caused the wait, with
-//! the wait, until the retried attempt's outcome replaces or clears it
-//! (#680). Time is paused, so a wait passes once every task waits.
+//! Time is paused, so a wait passes once every task waits.
 
 use std::sync::Arc;
 

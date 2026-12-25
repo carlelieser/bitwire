@@ -1,7 +1,3 @@
-//! What the waiting-cause tests share: an engine whose retries wait up to
-//! a minute on paused time, the failures they wait after, and what a job
-//! holds of the failure it waits to retry (#680).
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -19,8 +15,6 @@ use super::{Fixture, GatedProtocol, Setup, URL};
 pub const MINUTE: Duration = Duration::from_secs(60);
 pub const NOT_SET: &str = "request to example.com failed: the manual proxy has no host or port";
 
-/// What a job holds of a failure: its kind as a retry cause, its detail
-/// and its message.
 pub type Cause = (Option<JobErrorKind>, Option<FailureDetail>, Option<String>);
 
 /// Retries that wait up to a minute, so a test acts while one waits.
@@ -41,13 +35,11 @@ pub async fn start(state: &Arc<MemoryState>, protocol: GatedProtocol) -> Fixture
     Fixture::start_with(setup, protocol).await
 }
 
-/// A manual proxy with no host or port, as the HTTP adapter fails on it.
 pub fn proxy_not_set() -> AdapterFailure {
     AdapterFailure::new(JobErrorKind::Network, Retry::Transient, NOT_SET)
         .with_detail(FailureDetail::ProxyNotSet)
 }
 
-/// A reply that asks for a minute's wait.
 pub fn busy() -> AdapterFailure {
     AdapterFailure::new(
         JobErrorKind::HttpStatus,
@@ -70,7 +62,6 @@ pub fn cause(job: &JobRecord) -> Cause {
     (job.retry_kind(), job.failure_detail(), message)
 }
 
-/// The cause a `proxy_not_set` wait holds.
 pub fn not_set_cause() -> Cause {
     (
         Some(JobErrorKind::Network),
@@ -79,7 +70,6 @@ pub fn not_set_cause() -> Cause {
     )
 }
 
-/// The `lastError` clients see for a `proxy_not_set` wait.
 pub fn not_set_view() -> JobErrorView {
     JobErrorView {
         kind: "network".to_owned(),
@@ -100,8 +90,8 @@ fn retry_waits(logged: &[LogEvent]) -> usize {
     waits.count()
 }
 
-/// The job once it has started its `count`th wait for a retry and still
-/// waits: the wait's state and its log entry are stored together.
+/// The wait's state and its log entry are stored together, so the log
+/// entry shows the state is stored.
 pub async fn after_waits(fixture: &Fixture, id: JobId, count: usize) -> JobRecord {
     let look = async || {
         let job = fixture.engine.job(id).await.expect("job");
@@ -115,7 +105,6 @@ pub async fn after_waits(fixture: &Fixture, id: JobId, count: usize) -> JobRecor
     fixture.watch().until("the retry wait", look).await
 }
 
-/// The `lastError` of each `job.state` change of `id`, with the state it entered.
 pub fn told(fixture: &Fixture, id: JobId) -> Vec<(State, Option<JobErrorView>)> {
     let changes = fixture
         .events

@@ -81,7 +81,6 @@ function runningSeeds(now: number): Seed[] {
   ];
 }
 
-/** What the retrying jobs' attempts fail with, which they wait to retry (#680). */
 const TIMED_OUT: JobErrorView = { kind: "network", message: "request to downloads.example.com failed: the connection timed out" };
 
 function waitingSeeds(now: number): Seed[] {

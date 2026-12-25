@@ -245,10 +245,8 @@ pub(crate) fn stored(job: &JobRecord, before: &[Checksum]) -> Vec<StateWrite> {
     writes
 }
 
-/// Drops the previous state's shortfall and the time of the retry it waited
-/// for, and its failure unless the job moves to `current` on the attempt it
-/// waited to retry: the cause goes with that attempt until its outcome
-/// replaces or clears it (#680).
+/// The failure a retry waited after stays with the retried attempt until
+/// that attempt's outcome replaces or clears it.
 fn forget_the_last_state(job: &mut JobRecord, current: State) {
     let is_retried_attempt = job.retry_kind().is_some() && holds_slot(current);
     if !is_retried_attempt {

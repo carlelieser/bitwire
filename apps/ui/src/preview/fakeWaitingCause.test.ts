@@ -1,6 +1,3 @@
-// The fake engine keeps the failure a waiting job waits to retry and shows
-// it as `lastError` only while the job waits, as the engine does (#680).
-
 import { describe, expect, it } from "vitest";
 
 import type { JobStateEvent } from "../engine/rpc.gen";

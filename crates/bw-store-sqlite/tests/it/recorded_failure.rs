@@ -1,7 +1,3 @@
-//! A job's recorded failure is stored and read as one group, present
-//! exactly when `error_message` is (#680): the other failure columns
-//! travel with it.
-
 use bw_core::bounded::{Message, OriginText};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Failure, JobErrorKind, State};
@@ -14,7 +10,6 @@ use crate::support;
 const QUEUE: QueueId = QueueId::from_parts(1, 1);
 const JOB: JobId = JobId::from_parts(1, 1);
 
-/// `failure` stored on a failed job, read back after the store reopens.
 async fn round_trip(failure: Option<RecordedFailure>) -> Option<RecordedFailure> {
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().join("bitwire.db");

@@ -169,7 +169,7 @@
   white-space: nowrap;
 }
 
-/* The state's word is never cut; its detail is cut at its end, and with too little room for a few characters of it, it wraps onto a second line the label's one-line height hides (P-167). */
+/* A detail with no room for 4em wraps onto a second line, which the one-line height hides. */
 .cell.state .label {
   display: flex;
   flex-wrap: wrap;
@@ -184,7 +184,6 @@
   flex: none;
 }
 
-/* Its basis, not its whole text, decides whether it wraps away: with room for 4em it stays and is cut. */
 .cell.state .state-detail {
   flex: 1 1 4em;
   overflow: hidden;

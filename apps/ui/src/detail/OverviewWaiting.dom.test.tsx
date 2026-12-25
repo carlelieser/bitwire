@@ -1,7 +1,3 @@
-// A job waiting to retry after a manual proxy with no host or port shows
-// that failure's alert, as a failed one does; one waiting after any other
-// failure shows none (P-130, P-157, #680).
-
 import { cleanup, render, screen } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
 
@@ -22,7 +18,6 @@ function waitingJob(lastError?: JobErrorView): JobView {
   return { ...job("j1", { state: "waiting", retryAt: 1_900_000_000 }), input: "https://files.example/a.iso", ...(lastError === undefined ? {} : { lastError }) };
 }
 
-/** An engine whose `settings.get` says `layer` sets `proxy.mode`. */
 function engine(layer: SettingLayer) {
   const methods: string[] = [];
   const api = new EngineApi({

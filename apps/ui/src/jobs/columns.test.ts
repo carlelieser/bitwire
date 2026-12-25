@@ -119,7 +119,7 @@ describe("fitColumns", () => {
     expect(keys(fitColumns(defaultLayout(), 10))).toEqual(["name", "progress", "state"]);
   });
 
-  it("narrows Name first, down to its minimum, before Progress or State (P-167)", () => {
+  it("narrows Name first, down to its minimum, before Progress or State", () => {
     const widths = fitColumns(defaultLayout(), 200 + 120 + 216 - 50).map((column) => column.width);
 
     expect(widths).toEqual([150, 120, 216]);

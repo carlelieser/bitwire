@@ -1,6 +1,3 @@
-//! `lastError`: the failure a job waits to retry, present exactly while it
-//! waits for a retry, never in place of `error` (#680).
-
 use crate::support::records::record;
 use bw_core::api::job::{JobErrorView, JobView};
 use bw_core::bounded::Message;
@@ -11,8 +8,6 @@ use serde_json::json;
 
 const NOT_SET: &str = "the manual proxy has no host or port";
 
-/// A job in `state` holding a `proxy_not_set` failure, with `kind` as the
-/// kind of the one it waits to retry and `retry_at` as given.
 fn holding(state: State, retry_at: Option<Timestamp>, kind: Option<JobErrorKind>) -> JobRecord {
     JobRecord {
         failure: Some(RecordedFailure {

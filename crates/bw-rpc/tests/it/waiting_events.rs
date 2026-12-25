@@ -1,13 +1,10 @@
-//! A job waiting for a retry is told with the failure it waits after, as
-//! `lastError` on its `job.state` change and on the job (#680). Time is
-//! paused, so the 30 s wait the source asks for passes only once nothing
-//! else is left to happen.
+//! Time is paused, so the 30 s wait the source asks for passes only once
+//! nothing else is left to happen.
 
 use serde_json::{Value, json};
 
 use crate::support::{Peer, QUIETING};
 
-/// The next `job.state` change into `state`.
 async fn change_into(peer: &mut Peer, state: &str) -> Value {
     loop {
         let change = peer.notification_named("job.state").await;

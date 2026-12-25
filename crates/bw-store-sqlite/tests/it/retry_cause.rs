@@ -1,7 +1,3 @@
-//! The kind of the failure a job waits to retry is stored with the wait and
-//! read back after a reopen; a row stored before it was kept reads with
-//! none (#680).
-
 use bw_core::bounded::Message;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{JobErrorKind, State};
@@ -18,11 +14,9 @@ mod embedded {
     refinery::embed_migrations!("migrations");
 }
 
-/// The schema just before the retry cause's kind was kept.
 const BEFORE_RETRY_KINDS: i32 = 28;
 const RETRY_AT: Timestamp = Timestamp(90);
 
-/// The job waiting to retry after a failure of `kind`.
 fn waiting(id: JobId, queue: QueueId, kind: JobErrorKind) -> JobRecord {
     JobRecord {
         state: State::Waiting,
@@ -57,8 +51,6 @@ async fn a_waiting_jobs_cause_is_read_back_after_the_store_reopens() {
     assert_eq!(cause(&read), cause(&replaced));
 }
 
-/// A database at the schema before retry kinds were kept, holding one job
-/// waiting to retry.
 fn before_retry_kinds(path: &std::path::Path, job: JobId) {
     let mut connection = Connection::open(path).expect("raw open");
     // The schema's triggers call the store's functions; what they return

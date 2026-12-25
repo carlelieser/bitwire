@@ -1,7 +1,4 @@
-//! The other ways a waiting job's cause goes on or goes (#680): a wait for
-//! the network keeps none, a host's quiet period during the retried
-//! attempt keeps it, a restart carries it into the requeued attempt, and
-//! a restored removal comes back without it. Time is paused.
+//! Time is paused, so a wait passes once every task waits.
 
 use std::sync::Arc;
 

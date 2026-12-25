@@ -154,24 +154,17 @@ pub struct JobRecord {
     pub swarm: SwarmOptions,
 }
 
-/// What the engine recorded about a job's last failure, kept, cleared and
-/// replaced as one (#680).
+/// A job's last failure, kept, cleared and replaced as one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RecordedFailure {
-    /// What the engine said about the failure.
     pub message: Message,
-    /// What the failure was, beyond its kind, when known.
     pub detail: Option<FailureDetail>,
-    /// How the server asked for the sign-in the job failed for, when it did.
     pub challenge: Option<AuthChallenge>,
-    /// The failure's kind when it set a wait for a retry: kept through the
-    /// retried attempt until its outcome replaces or clears it. `None` for
-    /// a failure the job is in, whose kind is in its state.
+    /// `None` for a failure the job is in, whose kind is in its state.
     pub retry_kind: Option<JobErrorKind>,
 }
 
 impl RecordedFailure {
-    /// A failure known only by what the engine said about it.
     pub fn said(message: Message) -> Self {
         Self {
             message,
@@ -181,7 +174,6 @@ impl RecordedFailure {
         }
     }
 
-    /// What `failure` says, its message within its bound.
     pub fn of(failure: AdapterFailure) -> Self {
         Self {
             message: Message::cut(failure.message),
@@ -191,7 +183,6 @@ impl RecordedFailure {
         }
     }
 
-    /// `failure` as the one a job waits to retry.
     pub fn waited_after(failure: &AdapterFailure) -> Self {
         Self {
             message: Message::cut(failure.message.clone()),
@@ -203,22 +194,18 @@ impl RecordedFailure {
 }
 
 impl JobRecord {
-    /// What the engine said about the job's recorded failure, if any.
     pub fn failure_message(&self) -> Option<&Message> {
         self.failure.as_ref().map(|failure| &failure.message)
     }
 
-    /// What the job's recorded failure was beyond its kind, when known.
     pub fn failure_detail(&self) -> Option<FailureDetail> {
         self.failure.as_ref().and_then(|failure| failure.detail)
     }
 
-    /// The kind of the failure the job waits to retry, if it waits after one.
     pub fn retry_kind(&self) -> Option<JobErrorKind> {
         self.failure.as_ref().and_then(|failure| failure.retry_kind)
     }
 
-    /// How the server asked for the sign-in the job's recorded failure lacked.
     pub fn failure_challenge(&self) -> Option<&AuthChallenge> {
         self.failure
             .as_ref()

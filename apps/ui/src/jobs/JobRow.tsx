@@ -37,7 +37,7 @@ export interface JobRowProps {
   row: Row;
   /** The columns shown, in order. */
   columns: readonly ColumnKey[];
-  /** Pixels a shown column has once fitted to the list; Infinity before the list is measured. */
+  /** Infinity before the list is measured. */
   widthOf: (key: ColumnKey) => number;
   index: number;
   /** Pixels, from the density setting. */
@@ -108,7 +108,6 @@ function ChecksumCell(props: { checksums: readonly ChecksumView[] | undefined })
   );
 }
 
-/** The state's word and its detail after " · ": the word is never cut, the detail is cut or goes when the column is narrow (P-167); the whole line stays in the tooltip and the cell's text. The action button shows only with room for it beside them (P-173). */
 function StateCell(props: CellProps) {
   const state = createStateLine(() => props.row.job);
   const parts = () => splitStateLine(state().label);
@@ -174,7 +173,7 @@ function NameCell(props: { name: string; onDragStart: ((event: PointerEvent) => 
   );
 }
 
-/** Without a known size the bar is indeterminate and the label shows bytes so far. Too narrow for both, the bar is shown alone (P-167). */
+/** Without a known size the bar is indeterminate and the label shows bytes so far. */
 function ProgressCell(props: { row: Row; sizeBase: SizeBase; hasRoomForPercent: boolean }) {
   const shown = () => shownProgress(props.row, props.sizeBase);
   return (
