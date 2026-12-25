@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
 
 import { fakeApi } from "../request/fakeApi";
-import { person, settleReads } from "../testing/user";
+import { isUnavailable, person, settleReads } from "../testing/user";
 import { PROBE_DELAY_MS } from "./prober";
 import { AddDialog } from "./AddDialog";
 
@@ -37,7 +37,7 @@ describe("a link that needs a sign-in", () => {
     expect(within(row()).getByText("Sign-in required")).toBeTruthy();
     expect(within(row()).getByText("401 Unauthorized")).toBeTruthy();
     expect(field("User name")).toBeTruthy();
-    expect(download().disabled).toBe(true);
+    expect(isUnavailable(download())).toBe(true);
   });
 
   it("does not send the sign-in while it is typed, however long the pause", async () => {
@@ -47,7 +47,7 @@ describe("a link that needs a sign-in", () => {
     await vi.advanceTimersByTimeAsync(PROBE_DELAY_MS * 3);
 
     expect(probes(calls)).toHaveLength(1);
-    expect(download().disabled).toBe(true);
+    expect(isUnavailable(download())).toBe(true);
   });
 
   it("probes with the sign-in when focus leaves the fields, and the row is checked and can be added", async () => {
@@ -62,7 +62,7 @@ describe("a link that needs a sign-in", () => {
     expect(probes(calls)).toHaveLength(2);
     expect(probes(calls)[1]?.options?.credentials).toEqual({ scheme: "password", userName: "ann", password: SECRET });
     expect((within(row()).getByRole("checkbox") as HTMLInputElement).checked).toBe(true);
-    expect(download().disabled).toBe(false);
+    expect(isUnavailable(download())).toBe(false);
     expect(document.body.innerHTML).not.toContain(SECRET);
   });
 
@@ -85,7 +85,7 @@ describe("a link that needs a sign-in", () => {
     await settleReads();
 
     expect(probes(calls)[1]?.options?.credentials).toMatchObject({ userName: "ann" });
-    expect(download().disabled).toBe(false);
+    expect(isUnavailable(download())).toBe(false);
   });
 
   it("keeps the sign-in in later probes until it is edited", async () => {

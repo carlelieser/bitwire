@@ -6,6 +6,7 @@ import { type Accessor, createEffect, createMemo, createSignal, For, on, onMount
 import { useCategories } from "../categories/context";
 import type { LiveCategories } from "../categories/list";
 import { Button, FieldMessage, InlineAlert, Panel, Select, Sheet, SplitButton } from "../components";
+import { message } from "../i18n";
 import { isComposingKey } from "../components/composition";
 import type { EngineApi, QueueView } from "../engine/rpc.gen";
 import type { DuplicateTransport } from "./duplicates";
@@ -190,19 +191,18 @@ function ShortageAlert(props: AddBodyProps) {
 }
 
 /** What the line beside Download says, by why nothing is left to add (FEATURES §5 "Add dialog"). */
-export const NOTHING_TO_ADD: Record<NothingToAdd, string> = {
-  skipped: "Nothing to add: these links are already in downloads.",
-  unchecked: "Select a link to download.",
-};
+function nothingToAddText(reason: NothingToAdd): string {
+  return message(`add-nothing-to-add-${reason}`);
+}
 const NOTHING_TO_ADD_ID = "add-nothing-to-add";
 
 /** Enter downloads, ⌘/Ctrl+Enter adds paused, Esc cancels. */
 function Footer(props: { canSubmit: boolean; nothingToAdd: NothingToAdd | undefined; onCancel: () => void; onAdd: (isPaused: boolean) => void }) {
   return (
     <>
-      <span class="add-footer-note" role="status">
-        <Show when={props.nothingToAdd}>{(reason) => <FieldMessage id={NOTHING_TO_ADD_ID} severity="info" text={NOTHING_TO_ADD[reason()]} />}</Show>
-      </span>
+      <div class="add-footer-note" role="status">
+        <Show when={props.nothingToAdd}>{(reason) => <FieldMessage id={NOTHING_TO_ADD_ID} severity="info" text={nothingToAddText(reason())} />}</Show>
+      </div>
       <Button onClick={() => props.onCancel()}>Cancel</Button>
       <SplitButton
         label="Download"

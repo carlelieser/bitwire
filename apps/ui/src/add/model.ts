@@ -112,6 +112,11 @@ export function isToAdd(entry: Entry): boolean {
   return entry.isChecked && entry.duplicate?.choice !== "skip";
 }
 
+/** Whether the row can be checked at all: a torrent this build does not add, a link whose probe failed, and a link the engine can't take are held out until that changes. */
+export function isCheckable(entry: Entry): boolean {
+  return entry.status.kind !== "unavailable" && entry.isHeldBack !== true && entry.sizeRefusal === undefined;
+}
+
 /** The checked rows that add something. */
 export function toAdd(entries: readonly Entry[]): Entry[] {
   return entries.filter(isToAdd);

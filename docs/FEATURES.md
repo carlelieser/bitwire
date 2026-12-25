@@ -3986,6 +3986,8 @@ by the name `/Volumes` lists.
 | Added, main window hidden | OS notification | — | "Added {name}" or "Added {n} downloads", with "Options not applied to {names}: already in downloads." as its body when a skipped duplicate's options were not applied (its title when no job was added, with no button) | **Show** (opens the window with the jobs selected) | — |
 | Quick add | Toast | Bottom-center | "Added {name}" | **Undo** (removes the job) | — |
 
+Beside a disabled **Download**: with no links, "Paste or type a link to download."; with only links that can't be downloaded, "None of these links can be downloaded yet."; otherwise, with none checked, "Select a link to download."
+
 Free space is checked when the dialog opens, when the folder changes, and
 when rows are checked or unchecked.
 
