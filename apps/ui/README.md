@@ -88,6 +88,7 @@ Scenarios (`src/preview/scenario.ts`):
 | `welcome` | First run: the welcome flow over a data folder nobody has set up, every setting at its default; step 2 refuses a folder with `missing` or `read-only` in its path; finishing lands on All with its first-run empty state |
 | `welcome-engine-stops` | First run, and the engine stops 3 s in and does not come back: the flow stays, with the engine-stopped banner and **Restart engine** over it, until Start failed replaces it about 7 s later |
 | `welcome-policy` | First run with the managed policy fixing the download folder and sorting by category, so step 2's controls are disabled with the policy's note |
+| `welcome-rerun` | A data folder the flow has been through, with downloads, the folder `/Volumes/Archive/Downloads` and sorting on: **Run setup again** in Settings (`window=settings`) shows the flow in the main window (`window=main`, another tab) from those values, and ending it returns to the view and selection the main window had; the engine's `settingsPatch` rejecting (see the scenario's description) shows the re-run's refused-save alert |
 | `welcome-fixed` | First run with the managed policy fixing the welcome mark at 0: Done, Skip and Skip setup close the flow for the run without writing it |
 | `empty-cleared` | No downloads left after a cleared history |
 | `many-jobs` | 10,000 jobs, 100 of them downloading and reporting progress four times a second, for measuring scrolling |
@@ -207,15 +208,60 @@ shows the message's id.
 ### What the checks see
 
 `pnpm test` fails these beyond the counts in `src/i18n/literals.allowlist.json`
-(81 files, 348 strings when it started) and
+(201 files, 1335 strings when the check was widened) and
 `src/i18n/physicalCss.allowlist.json` (13 files, 39 declarations):
 
-- In a screen's `.tsx`: JSX text with a letter; a string or plain template
-  between braces among an element's children; a string or plain template given
-  to an attribute or prop named in `PERSON_FACING` (`src/i18n/literals.ts`:
-  `title`, `aria-label`, `aria-description`, `placeholder`, `alt`, `label`,
-  `keep`, `confirm`, `body`, `legend`, `hint`, `description`, `message`); each
-  also as a branch of `?:`, `&&`, `||` or `??`.
+- In every non-test `.ts` and `.tsx` file under `src`, inside JSX and outside
+  it, three things are counted. Left out are tests (`*.test.ts(x)`),
+  `src/testing/`, `src/preview/` (dev-only; two guards keep it out of the release. The real gate is
+  `src/testing/previewImports.test.ts`: no non-test file outside `src/preview/`,
+  `src/testing/` and `src/request/fakeApi.ts` imports from it, and none outside
+  `src/preview/`, `src/testing/` and `src/add/pluginHarness.tsx` imports
+  `src/testing/` or `src/request/fakeApi.ts`, which reach it; the finder reads
+  `import`, `export ... from`, `import x = require()`, `import()` (also with a
+  template), `require()` and `import.meta.glob`, and does not see a specifier
+  built from a variable or `new URL(path, import.meta.url)`. The build guard is a backstop:
+  `vite.config.ts` fails a release build whose output holds the marker that
+  every `FakeEngine` carries, so it catches a bundled fake engine, not a bundled
+  `fakeSettings.ts` alone), and by exact path the check
+  itself (`src/i18n/literals.ts`, `literalRules.ts`, `literalSources.ts`,
+  `literals.fixtures.ts`, `allowlist.ts`) and `src/add/pluginHarness.tsx`
+  (test support). Of the 1335, 762 are in 108 `.ts` files and 551 in 91 `.tsx`
+  files (the sums of the allowlist's entries by extension), and 22 are the JSON
+  entries below, counted apart. Which rule found each string is not asserted
+  anywhere: a count by rule would change with every extraction.
+  - JSX text with a letter, and a string or plain template between braces among
+    an element's children (also as a branch of `?:`, `&&`, `||` or `??`).
+  - By position (`src/i18n/literalRules.ts`): a string or template that is the
+    value of a JSX prop or an object property named in `PERSON_FACING` (`title`,
+    `aria-label`, `aria-description`, `placeholder`, `alt`, `label`, `keep`,
+    `confirm`, `body`, `legend`, `hint`, `description`, `message`, `text`,
+    `defaultName`, `summary`, `emptyText`, `submitLabel`; `label:` counts
+    anywhere, inside `action`, `actions`, `alternatives` and `checks` too), or an
+    argument of a call that shows text (`notifyAdded`, `toast`, `removedToast`),
+    each also as a branch of `?:`, `&&`, `||` or `??`. A template with a
+    substitution counts when its fixed parts hold a word of two or more letters.
+  - By prose, the catch-all: a string or template, wherever it sits (a
+    constant, a helper's return, a ternary in plain code), whose fixed text holds
+    two or more words of two or more letters separated by a space, or one
+    capitalised word with lowercase letters ("Paused"). Not counted: import and
+    export specifiers, `declare module` names, `require()` and `import()`
+    arguments, object keys, enum members, class property names, type literals,
+    `className`, `class` and `data-testid`, a string that is itself a URL
+    (`scheme://...` or a leading `/`, no spaces), values inside a `style` prop,
+    arguments of `console` calls (up to the nearest function), and a string
+    that is an operand of `===`, `!==`, `==` or `!=` or a `case` label (a
+    compared string is never shown itself). An array of key names such as
+    `["ArrowUp", "Home"]` is still counted. The prose rule is a heuristic, so
+    it also counts some text that is not for a person (such an array, developer
+    `Error` text, which can reach a person through a refusal); those sit in the
+    same counts and fall when the string is extracted or moved.
+- In the JSON that holds wording (every `.json` under `src` except the
+  allowlists, `__fixtures__` and `rateLabels.json`): one entry per line that
+  gives a key a string with a letter in it. `src/jobs/failureDetails.json`
+  (11 entries) and `src/jobs/errorDetails.json` (11) are counted as one file
+  each; the desktop shell reads both with `include_str!`, and each leaves the
+  list when the shell reads its wording from the catalogue.
 - In a stylesheet: a property naming left or right (margins, paddings,
   borders, radii, insets, `left`, `right`); `float`, `clear` or `text-align`
   set to left or right; a four-value `margin`, `padding` or `inset` whose right
@@ -225,35 +271,45 @@ shows the message's id.
   `border-style`, `border-color` and `border-radius`; none is used today.
 
 A count may only fall: a file with fewer than its count fails until the count
-is lowered, and a file with none leaves the list. A count is not a list of
-strings, so a file that extracts one string and writes a new one stays within
-its count; review catches that, not the test.
+is lowered, and a file with none leaves the list. A file not on the list has
+count 0. A count is not a list of strings, so a file that extracts one string
+and writes a new one stays within its count; review catches that, not the test.
+When the test fails, the fix is the catalogue (the steps below), never a higher
+count or a new entry.
 
 The literal check reads each file with TypeScript 7's compiler API
 (`typescript/unstable/sync`). `typescript` is pinned exactly, so an upgrade is
-a pull request of its own, and the test fails if a screen file on disk comes
-back unparsed or not as TSX, or if a canary file holding every failing form
-passes.
+a pull request of its own, and the test fails if a file on disk comes back
+unparsed, a `.tsx` not as TSX or a `.ts` not as TS, or if a canary file holding
+every failing form passes.
 
-What the literal check does not see yet, for the next pull request, before
-any extraction: strings in `.ts` modules (table labels, refusals, toasts,
-menus; about 674 when the scaffold landed), templates with substitutions
-(about 104 more in `.tsx`), strings in a `.tsx` outside JSX (constants, helper
-returns, ternaries in plain code; about 20), string values of object
-properties such as `label:`, and props not on the list. The next pull
-request's check covers all of these, in every non-test `.ts` and `.tsx`, by two
-rules. By position: a string that is the value of a property on the shared
-list, or an argument of a function that shows UI text. By prose, the
-catch-all: a string or template whose static text holds words of two or more
-letters separated by a space, or one capitalised word with lowercase letters.
-So an empty allowlist does not by itself finish the work. Issue #321 is done
-when all three hold: the literal allowlist is empty; QA's en-XA pass over
-every screen and state shows no text outside the brackets, apart from the
-values P-80 never translates (names, links,
-hosts, paths, keys, ids, versions, log lines); and every count in that pass
-uses the catalogue's plural form, with no "(s)". The right-to-left half of
-NFR-C4 stays with the mirroring work. Screenshot tests of the test locales are
-issue #394; until they land, that pass is done by eye in the preview.
+What the checks do not see:
+
+- Text the desktop shell writes in Rust (the tray, the menus, dialogs and
+  notifications); the shell gets its own check when it reads the catalogue (P-80).
+- A single lowercase word outside a listed position (`"was"` and `"were"` in
+  `add/notices.ts`), and the lowercase pieces of a concatenation: `"Saved " +
+  name + " files"` is judged piece by piece and `" files"` is not seen.
+- `${n} MB`, `${n} items` and `{} of {}` outside a listed position (one
+  lowercase word); a record such as `{ video: "video" }` of lowercase words
+  that are shown later (`add/model.ts`); words with digits ("MD5") or one letter.
+- Props and properties that are not on the shared list (`name`, `heading`,
+  `tooltip`, `reason`, `unit`) when their value is a lowercase word, class
+  properties and getter or method returns of a lowercase word, and text set
+  with `setAttribute`.
+- Text computed or received at run time (the engine's replies, plugin text).
+- Strings in stylesheets (`content:`), in `index.html`, in JSON other than the
+  two named above, and in JSON entries that span lines.
+- Everything under `src/preview/` and the files named above as left out.
+
+So an empty allowlist does not by itself finish the
+work. Issue #321 is done when all three hold: the literal allowlist is empty;
+QA's en-XA pass over every screen and state shows no text outside the brackets,
+apart from the values P-80 never translates (names, links, hosts, paths, keys,
+ids, versions, log lines); and every count in that pass uses the catalogue's
+plural form, with no "(s)". The right-to-left half of NFR-C4 stays with the
+mirroring work. Screenshot tests of the test locales are issue #394; until
+they land, that pass is done by eye in the preview.
 
 To extract a screen (the Start failed screen, `src/engine/`, is the example to
 copy):

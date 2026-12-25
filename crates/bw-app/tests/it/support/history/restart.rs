@@ -45,7 +45,7 @@ impl History {
 
     /// The policy the engine keeps now, which the next start keeps too.
     fn policy_in_effect(&self) -> Retention {
-        let text = self.fixture.engine.settings().history_retention;
+        let text = self.fixture.engine.settings().history.retention;
         text.parse().expect("a policy")
     }
 

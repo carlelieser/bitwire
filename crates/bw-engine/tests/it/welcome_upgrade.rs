@@ -87,5 +87,5 @@ async fn a_folder_in_use_before_this_version_opens_with_the_flow_finished() {
 
     let engine = start(data.path(), folder.path()).await;
 
-    assert_eq!(engine.settings().welcome_version, 1);
+    assert_eq!(engine.settings().welcome.version, 1);
 }

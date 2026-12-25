@@ -154,7 +154,7 @@ async fn a_patched_setting_applies_to_jobs_without_their_own() {
         ..SettingsPatch::default()
     };
     let view = fixture.engine.patch_settings(&change).await.expect("patch");
-    assert_eq!(view.conflict, ConflictPolicy::Skip);
+    assert_eq!(view.storage.conflict, ConflictPolicy::Skip);
 
     let job = fixture.engine.add(download()).await.expect("add");
     let done = settled(&fixture, &job).await;

@@ -15,11 +15,14 @@
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::time::Duration;
 
 use bw_core::own_path::OwnLine;
+use bw_crash::{Process, Reports, Switch};
 use bw_engine::{Engine, EngineConfig, Listening, OldConfig};
 use bw_rpc_client::location;
+use tokio::sync::watch;
 use warnings::write_warnings;
 
 mod warnings;
@@ -92,6 +95,8 @@ fn config_from_args() -> Result<EngineConfig, String> {
 const EXIT_WAIT: Duration = Duration::from_secs(5);
 
 fn main() -> ExitCode {
+    // A panic here ends the engine; one in a task the runtime catches.
+    let _main = bw_crash::fatal_here();
     let runtime = match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
         Ok(runtime) => runtime,
         Err(error) => {
@@ -101,6 +106,8 @@ fn main() -> ExitCode {
     };
     let code = runtime.block_on(serve());
     runtime.shutdown_timeout(EXIT_WAIT);
+    // A clean exit: the crash reports are pruned as a finished run's.
+    bw_crash::end_runs();
     code
 }
 
@@ -114,6 +121,7 @@ async fn serve() -> ExitCode {
     };
     let notice = OldConfig::of(&config);
     let listening = Listening::of(&config);
+    let crash_reports = crash_hook(&config);
     let engine = match Engine::start(config).await {
         Ok(engine) => engine,
         Err(error) => {
@@ -135,6 +143,7 @@ async fn serve() -> ExitCode {
     for notice in engine.policy_notices() {
         say(format_args!("warning: {notice}"));
     }
+    tokio::spawn(keep_crash_reports(engine.crash_reports(), crash_reports));
     say(format_args!("{}", listening.terminal()));
     tokio::spawn(write_warnings(engine.warnings(), |line| {
         say(format_args!("warning: {line}"));
@@ -145,6 +154,24 @@ async fn serve() -> ExitCode {
     }
     engine.shutdown().await;
     ExitCode::SUCCESS
+}
+
+/// The panic hook over the engine's data folder, installed before the
+/// engine starts and off until its setting says otherwise (FEATURES F-7.3).
+fn crash_hook(config: &EngineConfig) -> Switch {
+    let reports = Reports::in_data_dir(config.data_dir());
+    bw_crash::install(reports, Process::Engine, Arc::new(bw_crash::system_wall))
+}
+
+/// Keeps the panic hook's switch at `telemetry.crash_reports` as the
+/// engine changes it (FEATURES F-7.3).
+async fn keep_crash_reports(mut setting: watch::Receiver<bool>, switch: Switch) {
+    loop {
+        switch.set(*setting.borrow_and_update());
+        if setting.changed().await.is_err() {
+            return;
+        }
+    }
 }
 
 /// One line on stderr. Nobody may be reading it any more, as when the

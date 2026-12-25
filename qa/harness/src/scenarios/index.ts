@@ -1,9 +1,13 @@
+import { PLUGINS_EMPTY_SCENARIOS } from "./pluginsEmpty.ts";
+import { LOAD_BANNER_SCENARIOS } from "./loadBanners.ts";
+import { ADD_NOTHING_SCENARIOS } from "./addNothing.ts";
 import { ADD_REPEAT_SCENARIOS } from "./addRepeats.ts";
 import { START_FAILED_SCENARIOS } from "./startFailed.ts";
 import type { Scenario } from "../run/context.ts";
 import { ADD_SCENARIOS } from "./add.ts";
 import { CATEGORY_SCENARIOS } from "./categories.ts";
 import { CATEGORY_EDIT_SCENARIOS } from "./categoryEdits.ts";
+import { CATEGORY_WAIT_SCENARIOS } from "./categoryWaits.ts";
 import { CATEGORY_REFUSAL_SCENARIOS } from "./categoryRefusals.ts";
 import { CLI_SCENARIOS } from "./cli.ts";
 import { LAUNCHER_START_SCENARIOS } from "./launcherStart.ts";
@@ -30,7 +34,9 @@ import { RETRY_SCENARIOS } from "./retry.ts";
 import { SETTINGS_SCENARIOS } from "./settings.ts";
 import { SETTINGS_RAISE_SCENARIOS } from "./settingsRaise.ts";
 import { WELCOME_SCENARIOS } from "./welcome.ts";
+import { WELCOME_AGAIN_SCENARIOS } from "./welcomeAgain.ts";
 import { WELCOME_RULE_SCENARIOS } from "./welcomeRule.ts";
+import { WELCOME_STEP_SCENARIOS } from "./welcomeSteps.ts";
 import { WINDOW_RAISE_SCENARIOS } from "./windowRaise.ts";
 import { LIMIT_SCENARIOS } from "./limits.ts";
 
@@ -38,6 +44,8 @@ import { LIMIT_SCENARIOS } from "./limits.ts";
 export const SCENARIOS: readonly Scenario[] = [
   ...WELCOME_SCENARIOS,
   ...WELCOME_RULE_SCENARIOS,
+  ...WELCOME_STEP_SCENARIOS,
+  ...WELCOME_AGAIN_SCENARIOS,
   ...ADD_SCENARIOS,
   ...ADD_REPEAT_SCENARIOS,
   ...CONTROL_SCENARIOS,
@@ -68,6 +76,10 @@ export const SCENARIOS: readonly Scenario[] = [
   ...CATEGORY_SCENARIOS,
   ...CATEGORY_REFUSAL_SCENARIOS,
   ...CATEGORY_EDIT_SCENARIOS,
+  ...CATEGORY_WAIT_SCENARIOS,
   ...START_FAILED_SCENARIOS,
+  ...ADD_NOTHING_SCENARIOS,
+  ...PLUGINS_EMPTY_SCENARIOS,
+  ...LOAD_BANNER_SCENARIOS,
   ...LIMIT_SCENARIOS,
 ];

@@ -6,11 +6,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use bitwire_desktop::activation::{Activation, Activator, FOCUS_PATIENCE, Trigger, with_token};
-use bitwire_desktop::{on_second_start, on_window_event, settings_window};
+use bitwire_desktop::{on_second_start, on_window_event, run_setup_again, settings_window};
 use tauri::test::MockRuntime;
-use tauri::{Manager, WindowEvent};
+use tauri::{Listener, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
-use super::fakes::{FakeActivator, START, Told, app, app_on, arguments, asked_anew, attention, presented};
+use super::fakes::{
+    FakeActivator, START, Told, app, app_on, app_without_windows, arguments, asked_anew, attention, presented,
+};
 use crate::clock::ManualClock;
 
 #[test]
@@ -144,4 +146,51 @@ fn focus_ends_the_call_for_attention() {
     let [cleared, set] = asked_anew(label);
     assert_eq!(asked, [presented(label, None), cleared, set]);
     assert_eq!(activator.told(), [attention(label, false)]);
+}
+
+#[test]
+fn running_setup_again_raises_the_hidden_main_window_and_only_it_hears_the_flow_asked_for() {
+    let activator = Arc::new(FakeActivator::default());
+    let app = app(&activator);
+    let main = app.get_webview_window("main").expect("main window");
+    let settings = WebviewWindowBuilder::new(&app, "settings", WebviewUrl::default())
+        .build()
+        .expect("settings window");
+    main.hide().expect("hide main");
+    let heard_by = |window: &tauri::WebviewWindow<MockRuntime>| {
+        let heard = Arc::new(AtomicBool::new(false));
+        let hearing = Arc::clone(&heard);
+        window.listen("show-welcome", move |_| hearing.store(true, Ordering::SeqCst));
+        heard
+    };
+    let (main_heard, settings_heard) = (heard_by(&main), heard_by(&settings));
+
+    run_setup_again(app.handle(), &Activation::by(Trigger::Menu)).expect("run setup again");
+
+    assert_eq!(
+        (
+            activator.told(),
+            main_heard.load(Ordering::SeqCst),
+            settings_heard.load(Ordering::SeqCst),
+            main.is_visible().expect("visibility")
+        ),
+        (
+            vec![Told::Focused {
+                window: "main".to_owned()
+            }],
+            true,
+            false,
+            true
+        )
+    );
+}
+
+#[test]
+fn running_setup_again_fails_when_there_is_no_main_window() {
+    let activator = Arc::new(FakeActivator::default());
+    let app = app_without_windows(&activator, &Arc::new(ManualClock::new()));
+
+    let outcome = run_setup_again(app.handle(), &Activation::by(Trigger::Menu));
+
+    assert!(outcome.is_err());
 }

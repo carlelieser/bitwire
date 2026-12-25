@@ -6,6 +6,8 @@ import { defineConfig } from "vitest/config";
 import solid from "vite-plugin-solid";
 
 import { tokenCss } from "./src/design/css.ts";
+import { filesHolding } from "./src/preview/guard.ts";
+import { PREVIEW_ONLY_MARKER } from "./src/preview/marker.ts";
 import { CATALOGUE_MODULE, catalogueModule, filesWithTestLocales } from "./src/i18n/catalogueModule.ts";
 
 const TOKENS = "virtual:bitwire-tokens.css";
@@ -40,8 +42,19 @@ function catalogue(): Plugin {
   };
 }
 
+/** Fails a release build that holds the preview, which the literal check leaves out for being dev-only. */
+function previewLeftOut(): Plugin {
+  return {
+    name: "bitwire-preview-left-out",
+    generateBundle(_, bundle) {
+      const held = filesHolding(Object.fromEntries(Object.values(bundle).map((file) => [file.fileName, file.type === "chunk" ? file.code : String(file.source)])), PREVIEW_ONLY_MARKER);
+      if (held.length > 0) this.error(`The preview reached the release build in ${held.join(", ")}`);
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [solid(), tokens(), catalogue()],
+  plugins: [solid(), tokens(), catalogue(), previewLeftOut()],
   clearScreen: false,
   server: { port: 1420, strictPort: true },
   build: { target: "es2022" },
