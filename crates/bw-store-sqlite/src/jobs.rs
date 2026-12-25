@@ -104,7 +104,10 @@ fn put_with(transaction: &Transaction<'_>, sql: &str, job: &JobRecord) -> rusqli
         job.is_private_download,
     ];
     let count = statement.parameter_count();
-    statement.execute(&columns[..count])
+    let taken = columns
+        .get(..count)
+        .ok_or(rusqlite::Error::InvalidParameterCount(count, columns.len()))?;
+    statement.execute(taken)
 }
 
 fn encode_challenge(challenge: &AuthChallenge) -> String {
