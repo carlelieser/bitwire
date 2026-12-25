@@ -12,7 +12,7 @@ leave their check unscored until ruled.
 | --- | --- | --- | --- | --- | --- |
 | QA-D1 | S2 | Linux | 2026-12-24T0558 · QA-WEL-01 1.1 | No welcome flow: the first launch opens straight on the main window | NOT BUILT under P-68 (#244 carries the clause); tracked as issue #256 |
 | QA-D2 | S2 | Linux | 2026-12-24T0558 · QA-WEL-01 2.2 | The crash reports setting (`telemetry.crash_reports`) does not exist: absent from `settings.get`, and nowhere in the engine, desktop or UI code. Usage statistics are out of scope: F-7.3 says Bitwire collects none and shows no switch | PM: MVP feature to build |
-| QA-D3 | S3 | Linux | 2026-12-24T0623 · QA-ADD-03 3.2 | With every row a skipped duplicate, **Download** is disabled with no line saying why | Issue #255 |
+| QA-D3 | S3 | Linux | 2026-12-24T0623 · QA-ADD-03 3.2 | With every row a skipped duplicate, **Download** is disabled with no line saying why | Fixed: #409 (main 65184a34) closed #255; QA-ADD-03 3.2 passes in 2026-12-25T0136 |
 | QA-D4 | S2 | Linux | 2026-12-24T1131 · QA-CLI-01 2.1–5.2, 7.1 | The CLI has only `config`: `add`, `ls`, `pause`, `resume`, `rm` and `limit` are unknown subcommands | Closed: #225 merged the F-5.2 status clause; under P-42 its checks score NOT BUILT |
 | QA-DB1 | S3 | Linux | 2026-12-24T1241 · QA-SET-00 1.1 | Settings lists Categories between Downloads and Connections; FEATURES lists it after Limits | Fixed in #238: QA-SET-00 3/3 on main 60c83a1c (run 2026-12-24T1407) |
 | QA-DB2 | S3 | Linux | 2026-12-24T1303 · QA-SET-03 2.1 | The Remove category dialog says a finished download's file "moves to the folder of the category it gets"; it stays, which P-52 rules is right, so the sentence is wrong | Fixed in #237: QA-SET-03 5/5 on main 60c83a1c (run 2026-12-24T1407) |
