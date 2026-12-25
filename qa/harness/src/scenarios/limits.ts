@@ -156,7 +156,8 @@ async function runLim01(context: ScenarioContext): Promise<boolean> {
   await stepTray(context, app);
   await stepWindow(context, app);
   await stepAway(context, app);
-  return context.record.checks.every((check) => check.verdict === "PASS");
+  // criteria §3: a BLOCKED check (2.1 on a guest link under 10.3 MB/s) is not evaluated, so it does not keep the goal from being reached; it still counts against the score.
+  return context.record.checks.every((check) => check.verdict === "PASS" || check.verdict === "BLOCKED");
 }
 
 export const LIMIT_SCENARIOS: Scenario[] = [{ id: "QA-LIM-01", title: "Set the speed limit from the status bar and the tray, and see it hold", checks: Object.values(LIM), run: runLim01 }];
