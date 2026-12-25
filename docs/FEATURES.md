@@ -2194,7 +2194,7 @@ are not updated until scrolled into view.
    | `disk_full`, volume unreadable | "The disk ran out of space." | **Resume** |
    | Credential store unavailable (`detail: credentials_unavailable`) | "Bitwire couldn't reach the system keychain. Unlock it, then retry." | **Retry** |
    | Certificate withdrawn (`detail: revoked_certificate`), {host} the link's host | "The certificate of {host} was withdrawn by the authority that issued it, so Bitwire won't connect to it. Try again later, or ask the site's owner." | — (**Retry** stays in the pane's header) |
-   | Certificate status unknown (`detail: revocation_unknown`), {host} the link's host | "Bitwire couldn't check whether the certificate of {host} is still valid, so it didn't connect. Check your connection, then try again." | **Retry** |
+   | Certificate status unknown (`detail: revocation_unknown`), {host} the link's host | "Bitwire couldn't check whether the certificate of {host} is still valid, so it didn't connect. Check your connection, then try again." | — (**Retry** stays in the pane's header) |
    | Saved request context unreadable (`detail: credentials_unreadable`) | "This download's saved cookies and headers can't be read." | — |
    | Credentials that may not go where the sign-in was asked (`detail: sign_in_not_sent`) | "Another site asked for a sign-in. This download's credentials only go to its own site." | — |
    | Sign-in refused (`detail: sign_in_rejected`) | "The server refused the sign-in." | **Sign in…** |
@@ -3270,9 +3270,11 @@ full name. Wildcards aren't allowed.", "Enter the host name alone, without
 https://, a port, or a path.", "Enter a host name or IP address, such as
 nas.local or 192.168.1.20.", "{host} is already on the list."; the
 engine's reason when it refuses. Then it confirms (NFR-S1): "Skip
-certificate checks for {host}?" / "Bitwire won't check {host}'s
-certificate. Downloads from it aren't protected against tampering." /
-**Cancel**, **Skip checks**. **Remove** does not ask. A list from
+certificate checks for {host}?" / on macOS and Windows "Bitwire won't
+check whether {host}'s certificate is trusted, but still refuses one its
+issuer withdrew. Downloads from it aren't protected against tampering.",
+on Linux "Bitwire won't check {host}'s certificate. Downloads from it
+aren't protected against tampering." / **Cancel**, **Skip checks**. **Remove** does not ask. A list from
 `config.toml` shows an info line "Set in {path}." so the file that turns
 checks off is always named. Matching rules are in
 [ARCHITECTURE §12.3](ARCHITECTURE.md#123-security) ("Insecure hosts").

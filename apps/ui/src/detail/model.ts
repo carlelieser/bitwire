@@ -85,7 +85,7 @@ function certificate(detail: FailureDetail | undefined, input: string | undefine
     return { text: sentence("detail-certificate-withdrawn", { host: linkHost(input) }) };
   }
   if (detail === "revocation_unknown") {
-    return { text: sentence("detail-certificate-status-unknown", { host: linkHost(input) }), action: RETRY };
+    return { text: sentence("detail-certificate-status-unknown", { host: linkHost(input) }) };
   }
   return undefined;
 }

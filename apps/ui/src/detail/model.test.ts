@@ -61,12 +61,11 @@ describe("problem", () => {
     });
   });
 
-  it("words a certificate whose status is unknown with its link's host, and offers Retry", () => {
+  it("words a certificate whose status is unknown with its link's host and no fix, since Retry is the pane's own", () => {
     const failed = problem({ state: "failed", input: "https://files.example.org/a.iso", error: { kind: "tls", message: "an engine message", detail: "revocation_unknown" } }, 1000);
 
     expect(plainProblem(failed)).toEqual({
       text: "Bitwire couldn't check whether the certificate of files.example.org is still valid, so it didn't connect. Check your connection, then try again.",
-      action: { label: "Retry", does: "retry" },
     });
   });
 
