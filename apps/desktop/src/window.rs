@@ -12,6 +12,7 @@ use crate::first_showing::is_main_open;
 use crate::notify;
 use crate::shell_settings::ShellSettings;
 use crate::tray::Tray;
+use crate::tray_watch;
 
 pub const MAIN: &str = "main";
 
@@ -54,13 +55,22 @@ pub fn is_main_attended<R: Runtime>(app: &AppHandle<R>) -> bool {
 }
 
 /// Opens the main window, or brings it forward. Whatever shows it first
-/// ends this start's own first showing of it; nothing ends it before the
-/// window exists.
+/// ends this start's own first showing of it. Before the window exists it
+/// asks that first showing for the window instead, so a hidden start shows
+/// it too.
 pub fn show<R: Runtime>(app: &AppHandle<R>, activation: &Activation) {
+    let first = app.try_state::<FirstAppearance>();
+    if main(app).is_none() {
+        if let Some(first) = first {
+            let _ = first.ask_for_window();
+        }
+        return;
+    }
     with_main(app, |window| {
-        if let Some(first) = app.try_state::<FirstAppearance>() {
+        if let Some(first) = first {
             drop(first.take());
         }
+        tray_watch::shown(app);
         set_dock(app, true)?;
         window.unminimize()?;
         window.show()?;
@@ -68,11 +78,18 @@ pub fn show<R: Runtime>(app: &AppHandle<R>, activation: &Activation) {
     });
 }
 
-/// A second start of the app brings the main window forward, with the
-/// activation token it passed on, `--hidden` or not; its other arguments
-/// are unused.
+/// A second start of the app brings the main window forward, on the main
+/// thread, with the activation token it passed on, `--hidden` or not; its
+/// other arguments are unused.
 pub fn on_second_start<R: Runtime>(app: &AppHandle<R>, argv: Vec<String>) {
-    show(app, &activation::second_start(argv).activation);
+    let activation = activation::second_start(argv).activation;
+    let target = app.clone();
+    if app
+        .run_on_main_thread(move || show(&target, &activation))
+        .is_err()
+    {
+        crate::logged::said("can't show the main window");
+    }
 }
 
 pub fn toggle<R: Runtime>(app: &AppHandle<R>) {
@@ -89,6 +106,7 @@ pub fn toggle<R: Runtime>(app: &AppHandle<R>) {
 fn hide<R: Runtime>(app: &AppHandle<R>) {
     with_main(app, |window| {
         window.hide()?;
+        tray_watch::hidden(app);
         set_dock(app, false)
     });
 }

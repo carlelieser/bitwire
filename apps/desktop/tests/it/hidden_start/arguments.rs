@@ -34,6 +34,14 @@ fn hidden_is_taken_out_and_every_other_argument_kept_in_order() {
 }
 
 #[test]
+fn each_hidden_before_a_double_dash_is_taken_out() {
+    assert_eq!(
+        take_hidden(arguments(&[START, HIDDEN, LINK, HIDDEN])),
+        (true, arguments(&[START, LINK]))
+    );
+}
+
+#[test]
 fn a_start_takes_its_hidden_flag_from_its_arguments_and_keeps_its_token() {
     assert!(normal().first().is_window_due());
     assert!(hidden().first().is_hidden_pending());

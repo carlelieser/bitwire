@@ -56,6 +56,9 @@ pub enum Trigger {
     Notification,
     /// The macOS Dock icon.
     Dock,
+    /// The main window, hidden in the tray, coming back because no tray
+    /// host was there to bring it back.
+    TrayLost,
 }
 
 impl Trigger {
@@ -69,6 +72,7 @@ impl Trigger {
             Self::Shortcut => "shortcut",
             Self::Notification => "notification",
             Self::Dock => "dock",
+            Self::TrayLost => "tray_lost",
         }
     }
 
@@ -77,9 +81,11 @@ impl Trigger {
         matches!(self, Self::Menu | Self::Shortcut)
     }
 
-    /// Every raise but the start's own first showing may ask for attention.
+    /// Every raise but the ones no one asked for, the start's own first
+    /// showing and the window coming back from the tray, may ask for
+    /// attention.
     fn may_ask_for_attention(self) -> bool {
-        self != Self::Start
+        !matches!(self, Self::Start | Self::TrayLost)
     }
 }
 

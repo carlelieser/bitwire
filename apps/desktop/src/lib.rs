@@ -28,17 +28,19 @@ pub mod settings_file;
 pub mod settings_window;
 pub mod shell_settings;
 pub mod tray;
-#[cfg(target_os = "linux")]
-mod tray_host;
+pub mod tray_host;
+pub mod tray_watch;
 pub mod update;
 mod web_link;
 mod window;
-pub use appearance::{FirstAppearance, SHOWING_PATIENCE, SystemTrayHost, TrayHost};
+pub use appearance::{FirstAppearance, SHOWING_PATIENCE};
 pub use first_showing::{
     before_first_appearance, first_appear, is_first_showing_signal, is_main_open, on_first_load,
     waits_for_first_appearance,
 };
-pub use window::{Dock, on_second_start, on_window_event};
+pub use tray_host::{SystemTrayHost, TrayHost};
+pub use tray_watch::TrayWatch;
+pub use window::{Dock, on_second_start, on_window_event, toggle};
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -84,6 +86,7 @@ fn with_state(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry>
             std::sync::Arc::new(link::TokioClock),
         ))
         .manage(add::Pending::default())
+        .manage(tray_watch::TrayWatch::new(std::sync::Arc::new(link::TokioClock)))
         .manage(update::Updates::default())
         .manage(notify::Alerts::new(
             std::sync::Arc::new(link::TokioClock),
@@ -176,7 +179,7 @@ pub fn run() {
 
 /// What the shell starts once the app is built.
 fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
-    first_showing::before_first_appearance(app.handle(), Arc::new(SystemTrayHost));
+    first_showing::before_first_appearance(app.handle(), Arc::new(SystemTrayHost::watch()));
     update::start(app.handle());
     notify::start(app.handle());
     clipboard::start(app.handle());

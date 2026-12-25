@@ -1,63 +1,77 @@
-//! Whether the Linux desktop has a StatusNotifierItem host to show the tray
-//! icon, and when one comes. GNOME has none without an extension.
+//! Whether the desktop has a host to show the tray icon, as it changes
+//! (ARCHITECTURE §10.1). On Linux that is a StatusNotifierItem host,
+//! registered with the session bus's StatusNotifierWatcher (GNOME has none
+//! without an extension); elsewhere the system tray or menu bar, always
+//! there. What a signal means is decided here, on every system; the Linux
+//! code in [`bus`] only asks and listens.
 
-use futures_lite::StreamExt as _;
-use zbus::zvariant::OwnedValue;
-use zbus::{Connection, MatchRule, MessageStream};
+use async_trait::async_trait;
+use tokio::sync::Mutex;
+use tokio::sync::mpsc::{self, UnboundedReceiver};
 
-const WATCHER: &str = "org.kde.StatusNotifierWatcher";
-const BUS: &str = "org.freedesktop.DBus";
+#[cfg(target_os = "linux")]
+mod bus;
+#[cfg(target_os = "linux")]
+pub(crate) use bus::is_present;
 
-/// `false` also when the session bus can't be asked.
-pub async fn is_present() -> bool {
-    ask().await.unwrap_or(false)
+/// What shows tray icons on this desktop.
+#[async_trait]
+pub trait TrayHost: Send + Sync {
+    /// Whether a host is there: first as asked now, then each time that may
+    /// have changed. Never ends once nothing more can be told.
+    async fn next(&self) -> bool;
 }
 
-async fn ask() -> zbus::Result<bool> {
-    let session = Connection::session().await?;
-    let reply = session
-        .call_method(
-            Some(WATCHER),
-            "/StatusNotifierWatcher",
-            Some("org.freedesktop.DBus.Properties"),
-            "Get",
-            &(WATCHER, "IsStatusNotifierHostRegistered"),
-        )
-        .await?;
-    let value: OwnedValue = reply.body().deserialize()?;
-    Ok(bool::try_from(value)?)
+/// The desktop's own, watched for as long as the app runs.
+pub struct SystemTrayHost {
+    told: Mutex<UnboundedReceiver<bool>>,
 }
 
-/// Ends once the StatusNotifierWatcher has an owner on the session bus, or
-/// a host is there already; never where the bus can't be watched. The tray
-/// icon (ksni) registers itself with a watcher that comes later.
-pub async fn appeared() {
-    if !matches!(watch().await, Ok(true)) {
-        std::future::pending::<()>().await;
-    }
-}
-
-/// `true` once the watcher has an owner; `false` if the bus stops telling.
-async fn watch() -> zbus::Result<bool> {
-    let session = Connection::session().await?;
-    let rule = MatchRule::builder()
-        .msg_type(zbus::message::Type::Signal)
-        .sender(BUS)?
-        .interface(BUS)?
-        .member("NameOwnerChanged")?
-        .arg(0, WATCHER)?
-        .build();
-    let mut changes = MessageStream::for_match_rule(rule, &session, None).await?;
-    // One that came between the start's own check and this watch.
-    if is_present().await {
-        return Ok(true);
-    }
-    while let Some(change) = changes.next().await {
-        let Ok(change) = change else { continue };
-        let (_name, _old, owner): (String, String, String) = change.body().deserialize()?;
-        if !owner.is_empty() {
-            return Ok(true);
+impl SystemTrayHost {
+    /// Starts watching: on Linux the session bus, on the async runtime;
+    /// elsewhere there is a host, always.
+    pub fn watch() -> Self {
+        let (tell, told) = mpsc::unbounded_channel();
+        #[cfg(target_os = "linux")]
+        bus::follow(tell);
+        #[cfg(not(target_os = "linux"))]
+        let _ = tell.send(true);
+        Self {
+            told: Mutex::new(told),
         }
     }
-    Ok(false)
+}
+
+#[async_trait]
+impl TrayHost for SystemTrayHost {
+    async fn next(&self) -> bool {
+        let told = self.told.lock().await.recv().await;
+        match told {
+            Some(is_present) => is_present,
+            None => std::future::pending().await,
+        }
+    }
+}
+
+/// What a session-bus signal the watch hears means.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Heard {
+    /// Whether a host is there may have changed: ask the watcher again.
+    AskAgain,
+    /// The watcher has gone, and with it every host.
+    Gone,
+}
+
+/// The meaning of a signal named `member`; `new_owner` is the watcher's
+/// new owner when it is `NameOwnerChanged`, empty once the watcher has
+/// left. A host counts only once the watcher says one is registered, so
+/// neither a watcher coming nor a host registering is taken for one.
+pub fn heard(member: &str, new_owner: Option<&str>) -> Option<Heard> {
+    match member {
+        "NameOwnerChanged" if new_owner.unwrap_or_default().is_empty() => Some(Heard::Gone),
+        "NameOwnerChanged" | "StatusNotifierHostRegistered" | "StatusNotifierHostUnregistered" => {
+            Some(Heard::AskAgain)
+        }
+        _ => None,
+    }
 }

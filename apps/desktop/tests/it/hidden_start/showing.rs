@@ -1,7 +1,6 @@
 //! The first showing: whether it shows, with what token, what it writes,
 //! that it asks for no attention, and what the page load does.
 
-use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use bitwire_desktop::activation::{Activator, Given};
@@ -86,16 +85,17 @@ fn the_page_load_plays_no_part_in_a_hidden_start() {
 }
 
 #[test]
-fn only_a_hidden_start_asks_the_tray_host_and_only_at_setup() {
+fn a_starts_showing_waits_on_no_tray_host_and_a_hidden_one_stays_hidden_by_its_page() {
     let (shown, hiding) = (normal(), hidden());
+    shown.set_up(&[]);
+    hiding.set_up(&[]);
 
-    let (asked_by_shown, asked_by_hiding) = (shown.set_up_with_tray(), hiding.set_up_with_tray());
-    assert_eq!(hiding.run_out(), Vec::<Duration>::new());
     on_first_load(shown.app.handle());
     on_first_load(hiding.app.handle());
 
-    assert_eq!(asked_by_shown.asked.load(Ordering::SeqCst), 0);
-    assert_eq!(asked_by_hiding.asked.load(Ordering::SeqCst), 1);
+    assert_eq!(shown.activator.told(), [presented("main", None)]);
+    assert_eq!(hiding.activator.told(), Vec::<Told>::new());
+    assert!(hiding.first().is_page_loaded());
 }
 
 #[test]
