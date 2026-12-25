@@ -49,4 +49,14 @@ describe("a refusal of a value", () => {
 
     expect(describeRefusal(error, { "connections.per_job": 99 })).toBe("Enter a whole number from 1 to 32.");
   });
+
+  it("says a full disk under Bitwire's data by the setting and asks to free some space", () => {
+    const data = { kind: "storage", storage: "no_space", volume: "Macintosh HD" } as const;
+    const error = new EngineError({ code: 1301, message: "Macintosh HD, where Bitwire keeps its data, is full", data });
+    const label = settingLabel("connections.per_job");
+
+    expect(describeRefusal(error, { "connections.per_job": 4 })).toBe(
+      `Bitwire couldn't save ${label}: Macintosh HD, where Bitwire keeps its data, is full. Free some space, then try again.`,
+    );
+  });
 });

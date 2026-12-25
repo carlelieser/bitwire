@@ -3,6 +3,7 @@
 // worded from its data, and a refused folder from its rule; any other
 // refusal shows the engine's reason as sent.
 
+import { fullSentence } from "../engine/dataFolder";
 import { engineData, reasonOf } from "../engine/errors";
 import type { FailureDetail } from "../engine/rpc.gen";
 import { folderWords } from "../settings/folderRefusal";
@@ -21,5 +22,6 @@ export function addFailure(error: unknown): string {
     return OVERWRITE_NEEDS_NAME;
   }
   const detail = data?.error?.detail;
-  return (detail === undefined ? undefined : DETAILS[detail]) ?? folderWords(error) ?? reasonOf(error);
+  const full = fullSentence("add-data-folder-full", error);
+  return full ?? (detail === undefined ? undefined : DETAILS[detail]) ?? folderWords(error) ?? reasonOf(error);
 }

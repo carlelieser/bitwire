@@ -65,3 +65,8 @@ add-list-has-no-links = { $name } has no links to add.
 # An info toast, one for each such file.
 # $name (file name) The file's own name, never its folder.
 add-list-all-elsewhere = None of the links in { $name } can be added: they name files that aren't on one of this computer's own drives.
+
+## The add dialog's alert when the disk under Bitwire's own data is full: the dialog stays open, its input kept, with Retry.
+
+# $reason (the volume's, as the engine says it) Without its closing period.
+add-data-folder-full = Bitwire couldn't add the downloads: { $reason }. Free some space, then try again.

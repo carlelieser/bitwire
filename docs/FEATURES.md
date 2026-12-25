@@ -2194,6 +2194,8 @@ are not updated until scrolled into view.
    | `disk_full` | "{volume} is full. Needs {n} more." | **Resume** |
    | `disk_full`, size unknown or room freed since | "{volume} ran out of space." | **Resume** |
    | `disk_full`, volume unreadable | "The disk ran out of space." | **Resume** |
+   | `disk_full` for the disk under Bitwire's data (`diskFull.dataFolder`); no "Needs {n} more" | "{volume}, where Bitwire keeps its data, is full. Free some space on it." | **Resume** |
+   | `disk_full` for the disk under Bitwire's data, volume unreadable | "The disk where Bitwire keeps its data is full. Free some space on it." | **Resume** |
    | Credential store unavailable (`detail: credentials_unavailable`) | "Bitwire couldn't reach the system keychain. Unlock it, then retry." | **Retry** |
    | Saved request context unreadable (`detail: credentials_unreadable`) | "This download's saved cookies and headers can't be read." | — |
    | Credentials that may not go where the sign-in was asked (`detail: sign_in_not_sent`) | "Another site asked for a sign-in. This download's credentials only go to its own site." | — |

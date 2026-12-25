@@ -4,6 +4,7 @@ import { isAbsoluteFolder } from "../add/model";
 import { AUTOMATIC } from "../category/match";
 import { CATEGORY_REFUSED, categoryPlace } from "../category/refusal";
 import { MALFORMED_TEXT, readChecksum, trimEdge } from "../checksum/text";
+import { fullSentence } from "../engine/dataFolder";
 import { endSentence, engineData, reasonOf } from "../engine/errors";
 import type { EngineApi, JobUpdateParams, JobView } from "../engine/rpc.gen";
 import { formatSize, type SizeBase } from "../jobs/format";
@@ -164,6 +165,10 @@ function asSentence(clause: string): string {
 export function saveRefusal(draft: Draft, error: unknown, rows: readonly HeaderRow[] = []): Refusal {
   if (categoryPlace(error) !== undefined) {
     return { field: "category", text: CATEGORY_REFUSED };
+  }
+  const full = fullSentence("edit-data-folder-full", error);
+  if (full !== undefined) {
+    return { field: "sheet", text: full };
   }
   const place = placeOf(error);
   const shown = place === undefined ? undefined : refusalAt(place, rows)[place.field];

@@ -16,6 +16,11 @@ detail-proxy-not-set-by-policy = Your organization's settings turned on a manual
 detail-proxy-may-refuse = Your proxy may be the one refusing.
 # The alert's action: opens Settings at Proxies.
 detail-open-proxy-settings = Open proxy settings
+# A download paused because the disk under Bitwire's own data is full; its action is Resume.
+# $volume (volume label) The data folder's volume.
+detail-data-folder-full = { $volume }, where Bitwire keeps its data, is full. Free some space on it.
+# The same, when the engine couldn't read the volume.
+detail-data-folder-full-unknown = The disk where Bitwire keeps its data is full. Free some space on it.
 
 ## The detail pane's action bar and the Overview's details list (FEATURES §5 "Detail pane").
 

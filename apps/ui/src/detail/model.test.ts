@@ -121,6 +121,19 @@ describe("problem", () => {
   it("says only that the disk ran out of space when the engine could not read the volume", () => {
     expect(problem({ state: "paused", pausedReason: "disk_full" }, 1000)?.text).toBe("The disk ran out of space.");
   });
+
+  it("names the disk under Bitwire's data, with Resume and no room needed", () => {
+    const full = { state: "paused", pausedReason: "disk_full", diskFull: { volume: "Macintosh HD", dataFolder: true } } as const;
+
+    expect(problem(full, 1000)?.text).toBe("Macintosh HD, where Bitwire keeps its data, is full. Free some space on it.");
+    expect(problem(full, 1000)?.action?.does).toBe("resume");
+  });
+
+  it("says the disk under Bitwire's data is full when its volume is unknown", () => {
+    const full = { state: "paused", pausedReason: "disk_full", diskFull: { dataFolder: true } } as const;
+
+    expect(problem(full, 1000)?.text).toBe("The disk where Bitwire keeps its data is full. Free some space on it.");
+  });
 });
 
 describe("resumable", () => {

@@ -120,7 +120,11 @@ export function isReplacing(job: Pick<JobView, "conflict" | "state">): boolean {
 function diskFull(job: Pick<JobView, "diskFull">, base: SizeBase): Problem {
   const action = { label: "Resume", does: "resume" } as const;
   const full = job.diskFull;
-  if (full === undefined) {
+  if (full?.dataFolder === true) {
+    const text = full.volume === undefined ? message("detail-data-folder-full-unknown") : message("detail-data-folder-full", { volume: full.volume });
+    return { text, action };
+  }
+  if (full?.volume === undefined) {
     return { text: "The disk ran out of space.", action };
   }
   if (full.neededBytes === undefined) {

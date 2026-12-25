@@ -4,6 +4,7 @@ import type { SettingSource, SettingsPatchParams, SettingsView } from "../engine
 import { refuseIfNotAllowed } from "./fakeAllowed";
 import { checkDistinctNames, patchedCategories } from "./fakeCategories";
 import type { EventBus } from "./events";
+import { checkDataFolder } from "./fakeFull";
 import { checkedRetention } from "./fakeHistory";
 import { checkedPresets, parsedRate, rateText } from "./fakeLimits";
 import { checkProxyPatch } from "./fakeProxy";
@@ -79,6 +80,7 @@ export class FakeSettings {
     keys.forEach((key) => this.refuseIfFixed(key));
     Object.entries(params).forEach(([key, value]) => refuseIfNotAllowed(key, value));
     refuseFolder(params["storage.default_dir"]);
+    checkDataFolder(Object.values(params));
     checkProxyPatch(params, this.view);
     const sources = { ...this.view.sources };
     for (const key of keys) {

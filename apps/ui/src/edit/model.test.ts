@@ -245,4 +245,12 @@ describe("category", () => {
     expect(saveRefusal({ category: "archives" }, failed)).toEqual({ field: "sheet", text: "Couldn't save the changes: database is locked." });
     expect(refusal({ name: "b.zip", category: "archives" }, TAKEN)).toEqual({ field: "name", text: "A file named b.zip already exists in this folder." });
   });
+
+  it("says a full disk under Bitwire's data at the top of the sheet, whatever changed", () => {
+    const full = refused("Macintosh HD, where Bitwire keeps its data, is full", { kind: "storage", storage: "no_space", volume: "Macintosh HD" });
+    const text = "Couldn't save the changes: Macintosh HD, where Bitwire keeps its data, is full. Free some space, then try again.";
+
+    expect(saveRefusal({ name: "b.zip" }, full)).toEqual({ field: "sheet", text });
+    expect(saveRefusal({ category: "archives" }, full)).toEqual({ field: "sheet", text });
+  });
 });
