@@ -161,9 +161,10 @@ pub trait StatePort: Send + Sync {
 
     /// Clears, in each copy the store took before a migration, the user
     /// name and password of a stored link whose job's own link no longer
-    /// holds them, giving that job the job's request context instead, then
-    /// empties and rebuilds the copy. The copies are kept (A-164). A store
-    /// that keeps no copies has nothing to do.
+    /// holds them, giving that job the job's request context instead, and
+    /// deletes each sealed request context the store no longer holds, then
+    /// empties and rebuilds the copy. The copies are kept (A-164, #607). A
+    /// store that keeps no copies has nothing to do.
     async fn scrub_backups(&self) -> Result<(), StateError> {
         Ok(())
     }

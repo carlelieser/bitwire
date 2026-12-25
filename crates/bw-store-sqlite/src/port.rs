@@ -22,9 +22,10 @@ use crate::{
 #[async_trait]
 impl StatePort for SqliteStore {
     async fn commit(&self, writes: Vec<StateWrite>) -> Result<Committed, StateError> {
-        self.run(move |connection| queries::commit(connection, writes))
+        let checkpoint = self
+            .run(move |connection| queries::commit(connection, writes))
             .await?;
-        Ok(Committed::without_checkpoint())
+        Ok(Committed { checkpoint })
     }
 
     async fn queues(&self) -> Result<Vec<QueueRecord>, StateError> {
