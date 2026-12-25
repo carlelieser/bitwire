@@ -69,7 +69,11 @@ fn scanned(dir: &Path, kind: &str) -> (Vec<String>, bool) {
     let mut is_held = false;
     for entry in std::fs::read_dir(dir).expect("read dir") {
         let path = entry.expect("entry").path();
-        let name = path.file_name().expect("name").to_string_lossy().into_owned();
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .expect("a name")
+            .to_owned();
         if !name.starts_with(&prefix) {
             continue;
         }
