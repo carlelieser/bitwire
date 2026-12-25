@@ -2,6 +2,7 @@
 //! file (CONTRIBUTING.md, "Tests").
 
 mod config_change;
+mod config_documents;
 #[cfg(unix)]
 mod config_earlier_engine;
 mod config_round_trip;

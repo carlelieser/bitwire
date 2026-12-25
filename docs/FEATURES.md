@@ -4131,7 +4131,7 @@ CLI never has a list of limits of its own.
   schemas in `api/bitwire-rpc.json`. No RPC result holds one setting, so
   `get` and `set` print the CLI's own document, `{"key", "value",
   "source"}`: `value` as the key's value in `SettingsView`, `null` for no
-  speed limit, and `source` a `SettingSource`.
+  speed limit, and `source` a `SettingSource` (`api/cli/config-entry.json`).
 - No setting holds a secret (credentials live in the system keychain), so
   nothing is redacted; a setting that held one must be masked here before
   it is built.
