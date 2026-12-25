@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use super::{CategorySetting, RemoteChange, UpdateChannel};
 use crate::path::ConflictPolicy;
 use crate::ports::Preallocate;
+use crate::proxy::{ProxyKind, ProxyMode};
 
 /// `settings.patch`: the keys to change. Every value is checked before
 /// any is applied; one invalid value changes nothing.
@@ -133,6 +134,46 @@ pub struct SettingsPatch {
         skip_serializing_if = "Option::is_none"
     )]
     pub insecure_hosts: Option<Vec<String>>,
+    #[serde(rename = "proxy.mode", default, skip_serializing_if = "Option::is_none")]
+    pub proxy_mode: Option<ProxyMode>,
+    #[serde(
+        rename = "proxy.manual.type",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub proxy_type: Option<ProxyKind>,
+    /// At most 253 bytes, or an IP address; `null` unsets it.
+    #[serde(
+        rename = "proxy.manual.host",
+        default,
+        deserialize_with = "crate::api::queue::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schemars(extend("x-clearable" = true))]
+    pub proxy_host: Option<Option<String>>,
+    /// 1 to 65535; `null` unsets it.
+    #[serde(
+        rename = "proxy.manual.port",
+        default,
+        deserialize_with = "crate::api::queue::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schemars(extend("x-clearable" = true))]
+    pub proxy_port: Option<Option<u16>>,
+    #[serde(rename = "proxy.remote_dns", default, skip_serializing_if = "Option::is_none")]
+    pub proxy_remote_dns: Option<bool>,
+    /// At most 256 bytes; `null` unsets it.
+    #[serde(
+        rename = "proxy.manual.user",
+        default,
+        deserialize_with = "crate::api::queue::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schemars(extend("x-clearable" = true))]
+    pub proxy_user: Option<Option<String>>,
+    /// At most 256 entries; the whole list, replacing the one in effect.
+    #[serde(rename = "proxy.bypass", default, skip_serializing_if = "Option::is_none")]
+    pub proxy_bypass: Option<Vec<String>>,
     /// 1KB to 100GB per second, or `null` for unlimited.
     #[serde(
         rename = "limits.download",

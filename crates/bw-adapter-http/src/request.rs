@@ -39,13 +39,15 @@ pub(crate) struct RequestPlan<'a> {
 /// port) the context binds them to, so neither a redirect nor a new link
 /// carries them to another server. The referrer follows [`referer_for`].
 /// `authorization`, a sign-in the caller checked may go to `url`, replaces
-/// any `Authorization` among the headers.
+/// any `Authorization` among the headers. The target never holds a user
+/// name or password (RFC 9110 §4.2.4), which a proxy would otherwise read
+/// in a request in absolute form.
 pub(crate) fn build(
     plan: &RequestPlan<'_>,
     url: &Url,
     authorization: Option<&HeaderValue>,
 ) -> Result<Request<Empty<Bytes>>, AdapterFailure> {
-    let mut builder = Request::get(url.as_str())
+    let mut builder = Request::get(without_login(url).as_str())
         .header(header::ACCEPT_ENCODING, "identity")
         .header("want-repr-digest", WANT_DIGEST)
         .header("want-content-digest", WANT_DIGEST)
@@ -135,4 +137,13 @@ fn invalid(url: &Url, what: &str) -> AdapterFailure {
         Retry::Fatal,
         format!("request to {host} has {what}"),
     )
+}
+
+/// `url` without its user name and password.
+fn without_login(url: &Url) -> Url {
+    let mut bare = url.clone();
+    // Only a URL with a host holds a login, and such a URL can drop it.
+    let _ = bare.set_username("");
+    let _ = bare.set_password(None);
+    bare
 }

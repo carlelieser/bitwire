@@ -81,7 +81,7 @@ fn reason(data: &ErrorData, message: &str) -> String {
     match data.rule {
         Some(RefusedRule::Limit(rule)) => return limit_reason(rule),
         Some(RefusedRule::Retention(rule)) => return retention_reason(rule),
-        None => {}
+        Some(RefusedRule::Locator(_)) | None => {}
     }
     match (&data.allowed, &data.path) {
         (Some(allowed), _) => allowed_reason(allowed),

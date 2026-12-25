@@ -46,6 +46,7 @@ use crate::caps::{Acquiring, HostCaps, Permit, Pressure};
 use crate::jobs::Jobs;
 use crate::progress::Progress;
 use crate::retry::Backoff;
+use crate::settings::SettingsReader;
 
 /// What every connection of one job shares.
 pub(crate) struct Fetch {
@@ -58,8 +59,10 @@ pub(crate) struct Fetch {
     pub validator: Option<Validator>,
     /// `None` when the size is unknown; a range may then end early.
     pub size: Option<u64>,
-    /// How every request of the attempt is made.
+    /// How every request of the attempt is made, but for its proxy.
     pub options: RequestOptions,
+    /// The settings in effect, whose proxy each new request takes.
+    pub settings: SettingsReader,
     /// Times each chunk as it arrives.
     pub clock: Arc<dyn ClockPort>,
     /// Hash each response that gives digests of its content.
