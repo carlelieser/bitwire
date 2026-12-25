@@ -135,6 +135,12 @@ describe("files a start was given on another host", () => {
     expect(messages().map(([text]) => text)).toEqual([`eviltxt.exe.iso${SAID}`, `${"a".repeat(NAME_LIMIT - 1)}…${SAID}`]);
   });
 
+  it("whose name didn't decode cleanly, which the shell sends as none, are told as a file passed to Bitwire (P-159)", () => {
+    const { messages } = shown(shell(["", "notes.iso"]).source);
+
+    expect(messages().map(([text]) => text)).toEqual([`A file passed to Bitwire${SAID}`, `notes.iso${SAID}`]);
+  });
+
   it("are told apart from lists with no link, each by its own name", () => {
     const { messages } = shown(shell(["notes.iso"], ["empty.txt", "none.txt"]).source);
 

@@ -22,5 +22,5 @@ it("says in one toast with no action that a chosen package whose path isn't vali
 
   expect(asked).toEqual([true]);
   expect(window.plugins.waiting("inspect")).toEqual([]);
-  expect(toasts.items.map((toast) => [toast.message, toast.action])).toEqual([["A file you chose has characters Bitwire can't read in its name, or in a folder above it, so it wasn't added. Rename it, then add it again.", undefined]]);
+  expect(toasts.items.map((toast) => [toast.message, toast.action])).toEqual([["The file you chose has characters Bitwire can't read in its name, or in a folder above it, so it wasn't installed. Rename it, then install it again.", undefined]]);
 });
