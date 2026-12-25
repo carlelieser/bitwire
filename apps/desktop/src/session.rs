@@ -196,6 +196,7 @@ async fn open<R: Runtime>(
 ) -> Result<SessionInfo, Failure> {
     let connection = app.state::<Connection>();
     let folders = connection.folders()?;
+    session.attempt();
     let data_dir = folders.data.clone();
     let (client, info, engine) = connection.starter.start(&folders).await?;
     let mut kept = connection.engine.lock().await;
@@ -239,7 +240,7 @@ fn session_info(connection: &Connection, open: &Session) -> SessionInfo {
     }
 }
 
-/// Start failed for `failure`, with the generation of the last connection opened.
+/// Start failed for `failure`, with the generation of the last start attempt.
 fn numbered(connection: &Connection, failure: Failure) -> StartFailed {
     StartFailed {
         failure,

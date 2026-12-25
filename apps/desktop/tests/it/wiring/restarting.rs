@@ -62,7 +62,7 @@ async fn a_restart_whose_stop_fails_is_told_restarting_then_connected_again_on_t
 
 /// An update kept, which installs nothing: what is asked of it.
 #[derive(Default)]
-struct FakeKept {
+pub(super) struct FakeKept {
     installed: AtomicUsize,
 }
 

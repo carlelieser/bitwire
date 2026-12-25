@@ -241,6 +241,32 @@ fn three_failures_in_a_row_mixing_failed_starts_and_early_ends_are_start_failed(
 }
 
 #[test]
+fn a_person_starting_the_engine_again_gives_the_start_the_full_count() {
+    let mut shell = Shell::new();
+    shell.session(1, 5);
+    shell.session(2, 5);
+
+    shell.current.start_again();
+    let ended: Vec<Ended> = (3..=5).map(|generation| shell.session(generation, 5)).collect();
+
+    assert_eq!(ended, [Ended::Stopped, Ended::Stopped, Ended::KeepsStopping]);
+}
+
+#[test]
+fn start_failed_shown_does_not_start_the_count_again() {
+    let mut shell = Shell::new();
+    shell.session(1, 5);
+    shell.session(2, 5);
+    assert_eq!(shell.session(3, 5), Ended::KeepsStopping);
+
+    shell.told(&Change::Failed(refused("keeps stopping")));
+    shell.told(&Change::Restarting);
+    let after = shell.session(4, 5);
+
+    assert_eq!(after, Ended::KeepsStopping);
+}
+
+#[test]
 fn two_early_ends_and_then_a_failed_start_tell_that_starts_refusal() {
     let mut shell = Shell::new();
     shell.session(1, 5);

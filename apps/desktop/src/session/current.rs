@@ -108,6 +108,13 @@ impl Current {
         }
     }
 
+    /// The person pressed Restart engine, or Start with default settings,
+    /// and the start it begins gets the full sequence again (#652). Neither
+    /// Start failed nor the shell's own restarts do this.
+    pub(super) fn start_again(&self) {
+        self.state().failures = 0;
+    }
+
     /// Start failed, while it is what every window was last told.
     pub(super) fn failed(&self) -> Option<StartFailed> {
         match &self.state().phase {
