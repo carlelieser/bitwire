@@ -169,10 +169,25 @@
   white-space: nowrap;
 }
 
+/* The state's word is never cut; its detail is cut at its end, and with too little room for a few characters of it, it wraps onto a second line the label's one-line height hides (P-167). */
 .cell.state .label {
+  display: flex;
+  flex-wrap: wrap;
   min-width: 0;
+  height: var(--type-body-line);
   overflow: hidden;
+  line-height: var(--type-body-line);
   white-space: nowrap;
+}
+
+.cell.state .state-word {
+  flex: none;
+}
+
+/* Its basis, not its whole text, decides whether it wraps away: with room for 4em it stays and is cut. */
+.cell.state .state-detail {
+  flex: 1 1 4em;
+  overflow: hidden;
   text-overflow: ellipsis;
 }
 
@@ -228,13 +243,6 @@
 .job-row:hover .row-action,
 .job-row[aria-selected="true"] .row-action {
   display: inline-flex;
-}
-
-/* The columns shown follow the room (columns.ts); below this width the bar gives way to the percentage. */
-@container (width < 430px) {
-  .job-row .bw-progress {
-    display: none;
-  }
 }
 
 .drag-handle {

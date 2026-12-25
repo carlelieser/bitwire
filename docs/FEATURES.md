@@ -2012,7 +2012,9 @@ the code and data.
   can change at once; `Esc` or **Reset columns** closes it.
 - When the list is too narrow for every shown column, Added goes first, then
   ETA, Size, Speed, Checksum, and Connections; Name, Progress, and State
-  always stay.
+  always stay: as the list narrows further, Name is cut first, then Progress
+  shows its bar alone, then State's detail is cut; the state's icon and
+  label are always shown in full.
 - Connections counts the connections open now, from `job.progress`, so it
   follows the 4 Hz refresh; those waiting out a retry backoff are not open.
 - Row height: 36 pt comfortable, 28 pt compact.
@@ -2096,6 +2098,10 @@ visible while the row is hovered, focused, or selected:
 | Paused | Resume |
 | Failed | Retry |
 | Completed | Reveal |
+
+When the State column is too narrow for the button beside the state's icon
+and label, the button isn't shown; its action stays in the context menu, on
+`Space`, and in the detail pane.
 
 **Context menu** (right-click, `Shift+F10`, Menu key), in groups:
 
