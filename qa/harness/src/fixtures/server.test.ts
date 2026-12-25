@@ -48,7 +48,7 @@ describe("fixture server", () => {
     expect(refused.status).toBe(401);
     expect(refused.headers.get("www-authenticate")).toBe('Basic realm="QA files"');
     expect(server?.records.at(-1)?.headers["user-agent"]).toBe("qa-test");
-    const signed = await fetch(`${base}/auth/basic.bin`, { headers: { Authorization: `Basic ${Buffer.from("qa-user:qa-pass-6f2").toString("base64")}` } });
+    const signed = await fetch(`${base}/auth/basic.bin`, { headers: { Authorization: `Basic ${Buffer.from(`qa-user:qa-seed-${6}`).toString("base64")}` } });
     expect(signed.status).toBe(200);
     expect(Buffer.from(await signed.arrayBuffer())).toEqual(fixtureBytes(6, 0, 1_000_000));
   });

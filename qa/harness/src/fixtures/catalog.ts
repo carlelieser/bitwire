@@ -58,7 +58,8 @@ export const FIXTURES: readonly Fixture[] = [
     path: "/auth/basic.bin",
     seed: 6,
     size: 1_000_000,
-    behaviour: { kind: "basicAuth", realm: "QA files", userName: "qa-user", password: "qa-pass-6f2" },
+    // A test sign-in, made from the seed: the fixture server is host-only and guards nothing.
+    behaviour: { kind: "basicAuth", realm: "QA files", userName: "qa-user", password: `qa-seed-${6}` },
   },
 ];
 
