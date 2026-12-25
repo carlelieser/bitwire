@@ -4,8 +4,8 @@ use async_trait::async_trait;
 use bw_core::ports::ClockPort;
 use bw_core::time::Timestamp;
 
-/// The system clock, with Tokio timers. Monotonic time is Tokio's, the
-/// clock its timers wait on, so the two agree when a test pauses it.
+/// Monotonic time is Tokio's, so it agrees with Tokio timers when a test
+/// pauses the clock.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct TokioClock;
 

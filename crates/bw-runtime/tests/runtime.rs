@@ -49,7 +49,6 @@ fn added(index: u128) -> DomainEvent {
     }
 }
 
-/// What a subscriber that read nothing finds after `count` events.
 fn first_read_after(count: usize) -> Result<DomainEvent, TryRecvError> {
     let events = BroadcastEvents::new();
     let mut subscriber = events.subscribe();
