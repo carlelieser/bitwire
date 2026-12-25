@@ -9,7 +9,6 @@ import { AddDialog } from "./AddDialog";
 const BUSY = "https://files.example/host-busy.iso";
 const ALL_BUSY = "https://files.example/all-busy.iso";
 const QUIET = "https://files.example/host-quiet.iso";
-/** 2027-01-15 10:00:00 UTC. */
 const NOW_MS = Date.UTC(2027, 0, 15, 10, 0, 0);
 /** The engine's wait for a connection, independent of the fake's own constant. */
 const ENGINE_WAIT_MS = 5000;
@@ -34,7 +33,6 @@ const row = () => screen.getAllByRole("listitem")[0] as HTMLElement;
 const checkbox = () => within(row()).getByRole("checkbox") as HTMLInputElement;
 const download = () => screen.getByRole("button", { name: "Download" }) as HTMLButtonElement;
 const probes = (calls: [string, unknown][]) => calls.filter(([method]) => method === "job.probe");
-/** The status's tone, by its class: `info`, or `failed` for an error. */
 const toneOf = (title: string) => within(row()).getByText(title).className;
 
 async function retry(user: ReturnType<typeof person>) {

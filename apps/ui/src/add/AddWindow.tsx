@@ -1,7 +1,3 @@
-// The add dialog in a window of its own, for when the main window is hidden
-// (FEATURES §5 "Add dialog"). The dialog is the one the main window shows;
-// a start's files that aren't on this computer are told here too.
-
 import { createMemo, Show } from "solid-js";
 
 import { EngineApi } from "../engine/rpc.gen";
@@ -28,7 +24,7 @@ export interface AddWindowProps {
   shell: Shell;
   /** Plugins the window is given as they are. */
   plugins?: PluginGateway | undefined;
-  /** The gateway for the methods `api.hello` listed (A-103); without either, the window shows no plugins. */
+  /** The gateway for the methods `api.hello` listed; without either, the window shows no plugins. */
   pluginsFor?: PluginsFor | undefined;
 }
 

@@ -1,6 +1,3 @@
-// The add dialog (FEATURES §5 "Add dialog", F-1.1): paste or type inputs,
-// see each one probed, then add them running or paused.
-
 import { type Accessor, createEffect, createMemo, createSignal, For, on, onMount, Show } from "solid-js";
 
 import { useCategories } from "../categories/context";
@@ -40,18 +37,13 @@ export interface AddDialogProps {
   api: EngineApi;
   /** The engine's events, after which the dialog asks again what the names become. */
   transport: DuplicateTransport;
-  /** Text to start with, such as a pasted URL. */
   initial: string;
-  /** The queue to start with, as when adding from a queue's empty view. */
   queue?: string | undefined;
-  /** Text that came for the open dialog, such as a link dropped on it. */
   arrival?: (() => Arrival | undefined) | undefined;
-  /** In a window of its own, not a sheet on the main window. */
   isStandalone?: boolean | undefined;
   sizeBase: SizeBase;
   isMac: boolean;
   onClose: () => void;
-  /** The jobs made, by id and as the views read back, and what the add has to say of its rows. */
   onAdded: (added: AddedJobs, notice: string | undefined) => void;
   chooseFolder: FolderPicker;
   /** How much one call and one read carry: the engine's own, unless a test sets smaller. */
@@ -118,10 +110,8 @@ interface AddBodyProps extends AddDialogProps {
   onAdd: (isPaused: boolean) => void;
 }
 
-/** Enter downloads, ⌘/Ctrl+Enter adds paused. */
 function AddBody(props: AddBodyProps) {
   const { form, queues, categories } = props;
-  // One row's Name and Checksum sit apart, as "Layout, one URL" puts them.
   const isAlone = () => form.count() === 1;
   const alone = () => (isAlone() ? form.selected() : undefined);
   const amongSeveral = () => (isAlone() ? undefined : form.selected());
@@ -172,7 +162,7 @@ function AddBody(props: AddBodyProps) {
   );
 }
 
-/** What the dialog says when the engine refused the check for duplicates: a link that is already a download may be added again. */
+/** A refused duplicate check says a link that is already a download may be added again. */
 export const DUPLICATE_CHECK_REFUSED = "Bitwire couldn't check these links against your downloads, so one you already have may be added again.";
 
 function DuplicateAlert(props: { isRefused: boolean }) {
@@ -183,7 +173,6 @@ function DuplicateAlert(props: { isRefused: boolean }) {
   );
 }
 
-/** The warning for a volume with less room than the checked rows need. */
 function ShortageAlert(props: AddBodyProps) {
   return (
     <Show when={shortage(props.form.tally, props.space())}>
@@ -196,7 +185,6 @@ function ShortageAlert(props: AddBodyProps) {
   );
 }
 
-/** What the line beside Download says, by why nothing is left to add (FEATURES §5 "Add dialog"). */
 function nothingToAddText(reason: NothingToAdd): string {
   const texts: Record<NothingToAdd, string> = {
     skipped: message("add-nothing-to-add-skipped"),
@@ -208,7 +196,6 @@ function nothingToAddText(reason: NothingToAdd): string {
 }
 const NOTHING_TO_ADD_ID = "add-nothing-to-add";
 
-/** Enter downloads, ⌘/Ctrl+Enter adds paused, Esc cancels. */
 function Footer(props: { canSubmit: boolean; nothingToAdd: NothingToAdd | undefined; onCancel: () => void; onAdd: (isPaused: boolean) => void }) {
   return (
     <>
@@ -247,7 +234,7 @@ function InputField(props: { form: AddForm }) {
   );
 }
 
-/** Lines that aren't inputs are listed, never dropped silently (F-1.1). */
+/** Lines that aren't inputs are listed, never dropped silently. */
 function Rejected(props: { lines: string[] }) {
   const [isShown, setShown] = createSignal(false);
   const count = () => props.lines.length;
@@ -265,7 +252,7 @@ function Rejected(props: { lines: string[] }) {
   );
 }
 
-/** The queue new jobs land in; the engine's default when none is chosen (FEATURES §5). */
+/** The queue new jobs land in; the engine's default when none is chosen. */
 function QueueField(props: { queues: Queues; queue: QueueView; onMoved: () => void }) {
   return (
     <div class="bw-field">

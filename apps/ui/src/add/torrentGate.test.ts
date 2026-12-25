@@ -1,6 +1,3 @@
-// Torrents while this build has none (FEATURES F-2.10, P-38): which lines the
-// dialog marks itself, and which rows the engine's refusal names.
-
 import { describe, expect, it } from "vitest";
 
 import { EngineError } from "../engine/errors";

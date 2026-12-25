@@ -1,6 +1,3 @@
-// The add dialog's entries: parsed from the typed text, each probed once on
-// a connection.
-
 import { batch, createSignal, onCleanup, untrack } from "solid-js";
 
 import { BROWSER_SCHEDULER } from "../engine/scheduler";
@@ -16,14 +13,12 @@ import { createRowStore, type RowReader, type RowStore } from "./rows";
 /** The options `job.probe` carries; connections only apply to the job. */
 const PROBED_OPTIONS: readonly (keyof RequestDraft)[] = ["headers", "cookies", "userAgent", "referrer"];
 
-/** Whether `change` ticks Allow sending it unencrypted on a sign-in that was not allowed to go that way before. */
 function allowsUnencrypted(before: RequestDraft["signIn"] | undefined, change: Partial<RequestDraft>): boolean {
   const after = change.signIn;
   const wasAllowed = before?.kind === "set" && before.value.allowUnencrypted;
   return after?.kind === "set" && after.value.allowUnencrypted && !wasAllowed;
 }
 
-/** What a person does to one row. */
 function entryEdits(update: Update) {
   /** Checking a row again lets it be sent again, unless its link is too long; a link can't be edited in its row. An unavailable row stays as it is. */
   const toggle = (input: string) =>
@@ -60,7 +55,6 @@ function entryEdits(update: Update) {
   return { toggle, choose, setName, setOverwrite, setCategory, refuseCategory, refuseSize, setChecksum, usePublished, setRequest, edited };
 }
 
-/** What the dialog does to the list as a whole. */
 function rowActions(rows: RowStore, cancel: (input: string) => boolean) {
   /** A new folder or queue changes where every row goes, and Overwrite names the file of one folder. */
   const forgetOverwrites = () => rows.updateAll((entry) => (entry.isOverwriting === true ? { ...entry, isOverwriting: false } : entry));
@@ -75,10 +69,9 @@ function rowActions(rows: RowStore, cancel: (input: string) => boolean) {
   return { scrub, refuse, forgetOverwrites };
 }
 
-/** Statuses a new connection leaves as they are: a row the engine can never take, and one whose refusal stands under its field. */
 const KEPT_ON_RETURN: ReadonlySet<Status["kind"]> = new Set(["unavailable", "refused"]);
 
-/** Whether the row is probed again once the engine is back on a new connection, since what it found may have changed (P-147). */
+/** Whether the row is probed again once the engine is back on a new connection, since what it found may have changed. */
 function isProbedOnReturn(entry: Entry | undefined): entry is Entry {
   if (entry === undefined || KEPT_ON_RETURN.has(entry.status.kind)) {
     return false;
@@ -86,7 +79,6 @@ function isProbedOnReturn(entry: Entry | undefined): entry is Entry {
   return !isLinkTooLong(entry.input) && !isTorrentInput(entry.input);
 }
 
-/** Runs `probeAll` once for each new connection, on the `events.resync` it brings (A-130); a session told again keeps its answers, and the prober drops what an old connection answers late. */
 function probeOnReturn(transport: DuplicateCheckDeps["transport"], probeAll: () => void) {
   let probedOn = transport?.generation?.();
   const resynced = () => {
@@ -100,7 +92,6 @@ function probeOnReturn(transport: DuplicateCheckDeps["transport"], probeAll: () 
   onCleanup(() => stop?.());
 }
 
-/** The row whose name and checksum show: the one picked, or the only one. */
 export function createSelection(rows: RowReader) {
   const [picked, select] = createSignal<string | undefined>(undefined);
   const only = () => {
@@ -122,7 +113,7 @@ interface Parsing {
   duplicates: Pick<ReturnType<typeof createDuplicateCheck>, "rowsChanged">;
 }
 
-/** Makes the rows the text names, each line once, in a set, so a paste of thousands of links costs work in proportion to them; probes the new ones. */
+/** Each line once, in a set, so a paste of thousands of links costs work in proportion to them. */
 function createParse({ rows, cancel, probeNew, setRejected, duplicates }: Parsing): (text: string) => void {
   const parseRows = (text: string) =>
     batch(() => {
@@ -140,7 +131,6 @@ function createParse({ rows, cancel, probeNew, setRejected, duplicates }: Parsin
   };
 }
 
-/** What is typed; editing parses it again after a pause. */
 function createTypedText(initial: string, parse: (text: string) => void) {
   const [text, setText] = createSignal(initial);
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -172,7 +162,6 @@ interface RequestEdits {
   reprobe: (input: string) => void;
 }
 
-/** Edits to a row's options that may make it probe again. */
 function requestEdits({ peek, update, probe, reprobe }: RequestEdits) {
   const edits = entryEdits(update);
   /** The edit that clears a row's last refusal lets it go ahead: as the probe found it, unless the edit changes what a probe sends. */
@@ -216,7 +205,6 @@ function requestEdits({ peek, update, probe, reprobe }: RequestEdits) {
   return { ...edits, edited, changeRequest, signInDone };
 }
 
-/** Entries parsed from the text, each probed once; editing re-parses after a pause. */
 export function createEntries(api: EngineApi, initial: string, around: Pick<DuplicateCheckDeps, "scheduler" | "transport"> = { scheduler: BROWSER_SCHEDULER }) {
   const rows = createRowStore();
   const [rejected, setRejected] = createSignal<string[]>([]);

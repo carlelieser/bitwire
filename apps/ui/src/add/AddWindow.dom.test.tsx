@@ -15,7 +15,6 @@ import { AddWindow } from "./AddWindow";
 const KNOWN = "https://files.example/known.iso";
 const NEW = "https://files.example/new.iso";
 
-/** The standalone add window over the fake engine, with the text the shell holds for it and a start's refused files' names. */
 async function open(text: string, refused: string[] = []) {
   return (await openWith(text, { refused })).calls;
 }

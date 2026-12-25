@@ -13,7 +13,6 @@ const settings = (isSorting: boolean): LiveCategories => ({
   downloadFolder: "/Users/me/Downloads",
 });
 
-/** The folders of `entries`, as the dialog keeps their shares. */
 const sortedFolders = (entries: readonly Entry[], categories: LiveCategories) => foldersOf(sumOf(entries.map((entry) => folderShare(entry, categories))), categories);
 
 const row = (name: string): Entry => ({ ...checking(`https://a.example/${name}`), status: { kind: "ready", probe: { hasRanges: true } } });

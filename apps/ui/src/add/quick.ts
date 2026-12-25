@@ -1,7 +1,3 @@
-// Quick add (FEATURES §5 "Quick add"): with *Skip the add dialog* on, one
-// new link from a paste or a drop is added with the usual defaults, and a
-// toast confirms it.
-
 import { toasts, type ToastQueue } from "../components/toasts";
 import { reasonOf } from "../engine/errors";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
@@ -9,7 +5,6 @@ import { parseInputs } from "./model";
 import { pickQueue, QUEUE_KEY } from "./queues";
 import type { AddSession } from "./session";
 
-/** The one link in the text, when that is all it holds. */
 export function singleLink(text: string): string | undefined {
   const parsed = parseInputs(text);
   const [only] = parsed.inputs;
@@ -21,7 +16,7 @@ export interface QuickAdd {
   storage: Pick<Storage, "getItem">;
 }
 
-/** The new job; `undefined` when the link is already a job, which only the dialog can ask about. */
+/** `undefined` when the link is already a job, which only the dialog can ask about. */
 export async function quickAdd(deps: QuickAdd, input: string): Promise<JobView | undefined> {
   const { queues } = await deps.api.queueList();
   const queue = pickQueue(queues, deps.storage.getItem(QUEUE_KEY));
@@ -36,7 +31,6 @@ export interface Routing extends QuickAdd {
   toasts?: ToastQueue;
 }
 
-/** What a paste or a drop does: add one new link at once when skipping the dialog, else open the dialog with it. */
 export function routeToAdd(deps: Routing): (text: string) => Promise<void> {
   const queue = deps.toasts ?? toasts;
   const confirm = (job: JobView) =>

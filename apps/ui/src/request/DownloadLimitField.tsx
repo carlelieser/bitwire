@@ -1,6 +1,4 @@
-// A job's own speed limit, in the add dialog's Advanced section and as the
-// editor's own field (FEATURES §5 "Advanced"): the shared switch, number, and
-// unit of the queue sheet, read as no limit of its own while off.
+// Reads as no limit of its own while off (FEATURES §5 "Advanced").
 
 import { createUniqueId, Show } from "solid-js";
 

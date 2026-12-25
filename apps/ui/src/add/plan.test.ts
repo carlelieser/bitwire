@@ -1,7 +1,3 @@
-// Asking `job.planSteps` for the add dialog's rows: what a row is sent as,
-// the pause before asking, pages of at most 500 rows, and no question
-// without plugins.
-
 import { createRoot, createSignal } from "solid-js";
 import { describe, expect, it } from "vitest";
 
@@ -15,7 +11,6 @@ import { createRowStore } from "./rows";
 
 const LINK = "https://files.example/a.iso";
 
-/** `count` rows, each checking. */
 function rowsOf(count: number) {
   const rows = createRowStore();
   rows.replace(Array.from({ length: count }, (_, index) => `https://files.example/${index}`), (input) => checking(input));

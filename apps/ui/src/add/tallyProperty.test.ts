@@ -16,7 +16,7 @@ import { type Contribution, createTally, sumOf, type Tally } from "./tally";
 
 const SEQUENCES = 200;
 const STEPS = 100;
-/** Sequences to a test, so that each test is a small share of the whole and none runs long. */
+/** Each test is a small share of the whole, so none runs long. */
 const CHUNK = 5;
 const SEED = 0x5eed_7a11;
 
@@ -52,7 +52,6 @@ const settings = (isSorting: boolean, downloadFolder: string): LiveCategories =>
 
 const job = { id: "01JOB", state: "completed" } as unknown as JobView;
 
-/** The dialog's rows and both its tallies, with the settings, queue, and plugins they read. */
 function dialog() {
   return createRoot((dispose) => {
     const rows = createRowStore();
@@ -73,7 +72,6 @@ function dialog() {
 
 type Dialog = ReturnType<typeof dialog>;
 
-/** Each thing the dialog does to its rows, picked at random. */
 const OPERATIONS: readonly ((dialog: Dialog, chance: Random) => void)[] = [
   /** A paste: lines added to what is typed, repeats kept once, new rows checking. */
   ({ rows }, chance) => {
@@ -113,7 +111,6 @@ const OPERATIONS: readonly ((dialog: Dialog, chance: Random) => void)[] = [
   ({ setBlockedHosts }, chance) => setBlockedHosts(new Set(HOSTS.flatMap((host) => ["default", "night"].map((queue) => `${host}@${queue}`)).filter(() => chance.chance(0.2)))),
 ];
 
-/** What the rows add up to, counted again from each row. */
 function recount(dialog: Dialog) {
   return dialog.tallies.map(([tally, contribution]) => {
     const expected = untrack(() => sumOf(dialog.rows.entries().map(contribution)));
@@ -125,10 +122,8 @@ function recount(dialog: Dialog) {
   });
 }
 
-/** Every sum's amount and change count, by tally and key, to see which moved. */
 const snapshot = (dialog: Dialog) => dialog.tallies.map(([tally]) => new Map([...KEYS, ...PREFIXES.flatMap((prefix) => tally.keys(prefix))].map((key) => [key, [tally.amount(key), tally.changes(key)] as const])));
 
-/** One sequence of steps from its own seed, every sum compared with a recount after every step. */
 function checkSequence(sequence: number) {
   const chance = random(SEED + sequence);
   const opened = dialog();

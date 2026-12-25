@@ -1,7 +1,3 @@
-// Where the engine's refusal of a `job.add` goes in the dialog (FEATURES §5
-// "Add dialog"): under the field of the row `data.path` names, else in the
-// alert at the top.
-
 import { CATEGORY_REFUSED, categoryPlace } from "../category/refusal";
 import { isOutcomeUnknown, LinkError } from "../engine/errors";
 import { sentence, type Words } from "../i18n";
@@ -23,11 +19,11 @@ export interface AddRefusal {
   tooLarge?: { input: string; text: string };
   /** The row whose folder and name together are too long, which shows it in its status and under the Folder field. */
   path?: { input: string };
-  /** The warning's text when the connection closed before the engine answered: the rows may or may not have been added (P-122). */
+  /** The connection closed before the engine answered, so the rows may or may not have been added. */
   unknownOutcome?: Words;
 }
 
-/** P-122's words for an add the engine may or may not have made: the one row's name, or how many rows; it can't tell, when no row is known. */
+/** The words for an add the engine may or may not have made. */
 function unknownAdd(failure: AddFailure | undefined): Words {
   const rows = failure?.failed ?? [];
   const only = rows.length === 1 ? rows[0] : undefined;
@@ -37,19 +33,17 @@ function unknownAdd(failure: AddFailure | undefined): Words {
   return only === undefined ? sentence("add-unknown-outcome", { count: rows.length }) : sentence("add-unknown-outcome-named", { name: displayName(only) });
 }
 
-/** A call too large to send that held one row is that row's; one of several rows goes in the alert. */
 function sizeRefusal(failure: AddFailure | undefined, cause: LinkError): AddRefusal {
   const row = failure?.failed.length === 1 ? failure.failed[0] : undefined;
   return row === undefined ? { alert: cause.message } : { tooLarge: { input: row.input, text: cause.message } };
 }
 
-/** A refused category: under the field of the row it names, else in the alert. */
 function categoryRefusal(place: { entry?: number }, failure: AddFailure | undefined): AddRefusal {
   const row = place.entry === undefined ? undefined : failure?.failed[place.entry];
   return row === undefined ? { alert: CATEGORY_REFUSED } : { category: { input: row.input } };
 }
 
-/** A folder too long, alone or with the row's name: at the row it names, else in the alert, in the window's words and never the engine's. */
+/** Shown in the window's words, never the engine's. */
 function pathRefusal(place: { entry?: number }, failure: AddFailure | undefined): AddRefusal {
   const row = place.entry === undefined ? undefined : failure?.failed[place.entry];
   return row === undefined ? { alert: PATH_TOO_LONG_REASON } : { path: { input: row.input } };

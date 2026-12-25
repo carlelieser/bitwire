@@ -9,7 +9,7 @@ import { AddDialog } from "./AddDialog";
 
 const SAID = "This folder's name, or the name of a folder above it, has characters Bitwire can't read. Choose another folder, or rename it.";
 
-describe("the add dialog's folder picker giving a folder whose path isn't valid text (#617, P-146)", () => {
+describe("the add dialog's folder picker giving a folder whose path isn't valid text (#617)", () => {
   it("says so under the Folder field, keeps the folder typed before, and keeps the dialog open", async () => {
     const { api, transport } = await fakeApi("category-field");
     const closed: true[] = [];

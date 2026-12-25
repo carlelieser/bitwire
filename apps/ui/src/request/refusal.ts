@@ -1,7 +1,5 @@
-// Where the engine refused a request option, and what the window says about
-// it (FEATURES §5 "Advanced"). The engine names the option (`data.field`) and
-// where in the call it sits (`data.path`), never the value; the sentences are
-// the window's own, built from those two.
+// The engine names the option (`data.field`) and where in the call it sits
+// (`data.path`), never the value; the sentences are the window's own (FEATURES §5 "Advanced").
 
 import { endSentence, engineData, reasonOf } from "../engine/errors";
 import type { ErrorField } from "../engine/rpc.gen";
@@ -17,7 +15,6 @@ export type HeaderPart = "name" | "value";
 /** What of a sign-in the engine refused: one of its values, or the link's own login; none names the sign-in as a whole. */
 export type SignInPart = "userName" | "password" | "token" | "link";
 
-/** What the window says of a refused option, and the header row it concerns. */
 export interface FieldRefusal {
   text: string;
   /** For `headers`: the row in the list as shown, and which of its two fields. */
@@ -26,21 +23,13 @@ export interface FieldRefusal {
   signIn?: SignInPart;
 }
 
-/** The engine's refusals of request options, by the option they concern. */
 export type RequestRefusals = Partial<Record<OptionField, FieldRefusal>>;
 
-/**
- * Whose option the path names: an entry's own (`inputs[i].options…`), the
- * options shared by the whole call (`options…`), or the call's only subject
- * (`job.update` and `job.probe` name no entry).
- */
 export type Scope = "entry" | "shared" | "own";
 
 interface Where {
   scope: Scope;
-  /** The index in the call's `inputs`, for an entry's own option. */
   entry?: number;
-  /** The header, by its index in the list that was sent. */
   header?: { index: number; part?: HeaderPart };
   signIn?: SignInPart;
 }
@@ -87,7 +76,6 @@ function whereOf(path: string | undefined, field: OptionField): Where {
   };
 }
 
-/** The option and place a refusal names; `undefined` when it is not about a request option. */
 export function placeOf(error: unknown): Place | undefined {
   const data = engineData(error);
   if (data === undefined || !isOptionField(data.field)) {
@@ -132,7 +120,6 @@ const SHARED_TEXT: Readonly<Partial<Record<OptionField, string>>> = {
   cookies: "The cookies set for all of these links would reach more than one site. Give each link its own.",
 };
 
-/** The refusal at `place`, with `rows` the header list it was sent from. */
 export function refusalAt(place: Place, rows: readonly HeaderRow[] = []): RequestRefusals {
   const row = place.header === undefined ? undefined : rowOfSent(rows, place.header.index);
   if (place.header !== undefined && row !== undefined) {
@@ -148,7 +135,6 @@ export function refusalAt(place: Place, rows: readonly HeaderRow[] = []): Reques
   return { [place.field]: { text: (place.scope === "shared" ? SHARED_TEXT[place.field] : undefined) ?? FIELD_TEXT[place.field] } };
 }
 
-/** The refusals left after a field is edited: its own is stale. */
 export function withoutRefusal(refusals: RequestRefusals, field: OptionField): RequestRefusals {
   const { [field]: _stale, ...rest } = refusals;
   return rest;

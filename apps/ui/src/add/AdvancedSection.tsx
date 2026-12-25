@@ -1,6 +1,3 @@
-// The Advanced disclosure of one row (FEATURES §5 "Add dialog"): connections,
-// speed limit, headers, cookies, user agent, referrer.
-
 import { Disclosure } from "../components";
 import { AdvancedFields, ConnectionsField } from "../request/AdvancedFields";
 import { DownloadLimitField } from "../request/DownloadLimitField";
@@ -17,7 +14,7 @@ export interface AdvancedSectionProps {
   fallback: number | undefined;
 }
 
-/** Opens when the engine refuses one of its options, or when the person goes to a row whose options are refused or not valid, and stays open until the person closes it. */
+/** Opens on a refused or invalid option and stays open until the person closes it. */
 export function AdvancedSection(props: AdvancedSectionProps) {
   const needsAttention = () => [...Object.keys(props.entry.refusals), ...problemFields(props.entry.request), ...(isAwaitingSignIn(props.entry) ? ["signIn"] : [])];
   revealOnChange(() => (needsAttention().length === 0 ? "" : `${props.entry.input} ${needsAttention().join()}`), props.state.reveal);

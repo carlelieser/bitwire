@@ -1,5 +1,5 @@
-// A magnet line or a local `.torrent` file while this build has no torrents
-// (FEATURES F-2.10, P-38): its row says so, can't be checked, and the other
+// A magnet line or a local `.torrent` file while this build has no torrents:
+// its row says so, can't be checked, and the other
 // rows still add; a row the engine names in its refusal is marked the same.
 
 import { render, screen, within } from "@solidjs/testing-library";

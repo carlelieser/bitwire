@@ -1,4 +1,4 @@
-// What the edit sheet changes and how a save is sent (FEATURES §5 "Job editor").
+// FEATURES §5 "Job editor".
 
 import { isAbsoluteFolder } from "../add/model";
 import { AUTOMATIC } from "../category/match";
@@ -16,7 +16,6 @@ import { folderWords } from "../settings/folderRefusal";
 
 export type Field = "name" | "folder" | "queue" | "category" | "checksum";
 
-/** What the person changed; a field not in it is untouched and not applied. */
 export type Draft = Partial<Record<Field, string>>;
 
 /** One job has all the fields, a finished one only its category; several have only those that make sense for every job. */
@@ -27,13 +26,12 @@ export function fieldsFor(jobs: readonly JobView[]): readonly Field[] {
   return jobs[0]?.state === "complete" ? ["category"] : ["name", "folder", "queue", "category", "checksum"];
 }
 
-/** What was typed into the fields the jobs still offer: a job that finished leaves the rest unsent and unchecked. */
+/** A job that finished leaves the fields it no longer offers unsent and unchecked. */
 export function offered(draft: Draft, jobs: readonly JobView[]): Draft {
   const shown = fieldsFor(jobs);
   return Object.fromEntries(Object.entries(draft).filter(([field]) => shown.includes(field as Field)));
 }
 
-/** The checksum the user gave, written as the field takes it. */
 function userChecksum(job: JobView): string | undefined {
   const given = job.checksums?.find((checksum) => checksum.origin === "user");
   return given === undefined ? undefined : `${given.algorithm}:${given.expected}`;
@@ -47,27 +45,22 @@ const PICK: Record<Field, (job: JobView) => string | undefined> = {
   checksum: userChecksum,
 };
 
-/** The `job.update` parameter each field is sent as. */
 const PARAM: Record<Field, keyof JobUpdateParams> = { name: "name", folder: "directory", queue: "queue", category: "category", checksum: "checksum" };
 
-/** The jobs' values for a field, which are not all the same when the sheet shows "Mixed". */
 export function isMixed(jobs: readonly JobView[], field: Field): boolean {
   return new Set(jobs.map(PICK[field])).size > 1;
 }
 
-/** What a field starts with: the shared value, or nothing when the jobs differ. */
 export function startValue(jobs: readonly JobView[], field: Field): string {
   const first = jobs[0];
   return first === undefined || isMixed(jobs, field) ? "" : (PICK[field](first) ?? "");
 }
 
-/** The trimmed new value; nothing when the field is untouched, empty, or what the job has. */
 function changed(typed: string | undefined, current: string | undefined): string | undefined {
   const next = typed?.trim() ?? "";
   return next === "" || next === current ? undefined : next;
 }
 
-/** What to send for a checksum: the new text, `null` to remove the one given, nothing when unchanged. */
 function checksumChange(typed: string | undefined, current: string | undefined): string | null | undefined {
   if (typed === undefined) {
     return undefined;
@@ -79,7 +72,6 @@ function checksumChange(typed: string | undefined, current: string | undefined):
   return next === current ? undefined : next;
 }
 
-/** What to send for a category: the one chosen, `null` for Automatic, nothing when unchanged. */
 function categoryChange(typed: string | undefined, current: string | undefined): string | null | undefined {
   if (typed === undefined || typed === current) {
     return undefined;
@@ -95,10 +87,8 @@ const CHANGE: Record<Field, (typed: string | undefined, current: string | undefi
   checksum: checksumChange,
 };
 
-/** The request options a one-job edit changes, which go in its call. */
 export type RequestChange = Omit<JobUpdateParams, "id">;
 
-/** The call for each job the draft changes; jobs it leaves alone are skipped. */
 export function updates(jobs: readonly JobView[], draft: Draft, request: RequestChange = {}): JobUpdateParams[] {
   const fields = fieldsFor(jobs);
   const calls = jobs.map((job) => {
@@ -114,7 +104,6 @@ export function updates(jobs: readonly JobView[], draft: Draft, request: Request
   return calls.filter((params) => Object.keys(params).length > 1);
 }
 
-/** Why the draft cannot be saved yet, per field. */
 export function problems(draft: Draft): Partial<Record<Field, string>> {
   const found: Partial<Record<Field, string>> = {};
   if (draft.name !== undefined && draft.name.trim() === "") {
@@ -130,7 +119,6 @@ export function problems(draft: Draft): Partial<Record<Field, string>> {
   return found;
 }
 
-/** The fields the draft touches, which tell where the engine's refusal belongs. */
 export function touched(draft: Draft): Field[] {
   return (Object.keys(draft) as Field[]).filter((field) => draft[field] !== undefined);
 }
@@ -146,7 +134,6 @@ export type Refusal = { field: Field | OptionField | "sheet"; text: Words; heade
 /** A refused check in the sheet's words: `clause` is how the alert's "{reason}" says it, and `field` the field it concerns when the data says which. */
 type Check = { field?: Field; clause: string };
 
-/** What the checks on **Save** refused; `undefined` when the move itself failed. */
 function checkRefusal(error: unknown): Check | undefined {
   const data = engineData(error);
   if (data?.takenName !== undefined) {
@@ -158,7 +145,6 @@ function checkRefusal(error: unknown): Check | undefined {
   return data?.kind === "invalid_input" ? { clause: reasonOf(error) } : undefined;
 }
 
-/** A clause as a field message: its own sentence, capitalized. */
 function asSentence(clause: string): string {
   return endSentence(clause.charAt(0).toUpperCase() + clause.slice(1));
 }
@@ -199,25 +185,22 @@ export function refusal(draft: Draft, error: unknown): Refusal {
   return { field: "sheet", text: `Couldn't move the file: ${endSentence(check?.clause ?? reasonOf(error))}` };
 }
 
-/** Saves each job in turn and stops at the first the engine refuses. */
 export async function save(api: EngineApi, calls: readonly JobUpdateParams[]): Promise<void> {
   for (const params of calls) {
     await api.jobUpdate(params);
   }
 }
 
-/** Bytes the jobs still have to fetch; unknown sizes count as nothing. */
+/** Unknown sizes count as nothing. */
 export function remainingBytes(jobs: readonly JobView[]): number {
   return jobs.reduce((sum, job) => sum + Math.max(0, (job.totalBytes ?? 0) - job.completedBytes), 0);
 }
 
-/** What the jobs still have to fetch, and how many jobs that is. */
 export interface Need {
   bytes: number;
   count: number;
 }
 
-/** Set when the new folder's volume has less room than the jobs still need. */
 export function spaceWarning(volume: { volume: string; freeBytes: number } | undefined, need: Need, base: SizeBase): string | undefined {
   if (volume === undefined || volume.freeBytes >= need.bytes) {
     return undefined;

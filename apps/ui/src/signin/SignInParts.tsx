@@ -1,13 +1,9 @@
-// The parts of the sign-in sheet that say who receives the sign-in, what the
-// server called it, what to beware of, and why Sign in is off.
-
 import { type JSX, Show } from "solid-js";
 
 import { FieldMessage, InlineAlert } from "../components";
 import { ALLOW_UNENCRYPTED, UNENCRYPTED_WARNING } from "../request/signIn";
 import type { Ask } from "./ask";
 
-/** Who receives the sign-in, which is always the link's own site, then who asked when that is its https upgrade. */
 export function Receiver(props: { ask: Ask }): JSX.Element {
   return (
     <>
@@ -26,7 +22,6 @@ export function Receiver(props: { ask: Ask }): JSX.Element {
   );
 }
 
-/** The server's own words, on a muted line of their own, labelled as the site's and boxed apart from the sheet's text. */
 function Realm(props: { ask: Ask }): JSX.Element {
   return (
     <Show when={props.ask.realm}>
@@ -42,7 +37,6 @@ function Realm(props: { ask: Ask }): JSX.Element {
   );
 }
 
-/** The warning about an unencrypted link, which the sign-in's box names as its description. */
 export function Warnings(props: { ask: Ask; id: string }): JSX.Element {
   return (
     <Show when={props.ask.isUnencrypted}>
@@ -53,7 +47,6 @@ export function Warnings(props: { ask: Ask; id: string }): JSX.Element {
   );
 }
 
-/** Why **Sign in** is off while an `http` link's box is not on; the button names it as its description. */
 export function GateMessage(props: { id: string; isShown: boolean }): JSX.Element {
   return (
     <Show when={props.isShown}>

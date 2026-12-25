@@ -1,7 +1,3 @@
-// The Name and Checksum of the row being looked at (FEATURES §5 "Add dialog").
-// With one row they sit apart, Name above Folder and Checksum below Queue
-// ("Layout, one URL"); with several, together in the row's detail panel.
-
 import { type Accessor, type JSX, Show } from "solid-js";
 
 import type { LiveCategories } from "../categories/list";
@@ -24,7 +20,6 @@ interface EntryFieldProps {
   entry: Entry;
 }
 
-/** The folder a row is saved to, when it can be known. */
 export type Destination = (entry: Entry) => string | undefined;
 
 interface EntryNameProps extends EntryFieldProps {
@@ -50,7 +45,7 @@ export function EntryName(props: EntryNameProps) {
   );
 }
 
-/** **Overwrite** replaces the file of the typed name in the folder the row is saved to; the dialog says which, since a server's suggestion would change it. */
+/** The dialog says which file Overwrite replaces, since a server's suggestion would change it. */
 function EntryOverwrite(props: EntryNameProps) {
   const message = () => {
     if (!canOverwrite(props.entry)) {
@@ -79,7 +74,6 @@ function EntryOverwrite(props: EntryNameProps) {
   );
 }
 
-/** The row's category: Automatic, which says what the rules pick for its name and type now, or one chosen by hand. */
 export function EntryCategory(props: EntryFieldProps & { categories: Accessor<LiveCategories> }) {
   const items = () => (props.categories().isLoaded ? props.categories().items : undefined);
   const automatic = () => {
@@ -98,7 +92,6 @@ export function EntryCategory(props: EntryFieldProps & { categories: Accessor<Li
   );
 }
 
-/** With a checksum published next to the URL, **Use published checksum** fills the empty field with it (FEATURES F-4.1). */
 export function EntryChecksum(props: EntryFieldProps) {
   let field: HTMLInputElement | undefined;
   const published = () => publishedChecksum(props.entry);

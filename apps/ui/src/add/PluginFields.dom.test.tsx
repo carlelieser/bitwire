@@ -1,5 +1,4 @@
-// One row's plugin fields in the add dialog (PLUGINS §7.5 "The add dialog"):
-// its resolver's answers and its planned steps' options, what they send, and
+// One row's plugin fields: its resolver's answers and its planned steps' options, what they send, and
 // what holds Download back.
 
 import { cleanup, screen, within } from "@solidjs/testing-library";

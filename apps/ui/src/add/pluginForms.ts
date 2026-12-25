@@ -1,8 +1,5 @@
-// The add dialog's plugin sections and their values (PLUGINS §7.5 "The add
-// dialog"): a form per row's section and per batch's shared step, what each
-// row and each call send with `job.add`, what holds Download back, and the
-// engine's refusals of them. Nothing is kept once the dialog closes, and a
-// row's values go when its link leaves the list.
+// Nothing is kept once the dialog closes, and a row's values go when its link
+// leaves the list (PLUGINS §7.5 "The add dialog").
 
 import { createEffect, createMemo, createSignal, on, untrack } from "solid-js";
 
@@ -26,7 +23,6 @@ import type { RowReader } from "./rows";
 import { optionRow, rowLabel, sharedLabel } from "./pluginWords";
 import { createTargetCache } from "./targetCache";
 
-/** A section as the dialog draws it. */
 export interface SectionView {
   section: Section;
   /** Names the form among the dialog's: a row's own, or one a batch shares. */
@@ -40,7 +36,6 @@ export interface SectionView {
   label: string;
 }
 
-/** A batch step's section, and the rows of its batch that run it. */
 export interface SharedView extends SectionView {
   rows: number;
   batch: Batch;
@@ -48,13 +43,11 @@ export interface SharedView extends SectionView {
   isLater: boolean;
 }
 
-/** Why a row can't be added yet, and whose section holds the reason. */
 export interface PluginBlocker {
   text: "Options refused" | "Options not valid";
   plugin: string;
 }
 
-/** The plugins a row names whose fields it doesn't show, by why. */
 export interface RowNotes {
   off: string[];
   undescribed: string[];
@@ -75,7 +68,6 @@ export interface AddPluginsDeps {
 const rowTarget = (input: string, key: string) => `row\n${input}\n${key}`;
 const sharedTarget = (batch: Batch, key: string) => `batch\n${batch}\n${key}`;
 
-/** The form a section has now: as edited, carried over to a plugin's new fields, else at its defaults. */
 function formOf(stored: FormState | undefined, section: Section): FormState {
   if (stored === undefined) {
     return startForm(section.fields);
@@ -85,7 +77,7 @@ function formOf(stored: FormState | undefined, section: Section): FormState {
 
 const loadedOf = (options: ReadonlyMap<string, OptionsState>) => new Map([...options].flatMap(([id, state]) => (state.kind === "loaded" ? [[id, state.choices] as const] : [])));
 
-/** A view's checks, made once for each view: a view is made again only when its own form, options, or row change. */
+/** A view is made again only when its own form, options, or row change. */
 const checked = new WeakMap<SectionView, { isShownInvalid: boolean; isInvalid: boolean }>();
 
 function checksOf(view: SectionView) {
@@ -110,7 +102,7 @@ function blockerOf(views: readonly SectionView[]): PluginBlocker | undefined {
 
 const hasProblems = (views: readonly SectionView[]) => views.some((each) => checksOf(each).isInvalid);
 
-/** The forms behind the sections, kept by target until their row leaves the list, which only a change of the list's order looks for. */
+/** Kept until the row leaves the list, which only a change of the list's order looks for. */
 function createForms(order: () => readonly string[], forget: (kept: (input: string) => boolean) => void) {
   const [forms, setForms] = createSignal<ReadonlyMap<string, FormState>>(new Map());
   const [isAttempted, setAttempted] = createSignal(false);
@@ -128,7 +120,6 @@ function createForms(order: () => readonly string[], forget: (kept: (input: stri
   return { forms, put, isAttempted, attempt: () => setAttempted(true) };
 }
 
-/** A row's facts for its predicates, made again only when the row or the queue change. */
 function createFacts(queue: () => string | undefined) {
   const made = new WeakMap<Entry, { queue: string | undefined; facts: JobFacts }>();
   return (entry: Entry): JobFacts => {
@@ -144,7 +135,6 @@ function createFacts(queue: () => string | undefined) {
   };
 }
 
-/** The views of the sections: each row's own, and each call's shared ones. */
 function createViews(deps: AddPluginsDeps) {
   const rows = createRowPlugins({ plugins: deps.plugins, stepsOf: (input) => plan.stepsOf(input) });
   const plan = createPlan({ gateway: deps.plugins.gateway, scheduler: deps.plugins.scheduler, rows: deps.rows, queue: deps.queue, isWanted: rows.hasPlugins });
@@ -183,7 +173,6 @@ function createViews(deps: AddPluginsDeps) {
   return { rows, store, refusals, ownViews, sharedViews, options };
 }
 
-/** The sections whose option sources are asked: the shown row's own, and the shared ones. */
 function drawn(entry: Entry | undefined, ownViews: (entry: Entry) => SectionView[], shared: readonly SharedView[]): Asked[] {
   const own = entry === undefined ? [] : ownViews(entry).map((each) => ({ target: each.target, section: each.section, form: each.view.form, row: optionRow(each.section, entry) }));
   return [...own, ...shared.map((each) => ({ target: each.target, section: each.section, form: each.view.form }))];
@@ -240,7 +229,6 @@ export interface AddPlugins {
   refuse: (error: unknown) => boolean;
 }
 
-/** No plugins: the dialog is as it is without them. */
 export const NO_PLUGINS: AddPlugins = {
   rowSections: () => [],
   notes: () => ({ off: [], undescribed: [], stalled: [] }),

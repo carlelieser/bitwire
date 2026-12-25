@@ -1,24 +1,19 @@
-// Sums over the add dialog's rows kept as they change: each row's share is
-// worked out when that row changes, and the sum moves by the difference, so
-// what the whole list adds up to (rows to add, rows that block Download, bytes
-// to fetch, category folders) costs one row's work per change, not the list's.
+// Each row's share is worked out when that row changes and the sum moves by the
+// difference, so a change costs one row's work, not the list's.
 
 import { createComputed, createSignal, onCleanup, untrack } from "solid-js";
 
 import type { Entry } from "./model";
 import { forEachRow, type RowReader } from "./rows";
 
-/** What one row adds to each sum, by key. */
 export type Contribution = Readonly<Record<string, number>>;
 
-/** Sums by key; a key no row adds to is 0. */
 export interface Sums {
   amount: (key: string) => number;
   /** The keys that start with `prefix` and sum to more than 0, in the order they first came. */
   keys: (prefix: string) => string[];
 }
 
-/** The sums of `contributions`. */
 export function sumOf(contributions: Iterable<Contribution>): Sums {
   const sums = new Map<string, number>();
   for (const contribution of contributions) {
@@ -39,7 +34,6 @@ export interface Tally extends Sums {
   changes: (key: string) => number;
 }
 
-/** Sums that move by the difference between a row's share before and after, counting each key's changes. */
 function createMovingSums() {
   const sums = new Map<string, number>();
   const changed = new Map<string, number>();
@@ -64,7 +58,7 @@ function createMovingSums() {
   return { move, tally };
 }
 
-/** Keeps the sums of what `contribution` says of each row; what it reads besides the row (settings, plugins) is tracked too. */
+/** What `contribution` reads besides the row (settings, plugins) is tracked too. */
 export function createTally(rows: RowReader, contribution: (entry: Entry) => Contribution): Tally {
   const { move, tally } = createMovingSums();
   forEachRow(rows, (input) => {

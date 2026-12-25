@@ -1,7 +1,3 @@
-// The add dialog's queue choice: the engine's queues, the last pick kept
-// across opens, and what the pick means for the folder field (FEATURES §5
-// "Add dialog").
-
 import { createMemo, createSignal } from "solid-js";
 
 import type { EngineApi, QueueView } from "../engine/rpc.gen";
@@ -10,13 +6,11 @@ import type { SortedFolders } from "./sorted";
 
 export const QUEUE_KEY = "add-dialog-queue";
 
-/** The preset queue, else the remembered one, while it exists; else the default one. */
 export function pickQueue(queues: readonly QueueView[], remembered: string | null, preset?: string): QueueView | undefined {
   const find = (id: string | null | undefined) => queues.find((queue) => queue.id === id);
   return find(preset) ?? find(remembered) ?? queues.find((queue) => queue.isDefault);
 }
 
-/** What the folder field says when it holds no folder: the queue's folder, else the category's while sorting is on, else the default. */
 export function folderSource(folder: string, queue: QueueView | undefined, sorted?: SortedFolders): string {
   if (folder.trim() !== "") {
     return "";

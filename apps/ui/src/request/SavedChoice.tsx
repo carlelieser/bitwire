@@ -1,6 +1,3 @@
-// A saved secret of the Advanced section, which is never read back: kept,
-// replaced by what is typed, or removed.
-
 import { type JSX, Show } from "solid-js";
 
 export interface SavedChoiceProps {
@@ -27,7 +24,6 @@ function ChoiceButton(props: { action: "keep" | "replace" | "remove"; label: str
   );
 }
 
-/** A saved secret: kept, replaced by what is typed, or removed; with nothing saved, only the fields. */
 export function SavedChoice(props: SavedChoiceProps) {
   let root: HTMLDivElement | undefined;
   const choose = (action: keyof typeof FOCUS_AFTER, apply: () => void) => {

@@ -1,12 +1,8 @@
-// The add dialog's probes, sent a few at a time. The engine answers the calls
-// of one connection one after another (ARCHITECTURE §9.2: only
-// `job.previewNames` is answered apart), so a probe sent while others are out
-// only waits on the connection, ahead of whatever the window sends next, a
-// Download or a Pause among them. Two out keep the engine busy (the next is
-// there when one answers) while anything else waits behind one probe at most.
-// A probe the person asked for goes first, then those of the rows in view.
+// The engine answers the calls of one connection one after another
+// (ARCHITECTURE §9.2), so a probe only waits on the connection, ahead of a
+// Download or a Pause. Two out keep the engine busy while anything else waits
+// behind one probe at most.
 
-/** Probes out at once. */
 export const PROBES_AT_ONCE = 2;
 
 type Send = () => Promise<unknown>;

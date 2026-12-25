@@ -1,6 +1,4 @@
-// The sign-in of the Advanced section (FEATURES §5 "Advanced"): a user name and
-// password or a token, kept out of the page once saved. A saved one shows only
-// that it is set, and is replaced or removed; nothing typed sends nothing.
+// A saved sign-in shows only that it is set; nothing typed sends nothing (FEATURES §5 "Advanced").
 
 import { createUniqueId, For, Show } from "solid-js";
 
@@ -31,7 +29,6 @@ const KINDS: readonly { value: CredentialsScheme; label: string }[] = [
 ];
 
 
-/** The messages that go with the fields, which each field names as its description while they show. */
 interface Messages {
   refusal: string;
   /** The http warning, while it shows. */
@@ -42,7 +39,6 @@ interface Messages {
   moved: string | undefined;
 }
 
-/** What the field says once the job's link moved to another site than the one the sign-in was typed for. */
 export function linkMovedText(origin: string): string {
   return `The link changed to ${origin}. Type the sign-in again to send it there.`;
 }
@@ -55,7 +51,6 @@ interface FieldsProps extends RequestFieldsProps {
   isGroup: boolean;
 }
 
-/** What describes a field: its refusal when it is the one refused, the http warning, and the note. */
 function descriptionOf(messages: Messages, isInvalid: boolean): string | undefined {
   return describedBy(isInvalid ? messages.refusal : undefined, messages.warning, messages.note, messages.moved);
 }
@@ -108,7 +103,6 @@ function SecretField(props: FieldsProps & { id: string; part: "password" | "toke
   );
 }
 
-/** The http warning, unless the sheet around shows it, and the box that lets the sign-in cross. */
 function HttpChoice(props: Omit<FieldsProps, "messages"> & { warningId: string }) {
   return (
     <>
@@ -161,7 +155,6 @@ function Fields(props: Omit<FieldsProps, "messages"> & { noteId: string | undefi
   );
 }
 
-/** A saved sign-in as the fields it was typed in, each reading "Saved", for the person to replace or remove. */
 function SavedFields(props: { saved: CredentialsView }) {
   const id = createUniqueId();
   const labels = props.saved.scheme === "bearer" ? ["Token"] : ["User name", "Password"];

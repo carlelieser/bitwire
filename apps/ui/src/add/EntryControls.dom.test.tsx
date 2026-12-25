@@ -1,6 +1,5 @@
-// The add dialog's list is one stop for Tab however many rows have controls
-// of their own, and Left and Right move among a row's controls (FEATURES §5
-// "Add dialog", "Keyboard").
+// The list is one stop for Tab however many rows have controls; Left and
+// Right move among a row's controls.
 
 import { render, screen, within } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";
@@ -13,7 +12,6 @@ import { type AddForm, createAddForm } from "./form";
 const ROWS = 30;
 const link = (index: number) => `https://files.example/f${index}-small.zip`;
 
-/** A list of 30 rows, each already in downloads, between two buttons. */
 async function open() {
   const { api, transport } = await fakeApi("all");
   const links = Array.from({ length: ROWS }, (_, index) => link(index));
@@ -34,7 +32,6 @@ async function open() {
 }
 
 const focusedRow = () => document.activeElement?.closest("[role=listitem]");
-/** The control of the focused row that has focus: its checkbox, or one of its treatments by name. */
 const focusedControl = () => {
   const row = within(focusedRow() as HTMLElement);
   const named = ["Skip", "Add again", "Replace"].find((choice) => row.getByRole("radio", { name: choice }) === document.activeElement);

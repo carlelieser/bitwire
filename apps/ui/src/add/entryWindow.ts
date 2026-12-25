@@ -1,8 +1,3 @@
-// Which of the add dialog's rows are drawn, and how the keyboard moves among
-// them (FEATURES §5 "Add dialog", "Keyboard"): the rows in view and a few
-// beyond, the row that holds focus wherever it is, one row reached by Tab,
-// and the arrow keys, Home, End, and the page keys moving between rows.
-
 import { type Accessor, batch, createEffect, createMemo, createSelector, createSignal, onCleanup, untrack } from "solid-js";
 
 import { createListWindow, type ListWindow, measuredRows } from "../components/listWindow";

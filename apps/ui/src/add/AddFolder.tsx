@@ -1,5 +1,3 @@
-// The add dialog's Folder field and the folder its free space is asked of.
-
 import type { Accessor } from "solid-js";
 
 import type { LiveCategories } from "../categories/list";
@@ -13,20 +11,18 @@ import { PATH_TOO_LONG_REASON } from "./pathRefusal";
 import { folderSource } from "./queues";
 import type { SortedFolders } from "./sorted";
 
-/** What decides the folder besides the form: the queue, the category settings, and the folders of the checked rows' categories. */
 export interface FolderContext {
   queue: QueueView | undefined;
   categories: LiveCategories;
   sorted: SortedFolders | undefined;
 }
 
-/** The category folders the checked rows go to: only while no folder is typed and the queue is known to have none (it is not, while the queues are unread or failed to load). */
+/** Only while no folder is typed and the queue is known to have none. */
 function sortedFor(form: AddForm, { queue, sorted }: FolderContext): SortedFolders | undefined {
   const isOpen = form.folder().trim() === "" && queue !== undefined && queue.directory === undefined;
   return isOpen ? sorted : undefined;
 }
 
-/** The folder the engine should measure: the typed one, else the one category sorting gives every checked row; none while the typed folder is not a full path. */
 export function spaceQuestion(form: AddForm, context: FolderContext): FsFreeSpaceParams | undefined {
   if (!form.isFolderValid()) {
     return undefined;
@@ -37,13 +33,11 @@ export function spaceQuestion(form: AddForm, context: FolderContext): FsFreeSpac
   return { ...(directory === "" ? {} : { directory }), ...(queue === undefined ? {} : { queue: queue.id }) };
 }
 
-/** Where a row whose category's folder is too long saves instead, and what the field says of it. */
 interface Kept {
   text: string;
   folder: string;
 }
 
-/** What the folder field says of the row shown whose category's folder is too long: where it saves instead, the folder given else the download folder (P-40). */
 export function keptSource(form: AddForm, names: NameState, categories: LiveCategories): Kept | undefined {
   const entry = form.selected();
   const kept = entry === undefined ? undefined : previewOf(names, entry.input)?.folderKept;
@@ -51,7 +45,6 @@ export function keptSource(form: AddForm, names: NameState, categories: LiveCate
   return kept === undefined ? undefined : { text: keptAtAdd(kept.category, categories.items, folder), folder };
 }
 
-/** What the folder field says: an invalid path first, then a picker failure, then a row's path too long, then the source of the folder. */
 function folderMessage(form: AddForm, context: FolderContext, kept: Kept | undefined): { severity: "info" | "danger"; text: Words } {
   const failure = form.folderFailure();
   if (!form.isFolderValid()) {

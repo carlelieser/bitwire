@@ -1,11 +1,5 @@
-// Asking the engine which plugin steps the rules would give each row's job
-// (`job.planSteps`, PLUGINS §7.5 "The add dialog"): once the rows, their
-// names, categories, and the queue hold still, about the rows whose question
-// changed, in calls of at most 500 rows, one after another. An answer to an
-// earlier question is dropped. Each row's question is kept as that row
-// changes, so a change to one row of 10,000 costs that row's work.
-// A plan that can't be read leaves the rows without step sections, as a name
-// preview that can't be read leaves them without a line.
+// Each row's question is kept as that row changes, so a change to one row of
+// 10,000 costs that row's work (PLUGINS §7.5 "The add dialog").
 
 import { type Accessor, batch, createComputed, createEffect, createSignal, onCleanup, type Setter, untrack } from "solid-js";
 
@@ -17,12 +11,10 @@ import { type Entry, isToAdd } from "./model";
 import { probeOf } from "./pluginRows";
 import { forEachRowWhile, type RowReader } from "./rows";
 
-/** Changes settle this long before the dialog asks again, as for the name preview. */
 export const PLAN_DELAY_MS = 300;
 
 const NO_STEPS: readonly PlannedStep[] = [];
 
-/** What the row's probe found, as the plan is asked with it and the add entry carries it. */
 export function plannedFacts(entry: Entry): Pick<PlanInput, "suggestedName" | "mime" | "size"> {
   const probe = probeOf(entry);
   return {
@@ -32,7 +24,6 @@ export function plannedFacts(entry: Entry): Pick<PlanInput, "suggestedName" | "m
   };
 }
 
-/** The row as `job.planSteps` takes it: as `job.add` will be sent it, with what its probe found. */
 export function planInput(entry: Entry): PlanInput {
   const name = (entry.name ?? "").trim();
   return {
@@ -52,7 +43,6 @@ export interface PlanDeps {
   isWanted: () => boolean;
 }
 
-/** A row's plan as asked: what it was sent as and the question that makes. */
 interface Asking {
   row: PlanInput;
   question: string;
@@ -60,7 +50,6 @@ interface Asking {
 
 const questionOf = (row: PlanInput) => JSON.stringify(row);
 
-/** Asks in pages of at most 500 rows, one after another; none once a newer question is asked. */
 async function inPages(gateway: PlanDeps["gateway"], params: PlanStepsParams, isCurrent: () => boolean): Promise<PlannedStep[][] | undefined> {
   const rows: PlannedStep[][] = [];
   for (let start = 0; start < params.inputs.length; start += MAX_PLAN_ROWS) {
@@ -74,7 +63,6 @@ async function inPages(gateway: PlanDeps["gateway"], params: PlanStepsParams, is
   return rows;
 }
 
-/** Runs `run` a pause after a row's question, the queue, or an ask last changed, while planning is wanted; a newer change cancels it. */
 function afterChanges(deps: PlanDeps, changes: () => number, run: (isCurrent: () => boolean) => void) {
   let latest = 0;
   let cancel: (() => void) | undefined;
@@ -91,7 +79,7 @@ function afterChanges(deps: PlanDeps, changes: () => number, run: (isCurrent: ()
   onCleanup(() => cancel?.());
 }
 
-/** Each row's plan in a signal of its own, so an answer for one row reaches what reads that row alone. */
+/** A signal for each row, so an answer for one row reaches what reads that row alone. */
 function createPlannedCells() {
   type Cell = [Accessor<readonly PlannedStep[]>, Setter<readonly PlannedStep[]>];
   const cells = new Map<string, Cell>();
@@ -105,7 +93,6 @@ function createPlannedCells() {
   return { read: (input: string) => cell(input)[0](), answer, drop, clear: () => batch(() => [...cells.keys()].forEach(drop)) };
 }
 
-/** The rows' questions, the questions answered, and the rows no answer has met yet, in the order they changed. */
 function createQuestionBook() {
   const asking = new Map<string, Asking>();
   const answered = new Map<string, string>();
@@ -140,7 +127,6 @@ function createQuestionBook() {
   return { asking, changed, note, met, forgetAnswers, forget };
 }
 
-/** The question book kept as each row changes, while planning is wanted; `changes` moves when a row's question does. */
 function createQuestions(deps: PlanDeps, onGone: (input: string) => void) {
   const book = createQuestionBook();
   const [changes, setChanges] = createSignal(0);
@@ -164,7 +150,6 @@ function createQuestions(deps: PlanDeps, onGone: (input: string) => void) {
 
 type Questions = ReturnType<typeof createQuestions>;
 
-/** Asks about the rows whose question no answer has met; what each was asked with, and the answers, none once a newer question is asked. */
 async function askChanged(deps: PlanDeps, questions: Questions, isCurrent: () => boolean) {
   const queue = deps.queue();
   const inputs = [...questions.changed].flatMap((input) => questions.asking.get(input) ?? []);

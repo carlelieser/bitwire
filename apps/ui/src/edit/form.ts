@@ -1,6 +1,3 @@
-// The edit sheet's live state: what was typed, whether a save is running,
-// and what the engine refused.
-
 import { type Accessor, createMemo, createSignal } from "solid-js";
 
 import { useCategories } from "../categories/context";
@@ -15,7 +12,7 @@ import { originOf } from "../request/signIn";
 import { createBaselines } from "./moved";
 import { type Draft, type Field, fieldsFor, isMixed, offered, problems, type Refusal, save, saveRefusal, startValue, updates } from "./model";
 
-/** What was typed per field; a field left untouched shows the job's value as it is now, and a value equal to it is no change. */
+/** A field left untouched shows the job's value as it is now, and a value equal to it is no change. */
 function createDraft(jobs: Accessor<readonly JobView[]>, onEdit: () => void) {
   const [draft, setDraft] = createSignal<Draft>({});
   const baselines = createBaselines();
@@ -36,7 +33,7 @@ function createDraft(jobs: Accessor<readonly JobView[]>, onEdit: () => void) {
   return { draft, value, placeholder, moved, set };
 }
 
-/** The folder picker: a cancelled pick changes nothing, a failed one, or one whose path isn't valid text, is shown under the field (P-146). */
+/** A cancelled pick changes nothing; a failed one, or a path that isn't valid text, shows under the field. */
 function createFolderPicker(value: () => string, set: (folder: string) => void) {
   const [failure, setFailure] = createSignal<string | undefined>(undefined);
   const choose = async (pick: FolderPicker) => {
@@ -54,12 +51,10 @@ function createFolderPicker(value: () => string, set: (folder: string) => void) 
   return { failure, clear: () => setFailure(undefined), choose };
 }
 
-/** Whether two drafts of one option are the same text or choice. */
 function isSameOption(first: unknown, second: unknown): boolean {
   return JSON.stringify(first) === JSON.stringify(second);
 }
 
-/** What the job's own limit or connections now are, in words, once they have moved under what the person typed. */
 function movedOption(saved: () => SavedRequest, typed: () => Partial<RequestDraft>, baselines: ReturnType<typeof createBaselines>) {
   return (key: "connections" | "downloadLimit"): string | undefined => {
     const now = draftOf(saved())[key];
@@ -71,7 +66,7 @@ function movedOption(saved: () => SavedRequest, typed: () => Partial<RequestDraf
   };
 }
 
-/** The saved request options of a one-job edit, and what is typed over them. The limit and the connections follow the job as it is now; the rest were read when the sheet opened. */
+/** The limit and the connections follow the job as it is now; the rest were read when the sheet opened. */
 function createRequestState(api: EngineApi, jobs: Accessor<readonly JobView[]>, onEdit: () => void) {
   const job = () => (jobs().length === 1 ? jobs()[0] : undefined);
   const [view, setView] = createSignal<RequestView>();

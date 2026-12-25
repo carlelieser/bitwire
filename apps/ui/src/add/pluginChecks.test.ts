@@ -1,6 +1,5 @@
-// How much of the add dialog's plugin work one edit costs (PLUGINS §7.5 "The
-// add dialog"): over many rows, an edit to one section's field checks that
-// section's values again and no other row's.
+// Over many rows, an edit to one section's field checks that section's values
+// again and no other row's (PLUGINS §7.5 "The add dialog").
 
 import { createRoot } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -47,7 +46,6 @@ function setup() {
   return { rows, added };
 }
 
-/** The forms whose problems were worked out since the counts were last cleared. */
 const checkedForms = () => [...vi.mocked(shownProblems).mock.calls, ...vi.mocked(problemsOf).mock.calls].map(([form]) => form as FormState);
 
 afterEach(() => vi.clearAllMocks());

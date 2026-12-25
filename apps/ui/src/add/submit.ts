@@ -1,6 +1,3 @@
-// What adding the dialog's rows does: the calls to `job.add` and what they report
-// (FEATURES §5 "Add dialog").
-
 import type { AddInput, AddOptions, AddResult, EngineApi, JobView } from "../engine/rpc.gen";
 import { withPluginFields } from "../plugins/addFields";
 import type { AddEntryPluginFields, ExtensionValues } from "../plugins/wire";
@@ -25,7 +22,6 @@ export interface Submission {
   limits?: Limits;
 }
 
-/** What an add did: every job it made, the views it could read, the rows whose options no job took, and the rows it left out. */
 export interface Added {
   /** Every job the add made, in the order of its rows. */
   ids: string[];
@@ -56,16 +52,15 @@ export class AddFailure extends Error {
   }
 }
 
-/** The jobs an add made, for the window to show: every id, and the views read back. */
 export type AddedJobs = Pick<Added, "ids" | "jobs">;
 
-/** A row the engine left out; `reason` is as the engine sent it, which a newer engine may extend. */
+/** `reason` is as the engine sent it, which a newer engine may extend. */
 export interface NotAddedRow {
   entry: Entry;
   reason: string;
 }
 
-/** The ways of treating a duplicate; each is one call or more, since `onDuplicate` is the call's. */
+/** Each is one call or more, since `onDuplicate` is the call's. */
 export const DUPLICATE_ORDER: readonly DuplicateChoice[] = ["skip", "replace", "add"];
 
 function callOptions(submission: Submission): AddOptions {
@@ -77,7 +72,6 @@ function callOptions(submission: Submission): AddOptions {
   };
 }
 
-/** What the calls so far added: each job's id in order, the views they listed, and their notes on rows. */
 class Tally {
   readonly ids: string[] = [];
   readonly views = new Map<string, JobView>();
@@ -94,14 +88,12 @@ class Tally {
   }
 }
 
-/** One way of treating a duplicate: its calls, in order, and the options each carries. */
 export interface Treatment {
   onDuplicate: DuplicateChoice;
   chunks: Chunk[];
   options: AddOptions;
 }
 
-/** Each way of treating a duplicate that has rows, with its rows in calls the engine takes. */
 export function treatments(submission: Submission): Treatment[] {
   const limits = submission.limits ?? DEFAULT_LIMITS;
   const inputOf = (entry: Entry): AddInput => withPluginFields(addInput(entry), submission.pluginFields?.(entry) ?? {});
@@ -113,7 +105,6 @@ export function treatments(submission: Submission): Treatment[] {
   });
 }
 
-/** Sends every call of one treatment, adding what each answers to `tally`; a refused call throws an `AddFailure`. */
 async function sendTreatment(api: EngineApi, treatment: Treatment, tally: Tally): Promise<void> {
   const { onDuplicate, options } = treatment;
   for (const chunk of treatment.chunks) {
@@ -125,7 +116,7 @@ async function sendTreatment(api: EngineApi, treatment: Treatment, tally: Tally)
   }
 }
 
-/** The views of `ids`, in order: those listed, and the rest read by id, following each read's cursor, as a page may end before its ids for its bytes (ARCHITECTURE §9.2). */
+/** The rest are read by id, following each read's cursor, as a page may end before its ids for its bytes (ARCHITECTURE §9.2). */
 async function viewsOf(api: EngineApi, tally: Tally, maxIds: number): Promise<JobView[]> {
   const missing = tally.ids.filter((id) => !tally.views.has(id));
   for (let start = 0; start < missing.length; start += maxIds) {

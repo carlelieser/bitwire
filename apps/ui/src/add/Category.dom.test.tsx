@@ -25,7 +25,6 @@ const folder = () => screen.getByLabelText("Folder") as HTMLInputElement;
 const spaceAsked = (calls: [string, unknown][]) => calls.filter(([method]) => method === "fs.freeSpace").map(([, params]) => (params as { directory?: string }).directory);
 const added = (calls: [string, unknown][]) => calls.find(([method]) => method === "job.add")?.[1] as { inputs: unknown[]; options?: { directory?: string } };
 
-/** Opens the select by keyboard, which starts on the chosen option, and walks to `label` with the arrow keys. */
 async function choose(user: ReturnType<typeof person>, label: string) {
   trigger().focus();
   await user.keyboard("{Enter}");

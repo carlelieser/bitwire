@@ -1,31 +1,25 @@
-// What a failed sign-in asks of the person (FEATURES §5 "Detail pane"): which
-// kind of credentials, from which site, and what to warn about.
+// FEATURES §5 "Detail pane".
 
 import type { AuthScheme, CredentialsScheme, JobErrorView } from "../engine/rpc.gen";
 import { originOf } from "../request/signIn";
 import { keep } from "../text/invisible";
 import { maySendTo } from "./origins";
 
-/** Details whose failure a sign-in can fix; no detail is a plain `auth_required`. */
+/** No detail is a plain `auth_required`. */
 const SIGNABLE: ReadonlySet<string | undefined> = new Set([undefined, "sign_in_needed", "sign_in_rejected"]);
 
-/**
- * The kinds the schemes offered can be answered with, a password first: a
- * password answers Basic and Digest (the engine picks the strongest), a token
- * answers Bearer. A server that offers nothing Bitwire answers has none.
- */
+/** A password answers Basic and Digest (the engine picks the strongest), a token answers Bearer. */
 export function kindsFor(schemes: readonly AuthScheme[]): CredentialsScheme[] {
   const hasPassword = schemes.some((scheme) => scheme === "basic" || scheme === "digest");
   const kinds: CredentialsScheme[] = hasPassword ? ["password"] : [];
   return schemes.includes("bearer") ? [...kinds, "bearer"] : kinds;
 }
 
-/** The server asked the job for a sign-in that a person can give: not a proxy's, and not one the job's credentials may not go to. */
+/** Not a proxy's sign-in, and not one the job's credentials may not go to. */
 export function isSignInRequest(error: JobErrorView | undefined): boolean {
   return error?.kind === "auth_required" && SIGNABLE.has(error.detail);
 }
 
-/** The credentials a failed job's sign-in may be given; none when no sign-in fixes it, or when there is no challenge to answer. */
 export function askedKinds(error: JobErrorView | undefined): CredentialsScheme[] {
   if (error?.challenge === undefined || !isSignInRequest(error)) {
     return [];
@@ -33,7 +27,6 @@ export function askedKinds(error: JobErrorView | undefined): CredentialsScheme[]
   return kindsFor(error.challenge.schemes);
 }
 
-/** Whom the sheet says receives the sign-in, who asked, and what it warns about. */
 export interface Ask {
   /** What the person may choose to give, as offered: one or both, a password first. */
   kinds: CredentialsScheme[];
@@ -47,7 +40,7 @@ export interface Ask {
   isUnencrypted: boolean;
 }
 
-/** As many characters of a realm as the engine keeps (F-2.6). */
+/** As many characters of a realm as the engine keeps. */
 export const MAX_REALM_CHARS = 128;
 
 /**
@@ -62,9 +55,9 @@ export function shownRealm(realm: string | undefined): string | undefined {
 }
 
 /**
- * The sheet's content for a job's failure; `undefined` when no sign-in is
- * offered, which includes a site the link's credentials would never be sent
- * to: a client never asks for a password that could not be sent (F-2.6).
+ * `undefined` when no sign-in is offered, which includes a site the link's
+ * credentials would never be sent to: a client never asks for a password that
+ * could not be sent.
  */
 export function askOf(error: JobErrorView | undefined, link: string): Ask | undefined {
   const kinds = askedKinds(error);

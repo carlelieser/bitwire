@@ -1,5 +1,5 @@
-// A folder the engine refuses in the edit sheet (FEATURES §5 "Job editor",
-// P-102): its words come from the refusal's rule, under the Folder field.
+// A folder the engine refuses in the edit sheet: its words come from the
+// refusal's rule, under the Folder field.
 
 import { render, screen } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";

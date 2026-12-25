@@ -22,7 +22,6 @@ interface Probe {
   fail: () => void;
 }
 
-/** An engine whose probes answer only when the test says so. */
 function open(inputs: readonly string[]) {
   const sent: Probe[] = [];
   const out: Probe[] = [];

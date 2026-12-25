@@ -1,7 +1,6 @@
-// Tells when a value the person changed has since moved in the job
-// (FEATURES §5 "Job editor"): Save would overwrite it.
+// A value the person changed that has since moved in the job: Save would
+// overwrite it (FEATURES §5 "Job editor").
 
-/** What each touched field's value was when the person first touched it. */
 export function createBaselines() {
   const starts = new Map<string, string>();
   return {

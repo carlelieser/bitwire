@@ -8,7 +8,6 @@ import { createEditForm } from "./form";
 
 const updates = (calls: Call[]) => calls.filter(([method]) => method === "job.update").map(([, params]) => params);
 
-/** The editor on a job whose limit is 2.5 MB/s and connections 6, and the job as another window changes it. */
 async function open() {
   const { api, calls } = await fakeApi("request-options");
   const job = (await api.jobList()).jobs.find((entry) => entry.name === EVERYTHING_SAVED) as JobView;

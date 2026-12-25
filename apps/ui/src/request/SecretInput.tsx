@@ -15,7 +15,6 @@ export interface SecretInputProps {
   onInput: (text: string) => void;
 }
 
-/** A field holding a secret: masked until shown, never filled in by the browser. */
 export function SecretInput(props: SecretInputProps) {
   const [isShown, setShown] = createSignal(false);
   return (

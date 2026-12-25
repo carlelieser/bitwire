@@ -11,7 +11,6 @@ afterEach(() => void vi.useRealTimers());
 const row = (name: string): JobPreviewNamesParams => ({ inputs: [{ input: "https://files.example/a.zip", name }] });
 const saveAs = (name: string): RowPreview => ({ kind: "save_as", name, numbered: true });
 
-/** An engine whose answers wait until the test lets each go, in any order. */
 function gatedEngine() {
   const asked: JobPreviewNamesParams[] = [];
   const answers: ((result: PreviewNamesResult | Error) => void)[] = [];

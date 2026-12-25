@@ -1,6 +1,5 @@
 // A folder the engine refused because it lies inside a torrent job's
-// folder (FEATURES §5 "Add dialog", P-36): which Folder field the refusal
-// names, and its words, which name the torrent by its job.
+// folder: which Folder field the refusal names, and its words, which name the torrent by its job.
 
 import { engineData } from "../engine/errors";
 import type { EngineApi } from "../engine/rpc.gen";

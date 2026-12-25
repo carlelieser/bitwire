@@ -1,7 +1,5 @@
-// The engine's refusals of the add dialog's plugin values (PLUGINS §7.5 "The
-// add dialog", "Refusals shown"): a refused value shows under its field until
-// edited; a refusal of a whole set shows atop its section and probes and
-// plans the row again, after which the section is drawn from the new answers.
+// A refused value shows under its field until edited; a refusal of a whole set
+// shows atop its section and probes and plans the row again (PLUGINS §7.5 "Refusals shown").
 
 import { createSignal } from "solid-js";
 
@@ -24,7 +22,6 @@ export interface RefusalsDeps {
   reprobe: (input: string) => void;
 }
 
-/** What a refusal is put on: the sections of the rows and calls the dialog sent. */
 export interface RefusalPlaces {
   ownViews: (entry: Entry) => SectionView[];
   sharedViews: () => SharedView[];

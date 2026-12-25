@@ -17,7 +17,6 @@ function queue(id: string, isDefault = false): QueueView {
   return { id, name: id, maxActive: 3, isPaused: false, isDefault };
 }
 
-/** An engine that answers the calls quick add makes, recording each. */
 function engine(fail?: string, existing?: JobView) {
   const calls: [string, unknown][] = [];
   const api = new EngineApi({

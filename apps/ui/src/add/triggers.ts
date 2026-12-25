@@ -1,5 +1,3 @@
-// The ways the add dialog opens from the keyboard (FEATURES §5 "Add dialog").
-
 import { onCleanup } from "solid-js";
 
 import type { AddSession } from "./session";
@@ -8,7 +6,6 @@ export function isTextField(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
 }
 
-/** ⌘/Ctrl+N opens it, and so does a paste outside a text field. */
 export function createAddTriggers(session: AddSession, isMac: boolean, onPaste: (text: string) => void): void {
   const onKey = (event: KeyboardEvent) => {
     if (event.key === "n" && (isMac ? event.metaKey : event.ctrlKey) && !session.isOpen()) {

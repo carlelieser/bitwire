@@ -1,6 +1,3 @@
-// One row of the add dialog's list: checkbox, icon, name, size, type, status,
-// and the lines under its name (FEATURES §5 "Add dialog").
-
 import { RotateCw } from "lucide-solid";
 import { Match, Show, Switch } from "solid-js";
 
@@ -29,7 +26,6 @@ const CHOICES = [
 /** A row's controls but its checkbox are reached with Left and Right, so the list stays one stop for Tab. */
 const BESIDE_CHECKBOX = -1;
 
-/** Where a row sits in the list, which draws only some of its rows. */
 export interface RowPlace {
   /** 1 for the first row. */
   position: number;
@@ -95,7 +91,6 @@ export function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBas
   );
 }
 
-/** A row the probe told nothing: its status takes the size's and type's room, as a path too long's does for its sentence. */
 function isUnanswered(entry: Entry): boolean {
   return entry.status.kind === "failed" || entry.status.kind === "busy" || entry.status.kind === "unavailable";
 }

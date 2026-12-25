@@ -1,6 +1,6 @@
-// P-122 in the add dialog: an add whose connection closed before the engine
-// answered may or may not have been made, so its alert is a warning with no
-// Retry, which could add the downloads twice; a real refusal keeps today's.
+// An add whose connection closed before the engine answered may or may not
+// have been made, so its alert is a warning with no Retry, which could add the
+// downloads twice; a real refusal is unchanged.
 
 import { cleanup, render, screen } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it } from "vitest";
@@ -22,7 +22,6 @@ async function add(initial: string, failure: Error) {
   await settleReads();
 }
 
-/** The dialog's alerts, by severity, with their text and buttons. */
 const alerts = () =>
   [...document.querySelectorAll<HTMLElement>(".add-form > .bw-inline-alert")].map((alert) => ({
     severity: alert.dataset.severity,

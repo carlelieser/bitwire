@@ -1,8 +1,5 @@
-// The add dialog where the engine has no plugins, pinned to what main draws
-// and sends: its page with one row and with several, and every call it makes
-// to the engine, in order, with its params. The fixtures under __fixtures__
-// were written by this same test on main, where the dialog has no plugin
-// fields. A gateway that says plugins are unavailable is never called.
+// Pins the dialog's page and every engine call, in order with params, where the
+// engine has no plugins. A gateway that says plugins are unavailable is never called.
 
 import { cleanup, render, screen } from "@solidjs/testing-library";
 import type { JSX } from "solid-js";
@@ -20,7 +17,6 @@ const PLAIN = "https://files.example/plain.zip";
 
 type Wrap = (dialog: () => JSX.Element) => JSX.Element;
 
-/** The engine's gateway, recording every method it is asked for. */
 function spyGateway(called: string[]): PluginGateway {
   const recorded = Object.entries(noGateway()).map(([name, member]) => {
     const spied = typeof member === "function" ? (...args: unknown[]) => (called.push(name), (member as (...each: unknown[]) => unknown)(...args)) : member;

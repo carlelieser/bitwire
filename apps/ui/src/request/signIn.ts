@@ -1,7 +1,6 @@
-// The Advanced section's sign-in (FEATURES F-2.6, §5 "Advanced"): a user name
-// and password, or a bearer token. What is typed lives in a draft while its
-// form is open; of a saved sign-in the engine reports only its kind and
-// whether it may cross an unencrypted link, never a value.
+// What is typed lives in a draft while its form is open; of a saved sign-in the
+// engine reports only its kind and whether it may cross an unencrypted link,
+// never a value (FEATURES §5 "Advanced").
 
 import type { CredentialsParams, CredentialsScheme, CredentialsView } from "../engine/rpc.gen";
 
@@ -23,7 +22,6 @@ export function replacementOf(saved: CredentialsView | undefined): SignInDraft {
   return saved === undefined ? blankSignIn() : { ...blankSignIn(), scheme: saved.scheme, allowUnencrypted: saved.allowUnencrypted };
 }
 
-/** The sign-in to send, as typed and untrimmed; nothing while the chosen kind has nothing typed. */
 export function signInParams(draft: SignInDraft): CredentialsParams | undefined {
   const allow = draft.allowUnencrypted ? { allowUnencrypted: true } : {};
   if (draft.scheme === "bearer") {
@@ -32,7 +30,6 @@ export function signInParams(draft: SignInDraft): CredentialsParams | undefined 
   return draft.userName === "" && draft.password === "" ? undefined : { scheme: "password", userName: draft.userName, password: draft.password, ...allow };
 }
 
-/** Whether what is typed could be a whole sign-in: a user name and a password, or a token. */
 export function isSignInComplete(draft: SignInDraft): boolean {
   return draft.scheme === "bearer" ? draft.token !== "" : draft.userName !== "" && draft.password !== "";
 }
@@ -42,24 +39,19 @@ export const SAVED_WORD = "Saved";
 /** The box that lets a sign-in cross an `http` link, worded alike wherever it or its refusal is said. */
 export const ALLOW_UNENCRYPTED = "Allow sending it unencrypted";
 
-/** The warning wherever a sign-in is typed for an `http` link. */
 export const UNENCRYPTED_WARNING = `This link uses http, so anyone on the network could read the sign-in. It is sent only if you choose ${ALLOW_UNENCRYPTED}.`;
 
-/** What a saved sign-in that may cross an unencrypted link says of it. */
 export const ALLOWED_UNENCRYPTED = "It may be sent over an unencrypted link.";
 
-/** Whether a link is `http`, which carries a sign-in only when the person allows it. */
 export function isUnencrypted(link: string | undefined): boolean {
   return link !== undefined && URL.parse(link)?.protocol === "http:";
 }
 
-/** The site a link goes to (scheme, host, and port); a link that has none is its own. */
 export function originOf(link: string): string {
   const origin = URL.parse(link)?.origin;
   return origin === undefined || origin === "null" ? link : origin;
 }
 
-/** What the field says of a link that holds its own login. */
 export const LINK_LOGIN_NOTE = "This link holds a user name and password. Bitwire signs in with them unless you type a sign-in here, and keeps them out of the link it saves.";
 
 /** The same, for an `http` link: the engine sends that login unencrypted whatever the box says, since the person wrote it into the link. */
@@ -71,7 +63,6 @@ export function hasLinkLogin(link: string): boolean {
   return url !== null && url.username !== "";
 }
 
-/** The link as it may be shown: without the user name and password it holds. */
 export function linkWithoutLogin(link: string): string {
   const url = URL.parse(link);
   if (url === null || (url.username === "" && url.password === "")) {
