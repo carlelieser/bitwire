@@ -49,7 +49,7 @@ export function CategorySheet(props: CategorySheetProps) {
     <Sheet title={titleOf(props)} width={480} isOpen={true} onClose={() => props.onClose()} footer={<Footer sheet={props} state={state} />}>
       <div class="category-form" onKeyDown={onKeyDown}>
         <Show when={props.isReadOnly === true && props.fixedBy}>{(text) => <InlineAlert severity="info">{`${text()} Its categories can be read here, not changed.`}</InlineAlert>}</Show>
-        <Show when={state.wholeProblem()}>{(text) => <InlineAlert severity="danger">{text()}</InlineAlert>}</Show>
+        <Show when={state.wholeProblem()}>{(text) => <InlineAlert severity={state.isWholeUnknown() ? "warning" : "danger"}>{text()}</InlineAlert>}</Show>
         <Show when={state.otherProblem()}>{(text) => <InlineAlert severity="danger">{text()}</InlineAlert>}</Show>
         <NameField state={state} />
         <ExtensionsField state={state} />

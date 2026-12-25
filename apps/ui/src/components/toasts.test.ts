@@ -141,3 +141,45 @@ describe("ToastQueue", () => {
     expect(queue.runNewest("Details")).toBe(false);
   });
 });
+
+describe("ToastQueue shelving warnings across Start failed (P-163)", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("takes the warnings showing off, and shows them again once, for the full five seconds", () => {
+    const queue = new ToastQueue();
+    queue.show({ message: "Plain" });
+    queue.show({ message: "May have", severity: "warning" });
+    vi.advanceTimersByTime(TOAST_MS - 1_000);
+
+    queue.shelve();
+    expect(messages(queue)).toEqual(["Plain"]);
+    vi.advanceTimersByTime(60_000);
+    queue.unshelve();
+    expect(messages(queue)).toEqual(["May have"]);
+    vi.advanceTimersByTime(TOAST_MS - 1);
+    expect(messages(queue)).toEqual(["May have"]);
+    vi.advanceTimersByTime(1);
+    expect(messages(queue)).toEqual([]);
+    queue.unshelve();
+    expect(messages(queue)).toEqual([]);
+  });
+
+  it("does the same for a warning waiting for room, and not for one that had expired", () => {
+    const queue = new ToastQueue();
+    queue.show({ message: "Expired", severity: "warning" });
+    vi.advanceTimersByTime(TOAST_MS);
+    for (const label of ["a", "b", "c"]) {
+      queue.show({ message: label, action: { label: "Undo", onClick: () => undefined } });
+    }
+    queue.show({ message: "Waiting", severity: "warning" });
+    expect(messages(queue)).toEqual(["a", "b", "c"]);
+
+    queue.shelve();
+    queue.dismiss(queue.items[0]?.id ?? 0);
+    expect(messages(queue)).toEqual(["b", "c"]);
+    queue.unshelve();
+
+    expect(messages(queue)).toEqual(["b", "c", "Waiting"]);
+  });
+});

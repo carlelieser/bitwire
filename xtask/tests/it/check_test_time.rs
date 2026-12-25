@@ -77,3 +77,37 @@ fn every_allowed_file_exists_and_says_why() {
         assert!(!reason.trim().is_empty(), "{allowed} has no reason");
     }
 }
+
+fn found_in(fixture: &str) -> Vec<(PathBuf, usize)> {
+    let findings = check(&path(&format!("tests/fixtures/hang-guard/{fixture}"))).expect("scan the fixture");
+    findings
+        .into_iter()
+        .map(|finding| (finding.path, finding.line))
+        .collect()
+}
+
+#[test]
+fn a_clock_read_marked_as_a_hang_guard_with_a_reason_passes() {
+    assert_eq!(found_in("marked"), []);
+}
+
+#[test]
+fn a_clock_read_without_the_marker_is_found() {
+    let guarded = PathBuf::from("crates/demo/tests/guarded.rs");
+
+    assert_eq!(found_in("unmarked"), [(guarded, 3)]);
+}
+
+#[test]
+fn a_hang_guard_marker_with_an_empty_reason_is_found() {
+    let guarded = PathBuf::from("crates/demo/tests/guarded.rs");
+
+    assert_eq!(found_in("empty-reason"), [(guarded, 3)]);
+}
+
+#[test]
+fn a_fourth_hang_guard_in_the_workspace_is_found() {
+    let second = PathBuf::from("crates/demo/tests/second.rs");
+
+    assert_eq!(found_in("over-cap"), [(second, 4)]);
+}

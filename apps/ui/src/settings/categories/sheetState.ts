@@ -40,7 +40,7 @@ export function createSheetState(props: CategorySheetProps) {
   const local = createMemo(() => draftProblems(draft(), others()));
   const id = () => props.item?.id ?? newCategoryId(draft().name.trim(), new Set(props.items.map((item) => item.id)));
   const target = (): SaveTarget => ({ list: props.item?.isBuiltin === true ? "builtin" : "user", id: id(), isNew: props.item === undefined });
-  const { engineProblem, wholeProblem, otherProblem } = sheetProblems(() => props.problems, id);
+  const { engineProblem, wholeProblem, isWholeUnknown, otherProblem } = sheetProblems(() => props.problems, id);
   const pick = createFolderPick("settings-folder-not-unicode");
   const edit = (change: Partial<CategoryDraft>) => {
     props.onEdit();
@@ -69,7 +69,7 @@ export function createSheetState(props: CategorySheetProps) {
       setSaving(false);
     }
   };
-  return { isReadOnly: () => props.isReadOnly === true, draft, edit, chooseFolder, pickProblem: pick.problem, editTags, tagProblem, shown, engineProblem, wholeProblem, otherProblem, others, canSave, submit };
+  return { isReadOnly: () => props.isReadOnly === true, draft, edit, chooseFolder, pickProblem: pick.problem, editTags, tagProblem, shown, engineProblem, wholeProblem, isWholeUnknown, otherProblem, others, canSave, submit };
 }
 
 export type SheetState = ReturnType<typeof createSheetState>;

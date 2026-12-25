@@ -10,7 +10,7 @@ import { createConnection } from "../engine/session";
 import type { EngineTransport } from "../engine/transport";
 import { sizeBase } from "../jobs/format";
 import type { PluginGateway } from "../plugins/gateway";
-import { PluginsProvider } from "../plugins/context";
+import { createListedMethods, EnginePlugins, type PluginsFor } from "../plugins/EnginePlugins";
 import type { Shell } from "../shell";
 import { ToastHost, toasts } from "../components";
 import { CategoriesProvider } from "../categories/context";
@@ -26,8 +26,10 @@ import { reportAdded } from "./standalone";
 export interface AddWindowProps {
   transport: EngineTransport;
   shell: Shell;
-  /** The engine's plugins; without, the engine's gateway, which has none yet. */
+  /** Plugins the window is given as they are. */
   plugins?: PluginGateway | undefined;
+  /** The gateway for the methods `api.hello` listed (A-103); without either, the window shows no plugins. */
+  pluginsFor?: PluginsFor | undefined;
 }
 
 export function AddWindow(props: AddWindowProps) {
@@ -35,14 +37,15 @@ export function AddWindow(props: AddWindowProps) {
   showStartRefusals(props.shell);
   /** Whether the window has been connected once: the dialog mounts then and is never built again, so what was typed stays across a reconnect, and what the engine owns is read again for each connection (#441). */
   const hasConnected = createMemo<boolean>((was) => was || engine.connection().kind === "connected", false);
+  const listed = createListedMethods(engine.connection);
   return (
     <>
       <ToastHost queue={toasts} />
       <ConnectionBanner connection={engine.connection()} onRestart={engine.restart} mainRegion={() => document.getElementById("add-inputs")} />
       <Show when={hasConnected()}>
-        <PluginsProvider gateway={props.plugins} ports={props.shell} generation={engine.generation}>
+        <EnginePlugins listed={listed} plugins={props.plugins} pluginsFor={props.pluginsFor} ports={props.shell} generation={engine.generation}>
           <StandaloneDialog {...props} />
-        </PluginsProvider>
+        </EnginePlugins>
       </Show>
     </>
   );

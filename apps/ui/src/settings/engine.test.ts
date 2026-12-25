@@ -35,8 +35,9 @@ describe("engine settings", () => {
     send({ method: "settings.changed", params: { seq: 1, settings: { "connections.per_job": 8 } } });
 
     const said = await settings.patch({ "connections.per_job": 99 });
-    expect(said).toMatch(/^Bitwire couldn't save .+: /);
-    expect(said).not.toContain("connections.per_job");
+    expect(said?.text).toMatch(/^Bitwire couldn't save .+: /);
+    expect(said?.text).not.toContain("connections.per_job");
+    expect(said).toMatchObject({ isUnknown: false, canRetry: false });
     expect(settings.view()?.["connections.per_job"]).toBe(8);
     await settings.reset();
     expect(settings.resets()).toBe(0);
@@ -46,7 +47,7 @@ describe("engine settings", () => {
     const data = { kind: "invalid_input", field: "limits.download", rule: { name: "outOfRange", min: 1_000, max: 100_000_000_000 } } as const;
     const { settings } = subject(() => Promise.reject(new EngineError({ code: 1104, message: "the engine's own words", data })));
 
-    expect(await settings.patch({ "limits.download": "101GB" })).toBe("Enter a speed from 1 KB/s to 100 GB/s.");
+    expect((await settings.patch({ "limits.download": "101GB" }))?.text).toBe("Enter a speed from 1 KB/s to 100 GB/s.");
   });
 
   it("words a refused value from what the setting allows, not from the engine's message", async () => {
@@ -55,10 +56,22 @@ describe("engine settings", () => {
       return subject(() => Promise.reject(new EngineError({ code: 1104, message: "the engine's own words", data }))).settings;
     };
 
-    expect(await refusal({ name: "wholeNumber", min: 1, max: 32 }).patch({ "connections.per_job": 99 })).toBe("Enter a whole number from 1 to 32.");
-    expect(await refusal({ name: "oneOf", values: ["restart", "fail", "trust"] }).patch({})).toBe("Choose one of restart, fail, trust.");
-    expect(await refusal({ name: "size", min: 262_144, max: 16_777_216 }).patch({})).toBe("Enter a size from 256 KiB to 16 MiB.");
-    expect(await refusal({ name: "duration", min: 100, max: 3_600_000 }).patch({})).toBe("Enter a time from 100 milliseconds to 1 hour.");
+    expect((await refusal({ name: "wholeNumber", min: 1, max: 32 }).patch({ "connections.per_job": 99 }))?.text).toBe("Enter a whole number from 1 to 32.");
+    expect((await refusal({ name: "oneOf", values: ["restart", "fail", "trust"] }).patch({}))?.text).toBe("Choose one of restart, fail, trust.");
+    expect((await refusal({ name: "size", min: 262_144, max: 16_777_216 }).patch({}))?.text).toBe("Enter a size from 256 KiB to 16 MiB.");
+    expect((await refusal({ name: "duration", min: 100, max: 3_600_000 }).patch({}))?.text).toBe("Enter a time from 100 milliseconds to 1 hour.");
+  });
+
+  it.each([
+    ["a lost connection with an unknown outcome", () => new LinkError({ kind: "closed", cause: "reset", outcome: "unknown" }), { isUnknown: true, canRetry: true }],
+    ["the engine away", () => new LinkError({ kind: "notConnected" }), { isUnknown: false, canRetry: true }],
+    ["a store failure", () => new EngineError({ code: 1301, message: "disk is read-only", data: { kind: "storage" } }), { isUnknown: false, canRetry: true }],
+    ["the engine's judgement of the value", () => new EngineError({ code: 1104, message: "too many", data: { kind: "invalid_input" } }), { isUnknown: false, canRetry: false }],
+  ])("types %s on the result, whatever its words", async (_case, error, typed) => {
+    const { settings } = subject(() => Promise.reject(error()));
+
+    expect(await settings.patch({ "connections.per_job": 4 })).toMatchObject(typed);
+    expect(await settings.reset()).toMatchObject(typed);
   });
 
   it("reads everything again after missed events", async () => {

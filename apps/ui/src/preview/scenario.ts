@@ -11,13 +11,14 @@ import { manyJobs, manyLinks } from "./manyJobs";
 import { duplicateScenarios } from "./duplicateScenarios";
 import { withUnusableSystemFolder } from "./fakeSystemFolder";
 import { proxyNotSetScenarios } from "./proxyNotSetScenarios";
-import { keepsStoppingScenarios } from "./keepsStoppingScenarios";
+import { startFailedScenarios } from "./startFailedScenarios";
 import { rerunScenarios } from "./rerunScenarios";
 import { startedElsewhereScenarios } from "./startedElsewhereScenarios";
 import { pairScenarios } from "./pairScenarios";
 import { proxyRefusalScenarios } from "./proxyRefusalScenarios";
 import { proxyScenarios } from "./proxyScenarios";
 import { retentionScenarios } from "./retentionScenarios";
+import { unknownOutcomeScenarios } from "./unknownOutcomeScenarios";
 import { pluginJobs } from "./pluginJobs";
 import { FULL_PLUGIN_METHODS, MAIN_PLUGIN_METHODS } from "./pluginMethods";
 import { signInJobs } from "./signInJobs";
@@ -107,9 +108,7 @@ export const SCENARIOS = {
   "many-links": { ...EVERYTHING, description: "The add dialog starts with 10,000 links, each probed in 5 ms, two at a time as the dialog sends them: for the list's window, its keys, and its long tasks.", addText: manyLinks, probeMs: 5 },
   "many-jobs": { ...EVERYTHING, description: "10,000 downloads, 100 of them running and reporting progress every 250 ms: for measuring scrolling (`bitwirePreview.measureScroll`).", jobs: manyJobs, progressEveryMs: 250 },
   "engine-stops": { ...EVERYTHING, description: "The engine goes away after 3 s and never comes back.", connection: { kind: "drops", afterMs: 3_000 } },
-  "welcome-unknown-outcome": { ...FIRST_RUN, description: "First run, and the welcome flow's write waits unanswered until the connection drops 30 s in (or `bitwirePreview.transport.drop()`), then is lost with it: the step says its choices may or may not have been saved.", connection: { kind: "drops", afterMs: 30_000, recoversOn: 1, holdsChanges: true } },
   "restart-not-stopped": { ...EVERYTHING, description: "Restart engine (Settings › Advanced) fails to stop the engine, so it keeps running with its session: the window stays as it was and says so in a toast.", connection: { kind: "up", stopFails: true } },
-  "unknown-outcome": { ...EVERYTHING, description: "Every change sent to the engine (an add, a job action, a setting) waits unanswered until the connection drops 30 s in, then is lost with it, so the windows say it may or may not have been done; the engine answers the first reconnect.", connection: { kind: "drops", afterMs: 30_000, recoversOn: 1, holdsChanges: true } },
   "engine-reconnects": { ...EVERYTHING, description: "The engine goes away after 3 s and answers the second reconnect.", connection: { kind: "drops", afterMs: 3_000, recoversOn: 2 } },
   "counts-retry": { ...EVERYTHING, description: "The first three reads of the sidebar's counts fail: the numbers are missing, then arrive at the third retry, 7 s in (retries at 1, 2 and 4 s).", failedReads: { counts: 3 } },
   "load-retry": { ...EVERYTHING, description: "The first reads of what the list loads fail: the downloads once, the queues and the categories twice, the download history three times, the counts four times. The banner names one failure at a time, and each goes when a read of what it names answers (retries at 1, 2 and 4 s).", failedReads: { downloads: 1, queues: 2, categories: 2, history: 3, counts: 4 } },
@@ -212,12 +211,13 @@ export const SCENARIOS = {
   ...duplicateScenarios(EVERYTHING),
   ...rerunScenarios(EVERYTHING),
   ...startedElsewhereScenarios(EVERYTHING),
-  ...keepsStoppingScenarios(EVERYTHING),
+  ...startFailedScenarios(EVERYTHING),
   ...retentionScenarios(EVERYTHING),
   ...proxyNotSetScenarios(EVERYTHING),
   ...proxyScenarios(EVERYTHING),
   ...proxyRefusalScenarios(EVERYTHING),
   ...pairScenarios(EVERYTHING),
+  ...unknownOutcomeScenarios(EVERYTHING, FIRST_RUN),
   "start-failed-newer": {
     ...EVERYTHING,
     description: "The data is newer than this version; checking for updates finds one.",

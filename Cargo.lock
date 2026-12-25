@@ -783,8 +783,10 @@ dependencies = [
  "md-5",
  "mime",
  "percent-encoding",
+ "rcgen",
  "rustls",
  "rustls-platform-verifier",
+ "rustls-webpki",
  "sha2 0.11.3",
  "tokio",
  "tower-service",
@@ -1004,6 +1006,7 @@ version = "0.1.0-dev"
 dependencies = [
  "bw-core",
  "bw-private",
+ "bw-rpc-client",
  "dirs",
  "libc",
  "rustix",

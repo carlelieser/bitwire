@@ -108,7 +108,7 @@ async function readPicked(picked: Picked | null, inspect: (path: string) => Prom
   if (picked?.kind === "chosen") {
     await inspect(picked.path);
   } else if (picked?.kind === "not_unicode") {
-    toasts.show({ message: message("plugins-package-not-unicode", { count: 1 }) });
+    toasts.show({ message: message("plugins-package-not-unicode") });
   }
 }
 

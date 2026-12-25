@@ -73,6 +73,8 @@ export class FakeTransport implements EngineTransport {
   private connections = 0;
   /** Changes waiting unanswered, rejected when the connection drops (`holdsChanges`). */
   private readonly held = new Set<(error: LinkError) => void>();
+  /** The changes a `holdsChanges` plan has been sent, which it answers the first `answersFirst` of. */
+  private changes = 0;
 
   constructor(engine: FakeEngine, plan: ConnectionPlan, timers: Timers = REAL_TIMERS) {
     this.engine = engine;
@@ -196,7 +198,7 @@ export class FakeTransport implements EngineTransport {
       throw refused({ kind: "method_not_found" }, `unknown method ${method}`);
     }
     checkSize(method, params);
-    if (this.plan.kind === "drops" && this.plan.holdsChanges === true && HELD.has(method)) {
+    if (this.isHeld(method)) {
       return new Promise((_, reject) => this.held.add(reject));
     }
     return handler.call(this.engine, params);
@@ -209,6 +211,15 @@ export class FakeTransport implements EngineTransport {
   listen(listener: Listener): () => void {
     const stops = [this.engine.bus.listen(listener), resyncOnReconnect((heard) => this.watch(heard), listener)];
     return () => stops.forEach((stop) => stop());
+  }
+
+  /** Whether a `holdsChanges` plan keeps `method` unanswered: every change, or those after the first `answersFirst` it answers. */
+  private isHeld(method: string): boolean {
+    if (this.plan.kind !== "drops" || this.plan.holdsChanges !== true || !HELD.has(method)) {
+      return false;
+    }
+    this.changes += 1;
+    return this.changes > (this.plan.answersFirst ?? 0);
   }
 
   private isRecovered(): boolean {
