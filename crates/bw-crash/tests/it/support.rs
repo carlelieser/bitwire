@@ -104,9 +104,15 @@ pub fn ours(seconds: i64, counter: u64) -> String {
 /// Puts in `folder` a report another run wrote at `seconds`, as process 1,
 /// which no test is.
 pub fn from_an_earlier_run(folder: &Path, seconds: i64) {
+    of_process(folder, 1, seconds);
+}
+
+/// Puts in `folder` a report process `pid` wrote at `seconds`, as its
+/// first.
+pub fn of_process(folder: &Path, pid: u32, seconds: i64) {
     std::fs::create_dir_all(folder).expect("folder");
     let text = serde_json::to_string(&report_of(Process::Engine)).expect("JSON");
-    std::fs::write(folder.join(format!("{seconds}-1-0.json")), text).expect("write");
+    std::fs::write(folder.join(format!("{seconds}-{pid}-0.json")), text).expect("write");
 }
 
 /// The names in `folder`, sorted, runs' locks aside.

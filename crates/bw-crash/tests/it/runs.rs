@@ -101,8 +101,8 @@ fn a_report_of_an_earlier_process_with_a_running_ones_id_is_pruned() {
 
     keep_a_crash(&reports, 30);
 
-    // 25 to 29 are the running process's; of the older ones, the newest
-    // four have the places left.
+    // The newest ten stay, whatever their run; of the older ones, none is
+    // the running process's, which started at 25, so they go.
     let kept = of_process_1(21..30).chain([ours(30, 0)]);
     assert_eq!(names_in(&folder), sorted(kept));
 }

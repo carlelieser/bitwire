@@ -5,8 +5,9 @@
 //! of the folder holds, so nothing is ever written over. Each writing
 //! process holds its run's lock there; a run writes at most
 //! [`NOT_FATAL_PER_RUN`] reports not known to be fatal, and the newest
-//! [`KEPT`] of the runs that are over are kept, never a running one's:
-//! pruned as each process starts, after each write, and at a clean exit.
+//! [`KEPT`] of every run are kept, and a running one's beyond them while it
+//! runs: pruned as each process starts, after each write, and at a clean
+//! exit.
 
 use std::fs::{self, File};
 use std::io::{self, Write};
@@ -27,7 +28,8 @@ use lock::RunLock;
 use run::{Held, Run, WritingHere};
 use saved::PARTIAL;
 
-/// The most reports a folder keeps; the oldest goes first.
+/// The newest reports a folder keeps, whatever their run; a running
+/// process's stay beyond them, and the oldest of the others go.
 pub const KEPT: usize = 10;
 
 /// The names a report tries, each one another file's already, finished or
@@ -52,8 +54,9 @@ impl Reports {
 
     /// Holds this run's lock in the folder, `run-<pid>-<start>.lock`, for
     /// as long as the process runs, making the folder as [`Self::keep`]
-    /// does, then prunes it as after a write: the oldest beyond [`KEPT`] of
-    /// the runs that are over go, and so do their locks. A process writes
+    /// does, then prunes it as after a write: the reports of runs that are
+    /// over and older than the newest [`KEPT`] go, and so do their locks.
+    /// A process writes
     /// a report only into a folder it holds its lock in: [`Self::keep`]
     /// refuses one anywhere else. Held already, it is held still.
     pub fn hold_run(&self, start: Timestamp) -> io::Result<()> {
@@ -166,29 +169,24 @@ impl Reports {
         Err(refused)
     }
 
-    /// Removes the oldest files beyond [`KEPT`], reports and half-written
-    /// ones alike, never one of a running process's: this run's, whatever
-    /// the clock said when they were written, and those another process
-    /// holds its run's lock for. They take their places first. The lock of
-    /// a run that is over goes too. `ours` is this run, none once it is over.
+    /// Removes the files older than the newest [`KEPT`] of every run,
+    /// running or over, reports and half-written ones alike, but never one
+    /// of a running process's: this run's, whatever the clock said when
+    /// they were written, and those another process holds its run's lock
+    /// for stay beyond them while that run lasts. The lock of a run that is
+    /// over goes too. `ours` is this run, none once it is over.
     fn remove_oldest(&self, ours: Option<&Held>) -> io::Result<()> {
         let names = self.names()?;
         let own_lock = ours.map_or("", |held| held.lock.name());
         let running = lock::running(&self.folder, &names, own_lock);
-        let mut others = Vec::new();
-        let mut kept = 0;
-        for saved in names.iter().filter_map(|name| Saved::of_file(name)) {
-            let is_ours = ours.is_some_and(|held| held.wrote(saved.name()));
-            if is_ours || running.iter().any(|lock| lock.covers(&saved)) {
-                kept += 1;
-            } else {
-                others.push(saved);
-            }
-        }
-        others.sort_by(Saved::is_listed_before);
+        let mut every: Vec<Saved> = names.iter().filter_map(|name| Saved::of_file(name)).collect();
+        every.sort_by(Saved::is_listed_before);
         let mut removed = Ok(());
-        for old in others.iter().skip(KEPT.saturating_sub(kept)) {
-            removed = removed.and(gone(fs::remove_file(self.folder.join(old.name()))));
+        for old in every.iter().skip(KEPT) {
+            let is_ours = ours.is_some_and(|held| held.wrote(old.name()));
+            if !is_ours && !running.iter().any(|lock| lock.covers(old)) {
+                removed = removed.and(gone(fs::remove_file(self.folder.join(old.name()))));
+            }
         }
         removed
     }
@@ -204,9 +202,9 @@ impl Reports {
 }
 
 /// Ends this process's runs as it exits cleanly: gives back each folder's
-/// run lock, then prunes the folder as one of runs that are over, so its
-/// newest [`KEPT`] of them are kept once the process quits. A panic after
-/// this writes no report.
+/// run lock, then prunes the folder with this run's reports as a finished
+/// run's, so once every process has quit, its newest [`KEPT`] are what is
+/// left. A panic after this writes no report.
 pub fn end_runs() {
     let Some(_here) = WritingHere::enter() else {
         return;

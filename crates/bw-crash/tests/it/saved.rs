@@ -1,6 +1,6 @@
 //! The folder of reports: each under a name of its own, by its time and
 //! the process that wrote it, never written over; the newest ten kept, and
-//! never one of the current run's; and the owner's alone.
+//! the current run's beyond them while it runs; and the owner's alone.
 
 use bw_core::time::Timestamp;
 use bw_crash::{KEPT, Location, Process, Report, Reports, Saved};
@@ -33,7 +33,7 @@ fn a_report_removes_the_oldest_of_an_earlier_run_beyond_ten() {
 }
 
 #[test]
-fn a_report_of_a_clock_set_back_is_kept_over_newer_ones_of_an_earlier_run() {
+fn a_report_of_a_clock_set_back_is_kept_beyond_ten_while_its_run_lasts() {
     let dir = tempfile::tempdir().expect("temp dir");
     let folder = dir.path().join("crashes");
     for second in 20..30 {
@@ -44,9 +44,16 @@ fn a_report_of_a_clock_set_back_is_kept_over_newer_ones_of_an_earlier_run() {
     reports
         .keep(&report_of(Process::Engine), Timestamp(5))
         .expect("kept");
+    let while_it_runs = names_in(&folder);
+    bw_crash::end_runs();
 
-    let earlier = (21..30).map(|second| format!("{second}-1-0.json"));
-    assert_eq!(names_in(&folder), sorted(earlier.chain([ours(5, 0)])));
+    let earlier = || (20..30).map(|second| format!("{second}-1-0.json"));
+    assert_eq!(while_it_runs, sorted(earlier().chain([ours(5, 0)])));
+    assert_eq!(
+        names_in(&folder),
+        sorted(earlier()),
+        "the oldest goes once it is over"
+    );
 }
 
 #[test]

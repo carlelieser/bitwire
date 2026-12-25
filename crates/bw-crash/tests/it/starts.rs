@@ -1,13 +1,15 @@
 //! A folder is pruned as each process starts, whatever the setting, and as
 //! it exits cleanly, once its lock is given back (A-125): the newest ten of
-//! the runs that are over are kept once they have all quit.
+//! every run are kept, and a running one's beyond them, so the newest ten
+//! are what is left once they have all quit.
 
 use std::fs::File;
+use std::path::Path;
 
 use bw_core::time::Timestamp;
 use bw_crash::{Process, Reports};
 
-use crate::support::{from_an_earlier_run, held, installed, names_in, ours, report_of};
+use crate::support::{from_an_earlier_run, held, installed, names_in, of_process, ours, report_of};
 
 fn sorted(names: impl IntoIterator<Item = String>) -> Vec<String> {
     let mut names: Vec<String> = names.into_iter().collect();
@@ -83,6 +85,47 @@ fn with_the_setting_off_a_start_still_prunes() {
 
     assert!(!switch.is_on());
     assert_eq!(names_in(&folder), sorted((3..=12).map(of_process_1)));
+}
+
+/// The engine, process 1, running since 0 with its ten reports of 1 to 10,
+/// running until the file is dropped.
+fn the_engine_holding_ten(folder: &Path) -> File {
+    for second in 1..=10 {
+        from_an_earlier_run(folder, second);
+    }
+    let engine = File::create(folder.join("run-1-0.lock")).expect("lock file");
+    engine.try_lock().expect("the engine's lock");
+    engine
+}
+
+#[test]
+fn a_shells_crash_report_survives_its_next_start_while_the_engine_holds_ten() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let folder = dir.path().join("crashes");
+    let _engine = the_engine_holding_ten(&folder);
+    // The shell, process 2, crashed at 20: its report and its lock are left.
+    of_process(&folder, 2, 20);
+    std::fs::write(folder.join("run-2-0.lock"), "").expect("a stale lock");
+
+    let _shell = held(dir.path());
+
+    let kept = (1..=10).map(of_process_1).chain(["20-2-0.json".to_owned()]);
+    assert_eq!(names_in(&folder), sorted(kept));
+    assert!(!folder.join("run-2-0.lock").exists());
+}
+
+#[test]
+fn a_shell_that_quits_cleanly_keeps_its_newer_reports_while_the_engine_holds_ten() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let folder = dir.path().join("crashes");
+    let _engine = the_engine_holding_ten(&folder);
+    let shell = held(dir.path());
+    keep_a_crash(&shell, 20);
+
+    bw_crash::end_runs();
+
+    let kept = (1..=10).map(of_process_1).chain([ours(20, 0)]);
+    assert_eq!(names_in(&folder), sorted(kept));
 }
 
 #[test]

@@ -73,8 +73,9 @@ pub(super) fn hold(folder: &Path, lock: &RunLock) -> io::Result<File> {
             Err(error) => return Err(error),
         };
         match file.try_lock() {
-            // Another's pruning can remove the file before it is held.
-            Ok(()) if path.try_exists()? => return Ok(file),
+            // Another's pruning can remove the file before it is held, and
+            // on Windows leave its name delete-pending a moment.
+            Ok(()) if is_same_file(&file, &path) => return Ok(file),
             Ok(()) | Err(TryLockError::WouldBlock) => std::thread::yield_now(),
             Err(TryLockError::Error(error)) => return Err(error),
         }
@@ -98,9 +99,7 @@ pub(super) fn running(folder: &Path, names: &[String], ours: &str) -> Vec<RunLoc
 }
 
 /// Whether the lock at `path` is held; one this process can hold is
-/// removed, held until it is gone, and only while `path` still names the
-/// file it holds: another's pruning can remove that file and its process
-/// make its lock again under the same name meanwhile.
+/// removed, held until it is gone.
 fn is_held(path: &Path) -> bool {
     let file = match open(path, false) {
         Ok(file) => file,
@@ -108,12 +107,19 @@ fn is_held(path: &Path) -> bool {
     };
     match file.try_lock() {
         Ok(()) => {
-            if is_same_file(&file, path) {
-                drop(fs::remove_file(path));
-            }
+            remove_if_named(&file, path);
             false
         }
         Err(TryLockError::WouldBlock | TryLockError::Error(_)) => true,
+    }
+}
+
+/// Removes the lock `file` this process holds, only while `path` still
+/// names it: another's pruning can remove that file and its process make
+/// its lock again under the same name meanwhile.
+fn remove_if_named(file: &File, path: &Path) {
+    if is_same_file(file, path) {
+        drop(fs::remove_file(path));
     }
 }
 
@@ -154,7 +160,7 @@ fn identity(file: &File) -> Option<(u32, u32, u32)> {
     Some((information.dwVolumeSerialNumber, index.0, index.1))
 }
 
-/// No system here tells a file's identity, so no lock is removed.
+/// No system here tells a file's identity, so no lock is held or removed.
 #[cfg(not(any(unix, windows)))]
 fn identity(_file: &File) -> Option<()> {
     None
@@ -175,7 +181,7 @@ fn open(path: &Path, create: bool) -> io::Result<File> {
 mod tests {
     use std::fs;
 
-    use super::{is_same_file, open};
+    use super::{is_same_file, open, remove_if_named};
 
     #[test]
     fn a_lock_made_again_under_its_name_is_not_the_file_held() {
@@ -188,5 +194,20 @@ mod tests {
         let _again = open(&path, true).expect("made again");
 
         assert!(!is_same_file(&held, &path));
+    }
+
+    #[test]
+    fn a_pruner_leaves_a_lock_made_again_under_the_name_of_the_one_it_holds() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("run-1-0.lock");
+        let held = open(&path, true).expect("a lock");
+        held.try_lock().expect("held by this pruner");
+        fs::remove_file(&path).expect("removed by another's pruning");
+        let again = open(&path, true).expect("made again by its process");
+        again.try_lock().expect("held by its process");
+
+        remove_if_named(&held, &path);
+
+        assert!(path.exists(), "the lock made again is left");
     }
 }
