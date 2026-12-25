@@ -111,9 +111,6 @@ impl Resolved {
         AppError::InvalidInput(message)
     }
 
-    /// The refusal of a write of `written` that leaves `conflict`'s keys
-    /// disagreeing: it names the key `written` does not, with its value
-    /// and where the value comes from, as typed data too.
     pub(super) fn write_error(
         &self,
         conflict: &Conflict,

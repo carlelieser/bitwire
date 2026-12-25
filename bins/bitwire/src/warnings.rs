@@ -1,12 +1,10 @@
-//! What a command says, once, of what the engine's start left out of the
-//! settings (FEATURES F-5.2 *Conventions*, ARCHITECTURE §12.4): a
-//! `warning:` and its `hint:` on stderr, hidden by `-q`.
+//! The `warning:` and `hint:` lines for what the engine's start left out of
+//! the settings (ARCHITECTURE §12.4).
 
 use bw_core::api::settings::{PairMember, SettingLayer, SettingSource, StartWarning};
 
 use crate::console::Console;
 
-/// One warning's words: the line and what to do.
 struct Said {
     line: String,
     hint: String,
@@ -26,8 +24,6 @@ fn words(warning: &StartWarning) -> Vec<Said> {
     }
 }
 
-/// Two saved settings that do not fit together; one alone, naming the
-/// other and its value, when the other is not the person's saved one.
 fn pair(keys: &[String], other: Option<&PairMember>) -> Option<Said> {
     let first = keys.first()?;
     if let Some(second) = keys.get(1) {
@@ -53,8 +49,6 @@ fn pair(keys: &[String], other: Option<&PairMember>) -> Option<Said> {
     })
 }
 
-/// Where a value comes from: the default, config.toml, the person's
-/// organization's settings, or the variable or flag.
 fn origin(source: &SettingSource) -> String {
     match (source.layer, &source.origin) {
         (SettingLayer::Default, _) => "the default".to_owned(),

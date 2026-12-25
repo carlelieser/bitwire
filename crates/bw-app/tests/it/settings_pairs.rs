@@ -76,12 +76,11 @@ fn refused(keys: &[&str]) -> StartWarning {
     }
 }
 
-/// The keys each start warning names, and the other member the first names.
 fn keys_of(view: &SettingsView) -> Vec<Vec<&str>> {
     fn keys(warning: &StartWarning) -> Vec<&str> {
         match warning {
             StartWarning::SettingsPairRefused { keys, .. } => keys.iter().map(String::as_str).collect(),
-            StartWarning::BuiltinCategorySetAside { .. } => Vec::new(),
+            _ => Vec::new(),
         }
     }
     view.start_warnings.iter().map(keys).collect()

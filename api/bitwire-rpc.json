@@ -1403,6 +1403,17 @@
               "null"
             ]
           },
+          "pair": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PairRefusal"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`invalid_input` of a write that leaves two settings checked\ntogether disagreeing: the other one, and where its value comes from."
+          },
           "path": {
             "description": "`invalid_input` with a request option's or a category's `field`, a\njob's `downloadLimit`, or `data.allowed`, and `invalid_params` with\n`field` `key`: where in the params the refused value is, such as\n`inputs[1].options.headers[0].value`, `categories.user[2].name`,\n`inputs[3].key`, or a setting's key; never the value.",
             "type": [
@@ -3476,6 +3487,45 @@
         },
         "type": "object"
       },
+      "PairMember": {
+        "description": "One key of a pair, with its value as `settings.get` shows it.",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SettingSource"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "value",
+          "source"
+        ],
+        "type": "object"
+      },
+      "PairRefusal": {
+        "description": "The member of a pair of keys that a refused write was checked against,\nand where its value comes from (`data.pair` of an `invalid_input`\nerror). `keys` are the pair in the order its rule reads them: the\nfirst must not be longer than, or as long as, the second.",
+        "properties": {
+          "keys": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "other": {
+            "$ref": "#/components/schemas/PairMember"
+          }
+        },
+        "required": [
+          "keys",
+          "other"
+        ],
+        "type": "object"
+      },
       "PausedReason": {
         "description": "Why a job is paused. Resume scopes match on it, so `engine.resumeAll`\nnever resumes a job the user paused individually.",
         "oneOf": [
@@ -5477,7 +5527,7 @@
         "description": "What the engine's start left out of the settings, as typed data for a\nclient to word (ARCHITECTURE §12.4).",
         "oneOf": [
           {
-            "description": "Keys checked together disagreed with their stored values in\neffect, so none of those is: each of `keys` has its value from\nanother layer, or its default.",
+            "description": "Keys checked together disagreed with their stored values in\neffect, so none of those is: each of `keys` has its value from\nanother layer, or its default. When only one key of the rule was\nleft out, `other` is the rule's other key as it is in effect, with\nits value and where it comes from.",
             "properties": {
               "keys": {
                 "items": {
@@ -5488,11 +5538,41 @@
               "kind": {
                 "const": "settings_pair_refused",
                 "type": "string"
+              },
+              "other": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/PairMember"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
               "kind",
               "keys"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A built-in category has the name of one of the person's, so it is\nnot in use, nor listed, until the clash is gone; `names` are the\nperson's category names that clash. Both lists stay stored.",
+            "properties": {
+              "kind": {
+                "const": "builtin_category_set_aside",
+                "type": "string"
+              },
+              "names": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "kind",
+              "names"
             ],
             "type": "object"
           },

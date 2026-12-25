@@ -25,7 +25,6 @@ fn object(values: Value) -> Map<String, Value> {
     values
 }
 
-/// A store that holds `values`, each key's value as its JSON text.
 async fn store_of(values: Value) -> Arc<MemoryState> {
     let state = Arc::new(MemoryState::default());
     let writes = object(values)
@@ -48,7 +47,6 @@ async fn started_on(state: Arc<MemoryState>, layers: Layers) -> Fixture {
     Fixture::start_with(setup, GatedProtocol::open()).await
 }
 
-/// An engine that started on a store whose base is past its cap.
 async fn started_refusing_retry() -> Fixture {
     started_on(
         store_of(json!({ BASE: "20m", CAP: "10m" })).await,
@@ -225,13 +223,12 @@ fn keys_of(view: &SettingsView) -> Vec<Vec<&str>> {
     fn keys(warning: &StartWarning) -> Vec<&str> {
         match warning {
             StartWarning::SettingsPairRefused { keys, .. } => keys.iter().map(String::as_str).collect(),
-            StartWarning::BuiltinCategorySetAside { .. } => Vec::new(),
+            _ => Vec::new(),
         }
     }
     view.start_warnings.iter().map(keys).collect()
 }
 
-/// The other member of the first pair warning: its key, value and layer.
 fn beside(view: &SettingsView) -> Option<(&str, &str, SettingLayer)> {
     match view.start_warnings.first()? {
         StartWarning::SettingsPairRefused {

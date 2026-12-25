@@ -1,5 +1,3 @@
-// Settings that have to fit together (P-159, #558): the alert a start's left-out pair or set-aside category puts at the top of its section, and the words of a write refused because of the other setting.
-
 import { screen } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";
 

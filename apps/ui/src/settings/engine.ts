@@ -26,7 +26,7 @@ export function fixedBy(source: SettingSource | undefined): string | undefined {
 /** Why the engine refused, or `undefined` when it did as asked. */
 export type Outcome = Promise<Refusal | undefined>;
 
-/** The refusal of a field's value in that field's own words (#402): a speed limit's, a retention's, what a setting allows, what the other setting of its pair allows, or a folder's; `undefined` for a refusal that is of no field the window words. */
+/** The refusal of a field's value in that field's own words (#402): a speed limit's, a retention's, what a setting allows, what its pair allows, or a folder's; `undefined` for a refusal that is of no field the window words. */
 const fieldRefusal = (error: unknown, changes: SettingsPatchParams): string | undefined =>
   limitRefusal(error) ?? retentionRefusal(error) ?? allowedRefusal(error) ?? pairRefusal(error, changes) ?? folderWords(error);
 

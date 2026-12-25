@@ -661,6 +661,11 @@ export interface ErrorData {
    */
   maxRows?: number;
   /**
+   * `invalid_input` of a write that leaves two settings checked
+   * together disagreeing: the other one, and where its value comes from.
+   */
+  pair?: PairRefusal;
+  /**
    * `invalid_input` with a request option's or a category's `field`, a
    * job's `downloadLimit`, or `data.allowed`, and `invalid_params` with
    * `field` `key`: where in the params the refused value is, such as
@@ -1401,6 +1406,26 @@ export interface OptionsChange {
    * Replaces the shared user agent, or `null` for Bitwire's own.
    */
   userAgent?: string | null;
+}
+
+/**
+ * One key of a pair, with its value as `settings.get` shows it.
+ */
+export interface PairMember {
+  key: string;
+  source: SettingSource;
+  value: string;
+}
+
+/**
+ * The member of a pair of keys that a refused write was checked against,
+ * and where its value comes from (`data.pair` of an `invalid_input`
+ * error). `keys` are the pair in the order its rule reads them: the
+ * first must not be longer than, or as long as, the second.
+ */
+export interface PairRefusal {
+  keys: string[];
+  other: PairMember;
 }
 
 /**
@@ -2315,6 +2340,10 @@ export type SortField = "added" | "name" | "size" | "state" | "checksum" | "posi
 export type StartWarning = {
   keys: string[];
   kind: "settings_pair_refused";
+  other?: PairMember;
+} | {
+  kind: "builtin_category_set_aside";
+  names: string[];
 } | {
   kind: "config_not_private";
   path: string;

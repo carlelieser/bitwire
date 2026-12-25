@@ -80,8 +80,6 @@ fn valued(first: &'static str, reason: &'static str, second: &'static str, value
     }
 }
 
-/// The settings in effect, and the names of the person's categories that
-/// a built-in one was set aside for.
 pub(super) struct Effect {
     pub settings: Settings,
     pub aside: Vec<String>,
@@ -102,8 +100,6 @@ pub(super) fn first_broken(settings: &Settings) -> Option<Broken> {
         .find_map(|pair| (pair.broken)(settings))
 }
 
-/// What a start or a change left out: each rule's stored keys `held` back,
-/// and the person's categories that a built-in one was set aside for.
 pub(super) fn warnings(stored: &Stored, effect: &Effect, layers: &Resolved) -> Vec<StartWarning> {
     let refused = PAIRS.iter().filter_map(|pair| {
         let keys: Vec<String> = pair
@@ -121,8 +117,6 @@ pub(super) fn warnings(stored: &Stored, effect: &Effect, layers: &Resolved) -> V
     refused.chain(set_aside).collect()
 }
 
-/// The other key of a two-key rule when only one of its keys was left out:
-/// its value in effect and where that comes from.
 fn beside(
     pair: &Pair,
     left_out: &[String],
@@ -146,8 +140,6 @@ fn beside(
     })
 }
 
-/// A key's value in effect as `settings.get` shows it, for the keys of the
-/// rules that quote one.
 fn shown(settings: &Settings, key: &str) -> Option<String> {
     let value = match key {
         "retry.base" => settings.retry_base,

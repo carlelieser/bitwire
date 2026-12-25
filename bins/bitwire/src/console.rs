@@ -228,7 +228,6 @@ impl<'a> Console<'a> {
         }
     }
 
-    /// A `warning:` line on stderr, and the `hint:` that says what to do.
     pub fn warning(&mut self, line: &str, hint: &str) {
         let _ = writeln!(self.err, "warning: {line}");
         let _ = writeln!(self.err, "hint: {hint}");
