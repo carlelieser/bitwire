@@ -10,6 +10,7 @@ mod heard;
 mod line;
 mod open_with;
 mod open_with_bounds;
+mod open_with_empty;
 mod open_with_lists;
 mod open_with_refused;
 mod raise;

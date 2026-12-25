@@ -37,3 +37,9 @@ add-file-not-on-this-computer = { $name } isn't on one of this computer's own dr
 ## The second line of a row whose link is a file that isn't on one of this computer's own drives (FEATURES §5 "Add dialog", "Messages", P-132).
 
 add-probe-not-on-own-drives = Bitwire only opens files on this computer's own drives. Copy it to one, then add it.
+
+## A list of links given to Bitwire that has no link in it, by a start or a drop on the Dock icon: no add dialog opens (FEATURES F-1.3, P-116).
+
+# An info toast, one for each such file.
+# $name (file name) The file's own name, never its folder.
+add-list-has-no-links = { $name } has no links to add.
