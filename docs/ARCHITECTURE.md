@@ -4241,7 +4241,8 @@ deltas rather than full snapshots:
   no cause text, `endedBy` (`{ kind: "exit", code }`, `{ kind: "signal",
   signal }` with the system's name such as `SIGSEGV`, or `{ kind:
   "unknown" }` when the shell did not start that engine or it did not exit
-  within 5 s) from the shell's own wait on the process, and
+  within 5 s) from the shell's own wait on the process (on Windows, which
+  has no signals, every end is an exit code, a crash's included), and
   `hasCrashReport`, whether that process saved a crash report in the data
   folder's `crashes`. Otherwise the cause is the failed start's. The
   session's slot stays held until that is told, so no start is tried
