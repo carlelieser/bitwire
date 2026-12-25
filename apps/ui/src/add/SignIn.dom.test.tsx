@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { JobView } from "../engine/rpc.gen";
 import { fakeApi } from "../request/fakeApi";
-import { person, settleReads } from "../testing/user";
+import { isUnavailable, person, settleReads } from "../testing/user";
 import { AddDialog } from "./AddDialog";
 import { PROBE_DELAY_MS } from "./prober";
 
@@ -162,7 +162,7 @@ describe("a refused sign-in", () => {
     expect(field("Password").getAttribute("aria-describedby")).toBe(screen.getByText(message).id);
     expect(field("User name").getAttribute("aria-invalid")).toBe("false");
     expect(within(row(1)).getByText("Options refused")).toBeTruthy();
-    expect(download().disabled).toBe(true);
+    expect(isUnavailable(download())).toBe(true);
 
     await user.click(row(0));
     await settleReads();
@@ -172,7 +172,7 @@ describe("a refused sign-in", () => {
     await settleReads();
     fireEvent.input(field("Password"), { target: { value: SECRET } });
     expect(screen.queryByText(message)).toBeNull();
-    expect(download().disabled).toBe(false);
+    expect(isUnavailable(download())).toBe(false);
     await user.click(download());
     await settleReads();
     expect(sent(calls, "job.add")).toHaveLength(2);
@@ -200,7 +200,7 @@ describe("a link that is not encrypted", () => {
     await user.click(download());
     await settleReads();
     expect(screen.getByText("This sign-in can't go to an http link unless you choose Allow sending it unencrypted. Choose it, or use an https link.")).toBeTruthy();
-    expect(download().disabled).toBe(true);
+    expect(isUnavailable(download())).toBe(true);
 
     await user.click(screen.getByRole("checkbox", { name: "Allow sending it unencrypted" }));
     expect(screen.queryByText(/can't go to an http link/)).toBeNull();
@@ -246,7 +246,7 @@ describe("a link that holds a user name and password", () => {
 
     expect(screen.getByText("The user name or password in this link can't be used. Take them out of the link and type them under Sign-in.")).toBeTruthy();
     expect(within(row(0)).getByText("Options refused")).toBeTruthy();
-    expect(download().disabled).toBe(true);
+    expect(isUnavailable(download())).toBe(true);
   });
 });
 

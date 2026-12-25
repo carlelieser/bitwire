@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { ErrorData } from "../engine/rpc.gen";
 import { EngineError } from "../engine/errors";
 import type { Intercept } from "../request/fakeApi";
-import { person, settleReads } from "../testing/user";
+import { isUnavailable, person, settleReads } from "../testing/user";
 import { choose, describeAll, download, MEDIA_DOC, OTHER, open, plan, plannedWith, RELEASE, RELEASES_DOC, section, sectionCount, sent, TAG, view } from "./pluginHarness";
 import { PLAN_DELAY_MS } from "./plan";
 import { DESCRIPTION_WAIT_MS } from "./pluginWait";
@@ -73,7 +73,7 @@ describe("a row's plugin fields", () => {
     await settleReads();
     expect(screen.getByText("Enter 3 or less.")).toBeTruthy();
     expect(within(screen.getByRole("listitem")).getByText("See GitHub Releases")).toBeTruthy();
-    expect(download().disabled).toBe(true);
+    expect(isUnavailable(download())).toBe(true);
   });
 
   it("shows the engine's refusal under the row's field until it is edited", async () => {
@@ -86,11 +86,11 @@ describe("a row's plugin fields", () => {
     await settleReads();
     expect(within(section(ANSWERS)).getByText("Quality 1080p is not offered")).toBeTruthy();
     expect(within(screen.getByRole("listitem")).getByText("Options refused")).toBeTruthy();
-    expect(download().disabled).toBe(true);
+    expect(isUnavailable(download())).toBe(true);
 
     await choose(user, section(ANSWERS), "Quality", "1080p");
     expect(screen.queryByText("Quality 1080p is not offered")).toBeNull();
-    expect(download().disabled).toBe(false);
+    expect(isUnavailable(download())).toBe(false);
   });
 
   it("probes and plans a row again when the engine refuses a whole set", async () => {

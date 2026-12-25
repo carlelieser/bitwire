@@ -1,3 +1,4 @@
+import { ADD_REPEAT_SCENARIOS } from "./addRepeats.ts";
 import { START_FAILED_SCENARIOS } from "./startFailed.ts";
 import type { Scenario } from "../run/context.ts";
 import { ADD_SCENARIOS } from "./add.ts";
@@ -37,6 +38,7 @@ export const SCENARIOS: readonly Scenario[] = [
   ...WELCOME_SCENARIOS,
   ...WELCOME_RULE_SCENARIOS,
   ...ADD_SCENARIOS,
+  ...ADD_REPEAT_SCENARIOS,
   ...CONTROL_SCENARIOS,
   ...RETRY_SCENARIOS,
   ...INTEGRITY_SCENARIOS,
