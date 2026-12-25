@@ -5,6 +5,7 @@
 //! `etag:<tag>`, `modified:<seconds>`, `btih:<hex>`, `btmh:<hex>`, or
 //! `opaque:<value>`; job options are a JSON object.
 
+mod corrupt;
 mod options;
 
 use std::path::PathBuf;
@@ -15,9 +16,8 @@ use bw_core::locator::Locator;
 use bw_core::ports::{HostProfile, QueueRecord, StateError, StateErrorKind};
 use bw_core::time::Timestamp;
 use bw_core::validator::{InfoHash, Validator};
-use rusqlite::Row;
-use rusqlite::types::Type;
 
+pub use self::corrupt::{Column, corrupt, parsed};
 pub use self::options::{
     decode_conflict, decode_cut, decode_directory, decode_download_limit, decode_file_replaced,
     decode_folder_kept, decode_max_connections, encode_options,
@@ -112,12 +112,6 @@ pub fn encode_locator(locator: &Locator) -> String {
     }
 }
 
-/// A conversion error for a column that no longer decodes.
-pub fn corrupt(column: usize, what: &str, value: &str) -> rusqlite::Error {
-    let message = format!("stored {what} {value:?} does not decode");
-    rusqlite::Error::FromSqlConversionFailure(column, Type::Text, message.into())
-}
-
 pub fn to_sql_int(value: u64) -> i64 {
     i64::try_from(value).unwrap_or(i64::MAX)
 }
@@ -144,7 +138,12 @@ pub fn state_error(error: rusqlite::Error) -> StateError {
         }
         _ => StateErrorKind::Io,
     };
-    StateError::new(kind, error.to_string())
+    let message = match &error {
+        // The cause alone, which names the column whose value does not decode.
+        rusqlite::Error::FromSqlConversionFailure(_, _, cause) => cause.to_string(),
+        _ => error.to_string(),
+    };
+    StateError::new(kind, message)
 }
 
 /// The profile column holds JSON, so fields can be added without a migration.
@@ -153,12 +152,11 @@ pub fn encode_profile(profile: &HostProfile) -> String {
 }
 
 pub fn decode_profile(text: &str, updated_at: Timestamp) -> rusqlite::Result<HostProfile> {
-    let value: serde_json::Value =
-        serde_json::from_str(text).map_err(|_| corrupt(0, "host profile", text))?;
+    let value: serde_json::Value = serde_json::from_str(text).map_err(|_| profile_corrupt())?;
     let connections = value["connections"]
         .as_u64()
         .and_then(|count| u16::try_from(count).ok())
-        .ok_or_else(|| corrupt(0, "host profile", text))?;
+        .ok_or_else(profile_corrupt)?;
     Ok(HostProfile {
         connections,
         updated_at,
@@ -187,8 +185,8 @@ pub struct QueuePolicy {
 }
 
 pub fn decode_queue_policy(text: &str) -> rusqlite::Result<QueuePolicy> {
-    let value: serde_json::Value =
-        serde_json::from_str(text).map_err(|_| corrupt(3, "queue policy", text))?;
+    let value: serde_json::Value = serde_json::from_str(text)
+        .map_err(|_| corrupt(Column::new("queues", "policy", 3), None, "it is not JSON"))?;
     Ok(QueuePolicy {
         directory: value["directory"].as_str().map(PathBuf::from),
         is_paused: value["paused"].as_bool().unwrap_or(false),
@@ -196,13 +194,10 @@ pub fn decode_queue_policy(text: &str) -> rusqlite::Result<QueuePolicy> {
     })
 }
 
-/// Parses a text column with `parse`, reporting what failed to decode.
-pub fn parsed<T>(
-    row: &Row<'_>,
-    column: usize,
-    what: &str,
-    parse: impl FnOnce(&str) -> Option<T>,
-) -> rusqlite::Result<T> {
-    let text: String = row.get(column)?;
-    parse(&text).ok_or_else(|| corrupt(column, what, &text))
+fn profile_corrupt() -> rusqlite::Error {
+    corrupt(
+        Column::new("host_profiles", "profile", 0),
+        None,
+        "it holds no connection count",
+    )
 }

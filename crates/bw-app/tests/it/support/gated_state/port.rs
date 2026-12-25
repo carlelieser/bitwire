@@ -23,14 +23,14 @@ use super::GatedState;
 impl StatePort for GatedState {
     async fn commit(&self, writes: Vec<StateWrite>) -> Result<(), StateError> {
         if self.is_refused(&writes) {
-            return Err(StateError::new(StateErrorKind::Io, "disk I/O error"));
+            return Err(StateError::new(StateErrorKind::Io, crate::support::LEAKY_IO));
         }
         self.inner.commit(writes).await
     }
 
     async fn queues(&self) -> Result<Vec<QueueRecord>, StateError> {
         if self.is_failing_queues_read() {
-            return Err(StateError::new(StateErrorKind::Io, "disk I/O error"));
+            return Err(StateError::new(StateErrorKind::Io, crate::support::LEAKY_IO));
         }
         let read = self.inner.queues().await;
         self.wait_if_held(&self.is_holding_queues).await;

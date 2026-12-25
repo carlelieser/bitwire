@@ -7,6 +7,7 @@ use bw_core::proxy::ProxyField;
 use serde_json::{Map, Value};
 
 use super::layers::Resolved;
+use crate::error::ConfigRefusal;
 use crate::{AppError, Settings};
 
 /// Two keys whose values are the wrong way round.
@@ -100,6 +101,9 @@ impl Resolved {
         }
         let (from_a, from_b) = (describe(&a), describe(&b));
         let message = format!("{first} {reason} {second} ({first} from {from_a}, {second} from {from_b})");
+        if a.layer == SettingLayer::File || b.layer == SettingLayer::File {
+            return AppError::InvalidConfigFile(ConfigRefusal { at: None, message });
+        }
         match conflict.field {
             Some(field) => AppError::Proxy {
                 field,
@@ -138,8 +142,11 @@ impl Resolved {
     }
 }
 
+/// Where a value comes from; `config.toml` by its name, as the engine
+/// names the file in each line's form.
 fn describe(source: &SettingSource) -> String {
     match (&source.origin, source.layer) {
+        (_, SettingLayer::File) => "config.toml".to_owned(),
         (Some(origin), _) => origin.clone(),
         (None, SettingLayer::Stored) => "the stored settings".to_owned(),
         (None, _) => "the default".to_owned(),

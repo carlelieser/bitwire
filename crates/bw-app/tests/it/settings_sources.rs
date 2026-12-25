@@ -20,6 +20,7 @@ fn layers() -> Layers {
         file: Some(ConfigFile {
             path: support::folder().join("config.toml"),
             values,
+            ..ConfigFile::default()
         }),
         environment: vec![("BITWIRE_CONNECTIONS_PER_JOB".into(), "4".into())],
         flags: vec![(FLAG_KEY.into(), "false".into())],

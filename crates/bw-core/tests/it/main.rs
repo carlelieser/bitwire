@@ -26,6 +26,7 @@ mod job_state_ranks;
 mod job_wire;
 mod listing;
 mod locators_and_ids;
+mod logged_kind_names;
 mod name_folding;
 mod net;
 mod plugin;

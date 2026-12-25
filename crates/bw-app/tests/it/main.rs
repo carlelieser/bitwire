@@ -75,6 +75,7 @@ mod order;
 mod overwrite;
 mod owed_at_start;
 mod pieces;
+mod privacy_scan;
 mod probe_busy;
 mod proxy_settings;
 mod queue_order;

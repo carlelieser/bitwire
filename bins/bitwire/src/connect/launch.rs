@@ -51,8 +51,8 @@ impl Process {
     pub fn spawn(&self, location: &Location) -> Result<Engine, StartError> {
         let launcher = Launcher {
             program: &self.program,
-            data: &location.data,
-            config: &location.config,
+            data: location.data(),
+            config: location.config(),
             parent: Parent::Terminal,
         };
         Ok(Engine {

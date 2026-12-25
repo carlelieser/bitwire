@@ -214,11 +214,12 @@ pub(super) fn extensions(value: &Value) -> Result<Vec<String>, Reason> {
         return Err(format!("must have at most {MAX_EXTENSIONS} extensions"));
     }
     let mut kept: Vec<String> = Vec::new();
-    for item in items {
+    for (index, item) in items.iter().enumerate() {
         let text = item.as_str().ok_or("must be a list of text")?;
         let extension = text.trim().trim_start_matches('.').to_ascii_lowercase();
         if !is_extension(&extension) {
-            return Err(format!("has {text:?}, which is not a file extension"));
+            // By its place, from 1: what it holds is the person's (A-123).
+            return Err(format!("has entry {}, which is not a file extension", index + 1));
         }
         if !kept.contains(&extension) {
             kept.push(extension);

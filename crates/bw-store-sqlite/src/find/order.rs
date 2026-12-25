@@ -9,7 +9,7 @@ use bw_core::time::Timestamp;
 use rusqlite::Row;
 use rusqlite::types::Value;
 
-use crate::codec::{corrupt, from_sql_int, to_sql_int};
+use crate::codec::{Column, corrupt, from_sql_int, to_sql_int};
 
 /// The column jobs sort by; an unknown size is -1 in `size_key`, and a
 /// state its rank in `state_rank`.
@@ -142,9 +142,11 @@ pub fn key(by: SortBy, row: &Row<'_>, at: usize) -> rusqlite::Result<SortKey> {
                 .map(from_sql_int),
         ),
         SortBy::State => {
-            let rank: u8 = row.get(at)?;
-            let state =
-                JobState::from_rank(rank).ok_or_else(|| corrupt(at, "state rank", &rank.to_string()))?;
+            // A state that names none ranks NULL in the generated column.
+            let rank: Option<u8> = row.get(at)?;
+            let state = rank
+                .and_then(JobState::from_rank)
+                .ok_or_else(|| corrupt(Column::new("jobs", "state", at), None, "it ranks no state"))?;
             SortKey::State(state)
         }
         SortBy::Checksum => SortKey::Checksum(row.get(at)?),

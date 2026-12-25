@@ -144,14 +144,20 @@ describe("settings", () => {
     expect(view["connections.global"]).toBe(128);
   });
 
+  it("refuses a clipboard extension that is not one by its place, never quoting it", async () => {
+    const { engine } = start();
+
+    await expect(engine.settingsPatch({ "clipboard.extensions": ["iso", "S3NT 1NEL"] })).rejects.toThrow("clipboard.extensions has entry 2, which is not a file extension");
+  });
+
   it("keeps insecure hosts as the engine does and refuses one that is not a host", async () => {
     const { engine } = start();
 
     const view = await engine.settingsPatch({ "tls.insecure_hosts": ["NAS.local", "10.0.0.2", "nas.local"] });
 
     expect(view["tls.insecure_hosts"]).toEqual(["10.0.0.2", "nas.local"]);
-    await expect(engine.settingsPatch({ "tls.insecure_hosts": ["bad!host"] })).rejects.toMatchObject({ code: 1104, message: 'tls.insecure_hosts "bad!host" is not a host name or IP address', data: { kind: "invalid_input" } });
-    await expect(engine.settingsPatch({ "tls.insecure_hosts": ["999.1.1.1"] })).rejects.toThrow('tls.insecure_hosts "999.1.1.1" is not a host name or IP address');
+    await expect(engine.settingsPatch({ "tls.insecure_hosts": ["bad!host"] })).rejects.toMatchObject({ code: 1104, message: "tls.insecure_hosts entry 1 is not a host name or IP address", data: { kind: "invalid_input" } });
+    await expect(engine.settingsPatch({ "tls.insecure_hosts": ["nas.local", "999.1.1.1"] })).rejects.toThrow("tls.insecure_hosts entry 2 is not a host name or IP address");
     await expect(new FakeEngine(SCENARIOS["insecure-hosts-variable"], NOW).settingsPatch({ "tls.insecure_hosts": [] })).rejects.toMatchObject({ message: "tls.insecure_hosts is set by BITWIRE_TLS_INSECURE_HOSTS, which takes precedence", data: { kind: "invalid_input" } });
   });
 
