@@ -57,6 +57,22 @@ fn reports_wait_in_memory_under_the_runs_cap() {
     assert_eq!(reports.warning().as_deref(), Some("1 more not written"));
 }
 
+/// A run that catches fatal panics keeps at most [`KEPT`] and
+/// [`NOT_FATAL_PER_RUN`] of them waiting; past that, each is counted.
+#[test]
+fn fatal_reports_wait_in_memory_under_their_own_cap() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let reports = Reports::in_data_dir(&dir.path().join("data"));
+    let at_most = bw_crash::KEPT + bw_crash::NOT_FATAL_PER_RUN;
+
+    for second in 0..=at_most {
+        let at = Timestamp(i64::try_from(second).expect("a few seconds"));
+        assert!(reports.keep(&report_of(Process::Engine), at).is_err(), "written before the folder is there");
+    }
+
+    assert_eq!(reports.warning().as_deref(), Some("1 more not written"));
+}
+
 /// Links anyone may make on Unix; on Windows making one needs a privilege
 /// the tests do not have.
 #[cfg(unix)]
