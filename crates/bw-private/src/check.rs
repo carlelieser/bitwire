@@ -71,6 +71,10 @@ pub struct UnixFolder {
     pub uid: u32,
     pub gid: u32,
     pub mode: u32,
+    /// It has an extended access list: on Linux a POSIX list beyond the
+    /// mode's three entries, whose named entries show in the group bits
+    /// through the mask (A-167).
+    pub has_extended_acl: bool,
 }
 
 /// A user, as the system's account database has it.
@@ -105,9 +109,10 @@ pub const ROOT: u32 = 0;
 /// the user's primary group, that group is named as the user is, and it
 /// has no member but the user. A lookup that fails says it is not. Another
 /// account whose primary group it is cannot be seen without reading every
-/// account, which this does not do.
+/// account, which this does not do. A folder with an extended access list
+/// is never one: its group bits may be another user's entry (A-167).
 pub fn is_private_group(folder: UnixFolder, user: u32, accounts: &impl Accounts) -> bool {
-    if folder.uid != user {
+    if folder.uid != user || folder.has_extended_acl {
         return false;
     }
     let Some(account) = accounts.user(user) else {

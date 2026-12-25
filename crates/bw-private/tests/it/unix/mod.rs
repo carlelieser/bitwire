@@ -16,6 +16,7 @@ use bw_private::{Ensured, Folder, Refusal, create_file_private, ensure_dir_priva
 use rustix::fs::Mode;
 
 mod others;
+mod trusted;
 
 static UMASK: Mutex<()> = Mutex::new(());
 
