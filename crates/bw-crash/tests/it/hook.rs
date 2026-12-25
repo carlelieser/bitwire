@@ -167,7 +167,10 @@ fn holding(folder: &Path, needle: &str) -> Vec<String> {
             continue;
         }
         let bytes = std::fs::read(&path).expect("a file");
-        if bytes.windows(needle.len()).any(|window| window == needle.as_bytes()) {
+        if bytes
+            .windows(needle.len())
+            .any(|window| window == needle.as_bytes())
+        {
             found.push(entry.file_name().to_string_lossy().into_owned());
         }
     }

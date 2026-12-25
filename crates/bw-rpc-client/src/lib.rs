@@ -99,7 +99,9 @@ pub fn read_token(data_dir: &Path) -> io::Result<String> {
 /// Reads the capture token the engine wrote to its data folder, which
 /// allows the `capture` scope alone.
 pub fn read_capture_token(data_dir: &Path) -> io::Result<String> {
-    Ok(std::fs::read_to_string(paths::capture_token(data_dir))?.trim().to_owned())
+    Ok(std::fs::read_to_string(paths::capture_token(data_dir))?
+        .trim()
+        .to_owned())
 }
 
 impl Client {

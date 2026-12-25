@@ -111,7 +111,11 @@ fn near(token: &str) -> String {
 #[tokio::test(start_paused = true)]
 async fn every_wrong_token_gets_the_answer_a_wrong_session_token_gets() {
     let mut peer = Peer::start().await;
-    let refusal = |response: Response| response.error.map(|error| (error.code, error.message, error.data));
+    let refusal = |response: Response| {
+        response
+            .error
+            .map(|error| (error.code, error.message, error.data))
+    };
     let expected = refusal(peer.call("api.hello", hello(&near(TOKEN), &[1])).await);
     let wrong = [
         String::new(),

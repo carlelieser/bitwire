@@ -43,7 +43,10 @@ fn holding(folder: &Path, needle: &str) -> Vec<String> {
             continue;
         }
         let bytes = std::fs::read(&path).expect("a file");
-        if bytes.windows(needle.len()).any(|window| window == needle.as_bytes()) {
+        if bytes
+            .windows(needle.len())
+            .any(|window| window == needle.as_bytes())
+        {
             found.push(entry.file_name().to_string_lossy().into_owned());
         }
     }
@@ -56,7 +59,10 @@ async fn after_a_restart_the_new_capture_token_works_and_the_old_one_is_refused(
     let config = support::config_in(dir.path());
     let first = spawn(&config);
     let old = read_capture_token(config.data_dir()).expect("capture token");
-    let opened = client(&config).await.hello_scoped(&old, client_info(), Scope::Admin).await;
+    let opened = client(&config)
+        .await
+        .hello_scoped(&old, client_info(), Scope::Admin)
+        .await;
     assert_eq!(opened.expect("hello").scope, Scope::Capture);
     stopped(&config, first).await;
 
@@ -80,7 +86,10 @@ async fn neither_token_is_written_anywhere_but_its_own_file() {
     let session = read_token(config.data_dir()).expect("session token");
     let mut captured = client(&config).await;
     captured.hello(&capture, client_info()).await.expect("hello");
-    let forbidden = captured.engine_shutdown().await.expect_err("capture stopped the engine");
+    let forbidden = captured
+        .engine_shutdown()
+        .await
+        .expect_err("capture stopped the engine");
     let cut = &capture[..capture.len() - 1];
     let refused = client(&config).await.hello(cut, client_info()).await;
     let refused = refused.expect_err("a cut token opened a session").to_string();
@@ -90,7 +99,9 @@ async fn neither_token_is_written_anywhere_but_its_own_file() {
     let texts = [said, refused, forbidden.to_string()];
     for (token, file) in [(capture.as_str(), "rpc.capture.token"), (&session, "rpc.token")] {
         assert_eq!(holding(dir.path(), token), [file]);
-        let written = texts.iter().find(|text| text.contains(token) || text.contains(cut));
+        let written = texts
+            .iter()
+            .find(|text| text.contains(token) || text.contains(cut));
         assert_eq!(written, None, "a token is written");
     }
 }
