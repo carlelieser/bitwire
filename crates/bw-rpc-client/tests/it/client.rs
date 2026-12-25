@@ -131,10 +131,9 @@ async fn a_settings_patch_sends_only_the_keys_it_sets() {
         "update.check": true, "update.channel": "stable", "telemetry.crash_reports": false,
         "tls.insecure_hosts": [],
         "proxy.mode": "system", "proxy.manual.type": "http", "proxy.remote_dns": true, "proxy.bypass": [],
-        "proxy.manual.passwordSaved": false,
         "checksum.sidecar_discovery": false, "history.retention": "forever",
         "limits.presets": ["1MB"], "engine.idle_exit": "10m", "plugins.allow_sideload": true,
-        "welcome.version": 0,
+        "welcome.version": 0, "proxy.manual.passwordSaved": false,
         "sources": { "connections.per_job": { "layer": "flag", "origin": "--set" } }
     });
     let reply = settings.clone();

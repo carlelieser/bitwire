@@ -96,13 +96,25 @@ pub async fn count_expired(engine: &Engine, params: Value) -> Outcome {
     reply(&counted)
 }
 
-pub async fn set_proxy_password(engine: &Engine, params: Value) -> Outcome {
+/// `proxy.setPassword` and `proxy.clearPassword`.
+pub async fn proxy(engine: &Engine, method: &str, params: Value) -> Outcome {
+    match method {
+        "proxy.setPassword" => set_proxy_password(engine, params).await,
+        "proxy.clearPassword" => clear_proxy_password(engine).await,
+        _ => Err(RpcError::new(
+            ErrorKind::Internal,
+            format!("{method} has no handler"),
+        )),
+    }
+}
+
+async fn set_proxy_password(engine: &Engine, params: Value) -> Outcome {
     let params: SetProxyPasswordParams = parse(params)?;
     let view = engine.set_proxy_password(&params.password).await.map_err(app_error)?;
     reply(&view)
 }
 
-pub async fn clear_proxy_password(engine: &Engine) -> Outcome {
+async fn clear_proxy_password(engine: &Engine) -> Outcome {
     let view = engine.clear_proxy_password().await.map_err(app_error)?;
     reply(&view)
 }
