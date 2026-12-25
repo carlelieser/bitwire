@@ -108,6 +108,48 @@ fn a_data_folder_not_there_is_not_made_and_reads_as_absent() {
     assert!(!data.exists(), "made the data folder");
 }
 
+/// #565: a refused file ends with the engine's own status for a data
+/// folder it couldn't read or make private, and is named by its role,
+/// never by a path, so error text and logs carry no home folder.
+#[test]
+fn a_refused_file_has_the_engines_status_and_is_named_by_its_role_alone() {
+    let (_dir, data) = data_in(0o700);
+    let record = data.join(paths::ENDPOINT_RECORD);
+    mkfifo(&record);
+    std::fs::set_permissions(paths::token(&data), std::fs::Permissions::from_mode(0o644))
+        .expect("a token others may read");
+
+    let token = read_token(&data).expect_err("refused");
+    let endpoint = location::endpoints(&data).expect_err("refused");
+
+    for (error, role) in [(&token, paths::TOKEN), (&endpoint, paths::ENDPOINT_RECORD)] {
+        let (refusal, reason) = folder_refusal(error);
+        assert_eq!(refusal.data_folder_status(), Some(bw_core::exit::DATA_FOLDER_NOT_PRIVATE));
+        assert!(reason.starts_with(&format!("its {role} is refused: ")), "{reason}");
+        let said = format!("{reason} {error} {}", Distrust::of(error).expect("a distrust"));
+        assert!(!said.contains('/'), "a path in {said}");
+    }
+}
+
+/// #565, the Architect's second condition: a client walks again at every
+/// read, so a folder it found absent and that then appears under a folder
+/// others can change is refused, never read as still absent.
+#[test]
+fn a_folder_read_as_absent_is_walked_again_at_the_next_read() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let open = dir.path().join("open");
+    let data = open.join("data");
+
+    let first = read_token(&data).expect_err("no folder yet");
+    std::fs::create_dir_all(&data).expect("the data folder");
+    write_private(&paths::token(&data), "t");
+    std::fs::set_permissions(&open, std::fs::Permissions::from_mode(0o777)).expect("open above");
+    let again = read_token(&data).expect_err("refused");
+
+    assert_eq!(first.kind(), std::io::ErrorKind::NotFound);
+    assert_eq!(folder_refusal(&again).0, Refusal::OthersCanChange);
+}
+
 fn mkfifo(path: &Path) {
     let made = std::process::Command::new("mkfifo")
         .arg(path)

@@ -32,4 +32,5 @@ mod start_failures;
 mod start_lines;
 mod support;
 mod unbound_origin;
+mod walk_first;
 mod welcome_upgrade;

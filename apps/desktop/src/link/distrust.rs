@@ -76,6 +76,26 @@ mod tests {
         );
     }
 
+    /// T1336 condition 1 (#565): a client file the engine left that is
+    /// refused while the engine runs is the Start failed screen's cause,
+    /// with the screen's usual actions, so Restart engine is there.
+    #[test]
+    fn a_refused_client_file_is_said_with_the_usual_actions_restart_engine_among_them() {
+        let error = io::Error::from(Distrust::Folder {
+            refusal: Refusal::DataFolderNotPrivate,
+            reason: "its rpc.token is refused: it is not a regular file".to_owned(),
+            depth: None,
+        });
+
+        let failure = distrusted(&error, Path::new(DATA)).expect("a distrust");
+
+        assert_eq!(
+            failure.cause,
+            "Bitwire didn't start because it couldn't make its data folder, /home/me/.local/share/bitwire, private to your account: its rpc.token is refused: it is not a regular file."
+        );
+        assert_eq!(failure.reason, Reason::Other);
+    }
+
     #[test]
     fn any_other_error_is_no_distrust() {
         let error = io::Error::from(io::ErrorKind::PermissionDenied);
