@@ -163,11 +163,9 @@ async fn locked_failure(locked: &SettingLocked, client: &mut Session) -> Failure
         Ok(view) => view,
         Err(error) => return error.into(),
     };
-    let origin = view
-        .sources
-        .get(&locked.key)
-        .and_then(|source| source.origin.clone())
-        .unwrap_or_else(|| locked.key.clone());
+    let origin = view["sources"][&locked.key]["origin"]
+        .as_str()
+        .map_or_else(|| locked.key.clone(), str::to_owned);
     let (who, fix) = match locked.layer {
         SettingLayer::Policy => (
             format!("the managed policy {origin}"),

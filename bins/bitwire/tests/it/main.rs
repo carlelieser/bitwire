@@ -2,6 +2,8 @@
 //! file (CONTRIBUTING.md, "Tests").
 
 mod config_change;
+#[cfg(unix)]
+mod config_earlier_engine;
 mod config_round_trip;
 mod config_show;
 mod console;

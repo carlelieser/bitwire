@@ -4,7 +4,7 @@
 //! `null` for no value.
 
 use bw_core::api::settings::{
-    ABSENT_WHEN_UNLIMITED, IgnoredReason, SETTING_KINDS, SettingKind, SettingLayer, SettingSource, kind_of,
+    ABSENT_WHEN_UNLIMITED, IgnoredReason, SettingKind, SettingLayer, SettingSource, kind_of,
 };
 use serde_json::{Value, json};
 
@@ -62,8 +62,7 @@ pub fn lines(settings: &Settings, keys: &[String], has_sources: bool) -> String 
 }
 
 pub fn show_text(settings: &Settings, is_effective: bool) -> String {
-    let keys: Vec<String> = SETTING_KINDS.iter().map(|(key, _)| (*key).to_owned()).collect();
-    let mut text = lines(settings, &keys, is_effective);
+    let mut text = lines(settings, &settings.keys(), is_effective);
     if let Some(policy) = settings.policy.as_ref().filter(|_| is_effective) {
         text.push_str(&format!("\n\nManaged policy: {}", policy.origin));
         for ignored in &policy.ignored_keys {
@@ -79,9 +78,9 @@ pub fn show_text(settings: &Settings, is_effective: bool) -> String {
 /// because a variable, a flag, or the managed policy fixes them.
 pub fn reset_all_text(settings: &Settings) -> String {
     let done = "Reset every setting except the category lists";
-    let fixed: Vec<String> = SETTING_KINDS
-        .iter()
-        .map(|(key, _)| (*key).to_owned())
+    let fixed: Vec<String> = settings
+        .keys()
+        .into_iter()
         .filter(|key| is_fixed(settings.source(key).layer))
         .collect();
     if fixed.is_empty() {
