@@ -1,7 +1,7 @@
 import { type JSX, Show } from "solid-js";
 
 import { FieldMessage } from "../components";
-import { isUnknownProblem, type Problem, problemText } from "../engine/errors";
+import { isSupersededProblem, isUnknownProblem, type Problem, problemText } from "../engine/errors";
 import { joinWords, message as format, type Words } from "../i18n";
 
 export interface RowProps {
@@ -40,7 +40,7 @@ function message(props: RowProps): { severity: "info" | "warning" | "danger"; te
     return { severity: "warning", text: props.isAction === true ? problemText(props.problem) : format("settings-unknown-outcome", { setting: props.label }) };
   }
   if (props.problem !== undefined) {
-    return { severity: "danger", text: problemText(props.problem) };
+    return { severity: isSupersededProblem(props.problem) ? "info" : "danger", text: problemText(props.problem) };
   }
   if (props.warning !== undefined) {
     return { severity: "warning", text: props.warning };

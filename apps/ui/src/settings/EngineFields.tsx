@@ -39,6 +39,7 @@ export function NumberSetting(props: { engine: EngineSettingsStore; setting: Key
         isStepDeferred={true}
         onInput={draft.edit}
         onCommit={(text) => void draft.commit(text)}
+        onLeave={(text) => void draft.leave(text)}
         onCancel={draft.clear}
       />
     </Row>
@@ -98,14 +99,13 @@ export function FolderSetting(props: FolderSettingProps) {
   });
   createEffect(on(props.engine.resets, draft.clear, { defer: true }));
   createEffect(() => props.onProblem?.(textOf(draft.problem())));
-  const commit = async (text: string) => {
-    if (props.onEmptied !== undefined && text.trim() === "") {
-      props.onEmptied();
-      draft.clear();
-      return;
-    }
-    await draft.commit(text);
+  const emptied = (text: string) => {
+    const isEmptied = props.onEmptied !== undefined && text.trim() === "";
+    isEmptied && (props.onEmptied?.(), draft.clear());
+    return isEmptied;
   };
+  const commit = async (text: string) => emptied(text) || (await draft.commit(text));
+  const leave = async (text: string) => emptied(text) || (await draft.leave(text));
   const pick = createFolderPick("settings-folder-not-unicode");
   const choose = () => pick.choose(props.chooseFolder, draft.text(), (folder) => (props.onEdit?.(), commit(folder)));
   const edit = (text: string) => (pick.clear(), props.onEdit?.(), draft.edit(text));
@@ -116,7 +116,7 @@ export function FolderSetting(props: FolderSettingProps) {
   return (
     <Row label={props.label} messageId={FOLDER_MESSAGE_ID} problem={problem()} note={unusable()} fixedBy={props.engine.fixedBy("storage.default_dir")}>
       <div class="setting-folder">
-        <FolderInput label={props.label} text={draft.text()} problem={problem()} refusal={props.refusal} isDisabled={!props.engine.isEditable("storage.default_dir")} onEdit={edit} onCommit={(text) => void commit(text)} onCancel={cancel} />
+        <FolderInput label={props.label} text={draft.text()} problem={problem()} refusal={props.refusal} isDisabled={!props.engine.isEditable("storage.default_dir")} onEdit={edit} onCommit={(text) => void commit(text)} onLeave={(text) => void leave(text)} onCancel={cancel} />
         <Button disabled={!props.engine.isEditable("storage.default_dir")} onClick={() => void choose()}>
           Choose…
         </Button>
@@ -139,6 +139,7 @@ interface FolderInputProps {
   isDisabled: boolean;
   onEdit: (text: string) => void;
   onCommit: (text: string) => void;
+  onLeave: (text: string) => void;
   /** Esc: the saved folder comes back. */
   onCancel: () => void;
 }
@@ -158,7 +159,7 @@ function FolderInput(props: FolderInputProps) {
       disabled={props.isDisabled}
       value={props.text}
       onInput={(event) => props.onEdit(event.currentTarget.value)}
-      onBlur={(event) => props.onCommit(event.currentTarget.value)}
+      onBlur={(event) => props.onLeave(event.currentTarget.value)}
       onKeyDown={(event) => {
         if (isComposingKey(event)) {
           return;
