@@ -2,6 +2,7 @@ import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import { Check, ChevronRight } from "lucide-solid";
 import { Index, Show } from "solid-js";
 
+import { useCover } from "./cover";
 import { initialFocus } from "./menuFocus";
 import "./menu.css";
 
@@ -49,8 +50,9 @@ export function Menu(props: MenuProps) {
   let content: HTMLDivElement | undefined;
   /** The item the keyboard asked for, focused once the menu's own list has taken focus. */
   let wanted: string | undefined;
+  const cover = useCover();
   return (
-    <DropdownMenu open={props.anchor !== null} onOpenChange={(isOpen) => !isOpen && props.onClose()} getAnchorRect={() => props.anchor ?? undefined} placement="bottom-start" gutter={0}>
+    <DropdownMenu open={props.anchor !== null && !cover.isOn()} onOpenChange={(isOpen) => !isOpen && props.onClose()} getAnchorRect={() => props.anchor ?? undefined} placement="bottom-start" gutter={0}>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
           class="bw-menu"

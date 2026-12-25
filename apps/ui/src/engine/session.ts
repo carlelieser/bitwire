@@ -38,9 +38,23 @@ export function createConnection(transport: EngineTransport, queue: ToastQueue =
     const current = connection();
     return current.kind === "connected" ? current.info.generation : previous;
   }, 0);
+  /** How many times the connection has come back from Start failed, for what a question open then may no longer hold (P-159). */
+  const returned = createMemo<{ count: number; isFailed: boolean }>(
+    (previous) => {
+      const current = kind();
+      if (current === "failed") {
+        return previous.isFailed ? previous : { ...previous, isFailed: true };
+      }
+      return current === "connected" && previous.isFailed ? { count: previous.count + 1, isFailed: false } : previous;
+    },
+    { count: 0, isFailed: false },
+  );
+  const restarts = createMemo(() => returned().count);
   return {
     connection,
     generation,
+    restarts,
+    isFailed: () => kind() === "failed",
     isConnected: () => connection().kind === "connected",
     /** The outcome arrives as a change, like one from another window. */
     restart: () => void transport.restart().catch((error: unknown) => restartFailed(error, queue)),

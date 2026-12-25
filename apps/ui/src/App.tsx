@@ -1,7 +1,8 @@
-import { type Accessor, createMemo, Match, onCleanup, Show, Switch } from "solid-js";
+import { type Accessor, createMemo, Match, onCleanup, Show, Switch, untrack } from "solid-js";
 
 import { showStartRefusals } from "./add/refused";
 import { ToastHost, toasts } from "./components";
+import { type Cover, CoverContext } from "./components/cover";
 import { isListDimmed } from "./engine/connection";
 import { ConnectionBanner } from "./engine/ConnectionBanner";
 import { StatusText } from "./engine/StatusText";
@@ -12,7 +13,8 @@ import { createConnection, type EngineConnection } from "./engine/session";
 import type { EngineTransport } from "./engine/transport";
 import { JobsView } from "./jobs/JobsView";
 import { StatusLimit } from "./limits/StatusLimit";
-import { PluginsProvider, usePlugins } from "./plugins/context";
+import { usePlugins } from "./plugins/context";
+import { createListedMethods, EnginePlugins, type PluginsFor } from "./plugins/EnginePlugins";
 import { followTray } from "./plugins/followTray";
 import { engineJobs } from "./plugins/signInRetry";
 import type { PluginGateway } from "./plugins/gateway";
@@ -37,8 +39,10 @@ export interface AppProps {
   transport: EngineTransport;
   shell: Shell;
   client: ClientSettingsStore;
-  /** The engine's plugins; without, the engine's gateway, which has none yet. */
+  /** Plugins the window is given as they are. */
   plugins?: PluginGateway | undefined;
+  /** The gateway for the methods `api.hello` listed (A-103); without either, the window shows no plugins. */
+  pluginsFor?: PluginsFor | undefined;
   /** When delayed reads run; the browser's timers unless a test moves time by hand. */
   scheduler?: Scheduler;
 }
@@ -54,26 +58,32 @@ export function App(props: AppProps) {
   onCleanup(() => stopRunSetup?.());
   /** Made here, as the gate is, so the window starts again from it after the flow run again. */
   const memory = createWindowMemory();
-  /** Made here, not in `FirstScreen`, which Start failed unmounts, so a request held during the flow survives Start failed and Restart. */
+  /** Made here, not in `FirstScreen`, so a request held during the flow survives Start failed and Restart. */
   const shell = replayEarlyRequests(props.shell, welcome.gate);
+  const cover: Cover = { isOn: engine.isFailed, restarts: engine.restarts };
+  /** Whether the window's content has been made: Start failed covers it from then on and does not take it down, so a restart brings back what the person was doing (P-159). */
+  const isMade = createMemo<boolean>((was) => was || !engine.isFailed(), false);
   return (
-    <Switch
-      fallback={
-        <PluginsProvider gateway={props.plugins} ports={props.shell} jobs={engineJobs(new EngineApi(props.transport))} generation={engine.generation}>
-          <FirstScreen {...props} shell={shell} engine={engine} settings={settings} welcome={welcome} memory={memory} />
-        </PluginsProvider>
-      }
-    >
-      <Match when={engine.connection().kind === "failed" && engine.connection()}>
-        {(failed) => <FailedScreen failure={failed() as FailedConnection} shell={props.shell} onRestart={engine.restart} onJoin={engine.join} />}
-      </Match>
-    </Switch>
+    <>
+      <Show when={isMade()}>
+        <CoverContext.Provider value={cover}>
+          <div class="app-kept" hidden={engine.isFailed()}>
+            <FirstScreen {...props} shell={shell} engine={engine} settings={settings} welcome={welcome} memory={memory} />
+          </div>
+        </CoverContext.Provider>
+      </Show>
+      <Show when={engine.connection().kind === "failed" && engine.connection()}>
+        {(failed) => <FailedScreen failure={failed() as FailedConnection} shell={props.shell} onRestart={engine.restart} onJoin={engine.join} isWindowShown={welcome.gate() === "window"} />}
+      </Show>
+    </>
   );
 }
 
-/** Start failed, with the toasts a start's refused files give, so they are told even when the engine never comes. */
-function FailedScreen(props: { failure: FailedConnection; shell: Shell; onRestart: () => void; onJoin: () => void }) {
-  showStartRefusals(props.shell);
+/** Start failed, with the toasts a start's refused files give, so they are told even when the engine never comes. The window under it, when there is one, tells them already. */
+function FailedScreen(props: { failure: FailedConnection; shell: Shell; onRestart: () => void; onJoin: () => void; isWindowShown: boolean }) {
+  if (!untrack(() => props.isWindowShown)) {
+    showStartRefusals(props.shell);
+  }
   return (
     <>
       <ToastHost queue={toasts} />
@@ -92,6 +102,7 @@ interface FirstScreenProps extends AppProps {
 /** Before the main window's content, the welcome flow, when the data folder has not been set up (FEATURES F-5.1). */
 function FirstScreen(props: FirstScreenProps) {
   const { isAfterFlow, landing } = followFlowEnd(props.welcome);
+  const listed = createListedMethods(props.engine.connection);
   return (
     <Switch>
       <Match when={props.welcome.gate() === "unread"}>
@@ -112,7 +123,9 @@ function FirstScreen(props: FirstScreenProps) {
         />
       </Match>
       <Match when={props.welcome.gate() === "window"}>
-        <Window {...props} landing={landing()} isAfterFlow={isAfterFlow()} />
+        <EnginePlugins listed={listed} plugins={props.plugins} pluginsFor={props.pluginsFor} ports={props.shell} jobs={engineJobs(new EngineApi(props.transport))} generation={props.engine.generation}>
+          <Window {...props} landing={landing()} isAfterFlow={isAfterFlow()} />
+        </EnginePlugins>
       </Match>
     </Switch>
   );

@@ -2,6 +2,7 @@ import { Select as Primitive } from "@kobalte/core/select";
 import { Check, ChevronDown } from "lucide-solid";
 
 import { isComposingKey } from "./composition";
+import { useCover } from "./cover";
 
 export interface SelectOption<Value extends string> {
   value: Value;
@@ -32,8 +33,10 @@ function ignoreComposing(event: KeyboardEvent): void {
 /** One of several choices in a list that opens below; type to jump to one. The list takes a value of "" for none chosen and shows its placeholder, so the placeholder is that choice's label. */
 export function Select<Value extends string>(props: SelectProps<Value>) {
   const selected = () => props.options.find((option) => option.value === props.value) ?? { value: props.value, label: props.value };
+  const cover = useCover();
   return (
     <Primitive<SelectOption<Value>>
+      open={cover.isOn() ? false : undefined}
       options={props.options}
       optionValue="value"
       optionTextValue="label"
