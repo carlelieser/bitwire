@@ -82,19 +82,19 @@ impl SqliteStore {
                 "PRAGMA journal_mode = WAL;
                  PRAGMA synchronous = NORMAL;
                  PRAGMA foreign_keys = ON;
-                 PRAGMA busy_timeout = 5000;
                  PRAGMA secure_delete = ON;",
             )
             .map_err(codec::state_error)?;
+        connection.busy_timeout(wal::BUSY_TIMEOUT).map_err(codec::state_error)?;
         search_index::register(&connection).map_err(codec::state_error)?;
         kept_options::register(&connection).map_err(codec::state_error)?;
         migrate::migrate(&mut connection, path)?;
         jobs::categorize_unsorted(&mut connection).map_err(codec::state_error)?;
         log::recount(&mut connection).map_err(codec::state_error)?;
-        queries::truncate_wal(&connection).map_err(codec::state_error)?;
+        let owed = wal::OwedTruncation::at_open(&connection)?;
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
-            owed: Arc::default(),
+            owed,
         })
     }
 

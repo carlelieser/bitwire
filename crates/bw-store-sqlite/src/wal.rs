@@ -4,6 +4,7 @@
 //! never waits for one: it keeps the truncation owed, and tries again
 //! after each later call, once that call's own transaction has ended.
 
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
@@ -12,8 +13,8 @@ use rusqlite::{Connection, ErrorCode};
 
 use crate::codec::state_error;
 
-/// How long a statement waits for another connection's lock, as the
-/// store's `PRAGMA busy_timeout` sets it.
+/// How long a statement waits for another connection's lock; the store's
+/// connection is opened with it.
 pub(crate) const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Whether a commit erased something the WAL still holds.
@@ -21,6 +22,14 @@ pub(crate) const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 pub(crate) struct OwedTruncation(AtomicBool);
 
 impl OwedTruncation {
+    /// The truncation every open owes, for a commit a crash cut off before
+    /// its own, made at once unless a reader holds the WAL.
+    pub(crate) fn at_open(connection: &Connection) -> Result<Arc<Self>, StateError> {
+        let owed = Arc::new(Self(AtomicBool::new(true)));
+        owed.settled(Ok(()), connection)?;
+        Ok(owed)
+    }
+
     pub(crate) fn owe(&self) {
         self.0.store(true, Ordering::SeqCst);
     }

@@ -10,7 +10,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use bw_core::ports::{StateError, StateErrorKind};
-use rusqlite::Connection;
+use rusqlite::{Connection, OpenFlags};
 
 use crate::codec::state_error;
 use crate::{kept_options, search_index};
@@ -61,10 +61,13 @@ pub(crate) fn remove_leftovers(path: &Path) -> Result<(), StateError> {
 /// Writes the copy of the database `connection` has open to `copy`.
 pub(crate) fn write_copy(connection: &Connection, copy: &Path) -> Result<(), StateError> {
     remove_with_side_files(copy)?;
-    connection
-        .execute("VACUUM INTO ?1", [copy.to_string_lossy()])
-        .map_err(state_error)?;
-    Ok(())
+    let written = connection.execute("VACUUM INTO ?1", [copy.to_string_lossy()]);
+    let Err(error) = written else {
+        return Ok(());
+    };
+    // A copy cut off part way, a full disk say, leaves no partial file.
+    remove_with_side_files(copy)?;
+    Err(state_error(error))
 }
 
 /// Deletes every private job's rows from `copy` and vacuums it; a copy that
@@ -84,7 +87,9 @@ pub(crate) fn scrub(copy: &Path) -> Result<(), StateError> {
 }
 
 fn delete_private(copy: &Path) -> rusqlite::Result<()> {
-    let connection = Connection::open(copy)?;
+    // Never created here: a copy that is missing fails, and the migration with it.
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let connection = Connection::open_with_flags(copy, flags)?;
     connection.query_row("PRAGMA journal_mode = DELETE", [], |_| Ok(()))?;
     connection.execute_batch("PRAGMA secure_delete = ON; PRAGMA foreign_keys = ON;")?;
     search_index::register(&connection)?;

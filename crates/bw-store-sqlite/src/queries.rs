@@ -45,11 +45,6 @@ pub fn commit(
     Ok(())
 }
 
-/// Copies the WAL into the database and empties it.
-pub fn truncate_wal(connection: &Connection) -> rusqlite::Result<()> {
-    connection.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
-}
-
 fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<()> {
     match write {
         StateWrite::PutQueue(queue) => put_queue(transaction, &queue),
