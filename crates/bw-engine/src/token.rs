@@ -66,6 +66,7 @@ pub fn record_endpoint(record: &Path, endpoint: &Endpoint) -> io::Result<()> {
 pub fn remove_left(data_dir: &Path) -> Vec<String> {
     let left = [
         (paths::TOKEN, paths::token(data_dir)),
+        (paths::CAPTURE_TOKEN, paths::capture_token(data_dir)),
         (paths::ENDPOINT_RECORD, paths::endpoint_record(data_dir)),
     ];
     left.into_iter()
