@@ -1,6 +1,5 @@
-//! The network trackers are reached over. It is injected so that tests can
-//! stand a tracker behind a public address; the client checks every
-//! address a network gives it, whichever network it is.
+//! Injected so that tests can stand a tracker behind a public address; the
+//! client checks every address a network gives it.
 
 use std::io;
 use std::net::{SocketAddr, ToSocketAddrs};
@@ -9,9 +8,8 @@ use async_trait::async_trait;
 use tokio::net::{TcpStream, UdpSocket};
 use tokio::sync::OwnedSemaphorePermit;
 
-/// One of the few name lookups trackers may have running at once. A
-/// network holds it until its lookup has ended, so a lookup that outlives
-/// its announce still holds its place.
+/// Held until its lookup has ended, so a lookup that outlives its announce
+/// still holds its place.
 #[derive(Debug)]
 pub struct LookupPermit {
     _slot: OwnedSemaphorePermit,
@@ -23,31 +21,23 @@ impl LookupPermit {
     }
 }
 
-/// Name lookups, TCP connections, and UDP sockets, for trackers only.
 #[async_trait]
 pub trait TrackerNetwork: Send + Sync + 'static {
-    /// The addresses of `host` at `port`, holding `permit` until the
-    /// lookup has ended.
     async fn lookup(&self, host: &str, port: u16, permit: LookupPermit) -> io::Result<Vec<SocketAddr>>;
 
-    /// A TCP connection to `address`.
     async fn connect(&self, address: SocketAddr) -> io::Result<TcpStream>;
 
-    /// A socket for datagrams to and from `tracker`.
     async fn bind(&self, tracker: SocketAddr) -> io::Result<Box<dyn TrackerSocket>>;
 }
 
-/// Datagrams to and from one tracker.
 #[async_trait]
 pub trait TrackerSocket: Send + Sync {
     async fn send(&self, datagram: &[u8]) -> io::Result<()>;
 
-    /// The next datagram, its length, and where it came from. One longer
-    /// than `buffer` fills it and counts as `buffer`'s length.
+    /// One longer than `buffer` fills it and counts as `buffer`'s length.
     async fn recv(&self, buffer: &mut [u8]) -> io::Result<(usize, SocketAddr)>;
 }
 
-/// The system's: `getaddrinfo` on Tokio's blocking pool, and Tokio sockets.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SystemNetwork;
 

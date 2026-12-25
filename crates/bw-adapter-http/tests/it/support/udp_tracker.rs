@@ -1,6 +1,3 @@
-//! A UDP tracker in memory: it answers each datagram it receives as its
-//! script says, then with plain replies, and keeps what it received.
-
 use std::collections::VecDeque;
 use std::io;
 use std::net::SocketAddr;
@@ -13,22 +10,17 @@ use tokio::sync::Notify;
 
 pub const CONNECTION: [u8; 8] = *b"\x01\x02\x03\x04\x05\x06\x07\x08";
 
-/// The peer a plain announce reply names, and the one a stray reply does.
 pub const PEER: &str = "8.8.4.4:6881";
 const PEER_BYTES: &[u8] = b"\x08\x08\x04\x04\x1a\xe1";
 const STRAY_PEER_BYTES: &[u8] = b"\x01\x01\x01\x01\x1a\xe1";
 
-/// How the tracker answers one datagram.
 #[derive(Clone, Copy, Debug)]
 pub enum Answer {
     Reply,
     Ignore,
     Error,
-    /// A reply from another address first, then the reply.
     Foreign,
-    /// A reply to another transaction first, then the reply.
     OtherTransaction,
-    /// A reply a byte longer than any answer.
     Oversized,
 }
 
@@ -55,7 +47,6 @@ impl UdpTracker {
         self.address
     }
 
-    /// Every datagram received, in order.
     pub fn received(&self) -> Vec<Vec<u8>> {
         self.received.lock().expect("tracker lock").clone()
     }

@@ -1,8 +1,3 @@
-//! What a request carries as `Referer`, and what goes from `https` to
-//! `http`: the referrer follows a browser's default policy,
-//! `strict-origin-when-cross-origin` (ARCHITECTURE §7.2), and secrets never
-//! leave their origin, so a downgrade to the same host carries neither.
-
 use std::sync::Arc;
 
 use bw_adapter_http::HttpProtocol;

@@ -1,9 +1,3 @@
-//! Tunnels through a manual proxy (F-2.5) to targets named by an IPv6
-//! address, a SOCKS5 reply that names the address it bound, and
-//! `tls.insecure_hosts` matched on the target, never the proxy; a request
-//! in absolute form, which never names a user name or password; and a
-//! redirect to an unspecified address, which never reaches the proxy.
-
 use std::net::{Ipv6Addr, SocketAddr};
 
 use bw_core::insecure_hosts::InsecureHosts;

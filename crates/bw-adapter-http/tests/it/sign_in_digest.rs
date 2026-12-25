@@ -1,8 +1,6 @@
-//! Digest as servers ask for it (RFC 7616): with `qop=auth`, as a server of
-//! RFC 2069 without it, and the `-sess` forms. The test server checks
-//! `opaque`, `qop`, and the form of `nc` as a strict server does. Each
-//! test's requests run one after another on one task, so the server sees
-//! them in the order they are sent.
+//! The test server checks `opaque`, `qop`, and the form of `nc` as a strict
+//! server does. Each test's requests run one after another on one task, so the
+//! server sees them in the order they are sent.
 
 use crate::support;
 
@@ -11,7 +9,6 @@ use bw_testkit::server::{Scheme, SignIn};
 
 use crate::support::{BODY, password, plain};
 
-/// Signs in to a server offering `sign_in` with a probe and two ranges.
 async fn three_requests(sign_in: SignIn) -> Vec<String> {
     let signed = plain().await;
     signed.server.protect(support::PATH, sign_in);

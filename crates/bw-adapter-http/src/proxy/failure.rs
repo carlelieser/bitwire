@@ -1,5 +1,3 @@
-//! What went wrong on the way through a proxy, and how a job fails on it.
-
 use std::error::Error;
 use std::fmt;
 use std::time::Duration;
@@ -12,29 +10,19 @@ type BoxError = Box<dyn Error + Send + Sync>;
 
 #[derive(Debug)]
 pub(crate) enum ProxyFailure {
-    /// Refused, not found, or lost before its tunnel was open.
     Unreachable(BoxError),
-    /// Manual mode has no host or port, so nothing is reached.
     Unset,
-    /// Sent nothing for the read timeout while its tunnel was being made.
     Silent(Duration),
-    /// TLS with an `https` proxy failed.
     Tls(BoxError),
     /// It asked for a sign-in, which this version cannot give.
     SignInNeeded,
-    /// It would not connect to the target this time: `CONNECT`'s status,
-    /// or SOCKS5's reply.
     Refused(String),
-    /// It will not connect for a reason no retry changes: `CONNECT`
-    /// answered `403`, or SOCKS5 answered "not allowed by ruleset", "command
-    /// not supported", "address type not supported", or a method not offered.
+    /// It will not connect for a reason no retry changes.
     Forbidden(String),
-    /// It answered with something other than its protocol.
     Garbled(&'static str),
 }
 
 impl ProxyFailure {
-    /// A failure to reach the proxy, TLS's own when TLS failed.
     pub(crate) fn reaching(error: impl Into<BoxError>) -> Self {
         let error = error.into();
         if crate::failure::find::<rustls::Error>(&*error).is_some() {
@@ -73,9 +61,7 @@ impl Error for ProxyFailure {
     }
 }
 
-/// The job's failure for `proxy`; `message` names what failed. Every
-/// failure carries a detail that names the proxy, so it is never taken for
-/// the target's.
+/// Every failure names the proxy, so it is never taken for the target's.
 pub(crate) fn as_failure(proxy: &ProxyFailure, message: String) -> AdapterFailure {
     let (kind, retry, detail) = match proxy {
         ProxyFailure::Unreachable(_) | ProxyFailure::Silent(_) => (

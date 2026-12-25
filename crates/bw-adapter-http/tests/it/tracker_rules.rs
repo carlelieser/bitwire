@@ -1,8 +1,3 @@
-//! Rules a tracker URL meets before anything is sent: no port of another
-//! service (the Fetch standard's blocked ports), no address the one table
-//! of special-purpose addresses refuses, and the name Bitwire gives
-//! itself.
-
 use std::net::IpAddr;
 use std::task::Poll;
 

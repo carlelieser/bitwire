@@ -1,5 +1,4 @@
-//! In-memory TLS handshakes through rustls's webpki verifier, the one
-//! Linux uses.
+//! Through rustls's webpki verifier, the one Linux uses.
 
 use std::sync::Arc;
 
@@ -8,7 +7,6 @@ use rustls::crypto::CryptoProvider;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName};
 use rustls::{ClientConfig, ClientConnection, RootCertStore, ServerConfig, ServerConnection};
 
-/// What the server shows the client: its chain, leaf first, and its key.
 pub(super) struct Served {
     pub(super) chain: Vec<CertificateDer<'static>>,
     pub(super) key: PrivateKeyDer<'static>,
@@ -34,8 +32,6 @@ pub(super) fn verifying(verifier: Arc<WebPkiServerVerifier>) -> ClientConfig {
         .with_no_client_auth()
 }
 
-/// What `client` refuses a handshake with `localhost` for, when the
-/// server shows `served`.
 pub(super) fn refusal(client: ClientConfig, served: Served) -> rustls::Error {
     let server_config = ServerConfig::builder_with_provider(provider())
         .with_safe_default_protocol_versions()

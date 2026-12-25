@@ -1,7 +1,5 @@
-//! A server that sends nothing fails its request once the read timeout
-//! passes, counted on the engine's clock from the last bytes. The manual
-//! clock decides when time passes and the fault server's gates when bytes
-//! flow, so each check lands at an exact moment of fake time.
+//! The manual clock decides when time passes and the fault server's gates when
+//! bytes flow, so each check lands at an exact moment of fake time.
 
 use std::future::{Future, poll_fn};
 use std::pin::{Pin, pin};
@@ -20,7 +18,6 @@ use bw_testkit::fakes::ManualClock;
 use bw_testkit::server::{Fault, FaultServer, Gate, Resource};
 
 const PATH: &str = "/files/silent.bin";
-/// The fault server's frame size: one gate release lets this many bytes out.
 const FRAME: usize = 1024;
 const FRAMES: usize = 16;
 const READ_TIMEOUT: Duration = Duration::from_secs(30);
@@ -79,7 +76,6 @@ impl Silent {
     }
 }
 
-/// Polls `future` once: what it yields, if it is ready.
 async fn poll_once<F: Future>(future: &mut Pin<&mut F>) -> Poll<F::Output> {
     poll_fn(|context| Poll::Ready(future.as_mut().poll(context))).await
 }
@@ -99,7 +95,6 @@ fn assert_timed_out(failure: &AdapterFailure) {
     assert_eq!(failure.message, "127.0.0.1 sent nothing for 30s");
 }
 
-/// Reads until `total` bytes have arrived, while the clock stands still.
 async fn read_to(stream: &mut Box<dyn ByteStream>, received: &mut Vec<u8>, total: usize) {
     while received.len() < total {
         let chunk = stream.next_chunk().await.ok().flatten().expect("bytes arrive");

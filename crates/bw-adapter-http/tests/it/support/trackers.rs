@@ -1,6 +1,3 @@
-//! A tracker client over a fake network, the announce it sends, and how a
-//! test steps an announce one poll at a time.
-
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -13,7 +10,6 @@ use bw_testkit::fakes::ManualClock;
 
 use super::network::FakeNetwork;
 
-/// A client over `network` on a clock that moves only when the test says.
 pub fn on(network: &Arc<FakeNetwork>) -> (TrackerClient, Arc<ManualClock>) {
     trusting(network, Vec::new())
 }
@@ -27,8 +23,8 @@ pub fn trusting(
     (client, clock)
 }
 
-/// Polls `future` once. Over the in-memory network every step that can
-/// go on does, so a pending announce is one waiting on the clock.
+/// Over the in-memory network every step that can go on does, so a pending
+/// announce is one waiting on the clock.
 pub fn step<F: Future + ?Sized>(future: Pin<&mut F>) -> Poll<F::Output> {
     future.poll(&mut Context::from_waker(Waker::noop()))
 }

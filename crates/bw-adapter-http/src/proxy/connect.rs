@@ -1,17 +1,13 @@
-//! An HTTP `CONNECT` tunnel (RFC 9110 §9.3.6). The proxy always looks
-//! up the target's name. Its answer is read to the end of its header
-//! and no further, within a bound. A close or a reset before its first
-//! byte is an unreachable proxy; after it, an answer cut short.
+//! An HTTP `CONNECT` tunnel (RFC 9110 §9.3.6). A close or a reset before the
+//! proxy's first byte is an unreachable proxy; after it, an answer cut short.
 
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
 use super::failure::ProxyFailure;
 use super::link::TunnelIo;
 
-/// The longest answer header read from a proxy.
 const MAX_HEAD_BYTES: u64 = 16 * 1024;
 
-/// The tunnel to `authority` (`host:port`), once the proxy answers `2xx`.
 pub(super) async fn handshake(
     mut stream: Box<dyn TunnelIo>,
     authority: &str,
@@ -34,8 +30,7 @@ fn lost(error: std::io::Error) -> ProxyFailure {
     ProxyFailure::Unreachable(error.into())
 }
 
-/// The answer's status line, once the blank line that ends its header
-/// is read; bytes after it stay in `reader` for the tunnel.
+/// Bytes after the header stay in `reader` for the tunnel.
 async fn read_head(reader: &mut BufReader<Box<dyn TunnelIo>>) -> Result<Vec<u8>, ProxyFailure> {
     let mut head = Vec::new();
     let mut status_line = None;
@@ -66,7 +61,6 @@ async fn read_head(reader: &mut BufReader<Box<dyn TunnelIo>>) -> Result<Vec<u8>,
     }
 }
 
-/// The status of `HTTP/1.x <status> <reason>`.
 fn status_of(line: &[u8]) -> Option<u16> {
     let text = std::str::from_utf8(line).ok()?;
     let mut words = text.split_whitespace();

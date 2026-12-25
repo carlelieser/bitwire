@@ -13,7 +13,6 @@ use tokio::net::TcpStream;
 
 use super::udp_tracker::UdpTracker;
 
-/// A public address whose connections go to this computer.
 pub const PUBLIC: IpAddr = IpAddr::V4(Ipv4Addr::new(93, 184, 215, 14));
 
 #[derive(Default)]
@@ -34,13 +33,10 @@ impl FakeNetwork {
         Arc::new(Self::default())
     }
 
-    /// Looks `host` up as `addresses`.
     pub fn name(&self, host: &str, addresses: &[IpAddr]) {
         lock(&self.names).insert(host.to_owned(), addresses.to_vec());
     }
 
-    /// Makes every lookup of `host` wait for good, its permit held even
-    /// once its announce has ended.
     pub fn hold(&self, host: &str) {
         lock(&self.held).insert(host.to_owned());
     }
@@ -51,22 +47,18 @@ impl FakeNetwork {
         lock(&self.outliving).clear();
     }
 
-    /// Serves a UDP tracker at `address`.
     pub fn serve_udp(&self, tracker: Arc<UdpTracker>) {
         lock(&self.trackers).insert(tracker.address(), tracker);
     }
 
-    /// Every name looked up, in order.
     pub fn lookups(&self) -> Vec<String> {
         lock(&self.lookups).clone()
     }
 
-    /// Every address connected to over TCP, in order.
     pub fn connects(&self) -> Vec<SocketAddr> {
         lock(&self.connects).clone()
     }
 
-    /// Every address a UDP socket was opened for, in order.
     pub fn binds(&self) -> Vec<SocketAddr> {
         lock(&self.binds).clone()
     }

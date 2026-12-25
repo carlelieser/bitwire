@@ -1,9 +1,5 @@
-//! The certificate check for hosts in `tls.insecure_hosts`: the chain and
-//! the host name are not checked, but the certificate must parse, must not
-//! be one the platform's verifier finds withdrawn, and the
-//! handshake must be signed by its key with an algorithm the provider
-//! supports. Protocol versions and cipher suites are those of every other
-//! connection.
+//! For `tls.insecure_hosts` the chain and host name go unchecked, but the
+//! certificate must parse, must not be withdrawn, and must sign the handshake.
 
 use std::sync::Arc;
 
@@ -24,8 +20,6 @@ pub(crate) struct UncheckedChain {
 }
 
 impl UncheckedChain {
-    /// Checks only the signatures, and asks `platform` only whether the
-    /// certificate was withdrawn.
     pub fn new(provider: &Arc<CryptoProvider>, platform: Arc<dyn ServerCertVerifier>) -> Self {
         Self {
             algorithms: provider.signature_verification_algorithms,

@@ -1,6 +1,3 @@
-//! Sending a request: redirect following and sign-ins, over the pools
-//! of [`crate::pools`].
-
 use std::fmt;
 use std::sync::Arc;
 
@@ -28,7 +25,6 @@ use crate::request::{RequestPlan, build};
 
 const MAX_REDIRECTS: usize = 10;
 
-/// The client could not be built, such as when the OS trust store is unreadable.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SetupError(String);
 
@@ -44,8 +40,6 @@ fn setup(error: rustls::Error) -> SetupError {
     SetupError(error.to_string())
 }
 
-/// The verifier that checks certificates against the OS trust store and
-/// `extra_roots` (NFR-S1).
 pub(crate) fn verifier(
     extra_roots: Vec<CertificateDer<'static>>,
     provider: &Arc<CryptoProvider>,
@@ -53,8 +47,6 @@ pub(crate) fn verifier(
     Verifier::new_with_extra_roots(extra_roots, Arc::clone(provider)).map_err(setup)
 }
 
-/// TLS that always checks certificates, against the OS trust store and
-/// `extra_roots`.
 pub(crate) fn checked_tls(extra_roots: Vec<CertificateDer<'static>>) -> Result<ClientConfig, SetupError> {
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let verifier = verifier(extra_roots, &provider)?;
@@ -73,17 +65,11 @@ pub(crate) fn tls(
         .with_no_client_auth())
 }
 
-/// A response and the URL it came from after redirects.
 pub(crate) struct Fetched {
     pub response: Response<Incoming>,
     pub url: Url,
 }
 
-/// Sends `plan`, following up to ten redirects, each waiting for its
-/// response as long as `patience` allows and signing in when its server
-/// asks and may have the job's credentials. Each hop checks the
-/// certificate unless its own host is listed as insecure, and a hop to an
-/// unspecified address is refused before it connects (A-141).
 pub(crate) async fn fetch(
     client: &HttpClient,
     plan: &RequestPlan<'_>,
@@ -109,7 +95,6 @@ pub(crate) async fn fetch(
     Err(failure::too_many_redirects(plan.url))
 }
 
-/// One fetch of a plan, hop by hop.
 struct Exchange<'a> {
     client: &'a HttpClient,
     plan: &'a RequestPlan<'a>,
@@ -117,9 +102,7 @@ struct Exchange<'a> {
 }
 
 impl Exchange<'_> {
-    /// Sends to `url`, answering a `401` with the job's credentials until
-    /// the server takes them, refuses them, or they may not go there. A
-    /// `407` comes from a proxy, which they never go to.
+    /// A `407` comes from a proxy, which the credentials never go to.
     async fn send_signed(&self, url: &Url) -> Result<Response<Incoming>, AdapterFailure> {
         let mut authorization = auth::remembered(self.plan, url)?;
         let mut tried = Tried::Remembered;

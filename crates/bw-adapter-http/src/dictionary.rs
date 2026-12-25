@@ -1,8 +1,5 @@
-//! Structured-field dictionaries (RFC 8941 §4.2.2), as `Repr-Digest` and
-//! `Content-Digest` send them. A field that does not parse is ignored
-//! whole; of duplicate keys the last value counts, in the first's place.
-//! Only byte sequences carry a value here: any other item, an inner list,
-//! and every parameter are checked for syntax and then dropped.
+//! Structured-field dictionaries (RFC 8941 §4.2.2). Only byte sequences carry
+//! a value here.
 
 use base64::Engine;
 use base64::alphabet::STANDARD as ALPHABET;
@@ -18,11 +15,8 @@ pub(crate) const BYTE_SEQUENCE: GeneralPurpose = GeneralPurpose::new(
         .with_decode_allow_trailing_bits(true),
 );
 
-/// One member: its key, and the bytes of its value when that is a byte
-/// sequence.
 pub(crate) type Member = (String, Option<Vec<u8>>);
 
-/// The members of `value`, in order; `None` when it is not a dictionary.
 pub(crate) fn parse(value: &str) -> Option<Vec<Member>> {
     let mut input = Input(value.trim_matches(' ').as_bytes());
     let mut members: Vec<Member> = Vec::new();
@@ -88,7 +82,6 @@ fn parameters(input: &mut Input<'_>) -> Option<()> {
     Some(())
 }
 
-/// A bare item; `Some(bytes)` for a byte sequence, `None` for the others.
 fn bare_item(input: &mut Input<'_>) -> Option<Option<Vec<u8>>> {
     match input.peek()? {
         b':' => byte_sequence(input).map(Some),
@@ -186,8 +179,6 @@ impl<'a> Input<'a> {
         self.take_while(|byte| byte == b' ' || byte == b'\t');
     }
 
-    /// A key: a lower-case letter or `*`, then lower-case letters,
-    /// digits, `_`, `-`, `.`, and `*`.
     fn key(&mut self) -> Option<String> {
         let first = self.peek()?;
         if !(first.is_ascii_lowercase() || first == b'*') {

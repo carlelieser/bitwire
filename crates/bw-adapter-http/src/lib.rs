@@ -1,8 +1,5 @@
-//! ProtocolPort adapter for HTTP/1.1 and HTTP/2 (ARCHITECTURE §7), and the
-//! tracker client torrents announce through (`TrackerPort`).
-//!
 //! Requests send `Accept-Encoding: identity` so ranges and digests refer to
-//! file bytes, and resumed ranges carry `If-Range` with the stored validator.
+//! file bytes.
 
 mod auth;
 mod client;
@@ -45,14 +42,6 @@ pub use rustls::pki_types::CertificateDer;
 
 const SCHEMES: [&str; 2] = ["http", "https"];
 
-/// Downloads over HTTP(S), sharing connections across requests. A request
-/// whose server sends nothing for its read timeout, while the response or
-/// the next body bytes are due, fails with a transient `network` error; the
-/// timeout runs on `clock`. Certificates are checked except for the hosts
-/// each request lists as insecure, whose connections are never shared with
-/// checked ones. A job's credentials go only to its input's origin, once
-/// the server asks for them. Each new connection goes through the proxy
-/// its request's options name, unless its host bypasses it.
 #[derive(Clone)]
 pub struct HttpProtocol {
     clients: Arc<Clients>,
@@ -65,8 +54,6 @@ impl HttpProtocol {
         Self::trusting(Vec::new(), clock)
     }
 
-    /// Also trusts `roots` beside the OS trust store, such as a private or
-    /// test CA.
     pub fn trusting(
         roots: Vec<CertificateDer<'static>>,
         clock: Arc<dyn ClockPort>,
@@ -74,8 +61,6 @@ impl HttpProtocol {
         Self::build(roots, Arc::new(SystemLookup), clock)
     }
 
-    /// Looks names up through `lookup`, for tests alone, also trusting
-    /// `roots`.
     #[cfg(feature = "test-support")]
     pub fn over(
         lookup: Arc<dyn NameLookup>,
@@ -85,8 +70,6 @@ impl HttpProtocol {
         Self::build(roots, lookup, clock)
     }
 
-    /// How many pairs of connection pools are alive, for tests: one per
-    /// proxy setting still in use.
     #[cfg(feature = "test-support")]
     pub fn live_pools(&self) -> usize {
         self.clients.alive()

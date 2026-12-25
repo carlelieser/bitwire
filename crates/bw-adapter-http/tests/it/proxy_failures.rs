@@ -1,12 +1,3 @@
-//! How a request fails on its proxy (F-2.5), always with a detail that
-//! names the proxy: one that can't be reached or goes silent is `network`
-//! with `proxy_unreachable`; one that won't connect, or answers past its
-//! header's bound, is `network` with `proxy_refused`, retried unless its
-//! policy forbids the target; TLS with an `https` proxy is `tls` with
-//! `proxy`, its certificate always checked; a sign-in is `auth_required`.
-//! An HTTP proxy's `403` to a request in absolute form reads as the
-//! target's.
-
 use std::future::{Future, poll_fn};
 use std::pin::pin;
 use std::sync::Arc;
@@ -225,8 +216,6 @@ impl ClockPort for Staggered {
     }
 }
 
-/// How a request through a silent `CONNECT` proxy fails once the engine's
-/// clock moves by `advance`.
 async fn silent_failure(
     clock: Arc<ManualClock>,
     engine: Arc<dyn ClockPort>,

@@ -56,7 +56,6 @@ fn self_signed(is_ca: bool) -> (CertificateDer<'static>, PrivateKeyDer<'static>)
     (certificate, key)
 }
 
-/// What a client with no roots refuses a self-signed certificate for.
 fn handshake_refusal(is_ca: bool) -> rustls::Error {
     let (certificate, key) = self_signed(is_ca);
     let served = Served {

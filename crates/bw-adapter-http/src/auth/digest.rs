@@ -1,5 +1,4 @@
-//! HTTP Digest (RFC 7616) with `qop=auth`, or none for a server of RFC
-//! 2069, over MD5 and SHA-256 and their `-sess` forms.
+//! HTTP Digest (RFC 7616), and RFC 2069 for a server without `qop`.
 
 use md5::Md5;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
@@ -24,8 +23,8 @@ const ATTR_CHAR: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'|')
     .remove(b'~');
 
-/// The most bytes Bitwire keeps of a server's realm, nonce, or opaque,
-/// which it sends back with every answer.
+/// Caps what Bitwire keeps of a realm, nonce, or opaque, since every answer
+/// sends it back.
 const MAX_PARAM_BYTES: usize = 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -69,7 +68,6 @@ impl Algorithm {
     }
 }
 
-/// A Digest challenge Bitwire can answer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct DigestChallenge {
     pub realm: String,
@@ -83,9 +81,6 @@ pub(crate) struct DigestChallenge {
 }
 
 impl DigestChallenge {
-    /// `None` for another scheme, an algorithm Bitwire lacks, a `qop`
-    /// without `auth`, or a realm, nonce, or opaque past
-    /// [`MAX_PARAM_BYTES`].
     pub fn read(challenge: &Challenge) -> Option<Self> {
         if challenge.scheme != "digest" {
             return None;
@@ -117,22 +112,17 @@ impl DigestChallenge {
     }
 }
 
-/// One answer's inputs beside the challenge.
 pub(crate) struct Answer<'a> {
     pub user_name: &'a str,
-    /// The session's key, from [`session_key`].
     pub key: &'a str,
     pub method: &'a str,
-    /// The request target, such as `/dir/index.html?x=1`.
     pub uri: &'a str,
     pub cnonce: &'a str,
     /// The times this nonce has been used, this one included.
     pub count: u32,
 }
 
-/// The key every answer to `challenge` is made with (`A1` hashed, RFC
-/// 7616 §3.4.2); a `-sess` one with the nonce and `cnonce`, the one its
-/// first answer sent.
+/// `A1` hashed (RFC 7616 §3.4.2).
 pub(crate) fn session_key(
     challenge: &DigestChallenge,
     user_name: &str,
@@ -149,7 +139,6 @@ pub(crate) fn session_key(
     Zeroizing::new(algorithm.hash(&joined))
 }
 
-/// The `Authorization` value answering `challenge`.
 pub(crate) fn authorization(challenge: &DigestChallenge, answer: &Answer<'_>) -> Zeroizing<String> {
     let algorithm = challenge.algorithm;
     let first = answer.key;

@@ -1,8 +1,3 @@
-//! A changed proxy setting (F-2.5): new requests make new connections
-//! under it and reuse none made under the old one; a request already
-//! sent finishes under the setting it started with, its redirect
-//! included; and the old setting's pools go once no request holds them.
-
 use bw_core::proxy::{ProxyKind, ProxySettings, ProxyUse};
 use bw_core::request::RequestOptions;
 use bw_testkit::server::{Asked, Fault, Gate, ProxyAnswer, ProxyProtocol, Redirect};

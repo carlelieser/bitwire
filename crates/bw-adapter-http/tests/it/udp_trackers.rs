@@ -1,8 +1,5 @@
-//! Announces to UDP trackers (BEP 15) over an in-memory network and a
-//! manual clock: connect then announce, a lost datagram is sent again
-//! after its wait, an error is the tracker's refusal, and a tracker on
-//! this computer is never contacted. Each test steps the announce one poll
-//! at a time, so code that waits where it should answer fails at once.
+//! Each test steps the announce one poll at a time, so code that waits where
+//! it should answer fails at once.
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -28,7 +25,6 @@ fn serving(script: Vec<Answer>) -> (Arc<FakeNetwork>, Arc<UdpTracker>) {
     (network, tracker)
 }
 
-/// How long each pending sleep waits, shortest first.
 fn waits(clock: &ManualClock) -> Vec<Duration> {
     let mut waits: Vec<Duration> = clock
         .sleepers()

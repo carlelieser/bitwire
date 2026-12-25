@@ -1,6 +1,3 @@
-//! The integration tests: one test binary for the crate, one module per
-//! file (CONTRIBUTING.md, "Tests").
-
 mod digests;
 mod http;
 mod http_tracker_limits;

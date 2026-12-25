@@ -1,6 +1,3 @@
-//! How HTTP(S) announces connect: through the guard's lookup and the
-//! injected network, to public addresses only.
-
 use std::future::Future;
 use std::pin::Pin;
 use std::task::{Context, Poll};
@@ -32,7 +29,6 @@ impl Service<Uri> for Connector {
     }
 }
 
-/// The first public address of `uri`'s host that takes a connection.
 async fn connect(guard: &Guard, uri: &Uri) -> Result<TokioIo<TcpStream>, Unreached> {
     let is_https = uri.scheme_str() == Some("https");
     let port = uri.port_u16().unwrap_or(if is_https { 443 } else { 80 });

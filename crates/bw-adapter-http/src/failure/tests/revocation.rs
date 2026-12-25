@@ -35,7 +35,6 @@ fn authority(name: &str) -> Authority {
     }
 }
 
-/// A certificate for `localhost` that `authority` issued.
 fn issued_by(authority: &Authority) -> Served {
     let key = KeyPair::generate().expect("key");
     let mut params = CertificateParams::new(vec!["localhost".to_owned()]).expect("params");
@@ -47,7 +46,6 @@ fn issued_by(authority: &Authority) -> Served {
     }
 }
 
-/// `authority`'s list, revoking the certificate it issued.
 fn revoking_the_leaf(authority: &Authority) -> CertificateRevocationListDer<'static> {
     let revoked = RevokedCertParams {
         serial_number: SerialNumber::from(LEAF_SERIAL),
@@ -66,8 +64,6 @@ fn revoking_the_leaf(authority: &Authority) -> CertificateRevocationListDer<'sta
     list.signed_by(&authority.issuer).expect("list").der().clone()
 }
 
-/// What a client that trusts `root` and checks `list` refuses the
-/// certificate `root` issued for.
 fn refusal(root: &Authority, list: CertificateRevocationListDer<'static>) -> rustls::Error {
     let mut roots = RootCertStore::empty();
     roots.add(root.certificate.clone()).expect("root");

@@ -1,8 +1,5 @@
-//! Signing in when a server asks (F-2.6): Digest, Basic, or Bearer, with
-//! the job's credentials, only to the origin of the job's own input and
-//! never over `http` unless the person allowed it. A source remembers how
-//! its origin asked, so its later requests answer at once, and a Digest
-//! nonce counts its uses until the server calls it stale.
+//! Credentials go only to the origin of the job's own input, and never over
+//! `http` unless the person allowed it.
 
 mod challenge;
 mod digest;
@@ -25,19 +22,14 @@ use self::digest::DigestChallenge;
 pub(crate) use self::sessions::{Session, Sessions};
 use crate::request::RequestPlan;
 
-/// How one exchange with a server has signed in so far.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Tried {
-    /// Nothing, or what the source remembered from an earlier exchange.
     Remembered,
-    /// An answer to this exchange's own challenge.
     Answered,
     /// A second answer after the server called the first's nonce stale.
     Renewed,
 }
 
-/// The `Authorization` for a request to `url` that the source can send
-/// before any challenge, from how its origin asked last time.
 pub(crate) fn remembered(plan: &RequestPlan<'_>, url: &Url) -> Result<Option<HeaderValue>, AdapterFailure> {
     let Some(credentials) = sendable(plan, url) else {
         return Ok(None);
@@ -48,9 +40,6 @@ pub(crate) fn remembered(plan: &RequestPlan<'_>, url: &Url) -> Result<Option<Hea
     }
 }
 
-/// What to send after a `401` from `url`: the answer to its challenge, or
-/// the failure when there is none to give, the server refused the one
-/// given, or it is not the job's own origin.
 pub(crate) fn answer(
     plan: &RequestPlan<'_>,
     url: &Url,
@@ -84,9 +73,6 @@ pub(crate) fn answer(
     Ok((value, next))
 }
 
-/// The job's credentials when they may go to `url`: only while the
-/// context is bound to the job's own link, and then as
-/// [`request_rules::may_send_to`] allows from that link (ARCHITECTURE §12.3).
 fn sendable<'a>(plan: &RequestPlan<'a>, url: &Url) -> Option<&'a Credentials> {
     let credentials = plan.context.credentials.as_ref()?;
     let is_bound = plan.context.is_bound_to(plan.url);
@@ -94,8 +80,7 @@ fn sendable<'a>(plan: &RequestPlan<'a>, url: &Url) -> Option<&'a Credentials> {
     may_go.then_some(credentials)
 }
 
-/// The failure for a `407`, which only a proxy sends: the job's
-/// credentials are for its server, never for a proxy.
+/// The job's credentials are for its server, never for a proxy.
 pub(crate) fn proxy_failure(url: &Url) -> AdapterFailure {
     AdapterFailure::new(
         JobErrorKind::AuthRequired,
@@ -123,8 +108,6 @@ fn sign_in_failure(url: &Url, detail: FailureDetail, challenge: AuthChallenge) -
         .with_challenge(challenge)
 }
 
-/// The origin of `url`, which sent `challenges`, the schemes Bitwire
-/// answers among them, and the first realm, as text only and cut to length.
 fn offered(url: &Url, challenges: &[Challenge]) -> AuthChallenge {
     let mut schemes = Vec::new();
     for scheme in challenges
@@ -152,7 +135,6 @@ fn scheme(name: &str) -> Option<AuthScheme> {
     }
 }
 
-/// `Basic` with the user name and password, or `Bearer` with the token.
 fn plain(login: &Login) -> Zeroizing<String> {
     match login {
         Login::Password { user_name, password } => {

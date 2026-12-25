@@ -1,6 +1,3 @@
-//! Following redirects: statuses, `Location` forms, the hop limit, naming
-//! from the final URL, and ranges across a redirect.
-
 use std::sync::Arc;
 
 use bw_adapter_http::HttpProtocol;
@@ -17,7 +14,6 @@ use url::Url;
 
 const BODY: &[u8] = b"0123456789abcdefghijklmnopqrstuvwxyz";
 const PATH: &str = "/files/alphabet.txt";
-/// The adapter follows this many redirects and fails on the next one.
 const MAX_HOPS: usize = 10;
 
 async fn serving() -> FaultServer {
@@ -62,7 +58,6 @@ async fn read(request: RangeRequest) -> Result<Vec<u8>, AdapterFailure> {
     Ok(body)
 }
 
-/// Redirects `/hop0` to `/hop1` and so on, `hops` times, ending at `PATH`.
 fn chain(server: &FaultServer, hops: usize) {
     for hop in 0..hops {
         let next = if hop + 1 == hops {

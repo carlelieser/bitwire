@@ -1,8 +1,5 @@
-//! The pooled HTTP/1.1 + HTTP/2 clients, one pair per proxy setting: a
-//! changed setting starts new pools, so no connection made under the old
-//! one carries another request, and requests already sent finish on theirs,
-//! their redirects and sign-in re-sends included. The old pools go as soon
-//! as no request holds them.
+//! One pair of pools per proxy setting, so no connection made under an old
+//! setting carries a new request.
 
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -30,9 +27,8 @@ use crate::unchecked::UncheckedChain;
 
 type Pool = Client<HttpsConnector<Connector>, Empty<Bytes>>;
 
-/// Two clients with a connection pool each, so a connection made without
-/// checking the certificate never carries a request to a host that is not
-/// listed, and the reverse; and the proxy settings they connect under.
+/// Separate pools, so a connection made without checking the certificate
+/// never carries a request to a host not listed as insecure, and the reverse.
 #[derive(Clone)]
 pub(crate) struct HttpClient(Arc<Pools>);
 
@@ -43,7 +39,6 @@ struct Pools {
 }
 
 impl HttpClient {
-    /// The client for one hop to `url`.
     pub(crate) fn for_hop(&self, insecure_hosts: &InsecureHosts, url: &Url) -> &Pool {
         if insecure_hosts.covers(url) {
             return &self.0.unchecked;
@@ -51,21 +46,18 @@ impl HttpClient {
         &self.0.verified
     }
 
-    /// Whether connections for `url` go through a proxy.
     pub(crate) fn is_proxied(&self, url: &Url) -> bool {
         let route = url.host().map(|host| self.0.proxy.route_for(&host));
         matches!(route, Some(Route::Through(_)))
     }
 }
 
-/// What a pair of pools was made under.
 #[derive(Clone, PartialEq, Eq)]
 struct Made {
     proxy: ProxySettings,
     read_timeout: Option<Duration>,
 }
 
-/// The clients of one adapter: those of the latest proxy setting.
 pub(crate) struct Clients {
     verified: ClientConfig,
     unchecked: ClientConfig,
@@ -78,9 +70,6 @@ pub(crate) struct Clients {
 }
 
 impl Clients {
-    /// Certificates are validated against the OS trust store and
-    /// `extra_roots` (NFR-S1), except by the client for the hosts a
-    /// request lists as insecure.
     pub(crate) fn new(
         extra_roots: Vec<CertificateDer<'static>>,
         lookup: Arc<dyn NameLookup>,
@@ -100,7 +89,6 @@ impl Clients {
         })
     }
 
-    /// The client for requests made with `options`.
     pub(crate) fn for_options(&self, options: &RequestOptions) -> HttpClient {
         let made = Made {
             proxy: options.proxy.clone(),
@@ -122,8 +110,6 @@ impl Clients {
         client
     }
 
-    /// How many pairs of pools are alive: the latest, and any a request
-    /// still being sent holds.
     #[cfg(feature = "test-support")]
     pub(crate) fn alive(&self) -> usize {
         let built = self.built.lock().unwrap_or_else(PoisonError::into_inner);
@@ -155,7 +141,6 @@ impl Clients {
     }
 }
 
-/// TCP that may also carry a URI's `https` scheme, for TLS on top.
 fn tcp_over(resolver: Resolver) -> HttpConnector<Resolver> {
     let mut tcp = HttpConnector::new_with_resolver(resolver);
     tcp.enforce_http(false);

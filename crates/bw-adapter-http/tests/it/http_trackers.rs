@@ -1,7 +1,5 @@
-//! Announces to HTTP(S) trackers: the query follows the tracker's own,
-//! the reply reads back, certificates are checked, and a tracker on this
-//! computer is never contacted. The test server listens on loopback and
-//! the fake network reaches it as a public address.
+//! The test server listens on loopback and the fake network reaches it as a
+//! public address.
 
 use std::sync::Arc;
 
@@ -22,14 +20,12 @@ pub async fn tracker(body: &'static [u8]) -> FaultServer {
     server
 }
 
-/// A network on which `localhost` is a public tracker.
 pub fn public() -> Arc<FakeNetwork> {
     let network = FakeNetwork::new();
     network.name("localhost", &[PUBLIC]);
     network
 }
 
-/// `path` on `server`, named `localhost`.
 pub fn named(server: &FaultServer, path: &str) -> Url {
     let mut url = server.url(path);
     url.set_host(Some("localhost")).expect("host");

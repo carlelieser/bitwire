@@ -1,5 +1,4 @@
-//! `TrackerPort` over HTTP(S) and UDP (FEATURES F-2.10, ADR-0007): the
-//! engine's own tracker client, so a torrent's announces check every
+//! The engine's own tracker client, so a torrent's announces check every
 //! certificate and reach only public trackers.
 
 mod connector;
@@ -39,27 +38,21 @@ const ANNOUNCE_DEADLINE: Duration = Duration::from_secs(30);
 
 type Pool = Client<HttpsConnector<Connector>, Empty<Bytes>>;
 
-/// Announces torrents to their trackers. HTTPS certificates are always
-/// checked, whatever `tls.insecure_hosts` lists; UDP needs no certificate.
-/// Timeouts run on `clock`.
+/// HTTPS certificates are always checked, whatever `tls.insecure_hosts` lists.
 #[derive(Clone)]
 pub struct TrackerClient {
     pool: Pool,
     clock: Arc<dyn ClockPort>,
     guard: Guard,
-    /// UDP connection ids by tracker address, with when each was given.
     connections: Arc<Mutex<HashMap<SocketAddr, (u64, Instant)>>>,
 }
 
 impl TrackerClient {
-    /// Over the system's network, trusting the OS trust store.
     pub fn new(clock: Arc<dyn ClockPort>) -> Result<Self, SetupError> {
         Self::build(Arc::new(SystemNetwork), Vec::new(), clock)
     }
 
-    /// Over `network`, also trusting `roots`, for tests alone: a release
-    /// build has no way to trust other roots. Whatever `network` answers,
-    /// only public addresses are reached.
+    /// For tests alone: a release build has no way to trust other roots.
     #[cfg(feature = "test-support")]
     pub fn over(
         network: Arc<dyn TrackerNetwork>,
@@ -89,7 +82,6 @@ impl TrackerClient {
         })
     }
 
-    /// The connection id `tracker` gave less than its lifetime ago.
     fn connection(&self, tracker: SocketAddr) -> Option<u64> {
         let now = self.clock.now();
         let kept = self.connections.lock().unwrap_or_else(PoisonError::into_inner);
@@ -97,7 +89,6 @@ impl TrackerClient {
         (now.duration_since(*since) < announce::udp::CONNECTION_LIFETIME).then_some(*id)
     }
 
-    /// Keeps `id` for `tracker`, and forgets every expired one.
     fn keep_connection(&self, tracker: SocketAddr, id: u64) {
         let now = self.clock.now();
         let mut kept = self.connections.lock().unwrap_or_else(PoisonError::into_inner);
@@ -105,7 +96,6 @@ impl TrackerClient {
         kept.insert(tracker, (id, now));
     }
 
-    /// `work`, or a timeout once `limit` has passed on the clock.
     async fn within<T>(
         &self,
         limit: Duration,

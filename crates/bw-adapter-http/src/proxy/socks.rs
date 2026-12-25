@@ -1,6 +1,5 @@
-//! A SOCKS5 `CONNECT` (RFC 1928), without a sign-in. Every read has a
-//! length the protocol fixes. A close or a reset before the proxy's first
-//! byte is an unreachable proxy; after it, an answer cut short.
+//! A SOCKS5 `CONNECT` (RFC 1928), without a sign-in. A close or a reset before
+//! the proxy's first byte is an unreachable proxy; after it, an answer cut short.
 
 use std::net::IpAddr;
 
@@ -16,9 +15,7 @@ const CONNECT: u8 = 1;
 const IPV4: u8 = 1;
 const NAME: u8 = 3;
 const IPV6: u8 = 4;
-/// The replies a retry does not change: "connection not allowed by
-/// ruleset", the proxy's policy, and "command not supported" and "address
-/// type not supported", what the proxy can do.
+/// Replies a retry does not change: the proxy's policy, or what it can do.
 const FATAL_REPLIES: [u8; 3] = [2, 7, 8];
 
 /// The reply codes after success, as RFC 1928 §6 words them.
@@ -33,13 +30,11 @@ const REPLIES: [&str; 8] = [
     "address type not supported",
 ];
 
-/// What the proxy connects to: a name it looks up itself, or an address.
 pub(super) enum Destination {
     Name(String),
     Address(IpAddr),
 }
 
-/// The tunnel to `destination` at `port`.
 pub(super) async fn handshake(
     mut stream: Box<dyn TunnelIo>,
     destination: &Destination,
@@ -73,7 +68,6 @@ pub(super) async fn handshake(
     Ok(stream)
 }
 
-/// The failure for the reply `code`, fatal when a retry cannot change it.
 fn refusal(code: u8) -> ProxyFailure {
     let reason = REPLIES
         .get(usize::from(code) - 1)
@@ -142,8 +136,6 @@ mod tests {
     use super::{Destination, ProxyFailure, handshake};
     use crate::proxy::resetting::Resetting;
 
-    /// The handshake's failure when the proxy's answers are `answers`, then
-    /// its end of the stream closes.
     async fn failure_after(answers: &[u8]) -> ProxyFailure {
         let (client, mut proxy) = duplex(1024);
         proxy.write_all(answers).await.expect("the proxy answers");
