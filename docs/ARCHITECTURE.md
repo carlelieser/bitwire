@@ -152,8 +152,8 @@ another crate: `bitwired`, the CLI and the composition root may not, as
 they have no login item (A-150). `check-layers` names each executable
 allowed an adapter with that adapter, so a new one is named by the change
 that needs it, and refuses every other crate's edge to that adapter; as
-nothing may depend on an executable, none reaches it through another. `cargo-deny` and a `cargo xtask check-layers`
-lint enforce this.
+nothing may depend on an executable, none reaches it through another.
+`cargo-deny` and a `cargo xtask check-layers` lint enforce this.
 
 ## 4. Repository layout
 
@@ -3190,11 +3190,13 @@ deltas rather than full snapshots:
     cannot be read back (not quoted as Bitwire writes it) is left alone, and
     a start with no item writes none.
   - The program the item names is the running one. After a package
-    upgrade Linux gives it as `<path> (deleted)`: the suffix is taken off
-    and the path named only when a program this user may run is there now
-    (a regular file, not a link, executable, owned by the user or root:
-    the upgraded one, in the same place); otherwise turning it on is
-    refused, `failed` with `findProgram` (A-150).
+    upgrade Linux gives it as `<path> (deleted)`. A path that ends so is
+    first taken as given, since a real file can bear that name; only when
+    nothing is at it is the suffix taken off, naming the upgraded program
+    in the same place. Whichever path is named must be a program this user
+    may run (a regular file, not a link, executable, owned by the user or
+    root); otherwise turning it on is refused, `failed` with `findProgram`
+    (A-150).
   - Linux: an XDG autostart entry, `bitwire.desktop` in
     `$XDG_CONFIG_HOME/autostart` (`~/.config/autostart` when that is unset,
     empty, or relative; no item with no absolute `$HOME` either), written
@@ -3206,8 +3208,9 @@ deltas rather than full snapshots:
     the program, or a program under `<temp>/.mount_*`), it names
     `$APPIMAGE`, never the program in the mount, which is gone once it is
     unmounted. With `$APPIMAGE` unset, empty, relative, or inside the
-    mount, turning it on is refused with `appImageUnknown`. `$APPIMAGE` alone makes no AppImage,
-    since a program an AppImage starts inherits it; `bw-integrate` decides
+    mount, turning it on is refused with `appImageUnknown`. `$APPIMAGE`
+    alone makes no AppImage, since a program an AppImage starts inherits
+    it; `bw-integrate` decides
     that, from what the shell gathers. An entry a desktop turned off
     (`Hidden=true`, `X-GNOME-Autostart-enabled=false`) reads `off`. deb and
     rpm leave the entry on removal: one naming a missing program does
@@ -3228,10 +3231,14 @@ deltas rather than full snapshots:
     A refused removal of a mark that runs the item is no failure. Turning
     it off removes the value, then the mark, when there is one; with the
     value gone the item is off, so a mark Windows keeps changes nothing.
-    The status has three states, not a fourth `blocked` (P-110): whether
-    Windows would keep the mark cannot be read without trying to change it,
-    and nothing here probes by writing, so a policy shows only as `keptOff`
-    right after the attempt, and a later read gives plain `off`. The NSIS uninstaller removes the
+    The status has three states, not a fourth `blocked` (P-110). The mark
+    itself is read, and reads `off`; what a read cannot prove is whether
+    removing it would be refused, and nothing here probes by writing. Two
+    reads that write nothing could suggest it, a write-access open of
+    `StartupApproved\Run` and the `DisableCurrentUserRun` policy, but
+    neither is used, and neither has run on Windows. So a refusal shows
+    only as `keptOff` right after the attempt, and a later read gives plain
+    `off`. The NSIS uninstaller removes the
     `Run` value unless it runs for an update, and the MSI removes it on
     removal but not in an upgrade (`windows/login_item.wxs`, a deferred
     `reg.exe delete` run as the user, with a component of its own so the
