@@ -71,8 +71,10 @@ pub(crate) fn write_copy(connection: &Connection, copy: &Path) -> Result<(), Sta
 
 /// `failed`, with the failure to delete what it left, if any, named after
 /// it, so that failure never hides the first.
-fn joined(failed: StateError, removed: Result<(), StateError>) -> StateError {
-    let _ = removed;
+fn joined(mut failed: StateError, removed: Result<(), StateError>) -> StateError {
+    if let Err(removal) = removed {
+        failed.message = format!("{}; {}", failed.message, removal.message);
+    }
     failed
 }
 
