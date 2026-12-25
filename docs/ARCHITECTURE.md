@@ -3412,10 +3412,11 @@ deltas rather than full snapshots:
   judges and the rows the dialog gets: a leading byte-order mark goes, and
   each line is trimmed of what the dialog's `trim` removes, U+FEFF
   included. Those on another host are dropped by the same rule, each drive
-  letter asked about once per start; the engine still takes such a path
-  typed into the dialog (#464). One start gives at most 1 MiB in all: the
-  argument that would pass it is read and dropped, and every one after is
-  left out unread. One line gives how many arguments and lines were left
+  letter asked about once per start; the engine refuses such a path from
+  any source as well (#497: `unsupported_locator`, rule `networkPath`),
+  so one typed into the dialog fails its row. One start gives at most 1
+  MiB in all: the argument that would pass it is read and dropped, and
+  every one after is left out unread. One line gives how many arguments and lines were left
   out, nothing else. A file on another host given as an argument opens
   nothing; its own last component (never the host, the share or a folder)
   waits in `refusals::Refusals`, and the shell tells the window the person
@@ -3423,12 +3424,12 @@ deltas rather than full snapshots:
   dialog opens there, else the main window. A window takes the names
   (`take_start_refusals`) only while it is shown: as it starts, when told,
   and each time it is shown, so one hidden, minimized or not made yet leaves
-  them waiting. The main window takes them once its frame shows, before the
-  job list and the engine's first answer, and on Start failed, but not
-  during the welcome flow. Each name gives one info toast, cleaned by the
-  rule for invisible characters and cut at 255 characters with `…`; a toast
-  without an action never pushes out one with an action, and waits for room
-  instead. No log line names it.
+  them waiting. The main window takes them once its frame shows (after the
+  engine's settings answer, or on Start failed), before the job list,
+  but not during the welcome flow. Each name gives one info toast,
+  cleaned by the rule for invisible characters and cut at 255 characters
+  with `…`; a toast without an action never pushes out one with an
+  action, and waits for room instead. No log line names it.
   The text waits in `add::Pending` marked as a start's (`take_add_text`
   returns `{ text, isFromStart }`), and the window always opens the dialog
   with it, even with *Skip the add dialog* on, since another program chose
