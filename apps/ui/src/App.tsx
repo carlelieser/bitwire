@@ -9,7 +9,7 @@ import { type FailedConnection, StartFailed } from "./engine/StartFailed";
 import { EngineApi } from "./engine/rpc.gen";
 import { BROWSER_SCHEDULER, type Scheduler } from "./engine/scheduler";
 import { createConnection, type EngineConnection } from "./engine/session";
-import type { EngineInfo, EngineTransport } from "./engine/transport";
+import type { EngineTransport } from "./engine/transport";
 import { JobsView } from "./jobs/JobsView";
 import { StatusLimit } from "./limits/StatusLimit";
 import { PluginsProvider, usePlugins } from "./plugins/context";
@@ -59,7 +59,7 @@ export function App(props: AppProps) {
   return (
     <Switch
       fallback={
-        <PluginsProvider gateway={props.plugins} ports={props.shell} jobs={engineJobs(new EngineApi(props.transport))}>
+        <PluginsProvider gateway={props.plugins} ports={props.shell} jobs={engineJobs(new EngineApi(props.transport))} generation={engine.generation}>
           <FirstScreen {...props} shell={shell} engine={engine} settings={settings} welcome={welcome} memory={memory} />
         </PluginsProvider>
       }
@@ -145,18 +145,15 @@ function Window(props: AppProps & { engine: EngineConnection; memory: WindowMemo
   const api = new EngineApi(props.transport);
   const queueControls = createQueueControls(api, sidebar);
   const limit = createSpeedLimit(api, props.transport, () => connection().kind === "connected");
-  /** The last session, so the list keeps its data while the engine is away and loads again after. */
-  const session = createMemo<EngineInfo | undefined>((previous) => {
-    const current = connection();
-    return current.kind === "connected" ? current.info : previous;
-  });
+  /** Whether the window has been connected once: the list mounts then and is never built again, so a reconnect keeps what the person was doing, and what the engine owns is read again for each connection (#441). */
+  const hasConnected = createMemo<boolean>((was) => was || connection().kind === "connected", false);
   return (
     <div class="window">
       <ToastHost queue={toasts} />
       <Sidebar state={sidebar} controls={queueControls} isDimmed={isDimmed} isMac={/mac/i.test(navigator.platform)} chooseFolder={props.shell.chooseFolder} />
       <main class="content" tabindex="-1" ref={content}>
         <ConnectionBanner connection={connection()} onRestart={props.engine.restart} mainRegion={() => content?.querySelector<HTMLElement>(".job-grid") ?? content} />
-        <Show when={session()} keyed fallback={<div class="job-list" aria-busy={true} />}>
+        <Show when={hasConnected()} fallback={<div class="job-list" aria-busy={true} />}>
           <JobsView transport={props.transport} shell={props.shell} sidebar={sidebar} isDimmed={isDimmed} rowHeight={ROW_HEIGHTS[props.client.settings().density]} skipAddDialog={() => props.client.settings().skipAddDialog} client={props.client} limit={limit} onRestartEngine={props.engine.restart} searchInput={props.memory.search} selection={props.memory.selection} scheduler={props.scheduler ?? BROWSER_SCHEDULER} />
         </Show>
       </main>

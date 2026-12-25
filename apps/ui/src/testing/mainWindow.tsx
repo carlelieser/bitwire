@@ -31,10 +31,11 @@ const CHANNEL: Channel = { postMessage: () => undefined, addEventListener: () =>
 /** jsdom has no layout, so nothing resizes; the list reads its box once, as 0 by 0. */
 class StillObserver {
   observe(): void {}
+  unobserve(): void {}
   disconnect(): void {}
 }
 
-/** The shell hands out a new description of the engine at each connect, which builds the job list again. */
+/** The shell hands out a new description of the engine at each connect, which builds no view again (#441). */
 function asShellConnects(transport: FakeTransport): FakeTransport {
   return Object.assign(Object.create(transport) as FakeTransport, {
     connect: async () => ({ ...(await transport.connect()) }),
