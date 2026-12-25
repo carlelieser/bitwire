@@ -33,7 +33,7 @@ fn write_config(data_dir: &std::path::Path, text: &str) -> std::path::PathBuf {
 async fn the_file_a_variable_and_a_flag_layer_over_the_defaults() {
     let dir = tempfile::tempdir().expect("temp dir");
     let config = support::config_in(dir.path());
-    write_config(&config.data_dir, CONFIG);
+    write_config(config.data_dir(), CONFIG);
     let mut bitwired = command(&config);
     bitwired
         .env("BITWIRE_CONNECTIONS_PER_JOB", "4")
@@ -86,7 +86,7 @@ fn refused_start(bitwired: &mut std::process::Command) -> String {
 async fn a_config_file_that_is_not_toml_refuses_the_start_and_names_the_file() {
     let dir = tempfile::tempdir().expect("temp dir");
     let config = support::config_in(dir.path());
-    let path = write_config(&config.data_dir, "[connections\nper_job = 2\n");
+    let path = write_config(config.data_dir(), "[connections\nper_job = 2\n");
 
     let stderr = refused_start(&mut command(&config));
 
@@ -95,7 +95,7 @@ async fn a_config_file_that_is_not_toml_refuses_the_start_and_names_the_file() {
     let refused = bw_core::exit::Refused::read(&stderr)
         .0
         .expect("a marked refusal first");
-    assert_eq!(refused.kind, Some(bw_core::exit::Refusal::InvalidSettings));
+    assert_eq!(refused.kind, Some(bw_core::exit::Refusal::InvalidConfigFile));
     assert!(
         refused.reason.starts_with(&path.display().to_string()),
         "{}",
@@ -107,7 +107,7 @@ async fn a_config_file_that_is_not_toml_refuses_the_start_and_names_the_file() {
 async fn an_invalid_or_unknown_value_refuses_the_start_and_names_its_source() {
     let dir = tempfile::tempdir().expect("temp dir");
     let config = support::config_in(dir.path());
-    let path = write_config(&config.data_dir, "[connections]\nper_jobs = 2\n");
+    let path = write_config(config.data_dir(), "[connections]\nper_jobs = 2\n");
 
     let stderr = refused_start(&mut command(&config));
     assert!(stderr.contains(&path.display().to_string()), "{stderr}");
@@ -116,7 +116,7 @@ async fn an_invalid_or_unknown_value_refuses_the_start_and_names_its_source() {
         "{stderr}"
     );
 
-    write_config(&config.data_dir, "");
+    write_config(config.data_dir(), "");
     let mut bitwired = command(&config);
     bitwired.env("BITWIRE_RETRY_MAX_ATTEMPTS", "many");
     let stderr = refused_start(&mut bitwired);
@@ -148,7 +148,7 @@ async fn a_malformed_or_repeated_set_flag_is_a_usage_error() {
 fn refusal_naming(key: &str) -> (bw_core::exit::Refused, std::path::PathBuf) {
     let dir = tempfile::tempdir().expect("temp dir");
     let config = support::config_in(dir.path());
-    let path = write_config(&config.data_dir, &format!("{key} = 2\n"));
+    let path = write_config(config.data_dir(), &format!("{key} = 2\n"));
 
     let stderr = refused_start(&mut command(&config));
 
@@ -161,7 +161,7 @@ fn refusal_naming(key: &str) -> (bw_core::exit::Refused, std::path::PathBuf) {
 fn a_long_reason_leaves_the_marked_line_whole_and_first() {
     let (refused, path) = refusal_naming(&"k".repeat(20_000));
 
-    assert_eq!(refused.kind, Some(bw_core::exit::Refusal::InvalidSettings));
+    assert_eq!(refused.kind, Some(bw_core::exit::Refusal::InvalidConfigFile));
     assert!(
         refused.reason.starts_with(&path.display().to_string()),
         "{}",
@@ -176,7 +176,7 @@ fn a_reason_that_holds_a_marked_line_is_not_taken_for_the_refusal() {
 
     let (refused, _) = refusal_naming(forged);
 
-    assert_eq!(refused.kind, Some(bw_core::exit::Refusal::InvalidSettings));
+    assert_eq!(refused.kind, Some(bw_core::exit::Refusal::InvalidConfigFile));
     assert!(
         refused.reason.contains("x\nbitwired: refused: "),
         "{}",

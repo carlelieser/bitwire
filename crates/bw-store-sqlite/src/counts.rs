@@ -7,7 +7,7 @@ use bw_core::job::JobState;
 use bw_core::ports::JobCounts;
 use rusqlite::{Connection, Row, Transaction};
 
-use crate::codec::{decode_state, from_sql_int, parsed};
+use crate::codec::{Column, decode_state, from_sql_int, parsed};
 
 pub const BY_STATE: &str = "SELECT state, count(*) FROM jobs GROUP BY state";
 pub const BY_QUEUE: &str = "SELECT queue_id, count(*) FROM jobs GROUP BY queue_id";
@@ -17,7 +17,7 @@ pub fn job_counts(connection: &mut Connection) -> rusqlite::Result<JobCounts> {
     let transaction = connection.transaction()?;
     let stored = grouped(&transaction, BY_STATE, state)?;
     let queues = grouped(&transaction, BY_QUEUE, |row| {
-        parsed(row, 0, "queue id", |text| text.parse().ok())
+        parsed(row, Column::new("jobs", "queue_id", 0), |text| text.parse().ok())
     })?;
     let categories = grouped(&transaction, BY_CATEGORY, |row| row.get(0))?;
     transaction.commit()?;
@@ -31,7 +31,9 @@ pub fn job_counts(connection: &mut Connection) -> rusqlite::Result<JobCounts> {
 }
 
 fn state(row: &Row<'_>) -> rusqlite::Result<JobState> {
-    parsed(row, 0, "state", |text| decode_state(text).map(JobState::from))
+    parsed(row, Column::new("jobs", "state", 0), |text| {
+        decode_state(text).map(JobState::from)
+    })
 }
 
 /// The stored states' counts joined by the state without its details, in

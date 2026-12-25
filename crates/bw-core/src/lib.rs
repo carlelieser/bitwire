@@ -20,6 +20,7 @@ pub mod locator;
 pub mod log;
 mod logged;
 pub mod net;
+pub mod own_path;
 pub mod path;
 pub mod paths;
 pub mod plugin;

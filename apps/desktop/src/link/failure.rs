@@ -3,7 +3,7 @@
 use std::fmt;
 use std::process::ExitStatus;
 
-use bw_core::exit::{self, Refused};
+use bw_core::exit::{self, Refusal, Refused};
 use bw_rpc_client::start::Started;
 use serde::Serialize;
 
@@ -86,7 +86,7 @@ impl Spawned {
             return policy_failure(refused, status);
         }
         match refused {
-            Some(refused) => refusal(&refused, folders),
+            Some(refused) => refusal(&refused),
             None => format!("The engine refused your settings and ended ({status}).").into(),
         }
     }
@@ -115,9 +115,10 @@ fn policy_failure(refused: Option<Refused>, status: ExitStatus) -> Failure {
 }
 
 /// The settings refusal the engine marked: `<source>: <key> <reason>`.
-fn refusal(refused: &Refused, folders: &Folders) -> Failure {
-    let file = folders.config_file().display().to_string();
-    let reason = if refused.reason.contains(&file) {
+/// Whether `config.toml` holds it is told by the refusal's kind, never by
+/// a path in its reason (A-123).
+fn refusal(refused: &Refused) -> Failure {
+    let reason = if refused.kind == Some(Refusal::InvalidConfigFile) {
         Reason::InvalidConfiguration
     } else {
         Reason::InvalidSettings
@@ -132,7 +133,16 @@ fn refusal(refused: &Refused, folders: &Folders) -> Failure {
 mod tests {
     use std::path::PathBuf;
 
-    use super::*;
+    use bw_core::exit::{Refusal, Refused};
+
+    use super::{Folders, Reason, data_folder, exit, refusal};
+
+    fn refused(kind: Refusal, reason: &str) -> Refused {
+        Refused {
+            kind: Some(kind),
+            reason: reason.to_owned(),
+        }
+    }
 
     #[test]
     fn a_refused_data_folder_names_the_folder_this_shell_asked_for() {
@@ -151,5 +161,26 @@ mod tests {
             data_folder(Some(i32::from(exit::INVALID_POLICY)), said, &folders),
             None
         );
+    }
+
+    /// The log's form writes the home folder as `~`; the kind still tells it.
+    #[test]
+    fn a_config_file_refusal_written_from_the_home_folder_is_told_by_its_kind() {
+        let written = "~/Library/Application Support/Bitwire/config.toml: line 2, column 1: \
+                       connections.per_job must be at most 16";
+
+        let failure = refusal(&refused(Refusal::InvalidConfigFile, written));
+
+        assert_eq!(failure.reason, Reason::InvalidConfiguration);
+    }
+
+    #[test]
+    fn a_reason_that_names_the_config_file_is_not_told_by_that_name() {
+        let written = "BITWIRE_DOWNLOAD_DIR: /Users/al/Library/Application Support/Bitwire/config.toml \
+                       is not a folder";
+
+        let failure = refusal(&refused(Refusal::InvalidSettings, written));
+
+        assert_eq!(failure.reason, Reason::InvalidSettings);
     }
 }

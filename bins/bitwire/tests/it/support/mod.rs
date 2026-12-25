@@ -15,6 +15,7 @@ pub mod library;
 pub mod schema;
 
 use bitwire::{Connect, Console, Failure, GlobalArgs, LocalEngine, Session, Terminal, Terminals};
+use bw_core::location::{Surroundings, locate};
 use bw_core::ports::{StatePort, StateWrite};
 use bw_engine::{Engine, EngineConfig, NoPolicy, SqliteStore, TomlPolicy};
 use tempfile::TempDir;
@@ -74,11 +75,13 @@ impl Running {
         std::fs::create_dir_all(&data).expect("create data dir");
         std::fs::write(data.join("config.toml"), setup.file).expect("write config.toml");
         seed(&data, writes).await;
-        let mut config = EngineConfig::for_data_dir(data);
+        let surroundings = Surroundings {
+            listening: setup.is_listening_elsewhere.then(|| elsewhere(dir.path())),
+            ..Surroundings::default()
+        };
+        let location = locate(&surroundings, Some(&data)).expect("a location");
+        let mut config = EngineConfig::at(location);
         config.download_dir = dir.path().join("downloads");
-        if setup.is_listening_elsewhere {
-            config.endpoint = elsewhere(dir.path());
-        }
         config.environment = setup
             .environment
             .iter()

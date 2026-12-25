@@ -10,6 +10,7 @@ use std::io;
 use std::path::Path;
 
 use bw_core::exit::{self, Refusal as Code};
+use bw_core::location::{self, Surroundings};
 use bw_private::{Folder, Refusal};
 
 use crate::{EngineConfig, StartError};
@@ -100,30 +101,35 @@ pub(crate) fn folder_refusal(refusal: Refusal) -> Result<FolderRefusal, io::Erro
 /// `config` with its data folder checked: the folder's resolved path from
 /// then on, so a link re-pointed after the check is not followed, for the
 /// data folder and for the config folder when that is the data folder.
+/// The endpoint stays as configured. The home folder is also told by its
+/// resolved path, so the log still writes a resolved folder in it as `~`.
 pub(crate) fn checked(config: EngineConfig) -> Result<(Folder, EngineConfig), StartError> {
-    let data_dir = &config.data_dir;
-    let ensured =
-        bw_private::ensure_dir_private(data_dir).map_err(|refusal| match folder_refusal(refusal) {
-            Ok(refusal) => StartError::DataFolder {
-                path: data_dir.to_owned(),
-                refusal,
-            },
-            Err(source) => StartError::DataFolderNotMade {
-                path: data_dir.to_owned(),
-                source,
-            },
-        })?;
-    let config_dir = if config.config_dir == config.data_dir {
-        ensured.path.clone()
-    } else {
-        config.config_dir.clone()
+    let asked = config.roots().data();
+    let ensured = bw_private::ensure_dir_private(config.data_dir()).map_err(|refusal| {
+        let path = asked.clone();
+        match folder_refusal(refusal) {
+            Ok(refusal) => StartError::DataFolder { path, refusal },
+            Err(source) => StartError::DataFolderNotMade { path, source },
+        }
+    })?;
+    let surroundings = Surroundings {
+        config_dir: (config.config_dir() != config.data_dir()).then(|| config.config_dir().to_path_buf()),
+        listening: Some(config.endpoint().clone()),
+        ..Surroundings::default()
     };
-    let config = EngineConfig {
-        data_dir: ensured.path,
-        config_dir,
-        ..config
-    };
-    Ok((ensured.folder, config))
+    let location = location::locate(&surroundings, Some(&ensured.path)).expect("a data folder is a location");
+    let home = config
+        .home
+        .clone()
+        .resolved_by(|home| std::fs::canonicalize(home).ok());
+    Ok((
+        ensured.folder,
+        EngineConfig {
+            location,
+            home,
+            ..config
+        },
+    ))
 }
 
 #[cfg(test)]
@@ -140,7 +146,7 @@ mod tests {
         folder_refusal(refusal)
             .ok()
             .map(|refusal| StartError::DataFolder {
-                path: PATH.into(),
+                path: EngineConfig::for_data_dir(PATH.into()).roots().data(),
                 refusal,
             })
     }

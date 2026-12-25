@@ -124,7 +124,7 @@ impl<L: Launch> Connect for LocalEngine<L> {
         let at = self.location()?;
         let session = self.reach(&at).await?;
         if let Some(log) = &self.log {
-            let endpoint = attempt::shown(&location::endpoint(&at.data));
+            let endpoint = attempt::shown(&location::endpoint(at.data()));
             log.lock()
                 .expect("the log")
                 .push(format!("connected to {endpoint}"));

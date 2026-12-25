@@ -18,16 +18,17 @@ const NOT_IN_A_HOST: [char; 5] = [':', '/', '?', '#', '@'];
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct InsecureHosts(Arc<BTreeSet<String>>);
 
-/// An entry that is not one exact host.
+/// An entry that is not one exact host, named by its place in the list,
+/// from 1: what it holds is the person's, and the caller has it (A-123).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InvalidHost {
-    pub entry: String,
+    pub position: usize,
     pub reason: &'static str,
 }
 
 impl fmt::Display for InvalidHost {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "\"{}\" {}", self.entry, self.reason)
+        write!(formatter, "entry {} {}", self.position, self.reason)
     }
 }
 
@@ -39,7 +40,13 @@ impl InsecureHosts {
     pub fn parse<'a>(entries: impl IntoIterator<Item = &'a str>) -> Result<Self, InvalidHost> {
         let names = entries
             .into_iter()
-            .map(canonical)
+            .enumerate()
+            .map(|(index, entry)| {
+                canonical(entry).map_err(|reason| InvalidHost {
+                    position: index + 1,
+                    reason,
+                })
+            })
             .collect::<Result<BTreeSet<_>, _>>()?;
         Ok(Self(Arc::new(names)))
     }
@@ -66,28 +73,22 @@ impl fmt::Debug for InsecureHosts {
 }
 
 /// `entry` as `Url::host` writes it, so lookups compare equal strings.
-fn canonical(entry: &str) -> Result<String, InvalidHost> {
-    let invalid = |reason| InvalidHost {
-        entry: entry.to_owned(),
-        reason,
-    };
+fn canonical(entry: &str) -> Result<String, &'static str> {
     if entry.is_empty() {
-        return Err(invalid("is empty"));
+        return Err("is empty");
     }
     if entry.contains('*') {
-        return Err(invalid("is a wildcard; list each host name"));
+        return Err("is a wildcard; list each host name");
     }
     let is_bracketed = entry.starts_with('[');
     if !is_bracketed && entry.contains(NOT_IN_A_HOST) {
-        return Err(invalid(
-            "is not a host name alone, without a scheme, port, or path",
-        ));
+        return Err("is not a host name alone, without a scheme, port, or path");
     }
-    let host = Host::parse(entry).map_err(|_| invalid("is not a host name or IP address"))?;
+    let host = Host::parse(entry).map_err(|_| "is not a host name or IP address")?;
     if let Host::Domain(name) = &host
         && !is_plain_domain(name)
     {
-        return Err(invalid("is not a host name or IP address"));
+        return Err("is not a host name or IP address");
     }
     Ok(host.to_string())
 }

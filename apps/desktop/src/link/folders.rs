@@ -27,8 +27,8 @@ impl Folders {
     pub fn per_user() -> Option<Self> {
         let location = location::this_user(None)?;
         Some(Self {
-            data: location.data,
-            config: location.config,
+            data: location.data().to_path_buf(),
+            config: location.config().to_path_buf(),
         })
     }
 

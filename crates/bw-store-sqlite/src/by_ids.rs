@@ -8,6 +8,7 @@ use bw_core::ports::{JobBelongings, JobRecord};
 use rusqlite::{Connection, params_from_iter};
 
 use crate::checksums::{self, COLUMNS};
+use crate::codec::{Column, corrupt};
 use crate::jobs::{JOB_COLUMNS, job_from_row};
 use crate::{log, queries, responses, torrents};
 
@@ -84,7 +85,7 @@ fn checksums_of(
         let job: String = row.get(0)?;
         let job = job
             .parse()
-            .map_err(|_| crate::codec::corrupt(0, "job id", &job))?;
+            .map_err(|_| corrupt(Column::new("checksums", "job_id", 0), None, "it is not a job id"))?;
         grouped
             .entry(job)
             .or_default()

@@ -92,7 +92,8 @@ impl Engine {
     pub(crate) async fn note_the_time(&self) {
         if let Err(error) = pass::mark(self).await {
             self.warn(format!(
-                "history could not store the time as the engine stopped: {error}"
+                "history could not store the time as the engine stopped ({})",
+                error.logged()
             ));
         }
     }

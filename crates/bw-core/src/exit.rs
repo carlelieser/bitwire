@@ -43,6 +43,10 @@ pub enum Refusal {
     AlreadyRunning,
     NewerDatabase,
     InvalidSettings,
+    /// `config.toml` holds the value refused, or is not TOML, so setting it
+    /// aside lets the engine start. It ends with [`INVALID_SETTINGS`], so
+    /// only the marked line tells it from [`Refusal::InvalidSettings`].
+    InvalidConfigFile,
     InvalidPolicy,
     DataFolderForeign,
     DataFolderNotPrivate,
@@ -94,6 +98,7 @@ impl Refusal {
             Self::AlreadyRunning
             | Self::NewerDatabase
             | Self::InvalidSettings
+            | Self::InvalidConfigFile
             | Self::InvalidPolicy
             | Self::Unknown => {
                 return None;

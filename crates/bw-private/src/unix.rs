@@ -102,7 +102,11 @@ mod tests {
     /// A link root made, there on every machine these tests run on. On
     /// macOS what it names is root's too, so the start refuses it even with
     /// the link unread: this reads the link itself.
-    const ROOTS_LINK: &str = if cfg!(target_os = "macos") { "/tmp" } else { "/dev/fd" };
+    const ROOTS_LINK: &str = if cfg!(target_os = "macos") {
+        "/tmp"
+    } else {
+        "/dev/fd"
+    };
 
     #[test]
     fn a_link_is_read_by_its_own_owner() {

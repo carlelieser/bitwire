@@ -26,10 +26,11 @@ fn engine() {
     };
     let runtime = tokio::runtime::Runtime::new().expect("runtime");
     runtime.block_on(async {
-        let mut config = EngineConfig::for_data_dir(data_dir.into()).with_policy(Arc::new(NoPolicy));
-        if let Some(config_dir) = std::env::var_os(CONFIG_DIR) {
-            config.config_dir = config_dir.into();
-        }
+        let config = match std::env::var_os(CONFIG_DIR) {
+            Some(config_dir) => EngineConfig::for_folders(data_dir.into(), config_dir.into()),
+            None => EngineConfig::for_data_dir(data_dir.into()),
+        };
+        let mut config = config.with_policy(Arc::new(NoPolicy));
         if let Some(policy) = std::env::var_os(POLICY) {
             config = config.with_policy(Arc::new(TomlPolicy::new(policy.into())));
         }
@@ -96,6 +97,24 @@ async fn an_invalid_config_file_is_an_invalid_configuration_with_the_engines_mes
         failure.cause.contains("connections.per_jobs is not a setting"),
         "{failure}"
     );
+}
+
+/// A `config.toml` in the home folder that is not TOML is still the file
+/// to set aside: the window tells it by the refusal's kind, not by finding
+/// the file's path in the reason (A-123), and the reason, shown in full,
+/// quotes none of the file.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_config_file_in_the_home_folder_that_is_not_toml_is_an_invalid_configuration() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let data_dir = dir.path().join("data");
+    let path = write_config(&data_dir, "[connections]\nper_job = S3NT1NEL S3NT1NEL\n");
+    let home = format!("export HOME='{}'", dir.path().display());
+
+    let failure = refused(&Folders::in_data(data_dir), &launcher(dir.path(), &home)).await;
+
+    assert_eq!(failure.reason, Reason::InvalidConfiguration, "{failure}");
+    assert!(failure.cause.contains(&path.display().to_string()), "{failure}");
+    assert!(!failure.cause.contains("S3NT1NEL"), "{failure}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

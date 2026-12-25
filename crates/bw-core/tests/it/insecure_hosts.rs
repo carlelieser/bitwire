@@ -89,6 +89,7 @@ fn entries_that_are_not_one_exact_host_are_refused() {
     ];
     for (entry, reason) in refused {
         let error = InsecureHosts::parse(["fine.example", entry]).expect_err(entry);
-        assert_eq!((error.entry.as_str(), error.reason), (entry, reason));
+        assert_eq!((error.position, error.reason), (2, reason), "{entry}");
+        assert!(!error.to_string().contains(entry) || entry.is_empty(), "{error}");
     }
 }

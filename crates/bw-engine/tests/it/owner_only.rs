@@ -21,7 +21,7 @@ fn config(data_dir: &Path) -> EngineConfig {
 /// The path of the step that failed, or why the start was not that.
 fn failed_step(started: Result<Engine, StartError>) -> Result<(&'static str, std::path::PathBuf), String> {
     match started {
-        Err(StartError::Io { action, path, .. }) => Ok((action, path)),
+        Err(StartError::Io { action, path, .. }) => Ok((action, path.full().to_path_buf())),
         Err(other) => Err(format!("refused for another reason: {other}")),
         Ok(_) => Err("started".to_owned()),
     }
@@ -36,7 +36,7 @@ async fn a_data_folder_that_cannot_be_made_stops_the_start() {
     let started = Engine::start(config(&data_dir)).await;
 
     assert!(
-        matches!(&started, Err(StartError::DataFolderNotMade { path, .. }) if *path == data_dir),
+        matches!(&started, Err(StartError::DataFolderNotMade { path, .. }) if path.full() == data_dir),
         "{:?}",
         started.err()
     );
@@ -93,9 +93,9 @@ async fn the_config_file_is_read_from_the_folder_the_link_names() {
 
     let started = Engine::start(config(&link)).await;
 
-    let read = paths::config_file(&data_dir).display().to_string();
+    let read = paths::config_file(&data_dir);
     assert!(
-        matches!(&started, Err(StartError::Settings(reason)) if reason.starts_with(&format!("{read}:"))),
+        matches!(&started, Err(StartError::ConfigFile(refusal)) if refusal.file.full() == read),
         "{:?}",
         started.err()
     );
