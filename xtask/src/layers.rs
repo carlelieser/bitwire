@@ -37,9 +37,11 @@ const PREFIXED: &[(&str, Layer)] = &[("bw-adapter-", Layer::Adapter), ("bw-store
 /// Folders whose crates are executables: `bins/` and the app shells in `apps/`.
 const BINARY_DIRS: &[&str] = &["bins", "apps"];
 
-/// The adapters an executable may use itself, not through the composition
-/// root: Bitwire's place in the OS, which the shell and the CLI both write (A-102 A9).
-const BINARY_ADAPTERS: &[&str] = &["bw-integrate"];
+/// Each executable that may use an adapter itself, not through the
+/// composition root, with that adapter: the desktop shell writes Bitwire's
+/// place in the OS, its login item (A-102 A9, A-150). No other executable
+/// may, so a new pair names its executable.
+const BINARY_ADAPTERS: &[(&str, &str)] = &[("bitwire-desktop", "bw-integrate")];
 
 const ALLOWED: &[(Layer, &[Layer])] = &[
     (Layer::Core, &[]),
@@ -163,7 +165,7 @@ fn check_package(package: &Package, layers: &Layers<'_>) -> Vec<Violation> {
 
 fn check_dependency(origin: &Origin<'_>, dependency: &Dependency, layers: &Layers<'_>) -> Option<Violation> {
     match layers.get(dependency.name.as_str()) {
-        Some(_) if is_binary_adapter(origin.layer, &dependency.name) => None,
+        Some(_) if is_binary_adapter(origin, &dependency.name) => None,
         Some(&target) if !is_allowed(origin.layer, target, dependency.is_dev()) => {
             Some(Violation::ForbiddenEdge {
                 from: origin.name.to_owned(),
@@ -186,8 +188,8 @@ fn is_allowed(from: Layer, to: Layer, is_dev: bool) -> bool {
     is_test_support || lookup(ALLOWED, from).is_some_and(|allowed| allowed.contains(&to))
 }
 
-fn is_binary_adapter(layer: Layer, dependency: &str) -> bool {
-    layer == Layer::Binary && BINARY_ADAPTERS.contains(&dependency)
+fn is_binary_adapter(origin: &Origin<'_>, dependency: &str) -> bool {
+    origin.layer == Layer::Binary && BINARY_ADAPTERS.contains(&(origin.name, dependency))
 }
 
 fn is_forbidden_external(layer: Layer, dependency: &str) -> bool {

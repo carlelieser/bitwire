@@ -14,7 +14,7 @@ fn repository_workspace_follows_layer_rules() {
 }
 
 /// Every rule the mislayered fixture breaks, once each.
-fn expected_violations() -> [Violation; 6] {
+fn expected_violations() -> [Violation; 8] {
     [
         Violation::ForbiddenEdge {
             from: "bw-core".into(),
@@ -38,16 +38,29 @@ fn expected_violations() -> [Violation; 6] {
         },
         // Crates in apps/ are executables: they may not reach past the client layer.
         Violation::ForbiddenEdge {
-            from: "shell".into(),
+            from: "bitwire-desktop".into(),
             from_layer: Layer::Binary,
             to: "bw-app".into(),
             to_layer: Layer::App,
         },
-        // Of the adapters, an executable may use bw-integrate alone (A-102 A9).
+        // Of the adapters, the desktop shell may use bw-integrate alone (A-102 A9, A-150).
         Violation::ForbiddenEdge {
-            from: "shell".into(),
+            from: "bitwire-desktop".into(),
             from_layer: Layer::Binary,
             to: "bw-adapter-http".into(),
+            to_layer: Layer::Adapter,
+        },
+        // No other executable may: the engine and the CLI have no login item.
+        Violation::ForbiddenEdge {
+            from: "bitwired".into(),
+            from_layer: Layer::Binary,
+            to: "bw-integrate".into(),
+            to_layer: Layer::Adapter,
+        },
+        Violation::ForbiddenEdge {
+            from: "bitwire".into(),
+            from_layer: Layer::Binary,
+            to: "bw-integrate".into(),
             to_layer: Layer::Adapter,
         },
     ]
