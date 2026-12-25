@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { CategoryItem } from "../../categories/list";
 import type { CategorySetting } from "../../engine/rpc.gen";
+import { plain } from "../../i18n";
 import { draftProblems, settingOf, withEntry, withoutEntry } from "./model";
 
 const anime: CategorySetting = { id: "anime", name: "Anime", extensions: ["mkv"], folder: "/Media/Anime" };
@@ -25,7 +26,10 @@ describe("a draft", () => {
   it("has a problem for each field the engine would refuse", () => {
     const others: CategoryItem[] = [{ id: "video", name: "Video", extensions: [], isBuiltin: true }];
 
-    expect(draftProblems({ name: "video", extensions: [], folder: "relative" }, others, "MacIntel")).toEqual({ name: "Another category has this name.", folder: "Enter a full path." });
+    const found = draftProblems({ name: "video", extensions: [], folder: "relative" }, others, "MacIntel");
+
+    expect(plain(found.name ?? "")).toBe("A category named Video already exists.");
+    expect(found.folder).toBe("Enter a full path.");
     expect(draftProblems({ name: "Clips", extensions: [], folder: "" }, others, "MacIntel")).toEqual({});
   });
 });

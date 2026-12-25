@@ -72,7 +72,7 @@ describe("Settings Categories: what the window refuses before it sends", () => {
     await user.clear(nameField());
     await user.type(nameField(), "video{Enter}");
 
-    expect(screen.getByText("Another category has this name.")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toBe("A category named Video already exists.");
     expect(nameField().getAttribute("aria-invalid")).toBe("true");
     expect(folderField().getAttribute("aria-invalid")).toBe("false");
     expect(saveButton().disabled).toBe(true);

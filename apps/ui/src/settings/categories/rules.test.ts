@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { CategoryItem } from "../../categories/list";
+import { plain, type Sentence } from "../../i18n";
 import { applyTags, folderProblem, nameProblem, newCategoryId, normalizeExtension, sharedExtensions } from "./rules";
 
 const item = (name: string, extensions: string[] = []): CategoryItem => ({ id: name.toLowerCase(), name, extensions, isBuiltin: false });
@@ -55,8 +56,19 @@ describe("a name", () => {
   it("is refused when another category has it, ignoring case and compared in NFC", () => {
     const others = [item("Café")];
 
-    expect(nameProblem("CAFE\u0301", others)).toBe("Another category has this name.");
+    expect(plain(nameProblem("CAFE\u0301", others) ?? "")).toBe("A category named Café already exists.");
     expect(nameProblem("Cafes", others)).toBeUndefined();
+  });
+
+  it("puts the other category's name through the catalogue as a value, marks and all", () => {
+    const found = nameProblem("clips", [item("\u202EClips\u202C")]);
+
+    expect(typeof found).toBe("object");
+    expect((found as Sentence).parts.filter((part) => part.isValue).map((part) => part.text)).toEqual(["\u202EClips\u202C"]);
+  });
+
+  it("names the exact-case clash the same way", () => {
+    expect(plain(nameProblem("Video", [item("Video")]) ?? "")).toBe("A category named Video already exists.");
   });
 });
 

@@ -3,6 +3,7 @@
 
 import type { CategoryItem } from "../../categories/list";
 import type { CategorySetting } from "../../engine/rpc.gen";
+import type { Words } from "../../i18n";
 import { folderProblem, MAX_USER_CATEGORIES, nameProblem } from "./rules";
 
 /** What the sheet holds while a category is added or edited. */
@@ -20,7 +21,7 @@ export function draftOf(item: CategoryItem | undefined): CategoryDraft {
 }
 
 export interface DraftProblems {
-  name?: string;
+  name?: Words;
   folder?: string;
 }
 
