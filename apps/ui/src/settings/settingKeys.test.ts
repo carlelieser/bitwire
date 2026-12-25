@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { EngineError } from "../engine/errors";
 import { plain } from "../i18n";
 import type { SettingsPatchParams } from "../engine/rpc.gen";
-import { SETTING_DEFAULTS } from "../preview/settings";
+import { READ_ONLY_KEYS, SETTING_DEFAULTS } from "../preview/settings";
 import { describeRefusal, describeSetupRefusal } from "./engine";
 import { SETTING_KEYS, settingLabel, withoutKeys } from "./settingKeys";
 
@@ -14,7 +14,8 @@ const refusal = (key: string, shape: "path" | "field" | "none") => {
 
 describe("every setting the engine keeps", () => {
   it("is listed, so a new one cannot be added without saying whether Settings shows it", () => {
-    expect([...SETTING_KEYS].sort()).toEqual(Object.keys(SETTING_DEFAULTS).sort());
+    const settable = Object.keys(SETTING_DEFAULTS).filter((key) => !READ_ONLY_KEYS.has(key));
+    expect([...SETTING_KEYS].sort()).toEqual(settable.sort());
   });
 
   it.each(SETTING_KEYS)("%s: a refusal of it names no key, however the engine points at it", (key) => {
