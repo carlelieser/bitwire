@@ -14,20 +14,28 @@ async function speedItems(context: ScenarioContext): Promise<TrayItem[]> {
   return (await trayMenuItems(context.guest)).filter((item) => SUBMENU.includes(item.label));
 }
 
-/** How long the menu gets to show the limit in effect before its checks are scored; how long it took is reported. */
-const MENU_BOUND_MS = 5_000;
+/** P-123: the menu changes when `engine.limits` arrives, within 100 ms, and never shows two limits checked. */
+const MENU_DUE_MS = 100;
+/** How long the menu is watched after the change, for a second check showing up or the right one coming late. */
+const MENU_WATCH_MS = 2_000;
 
-/** Reads the submenu until only `label` is checked, up to the bound; returns the first reading, the last, and when. */
-async function settledMenu(context: ScenarioContext, label: string) {
-  const started = Date.now();
-  const first = await speedItems(context);
-  let last = first;
-  const isSettled = await waitFor(`only ${label} checked in the tray`, MENU_BOUND_MS, async () => {
-    last = await speedItems(context);
-    return checkedOf(last).join() === label ? true : undefined;
-  }).then(() => true, () => false);
-  const describe = () => `menu at once: ${describeItems(first)}\nmenu ${isSettled ? `with only ${label} checked after ${Date.now() - started} ms` : `still, after ${MENU_BOUND_MS} ms`}: ${describeItems(last)}`;
-  return { isSettled, describe };
+type MenuReading = { afterMs: number; items: TrayItem[] };
+
+/**
+ * Reads the submenu from the moment the status bar showed the change, for the watch time. Met when the first reading,
+ * begun within 100 ms, has only `label` checked, and no reading has two checked; every reading is reported with its time.
+ */
+async function watchedMenu(context: ScenarioContext, label: string, changedAt: number) {
+  const readings: MenuReading[] = [];
+  while (readings.length === 0 || Date.now() - changedAt < MENU_WATCH_MS) {
+    const afterMs = Date.now() - changedAt;
+    readings.push({ afterMs, items: await speedItems(context) });
+  }
+  const [first] = readings;
+  const isFirstRight = first !== undefined && first.afterMs <= MENU_DUE_MS && checkedOf(first.items).join() === label;
+  const hasTwo = readings.some((reading) => checkedOf(reading.items).length > 1);
+  const describe = () => readings.map((reading) => `menu read ${reading.afterMs} ms after the status bar changed: ${describeItems(reading.items)}`).join("\n");
+  return { isMet: isFirstRight && !hasTwo, describe };
 }
 
 const checkedOf = (items: TrayItem[]) => items.filter((item) => item.isChecked).map((item) => item.label);
@@ -48,10 +56,10 @@ export async function stepTray(context: ScenarioContext, app: AppSession): Promi
   context.record.verify(LIM.trayMenu, { isMet: isListed && checkedOf(before).join() === "1 MB/s", observed: describeItems(before), evidence: [menuNote] });
   const callMs = await chooseInTray(context, "10 MB/s");
   const shown = await waitForLimitText(app, "Speed limit: 10 MB/s", 1_000);
-  const menu = await settledMenu(context, "10 MB/s");
+  const menu = await watchedMenu(context, "10 MB/s", Date.now());
   const shots = await context.evidence.step("step3-tray-choice", app);
   const observed = `the tray's clicked event for 10 MB/s took ${callMs} ms to send\nstatus bar: "${shown.shown}" ${shown.afterMs} ms after\n${menu.describe()}`;
-  context.record.verify(LIM.trayChoice, { isMet: shown.shown === "Speed limit: 10 MB/s" && menu.isSettled, observed, evidence: shots });
+  context.record.verify(LIM.trayChoice, { isMet: shown.shown === "Speed limit: 10 MB/s" && menu.isMet, observed, evidence: shots });
 }
 
 type WindowLook = { inner: string; amount: string; unit: string };
@@ -85,11 +93,11 @@ export async function stepWindow(context: ScenarioContext, app: AppSession): Pro
   const isClosed = await waitFor("the Custom… window closed", 2_000, async () => ((await app.browser.getWindowHandles()).includes(handle) ? undefined : true)).catch(() => false);
   await app.browser.switchToWindow(main);
   const shown = await waitForLimitText(app, "Speed limit: 2.5 MB/s", 1_000);
-  const menu = await settledMenu(context, "Custom…");
+  const menu = await watchedMenu(context, "Custom…", Date.now());
   shots.push(...(await context.evidence.step("step3-custom-set", app)));
   const isLook = look.inner === "360 × 230" && look.amount === "10" && look.unit === "MB/s";
   const observed = `window: inner ${look.inner}, outer ${outer.width} × ${outer.height}; field "${look.amount}" with "${look.unit}"\nafter 2.5 and Enter: closed ${isClosed}; status bar "${shown.shown}" ${shown.afterMs} ms after\n${menu.describe()}`;
-  const isMet = isLook && isClosed && shown.shown === "Speed limit: 2.5 MB/s" && menu.isSettled;
+  const isMet = isLook && isClosed && shown.shown === "Speed limit: 2.5 MB/s" && menu.isMet;
   context.record.verify(LIM.window, { isMet, observed, evidence: shots });
 }
 

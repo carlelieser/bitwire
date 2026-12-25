@@ -35,7 +35,9 @@ to `qa-base`.
     **Unlimited**, the presets from Settings → Limits, **Custom…** (small
     window with a number field and KB/s or MB/s); the active choice is
     checked."; "A choice calls `engine.setLimits`"; "The menu follows
-    `engine.limits`"
+    `engine.limits`"; P-123: "at once" is when `engine.limits` arrives,
+    within 100 ms, as the status bar; two limits are never checked
+    together, even briefly
   - D8 §F-5.1 Tray and menu bar, Speed limit: "**Custom…** opens a window
     of its own, 360 pt wide and 230 pt high, in front, one at a time. It
     holds a number field, taking decimals, and a KB/s or MB/s choice,
@@ -90,15 +92,16 @@ to `qa-base`.
      - Check 3.1 [D7]: the Speed limit submenu lists Unlimited, 1 MB/s,
        5 MB/s, 10 MB/s, Custom…; only 1 MB/s is checked.
      - Check 3.2 [D7, D3]: the status bar reads `Speed limit: 10 MB/s`
-       within 1 s of the event being sent; within 5 s only 10 MB/s is
-       checked. The menu is read at once and until then, and both readings
-       and the time are reported.
+       within 1 s of the event being sent; the tray menu, read from the
+       moment the status bar changed and for 2 s after, has only 10 MB/s
+       checked in its first reading, begun within 100 ms, and never two
+       limits checked (P-123). Every reading is reported with its time.
   10. Choose Custom… in the tray; in its window type `2.5`, press Enter;
       read the tray menu.
       - Check 3.3 [D8]: a window opens whose page is 360 × 230, holding
         `10` and MB/s; Enter closes it; the status bar reads
-        `Speed limit: 2.5 MB/s` within 1 s; within 5 s only Custom… is
-        checked.
+        `Speed limit: 2.5 MB/s` within 1 s; the tray menu, read as in 3.2,
+        has only Custom… checked within 100 ms and never two checked.
   11. Kill the engine (`kill -KILL`); read the control while the
       engine-stopped banner shows, bound 2 s.
       - Check 4.1 [D9]: the control is disabled.
