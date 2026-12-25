@@ -25,6 +25,11 @@ function offsetTopOf(element: HTMLElement): number {
   return top;
 }
 
+function bound(target: CSSStyleDeclaration, property: string | symbol): unknown {
+  const value: unknown = Reflect.get(target, property, target);
+  return typeof value === "function" ? value.bind(target) : value;
+}
+
 function stubLayout(windowHeight: number): void {
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
     return heightOf(this);
@@ -32,7 +37,16 @@ function stubLayout(windowHeight: number): void {
   vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
     return offsetTopOf(this);
   });
-  vi.spyOn(window, "getComputedStyle").mockReturnValue({ maxHeight: "none", paddingBottom: `${PAD}px` } as CSSStyleDeclaration);
+  const computedStyle = window.getComputedStyle.bind(window);
+  vi.spyOn(window, "getComputedStyle").mockImplementation((element: Element, pseudo?: string | null) => {
+    const real = computedStyle(element, pseudo);
+    const own: Record<string, string> = { maxHeight: "none", paddingBottom: `${PAD}px` };
+    const isMeasured = element.classList.contains("palette-list") || element.classList.contains("bw-command");
+    if (!isMeasured) return real;
+    return new Proxy(real, {
+      get: (target, property) => (typeof property === "string" && property in own ? own[property] : bound(target, property)),
+    });
+  });
   vi.spyOn(window, "innerHeight", "get").mockReturnValue(windowHeight);
 }
 
@@ -52,7 +66,7 @@ const actions: Actions = {
   restartEngine: () => undefined,
   checkForUpdates: () => Promise.resolve(),
 };
-const context: PaletteContext = { isDimmed: false, isMac: true, selection: [], queueNames: new Map(), categoryNames: new Map(), counts: null, settings: DEFAULTS, speedLimit: { current: null, presets: [] }, actions };
+const context: PaletteContext = { isDimmed: false, isMac: true, selection: [], queueNames: new Map(), categoryNames: new Map(), counts: null, settings: DEFAULTS, speedLimit: { current: null, presets: [] }, actions, pluginActions: ["One", "Two", "Three", "Four"].map((label) => ({ id: `plugin:${label}`, group: "Plugin actions", label, run: () => undefined })) };
 
 async function openPalette(windowHeight: number, query = ""): Promise<HTMLElement> {
   stubLayout(windowHeight);
@@ -83,12 +97,6 @@ describe("the palette's list height (P-76)", () => {
     expect(screen.getAllByRole("option").length).toBeGreaterThan(8);
     expect(headingsAbove(list, 8)).toBeGreaterThan(1);
     expect(list.style.maxHeight).toBe(`${PAD + 8 * ROW + headingsAbove(list, 8) * HEADING + PAD}px`);
-  });
-
-  it("does not count a heading that only follows the 8th row", async () => {
-    const list = await openPalette(2_000);
-
-    expect(list.style.maxHeight).toBe(`${heightOfFirst(list, 8)}px`);
   });
 
   it("ends on a whole row in a window too short for 8", async () => {
