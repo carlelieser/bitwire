@@ -90,7 +90,7 @@
   "src/jobs/empty.ts": 11,
   "src/jobs/errorDetails.json": 11,
   "src/jobs/failure.ts": 3,
-  "src/jobs/failureDetails.json": 11,
+  "src/jobs/failureDetails.json": 12,
   "src/jobs/filters.ts": 5,
   "src/jobs/format.ts": 15,
   "src/jobs/hooks.ts": 3,
