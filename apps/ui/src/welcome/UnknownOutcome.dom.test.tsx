@@ -20,7 +20,7 @@ describe("a welcome step's write whose outcome is unknown", () => {
 
     const shown = [...document.querySelectorAll(".welcome-refused .bw-inline-alert")].map((alert) => [alert.getAttribute("data-severity"), alert.textContent]);
     expect(shown).toEqual([
-      ["warning", `Bitwire lost its connection to the engine before hearing back, so Downloads folder's choices may or may not have been saved. Check them once Bitwire reconnects.`],
+      ["warning", `Bitwire lost its connection to the engine before hearing back, so the choices on the Download folder step may or may not have been saved. Check them once Bitwire reconnects.`],
     ]);
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
   });

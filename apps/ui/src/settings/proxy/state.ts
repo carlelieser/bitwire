@@ -97,7 +97,13 @@ export function createProxyState(engine: EngineSettingsStore) {
     hostText: () => hold.typed().host ?? keys()?.host ?? "",
     portText: () => String(hold.typed().port ?? keys()?.port ?? ""),
     problemOf: refusals.problemOf,
+    unsentOf: refusals.unsentOf,
     edited: refusals.edited,
+    /** `Esc` in the host or port: what was typed and its refusal go, and the value in force comes back. */
+    discard: (field: "host" | "port") => {
+      refusals.edited(field);
+      hold.drop(field === "host" ? { host: hold.typed().host } : { port: hold.typed().port });
+    },
     ...actions,
   };
 }
