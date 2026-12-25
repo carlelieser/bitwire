@@ -94,8 +94,12 @@ fn reason(job: &JobRecord, shown: &mut Shown) -> (Option<PausedReason>, Option<J
 impl DiskFullView {
     fn new(full: &DiskFull, shown: &mut Shown) -> Self {
         Self {
-            volume: shown.given(JobText::DiskFullVolume, &full.volume),
+            volume: full
+                .volume
+                .as_ref()
+                .map(|volume| shown.given(JobText::DiskFullVolume, volume)),
             needed_bytes: full.needed_bytes,
+            data_folder: full.is_data_folder,
         }
     }
 }

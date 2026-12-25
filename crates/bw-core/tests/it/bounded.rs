@@ -64,7 +64,7 @@ fn a_log_entry_stored_before_the_bounds_is_cut_as_it_is_read_and_says_so() {
 fn given_texts(job: &JobRecord, full: &DiskFull, asked: &AuthChallenge, answer: &ProbeResponse) {
     let _: &Option<Message> = &job.error_message;
     let _: &Option<Label> = &job.mime;
-    let _: &Label = &full.volume;
+    let _: &Option<Label> = &full.volume;
     let _: &OriginText = &asked.origin;
     let _: &Option<OriginText> = &answer.answered_by;
 }

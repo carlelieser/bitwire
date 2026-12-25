@@ -11,18 +11,12 @@ use bw_testkit::fakes::{MemoryState, MemoryStorage};
 const AVAILABLE: u64 = 100_000;
 
 fn shortfall() -> DiskFull {
-    DiskFull {
-        volume: Label::cut("Backup"),
-        needed_bytes: Some(4 * BLOCK - AVAILABLE),
-    }
+    DiskFull::on(Label::cut("Backup"), Some(4 * BLOCK - AVAILABLE))
 }
 
 /// The volume, without the room it lacks.
 fn volume_only() -> DiskFull {
-    DiskFull {
-        volume: Label::cut("Backup"),
-        needed_bytes: None,
-    }
+    DiskFull::on(Label::cut("Backup"), None)
 }
 
 const FULL: State = State::Paused {

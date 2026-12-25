@@ -4,11 +4,12 @@
 //! batches a test picks, and can fail reads of the queues; and can hold,
 //! fail, or bound the reads a list view makes.
 
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use bw_core::ids::JobId;
-use bw_core::ports::StateWrite;
+use bw_core::ports::{StateErrorKind, StateWrite};
 use bw_testkit::fakes::MemoryState;
 use tokio::sync::watch;
 
@@ -36,6 +37,8 @@ pub struct GatedState {
     held: watch::Sender<usize>,
     is_released: watch::Sender<bool>,
     refused: Mutex<Option<Refusal>>,
+    refused_as: Mutex<StateErrorKind>,
+    data_folder: Mutex<Option<PathBuf>>,
     /// Reads of the queues still to fail.
     failing_queues_reads: AtomicUsize,
     /// Reads of jobs and what belongs to them, each counted once.
@@ -58,6 +61,8 @@ impl GatedState {
             held: watch::Sender::new(0),
             is_released: watch::Sender::new(false),
             refused: Mutex::new(None),
+            refused_as: Mutex::new(StateErrorKind::Io),
+            data_folder: Mutex::new(None),
             failing_queues_reads: AtomicUsize::new(0),
             job_reads: AtomicUsize::new(0),
             lists: lists::Lists::default(),
@@ -153,9 +158,23 @@ impl GatedState {
             .replace(Box::new(is_refused));
     }
 
+    /// Refuses, as a full disk, every batch with a write `is_refused` picks.
+    pub fn fill_with(&self, is_refused: impl Fn(&StateWrite) -> bool + Send + Sync + 'static) {
+        *self.refused_as.lock().expect("refusal kind") = StateErrorKind::NoSpace;
+        self.refuse_batches_with(is_refused);
+    }
+
     /// Stores every batch again.
     pub fn accept_batches(&self) {
         self.refused.lock().expect("refusal").take();
+    }
+
+    pub fn kept_in(&self, folder: PathBuf) {
+        self.data_folder.lock().expect("data folder").replace(folder);
+    }
+
+    fn refusal_kind(&self) -> StateErrorKind {
+        *self.refused_as.lock().expect("refusal kind")
     }
 
     /// The next `count` reads of the queues fail, as a failing disk.

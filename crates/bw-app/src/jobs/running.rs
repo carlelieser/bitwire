@@ -11,7 +11,7 @@ use bw_core::ports::StateWrite;
 use tokio::sync::watch;
 
 use super::Jobs;
-use crate::log;
+use crate::{AppError, log};
 use crate::progress::Progress;
 
 /// The running jobs' progress, and how many there are, which the
@@ -31,6 +31,39 @@ impl Default for Running {
 }
 
 impl Jobs {
+    /// Stores each job's completed bytes, with its segment map when it has
+    /// one and the log entries its connections noted, in one transaction.
+    /// Jobs removed meanwhile are skipped, and a held job keeps its held state.
+    pub async fn checkpoint(
+        &self,
+        entries: Vec<(Arc<Progress>, u64, Vec<StateWrite>)>,
+    ) -> Result<(), AppError> {
+        let _guard = self.lock.lock().await;
+        let mut writes = Vec::new();
+        let mut taken = Vec::new();
+        for (progress, completed_bytes, extra) in entries {
+            let mut job = match self.get(progress.job).await {
+                Ok(job) => job,
+                Err(AppError::UnknownJob(_)) => continue,
+                Err(error) => {
+                    taken.into_iter().for_each(Waiting::restore);
+                    return Err(error);
+                }
+            };
+            job.completed_bytes = completed_bytes;
+            writes.push(StateWrite::put_job(job));
+            writes.extend(extra);
+            let waiting = Waiting::take(Some(Arc::clone(&progress)));
+            writes.extend(waiting.writes(progress.job));
+            taken.push(waiting);
+        }
+        let stored = self.write(writes).await;
+        if stored.is_err() {
+            taken.into_iter().for_each(Waiting::restore);
+        }
+        stored
+    }
+
     pub fn track(&self, progress: Arc<Progress>) {
         let mut running = self.running();
         running.insert(progress.job, progress);

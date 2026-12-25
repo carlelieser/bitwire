@@ -118,6 +118,11 @@ pub struct ErrorData {
     /// `storage`: what went wrong on disk.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub storage: Option<StorageErrorKind>,
+    /// `storage` `no_space` from Bitwire's own database: the volume of its
+    /// data folder, as `DiskFullView.volume` names one; absent when the
+    /// engine could not tell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub volume: Option<String>,
     /// `invalid_input` and `invalid_params`: the parameter that was refused.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub field: Option<ErrorField>,
@@ -235,6 +240,7 @@ impl ErrorData {
             error: None,
             taken_name: None,
             storage: None,
+            volume: None,
             field: None,
             path: None,
             rule: None,

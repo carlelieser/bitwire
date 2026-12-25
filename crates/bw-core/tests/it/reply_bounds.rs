@@ -76,10 +76,7 @@ fn worst(state: State) -> JobRecord {
         directory: Some(root().join(control(PAST * MAX_DIRECTORY_BYTES))),
         error_message: Some(Message::cut(control(MAX_MESSAGE_BYTES + 1))),
         error_challenge: Some(worst_challenge()),
-        disk_full: Some(DiskFull {
-            volume: Label::cut(control(MAX_LABEL_BYTES + 1)),
-            needed_bytes: Some(u64::MAX),
-        }),
+        disk_full: Some(DiskFull::on(Label::cut(control(MAX_LABEL_BYTES + 1)), Some(u64::MAX))),
         mime: Some(Label::cut(control(MAX_LABEL_BYTES + 1))),
         category: control(CATEGORY_ID_CHARS),
         ..record(state)

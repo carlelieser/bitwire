@@ -25,10 +25,7 @@ fn given_long(job: JobRecord) -> JobRecord {
     JobRecord {
         error_message: Some(Message::cut("é".repeat(MAX_MESSAGE_BYTES))),
         mime: Some(Label::cut(format!("text/{}", "x".repeat(MAX_LABEL_BYTES)))),
-        disk_full: Some(DiskFull {
-            volume: Label::cut("v".repeat(MAX_LABEL_BYTES + 1)),
-            needed_bytes: None,
-        }),
+        disk_full: Some(DiskFull::on(Label::cut("v".repeat(MAX_LABEL_BYTES + 1)), None)),
         ..job
     }
 }

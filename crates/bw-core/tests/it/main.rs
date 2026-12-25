@@ -13,6 +13,7 @@ mod categories;
 mod category_cases;
 mod client;
 mod credential_rules;
+mod data_folder_wire;
 mod entry_bounds;
 mod event_wire;
 mod filename;

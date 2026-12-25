@@ -26,6 +26,7 @@ impl<'a> Attempt<'a> {
             match jobs.apply(self.id, event, command).await {
                 Ok(_) => return Ok(()),
                 Err(AppError::NotAllowed { .. }) if jobs.is_being_removed(self.id) => {}
+                Err(AppError::DataFolderFull { .. }) => return Err(Halt::DataFolderFull),
                 Err(_) => return Err(Halt::Gone),
             }
         }

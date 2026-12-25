@@ -24,6 +24,8 @@ pub enum StateErrorKind {
     /// A write holds a path that is not valid Unicode, which no stored
     /// text names exactly, so nothing of the commit is written (#598).
     PathNotUnicode,
+    /// The disk under the store is full (SQLite's `SQLITE_FULL`).
+    NoSpace,
     Io,
 }
 
@@ -38,6 +40,7 @@ impl StateErrorKind {
             Self::InvalidQuery => "invalid_query",
             Self::Taken => "taken",
             Self::PathNotUnicode => "path_not_unicode",
+            Self::NoSpace => "no_space",
             Self::Io => "io",
         }
     }

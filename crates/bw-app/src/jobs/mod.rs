@@ -17,10 +17,10 @@ use tokio::sync::{Mutex, broadcast, watch};
 use crate::AppError;
 use crate::bandwidth::{Bandwidth, Paced};
 use crate::gateway::Gateway;
-use crate::progress::Progress;
 
 mod arrange;
 mod completion;
+mod full;
 mod held;
 mod many;
 mod placing;
@@ -33,7 +33,7 @@ mod write;
 pub(crate) use arrange::Edit;
 pub use arrange::Placement;
 pub(crate) use placing::Placed;
-use running::{Running, Waiting};
+use running::Running;
 
 /// Warnings kept for a log writer that falls behind.
 const WARNINGS_KEPT: usize = 16;
@@ -70,6 +70,7 @@ pub(crate) struct Jobs {
     running: Running,
     removing: removing::Removing,
     placing: placing::Placing,
+    full: full::StoreFull,
 }
 
 impl Jobs {
@@ -89,6 +90,7 @@ impl Jobs {
             running: Running::default(),
             removing: removing::Removing::default(),
             placing: placing::Placing::default(),
+            full: full::StoreFull::default(),
         }
     }
 
@@ -101,6 +103,9 @@ impl Jobs {
     }
 
     pub async fn get(&self, id: JobId) -> Result<JobRecord, AppError> {
+        if let Some(held) = self.held_state(id) {
+            return Ok(held);
+        }
         self.state.job(id).await?.ok_or(AppError::UnknownJob(id))
     }
 
@@ -109,7 +114,8 @@ impl Jobs {
     /// store reads both at once.
     pub async fn with_log(&self, id: JobId, after: Option<u64>) -> Result<(JobRecord, JobLog), AppError> {
         let read = self.state.job_with_log(id, after).await?;
-        read.ok_or(AppError::UnknownJob(id))
+        let (job, log) = read.ok_or(AppError::UnknownJob(id))?;
+        Ok((self.held_state(id).unwrap_or(job), log))
     }
 
     /// Moves the job through `event`, stores it, and publishes the change.
@@ -190,34 +196,6 @@ impl Jobs {
         let _guard = self.lock.lock().await;
         let job = self.get(id).await?;
         Ok(Paced::new(&self.bandwidth, &job, protocol))
-    }
-
-    /// Stores each job's completed bytes, with its segment map when it has
-    /// one and the log entries its connections noted, in one transaction.
-    /// Jobs removed meanwhile are skipped.
-    pub async fn checkpoint(
-        &self,
-        entries: Vec<(Arc<Progress>, u64, Vec<StateWrite>)>,
-    ) -> Result<(), AppError> {
-        let _guard = self.lock.lock().await;
-        let mut writes = Vec::new();
-        let mut taken = Vec::new();
-        for (progress, completed_bytes, extra) in entries {
-            let Some(mut job) = self.state.job(progress.job).await? else {
-                continue;
-            };
-            job.completed_bytes = completed_bytes;
-            writes.push(StateWrite::put_job(job));
-            writes.extend(extra);
-            let waiting = Waiting::take(Some(Arc::clone(&progress)));
-            writes.extend(waiting.writes(progress.job));
-            taken.push(waiting);
-        }
-        let stored = self.write(writes).await;
-        if stored.is_err() {
-            taken.into_iter().for_each(Waiting::restore);
-        }
-        stored.map_err(AppError::from)
     }
 
     /// Stores a write that does not touch a job's row, such as `DeleteJob`.

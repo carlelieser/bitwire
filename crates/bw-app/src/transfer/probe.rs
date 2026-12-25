@@ -13,7 +13,7 @@ use super::remote::Remote;
 use crate::actor::Halt;
 use crate::caps::{HostCaps, Permit};
 use crate::gateway::Probing;
-use crate::halt::protocol_failure;
+use crate::halt::{gone, protocol_failure};
 use crate::jobs::Change;
 use crate::plan::Plan;
 use crate::{category, log};
@@ -55,7 +55,7 @@ impl Attempt<'_> {
             notes: redirected.into_iter().collect(),
         };
         let jobs = &self.shared.jobs;
-        let stored = jobs.apply_change(self.id, change).await.map_err(|_| Halt::Gone)?;
+        let stored = jobs.apply_change(self.id, change).await.map_err(gone)?;
         if has_moved {
             jobs.events.publish(DomainEvent::JobUpdated {
                 job: self.id,
@@ -114,7 +114,7 @@ impl Attempt<'_> {
             ProtocolError::NeedsInput(_) => None,
         };
         let write = response_write(self.id, response);
-        self.shared.jobs.commit(vec![write]).await.map_err(|_| Halt::Gone)
+        self.shared.jobs.commit(vec![write]).await.map_err(gone)
     }
 }
 

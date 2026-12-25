@@ -23,9 +23,13 @@ use super::GatedState;
 impl StatePort for GatedState {
     async fn commit(&self, writes: Vec<StateWrite>) -> Result<Committed, StateError> {
         if self.is_refused(&writes) {
-            return Err(StateError::new(StateErrorKind::Io, crate::support::LEAKY_IO));
+            return Err(StateError::new(self.refusal_kind(), crate::support::LEAKY_IO));
         }
         self.inner.commit(writes).await
+    }
+
+    fn folder(&self) -> Option<std::path::PathBuf> {
+        self.data_folder.lock().expect("data folder").clone()
     }
 
     async fn queues(&self) -> Result<Vec<QueueRecord>, StateError> {

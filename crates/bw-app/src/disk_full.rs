@@ -12,14 +12,24 @@ use crate::jobs::Change;
 /// Pauses the job with `disk_full`, keeping what is known of the shortfall.
 pub(crate) async fn pause(shared: &Shared, id: JobId) {
     let shortfall = shortfall(shared, id).await;
+    paused(shared, id, shortfall).await;
+}
+
+/// No room needed is given: the engine can't know what the store needs.
+pub(crate) async fn pause_for_store(shared: &Shared, id: JobId) {
+    let full = DiskFull::data_folder(shared.jobs.data_volume().await);
+    paused(shared, id, Some(full)).await;
+}
+
+async fn paused(shared: &Shared, id: JobId, full: Option<DiskFull>) {
     let change = Change {
         event: Event::Pause(PauseReason::DiskFull),
         command: "job actor",
-        edit: move |job: &mut JobRecord| job.disk_full = shortfall,
+        edit: move |job: &mut JobRecord| job.disk_full = full,
         extra: Vec::new(),
         notes: Vec::new(),
     };
-    drop(shared.jobs.apply_change(id, change).await);
+    drop(shared.jobs.apply_or_hold(id, change).await);
 }
 
 /// Absent when the volume cannot be read. The room needed is what is
@@ -38,8 +48,5 @@ async fn shortfall(shared: &Shared, id: JobId) -> Option<DiskFull> {
         .map(|total| total.saturating_sub(job.completed_bytes) + store)
         .map(|remaining| remaining.saturating_sub(space.available_bytes))
         .filter(|needed| *needed > 0);
-    Some(DiskFull {
-        volume: Label::cut(space.volume),
-        needed_bytes,
-    })
+    Some(DiskFull::on(Label::cut(space.volume), needed_bytes))
 }
