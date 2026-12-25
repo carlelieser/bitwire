@@ -164,7 +164,7 @@ impl Attempt<'_> {
     /// Fetches every missing range over the job's connections; on a halt,
     /// releases the part.
     async fn transfer(&mut self, paced: Arc<Paced>, remote: Remote, prepared: &Prepared) -> Result<(), Halt> {
-        let host = hosts::key(&remote.source.locator).filter(|_| prepared.can_split);
+        let host = hosts::key(&remote.source.locator).filter(|_| prepared.can_split && !remote.is_private);
         let open_end = prepared.resource.size.unwrap_or(RangeRequest::OPEN_END);
         let missing = prepared.progress.coverage().missing(open_end);
         let (fetch, limits) = match self.fetching(paced, remote, prepared).await {

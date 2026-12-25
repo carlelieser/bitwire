@@ -2,6 +2,7 @@
 //! file (CONTRIBUTING.md, "Tests").
 
 mod boot;
+mod capture_token;
 mod config_dir;
 mod config_open;
 mod crash_folder;

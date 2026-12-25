@@ -53,6 +53,7 @@ fn row_form(new: &NewJob, start: AddStart) -> BTreeMap<String, Value> {
         ("request", Some(Value::from_iter(request_form(&new.context)))),
         ("facts", facts_form(&new.facts)),
         ("paused", (start == AddStart::Paused).then_some(json!(true))),
+        ("private", new.is_private_download.then_some(json!(true))),
     ];
     given(fields)
 }

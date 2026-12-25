@@ -59,6 +59,8 @@ pub struct NewJob {
     pub key: Option<AddKey>,
     /// What its probe found, as the add dialog sent it.
     pub facts: Facts,
+    /// A private download (FEATURES F-7.3).
+    pub is_private_download: bool,
 }
 
 impl From<AddJob> for NewJob {
@@ -74,6 +76,7 @@ impl From<AddJob> for NewJob {
             download_limit: None,
             key: None,
             facts: Facts::default(),
+            is_private_download: false,
         }
     }
 }

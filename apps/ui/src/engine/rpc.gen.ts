@@ -118,6 +118,10 @@ export interface AddOptions {
    */
   maxConnections?: number;
   /**
+   * Each job is a private download (FEATURES F-7.3); `false` when absent.
+   */
+  private?: boolean;
+  /**
    * Queue id; defaults to the default queue.
    */
   queue?: string;
@@ -1179,6 +1183,11 @@ export interface JobView {
    */
   isCategoryChosen: boolean;
   /**
+   * A private download (FEATURES F-7.3), as chosen when it was added.
+   * Absent when false.
+   */
+  isPrivate?: boolean;
+  /**
    * The failure the job waits to retry: set exactly while `state` is
    * `waiting` with `retryAt` set after a failed attempt. Absent for a
    * wait for the network, and for a job stored before it was kept.
@@ -1492,6 +1501,10 @@ export interface OptionsChange {
    * 1 to 32 concurrent range requests, or `null` for `connections.per_job`.
    */
   maxConnections?: number | null;
+  /**
+   * In a `job.add` entry, its own `private`, over the shared one; `job.update` refuses it.
+   */
+  private?: boolean;
   /**
    * Replaces the shared referrer, or `null` to send none.
    */
@@ -2210,7 +2223,8 @@ export interface SameAdd {
 }
 
 /**
- * What a connection may call (ARCHITECTURE §9.1).
+ * What a connection may call (ARCHITECTURE §9.1). Scopes are not ordered:
+ * a token carries the set of them it may be granted.
  */
 export type Scope = "capture" | "read" | "control" | "admin";
 
@@ -2520,6 +2534,12 @@ export type Verification = "verified" | "signed" | "unsigned";
  */
 export interface ApiHelloParams {
   client: ClientInfo;
+  /**
+   * The scope asked for. The engine grants it if it is one the token
+   * may be granted, and refuses the hello if not; when absent or `null`,
+   * the token's default.
+   */
+  scope?: Scope;
   token: string;
   /**
    * API versions the client speaks.

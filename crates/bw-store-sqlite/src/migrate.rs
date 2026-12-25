@@ -1,6 +1,7 @@
 //! Forward-only migrations, run in one transaction at startup
-//! (ARCHITECTURE §8.1). Before migrating an existing database, a copy is
-//! written to `<db>.pre-<schema>`; the two newest copies are kept.
+//! (ARCHITECTURE §8.1). Before migrating an existing database, a copy
+//! scrubbed of private downloads is written to `<db>.pre-<schema>`; the two
+//! newest copies are kept.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -9,6 +10,8 @@ use bw_core::ports::{StateError, StateErrorKind};
 use rusqlite::{Connection, OptionalExtension};
 
 use crate::codec::state_error;
+#[path = "scrub.rs"]
+mod scrub;
 
 mod embedded {
     refinery::embed_migrations!("migrations");
@@ -94,8 +97,12 @@ fn checked_schemas(connection: &Connection) -> Result<(u32, u32), StateError> {
 }
 
 /// Brings the database at `path` to [`latest_schema`], refusing newer
-/// ones and histories with a gap.
+/// ones and histories with a gap, after deleting any copy a crash left
+/// unscrubbed.
 pub fn migrate(connection: &mut Connection, path: Option<&Path>) -> Result<(), StateError> {
+    if let Some(path) = path {
+        scrub::remove_leftovers(path)?;
+    }
     let (current, latest) = checked_schemas(connection)?;
     if current == latest {
         return Ok(());
@@ -128,14 +135,14 @@ pub fn sql_path(path: &Path) -> Result<&str, StateError> {
     })
 }
 
-fn back_up(connection: &Connection, path: &Path, schema: u32) -> Result<(), StateError> {
+/// Writes the backup of `schema`, scrubbed of private downloads, before
+/// the database at `path` migrates away from it.
+pub(crate) fn back_up(connection: &Connection, path: &Path, schema: u32) -> Result<(), StateError> {
     sql_path(path)?;
-    let target = backup_path(path, schema);
-    let target = sql_path(&target)?;
-    let _ = fs::remove_file(target);
-    connection
-        .execute("VACUUM INTO ?1", [target])
-        .map_err(state_error)?;
+    let copy = scrub::copy_path(path, schema);
+    scrub::write_copy(connection, &copy)?;
+    scrub::scrub(&copy)?;
+    scrub::seal(&copy, &backup_path(path, schema))?;
     prune_backups(path);
     Ok(())
 }

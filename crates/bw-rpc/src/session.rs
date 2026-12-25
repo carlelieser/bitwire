@@ -2,9 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use bw_core::api::events::{EVENT_KINDS, SubscribeParams, SubscribeResult, UnsubscribeParams};
-use bw_core::api::{
-    ErrorKind, HelloParams, HelloResult, Id, Request, Response, RpcError, Scope, select_version,
-};
+use bw_core::api::{ErrorKind, Id, Request, Response, RpcError, Scope};
 use serde_json::Value;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
@@ -16,6 +14,9 @@ use crate::{
 };
 
 mod apart;
+mod hello;
+#[cfg(test)]
+mod hello_tests;
 mod probes;
 #[cfg(test)]
 mod scope_tests;
@@ -217,29 +218,6 @@ impl Session {
         task.abort();
         Ok(Value::Null)
     }
-
-    fn hello(&mut self, id: Option<&Id>, params: &Value) -> Outcome {
-        if id.is_none() {
-            return Err(RpcError::new(
-                ErrorKind::InvalidRequest,
-                "api.hello must be a call, not a notification",
-            ));
-        }
-        let params: HelloParams = parse(params.clone())?;
-        if !same_secret(params.token.as_bytes(), self.config.token.as_bytes()) {
-            return Err(RpcError::new(ErrorKind::Unauthorized, "invalid token"));
-        }
-        let version = select_version(&params.versions)
-            .ok_or_else(|| RpcError::new(ErrorKind::VersionUnsupported, "no common API version"))?;
-        let scope = Scope::Admin;
-        self.scope = Some(scope);
-        reply(&HelloResult {
-            version,
-            engine: self.config.engine_version.clone(),
-            scope,
-            methods: catalog::served(scope),
-        })
-    }
 }
 
 impl Drop for Session {
@@ -255,11 +233,4 @@ fn respond(id: Id, outcome: Outcome) -> Response {
         Ok(result) => Response::success(Some(id), result),
         Err(error) => Response::failure(Some(id), error),
     }
-}
-
-/// Compares without stopping at the first difference, so timing does not
-/// reveal how much of a guessed token was right.
-fn same_secret(given: &[u8], expected: &[u8]) -> bool {
-    let differences = given.iter().zip(expected).fold(0, |acc, (a, b)| acc | (a ^ b));
-    given.len() == expected.len() && differences == 0
 }

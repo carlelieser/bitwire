@@ -15,6 +15,8 @@ pub(super) struct Remote {
     pub context: RequestContext,
     /// The job's own connection limit, if it has one.
     pub max_connections: Option<usize>,
+    /// A private download, whose host learns nothing from it.
+    pub is_private: bool,
 }
 
 impl Attempt<'_> {
@@ -40,6 +42,7 @@ impl Attempt<'_> {
             source,
             context,
             max_connections: job.max_connections.map(usize::from),
+            is_private: job.is_private_download,
         })
     }
 }

@@ -1,7 +1,7 @@
 //! Composition root that wires adapters into the application and RPC layers.
 //!
 //! Boot order matters: the data-folder lock is taken before anything else
-//! is touched, so a second engine fails without rotating the token or
+//! is touched, so a second engine fails without rotating the tokens or
 //! opening the database.
 
 mod config;
@@ -64,13 +64,14 @@ impl Engine {
         let config_warning = ConfigWarning::of(&layers.file, &layers.state);
         let data = open_data(data_dir, &own).await?;
         let (app, events, lifecycle) = wiring::app(data, config.download_dir.clone(), layers).await?;
-        let token = token::rotate(data_dir).map_err(io_error("write", own.join(paths::TOKEN)))?;
+        let tokens = token::rotate(&own)?;
         let listener = Listener::bind(config.endpoint()).map_err(io_error("listen on", roots.endpoint()))?;
         let record = own.join(paths::ENDPOINT_RECORD);
         token::record_endpoint(record.full(), config.endpoint()).map_err(io_error("write", record))?;
         let shutdown = watch::Sender::new(false);
         let server_config = Arc::new(ServerConfig {
-            token,
+            token: tokens.session,
+            capture_token: tokens.capture,
             engine_version: env!("CARGO_PKG_VERSION").to_owned(),
             schema_version: bw_store_sqlite::latest_schema(),
             engine: app.clone(),

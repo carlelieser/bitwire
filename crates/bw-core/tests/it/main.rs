@@ -38,6 +38,7 @@ mod plugin_kv;
 mod ports;
 mod probe_response;
 mod proxy_routes;
+mod queued_record;
 mod reply_bounds;
 mod request_rules;
 mod request_view;

@@ -238,7 +238,7 @@ Job *───1 Profile
 
 | Entity        | Key fields                                                                                   |
 | ------------- | -------------------------------------------------------------------------------------------- |
-| `Job`         | `id: JobId (ULID)`, `gid: u64` (random; aria2 shim handle), `queue_id`, `input: Locator`, `options`, `state`, `priority`, `is_private`, `tags`, `meta` (namespaced key/value set by adapters), `category` (a category's id, FEATURES F-3.3), `is_category_chosen` (the person set it), `is_folder_by_category` (its folder follows the category until the file is named), `created_at`, `error` |
+| `Job`         | `id: JobId (ULID)`, `gid: u64` (random; aria2 shim handle), `queue_id`, `input: Locator`, `options`, `state`, `priority`, `is_private_download` (a private download, FEATURES F-7.3; a torrent's BEP 27 flag keeps `is_private` inside the torrent's own metadata types, so the two never share a type), `tags`, `meta` (namespaced key/value set by adapters), `category` (a category's id, FEATURES F-3.3), `is_category_chosen` (the person set it), `is_folder_by_category` (its folder follows the category until the file is named), `created_at`, `error` |
 | `Resource`    | `id`, `job_id`, `name`, `relative_path`, `size: Option<u64>`, `mime`, `validator`, `state`, `is_selected` |
 | `Source`      | `id`, `resource_id`, `locator`, `protocol` (adapter id), `health` (EWMA speed, error count), `request_context` ref |
 | `SegmentMap`  | Per-resource bitmap of completed blocks (block = 64 KiB) plus in-flight ranges, and a bitmap of blocks whose bytes failed a per-chunk checksum and are not written again yet (never complete) |
@@ -1707,7 +1707,13 @@ implementations where available.
   `wal_checkpoint(TRUNCATE)`, and so does every open, for a commit a crash
   cut off before its checkpoint. The old context then leaves the database
   file and the WAL before the commit returns; a commit that only adds a
-  row leaves the WAL to the idle checkpoint. A checkpoint that cannot
+  row leaves the WAL to the idle checkpoint. A commit that deletes a
+  private download's row (FEATURES F-7.3), known through `DELETE …
+  RETURNING private_download`, erases as one that deletes a sealed
+  context does, with a request context or none: it merges the search
+  index, sets the mark below in its transaction, and runs the checkpoint.
+  No backup a migration writes holds a private download (below), so the
+  backup scrub has none to delete. A checkpoint that cannot
   finish, because it is busy or leaves frames behind, is never ignored.
   At open it does not refuse the open: the store opens, a scrub owed
   stays owed with its warning `credentials_scrub_owed`, and it is retried
@@ -1758,7 +1764,10 @@ implementations where available.
   removing a job with a context (0.83–0.93 ms against 0.21–0.24 ms
   without, release build, macOS, 200 removals) and about 0.2 ms to a
   `job.update` commit that replaces one (0.29–0.34 ms against
-  0.11–0.12 ms without, same conditions, 200 updates).
+  0.11–0.12 ms without, same conditions, 200 updates). The search
+  index's merge (`optimize`) that a private download's delete makes costs
+  about 50 ms and writes about the index's size at 100,000 rows; it stays,
+  to be revisited past about 250,000 rows.
 - A store write that meets `SQLITE_FULL` is `StateErrorKind::NoSpace`
   (#634); `SQLITE_IOERR*` stays `Io`, and a checkpoint that meets either
   is only logged, as above. The engine names a full disk under the store
@@ -1784,9 +1793,18 @@ implementations where available.
   without the volume.
 - Migrations embedded and versioned (`refinery`), forward-only, run in a
   transaction at startup. Before migrating, the engine writes
-  `bitwire.db.pre-<schema>` with `VACUUM INTO` and keeps the two newest.
-  A link login's move scrubs them in place and never deletes one
-  ([§7.3](#73-resume-and-validation)).
+  `bitwire.db.scrub-<schema>` with `VACUUM INTO` and opens that copy with
+  its journal in `DELETE` mode and `secure_delete` on. It deletes every
+  private download's rows from it (`jobs.private_download` not 0; every
+  table keyed by job id goes with the row), VACUUMs it, closes it, removes
+  any side file, writes it to disk, renames it `bitwire.db.pre-<schema>`,
+  and writes the folder to disk; it keeps the two newest. Only then does
+  it migrate, so a restore of that backup lacks the private downloads that
+  were in flight. A copy that cannot be scrubbed is deleted and the
+  migration refused, and every open first deletes any `bitwire.db.scrub-*`
+  a crash left. A copy from before schema v31 holds no private download.
+  A link login's move scrubs the kept backups in place and never deletes
+  one ([§7.3](#73-resume-and-validation)).
 - Migrations are numbered 1, 2, 3, … without a gap. A new migration takes
   main's highest number plus one at the time it merges, renumbered if main
   gained one meanwhile; numbers are never reserved for work in flight. The
@@ -1823,8 +1841,8 @@ implementations where available.
 | Table           | Purpose                                               |
 | --------------- | ----------------------------------------------------- |
 | `queues`        | Queue definitions and policies                        |
-| `jobs`          | Job rows, state, options (JSON; a save rewrites the keys this version reads, through the SQL function `bw_kept_options`, and keeps every other key, so a newer version's options outlive a save by an older one), tags, meta, timestamps, the job's place in the order jobs completed in (`completion_seq`, which only grows and never follows the clock: the last place handed out is the engine mark `history.completions`, written in the batch that completes the job, so a removed job's place is never handed out again; a mark the store cannot read goes on from the highest place a job holds or the clock belief's marks and readings name, which the engine log reports, and only then can the place of a removed newest job above all of those be handed out again) and when it started to age in the history (`ages_from`, set as it completes while the engine trusts the time through a hold of that run, otherwise by the first hold whose reading was first watched or followed after it completed, never earlier than `history.highest` or than its own `completed_at`, and `NULL` until then; `ageing_at`, the believed time that ageing started, before its own `completed_at` is applied, written with `ages_from` and read only to rebuild `history.highest` (a scan, as only store damage needs it); rows from before schema v22 are placed in the order they were stored and left `NULL`, so they start ageing at the first hold; FEATURES F-3.4) beside `completed_at`, the wall time it completed as people are shown it: both are stored because retention must not go by a wall clock that was wrong, and the display must not show a time the clock never read; two partial indexes over complete jobs, on the order and on the age, serve the retention pass, which reads only a job's id, order, and age, and only of the jobs past the policy, whether the job ignores `Content-Digest` (§7.6), and its category, whether the person set it, and whether its folder still follows it (FEATURES F-3.3); a row a migration left without a category gets one from the built-in rules as the store opens, and reads as those rules sort it should it still have none; `state_name` (the state without its details), `state_rank` (its place in a job's life, as `JobState::rank`), and `size_key` (the total size, -1 when unknown) are generated columns; `name_key` (the name as it sorts, through the SQL function `bw_sort_name`) and `checksum_key` (what the job's checksums found, as `checksum_rank`) are kept by triggers on `jobs` and `checksums`, so no write leaves them stale. A change to how names fold for sorting ships a migration that fills `name_key` again. Each filter and sort of the job list has an index ending in `id` (state, state then time added, state rank, queue, category, time added, size, name, checksum, and `jobs_by_position` from schema v2), so a page is read from its cursor on; the input has one too (`jobs_by_input`, schema v19), which the duplicate check of an add reads, and from schema v25 the add key (`add_key`, the key of the `job.add` row that added the job, with `add_fingerprint`, the SHA-256 of that row's canonical form, §9.2), under the partial unique index `jobs_by_add_key` where the key is not null; only the add's own write sets them, so no later save of the job changes them, and they go with the row; and `job.counts` reads the indexes of the stored state (`jobs_by_stored_state`, schema v19, as an index of the generated `state_rank` cannot cover a read), queue, and category; filters that keep 2,000 jobs or fewer read their own index and sort what they keep. Ones that keep more walk the order's index, testing each job, in rounds of 4,000 jobs and then four times the last; before each next round the page counts its matches past the cursor up to that round's length, and when they are no more it reads them through their own index and sorts them instead. A page of a walk reads each round's first `n` index entries twice, to find its boundary and then to read its rows (`n` is 4,000, then 16,000, then 64,000); before each next round it counts the page's matches up to that round's length and one more (`n`+1 rows). A page that sorts reads its `M` matches twice more, once to count them and once to sort them: from the cursor where the order's column lets the filters' index seek it (id; time added or size when the filters bound it), otherwise from the index's start, so a match before the cursor is read again each time. A page that sorts after its first round reads at most `P` + 8,000 + 2`M` rows, `P` being the probe's, which reads the filters' index until it has 2,001 matches (none for a page whose filter index holds the order); each further round adds 3`n`+1. Every read of a search first reads all its matches from `jobs_fts`, so a search sorts them after its first round: it reads `P` + 8,000 rows and then the jobs it sorts (FEATURES F-3.4). A list (`job.list`) reads its page through the same walk one job past its limit, to learn whether more follow, and its cursor holds the key the store sorted its last job at; a page of ids alone (`fields: "ids"`) runs the same rounds, reading `id` and the order's column rather than the job rows and their checksums. A list with `ids` never walks and runs no probe: it reads the named rows by their primary key, in key order when listed by id and otherwise sorted in the order asked, so it reads about as many rows as it names |
-| `jobs_fts`      | Contentless FTS5 index of each job's search words (FEATURES F-3.4), space-separated, so the `ascii` tokenizer splits only where the engine did; triggers write it through the SQL function `bw_search_words`, which the store registers on its connection. A change to that rule ships a migration that indexes every job again. A `job.list` with `ids` reads the named rows by id and tests each query word against `bw_search_words` of the row, the words the index holds, as FTS5 merges a prefix term's whole doclist even for one rowid |
+| `jobs`          | Job rows, state, options (JSON; a save rewrites the keys this version reads, through the SQL function `bw_kept_options`, and keeps every other key, so a newer version's options outlive a save by an older one), tags, meta, timestamps, the job's place in the order jobs completed in (`completion_seq`, which only grows and never follows the clock: the last place handed out is the engine mark `history.completions`, written in the batch that completes the job, so a removed job's place is never handed out again; a mark the store cannot read goes on from the highest place a job holds or the clock belief's marks and readings name, which the engine log reports, and only then can the place of a removed newest job above all of those be handed out again) and when it started to age in the history (`ages_from`, set as it completes while the engine trusts the time through a hold of that run, otherwise by the first hold whose reading was first watched or followed after it completed, never earlier than `history.highest` or than its own `completed_at`, and `NULL` until then; `ageing_at`, the believed time that ageing started, before its own `completed_at` is applied, written with `ages_from` and read only to rebuild `history.highest` (a scan, as only store damage needs it); rows from before schema v22 are placed in the order they were stored and left `NULL`, so they start ageing at the first hold; FEATURES F-3.4) beside `completed_at`, the wall time it completed as people are shown it: both are stored because retention must not go by a wall clock that was wrong, and the display must not show a time the clock never read; two partial indexes over complete jobs, on the order and on the age, serve the retention pass, which reads only a job's id, order, and age, and only of the jobs past the policy, whether the job ignores `Content-Digest` (§7.6), and its category, whether the person set it, and whether its folder still follows it (FEATURES F-3.3); a row a migration left without a category gets one from the built-in rules as the store opens, and reads as those rules sort it should it still have none; `state_name` (the state without its details), `state_rank` (its place in a job's life, as `JobState::rank`), and `size_key` (the total size, -1 when unknown) are generated columns; `name_key` (the name as it sorts, through the SQL function `bw_sort_name`) and `checksum_key` (what the job's checksums found, as `checksum_rank`) are kept by triggers on `jobs` and `checksums`, so no write leaves them stale. A change to how names fold for sorting ships a migration that fills `name_key` again. Each filter and sort of the job list has an index ending in `id` (state, state then time added, state rank, queue, category, time added, size, name, checksum, and `jobs_by_position` from schema v2), so a page is read from its cursor on; the input has one too (`jobs_by_input`, schema v19), which the duplicate check of an add reads, and from schema v25 the add key (`add_key`, the key of the `job.add` row that added the job, with `add_fingerprint`, the SHA-256 of that row's canonical form, §9.2), under the partial unique index `jobs_by_add_key` where the key is not null; only the add's own write sets them, so no later save of the job changes them, and they go with the row; from schema v31 whether the job is a private download (`private_download`, FEATURES F-7.3), which likewise only the add's own write sets, and any value but 0 reads as private; and `job.counts` reads the indexes of the stored state (`jobs_by_stored_state`, schema v19, as an index of the generated `state_rank` cannot cover a read), queue, and category; filters that keep 2,000 jobs or fewer read their own index and sort what they keep. Ones that keep more walk the order's index, testing each job, in rounds of 4,000 jobs and then four times the last; before each next round the page counts its matches past the cursor up to that round's length, and when they are no more it reads them through their own index and sorts them instead. A page of a walk reads each round's first `n` index entries twice, to find its boundary and then to read its rows (`n` is 4,000, then 16,000, then 64,000); before each next round it counts the page's matches up to that round's length and one more (`n`+1 rows). A page that sorts reads its `M` matches twice more, once to count them and once to sort them: from the cursor where the order's column lets the filters' index seek it (id; time added or size when the filters bound it), otherwise from the index's start, so a match before the cursor is read again each time. A page that sorts after its first round reads at most `P` + 8,000 + 2`M` rows, `P` being the probe's, which reads the filters' index until it has 2,001 matches (none for a page whose filter index holds the order); each further round adds 3`n`+1. Every read of a search first reads all its matches from `jobs_fts`, so a search sorts them after its first round: it reads `P` + 8,000 rows and then the jobs it sorts (FEATURES F-3.4). A list (`job.list`) reads its page through the same walk one job past its limit, to learn whether more follow, and its cursor holds the key the store sorted its last job at; a page of ids alone (`fields: "ids"`) runs the same rounds, reading `id` and the order's column rather than the job rows and their checksums. A list with `ids` never walks and runs no probe: it reads the named rows by their primary key, in key order when listed by id and otherwise sorted in the order asked, so it reads about as many rows as it names |
+| `jobs_fts`      | Contentless FTS5 index of each job's search words (FEATURES F-3.4), space-separated, so the `ascii` tokenizer splits only where the engine did; triggers write it through the SQL function `bw_search_words`, which the store registers on its connection. A change to that rule ships a migration that indexes every job again. A `job.list` with `ids` reads the named rows by id and tests each query word against `bw_search_words` of the row, the words the index holds, as FTS5 merges a prefix term's whole doclist even for one rowid. A contentless index (`contentless_delete`) only marks a deleted row, and keeps its words until its segments merge, which FTS5's `secure-delete` option, on from schema v31 (SQLite 3.44 or later), does not change; so a commit that deletes a private download's row also merges the index into one segment (`optimize`), about 50 ms for a synthetic index of 100,000 rows (SQLite 3.54.1, macOS), and the backup's scrub does too |
 | `resources`     | Resource metadata and validators                      |
 | `sources`       | Sources and health stats                              |
 | `segment_maps`  | Roaring bitmap per resource                           |
@@ -1988,22 +2006,37 @@ the file where it is.
 | Named pipe (owner-only DACL)           | Windows local clients       | Client SID check + session token       |
 | WebSocket over TLS (opt-in, v0.4)      | Remote clients, web UI      | Bearer token (scoped), optional mTLS   |
 
-The session token is written to `<data_dir>/rpc.token` (owner-only) and rotated
-on engine start. Each start replaces whatever is at `rpc.token` and `rpc.endpoint`:
-it unlinks the name, a link or a FIFO itself and never what a link points to, and
-then makes a new owner-only file. On stop, after it stops accepting and before it
-releases `engine.lock`, the engine removes both by name in the same way. A file it
-can't remove is logged as `client_file_left <name>` and doesn't fail the stop.
-Only the engine removes either file. A shell whose read of one is refused treats
-it as a leftover only once no process holds `engine.lock`; then Restart engine (or
-an automatic restart) starts the engine, whose start replaces it. While the lock
-is held, the refusal stands (#565).
+The engine writes two tokens on every start, before it listens, each 32
+random bytes in hex, owner-only, and replaced by the next start, so a token
+from an earlier start is refused: the session token, `<data_dir>/rpc.token`,
+which allows every scope, and the capture token, `<data_dir>/rpc.capture.token`,
+a different secret that allows `capture` alone. `api.hello` compares the token
+it is given with both, in full each time, and refuses any other token with the
+same `unauthorized` "invalid token". Scopes are not ordered: each token
+carries the set of scopes it may be granted and a default for a hello that
+asks for none. The session token may be granted `admin`, `read` or
+`capture`, by default `admin`; the capture token `capture` alone. A hello
+asking for a scope outside its token's set is refused `forbidden`. Local
+clients read `rpc.token` and have `admin` scope, except `bitwire-nmhost`,
+which reads only `rpc.capture.token`, with the check every client makes of
+the files the engine left (below), asks for `capture`, and reads the file
+again before each new connection, as a restarted engine has a new token. The
+host is not built yet: the engine hands out the capture scope, and no client
+asks for it.
 
-Local clients have `admin` scope, except `bitwire-nmhost`, which connects with
-the `capture` scope.
+Each start replaces whatever is at `rpc.token`, `rpc.capture.token` and
+`rpc.endpoint`: it unlinks the name, a link or a FIFO itself and never what a
+link points to, and then makes a new owner-only file. On stop, after it stops
+accepting and before it releases `engine.lock`, the engine removes all three by
+name in the same way. A file it can't remove is logged as `client_file_left
+<name>` and doesn't fail the stop. Only the engine removes these files. A shell
+whose read of one is refused treats it as a leftover only once no process holds
+`engine.lock`; then Restart engine (or an automatic restart) starts the engine,
+whose start replaces it. While the lock is held, the refusal stands (#565).
 
-The data folder, `rpc.token` and `rpc.endpoint` are set owner-only at creation,
-repaired at start, never loosened (`bw-private`). On Unix the folder is made
+The data folder, `rpc.token`, `rpc.capture.token` and `rpc.endpoint` are set
+owner-only at creation, repaired at start, never loosened (`bw-private`). On
+Unix the folder is made
 with mode `0700` and each file with `0600`, given to the call that makes it, so
 the umask can only take bits away; the folder is then set to `0700` exactly,
 whatever the umask took, and read back. On Windows each is made with a security
@@ -2015,7 +2048,7 @@ inherited from the folder above; files and folders later made in the data
 folder inherit those two entries. Paths given to those calls are made
 absolute, their separators, `.` and `..` resolved, then prefixed `\\?\` (a
 drive) or `\\?\UNC\` (a share), so a data folder deeper than 260 characters is
-made the same way. Both files are made anew at every engine start, an earlier
+made the same way. Each file is made anew at every engine start, an earlier
 one removed first, never opened in place. On Unix a folder missing above the
 data folder is made `0755`, whatever the umask (so under a umask of `077` too,
 where clients before made it `0700`), and read back, so a umask of `002` does
@@ -2187,7 +2220,7 @@ there or when its handle is checked again, since the engine's start removes
 it; #594); it changes nothing and makes nothing, so a folder
 others may only read is read, and the engine started then repairs it, and a
 folder not there is read as no engine. Each file the engine left there,
-`rpc.token` and `rpc.endpoint`, is opened through the checked folder's
+`rpc.token`, `rpc.capture.token` and `rpc.endpoint`, is opened through the checked folder's
 handle, never through a link (`O_NOFOLLOW`, and `O_NONBLOCK` so a FIFO cannot
 hold the open; on Windows `FILE_FLAG_OPEN_REPARSE_POINT`), and read only when
 what was opened is a regular file, the user's, and owner-only (`0600`, or the
@@ -2330,7 +2363,7 @@ Known limits:
 
 | Scope     | Allows                                                             |
 | --------- | ------------------------------------------------------------------ |
-| `capture` | `api.hello`, `engine.status`, `job.probe`, `job.add`, `job.refreshSource`, `capture.*` |
+| `capture` | `api.hello`, `engine.status`, `job.add`, `capture.*`              |
 | `read`    | All read methods and `events.*`                                    |
 | `control` | `read` + job, queue, and limit mutations                           |
 | `admin`   | Everything                                                         |
@@ -2339,9 +2372,13 @@ Known limits:
 
 JSON-RPC 2.0. Local IPC frames each message with a 4-byte big-endian length
 (max 16 MiB); WebSocket carries one message per text frame. The first call on
-a connection **MUST** be `api.hello { token, client, versions }`; the engine
-answers with the selected API version (currently `1`), its own version, the
-connection's scope, and `methods`, or fails with `version_unsupported`.
+a connection **MUST** be `api.hello { token, client, versions, scope? }`; the
+engine answers with the selected API version (currently `1`), its own version,
+the connection's scope, and `methods`, or fails with `version_unsupported`.
+`scope` is the scope asked for: the engine grants it if it is in the token's
+set (§9.1) and refuses the hello `forbidden` if not; without it, or with
+`null`, it grants the token's default. A `scope` that is none of the four is
+`invalid_params`. A refused hello opens no session.
 The engine closes a connection on which no `api.hello` has succeeded
 within 10 s of its accept, on every platform; a refused hello does not
 stop that wait.
@@ -4730,7 +4767,7 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 | Malicious filename (`../../.bashrc`)    | Sanitizer: the invisible characters of the text rule below, then separators, are stripped; the name is NFC-normalized; reserved names (`CON`, `NUL`, `COM0`–`COM9`, `COM¹`–`COM³`, `CONIN$`…, with any extension) and 8.3 short-name forms (`REPORT~1.PDF`: one to six characters of any script, `~` and digits, an extension of at most three) are tested on that form, a reserved name getting a `_` before it and a short-name form a `_` for its `~`, so it never opens the long-named file that short name stands for; trailing dots and spaces go; it is cut to 255 bytes at a character edge; and the rule runs again on its result until nothing changes, at most 8 times, past which the name is `download` |
 | Other local user controls engine        | Socket/pipe ACL + peer credential check + token                            |
 | Web page drives engine                  | No HTTP listener by default; remote mode requires TLS, token, and `Origin`/`Host` allowlist; deep links only prefill the add dialog |
-| Compromised browser extension           | `bitwire-nmhost` holds only the `capture` scope and accepts only the published extension IDs |
+| Compromised browser extension           | `bitwire-nmhost` holds only the `capture` scope, through `rpc.capture.token`, which may be granted no other scope (a hello asking for another is refused), and accepts only the published extension IDs; the host is not built yet, while the engine's capture token and scope are. Until the capture filter on `job.add` (A-102 A4, slice C3) is built, `job.add` under `capture` takes every field, any folder and overwrite included; the host (C7) ships after it. Processes of the same user are not isolated from one another: one can read `rpc.token` as well, so the scope limits what a compromised extension reaches through the host, not what a hostile local process can do |
 | Hostile plugin                          | WASM sandbox, capability grants, resource limits, signed packages          |
 | Plugin reaching the LAN or localhost    | Private, loopback, and link-local addresses refused unless granted `local` or typed by the user; checked on each resolved connection address (defeats DNS rebinding) |
 | Torrent peer or tracker on a non-public address | One table in bw-core (`special_addresses`) holds every block of IANA's IPv4 and IPv6 Special-Purpose Address Registries whose Globally Reachable is False, as of the dates in its doc comment and rechecked at each release ([RELEASING](RELEASING.md)), plus the deprecated 6to4 `2002::/16` (RFC 7526), IPv4-compatible `::/96` (RFC 4291) and site-local `fec0::/10` (RFC 3879) blocks, and multicast; an IPv4 address in `::ffff:0:0/96` or `64:ff9b::/96` is judged as IPv4; the peer filter and the tracker address check read that table, never a list of their own; the session's `ip_filter` is built from its exported ranges across the bridge, and tests read it back from libtorrent through accessors that only the adapter's `test-support` feature compiles, which `xtask check-bridge-symbols` confirms a release build lacks |
@@ -4745,6 +4782,7 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 | Tracker or peer aimed at another service | A tracker URL whose port is on the Fetch standard's blocked-port list is refused before it is looked up, and a peer a tracker's reply names on such a port, or below 1024, is dropped (`bw_core::net::BLOCKED_PORTS`); peers from DHT, PEX, LSD and a magnet link's `x.pe` are not yet held to the port list (TODO); downloads the person adds are not affected |
 | Torrent swarm reaching the LAN or localhost | Peers dialled or accepted only at public addresses and ports from 1024, whatever named them (tracker, DHT, PEX, LSD, `x.pe`); local addresses only for a torrent whose tracker is local (not yet: it waits for A-6's allow-list, and until then every local tracker is refused) or with `torrent.allow_local_peers`; the DHT stores at most one BEP 44 item of each kind for strangers (FEATURES F-2.10) |
 | Finished torrent file replaced at its path | No piece is sent from a file whose identity changed since it was verified: `StoragePort::open_finished` gives each finished file's size, modification time (in nanoseconds), and `FileIdentity` (device, file id, and change time; the volume serial number and 128-bit file id on Windows), which the job keeps from its finalize; a join that finds any of them changed rechecks that file's pieces before the session may serve them, without seed mode, and pieces that fail are fetched again. A replacement while the session runs is not watched for: that remainder is accepted, as peers' hash checks refuse bad data and the next join rechecks |
+| Private download left on disk           | Its row, and every row keyed by its id (request context, log, last response, add key), is deleted in the commit that records its end, with `secure_delete` on, the search index merged and the WAL truncated; a finished one a crash left is deleted as the engine starts; the backup written before a migration is scrubbed of finished and unfinished jobs; a removed one's journal row is not yet covered; its host learns no connection count (**Private downloads**, below) |
 
 **Invisible characters.** One rule, `bw_core::text::invisible`, removes
 every character of Unicode categories Cc, Cf, Zl, and Zp from untrusted
@@ -4894,6 +4932,64 @@ XChaCha20-Poly1305 under a key read from the file named by
 silently. Portable mode (F-7.2, not built) must not use the OS keychain:
 a key left there would outlive the portable folder on every host it ran
 on, so its secrets, the request-context key included, go in the vault.
+
+**Private downloads.** Whether a job is a private download (FEATURES
+F-7.3) is a column, `jobs.private_download` (schema v31), that the add
+sets and no later write changes; any value but 0 reads as private, so a
+damaged row fails closed. It is `is_private_download` on the record, and
+on the wire `job.add`'s `private`, shared or in an entry's own options
+(the entry's wins), and the view's `isPrivate`; `job.update` refuses it.
+Until it ends a private job is stored like any job, so it resumes after a
+restart and **Retry** works. Nothing about it persists after it ends
+except the downloaded file, and any trash item the person makes:
+- Its row is deleted in the transaction that records its end, through the
+  deletion `DeleteJob` and Forget use, which also erases its request
+  context, log, last response, and add key. The event of that end is
+  built from the batch before the row goes, so it still carries the name,
+  and no window is left for a crash. It takes no place in the completion
+  order. Before the engine serves a read, a start sweep deletes any
+  private row a previous run left complete.
+- `secure_delete` is on for every connection and FTS5's `secure-delete`
+  for `jobs_fts`; a commit that deletes a private row merges the search
+  index into one segment, which drops the row's words, marks the scrub
+  owed, and empties the WAL; one a reader holds back is retried by the
+  engine's scrub (§8.1).
+- Its host's profile is never written; reading one stays.
+- The backup written before a migration holds no private job (§8.1), of
+  finished and unfinished jobs; a removed one's journal row is not yet
+  covered.
+- Its add key and fingerprint go with the row, so once it is gone the
+  same link, and the same key, add again as new.
+- A finished one is held in memory only, in a bounded set of at most
+  1,000 entries never written to the store, the logs, or the crash
+  reports, which the list's search and counts include and the duplicate
+  checks leave out, until the person removes it or the engine stops,
+  with Re-download (not yet: a finished one leaves the list as it
+  completes, with `job.removed`).
+- Removing an unfinished one forgets it, deleting its partial data at
+  once, with Undo for 60 seconds that starts again from zero (not yet: it
+  is removed as any job is, so the removal journal keeps its file's path
+  until that work is done, outside the WAL truncation and the backup
+  scrub).
+- Its notifications never name it, and `job.state` says `isPrivate` (not
+  yet).
+- A private torrent stops its session for that torrent when its data is
+  complete, and does not seed (not yet: `job.add` refuses torrents).
+- No plugin event names it, and a plugin's add with `private` is refused
+  (not yet: the plugin `engine` import is refused).
+- Log lines about it carry its id alone, never its host (not yet: there is
+  no log file; the engine's warnings about it name its id).
+- The origin marker sets the quarantine flag without `kMDItemWhereFroms`,
+  and `ZoneId=3` with no `HostUrl` or `ReferrerUrl` (not yet: no origin
+  marker is written).
+
+Its limits: memory may be paged to swap by the OS. Bitwire does not lock it.
+OS backups and file-system snapshots taken while a private download runs,
+such as Time Machine's or APFS, btrfs, or ZFS snapshots, can copy a
+running private job's row and its partial file, and are outside
+Bitwire's reach, so they can keep its link and name; Bitwire does not
+exclude its data folder from them. A deleted file's blocks, such as a
+scrub copy's or a truncated WAL's, are left to the file system.
 
 ### 12.4 Configuration
 

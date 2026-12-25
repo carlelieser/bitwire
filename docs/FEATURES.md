@@ -1687,10 +1687,10 @@ A reconnect to the engine, or a restart from Start failed, keeps everything the 
 (Windows: `TerminateProcess`) to the process holding `engine.lock`; after 5
 more seconds, SIGKILL; then a fresh start and reconnect. Downloads resume
 from their last checkpoint. Progress shows in the banner as "Restarting
-engine…". A clean stop removes `rpc.token` and `rpc.endpoint`. When one of
-them is refused (a link, not a regular file, or open to others) and no
-process holds `engine.lock`, the fresh start goes ahead and the engine's start
-replaces both. While an engine holds the lock, the refusal stands as Start
+engine…". A clean stop removes `rpc.token`, `rpc.capture.token` and
+`rpc.endpoint`. When `rpc.token` or `rpc.endpoint` is refused (a link, not a
+regular file, or open to others) and no process holds `engine.lock`, the
+fresh start goes ahead and the engine's start replaces both. While an engine holds the lock, the refusal stands as Start
 failed. Bitwire itself never removes either file. Each press makes one try.
 
 | Place | Control | When |
@@ -4418,13 +4418,14 @@ binary. Credentials use the file vault; no browser integration is registered.
 - Bitwire collects no usage statistics and shows no switch for them while it has nowhere to send them. Should it gain a destination, sending statistics or crash reports becomes its own opt-in, off by default, with what is sent shown in plain words and a crash report shown in full before it goes.
 - "Forget job" removes its history row, request context, and audit events.
   What Bitwire writes to its logs (its log files, and its processes' output when another Bitwire process or the system keeps it as a log) and to the diagnostics bundle identifies a job by its id and host only, never its link's path, its name, a file's name, a header, or a sign-in name; a path of Bitwire's own is written there with the home folder as `~` (`%USERPROFILE%` on Windows). A message to the person, such as the engine's refusal to start, names the full path of the file it is about so they can find it; the app or the CLI that started the engine shows that message, and writes it to a log only with the home folder as `~`. A job's own log, shown in its Log tab, is the job's and is removed with it. What the CLI prints, a refusal's full path included, goes only where its output is sent: a terminal, a file, or a service manager's journal or mail when the person runs it from one.
-- Private jobs (`--private`): no history entry after completion, no host profile, no origin URL in the file marker. A filename template's `{counter}` still advances for a private download, which records that a file was named, never which. This is not built yet: until it is, `--private` is not an option, and every job keeps its history.
+- Private downloads (`--private`, or **Private download** in the add dialog, and every capture from a private browser window): Bitwire learns no settings for its site, and the file's origin marker records no link. When one finishes, nothing of it stays on disk: its row is deleted as it completes and is shown, with the lock, only until the person removes it or the engine stops; until it finishes it is kept like any download, so it can resume, and removing it forgets it. Copies your system makes of Bitwire's data folder while a private download runs, such as Time Machine backups or file-system snapshots, are outside Bitwire's reach and can keep its link and name. Its notifications never name it ("A private download finished.", "A private download failed."), and it never appears in Recent downloads. Whether a download is private is chosen when it is added. A private torrent stops when its data is complete and does not seed. A filename template's `{counter}` still advances for a private download, which records that a file was named, never which. This is built only in the engine's API so far: the add dialog, `--private` and private browser windows can't ask for one yet, a finished one leaves the list as soon as it completes, and its notifications still name it, and removing an unfinished one keeps its link and partial file until the removal can no longer be undone, as for any download.
 - Bitwire's data folder, which holds your downloads list, settings, sign-in token, logs, and crash reports, can be opened only by your own account on this computer: Bitwire makes it so when it starts, and doesn't start if it can't. When it doesn't start for its data folder, it says why, naming the folder, as the app's Start failed screen and the CLI's `error:` line:
   - "Bitwire can't use its data folder, {path}, because it belongs to another user of this computer."
   - "Bitwire didn't start because it couldn't make its data folder, {path}, private to your account: {reason}."
   - "Bitwire didn't start because its data folder, {path}, is on a drive that can't keep it private to your account. Choose a folder on another drive."
   - "Bitwire didn't start because other people on this computer can change its data folder, {path}. Choose a folder inside your home folder, or have its permissions set so only your account can change it."
 - **Accept:** after forgetting a job, its URL and filename appear nowhere in the database or logs; NFR-S7 verification passes.
+- **Accept:** after a private download finishes, its link and name appear nowhere in the data folder (the database, logs, and pre-migration backups included), and the saved file carries no origin link.
 
 ---
 

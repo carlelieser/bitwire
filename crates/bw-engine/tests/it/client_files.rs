@@ -1,9 +1,6 @@
-//! #565, the Architect's ruling on T1336: what the engine leaves for its
-//! clients, `rpc.token` and `rpc.endpoint`, dies with it. A clean stop
-//! removes both by name before the data folder is let go, so a leaked
-//! token dies with the engine; one that can't be removed is logged and
-//! the stop goes on. The next start replaces whatever is at either name,
-//! a link or a fifo itself, never what a link points to.
+//! #565: what the engine leaves for its clients dies with it, and the next
+//! start replaces a link or a fifo at those names, never what a link points
+//! to.
 #![cfg(unix)]
 
 use std::os::unix::fs::{FileTypeExt, PermissionsExt};
@@ -19,8 +16,12 @@ fn config(data_dir: &Path) -> EngineConfig {
     config
 }
 
-fn client_files(data_dir: &Path) -> [std::path::PathBuf; 2] {
-    [paths::token(data_dir), paths::endpoint_record(data_dir)]
+fn client_files(data_dir: &Path) -> [std::path::PathBuf; 3] {
+    [
+        paths::token(data_dir),
+        paths::capture_token(data_dir),
+        paths::endpoint_record(data_dir),
+    ]
 }
 
 fn assert_left(data_dir: &Path, left: bool) {
@@ -84,11 +85,8 @@ async fn a_client_file_that_cannot_be_removed_is_logged_and_the_stop_goes_on() {
     assert!(!paths::endpoint_record(&data_dir).exists());
 }
 
-/// T1336 at the engine: a token linked to a file outside and a fifo
-/// record are replaced by fresh owner-only regular files, and the file the
-/// link named is untouched.
 #[tokio::test]
-async fn a_start_replaces_a_linked_token_and_a_fifo_record_and_leaves_the_target() {
+async fn a_start_replaces_linked_tokens_and_a_fifo_record_and_leaves_the_target() {
     let dir = tempfile::tempdir().expect("temp dir");
     let data_dir = dir.path().join("data");
     Engine::start(config(&data_dir))
@@ -99,6 +97,7 @@ async fn a_start_replaces_a_linked_token_and_a_fifo_record_and_leaves_the_target
     let outside = dir.path().join("outside");
     std::fs::write(&outside, "not the engine's").expect("a file outside");
     std::os::unix::fs::symlink(&outside, paths::token(&data_dir)).expect("link the token");
+    std::os::unix::fs::symlink(&outside, paths::capture_token(&data_dir)).expect("link the capture token");
     let fifo = std::process::Command::new("mkfifo")
         .arg(paths::endpoint_record(&data_dir))
         .status()

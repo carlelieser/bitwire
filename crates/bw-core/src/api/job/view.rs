@@ -165,6 +165,7 @@ impl JobView {
             download_limit: job.download_limit,
             conflict: job.conflict.policy,
             file_replaced: job.is_file_replaced,
+            is_private: job.is_private_download,
             segments: None,
             connections: None,
             request: None,

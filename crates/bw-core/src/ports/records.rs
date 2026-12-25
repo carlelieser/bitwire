@@ -166,6 +166,9 @@ pub struct JobRecord {
     /// Another job's download replaced this finished job's file: removing
     /// it with its data, Open, and Reveal leave the file alone.
     pub is_file_replaced: bool,
+    /// A private download (FEATURES F-7.3), chosen when it was added: no
+    /// later write changes it, and its row is deleted as it completes.
+    pub is_private_download: bool,
     /// What the job does when a file has its name, fixed when it was added.
     pub conflict: JobConflict,
     /// Where a complete torrent job is with seeding; `None` for any other
