@@ -1,7 +1,7 @@
 import { ConfirmDialog } from "../components";
 import type { Problem } from "../engine/errors";
 import type { QueueView } from "../engine/rpc.gen";
-import { message } from "../i18n";
+import { message, sentence } from "../i18n";
 import { deleteQuestion } from "./queueMenu";
 
 export interface QueueDeleteDialogProps {
@@ -25,7 +25,7 @@ export function QueueDeleteDialog(props: QueueDeleteDialogProps) {
       keep={question.keep}
       confirm={question.confirm}
       busy={message("jobs-deleting-queue")}
-      unknownText={message("sidebar-queue-delete-unknown", { name: asked.name })}
+      unknownText={sentence("sidebar-queue-delete-unknown", { name: asked.name })}
       isHeld={true}
       onClose={props.onClose}
       onConfirm={() => props.onConfirm(asked)}

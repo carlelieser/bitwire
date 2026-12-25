@@ -1,13 +1,14 @@
 // What Settings → Plugins says of each plugin (FEATURES §5 "Plugins"): its
 // status row and switch, and its capabilities in words.
 
+import { sentence, type Words } from "../../i18n";
 import { formatSize } from "../../jobs/format";
 import type { CapabilityView, PluginView } from "../wire";
 import { shownText } from "../text";
 
 export interface StatusRow {
   /** Shown under the name; none for an enabled or disabled plugin. */
-  note?: { severity: "info" | "danger"; text: string };
+  note?: { severity: "info" | "danger"; text: Words };
   isOn: boolean;
   isSwitchDisabled: boolean;
 }
@@ -23,7 +24,7 @@ export function statusRow(plugin: PluginView): StatusRow {
     case "faulted":
       return { note: { severity: "danger", text: "Turned off after repeated errors" }, isOn: false, isSwitchDisabled: false };
     case "blocklisted":
-      return { note: { severity: "danger", text: `Removed by Bitwire: ${shownText(plugin.blockReason ?? "no reason given", "prose")}` }, isOn: false, isSwitchDisabled: true };
+      return { note: { severity: "danger", text: sentence("plugins-removed-by-bitwire", { reason: shownText(plugin.blockReason ?? "no reason given", "prose") }) }, isOn: false, isSwitchDisabled: true };
   }
 }
 

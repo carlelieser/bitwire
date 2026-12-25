@@ -12,6 +12,12 @@ publish.workspace = true
 # No doc examples to run (CONTRIBUTING.md, Tests).
 doctest = false
 
+[features]
+# Lets tests report another owner for a path, or a volume that keeps no
+# modes (`test_support`), so refusals that need another user run without
+# root (#553); a release build has neither.
+test-support = []
+
 [target.'cfg(unix)'.dependencies]
 # Reads accounts and groups (`getpwuid_r`, `getgrgid_r`), to tell a user's
 # own private group; already in the lock, so it adds no crate (A-140).
@@ -28,6 +34,7 @@ rustix = { version = "1", features = ["fs"] }
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Threading"] }
 
 [dev-dependencies]
+bw-private = { path = ".", features = ["test-support"] }
 tempfile = "3"
 
 [target.'cfg(unix)'.dev-dependencies]

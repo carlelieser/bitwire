@@ -6,7 +6,7 @@ import { Button, Select, type SelectOption, Stepper, Switch } from "../component
 import { isComposingKey } from "../components/composition";
 import { type Problem, problemText } from "../engine/errors";
 import type { SettingsView } from "../engine/rpc.gen";
-import { message } from "../i18n";
+import { message, plain } from "../i18n";
 import { createFolderPick } from "../folderPick";
 import type { FolderPicker } from "../shell";
 import { createDraft } from "./draft";
@@ -47,11 +47,19 @@ export function NumberSetting(props: { engine: EngineSettingsStore; setting: Key
 }
 
 /** An engine setting that is on or off. */
-export function EngineSwitchSetting(props: { engine: EngineSettingsStore; setting: KeysOf<boolean>; label: string }) {
+export function EngineSwitchSetting(props: {
+  engine: EngineSettingsStore;
+  setting: KeysOf<boolean>;
+  label: string;
+  /** Why the engine refused a change of this setting sent from elsewhere; shown under the switch while it has no refusal of its own. */
+  refusal?: Problem | undefined;
+  /** The person flipped the switch. */
+  onEdit?: () => void;
+}) {
   const [problem, setProblem] = createSignal<Problem>();
-  const change = async (isOn: boolean) => setProblem(await props.engine.patch({ [props.setting]: isOn }));
+  const change = async (isOn: boolean) => (props.onEdit?.(), setProblem(await props.engine.patch({ [props.setting]: isOn })));
   return (
-    <Row label={props.label} messageId={`${props.setting}-message`} problem={problem()} fixedBy={props.engine.fixedBy(props.setting)}>
+    <Row label={props.label} messageId={`${props.setting}-message`} problem={problem() ?? props.refusal} fixedBy={props.engine.fixedBy(props.setting)}>
       <Switch label={props.label} isOn={props.engine.view()?.[props.setting] ?? false} disabled={!props.engine.isEditable(props.setting)} onChange={(isOn) => void change(isOn)} />
     </Row>
   );
@@ -62,14 +70,18 @@ export interface ChoiceSettingProps<Key extends KeysOf<string>> {
   setting: Key;
   label: string;
   options: (current: SettingsView[Key]) => SelectOption<SettingsView[Key]>[];
+  /** Why the engine refused a change of this setting sent from elsewhere; shown under the select while it has no refusal of its own. */
+  refusal?: Problem | undefined;
+  /** The person chose a value. */
+  onEdit?: () => void;
 }
 
 export function ChoiceSetting<Key extends KeysOf<string>>(props: ChoiceSettingProps<Key>) {
   const [problem, setProblem] = createSignal<Problem>();
-  const change = async (value: string) => setProblem(await props.engine.patch({ [props.setting]: value }));
+  const change = async (value: string) => (props.onEdit?.(), setProblem(await props.engine.patch({ [props.setting]: value })));
   const current = () => props.engine.view()?.[props.setting];
   return (
-    <Row label={props.label} messageId={`${props.setting}-message`} problem={problem()} fixedBy={props.engine.fixedBy(props.setting)}>
+    <Row label={props.label} messageId={`${props.setting}-message`} problem={problem() ?? props.refusal} fixedBy={props.engine.fixedBy(props.setting)}>
       <Show when={current()} fallback="—">
         {(value) => <Select<SettingsView[Key]> label={props.label} value={value() as SettingsView[Key]} options={props.options(value() as SettingsView[Key])} disabled={!props.engine.isEditable(props.setting)} onChange={(next) => void change(next)} />}
       </Show>
@@ -127,7 +139,7 @@ export function FolderSetting(props: FolderSettingProps) {
 
 const FOLDER_MESSAGE_ID = "storage.default_dir-message";
 
-const textOf = (problem: Problem | undefined): string | undefined => (problem === undefined ? undefined : problemText(problem));
+const textOf = (problem: Problem | undefined): string | undefined => (problem === undefined ? undefined : plain(problemText(problem)));
 
 interface FolderInputProps {
   label: string;

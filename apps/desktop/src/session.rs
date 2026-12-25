@@ -26,19 +26,20 @@ mod slot;
 mod starting;
 mod stopping;
 mod stops;
+mod under_way;
 
 pub use calls::{call, request, settings};
 use change::{Change, announce};
 pub use change::{NotOpen, SessionInfo, StartFailed};
 use current::Current;
 pub use learning::settings_learned;
-use restarting::Restarts;
 pub use restarting::{restart, stop, update, update_from};
 pub use slot::{Held, OnClient, Slot};
 pub use starting::{LinkStart, StartEngine, Starting};
 pub use stopping::{LinkStop, StopEngine, Stopping};
 use stops::ended;
 pub use stops::{EndedBy, KeepsStopping};
+use under_way::Restarts;
 
 use learning::learn_settings;
 
@@ -50,7 +51,7 @@ pub struct Connection {
     session: Slot<Session>,
     /// The engine process this shell started, kept past its session so its
     /// exit is collected once it stops.
-    engine: Mutex<Option<link::Started>>,
+    engine: Mutex<Option<Box<dyn link::Process>>>,
     starter: Box<dyn StartEngine>,
     stopper: Box<dyn StopEngine>,
     restarts: Restarts,
@@ -88,6 +89,13 @@ impl Connection {
             current: Current::default(),
             clock: Arc::new(link::TokioClock),
         }
+    }
+
+    /// As it is, timed by `clock`: how long a session stayed connected, and
+    /// the wait on an engine's exit.
+    #[must_use]
+    pub fn timed_by(self, clock: Arc<dyn ClockPort>) -> Self {
+        Self { clock, ..self }
     }
 
     fn folders(&self) -> Result<Folders, String> {
@@ -159,6 +167,8 @@ pub async fn connect_from<R: Runtime>(
     if let Some(_turn) = turn {
         install_kept(app, connection, kept).await;
     }
+    // Until the failure, if any, is counted: a press meanwhile joins it.
+    let _automatic = connection.restarts.automatic(&connection.current);
     let started = open(app, &mut session).await;
     started.map_err(|failure| start_refused(app, connection, failure))
 }
@@ -212,8 +222,9 @@ async fn open<R: Runtime>(
     session: &mut Held<'_, Session>,
 ) -> Result<SessionInfo, Failure> {
     let connection = app.state::<Connection>();
-    let folders = connection.folders()?;
+    // Numbered before anything can fail: a start with no folders is an attempt too (#652).
     session.attempt();
+    let folders = connection.folders()?;
     let data_dir = folders.data.clone();
     let (client, info, engine) = connection.starter.start(&folders).await?;
     let mut kept = connection.engine.lock().await;

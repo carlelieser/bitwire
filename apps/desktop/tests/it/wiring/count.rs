@@ -6,6 +6,7 @@
 //! exits as a process does, so the shell's own wait on the connection ends
 //! the session, and what the windows are told is read from `engine-state`.
 
+use std::future::ready;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use bitwire_desktop::session::{self, Connection};
@@ -35,6 +36,7 @@ fn told(states: &Mutex<Vec<Value>>) -> Vec<Value> {
 /// A shell whose engines are real and each end as a process ends.
 struct Shell {
     app: App<MockRuntime>,
+    start: Arc<ScriptedStart>,
     states: Arc<Mutex<Vec<Value>>>,
     dir: tempfile::TempDir,
     engine: Option<Exiting>,
@@ -45,10 +47,12 @@ impl Shell {
         let dir = tempfile::tempdir().expect("temp dir");
         let data_dir = dir.path().join("data");
         std::fs::create_dir(&data_dir).expect("data folder");
-        let app = shell_in(&data_dir, &ScriptedStart::of(script));
+        let start = ScriptedStart::of(script);
+        let app = shell_in(&data_dir, &start);
         let states = engine_states(&app);
         Self {
             app,
+            start,
             states,
             dir,
             engine: None,
@@ -129,6 +133,41 @@ async fn a_restart_engine_press_gives_the_start_the_full_sequence_again() {
     ];
 
     assert_eq!(ends, ["stopped", "stopped", "failed"]);
+}
+
+/// During a window's reconnect, which the start holds until the test lets
+/// it go, the press has run up to its wait for the session when the start
+/// goes on: the press is polled once before.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restart_engine_press_during_an_automatic_restart_joins_it_and_starts_the_count_again() {
+    let mut script = joins(2);
+    script.extend([Outcome::HeldJoin, Outcome::Join]);
+    let mut shell = Shell::new(script);
+    shell.early_end().await;
+    shell.early_end().await;
+    shell.engine_up().await;
+    let handle = shell.app.handle().clone();
+    let reconnect = tokio::spawn(async move {
+        let joined = session::engine_connect(handle.clone(), handle.state::<Connection>()).await;
+        joined.map(|joined| joined.generation).ok()
+    });
+    shell.start.started_held().await;
+
+    let pressing = shell.app.handle().clone();
+    let pressed = session::restart(&pressing);
+    tokio::pin!(pressed);
+    tokio::select! {
+        biased;
+        answered = &mut pressed => panic!("the press did not wait for the restart: {:?}", answered.map(|joined| joined.generation)),
+        () = ready(()) => {}
+    }
+    shell.start.go();
+    let reconnected = reconnect.await.expect("joined");
+    let pressed = pressed.await.expect("joined").generation;
+    let ended = shell.end_engine().await;
+
+    assert_eq!((reconnected, pressed, shell.start.starts()), (Some(3), 3, 3));
+    assert_eq!(ended, "stopped");
 }
 
 #[tokio::test(flavor = "multi_thread")]

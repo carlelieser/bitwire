@@ -21,7 +21,27 @@ fn a_settings_file_others_may_read_that_cannot_be_made_private_is_read_with_a_wa
 
     let state = ensure_config_with(&fake, &file, ConfigFolder::Shared);
 
-    assert_eq!(state, Ok(ConfigState::NotPrivate));
+    assert_eq!(
+        state,
+        Ok(ConfigState::NotPrivate {
+            reason: Some("permission denied".to_owned())
+        })
+    );
+}
+
+/// P-139: with no reason from the system, as when what it read back was
+/// still open, the warning has none.
+#[test]
+fn a_settings_file_still_open_once_repaired_is_read_with_a_warning_and_no_reason() {
+    let (_dir, file) = config_file();
+    let fake = Fake {
+        keeps: false,
+        ..Fake::with(0o644)
+    };
+
+    let state = ensure_config_with(&fake, &file, ConfigFolder::Shared);
+
+    assert_eq!(state, Ok(ConfigState::NotPrivate { reason: None }));
 }
 
 #[test]
@@ -44,6 +64,42 @@ fn no_settings_file_is_neither_read_nor_checked() {
 
     assert_eq!(state, Ok(ConfigState::Absent));
     assert_eq!(fake.reads.get(), 0);
+}
+
+/// Another account's settings file at `mode`: the system's (root, or
+/// SYSTEM or Administrators) when `is_system_owned`.
+fn owned_by_another(mode: u32, is_system_owned: bool) -> Fake {
+    Fake {
+        owner: Owner::Other,
+        is_system_owned,
+        ..Fake::with(mode)
+    }
+}
+
+/// The system's file, as the folder walk trusts it (#591): read as it is,
+/// with a warning when others may read it, and never repaired.
+#[test]
+fn a_settings_file_the_system_owns_is_read_as_it_is_and_never_repaired() {
+    let (_dir, file) = config_file();
+    let readable = owned_by_another(0o644, true);
+    let private = owned_by_another(0o600, true);
+
+    let warned = ensure_config_with(&readable, &file, ConfigFolder::Shared);
+    let kept = ensure_config_with(&private, &file, ConfigFolder::Shared);
+
+    assert_eq!(warned, Ok(ConfigState::NotPrivate { reason: None }));
+    assert_eq!(kept, Ok(ConfigState::Private));
+    assert_eq!((readable.repairs.get(), private.repairs.get()), (0, 0));
+}
+
+#[test]
+fn a_settings_file_others_may_change_or_another_user_owns_is_refused() {
+    let (_dir, file) = config_file();
+
+    let writable = ensure_config_with(&owned_by_another(0o666, true), &file, ConfigFolder::Shared);
+    let theirs = ensure_config_with(&owned_by_another(0o644, false), &file, ConfigFolder::Shared);
+
+    assert_eq!((writable, theirs), (Err(ConfigPart::File), Err(ConfigPart::File)));
 }
 
 const NO_ID: u32 = u32::MAX;

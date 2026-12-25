@@ -12,6 +12,7 @@ impl fmt::Debug for ConfigFile {
         formatter
             .debug_struct("ConfigFile")
             .field("positions", &self.positions)
+            .field("not_private", &self.not_private)
             .finish_non_exhaustive()
     }
 }
@@ -70,6 +71,7 @@ mod tests {
             path: path.clone(),
             values,
             positions: [("connections.per_job".to_owned(), (2, 1))].into(),
+            not_private: None,
         };
         let layers = Layers {
             file: Some(file.clone()),

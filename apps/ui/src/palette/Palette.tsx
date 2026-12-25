@@ -2,10 +2,10 @@ import { ArrowRight, CircleCheck, Download, History, Plus, Puzzle, Zap } from "l
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show, untrack } from "solid-js";
 import { Dynamic } from "solid-js/web";
 
-import { CommandSurface } from "../components";
+import { CommandSurface, Prose } from "../components";
 import { isComposingKey } from "../components/composition";
 import { createDownloads } from "./downloads";
-import { fitList, hasMoreBelow } from "./fit";
+import { fitList } from "./fit";
 import { createHighlight } from "./highlight";
 import { type GroupName, type Item, results, type Sources } from "./model";
 import "./palette.css";
@@ -75,11 +75,9 @@ function PaletteBody(props: PaletteProps) {
   let root: HTMLDivElement | undefined;
   let list: HTMLUListElement | undefined;
   const [listHeight, setListHeight] = createSignal<number>();
-  const [hasMore, setHasMore] = createSignal(false);
   const refit = () => {
     if (list === undefined || root === undefined) return;
     setListHeight(fitList(list, root));
-    setHasMore(hasMoreBelow(list));
   };
   createEffect(() => {
     rows();
@@ -109,14 +107,14 @@ function PaletteBody(props: PaletteProps) {
         }}
         onKeyDown={onKeyDown}
       />
-      <ul ref={list} id="palette-list" class="palette-list" role="listbox" aria-label="Results" data-more={hasMore()} style={{ "max-height": listHeight() === undefined ? undefined : `${listHeight()}px` }} onScroll={() => list && setHasMore(hasMoreBelow(list))}>
+      <ul ref={list} id="palette-list" class="palette-list" role="listbox" aria-label="Results" style={{ "max-height": listHeight() === undefined ? undefined : `${listHeight()}px` }}>
         <For each={rows()}>
           {(row, index) => (
             <>
               <Show when={row.heading}>{(heading) => <li class="palette-heading" role="presentation">{heading()}</li>}</Show>
               <li id={optionId(index())} class="palette-option" role="option" aria-selected={index() === highlight.index()} aria-disabled={row.item.isDisabled} onMouseMove={() => row.item.isDisabled !== true && highlight.point(row.item)} onClick={() => choose(row.item)}>
                 <GroupIcon group={row.item.iconOf ?? row.item.group} />
-                <span class="palette-label">{row.item.label}</span>
+                <span class="palette-label"><Prose text={row.item.words ?? row.item.label} /></span>
                 <Show when={row.item.hint}>{(hint) => <kbd class="palette-hint">{hint()}</kbd>}</Show>
               </li>
             </>

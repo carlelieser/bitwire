@@ -14,6 +14,13 @@ settings-run-setup-again = Run setup again
 settings-run-setup-failed = Bitwire couldn't open setup: { $reason }.
 settings-run-setup-restart-first = Restart the engine first, then run setup again.
 
+## Settings → General, while the engine reads a settings file others may read and couldn't make private (P-139).
+
+# $path (path) The settings file, in full. $reason (the engine's reason) Without its closing period: the message ends the sentence.
+settings-config-not-private = Other people on this computer can read Bitwire's settings file, { $path }, and Bitwire couldn't make it private: { $reason }. Have its permissions set so only your account can read it.
+# $path (path) The settings file, in full. The engine gave no reason.
+settings-config-not-private-no-reason = Other people on this computer can read Bitwire's settings file, { $path }, and Bitwire couldn't make it private. Have its permissions set so only your account can read it.
+
 ## A change whose connection closed before the engine answered (P-122).
 
 # $setting (label) The row's label.
@@ -66,6 +73,12 @@ settings-save-refused = Bitwire couldn't save { $setting }: { $reason }.
 # $reason (why: "{volume}, where Bitwire keeps its data, is full") Without its closing period.
 settings-save-full = Bitwire couldn't save { $setting }: { $reason }. Free some space, then try again.
 
+# $reason (the engine's reason, without its key) For a setting that Settings has no row for.
+settings-save-refused-unlabelled = Bitwire couldn't save a setting: { $reason }.
+
+# Stands for a setting that Settings has no row for, where a reason names it.
+settings-another-setting = another setting
+
 ## A confirmation that waits on the engine: the pressed button's verb while it waits (FEATURES §5 "Confirmations").
 
 settings-removing = Removing…
@@ -74,6 +87,13 @@ settings-resetting = Resetting…
 settings-overwriting = Overwriting…
 settings-clearing = Clearing…
 settings-skipping = Skipping…
+
+## "Skip certificate checks for {host}?": the confirmation's body (FEATURES §5 "Settings", Advanced).
+
+# $host (the host being added) Where the system still refuses a certificate its issuer withdrew: macOS and Windows.
+settings-skip-checks-body = Bitwire won't check whether { $host }'s certificate is trusted, but still refuses one its issuer withdrew. Downloads from it aren't protected against tampering.
+# $host (the host being added) On Linux, which checks for no withdrawn certificate.
+settings-skip-checks-body-linux = Bitwire won't check { $host }'s certificate. Downloads from it aren't protected against tampering.
 
 # $section (the section's label) The section whose Restore defaults was pressed (P-142).
 settings-restore-unknown = Bitwire lost its connection to the engine before hearing back, so the defaults for { $section } may or may not have been restored. Check them once Bitwire reconnects.

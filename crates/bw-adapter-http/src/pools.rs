@@ -14,6 +14,7 @@ use hyper_util::client::legacy::Client;
 use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::rt::TokioExecutor;
 use rustls::ClientConfig;
+use rustls::client::danger::ServerCertVerifier;
 use rustls::pki_types::CertificateDer;
 use url::Url;
 
@@ -86,10 +87,10 @@ impl Clients {
         clock: Arc<dyn ClockPort>,
     ) -> Result<Self, SetupError> {
         let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-        let checked = verifier(extra_roots, &provider)?;
-        let unchecked = UncheckedChain::new(&provider);
+        let checked: Arc<dyn ServerCertVerifier> = Arc::new(verifier(extra_roots, &provider)?);
+        let unchecked = UncheckedChain::new(&provider, Arc::clone(&checked));
         Ok(Self {
-            verified: tls(Arc::clone(&provider), Arc::new(checked))?,
+            verified: tls(Arc::clone(&provider), checked)?,
             unchecked: tls(provider, Arc::new(unchecked))?,
             lookup,
             clock,

@@ -8,6 +8,10 @@ import { PENDING_LINE, UNSET_LINE, field, flush, holdPatches, open, radio, type,
 
 const HELD = "held.example.com";
 const PORT_REFUSAL = () => refused({ kind: "invalid_input", field: "proxy.manual.port" }, "proxy.mode is manual without proxy.manual.port");
+/** The engine names no field for a Type, so the refusal lands on the row of the only key the send held. */
+const TYPE_REFUSAL = () => refused({ kind: "invalid_input" }, "the store is read-only.");
+const TYPE_REFUSED_TEXT = "Bitwire couldn't save Type: the store is read-only.";
+const TYPE_MESSAGE = "proxy.manual.type-message";
 
 type Opened = Awaited<ReturnType<typeof open>>;
 
@@ -71,6 +75,24 @@ describe("a Type chosen while the pair is out", () => {
 
     expect(held.sent).toHaveLength(2);
     expect(typeSelect().textContent).toContain("HTTP");
+  });
+
+  it("shows the engine's refusal under the Type row, as an error, until the Type is changed again (P-159)", async () => {
+    const { user, engine } = await open();
+    const held = await sendPair(user, engine);
+    await chooseSocks5(user);
+
+    await held.release(0);
+    await held.refuse(1, TYPE_REFUSAL());
+
+    const shown = document.getElementById(TYPE_MESSAGE);
+    expect(shown?.textContent).toBe(TYPE_REFUSED_TEXT);
+    expect(shown?.closest(".setting")?.querySelector(".setting-label")?.textContent).toBe("Type");
+    expect(typeSelect().textContent).toContain("HTTP");
+    await user.click(typeSelect());
+    await user.click(screen.getByRole("option", { name: "HTTPS" }));
+    await flush();
+    expect(screen.queryByText(TYPE_REFUSED_TEXT)).toBeNull();
   });
 });
 

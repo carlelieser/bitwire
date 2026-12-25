@@ -2,7 +2,7 @@
 // shown as it was sent; the UI words a case only from its code and data
 // (FEATURES §5 "Engine errors").
 
-import { message } from "../i18n";
+import { message, Sentence, type Words } from "../i18n";
 import type { ErrorData, RpcError } from "./rpc.gen";
 
 /** Why a call never got the engine's answer, as the shell says it. */
@@ -90,7 +90,7 @@ export function isOutcomeUnknown(error: unknown): boolean {
 
 /** Why a change was not made, in words, as the call's failure typed: never recognised by its text. */
 export interface Refusal {
-  text: string;
+  text: Words;
   /** The engine may have made the change before the connection closed (P-122): the text is P-122's, and it is a warning, not a failure. */
   isUnknown: boolean;
   /** The refusal was not of the value sent (the engine away, an unknown outcome, a store failure), so sending it again can work (P-157). */
@@ -100,16 +100,20 @@ export interface Refusal {
 }
 
 /** What says why something was not done: a plain failure in words, or a typed refusal. */
-export type Problem = string | Refusal;
+export type Problem = Words | Refusal;
+
+function isRefusal(problem: Problem): problem is Refusal {
+  return typeof problem === "object" && !(problem instanceof Sentence);
+}
 
 /** The words of a problem. */
-export function problemText(problem: Problem): string {
-  return typeof problem === "string" ? problem : problem.text;
+export function problemText(problem: Problem): Words {
+  return isRefusal(problem) ? problem.text : problem;
 }
 
 /** Whether a problem is a change the engine may have made before the connection closed. */
 export function isUnknownProblem(problem: Problem): boolean {
-  return typeof problem !== "string" && problem.isUnknown;
+  return isRefusal(problem) && problem.isUnknown;
 }
 
 /** The kinds of engine refusal that judge no value: the store failed or the engine was busy (P-161). */
@@ -128,7 +132,7 @@ function isSuperseded(error: unknown): boolean {
 }
 
 /** `error` as a refusal with `text`, which an unknown outcome replaces with P-122's words. */
-export function refusalOf(error: unknown, text: string): Refusal {
+export function refusalOf(error: unknown, text: Words): Refusal {
   const isUnknown = isOutcomeUnknown(error);
   const refusal: Refusal = { text: isUnknown ? unknownOutcome() : text, isUnknown, canRetry: isNotOfValue(error) };
   return isSuperseded(error) ? { ...refusal, isSuperseded: true } : refusal;
@@ -136,7 +140,7 @@ export function refusalOf(error: unknown, text: string): Refusal {
 
 /** Whether a problem is a change a newer one replaced, which the field answers with an information message. */
 export function isSupersededProblem(problem: Problem): boolean {
-  return typeof problem !== "string" && problem.isSuperseded === true;
+  return isRefusal(problem) && problem.isSuperseded === true;
 }
 
 /** Whether `error` is a call lost with an older connection than the newest the window has heard of: it says nothing of the one the window has now (#373). */

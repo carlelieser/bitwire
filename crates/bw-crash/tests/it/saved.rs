@@ -16,7 +16,7 @@ fn sorted(names: impl IntoIterator<Item = String>) -> Vec<String> {
 
 #[test]
 fn a_report_removes_the_oldest_of_an_earlier_run_beyond_ten() {
-    let dir = tempfile::tempdir().expect("temp dir");
+    let dir = crate::support::data_folder();
     let folder = dir.path().join("crashes");
     for second in 20..30 {
         from_an_earlier_run(&folder, second);
@@ -34,7 +34,7 @@ fn a_report_removes_the_oldest_of_an_earlier_run_beyond_ten() {
 
 #[test]
 fn a_report_of_a_clock_set_back_is_kept_beyond_ten_while_its_run_lasts() {
-    let dir = tempfile::tempdir().expect("temp dir");
+    let dir = crate::support::data_folder();
     let folder = dir.path().join("crashes");
     for second in 20..30 {
         from_an_earlier_run(&folder, second);
@@ -58,7 +58,7 @@ fn a_report_of_a_clock_set_back_is_kept_beyond_ten_while_its_run_lasts() {
 
 #[test]
 fn a_report_is_named_by_its_time_and_process_and_listed_newest_first() {
-    let dir = tempfile::tempdir().expect("temp dir");
+    let dir = crate::support::data_folder();
     let reports = held(dir.path());
     std::fs::write(dir.path().join("crashes/notes.txt"), "not a report").expect("write");
 
@@ -106,7 +106,7 @@ fn listed(reports: &Reports) -> Vec<Report> {
 
 #[test]
 fn of_two_reports_of_one_process_in_one_second_the_first_is_kept() {
-    let dir = tempfile::tempdir().expect("temp dir");
+    let dir = crate::support::data_folder();
     let reports = held(dir.path());
     let first = not_fatal_from("crates/a.rs");
 
@@ -120,7 +120,7 @@ fn of_two_reports_of_one_process_in_one_second_the_first_is_kept() {
 
 #[test]
 fn of_two_crashes_in_one_second_both_are_kept_and_the_first_is_listed_first() {
-    let dir = tempfile::tempdir().expect("temp dir");
+    let dir = crate::support::data_folder();
     let reports = held(dir.path());
     let first = report_of(Process::Engine);
     let second = Report {
@@ -139,7 +139,7 @@ fn of_two_crashes_in_one_second_both_are_kept_and_the_first_is_listed_first() {
 
 #[test]
 fn a_name_another_file_holds_is_passed_over_never_written_over() {
-    let dir = tempfile::tempdir().expect("temp dir");
+    let dir = crate::support::data_folder();
     let folder = dir.path().join("crashes");
     std::fs::create_dir(&folder).expect("folder");
     std::fs::write(folder.join(ours(5, 0)), "another program's").expect("write");
@@ -156,7 +156,7 @@ fn a_name_another_file_holds_is_passed_over_never_written_over() {
 
 #[test]
 fn a_report_half_written_before_never_holds_up_one() {
-    let dir = tempfile::tempdir().expect("temp dir");
+    let dir = crate::support::data_folder();
     let folder = dir.path().join("crashes");
     std::fs::create_dir(&folder).expect("folder");
     let left = format!("{}.partial", ours(5, 0));
@@ -173,7 +173,7 @@ fn a_report_half_written_before_never_holds_up_one() {
 
 #[test]
 fn a_report_half_written_goes_once_ten_are_newer() {
-    let dir = tempfile::tempdir().expect("temp dir");
+    let dir = crate::support::data_folder();
     let folder = dir.path().join("crashes");
     std::fs::create_dir(&folder).expect("folder");
     std::fs::write(folder.join("1-1-0.json.partial"), "{\"vers").expect("write");
@@ -192,7 +192,7 @@ fn a_report_half_written_goes_once_ten_are_newer() {
 
 #[test]
 fn a_report_makes_no_data_folder_that_is_gone() {
-    let dir = tempfile::tempdir().expect("temp dir");
+    let dir = crate::support::data_folder();
     let gone = dir.path().join("data");
     let reports = Reports::in_data_dir(&gone);
 
@@ -210,7 +210,7 @@ fn a_report_makes_no_data_folder_that_is_gone() {
 #[cfg(unix)]
 #[test]
 fn a_report_that_links_outside_the_folder_is_neither_listed_nor_read() {
-    let dir = tempfile::tempdir().expect("temp dir");
+    let dir = crate::support::data_folder();
     let elsewhere = tempfile::tempdir().expect("elsewhere");
     let folder = dir.path().join("crashes");
     let reports = held(dir.path());
@@ -241,7 +241,7 @@ fn a_report_that_links_outside_the_folder_is_neither_listed_nor_read() {
 fn the_folder_and_its_reports_are_the_owners_alone() {
     use std::os::unix::fs::PermissionsExt;
 
-    let dir = tempfile::tempdir().expect("temp dir");
+    let dir = crate::support::data_folder();
     let reports = held(dir.path());
 
     reports

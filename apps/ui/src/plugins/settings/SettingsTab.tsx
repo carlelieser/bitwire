@@ -4,7 +4,8 @@
 
 import { createSignal, onCleanup, Show } from "solid-js";
 
-import { Button, ConfirmDialog, InlineAlert } from "../../components";
+import { Button, ConfirmDialog, InlineAlert, Prose } from "../../components";
+import { sentence } from "../../i18n";
 import type { Plugins } from "../context";
 import type { PluginEntry } from "../contributions";
 import { shownFields, startForm } from "../form";
@@ -39,9 +40,9 @@ function AllowPlaces(props: { pluginName: string; places: readonly Place[]; onAl
   const places = () => new Intl.ListFormat("en", { type: "conjunction" }).format(props.places.map(shownPlace));
   return (
     <ConfirmDialog
-      title={`Allow ${props.pluginName} to connect to ${places()}?`}
+      title={sentence("plugins-allow-places-title", { plugin: props.pluginName, places: places() })}
       fromPlugin={props.pluginName}
-      body={`${props.pluginName} can then reach ${places()}. You can revoke this in Permissions.`}
+      body={sentence("plugins-allow-places-body", { plugin: props.pluginName, places: places() })}
       keep="Cancel"
       confirm="Allow"
       confirmVariant="primary"
@@ -73,7 +74,7 @@ function Failure(props: { view: FormView; pluginName: string; onOpenPermissions:
     <Show when={failure()}>
       {(shown) => (
         <InlineAlert severity="danger" {...(shown().kind === "capability" ? { action: { label: "Open Permissions", onClick: props.onOpenPermissions } } : {})}>
-          {failureText(shown(), props.pluginName)}
+          <Prose text={failureText(shown(), props.pluginName)} />
         </InlineAlert>
       )}
     </Show>
@@ -116,7 +117,7 @@ export function SettingsTab(props: SettingsTabProps) {
     });
   return (
     <div class="plugin-settings">
-      <Show when={props.description.settings.length > 0} fallback={<p class="settings-empty">{props.entry.plugin.name} has no settings.</p>}>
+      <Show when={props.description.settings.length > 0} fallback={<p class="settings-empty"><Prose text={sentence("plugins-no-settings", { plugin: props.entry.plugin.name })} /></p>}>
         <Failure view={view()} pluginName={props.entry.plugin.name} onOpenPermissions={props.onOpenPermissions} />
         <FormFields idPrefix={`plugin-settings-${props.entry.plugin.id}`} view={view()} groups={props.description.groups} handlers={handlersOf(props, session, () => setSaved(false))} />
         <SaveFooter view={view()} isSaved={isSaved()} onSave={save} />

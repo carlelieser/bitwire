@@ -1974,8 +1974,18 @@ the file where it is.
 | WebSocket over TLS (opt-in, v0.4)      | Remote clients, web UI      | Bearer token (scoped), optional mTLS   |
 
 The session token is written to `<data_dir>/rpc.token` (owner-only) and rotated
-on engine start. Local clients have `admin` scope, except `bitwire-nmhost`, which
-connects with the `capture` scope.
+on engine start. Each start replaces whatever is at `rpc.token` and `rpc.endpoint`:
+it unlinks the name, a link or a FIFO itself and never what a link points to, and
+then makes a new owner-only file. On stop, after it stops accepting and before it
+releases `engine.lock`, the engine removes both by name in the same way. A file it
+can't remove is logged as `client_file_left <name>` and doesn't fail the stop.
+Only the engine removes either file. A shell whose read of one is refused treats
+it as a leftover only once no process holds `engine.lock`; then Restart engine (or
+an automatic restart) starts the engine, whose start replaces it. While the lock
+is held, the refusal stands (#565).
+
+Local clients have `admin` scope, except `bitwire-nmhost`, which connects with
+the `capture` scope.
 
 The data folder, `rpc.token` and `rpc.endpoint` are set owner-only at creation,
 repaired at start, never loosened (`bw-private`). On Unix the folder is made
@@ -2009,7 +2019,12 @@ No process writes in the data folder before it has checked the folder itself
 hook) runs the walk below with nothing made or repaired
 (`bw_private::CheckedFolder`): a missing folder is left to the engine, and so
 is one others may only read, which the engine's next start repairs; any other
-refusal leaves the folder untouched. The CLI's and the shell's hooks are
+refusal leaves the folder untouched. A client reads a folder others may only
+read, but makes, changes or removes nothing in it: it writes only in a folder
+the engine's start keeps as it is, by the same rule `bitwired` runs
+(`bw_private::accept`, #553), and never repairs one. A crash in a folder not
+yet accepted waits in memory as before the check passes; it is written nowhere
+else, as `bw_crash` writes to one root, the data folder. The CLI's and the shell's hooks are
 installed at once and check as they are, and again once the engine is reached;
 until a check passes, a report waits in memory, under the run's cap (§12.2),
 and a clean exit drops it. The shell's unseen-failures file and its kept update
@@ -2253,11 +2268,10 @@ Known limits:
   folder's own handle is held without `FILE_SHARE_DELETE`, so the checked
   folder itself cannot be renamed or removed while it is held. Opens relative
   to the handle are #520.
-- A client accepts a data folder of the user's that others may only read, as
-  the engine repairs it. On a volume that keeps no modes, that folder reads
-  `0755` and the engine refuses it (82) once it fails to repair it, but a
-  client's hook may already have left an empty `crashes` folder and run lock
-  there.
+- On a volume that keeps no modes, the data folder reads `0755` and the
+  engine refuses it (82) once it fails to repair it. A client writes nothing
+  there (#553), but an empty `crashes` folder and run lock an older build's
+  hook left there are left as they are.
 - A data folder an earlier elevated run left owned by the Administrators group
   is refused as another's. Files are opened with `GENERIC_WRITE` alone, which
   some network shares do not honour as expected.
@@ -2538,9 +2552,11 @@ Conventions:
 - `settings.get` and `settings.changed` carry the engine's typed start
   warnings in `startWarnings[]`, each once, absent when there are none:
   what the start left out of the settings, for the client to word
-  ([§12.4](#124-configuration)). The one kind is
+  ([§12.4](#124-configuration)). The kinds are
   `{ kind: "settings_pair_refused", keys[] }`: stored values of keys
-  checked together that disagreed as a whole, none of which is in effect.
+  checked together that disagreed as a whole, none of which is in effect;
+  and `{ kind: "config_not_private", path, reason? }`: `config.toml`, read
+  though others may read it, as it could not be made private.
 - `job.add` takes `inputs[]`, shared `options`, and `onDuplicate`
   (`error` default, `add`, `skip`, `replace`). An input is a string, or
   `{ input, name?, checksum?, options?, key? }` for the options only its own job
@@ -3443,7 +3459,7 @@ the frame limit (§9.2).
 | 1101 | `not_found`           | Unknown job, queue, plugin, token, or open undo      |
 | 1102 | `invalid_state`       | Transition not allowed from the current state        |
 | 1103 | `duplicate`           | Input matches an existing job (`data.jobId`)         |
-| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`, or a sign-in's, with `data.error.challenge`, as on a failed job); a refused request option, connection limit, or conflict policy (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `credentials`, `maxConnections`, `conflict`, for `job.add` also `answers` and `stepOptions` (a plugin's values, [PLUGINS §7.5](PLUGINS.md#75-client-contract)), and for `job.refreshSource` also `answers`; `data.path`, where it is in the params, or the saved option's name); a setting a variable, a flag, or the managed policy fixes (`data.locked`: `{ key, layer }`, the layer being `environment`, `flag`, or `policy`); a refused speed limit (`data.field`: `download`, `downloadLimit` (a queue's or a job's; a job's also has `data.path`), `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`); a refused `history.retention` (`data.field`: `history.retention`; `data.rule`: `{ name: "notARetention" }`, `{ name: "notACount" }`, or `{ name: "tooLarge" }` / `{ name: "tooSmall" }` with `range: { unit, min, max }`, `unit` being `days` or `items`); a refused category (`data.field`: `category`, `categories.builtin`, `categories.user`; `data.path`, where it is: `options.category`, `inputs[1].category`, `category`, `filter.category`, `categories.user[2].name`); a refused value of any other setting whose rule is a choice or a range (`data.path`: the key, such as `connections.per_job`; `data.allowed`: `{ name: "oneOf", values }`, `{ name: "wholeNumber", min, max }`, `{ name: "size", min, max }` in bytes, or `{ name: "duration", min, max }` in milliseconds); a link or folder longer than a job's may be, or a link whose host is longer than any name can be (`data.field`: `input`, `directory`, or `host`; `data.path`, where it is: `inputs[3]`, `inputs[3].input`, `options.directory`, `input`, `directory`; `data.size`: `{ bytes, maxBytes }`; §9.2); a refused folder, from the engine's own check on the system it runs on (`data.field`: `directory` for the add's, a queue's, or a job's folder, `storage.default_dir` for the download folder, `categories.builtin` or `categories.user` for a category's, with `data.path` as for any category; `data.rule`: `{ name: "notAbsolute" }`, `{ name: "notFound" }`, `{ name: "notADirectory" }`, or `{ name: "notWritable" }`; a client words it from the rule alone, never from the message; a folder too long stays `data.size`; `backupDisk` and `notPrivateCapable` join the rules when the engine refuses for them); a folder inside a torrent's tree (`data.field`: `directory`, with `data.jobId` naming the torrent; `data.path`: `options.directory`, or `inputs[1]` for a row whose category chose its folder, as for a folder too long) |
+| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`, `revoked_certificate`, `revocation_unknown`, or a sign-in's, with `data.error.challenge`, as on a failed job); a refused request option, connection limit, or conflict policy (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `credentials`, `maxConnections`, `conflict`, for `job.add` also `answers` and `stepOptions` (a plugin's values, [PLUGINS §7.5](PLUGINS.md#75-client-contract)), and for `job.refreshSource` also `answers`; `data.path`, where it is in the params, or the saved option's name); a setting a variable, a flag, or the managed policy fixes (`data.locked`: `{ key, layer }`, the layer being `environment`, `flag`, or `policy`); a refused speed limit (`data.field`: `download`, `downloadLimit` (a queue's or a job's; a job's also has `data.path`), `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`); a refused `history.retention` (`data.field`: `history.retention`; `data.rule`: `{ name: "notARetention" }`, `{ name: "notACount" }`, or `{ name: "tooLarge" }` / `{ name: "tooSmall" }` with `range: { unit, min, max }`, `unit` being `days` or `items`); a refused category (`data.field`: `category`, `categories.builtin`, `categories.user`; `data.path`, where it is: `options.category`, `inputs[1].category`, `category`, `filter.category`, `categories.user[2].name`); a refused value of any other setting whose rule is a choice or a range (`data.path`: the key, such as `connections.per_job`; `data.allowed`: `{ name: "oneOf", values }`, `{ name: "wholeNumber", min, max }`, `{ name: "size", min, max }` in bytes, or `{ name: "duration", min, max }` in milliseconds); a link or folder longer than a job's may be, or a link whose host is longer than any name can be (`data.field`: `input`, `directory`, or `host`; `data.path`, where it is: `inputs[3]`, `inputs[3].input`, `options.directory`, `input`, `directory`; `data.size`: `{ bytes, maxBytes }`; §9.2); a refused folder, from the engine's own check on the system it runs on (`data.field`: `directory` for the add's, a queue's, or a job's folder, `storage.default_dir` for the download folder, `categories.builtin` or `categories.user` for a category's, with `data.path` as for any category; `data.rule`: `{ name: "notAbsolute" }`, `{ name: "notFound" }`, `{ name: "notADirectory" }`, or `{ name: "notWritable" }`; a client words it from the rule alone, never from the message; a folder too long stays `data.size`; `backupDisk` and `notPrivateCapable` join the rules when the engine refuses for them); a folder inside a torrent's tree (`data.field`: `directory`, with `data.jobId` naming the torrent; `data.path`: `options.directory`, or `inputs[1]` for a row whose category chose its folder, as for a folder too long) |
 | 1201 | `unsupported_locator` | No adapter handles the input; or its host is an unspecified address (`0.0.0.0`, `::`, `::ffff:0.0.0.0`), which names no host (`data.rule` `{ "name": "unspecifiedAddress" }`, §12.3); or it names, or could reach, a file on another machine: a UNC path in either slash, any device or NT object path other than a verbatim one on a local drive's root, `\\?\X:\` with backslashes and no `.` or `..` segment (so `\\.\`, `//?/`, `\??\`, `\\?\UNC\` and `\\?\GLOBALROOT\` are refused), a `file:` URL with a host other than `localhost` or one the URL parser refuses (a port or a login), or a path on a drive the system does not call local, a mapped network drive or one it cannot place (`data.rule` `{ "name": "networkPath" }`, `data.path` the link's place in the params; refused by every call that takes a link before anything opens it, #464); or a download folder on another machine, by the same check, named by a connection other than `admin` (`job.add` and `job.previewNames` at `options.directory`, `job.update`, `queue.create` and `queue.update` at `directory`, rule `networkPath`). Only an `admin` connection, the app's own window or the CLI, may choose such a folder, and settings and queues keep theirs; a folder a file or page supplies reaches the engine only through such a call, and a plugin names none (its `add-job` is refused), #511. `fs.freeSpace` never measures such a folder: it answers `{ "freeBytes": null, "reason": "networkPath" }` without opening anything. A saved job whose link the check refuses, as a row stored before #464 can hold, fails as the engine starts, and again whenever it runs, as `no_source` / `network_path`, never opened (#511) |
 | 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `is_folder`, `not_a_directory`, `unknown_part`, `part_linked`, `not_empty`, `io`, `other`; the store names SQLite's `SQLITE_FULL` `no_space` and `SQLITE_IOERR*` `io`; a change the store has no room for is `no_space` with `data.volume`, the data folder's volume, when it was read); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the store holds the key in a form it cannot hand back, such as two matching entries or one that is not text, or the key is malformed); a database that fails while the key is looked up is `internal` |
 | 1401 | `plugin`              | Plugin fault, rejected package, or a refusal of the plugin's own (`on-settings-changed`, `on-action`, or `ui.options` returning an error; the plugin's words are `message`, `data.pluginId` names it) |
@@ -3472,7 +3488,11 @@ or answered with something other than its protocol or past its 16 KiB
 header bound; on plain `http` its own `403` or `5xx` reads as the
 target's, §12.3), `proxy` (for `tls`: TLS failed with the `https` proxy,
 not with the target),
-`untrusted_certificate`, `network_path` (for `no_source`: the saved link
+`untrusted_certificate`, `revoked_certificate` (for `tls`: the authority
+that issued the certificate withdrew it; no host in `tls.insecure_hosts`
+overrides it, §12.3), `revocation_unknown` (for `tls`: the system's own
+verifier failed the certificate because it couldn't tell whether it was
+withdrawn; Bitwire adds no such check of its own), `network_path` (for `no_source`: the saved link
 names a file on another machine, which the job never opens, #511), for
 `file_exists` the
 policy that kept the file (`conflict_skip`, `conflict_fail`) or a folder
@@ -3713,8 +3733,12 @@ deltas rather than full snapshots:
   question not answered within 5 s, and the shell's watch of the bus
   ending, however it ends, each count as no host; the watch does not start
   again. Elsewhere the system tray or menu bar is always there, and never
-  counts as gone. The window coming back is the start's first showing
-  while it has not shown since a `--hidden` start, and otherwise writes
+  counts as gone. On every system, a tray icon that can't be built at
+  setup (on Linux, with no session bus) makes the whole run one with no
+  host, whatever the host answers: the shell writes one line, asks the
+  host nothing, and the start goes on. The window coming back is the
+  start's first showing while it has not shown since a `--hidden` start,
+  and otherwise writes
   `trigger=tray_lost`; either way it asks for no attention. The shell
   decides that the wait is over and brings the window back in one step on
   the main thread, so a show or hide by the person cannot come between the
@@ -4071,13 +4095,21 @@ deltas rather than full snapshots:
   shell with `setup_state { open }` when the flow shows (`true`) and when it
   ends (`false`: Done, Skip setup, or the mark set from elsewhere). The shell
   holds that state in `setup_state::SetupState`, unknown at its start (#596).
-  While it is open or unknown the shell keeps, in order, the tray's **Settings…**, the macOS
+  While it is open or unknown the shell keeps the tray's **Settings…**, the macOS
   app menu's **Settings…**, an add dialog that would open in a window of its
   own (the main window hidden, minimized, or gone), and 'show job' and 'show
-  view', and brings the main window forward for each. When the state closes
-  they are carried out in the order they came: Settings opens its window, an
-  add opens as the main window's sheet, and a job or view is told to the
-  main window. A start of the main window's page (a reload or a crash)
+  view', and brings the main window forward for each. Both holds share one
+  queue, with one rule (#596). Requests that only choose a view collapse to
+  the latest (Settings…, a view, a download to show): when a new one
+  arrives, any earlier view-only request still held is dropped. When the
+  hold ends, the page goes straight to where the person last asked, without
+  flashing through each view in between. Requests that carry something are
+  never dropped and stay in order: an add with its text or links keeps its
+  place relative to the others. On release, the held requests run in
+  arrival order with the superseded view requests removed, and the latest
+  view request runs at its own place in that order: Settings opens its
+  window, an add opens as the main window's sheet, and a job or view is
+  told to the main window. A start of the main window's page (a reload or a crash)
   resets the state to unknown and carries out nothing; the window sends
   `open` again if the flow shows again. The state is unknown from launch
   and from each such start, until the page's first `setup_state`: `open:
@@ -4111,7 +4143,8 @@ deltas rather than full snapshots:
   hosts and links). `<html lang>` is `en` for en-US (P-80) and the test
   locale's own tag otherwise, `dir` follows the locale, and stylesheets use
   logical sides. The test locales en-XA (accented, 40% longer, bracketed) and
-  ar-XB (English under right-to-left marks) are generated from en-US by the
+  ar-XB (English under a right-to-left override, with no mark of the kind
+  copied text must not carry) are generated from en-US by the
   build, never committed, served by the dev server and to the tests only, and
   chosen with `?locale=`; a release build that holds one fails. Two UI tests
   hold new work to this, each beyond a per-file count that may only fall: one
@@ -4172,9 +4205,14 @@ deltas rather than full snapshots:
     session, its generation, and the calls out on it; a restart or an
     update then tells the windows `connected` again with the same session
     and generation, and is refused with the reason `notStopped`, so a
-    window stays as it was and says the engine still runs. A restart
-    pressed while one is under way does nothing but answer with the
-    session it leaves.
+    window stays as it was and says the engine still runs. A press during
+    a restart depends on whose restart it is (#652). If the restart under
+    way is the person's own, from any window, the press does nothing but
+    answer with the session it leaves. If it is the shell's automatic
+    restart (a window's reconnect that starts the engine), the press
+    resets the count to 0 and joins the restart under way. It starts no
+    second one. A press that waits for the session while such a restart
+    begins joins it the same way.
   - Restart to update with nothing to install (no update kept, a damaged
     one, or one no newer than the app) stops nothing and keeps the session.
   - The events stream ending alone ends nothing: the shell opens it again on
@@ -4251,7 +4289,10 @@ deltas rather than full snapshots:
 - Start failed is the shell's (#433). The shell keeps what it last told
   every window in `engine-state`, and it alone says `failed`, with the
   cause, its `reason`, and the generation of its start attempt (0
-  before the first). A first start that fails, or a restart's, is Start
+  before the first). Every start attempt gets its own number, whether or
+  not an engine was spawned: a start that fails before spawning, for no
+  folders, still puts a failure on screen that a window can see and a
+  later failure can replace (#652). A first start that fails, or a restart's, is Start
   failed at once; once a session has ended, while the windows reconnect
   after 1, 2 and 4 s, the third failure in a row is (#604). A failure is a
   start that fails, or a session that ends by itself (its connection
@@ -4269,12 +4310,14 @@ deltas rather than full snapshots:
   and Start failed after 3 failures in a row), and a single early end after
   the press is not Start failed at once. A press that is skipped or
   refused leaves the count as it was. The shell's own automatic restarts
-  never reset it. When the third failure is a session's end,
+  never reset it, but a **Restart engine** press during one does, and
+  joins it rather than starting a second. When the third failure is a session's end,
   Start failed takes its cause from it: `reason: "engineKeepsStopping"`,
   no cause text, `endedBy` (`{ kind: "exit", code }`, `{ kind: "signal",
   signal }` with the system's name such as `SIGSEGV`, or `{ kind:
   "unknown" }` when the shell did not start that engine or it did not exit
-  within 5 s) from the shell's own wait on the process, and
+  within 5 s) from the shell's own wait on the process (on Windows, which
+  has no signals, every end is an exit code, a crash's included), and
   `hasCrashReport`, whether that process saved a crash report in the data
   folder's `crashes`. Otherwise the cause is the failed start's. The
   session's slot stays held until that is told, so no start is tried
@@ -4681,7 +4724,21 @@ cover subdomains, and wildcards, address ranges, ports, and paths are
 refused. Names are kept in canonical form (lowercase, IDNA applied, IPv6 in
 brackets). For a listed host only the certificate chain, expiry, and name
 checks are skipped: the certificate must still parse and sign the handshake,
-and protocol versions and cipher suites are unchanged. Each request carries
+and protocol versions and cipher suites are unchanged. A listed host never
+overrides a revocation: the platform's verifier still checks the
+certificate, and a certificate it finds withdrawn is refused with
+`revoked_certificate`; any other verdict of its, an unknown revocation
+status included, is skipped as above.
+
+**Revocation.** Whether a certificate was withdrawn is the system
+verifier's to check (`rustls-platform-verifier`): macOS and Windows check
+it, and refuse a withdrawn certificate (`revoked_certificate`). On Linux
+the verifier is webpki with no revocation lists, so a withdrawn
+certificate is not checked there and connects as any other; this is a
+known limitation, tracked in docs/TODO.md. A revocation status the
+verifier itself can't tell fails only where that verifier fails it
+(`revocation_unknown`); Windows's ignores an unknown status, and Bitwire
+adds no check of its own. Each request carries
 the list as its attempt began, so a change applies from the next attempt,
 and each redirect hop is checked on its own host: a listed host redirecting
 to an unlisted one is checked there, and an unlisted host redirecting to a
@@ -4788,8 +4845,11 @@ a default list, are removed with the repair; one that lets others change the
 file is never removed, unlike the data folder's (#648); any other folder, one
 `--config-dir` names or a shared one such as `/etc`, is never changed. A file
 others may only read is made owner-only; if that fails it is still read, and
-`bitwired` writes the typed warning `config_not_private`, which has no words
-yet. With no file nothing is checked, so **Start with default settings**,
+the engine gives the typed start warning `{ kind: "config_not_private", path,
+reason? }` in `settings.get`'s `startWarnings`: the file's path in full and
+the system's reason, when it gave one (none when what it read back was
+still open). The clients word it (P-139), and `bitwired` writes it with the
+file by its role off a terminal. With no file nothing is checked, so **Start with default settings**,
 which sets the file aside, answers both refusals. The app and the CLI give
 the Product owner's sentence (P-136), naming the file, or for `part: folder`
 its folder, as they asked for it: "Bitwire didn't start because other people
@@ -4908,7 +4968,7 @@ read as the engine starts, whatever its data folder:
 | Linux           | `/etc/bitwire/policy.toml`                                             | TOML as in `config.toml`: tables or dotted keys |
 | FreeBSD         | `/usr/local/etc/bitwire/policy.toml`, where FreeBSD keeps the configuration of software it does not ship | The same TOML |
 | macOS           | `/Library/Managed Preferences/io.github.carlelieser.bitwire.plist`, the file a device-scope configuration profile for the app's bundle identifier writes; a profile installed for one user writes under that user's folder and is not read | A property list of dictionaries or dotted keys; strings, numbers, booleans, and arrays only |
-| Windows         | Values under `HKEY_LOCAL_MACHINE\Software\Policies\Bitwire`          | One value per key, named by the dotted key: `REG_DWORD` for a number, or 0 or 1 for a switch; `REG_SZ` for text, or for a number or list written as a variable writes it (`3`, `a, b`); `REG_MULTI_SZ` for a list. Value names are read without regard to case, as the registry does. `REG_EXPAND_SZ` is refused: the engine expands no variables, so the value must be `REG_SZ`; any other type, and a subkey, is refused too |
+| Windows         | Values under `HKEY_LOCAL_MACHINE\Software\Policies\Bitwire`          | One value per key, named by the dotted key: `REG_DWORD` for a number, or 0 or 1 for a switch; `REG_SZ` for text, or for a number or list written as a variable writes it (`3`, `a, b`); `REG_MULTI_SZ` for a list. Value names are read without regard to case, as the registry does. `REG_EXPAND_SZ` is refused: the engine expands no variables, so the value must be `REG_SZ`; any other type, and a subkey, is refused too. Text, a list's items, and value and subkey names are read strictly: one that is not Unicode (a lone surrogate) refuses the policy, never read as a replacement character |
 
 No file or key is no policy. A key the policy names is locked: its value
 is the policy's, `settings.get` reports its source as `policy` with the

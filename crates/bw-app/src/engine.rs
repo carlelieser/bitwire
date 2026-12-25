@@ -161,7 +161,7 @@ impl Engine {
     }
 
     /// Writes `warning` to the engine's log; with no writer listening, it is lost.
-    pub(crate) fn warn(&self, warning: String) {
+    pub fn warn(&self, warning: String) {
         let _ = self.core.warnings.send(warning);
     }
 

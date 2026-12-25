@@ -2,7 +2,7 @@
 
 import { createSignal, Show } from "solid-js";
 
-import { Button, FieldMessage, Stepper, Switch } from "../components";
+import { Button, FieldMessage, PluginText, Stepper, Switch } from "../components";
 import { createFolderPick } from "../folderPick";
 import { SecretInput } from "../request/SecretInput";
 import type { ControlProps } from "./PluginField";
@@ -85,7 +85,9 @@ export function NumberControl(props: ControlProps) {
 export function BoolControl(props: ControlProps) {
   return (
     <div class="plugin-switch">
-      <span class="plugin-switch-label">{props.field.label}</span>
+      <span class="plugin-switch-label">
+        <PluginText text={props.field.label} />
+      </span>
       <Switch label={props.field.label} isOn={props.value === true} disabled={props.isDisabled} describedBy={props.describedBy} isInvalid={props.isInvalid} onChange={props.onChange} />
     </div>
   );
@@ -134,7 +136,7 @@ export function ButtonControl(props: ControlProps) {
   return (
     <span class="plugin-button">
       <Button disabled={props.isDisabled} isBusy={props.isBusy} describedBy={props.describedBy} onClick={props.onPress}>
-        {props.field.label}
+        <PluginText text={props.field.label} />
       </Button>
     </span>
   );

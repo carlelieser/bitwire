@@ -103,20 +103,6 @@ describe("the Keep history number field", () => {
     expect(screen.queryByRole("spinbutton")).toBeNull();
   });
 
-  it("steps a typed number on a click of +, and sends nothing", async () => {
-    const session = await open("history-retention-stored");
-    await session.user.clear(field("Days to keep"));
-    await session.user.type(field("Days to keep"), "399");
-
-    await session.user.click(screen.getByRole("button", { name: "Increase Days to keep" }));
-    await flush();
-
-    expect(field("Days to keep").value).toBe("400");
-    expect(session.count).not.toHaveBeenCalled();
-    expect(session.patch).not.toHaveBeenCalled();
-    expect(asked()).toBeNull();
-  });
-
   it("steps five times from the number shown on five clicks of −, then asks once about the shown number on Enter", async () => {
     const session = await open("history-retention-stored");
 

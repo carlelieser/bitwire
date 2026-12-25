@@ -23,6 +23,13 @@ pub fn distrusted(error: &io::Error, data_dir: &Path) -> Option<Failure> {
     Some(cause.into())
 }
 
+/// Whether `error` is a file the engine left that this shell refused, not
+/// the folder: a leftover once no engine holds the folder's lock, which
+/// the next engine's start replaces. The shell itself never removes one.
+pub fn is_left_file(error: &io::Error) -> bool {
+    matches!(Distrust::of(error), Some(Distrust::Folder { file: Some(_), .. }))
+}
+
 fn not_yours(endpoint: &Endpoint) -> String {
     let address = match endpoint {
         Endpoint::Socket(path) => path.display().to_string(),
@@ -38,6 +45,7 @@ mod tests {
     use std::path::PathBuf;
 
     use bw_core::exit::Refusal;
+    use bw_core::paths;
 
     use super::*;
     use crate::link::Reason;
@@ -66,6 +74,7 @@ mod tests {
             refusal: Refusal::DataFolderForeign,
             reason: "it belongs to another user of this computer".to_owned(),
             depth: None,
+            file: None,
         });
 
         let failure = distrusted(&error, Path::new(DATA)).expect("a distrust");
@@ -74,6 +83,27 @@ mod tests {
             failure.cause,
             "Bitwire can't use its data folder, /home/me/.local/share/bitwire, because it belongs to another user of this computer."
         );
+    }
+
+    /// T1336 condition 1 (#565): a client file the engine left that is
+    /// refused while the engine runs is the Start failed screen's cause,
+    /// with the screen's usual actions, so Restart engine is there.
+    #[test]
+    fn a_refused_client_file_is_said_with_the_usual_actions_restart_engine_among_them() {
+        let error = io::Error::from(Distrust::Folder {
+            refusal: Refusal::DataFolderNotPrivate,
+            reason: "its rpc.token is refused: it is not a regular file".to_owned(),
+            depth: None,
+            file: Some(paths::TOKEN.to_owned()),
+        });
+
+        let failure = distrusted(&error, Path::new(DATA)).expect("a distrust");
+
+        assert_eq!(
+            failure.cause,
+            "Bitwire didn't start because it couldn't make its data folder, /home/me/.local/share/bitwire, private to your account: its rpc.token is refused: it is not a regular file."
+        );
+        assert_eq!(failure.reason, Reason::Other);
     }
 
     #[test]

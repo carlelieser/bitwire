@@ -26,6 +26,8 @@ describe("refusals", () => {
     });
     await expect(probe("https://unresolvable.example/a.zip")).rejects.toMatchObject({ data: { error: { kind: "network", detail: "unresolved_host" } } });
     await expect(probe("https://untrusted.example/a.zip")).rejects.toMatchObject({ data: { error: { kind: "tls", detail: "untrusted_certificate" } } });
+    await expect(probe("https://withdrawn.example/a.zip")).rejects.toMatchObject({ data: { error: { kind: "tls", detail: "revoked_certificate" } } });
+    await expect(probe("https://revocation-unknown.example/a.zip")).rejects.toMatchObject({ data: { error: { kind: "tls", detail: "revocation_unknown" } } });
   });
 
   it("refuses a name another download has, naming it in the data", async () => {
@@ -43,7 +45,7 @@ describe("refusals", () => {
 
     const moved = engine.jobUpdate({ id: running?.id ?? "", directory: "/Volumes/read-only" });
 
-    await expect(moved).rejects.toMatchObject({ code: 1301, message: "check_folder failed for /Volumes/read-only: PermissionDenied", data: { kind: "storage", storage: "permission_denied" } });
+    await expect(moved).rejects.toMatchObject({ code: 1104, message: "folder /Volumes/read-only is not writable", data: { kind: "invalid_input", field: "directory", rule: { name: "notWritable" } } });
   });
 
   it("refuses renaming a download that sits in a read-only folder", async () => {

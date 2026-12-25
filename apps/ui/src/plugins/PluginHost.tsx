@@ -3,7 +3,8 @@
 
 import { createSignal, onCleanup, Show } from "solid-js";
 
-import { Button, ConfirmDialog, Sheet } from "../components";
+import { Button, ConfirmDialog, Prose, Sheet } from "../components";
+import { sentence } from "../i18n";
 import { startForm } from "./form";
 import type { Plugins } from "./context";
 import { PluginFormSheet } from "./PluginFormSheet";
@@ -37,9 +38,9 @@ function FormHost(props: { plugins: Plugins; runner: PluginRunner; open: OpenFor
 
 function SignInSheet(props: { signIn: OpenSignIn; onCancel: () => void }) {
   return (
-    <Sheet title={`Sign in to ${props.signIn.pluginName}`} fromPlugin={props.signIn.pluginName} isOpen={true} width={440} onClose={props.onCancel} footer={<Button onClick={props.onCancel}>Cancel</Button>}>
+    <Sheet title={sentence("plugins-sign-in-title", { plugin: props.signIn.pluginName })} fromPlugin={props.signIn.pluginName} isOpen={true} width={440} onClose={props.onCancel} footer={<Button onClick={props.onCancel}>Cancel</Button>}>
       <p class="plugin-message" aria-busy={true}>
-        Finish signing in to {props.signIn.pluginName} in your browser.
+        <Prose text={sentence("plugins-sign-in-waiting", { plugin: props.signIn.pluginName })} />
       </p>
     </Sheet>
   );
@@ -47,8 +48,9 @@ function SignInSheet(props: { signIn: OpenSignIn; onCancel: () => void }) {
 
 /** Names where a plugin's link goes before it opens (FEATURES §5 "Plugins"). */
 function LinkQuestion(props: { link: AskedLink; onOpen: () => void; onCancel: () => void }) {
-  const title = () => (props.link.signIn === undefined ? `Open a link from ${props.link.pluginName}?` : `Sign in to ${props.link.pluginName}?`);
-  return <ConfirmDialog title={title()} fromPlugin={props.link.pluginName} body={`${props.link.pluginName} wants to open ${props.link.place} in your browser.`} keep="Cancel" confirm="Open" confirmVariant="primary" isHeld={true} onClose={props.onCancel} onConfirm={props.onOpen} />;
+  const plugin = () => props.link.pluginName;
+  const title = () => sentence(props.link.signIn === undefined ? "plugins-link-title" : "plugins-sign-in-question-title", { plugin: plugin() });
+  return <ConfirmDialog title={title()} fromPlugin={plugin()} body={sentence("plugins-link-body", { plugin: plugin(), place: props.link.place })} keep="Cancel" confirm="Open" confirmVariant="primary" isHeld={true} onClose={props.onCancel} onConfirm={props.onOpen} />;
 }
 
 export function PluginHost(props: { plugins: Plugins; runner: PluginRunner }) {

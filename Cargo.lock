@@ -812,6 +812,7 @@ dependencies = [
  "windows-native-keyring-store",
  "windows-registry",
  "windows-result",
+ "windows-sys 0.61.2",
  "zbus-secret-service-keyring-store",
 ]
 
@@ -972,6 +973,7 @@ dependencies = [
 name = "bw-private"
 version = "0.1.0-dev"
 dependencies = [
+ "bw-private",
  "libc",
  "nix",
  "rustix",

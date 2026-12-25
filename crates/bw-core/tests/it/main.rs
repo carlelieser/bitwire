@@ -16,6 +16,7 @@ mod credential_rules;
 mod data_folder_wire;
 mod entry_bounds;
 mod event_wire;
+mod failure_details;
 mod filename;
 mod id_prefix;
 mod insecure_hosts;

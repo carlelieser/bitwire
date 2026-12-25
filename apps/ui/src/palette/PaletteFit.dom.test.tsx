@@ -118,20 +118,15 @@ describe("the palette's list height (P-76)", () => {
   });
 });
 
-describe("the palette's lower-edge shadow (P-76)", () => {
-  const scrolled = (list: HTMLElement, top: number) => {
+describe("the palette list has no scroll-state styling", () => {
+  it("carries no edge-shadow attribute while rows lie below", async () => {
+    const list = await openPalette(2_000);
     Object.defineProperty(list, "clientHeight", { configurable: true, value: 300 });
     Object.defineProperty(list, "scrollHeight", { configurable: true, value: 500 });
-    list.scrollTop = top;
+
+    list.scrollTop = 0;
     fireEvent.scroll(list);
-  };
 
-  it("shows while rows lie below, and goes when the list is scrolled to its end", async () => {
-    const list = await openPalette(2_000);
-
-    scrolled(list, 0);
-    expect(list.dataset.more).toBe("true");
-    scrolled(list, 200 - PAD);
-    expect(list.dataset.more).toBe("false");
+    expect(list.hasAttribute("data-more")).toBe(false);
   });
 });

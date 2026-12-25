@@ -131,6 +131,8 @@ const FAILURES: readonly JobErrorView[] = [
   },
   { kind: "auth_required", message: "files.example.com refused the sign-in", detail: "sign_in_rejected", challenge: { origin: "https://files.example.com", schemes: ["basic"], realm: "Ann's files" } },
   { kind: "auth_required", message: "a proxy on the way to files.example.com asked for a sign-in", detail: "proxy_sign_in_needed" },
+  { kind: "tls", message: "the certificate of files.example.com was withdrawn by the authority that issued it", detail: "revoked_certificate" },
+  { kind: "tls", message: "bitwire couldn't check whether the certificate of files.example.com is still valid", detail: "revocation_unknown" },
   { kind: "unrecognized_kind", message: "The engine said something new" },
   { kind: "unrecognized_kind_without_message" },
 ];

@@ -5,12 +5,12 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use bitwire_desktop::activation::{Activator, Line, Observed, WindowActivator};
-use bitwire_desktop::link::Folders;
+use bitwire_desktop::link::{self, Folders};
 use bitwire_desktop::notify::Alerts;
 use bitwire_desktop::notify::content::{Effect, Notification};
 use bitwire_desktop::notify::desk::Desk;
 use bitwire_desktop::notify::refused;
-use bitwire_desktop::session::{self, Connection, LinkStop, StopEngine};
+use bitwire_desktop::session::{self, Connection, LinkStop, Starting, StopEngine};
 use bitwire_desktop::{Dock, clipboard, crash_reports, tray::Tray, update::Updates};
 use bw_engine::{Engine, EngineConfig, NoPolicy};
 use serde_json::Value;
@@ -157,6 +157,14 @@ pub async fn engine_at(dir: &Path, flags: &[(&str, &str)]) -> Engine {
         .map(|&(key, value)| (key.to_owned(), value.to_owned()))
         .collect();
     Engine::start(config).await.expect("engine")
+}
+
+/// A start that joins the engine already running and starts none.
+pub fn join_running(folders: &Folders) -> Starting<'_> {
+    Box::pin(async move {
+        let (client, info, _) = link::open_owned(folders, Path::new("no-engine")).await?;
+        Ok((client, info, None))
+    })
 }
 
 pub async fn connect(app: &App<MockRuntime>) {

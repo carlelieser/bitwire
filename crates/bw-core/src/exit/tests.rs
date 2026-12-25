@@ -200,3 +200,21 @@ fn a_kind_this_version_does_not_know_keeps_its_reason() {
     assert_eq!(read.kind, Some(Refusal::Unknown));
     assert_eq!(read.reason, "/d: no space");
 }
+
+/// The depth is a field of the line's own, beside `kind`, as `target` and
+/// `part` are, never inside the kind (#553, the Architect's ruling): the
+/// whole line, exactly.
+#[test]
+fn a_link_aboves_depth_sits_beside_its_kind_in_the_marked_line() {
+    let line = marked(Refusal::ForeignLinkAbove, Some(2)).line();
+
+    let fields: serde_json::Value =
+        serde_json::from_str(line.strip_prefix(MARK).expect("marked")).expect("JSON");
+
+    assert_eq!(
+        line,
+        "bitwired: refused: {\"kind\":\"foreign_link_above\",\"reason\":\"Permission denied (os error 13)\",\"depth\":2}"
+    );
+    assert_eq!(fields["kind"], "foreign_link_above");
+    assert_eq!(fields["depth"], 2);
+}

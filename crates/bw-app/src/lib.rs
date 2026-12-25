@@ -101,7 +101,7 @@ pub use remove::{Data, Group, Removal};
 pub use remove_many::RemovedJobs;
 pub use request::{RequestChange, check_connections};
 pub use retention::Pace;
-pub use settings::{ConfigFile, Layers, refusal_of};
+pub use settings::{ConfigFile, Layers, NotPrivate, refusal_of};
 pub use space::Room;
 pub use start_warning::StartWarning;
 pub use torrent::{NewTorrent, TorrentRefusal, TorrentSource, TrackerOutcome, TrackerView};

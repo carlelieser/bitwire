@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 
 import { answerReads, type FakePlugin, pluginView, pluginWindow } from "../../testing/pluginWindow";
 import { person, settle } from "../../testing/user";
+import { wholeText } from "../../testing/wholeText";
 import type { CapabilityView } from "../wire";
 import { PluginsSection } from "./PluginsSection";
 
@@ -37,7 +38,7 @@ describe("an update that needs approval", () => {
   it("lists only the new permissions, keeps the current version on Keep, and updates on Approve", async () => {
     const { plugins } = await openApproval(bridge([asked("notify", {}, "low"), asked("storage", { quota: 1_000_000 }, "low")]));
     const sheet = screen.getByRole("alertdialog", { name: "From Torrent Bridge Update Torrent Bridge to 0.5.0?" });
-    expect(within(sheet).getByText("Torrent Bridge 0.5.0 asks for new permissions. Until you approve them, Torrent Bridge 0.4.0 keeps running.")).toBeTruthy();
+    expect(within(sheet).getByText(wholeText("Torrent Bridge 0.5.0 asks for new permissions. Until you approve them, Torrent Bridge 0.4.0 keeps running."))).toBeTruthy();
     expect([...within(sheet).getByRole("list", { name: "New permissions" }).querySelectorAll(".plugin-review-sentence")].map((row) => row.textContent)).toEqual(["Show notifications", "Store up to 1.0 MB of its own data"]);
     await person().click(within(sheet).getByRole("button", { name: "Keep current version" }));
     expect(screen.queryByRole("alertdialog")).toBeNull();
@@ -69,7 +70,7 @@ describe("an update that needs approval", () => {
   ] as const)("refuses an offer that %s, with no way to approve it", async (_about, listed, addsCapabilities) => {
     const { plugins } = await openApproval(bridge(listed === undefined ? undefined : [...listed], "Torrent Bridge", addsCapabilities));
     const sheet = screen.getByRole("alertdialog", { name: "From Torrent Bridge Update Torrent Bridge to 0.5.0?" });
-    expect(within(sheet).getByText("Bitwire can't tell which permissions Torrent Bridge 0.5.0 asks for, so it can't update it.")).toBeTruthy();
+    expect(within(sheet).getByText(wholeText("Bitwire can't tell which permissions Torrent Bridge 0.5.0 asks for, so it can't update it."))).toBeTruthy();
     const approve = within(sheet).getByRole("button", { name: "Approve and update" }) as HTMLButtonElement;
     expect(approve.disabled).toBe(true);
     await person().click(approve);

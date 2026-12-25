@@ -1,7 +1,8 @@
 //! Start failed is the shell's (#433): a start that fails is told to every
-//! window, with its cause and the generation of the last connection opened,
-//! and a window that joins meanwhile is told it, with no start tried again.
-//! The start fails as the system gives the shell no folders.
+//! window, with its cause and the generation of its start attempt, and a
+//! window that joins meanwhile is told it, with no start tried again. The
+//! start fails as the system gives the shell no folders, before any engine
+//! is started, and is numbered all the same (#652).
 
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -48,7 +49,7 @@ fn start_failed() -> Value {
         "kind": "failed",
         "cause": "Bitwire can't find its folders.",
         "reason": "other",
-        "generation": 0,
+        "generation": 1,
     })
 }
 

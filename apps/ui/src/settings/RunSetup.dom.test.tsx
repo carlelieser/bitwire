@@ -11,6 +11,7 @@ import { createFakeShell } from "../preview/shell";
 import { FakeTransport } from "../preview/transport";
 import type { Shell } from "../shell";
 import { person, settleReads } from "../testing/user";
+import { wholeText } from "../testing/wholeText";
 import { createClientSettingsFor } from "./apply";
 import { SettingsWindow } from "./SettingsWindow";
 
@@ -21,7 +22,10 @@ async function open(change: (shell: Shell) => Shell = (shell) => shell, scenario
   const calls: string[] = [];
   const made = createFakeShell({ desktop: scenario.desktop, leftOver: null, channel, addText: "", updateResult: scenario.updateResult, openSettings: () => undefined }, calls);
   const shell = change(made.shell);
-  render(() => <SettingsWindow transport={transport} shell={shell} client={createClientSettingsFor(shell)} />);
+  render(() => {
+    const client = createClientSettingsFor(shell);
+    return <SettingsWindow transport={transport} shell={shell} client={client} />;
+  });
   await settleReads();
   return calls;
 }
@@ -59,7 +63,7 @@ describe("Settings → General's Run setup again", () => {
     await person().click(screen.getByRole("button", { name: "Run setup again" }));
     await settleReads();
 
-    expect(screen.getByText(/^Bitwire couldn't open setup: no window\.$/)).toBeTruthy();
+    expect(screen.getByText(wholeText("Bitwire couldn't open setup: no window."))).toBeTruthy();
   });
 
   it("keeps an earlier refusal from hiding the line that Start failed brings", async () => {
@@ -67,12 +71,12 @@ describe("Settings → General's Run setup again", () => {
     await open((shell) => ({ ...shell, runSetupAgain: () => Promise.reject(new Error("no window.")) }), { ...SCENARIOS.all, connection });
     await person().click(screen.getByRole("button", { name: "Run setup again" }));
     await settleReads();
-    expect(screen.queryByText(/Bitwire couldn't open setup/)).toBeTruthy();
+    expect(screen.queryByText(wholeText(/Bitwire couldn't open setup/))).toBeTruthy();
 
     await vi.advanceTimersByTimeAsync(1_100 + RECONNECT_DELAYS_MS.reduce((sum, delay) => sum + delay, 0));
 
     expect(screen.getByText("Restart the engine first, then run setup again.")).toBeTruthy();
-    expect(screen.queryByText(/Bitwire couldn't open setup/)).toBeNull();
+    expect(screen.queryByText(wholeText(/Bitwire couldn't open setup/))).toBeNull();
   });
 
   it("says to restart the engine first while Start failed shows, and goes when the engine answers", async () => {

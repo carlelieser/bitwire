@@ -48,9 +48,11 @@ thing. The add dialog is probed with fake links: a link containing `big` is
 answers 404, `unresolvable` has a host that does not resolve, `untrusted` has a
 certificate that is not trusted, `needs-cookie` answers 403 until the probe sends a cookie, `needs-sign-in` answers 401 until it sends a sign-in, `host-busy` is answered `connections_in_use` for the host's limit and `all-busy` for the global limit, each after the engine's 5 s wait, as a probe is while those connections stay in use, `host-quiet` is answered `host_busy` at once with a `retryAt` 30 s ahead, as one is while the host is quiet, `unsupported` is refused when added, a link that starts with two slashes in either direction (a file on a share) is refused before it is probed, and `fs.freeSpace` gives no figure for a folder that starts so, `keychain-locked` is refused as an engine whose keychain is locked refuses an add with cookies, and `keychain-unreadable` as one whose keychain holds the key in a form it can't read, `data-folder-full` as an engine whose own data's disk (Macintosh HD) is full refuses any change, and `data-folder-full-unknown` the same with the volume unknown (a setting's text with either word is refused the same); a checksum no algorithm recognizes is refused as `invalid_input`. The fake engine refuses as the real one
 does, with the same codes, data, and wording: renaming a download to another's
-name, moving one to a folder with `read-only` in its path or renaming
-`paused-all.bin`, which sits in such a folder, and setting the download folder
-to a path with `missing` or `read-only` in it. `job.previewNames` treats a finished download as a file of its name in its folder, an unfinished one as holding its name, and `Documents` as a folder, so a name typed in the add dialog shows each outcome. Request options given to `job.add`, `job.probe`, and
+name, moving one to a folder with `missing`, `a-file` or `read-only` in its
+path (refused by the folder's rule), renaming `paused-all.bin`, which sits in
+a `read-only` folder, adding into a folder with `inside-torrent` in its path
+(a torrent's folder, naming the first download), and setting the download
+folder to a path with `missing` or `read-only` in it. `job.previewNames` treats a finished download as a file of its name in its folder, an unfinished one as holding its name, and `Documents` as a folder, so a name typed in the add dialog shows each outcome. Request options given to `job.add`, `job.probe`, and
 `job.update` (shared, or an entry's own) are checked by the engine's rules
 and refused with its words, `data.field`, and `data.path`; shared cookies,
 headers, referrer, or sign-in that links of two sites would take are refused,

@@ -30,7 +30,7 @@ fn keep_not_fatal(reports: &Reports, lines: std::ops::RangeInclusive<u32>) {
 
 #[test]
 fn the_eleventh_place_of_a_run_is_counted_not_written() {
-    let dir = tempfile::tempdir().expect("temp dir");
+    let dir = crate::support::data_folder();
     let reports = held(dir.path());
 
     keep_not_fatal(&reports, 1..=11);
@@ -43,7 +43,7 @@ fn the_eleventh_place_of_a_run_is_counted_not_written() {
 
 #[test]
 fn a_crash_past_the_cap_is_written() {
-    let dir = tempfile::tempdir().expect("temp dir");
+    let dir = crate::support::data_folder();
     let reports = held(dir.path());
     keep_not_fatal(&reports, 1..=12);
 
@@ -59,7 +59,7 @@ fn a_crash_past_the_cap_is_written() {
 
 #[test]
 fn the_warning_counts_each_report_left_out_and_is_none_before_any_is() {
-    let dir = tempfile::tempdir().expect("temp dir");
+    let dir = crate::support::data_folder();
     let reports = held(dir.path());
 
     keep_not_fatal(&reports, 1..=10);
@@ -72,7 +72,7 @@ fn the_warning_counts_each_report_left_out_and_is_none_before_any_is() {
 
 #[test]
 fn a_crash_before_ten_places_leaves_room_for_all_ten() {
-    let dir = tempfile::tempdir().expect("temp dir");
+    let dir = crate::support::data_folder();
     let reports = held(dir.path());
     reports
         .keep(&report_of(Process::Engine), Timestamp(0))

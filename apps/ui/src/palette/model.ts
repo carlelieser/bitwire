@@ -1,6 +1,7 @@
 // What the palette lists for a query (FEATURES §5 "Command palette"), as
 // pure steps over the items its sources offer.
 
+import type { Words } from "../i18n";
 import { queryOf } from "../jobs/search";
 import { parseRate } from "../limits/rate";
 import { rank } from "./match";
@@ -12,6 +13,8 @@ export interface Item {
   id: string;
   group: GroupName;
   label: string;
+  /** The label with its values apart, when it names another party's text: shown in its place, while `label` is what a query matches. */
+  words?: Words;
   /** A shortcut, shown right-aligned. */
   hint?: string;
   /** The group whose icon the row shows, when not its own: a typed command is `Top` but still a command. */

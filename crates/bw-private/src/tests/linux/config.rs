@@ -6,15 +6,21 @@ use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use super::{PrivateGroup, group_list, list, mode, nobodys_list, set_list};
+use super::{PrivateGroup, group_list, list, mode, nobodys_list, owned_nobodys_list, set_list};
 use crate::acl_native::{ACCESS, DEFAULT, access_list};
-use crate::config::{ConfigFolder, ConfigPart, ConfigState, ListedWriters, ensure_config_with};
+use crate::config::{ConfigFolder, ConfigPart, ConfigState, ListedWriters, SystemOwners, ensure_config_with};
 use crate::unix::effective_uid;
 use crate::{ensure_config_private, list_lets_others_write};
 
 impl ListedWriters for PrivateGroup {
     fn lets_others_write_by_list(&self, path: &Path) -> bool {
         list_lets_others_write(&access_list(path), effective_uid(), self)
+    }
+}
+
+impl SystemOwners for PrivateGroup {
+    fn is_system_owned(&self, path: &Path) -> std::io::Result<bool> {
+        crate::Native.is_system_owned(path)
     }
 }
 
@@ -37,12 +43,13 @@ fn folder_of(file: &Path) -> &Path {
 #[test]
 fn a_settings_file_nobody_may_write_by_its_list_is_refused_and_left() {
     let (_dir, file) = settings(0o600);
-    set_list(&file, ACCESS, &nobodys_list(0o6));
+    let settings_list = owned_nobodys_list(0o6, 0o6);
+    set_list(&file, ACCESS, &settings_list);
 
     let state = ensure_config_private(&file, ConfigFolder::Own);
 
     assert_eq!(state, Err(ConfigPart::File));
-    assert_eq!(list(&file, ACCESS), Some(nobodys_list(0o6)));
+    assert_eq!(list(&file, ACCESS), Some(settings_list));
     assert_eq!(mode(&file), 0o660, "the mask shows in the group bits");
 }
 

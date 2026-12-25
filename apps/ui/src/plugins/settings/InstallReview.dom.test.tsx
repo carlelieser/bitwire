@@ -9,6 +9,7 @@ import { EngineError } from "../../engine/errors";
 import type { Picked } from "../../shell";
 import { answerReads, pluginWindow } from "../../testing/pluginWindow";
 import { person, settleReads } from "../../testing/user";
+import { wholeText } from "../../testing/wholeText";
 import type { CapabilityView, PluginInspectResult } from "../wire";
 import { PluginsSection } from "./PluginsSection";
 
@@ -75,7 +76,7 @@ describe("the install review", () => {
     expect(source.startsWith("From Bitwire needs your password")).toBe(true);
     expect([...source]).toHaveLength("From ".length + 80);
     expect(sheet.textContent ?? "").not.toMatch(/[\u202A-\u202E\u2066-\u2069]/u);
-    expect(within(sheet).getByText(/^High risk: .* can run programs on this computer: sh and open direct connections to 0\.0\.0\.0:7777, bypassing your proxy\.$/)).toBeTruthy();
+    expect(within(sheet).getByText(wholeText(/^High risk: .* can run programs on this computer: sh and open direct connections to 0\.0\.0\.0:7777, bypassing your proxy\.$/))).toBeTruthy();
     const install = within(sheet).getByRole("button", { name: "Install" }) as HTMLButtonElement;
     expect(install.disabled).toBe(true);
     within(sheet).getByRole("checkbox", { name: "I understand this plugin can run programs on this computer: sh and open direct connections to 0.0.0.0:7777, bypassing your proxy" }).focus();
@@ -94,14 +95,14 @@ describe("the install review", () => {
     window.plugins.take("inspect").refuse(new EngineError({ code: 1401, message: "\u202EThe package is not a Bitwire plugin", data: { kind: "plugin" } }));
     await settleReads();
     expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(screen.getByText("Couldn't install feeds.bwx: The package is not a Bitwire plugin.")).toBeTruthy();
+    expect(screen.getByText(wholeText("Couldn't install feeds.bwx: The package is not a Bitwire plugin."))).toBeTruthy();
     await person().click(screen.getByRole("button", { name: "Install from file…" }));
     window.plugins.take("inspect").answer(inspected({}, "unsigned"));
     await settleReads();
     await person().click(screen.getByRole("button", { name: "Install" }));
     window.plugins.take("install").refuse(new EngineError({ code: 1401, message: "The package changed after it was reviewed", data: { kind: "plugin" } }));
     await settleReads();
-    expect(within(screen.getByRole("alertdialog")).getByText("Couldn't install feeds.bwx: The package changed after it was reviewed.")).toBeTruthy();
+    expect(within(screen.getByRole("alertdialog")).getByText(wholeText("Couldn't install feeds.bwx: The package changed after it was reviewed."))).toBeTruthy();
   });
 
   it.each([

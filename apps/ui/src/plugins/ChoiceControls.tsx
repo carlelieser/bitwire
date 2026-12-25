@@ -3,7 +3,8 @@
 
 import { createMemo, createSignal, For, type JSX, Show } from "solid-js";
 
-import { Checkbox, Select } from "../components";
+import { Checkbox, PluginText, Prose, Select } from "../components";
+import { sentence, valueRun } from "../i18n";
 import type { ControlProps } from "./PluginField";
 import type { Choice } from "./schema";
 
@@ -45,7 +46,7 @@ function Pending(props: ControlProps) {
     >
       {(reason) => (
         <p class="bw-field-message plugin-failed" data-severity="danger" role="alert">
-          Couldn't load the choices: {reason()}{" "}
+          <Prose text={sentence("plugins-choices-failed", { reason: reason() })} />{" "}
           <button type="button" class="bw-link-button" disabled={props.isDisabled} onClick={() => props.onRetry()}>
             Retry
           </button>
@@ -72,6 +73,7 @@ export function ChoiceControl(props: ControlProps) {
         disabled={props.isDisabled}
         describedBy={props.describedBy}
         invalid={props.isInvalid}
+        isIsolated={true}
         onChange={(value) => props.onChange(value === NOTHING_CHOSEN ? undefined : value)}
       />
     </SourceState>
@@ -89,13 +91,13 @@ export function MultiChoiceControl(props: ControlProps) {
     <SourceState {...props}>
       <div class="plugin-choices" role="group" aria-label={props.field.label} aria-describedby={props.describedBy} aria-invalid={props.isInvalid}>
         <span class="plugin-group-label" aria-hidden={true}>
-          {props.field.label}
+          <PluginText text={props.field.label} />
         </span>
         <Show when={all().length > CHECKBOX_CHOICES}>
           <input class="bw-input" type="search" placeholder="Filter" aria-label={`Filter ${props.field.label}`} value={filter()} onInput={(event) => setFilter(event.currentTarget.value)} />
         </Show>
         <div class="plugin-choice-list" data-is-scrolling={all().length > CHECKBOX_CHOICES}>
-          <For each={shown()}>{(choice) => <Checkbox label={choice.label} isChecked={chosen().includes(choice.value)} disabled={props.isDisabled} onChange={(isOn) => toggle(choice.value, isOn)} />}</For>
+          <For each={shown()}>{(choice) => <Checkbox label={valueRun(choice.label)} isChecked={chosen().includes(choice.value)} disabled={props.isDisabled} onChange={(isOn) => toggle(choice.value, isOn)} />}</For>
         </div>
       </div>
     </SourceState>

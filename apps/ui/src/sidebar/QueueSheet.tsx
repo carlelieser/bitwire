@@ -5,6 +5,7 @@ import { createMemo, createSignal, Show } from "solid-js";
 import { Button, FieldMessage, InlineAlert, Sheet, Stepper } from "../components";
 import { isComposingKey } from "../components/composition";
 import type { QueueView } from "../engine/rpc.gen";
+import { plain, type Words } from "../i18n";
 import { RateField } from "../limits/RateField";
 import { createFolderPick } from "../folderPick";
 import { isSameRate, type RateDraft } from "../limits/rateDraft";
@@ -24,11 +25,11 @@ export interface QueueSheetProps {
 function createSheetState(props: QueueSheetProps) {
   const initial = draftOf(props.queue);
   const [draft, setDraft] = createSignal<QueueDraft>(initial);
-  const [failure, setFailure] = createSignal<string>();
+  const [failure, setFailure] = createSignal<Words>();
   /** The engine's reason for refusing the limit, until the limit changes. */
   const [limitRefusal, setLimitRefusal] = createSignal<string>();
   /** The engine's words for refusing the folder, until the folder changes. */
-  const [folderRefusal, setFolderRefusal] = createSignal<string>();
+  const [folderRefusal, setFolderRefusal] = createSignal<Words>();
   const [isSaving, setSaving] = createSignal(false);
   const others = () => props.queues.filter((queue) => queue.id !== props.queue?.id);
   const problems = createMemo(() => draftProblems(draft(), others()));
@@ -56,7 +57,7 @@ function createSheetState(props: QueueSheetProps) {
       props.onClose();
     } catch (error: unknown) {
       const refusal = saveRefusal(error);
-      const place = { limit: setLimitRefusal, folder: setFolderRefusal, sheet: setFailure }[refusal.field];
+      const place = { limit: (text: Words) => setLimitRefusal(plain(text)), folder: setFolderRefusal, sheet: setFailure }[refusal.field];
       place(refusal.text);
     } finally {
       setSaving(false);
@@ -86,7 +87,7 @@ export function QueueSheet(props: QueueSheetProps) {
   return (
     <Sheet title={props.queue === undefined ? "New queue" : "Edit queue"} isOpen={true} onClose={() => props.onClose()} footer={footer}>
       <div class="queue-form" onKeyDown={onKeyDown}>
-        <Show when={state.failure()}>{(message) => <InlineAlert severity="danger">{saveFailure(message())}</InlineAlert>}</Show>
+        <Show when={state.failure()}>{(message) => <InlineAlert severity="danger">{saveFailure(plain(message()))}</InlineAlert>}</Show>
         <NameField state={state} />
         <ConcurrencyField state={state} fallback={props.queue?.maxActive} />
         <FolderField state={state} onChoose={() => void state.chooseFolder()} />
@@ -129,7 +130,7 @@ function ConcurrencyField(props: { state: SheetState; fallback: number | undefin
   );
 }
 
-function folderMessage(folder: string, refusal: string | undefined, problems: DraftProblems, pickProblem: string | undefined): { severity: "info" | "danger"; text: string } {
+function folderMessage(folder: string, refusal: Words | undefined, problems: DraftProblems, pickProblem: string | undefined): { severity: "info" | "danger"; text: Words } {
   const problem = refusal ?? problems.folder ?? pickProblem;
   if (problem !== undefined) {
     return { severity: "danger", text: problem };

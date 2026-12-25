@@ -24,6 +24,15 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* The window's content, kept while Start failed covers it (P-159). */
+.app-kept {
+  display: contents;
+}
+
+.app-kept[hidden] {
+  display: none;
+}
+
 .window {
   display: grid;
   grid-template-columns: var(--sidebar-width) 1fr;

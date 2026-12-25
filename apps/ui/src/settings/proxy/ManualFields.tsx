@@ -9,6 +9,7 @@ import { ChoiceSetting } from "../EngineFields";
 import { createDraft } from "../draft";
 import type { EngineSettingsStore } from "../engine";
 import { Row } from "../Row";
+import type { Checked } from "../values";
 import { proxyHost, proxyPort } from "./check";
 import type { ProxyState } from "./state";
 
@@ -25,8 +26,18 @@ const kinds = () => [
   { value: "socks5" as const, label: message("settings-proxy-kind-socks5") },
 ];
 
-export function TypeSetting(props: Pick<FieldProps, "engine" | "label">) {
-  return <ChoiceSetting engine={props.engine} setting="proxy.manual.type" label={props.label} options={kinds} />;
+/** A Type the engine refused once a held send went out shows its refusal here, until the next change (P-159). */
+export function TypeSetting(props: Pick<FieldProps, "state" | "label">) {
+  return (
+    <ChoiceSetting
+      engine={props.state.heldEngine}
+      setting="proxy.manual.type"
+      label={props.label}
+      options={kinds}
+      refusal={props.state.problemOf("type")}
+      onEdit={() => props.state.edited("type")}
+    />
+  );
 }
 
 interface TextFieldProps {
@@ -78,7 +89,7 @@ interface ManualFieldProps<Value> extends FieldProps {
   setting: "proxy.manual.host" | "proxy.manual.port";
   field: "host" | "port";
   current: () => string;
-  check: (text: string) => { value: Value } | { problem: string };
+  check: (text: string) => Checked<Value>;
   inputMode?: "numeric";
 }
 

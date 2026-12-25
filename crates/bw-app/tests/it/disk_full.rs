@@ -101,3 +101,22 @@ async fn resuming_drops_the_shortfall() {
     let resumed = fixture.wait_for(job.id, |job| job.state == State::Complete).await;
     assert_eq!(resumed.disk_full, None);
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_pause_by_the_person_drops_the_shortfall_and_resume_checks_the_disk_again() {
+    let (fixture, job) = full_disk(setup(Arc::default(), AVAILABLE)).await;
+    assert_eq!(job.disk_full, Some(shortfall()));
+
+    let paused = fixture.engine.pause(job.id).await.expect("pause");
+
+    let by_the_person = State::Paused {
+        reason: PauseReason::User,
+        resume_step: None,
+    };
+    assert_eq!(paused.state, by_the_person);
+    assert_eq!(paused.disk_full, None, "the full disk no longer stands");
+    fixture.storage.free_disk();
+    fixture.engine.resume(job.id).await.expect("resume");
+    let resumed = fixture.wait_for(job.id, |job| job.state == State::Complete).await;
+    assert_eq!(resumed.disk_full, None);
+}
