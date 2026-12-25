@@ -13,7 +13,12 @@ export function createRerun(connection: Accessor<Connection>) {
   const [phase, setPhase] = createSignal<Phase>("never");
   const [isHeld, setIsHeld] = createSignal(false);
   const isFailed = () => connection().kind === "failed";
-  createEffect(() => isFailed() && setPhase((now) => (now === "open" ? "ended" : now)));
+  createEffect(() => {
+    if (isFailed()) {
+      setIsHeld(false);
+      setPhase((now) => (now === "open" ? "ended" : now));
+    }
+  });
   return {
     isOpen: () => phase() === "open",
     isAgain: () => phase() !== "never",

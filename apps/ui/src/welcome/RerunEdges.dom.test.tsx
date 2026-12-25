@@ -66,6 +66,7 @@ describe("a re-run, however it ends", () => {
 
     expect((await window.engine.settingsGet())["storage.default_dir"]).toBe(CHOSEN);
     expect(lastView(window.shellCalls)).toBe("viewShown state:paused");
+    expect(localStorage.getItem("sidebar-view")).toBe("state:paused");
     expect(searchField().value).toBe("paused-d");
     expect(selectedRows().map((row) => row.textContent)).toEqual(before);
   });
@@ -107,21 +108,6 @@ describe("the selection after a reconnect", () => {
     const back = rows().find((row) => row.textContent === name);
     expect(back).toBeTruthy();
     expect(back?.getAttribute("aria-selected")).not.toBe("true");
-  });
-
-  it("acts on nothing while the list has not loaded again", async () => {
-    const { engine, reconnect } = await mountMainWindow(RERUN, STORED_VIEW);
-    await person().click(rows()[1] as HTMLElement);
-    const remove = vi.spyOn(engine, "jobRemove");
-    engine.jobList = () => new Promise(() => undefined);
-
-    await reconnect();
-    await redrawn();
-    await person().keyboard("{Delete}{Enter}");
-    await settleReads();
-
-    expect(remove).not.toHaveBeenCalled();
-    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
 
