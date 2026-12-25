@@ -16,6 +16,8 @@ export type JobView = {
   [key: string]: unknown;
 };
 
+export type QueueView = { id: string; name: string; isDefault: boolean; isPaused: boolean; maxActive: number; [key: string]: unknown };
+
 /** Reads the engine's own view through the guest's read-only reader (`guest/rpc.py`); evidence only. */
 export class EngineReader {
   private readonly guest: CommandRunner;
@@ -48,6 +50,11 @@ export class EngineReader {
 
   job(id: string, include: string[] = []): Promise<JobView> {
     return this.call<JobView>("job.get", { id, include });
+  }
+
+  /** Every queue, in the engine's order. */
+  async queues(): Promise<QueueView[]> {
+    return (await this.call<{ queues: QueueView[] }>("queue.list")).queues;
   }
 
   settings(): Promise<Record<string, unknown>> {
