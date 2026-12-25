@@ -1177,7 +1177,10 @@ After a move commits, the engine settles the store's files in this order:
 The mark is cleared only when all three succeed. Otherwise the start goes
 on and the scrub is owed, with the typed warning
 `credentials_scrub_owed`. It is tried again at each checkpoint interval,
-at a clean exit, and at the next start. A copy written before schema 13
+at a clean exit, and at the next start. An exit forced by a signal or by
+the system skips the retries, and the mark stays owed for the next start.
+A start whose own checkpoint is busy or leaves frames behind still opens
+the store, and the scrub stays owed (§8.1). A copy written before schema 13
 has no context revision, so a restore of it opens with the job's context
 unreadable. The freed blocks of the file system and the drive stay out of
 reach ([§8.1](#81-engine-state-sqlite)).
@@ -1622,10 +1625,14 @@ implementations where available.
   cut off before its checkpoint. The old context then leaves the database
   file and the WAL before the commit returns; a commit that only adds a
   row leaves the WAL to the idle checkpoint. A checkpoint that cannot
-  finish, because it is busy or leaves frames behind, is an error, never
-  ignored. At open it refuses the open, and after a commit the commit
-  returns it. After a link login's move it is retried, and the scrub is
-  owed until it finishes ([§7.3](#73-resume-and-validation)).
+  finish, because it is busy or leaves frames behind, is never ignored.
+  At open it does not refuse the open: the store opens, a scrub owed
+  stays owed with its warning `credentials_scrub_owed`, and it is retried
+  on its schedule. A checkpoint that fails with an I/O or corruption
+  error, rather than busy, still refuses the open, as any other open
+  error does. After a commit the commit returns it. After a link login's
+  move it is retried, and the scrub is owed until it finishes
+  ([§7.3](#73-resume-and-validation)).
   Backups written before the
   delete still hold it, sealed. These overwrite the pages SQLite frees,
   not the blocks the file system or the drive frees. A copy-on-write file
