@@ -15,7 +15,7 @@ mod network;
 pub use network::check_local;
 
 /// A URL, a magnet link, or a local `.torrent`/`.metalink`/`.nzb` file.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub enum Locator {
     Url(Url),
     Magnet(MagnetUri),
@@ -89,6 +89,33 @@ impl fmt::Display for Locator {
             Self::Magnet(magnet) => formatter.write_str(magnet.as_str()),
             Self::File(path) => write!(formatter, "{}", path.display()),
         }
+    }
+}
+
+/// As `Display` does, never with the login: `Url`'s own `Debug` prints the
+/// user name and password, and a panic message reaches a crash report
+/// (A-164).
+impl fmt::Debug for Locator {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Url(url) => formatter
+                .debug_struct("Url")
+                .field("link", &without_url_login(url).as_str())
+                .field("user", &(!url.username().is_empty()).then_some(Redacted))
+                .field("password", &Redacted)
+                .finish(),
+            Self::Magnet(magnet) => formatter.debug_tuple("Magnet").field(magnet).finish(),
+            Self::File(path) => formatter.debug_tuple("File").field(path).finish(),
+        }
+    }
+}
+
+/// A secret left out of `Debug`.
+struct Redacted;
+
+impl fmt::Debug for Redacted {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("<redacted>")
     }
 }
 
