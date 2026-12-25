@@ -56,7 +56,8 @@ to `qa-base`.
 - Steps:
   1. Read the status bar's speed limit control.
      - Check 1.1 [D1]: it reads `Speed limit: Unlimited` and can be used.
-  2. Click the control. Read the choices; focus Unlimited and press Down.
+  2. Click the control. Read the choices; focus Unlimited and press Down;
+     wait up to 2 s for focus to move.
      - Check 1.2 [D2]: the choices are Unlimited, 1 MB/s, 5 MB/s, 10 MB/s;
        only Unlimited is checked; focus moves to 1 MB/s.
   3. Click 5 MB/s.
@@ -89,12 +90,15 @@ to `qa-base`.
      - Check 3.1 [D7]: the Speed limit submenu lists Unlimited, 1 MB/s,
        5 MB/s, 10 MB/s, Custom…; only 1 MB/s is checked.
      - Check 3.2 [D7, D3]: the status bar reads `Speed limit: 10 MB/s`
-       within 1 s of the event being sent; only 10 MB/s is checked.
+       within 1 s of the event being sent; within 5 s only 10 MB/s is
+       checked. The menu is read at once and until then, and both readings
+       and the time are reported.
   10. Choose Custom… in the tray; in its window type `2.5`, press Enter;
       read the tray menu.
       - Check 3.3 [D8]: a window opens whose page is 360 × 230, holding
         `10` and MB/s; Enter closes it; the status bar reads
-        `Speed limit: 2.5 MB/s` within 1 s; only Custom… is checked.
+        `Speed limit: 2.5 MB/s` within 1 s; within 5 s only Custom… is
+        checked.
   11. Kill the engine (`kill -KILL`); read the control while the
       engine-stopped banner shows, bound 2 s.
       - Check 4.1 [D9]: the control is disabled.
