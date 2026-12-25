@@ -41,6 +41,10 @@ describe("the smallest window with the detail pane open (#715, P-169)", () => {
     expect(floorWithoutPane()).toBeLessThan(windowMinimum());
   });
 
+  it("wraps the five tabs when the pane is too narrow for them, so none sits past the edge", () => {
+    expect(STYLESHEETS["./detail.css"]).toMatch(/\.detail-pane \.bw-tab-list \{[^}]*flex-wrap: wrap/);
+  });
+
   it("leaves about 278 px for the pane at the 800 px window", () => {
     expect(windowMinimum() - floorWithoutPane() - HAIRLINE).toBe(278);
   });
