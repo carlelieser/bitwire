@@ -58,6 +58,27 @@ async fn what_unlocking_would_not_fix_is_unreadable_and_the_rest_unavailable() {
     }
 }
 
+#[tokio::test]
+async fn a_replace_or_a_delete_the_store_refuses_fails_with_its_kind_and_no_secret() {
+    let keychain = Keychain::on("bitwire-test", failing::open);
+    for (name, unlocking_fixes) in failing::NAMES {
+        let reference = CredentialRef(name.to_owned());
+        let expected = if unlocking_fixes {
+            CredentialErrorKind::Unavailable
+        } else {
+            CredentialErrorKind::Unreadable
+        };
+
+        let replaced = keychain.replace(&reference, &Secret::new("hunter2")).await;
+        let deleted = keychain.delete(&reference).await;
+
+        let replaced = replaced.expect_err("the store refuses the write");
+        assert_eq!(replaced.kind, expected, "{name}");
+        assert!(!replaced.to_string().contains("hunter2"), "{replaced}");
+        assert_eq!(deleted.map_err(|error| error.kind), Err(expected), "{name}");
+    }
+}
+
 #[test]
 fn a_hung_keychain_holds_one_thread_of_its_own_and_shared_fetches_wait_on_one_call() {
     let runtime = tokio::runtime::Builder::new_multi_thread()

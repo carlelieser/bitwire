@@ -5,7 +5,8 @@ use async_trait::async_trait;
 use crate::request::{CredentialRef, Secret};
 
 /// Secrets kept outside the database: the OS keychain, or the file vault
-/// on headless installs (ARCHITECTURE §6, §12.3).
+/// on headless installs (ARCHITECTURE §6, §12.3): the key that seals
+/// request contexts, and the manual proxy's password.
 #[async_trait]
 pub trait CredentialPort: Send + Sync {
     /// The secret stored under `reference`; `None` when there is none.
@@ -14,6 +15,12 @@ pub trait CredentialPort: Send + Sync {
     /// Stores `secret` under `reference`, which must hold none: an entry
     /// already there stays as it is and the call fails with `Exists`.
     async fn create(&self, reference: &CredentialRef, secret: &Secret) -> Result<(), CredentialError>;
+
+    /// Stores `secret` under `reference`, in place of any entry there.
+    async fn replace(&self, reference: &CredentialRef, secret: &Secret) -> Result<(), CredentialError>;
+
+    /// Removes the entry under `reference`; none there is no failure.
+    async fn delete(&self, reference: &CredentialRef) -> Result<(), CredentialError>;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -1,7 +1,7 @@
 //! `CredentialPort` on the OS keychain: Keychain Services on macOS, the
 //! Credential Manager on Windows, the Secret Service elsewhere (NFR-S2).
-//! The store opens on first use, so an engine that never stores a secret
-//! never reaches the keychain. Calls run one at a time on a thread of
+//! The store opens on first use; the engine's first use is the check of
+//! the proxy password as it starts. Calls run one at a time on a thread of
 //! their own, and fetches of a reference already being fetched share that
 //! call's result, so a keychain that hangs parks one thread and nothing
 //! piles up behind it on the runtime.
@@ -74,6 +74,24 @@ impl Keychain {
         }
     }
 
+    /// `call` on the entry for `reference`, run on the worker; fails while
+    /// the worker is gone.
+    async fn on_worker<T: Send + 'static>(
+        &self,
+        reference: &CredentialRef,
+        call: impl FnOnce(Entry) -> keyring_core::Result<T> + Send + 'static,
+    ) -> Result<keyring_core::Result<T>, CredentialError> {
+        let call = self.on_entry(reference, call);
+        let (sender, done) = oneshot::channel();
+        let queued = move || {
+            let _ = sender.send(call());
+        };
+        if !self.worker.queue(Box::new(queued)) {
+            return Err(gone(reference));
+        }
+        done.await.map_err(|_| gone(reference))
+    }
+
     /// Runs the fetch for `reference` and hands its result to every caller
     /// waiting on it.
     fn start_fetch(&self, reference: &CredentialRef) {
@@ -136,21 +154,28 @@ impl CredentialPort for Keychain {
     /// the engine writes the entry between the two.
     async fn create(&self, reference: &CredentialRef, secret: &Secret) -> Result<(), CredentialError> {
         let secret = secret.clone();
-        let create = self.on_entry(reference, move |entry| match entry.get_password() {
+        let created = self.on_worker(reference, move |entry| match entry.get_password() {
             Ok(_) => Ok(false),
             Err(Error::NoEntry) => entry.set_password(secret.expose()).map(|()| true),
             Err(error) => Err(error),
         });
-        let (sender, created) = oneshot::channel();
-        let call = move || {
-            let _ = sender.send(create());
-        };
-        if !self.worker.queue(Box::new(call)) {
-            return Err(gone(reference));
-        }
-        match created.await.map_err(|_| gone(reference))? {
+        match created.await? {
             Ok(true) => Ok(()),
             Ok(false) => Err(CredentialError::exists(reference)),
+            Err(error) => Err(failure(reference, &error)),
+        }
+    }
+
+    async fn replace(&self, reference: &CredentialRef, secret: &Secret) -> Result<(), CredentialError> {
+        let secret = secret.clone();
+        let replaced = self.on_worker(reference, move |entry| entry.set_password(secret.expose()));
+        replaced.await?.map_err(|error| failure(reference, &error))
+    }
+
+    async fn delete(&self, reference: &CredentialRef) -> Result<(), CredentialError> {
+        let deleted = self.on_worker(reference, |entry| entry.delete_credential());
+        match deleted.await? {
+            Ok(()) | Err(Error::NoEntry) => Ok(()),
             Err(error) => Err(failure(reference, &error)),
         }
     }

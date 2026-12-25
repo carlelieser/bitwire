@@ -93,4 +93,16 @@ impl CredentialPort for MemoryCredentials {
             }
         }
     }
+
+    async fn replace(&self, reference: &CredentialRef, secret: &Secret) -> Result<(), CredentialError> {
+        self.check(reference)?;
+        self.lock().insert(reference.0.clone(), secret.clone());
+        Ok(())
+    }
+
+    async fn delete(&self, reference: &CredentialRef) -> Result<(), CredentialError> {
+        self.check(reference)?;
+        self.lock().remove(&reference.0);
+        Ok(())
+    }
 }
