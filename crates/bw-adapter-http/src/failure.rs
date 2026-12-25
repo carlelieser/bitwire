@@ -67,15 +67,7 @@ pub(crate) fn from_transport(url: &Url, error: &(dyn Error + 'static)) -> Adapte
         };
     }
     if let Some(tls) = find::<rustls::Error>(error) {
-        let failure = AdapterFailure::new(
-            JobErrorKind::Tls,
-            Retry::Fatal,
-            format!("TLS with {} failed: {}", host(url), chain(error)),
-        );
-        if is_untrusted(tls) {
-            return failure.with_detail(FailureDetail::UntrustedCertificate);
-        }
-        return failure;
+        return tls_failure(url, error, tls);
     }
     let failure = AdapterFailure::new(
         JobErrorKind::Network,
@@ -86,6 +78,66 @@ pub(crate) fn from_transport(url: &Url, error: &(dyn Error + 'static)) -> Adapte
         Some(_) => failure.with_detail(FailureDetail::UnresolvedHost),
         None => failure,
     }
+}
+
+/// A failed handshake with `url`. A withdrawn certificate, or one whose
+/// withdrawal could not be checked, is worded without the verifier's
+/// text (P-164).
+fn tls_failure(url: &Url, error: &(dyn Error + 'static), tls: &rustls::Error) -> AdapterFailure {
+    let worded = |message: String, detail| {
+        AdapterFailure::new(JobErrorKind::Tls, Retry::Fatal, message).with_detail(detail)
+    };
+    if is_revoked(tls) {
+        let message = format!(
+            "the certificate of {} was withdrawn by the authority that issued it",
+            host(url)
+        );
+        return worded(message, FailureDetail::RevokedCertificate);
+    }
+    if is_revocation_unknown(tls) {
+        let message = format!(
+            "bitwire couldn't check whether the certificate of {} is still valid",
+            host(url)
+        );
+        return worded(message, FailureDetail::RevocationUnknown);
+    }
+    let failure = AdapterFailure::new(
+        JobErrorKind::Tls,
+        Retry::Fatal,
+        format!("TLS with {} failed: {}", host(url), chain(error)),
+    );
+    if is_untrusted(tls) {
+        return failure.with_detail(FailureDetail::UntrustedCertificate);
+    }
+    failure
+}
+
+/// Windows's `CERT_E_REVOKED` as an OS error, which the platform verifier
+/// (0.6.2) leaves untyped (`verification/windows.rs:654-657`); its
+/// `CRYPT_E_REVOKED`, Apple's `errSecCertificateRevoked` and webpki's
+/// revocation arrive as `Revoked`.
+const WINDOWS_REVOKED: &str = " (os error -2146762484)";
+
+/// Whether the issuing authority withdrew the certificate.
+pub(crate) fn is_revoked(error: &rustls::Error) -> bool {
+    match error {
+        rustls::Error::InvalidCertificate(CertificateError::Revoked) => true,
+        rustls::Error::InvalidCertificate(CertificateError::Other(other)) => {
+            other.to_string().ends_with(WINDOWS_REVOKED)
+        }
+        _ => false,
+    }
+}
+
+/// Whether the verifier itself failed the certificate because it could
+/// not tell whether it was withdrawn. Only webpki does: Windows's verifier
+/// ignores an unknown status (`verification/windows.rs:138-140`) and
+/// Apple's sets no revocation policy of its own.
+fn is_revocation_unknown(error: &rustls::Error) -> bool {
+    matches!(
+        error,
+        rustls::Error::InvalidCertificate(CertificateError::UnknownRevocationStatus)
+    )
 }
 
 /// The endings of the refusals the platform verifier (0.6.2) leaves

@@ -10,6 +10,12 @@ pub enum FailureDetail {
     UnresolvedHost,
     /// The server's certificate does not chain to a trusted root.
     UntrustedCertificate,
+    /// The authority that issued the server's certificate withdrew it
+    /// (P-164). No host in `tls.insecure_hosts` overrides this.
+    RevokedCertificate,
+    /// The system's verifier could not tell whether the server's
+    /// certificate was withdrawn, and failed the check (P-164).
+    RevocationUnknown,
     /// The credential store is locked, refused access, or missing; the job
     /// can run once it is available again.
     CredentialsUnavailable,
@@ -56,12 +62,19 @@ pub enum FailureDetail {
     /// A saved link names a file on another machine, which opening would
     /// send the person's sign-in to (#511).
     NetworkPath,
+    /// A detail a newer engine sends that this version does not know.
+    /// Never written, and no stored detail has its name.
+    #[serde(other)]
+    #[schemars(skip)]
+    Unknown,
 }
 
 impl FailureDetail {
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 20] = [
         Self::UnresolvedHost,
         Self::UntrustedCertificate,
+        Self::RevokedCertificate,
+        Self::RevocationUnknown,
         Self::CredentialsUnavailable,
         Self::CredentialsUnreadable,
         Self::ConflictSkip,
@@ -85,6 +98,8 @@ impl FailureDetail {
         match self {
             Self::UnresolvedHost => "unresolved_host",
             Self::UntrustedCertificate => "untrusted_certificate",
+            Self::RevokedCertificate => "revoked_certificate",
+            Self::RevocationUnknown => "revocation_unknown",
             Self::CredentialsUnavailable => "credentials_unavailable",
             Self::CredentialsUnreadable => "credentials_unreadable",
             Self::ConflictSkip => "conflict_skip",
@@ -101,6 +116,7 @@ impl FailureDetail {
             Self::ProxyRefused => "proxy_refused",
             Self::Proxy => "proxy",
             Self::NetworkPath => "network_path",
+            Self::Unknown => "unknown",
         }
     }
 

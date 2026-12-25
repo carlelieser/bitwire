@@ -1,5 +1,6 @@
-//! A revoked certificate, or one whose revocation can't be told, is a TLS
-//! failure, but not an untrusted one: the issuer is trusted.
+//! A revoked certificate, or one whose revocation the verifier could not
+//! tell, is a TLS failure of its own (P-164), not an untrusted one: the
+//! issuer is trusted.
 
 use std::sync::Arc;
 
@@ -83,7 +84,7 @@ fn failure_of(error: &rustls::Error) -> AdapterFailure {
 }
 
 #[test]
-fn a_revoked_certificate_is_a_tls_failure_with_no_detail() {
+fn a_revoked_certificate_is_named_withdrawn() {
     let root = authority("trusted root");
     let error = refusal(&root, revoking_the_leaf(&root));
 
@@ -92,11 +93,13 @@ fn a_revoked_certificate_is_a_tls_failure_with_no_detail() {
     let revoked = rustls::Error::InvalidCertificate(CertificateError::Revoked);
     assert_eq!(error, revoked, "{error}");
     assert_eq!(failure.kind, JobErrorKind::Tls, "{}", failure.message);
-    assert_eq!(failure.detail, None, "{}", failure.message);
+    assert_eq!(failure.detail, Some(FailureDetail::RevokedCertificate));
+    let reason = "the certificate of localhost was withdrawn by the authority that issued it";
+    assert_eq!(failure.message, reason);
 }
 
 #[test]
-fn a_certificate_of_unknown_revocation_status_is_a_tls_failure_with_no_detail() {
+fn a_certificate_of_unknown_revocation_status_is_named_unknown() {
     let root = authority("trusted root");
     let elsewhere = authority("another authority");
     let error = refusal(&root, revoking_the_leaf(&elsewhere));
@@ -106,5 +109,7 @@ fn a_certificate_of_unknown_revocation_status_is_a_tls_failure_with_no_detail() 
     let unknown = rustls::Error::InvalidCertificate(CertificateError::UnknownRevocationStatus);
     assert_eq!(error, unknown, "{error}");
     assert_eq!(failure.kind, JobErrorKind::Tls, "{}", failure.message);
-    assert_eq!(failure.detail, None, "{}", failure.message);
+    assert_eq!(failure.detail, Some(FailureDetail::RevocationUnknown));
+    let reason = "bitwire couldn't check whether the certificate of localhost is still valid";
+    assert_eq!(failure.message, reason);
 }

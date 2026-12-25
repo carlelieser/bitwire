@@ -58,13 +58,27 @@ fn apple_s_failure_to_build_a_chain_is_untrusted() {
 fn apple_s_other_refusals_are_not_untrusted() {
     let refusals = [
         (-67602, "“localhost” certificate name does not match input"),
-        (-67820, "“localhost” certificate is revoked"),
         (-67818, "“localhost” certificate is expired"),
         (-678_430, "an unknown code that starts like not trusted"),
     ];
     for (code, description) in refusals {
         let error = apple_refusal(code, description);
         assert_eq!(detail_of(error.clone()), None, "{error}");
+    }
+}
+
+#[test]
+fn apple_s_revoked_is_withdrawn() {
+    let error = apple_refusal(-67820, "“localhost” certificate is revoked");
+    assert_eq!(detail_of(error), Some(FailureDetail::RevokedCertificate));
+}
+
+#[test]
+fn windows_s_revocations_are_withdrawn() {
+    for code in [0x8009_2010, 0x800B_010C] {
+        let error = windows_refusal(code);
+        let detail = detail_of(error.clone());
+        assert_eq!(detail, Some(FailureDetail::RevokedCertificate), "{code:#x}: {error}");
     }
 }
 
@@ -89,7 +103,6 @@ fn windows_s_other_refusals_are_not_untrusted() {
     let refusals = [
         0x800B_010F,
         0x800B_0114,
-        0x8009_2010,
         0x800B_0101,
         0x800B_0110,
         0x8009_2012,
