@@ -15,6 +15,7 @@ import { longPathJobs, withDeepCategory } from "./longPathJobs";
 import { manyJobs, manyLinks } from "./manyJobs";
 import type { FailedReads } from "./failedReads";
 import { duplicateScenarios } from "./duplicateScenarios";
+import { proxyNotSetScenarios } from "./proxyNotSetScenarios";
 import { rerunScenarios } from "./rerunScenarios";
 import { retentionScenarios } from "./retentionScenarios";
 import { pluginJobs } from "./pluginJobs";
@@ -281,6 +282,7 @@ export const SCENARIOS = {
   ...duplicateScenarios(EVERYTHING),
   ...rerunScenarios(EVERYTHING),
   ...retentionScenarios(EVERYTHING),
+  ...proxyNotSetScenarios(EVERYTHING),
   "start-failed-newer": {
     ...EVERYTHING,
     description: "The data is newer than this version; checking for updates finds one.",

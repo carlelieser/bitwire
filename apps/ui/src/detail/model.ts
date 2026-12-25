@@ -7,10 +7,19 @@ import { formatSize, type SizeBase, type ViewState, viewState } from "../jobs/fo
 import type { Row } from "../jobs/table";
 import { askedKinds, askOf, isSignInRequest } from "../signin/ask";
 
+/** What the alert's action does: an engine command, a sheet of the pane's, or Settings → Proxies. */
+export type Fix = Command | "updateLink" | "signIn" | "proxySettings";
+
 /** The alert at the top of Overview, and the one thing that may fix it. */
 export interface Problem {
   text: string;
-  action?: { label: string; does: Command | "updateLink" | "signIn" };
+  action?: { label: string; does: Fix };
+}
+
+/** What the alert needs to know beyond the job. */
+export interface ProblemFacts {
+  /** The managed policy sets `proxy.mode`. */
+  isProxyModeByPolicy?: boolean;
 }
 
 const RETRY = { label: "Retry", does: "retry" } as const;
@@ -50,6 +59,16 @@ const FAILED: Partial<Record<string, Problem>> = {
 function namesExhausted(job: Partial<Pick<JobView, "name" | "input">>): Problem {
   const kind = /^magnet:/i.test(job.input ?? "") ? "torrent" : "other";
   return { text: message("detail-names-exhausted", { name: job.name ?? "", kind }), action: RETRY };
+}
+
+/**
+ * Manual proxy mode with no host or port (P-130), in the policy's words when
+ * the policy turned it on. **Retry** is the pane's own button, beside the
+ * alert's one action (DESIGN §4.3).
+ */
+function proxyNotSet(facts: ProblemFacts): Problem {
+  const text = message(facts.isProxyModeByPolicy === true ? "detail-proxy-not-set-by-policy" : "detail-proxy-not-set");
+  return { text, action: { label: message("detail-open-proxy-settings"), does: "proxySettings" } };
 }
 
 /** Failures worded from their detail, whatever their kind. */
@@ -109,7 +128,7 @@ function diskFull(job: Pick<JobView, "diskFull">, base: SizeBase): Problem {
 }
 
 /** Failed jobs, and paused jobs that wait on something other than the user's own pause. */
-export function problem(job: Pick<JobView, "state" | "pausedReason" | "diskFull" | "error"> & Partial<Pick<JobView, "input" | "name">>, base: SizeBase): Problem | undefined {
+export function problem(job: Pick<JobView, "state" | "pausedReason" | "diskFull" | "error"> & Partial<Pick<JobView, "input" | "name">>, base: SizeBase, facts: ProblemFacts = {}): Problem | undefined {
   if (job.state === "paused") {
     return job.pausedReason === "disk_full" ? diskFull(job, base) : PAUSED[job.pausedReason ?? ""];
   }
@@ -126,6 +145,9 @@ export function problem(job: Pick<JobView, "state" | "pausedReason" | "diskFull"
   }
   if (detail === "file_in_the_way") {
     return { text: message("detail-file-in-the-way"), action: RETRY };
+  }
+  if (detail === "proxy_not_set") {
+    return proxyNotSet(facts);
   }
   const worded = (detail === undefined ? undefined : FAILED_DETAIL[detail]) ?? FAILED[kind];
   return worded ?? { text: job.error?.message ?? UNEXPLAINED[kind] ?? "The download failed.", action: RETRY };

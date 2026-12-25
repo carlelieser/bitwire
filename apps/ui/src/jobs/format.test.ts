@@ -81,6 +81,20 @@ describe("state text", () => {
     expect(failed("unresolved_host")).toBe("Failed · can't write the file");
   });
 
+  it("says the proxy is not set once a manual proxy with no host or port failed the download, and never names an empty proxy", () => {
+    const failed = stateText({ state: "failed", error: { kind: "network", message: "request to files.example failed: the manual proxy has no host or port", detail: "proxy_not_set" } });
+
+    expect(failed).toEqual({ label: "Failed · proxy not set", tone: "danger" });
+    expect(failed.label).not.toMatch(/\bthe proxy\b/i);
+  });
+
+  it("counts down to the retry as any waiting download does while a manual proxy with no host or port is retried", () => {
+    const now = 1_000;
+
+    expect(stateText({ state: "waiting", retryAt: now + 90, error: { kind: "network", detail: "proxy_not_set" } }, now)).toEqual(stateText({ state: "waiting", retryAt: now + 90 }, now));
+    expect(stateText({ state: "waiting", retryAt: now + 90 }, now).label).toMatch(/^Waiting · retry in /);
+  });
+
   it("says no free name is left when every numbered name is taken", () => {
     expect(stateText({ state: "failed", error: { kind: "file_exists", detail: "names_exhausted" } }).label).toBe("Failed · no free name");
   });

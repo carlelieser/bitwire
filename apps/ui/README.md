@@ -84,6 +84,8 @@ Scenarios (`src/preview/scenario.ts`):
 | `history-retention-stored` | The same with **Keep history** at 400 days: 399 days removes 1 and asks, 500 days removes none |
 | `history-retention-clock` | The engine still watching the computer's clock: 30 days asks with 7 removed now and 3 more later, 401 days with none now and 3 later |
 | `history-retention-variable` | **Keep history** fixed to 30 days by a variable, so the window cannot change it; `policy-locked` fixes it to 90 days |
+| `proxy-not-set` | Manual proxy mode with no host or port, set in the window: `proxy-not-set.iso` failed on it (row "Failed · proxy not set", the alert with **Open proxy settings**), and `proxy-not-set-retrying.iso` waits to retry |
+| `proxy-not-set-policy` | The same with the mode set by the managed policy: the alert says the organization's settings turned it on |
 | `empty` | No downloads, none ever added |
 | `welcome` | First run: the welcome flow over a data folder nobody has set up, every setting at its default; step 2 refuses a folder with `missing` or `read-only` in its path; finishing lands on All with its first-run empty state |
 | `welcome-engine-stops` | First run, and the engine stops 3 s in and does not come back: the flow stays, with the engine-stopped banner and **Restart engine** over it, until Start failed replaces it about 7 s later |
