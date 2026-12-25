@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { EngineError } from "../engine/errors";
-import type { PairMember, StartWarning } from "../engine/rpc.gen";
+import type { PairMember } from "../engine/rpc.gen";
 import { pairRefusal, startAlerts } from "./pairs";
 
 const refused = (other: PairMember) =>
@@ -44,24 +44,6 @@ describe("what a start left out", () => {
 
     expect(alert).toBe("Some of your categories have the names of built-in categories (Video, Audio), so Bitwire isn't using those built-ins. Rename yours to use both.");
     expect(rest).toEqual([]);
-  });
-
-  it("names the other setting and its value for one key left out", () => {
-    const other: PairMember = { key: "connections.read_timeout", value: "15s", source: { layer: "file" } };
-    const warning: StartWarning = { kind: "settings_pair_refused", keys: ["connections.stall_after"], other };
-
-    expect(startAlerts([warning], "connections")).toEqual([
-      "Your saved Show stalled after doesn't fit with Silent server timeout (15s), so Bitwire isn't using it. Change it so they fit.",
-    ]);
-  });
-
-  it("calls an other setting with no row another setting, with no value", () => {
-    const other: PairMember = { key: "retry.cap", value: "5m", source: { layer: "file" } };
-    const warning: StartWarning = { kind: "settings_pair_refused", keys: ["connections.stall_after"], other };
-
-    expect(startAlerts([warning], "connections")).toEqual([
-      "Your saved Show stalled after doesn't fit with another setting, so Bitwire isn't using it. Change it so they fit.",
-    ]);
   });
 
   it("is nothing when the start left nothing out", () => {

@@ -72,27 +72,6 @@ async fn started(state: Arc<MemoryState>, layers: Layers) -> SettingsView {
 fn refused(keys: &[&str]) -> StartWarning {
     StartWarning::SettingsPairRefused {
         keys: keys.iter().map(|key| (*key).to_owned()).collect(),
-        other: None,
-    }
-}
-
-/// The keys each start warning names, and the other member the first names.
-fn keys_of(view: &SettingsView) -> Vec<Vec<&str>> {
-    fn keys(warning: &StartWarning) -> Vec<&str> {
-        match warning {
-            StartWarning::SettingsPairRefused { keys, .. } => keys.iter().map(String::as_str).collect(),
-            StartWarning::BuiltinCategorySetAside { .. } => Vec::new(),
-        }
-    }
-    view.start_warnings.iter().map(keys).collect()
-}
-
-fn other_layer(view: &SettingsView) -> Option<(&str, &str, SettingLayer)> {
-    match view.start_warnings.first()? {
-        StartWarning::SettingsPairRefused {
-            other: Some(other), ..
-        } => Some((other.key.as_str(), other.value.as_str(), other.source.layer)),
-        _ => None,
     }
 }
 
@@ -232,8 +211,7 @@ async fn a_stored_value_that_disagrees_with_the_files_is_left_out_with_a_warning
     assert_eq!(view.connections.read_timeout, "15s");
     assert_eq!(view.sources[READ].layer, SettingLayer::File);
     assert_eq!(view.connections.stall_after, "10s");
-    assert_eq!(keys_of(&view), [vec![STALL]]);
-    assert_eq!(other_layer(&view), Some((READ, "15s", SettingLayer::File)));
+    assert_eq!(view.start_warnings, [refused(&[STALL])]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -244,8 +222,7 @@ async fn a_stored_value_that_disagrees_with_the_policys_is_left_out_with_a_warni
 
     assert_eq!(view.connections.read_timeout, "15s");
     assert_eq!(view.connections.stall_after, "10s");
-    assert_eq!(keys_of(&view), [vec![STALL]]);
-    assert_eq!(other_layer(&view), Some((READ, "15s", SettingLayer::Policy)));
+    assert_eq!(view.start_warnings, [refused(&[STALL])]);
     let ignored = view.policy.expect("a policy").ignored_keys;
     assert_eq!(ignored.len(), 1, "{ignored:?}");
     assert_eq!(

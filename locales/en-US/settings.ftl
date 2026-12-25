@@ -93,12 +93,8 @@ settings-pair-at-least = This can't be less than { $other }, which { $source ->
 # An inline alert at the top of the section that holds the pair.
 # $first (label) $second (label) The two saved settings.
 settings-pair-warning = Your saved { $first } and { $second } don't fit together, so Bitwire isn't using them. Change one of them so they fit.
-# $setting (label) The one saved setting, when the other is not a saved one.
-# $other (label) The other setting.
-# $value (the engine's text) The other setting's value.
-settings-pair-warning-alone = Your saved { $setting } doesn't fit with { $other } ({ $value }), so Bitwire isn't using it. Change it so they fit.
-# $setting (label) The one saved setting, when the other has no row in Settings.
-settings-pair-warning-alone-unlabelled = Your saved { $setting } doesn't fit with another setting, so Bitwire isn't using it. Change it so they fit.
+# $setting (label) The one saved setting, when the other value is not a saved one.
+settings-pair-warning-alone = Your saved { $setting } doesn't fit with another setting, so Bitwire isn't using it. Change it so they fit.
 # An inline alert at the top of Settings → Categories.
 # $name (a category's name) The person's category.
 settings-category-clash = One of your categories is named { $name }, like a built-in category, so Bitwire isn't using the built-in { $name }. Rename yours to use both.

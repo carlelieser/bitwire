@@ -87,20 +87,3 @@ async fn a_built_in_category_named_as_one_of_theirs_is_said_once_per_name() {
     ];
     assert_eq!(warning_lines(&ran), expected);
 }
-
-#[tokio::test]
-async fn a_key_left_out_beside_a_default_names_that_default_and_its_value() {
-    let server = Running::start_with(
-        Setup::default(),
-        vec![stored("connections.stall_after", "\"40s\"")],
-    )
-    .await;
-
-    let ran = server.bitwire(&["config", "get", "retry.base"]).await;
-
-    let expected = [
-        "warning: your saved connections.stall_after doesn't fit with connections.read_timeout (30s from the default), so bitwire isn't using it",
-        "hint: set it so it fits, for example with 'bitwire config set connections.stall_after <value>'.",
-    ];
-    assert_eq!(warning_lines(&ran), expected);
-}

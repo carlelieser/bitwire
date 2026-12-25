@@ -66,7 +66,7 @@ struct Next {
 impl Next {
     fn new(effect: Effect, stored: &Stored, layers: &Resolved) -> Self {
         Self {
-            start_warnings: warnings(stored, &effect, layers),
+            start_warnings: warnings(&stored.held, &effect.aside),
             sources: layers.sources(&stored.values),
             settings: effect.settings,
         }
