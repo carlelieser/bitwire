@@ -227,6 +227,9 @@ pub enum StorageErrorKind {
     PartLinked,
     /// A folder still holds something, so it was not removed (A-113).
     NotEmpty,
+    /// Reading or writing the disk failed, as a store's I/O error or full
+    /// disk does (SQLite's `SQLITE_IOERR*` and `SQLITE_FULL`).
+    Io,
     Other,
 }
 
@@ -242,6 +245,7 @@ impl StorageErrorKind {
             Self::UnknownPart => "unknown_part",
             Self::PartLinked => "part_linked",
             Self::NotEmpty => "not_empty",
+            Self::Io => "io",
             Self::Other => "other",
         }
     }

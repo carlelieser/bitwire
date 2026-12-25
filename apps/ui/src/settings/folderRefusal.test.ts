@@ -13,11 +13,11 @@ describe("the words for a refused download folder", () => {
   });
 
   it("give the engine's reason, in words about the folder, for any other refusal", () => {
-    expect(folderRefusal(refusal({ kind: "storage" }, "the disk is gone"))).toBe("Bitwire couldn't use that folder: \u2068the disk is gone\u2069.");
+    expect(folderRefusal(refusal({ kind: "storage" }, "the disk is gone"))).toBe("Bitwire couldn't use that folder: the disk is gone.");
   });
 
   it("end with one period, not two, when the reason has its own", () => {
-    expect(folderRefusal(refusal({ kind: "storage" }, "the disk is gone."))).toBe("Bitwire couldn't use that folder: \u2068the disk is gone\u2069.");
+    expect(folderRefusal(refusal({ kind: "storage" }, "the disk is gone."))).toBe("Bitwire couldn't use that folder: the disk is gone.");
   });
 
   it("leave a refusal the window words elsewhere, and one that is not the engine's", () => {

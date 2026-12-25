@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import { ToastQueue } from "../components/toasts";
 import { EngineError, LinkError } from "../engine/errors";
+import { plain } from "../i18n";
 import { EngineApi, type JobState, type JobView } from "../engine/rpc.gen";
 import type { EngineTransport } from "../engine/transport";
 import { commandRunner, resumeAllRunner } from "./failure";
@@ -27,11 +28,9 @@ const settled = async () => {
     await Promise.resolve();
   }
 };
-const shown = (queue: ToastQueue) => queue.items.map(({ message, severity, action }) => ({ message, severity, action }));
+const shown = (queue: ToastQueue) => queue.items.map(({ message, severity, action }) => ({ message: plain(message), severity, action }));
 const warning = (message: string) => ({ message, severity: "warning", action: undefined });
 const OPENING = "Bitwire lost its connection to the engine before hearing back, so";
-/** How a message sets an argument apart as its own direction run. */
-const isolated = (value: string) => `\u2068${value}\u2069`;
 
 describe("a job action whose outcome is unknown", () => {
   it("names the one download, or counts several, in a warning with no retry", async () => {
@@ -42,9 +41,9 @@ describe("a job action whose outcome is unknown", () => {
     await settled();
 
     expect(shown(queue)).toEqual([
-      warning(`${OPENING} ${isolated("a.zip")} may or may not have been paused. Check it once Bitwire reconnects.`),
-      warning(`${OPENING} ${isolated("2")} downloads may or may not have been resumed. Check it once Bitwire reconnects.`),
-      warning(`${OPENING} ${isolated("b.iso")} may or may not have been retried. Check it once Bitwire reconnects.`),
+      warning(`${OPENING} a.zip may or may not have been paused. Check it once Bitwire reconnects.`),
+      warning(`${OPENING} 2 downloads may or may not have been resumed. Check it once Bitwire reconnects.`),
+      warning(`${OPENING} b.iso may or may not have been retried. Check it once Bitwire reconnects.`),
     ]);
   });
 
@@ -55,8 +54,8 @@ describe("a job action whose outcome is unknown", () => {
     await removalRunner(engineThat(lost()), queue)(planRemoval(rows), new Set(["trash"]));
 
     expect(shown(queue)).toEqual([
-      warning(`${OPENING} ${isolated("2")} downloads may or may not have been moved. Check it once Bitwire reconnects.`),
-      warning(`${OPENING} ${isolated("b.iso")} may or may not have been removed. Check it once Bitwire reconnects.`),
+      warning(`${OPENING} 2 downloads may or may not have been moved. Check it once Bitwire reconnects.`),
+      warning(`${OPENING} b.iso may or may not have been removed. Check it once Bitwire reconnects.`),
     ]);
   });
 
@@ -67,8 +66,8 @@ describe("a job action whose outcome is unknown", () => {
     await settled();
 
     expect(shown(queue)).toEqual([
-      warning(`${OPENING} ${isolated("a.zip")} may or may not have been re-downloaded. Check it once Bitwire reconnects.`),
-      warning(`${OPENING} ${isolated("2")} downloads may or may not have been re-downloaded. Check it once Bitwire reconnects.`),
+      warning(`${OPENING} a.zip may or may not have been re-downloaded. Check it once Bitwire reconnects.`),
+      warning(`${OPENING} 2 downloads may or may not have been re-downloaded. Check it once Bitwire reconnects.`),
     ]);
   });
 

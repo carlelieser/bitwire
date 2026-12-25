@@ -59,7 +59,7 @@ describe("Settings → General's Run setup again", () => {
     await person().click(screen.getByRole("button", { name: "Run setup again" }));
     await settleReads();
 
-    expect(screen.getByText(/^Bitwire couldn't open setup: \u2068no window\u2069\.$/)).toBeTruthy();
+    expect(screen.getByText(/^Bitwire couldn't open setup: no window\.$/)).toBeTruthy();
   });
 
   it("keeps an earlier refusal from hiding the line that Start failed brings", async () => {

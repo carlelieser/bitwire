@@ -208,8 +208,12 @@ the repository root, one `.ftl` file per folder of `src` (`engine.ftl` for
 `message(id, args)` from `src/i18n`; never at a module's top level, since the
 window's language is set just before the first render. A value put on screen
 on its own (a name, path, host, or the engine's reason) goes through `Value`
-from the component layer; a value placed in a sentence is an argument, which
-Fluent sets apart as its own direction run. Numbers and dates passed as
+from the component layer; a value placed in a sentence is an argument. `message(id, args)` is
+plain text with no direction mark; a screen that shows a sentence with a value
+in it calls `sentence(id, args)` and renders it through `Prose`, which sets each
+value in its own direction run with an isolating element (`<bdi>`), so copied
+text carries no mark. A sentence a screen still shows through `message` alone is clean but its
+values share the sentence's direction run; moving it to `sentence` is the fix. Numbers and dates passed as
 arguments format in the system's region; counts use the message's plural
 forms. Dates show in the runtime's time zone: `DATETIME()` ignores `timeZone`,
 as Fluent's does, and no message uses it today. In development and tests a

@@ -29,6 +29,7 @@ mod opened_network;
 mod qa_webdriver;
 mod session_calls;
 mod session_events;
+mod session_faults;
 mod set_aside;
 mod settings_page;
 mod setup_state;

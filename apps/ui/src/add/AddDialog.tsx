@@ -5,7 +5,7 @@ import { type Accessor, createEffect, createMemo, createSignal, For, on, onMount
 
 import { useCategories } from "../categories/context";
 import type { LiveCategories } from "../categories/list";
-import { Button, FieldMessage, InlineAlert, Panel, Select, Sheet, SplitButton } from "../components";
+import { Button, FieldMessage, InlineAlert, Panel, Prose, Select, Sheet, SplitButton } from "../components";
 import { isComposingKey } from "../components/composition";
 import type { EngineApi, QueueView } from "../engine/rpc.gen";
 import { message } from "../i18n";
@@ -138,11 +138,15 @@ function AddBody(props: AddBodyProps) {
       <Show when={form.failure()}>
         {(message) => (
           <InlineAlert severity="danger" action={{ label: "Retry", onClick: () => props.onAdd(false) }}>
-            {message()}
+            <Prose text={message()} />
           </InlineAlert>
         )}
       </Show>
-      <Show when={form.unknownOutcome()}>{(warning) => <InlineAlert severity="warning">{warning()}</InlineAlert>}</Show>
+      <Show when={form.unknownOutcome()}>{(warning) => (
+          <InlineAlert severity="warning">
+            <Prose text={warning()} />
+          </InlineAlert>
+        )}</Show>
       <InputField form={form} />
       <Rejected lines={form.rejected()} />
       <Show when={form.count() > 0}>

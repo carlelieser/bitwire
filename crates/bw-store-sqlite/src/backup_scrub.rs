@@ -3,9 +3,14 @@
 //! the live connection; every job of the copy whose link holds a login
 //! while the live job's does not loses the user name and password from its
 //! link and takes the live job's request context and its revision, so a
-//! restored copy still signs in. The copy is written through its own log,
-//! which is then emptied, rebuilt without free pages, and emptied again;
-//! it is never deleted, being the way back.
+//! restored copy still signs in. A replaced sign-in is scrubbed like a
+//! moved one: the copy's sealed context, which the live store holds in
+//! another form, takes the live row, key id and all, and its revision, so
+//! a restored copy gets the current sign-in (#622). A sealed request
+//! context the live store no longer holds, as a removed job's or a cleared
+//! sign-in's, is deleted from the copy (#551, #607). The copy is written
+//! through its own log, which is then emptied, rebuilt without free pages,
+//! and emptied again; it is never deleted, being the way back.
 
 use std::path::Path;
 
@@ -40,6 +45,14 @@ fn scrub_attached(connection: &mut Connection) -> rusqlite::Result<()> {
     for (job, input) in moved(&transaction)? {
         rewrite(&transaction, &job, &input, has_revision)?;
     }
+    for job in replaced(&transaction)? {
+        take_live_context(&transaction, &job, has_revision)?;
+    }
+    transaction.execute(
+        "DELETE FROM backup.request_ctx
+         WHERE job_id NOT IN (SELECT job_id FROM main.request_ctx)",
+        [],
+    )?;
     transaction.execute("INSERT INTO backup.jobs_fts (jobs_fts) VALUES ('optimize')", [])?;
     transaction.commit()?;
     wal::truncate_wal_of(connection, "backup")?;
@@ -99,6 +112,24 @@ fn rewrite(
         "UPDATE backup.jobs SET input = ?1 WHERE id = ?2",
         params![bare, job],
     )?;
+    take_live_context(transaction, job, has_revision)
+}
+
+/// Each job whose sealed context the copy holds in another form than the
+/// live store does, as after its sign-in was replaced.
+fn replaced(transaction: &Transaction<'_>) -> rusqlite::Result<Vec<String>> {
+    let mut statement = transaction.prepare(
+        "SELECT copy.job_id
+         FROM backup.request_ctx AS copy JOIN main.request_ctx AS live ON live.job_id = copy.job_id
+         WHERE copy.nonce IS NOT live.nonce OR copy.ciphertext IS NOT live.ciphertext",
+    )?;
+    let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
+    rows.collect()
+}
+
+/// Puts the live job's sealed context, and its revision where the copy
+/// stores one, in the copy's place.
+fn take_live_context(transaction: &Transaction<'_>, job: &str, has_revision: bool) -> rusqlite::Result<()> {
     if has_revision {
         transaction.execute(
             "UPDATE backup.jobs SET context_revision =

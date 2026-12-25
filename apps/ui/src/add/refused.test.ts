@@ -2,6 +2,7 @@ import { createRoot } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ToastQueue } from "../components/toasts";
+import { plain } from "../i18n";
 import { NAME_LIMIT, showStartRefusals } from "./refused";
 
 const SAID = " isn't on one of this computer's own drives, so Bitwire didn't open it. Copy it to one, then open it.";
@@ -38,7 +39,7 @@ function shell(waiting: string[], waitingEmpty: string[] = [], waitingNotUnicode
 function shown(source: ReturnType<typeof shell>["source"]) {
   const queue = new ToastQueue();
   const dispose = createRoot((stop) => (showStartRefusals(source, queue), stop));
-  return { messages: () => queue.items.map((toast) => [toast.message, toast.action]), dispose };
+  return { messages: () => queue.items.map((toast) => [plain(toast.message), toast.action]), dispose };
 }
 
 describe("lists with no link a start gave", () => {
@@ -48,7 +49,7 @@ describe("lists with no link a start gave", () => {
   it("are each told in an info toast with no action, by the file's own name", () => {
     const { messages } = shown(shell([], ["links.txt"]).source);
 
-    expect(messages()).toEqual([["\u2068links.txt\u2069 has no links to add.", undefined]]);
+    expect(messages()).toEqual([["links.txt has no links to add.", undefined]]);
   });
 
   it("sent later are told too, and a name is cleaned as a refused one is", () => {
@@ -57,7 +58,7 @@ describe("lists with no link a start gave", () => {
 
     later.sendEmpty(["evil\u202Etxt.exe\n.txt"]);
 
-    expect(messages().map(([text]) => text)).toEqual(["\u2068eviltxt.exe.txt\u2069 has no links to add."]);
+    expect(messages().map(([text]) => text)).toEqual(["eviltxt.exe.txt has no links to add."]);
   });
 
   it("are no longer heard once the window is gone", () => {
@@ -79,8 +80,8 @@ describe("files a start was given on another host", () => {
     const { messages } = shown(shell(["links.txt", "notes.iso"]).source);
 
     expect(messages()).toEqual([
-      ["\u2068links.txt\u2069" + SAID, undefined],
-      ["\u2068notes.iso\u2069" + SAID, undefined],
+      ["links.txt" + SAID, undefined],
+      ["notes.iso" + SAID, undefined],
     ]);
   });
 
@@ -90,20 +91,20 @@ describe("files a start was given on another host", () => {
 
     later.send(["one.txt", "two.txt", "three.txt", "four.txt"]);
 
-    expect(messages().map(([text]) => text)).toEqual(["two.txt", "three.txt", "four.txt"].map((name) => `\u2068${name}\u2069${SAID}`));
+    expect(messages().map(([text]) => text)).toEqual(["two.txt", "three.txt", "four.txt"].map((name) => `${name}${SAID}`));
   });
 
   it("are named without control or direction characters, and a long name is cut with an ellipsis", () => {
     const long = "a".repeat(NAME_LIMIT + 10);
     const { messages } = shown(shell(["evil\u202Etxt.exe\n.iso", long]).source);
 
-    expect(messages().map(([text]) => text)).toEqual([`\u2068eviltxt.exe.iso\u2069${SAID}`, `\u2068${"a".repeat(NAME_LIMIT - 1)}…\u2069${SAID}`]);
+    expect(messages().map(([text]) => text)).toEqual([`eviltxt.exe.iso${SAID}`, `${"a".repeat(NAME_LIMIT - 1)}…${SAID}`]);
   });
 
   it("are told apart from lists with no link, each by its own name", () => {
     const { messages } = shown(shell(["notes.iso"], ["empty.txt", "none.txt"]).source);
 
-    expect(messages().map(([text]) => text)).toEqual([`\u2068notes.iso\u2069${SAID}`, "\u2068empty.txt\u2069 has no links to add.", "\u2068none.txt\u2069 has no links to add."]);
+    expect(messages().map(([text]) => text)).toEqual([`notes.iso${SAID}`, "empty.txt has no links to add.", "none.txt has no links to add."]);
   });
 
   it("are no longer heard once the window is gone", () => {

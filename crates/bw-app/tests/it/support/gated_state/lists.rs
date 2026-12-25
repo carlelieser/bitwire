@@ -3,7 +3,7 @@
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-use bw_core::ports::{JobQuery, StateError, StateErrorKind};
+use bw_core::ports::{StateError, StateErrorKind};
 
 use super::GatedState;
 
@@ -14,8 +14,6 @@ pub(super) struct Lists {
     held_read: AtomicUsize,
     /// Reads of lists or of jobs by id still to fail.
     failing: AtomicUsize,
-    /// The most ids a list read may name; none when 0.
-    most_ids: AtomicUsize,
     member_reads: AtomicUsize,
     match_reads: AtomicUsize,
 }
@@ -32,12 +30,6 @@ impl GatedState {
     /// a failing disk.
     pub fn fail_next_view_reads(&self, count: usize) {
         self.lists.failing.store(count, Ordering::SeqCst);
-    }
-
-    /// A list read naming more than `most` ids fails, as a store bound to
-    /// that many variables in one statement.
-    pub fn refuse_ids_over(&self, most: usize) {
-        self.lists.most_ids.store(most, Ordering::SeqCst);
     }
 
     /// How many reads of a query's jobs in order were made.
@@ -62,15 +54,15 @@ impl GatedState {
         self.lists.held_read.store(nth, Ordering::SeqCst);
     }
 
-    pub(super) async fn member_read(&self, query: &JobQuery) -> Result<(), StateError> {
+    pub(super) async fn member_read(&self) -> Result<(), StateError> {
         let nth = self.lists.member_reads.fetch_add(1, Ordering::SeqCst) + 1;
         let is_held = nth == self.lists.held_read.load(Ordering::SeqCst);
-        self.list_read(query, is_held).await
+        self.list_read(is_held).await
     }
 
-    pub(super) async fn match_read(&self, query: &JobQuery) -> Result<(), StateError> {
+    pub(super) async fn match_read(&self) -> Result<(), StateError> {
         self.lists.match_reads.fetch_add(1, Ordering::SeqCst);
-        self.list_read(query, false).await
+        self.list_read(false).await
     }
 
     /// Fails one read, while reads are set to fail.
@@ -83,7 +75,7 @@ impl GatedState {
         }
     }
 
-    async fn list_read(&self, query: &JobQuery, is_held: bool) -> Result<(), StateError> {
+    async fn list_read(&self, is_held: bool) -> Result<(), StateError> {
         if is_held || self.lists.is_holding.load(Ordering::SeqCst) {
             self.held.send_modify(|count| *count += 1);
             let mut released = self.is_released.subscribe();
@@ -92,10 +84,6 @@ impl GatedState {
                 .await
                 .expect("the store outlives its reads");
             self.held.send_modify(|count| *count -= 1);
-        }
-        let most = self.lists.most_ids.load(Ordering::SeqCst);
-        if most > 0 && query.filter.ids.len() > most {
-            return Err(StateError::new(StateErrorKind::Io, "too many SQL variables"));
         }
         self.view_read()
     }

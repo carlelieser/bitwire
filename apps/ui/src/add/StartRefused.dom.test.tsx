@@ -2,13 +2,14 @@ import { screen } from "@solidjs/testing-library";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { toasts } from "../components/toasts";
+import { plain } from "../i18n";
 import { SCENARIOS } from "../preview/scenario";
 import { mountMainWindowRefusing, mountMainWindowWithEmptyLists } from "../testing/mainWindow";
 import { person, settleReads } from "../testing/user";
 
-const told = (name: string) => `\u2068${name}\u2069 isn't on one of this computer's own drives, so Bitwire didn't open it. Copy it to one, then open it.`;
-const empty = (name: string) => `\u2068${name}\u2069 has no links to add.`;
-const messages = () => toasts.items.map((toast) => toast.message);
+const told = (name: string) => `${name} isn't on one of this computer's own drives, so Bitwire didn't open it. Copy it to one, then open it.`;
+const empty = (name: string) => `${name} has no links to add.`;
+const messages = () => toasts.items.map((toast) => plain(toast.message));
 
 beforeEach(() => toasts.items.forEach((toast) => toasts.dismiss(toast.id)));
 
@@ -17,7 +18,8 @@ describe("the main window after a start given lists with no link", () => {
     await mountMainWindowWithEmptyLists(["one.txt", "two.txt"]);
 
     expect(messages()).toEqual(["one.txt", "two.txt"].map(empty));
-    expect(screen.getByText(/one\.txt\u2069 has no links to add\./u)).toBeTruthy();
+    expect(screen.getByText("one.txt").tagName).toBe("BDI");
+    expect(screen.getAllByText(/^has no links to add\./u)).toHaveLength(2);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
@@ -37,7 +39,8 @@ describe("the main window after a start given files that aren't on this computer
     await mountMainWindowRefusing(["links.txt", "notes.iso"]);
 
     expect(messages()).toEqual(["links.txt", "notes.iso"].map(told));
-    expect(screen.getByText(/links\.txt\u2069 isn't on one of this computer's own drives/u)).toBeTruthy();
+    expect(screen.getByText("links.txt").tagName).toBe("BDI");
+    expect(screen.getAllByText(/isn't on one of this computer's own drives/u)).toHaveLength(2);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 

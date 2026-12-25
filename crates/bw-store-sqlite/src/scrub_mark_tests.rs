@@ -1,14 +1,17 @@
 //! A commit that erases a sealed request context marks the scrub owed in
-//! its own transaction, and returns the transaction's result whatever its
-//! checkpoint does (#570). The store's connection here never waits on a
-//! lock, so a checkpoint another connection holds back answers at once.
+//! its own transaction, and returns the transaction's result, with what
+//! its checkpoint did, whatever that was (#570, #607). The mark stays for
+//! the engine's scrub. The store's connection here never waits on a lock,
+//! so a checkpoint another connection holds back answers at once.
 
 use std::cell::Cell;
 use std::path::Path;
 
 use bw_core::ids::{JobId, QueueId};
 use bw_core::locator::Locator;
-use bw_core::ports::{JobRecord, QueueRecord, SealedContext, StatePort, StateWrite};
+use bw_core::ports::{
+    Checkpoint, JobRecord, QueueRecord, SealedContext, StatePort, StateWrite, StorageErrorKind,
+};
 use bw_core::time::Timestamp;
 use rusqlite::{Connection, ffi};
 use tempfile::TempDir;
@@ -100,7 +103,7 @@ impl Held {
         &self,
         writes: Vec<StateWrite>,
         checkpoint: impl FnOnce(&Connection) -> rusqlite::Result<()>,
-    ) -> rusqlite::Result<()> {
+    ) -> rusqlite::Result<Checkpoint> {
         let mut connection = self.store.connection.lock().expect("connection");
         queries::commit_then(&mut connection, writes, checkpoint)
     }
@@ -134,6 +137,14 @@ fn copy_files(from: &Path, to: &Path) {
     }
 }
 
+/// A checkpoint that fails on disk with SQLite's `code`.
+fn failing_with(code: i32) -> impl FnOnce(&Connection) -> rusqlite::Result<()> {
+    move |_: &Connection| {
+        let fault = ffi::Error::new(code);
+        Err(rusqlite::Error::SqliteFailure(fault, None))
+    }
+}
+
 /// K2.
 #[tokio::test]
 async fn a_context_deleted_while_another_connection_reads_the_log_is_stored_with_the_scrub_owed() {
@@ -142,7 +153,8 @@ async fn a_context_deleted_while_another_connection_reads_the_log_is_stored_with
 
     let deleted = held.store.commit(vec![StateWrite::DeleteJob(JOB)]).await;
 
-    assert!(deleted.is_ok(), "{deleted:?}");
+    let checkpoint = deleted.map(|committed| committed.checkpoint);
+    assert_eq!(checkpoint, Ok(Checkpoint::Busy));
     assert_eq!(held.store.job(JOB).await.expect("read"), None);
     assert_eq!(held.mark().await.as_deref(), Some("1"));
     held.end_read();
@@ -152,19 +164,33 @@ async fn a_context_deleted_while_another_connection_reads_the_log_is_stored_with
 #[tokio::test]
 async fn a_deleting_commit_whose_checkpoint_fails_with_an_io_error_is_stored_with_the_scrub_owed() {
     let held = Held::new().await;
-    let failing = |_: &Connection| {
-        let fault = ffi::Error::new(ffi::SQLITE_IOERR);
-        Err(rusqlite::Error::SqliteFailure(
-            fault,
-            Some("disk I/O error".to_owned()),
-        ))
-    };
 
-    let deleted = held.commit_then(vec![StateWrite::DeleteJob(JOB)], failing);
+    let deleted = held.commit_then(vec![StateWrite::DeleteJob(JOB)], failing_with(ffi::SQLITE_IOERR));
 
-    assert!(deleted.is_ok(), "{deleted:?}");
+    let is_failed = matches!(deleted, Ok(Checkpoint::Failed(StorageErrorKind::Io)));
+    assert!(is_failed, "{deleted:?}");
     assert_eq!(held.store.job(JOB).await.expect("read"), None);
     assert_eq!(held.mark().await.as_deref(), Some("1"));
+}
+
+/// A checkpoint that fails on disk is named by its kind alone, with no
+/// path and no SQL: any I/O error and a full disk as `io` (#622), a
+/// read-only file as `permission_denied`, and corruption as before.
+#[tokio::test]
+async fn a_checkpoint_that_fails_on_disk_is_named_by_its_kind() {
+    let named = [
+        (ffi::SQLITE_IOERR_FSYNC, StorageErrorKind::Io),
+        (ffi::SQLITE_FULL, StorageErrorKind::Io),
+        (ffi::SQLITE_READONLY, StorageErrorKind::PermissionDenied),
+        (ffi::SQLITE_CORRUPT, StorageErrorKind::Other),
+    ];
+    for (code, kind) in named {
+        let held = Held::new().await;
+
+        let deleted = held.commit_then(vec![StateWrite::DeleteJob(JOB)], failing_with(code));
+
+        assert_eq!(deleted.ok(), Some(Checkpoint::Failed(kind)), "SQLite code {code}");
+    }
 }
 
 /// K7.
@@ -176,7 +202,8 @@ async fn a_link_login_move_whose_checkpoint_is_busy_is_stored() {
 
     let committed = held.store.commit(moved).await;
 
-    assert!(committed.is_ok(), "{committed:?}");
+    let checkpoint = committed.map(|committed| committed.checkpoint);
+    assert_eq!(checkpoint, Ok(Checkpoint::Busy));
     let job = held.store.job(JOB).await.expect("read").expect("the job");
     assert!(!job.input.has_login(), "the move was not stored");
     assert_eq!(job.context_revision, 1);
@@ -202,31 +229,38 @@ async fn a_crash_between_a_deleting_commit_and_its_checkpoint_leaves_the_mark_fo
     assert_eq!(mark.as_deref(), Some("1"));
 }
 
-/// K1: once the log is empty the commit clears the mark it set; one a
-/// move set waits for the scrub, which also covers the backups.
+/// M1: an empty log is not a clean store, as a backup may still hold the
+/// context; only the engine's scrub clears the mark (#607).
 #[tokio::test]
-async fn a_checkpoint_that_empties_the_log_clears_only_the_commits_own_mark() {
-    let deleting = Held::new().await;
-    deleting
-        .store
-        .commit(vec![StateWrite::DeleteJob(JOB)])
-        .await
-        .expect("delete");
-    assert_eq!(deleting.mark().await, None);
+async fn a_checkpoint_that_empties_the_log_leaves_the_mark_for_the_engines_scrub() {
+    let held = Held::new().await;
 
-    let moving = Held::new().await;
-    moving
-        .store
-        .commit(moving.move_writes().await)
-        .await
-        .expect("move");
-    assert_eq!(moving.mark().await.as_deref(), Some("1"), "the move's mark");
-    moving
-        .store
-        .commit(vec![StateWrite::DeleteJob(JOB)])
-        .await
-        .expect("delete");
-    assert_eq!(moving.mark().await.as_deref(), Some("1"), "an earlier mark");
+    let deleted = held.store.commit(vec![StateWrite::DeleteJob(JOB)]).await;
+
+    let checkpoint = deleted.map(|committed| committed.checkpoint);
+    assert_eq!(checkpoint, Ok(Checkpoint::Done));
+    assert_eq!(held.mark().await.as_deref(), Some("1"));
+}
+
+/// A mark a busy deletion left is not cleared by a later commit whose
+/// checkpoint empties the log.
+#[tokio::test]
+async fn a_mark_a_busy_deletion_left_stays_after_a_later_checkpoint_empties_the_log() {
+    let held = Held::new().await;
+    held.read();
+    let replace = StateWrite::PutRequestContext {
+        job: JOB,
+        sealed: sealed(b"replacing-context-bytes"),
+    };
+    let replaced = held.store.commit(vec![replace]).await.expect("replace");
+    assert_eq!(replaced.checkpoint, Checkpoint::Busy);
+    held.end_read();
+
+    let deleted = held.store.commit(vec![StateWrite::DeleteJob(JOB)]).await;
+
+    let checkpoint = deleted.map(|committed| committed.checkpoint);
+    assert_eq!(checkpoint, Ok(Checkpoint::Done));
+    assert_eq!(held.mark().await.as_deref(), Some("1"));
 }
 
 /// K5.
@@ -241,9 +275,9 @@ async fn a_commit_that_erases_no_context_neither_checkpoints_nor_marks() {
         Ok(())
     };
 
-    held.commit_then(vec![StateWrite::put_job(job)], checkpoint)
-        .expect("rename");
+    let renamed = held.commit_then(vec![StateWrite::put_job(job)], checkpoint);
 
+    assert_eq!(renamed.ok(), Some(Checkpoint::NotNeeded));
     assert!(
         !has_checkpointed.get(),
         "a commit that erases nothing checkpointed"

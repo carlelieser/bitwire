@@ -180,9 +180,10 @@ impl fmt::Display for AppError {
             Self::Limit(refusal) => write!(formatter, "{refusal}"),
             Self::Retention(rule) => write!(formatter, "history.retention {rule}"),
             Self::Setting(refusal) => write_setting(formatter, refusal),
-            Self::NameTaken(_) | Self::NamesExhausted(_) | Self::FolderClaimed { .. } | Self::FolderNotUnicode(_) => {
-                self.name_reason(formatter)
-            }
+            Self::NameTaken(_)
+            | Self::NamesExhausted(_)
+            | Self::FolderClaimed { .. }
+            | Self::FolderNotUnicode(_) => self.name_reason(formatter),
             Self::Duplicate(job) => write!(formatter, "job {job} already downloads this"),
             Self::Torrent(refusal) => write!(formatter, "{refusal}"),
             Self::Unsupported { input, rule, .. } => unsupported::write(formatter, input, *rule),

@@ -4,7 +4,7 @@
 
 import { CATEGORY_REFUSED, categoryPlace } from "../category/refusal";
 import { isOutcomeUnknown, LinkError } from "../engine/errors";
-import { message } from "../i18n";
+import { sentence, type Words } from "../i18n";
 import { typedHeaders } from "../request/model";
 import { placeOf, refusalAt, type RequestRefusals } from "../request/refusal";
 import { addFailure } from "./addFailure";
@@ -24,17 +24,17 @@ export interface AddRefusal {
   /** The row whose folder and name together are too long, which shows it in its status and under the Folder field. */
   path?: { input: string };
   /** The warning's text when the connection closed before the engine answered: the rows may or may not have been added (P-122). */
-  unknownOutcome?: string;
+  unknownOutcome?: Words;
 }
 
 /** P-122's words for an add the engine may or may not have made: the one row's name, or how many rows; it can't tell, when no row is known. */
-function unknownAdd(failure: AddFailure | undefined): string {
+function unknownAdd(failure: AddFailure | undefined): Words {
   const rows = failure?.failed ?? [];
   const only = rows.length === 1 ? rows[0] : undefined;
   if (rows.length === 0) {
-    return message("engine-unknown-outcome");
+    return sentence("engine-unknown-outcome");
   }
-  return only === undefined ? message("add-unknown-outcome", { count: rows.length }) : message("add-unknown-outcome-named", { name: displayName(only) });
+  return only === undefined ? sentence("add-unknown-outcome", { count: rows.length }) : sentence("add-unknown-outcome-named", { name: displayName(only) });
 }
 
 /** A call too large to send that held one row is that row's; one of several rows goes in the alert. */
