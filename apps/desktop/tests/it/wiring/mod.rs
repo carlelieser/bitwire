@@ -8,6 +8,7 @@
 
 mod added;
 mod limits;
+mod limits_paused;
 mod logged_lines;
 mod plugins;
 mod support;
