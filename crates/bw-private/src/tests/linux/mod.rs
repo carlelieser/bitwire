@@ -107,8 +107,14 @@ const WRITE: u16 = 0o2;
 /// A list in which the owner may do all, `nobody` and the mask
 /// `rights`, and the group and others nothing.
 fn nobodys_list(rights: u16) -> Vec<u8> {
+    owned_nobodys_list(0o7, rights)
+}
+
+/// As [`nobodys_list`], with the owner's rights `owner`: a settings file,
+/// which needs no execute, gives its owner `0o6`.
+fn owned_nobodys_list(owner: u16, rights: u16) -> Vec<u8> {
     list_of([
-        (0x01, 7, NO_ID),
+        (0x01, owner, NO_ID),
         (USER, rights, NOBODY),
         (0x04, 0, NO_ID),
         (MASK, rights, NO_ID),

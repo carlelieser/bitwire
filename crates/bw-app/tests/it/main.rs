@@ -43,6 +43,7 @@ mod host_requests;
 mod host_shares;
 mod idle_exit;
 mod idle_exit_work;
+mod input_required;
 mod insecure_hosts;
 mod job_connections;
 mod job_updated_moves;

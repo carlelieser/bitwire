@@ -211,6 +211,14 @@ impl Maker for Native {
     }
 }
 
+impl crate::config::SystemOwners for Native {
+    fn is_system_owned(&self, path: &Path) -> io::Result<bool> {
+        let (owner, _) = read::folder(&verbatim_wide(path)?)?;
+        let user = current_user_sid()?;
+        Ok(owner.is_some_and(|sid| is_trusted_link_owner(sid.as_str(), user.as_str())))
+    }
+}
+
 /// Memory the system allocated for a result, freed with `LocalFree` once.
 struct Local(*mut c_void);
 

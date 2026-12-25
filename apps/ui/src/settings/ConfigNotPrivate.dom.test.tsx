@@ -19,7 +19,10 @@ const FILE = "/Users/preview/Library/Application Support/Bitwire/config.toml";
 async function open(scenario: Scenario) {
   const transport = new FakeTransport(new FakeEngine(scenario, 1_800_000_000), scenario.connection);
   const made = createFakeShell({ desktop: scenario.desktop, leftOver: null, channel: CHANNEL, addText: "", updateResult: scenario.updateResult, openSettings: () => undefined }, []);
-  render(() => <SettingsWindow transport={transport} shell={made.shell} client={createClientSettingsFor(made.shell)} />);
+  render(() => {
+    const client = createClientSettingsFor(made.shell);
+    return <SettingsWindow transport={transport} shell={made.shell} client={client} />;
+  });
   await settleReads();
 }
 

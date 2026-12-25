@@ -173,7 +173,10 @@ describe("a held host", () => {
     const { shell } = createFakeShell({ desktop: scenario.desktop, leftOver: scenario.leftOver, channel: new BroadcastChannel("proxy-holds"), addText: "", updateResult: scenario.updateResult, openSettings: () => undefined }, []);
     history.replaceState(null, "", "/?section=proxies");
     const show = async () => {
-      render(() => <SettingsWindow transport={transport} shell={shell} client={createClientSettingsFor(shell)} />);
+      render(() => {
+        const client = createClientSettingsFor(shell);
+        return <SettingsWindow transport={transport} shell={shell} client={client} />;
+      });
       await settleReads();
     };
     await show();

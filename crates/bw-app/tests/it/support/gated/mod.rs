@@ -6,7 +6,7 @@ use std::ops::Range;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use bw_core::ports::AdapterFailure;
+use bw_core::ports::{AdapterFailure, InputForm};
 use bw_core::request::{RangeRequest, RequestOptions};
 use bw_core::response::ProbeResponse;
 use bw_core::validator::Validator;
@@ -50,6 +50,8 @@ pub struct GatedProtocol {
     failures: Mutex<VecDeque<AdapterFailure>>,
     /// Failures the next probes answer with.
     probe_failures: Mutex<VecDeque<AdapterFailure>>,
+    /// None while the source asks for nothing.
+    asked: Mutex<Option<Vec<InputForm>>>,
 }
 
 impl GatedProtocol {
@@ -73,6 +75,7 @@ impl GatedProtocol {
             requests: watch::Sender::new(Vec::new()),
             failures: Mutex::new(VecDeque::new()),
             probe_failures: Mutex::new(VecDeque::new()),
+            asked: Mutex::new(None),
         }
     }
 
@@ -106,6 +109,26 @@ impl GatedProtocol {
             failing_url: Some(url.to_owned()),
             ..self
         }
+    }
+
+    /// Every probe asks for input, with a new form each time.
+    pub fn asking_for_input(self) -> Self {
+        Self {
+            asked: Mutex::new(Some(Vec::new())),
+            ..self
+        }
+    }
+
+    pub fn asked(&self) -> Vec<InputForm> {
+        self.asked.lock().expect("lock").clone().unwrap_or_default()
+    }
+
+    fn ask(&self) -> Option<InputForm> {
+        let mut asked = self.asked.lock().expect("lock");
+        let forms = asked.as_mut()?;
+        let form = InputForm(format!("challenge {}", forms.len() + 1));
+        forms.push(form.clone());
+        Some(form)
     }
 
     /// Reports that the source ignores range requests.

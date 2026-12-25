@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { LinkError } from "../engine/errors";
 import { EngineApi, type JobView } from "../engine/rpc.gen";
@@ -189,6 +189,27 @@ describe("JobSync", () => {
     expect(table.size).toBe(1);
     sync.stop();
     await started;
+  });
+});
+
+describe("JobSync after stop", () => {
+  afterEach(() => void vi.useRealTimers());
+
+  it("arms no timer when a load that was out fails after stop", async () => {
+    vi.useFakeTimers();
+    const engine = new FakeEngine();
+    engine.pages = [new Error("gone")];
+    engine.hold();
+    const started = new JobSync(new EngineApi(engine), new JobTable(), { changed: () => undefined });
+    const loading = started.start(engine);
+    await vi.advanceTimersByTimeAsync(0);
+
+    started.stop();
+    engine.open();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(vi.getTimerCount()).toBe(0);
+    await loading;
   });
 });
 

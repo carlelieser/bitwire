@@ -22,7 +22,10 @@ describe("Settings across a restart from Start failed", () => {
     const scenario = { ...SCENARIOS.proxies, connection: { kind: "drops", afterMs: DROPS_AFTER_MS } } as const;
     const transport = new FakeTransport(new FakeEngine(scenario, 1_800_000_000), scenario.connection);
     const { shell } = createFakeShell({ desktop: scenario.desktop, leftOver: scenario.leftOver, channel: new BroadcastChannel("settings-restart"), addText: "", updateResult: scenario.updateResult, openSettings: () => undefined }, []);
-    render(() => <SettingsWindow transport={transport} shell={shell} client={createClientSettingsFor(shell)} />);
+    render(() => {
+      const client = createClientSettingsFor(shell);
+      return <SettingsWindow transport={transport} shell={shell} client={client} />;
+    });
     await settleReads();
     const user = person();
     await user.click(screen.getByRole("button", { name: "Proxies" }));
