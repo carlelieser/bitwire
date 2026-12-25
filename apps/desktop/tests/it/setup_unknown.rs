@@ -70,7 +70,7 @@ impl Page {
         setup_state::set_open(self.app.handle(), is_open);
     }
 
-    async fn press(&self, id: &str) -> Result<(), String> {
+    async fn press(&self, id: &str) -> Result<tray::Chosen, String> {
         tray::choose(self.app.handle(), id).await
     }
 
@@ -161,6 +161,16 @@ fn open_bitwire_shows_the_window_at_once_before_any_setup_state_and_holds_nothin
     assert!(page.activator.told().contains(&presented("main", None)));
     page.says(false);
     assert!(!page.has_settings());
+}
+
+#[test]
+fn quit_before_any_setup_state_quits_at_once_and_holds_nothing() {
+    let page = Page::started();
+
+    let chosen = block_on(page.press("quit"));
+
+    assert_eq!(chosen, Ok(tray::Chosen::Quit));
+    assert_eq!(page.app.state::<SetupState>().set_open(false), Vec::<Held>::new());
 }
 
 #[test]

@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use bw_core::api::settings::{KindRefusal, SettingLayer, SettingLocked};
 use bw_core::api::{ErrorData, ErrorKind, RefusedRule, RpcError};
+use bw_core::folder_rule::FolderRule;
 use bw_core::limit_rules::LimitRule;
 use bw_core::retention::{RetentionRule, RetentionUnit};
 use bw_core::setting_rules::AllowedValues;
@@ -106,12 +107,24 @@ fn reason(data: &ErrorData, message: &str) -> String {
     match data.rule {
         Some(RefusedRule::Limit(rule)) => return limit_reason(rule),
         Some(RefusedRule::Retention(rule)) => return retention_reason(rule),
+        Some(RefusedRule::Folder(rule)) => return folder_reason(rule),
         Some(RefusedRule::Locator(_)) | None => {}
     }
     match (&data.allowed, &data.path) {
         (Some(allowed), _) => allowed_reason(allowed),
         (None, Some(path)) => format!("{path}: {message}"),
         (None, None) => message.to_owned(),
+    }
+}
+
+/// What a refused folder should be, in the CLI's own hint for its rule
+/// (P-162), one for each rule.
+fn folder_reason(rule: FolderRule) -> String {
+    match rule {
+        FolderRule::NotAbsolute => "give the folder's full path.".to_owned(),
+        FolderRule::NotFound => "create the folder first, or give one that exists.".to_owned(),
+        FolderRule::NotADirectory => "that is a file; give a folder.".to_owned(),
+        FolderRule::NotWritable => "give a folder bitwire can save to.".to_owned(),
     }
 }
 

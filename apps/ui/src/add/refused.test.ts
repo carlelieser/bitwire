@@ -8,15 +8,22 @@ import { NAME_LIMIT, showStartRefusals } from "./refused";
 const SAID = " isn't on one of this computer's own drives, so Bitwire didn't open it. Copy it to one, then open it.";
 
 /** A shell holding `waiting` when the window starts, that can send more later. */
-function shell(waiting: string[], waitingEmpty: string[] = [], waitingNotUnicode: number[] = []) {
+function shell(waiting: string[], waitingEmpty: string[] = [], waitingNotUnicode: number[] = [], waitingElsewhere: string[] = []) {
   let listener: ((names: string[]) => void) | undefined;
   let emptyListener: ((names: string[]) => void) | undefined;
+  let elsewhereListener: ((names: string[]) => void) | undefined;
   let notUnicodeListener: ((counts: number[]) => void) | undefined;
   return {
     send: (names: string[]) => listener?.(names),
     sendEmpty: (names: string[]) => emptyListener?.(names),
+    sendElsewhere: (names: string[]) => elsewhereListener?.(names),
     sendNotUnicode: (counts: number[]) => notUnicodeListener?.(counts),
     source: {
+      onStartElsewhere: (heard: (names: string[]) => void) => {
+        elsewhereListener = heard;
+        waitingElsewhere.length > 0 && heard(waitingElsewhere);
+        return () => (elsewhereListener = undefined);
+      },
       onStartNotUnicode: (heard: (counts: number[]) => void) => {
         notUnicodeListener = heard;
         waitingNotUnicode.length > 0 && heard(waitingNotUnicode);
@@ -72,6 +79,33 @@ describe("lists with no link a start gave", () => {
   });
 });
 
+describe("lists whose every link is on another host (P-149, #610)", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  const NONE = (name: string) => `None of the links in ${name} can be added: they name files that aren't on one of this computer's own drives.`;
+
+  it("are each told in an info toast with no action, by the file's own name, not as having no links", () => {
+    const { messages } = shown(shell([], [], [], ["links.txt", "more.txt"]).source);
+
+    expect(messages()).toEqual([
+      [NONE("links.txt"), undefined],
+      [NONE("more.txt"), undefined],
+    ]);
+  });
+
+  it("sent later are told too, with the name cleaned, and no longer once the window is gone", () => {
+    const later = shell([]);
+    const { messages, dispose } = shown(later.source);
+
+    later.sendElsewhere(["evil\u202Etxt.exe\n.txt"]);
+    dispose();
+    later.sendElsewhere(["after.txt"]);
+
+    expect(messages().map(([text]) => text)).toEqual([NONE("eviltxt.exe.txt")]);
+  });
+});
+
 describe("files a start was given on another host", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
@@ -99,6 +133,12 @@ describe("files a start was given on another host", () => {
     const { messages } = shown(shell(["evil\u202Etxt.exe\n.iso", long]).source);
 
     expect(messages().map(([text]) => text)).toEqual([`eviltxt.exe.iso${SAID}`, `${"a".repeat(NAME_LIMIT - 1)}…${SAID}`]);
+  });
+
+  it("whose name didn't decode cleanly, which the shell sends as none, are told as a file passed to Bitwire (P-159)", () => {
+    const { messages } = shown(shell(["", "notes.iso"]).source);
+
+    expect(messages().map(([text]) => text)).toEqual([`A file passed to Bitwire${SAID}`, `notes.iso${SAID}`]);
   });
 
   it("are told apart from lists with no link, each by its own name", () => {

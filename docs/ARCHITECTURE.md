@@ -351,6 +351,15 @@ An engine that never stores a context never reaches the keychain.
 Keychain calls run one at a time on a thread of their own, and fetches of
 a key already being fetched share that call's result, so a keychain that
 hangs on a system prompt parks that one thread, never the runtime's.
+A call's wait in that queue counts inside its own 10 s deadline, so no
+caller waits longer than 10 s in all, even behind a call still hung on
+the keychain. A queued call whose caller has gone, at its deadline or
+otherwise, does nothing when its turn comes, and a shared fetch does
+nothing once every caller waiting on it has gone, so calls abandoned
+behind a hung one never pile up and never run once the keychain answers
+(#687): a skipped create leaves no entry, which the pending mark's delete
+then finds missing and counts as done, and a skipped delete keeps the
+mark.
 The engine overwrites a context's secrets, its JSON before sealing and after
 opening, and the key when it drops them, but not the copies others make:
 the HTTP client's request buffers, the keychain's, buffers the allocator
@@ -1230,7 +1239,14 @@ clean exit within 1 s of a commit that set it runs the scrub too, within
 the same bounded retries (100/400/1600 ms, at most 2.1 s), and clears
 the mark only when it succeeds. An exit forced by a signal or by the
 system skips it, and the mark stays owed for the next start, which runs
-it.
+it. Once the engine begins to stop, by either exit, no other scrub starts
+or tries again: the scrub soon after a commit and the one at each
+checkpoint interval read the stop under the lock the exit's scrub holds
+for its whole run, so none starts after it. One already under way ends
+the attempt it is in, waits for no further retry and stays owed; the
+exit's scrub then runs its own full retries, which are the last, so a
+clean exit waits out at most that one attempt and its own sequence
+(#676).
 A start whose own checkpoint is busy or leaves frames behind still opens
 the store, and the scrub stays owed (§8.1). A copy written before schema 13
 has no context revision, so a restore of it opens with the job's context
@@ -3976,8 +3992,11 @@ deltas rather than full snapshots:
   any source as well (#497: `unsupported_locator`, rule `networkPath`),
   so one typed into the dialog fails its row. One start gives at most 1
   MiB in all: the argument that would pass it is read and dropped, and
-  every one after is left out unread. One line gives how many arguments and lines were left
-  out, nothing else. A file on another host given as an argument opens
+  every one after is left out unread. One line gives how many arguments
+  were left out, and another how many links of the lists read were left out
+  as not on this computer's own drives ("left out of an opened list: {n}
+  links to files not on this computer's own drives", "a dropped list" for a
+  drop; P-160), each a count and nothing else. A file on another host given as an argument opens
   nothing; its own last component (never the host, the share or a folder)
   waits in `refusals::Refusals`, and the shell tells the window the person
   sees with the `start-refused` event: the add dialog's own window when the
@@ -4006,7 +4025,14 @@ deltas rather than full snapshots:
   host; the shell tells the window with the `start-empty` event, and the
   window takes the names (`take_start_empty`) as it takes the others. Each
   gives one info toast, `add-list-has-no-links`, cleaned and cut as the
-  others are. When every list given was empty and nothing else gave text,
+  others are. A list that holds a link but none left once the comment lines
+  and the lines on another host are dropped (a drop on the Dock icon
+  applies the same line rule as a start) has its file name in
+  `Refusals` too, told by the `start-elsewhere` event and taken with
+  `take_start_elsewhere`; it gives one info toast, `add-list-all-elsewhere`
+  (P-149), and is counted as an empty list is in whether a dialog opens. The
+  links dropped on a drop are counted in one log line, as a start's are.
+  When every list given was empty and nothing else gave text,
   the start or the drop on the Dock icon (`launch::on_dropped`, the same
   path as a second start) opens no dialog and brings the main window
   forward; with other text, the dialog opens with it and tells them. No
@@ -4021,13 +4047,21 @@ deltas rather than full snapshots:
   shell with `setup_state { open }` when the flow shows (`true`) and when it
   ends (`false`: Done, Skip setup, or the mark set from elsewhere). The shell
   holds that state in `setup_state::SetupState`, unknown at its start (#596).
-  While it is open or unknown the shell keeps, in order, the tray's **Settings…**, the macOS
+  While it is open or unknown the shell keeps the tray's **Settings…**, the macOS
   app menu's **Settings…**, an add dialog that would open in a window of its
   own (the main window hidden, minimized, or gone), and 'show job' and 'show
-  view', and brings the main window forward for each. When the state closes
-  they are carried out in the order they came: Settings opens its window, an
-  add opens as the main window's sheet, and a job or view is told to the
-  main window. A start of the main window's page (a reload or a crash)
+  view', and brings the main window forward for each. Both holds share one
+  queue, with one rule (#596). Requests that only choose a view collapse to
+  the latest (Settings…, a view, a download to show): when a new one
+  arrives, any earlier view-only request still held is dropped. When the
+  hold ends, the page goes straight to where the person last asked, without
+  flashing through each view in between. Requests that carry something are
+  never dropped and stay in order: an add with its text or links keeps its
+  place relative to the others. On release, the held requests run in
+  arrival order with the superseded view requests removed, and the latest
+  view request runs at its own place in that order: Settings opens its
+  window, an add opens as the main window's sheet, and a job or view is
+  told to the main window. A start of the main window's page (a reload or a crash)
   resets the state to unknown and carries out nothing; the window sends
   `open` again if the flow shows again. The state is unknown from launch
   and from each such start, until the page's first `setup_state`: `open:
@@ -4122,9 +4156,14 @@ deltas rather than full snapshots:
     session, its generation, and the calls out on it; a restart or an
     update then tells the windows `connected` again with the same session
     and generation, and is refused with the reason `notStopped`, so a
-    window stays as it was and says the engine still runs. A restart
-    pressed while one is under way does nothing but answer with the
-    session it leaves.
+    window stays as it was and says the engine still runs. A press during
+    a restart depends on whose restart it is (#652). If the restart under
+    way is the person's own, from any window, the press does nothing but
+    answer with the session it leaves. If it is the shell's automatic
+    restart (a window's reconnect that starts the engine), the press
+    resets the count to 0 and joins the restart under way. It starts no
+    second one. A press that waits for the session while such a restart
+    begins joins it the same way.
   - Restart to update with nothing to install (no update kept, a damaged
     one, or one no newer than the app) stops nothing and keeps the session.
   - The events stream ending alone ends nothing: the shell opens it again on
@@ -4201,7 +4240,10 @@ deltas rather than full snapshots:
 - Start failed is the shell's (#433). The shell keeps what it last told
   every window in `engine-state`, and it alone says `failed`, with the
   cause, its `reason`, and the generation of its start attempt (0
-  before the first). A first start that fails, or a restart's, is Start
+  before the first). Every start attempt gets its own number, whether or
+  not an engine was spawned: a start that fails before spawning, for no
+  folders, still puts a failure on screen that a window can see and a
+  later failure can replace (#652). A first start that fails, or a restart's, is Start
   failed at once; once a session has ended, while the windows reconnect
   after 1, 2 and 4 s, the third failure in a row is (#604). A failure is a
   start that fails, or a session that ends by itself (its connection
@@ -4219,12 +4261,14 @@ deltas rather than full snapshots:
   and Start failed after 3 failures in a row), and a single early end after
   the press is not Start failed at once. A press that is skipped or
   refused leaves the count as it was. The shell's own automatic restarts
-  never reset it. When the third failure is a session's end,
+  never reset it, but a **Restart engine** press during one does, and
+  joins it rather than starting a second. When the third failure is a session's end,
   Start failed takes its cause from it: `reason: "engineKeepsStopping"`,
   no cause text, `endedBy` (`{ kind: "exit", code }`, `{ kind: "signal",
   signal }` with the system's name such as `SIGSEGV`, or `{ kind:
   "unknown" }` when the shell did not start that engine or it did not exit
-  within 5 s) from the shell's own wait on the process, and
+  within 5 s) from the shell's own wait on the process (on Windows, which
+  has no signals, every end is an exit code, a crash's included), and
   `hasCrashReport`, whether that process saved a crash report in the data
   folder's `crashes`. Otherwise the cause is the failed start's. The
   session's slot stays held until that is told, so no start is tried

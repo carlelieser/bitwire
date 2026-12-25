@@ -16,6 +16,10 @@ pub const START_REFUSED: &str = "start-refused";
 /// What the shell tells a window when names of empty lists wait.
 pub const START_EMPTY: &str = "start-empty";
 
+/// What the shell tells a window when names of lists whose every link names
+/// a file not on this computer's own drives wait.
+pub const START_ELSEWHERE: &str = "start-elsewhere";
+
 /// What the shell tells a window when counts of files whose path isn't
 /// valid text wait.
 pub const START_NOT_UNICODE: &str = "start-not-unicode";
@@ -44,12 +48,14 @@ impl<T> Held<T> {
 }
 
 /// What no window has taken yet: the names of files on another host and of
-/// lists with no link, and how many files of each start or drop had a path
-/// that isn't valid text.
+/// lists with no link, the names of lists whose every link is on another
+/// host, and how many files of each start or drop had a path that isn't
+/// valid text.
 #[derive(Default)]
 pub struct Refusals {
     other_host: Held<String>,
     empty: Held<String>,
+    elsewhere: Held<String>,
     not_unicode: Held<usize>,
 }
 
@@ -70,6 +76,16 @@ impl Refusals {
     /// Every name of a list with no link waiting; none waits after.
     pub fn take_empty(&self) -> Vec<String> {
         self.empty.take()
+    }
+
+    pub fn push_elsewhere(&self, names: Vec<String>) {
+        self.elsewhere.push(names);
+    }
+
+    /// Every name of a list whose every link is on another host waiting;
+    /// none waits after.
+    pub fn take_elsewhere(&self) -> Vec<String> {
+        self.elsewhere.take()
     }
 
     /// One start's or drop's count, which the person is told in one toast.
@@ -103,6 +119,15 @@ pub fn tell_empty<R: Runtime>(app: &AppHandle<R>, names: Vec<String>, window: &s
     app.emit_to(window, START_EMPTY, ())
 }
 
+/// [`tell`], for the names of lists whose every link is on another host.
+pub fn tell_elsewhere<R: Runtime>(app: &AppHandle<R>, names: Vec<String>, window: &str) -> tauri::Result<()> {
+    if names.is_empty() {
+        return Ok(());
+    }
+    app.state::<Refusals>().push_elsewhere(names);
+    app.emit_to(window, START_ELSEWHERE, ())
+}
+
 /// [`tell`], for how many files of one start or drop had a path that isn't
 /// valid text.
 pub fn tell_not_unicode<R: Runtime>(app: &AppHandle<R>, count: usize, window: &str) -> tauri::Result<()> {
@@ -123,6 +148,13 @@ pub fn take_start_refusals(app: AppHandle) -> Vec<String> {
 #[tauri::command]
 pub fn take_start_empty(app: AppHandle) -> Vec<String> {
     app.state::<Refusals>().take_empty()
+}
+
+/// The names of the lists whose every link is on another host waiting, for
+/// the window that shows them.
+#[tauri::command]
+pub fn take_start_elsewhere(app: AppHandle) -> Vec<String> {
+    app.state::<Refusals>().take_elsewhere()
 }
 
 /// The counts of files whose path isn't valid text waiting, one per start

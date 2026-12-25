@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { ToastQueue } from "../components/toasts";
+import type { Refusal } from "../engine/errors";
 import { EngineApi, type JobView, type SettingsView } from "../engine/rpc.gen";
 import { clearCompleted, countCompleted, downloads, resetAll, restore, revealDataFolder, type Stores } from "./actions";
 import { search, SECTIONS, sectionsFor } from "./catalog";
@@ -121,7 +122,9 @@ describe("sections", () => {
 });
 
 describe("draft", () => {
-  function field(refusal?: string) {
+  const refusing = (text: string): Refusal => ({ text, isUnknown: false, canRetry: false });
+
+  function field(refusal?: Refusal) {
     let value = 8;
     const sent: number[] = [];
     const send = (next: number) => {
@@ -156,18 +159,18 @@ describe("draft", () => {
   });
 
   it("keeps what was typed with the reason when the engine refuses, until it is edited", async () => {
-    const { draft } = field("The engine said no.");
+    const { draft } = field(refusing("The engine said no."));
 
     await draft.commit("4");
 
     expect(draft.text()).toBe("4");
-    expect(draft.problem()).toBe("The engine said no.");
+    expect(draft.problem()).toEqual(refusing("The engine said no."));
     draft.edit("5");
     expect(draft.problem()).toBeUndefined();
   });
 
   it("restores the value in effect on clear after a refusal", async () => {
-    const { draft } = field("The engine said no.");
+    const { draft } = field(refusing("The engine said no."));
     await draft.commit("4");
 
     draft.clear();

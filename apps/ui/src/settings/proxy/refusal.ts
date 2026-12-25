@@ -3,7 +3,7 @@
 // (P-109). A refusal that is about no field of the section reads as the
 // section's generic one, with the engine's reason and no setting key.
 
-import { engineData, reasonOf } from "../../engine/errors";
+import { engineData, reasonOf, type Refusal, refusalOf } from "../../engine/errors";
 import { lockedRefusal } from "../../engine/locked";
 import type { SettingsPatchParams } from "../../engine/rpc.gen";
 import { message } from "../../i18n";
@@ -12,7 +12,12 @@ import { withoutKeys } from "../settingKeys";
 /** The rows of the section a refusal can land under. */
 export type ProxyField = "mode" | "type" | "host" | "port" | "remoteDns" | "bypass";
 
-export interface ProxyRefusal {
+export interface ProxyRefusal extends Refusal {
+  field: ProxyField;
+}
+
+/** A refusal worded for its row, before it is typed by what failed. */
+interface Worded {
   field: ProxyField;
   text: string;
 }
@@ -48,21 +53,26 @@ function reasonWithoutKeys(error: unknown): string {
   return withoutKeys(reasonOf(error));
 }
 
-function generic(error: unknown, field: ProxyField): ProxyRefusal {
+function generic(error: unknown, field: ProxyField): Worded {
   const setting = message(LABEL_IDS[field]);
   return { field, text: message("settings-save-refused", { setting, reason: reasonWithoutKeys(error) }) };
 }
 
 /** A port refusal: the engine names the port field both for a port that is missing and for one on the blocked-port list, and only a change that held a port can have the second. */
-function portRefusal(changes: SettingsPatchParams): ProxyRefusal {
+function portRefusal(changes: SettingsPatchParams): Worded {
   const isBlocked = "proxy.manual.port" in changes;
   return { field: "port", text: message(isBlocked ? "settings-proxy-port-blocked" : "settings-proxy-port-invalid") };
 }
 
-const hostRefusal = (): ProxyRefusal => ({ field: "host", text: message("settings-proxy-host-invalid") });
+const hostRefusal = (): Worded => ({ field: "host", text: message("settings-proxy-host-invalid") });
 
-/** Why the engine refused `changes`, worded for the row it is about. */
+/** Why the engine refused `changes`, worded for the row it is about, and typed by what failed. */
 export function proxyRefusal(error: unknown, changes: SettingsPatchParams): ProxyRefusal {
+  const worded = wordedRefusal(error, changes);
+  return { field: worded.field, ...refusalOf(error, worded.text) };
+}
+
+function wordedRefusal(error: unknown, changes: SettingsPatchParams): Worded {
   const data = engineData(error);
   const locked = lockedRefusal(error);
   if (locked !== undefined) {

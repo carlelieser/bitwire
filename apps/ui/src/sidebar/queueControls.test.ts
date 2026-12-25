@@ -63,7 +63,7 @@ describe("queue controls", () => {
     await settle();
 
     expect(notices.items.map((toast) => toast.message)).toEqual(["Bitwire couldn't pause the queue Nightly: no queue q1"]);
-    expect(refusal).toBe("Bitwire couldn't delete the queue Nightly: no queue q1");
+    expect(refusal).toEqual({ text: "Bitwire couldn't delete the queue Nightly: no queue q1", isUnknown: false, canRetry: false });
   });
 
   it("shows the order the engine answers a move with", async () => {

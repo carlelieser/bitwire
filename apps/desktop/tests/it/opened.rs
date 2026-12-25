@@ -25,7 +25,7 @@ fn links_stay_links_and_a_list_is_read() {
 
     assert_eq!(
         text,
-        "https://a.example/big.iso\nhttps://a.example/one\nhttps://a.example/two\n"
+        "https://a.example/big.iso\nhttps://a.example/one\nhttps://a.example/two"
     );
 }
 

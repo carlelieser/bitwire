@@ -17,7 +17,7 @@ export type ConnectionPlan =
   /** `stopFails`: Restart engine's stop fails, so the engine and its session are kept. `restartRefused`: Restart engine's start is refused so, which is Start failed. */
   | { kind: "up"; stopFails?: boolean; restartRefused?: StartRefusal }
   /** Goes away after `afterMs`; comes back on reconnect attempt `recoversOn` (1 is the first), or never. */
-  | { kind: "drops"; afterMs: number; recoversOn?: number; holdsChanges?: boolean }
+  | { kind: "drops"; afterMs: number; recoversOn?: number; holdsChanges?: boolean; answersFirst?: number }
   /** `startsOn`: the start, restarts counted from 1, that the engine makes, and every one after; none when absent. `startedElsewhere`: another window's start makes it just before **Start with default settings** is pressed here (#462). */
   | ({ kind: "refused"; startsOn?: number; startedElsewhere?: boolean } & StartRefusal);
 

@@ -19,6 +19,12 @@ settings-run-setup-restart-first = Restart the engine first, then run setup agai
 # $setting (label) The row's label.
 settings-unknown-outcome = Bitwire lost its connection to the engine before hearing back, so { $setting } may or may not have been saved. Check it once Bitwire reconnects.
 
+# A change of a setting was replaced by a newer one made elsewhere (P-161). $value (value) What is in force now.
+settings-superseded = This setting was changed elsewhere to { $value } while you were editing. Press Enter to save yours instead.
+
+# The same for a text area, where Enter adds a line (P-161). $key (key) What saves the typed text: ⌘Enter on macOS, Ctrl+Enter elsewhere.
+settings-superseded-area = This setting was changed elsewhere while you were editing. Press { $key } to save yours instead.
+
 ## Settings → Proxies (FEATURES F-2.5, F-5.1).
 
 settings-proxies = Proxies

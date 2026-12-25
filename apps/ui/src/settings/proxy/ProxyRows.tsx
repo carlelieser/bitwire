@@ -25,7 +25,7 @@ export function ProxyRows(props: { engine: EngineSettingsStore; section: Section
         <ModeSetting {...field} label={label} />
       ))}
       {row("type", isManual, (label) => (
-        <TypeSetting engine={state.heldEngine} label={label} />
+        <TypeSetting state={state} label={label} />
       ))}
       {row("host", isManual, (label) => (
         <HostSetting {...field} label={label} />

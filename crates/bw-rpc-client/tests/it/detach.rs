@@ -6,13 +6,13 @@
 use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
 use std::process::ExitStatus;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use bw_rpc_client::start::{Launcher, Started};
 use rustix::process::{Pid, Signal, getpgid, getpgrp, getsid, kill_process, kill_process_group, setpgid};
 use tokio::signal::unix::{SignalKind, signal};
 
-/// How long any one wait in these tests may take.
+/// How long the test waits for its own hang-up to reach it.
 const DEADLINE: Duration = Duration::from_secs(5);
 const SIGKILL: i32 = 9;
 
@@ -45,7 +45,7 @@ impl Engine {
     fn kill(mut self) -> ExitStatus {
         kill_process(self.pid, Signal::KILL).expect("kill the stand-in");
         let mut started = self.started.take().expect("not yet collected");
-        ended(&mut started)
+        started.wait().expect("how the stand-in ended")
     }
 }
 
@@ -55,17 +55,6 @@ impl Drop for Engine {
             let _ = kill_process(self.pid, Signal::KILL);
             let _ = started.wait();
         }
-    }
-}
-
-fn ended(started: &mut Started) -> ExitStatus {
-    let deadline = Instant::now() + DEADLINE;
-    loop {
-        if let Some(status) = started.try_wait().expect("its status") {
-            return status;
-        }
-        assert!(Instant::now() < deadline, "the stand-in did not end");
-        std::thread::sleep(Duration::from_millis(10));
     }
 }
 
@@ -109,7 +98,7 @@ async fn a_hang_up_sent_to_the_clients_group_leaves_the_engine_running() {
     let engine = Engine::start(dir.path());
 
     kill_process_group(getpgrp(), Signal::HUP).expect("hang up our group");
-    let caught = tokio::time::timeout(DEADLINE, hang_ups.recv()).await;
+    let caught = tokio::time::timeout(DEADLINE, hang_ups.recv()).await; // test-time: hang-guard (a real SIGHUP)
     caught.expect("the hang-up reached this test").expect("a hang-up");
     let status = engine.kill();
 

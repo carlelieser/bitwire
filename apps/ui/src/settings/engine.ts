@@ -3,7 +3,7 @@
 
 import { type Accessor, createEffect, createSignal, getOwner, on, onCleanup, runWithOwner } from "solid-js";
 
-import { engineData, isOutcomeUnknown, isStale, reasonOf, unknownOutcome } from "../engine/errors";
+import { endSentence, engineData, isStale, LinkError, reasonOf, type Refusal, refusalOf, withoutStop } from "../engine/errors";
 import { lockedNote } from "../engine/locked";
 import { message } from "../i18n";
 import { limitRefusal } from "../limits/refusal";
@@ -23,23 +23,24 @@ export function fixedBy(source: SettingSource | undefined): string | undefined {
 }
 
 /** Why the engine refused, or `undefined` when it did as asked. */
-export type Outcome = Promise<string | undefined>;
-
-/** A change the engine may or may not have made: P-122's words, which a row shows as a warning that names it (`Row`). */
-const unknownChange = (error: unknown): string | undefined => (isOutcomeUnknown(error) ? unknownOutcome() : undefined);
+export type Outcome = Promise<Refusal | undefined>;
 
 /** The refusal of a field's value in that field's own words (#402): a speed limit's, a retention's, what a setting allows, or a folder's; `undefined` for a refusal that is of no field the window words. */
-const fieldRefusal = (error: unknown): string | undefined => unknownChange(error) ?? limitRefusal(error) ?? retentionRefusal(error) ?? allowedRefusal(error) ?? folderWords(error);
+const fieldRefusal = (error: unknown): string | undefined => limitRefusal(error) ?? retentionRefusal(error) ?? allowedRefusal(error) ?? folderWords(error);
 
-/** Any other refusal of a setting: "Bitwire couldn't save {setting}: {reason}.", the setting by its row's label and the reason as the engine says it, with no settings key (P-109); a failure that is not the engine's refusal says as it is. */
+/** Any other refusal of a setting: "Bitwire couldn't save {setting}: {reason}.", the setting by its row's label and the reason as the engine says it, with no settings key (P-109), or as the window words a lost connection (P-157); any other failure says as it is. */
 function saveRefused(error: unknown, changes: SettingsPatchParams): string {
-  if (engineData(error) === undefined) {
+  const isLink = error instanceof LinkError;
+  if (engineData(error) === undefined && !isLink) {
     return reasonOf(error);
   }
-  const reason = reasonWithoutKey(error);
+  const reason = isLink ? withoutStop(reasonOf(error)) : reasonWithoutKey(error);
   const key = refusedKey(error, changes, reasonOf(error));
   const setting = key === undefined ? undefined : settingLabel(key);
-  return setting === undefined ? message("settings-save-refused-unlabelled", { reason }) : message("settings-save-refused", { setting, reason });
+  if (setting !== undefined) {
+    return message("settings-save-refused", { setting, reason });
+  }
+  return isLink ? endSentence(reason) : message("settings-save-refused-unlabelled", { reason });
 }
 
 /** A refused change in words, with the folder's wording when the change included the download folder. */
@@ -84,7 +85,7 @@ export function createEngineSettings(api: EngineApi, transport: EngineTransport,
       setResets((count) => count + 1);
       return undefined;
     }
-    return unknownChange(error) ?? resetRefusal(error, view()) ?? limitRefusal(error) ?? allowedRefusal(error) ?? saveRefused(error, {});
+    return refusalOf(error, resetRefusal(error, view()) ?? limitRefusal(error) ?? allowedRefusal(error) ?? saveRefused(error, {}));
   };
   const attempt = async (call: Promise<SettingsView>): Promise<unknown> => {
     try {
@@ -96,7 +97,7 @@ export function createEngineSettings(api: EngineApi, transport: EngineTransport,
   };
   const change = async (call: Promise<SettingsView>, changes: SettingsPatchParams): Outcome => {
     const error = await attempt(call);
-    return error === undefined ? undefined : describeRefusal(error, changes);
+    return error === undefined ? undefined : refusalOf(error, describeRefusal(error, changes));
   };
   const isReady = () => isConnected() && view() !== undefined;
   return {
