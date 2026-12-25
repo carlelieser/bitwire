@@ -1609,7 +1609,12 @@ at the latest 1 s after the first of them; until
 the first read comes an item shows no number, and a read that fails shows
 the last numbers and is tried again after 1 s, then 2 s, doubling up to
 30 s; while reads fail, the window shows "Bitwire couldn't load your download
-counts: {reason}." above the list, and it goes as soon as a read answers. A
+counts: {reason}." above the list, and it goes as soon as a read answers. Every
+banner about a failed load in the main window goes in the same way when a read
+of what it names answers. When several loads fail, the banner shows one at a
+time, in this order: downloads, queues, categories, history, counts. Each of
+those loads, after a failed read, is read again after 1 s, then 2 s, doubling
+up to 30 s, and when the engine connection returns, until it answers. A
 count the engine gives for a queue or category the window does not
 list counts in no item. The selection at launch is the last view
 used; on first launch it is **All**. With nothing selected in the job list,
@@ -1639,7 +1644,8 @@ hint reads "Or paste a URL anywhere with ⌘V." (`Ctrl+V` off macOS). "No jobs
 ever" comes from the engine (`engine.status` `hasHadJobs`): any job added,
 even if since removed, makes All read "No downloads". All shows no empty state
 until the engine has answered; if it cannot, the list's banner says
-"Bitwire couldn't load your download history: {reason}".
+"Bitwire couldn't load your download history: {reason}", and the read is tried
+again after 1 s, then 2 s, doubling up to 30 s.
 
 The list reads every job a page at a time, following each page's cursor,
 on opening and again when the engine asks for a fresh read
