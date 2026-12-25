@@ -4,6 +4,7 @@ pub mod announcing;
 mod breaking;
 mod counting;
 pub mod faulty_state;
+pub mod fixed_proxy;
 mod fixture_waits;
 pub mod flowing;
 mod gated;

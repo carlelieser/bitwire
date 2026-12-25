@@ -5,102 +5,16 @@
 //! `proxy.manual.host` or `proxy.manual.port`.
 
 use std::ffi::OsString;
-use std::net::Ipv4Addr;
 use std::sync::Arc;
 
-use crate::support::{Fixture, GatedProtocol, Setup, URL};
-use bw_app::{AddJob, AppError, Layers};
+use crate::support::fixed_proxy::{
+    ORIGIN, host_and_port, manual_by_policy, policy_of, proxy_10_0_0_1, refusal, start, stored, used,
+};
+use bw_app::Layers;
 use bw_core::api::settings::SettingsPatch;
-use bw_core::locator::Locator;
-use bw_core::ports::{ManagedPolicy, StatePort, StateWrite};
-use bw_core::proxy::{ManualProxy, ProxyKind, ProxyMode, ProxyUse};
+use bw_core::proxy::{ProxyKind, ProxyMode, ProxyUse};
 use bw_testkit::fakes::MemoryState;
-use serde_json::{Value, json};
-use url::Host;
-
-const ORIGIN: &str = "/etc/bitwire/policy.toml";
-
-fn policy_of(values: Value) -> Layers {
-    let Value::Object(values) = values else {
-        panic!("an object");
-    };
-    let policy = ManagedPolicy {
-        origin: ORIGIN.to_owned(),
-        values,
-        ..ManagedPolicy::default()
-    };
-    Layers {
-        policy: Some(policy),
-        ..Layers::default()
-    }
-}
-
-fn manual_by_policy() -> Layers {
-    policy_of(json!({ "proxy.mode": "manual" }))
-}
-
-async fn stored(values: Value) -> Arc<MemoryState> {
-    let state = Arc::new(MemoryState::default());
-    let Value::Object(values) = values else {
-        panic!("an object");
-    };
-    let writes = values
-        .into_iter()
-        .map(|(key, value)| StateWrite::PutSetting {
-            key,
-            value: value.to_string(),
-        })
-        .collect();
-    state.commit(writes).await.expect("store");
-    state
-}
-
-async fn start(layers: Layers, state: Arc<MemoryState>) -> Fixture {
-    let setup = Setup {
-        state,
-        layers,
-        ..Setup::default()
-    };
-    match Fixture::try_start_with(setup, GatedProtocol::open()).await {
-        Ok(fixture) => fixture,
-        Err(refused) => panic!("the engine refused to start: {refused}"),
-    }
-}
-
-/// The proxy the first request of a new download carries.
-async fn used(fixture: &Fixture) -> ProxyUse {
-    let add = AddJob {
-        input: Locator::parse(URL).expect("URL"),
-        directory: None,
-        queue: None,
-    };
-    fixture.engine.add(add).await.expect("add");
-    fixture.protocol.requested(1).await[0].proxy.using.clone()
-}
-
-fn proxy_10_0_0_1() -> ProxyUse {
-    ProxyUse::Manual(ManualProxy {
-        kind: ProxyKind::Http,
-        host: Host::Ipv4(Ipv4Addr::new(10, 0, 0, 1)),
-        port: 3128,
-        remote_dns: true,
-    })
-}
-
-fn host_and_port() -> SettingsPatch {
-    SettingsPatch {
-        proxy_host: Some(Some("10.0.0.1".to_owned())),
-        proxy_port: Some(Some(3128)),
-        ..SettingsPatch::default()
-    }
-}
-
-async fn refusal(fixture: &Fixture, patch: SettingsPatch) -> String {
-    match fixture.engine.patch_settings(&patch).await {
-        Err(AppError::Proxy { reason, .. }) => reason,
-        other => panic!("not refused for the proxy: {other:?}"),
-    }
-}
+use serde_json::json;
 
 #[tokio::test(start_paused = true)]
 async fn a_policy_manual_mode_without_a_host_or_port_fails_closed() {
