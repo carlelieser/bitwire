@@ -4,35 +4,52 @@ import { type JSX, Show } from "solid-js";
 
 import { useCategories } from "../categories/context";
 import { keptNote } from "../category/kept";
+import { categoryName } from "../category/match";
 import { FieldMessage } from "../components";
-import type { JobView } from "../engine/rpc.gen";
+import { openableIds } from "../jobs/actions";
 import { formatAbsolute } from "../jobs/format";
+import type { Row } from "../jobs/table";
 import { copier } from "./copy";
 import { resumable } from "./model";
 
-export function Details(props: { job: JobView; queueName: string | undefined }) {
+export interface DetailsProps {
+  row: Row;
+  queueName: string | undefined;
+  /** Shows the job's file in the file manager. */
+  onReveal: () => void;
+}
+
+export function Details(props: DetailsProps) {
+  const job = () => props.row.job;
+  const categories = useCategories();
   return (
     <dl class="detail-list">
-      <Show when={props.job.directory}>{(directory) => <Folder job={props.job} directory={directory()} />}</Show>
+      <Folder row={props.row} onReveal={props.onReveal} />
       <Item label="URL">
-        {props.job.input} <CopyButton text={props.job.input} />
+        {job().input} <CopyButton text={job().input} />
       </Item>
       <Show when={props.queueName}>{(name) => <Item label="Queue">{name()}</Item>}</Show>
-      <Item label="Added">{formatAbsolute(props.job.createdAt)}</Item>
-      <Show when={props.job.completedAt}>{(at) => <Item label="Completed">{formatAbsolute(at())}</Item>}</Show>
-      <Show when={props.job.mime}>{(mime) => <Item label="Type">{mime()}</Item>}</Show>
-      <Show when={resumable(props.job)}>{(answer) => <Item label="Resumable">{answer()}</Item>}</Show>
+      <Item label="Category">{categoryName(job().category, categories().items)}</Item>
+      <Item label="Added">{formatAbsolute(job().createdAt)}</Item>
+      <Show when={job().completedAt}>{(at) => <Item label="Completed">{formatAbsolute(at())}</Item>}</Show>
+      <Show when={job().mime}>{(mime) => <Item label="Type">{mime()}</Item>}</Show>
+      <Show when={resumable(job())}>{(answer) => <Item label="Resumable">{answer()}</Item>}</Show>
     </dl>
   );
 }
 
 /** The job's folder, and why it is there when category sorting left it out of its category's (P-40). */
-function Folder(props: { job: JobView; directory: string }) {
+function Folder(props: { row: Row; onReveal: () => void }) {
   const categories = useCategories();
+  const job = () => props.row.job;
+  const canReveal = () => job().directory !== undefined && openableIds([props.row]).length > 0;
   return (
     <Item label="Folder">
-      {props.directory}
-      <Show when={props.job.folderKept}>{(kept) => <FieldMessage id={`folder-kept-${props.job.id}`} severity="info" text={keptNote(kept().category, categories().items)} />}</Show>
+      {job().directory ?? "—"}{" "}
+      <button type="button" class="bw-link-button" disabled={!canReveal()} onClick={() => props.onReveal()}>
+        Reveal
+      </button>
+      <Show when={job().folderKept}>{(kept) => <FieldMessage id={`folder-kept-${job().id}`} severity="info" text={keptNote(kept().category, categories().items)} />}</Show>
     </Item>
   );
 }

@@ -78,7 +78,7 @@ function OneJob(props: { pane: DetailPaneProps; row: Row }) {
   const live = createDetail(props.pane.api, job, period);
   const run = (command: Command) => props.pane.onAction(command, [job().id]);
   const overview = () => (
-    <Overview api={props.pane.api} row={props.row} detail={live.detail()} queueName={props.pane.queueNames().get(job().queue)} sizeBase={props.pane.sizeBase} isDisabled={props.pane.isDimmed} onCommand={run} />
+    <Overview api={props.pane.api} row={props.row} detail={live.detail()} queueName={props.pane.queueNames().get(job().queue)} sizeBase={props.pane.sizeBase} isDisabled={props.pane.isDimmed} onCommand={run} onReveal={() => props.pane.onAction("reveal", [job().id])} />
   );
   const connections = () => <Connections detail={isRunning() ? live.detail() : undefined} sizeBase={props.pane.sizeBase} />;
   const isRunning = () => viewState(job().state) === "downloading";

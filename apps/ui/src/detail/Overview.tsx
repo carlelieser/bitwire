@@ -27,6 +27,8 @@ export interface OverviewProps {
   /** The engine is away. */
   isDisabled: boolean;
   onCommand: (command: Command) => void;
+  /** The Folder row's Reveal. */
+  onReveal: () => void;
 }
 
 export function Overview(props: OverviewProps) {
@@ -44,7 +46,7 @@ export function Overview(props: OverviewProps) {
       <Show when={props.detail?.segments}>
         {(segments) => <SegmentMap segments={segments()} connections={props.detail?.connections ?? []} sizeBase={props.sizeBase} />}
       </Show>
-      <Details job={job()} queueName={props.queueName} />
+      <Details row={props.row} queueName={props.queueName} onReveal={props.onReveal} />
       <PluginPanels job={job()} sizeBase={props.sizeBase} />
     </div>
   );
