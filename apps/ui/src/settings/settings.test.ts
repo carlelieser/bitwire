@@ -155,13 +155,24 @@ describe("draft", () => {
     expect([draft.text(), draft.problem()]).toEqual(["8", undefined]);
   });
 
-  it("goes back to the value in effect when the engine refuses", async () => {
+  it("keeps what was typed with the reason when the engine refuses, until it is edited", async () => {
     const { draft } = field("The engine said no.");
 
     await draft.commit("4");
 
-    expect(draft.text()).toBe("8");
+    expect(draft.text()).toBe("4");
     expect(draft.problem()).toBe("The engine said no.");
+    draft.edit("5");
+    expect(draft.problem()).toBeUndefined();
+  });
+
+  it("restores the value in effect on clear after a refusal", async () => {
+    const { draft } = field("The engine said no.");
+    await draft.commit("4");
+
+    draft.clear();
+
+    expect([draft.text(), draft.problem()]).toEqual(["8", undefined]);
   });
 });
 

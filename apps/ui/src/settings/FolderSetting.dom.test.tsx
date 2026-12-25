@@ -45,6 +45,34 @@ describe("the download folder setting under an input method", () => {
     expect(screen.queryByText(/storage\.default_dir/)).toBeNull();
   });
 
+  it("keeps a refused folder with the reason until it is edited, and Esc restores the saved folder", async () => {
+    const transport = new FakeTransport(new FakeEngine(SCENARIOS.all, 1_800_000_000), { kind: "up" });
+    await transport.connect();
+    const settings = settingsOf(transport);
+    await vi.advanceTimersByTimeAsync(0);
+    render(() => <FolderSetting engine={settings} label="Download folder" chooseFolder={async () => null} />);
+    const field = screen.getByLabelText("Download folder") as HTMLInputElement;
+    const saved = field.value;
+    const reason = "Choose a folder that exists and that Bitwire can save to.";
+    await person().clear(field);
+    await person().type(field, "/Users/preview/missing[Enter]");
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(field.value).toBe("/Users/preview/missing");
+    expect(screen.getByText(reason)).toBeTruthy();
+
+    await person().type(field, "x");
+    expect(screen.queryByText(reason)).toBeNull();
+    await person().type(field, "[Enter]");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(screen.getByText(reason)).toBeTruthy();
+    expect(field.value).toBe("/Users/preview/missingx");
+
+    await person().keyboard("[Escape]");
+    expect(field.value).toBe(saved);
+    expect(screen.queryByText(reason)).toBeNull();
+  });
+
   it("says the system's folder can't be used while no folder is set, as an info message", async () => {
     const transport = new FakeTransport(new FakeEngine(SCENARIOS["system-folder-unreadable"], 1_800_000_000), { kind: "up" });
     await transport.connect();

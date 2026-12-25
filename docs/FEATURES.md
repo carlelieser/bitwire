@@ -2617,7 +2617,7 @@ Linux shows neither; no standard interface covers them.
 | Layout | Section list on the left (200 pt) with a search field filtering settings; section content on the right |
 | Saving | Every change applies immediately; no Save button. Text and number fields apply on blur or `Enter`. A number field is saved on `Enter` or when it loses focus, never per arrow step or click of its + and − buttons, which put the focus in the field; `Esc` restores the saved value |
 | Invalid value | Field message, error, under the field; the previous value stays |
-| Engine rejects a change | Field message, error, with the engine's reason; the control reverts |
+| Engine rejects a change | Field message, error, with the engine's reason; a text or number field keeps what was typed until it is edited, and `Esc` restores the saved value; a switch or select reverts |
 | Engine disconnected | Inline alert, warning, atop the content: "Settings are unavailable while the engine is disconnected." with **Restart engine**; engine settings disabled, per-client settings stay editable |
 | Scope | Engine settings ([ARCHITECTURE §12.4](ARCHITECTURE.md#124-configuration)) apply to every client; Appearance, Notifications, and settings marked *client* are stored per client |
 | Reset | Each section ends with **Restore defaults**, behind a confirmation dialog |

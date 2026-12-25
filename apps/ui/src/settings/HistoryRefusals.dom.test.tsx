@@ -26,6 +26,34 @@ describe("a refused Keep history value", () => {
     expect(field(name).value).toBe(text);
   });
 
+  it("restores the saved value on Esc and clears the reason, with nothing sent again on leaving", async () => {
+    const session = await open("history-retention-stored");
+    await enter(session, "Days to keep", "0");
+    expect(screen.getByText("Enter a number of days from 1 to 36,500.")).toBeTruthy();
+
+    await session.user.keyboard("{Escape}");
+    await session.user.tab();
+    await flush();
+
+    expect(field("Days to keep").value).toBe("400");
+    expect(screen.queryByText("Enter a number of days from 1 to 36,500.")).toBeNull();
+    expect(session.patch).not.toHaveBeenCalled();
+  });
+
+  it("clears the reason when the number is edited, and does not send the refused number again on leaving", async () => {
+    const session = await open("history-retention-stored");
+    await enter(session, "Days to keep", "0");
+    const counted = session.count.mock.calls.length;
+
+    await session.user.tab();
+    await flush();
+    expect(session.count.mock.calls.length).toBe(counted);
+
+    await session.user.click(field("Days to keep"));
+    await session.user.keyboard("1");
+    expect(screen.queryByText("Enter a number of days from 1 to 36,500.")).toBeNull();
+  });
+
   it("shows the reason under the row, and sends nothing, when reading the count fails for another cause", async () => {
     const session = await open("history-retention");
     await pick(session, "Days…");

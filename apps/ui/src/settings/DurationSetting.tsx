@@ -37,7 +37,7 @@ export function DurationSetting(props: { engine: EngineSettingsStore; setting: D
           describedBy={draft.problem() === undefined ? undefined : messageId}
           isStepDeferred={true}
           onInput={(amount) => draft.edit(withUnit(amount))}
-          onCommit={(amount) => draft.settle(withUnit(amount))}
+          onCommit={(amount) => void draft.commit(withUnit(amount))}
           onCancel={draft.clear}
         />
         <Select<TimeUnit>

@@ -26,7 +26,10 @@ export function createKeepHistory(engine: EngineSettingsStore, api: Pick<EngineA
   let isAsking = false;
   const value = createMemo(() => engine.view()?.[RETENTION_KEY] ?? "forever");
   const kept = () => keptOf(value());
+  /** The number the engine refused; it is not sent again until it is edited. */
+  let refusedText: string | undefined;
   const clear = () => {
+    refusedText = undefined;
     setPicked(undefined);
     setTyped(undefined);
     setProblem(undefined);
@@ -69,6 +72,7 @@ export function createKeepHistory(engine: EngineSettingsStore, api: Pick<EngineA
     const refusal = await decide(next);
     // A question still to open keeps the guard, so a blur before it opens cannot ask a second time.
     isBusy = isAsking;
+    refusedText = refusal === undefined ? undefined : typed();
     setProblem(refusal);
   };
   return {
@@ -76,18 +80,22 @@ export function createKeepHistory(engine: EngineSettingsStore, api: Pick<EngineA
     text: () => typed() ?? kept().count,
     problem,
     asked,
-    edit: setTyped,
-    /** A number committed: sent when it is a change and not just left as it stands, which this says by returning `true`. */
-    commit: (text: string): boolean => {
+    edit: (text: string) => {
+      refusedText = undefined;
+      setProblem(undefined);
+      setTyped(text);
+    },
+    /** A number committed: sent when it is a change and not just left as it stands. */
+    commit: (text: string) => {
       const unit = picked() ?? kept().unit;
       const next = keptValue(unit, text);
       // The field is left for the open question, which is not a new value to settle.
-      if (unit === "forever" || text.trim() === "" || asked() !== undefined) {
-        return false;
+      const isHeld = asked() !== undefined || text === refusedText;
+      if (unit === "forever" || text.trim() === "" || isHeld) {
+        return;
       }
       setTyped(text);
       void (next === value() ? clear() : request(next));
-      return next !== value();
     },
     /** A unit chosen: applied at once when a number is there to go with it; otherwise it waits for one, which this says by returning `true`. */
     choose: (unit: KeepUnit): boolean => {

@@ -71,16 +71,9 @@ describe("the Keep history question while the engine is asked", () => {
 });
 
 describe("the number behind the Keep history question", () => {
-  async function typedThenPlus() {
-    const session = await open("history-retention-stored");
-    await type(session, "30");
-    await session.user.click(plus());
-    await flush();
-    vi.advanceTimersByTime(250);
-    return session;
-  }
+  const typedThenPlus = question;
 
-  it("is the number asked about when + is clicked straight after typing it, which does not step it", async () => {
+  it("is the number asked about once it is typed and entered", async () => {
     await typedThenPlus();
 
     expect(within(asked() as HTMLElement).getByText("Remove downloads older than 30 days from history?")).toBeTruthy();
