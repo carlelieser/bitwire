@@ -46,7 +46,7 @@ async fn the_list_is_empty_by_default_and_reported_with_its_layer() {
 
     let view = fixture.engine.settings();
 
-    assert!(view.insecure_hosts.is_empty());
+    assert!(view.tls.insecure_hosts.is_empty());
     assert_eq!(serde_json::to_value(&view).expect("serialize")[KEY], json!([]));
     assert_eq!(source(&view).layer, SettingLayer::Default);
 }
@@ -61,7 +61,7 @@ async fn a_stored_list_is_kept_in_canonical_form() {
         .await
         .expect("patch");
 
-    assert_eq!(view.insecure_hosts, ["10.0.0.2", "nas.local"]);
+    assert_eq!(view.tls.insecure_hosts, ["10.0.0.2", "nas.local"]);
     assert_eq!(source(&view).layer, SettingLayer::Stored);
 }
 
@@ -97,7 +97,7 @@ async fn a_malformed_entry_is_refused_and_changes_nothing() {
         assert_eq!(reason, expected);
     }
 
-    assert_eq!(fixture.engine.settings().insecure_hosts, ["nas.local"]);
+    assert_eq!(fixture.engine.settings().tls.insecure_hosts, ["nas.local"]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -132,7 +132,7 @@ async fn a_variable_sets_a_comma_separated_list_that_the_window_cannot_change() 
     let view = fixture.engine.settings();
     let refused = fixture.engine.patch_settings(&listing(&[])).await;
 
-    assert_eq!(view.insecure_hosts, ["10.0.0.2", "nas.local"]);
+    assert_eq!(view.tls.insecure_hosts, ["10.0.0.2", "nas.local"]);
     assert_eq!(
         source(&view),
         SettingSource {
@@ -165,7 +165,7 @@ async fn an_empty_flag_clears_the_list_from_the_file() {
 
     let view = start(layers).await.expect("start").engine.settings();
 
-    assert!(view.insecure_hosts.is_empty());
+    assert!(view.tls.insecure_hosts.is_empty());
     assert_eq!(source(&view).layer, SettingLayer::Flag);
 }
 

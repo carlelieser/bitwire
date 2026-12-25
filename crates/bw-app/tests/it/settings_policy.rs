@@ -85,7 +85,7 @@ async fn the_policy_wins_over_every_other_layer_and_names_itself() {
 
     let view = start(layers, state).await.expect("start").engine.settings();
 
-    assert_eq!(view.connections_per_job, 6);
+    assert_eq!(view.connections.per_job, 6);
     let source = &view.sources["connections.per_job"];
     assert_eq!(source.layer, SettingLayer::Policy);
     assert_eq!(source.origin.as_deref(), Some(ORIGIN));
@@ -111,7 +111,7 @@ async fn a_patch_to_a_locked_key_is_refused_with_the_key_and_layer_and_stores_no
         ("connections.per_job", SettingLayer::Policy)
     );
     assert_eq!(origin, ORIGIN);
-    assert_eq!(fixture.engine.settings().connections_per_job, 6);
+    assert_eq!(fixture.engine.settings().connections.per_job, 6);
     assert_eq!(state.setting("connections.per_job").await.expect("read"), None);
 }
 
@@ -140,7 +140,7 @@ async fn a_key_the_policy_does_not_name_stays_changeable() {
 
     let view = fixture.engine.patch_settings(&patch).await.expect("patch");
 
-    assert_eq!(view.connections_per_host, 20);
+    assert_eq!(view.connections.per_host, 20);
     assert_eq!(source_layer(&view, "connections.per_host"), SettingLayer::Stored);
     assert_eq!(source_layer(&view, "connections.per_job"), SettingLayer::Policy);
 }
@@ -183,8 +183,8 @@ async fn resetting_every_key_resets_the_rest_and_leaves_a_locked_key_as_set() {
 
     let view = fixture.engine.reset_settings(None).await.expect("reset");
 
-    assert_eq!(view.connections_per_host, 16, "the default");
-    assert_eq!(view.connections_per_job, 6, "the policy's");
+    assert_eq!(view.connections.per_host, 16, "the default");
+    assert_eq!(view.connections.per_job, 6, "the policy's");
     assert_eq!(source_layer(&view, "connections.per_job"), SettingLayer::Policy);
 }
 
@@ -201,8 +201,8 @@ async fn a_switch_set_as_one_or_zero_reads_as_a_switch() {
         .engine
         .settings();
 
-    assert!(!view.update_check);
-    assert!(view.clipboard_enabled);
+    assert!(!view.update.check);
+    assert!(view.clipboard.enabled);
 }
 
 async fn refusal(values: Value) -> String {

@@ -83,6 +83,7 @@ pub fn on_engine_event<R: Runtime>(app: &AppHandle<R>, event: &Request) {
         return;
     }
     if let Ok(changed) = serde_json::from_value::<SettingsChangedEvent>(event.params.clone()) {
-        app.state::<Keeping>().changed(changed.settings.crash_reports);
+        app.state::<Keeping>()
+            .changed(changed.settings.telemetry.crash_reports);
     }
 }

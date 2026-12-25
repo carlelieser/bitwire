@@ -54,10 +54,13 @@ async fn a_patch_turns_them_on_for_good_and_tells_the_engines_process() {
 
     let view = fixture.engine.patch_settings(&keeping(true)).await;
 
-    assert_eq!(view.as_ref().map(|view| view.crash_reports).ok(), Some(true));
+    assert_eq!(
+        view.as_ref().map(|view| view.telemetry.crash_reports).ok(),
+        Some(true)
+    );
     assert!(*told.borrow(), "told at the patch");
     let reset = fixture.engine.reset_settings(Some(vec![KEY.to_owned()])).await;
-    assert_eq!(reset.map(|view| view.crash_reports).ok(), Some(false));
+    assert_eq!(reset.map(|view| view.telemetry.crash_reports).ok(), Some(false));
     assert!(!*told.borrow(), "told at the reset");
     fixture
         .engine
@@ -66,7 +69,7 @@ async fn a_patch_turns_them_on_for_good_and_tells_the_engines_process() {
         .expect("patch");
     drop(fixture);
     let restarted = Fixture::start_on(state, GatedProtocol::open()).await;
-    assert!(restarted.engine.settings().crash_reports, "stored");
+    assert!(restarted.engine.settings().telemetry.crash_reports, "stored");
     assert!(*restarted.engine.crash_reports().borrow(), "told at the start");
 }
 
@@ -96,7 +99,7 @@ async fn a_policy_locks_them() {
     let refused = fixture.engine.patch_settings(&keeping(false)).await;
 
     let view = fixture.engine.settings();
-    assert!(view.crash_reports);
+    assert!(view.telemetry.crash_reports);
     assert_eq!(view.sources[KEY].layer, SettingLayer::Policy);
     assert!(matches!(refused, Err(AppError::Locked { .. })), "{refused:?}");
     assert!(*fixture.engine.crash_reports().borrow());
@@ -121,7 +124,7 @@ async fn a_policy_that_locks_them_off_overrides_a_stored_choice() {
     let locked_off = Fixture::start_with(setup, GatedProtocol::open()).await;
 
     let view = locked_off.engine.settings();
-    assert!(!view.crash_reports);
+    assert!(!view.telemetry.crash_reports);
     assert_eq!(view.sources[KEY].layer, SettingLayer::Policy);
     assert!(!*locked_off.engine.crash_reports().borrow(), "told at the start");
 }

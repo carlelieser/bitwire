@@ -49,7 +49,7 @@ impl Session {
     /// The settings an answer carried: the panic hook follows them.
     pub fn heard(&self, view: &SettingsView) {
         if let Some(switch) = &self.crash_reports {
-            switch.set(view.crash_reports);
+            switch.set(view.telemetry.crash_reports);
         }
     }
 

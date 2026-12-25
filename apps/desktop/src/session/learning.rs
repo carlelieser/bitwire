@@ -30,7 +30,7 @@ pub(super) async fn learn_settings<R: Runtime>(app: AppHandle<R>) {
             app.state::<clipboard::Watching>()
                 .learned(clipboard::watched_of(&view), asked_after);
             app.state::<crash_reports::Keeping>()
-                .learned(view.crash_reports, crash_asked_after);
+                .learned(view.telemetry.crash_reports, crash_asked_after);
         }
         // By its kind: its text is for a person and can quote the engine's.
         Err(failure) => logged::failed("can't read the engine's settings", logged::Why::from(&failure)),
