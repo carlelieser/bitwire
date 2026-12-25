@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use bitwire_desktop::link::{self, Failure, Folders, Owned, Reason};
+use bitwire_desktop::link::{Failure, Folders, Owned, Reason};
 use bitwire_desktop::session::defaults::engine_start_with_default_settings;
 use bitwire_desktop::session::{self, Connection, StartEngine, Starting, StopEngine, Stopping};
 use serde_json::{Value, json};
@@ -21,7 +21,7 @@ use tokio::sync::Notify;
 
 use super::logged_lines::Captured;
 use super::restarting::engine_states;
-use super::support::{FakeDesk, Running, app_over, engine};
+use super::support::{FakeDesk, Running, app_over, engine, join_running};
 use super::updating::{asked, generation, held_server, probe};
 
 const SETTINGS: &str = "[connections]\nper_job = 3\n";
@@ -52,8 +52,18 @@ impl ScriptedStart {
         })
     }
 
-    fn starts(&self) -> usize {
+    pub(super) fn starts(&self) -> usize {
         self.starts.load(Ordering::SeqCst)
+    }
+
+    /// Waits until a held start has begun.
+    pub(super) async fn started_held(&self) {
+        self.starting.notified().await;
+    }
+
+    /// Lets the held start go on.
+    pub(super) fn go(&self) {
+        self.go.notify_one();
     }
 
     fn next(&self) -> Option<Outcome> {
@@ -73,11 +83,11 @@ impl StartEngine for Shared {
             self.0.starts.fetch_add(1, Ordering::SeqCst);
             match self.0.next() {
                 Some(Outcome::Refuse(failure)) => Err(failure),
-                Some(Outcome::Join) => link::open_owned(folders, Path::new("no-engine")).await,
+                Some(Outcome::Join) => join_running(folders).await,
                 Some(Outcome::HeldJoin) => {
                     self.0.starting.notify_one();
                     self.0.go.notified().await;
-                    link::open_owned(folders, Path::new("no-engine")).await
+                    join_running(folders).await
                 }
                 None => Err(Failure::from("No start was scripted.".to_owned())),
             }

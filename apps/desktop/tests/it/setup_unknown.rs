@@ -164,6 +164,16 @@ fn open_bitwire_shows_the_window_at_once_before_any_setup_state_and_holds_nothin
 }
 
 #[test]
+fn quit_before_any_setup_state_quits_at_once_and_holds_nothing() {
+    let page = Page::started();
+
+    let chosen = block_on(page.press("quit"));
+
+    assert_eq!(chosen, Ok(tray::Chosen::Quit));
+    assert_eq!(page.app.state::<SetupState>().set_open(false), Vec::<Held>::new());
+}
+
+#[test]
 fn with_no_setup_state_10_s_after_the_page_loaded_settings_opens_and_the_log_says_so() {
     let page = Page::started();
     let captured = Captured::start();
