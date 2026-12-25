@@ -66,3 +66,54 @@ async fn both_tokens_are_owner_only() {
     }
     engine.shutdown().await;
 }
+
+/// Makes `path` a folder, which neither a token nor a socket can replace.
+#[cfg(unix)]
+fn block(path: &Path) {
+    std::fs::create_dir_all(path).expect("a folder in the way");
+}
+
+#[cfg(unix)]
+#[tokio::test(start_paused = true)]
+async fn a_capture_token_that_cannot_be_written_stops_the_start_before_it_listens() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let data_dir = dir.path().join("data");
+    let config = config(&data_dir);
+    let bw_core::paths::Endpoint::Socket(socket) = config.endpoint().clone() else {
+        panic!("a socket on Unix");
+    };
+    assert!(socket.starts_with(&data_dir), "{}", socket.display());
+    block(&paths::capture_token(&data_dir));
+    block(&socket);
+
+    let refused = Engine::start(config).await.err().expect("the start went on");
+
+    let said = refused.to_string();
+    assert!(said.contains(paths::CAPTURE_TOKEN), "{said}");
+    assert!(
+        !paths::endpoint_record(&data_dir).exists(),
+        "an endpoint was recorded"
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test(start_paused = true)]
+async fn token_files_others_could_read_end_owner_only_with_new_tokens() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = tempfile::tempdir().expect("temp dir");
+    let data_dir = dir.path().join("data");
+    std::fs::create_dir_all(&data_dir).expect("data folder");
+    for file in files(&data_dir) {
+        std::fs::write(&file, "old").expect("an old token");
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).expect("mode");
+    }
+
+    let tokens = one_start(&data_dir).await;
+
+    assert!(!tokens.contains(&"old".to_owned()), "a token was kept");
+    for file in files(&data_dir) {
+        let mode = std::fs::metadata(&file).expect("metadata").permissions().mode();
+        assert_eq!(mode & 0o777, 0o600, "{}", file.display());
+    }
+}
