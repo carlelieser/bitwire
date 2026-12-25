@@ -1884,8 +1884,10 @@ path with such a link anywhere above the folder, as its owner could re-point it
 (A-160 Q5): there a link must be the user's or root's on Unix, and the user's,
 SYSTEM's or the Administrators group's on Windows, as the system's own links
 are (`/var` on macOS). Both are refused with exit status 80; a link above the
-folder is marked `foreign_link_above`, with the link's path in the marked
-line's `link`, so the client can name it (P-134). Each folder the engine makes,
+folder is marked `foreign_link_above`, with its `depth`: how many parts of the
+data folder's absolute path, as given and before any link is resolved, lie
+between the folder and the link. The client rebuilds the link's path from the
+folder it asked for, to name it (P-134). Each folder the engine makes,
 above the data folder or the folder itself, is read again with `lstat` once
 made: a link swapped in for it, or one not the user's, is refused as another
 user's (80) before it is given its mode or anything is made in it, and the
@@ -1947,9 +1949,8 @@ named by its role, with the names joined on it ("the data folder",
 "`bitwire.db` in the data folder", "`config.toml` in the config folder", "the
 endpoint `rpc.endpoint` in the data folder records"). That holds for every
 refusal, the old-config notice and the `listening on` line; the marked line's
-reason is always so. The one path a marked line holds is the `link` of a
-`foreign_link_above` refusal, a link above the data folder, typed for the
-client to word (P-134). Only when stderr is a terminal, a person who started
+reason is always so, and a link above the data folder is told by its depth,
+never its path (P-134). Only when stderr is a terminal, a person who started
 `bitwired` themselves, are paths written in full, `config.toml` by the path it
 was read by; a terminal the person records is their own choice. The app and
 the CLI name the folders they asked for in the roles' place
@@ -1961,7 +1962,7 @@ folder above it that others could change:
 | Code | Sentence |
 | --- | --- |
 | `data_folder_foreign` | "Bitwire can't use its data folder, {path}, because it belongs to another user of this computer." (the folder itself, or the link its path ends in) |
-| `foreign_link_above` | "Bitwire can't use its data folder, {path}, because {link}, on the way to it, is a link another user of this computer controls. Choose a folder inside your home folder, or have that link removed." (P-134; exit status 80) |
+| `foreign_link_above` | "Bitwire can't use its data folder, {path}, because {link}, on the way to it, is a link another user of this computer controls. Choose a folder inside your home folder, or have that link removed." (P-134; exit status 80; {link} rebuilt from {path} by the marked depth) |
 | `data_folder_not_private` | "Bitwire didn't start because it couldn't make its data folder, {path}, private to your account: {reason}." |
 | `data_folder_unkept` | "Bitwire didn't start because its data folder, {path}, is on a drive that can't keep it private to your account. Choose a folder on another drive." |
 | `others_can_change` | "Bitwire didn't start because other people on this computer can change its data folder, {path}. Choose a folder inside your home folder, or have its permissions set so only your account can change it." |

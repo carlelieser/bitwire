@@ -160,7 +160,7 @@ impl StartError {
         exit::Refused {
             kind,
             reason: Reason(self).to_string(),
-            link: None,
+            depth: None,
         }
     }
 

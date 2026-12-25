@@ -29,7 +29,7 @@ fn refused_file() -> String {
         kind: Some(bw_core::exit::Refusal::InvalidConfigFile),
         reason: "config.toml in the data folder: line 2, column 1: connections.per_job must be from 1 to 32"
             .into(),
-        link: None,
+        depth: None,
     };
     format!(
         "{}\nbitwired: invalid settings: config.toml in the data folder: line 2, column 1: \
@@ -69,7 +69,7 @@ async fn a_data_folder_not_made_is_named_by_the_folder_this_run_asked_for() {
     let refused = bw_core::exit::Refused {
         kind: None,
         reason: "could not create the data folder: permission denied".into(),
-        link: None,
+        depth: None,
     };
     let said = format!("{}\n", refused.line());
 
@@ -101,9 +101,10 @@ async fn a_refused_data_folder_is_the_product_owners_sentence_naming_the_folder(
     assert_eq!((ran.code, ran.err), (3, sentence));
 }
 
-/// A link above the folder is told by the marked line's kind and named by
-/// its path; the folder itself, or the link its path ends in, is P-83's
-/// sentence (P-134, E1, E2).
+/// A link above the folder is told by the marked line's kind, and named by
+/// the path the CLI rebuilds from the folder it asked for and the link's
+/// depth, as the line holds no path; the folder itself, or the link its
+/// path ends in, is P-83's sentence (P-134, E1, E2).
 #[tokio::test(start_paused = true)]
 async fn a_link_of_another_users_above_the_folder_is_named_beside_it() {
     let dir = tempfile::tempdir().expect("temp dir");
@@ -111,7 +112,7 @@ async fn a_link_of_another_users_above_the_folder_is_named_beside_it() {
     let above = bw_core::exit::Refused {
         kind: Some(bw_core::exit::Refusal::ForeignLinkAbove),
         reason: "a link on the way to it is another user's".into(),
-        link: Some(dir.path().to_path_buf()),
+        depth: Some(1),
     };
     let itself = "bitwired: refused: {\"kind\":\"data_folder_foreign\",\"reason\":\"it belongs to another user of this computer\"}\n";
 
@@ -127,6 +128,8 @@ async fn a_link_of_another_users_above_the_folder_is_named_beside_it() {
     );
     assert_eq!(
         of_folder.err,
-        format!("error: Bitwire can't use its data folder, {data}, because it belongs to another user of this computer.\n")
+        format!(
+            "error: Bitwire can't use its data folder, {data}, because it belongs to another user of this computer.\n"
+        )
     );
 }

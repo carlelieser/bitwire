@@ -108,7 +108,7 @@ fn another_users_link_above_the_folder_is_refused_naming_it_as_root() {
     let ensured = state_of(&link.join("data"));
 
     assert!(
-        matches!(&ensured, Err(Refusal::ForeignLinkAbove(at)) if *at == link),
+        matches!(&ensured, Err(Refusal::ForeignLinkAbove { link: at, depth: 1 }) if *at == link),
         "{ensured:?}"
     );
 }

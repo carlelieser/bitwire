@@ -2,7 +2,7 @@
 //! without reading what it printed, and the line it prints first for a
 //! client to read the refusal by.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
@@ -26,8 +26,8 @@ pub const INVALID_SETTINGS: u8 = 78;
 pub const INVALID_POLICY: u8 = 79;
 /// The data folder, or a link anywhere on its path, belongs to another
 /// user (ARCHITECTURE §9.1): the folder itself or the link its path ends
-/// in, or a link on the way to it, which the marked line names
-/// ([`Refusal::ForeignLinkAbove`]). Not a `sysexits.h` code, as are the
+/// in, or a link on the way to it, which the marked line tells by its
+/// depth ([`Refusal::ForeignLinkAbove`]). Not a `sysexits.h` code, as are the
 /// two after it.
 pub const DATA_FOLDER_FOREIGN: u8 = 80;
 /// The data folder could not be read or made private to the user.
@@ -54,8 +54,8 @@ pub enum Refusal {
     DataFolderForeign,
     /// A link on the way to the data folder, above it, is another user's.
     /// It ends with [`DATA_FOLDER_FOREIGN`], so only the marked line tells
-    /// it from [`Refusal::DataFolderForeign`], and names the link as
-    /// [`Refused::link`] (P-134).
+    /// it from [`Refusal::DataFolderForeign`], and tells where the link is
+    /// by [`Refused::depth`] (P-134).
     ForeignLinkAbove,
     DataFolderNotPrivate,
     DataFolderUnkept,
@@ -85,11 +85,11 @@ impl Refusal {
     /// What a person reads for a refused data folder, in the Product
     /// owner's words (P-83, P-114, P-134): `path` is the folder the client
     /// asked for, which the engine's stderr does not name, and `marked` the
-    /// refusal the engine marked, whose reason and link the sentence
-    /// names. None for any other refusal.
+    /// refusal the engine marked, whose reason the sentence names, and the
+    /// link rebuilt from `path` by its depth. None for any other refusal.
     pub fn data_folder_sentence(self, path: &Path, marked: Option<&Refused>) -> Option<String> {
         let reason = marked.map_or("", |marked| marked.reason.as_str());
-        let link = marked.and_then(|marked| marked.link.as_deref());
+        let link = marked.and_then(|marked| marked.link_above(path));
         let path = path.display();
         Some(match (self, link) {
             (Self::ForeignLinkAbove, Some(link)) => format!(
@@ -134,10 +134,13 @@ pub struct Refused {
     pub kind: Option<Refusal>,
     /// The reason only, such as the setting and the rule it breaks.
     pub reason: String,
-    /// The link at fault, for [`Refusal::ForeignLinkAbove`]: a path, not
-    /// words, which the client words with the folder it asked for (P-134).
+    /// Where the link at fault is, for [`Refusal::ForeignLinkAbove`]: how
+    /// many parts of the data folder's absolute path, as given and before
+    /// any link is resolved, lie between the folder and the link. A count,
+    /// not a path, as stderr may be a log (A-140): the client rebuilds the
+    /// link from the folder it asked for (P-134).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub link: Option<PathBuf>,
+    pub depth: Option<usize>,
 }
 
 impl Refused {
@@ -148,10 +151,17 @@ impl Refused {
         let capped = Self {
             kind: self.kind,
             reason: capped(&self.reason),
-            link: self.link.clone(),
+            depth: self.depth,
         };
         let fields = serde_json::to_string(&capped).expect("a refusal always encodes");
         format!("{MARK}{fields}")
+    }
+
+    /// The link at fault, rebuilt from `folder`, the data folder asked for,
+    /// by its depth; none without one, or past the path's root.
+    pub fn link_above<'a>(&self, folder: &'a Path) -> Option<&'a Path> {
+        let depth = self.depth.filter(|depth| *depth > 0)?;
+        folder.ancestors().nth(depth)
     }
 
     /// The refusal `said` opens with, and what it said after it; none, and

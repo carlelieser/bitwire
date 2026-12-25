@@ -140,7 +140,7 @@ impl From<Refusal> for io::Error {
         let reason = match refusal {
             Refusal::NotMade(error) | Refusal::NotPrivate(error) => return error,
             Refusal::ForeignOwner => "it, or the link its path ends in, is another user's".to_owned(),
-            Refusal::ForeignLinkAbove(link) => {
+            Refusal::ForeignLinkAbove { link, .. } => {
                 format!("{}, on the way to it, is another user's link", link.display())
             }
             Refusal::NotKept => "its drive cannot keep it private".to_owned(),

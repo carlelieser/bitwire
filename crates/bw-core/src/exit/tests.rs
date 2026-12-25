@@ -17,17 +17,18 @@ fn each_refusal_is_told_by_its_status() {
 
 const PATH: &str = "/home/me/.local/share/bitwire";
 
-fn marked(kind: Refusal, link: Option<&str>) -> Refused {
+fn marked(kind: Refusal, depth: Option<usize>) -> Refused {
     Refused {
         kind: Some(kind),
         reason: "Permission denied (os error 13)".to_owned(),
-        link: link.map(PathBuf::from),
+        depth,
     }
 }
 
 #[test]
 fn a_refused_data_folder_is_worded_with_the_folder_the_client_asked_for() {
-    let sentence = |refusal: Refusal| refusal.data_folder_sentence(Path::new(PATH), Some(&marked(refusal, None)));
+    let sentence =
+        |refusal: Refusal| refusal.data_folder_sentence(Path::new(PATH), Some(&marked(refusal, None)));
 
     let table = [
         (
@@ -53,15 +54,17 @@ fn a_refused_data_folder_is_worded_with_the_folder_the_client_asked_for() {
     assert_eq!(sentence(Refusal::InvalidSettings), None);
 }
 
-/// P-134 for a link above the folder, both paths in full; P-83 for the
-/// folder itself, the link its path ends in included (E1, E2).
+/// P-134 for a link above the folder, both paths in full, the link
+/// rebuilt from the folder by its depth; P-83 for the folder itself, the
+/// link its path ends in included (E1, E2).
 #[test]
 fn a_link_of_another_users_above_the_folder_is_named_beside_it() {
     let path = Path::new(PATH);
-    let above = marked(Refusal::ForeignLinkAbove, Some("/home/me/.local"));
+    let above = marked(Refusal::ForeignLinkAbove, Some(2));
 
     let of_link = Refusal::ForeignLinkAbove.data_folder_sentence(path, Some(&above));
-    let of_folder = Refusal::DataFolderForeign.data_folder_sentence(path, Some(&marked(Refusal::DataFolderForeign, None)));
+    let of_folder = Refusal::DataFolderForeign
+        .data_folder_sentence(path, Some(&marked(Refusal::DataFolderForeign, None)));
 
     assert_eq!(
         of_link.as_deref(),
@@ -71,19 +74,53 @@ fn a_link_of_another_users_above_the_folder_is_named_beside_it() {
     );
     assert_eq!(
         of_folder.as_deref(),
-        Some("Bitwire can't use its data folder, /home/me/.local/share/bitwire, because it belongs to another user of this computer.")
+        Some(
+            "Bitwire can't use its data folder, /home/me/.local/share/bitwire, because it belongs to another user of this computer."
+        )
+    );
+}
+
+/// The line holds the link's depth, never a path (A-140), and the link
+/// read back is rebuilt from the folder asked for.
+#[test]
+fn a_link_above_is_marked_by_its_kind_and_its_depth_and_read_back() {
+    let refused = marked(Refusal::ForeignLinkAbove, Some(2));
+
+    let line = refused.line();
+    let read = Refused::read(&line).0.expect("the line reads back");
+
+    assert!(
+        line.ends_with(
+            "\"kind\":\"foreign_link_above\",\"reason\":\"Permission denied (os error 13)\",\"depth\":2}"
+        ),
+        "{line}"
+    );
+    assert!(!line.contains('/'), "{line}");
+    assert_eq!(
+        read.link_above(Path::new(PATH)),
+        Some(Path::new("/home/me/.local"))
+    );
+    assert!(
+        !settings("x").line().contains("depth"),
+        "no depth but for a link above"
     );
 }
 
 #[test]
-fn a_link_above_is_marked_by_its_kind_and_its_path_and_read_back() {
-    let refused = marked(Refusal::ForeignLinkAbove, Some("/home/me/.local"));
+fn a_depth_past_the_root_or_at_the_folder_itself_names_no_link() {
+    let at = |depth| {
+        marked(Refusal::ForeignLinkAbove, Some(depth))
+            .link_above(Path::new(PATH))
+            .map(Path::to_owned)
+    };
 
-    let line = refused.line();
-
-    assert!(line.contains("\"kind\":\"foreign_link_above\""), "{line}");
-    assert_eq!(Refused::read(&line).0, Some(refused));
-    assert!(!settings("x").line().contains("link"), "no link but for a link above");
+    assert_eq!(at(5), Some("/".into()));
+    assert_eq!(at(6), None);
+    assert_eq!(at(0), None);
+    assert_eq!(
+        marked(Refusal::ForeignLinkAbove, None).link_above(Path::new(PATH)),
+        None
+    );
 }
 
 #[test]
@@ -98,7 +135,7 @@ fn settings(reason: &str) -> Refused {
     Refused {
         kind: Some(Refusal::InvalidSettings),
         reason: reason.into(),
-        link: None,
+        depth: None,
     }
 }
 
@@ -121,7 +158,7 @@ fn a_reason_that_holds_a_marked_line_stays_inside_its_own() {
     let forged = Refused {
         kind: Some(Refusal::NewerDatabase),
         reason: "forged".into(),
-        link: None,
+        depth: None,
     };
     let refused = settings(&format!("x\n{}\n", forged.line()));
     let said = format!(

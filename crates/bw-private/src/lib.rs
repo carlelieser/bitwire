@@ -64,9 +64,11 @@ pub enum Refusal {
     /// It, or the link its path ends in, belongs to another user: never
     /// used, never changed.
     ForeignOwner,
-    /// The link at this path, on the way to it and above it, belongs to
-    /// another user, who could re-point it (P-134).
-    ForeignLinkAbove(PathBuf),
+    /// The link `link`, on the way to it and above it, belongs to another
+    /// user, who could re-point it (P-134). `depth` counts the parts of the
+    /// folder's absolute path, as given and before any link is resolved,
+    /// from the folder up to the link: `link` is its `depth`th ancestor.
+    ForeignLinkAbove { link: PathBuf, depth: usize },
     /// It could not be read, or repaired.
     NotPrivate(io::Error),
     /// It, or the link its path ends in, has no owner, or read back after
@@ -204,9 +206,10 @@ pub(crate) fn walk_after<M: Maker>(
 /// Refused, naming the link, when a link on `path`, above its last part,
 /// is neither the user's nor the system's: its owner could re-point it.
 fn refuse_foreign_links_above(maker: &impl Maker, path: &Path) -> Result<(), Refusal> {
-    for above in path.ancestors().skip(1) {
+    for (depth, above) in path.ancestors().enumerate().skip(1) {
         if !maker.is_trusted_link(above).map_err(Refusal::NotPrivate)? {
-            return Err(Refusal::ForeignLinkAbove(above.to_path_buf()));
+            let link = above.to_path_buf();
+            return Err(Refusal::ForeignLinkAbove { link, depth });
         }
     }
     Ok(())

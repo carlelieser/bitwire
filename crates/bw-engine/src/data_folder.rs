@@ -7,7 +7,7 @@
 //! leaves names no path.
 
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use bw_core::exit::{self, Refusal as Code, Refused};
 use bw_core::location::{self, Surroundings};
@@ -25,9 +25,9 @@ pub enum FolderRefusal {
     /// It, or the link its path ends in, belongs to another user of this
     /// computer.
     ForeignOwner,
-    /// The link at this path, on the way to it, belongs to another user of
-    /// this computer (P-134).
-    ForeignLinkAbove(PathBuf),
+    /// A link on the way to it, this many parts of its path above it,
+    /// belongs to another user of this computer (P-134).
+    ForeignLinkAbove(usize),
     /// It could not be read or made owner-only.
     NotPrivate(io::Error),
     /// Its volume keeps no owners, modes or access lists, or the link its
@@ -71,17 +71,18 @@ impl FolderRefusal {
         }
     }
 
-    /// The marked refusal: its kind, its reason, and the link at fault as
-    /// a path, for the client to word (P-134).
+    /// The marked refusal: its kind, its reason, and the link at fault by
+    /// its depth, never its path, for the client to rebuild from the
+    /// folder it asked for and word (P-134, A-140).
     pub(crate) fn marked(&self) -> Refused {
-        let link = match self {
-            Self::ForeignLinkAbove(link) => Some(link.clone()),
+        let depth = match self {
+            Self::ForeignLinkAbove(depth) => Some(*depth),
             _ => None,
         };
         Refused {
             kind: Some(self.code()),
             reason: self.reason(),
-            link,
+            depth,
         }
     }
 
@@ -97,7 +98,8 @@ impl FolderRefusal {
         format!("the data folder is refused ({code}): {}", self.reason())
     }
 
-    /// The Product owner's sentence, naming `path`, and the link at fault.
+    /// The Product owner's sentence, naming `path`, and the link at fault
+    /// rebuilt from it.
     pub(crate) fn sentence(&self, path: &Path) -> String {
         self.code()
             .data_folder_sentence(path, Some(&self.marked()))
@@ -111,7 +113,7 @@ pub(crate) fn folder_refusal(refusal: Refusal) -> Result<FolderRefusal, io::Erro
     match refusal {
         Refusal::NotMade(error) => Err(error),
         Refusal::ForeignOwner => Ok(FolderRefusal::ForeignOwner),
-        Refusal::ForeignLinkAbove(link) => Ok(FolderRefusal::ForeignLinkAbove(link)),
+        Refusal::ForeignLinkAbove { depth, .. } => Ok(FolderRefusal::ForeignLinkAbove(depth)),
         Refusal::NotPrivate(error) => Ok(FolderRefusal::NotPrivate(error)),
         Refusal::NotKept => Ok(FolderRefusal::NotKept),
         Refusal::OthersCanChange => Ok(FolderRefusal::OthersCanChange),
@@ -219,24 +221,38 @@ mod tests {
         assert!(bw_private_refused(Refusal::NotMade(denied())).is_none());
     }
 
-    /// The link is named in the marked line as a path, for the client to
-    /// word; the log's line names neither path (P-134, E1).
+    /// The marked line tells the link by its depth, never a path; the
+    /// client rebuilds the link's path from the folder it asked for, and
+    /// neither piped line names a path (P-134, A-140, E1).
     #[test]
-    fn a_link_of_another_users_above_is_marked_by_its_kind_and_path() {
-        let link = PathBuf::from("/home/me/.local");
-        let error = refused(Refusal::ForeignLinkAbove(link.clone()));
+    fn a_link_of_another_users_above_is_marked_by_its_kind_and_depth() {
+        let link = Path::new("/home/me/.local");
+        let error = refused(Refusal::ForeignLinkAbove {
+            link: link.to_path_buf(),
+            depth: 2,
+        });
 
-        let marked = error.refused();
+        let line = error.refused().line();
+        let read = Refused::read(&line).0.expect("the line reads back");
 
         assert_eq!(error.exit_code(), exit::DATA_FOLDER_FOREIGN);
-        assert_eq!((marked.kind, marked.link), (Some(Code::ForeignLinkAbove), Some(link)));
+        assert_eq!((read.kind, read.depth), (Some(Code::ForeignLinkAbove), Some(2)));
+        assert_eq!(
+            read.link_above(Path::new(PATH)),
+            Some(link),
+            "rebuilt from the folder asked for"
+        );
+        let piped = format!("{line}\n{}", error.for_stderr(false));
+        assert!(!piped.contains('/'), "{piped}");
         assert_eq!(
             error.for_stderr(false),
             "the data folder is refused (foreign_link_above): a link on the way to it is another user's"
         );
         assert_eq!(
             error.for_stderr(true),
-            format!("Bitwire can't use its data folder, {PATH}, because /home/me/.local, on the way to it, is a link another user of this computer controls. Choose a folder inside your home folder, or have that link removed.")
+            format!(
+                "Bitwire can't use its data folder, {PATH}, because /home/me/.local, on the way to it, is a link another user of this computer controls. Choose a folder inside your home folder, or have that link removed."
+            )
         );
     }
 

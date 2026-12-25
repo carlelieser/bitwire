@@ -19,14 +19,15 @@ fn a_link_of_another_users_above_the_folder_is_refused_and_nothing_is_made() {
 
     let link = dir.path();
     assert!(
-        matches!(&made, Err(Refusal::ForeignLinkAbove(at)) if at == link),
+        matches!(&made, Err(Refusal::ForeignLinkAbove { link: at, depth: 1 }) if at == link),
         "{made:?}"
     );
     assert!(!path.exists(), "made under another user's link");
 }
 
-/// The link above is named (P-134); the folder itself, or the link its
-/// path ends in, is not (P-83), below.
+/// The link above is named, and its depth gives it back from the folder's
+/// path (P-134); the folder itself, or the link its path ends in, is not
+/// (P-83), below.
 #[test]
 fn the_check_refuses_a_link_of_another_users_above_the_folder_naming_it() {
     let (dir, path) = existing();
@@ -37,10 +38,14 @@ fn the_check_refuses_a_link_of_another_users_above_the_folder_naming_it() {
 
     let checked = check_dir_with(&fake, &path);
 
-    let link = dir.path();
-    assert!(
-        matches!(&checked, Err(Refusal::ForeignLinkAbove(at)) if at == link),
-        "{checked:?}"
+    let Err(Refusal::ForeignLinkAbove { link, depth }) = &checked else {
+        panic!("{checked:?}");
+    };
+    assert_eq!(link, dir.path());
+    assert_eq!(
+        path.ancestors().nth(*depth),
+        Some(dir.path()),
+        "rebuilt from the folder"
     );
 }
 
