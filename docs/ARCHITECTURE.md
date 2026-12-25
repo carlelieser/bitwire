@@ -4021,13 +4021,21 @@ deltas rather than full snapshots:
   shell with `setup_state { open }` when the flow shows (`true`) and when it
   ends (`false`: Done, Skip setup, or the mark set from elsewhere). The shell
   holds that state in `setup_state::SetupState`, unknown at its start (#596).
-  While it is open or unknown the shell keeps, in order, the tray's **Settings…**, the macOS
+  While it is open or unknown the shell keeps the tray's **Settings…**, the macOS
   app menu's **Settings…**, an add dialog that would open in a window of its
   own (the main window hidden, minimized, or gone), and 'show job' and 'show
-  view', and brings the main window forward for each. When the state closes
-  they are carried out in the order they came: Settings opens its window, an
-  add opens as the main window's sheet, and a job or view is told to the
-  main window. A start of the main window's page (a reload or a crash)
+  view', and brings the main window forward for each. Both holds share one
+  queue, with one rule (#596). Requests that only choose a view collapse to
+  the latest (Settings…, a view, a download to show): when a new one
+  arrives, any earlier view-only request still held is dropped. When the
+  hold ends, the page goes straight to where the person last asked, without
+  flashing through each view in between. Requests that carry something are
+  never dropped and stay in order: an add with its text or links keeps its
+  place relative to the others. On release, the held requests run in
+  arrival order with the superseded view requests removed, and the latest
+  view request runs at its own place in that order: Settings opens its
+  window, an add opens as the main window's sheet, and a job or view is
+  told to the main window. A start of the main window's page (a reload or a crash)
   resets the state to unknown and carries out nothing; the window sends
   `open` again if the flow shows again. The state is unknown from launch
   and from each such start, until the page's first `setup_state`: `open:
