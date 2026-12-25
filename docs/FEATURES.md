@@ -187,6 +187,7 @@ menu-bar icon, or the Dock icon. Windows and Linux tray icons accept no drops.
   in as its path, which the engine accepts or refuses in the row's status. The
   drop opens the add dialog where F-5.1 says: a sheet while the main window is
   open, the standalone window otherwise.
+- Opening a link, a text file of links, or a file an installed adapter accepts with Bitwire, from the file manager's **Open with** or a double-click where Bitwire is that type's app, acts as a drop on the Dock icon on every system, whether Bitwire is running or not, except that links and files passed to Bitwire when it starts always open the add dialog, even with **Skip the add dialog** on, since another program chose them; on macOS, one opened with Bitwire from Finder or another app arrives as a drop on the Dock icon and follows **Skip the add dialog** as a drop does. A file Bitwire can tell isn't on one of this computer's own drives (on Windows, a network share, a mapped network drive, or a drive whose kind can't be read; anywhere, a `file:` link that names another computer) isn't opened, and a toast says so; on macOS and Linux, a share mounted as a folder opens like any other file. The add dialog opens where F-5.1 says, and an open window comes to the front. Bitwire is listed under **Open with** for those kinds, and is the default only for an adapter's own type (`.torrent`) when no other app claims it or the person chooses it; it is never made the default for `.txt`. This is not built yet on Linux and Windows (#430): until it is, Bitwire isn't listed under **Open with** there, and only a program or a command that starts Bitwire with a link or file opens the add dialog.
 - **Accept:** dropping a link and a 10-line `.txt` opens the add dialog with 11 entries.
 
 ### F-1.4 Browser capture — `MVP` · FR-A2, FR-A3
@@ -2563,7 +2564,7 @@ Linux shows neither; no standard interface covers them.
 
 | Property | Value |
 | --- | --- |
-| Window | Separate, 760 × 560 pt, centered, single instance; opened by `⌘,` / `Ctrl+,`, the tray, or the app menu; opening it while it is open brings it to the front with focus, by the system's activation request where focus is guarded (Wayland's `xdg-activation`), and asks for attention if even that is refused. The same holds for the main window and the standalone add window. On Linux this is built when the window is opened by starting Bitwire again (from the app launcher or a terminal), from the tray, or by clicking a Bitwire notification, each asking for attention where the desktop gives no way to come to the front; but not yet from inside Bitwire: until it is, a menu item or shortcut such as `Ctrl+,` may leave an open window behind the others, without asking for attention, on desktops that guard focus (GNOME and other Wayland desktops). |
+| Window | Separate, 760 × 560 pt, centered, single instance; opened by `⌘,` / `Ctrl+,`, the tray, or the app menu; opening it while it is open brings it to the front with focus, by the system's activation request where focus is guarded (Wayland's `xdg-activation`), and asks for attention if even that is refused. The same holds for the main window and the standalone add window. On Linux this is built when the window is opened by starting Bitwire again (from the app launcher or a terminal), by opening a link or file with Bitwire, from the tray, or by clicking a Bitwire notification, each asking for attention where the desktop gives no way to come to the front; but not yet from inside Bitwire: until it is, a menu item or shortcut such as `Ctrl+,` may leave an open window behind the others, without asking for attention, on desktops that guard focus (GNOME and other Wayland desktops). |
 | Layout | Section list on the left (200 pt) with a search field filtering settings; section content on the right |
 | Saving | Every change applies immediately; no Save button. Text and number fields apply on blur or `Enter` |
 | Invalid value | Field message, error, under the field; the previous value stays |
@@ -4024,14 +4025,15 @@ when rows are checked or unchecked.
 When on, a single URL from paste, the clipboard toast, or drag and drop is
 added with resolved defaults and confirmed by the Quick add toast. Deep
 links always open the dialog, and so do `⌘/Ctrl+N` and the tray's **Add
-download…**, which ask for the dialog. The defaults are the dialog's: the
-remembered queue, and the folder that folder resolution gives. The dialog
-opens instead when the text holds several entries or a line that isn't a
-URL, when the URL is already a job (which only the dialog's **Skip / Add
-again / Replace** can answer), when the dialog is already open (the entry
-joins its list), and when the engine refuses the add (the dialog then shows
-why). **Undo** removes the job and its unfinished data, as **Remove** does,
-and says so in a toast if the engine refuses.
+download…**, which ask for the dialog. Links and files passed to Bitwire
+when it starts always open the dialog (F-1.3). The defaults are the
+dialog's: the remembered queue, and the folder that folder resolution gives.
+The dialog opens instead when the text holds several entries or a line that
+isn't a URL, when the URL is already a job (which only the dialog's **Skip /
+Add again / Replace** can answer), when the dialog is already open (the
+entry joins its list), and when the engine refuses the add (the dialog then
+shows why). **Undo** removes the job and its unfinished data, as **Remove**
+does, and says so in a toast if the engine refuses.
 
 **Captured downloads:** Settings → Browser integration → *Show the add
 dialog for captured downloads*: **Always**, **Only when needed** (default:

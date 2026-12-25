@@ -22,6 +22,7 @@ pub mod notify;
 pub mod opened;
 #[cfg(all(feature = "qa-webdriver", target_os = "macos"))]
 pub mod qa_webdriver;
+pub mod refusals;
 pub mod session;
 pub mod settings_file;
 pub mod settings_window;
@@ -37,9 +38,10 @@ pub use first_showing::{
     before_first_appearance, first_appear, is_first_showing_signal, is_main_open, on_first_load,
     waits_for_first_appearance,
 };
+pub use launch::{on_first_start, on_second_start};
 pub use tray_host::{SystemTrayHost, TrayHost};
 pub use tray_watch::TrayWatch;
-pub use window::{Dock, on_second_start, on_window_event, run_setup_again, toggle};
+pub use window::{Dock, on_window_event, run_setup_again, toggle};
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -85,6 +87,7 @@ fn with_state(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry>
             std::sync::Arc::new(link::TokioClock),
         ))
         .manage(add::Pending::default())
+        .manage(refusals::Refusals::default())
         .manage(tray_watch::TrayWatch::new(std::sync::Arc::new(link::TokioClock)))
         .manage(update::Updates::default())
         .manage(notify::Alerts::new(
@@ -106,6 +109,7 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         settings_window::open_settings,
         limit_window::close_limit,
         add::window::take_add_text,
+        refusals::take_start_refusals,
         add::window::close_add,
         choose_folder,
         choose_plugin_package,
@@ -168,27 +172,35 @@ pub fn run() {
 }
 
 /// The app this start builds: its state, commands, plugins and handlers,
-/// with the crash reports kept from here on.
+/// with the crash reports kept from here on. Its arguments are read once,
+/// after any hand-over.
 fn builder_for(given: activation::Given) -> tauri::Builder<tauri::Wry> {
     let keeping = crash_reports::install();
+    let argv = start_arguments();
     with_commands(with_state(tauri::Builder::default().manage(keeping)))
-        .manage(this_start(given))
+        .manage(FirstAppearance::for_start(
+            &argv,
+            given,
+            Arc::new(link::TokioClock),
+        ))
         // First, so a second start ends before it does anything else.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _| {
-            window::on_second_start(app, argv);
+            launch::on_second_start(app, argv);
         }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .setup(start_services)
+        .setup(move |app| start_services(app, &argv))
         .on_window_event(window::on_window_event)
         .on_page_load(on_page_load)
         .on_menu_event(on_menu_event)
 }
 
-/// Starts what runs beside the windows, once the app is set up, after
-/// setting this start's first showing of the main window going.
-fn start_services(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+/// Starts what runs beside the windows, once the app is set up: the start's
+/// own links and files first, then this start's first showing of the main
+/// window, then the shell's services.
+fn start_services(app: &mut tauri::App, argv: &[String]) -> Result<(), Box<dyn std::error::Error>> {
+    launch::on_first_start(app.handle(), argv);
     first_showing::before_first_appearance(app.handle(), Arc::new(SystemTrayHost::watch()));
     login_item::refresh_at_start(app.handle());
     update::start(app.handle());
@@ -207,13 +219,12 @@ fn on_page_load(webview: &tauri::Webview, payload: &tauri::webview::PageLoadPayl
     }
 }
 
-/// This start's request for the main window: its arguments, read after
-/// any hand-over, and the activation token it was given.
-fn this_start(given: activation::Given) -> FirstAppearance {
-    let argv: Vec<String> = std::env::args_os()
+/// This start's arguments, the program first, as the single-instance
+/// plugin passes a second start's on.
+fn start_arguments() -> Vec<String> {
+    std::env::args_os()
         .map(|argument| argument.to_string_lossy().into_owned())
-        .collect();
-    FirstAppearance::for_start(&argv, given, Arc::new(link::TokioClock))
+        .collect()
 }
 
 /// The builder with the QA WebDriver server its arguments ask for; the
@@ -274,7 +285,8 @@ fn on_macos_event<R: Runtime>(app: &AppHandle<R>, event: &RunEvent) {
         RunEvent::Reopen { .. } => window::show(app, &activation::Activation::by(activation::Trigger::Dock)),
         RunEvent::Opened { urls } => {
             let dropped = opened::text(urls, opened::read_list);
-            if add::open(app, &dropped, activation::Trigger::Dock).is_err() {
+            let dock = activation::Activation::by(activation::Trigger::Dock);
+            if add::open(app, &add::Offer::by_person(&dropped), &dock).is_err() {
                 logged::said("can't open the add dialog");
             }
         }

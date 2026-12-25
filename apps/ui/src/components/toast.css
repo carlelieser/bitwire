@@ -42,6 +42,8 @@
 
 .bw-toast-message {
   flex: 1;
+  /* A file's name can be one long word. */
+  overflow-wrap: anywhere;
 }
 
 .bw-toast-action {

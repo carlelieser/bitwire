@@ -3406,11 +3406,15 @@ deltas rather than full snapshots:
   request twice, which opens the dialog it already shows. Once the window
   has shown, a link, a file or **Add…** while it is hidden in the tray
   opens the add dialog in a window of its own. `--hidden` counts only
-  exactly, after the program and before a `--` argument. A second start
-  ignores it: the
-  running instance shows its window as for any second start, and takes the
-  argument out, as it does the token, so it is never taken as a link or
-  file.
+  exactly, after the program and before a `--` argument, and a first start
+  whose arguments also give a link or file to open shows the window
+  (`launch::is_hidden_first_start`). One whose only files are on another
+  host opens nothing, so it stays hidden, and the window takes their names
+  once it is first shown. A second start ignores `--hidden`: the running
+  instance takes it out, as it does the token, so it is never taken as a
+  link or file, and the start shows the window or opens its links and files
+  as any second start does, on the main thread. Its files on another host
+  are told to the main window while the first showing is still to come.
 - Launch at login (FEATURES F-5.1 *Startup*): the system's own login item,
   with no setting and no copy, so a change made in the system's settings
   shows. The port's `status()` reads it each time it is asked: `off`, `on`,
@@ -3623,6 +3627,81 @@ deltas rather than full snapshots:
   `bitwire: info window.attention window=<label> trigger=<trigger>
   reason=no_focus_after_500ms` to the same stderr; it writes nothing when
   the window is active by then. No line names a path, a link, or a token.
+- A start's arguments (FEATURES F-1.3): Linux and Windows hand the links and
+  files a person opens with Bitwire (**Open with**, a double-click) to the
+  app as arguments, as `bitwire-desktop <link-or-path>...`, with no flag;
+  macOS sends them as the `Opened` event instead, the same event as a drop
+  on the Dock icon, so there they follow *Skip the add dialog* as a drop
+  does. No deep-link plugin is in the tree, so the shell reads them itself
+  (`opened::arguments`, a pure function tested on every system), on a first
+  start and on a second start that the single-instance plugin, or the
+  hand-over above, passes on. The program's own path, first, is skipped. Up
+  to a bare `--`, every argument that starts with `--` is the shell's own
+  (`--activation-token=`, `--qa-webdriver-port`, and any flag added later)
+  and is never a link or a path; the bare `--` goes, and what follows it is
+  taken by the rules below. An argument over 32 KiB, or holding U+FFFD (a
+  name that was not Unicode), is ignored. A network location is refused in
+  every spelling (`opened::is_network_location`), so no argument, and no
+  line of a list one names, makes the shell reach another host:
+  `\\server\share`, `\\?\UNC\`, a device or volume path, a `file:` URL
+  naming a host other than `localhost`, and a drive the system reports as
+  remote or whose type it can't tell (`GetDriveTypeW`, behind a seam the
+  tests fake). On Windows, a name it reads as a device in any folder (`CON`,
+  `PRN`, `AUX`, `NUL`, `COM0`–`COM9`, `LPT0`–`LPT9`, the superscript digits,
+  `CONIN$`, `CONOUT$`; any case, any extension, trailing dots and spaces),
+  and a name with a colon anywhere (a stream, or `NUL:.txt`), is refused
+  before anything opens it (`opened::is_windows_refused_name`, whose tests
+  run on every system); on Linux and macOS those are ordinary names, so
+  `aux.torrent` opens. An absolute path becomes its `file:` URL,
+  anything else with a scheme of two letters or more stays as it is (`C:foo`
+  is a drive-relative name), and anything else (a relative path, `~`, a
+  pattern, a variable) is left out: nothing is expanded, resolved against
+  the working folder, or run. The URLs then go through `opened::start_text`,
+  which reads them as a drop on the Dock icon does: a list (`.txt`, `.text`,
+  `.list`, `.urls`) is read up to 1 MiB, opened without waiting and without
+  becoming the shell's terminal (`O_NONBLOCK | O_NOCTTY` on Unix), and read
+  only if the open file is a regular one (on Windows, also a disk file by
+  `GetFileType`, failing closed), so a pipe or a device goes in as its path;
+  any other file goes in as its path. A list's lines are read as the dialog
+  reads them, through one `list_lines` that gives both the lines the rule
+  judges and the rows the dialog gets: a leading byte-order mark goes, and
+  each line is trimmed of what the dialog's `trim` removes, U+FEFF
+  included. Those on another host are dropped by the same rule, each drive
+  letter asked about once per start; the engine refuses such a path from
+  any source as well (#497: `unsupported_locator`, rule `networkPath`),
+  so one typed into the dialog fails its row. One start gives at most 1
+  MiB in all: the argument that would pass it is read and dropped, and
+  every one after is left out unread. One line gives how many arguments and lines were left
+  out, nothing else. A file on another host given as an argument opens
+  nothing; its own last component (never the host, the share or a folder)
+  waits in `refusals::Refusals`, and the shell tells the window the person
+  sees with the `start-refused` event: the add dialog's own window when the
+  dialog opens there, else the main window. A window takes the names
+  (`take_start_refusals`) only while it is shown: as it starts, when told,
+  and each time it is shown, so one hidden, minimized or not made yet leaves
+  them waiting. The main window takes them once its frame shows (after the
+  engine's settings answer, or on Start failed), before the job list,
+  but not during the welcome flow. Each name gives one info toast,
+  cleaned by the rule for invisible characters and cut at 255 characters
+  with `…`; a toast without an action never pushes out one with an
+  action, and waits for room instead. No log line names it.
+  The text waits in `add::Pending` marked as a start's (`take_add_text`
+  returns `{ text, isFromStart }`), and the window always opens the dialog
+  with it, even with *Skip the add dialog* on, since another program chose
+  it; a drop on the Dock icon still follows that setting. A second start
+  with something to open opens the add dialog with it where F-5.1 says, and
+  brings that window, a new standalone one included, forward with the
+  start's activation token; with nothing, it only brings the main window
+  forward and opens no dialog. A first start leaves the text waiting for the
+  main window's dialog, which takes it as its page starts, and asks for
+  nothing, since the window shows by itself; an empty list opens no dialog
+  then. No line names an argument. The packages' desktop entry has
+  `Exec={{exec}} %U`, since the Tauri 2.13 bundler fills `{{exec_arg}}` only
+  with a deep-link scheme (` %U`) or a Linux file association (` %F`), as
+  its `desktopTemplate` documentation says, and this app has neither. It has
+  no `MimeType` line yet, so a file manager does not list Bitwire under
+  **Open with** for a type, and Windows registers none (#430); macOS lists
+  it for `.txt` with rank `Alternate` (`tauri.macos.conf.json`).
 - Front end (`apps/ui`): TypeScript + SolidJS (fine-grained reactivity keeps
   10k-row updates cheap), virtualized list, Fluent i18n.
 - Strings and direction (DESIGN §2 *Language, formats, and direction*): the
@@ -3981,9 +4060,9 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
   `bw-testkit`, which runs only in tests and benchmarks, and `xtask`. The
   desktop app's own stderr takes what its window cannot show, written
   only by its `logged` module, the one place the lint is allowed. Its
-  lines are fixed words, a failure's kind, or a window's line the
-  activation code builds from the shell's window and trigger names; no
-  function there takes other text. `cargo xtask check-layers` fails on a
+  lines are fixed words, a failure's kind, fixed words with a count
+  (`counted`), or a window's line the activation code builds from the
+  shell's window and trigger names; no function there takes other text. `cargo xtask check-layers` fails on a
   direct write anywhere else in `apps/desktop/src`, on every system's
   code: a structural guard on the shell's output paths outside
   `logged.rs`, not a pattern over free strings, so it fits A-141 (d).
