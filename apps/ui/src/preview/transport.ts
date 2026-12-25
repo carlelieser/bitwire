@@ -78,6 +78,12 @@ export class FakeTransport implements EngineTransport {
   }
 
   async restart(): Promise<EngineInfo> {
+    if (this.plan.kind === "up" && this.plan.stopFails === true) {
+      // As the shell does when the stop fails: the session is kept and told again (A-5).
+      this.announce({ kind: "restarting" });
+      this.announce({ kind: "connected", info: { ...ENGINE_INFO, methods: this.engine.methods, generation: this.connections } });
+      throw { cause: "The engine didn't stop in time.", reason: "notStopped" };
+    }
     this.isUp = false;
     this.announce({ kind: "restarting" });
     this.attempts = 0;

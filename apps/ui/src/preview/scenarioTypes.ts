@@ -14,7 +14,8 @@ import type { SampleJobs } from "./jobs";
 
 /** How the engine connection behaves. */
 export type ConnectionPlan =
-  | { kind: "up" }
+  /** `stopFails`: Restart engine's stop fails, so the engine and its session are kept. */
+  | { kind: "up"; stopFails?: boolean }
   /** Goes away after `afterMs`; comes back on reconnect attempt `recoversOn` (1 is the first), or never. */
   | { kind: "drops"; afterMs: number; recoversOn?: number; holdsChanges?: boolean }
   | { kind: "refused"; cause: string; reason?: FailureReason };

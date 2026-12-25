@@ -16,7 +16,8 @@ export interface EngineInfo {
 }
 
 /** What the shell found out about why the engine did not start. */
-export type FailureReason = "other" | "invalidConfiguration" | "invalidSettings" | "invalidPolicy" | "newerData";
+/** `notStopped`: a restart whose stop failed, the engine and its session kept (A-5). */
+export type FailureReason = "other" | "invalidConfiguration" | "invalidSettings" | "invalidPolicy" | "newerData" | "notStopped";
 
 /** What happened to the connection every window shares. */
 export type EngineChange =
