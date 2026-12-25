@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use bw_integrate::login_item::{AppService, ServiceError, ServiceStatus};
+use bw_integrate::login_item::{AgentService, ServiceError, ServiceStatus};
 
 #[derive(Debug)]
 struct State {
@@ -11,7 +11,8 @@ struct State {
     calls: Vec<&'static str>,
 }
 
-/// The main app's service as macOS would answer; a clone shares it.
+/// The bundled agent's service as macOS would answer; a clone shares it.
+/// Nothing here reaches the real Service Management.
 #[derive(Clone)]
 pub struct FakeService {
     state: Arc<Mutex<State>>,
@@ -49,7 +50,7 @@ impl FakeService {
     }
 }
 
-impl AppService for FakeService {
+impl AgentService for FakeService {
     fn status(&self) -> ServiceStatus {
         self.state().status
     }
@@ -67,5 +68,9 @@ impl AppService for FakeService {
         state.calls.push("unregister");
         state.status = ServiceStatus::NotRegistered;
         state.unregister_error.clone().map_or(Ok(()), Err)
+    }
+
+    fn open_login_items(&self) {
+        self.state().calls.push("open_login_items");
     }
 }

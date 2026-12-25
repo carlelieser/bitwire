@@ -1,7 +1,7 @@
 //! The autostart folder's files on disk.
 
-use std::fs;
-use std::io;
+use std::fs::{self, File};
+use std::io::{self, Write};
 use std::path::Path;
 
 use super::AutostartFiles;
@@ -18,20 +18,27 @@ fn absent_as_none<T>(result: io::Result<T>) -> io::Result<Option<T>> {
     }
 }
 
+/// Writes `contents` to `part` and flushes it to the disk.
+fn write_synced(part: &Path, contents: &str) -> io::Result<()> {
+    let mut file = File::create(part)?;
+    file.write_all(contents.as_bytes())?;
+    file.sync_all()
+}
+
 impl AutostartFiles for SystemFiles {
     fn read(&self, file: &Path) -> io::Result<Option<String>> {
         absent_as_none(fs::read_to_string(file))
     }
 
-    /// Written beside it under a hidden name a desktop does not read, then
-    /// renamed over it, so a desktop never reads half an entry.
+    /// Written beside it under a hidden name a desktop does not read, synced,
+    /// then renamed over it, so a desktop never reads half an entry.
     fn write(&self, file: &Path, contents: &str) -> io::Result<()> {
         let (Some(folder), Some(name)) = (file.parent(), file.file_name()) else {
-            return Err(io::Error::other(format!("{} names no file", file.display())));
+            return Err(io::Error::other("the entry's path names no file"));
         };
         fs::create_dir_all(folder)?;
         let part = folder.join(format!(".{}.part", name.to_string_lossy()));
-        let written = fs::write(&part, contents).and_then(|()| fs::rename(&part, file));
+        let written = write_synced(&part, contents).and_then(|()| fs::rename(&part, file));
         if written.is_err() {
             drop(fs::remove_file(&part));
         }

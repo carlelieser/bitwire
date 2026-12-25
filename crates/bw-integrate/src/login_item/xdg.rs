@@ -5,11 +5,9 @@ use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use super::{App, HIDDEN, LoginItemError, LoginItemPort, LoginItemState, Operation};
-
-/// The entry's file name in the autostart folder; deb and rpm leave it on
-/// removal, and a stale entry naming a missing program does nothing.
-pub const FILE_NAME: &str = "bitwire.desktop";
+use super::{
+    App, HIDDEN, LoginItemError, LoginItemPort, LoginItemState, Operation, Refreshed, refresh_naming,
+};
 
 const GROUP: &str = "[Desktop Entry]";
 
@@ -27,12 +25,15 @@ pub trait AutostartFiles: Send + Sync {
 }
 
 /// `$XDG_CONFIG_HOME/autostart`, or `~/.config/autostart` when that is
-/// unset, empty, or not absolute; `None` with no home either.
+/// unset, empty, or not absolute; `None` with no absolute home either.
 pub fn autostart_folder(config_home: Option<OsString>, home: Option<PathBuf>) -> Option<PathBuf> {
     let config = config_home
         .map(PathBuf::from)
         .filter(|config| config.has_root())
-        .or_else(|| home.map(|home| home.join(".config")))?;
+        .or_else(|| {
+            home.filter(|home| home.has_root())
+                .map(|home| home.join(".config"))
+        })?;
     Some(config.join("autostart"))
 }
 
@@ -56,6 +57,44 @@ pub fn exec(program: &Path) -> Result<String, LoginItemError> {
     Ok(format!("{} {HIDDEN}", quoted.replace('\\', r"\\")))
 }
 
+/// The program an `Exec` value starts, when it is quoted as [`exec`] quotes
+/// it; `None` for any other form, which nothing here rewrites.
+pub fn exec_target(exec: &str) -> Option<PathBuf> {
+    let value = unescape_string(exec);
+    let mut characters = value.strip_prefix('"')?.chars();
+    let mut path = String::new();
+    while let Some(character) = characters.next() {
+        match character {
+            '"' => return Some(PathBuf::from(path)),
+            '\\' => path.push(characters.next()?),
+            '%' => path.push(characters.next().filter(|next| *next == '%')?),
+            other => path.push(other),
+        }
+    }
+    None
+}
+
+/// The string rule's escapes: `\s`, `\n`, `\t`, `\r`, and `\\`.
+fn unescape_string(value: &str) -> String {
+    let mut unescaped = String::with_capacity(value.len());
+    let mut characters = value.chars();
+    while let Some(character) = characters.next() {
+        if character != '\\' {
+            unescaped.push(character);
+            continue;
+        }
+        match characters.next() {
+            Some('s') => unescaped.push(' '),
+            Some('n') => unescaped.push('\n'),
+            Some('t') => unescaped.push('\t'),
+            Some('r') => unescaped.push('\r'),
+            Some(other) => unescaped.push(other),
+            None => unescaped.push('\\'),
+        }
+    }
+    unescaped
+}
+
 /// The whole entry.
 pub fn entry(name: &str, program: &Path) -> Result<String, LoginItemError> {
     Ok(format!(
@@ -64,8 +103,8 @@ pub fn entry(name: &str, program: &Path) -> Result<String, LoginItemError> {
     ))
 }
 
-/// Whether a desktop turned the entry off: a key of its main group only.
-fn is_turned_off(contents: &str) -> bool {
+/// The keys and values of the entry's main group, in order.
+fn main_group(contents: &str) -> impl Iterator<Item = (&str, &str)> {
     contents
         .lines()
         .map(str::trim)
@@ -73,7 +112,12 @@ fn is_turned_off(contents: &str) -> bool {
         .skip(1)
         .take_while(|line| !line.starts_with('['))
         .filter_map(|line| line.split_once('='))
-        .any(|(key, value)| TURNED_OFF.contains(&(key.trim(), value.trim())))
+        .map(|(key, value)| (key.trim(), value.trim()))
+}
+
+/// Whether a desktop turned the entry off: a key of its main group only.
+fn is_turned_off(contents: &str) -> bool {
+    main_group(contents).any(|pair| TURNED_OFF.contains(&pair))
 }
 
 /// The login item as an autostart entry.
@@ -87,8 +131,8 @@ impl<F: AutostartFiles> XdgAutostart<F> {
     /// The entry in `folder`, the autostart folder when there is one.
     pub fn new(files: F, folder: Option<PathBuf>, app: App) -> Self {
         Self {
+            file: folder.map(|folder| folder.join(&app.names.file)),
             files,
-            file: folder.map(|folder| folder.join(FILE_NAME)),
             app,
         }
     }
@@ -97,9 +141,15 @@ impl<F: AutostartFiles> XdgAutostart<F> {
         self.file.as_deref().ok_or(LoginItemError::Unavailable)
     }
 
+    fn read(&self) -> Result<Option<String>, LoginItemError> {
+        self.files
+            .read(self.file()?)
+            .map_err(|error| LoginItemError::failed(Operation::Read, &error))
+    }
+
     fn write(&self) -> Result<(), LoginItemError> {
         let program = self.app.program.clone()?;
-        let contents = entry(&self.app.name, &program)?;
+        let contents = entry(&self.app.names.shown, &program)?;
         self.files
             .write(self.file()?, &contents)
             .map_err(|error| LoginItemError::failed(Operation::Write, &error))
@@ -113,12 +163,8 @@ impl<F: AutostartFiles> XdgAutostart<F> {
 }
 
 impl<F: AutostartFiles> LoginItemPort for XdgAutostart<F> {
-    fn state(&self) -> Result<LoginItemState, LoginItemError> {
-        let contents = self
-            .files
-            .read(self.file()?)
-            .map_err(|error| LoginItemError::failed(Operation::Read, &error))?;
-        let is_on = contents.is_some_and(|contents| !is_turned_off(&contents));
+    fn status(&self) -> Result<LoginItemState, LoginItemError> {
+        let is_on = self.read()?.is_some_and(|contents| !is_turned_off(&contents));
         Ok(if is_on {
             LoginItemState::On
         } else {
@@ -132,6 +178,21 @@ impl<F: AutostartFiles> LoginItemPort for XdgAutostart<F> {
         } else {
             self.remove()?
         }
-        self.state()
+        self.status()
+    }
+
+    fn refresh(&self, exists: &dyn Fn(&Path) -> bool) -> Result<Refreshed, LoginItemError> {
+        let Some(contents) = self.read()?.filter(|contents| !is_turned_off(contents)) else {
+            return Ok(Refreshed::Kept);
+        };
+        let target = main_group(&contents)
+            .find(|(key, _)| *key == "Exec")
+            .and_then(|(_, value)| exec_target(value));
+        refresh_naming(target, &self.app, exists, || self.write())
+    }
+
+    /// Linux desktops have no one settings page for autostart entries.
+    fn open_settings(&self) -> Result<(), LoginItemError> {
+        Err(LoginItemError::Unavailable)
     }
 }

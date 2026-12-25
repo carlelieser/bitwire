@@ -18,9 +18,28 @@ type Values = BTreeMap<(String, String), Stored>;
 #[derive(Clone, Default)]
 pub struct MemoryValues {
     values: Arc<Mutex<Values>>,
+    failing_key: Option<&'static str>,
+    refusing_key: Option<&'static str>,
 }
 
 impl MemoryValues {
+    /// Every call on `key` fails, as one the person may not open does.
+    pub fn failing_at(key: &'static str) -> Self {
+        Self {
+            failing_key: Some(key),
+            ..Self::default()
+        }
+    }
+
+    /// Removing a value under `key` fails, as a policy that keeps it does;
+    /// reading it works.
+    pub fn refusing_removal_at(key: &'static str) -> Self {
+        Self {
+            refusing_key: Some(key),
+            ..Self::default()
+        }
+    }
+
     pub fn put(&self, key: &str, name: &str, value: Stored) {
         self.values().insert((key.to_owned(), name.to_owned()), value);
     }
@@ -36,10 +55,18 @@ impl MemoryValues {
     fn values(&self) -> std::sync::MutexGuard<'_, Values> {
         self.values.lock().expect("the values")
     }
+
+    fn check(&self, key: &str) -> io::Result<()> {
+        if self.failing_key == Some(key) {
+            return Err(io::Error::from(io::ErrorKind::PermissionDenied));
+        }
+        Ok(())
+    }
 }
 
 impl RunValues for MemoryValues {
     fn text(&self, key: &str, name: &str) -> io::Result<Option<OsString>> {
+        self.check(key)?;
         match self.get(key, name) {
             Some(Stored::Text(text)) => Ok(Some(text)),
             Some(Stored::Bytes(_)) => Err(io::Error::other("not a string")),
@@ -48,6 +75,7 @@ impl RunValues for MemoryValues {
     }
 
     fn bytes(&self, key: &str, name: &str) -> io::Result<Option<Vec<u8>>> {
+        self.check(key)?;
         match self.get(key, name) {
             Some(Stored::Bytes(bytes)) => Ok(Some(bytes)),
             Some(Stored::Text(_)) => Err(io::Error::other("not binary")),
@@ -56,11 +84,16 @@ impl RunValues for MemoryValues {
     }
 
     fn set_text(&self, key: &str, name: &str, data: &OsStr) -> io::Result<()> {
+        self.check(key)?;
         self.put(key, name, Stored::Text(data.to_owned()));
         Ok(())
     }
 
     fn remove(&self, key: &str, name: &str) -> io::Result<()> {
+        self.check(key)?;
+        if self.refusing_key == Some(key) {
+            return Err(io::Error::from(io::ErrorKind::PermissionDenied));
+        }
         self.values().remove(&(key.to_owned(), name.to_owned()));
         Ok(())
     }

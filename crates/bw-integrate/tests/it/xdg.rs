@@ -1,20 +1,21 @@
 use std::path::{Path, PathBuf};
 
 use bw_integrate::login_item::{
-    App, FILE_NAME, LoginItemError, LoginItemPort, LoginItemState, Operation, XdgAutostart, autostart_folder,
-    exec,
+    App, LoginItemError, LoginItemPort, LoginItemState, Names, Operation, Refreshed, XdgAutostart,
+    autostart_folder, entry, exec, exec_target,
 };
 
-use crate::support::{MemoryFiles, app};
+use crate::support::{MemoryFiles, app, names};
 
 const IMAGE: &str = "/home/a/Apps/Bitwire.AppImage";
+const MOVED: &str = "/home/a/Downloads/Bitwire.AppImage";
 
 fn folder() -> PathBuf {
     PathBuf::from("/home/a/.config/autostart")
 }
 
 fn file() -> PathBuf {
-    folder().join(FILE_NAME)
+    folder().join("bitwire.desktop")
 }
 
 fn item(files: &MemoryFiles, app: App) -> XdgAutostart<MemoryFiles> {
@@ -34,6 +35,8 @@ fn the_folder_is_the_config_homes_else_the_homes_config() {
     assert_eq!(autostart_folder(Some("".into()), home()), fallback);
     assert_eq!(autostart_folder(Some("cfg".into()), home()), fallback);
     assert_eq!(autostart_folder(None, None), None);
+    assert_eq!(autostart_folder(None, Some(PathBuf::new())), None);
+    assert_eq!(autostart_folder(None, Some(PathBuf::from("home/a"))), None);
 }
 
 #[test]
@@ -48,6 +51,17 @@ fn the_command_quotes_the_program_and_carries_hidden() {
         exec_of(r#"/a/$b`c"d\e%f"#),
         Ok(r#""/a/\\$b\\`c\\"d\\\\e%%f" --hidden"#.to_owned())
     );
+}
+
+#[test]
+fn the_entrys_program_is_read_back_only_from_its_quoted_form() {
+    for path in [IMAGE, "/home/a/My Apps/Bit wire", r#"/a/$b`c"d\e%f"#] {
+        let exec = exec(Path::new(path)).expect("an Exec value");
+        assert_eq!(exec_target(&exec), Some(PathBuf::from(path)), "{exec}");
+    }
+    assert_eq!(exec_target("/usr/bin/bitwire-desktop --hidden"), None);
+    assert_eq!(exec_target(r#""/a/b%c" --hidden"#), None);
+    assert_eq!(exec_target(r#""/a/b"#), None);
 }
 
 #[test]
@@ -83,7 +97,7 @@ fn turning_it_on_writes_an_entry_starting_the_appimage_hidden() {
 fn an_appimage_with_no_path_is_refused_and_nothing_is_written() {
     let files = MemoryFiles::default();
     let unknown = App {
-        name: "Bitwire".to_owned(),
+        names: names(),
         program: Err(LoginItemError::AppImageUnknown),
     };
 
@@ -110,7 +124,7 @@ fn turning_it_off_needs_no_program() {
     let files = MemoryFiles::default();
     files.put(&file(), "[Desktop Entry]\nExec=/old --hidden\n");
     let unknown = App {
-        name: "Bitwire".to_owned(),
+        names: names(),
         program: Err(LoginItemError::AppImageUnknown),
     };
 
@@ -126,7 +140,7 @@ fn the_entry_on_disk_is_the_truth() {
         if let Some(contents) = contents {
             files.put(&file(), contents);
         }
-        item.state()
+        item.status()
     };
 
     assert_eq!(read(None), Ok(LoginItemState::Off));
@@ -154,8 +168,9 @@ fn the_entry_on_disk_is_the_truth() {
 fn with_no_autostart_folder_there_is_no_item() {
     let item = XdgAutostart::new(MemoryFiles::default(), None, app(IMAGE));
 
-    assert_eq!(item.state(), Err(LoginItemError::Unavailable));
+    assert_eq!(item.status(), Err(LoginItemError::Unavailable));
     assert_eq!(item.set(true), Err(LoginItemError::Unavailable));
+    assert_eq!(item.open_settings(), Err(LoginItemError::Unavailable));
 }
 
 #[test]
@@ -168,7 +183,68 @@ fn a_failed_write_names_the_operation_and_why() {
             reason: "the disk is read-only".to_owned(),
         })
     };
-    assert_eq!(item.state(), failed(Operation::Read));
+    assert_eq!(item.status(), failed(Operation::Read));
     assert_eq!(item.set(true), failed(Operation::Write));
     assert_eq!(item.set(false), failed(Operation::Remove));
+}
+
+#[test]
+fn a_debug_build_writes_its_own_entry() {
+    let files = MemoryFiles::default();
+    let debug = App {
+        names: Names::of("Bitwire", true),
+        ..app(IMAGE)
+    };
+
+    item(&files, debug).set(true).expect("on");
+
+    let entry = files
+        .get(&folder().join("bitwire-dev.desktop"))
+        .expect("an entry");
+    assert!(entry.lines().any(|line| line == "Name=Bitwire (dev)"), "{entry}");
+    assert_eq!(files.get(&file()), None);
+}
+
+#[test]
+fn a_start_rewrites_an_entry_whose_program_is_gone() {
+    let files = MemoryFiles::default();
+    files.put(&file(), &entry("Bitwire", Path::new(IMAGE)).expect("an entry"));
+
+    let refreshed = item(&files, app(MOVED)).refresh(&|_| false);
+
+    assert_eq!(refreshed, Ok(Refreshed::Rewritten));
+    assert_eq!(files.get(&file()), entry("Bitwire", Path::new(MOVED)).ok());
+}
+
+#[test]
+fn a_start_leaves_an_entry_naming_another_copy_that_exists() {
+    let files = MemoryFiles::default();
+    let written = entry("Bitwire", Path::new(IMAGE)).expect("an entry");
+    files.put(&file(), &written);
+    let item = item(&files, app(MOVED));
+
+    assert_eq!(item.refresh(&|_| true), Ok(Refreshed::OtherCopy));
+    assert_eq!(files.get(&file()), Some(written.clone()));
+
+    let turned_off = format!("{written}Hidden=true\n");
+    files.put(&file(), &turned_off);
+    assert_eq!(item.refresh(&|_| false), Ok(Refreshed::Kept));
+    assert_eq!(files.get(&file()), Some(turned_off));
+}
+
+#[test]
+fn a_start_keeps_an_entry_naming_this_program_or_one_it_cannot_read() {
+    let files = MemoryFiles::default();
+    let item = item(&files, app(IMAGE));
+    assert_eq!(item.refresh(&|_| false), Ok(Refreshed::Kept));
+
+    item.set(true).expect("on");
+    assert_eq!(item.refresh(&|_| true), Ok(Refreshed::Kept));
+
+    files.put(&file(), "[Desktop Entry]\nExec=bitwire-desktop --hidden\n");
+    assert_eq!(item.refresh(&|_| false), Ok(Refreshed::Kept));
+    assert_eq!(
+        files.get(&file()).as_deref(),
+        Some("[Desktop Entry]\nExec=bitwire-desktop --hidden\n")
+    );
 }

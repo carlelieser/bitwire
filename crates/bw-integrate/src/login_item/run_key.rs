@@ -4,15 +4,21 @@
 
 use std::ffi::{OsStr, OsString};
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use super::{App, HIDDEN, LoginItemError, LoginItemPort, LoginItemState, Operation};
+use super::{
+    App, HIDDEN, LoginItemError, LoginItemPort, LoginItemState, Operation, Refreshed, refresh_naming,
+};
 
 /// Under `HKEY_CURRENT_USER`. The NSIS and MSI uninstallers remove the value.
 pub const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 
 /// Under `HKEY_CURRENT_USER`: Task Manager's choice for each `Run` value.
 pub const APPROVED_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+
+/// `HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND)`, 0x80070002: no such key or
+/// value. Every other error is an error.
+pub const NOT_FOUND: i32 = i32::from_be_bytes([0x80, 0x07, 0x00, 0x02]);
 
 /// Values under the current user's keys.
 pub trait RunValues: Send + Sync {
@@ -26,6 +32,16 @@ pub trait RunValues: Send + Sync {
     fn remove(&self, key: &str, name: &str) -> io::Result<()>;
 }
 
+/// A registry call's answer, with "no such key or value" ([`NOT_FOUND`], by
+/// the error's `code`) as `None`.
+pub fn absent_as_none<T, E>(result: Result<T, E>, code: impl Fn(&E) -> i32) -> Result<Option<T>, E> {
+    match result {
+        Ok(value) => Ok(Some(value)),
+        Err(error) if code(&error) == NOT_FOUND => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
 /// `"<program>" --hidden`. A Windows path holds no `"`; one that does is
 /// refused rather than split.
 pub fn command(program: &Path) -> Result<OsString, LoginItemError> {
@@ -36,6 +52,13 @@ pub fn command(program: &Path) -> Result<OsString, LoginItemError> {
     command.push(program);
     command.push(format!("\" {HIDDEN}"));
     Ok(command)
+}
+
+/// The program a `Run` value starts, when it is quoted as [`command`]
+/// quotes it; `None` for any other form, which nothing here rewrites.
+pub fn command_target(command: &OsStr) -> Option<PathBuf> {
+    let (program, _) = command.to_str()?.strip_prefix('"')?.split_once('"')?;
+    Some(PathBuf::from(program))
 }
 
 /// Task Manager marks a disabled item with an odd first byte (3), an
@@ -56,17 +79,20 @@ impl<R: RunValues> RunKey<R> {
     }
 
     fn name(&self) -> &str {
-        &self.app.name
+        &self.app.names.shown
     }
 
+    /// Writes the value, then clears Task Manager's mark: the person asked
+    /// for it here. A refused clear leaves the value, so Task Manager still
+    /// lists the item for the person to turn on.
     fn write(&self) -> Result<(), LoginItemError> {
         let command = command(&self.app.program.clone()?)?;
-        let failed = |error: io::Error| LoginItemError::failed(Operation::Write, &error);
         self.values
             .set_text(RUN_KEY, self.name(), &command)
-            .map_err(failed)?;
-        // The person asked for it here: Task Manager's earlier "disabled" no longer holds.
-        self.values.remove(APPROVED_KEY, self.name()).map_err(failed)
+            .map_err(|error| LoginItemError::failed(Operation::Write, &error))?;
+        self.values
+            .remove(APPROVED_KEY, self.name())
+            .map_err(|_| LoginItemError::KeptOff)
     }
 
     fn remove(&self) -> Result<(), LoginItemError> {
@@ -74,15 +100,23 @@ impl<R: RunValues> RunKey<R> {
         self.values.remove(RUN_KEY, self.name()).map_err(failed)?;
         self.values.remove(APPROVED_KEY, self.name()).map_err(failed)
     }
+
+    fn command(&self) -> Result<Option<OsString>, LoginItemError> {
+        self.values
+            .text(RUN_KEY, self.name())
+            .map_err(|error| LoginItemError::failed(Operation::Read, &error))
+    }
 }
 
 impl<R: RunValues> LoginItemPort for RunKey<R> {
-    fn state(&self) -> Result<LoginItemState, LoginItemError> {
-        let failed = |error: io::Error| LoginItemError::failed(Operation::Read, &error);
-        if self.values.text(RUN_KEY, self.name()).map_err(failed)?.is_none() {
+    fn status(&self) -> Result<LoginItemState, LoginItemError> {
+        if self.command()?.is_none() {
             return Ok(LoginItemState::Off);
         }
-        let approval = self.values.bytes(APPROVED_KEY, self.name()).map_err(failed)?;
+        let approval = self
+            .values
+            .bytes(APPROVED_KEY, self.name())
+            .map_err(|error| LoginItemError::failed(Operation::Read, &error))?;
         let is_off = approval.is_some_and(|approval| is_turned_off(&approval));
         Ok(if is_off {
             LoginItemState::Off
@@ -97,6 +131,19 @@ impl<R: RunValues> LoginItemPort for RunKey<R> {
         } else {
             self.remove()?
         }
-        self.state()
+        self.status()
+    }
+
+    fn refresh(&self, exists: &dyn Fn(&Path) -> bool) -> Result<Refreshed, LoginItemError> {
+        if self.status()? != LoginItemState::On {
+            return Ok(Refreshed::Kept);
+        }
+        let target = self.command()?.as_deref().and_then(command_target);
+        refresh_naming(target, &self.app, exists, || self.write())
+    }
+
+    /// Windows has no settings page that only lists login items to open.
+    fn open_settings(&self) -> Result<(), LoginItemError> {
+        Err(LoginItemError::Unavailable)
     }
 }

@@ -11,13 +11,17 @@ fn states_and_refusals_are_typed_for_the_window() {
     };
 
     assert_eq!(
-        to_value(LoginItemState::RequiresApproval).ok(),
-        Some(json!("requiresApproval"))
+        to_value(LoginItemState::NeedsApproval).ok(),
+        Some(json!("needsApproval"))
     );
     assert_eq!(to_value(LoginItemState::Off).ok(), Some(json!("off")));
     assert_eq!(
         to_value(LoginItemError::AppImageUnknown).ok(),
         Some(json!({ "kind": "appImageUnknown" }))
+    );
+    assert_eq!(
+        to_value(LoginItemError::KeptOff).ok(),
+        Some(json!({ "kind": "keptOff" }))
     );
     assert_eq!(
         to_value(failed).ok(),

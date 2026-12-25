@@ -6,21 +6,17 @@ use std::io;
 use windows_registry::{CURRENT_USER, HSTRING, Key};
 use windows_result::HRESULT;
 
-use super::RunValues;
+use super::{NOT_FOUND, RunValues};
+
+// The rule's code, which every system's tests use, is Windows' own.
+const _: () = assert!(HRESULT::from_win32(2).0 == NOT_FOUND);
 
 /// The real registry.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SystemRunValues;
 
-/// `ERROR_FILE_NOT_FOUND`: no such key or value.
-const NOT_FOUND: HRESULT = HRESULT::from_win32(2);
-
 fn absent_as_none<T>(result: windows_result::Result<T>) -> io::Result<Option<T>> {
-    match result {
-        Ok(value) => Ok(Some(value)),
-        Err(error) if error.code() == NOT_FOUND => Ok(None),
-        Err(error) => Err(error.into()),
-    }
+    super::absent_as_none(result, |error| error.code().0).map_err(io::Error::from)
 }
 
 fn writable(key: &str) -> windows_result::Result<Key> {
