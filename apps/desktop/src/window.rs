@@ -12,6 +12,7 @@ use crate::first_showing::is_main_open;
 use crate::notify;
 use crate::shell_settings::ShellSettings;
 use crate::tray::Tray;
+use crate::tray::built::NoTrayIcon;
 use crate::tray_watch;
 
 pub const MAIN: &str = "main";
@@ -131,7 +132,7 @@ pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
         WindowEvent::CloseRequested { api, .. } => {
             api.prevent_close();
             tauri::async_runtime::spawn(async move {
-                if has_tray().await {
+                if shows_tray(&app).await {
                     hide(&app);
                 } else {
                     with_main(&app, WebviewWindow::minimize);
@@ -171,7 +172,15 @@ pub fn view_shown(app: AppHandle, key: String) {
 
 /// Whether this desktop shows tray icons.
 #[tauri::command]
-pub async fn has_tray() -> bool {
+pub async fn has_tray(app: AppHandle) -> bool {
+    shows_tray(&app).await
+}
+
+pub async fn shows_tray<R: Runtime>(app: &AppHandle<R>) -> bool {
+    app.try_state::<NoTrayIcon>().is_none() && desktop_has_tray().await
+}
+
+async fn desktop_has_tray() -> bool {
     #[cfg(target_os = "linux")]
     return crate::tray_host::is_present().await;
     #[cfg(not(target_os = "linux"))]
