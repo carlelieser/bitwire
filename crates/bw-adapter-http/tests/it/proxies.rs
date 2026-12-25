@@ -15,7 +15,9 @@ use bw_core::request::RequestOptions;
 use bw_testkit::server::{Asked, Handshake, ProxyAnswer, ProxyProtocol};
 use url::Host;
 
-use crate::support::proxies::{Serving, Setup, TARGET, Through, UNSPECIFIED_NAME};
+use crate::support::proxies::{
+    MIXED_NAME, PUBLIC, Serving, Setup, TARGET, Through, UNSPECIFIED_NAME,
+};
 use crate::support::{BODY, PATH};
 
 fn connected(through: &Through) -> Asked {
@@ -138,21 +140,43 @@ async fn with_remote_dns_socks5_sends_the_name_and_nothing_is_looked_up() {
     );
 }
 
-#[tokio::test]
-async fn without_remote_dns_socks5_is_sent_the_address_looked_up_here() {
-    let through = Through::start(ProxyProtocol::Socks5, ProxyAnswer::Tunnel).await;
+/// The SOCKS5 proxy, with names looked up here.
+fn without_remote_dns(through: &Through) -> ProxySettings {
     let mut proxy = through.manual(ProxyKind::Socks5);
     if let ProxyUse::Manual(manual) = &mut proxy.using {
         manual.remote_dns = false;
     }
+    proxy
+}
 
-    let body = through.download(through.target(), proxy).await;
+#[tokio::test]
+async fn without_remote_dns_socks5_is_sent_the_address_looked_up_here() {
+    let through = Through::start(ProxyProtocol::Socks5, ProxyAnswer::Tunnel).await;
+
+    let body = through.download(through.target(), without_remote_dns(&through)).await;
 
     assert_eq!(body.expect("the download completes"), BODY);
     let port = through.target().port().expect("port");
     let address = SocketAddr::from(([127, 0, 0, 1], port));
     assert_eq!(through.proxy.asked(), [Asked::SocksAddress(address)]);
     assert_eq!(through.lookups.asked(), [TARGET]);
+}
+
+#[tokio::test]
+async fn without_remote_dns_socks5_is_never_sent_an_unspecified_address() {
+    let through = Through::start(ProxyProtocol::Socks5, ProxyAnswer::Tunnel).await;
+    let port = through.target().port().expect("port");
+
+    let mixed = through.target_as(MIXED_NAME);
+    let mixed = through.download(mixed, without_remote_dns(&through)).await;
+    let unspecified = through.target_as(UNSPECIFIED_NAME);
+    let unspecified = through.download(unspecified, without_remote_dns(&through)).await;
+
+    assert_eq!(mixed.expect("the download completes"), BODY);
+    let failure = unspecified.expect_err("no address is left to send");
+    assert_eq!(failure.detail, Some(FailureDetail::UnresolvedHost));
+    let public = SocketAddr::from((PUBLIC, port));
+    assert_eq!(through.proxy.asked(), [Asked::SocksAddress(public)]);
 }
 
 #[tokio::test]

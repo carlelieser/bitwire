@@ -36,7 +36,7 @@ pub(crate) use failure::{ProxyFailure, as_failure};
 pub(crate) use link::Link;
 use link::TunnelIo;
 
-use crate::resolver::{NameLookup, Resolver, Unresolved};
+use crate::resolver::{NameLookup, Resolver, Unresolved, connectable};
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
 type Connecting = Pin<Box<dyn Future<Output = Result<TokioIo<Link>, BoxError>> + Send>>;
@@ -160,7 +160,8 @@ impl Connector {
     }
 
     /// What a SOCKS5 proxy is asked to connect to: the name itself with
-    /// remote DNS, which is then never looked up here.
+    /// remote DNS, which is then never looked up here; without it, the
+    /// first address of the name's lookup that names a host.
     async fn destination(
         &self,
         proxy: &ManualProxy,
@@ -175,7 +176,7 @@ impl Connector {
             return Ok(socks::Destination::Name(name.clone()));
         }
         let addresses = self.lookup.lookup(name).await.map_err(Unresolved)?;
-        let first = addresses.first().copied();
+        let first = connectable(name, addresses)?.first().copied();
         let address = first.ok_or_else(|| Unresolved(std::io::ErrorKind::NotFound.into()))?;
         Ok(socks::Destination::Address(address))
     }

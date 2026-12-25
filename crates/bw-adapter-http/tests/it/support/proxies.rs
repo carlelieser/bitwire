@@ -24,13 +24,16 @@ pub const TARGET: &str = "files.example";
 /// A name [`Lookups`] answers with `::` alone.
 pub const UNSPECIFIED_NAME: &str = "unspecified.example";
 
+/// A name [`Lookups`] answers with `0.0.0.0`, then [`PUBLIC`].
+pub const MIXED_NAME: &str = "mixed.example";
+
 /// An address on no network a test reaches (RFC 5737).
 pub const PUBLIC: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 1);
 
 /// Knows [`TARGET`] and `localhost` as `127.0.0.1`, the names under
 /// `localhost` as [`PUBLIC`], as a resolver that should not be asked
-/// might, and [`UNSPECIFIED_NAME`] as `::`; no other name. Records every
-/// name it is asked for.
+/// might, [`UNSPECIFIED_NAME`] as `::` and [`MIXED_NAME`] as `0.0.0.0`
+/// and [`PUBLIC`]; no other name. Records every name it is asked for.
 #[derive(Debug, Default)]
 pub struct Lookups {
     asked: Mutex<Vec<String>>,
@@ -51,6 +54,9 @@ impl NameLookup for Lookups {
         }
         if host == UNSPECIFIED_NAME {
             return Ok(vec![IpAddr::V6(Ipv6Addr::UNSPECIFIED)]);
+        }
+        if host == MIXED_NAME {
+            return Ok(vec![IpAddr::V4(Ipv4Addr::UNSPECIFIED), IpAddr::V4(PUBLIC)]);
         }
         if host.ends_with(".localhost") {
             return Ok(vec![IpAddr::V4(PUBLIC)]);

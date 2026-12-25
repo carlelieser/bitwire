@@ -100,10 +100,7 @@ impl Service<Name> for Resolver {
         Box::pin(async move {
             let mut addresses = lookup.lookup(name.as_str()).await.map_err(Unresolved)?;
             if is_for_targets {
-                addresses.retain(|address| !address.to_canonical().is_unspecified());
-                if addresses.is_empty() {
-                    return Err(only_unspecified(&name));
-                }
+                addresses = connectable(name.as_str(), addresses)?;
             }
             let sockets = addresses.into_iter().map(|address| SocketAddr::new(address, 0));
             Ok(sockets.collect::<Vec<_>>().into_iter())
@@ -111,10 +108,16 @@ impl Service<Name> for Resolver {
     }
 }
 
-/// `name` answered with unspecified addresses alone, which name no host.
-fn only_unspecified(name: &Name) -> Unresolved {
-    let reason = format!("{} resolved only to an unspecified address", name.as_str());
-    Unresolved(io::Error::new(io::ErrorKind::NotFound, reason))
+/// The addresses a lookup of `name` answered that name a host: an
+/// unspecified one is dropped, and none left is a name that did not
+/// resolve (A-141).
+pub(crate) fn connectable(name: &str, mut addresses: Vec<IpAddr>) -> Result<Vec<IpAddr>, Unresolved> {
+    addresses.retain(|address| !address.to_canonical().is_unspecified());
+    if addresses.is_empty() {
+        let reason = format!("{name} resolved only to an unspecified address");
+        return Err(Unresolved(io::Error::new(io::ErrorKind::NotFound, reason)));
+    }
+    Ok(addresses)
 }
 
 /// This machine, `127.0.0.1` and then `::1`: the addresses of `localhost`
