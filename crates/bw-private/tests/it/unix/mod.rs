@@ -17,6 +17,7 @@ use rustix::fs::Mode;
 
 mod checked;
 mod others;
+mod root_owned;
 mod trusted;
 mod volume;
 

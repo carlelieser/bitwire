@@ -7,7 +7,7 @@
 use std::io;
 use std::path::Path;
 
-use crate::{Maker, Native, Object, Refusal, Verdict, decide, repair_with};
+use crate::{Found, Maker, Native, Object, Refusal, Verdict, decide, repair_with};
 
 /// What a thing's access list says of others' writes, read for
 /// `config.toml` only: a list that lets someone not trusted change it is
@@ -30,6 +30,22 @@ impl ListedWriters for Native {
 impl ListedWriters for Native {
     fn lets_others_write_by_list(&self, _: &Path) -> bool {
         false
+    }
+}
+
+/// Whether another account's thing is the system's, which may own what
+/// the data folder is under (root; SYSTEM or Administrators on Windows):
+/// read for `config.toml` only, which such an owner may keep (#591).
+pub(crate) trait SystemOwners {
+    fn is_system_owned(&self, path: &Path) -> io::Result<bool>;
+}
+
+#[cfg(unix)]
+impl SystemOwners for Native {
+    fn is_system_owned(&self, path: &Path) -> io::Result<bool> {
+        use std::os::unix::fs::MetadataExt;
+        let uid = crate::reported::uid(path, std::fs::metadata(path)?.uid());
+        Ok(crate::is_trusted_owner(uid, crate::unix::effective_uid()))
     }
 }
 
@@ -77,13 +93,15 @@ impl Unkept {
 
 /// Checks `file`, and its folder when that is [`ConfigFolder::Own`]: one
 /// others could change, or another user's, is refused by which it is; one
-/// others may only read is made owner-only.
+/// others may only read is made owner-only. The system's (root; SYSTEM or
+/// Administrators on Windows) is read as it is, with a warning when others
+/// may read it (#591).
 pub fn ensure_config_private(file: &Path, folder: ConfigFolder) -> Result<ConfigState, ConfigPart> {
     ensure_config_with(&Native, file, folder)
 }
 
 pub(crate) fn ensure_config_with(
-    maker: &(impl Maker + ListedWriters),
+    maker: &(impl Maker + ListedWriters + SystemOwners),
     file: &Path,
     folder: ConfigFolder,
 ) -> Result<ConfigState, ConfigPart> {
@@ -107,7 +125,7 @@ pub(crate) fn ensure_config_with(
 /// others could change it, by its mode or its list. One that cannot be
 /// read is not private, and its read says why after.
 fn is_kept(
-    maker: &(impl Maker + ListedWriters),
+    maker: &(impl Maker + ListedWriters + SystemOwners),
     path: &Path,
     part: ConfigPart,
 ) -> Result<Result<(), Unkept>, ConfigPart> {
@@ -127,11 +145,33 @@ fn is_kept(
         return Err(part);
     }
     match decide(found) {
-        Verdict::Refuse | Verdict::Changeable => Err(part),
+        Verdict::Refuse => kept_by_system(maker, path, found, part),
+        Verdict::Changeable => Err(part),
         Verdict::Leave => Ok(Ok(())),
         Verdict::Unkept => Ok(Err(Unkept(None))),
         Verdict::Repair => Ok(repair_with(maker, path, &protection).map(drop).map_err(unkept_by)),
     }
+}
+
+/// Another account's thing, refused unless the system owns it, as the
+/// folder walk trusts it (#591): then it is read as it is, never repaired,
+/// as it is not the user's to change, and refused all the same when others
+/// could change it. An owner that cannot be read back is not trusted.
+fn kept_by_system(
+    maker: &impl SystemOwners,
+    path: &Path,
+    found: Found,
+    part: ConfigPart,
+) -> Result<Result<(), Unkept>, ConfigPart> {
+    let is_system_owned = maker.is_system_owned(path).map_err(|_| part)?;
+    if !is_system_owned || found.others_can_write {
+        return Err(part);
+    }
+    Ok(if found.is_private {
+        Ok(())
+    } else {
+        Err(Unkept(None))
+    })
 }
 
 /// A repair that failed: the system's error, when it gave one; none when

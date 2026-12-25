@@ -8,13 +8,19 @@ use std::path::{Path, PathBuf};
 
 use super::{PrivateGroup, group_list, list, mode, nobodys_list, set_list};
 use crate::acl_native::{ACCESS, DEFAULT, access_list};
-use crate::config::{ConfigFolder, ConfigPart, ConfigState, ListedWriters, ensure_config_with};
+use crate::config::{ConfigFolder, ConfigPart, ConfigState, ListedWriters, SystemOwners, ensure_config_with};
 use crate::unix::effective_uid;
 use crate::{ensure_config_private, list_lets_others_write};
 
 impl ListedWriters for PrivateGroup {
     fn lets_others_write_by_list(&self, path: &Path) -> bool {
         list_lets_others_write(&access_list(path), effective_uid(), self)
+    }
+}
+
+impl SystemOwners for PrivateGroup {
+    fn is_system_owned(&self, path: &Path) -> std::io::Result<bool> {
+        crate::Native.is_system_owned(path)
     }
 }
 

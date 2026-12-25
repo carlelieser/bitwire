@@ -81,6 +81,8 @@ impl Maker for Unprotectable {
 /// it is there or not.
 struct Fake {
     owner: Owner,
+    /// Its owner, when not the user, is the system (root).
+    is_system_owned: bool,
     /// The owner of the link the path ends in; none for no link.
     link: Option<Owner>,
     /// A link above the folder is another user's.
@@ -144,6 +146,7 @@ impl Fake {
     fn with(mode: u32) -> Self {
         Self {
             owner: Owner::User,
+            is_system_owned: false,
             link: None,
             is_foreign_above: false,
             is_safe_above: true,
@@ -262,6 +265,12 @@ impl Maker for Fake {
 impl crate::config::ListedWriters for Fake {
     fn lets_others_write_by_list(&self, _: &Path) -> bool {
         list_lets_others_write(&self.list.borrow(), ANA, self)
+    }
+}
+
+impl crate::config::SystemOwners for Fake {
+    fn is_system_owned(&self, _: &Path) -> io::Result<bool> {
+        Ok(self.is_system_owned)
     }
 }
 
