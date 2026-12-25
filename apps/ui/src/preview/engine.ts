@@ -2,7 +2,7 @@
 // `EngineMethods` is the generated client's own shape, so a method or a
 // parameter the schema adds or changes fails the type check here.
 
-import type { EngineApi, EngineStatus, FreeSpaceResult, HelloResult, JobErrorView, JobListParams, JobsResult, JobView, PreviewInput, QueueView, SettingsView } from "../engine/rpc.gen";
+import type { EngineApi, EngineStatus, HelloResult, JobErrorView, JobListParams, JobsResult, JobView, PreviewInput, QueueView, SettingsView } from "../engine/rpc.gen";
 import { itemsOf } from "../categories/list";
 import { categoryFolder } from "../category/match";
 import { categoryFields } from "./categories";
@@ -33,7 +33,7 @@ import { MAIN_PLUGIN_METHODS } from "./pluginMethods";
 import { type Placed, sortedOrKept } from "./fakePaths";
 import { probeWaitMs } from "./probes";
 import { failFirstReads } from "./failedReads";
-import { refused } from "./refusals";
+import { freeSpace } from "./fakeSpace";
 import type { Scenario } from "./scenario";
 import { Simulation } from "./simulation";
 import { PREVIEW_ONLY_MARKER } from "./marker";
@@ -41,8 +41,6 @@ import { PREVIEW_ONLY_MARKER } from "./marker";
 export type EngineMethods = { [Name in keyof EngineApi]: EngineApi[Name] };
 
 const VERSION = "0.1.0-preview";
-
-const VOLUME = "Macintosh HD";
 
 export class FakeEngine implements EngineMethods {
   /** Carried by every fake engine, so a release build that bundles one holds the marker and fails (`vite.config.ts`). */
@@ -255,7 +253,7 @@ export class FakeEngine implements EngineMethods {
     return (id) => ids.has(id);
   }
 
-  fsFreeSpace: EngineApi["fsFreeSpace"] = async () => this.freeSpace();
+  fsFreeSpace: EngineApi["fsFreeSpace"] = async () => freeSpace(this.space);
 
   queueList = async () => ({ queues: this.queues.list() });
   queueCreate: EngineApi["queueCreate"] = async (params) => this.queues.create(params);
@@ -301,12 +299,5 @@ export class FakeEngine implements EngineMethods {
       return undefined;
     }
     return categoryFolder(category, itemsOf(view["categories.builtin"], view["categories.user"]), view["storage.default_dir"]);
-  }
-
-  private freeSpace(): FreeSpaceResult {
-    if (this.space.kind === "unreadable") {
-      throw refused({ kind: "storage", storage: "other" }, "free_space failed: the volume could not be read");
-    }
-    return { freeBytes: this.space.freeBytes, volume: VOLUME };
   }
 }
