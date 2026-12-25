@@ -3,7 +3,7 @@
 // "Line n" for what the engine accepts and sends what it refuses only where
 // the rule cannot be read here. The engine has the last word.
 
-import { message } from "../../i18n";
+import { message, sentence } from "../../i18n";
 import type { Checked } from "../values";
 
 const MAX_HOST_BYTES = 253;
@@ -104,7 +104,7 @@ export function bypassEntries(text: string): Checked<string[]> {
   const bad = lines.findIndex((line) => line !== "" && !isBypassEntry(line));
   if (bad >= 0) {
     return {
-      problem: message("settings-proxy-bypass-invalid", { line: bad + 1 }),
+      problem: sentence("settings-proxy-bypass-invalid", { line: bad + 1 }),
     };
   }
   const entries = lines.filter((line) => line !== "");

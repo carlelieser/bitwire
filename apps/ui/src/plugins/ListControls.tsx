@@ -6,6 +6,7 @@
 import { Plus, X } from "lucide-solid";
 import { Index, Show } from "solid-js";
 
+import { PluginText } from "../components";
 import { focusAfterAdd, focusAfterRemove, type FocusTarget } from "../request/headerRows";
 import type { ControlProps } from "./PluginField";
 import type { MapRows } from "./schema";
@@ -23,7 +24,7 @@ function RowsFrame(props: ControlProps & { count: number; onAdd: () => void; ref
   return (
     <div class="plugin-rows" role="group" aria-label={props.field.label} aria-describedby={props.describedBy} ref={props.ref}>
       <span class="plugin-group-label" aria-hidden={true}>
-        {props.field.label}
+        <PluginText text={props.field.label} />
       </span>
       {props.children as never}
       <Show when={props.count < maxItems(props)}>

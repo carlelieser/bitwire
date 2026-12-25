@@ -5,7 +5,7 @@ use bw_core::bounded::Message;
 use bw_core::checksum::{Checksum, ChecksumScope};
 use bw_core::job::Event;
 use bw_core::log::LogEvent;
-use bw_core::ports::{JobRecord, StateWrite};
+use bw_core::ports::{JobRecord, RecordedFailure, StateWrite};
 use bw_core::segment::SegmentMap;
 
 use super::Attempt;
@@ -70,7 +70,7 @@ impl Attempt<'_> {
             command: COMMAND,
             edit: |job: &mut JobRecord| {
                 job.checksums = checksums;
-                job.error_message = message;
+                job.failure = message.map(RecordedFailure::said);
             },
             extra: Vec::new(),
             notes: Vec::new(),

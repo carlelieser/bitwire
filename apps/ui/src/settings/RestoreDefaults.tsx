@@ -3,7 +3,7 @@
 import { createSignal, Show } from "solid-js";
 
 import { Button, ConfirmDialog } from "../components";
-import { message } from "../i18n";
+import { message, sentence } from "../i18n";
 import { restore, type Stores } from "./actions";
 import type { Section } from "./catalog";
 import { sectionRestoreBlock } from "./categories/restore";
@@ -25,7 +25,7 @@ export function RestoreDefaults(props: Stores & { section: Section }) {
           keep="Keep"
           confirm="Restore"
           busy={message("settings-restoring")}
-          unknownText={message("settings-restore-unknown", { section: props.section.label })}
+          unknownText={sentence("settings-restore-unknown", { section: props.section.label })}
           isHeld={true}
           onClose={() => setAsking(false)}
           onConfirm={() => restore(props, props.section.id)}

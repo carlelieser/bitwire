@@ -6,6 +6,7 @@ import { createEffect, createSignal, on } from "solid-js";
 
 import type { Problem } from "../engine/errors";
 import type { SettingSource } from "../engine/rpc.gen";
+import { message } from "../i18n";
 import type { EngineSettingsStore } from "./engine";
 import type { Checked } from "./values";
 
@@ -38,6 +39,11 @@ export function hostEntry(text: string, listed: readonly string[]): Checked<stri
     return { problem: `${host} is already on the list.` };
   }
   return { value: host };
+}
+
+/** Linux checks no revocation, so there the body can't promise a withdrawn certificate is still refused. */
+export function skipChecksBody(host: string, platform: string): string {
+  return message(/linux/i.test(platform) ? "settings-skip-checks-body-linux" : "settings-skip-checks-body", { host });
 }
 
 /** Where a list that `config.toml` sets comes from, in words. */

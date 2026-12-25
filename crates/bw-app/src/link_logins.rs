@@ -69,7 +69,7 @@ pub(crate) async fn at_start(shared: &Shared) -> Result<(), AppError> {
     shared.logins.not_moved.store(left, Ordering::SeqCst);
     if left > 0 {
         let warning = LoginWarning::LinkLoginsNotMoved { count: left };
-        drop(shared.jobs.warnings.send(warning.to_string()));
+        shared.jobs.warnings.send(warning.to_string());
     }
     if scrub::is_marked(&shared.jobs).await {
         scrub::settle_or_owe(shared).await;

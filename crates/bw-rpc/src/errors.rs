@@ -100,6 +100,7 @@ fn refused_value(error: &AppError, data: &mut ErrorData) {
             data.rule = Some(refusal.rule.into());
         }
         AppError::Proxy { field, .. } => data.field = Some((*field).into()),
+        AppError::Pair { refusal, .. } => data.pair = Some((**refusal).clone()),
         AppError::FolderNotUnicode(field) => {
             data.field = Some(*field);
             data.detail = Some(RefusalDetail::FolderNotUnicode);

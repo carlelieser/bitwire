@@ -4,7 +4,7 @@
 use super::{ChecksumView, DiskFullView, JobErrorView, JobView, PausedReason};
 use crate::bounded::Bounded;
 use crate::checksum::Algorithm;
-use crate::job::{Failure, State};
+use crate::job::{Failure, JobErrorKind, State};
 use crate::ports::{DiskFull, JobRecord};
 use crate::text_bounds::{CutTexts, JobText, cut};
 
@@ -39,12 +39,14 @@ struct Texts {
     disk_full: Option<DiskFullView>,
     paused_reason: Option<PausedReason>,
     error: Option<JobErrorView>,
+    last_error: Option<JobErrorView>,
 }
 
 impl Texts {
     fn of(job: &JobRecord, shown: &mut Shown) -> Self {
         let (paused_reason, error) = reason(job, shown);
         Self {
+            last_error: JobErrorView::retried_shown(job, shown),
             input: shown.text(JobText::Input, &job.input.to_string()),
             directory: job
                 .directory
@@ -65,21 +67,36 @@ impl JobErrorView {
         Self::shown(job, &mut Shown::default())
     }
 
+    pub fn retried(job: &JobRecord) -> Option<Self> {
+        Self::retried_shown(job, &mut Shown::default())
+    }
+
+    /// A wait for the network has no `retry_at`, and a failed job's kind is
+    /// in its state, so only a wait after a failed attempt shows one.
+    fn retried_shown(job: &JobRecord, shown: &mut Shown) -> Option<Self> {
+        let is_retry_wait = job.state == State::Waiting && job.retry_at.is_some();
+        let kind = job.retry_kind().filter(|_| is_retry_wait)?;
+        Some(Self::recorded(kind, job, shown))
+    }
+
     fn shown(job: &JobRecord, shown: &mut Shown) -> Option<Self> {
         let State::Failed(Failure { kind, .. }) = job.state else {
             return None;
         };
-        Some(Self {
+        Some(Self::recorded(kind, job, shown))
+    }
+
+    fn recorded(kind: JobErrorKind, job: &JobRecord, shown: &mut Shown) -> Self {
+        Self {
             kind: kind.name().to_owned(),
             message: job
-                .error_message
-                .as_ref()
+                .failure_message()
                 .map(|message| shown.given(JobText::ErrorMessage, message)),
-            detail: job.error_detail,
-            challenge: job.error_challenge.clone().inspect(|challenge| {
+            detail: job.failure_detail(),
+            challenge: job.failure_challenge().cloned().inspect(|challenge| {
                 shown.given(JobText::Origin, &challenge.origin);
             }),
-        })
+        }
     }
 }
 
@@ -124,6 +141,7 @@ impl JobView {
             paused_reason: texts.paused_reason,
             disk_full: texts.disk_full,
             error: texts.error,
+            last_error: texts.last_error,
             directory: texts.directory,
             category: job.category.clone(),
             is_category_chosen: job.is_category_chosen,

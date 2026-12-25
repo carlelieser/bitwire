@@ -16,6 +16,7 @@ import { flush as proxyFlush, open as openProxies, type } from "../testing/proxy
 import { flush as keepFlush, open as openKeep, pick } from "../testing/keepHistorySession";
 import { flush, openSection } from "../testing/settingsSection";
 import { person } from "../testing/user";
+import { wholeText } from "../testing/wholeText";
 import { EngineSwitchSetting, FolderSetting } from "./EngineFields";
 
 const lost = () => new LinkError({ kind: "closed", cause: "reset", outcome: "unknown" }, { generation: 1, isStale: false });
@@ -23,7 +24,7 @@ const saidFor = (label: string) => `Bitwire lost its connection to the engine be
 
 /** The warning or failure a row shows, by what it says. */
 function shown(text: string) {
-  const element = screen.getByText(text).closest("[data-severity]");
+  const element = screen.getByText(wholeText(text)).closest("[data-severity]");
   return (element as HTMLElement | null)?.dataset.severity;
 }
 

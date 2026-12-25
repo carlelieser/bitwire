@@ -1,14 +1,37 @@
 //! The `fuzz` task: each fuzz target for a while, its new inputs kept
 //! apart from the committed seeds.
+//!
+//! A developer's tool: what it reports is for the terminal it runs in.
+#![allow(clippy::print_stdout, clippy::print_stderr)]
 
 use std::path::Path;
 use std::process::Command;
 
 use crate::{Failure, repo_root};
 
-/// Runs libFuzzer through cargo-fuzz on nightly. New inputs go to
-/// `target/fuzz-corpus/<target>`; `fuzz/seeds/<target>` is never written.
-pub(crate) fn run_fuzz(args: &[String]) -> Result<(), Failure> {
+/// The arguments `fuzz_one` gives cargo-fuzz: the target runs on the host
+/// triple, locked, and with no `+toolchain`: `fuzz/rust-toolchain.toml`
+/// pins the toolchain. New inputs go to `corpus`; the committed seeds in
+/// `seeds` are only read. Both come before `--`, which starts libFuzzer's flags.
+pub fn fuzz_args(target: &str, seconds: u32, corpus: &Path, seeds: &Path) -> Vec<String> {
+    vec![
+        "fuzz".to_owned(),
+        "run".to_owned(),
+        "--locked".to_owned(),
+        "--target".to_owned(),
+        env!("XTASK_HOST").to_owned(),
+        target.to_owned(),
+        corpus.display().to_string(),
+        seeds.display().to_string(),
+        "--".to_owned(),
+        format!("-max_total_time={seconds}"),
+    ]
+}
+
+/// Runs libFuzzer through cargo-fuzz, on the toolchain `fuzz/rust-toolchain.toml`
+/// pins. New inputs go to `target/fuzz-corpus/<target>`; `fuzz/seeds/<target>`
+/// is never written.
+pub fn run_fuzz(args: &[String]) -> Result<(), Failure> {
     let (target, seconds) = match args {
         [] => (None, 60),
         [target] => (Some(target.clone()), 60),
@@ -55,11 +78,7 @@ fn fuzz_one(root: &Path, target: &str, seconds: u32) -> Result<(), Failure> {
     // Name the host target: cargo-fuzz may otherwise pick one, such as musl,
     // that the address sanitizer can't build for.
     let status = Command::new("cargo")
-        .args(["+nightly", "fuzz", "run", "--target", env!("XTASK_HOST"), target])
-        .arg(&corpus)
-        .arg(&seeds)
-        .arg("--")
-        .arg(format!("-max_total_time={seconds}"))
+        .args(fuzz_args(target, seconds, &corpus, &seeds))
         .current_dir(root)
         .status()
         .map_err(|error| format!("could not run cargo-fuzz: {error}"))?;

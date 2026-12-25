@@ -8,10 +8,13 @@
 //! validator, a log event, the host profile and the history marks. The
 //! store refuses a write with a text holding the sentinel and the home
 //! folder; a name is taken, a link has no adapter, and a folder cannot be
-//! made.
+//! made. The engine's diagnostics report, made over that damage with
+//! every setting that holds a person's text set to the sentinel, holds
+//! neither the sentinel nor the home folder either.
 
 mod endpoint;
 mod policy;
+mod settings;
 mod stage;
 
 use std::path::Path;
@@ -21,6 +24,7 @@ use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::path::ConflictPolicy;
 use bw_core::request::{Credentials, Login, RequestContext, Secret};
+use bw_store_sqlite::latest_schema;
 
 use self::stage::{NAME, Run, SENTINEL, SERVED, SIGNED, Scene, add, raw, user};
 
@@ -157,8 +161,9 @@ fn damage(scene: &Scene, job: &str) {
 }
 
 /// A run over the damage: the last response, the log, and a job on the
-/// damaged host are read. Gives its lines and the log read's failure text.
-async fn over_the_damage(scene: &Scene, answered: JobId) -> (Vec<String>, Option<String>) {
+/// damaged host are read. Gives its lines, the log read's failure text,
+/// and its diagnostics report.
+async fn over_the_damage(scene: &Scene, answered: JobId) -> (Vec<String>, Option<String>, String) {
     let run = Run::start(&scene.data, &scene.folder).await;
     let response = run.engine.last_response(answered).await.expect("read");
     assert_eq!(response, None, "an unreadable last response reads as none");
@@ -167,9 +172,12 @@ async fn over_the_damage(scene: &Scene, answered: JobId) -> (Vec<String>, Option
     if let Ok(again) = run.engine.add(add(&scene.link(SERVED), None)).await {
         run.ended(again.id).await;
     }
+    let report = run.engine.diagnostics("0.0.0".to_owned(), latest_schema()).await;
+    let report = serde_json::to_string(&report.expect("a report")).expect("serializes");
     (
         run.stopped().await,
         unread.map(|error| ToString::to_string(&error)),
+        report,
     )
 }
 
@@ -179,15 +187,27 @@ async fn nothing_of_a_job_or_the_home_folder_reaches_the_log() {
     let first = Run::start(&scene.data, &scene.folder).await;
     let answered = leaky_jobs(&first, &scene).await;
     refusals(&first, &scene).await;
+    settings::set_to_the_sentinel(&first.engine, &scene).await;
     refuse_settings_writes(&scene);
     let first_lines = first.stopped().await;
     let job = answered.to_string();
     damage(&scene, &job);
 
-    let (second_lines, unread) = over_the_damage(&scene, answered).await;
+    let (second_lines, unread, report) = over_the_damage(&scene, answered).await;
 
     let lines = [first_lines, second_lines].concat();
     assert_private(&lines, &scene.home);
+    assert_private(std::slice::from_ref(&report), &scene.home);
+    for key in settings::CHANGED {
+        assert!(
+            report.contains(&format!("\"{key}\"")),
+            "{key} is not listed: {report}"
+        );
+    }
+    assert!(
+        report.contains("history."),
+        "no warning is in the report: {report}"
+    );
     let read_as = |prefix: &str| lines.iter().any(|line| line.starts_with(prefix));
     assert!(read_as("history could not store the time"), "{lines:?}");
     assert!(read_as("history."), "no mark is named: {lines:?}");

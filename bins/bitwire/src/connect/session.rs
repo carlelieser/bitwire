@@ -5,20 +5,28 @@ use std::io;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use bw_core::api::settings::{CONFIG_NOT_PRIVATE_HINT, SettingsResetParams, config_not_private_warning};
+use bw_core::api::settings::{
+    CONFIG_NOT_PRIVATE_HINT, SettingsResetParams, StartWarning, config_not_private_warning,
+};
 use bw_crash::Switch;
 use bw_rpc_client::{Client, ClientError};
+use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 /// The `-v` lines of a run: each request and how long it took.
 pub type Log = Arc<Mutex<Vec<String>>>;
 
+/// What the engine's settings last said it left out at start, from any
+/// answer of a run that carried them.
+pub type Warned = Arc<Mutex<Vec<StartWarning>>>;
+
 pub struct Session {
     client: Client,
     within: Duration,
     log: Option<Log>,
     crash_reports: Option<Switch>,
+    warned: Option<Warned>,
     config_warning: Option<String>,
 }
 
@@ -29,7 +37,17 @@ impl Session {
             within,
             log: None,
             crash_reports: None,
+            warned: None,
             config_warning: None,
+        }
+    }
+
+    /// The same session, keeping in `warned` the start warnings of each
+    /// answer that carries the settings.
+    pub(super) fn warning_to(self, warned: Warned) -> Self {
+        Self {
+            warned: Some(warned),
+            ..self
         }
     }
 
@@ -78,7 +96,27 @@ impl Session {
             "{method} {outcome} in {} ms",
             began.elapsed().as_millis()
         ));
+        if let Ok(answer) = &called {
+            self.hear_warnings(answer);
+        }
         called
+    }
+
+    /// The start warnings of an answer that is the settings; one of a kind
+    /// this build does not know is left out.
+    fn hear_warnings(&self, answer: &Value) {
+        let Some(warned) = &self.warned else {
+            return;
+        };
+        if answer.get("sources").is_none() {
+            return;
+        }
+        let listed = answer.get("startWarnings").and_then(Value::as_array);
+        let heard = listed
+            .into_iter()
+            .flatten()
+            .filter_map(|item| StartWarning::deserialize(item).ok());
+        *warned.lock().expect("the warnings") = heard.collect();
     }
 
     /// `call`, its result read as a `T`.

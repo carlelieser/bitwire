@@ -57,8 +57,16 @@ impl SystemTrayHost {
     /// there comes back.
     #[cfg(not(target_os = "linux"))]
     pub fn watch() -> Self {
+        Self::told(true)
+    }
+
+    pub fn none() -> Self {
+        Self::told(false)
+    }
+
+    fn told(is_present: bool) -> Self {
         let (tell, told) = mpsc::unbounded_channel();
-        let _ = tell.send(true);
+        let _ = tell.send(is_present);
         Self {
             told: Mutex::new(told),
         }

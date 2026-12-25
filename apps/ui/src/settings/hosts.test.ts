@@ -2,11 +2,12 @@ import { createRoot } from "solid-js";
 import { describe, expect, it } from "vitest";
 
 import { EngineError } from "../engine/errors";
+import { plain } from "../i18n";
 import { EngineApi, type SettingsView } from "../engine/rpc.gen";
 import type { EngineNotification, EngineTransport } from "../engine/transport";
 import { SECTIONS } from "./catalog";
 import { createEngineSettings } from "./engine";
-import { createHostEditor, fromFile, hostEntry, RISK } from "./hosts";
+import { createHostEditor, fromFile, hostEntry, RISK, skipChecksBody } from "./hosts";
 
 /** An editor over an engine that answers each patch with `answer`. */
 function subject(hosts: string[], answer: (params: unknown) => Promise<unknown> = (params) => Promise.resolve(params)) {
@@ -89,7 +90,7 @@ describe("insecure hosts", () => {
     const refusal = await editor.add("999.1.1.1");
 
     expect(editor.text()).toBe("999.1.1.1");
-    expect(refusal?.text).toBe("Bitwire couldn't save Skip certificate checks for: entry 1 is not a host name or IP address.");
+    expect(plain(refusal?.text ?? "")).toBe("Bitwire couldn't save Skip certificate checks for: entry 1 is not a host name or IP address.");
     expect(editor.problem()).toBeUndefined();
   });
 
@@ -111,5 +112,18 @@ describe("insecure hosts", () => {
     editor.remove("10.0.0.2");
 
     expect(patches).toEqual([{ "tls.insecure_hosts": ["nas.local"] }]);
+  });
+});
+
+describe("skipChecksBody", () => {
+  it("says a withdrawn certificate is still refused where the system checks for one", () => {
+    const body = "Bitwire won't check whether nas.local's certificate is trusted, but still refuses one its issuer withdrew. Downloads from it aren't protected against tampering.";
+
+    expect(skipChecksBody("nas.local", "MacIntel")).toBe(body);
+    expect(skipChecksBody("nas.local", "Win32")).toBe(body);
+  });
+
+  it("keeps the plain sentence on Linux, which checks for no withdrawn certificate", () => {
+    expect(skipChecksBody("nas.local", "Linux x86_64")).toBe("Bitwire won't check nas.local's certificate. Downloads from it aren't protected against tampering.");
   });
 });

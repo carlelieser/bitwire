@@ -120,8 +120,7 @@ impl Engine {
                     "the last response of job {id} is unreadable ({}) and is ignored",
                     error.kind.name()
                 );
-                // No log writer listening is no reason to fail the read.
-                let _ = self.core.warnings.send(warning);
+                self.core.warnings.send(warning);
                 Ok(None)
             }
             read => read.map_err(AppError::from),

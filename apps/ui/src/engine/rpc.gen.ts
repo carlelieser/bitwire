@@ -316,6 +316,23 @@ export interface CategorySetting {
 }
 
 /**
+ * A setting that differs from its default, shown as its kind allows
+ * (FEATURES F-7.3). A secret is never listed.
+ */
+export type ChangedSetting = {
+  key: string;
+  shown: "value";
+  value: ShownValue;
+} | {
+  count: number;
+  key: string;
+  shown: "count";
+} | {
+  key: string;
+  shown: "changed";
+};
+
+/**
  * `job.checkDuplicates`'s result.
  */
 export interface CheckDuplicatesResult {
@@ -521,6 +538,46 @@ export interface CredentialsView {
  */
 export type CutTexts = JobText[];
 
+export interface DiagnosticsCounts {
+  /**
+   * The jobs in each state that has one, in a job's life order; every
+   * job is counted, and none is named.
+   */
+  byState: StateCount[];
+  /**
+   * The built-in categories and the person's.
+   */
+  categories: number;
+  queues: number;
+}
+
+/**
+ * `engine.diagnostics`'s result. Its order follows the engine's state
+ * alone, so the same state gives the same bytes.
+ */
+export interface DiagnosticsResult {
+  /**
+   * The settings whose value in effect differs from their default, in
+   * the order `settings.get` lists them.
+   */
+  changedSettings: ChangedSetting[];
+  counts: DiagnosticsCounts;
+  engine: EngineFacts;
+  /**
+   * Every installed plugin, by id.
+   */
+  plugins: PluginFacts[];
+  /**
+   * The engine's latest warnings, oldest first, each cut to 512 bytes:
+   * a host written `[host]`, the home folder `~`.
+   */
+  warnings: string[];
+  /**
+   * How many warnings since the engine started are older than those.
+   */
+  warningsDropped: number;
+}
+
 /**
  * The volume a `disk_full` pause found full.
  */
@@ -560,6 +617,18 @@ export type Edge = "top" | "bottom";
  * How far `engine.jobs` reaches.
  */
 export type EngineAccessLevel = "read" | "write" | "control";
+
+export interface EngineFacts {
+  /**
+   * The schema of the engine's database.
+   */
+  schemaVersion: number;
+  /**
+   * Whole seconds since the engine started.
+   */
+  uptimeSeconds: number;
+  version: string;
+}
 
 /**
  * The engine's limits in effect: what `engine.setLimits` answers.
@@ -665,6 +734,11 @@ export interface ErrorData {
    */
   maxRows?: number;
   /**
+   * `invalid_input` of a write that leaves two settings checked
+   * together disagreeing: the other one, and where its value comes from.
+   */
+  pair?: PairRefusal;
+  /**
    * `invalid_input` with a request option's or a category's `field`, a
    * job's `downloadLimit`, or `data.allowed`, and `invalid_params` with
    * `field` `key`: where in the params the refused value is, such as
@@ -741,7 +815,7 @@ export interface ExtensionView {
  * What went wrong, beyond the kind, for a client to word the failure
  * itself (FEATURES §5 "Engine errors").
  */
-export type FailureDetail = "unresolved_host" | "untrusted_certificate" | "credentials_unavailable" | "credentials_unreadable" | "conflict_skip" | "conflict_fail" | "folder_in_the_way" | "file_in_the_way" | "names_exhausted" | "sign_in_needed" | "sign_in_not_sent" | "sign_in_rejected" | "proxy_sign_in_needed" | "proxy_unreachable" | "proxy_not_set" | "proxy_refused" | "proxy" | "network_path";
+export type FailureDetail = "unresolved_host" | "untrusted_certificate" | "revoked_certificate" | "revocation_unknown" | "credentials_unavailable" | "credentials_unreadable" | "conflict_skip" | "conflict_fail" | "folder_in_the_way" | "file_in_the_way" | "names_exhausted" | "sign_in_needed" | "sign_in_not_sent" | "sign_in_rejected" | "proxy_sign_in_needed" | "proxy_unreachable" | "proxy_not_set" | "proxy_refused" | "proxy" | "network_path";
 
 /**
  * A field's value, as the add dialog sends it: `string`, `text`, `url`,
@@ -937,8 +1011,8 @@ export type JobState = "queued" | "starting" | "resolving" | "active" | "waiting
 /**
  * `job.state`: one change of a job's state. Each change is told once, in
  * the order it happened, and each `previous` is the `current` of the
- * change before it; a client acts on `name`, `previous`, `current` and
- * `error`, never on the state of `job`.
+ * change before it; a client acts on `name`, `previous`, `current`,
+ * `error` and `lastError`, never on the state of `job`.
  */
 export interface JobStateEvent {
   /**
@@ -958,6 +1032,12 @@ export interface JobStateEvent {
    * once the job is gone.
    */
   job?: JobView;
+  /**
+   * What the change recorded about the failure the job waits to retry:
+   * present exactly when `current` is `waiting` for a retry after a
+   * failure, as the job's `lastError` is. Never read it from `job`.
+   */
+  lastError?: JobErrorView;
   /**
    * The job's display name at the change, so a client can tell of it
    * even when the job is gone by the time it is told.
@@ -1094,6 +1174,12 @@ export interface JobView {
    * Absent when false.
    */
   isPrivate?: boolean;
+  /**
+   * The failure the job waits to retry: set exactly while `state` is
+   * `waiting` with `retryAt` set after a failed attempt. Absent for a
+   * wait for the network, and for a job stored before it was kept.
+   */
+  lastError?: JobErrorView;
   /**
    * Only from `job.get` with `include: ["log"]`.
    */
@@ -1417,6 +1503,26 @@ export interface OptionsChange {
 }
 
 /**
+ * One key of a pair, with its value as `settings.get` shows it.
+ */
+export interface PairMember {
+  key: string;
+  source: SettingSource;
+  value: string;
+}
+
+/**
+ * The member of a pair of keys that a refused write was checked against,
+ * and where its value comes from (`data.pair` of an `invalid_input`
+ * error). `keys` are the pair in the order its rule reads them: the
+ * first must not be longer than, or as long as, the second.
+ */
+export interface PairRefusal {
+  keys: string[];
+  other: PairMember;
+}
+
+/**
  * Why a job is paused. Resume scopes match on it, so `engine.resumeAll`
  * never resumes a job the user paused individually.
  */
@@ -1465,6 +1571,15 @@ export interface PluginChangedEvent {
  * `plugin.disable`, `plugin.grant`, and `plugin.revoke` answer: `{}`.
  */
 export type PluginDone = Record<string, unknown>;
+
+/**
+ * An installed plugin: its id, its version, and whether it is on.
+ */
+export interface PluginFacts {
+  id: string;
+  isEnabled: boolean;
+  version: string;
+}
 
 /**
  * `plugin.inspect`: a package read and checked, nothing installed and
@@ -2293,6 +2408,11 @@ export interface SettingsView {
 }
 
 /**
+ * A changed setting's value, as `settings.get` writes it.
+ */
+export type ShownValue = number | boolean | string;
+
+/**
  * How many bytes a refused value held, and the most it may hold.
  */
 export interface SizeExceeded {
@@ -2328,6 +2448,9 @@ export type SortField = "added" | "name" | "size" | "state" | "checksum" | "posi
 export type StartWarning = {
   keys: string[];
   kind: "settings_pair_refused";
+} | {
+  kind: "builtin_category_set_aside";
+  names: string[];
 } | {
   kind: "config_not_private";
   path: string;
@@ -3087,6 +3210,13 @@ export class EngineApi {
    */
   engineSetLimits(params: EngineSetLimitsParams = {}): Promise<EngineLimits> {
     return this.caller.call("engine.setLimits", params) as Promise<EngineLimits>;
+  }
+
+  /**
+   * The engine's part of a diagnostics file: versions, uptime, counts, changed settings, plugins, and recent warnings; nothing of a job, no path, no secret.
+   */
+  engineDiagnostics(): Promise<DiagnosticsResult> {
+    return this.caller.call("engine.diagnostics") as Promise<DiagnosticsResult>;
   }
 
   /**

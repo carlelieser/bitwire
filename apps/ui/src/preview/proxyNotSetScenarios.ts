@@ -17,7 +17,7 @@ function seeds(now: number): Seed[] {
   const source = (name: string) => `https://downloads.example.com/${name}`;
   return [
     { name: PROXY_NOT_SET_NAMES.failed, input: source(PROXY_NOT_SET_NAMES.failed), state: "failed", totalBytes: GB, completedBytes: 0, error: NOT_SET },
-    { name: PROXY_NOT_SET_NAMES.waiting, input: source(PROXY_NOT_SET_NAMES.waiting), state: "waiting", totalBytes: GB, completedBytes: 300 * MB, retryAt: now + 95 },
+    { name: PROXY_NOT_SET_NAMES.waiting, input: source(PROXY_NOT_SET_NAMES.waiting), state: "waiting", totalBytes: GB, completedBytes: 300 * MB, retryAt: now + 95, lastError: NOT_SET },
   ];
 }
 

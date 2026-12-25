@@ -5,7 +5,7 @@
 use bw_core::api::job::{JobView, ProbeResult};
 use bw_core::bounded::{Label, Message};
 use bw_core::job::{Failure, JobErrorKind, State};
-use bw_core::ports::{DiskFull, JobRecord, Probe};
+use bw_core::ports::{DiskFull, JobRecord, Probe, RecordedFailure};
 use bw_core::segment::{BLOCK_SIZE, ShownBound, shown};
 use bw_core::text_bounds::{JobText, MAX_LABEL_BYTES, MAX_MESSAGE_BYTES};
 use serde_json::json;
@@ -23,7 +23,7 @@ fn failed() -> JobRecord {
 /// past its bound as it was given.
 fn given_long(job: JobRecord) -> JobRecord {
     JobRecord {
-        error_message: Some(Message::cut("é".repeat(MAX_MESSAGE_BYTES))),
+        failure: Some(RecordedFailure::said(Message::cut("é".repeat(MAX_MESSAGE_BYTES)))),
         mime: Some(Label::cut(format!("text/{}", "x".repeat(MAX_LABEL_BYTES)))),
         disk_full: Some(DiskFull {
             volume: Label::cut("v".repeat(MAX_LABEL_BYTES + 1)),
@@ -39,7 +39,7 @@ fn a_given_text_past_its_bound_is_cut_as_it_is_stored_and_named_in_the_view() {
 
     let view = serde_json::to_value(JobView::new(&job, |_| true)).expect("a view");
 
-    let message = job.error_message.as_deref().expect("a message");
+    let message = job.failure_message().expect("a message");
     assert_eq!(message.len(), MAX_MESSAGE_BYTES, "cut at a character");
     assert_eq!(job.mime.as_deref().map(str::len), Some(MAX_LABEL_BYTES));
     assert_eq!(view["cut"], json!(["errorMessage", "mime", "diskFullVolume"]));
@@ -59,7 +59,7 @@ fn a_cut_reason_is_not_named_while_no_error_is_shown() {
 fn a_cut_is_forgotten_when_its_text_is_replaced() {
     let mut job = given_long(failed());
 
-    job.error_message = Some(Message::cut("reset"));
+    job.failure = Some(RecordedFailure::said(Message::cut("reset")));
 
     assert!(!job.cut_texts().contains(JobText::ErrorMessage));
     assert!(job.cut_texts().contains(JobText::Mime));

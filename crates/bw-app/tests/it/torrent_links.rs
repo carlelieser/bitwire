@@ -116,7 +116,7 @@ async fn a_root_swapped_for_a_link_between_runs_stops_it_on_resume() {
         Some(JobErrorKind::FileExists),
         "{ended:?}"
     );
-    assert_eq!(ended.error_detail, Some(FailureDetail::FileInTheWay));
+    assert_eq!(ended.failure_detail(), Some(FailureDetail::FileInTheWay));
 }
 
 #[tokio::test(start_paused = true)]

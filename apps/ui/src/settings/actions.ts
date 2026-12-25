@@ -2,7 +2,7 @@
 
 import type { EngineApi } from "../engine/rpc.gen";
 import { reasonOf, withoutStop } from "../engine/errors";
-import { message } from "../i18n";
+import { sentence, type Words } from "../i18n";
 import { toasts, type ToastQueue } from "../components/toasts";
 import { loadAll } from "../jobs/sync";
 import { removedToast } from "../jobs/undo";
@@ -96,11 +96,11 @@ export async function revealDataFolder(shell: Pick<Shell, "revealDataFolder">): 
 }
 
 /** Why the welcome flow could not be run again; `undefined` when the shell took the request. */
-export async function runSetupAgain(shell: Pick<Shell, "runSetupAgain">): Promise<string | undefined> {
+export async function runSetupAgain(shell: Pick<Shell, "runSetupAgain">): Promise<Words | undefined> {
   try {
     await shell.runSetupAgain?.();
     return undefined;
   } catch (error) {
-    return message("settings-run-setup-failed", { reason: withoutStop(reasonOf(error)) });
+    return sentence("settings-run-setup-failed", { reason: withoutStop(reasonOf(error)) });
   }
 }

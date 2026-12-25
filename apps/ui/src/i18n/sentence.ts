@@ -71,6 +71,11 @@ export function sentenceFromIsolated(isolated: string): Sentence {
   return new Sentence(parts);
 }
 
+/** Text that stands alone but is not the app's, as a plugin's own message: all of it is one value, so the page sets it in a direction run of its own. */
+export function valueRun(text: string): Sentence {
+  return new Sentence([{ text, isValue: true }]);
+}
+
 /** The words one after another with a space between, each value still apart; plain text when none is a sentence. */
 export function joinWords(...words: readonly Words[]): Words {
   if (words.every((each) => typeof each === "string")) {

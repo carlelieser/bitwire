@@ -15,6 +15,7 @@ import { proxyNotSetScenarios } from "./proxyNotSetScenarios";
 import { startFailedScenarios } from "./startFailedScenarios";
 import { rerunScenarios } from "./rerunScenarios";
 import { startedElsewhereScenarios } from "./startedElsewhereScenarios";
+import { pairScenarios } from "./pairScenarios";
 import { proxyRefusalScenarios } from "./proxyRefusalScenarios";
 import { proxyScenarios } from "./proxyScenarios";
 import { retentionScenarios } from "./retentionScenarios";
@@ -216,6 +217,7 @@ export const SCENARIOS = {
   ...proxyNotSetScenarios(EVERYTHING),
   ...proxyScenarios(EVERYTHING),
   ...proxyRefusalScenarios(EVERYTHING),
+  ...pairScenarios(EVERYTHING),
   ...unknownOutcomeScenarios(EVERYTHING, FIRST_RUN),
   ...folderTrustScenarios(EVERYTHING),
   "limit-custom": { ...EVERYTHING, description: "The engine's download limit is 3 MB/s, which is no preset: the status bar says so, and the custom value starts from it.", settings: withDownloadLimit("3MB", { layer: "stored" }) },

@@ -129,7 +129,7 @@ async fn settled_or_owed(shared: &Shared, stopping: Option<&AtomicBool>) {
     let was_owed = shared.logins.owed.send_replace(true);
     if !was_owed {
         let warning = LoginWarning::CredentialsScrubOwed.to_string();
-        drop(shared.jobs.warnings.send(warning));
+        shared.jobs.warnings.send(warning);
     }
 }
 

@@ -4,8 +4,9 @@
 use bw_core::bounded::{Label, Message};
 use bw_core::category::Categories;
 use bw_core::ids::JobId;
+use bw_core::job::JobErrorKind;
 use bw_core::locator::Locator;
-use bw_core::ports::{AuthChallenge, DiskFull, FailureDetail, JobRecord};
+use bw_core::ports::{AuthChallenge, DiskFull, FailureDetail, JobRecord, RecordedFailure};
 use bw_core::time::Timestamp;
 use rusqlite::Row;
 
@@ -15,7 +16,7 @@ use crate::codec::{
 };
 use crate::swarm_options;
 
-pub const JOB_COLUMNS: &str = "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision, category, is_category_chosen, is_folder_by_category, error_challenge, completion_seq, ages_from, ageing_at, private_download";
+pub const JOB_COLUMNS: &str = "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision, category, is_category_chosen, is_folder_by_category, error_challenge, completion_seq, ages_from, ageing_at, retry_error_kind, private_download";
 
 const ID: Column = Column::new("jobs", "id", 0);
 const QUEUE: Column = Column::new("jobs", "queue_id", 1);
@@ -54,9 +55,7 @@ fn stored_job(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
     Ok(JobRecord {
         name: row.get(2)?,
         state: job_parsed(row, STATE, decode_state)?,
-        error_message: row.get::<_, Option<String>>(11)?.map(Message::cut),
-        error_detail: error_detail(row)?,
-        error_challenge: error_challenge(row)?,
+        failure: failure(row)?,
         disk_full: disk_full(row)?,
         total_bytes: row.get::<_, Option<i64>>(5)?.map(from_sql_int),
         completed_bytes: from_sql_int(row.get(6)?),
@@ -90,7 +89,7 @@ fn stored_choices(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
         has_seen_content_digest: row.get(21)?,
         is_file_replaced: job_parsed(row, OPTIONS, decode_file_replaced)?,
         // Any value but 0 reads as private, so a damaged row fails closed.
-        is_private_download: row.get::<_, i64>(31)? != 0,
+        is_private_download: row.get::<_, i64>(32)? != 0,
         conflict: job_parsed(row, OPTIONS, decode_conflict)?,
         context_revision: row.get(23)?,
         category: category(row)?,
@@ -111,6 +110,34 @@ fn category(row: &Row<'_>) -> rusqlite::Result<String> {
     }
     let (name, mime): (String, Option<String>) = (row.get(2)?, row.get(12)?);
     Ok(Categories::default().assign(&name, mime.as_deref()).to_owned())
+}
+
+/// The recorded failure, present exactly when `error_message` is: the other
+/// failure columns travel with it, so a stray one alone reads as none.
+fn failure(row: &Row<'_>) -> rusqlite::Result<Option<RecordedFailure>> {
+    let Some(message) = row.get::<_, Option<String>>(11)? else {
+        return Ok(None);
+    };
+    Ok(Some(RecordedFailure {
+        message: Message::cut(message),
+        detail: error_detail(row)?,
+        challenge: error_challenge(row)?,
+        retry_kind: retry_error_kind(row)?,
+    }))
+}
+
+fn retry_error_kind(row: &Row<'_>) -> rusqlite::Result<Option<JobErrorKind>> {
+    let name: Option<String> = row.get(31)?;
+    name.map(|name| {
+        JobErrorKind::from_name(&name).ok_or_else(|| {
+            corrupt(
+                Column::new("jobs", "retry_error_kind", 31),
+                row_job(row),
+                "it names no job error kind",
+            )
+        })
+    })
+    .transpose()
 }
 
 fn error_detail(row: &Row<'_>) -> rusqlite::Result<Option<FailureDetail>> {

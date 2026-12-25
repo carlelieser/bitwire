@@ -195,6 +195,7 @@ fn returning(job: &JobRecord, queues: &HashSet<QueueId>, default_queue: QueueId)
         job.state = State::Queued;
         job.started_at = None;
         job.retry_at = None;
+        job.failure = None;
     }
     job
 }

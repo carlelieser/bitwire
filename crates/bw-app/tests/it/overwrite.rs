@@ -93,7 +93,7 @@ async fn a_folder_with_the_name_is_never_replaced_and_the_part_is_kept() {
 
     let done = settled(&fixture, &job).await;
     assert_eq!(done.state, failed(JobErrorKind::FileExists));
-    assert_eq!(done.error_detail, Some(FailureDetail::FolderInTheWay));
+    assert_eq!(done.failure_detail(), Some(FailureDetail::FolderInTheWay));
     assert_eq!(fixture.storage.file(target().as_path()), None);
     assert_eq!(kept_part(&fixture).await, body()[..8]);
 }

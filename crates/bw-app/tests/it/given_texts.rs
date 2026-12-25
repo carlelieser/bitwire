@@ -32,7 +32,7 @@ async fn a_reason_past_its_bound_is_stored_cut_and_said_to_be() {
     let stored = fixture.state.job(id).await.expect("readable").expect("present");
     let logged = fixture.logged(id).await;
 
-    let message = stored.error_message.as_deref().expect("a reason");
+    let message = stored.failure_message().expect("a reason");
     assert_eq!(message.len(), MAX_MESSAGE_BYTES);
     assert_eq!(stored.cut_texts().names(), [JobText::ErrorMessage]);
     let failed = logged

@@ -62,7 +62,7 @@ impl Jobs {
         }
         let current = allowed(&job, change.event, change.command)?;
         if previous != current {
-            forget_the_last_state(&mut job);
+            forget_the_last_state(&mut job, current);
         }
         let before = edited(&mut job, change.edit);
         job.state = current;
@@ -158,6 +158,7 @@ impl Jobs {
                     previous,
                     current: job.state,
                     error: JobErrorView::of(&job),
+                    last_error: JobErrorView::retried(&job).map(Box::new),
                     at: now.wall,
                 };
                 self.events.publish(state);

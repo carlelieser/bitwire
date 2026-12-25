@@ -7,10 +7,10 @@ use crate::bounded::{Bounded, Label, Message};
 use crate::category::FolderKept;
 use crate::checksum::Checksum;
 use crate::ids::{JobId, QueueId, ResourceId};
-use crate::job::State;
+use crate::job::{JobErrorKind, State};
 use crate::locator::Locator;
 use crate::log::LoggedEntry;
-use crate::ports::{AuthChallenge, FailureDetail, JobConflict};
+use crate::ports::{AdapterFailure, AuthChallenge, FailureDetail, JobConflict};
 use crate::response::ProbeResponse;
 use crate::text_bounds::{CutTexts, JobText};
 use crate::time::Timestamp;
@@ -76,13 +76,9 @@ pub struct JobRecord {
     pub name: String,
     pub input: Locator,
     pub state: State,
-    /// What the engine said about the failure the job is in; `None` in
-    /// any other state, or when the failure came without a message.
-    pub error_message: Option<Message>,
-    /// What the failure the job is in was, beyond its kind, when known.
-    pub error_detail: Option<FailureDetail>,
-    /// How the server asked for the sign-in the job failed for, when it did.
-    pub error_challenge: Option<AuthChallenge>,
+    /// The failure the job is in, or the one it waits to retry; `None` with
+    /// neither, or when the failure came without a message.
+    pub failure: Option<RecordedFailure>,
     /// The revision of the job's sealed request context; its row opens
     /// only under this one.
     pub context_revision: u32,
@@ -161,15 +157,72 @@ pub struct JobRecord {
     pub swarm: SwarmOptions,
 }
 
+/// A job's last failure, kept, cleared and replaced as one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecordedFailure {
+    pub message: Message,
+    pub detail: Option<FailureDetail>,
+    pub challenge: Option<AuthChallenge>,
+    /// `None` for a failure the job is in, whose kind is in its state.
+    pub retry_kind: Option<JobErrorKind>,
+}
+
+impl RecordedFailure {
+    pub fn said(message: Message) -> Self {
+        Self {
+            message,
+            detail: None,
+            challenge: None,
+            retry_kind: None,
+        }
+    }
+
+    pub fn of(failure: AdapterFailure) -> Self {
+        Self {
+            message: Message::cut(failure.message),
+            detail: failure.detail,
+            challenge: failure.challenge.map(|challenge| *challenge),
+            retry_kind: None,
+        }
+    }
+
+    pub fn waited_after(failure: &AdapterFailure) -> Self {
+        Self {
+            message: Message::cut(failure.message.clone()),
+            detail: failure.detail,
+            challenge: failure.challenge.as_deref().cloned(),
+            retry_kind: Some(failure.kind),
+        }
+    }
+}
+
 impl JobRecord {
+    pub fn failure_message(&self) -> Option<&Message> {
+        self.failure.as_ref().map(|failure| &failure.message)
+    }
+
+    pub fn failure_detail(&self) -> Option<FailureDetail> {
+        self.failure.as_ref().and_then(|failure| failure.detail)
+    }
+
+    pub fn retry_kind(&self) -> Option<JobErrorKind> {
+        self.failure.as_ref().and_then(|failure| failure.retry_kind)
+    }
+
+    pub fn failure_challenge(&self) -> Option<&AuthChallenge> {
+        self.failure
+            .as_ref()
+            .and_then(|failure| failure.challenge.as_ref())
+    }
+
     /// Which texts a server or the system gave were cut as they were
     /// stored: what a store keeps with the job's options, beside the texts.
     pub fn cut_texts(&self) -> CutTexts {
         let mut cut = CutTexts::default();
-        let challenge = self.error_challenge.as_ref();
+        let challenge = self.failure_challenge();
         cut.note(
             JobText::ErrorMessage,
-            self.error_message.as_ref().is_some_and(Bounded::is_cut),
+            self.failure_message().is_some_and(Bounded::is_cut),
         );
         cut.note(JobText::Mime, self.mime.as_ref().is_some_and(Bounded::is_cut));
         let volume = self.disk_full.as_ref().is_some_and(|full| full.volume.is_cut());
@@ -184,17 +237,17 @@ impl JobRecord {
     /// Marks the texts `cut` names as cut: a stored job read back, whose
     /// texts are within their bounds but may have been cut to them.
     pub fn mark_cut(&mut self, cut: &CutTexts) {
-        if let Some(message) = &mut self.error_message {
-            message.mark(cut.contains(JobText::ErrorMessage));
+        if let Some(failure) = &mut self.failure {
+            failure.message.mark(cut.contains(JobText::ErrorMessage));
+            if let Some(challenge) = &mut failure.challenge {
+                challenge.origin.mark(cut.contains(JobText::Origin));
+            }
         }
         if let Some(mime) = &mut self.mime {
             mime.mark(cut.contains(JobText::Mime));
         }
         if let Some(full) = &mut self.disk_full {
             full.volume.mark(cut.contains(JobText::DiskFullVolume));
-        }
-        if let Some(challenge) = &mut self.error_challenge {
-            challenge.origin.mark(cut.contains(JobText::Origin));
         }
     }
 }

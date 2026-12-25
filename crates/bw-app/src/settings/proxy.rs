@@ -103,6 +103,7 @@ pub(super) fn conflict(settings: &Settings) -> Option<Conflict> {
         second: missing,
         reason: "is manual without",
         field: Some(field),
+        values: None,
     })
 }
 

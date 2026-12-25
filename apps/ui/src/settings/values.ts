@@ -1,9 +1,10 @@
 // What a settings field accepts before it is sent, and how values read.
 
 import type { SettingsView } from "../engine/rpc.gen";
+import type { Words } from "../i18n";
 
 /** A number to send, or why the text is not one. */
-export type Checked<Value> = { value: Value } | { problem: string };
+export type Checked<Value> = { value: Value } | { problem: Words };
 
 export function wholeNumber(text: string, min: number, max: number): Checked<number> {
   const trimmed = text.trim();

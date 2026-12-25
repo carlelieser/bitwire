@@ -166,7 +166,10 @@ async fn one_invalid_value_leaves_every_setting_as_it_was() {
         assert!(
             matches!(
                 result,
-                Err(AppError::InvalidInput(_) | AppError::Setting(_) | AppError::Folder(_))
+                Err(AppError::InvalidInput(_)
+                    | AppError::Pair { .. }
+                    | AppError::Setting(_)
+                    | AppError::Folder(_))
             ),
             "{change:?} gave {result:?}"
         );

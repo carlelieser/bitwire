@@ -50,6 +50,7 @@ has decided yet.
 | Proxies (F-2.5): system proxy and PAC through the OS, proxy sign-in, and Settings → Proxies | Proxies | MVP |
 | The OS origin marker (F-4.2, NFR-S6): quarantine with `kMDItemWhereFroms` on macOS, `Zone.Identifier` on Windows; private downloads keep the flag without the link | Origin marker | MVP |
 | Check F-7.3's private-download Accept clause that the saved file carries no origin link; it holds while no marker is written | The OS origin marker (row above) | MVP |
+| Checking on Linux whether a site's certificate was withdrawn (revocation), and showing "Certificate withdrawn" and "Certificate status unknown" there | #707 (held) | Unscheduled |
 
 ## API
 

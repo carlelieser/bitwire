@@ -646,6 +646,72 @@
         ],
         "type": "object"
       },
+      "ChangedSetting": {
+        "description": "A setting that differs from its default, shown as its kind allows\n(FEATURES F-7.3). A secret is never listed.",
+        "oneOf": [
+          {
+            "description": "A number, a switch, or a choice from a fixed list, with its value;\na size, a duration, or a speed is a number.",
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "shown": {
+                "const": "value",
+                "type": "string"
+              },
+              "value": {
+                "$ref": "#/components/schemas/ShownValue"
+              }
+            },
+            "required": [
+              "shown",
+              "key",
+              "value"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A list, with how many entries it holds.",
+            "properties": {
+              "count": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "key": {
+                "type": "string"
+              },
+              "shown": {
+                "const": "count",
+                "type": "string"
+              }
+            },
+            "required": [
+              "shown",
+              "key",
+              "count"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A path or free text: only that it changed.",
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "shown": {
+                "const": "changed",
+                "type": "string"
+              }
+            },
+            "required": [
+              "shown",
+              "key"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "CheckDuplicatesResult": {
         "description": "`job.checkDuplicates`'s result.",
         "properties": {
@@ -1102,6 +1168,81 @@
         },
         "type": "array"
       },
+      "DiagnosticsCounts": {
+        "properties": {
+          "byState": {
+            "description": "The jobs in each state that has one, in a job's life order; every\njob is counted, and none is named.",
+            "items": {
+              "$ref": "#/components/schemas/StateCount"
+            },
+            "type": "array"
+          },
+          "categories": {
+            "description": "The built-in categories and the person's.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "queues": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "byState",
+          "queues",
+          "categories"
+        ],
+        "type": "object"
+      },
+      "DiagnosticsResult": {
+        "description": "`engine.diagnostics`'s result. Its order follows the engine's state\nalone, so the same state gives the same bytes.",
+        "properties": {
+          "changedSettings": {
+            "description": "The settings whose value in effect differs from their default, in\nthe order `settings.get` lists them.",
+            "items": {
+              "$ref": "#/components/schemas/ChangedSetting"
+            },
+            "type": "array"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/DiagnosticsCounts"
+          },
+          "engine": {
+            "$ref": "#/components/schemas/EngineFacts"
+          },
+          "plugins": {
+            "description": "Every installed plugin, by id.",
+            "items": {
+              "$ref": "#/components/schemas/PluginFacts"
+            },
+            "type": "array"
+          },
+          "warnings": {
+            "description": "The engine's latest warnings, oldest first, each cut to 512 bytes:\na host written `[host]`, the home folder `~`.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "warningsDropped": {
+            "description": "How many warnings since the engine started are older than those.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "engine",
+          "counts",
+          "changedSettings",
+          "plugins",
+          "warnings",
+          "warningsDropped"
+        ],
+        "type": "object"
+      },
       "DiskFullView": {
         "description": "The volume a `disk_full` pause found full.",
         "properties": {
@@ -1198,6 +1339,31 @@
           "control"
         ],
         "type": "string"
+      },
+      "EngineFacts": {
+        "properties": {
+          "schemaVersion": {
+            "description": "The schema of the engine's database.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "uptimeSeconds": {
+            "description": "Whole seconds since the engine started.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "schemaVersion",
+          "uptimeSeconds"
+        ],
+        "type": "object"
       },
       "EngineLimits": {
         "description": "The engine's limits in effect: what `engine.setLimits` answers.",
@@ -1406,6 +1572,17 @@
               "integer",
               "null"
             ]
+          },
+          "pair": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PairRefusal"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`invalid_input` of a write that leaves two settings checked\ntogether disagreeing: the other one, and where its value comes from."
           },
           "path": {
             "description": "`invalid_input` with a request option's or a category's `field`, a\njob's `downloadLimit`, or `data.allowed`, and `invalid_params` with\n`field` `key`: where in the params the refused value is, such as\n`inputs[1].options.headers[0].value`, `categories.user[2].name`,\n`inputs[3].key`, or a setting's key; never the value.",
@@ -1713,6 +1890,16 @@
           {
             "const": "untrusted_certificate",
             "description": "The server's certificate does not chain to a trusted root.",
+            "type": "string"
+          },
+          {
+            "const": "revoked_certificate",
+            "description": "The authority that issued the server's certificate withdrew it. No\nhost in `tls.insecure_hosts` overrides this.",
+            "type": "string"
+          },
+          {
+            "const": "revocation_unknown",
+            "description": "The system's verifier could not tell whether the server's\ncertificate was withdrawn, and failed the check.",
             "type": "string"
           },
           {
@@ -2290,7 +2477,7 @@
         "type": "string"
       },
       "JobStateEvent": {
-        "description": "`job.state`: one change of a job's state. Each change is told once, in\nthe order it happened, and each `previous` is the `current` of the\nchange before it; a client acts on `name`, `previous`, `current` and\n`error`, never on the state of `job`.",
+        "description": "`job.state`: one change of a job's state. Each change is told once, in\nthe order it happened, and each `previous` is the `current` of the\nchange before it; a client acts on `name`, `previous`, `current`,\n`error` and `lastError`, never on the state of `job`.",
         "properties": {
           "current": {
             "$ref": "#/components/schemas/JobState",
@@ -2320,6 +2507,17 @@
               }
             ],
             "description": "The latest view of the job, as it is when the event is sent and not\nas it was at the change: a later change may have moved it on. Absent\nonce the job is gone."
+          },
+          "lastError": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobErrorView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the change recorded about the failure the job waits to retry:\npresent exactly when `current` is `waiting` for a retry after a\nfailure, as the job's `lastError` is. Never read it from `job`."
           },
           "name": {
             "description": "The job's display name at the change, so a client can tell of it\neven when the job is gone by the time it is told.",
@@ -2562,6 +2760,17 @@
           "isPrivate": {
             "description": "A private download (FEATURES F-7.3), as chosen when it was added.\nAbsent when false.",
             "type": "boolean"
+          },
+          "lastError": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobErrorView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The failure the job waits to retry: set exactly while `state` is\n`waiting` with `retryAt` set after a failed attempt. Absent for a\nwait for the network, and for a job stored before it was kept."
           },
           "log": {
             "anyOf": [
@@ -3491,6 +3700,45 @@
         },
         "type": "object"
       },
+      "PairMember": {
+        "description": "One key of a pair, with its value as `settings.get` shows it.",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SettingSource"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "value",
+          "source"
+        ],
+        "type": "object"
+      },
+      "PairRefusal": {
+        "description": "The member of a pair of keys that a refused write was checked against,\nand where its value comes from (`data.pair` of an `invalid_input`\nerror). `keys` are the pair in the order its rule reads them: the\nfirst must not be longer than, or as long as, the second.",
+        "properties": {
+          "keys": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "other": {
+            "$ref": "#/components/schemas/PairMember"
+          }
+        },
+        "required": [
+          "keys",
+          "other"
+        ],
+        "type": "object"
+      },
       "PausedReason": {
         "description": "Why a job is paused. Resume scopes match on it, so `engine.resumeAll`\nnever resumes a job the user paused individually.",
         "oneOf": [
@@ -3595,6 +3843,26 @@
       },
       "PluginDone": {
         "description": "What `plugin.install`, `plugin.uninstall`, `plugin.enable`,\n`plugin.disable`, `plugin.grant`, and `plugin.revoke` answer: `{}`.",
+        "type": "object"
+      },
+      "PluginFacts": {
+        "description": "An installed plugin: its id, its version, and whether it is on.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "isEnabled": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "isEnabled"
+        ],
         "type": "object"
       },
       "PluginInspectResult": {
@@ -5375,6 +5643,23 @@
         ],
         "type": "object"
       },
+      "ShownValue": {
+        "anyOf": [
+          {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "description": "A choice's name, or a size, a duration, or a speed as text.",
+            "type": "string"
+          }
+        ],
+        "description": "A changed setting's value, as `settings.get` writes it."
+      },
       "SizeExceeded": {
         "description": "How many bytes a refused value held, and the most it may hold.",
         "properties": {
@@ -5508,6 +5793,26 @@
             "required": [
               "kind",
               "keys"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A built-in category has the name of one of the person's, so it is\nnot in use, nor listed, until the clash is gone; `names` are the\nperson's category names that clash. Both lists stay stored.",
+            "properties": {
+              "kind": {
+                "const": "builtin_category_set_aside",
+                "type": "string"
+              },
+              "names": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "kind",
+              "names"
             ],
             "type": "object"
           },
@@ -5792,6 +6097,19 @@
       },
       "summary": "Sets the engine's download limit, which applies to running jobs at once.",
       "x-scope": "control"
+    },
+    {
+      "name": "engine.diagnostics",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/DiagnosticsResult"
+        }
+      },
+      "summary": "The engine's part of a diagnostics file: versions, uptime, counts, changed settings, plugins, and recent warnings; nothing of a job, no path, no secret.",
+      "x-scope": "admin"
     },
     {
       "name": "engine.shutdown",

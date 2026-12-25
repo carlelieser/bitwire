@@ -2,6 +2,7 @@
 //! (FEATURES §5 "Tray and menu bar").
 
 mod act;
+pub mod built;
 pub mod click;
 pub mod face;
 mod glyph;

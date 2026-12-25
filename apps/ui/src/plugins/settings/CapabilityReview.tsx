@@ -7,9 +7,9 @@ import { Bell, Cable, Database, FilePen, FileSearch, FolderOpen, Globe, KeyRound
 import { type Component, For, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
 
-import { Checkbox, InlineAlert } from "../../components";
+import { Checkbox, InlineAlert, Prose } from "../../components";
 import type { CapabilityView } from "../wire";
-import { capabilitySentence, lowerFirst, understanding } from "./sentences";
+import { capabilityWords, consentWarning, understandingWords } from "./capabilityWords";
 
 const ICONS: Readonly<Record<CapabilityView["name"], Component<{ size: number; "aria-hidden": boolean }>>> = {
   network: Globe,
@@ -30,7 +30,9 @@ function CapabilityLine(props: { capability: CapabilityView }) {
   return (
     <li class="plugin-review-row">
       <Dynamic component={ICONS[props.capability.name]} size={16} aria-hidden={true} />
-      <span class="plugin-review-sentence">{capabilitySentence(props.capability)}</span>
+      <span class="plugin-review-sentence">
+        <Prose text={capabilityWords(props.capability)} />
+      </span>
       <Show when={props.capability.state === "unavailable"}>
         <span class="plugin-chip">Not available on this device</span>
       </Show>
@@ -56,13 +58,14 @@ export function CapabilityList(props: { label: string; capabilities: readonly Ca
 
 /** The high-risk warning and its checkbox; nothing when no capability is high-risk. */
 export function HighRiskConsent(props: { pluginName: string; capabilities: readonly CapabilityView[]; isUnderstood: boolean; onChange: (isUnderstood: boolean) => void }) {
-  const risky = () => props.capabilities.filter((capability) => capability.risk === "high").map((capability) => lowerFirst(capabilitySentence(capability)));
-  const line = () => understanding(props.capabilities);
+  const line = () => understandingWords(props.capabilities);
   return (
     <Show when={line()}>
       {(label) => (
         <>
-          <InlineAlert severity="warning">{`High risk: ${props.pluginName} can ${new Intl.ListFormat("en", { type: "conjunction" }).format(risky())}.`}</InlineAlert>
+          <InlineAlert severity="warning">
+            <Prose text={consentWarning(props.pluginName, props.capabilities)} />
+          </InlineAlert>
           <Checkbox label={label()} isChecked={props.isUnderstood} onChange={props.onChange} />
         </>
       )}
@@ -71,4 +74,4 @@ export function HighRiskConsent(props: { pluginName: string; capabilities: reado
 }
 
 /** Whether the confirm may be pressed: no high-risk capability, or one the person said they understand. */
-export const isConsented = (capabilities: readonly CapabilityView[], isUnderstood: boolean) => isUnderstood || understanding(capabilities) === undefined;
+export const isConsented = (capabilities: readonly CapabilityView[], isUnderstood: boolean) => isUnderstood || understandingWords(capabilities) === undefined;

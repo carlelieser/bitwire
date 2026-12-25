@@ -52,6 +52,7 @@ impl AppError {
             | Self::Retention(_)
             | Self::Setting(_)
             | Self::Proxy { .. }
+            | Self::Pair { .. }
             | Self::NameTaken(_)
             | Self::NamesExhausted(_)
             | Self::FolderClaimed { .. }

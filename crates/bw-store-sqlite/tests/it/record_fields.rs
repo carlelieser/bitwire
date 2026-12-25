@@ -13,7 +13,9 @@ use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Failure, JobErrorKind, State};
 use bw_core::locator::Locator;
 use bw_core::path::ConflictPolicy;
-use bw_core::ports::{AuthChallenge, AuthScheme, DiskFull, FailureDetail, JobRecord, StatePort, StateWrite};
+use bw_core::ports::{
+    AuthChallenge, AuthScheme, DiskFull, FailureDetail, JobRecord, RecordedFailure, StatePort, StateWrite,
+};
 use bw_core::time::Timestamp;
 use bw_core::torrent::{Ratio, SeedLimit, SeedStop, Seeding, SwarmOptions};
 use bw_store_sqlite::SqliteStore;
@@ -28,12 +30,15 @@ fn failed(job: &mut JobRecord) {
         kind: JobErrorKind::Network,
         failed_step: None,
     });
-    job.error_message = Some(Message::cut("request to example.com failed: reset"));
-    job.error_detail = Some(FailureDetail::CredentialsUnavailable);
-    job.error_challenge = Some(AuthChallenge {
-        origin: OriginText::cut("https://files.example.com"),
-        schemes: vec![AuthScheme::Basic, AuthScheme::Digest],
-        realm: Some("Files".to_owned()),
+    job.failure = Some(RecordedFailure {
+        message: Message::cut("request to example.com failed: reset"),
+        detail: Some(FailureDetail::CredentialsUnavailable),
+        challenge: Some(AuthChallenge {
+            origin: OriginText::cut("https://files.example.com"),
+            schemes: vec![AuthScheme::Basic, AuthScheme::Digest],
+            realm: Some("Files".to_owned()),
+        }),
+        retry_kind: None,
     });
     job.disk_full = Some(DiskFull {
         volume: Label::cut("Backup"),

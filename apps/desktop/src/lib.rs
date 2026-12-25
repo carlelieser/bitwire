@@ -43,7 +43,7 @@ pub use first_showing::{
 pub use launch::{on_dropped, on_first_start, on_second_start};
 pub use tray_host::{SystemTrayHost, TrayHost};
 pub use tray_watch::TrayWatch;
-pub use window::{Dock, on_window_event, run_setup_again, toggle};
+pub use window::{Dock, on_window_event, run_setup_again, shows_tray, toggle};
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -209,16 +209,16 @@ fn builder_for(given: activation::Given) -> tauri::Builder<tauri::Wry> {
 }
 
 /// Starts what runs beside the windows, once the app is set up: the start's
-/// own links and files first, then this start's first showing of the main
-/// window, then the shell's services.
+/// own links and files first, then the tray icon, the shell's services, and
+/// this start's first showing of the main window.
 fn start_services(app: &mut tauri::App, argv: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     launch::on_first_start(app.handle(), argv);
-    first_showing::before_first_appearance(app.handle(), Arc::new(SystemTrayHost::watch()));
+    let built = tray::start(app.handle());
     login_item::refresh_at_start(app.handle());
     update::start(app.handle());
     notify::start(app.handle());
     clipboard::start(app.handle());
-    Ok(tray::start(app.handle())?)
+    tray::built::follow_host(app.handle(), built, || Arc::new(SystemTrayHost::watch()))
 }
 
 /// The main window first shows once its page has loaded; this runs on the

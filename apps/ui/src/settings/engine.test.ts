@@ -2,6 +2,7 @@ import { createRoot } from "solid-js";
 import { describe, expect, it } from "vitest";
 
 import { EngineError, LinkError } from "../engine/errors";
+import { plain } from "../i18n";
 import { type AllowedValues, EngineApi } from "../engine/rpc.gen";
 import type { EngineNotification, EngineTransport } from "../engine/transport";
 import { createEngineSettings } from "./engine";
@@ -35,8 +36,8 @@ describe("engine settings", () => {
     send({ method: "settings.changed", params: { seq: 1, settings: { "connections.per_job": 8 } } });
 
     const said = await settings.patch({ "connections.per_job": 99 });
-    expect(said?.text).toMatch(/^Bitwire couldn't save .+: /);
-    expect(said?.text).not.toContain("connections.per_job");
+    expect(plain(said?.text ?? "")).toMatch(/^Bitwire couldn't save .+: /);
+    expect(plain(said?.text ?? "")).not.toContain("connections.per_job");
     expect(said).toMatchObject({ isUnknown: false, canRetry: false });
     expect(settings.view()?.["connections.per_job"]).toBe(8);
     await settings.reset();
