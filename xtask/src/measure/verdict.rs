@@ -25,45 +25,70 @@ pub struct Outcome {
     pub figure: String,
     pub target: &'static str,
     pub is_met: bool,
+    /// Why it is not met, when the figure alone does not say.
+    pub note: Option<&'static str>,
 }
 
 /// Where and how a run was made, as its result lines record it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Conditions {
     pub commit: String,
+    pub engine: String,
     pub date: String,
     pub host: String,
     pub setup: String,
 }
 
+/// The rate in the window `from` to `to`: whole bits, and the time they took.
+fn window_bits(from: &Tick, to: &Tick) -> (u128, Duration) {
+    let bits = u128::from(to.completed.saturating_sub(from.completed)) * 8;
+    (bits, to.at - from.at)
+}
+
+fn mbit_per_second(bits: u128, elapsed: Duration) -> f64 {
+    bits as f64 / elapsed.as_secs_f64() / 1e6
+}
+
+/// SPEC §6.1's rate: at least 950 Mbit/s.
+fn is_at_rate(bits: u128, elapsed: Duration) -> bool {
+    bits * 1_000_000_000 >= 950_000_000 * elapsed.as_nanos()
+}
+
 /// NFR-P1: at least 950 Mbit/s over the middle 60 s.
 pub fn throughput(ticks: &[Tick]) -> Result<Outcome, String> {
     let (from, to) = middle(ticks)?;
-    let elapsed = to.at - from.at;
-    let bits = u128::from(to.completed - from.completed) * 8;
-    let rate = bits as f64 / elapsed.as_secs_f64() / 1e6;
+    let (bits, elapsed) = window_bits(&from, &to);
     Ok(Outcome {
         criterion: "NFR-P1",
-        figure: format!("{rate:.1} Mbit/s over the middle {:.0} s", elapsed.as_secs_f64()),
+        figure: format!(
+            "{:.1} Mbit/s over the middle {:.0} s",
+            mbit_per_second(bits, elapsed),
+            elapsed.as_secs_f64()
+        ),
         target: "≥ 950 Mbit/s",
-        is_met: bits * 1_000_000_000 >= 950_000_000 * elapsed.as_nanos(),
+        is_met: is_at_rate(bits, elapsed),
+        note: None,
     })
 }
 
-/// NFR-P3: engine CPU at most 40% of one core over the middle 60 s.
+/// NFR-P3: engine CPU at most 40% of one core over the middle 60 s, while
+/// the same window moves at P1's rate: "at 1 Gbit/s" (SPEC §6.1).
 pub fn transfer_cpu(ticks: &[Tick]) -> Result<Outcome, String> {
     let (from, to) = middle(ticks)?;
-    let elapsed = to.at - from.at;
+    let (bits, elapsed) = window_bits(&from, &to);
     let spent = to.usage.cpu.saturating_sub(from.usage.cpu);
     let share = core_share(&from.usage, &to.usage, elapsed) * 100.0;
+    let is_rate_held = is_at_rate(bits, elapsed);
     Ok(Outcome {
         criterion: "NFR-P3",
         figure: format!(
-            "{share:.1}% of a core over the middle {:.0} s",
+            "{share:.1}% of a core at {:.1} Mbit/s over the middle {:.0} s",
+            mbit_per_second(bits, elapsed),
             elapsed.as_secs_f64()
         ),
-        target: "≤ 40% of one core",
-        is_met: spent.as_nanos() * 10 <= elapsed.as_nanos() * 4,
+        target: "≤ 40% of one core at ≥ 950 Mbit/s",
+        is_met: is_rate_held && spent.as_nanos() * 10 <= elapsed.as_nanos() * 4,
+        note: (!is_rate_held).then_some("not at rate"),
     })
 }
 
@@ -83,19 +108,22 @@ pub fn idle(ticks: &[Tick]) -> Result<[Outcome; 2], String> {
         figure: format!("{share:.3}% of a core over {:.0} s", elapsed.as_secs_f64()),
         target: "< 0.1% of one core over 60 s",
         is_met: spent.as_nanos() * 1000 < elapsed.as_nanos(),
+        note: None,
     };
     let rss = Outcome {
         criterion: "NFR-P5",
         figure: format!("{:.1} MB peak ({peak} bytes)", peak as f64 / 1e6),
         target: "< 40 MB",
         is_met: peak < 40_000_000,
+        note: None,
     };
     Ok([cpu, rss])
 }
 
 /// NFR-P9: the engine process's bytes written over the bytes the server
-/// sent, at most 1.01. A whole-process figure: it counts the database and
-/// the log as well as the file.
+/// sent, at most 1.01 and not under 1: a run that wrote less than it was
+/// sent measured nothing real. A whole-process figure: it counts the
+/// database and the log as well as the file.
 pub fn amplification(written: u64, sent: u64) -> Result<Outcome, String> {
     if sent == 0 {
         return Err("the server sent no bytes".into());
@@ -105,19 +133,25 @@ pub fn amplification(written: u64, sent: u64) -> Result<Outcome, String> {
         criterion: "NFR-P9",
         figure: format!("{ratio:.4} ({written} bytes written by the engine / {sent} sent)"),
         target: "≤ 1.01",
-        is_met: u128::from(written) * 100 <= u128::from(sent) * 101,
+        is_met: written >= sent && u128::from(written) * 100 <= u128::from(sent) * 101,
+        note: (written < sent).then_some("fewer bytes written than sent"),
     })
 }
 
 /// The row of `bench/results/v0.1.md` that records `outcome`.
 pub fn line(outcome: &Outcome, conditions: &Conditions) -> String {
-    let verdict = if outcome.is_met { "met" } else { "missed" };
+    let verdict = match (outcome.is_met, outcome.note) {
+        (true, _) => "met".to_owned(),
+        (false, Some(why)) => format!("not met: {why}"),
+        (false, None) => "not met".to_owned(),
+    };
     format!(
-        "| {} | {} | {} | {verdict} | {} | {} | {} | {}; engine run with --set {TLS_SETTING} |",
+        "| {} | {} | {} | {verdict} | {} | {} | {} | {} | {}; engine run with --set {TLS_SETTING} |",
         outcome.criterion,
         outcome.figure,
         outcome.target,
         conditions.commit,
+        conditions.engine,
         conditions.date,
         conditions.host,
         conditions.setup

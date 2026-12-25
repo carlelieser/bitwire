@@ -16,6 +16,14 @@ pub struct BenchServer {
     pub url: String,
 }
 
+/// What a finished server counted: body bytes sent for the content, and the
+/// most connections it had open at once.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Served {
+    pub bytes: u64,
+    pub peak_open: u64,
+}
+
 /// The content a run downloads: `size` bytes made from `seed`.
 #[derive(Clone, Copy, Debug)]
 pub struct Content {
@@ -45,20 +53,22 @@ impl BenchServer {
             .stdout(Stdio::piped())
             .spawn()
             .map_err(|error| format!("start {}: {error}", binary.display()))?;
-        let mut stdout = BufReader::new(child.stdout.take().expect("stdout is piped"));
-        let url = next_line(&mut stdout)?;
-        Ok(Self { child, stdout, url })
+        let stdout = BufReader::new(child.stdout.take().expect("stdout is piped"));
+        // From here every way out drops the server, which ends the process.
+        let mut server = Self {
+            child,
+            stdout,
+            url: String::new(),
+        };
+        server.url = next_line(&mut server.stdout)?;
+        Ok(server)
     }
 
-    /// Body bytes it sent for the content, once its stdin is closed.
-    pub fn finish(mut self) -> Result<u64, String> {
+    /// What it sent for the content, once its stdin is closed.
+    pub fn finish(mut self) -> Result<Served, String> {
         drop(self.child.stdin.take());
         let line = next_line(&mut self.stdout)?;
-        let counts: serde_json::Value =
-            serde_json::from_str(&line).map_err(|error| format!("bench server counts {line:?}: {error}"))?;
-        counts["sources"][PATH]["bytes"]
-            .as_u64()
-            .ok_or_else(|| format!("bench server counts {line:?} name no bytes for {PATH}"))
+        parse_counts(&line)
     }
 }
 
@@ -68,6 +78,18 @@ impl Drop for BenchServer {
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
+}
+
+/// The server's counts line: `{"sources":{"/bench.bin":{"bytes":…}},"peakOpen":…}`.
+pub fn parse_counts(line: &str) -> Result<Served, String> {
+    let counts: serde_json::Value =
+        serde_json::from_str(line).map_err(|error| format!("bench server counts {line:?}: {error}"))?;
+    let bytes = counts["sources"][PATH]["bytes"].as_u64();
+    let peak_open = counts["peakOpen"].as_u64();
+    bytes
+        .zip(peak_open)
+        .map(|(bytes, peak_open)| Served { bytes, peak_open })
+        .ok_or_else(|| format!("bench server counts {line:?} name no bytes for {PATH} or no peakOpen"))
 }
 
 /// The SHA-256 of `content`, as the server computes it.
