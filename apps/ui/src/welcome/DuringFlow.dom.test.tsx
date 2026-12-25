@@ -4,6 +4,7 @@
 import { fireEvent, screen } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
 
+import { RECONNECT_DELAYS_MS } from "../engine/reconnect";
 import { SCENARIOS } from "../preview/scenario";
 import { firstRunSettings } from "../preview/welcomeSettings";
 import { mountMainWindow } from "../testing/mainWindow";
@@ -52,6 +53,21 @@ describe("a request for a view during the flow", () => {
   });
 });
 
+describe("a request for a view during the flow, across Start failed and Restart engine", () => {
+  it("is still carried out when the flow ends", async () => {
+    const connection = { kind: "drops", afterMs: 1_000, recoversOn: RECONNECT_DELAYS_MS.length + 1 } as const;
+    const { showView, shellCalls } = await mountMainWindow({ ...SCENARIOS.welcome, connection });
+    showView("state:failed");
+    await vi.advanceTimersByTimeAsync(1_100 + RECONNECT_DELAYS_MS.reduce((sum, delay) => sum + delay, 0));
+    fireEvent.click(screen.getByRole("button", { name: "Restart engine" }));
+    await settleReads();
+
+    await skipSetup();
+
+    expect(lastView(shellCalls)).toBe("viewShown state:failed");
+  });
+});
+
 describe("a request for a download during the flow", () => {
   it("is carried out when the flow ends, and not before", async () => {
     const { engine, showJob } = await mountMainWindow(WITH_JOBS);
@@ -64,6 +80,23 @@ describe("a request for a download during the flow", () => {
     await skipSetup();
 
     expect(list).toHaveBeenCalledWith(expect.objectContaining({ ids: [job?.id] }));
+  });
+});
+
+describe("a request for a download while the main window shows", () => {
+  it("is not made again when the list starts over after a reconnect", async () => {
+    const { engine, showJob, reconnect } = await mountMainWindow(SCENARIOS.all);
+    const [job] = (await engine.jobList({ limit: 1 })).jobs;
+    const list = vi.spyOn(engine, "jobList");
+    const asked = () => list.mock.calls.filter(([params]) => params?.ids?.[0] === job?.id).length;
+
+    showJob(job?.id ?? "");
+    await settleReads();
+    expect(asked()).toBe(1);
+    await reconnect();
+    await settleReads();
+
+    expect(asked()).toBe(1);
   });
 });
 

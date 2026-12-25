@@ -122,7 +122,7 @@ export const SCENARIOS = {
   all: EVERYTHING,
   empty: { ...EVERYTHING, description: "No downloads, and none ever added.", jobs: () => ({ jobs: [], retrying: [], held: [] }), leftOver: null, hasHadJobs: false },
   welcome: FIRST_RUN,
-  "welcome-engine-stops": { ...FIRST_RUN, description: "First run, and the engine stops 3 s in: the welcome flow stays, with the engine-stopped banner and Restart engine over it.", connection: { kind: "drops", afterMs: 3_000 } },
+  "welcome-engine-stops": { ...FIRST_RUN, description: "First run, and the engine stops 3 s in and does not come back: the welcome flow stays, with the engine-stopped banner and Restart engine over it, until Start failed replaces it after about 7 s more.", connection: { kind: "drops", afterMs: 3_000 } },
   "welcome-policy": {
     ...EVERYTHING,
     description: "First run, and the managed policy fixes the download folder and sorting by category: step 2 shows both controls disabled with the policy's note.",
