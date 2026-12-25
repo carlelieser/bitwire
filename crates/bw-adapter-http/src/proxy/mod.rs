@@ -161,7 +161,8 @@ impl Connector {
 
     /// What a SOCKS5 proxy is asked to connect to: the name itself with
     /// remote DNS, which is then never looked up here; without it, the
-    /// first address of the name's lookup that names a host.
+    /// first address of the name's lookup that names a host, of which
+    /// [`connectable`] leaves at least one.
     async fn destination(
         &self,
         proxy: &ManualProxy,
@@ -176,8 +177,7 @@ impl Connector {
             return Ok(socks::Destination::Name(name.clone()));
         }
         let addresses = self.lookup.lookup(name).await.map_err(Unresolved)?;
-        let first = connectable(name, addresses)?.first().copied();
-        let address = first.ok_or_else(|| Unresolved(std::io::ErrorKind::NotFound.into()))?;
-        Ok(socks::Destination::Address(address))
+        let connectable = connectable(name, addresses)?;
+        Ok(socks::Destination::Address(connectable[0]))
     }
 }

@@ -175,6 +175,8 @@ async fn without_remote_dns_socks5_is_never_sent_an_unspecified_address() {
     assert_eq!(mixed.expect("the download completes"), BODY);
     let failure = unspecified.expect_err("no address is left to send");
     assert_eq!(failure.detail, Some(FailureDetail::UnresolvedHost));
+    let expected = format!("{UNSPECIFIED_NAME} resolved only to an unspecified address");
+    assert!(failure.message.contains(&expected), "{}", failure.message);
     let public = SocketAddr::from((PUBLIC, port));
     assert_eq!(through.proxy.asked(), [Asked::SocksAddress(public)]);
 }
