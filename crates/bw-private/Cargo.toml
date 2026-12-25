@@ -16,10 +16,13 @@ doctest = false
 # Reads accounts and groups (`getpwuid_r`, `getgrgid_r`), to tell a user's
 # own private group; already in the lock, so it adds no crate (A-140).
 nix = { version = "0.31", default-features = false, features = ["user"] }
-# `O_NOFOLLOW` for a client's reads, and Linux's extended attributes, which
-# hold its access lists; already in the lock (A-167). macOS's acl(3) calls
-# are not in it, so they are declared in `acl_macos.rs`.
+# Linux's extended attributes, which hold its access lists; already in the
+# lock (A-167). macOS's acl(3) calls are not in it, so they are declared in
+# `acl_macos.rs`.
 libc = "0.2"
+# The `*at` calls a checked folder reaches its entries with, no link
+# followed; already in the lock, so it adds no crate (#489).
+rustix = { version = "1", features = ["fs"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Threading"] }

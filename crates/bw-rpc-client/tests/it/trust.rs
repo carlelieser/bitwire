@@ -31,7 +31,7 @@ fn data_in(mode: u32) -> (tempfile::TempDir, PathBuf) {
 /// The refusal and reason `error` carries as a distrusted folder.
 fn folder_refusal(error: &std::io::Error) -> (Refusal, String) {
     match Distrust::of(error) {
-        Some(Distrust::Folder { refusal, reason }) => (*refusal, reason.clone()),
+        Some(Distrust::Folder { refusal, reason, .. }) => (*refusal, reason.clone()),
         other => panic!("not a refused folder: {other:?} ({error})"),
     }
 }

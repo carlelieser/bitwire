@@ -13,6 +13,7 @@ mod hidden_start;
 mod invalid_settings;
 mod job_file;
 mod job_inputs;
+mod kept_update;
 mod left_over;
 mod link;
 mod link_pace;

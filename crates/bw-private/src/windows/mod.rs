@@ -7,6 +7,7 @@
     reason = "security descriptors, and making things with them, have no safe wrapper"
 )]
 
+pub(crate) mod checked;
 pub(crate) mod file;
 mod read;
 mod sid;
@@ -32,8 +33,8 @@ use windows_sys::Win32::Storage::FileSystem::{
 pub use sid::{current_user_sid, process_user_sid};
 
 use crate::{
-    Found, Maker, Object, Owner, UserSid, is_owner_only_list, lets_others_write_list, owner_only_entries,
-    trusted_sids, verbatim,
+    Found, Maker, Object, Owner, UserSid, is_owner_only_list, is_trusted_link_owner, lets_others_write_list,
+    owner_only_entries, trusted_sids, verbatim,
 };
 
 /// The attributes a pipe is made with to be owner-only: `CreateNamedPipeW`'s
@@ -153,6 +154,16 @@ impl Maker for Native {
         })
     }
 
+    /// No reparse point (std calls one a link), and owned by the user.
+    fn is_own_made(&self, path: &Path) -> io::Result<bool> {
+        if !std::fs::symlink_metadata(path)?.is_dir() {
+            return Ok(false);
+        }
+        let owner = read::link_owner(&verbatim_wide(path)?)?;
+        let user = current_user_sid()?;
+        Ok(owner.is_some_and(|sid| sid == user))
+    }
+
     fn link_owner(&self, path: &Path) -> io::Result<Option<Owner>> {
         // std calls a junction a link too (a name-surrogate reparse point).
         if !std::fs::symlink_metadata(path)?.file_type().is_symlink() {
@@ -165,6 +176,18 @@ impl Maker for Native {
             Some(_) => Owner::Other,
             None => Owner::Missing,
         }))
+    }
+
+    fn is_trusted_link(&self, path: &Path) -> io::Result<bool> {
+        match std::fs::symlink_metadata(path) {
+            Ok(metadata) if !metadata.file_type().is_symlink() => return Ok(true),
+            Ok(_) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(true),
+            Err(error) => return Err(error),
+        }
+        let owner = read::link_owner(&verbatim_wide(path)?)?;
+        let user = current_user_sid()?;
+        Ok(owner.is_some_and(|sid| is_trusted_link_owner(sid.as_str(), user.as_str())))
     }
 
     /// The folders above are not checked on Windows (ARCHITECTURE §9.1).

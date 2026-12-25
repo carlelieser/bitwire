@@ -32,7 +32,7 @@ impl Refusal {
     /// The status a data folder refusal ends with; none for any other.
     pub fn data_folder_status(self) -> Option<u8> {
         match self {
-            Self::DataFolderForeign => Some(DATA_FOLDER_FOREIGN),
+            Self::DataFolderForeign | Self::ForeignLinkAbove => Some(DATA_FOLDER_FOREIGN),
             Self::DataFolderNotPrivate => Some(DATA_FOLDER_NOT_PRIVATE),
             Self::DataFolderUnkept => Some(DATA_FOLDER_UNKEPT),
             Self::OthersCanChange => Some(OTHERS_CAN_CHANGE),
@@ -65,7 +65,7 @@ impl Refused {
     pub fn sentence(&self, data: &Path, config: &Path) -> Option<String> {
         let kind = self.kind?;
         let (Some(Target::Config), Some(part)) = (self.target, self.part) else {
-            return kind.data_folder_sentence(data, &self.reason);
+            return kind.data_folder_sentence(data, Some(self));
         };
         let what = match part {
             Part::File => format!("its settings file, {}", config.display()),
@@ -131,6 +131,7 @@ mod tests {
     #[test]
     fn each_data_folder_refusal_has_its_status() {
         assert_eq!(Refusal::DataFolderForeign.data_folder_status(), Some(80));
+        assert_eq!(Refusal::ForeignLinkAbove.data_folder_status(), Some(80));
         assert_eq!(Refusal::DataFolderNotPrivate.data_folder_status(), Some(81));
         assert_eq!(Refusal::DataFolderUnkept.data_folder_status(), Some(82));
         assert_eq!(Refusal::OthersCanChange.data_folder_status(), Some(83));

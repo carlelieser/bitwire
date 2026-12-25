@@ -94,3 +94,38 @@ async fn a_refused_data_folder_is_the_product_owners_sentence_naming_the_folder(
     );
     assert_eq!((ran.code, ran.err), (3, sentence));
 }
+
+/// A link above the folder is told by the marked line's kind, and named by
+/// the path the CLI rebuilds from the folder it asked for and the link's
+/// depth, as the line holds no path; the folder itself, or the link its
+/// path ends in, is P-83's sentence (P-134, E1, E2).
+#[tokio::test(start_paused = true)]
+async fn a_link_of_another_users_above_the_folder_is_named_beside_it() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let data = dir.path().join("data");
+    let above = bw_core::exit::Refused {
+        depth: Some(1),
+        ..bw_core::exit::Refused::new(
+            Some(bw_core::exit::Refusal::ForeignLinkAbove),
+            "a link on the way to it is another user's",
+        )
+    };
+    let itself = "bitwired: refused: {\"kind\":\"data_folder_foreign\",\"reason\":\"it belongs to another user of this computer\"}\n";
+
+    let of_link = get_paused(&data, start(ended(80, &format!("{}\n", above.line())), 10)).await;
+    let of_folder = get_paused(&data, start(ended(80, itself), 10)).await;
+
+    let (data, link) = (data.display(), dir.path().display());
+    assert_eq!(
+        of_link.err,
+        format!(
+            "error: Bitwire can't use its data folder, {data}, because {link}, on the way to it, is a link another user of this computer controls. Choose a folder inside your home folder, or have that link removed.\n"
+        )
+    );
+    assert_eq!(
+        of_folder.err,
+        format!(
+            "error: Bitwire can't use its data folder, {data}, because it belongs to another user of this computer.\n"
+        )
+    );
+}

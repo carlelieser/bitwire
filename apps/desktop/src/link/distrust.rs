@@ -13,8 +13,9 @@ use super::Failure;
 
 /// The failure `error` carries, or none when it is no distrust.
 pub fn distrusted(error: &io::Error, data_dir: &Path) -> Option<Failure> {
-    let cause = match Distrust::of(error)? {
-        Distrust::Folder { refusal, reason } => refusal.data_folder_sentence(data_dir, reason)?,
+    let distrust = Distrust::of(error)?;
+    let cause = match distrust {
+        Distrust::Folder { refusal, .. } => refusal.data_folder_sentence(data_dir, distrust.marked().as_ref())?,
         Distrust::EngineNotYours { endpoint } => not_yours(endpoint),
     };
     Some(cause.into())
@@ -62,6 +63,7 @@ mod tests {
         let error = io::Error::from(Distrust::Folder {
             refusal: Refusal::DataFolderForeign,
             reason: "it belongs to another user of this computer".to_owned(),
+            depth: None,
         });
 
         let failure = distrusted(&error, Path::new(DATA)).expect("a distrust");

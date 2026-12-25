@@ -551,6 +551,7 @@ dependencies = [
  "bw-crash",
  "bw-engine",
  "bw-integrate",
+ "bw-private",
  "bw-rpc-client",
  "bw-testkit",
  "futures-lite",
@@ -883,6 +884,7 @@ version = "0.1.0-dev"
 dependencies = [
  "backtrace",
  "bw-core",
+ "bw-private",
  "plist",
  "serde",
  "serde_json",

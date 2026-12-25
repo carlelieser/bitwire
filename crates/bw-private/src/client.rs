@@ -1,51 +1,12 @@
 //! What a client checks before it reads what the engine left for it in
-//! the data folder (A-167): the folder, by the engine's own walk with
-//! nothing made or repaired, and each file, opened without following a
-//! link and read back from the open file.
+//! the data folder (A-167): the folder is a [`CheckedFolder`], the
+//! engine's own walk with nothing made or repaired (#489), and each file is
+//! opened through it, never through a link, and read only when it is the
+//! user's own owner-only regular file.
 
-use std::fs::File;
-use std::io;
-use std::path::{Path, PathBuf};
+use std::io::{self, Read};
 
-use crate::{Maker, Native, Object, Owner, Refusal, Verdict, decide, is_safe_from};
-
-/// Checks the data folder at `path` as the engine's start does
-/// ([`crate::ensure_dir_private`]), making and repairing nothing: none
-/// when it is not there, for the engine to make; else its path with every
-/// link resolved. One others may only read passes, as the engine that
-/// owns it repairs it; every refusal is the engine's.
-pub fn check_dir_private(path: &Path) -> Result<Option<PathBuf>, Refusal> {
-    check_dir_with(&Native, path)
-}
-
-pub(crate) fn check_dir_with(maker: &impl Maker, path: &Path) -> Result<Option<PathBuf>, Refusal> {
-    let protection = maker.protection(Object::Folder).map_err(Refusal::NotPrivate)?;
-    let path = std::path::absolute(path).map_err(Refusal::NotPrivate)?;
-    if let Some(above) = path.ancestors().skip(1).find(|above| above.is_dir()) {
-        is_safe_from(maker, above)?;
-    }
-    match maker.link_owner(&path) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(Refusal::NotPrivate(error)),
-        Ok(None | Some(Owner::User)) => {}
-        Ok(Some(Owner::Other)) => return Err(Refusal::ForeignOwner),
-        Ok(Some(Owner::Missing)) => return Err(Refusal::NotKept),
-    }
-    let path = match std::fs::canonicalize(path) {
-        Ok(path) => path,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(Refusal::NotPrivate(error)),
-    };
-    if let Some(above) = path.parent() {
-        is_safe_from(maker, above)?;
-    }
-    match decide(maker.folder(&path, &protection).map_err(Refusal::NotPrivate)?) {
-        Verdict::Refuse => Err(Refusal::ForeignOwner),
-        Verdict::Changeable => Err(Refusal::OthersCanChange),
-        Verdict::Unkept => Err(Refusal::NotKept),
-        Verdict::Leave | Verdict::Repair => Ok(Some(path)),
-    }
-}
+use crate::{CheckedFolder, Owner};
 
 /// What the system says of a file opened without following a link.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,16 +18,17 @@ pub struct FileStat {
     pub is_private: bool,
 }
 
-/// Why [`open_private_file`] refused a file.
+/// Why [`read_private`] refused a file.
 #[derive(Debug)]
 pub enum FileRefusal {
-    /// A link, a pipe, a folder or a device.
+    /// A link, a pipe, a folder or a device; or, as the checked folder
+    /// opens it, one not the user's.
     NotAFile,
     /// Another user's, or of no owner.
     NotUsers,
     /// Open to others.
     NotPrivate,
-    /// It could not be opened or read back; `NotFound` when it is not there.
+    /// It could not be opened or read; `NotFound` when it is not there.
     Unread(io::Error),
 }
 
@@ -95,11 +57,25 @@ pub fn decide_file(stat: FileStat) -> Result<(), FileRefusal> {
     Ok(())
 }
 
-/// Opens the file at `path` for reading, never through a link and never
-/// waiting on a pipe, and refuses it unless what was opened passes
-/// [`decide_file`].
-pub fn open_private_file(path: &Path) -> Result<File, FileRefusal> {
-    let file = crate::native_file::open(path)?;
+/// What the file `name` in `folder` holds, opened as
+/// [`CheckedFolder::open_file`] opens it, and refused unless what was
+/// opened passes [`decide_file`].
+pub fn read_private(folder: &CheckedFolder, name: &str) -> Result<Vec<u8>, FileRefusal> {
+    let mut file = folder.open_file(name).map_err(refused_open)?;
     decide_file(crate::native_file::stat(&file).map_err(FileRefusal::Unread)?)?;
-    Ok(file)
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).map_err(FileRefusal::Unread)?;
+    Ok(bytes)
+}
+
+/// A link the open did not follow, or what the checked folder refused as
+/// not the user's own file, which it says with no system error; any other
+/// error, a file not there or one this user may not open, as it is.
+fn refused_open(error: io::Error) -> FileRefusal {
+    let is_not_own = error.kind() == io::ErrorKind::PermissionDenied && error.raw_os_error().is_none();
+    if is_not_own || crate::native_file::is_link_refused(&error) {
+        FileRefusal::NotAFile
+    } else {
+        FileRefusal::Unread(error)
+    }
 }

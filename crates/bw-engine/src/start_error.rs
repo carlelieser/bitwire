@@ -170,6 +170,7 @@ impl StartError {
     /// (`own_path::in_full`).
     pub fn refused(&self) -> exit::Refused {
         let kind = match self {
+            Self::DataFolder { refusal, .. } => return refusal.marked(),
             Self::ConfigFile(_) => Some(Refusal::InvalidConfigFile),
             Self::ConfigOpen { part, .. } => return exit::Refused::config(*part, OTHERS_CHANGE),
             other => Refusal::of_status(i32::from(other.exit_code())),

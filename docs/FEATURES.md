@@ -471,7 +471,9 @@ Bearer), TLS insecure opt-out (explicit, per host).
   `job.refreshSource` link that holds them is refused, and while a job
   has credentials, so is one on another origin. A job added before
   this keeps its link's login only until the engine next opens or tries
-  it, which moves the login into its credentials.
+  it, which moves the login into its credentials and then clears the old
+  copy from the engine's files and its pre-upgrade backups (ARCHITECTURE
+  §7.3).
 - **Upgrades.** Credentials of an `http` link also go where a redirect
   only upgrades it: `https` on the same host, both on their scheme's
   default port (`http://host/` to `https://host/`). No other origin gets
@@ -2073,8 +2075,11 @@ the code and data.
 | `⌘/Ctrl+C` | Copy URL(s) |
 | `⌘/Ctrl+E` | Edit |
 
-With two or more rows selected, the detail pane shows "{n} selected",
-combined size and progress, and buttons for every applicable action.
+With two or more rows selected, the detail pane shows "{n} selected" ({n} in the
+system's number format), combined size and progress, and buttons for every
+applicable action, in the context menu's order and groups, with **Cancel…** and
+**Remove…** last; those that don't fit its width go into a **More** menu button
+at the end, and none is left out.
 
 **Row action button:** one icon button at the end of the State column,
 visible while the row is hovered, focused, or selected:
@@ -2248,7 +2253,8 @@ are not updated until scrolled into view.
    for batch, Done, or Failed with reason.
 5. **Details**: Folder (path, **Reveal**), URL (**Copy**), Queue, Category,
    Added, Completed, Type (MIME), Resumable (Yes or No, from range support).
-   With `folderKept`, an info line under the folder: "Saved here: the
+   The Folder row's **Reveal** shows the job's file, as the row's does, so it
+   is off while the job has no folder or no file to show. With `folderKept`, an info line under the folder: "Saved here: the
    {category} category's folder path would be too long." ({category} the
    category's label, else its id)
 6. **Plugin panels** (v0.2): one section per plugin `jobPanels` entry whose

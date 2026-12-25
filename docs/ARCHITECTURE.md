@@ -159,8 +159,11 @@ Platform layer: `bw-private` makes folders, files and pipes owner-only, checks
 and repairs a folder already there, and reads each back; nothing else. It sits
 below Core, for operating-system primitives: it depends on no workspace crate,
 only std, `windows-sys` on Windows and `nix` (its `user` feature) on Unix;
-Core, the adapters, `bw-rpc`, `bw-rpc-client` and `bw-engine` may depend on it,
-and only `bw-engine` does. What is owner-only, what
+Core, the adapters, `bw-rpc`, the client layer, the composition root and the
+executables may depend on it (an executable may, as no edge to a crate that
+depends on nothing reaches past a layer), and `bw-engine`, `bw-crash` and the
+desktop shell do, for the data folder each checks itself (§9.1). What is
+owner-only, what
 becomes of a folder already there, and the Windows long-path prefix are pure
 functions in it, tested on every system. The `bw-core` domain crate itself
 stays free of I/O and does not use it.
@@ -1144,17 +1147,40 @@ link to a site they were not given for; reading them needs the credential
 store, whose failure is the error returned.
 
 A job stored before a link's user name and password moved into its
-credentials still holds them in its link. As the engine opens, a pass
-apart from its start moves each into the job's sealed context, unless it
-has credentials of its own, strips the link, bumps the context revision,
-in one commit, and then purges the store's files; it stops at the first
-job the credential store does not answer for. An attempt moves its own
+credentials still holds them in its link. Before `Engine::start` returns,
+the engine moves each into the job's sealed context, unless it has
+credentials of its own: it strips the link and bumps the context revision
+in one commit, which also writes the engine mark `credentials.scrub_owed`
+([§8.1](#81-engine-state-sqlite)). The pass's credential work shares one
+10 s deadline on the engine clock (A-105). It stops at the first job the
+credential store does not answer for, or at the deadline. The logins left
+stay in their links, are counted in the typed warning
+`link_logins_not_moved {count}`, and are moved at the next start. Jobs
+without a stored login are served as usual. An attempt moves its own
 job's login before it plans a request, and fails with
 `credentials_unavailable` while the store does not answer, sending
-nothing; the login then stays only in the stored link, and every view,
-event, and message shows the link without it. A login no job could send
-is dropped with it. The pre-migration copy of the database is left as it
-was.
+nothing; the login then stays only in the stored link. Every view, event,
+message, and `Debug` format shows the link without it: `Debug` shows the
+user as `Some(<redacted>)` or `None` and the password as `<redacted>`. A
+login no job could send is dropped with it.
+
+After a move commits, the engine settles the store's files in this order:
+1. A checked `wal_checkpoint(TRUNCATE)`, retried after 100 ms, 400 ms and
+   1.6 s on the engine clock.
+2. The purge.
+3. A scrub of each pre-migration copy `bitwire.db.pre-<N>`. The moved jobs'
+   links there are stripped, and their sealed context and revision are
+   replaced with the live ones, so a restored copy still signs in. Then
+   the copy gets a checked TRUNCATE and a VACUUM. The copy is never
+   deleted.
+
+The mark is cleared only when all three succeed. Otherwise the start goes
+on and the scrub is owed, with the typed warning
+`credentials_scrub_owed`. It is tried again at each checkpoint interval,
+at a clean exit, and at the next start. A copy written before schema 13
+has no context revision, so a restore of it opens with the job's context
+unreadable. The freed blocks of the file system and the drive stay out of
+reach ([§8.1](#81-engine-state-sqlite)).
 
 ### 7.4 Bandwidth control
 
@@ -1595,8 +1621,18 @@ implementations where available.
   `wal_checkpoint(TRUNCATE)`, and so does every open, for a commit a crash
   cut off before its checkpoint. The old context then leaves the database
   file and the WAL before the commit returns; a commit that only adds a
-  row leaves the WAL to the idle checkpoint. Backups written before the
-  delete still hold it, sealed. `secure_delete` costs nothing measurable
+  row leaves the WAL to the idle checkpoint. A checkpoint that cannot
+  finish, because it is busy or leaves frames behind, is an error, never
+  ignored. At open it refuses the open, and after a commit the commit
+  returns it. After a link login's move it is retried, and the scrub is
+  owed until it finishes ([§7.3](#73-resume-and-validation)).
+  Backups written before the
+  delete still hold it, sealed. These overwrite the pages SQLite frees,
+  not the blocks the file system or the drive frees. A copy-on-write file
+  system (APFS, Btrfs), local snapshots, an SSD's wear levelling and the
+  file system's journal may keep an old block, a moved login's included,
+  until it is reused. Only full-disk encryption covers those (A-104).
+  `secure_delete` costs nothing measurable
   on the checkpoint benchmark; the checkpoint adds about 0.6 ms to
   removing a job with a context (0.83–0.93 ms against 0.21–0.24 ms
   without, release build, macOS, 200 removals) and about 0.2 ms to a
@@ -1605,6 +1641,8 @@ implementations where available.
 - Migrations embedded and versioned (`refinery`), forward-only, run in a
   transaction at startup. Before migrating, the engine writes
   `bitwire.db.pre-<schema>` with `VACUUM INTO` and keeps the two newest.
+  A link login's move scrubs them in place and never deletes one
+  ([§7.3](#73-resume-and-validation)).
 - Migrations are numbered 1, 2, 3, … without a gap. A new migration takes
   main's highest number plus one at the time it merges, renumbered if main
   gained one meanwhile; numbers are never reserved for work in flight. The
@@ -1658,7 +1696,7 @@ implementations where available.
 | `plugins`       | Installed plugins (PLUGINS §8) from schema v20: the manifest and `.bwx` package as installed, its digest, whether its signature was verified, why it is disabled (`user`, `faults`, `failed`; none while enabled), granted capabilities, settings (JSON), and, from schema v21, `kv_bytes`, the running total of its `plugin_kv` rows. Listing plugins never reads the package column. Schema v1's placeholder, which no engine wrote, is replaced |
 | `plugin_kv`     | Per-plugin key-value store (PLUGINS §3.2, §6 `kv`): bytes per key, with an optional expiry; deleted with its plugin. An expired key reads as absent and counts for nothing; a write drops the plugin's expired keys and checks its quota (key bytes, value bytes and 64 bytes per row of its live keys) against `plugins.kv_bytes`, which it keeps, in one transaction, and a refused write still drops them, so instances writing at once cannot overrun it and no write reads the plugin's other rows; expired keys are found through `plugin_kv_by_expiry` |
 | `tokens`        | Remote access tokens (SHA-256 hashes, scope, label)   |
-| `settings`      | Key/value settings with schema version; also the engine's own marks (`queues.default`, `contexts.key_id`, `history.started`, `history.seen`, `history.highest`, `history.pending`, `history.read`, `history.ageing`, `history.completions`, `capture.connected`), which the store lists as `ENGINE_MARKS`; a test that drives a first start, a download with a request context, a browser connection and a stop fails when the engine writes a key that is neither a setting nor listed there, and another when a listed key is a setting; `capture.connected` holds a JSON map from each browser whose extension has connected to this engine (`chrome`, `edge`, `brave`, `vivaldi`, `opera`, `chromium`, `firefox`, or `other` for any it does not name) to `{ lastAt, extensionId }`: the wall time of its last connection, and the extension id the browser gave (a Chromium extension's 32 letters `a` to `p`, or a Firefox add-on's id as Firefox takes one: a GUID in braces, or `name@domain` of letters, digits, `-`, `.`, and `_`, at most 80 characters; any other is refused and not quoted back); it keeps at most 16 entries, dropping the one with the oldest `lastAt`, for the welcome flow's browser step (FEATURES F-5.1), and one the store cannot read counts as none, which the engine log reports at each read, until the next connection rewrites it; schema v26 gives a data folder that already holds a job, a setting row whose key is none of the marks the engine writes whatever the person does (`queues.default`, `history.seen`, `history.highest`, `history.pending`, `history.read`, `history.ageing`, `history.completions`; so `history.started`, `contexts.key_id` and `capture.connected`, which mark a download once added, a request context sealed for one and a browser's extension connected, count as use), a queue other than the default one `queues.default` names, or an installed plugin `welcome.version` 1, so no one who used Bitwire before sees the welcome flow, and a new data folder keeps the key absent; that list of marks is frozen with the migration (`ENGINE_MARKS_AT_V26`), and a later mark grows `ENGINE_MARKS` only; a start that cannot read `history.read` counts as one behind the last reading (FEATURES F-3.4); a start that cannot read `history.highest` rebuilds it from the latest of `history.seen`, the time `history.ageing` holds, and the latest `ageing_at` of a complete job, writes it back, and reports it in the engine log, so the floor is never lowered past what the store still shows was believed |
+| `settings`      | Key/value settings with schema version; also the engine's own marks (`queues.default`, `contexts.key_id`, `history.started`, `history.seen`, `history.highest`, `history.pending`, `history.read`, `history.ageing`, `history.completions`, `capture.connected`, `credentials.scrub_owed`), which the store lists as `ENGINE_MARKS`; `credentials.scrub_owed` is written in a link login's move and cleared once the store's files and its backups are scrubbed (§7.3), so it needs no migration; a test that drives a first start, a download with a request context, a browser connection and a stop fails when the engine writes a key that is neither a setting nor listed there, and another when a listed key is a setting; `capture.connected` holds a JSON map from each browser whose extension has connected to this engine (`chrome`, `edge`, `brave`, `vivaldi`, `opera`, `chromium`, `firefox`, or `other` for any it does not name) to `{ lastAt, extensionId }`: the wall time of its last connection, and the extension id the browser gave (a Chromium extension's 32 letters `a` to `p`, or a Firefox add-on's id as Firefox takes one: a GUID in braces, or `name@domain` of letters, digits, `-`, `.`, and `_`, at most 80 characters; any other is refused and not quoted back); it keeps at most 16 entries, dropping the one with the oldest `lastAt`, for the welcome flow's browser step (FEATURES F-5.1), and one the store cannot read counts as none, which the engine log reports at each read, until the next connection rewrites it; schema v26 gives a data folder that already holds a job, a setting row whose key is none of the marks the engine writes whatever the person does (`queues.default`, `history.seen`, `history.highest`, `history.pending`, `history.read`, `history.ageing`, `history.completions`; so `history.started`, `contexts.key_id` and `capture.connected`, which mark a download once added, a request context sealed for one and a browser's extension connected, count as use), a queue other than the default one `queues.default` names, or an installed plugin `welcome.version` 1, so no one who used Bitwire before sees the welcome flow, and a new data folder keeps the key absent; that list of marks is frozen with the migration (`ENGINE_MARKS_AT_V26`), and a later mark grows `ENGINE_MARKS` only; a start that cannot read `history.read` counts as one behind the last reading (FEATURES F-3.4); a start that cannot read `history.highest` rebuilds it from the latest of `history.seen`, the time `history.ageing` holds, and the latest `ageing_at` of a complete job, writes it back, and reports it in the engine log, so the floor is never lowered past what the store still shows was believed |
 | `events`        | Bounded audit log (ring, default 10k rows)            |
 
 **Job log.** Every entry in `events` today belongs to a job and makes up
@@ -1832,18 +1870,63 @@ drive that keeps nothing (82). On Windows it gets the system's defaults. Only
 the engine makes the data folder and the folders missing above it, and only
 after the folders already above have passed the check below: the CLI and the
 desktop app make neither, not even to start the engine, and the app keeps its
-own files in the data folder only once it is there. `bitwired` installs
-its panic hook, which makes the `crashes` folder and its run lock in the data
-folder, only once the engine has checked the folder, over its resolved path, so
-nothing is made in a data folder the engine refuses; no report is lost by that,
-as `telemetry.crash_reports` is only read by a started engine. The CLI's and
-the shell's hooks still go in before any engine has checked the folder, and
-make the same folder and lock in a data folder that is already there, following
-links in it (a known limit, below; #489).
+own files in the data folder only once it is there. `bitwired` installs its
+panic hook only once the engine has checked the folder, over its resolved path;
+no report is lost by that, as `telemetry.crash_reports` is only read by a
+started engine.
+
+No process writes in the data folder before it has checked the folder itself
+(A-160, #489). A client process (the CLI, the shell, and each one's panic
+hook) runs the walk below with nothing made or repaired
+(`bw_private::CheckedFolder`): a missing folder is left to the engine, and so
+is one others may only read, which the engine's next start repairs; any other
+refusal leaves the folder untouched. The CLI's and the shell's hooks are
+installed at once and check as they are, and again once the engine is reached;
+until a check passes, a report waits in memory, under the run's cap (§12.2),
+and a clean exit drops it. The shell's unseen-failures file and its kept update
+are written only once the shell's check passes, checked again at each write
+until it does. The kept update is read and removed the same way, at the start
+and at each check for updates: in a folder that fails the check nothing is
+read or removed; else its two files are read only when each is the user's own
+regular file (a link, a pipe or a device is refused without waiting on it),
+removed with `unlinkat`, and `updates` itself with `unlinkat(AT_REMOVEDIR)`,
+never a removal by path. `config.toml` is set aside, and given its name back,
+with `renameat` through the checked handle when the config folder is the data
+folder (macOS, and any `--data-dir`); a config folder of its own is not the
+data folder, and is renamed in by its path. Every write after the check goes
+through a handle on the folder:
+on Unix the folder is opened `O_DIRECTORY | O_NOFOLLOW`, a file is made
+`O_CREAT | O_EXCL | O_NOFOLLOW` and owner-only, or opened `O_NOFOLLOW` and used
+only when it is the user's own regular file; a name is given with `renameat`;
+and `unlinkat` removes only what `lstat` shows to be the user's own regular
+file. A folder in it, such as `crashes`, is made `0700` or opened
+`O_NOFOLLOW`, and used only when it is the user's and nobody else can write in
+it: once made, it is read again with `lstat`, and must be a folder of the
+user's, no link swapped in for it, and the folder it is in is checked again,
+before anything is written in it (A-160 Q5). On Windows each name is opened by
+its path with `FILE_FLAG_OPEN_REPARSE_POINT` and refused when it is a reparse
+point or not the user's; the folder's own handle is held without
+`FILE_SHARE_DELETE`, so it is not renamed or removed while it is held. So a
+link planted at a name in the data folder is never followed or removed; one at
+the name of the
+unseen-failures file, or of `config.toml` set aside, is replaced by the file
+renamed there, never written through.
 
 At every start the engine checks a data folder that is already there. A path
 that ends in a link (or, on Windows, a junction) owned by another user is
-refused, whatever it names; one with no owner gets the drive refusal. Any other
+refused, whatever it names; one with no owner gets the drive refusal. So is a
+path with such a link anywhere above the folder, as its owner could re-point it
+(A-160 Q5): there a link must be the user's or root's on Unix, and the user's,
+SYSTEM's or the Administrators group's on Windows, as the system's own links
+are (`/var` on macOS). Both are refused with exit status 80; a link above the
+folder is marked `foreign_link_above`, with its `depth`: how many parts of the
+data folder's absolute path, as given and before any link is resolved, lie
+between the folder and the link. The client rebuilds the link's path from the
+folder it asked for, to name it (P-134). Each folder the engine makes,
+above the data folder or the folder itself, is read again with `lstat` once
+made: a link swapped in for it, or one not the user's, is refused as another
+user's (80) before it is given its mode or anything is made in it, and the
+folder above it is checked again (A-160 Q5). Any other
 link is resolved once, and the folder it names is the one checked; the engine
 uses that resolved path from then on, for the data folder and for the config
 folder when that is the data folder (every `--data-dir`, and macOS by default),
@@ -1903,25 +1986,26 @@ removed; a new folder that reads back so is left where it is, empty, and the
 next start refuses it again.
 
 A refused data folder ends `bitwired` with a status of its own
-(`bw_core::exit`): 80 `data_folder_foreign`, 81 `data_folder_not_private`, 82
+(`bw_core::exit`): 80 `data_folder_foreign` (or `foreign_link_above`, a link
+anywhere above it), 81 `data_folder_not_private`, 82
 `data_folder_unkept`, 83 `others_can_change`, marked as any refused start. A
 `config.toml` others could change ends it with 83 too, its mark adding
 `"target": "config"` and `"part": "file"` or `"folder"`, and no path (§12.4).
 
 **What a client trusts (A-167).** The CLI and the app read nothing from the
-data folder before it passes the engine's own walk, run by the client
-(`bw_private::check_dir_private`): the folders above it, the link at its end,
-its owner, and whether others could change it, refused as the engine refuses
-them, with the same status and sentence; it changes nothing and makes
-nothing, so a folder others may only read is read, and the engine started
-then repairs it, and a folder not there is read as no engine. Each file the
-engine left there, `rpc.token` and `rpc.endpoint`, is opened by its path in
-the folder the walk resolved, never through a link (`O_NOFOLLOW`, and
-`O_NONBLOCK` so a FIFO cannot hold the open; on Windows
-`FILE_FLAG_OPEN_REPARSE_POINT`), and read only when what was opened is a
-regular file, the user's, and owner-only (`0600`, or the owner-only access
-list); else it is refused as `data_folder_not_private`, its reason naming the
-file. Before a client writes anything to the endpoint, it asks whose the
+data folder before it passes the engine's own walk, run by the client as a
+checked folder (`bw_private::CheckedFolder::open`, #489): a link of another
+user's above it, the folders above it, the link at its end, its owner, and
+whether others could change it, refused as the engine refuses them, with the
+same status and sentence; it changes nothing and makes nothing, so a folder
+others may only read is read, and the engine started then repairs it, and a
+folder not there is read as no engine. Each file the engine left there,
+`rpc.token` and `rpc.endpoint`, is opened through the checked folder's
+handle, never through a link (`O_NOFOLLOW`, and `O_NONBLOCK` so a FIFO cannot
+hold the open; on Windows `FILE_FLAG_OPEN_REPARSE_POINT`), and read only when
+what was opened is a regular file, the user's, and owner-only (`0600`, or the
+owner-only access list; `bw_private::read_private`); else it is refused as
+`data_folder_not_private`, its reason naming the file. Before a client writes anything to the endpoint, it asks whose the
 program answering there is: on Unix the socket's peer credentials
 (`getpeereid`, `SO_PEERCRED`), on Windows the pipe server's process
 (`GetNamedPipeServerProcessId`) and its token's user; another user's, or one
@@ -1949,7 +2033,8 @@ named by its role, with the names joined on it ("the data folder",
 "`bitwire.db` in the data folder", "`config.toml` in the config folder", "the
 endpoint `rpc.endpoint` in the data folder records"). That holds for every
 refusal, the old-config notice and the `listening on` line; the marked line's
-reason is always so. Only when stderr is a terminal, a person who started
+reason is always so, and a link above the data folder is told by its depth,
+never its path (P-134). Only when stderr is a terminal, a person who started
 `bitwired` themselves, are paths written in full, `config.toml` by the path it
 was read by; a terminal the person records is their own choice. The app and
 the CLI name the folders they asked for in the roles' place
@@ -1960,7 +2045,8 @@ folder above it that others could change:
 
 | Code | Sentence |
 | --- | --- |
-| `data_folder_foreign` | "Bitwire can't use its data folder, {path}, because it belongs to another user of this computer." |
+| `data_folder_foreign` | "Bitwire can't use its data folder, {path}, because it belongs to another user of this computer." (the folder itself, or the link its path ends in) |
+| `foreign_link_above` | "Bitwire can't use its data folder, {path}, because {link}, on the way to it, is a link another user of this computer controls. Choose a folder inside your home folder, or have that link removed." (P-134; exit status 80; {link} rebuilt from {path} by the marked depth) |
 | `data_folder_not_private` | "Bitwire didn't start because it couldn't make its data folder, {path}, private to your account: {reason}." |
 | `data_folder_unkept` | "Bitwire didn't start because its data folder, {path}, is on a drive that can't keep it private to your account. Choose a folder on another drive." |
 | `others_can_change` | "Bitwire didn't start because other people on this computer can change its data folder, {path}. Choose a folder inside your home folder, or have its permissions set so only your account can change it." |
@@ -1999,14 +2085,23 @@ Known limits:
   still named off a terminal in a policy refusal and in the policy's notices
   ("managed policy {location}: …"); and the engine's warnings, free text, are
   its log's (A-123).
-- The CLI's and the shell's panic hooks make the `crashes` folder (`0700`) and
-  a run lock (`0600`) in a data folder that is already there before any engine
-  has checked it, through its configured path, and follow links in it, as the
-  shell's unseen-failures store does; they never make the data folder itself
-  (#489).
-- A link of another user's is refused only where the data folder's path ends:
-  one higher on the path is followed, and the engine uses the folder it names
-  (#489).
+- On Unix a client's check and its handle are two steps: the handle is opened
+  by the resolved path the check passed, which nobody else can change while
+  the folders above it pass. On Windows every name in the checked folder is
+  still opened by its path, so a folder above it renamed between the check and
+  an open is not caught (the folders above are not checked there either); the
+  folder's own handle is held without `FILE_SHARE_DELETE`, so the checked
+  folder itself cannot be renamed or removed while it is held. Opens relative
+  to the handle are #520.
+- A client accepts a data folder of the user's that others may only read, as
+  the engine repairs it. On a volume that keeps no modes, that folder reads
+  `0755` and the engine refuses it (82) once it fails to repair it, but a
+  client's hook may already have left an empty `crashes` folder and run lock
+  there.
+- The saved crash reports' list and text are read by their paths. Nothing
+  reads them yet; they must move behind the client's check and through its
+  handle before their first readers land: the next start's offer to send them
+  (A-71, P-126) and the diagnostics file (#502).
 - A data folder an earlier elevated run left owned by the Administrators group
   is refused as another's. Files are opened with `GENERIC_WRITE` alone, which
   some network shares do not honour as expected.
@@ -4038,12 +4133,22 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
     threads of a process write one at a time.
   - Each process that installs the hook holds `run-<pid>-<start>.lock` in
     the `crashes` folder, `<start>` the second it started (UTC), with std's
-    `File::try_lock`, for as long as it runs; folder and lock are made as
-    the hook is installed, whether the setting is on or off, and the lock
-    holds nothing (A-125). A held lock, not whether a process of that id
-    runs, tells a running process, as an id is used again once its process
-    is gone. A process that cannot make or hold its lock, such as an engine
-    started before its data folder exists, writes no report in that run.
+    `File::try_lock`, for as long as it runs; folder and lock are made
+    once the process has checked the data folder itself (§9.1), as the hook
+    is installed and, for the CLI and the shell, again once the engine is
+    reached, whether the setting is on or off, and the lock holds nothing
+    (A-125). A held lock, not whether a process of that id runs, tells a
+    running process, as an id is used again once its process is gone.
+    Until a process holds its lock, its reports wait in memory by the same
+    rules as its writing: at most 10 not known to be fatal, one a second,
+    the rest counted in its warning, and fatal ones up to 20 in all. They
+    are written once the lock is held, and the lock is named by the oldest
+    of their seconds when that is earlier than the start; a process that
+    never holds it, such as one whose data folder others can write in,
+    writes none, and a fatal crash before the first passing check loses
+    what waited, as memory is all it was kept in. Every file in the folder
+    is made, renamed and removed through the folder's checked handle
+    (§9.1).
   - The folder is pruned as each process starts, once it holds its lock
     and whatever the setting; after each write; and as it exits cleanly,
     once it has given its lock back (`bw_crash::end_runs`). Pruning ranks

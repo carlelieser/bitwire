@@ -97,11 +97,19 @@ impl Spawned {
 
 /// A refused data folder or settings file, in the Product owner's words,
 /// naming what this shell asked for, as the engine's stderr does not
-/// (P-83, P-136). A settings file others can change keeps "Start with
-/// default settings" on the screen, as setting the file aside answers it.
+/// (P-83, P-136), and the link at fault when that is a link above the
+/// folder, rebuilt from it by the depth only the marked line tells
+/// (P-134). A settings file others can change keeps "Start with default
+/// settings" on the screen, as setting the file aside answers it.
 fn data_folder(code: Option<i32>, said: &str, folders: &Folders) -> Option<Failure> {
-    let refusal = code.and_then(exit::Refusal::of_status)?;
+    let by_status = code.and_then(exit::Refusal::of_status)?;
     let (refused, _) = Refused::read(said);
+    let refusal = match refused.as_ref().and_then(|refused| refused.kind) {
+        Some(Refusal::ForeignLinkAbove) if by_status == Refusal::DataFolderForeign => {
+            Refusal::ForeignLinkAbove
+        }
+        _ => by_status,
+    };
     let refused = Refused {
         kind: Some(refusal),
         ..refused.unwrap_or_else(|| Refused::new(None, ""))
@@ -154,6 +162,31 @@ mod tests {
 
     fn refused(kind: Refusal, reason: &str) -> Refused {
         Refused::new(Some(kind), reason)
+    }
+
+    /// The window's cause for a link above the folder names both paths in
+    /// full, the link rebuilt from the folder this shell asked for by its
+    /// depth; for the folder itself it is P-83's (P-134, E1, E2).
+    #[test]
+    fn a_link_of_another_users_above_the_folder_is_named_beside_it() {
+        let folders = Folders::in_data(PathBuf::from("/home/me/.local/share/bitwire"));
+        let said = "bitwired: refused: {\"kind\":\"foreign_link_above\",\"reason\":\"a link on the way to it is another user's\",\"depth\":2}\n";
+        let foreign = Some(i32::from(exit::DATA_FOLDER_FOREIGN));
+
+        let cause = data_folder(foreign, said, &folders).map(|failure| failure.cause);
+        let other_status =
+            data_folder(Some(i32::from(exit::DATA_FOLDER_UNKEPT)), said, &folders).map(|failure| failure.cause);
+
+        assert_eq!(
+            cause.as_deref(),
+            Some(
+                "Bitwire can't use its data folder, /home/me/.local/share/bitwire, because /home/me/.local, on the way to it, is a link another user of this computer controls. Choose a folder inside your home folder, or have that link removed."
+            )
+        );
+        assert!(
+            other_status.is_some_and(|cause| cause.contains("drive")),
+            "the status decides the case"
+        );
     }
 
     #[test]

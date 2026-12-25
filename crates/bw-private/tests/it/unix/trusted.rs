@@ -7,7 +7,8 @@ use std::path::Path;
 use std::process::Command;
 
 use bw_private::{
-    ConfigFolder, ConfigPart, ConfigState, FileRefusal, Folder, Refusal, ensure_config_private, open_private_file,
+    CheckedFolder, ConfigFolder, ConfigPart, ConfigState, FileRefusal, Folder, Refusal, ensure_config_private,
+    read_private,
 };
 
 use super::{folder_with, mode, state_of};
@@ -34,11 +35,14 @@ fn a_client_reads_a_private_regular_file_and_refuses_a_link_a_pipe_or_an_open_on
     let pipe = folder.join("pipe");
     run(Command::new("mkfifo").arg(&pipe));
 
-    assert!(open_private_file(&private).is_ok());
-    assert!(matches!(open_private_file(&link), Err(FileRefusal::NotAFile)));
-    assert!(matches!(open_private_file(&pipe), Err(FileRefusal::NotAFile)));
-    assert!(matches!(open_private_file(&open), Err(FileRefusal::NotPrivate)));
-    let missing = open_private_file(&folder.join("missing"));
+    let checked = CheckedFolder::open(&folder).expect("the folder passes");
+    let read = |name: &str| read_private(&checked, name);
+
+    assert_eq!(read("rpc.token").ok(), Some(b"x".to_vec()), "{}", private.display());
+    assert!(matches!(read("link"), Err(FileRefusal::NotAFile)));
+    assert!(matches!(read("pipe"), Err(FileRefusal::NotAFile)));
+    assert!(matches!(read("open"), Err(FileRefusal::NotPrivate)), "{}", open.display());
+    let missing = read("missing");
     assert!(matches!(missing, Err(FileRefusal::Unread(error)) if error.kind() == std::io::ErrorKind::NotFound));
 }
 

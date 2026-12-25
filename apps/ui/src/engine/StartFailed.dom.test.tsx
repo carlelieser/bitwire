@@ -14,7 +14,7 @@ const shellFinding = (status: UpdateStatus) =>
     onUpdateStatus: () => () => undefined,
   }) as unknown as Shell;
 
-function failureIn(name: "start-failed" | "start-failed-config" | "start-failed-newer" | "start-failed-policy"): FailedConnection {
+function failureIn(name: "start-failed" | "start-failed-config" | "start-failed-newer" | "start-failed-policy" | "start-failed-foreign-link"): FailedConnection {
   const connection = SCENARIOS[name].connection;
   if (connection.kind !== "refused") {
     throw new Error(`${name} refuses the start`);
@@ -44,7 +44,16 @@ describe("the Start failed screen", () => {
     expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(["Restart engine"]);
   });
 
-  it.each(["start-failed", "start-failed-config", "start-failed-newer", "start-failed-policy"] as const)("takes every word but the engine's cause from the catalogue in %s", async (name) => {
+  it("names a link of another user's above the data folder beside the folder, both in full, with the usual actions", () => {
+    render(() => <StartFailed failure={failureIn("start-failed-foreign-link")} shell={shellFinding({ kind: "idle" })} onRestart={() => undefined} />);
+
+    expect(screen.getByRole("alert").querySelector(".bw-value")?.textContent).toBe(
+      "Bitwire can't use its data folder, /Users/preview/Library/Application Support/Bitwire, because /Users/preview/Library, on the way to it, is a link another user of this computer controls. Choose a folder inside your home folder, or have that link removed.",
+    );
+    expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(["Restart engine"]);
+  });
+
+  it.each(["start-failed", "start-failed-config", "start-failed-newer", "start-failed-policy", "start-failed-foreign-link"] as const)("takes every word but the engine's cause from the catalogue in %s", async (name) => {
     startLocale({ locale: "en-XA", region: "en-US" }, document.documentElement);
     render(() => <StartFailed failure={failureIn(name)} shell={shellFinding({ kind: "ready", version: "1.1.0" })} onRestart={() => undefined} />);
     await settleReads();

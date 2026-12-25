@@ -89,10 +89,11 @@ pub(super) fn endpoint_of(at: &Location) -> Result<Endpoint, Failure> {
 /// sentence and status; or another user's program at the endpoint, which
 /// was sent nothing (P-136). None for any other error.
 pub(super) fn distrusted(error: &io::Error, at: &Location) -> Option<Failure> {
-    Some(match Distrust::of(error)? {
-        Distrust::Folder { refusal, reason } => {
+    let distrust = Distrust::of(error)?;
+    Some(match distrust {
+        Distrust::Folder { refusal, .. } => {
             let code = refusal.data_folder_status()?;
-            Failure::new(code, refusal.data_folder_sentence(at.data(), reason)?)
+            Failure::new(code, refusal.data_folder_sentence(at.data(), distrust.marked().as_ref())?)
         }
         Distrust::EngineNotYours { endpoint } => Failure::unreachable(format!(
             "the program answering at {} belongs to another user of this computer, so bitwire sent it nothing",

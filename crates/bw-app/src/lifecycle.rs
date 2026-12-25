@@ -13,7 +13,7 @@ use bw_core::scheduler::holds_slot;
 use crate::actor::Stop;
 use crate::bulk::{self, Bulk};
 use crate::jobs::{Change, Jobs};
-use crate::{AppError, Engine, log};
+use crate::{AppError, Engine, link_logins, log};
 
 impl Engine {
     /// Pauses the jobs of `ids` that can pause; skips the rest (§9.2).
@@ -132,6 +132,7 @@ impl Engine {
         let pass = self.core.retention_pass.lock().await;
         self.note_the_time().await;
         drop(pass);
+        link_logins::scrub::retry(&self.core.shared).await;
         // A job that is not logged as stopped reads as interrupted at the
         // next start, which is what a crash leaves.
         drop(log_stopped(&self.core.shared.jobs).await);

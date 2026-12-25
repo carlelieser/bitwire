@@ -1,23 +1,20 @@
-//! Windows: a file is opened as a reparse point, so a link is never
-//! followed, then its attributes, owner and access list are read from the
-//! open handle.
+//! Windows: a file a checked folder opened as itself, a reparse point
+//! never followed, read back from the open handle: its attributes, owner
+//! and access list.
 
 use std::fs::File;
 use std::io;
-use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
-use std::path::Path;
+use std::os::windows::fs::MetadataExt;
 
-use windows_sys::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_OPEN_REPARSE_POINT};
+use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
 
 use super::{SecurityAttributes, read};
-use crate::{FileRefusal, FileStat, Object, is_owner_only_list};
+use crate::{FileStat, Object, is_owner_only_list};
 
-pub(crate) fn open(path: &Path) -> Result<File, FileRefusal> {
-    File::options()
-        .read(true)
-        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
-        .open(path)
-        .map_err(FileRefusal::Unread)
+/// A reparse point is refused by the checked folder itself, with no
+/// system error, so no system error here is one.
+pub(crate) fn is_link_refused(_: &io::Error) -> bool {
+    false
 }
 
 /// A handle opened for reading holds READ_CONTROL, which the owner and

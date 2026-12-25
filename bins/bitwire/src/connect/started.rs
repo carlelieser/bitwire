@@ -67,9 +67,9 @@ impl Failure {
             None => exited.code.and_then(Refusal::of_status),
         };
         let settings = at.config().join(bw_core::paths::CONFIG_FILE);
-        let sentence = match &marked {
+        let sentence = match marked.as_ref().filter(|refused| refused.kind.is_some()) {
             Some(refused) => refused.sentence(data, &settings),
-            None => refusal.and_then(|refusal| refusal.data_folder_sentence(data, "")),
+            None => refusal.and_then(|refusal| refusal.data_folder_sentence(data, marked.as_ref())),
         };
         if let Some(sentence) = sentence {
             return Self::unreachable(sentence);
@@ -113,6 +113,7 @@ fn meaning(refusal: Option<Refusal>) -> &'static str {
         Some(Refusal::InvalidPolicy) => "the managed policy can't be applied",
         Some(
             Refusal::DataFolderForeign
+            | Refusal::ForeignLinkAbove
             | Refusal::DataFolderNotPrivate
             | Refusal::DataFolderUnkept
             | Refusal::OthersCanChange,
@@ -131,6 +132,7 @@ fn fix(refusal: Option<Refusal>) -> Option<&'static str> {
         Refusal::InvalidPolicy => Some("ask your administrator to fix the managed policy."),
         Refusal::AlreadyRunning
         | Refusal::DataFolderForeign
+        | Refusal::ForeignLinkAbove
         | Refusal::DataFolderNotPrivate
         | Refusal::DataFolderUnkept
         | Refusal::OthersCanChange

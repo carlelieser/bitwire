@@ -14,7 +14,7 @@ use nix::unistd::{Gid, Uid, User};
 
 use crate::{
     Account, Accounts, Found, Group, Maker, Object, Owner, ROOT, UnixFolder, acl_native, is_owner_only_mode,
-    is_safe_above, lets_others_write_unix,
+    is_safe_above, is_trusted_owner, lets_others_write_unix,
 };
 
 /// The mode of a folder made above the data folder, whatever the umask:
@@ -70,9 +70,25 @@ impl Maker for Native {
         })
     }
 
+    fn is_own_made(&self, path: &Path) -> io::Result<bool> {
+        let metadata = fs::symlink_metadata(path)?;
+        Ok(metadata.is_dir() && metadata.uid() == effective_uid())
+    }
+
     fn link_owner(&self, path: &Path) -> io::Result<Option<Owner>> {
         let metadata = fs::symlink_metadata(path)?;
         Ok(metadata.file_type().is_symlink().then(|| owner(metadata.uid())))
+    }
+
+    fn is_trusted_link(&self, path: &Path) -> io::Result<bool> {
+        match fs::symlink_metadata(path) {
+            Ok(metadata) => {
+                let is_link = metadata.file_type().is_symlink();
+                Ok(!is_link || is_trusted_owner(metadata.uid(), effective_uid()))
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(true),
+            Err(error) => Err(error),
+        }
     }
 
     /// A folder above is never changed: one whose access list lets anyone
@@ -124,7 +140,9 @@ impl Accounts for Native {
     }
 }
 
-fn unix_folder(path: &Path, metadata: &fs::Metadata) -> io::Result<UnixFolder> {
+/// The folder at `path`, as `metadata` reads it, and whether it has an
+/// extended access list, read by its path.
+pub(crate) fn unix_folder(path: &Path, metadata: &fs::Metadata) -> io::Result<UnixFolder> {
     Ok(UnixFolder {
         uid: metadata.uid(),
         gid: metadata.gid(),
@@ -142,7 +160,7 @@ pub(crate) fn owner(uid: u32) -> Owner {
     }
 }
 
-fn effective_uid() -> u32 {
+pub(crate) fn effective_uid() -> u32 {
     nix::unistd::geteuid().as_raw()
 }
 
