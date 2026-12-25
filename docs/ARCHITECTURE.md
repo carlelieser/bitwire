@@ -4095,7 +4095,8 @@ deltas rather than full snapshots:
   hosts and links). `<html lang>` is `en` for en-US (P-80) and the test
   locale's own tag otherwise, `dir` follows the locale, and stylesheets use
   logical sides. The test locales en-XA (accented, 40% longer, bracketed) and
-  ar-XB (English under right-to-left marks) are generated from en-US by the
+  ar-XB (English under a right-to-left override, with no mark of the kind
+  copied text must not carry) are generated from en-US by the
   build, never committed, served by the dev server and to the tests only, and
   chosen with `?locale=`; a release build that holds one fails. Two UI tests
   hold new work to this, each beyond a per-file count that may only fall: one
