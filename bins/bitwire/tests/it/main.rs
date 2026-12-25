@@ -1,6 +1,8 @@
 //! The integration tests: one test binary for the crate, one module per
 //! file (CONTRIBUTING.md, "Tests").
 
+#[cfg(unix)]
+mod config_bad_reply;
 mod config_change;
 mod config_documents;
 #[cfg(unix)]
