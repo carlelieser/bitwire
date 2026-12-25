@@ -5,6 +5,7 @@ mod activation;
 mod add_window;
 mod bundle;
 mod call_failure;
+mod client_leftovers;
 mod clipboard;
 #[path = "../stop/clock.rs"]
 mod clock;

@@ -26,6 +26,9 @@ pub enum Distrust {
         refusal: Refusal,
         reason: String,
         depth: Option<usize>,
+        /// The file the engine left that was refused, by name; none when
+        /// the folder itself was.
+        file: Option<String>,
     },
     /// The program answering at `endpoint` runs as another user: nothing
     /// was sent to it.
@@ -59,6 +62,7 @@ impl Distrust {
             refusal,
             reason,
             depth,
+            ..
         } = self
         else {
             return None;
@@ -129,6 +133,7 @@ fn walk_distrust(walked: Walked) -> Distrust {
         refusal,
         reason,
         depth,
+        file: None,
     }
 }
 
@@ -143,6 +148,7 @@ pub(crate) fn read(data_dir: &Path, name: &str) -> io::Result<String> {
             refusal: Refusal::DataFolderNotPrivate,
             reason: format!("its {name} is refused: {refused}"),
             depth: None,
+            file: Some(name.to_owned()),
         }),
     })?;
     String::from_utf8(bytes).map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))

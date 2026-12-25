@@ -161,12 +161,17 @@ impl Engine {
         self.app.stop_forced().await;
     }
 
-    /// Stops the server and the plugins; the data folder stays held.
+    /// Stops the server and the plugins, and removes the files left for
+    /// clients; the data folder stays held. A file that stays is logged
+    /// and the stop goes on.
     async fn stop_serving(&mut self) {
         self.shutdown.send_replace(true);
         let _ = (&mut self.server).await;
         if let Some(plugins) = self.plugins.take() {
             plugins.stop().await;
+        }
+        for line in token::remove_left(&self.data_dir) {
+            self.app.warn(line);
         }
     }
 }

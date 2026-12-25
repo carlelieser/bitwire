@@ -2,6 +2,7 @@
 //! file (CONTRIBUTING.md, "Tests").
 
 mod cleared_context;
+mod client_files;
 mod closed_home;
 mod conflicts;
 mod content_digest;

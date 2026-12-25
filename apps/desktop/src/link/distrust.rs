@@ -23,6 +23,13 @@ pub fn distrusted(error: &io::Error, data_dir: &Path) -> Option<Failure> {
     Some(cause.into())
 }
 
+/// Whether `error` is a file the engine left that this shell refused, not
+/// the folder: a leftover once no engine holds the folder's lock, which
+/// the next engine's start replaces. The shell itself never removes one.
+pub fn is_left_file(error: &io::Error) -> bool {
+    matches!(Distrust::of(error), Some(Distrust::Folder { file: Some(_), .. }))
+}
+
 fn not_yours(endpoint: &Endpoint) -> String {
     let address = match endpoint {
         Endpoint::Socket(path) => path.display().to_string(),
@@ -38,6 +45,7 @@ mod tests {
     use std::path::PathBuf;
 
     use bw_core::exit::Refusal;
+    use bw_core::paths;
 
     use super::*;
     use crate::link::Reason;
@@ -66,6 +74,7 @@ mod tests {
             refusal: Refusal::DataFolderForeign,
             reason: "it belongs to another user of this computer".to_owned(),
             depth: None,
+            file: None,
         });
 
         let failure = distrusted(&error, Path::new(DATA)).expect("a distrust");
@@ -85,6 +94,7 @@ mod tests {
             refusal: Refusal::DataFolderNotPrivate,
             reason: "its rpc.token is refused: it is not a regular file".to_owned(),
             depth: None,
+            file: Some(paths::TOKEN.to_owned()),
         });
 
         let failure = distrusted(&error, Path::new(DATA)).expect("a distrust");
