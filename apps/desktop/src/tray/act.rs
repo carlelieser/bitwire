@@ -55,9 +55,15 @@ async fn act<R: Runtime>(app: &AppHandle<R>, action: Action) -> Result<(), Strin
         }
         Action::Settings => settings_window::open(app)
             .map_err(|error| format!("Bitwire can't open the settings: {error}."))?,
-        Action::SetLimit(limit) => set_limit(app, limit).await?,
-        Action::CustomLimit => limit_window::open(app)
-            .map_err(|error| format!("Bitwire can't open the speed limit window: {error}."))?,
+        Action::SetLimit(limit) => {
+            unchecked_by_click(app);
+            set_limit(app, limit).await?;
+        }
+        Action::CustomLimit => {
+            unchecked_by_click(app);
+            limit_window::open(app)
+                .map_err(|error| format!("Bitwire can't open the speed limit window: {error}."))?;
+        }
         Action::RestartEngine => drop(session::restart(app).await?),
         Action::Quit => app.exit(0),
         Action::StopAndQuit => {
@@ -88,10 +94,16 @@ fn existing_file<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<PathBuf, St
     job_file::existing(&job)
 }
 
-/// The menu has checked the item already; the tray looks again either way, so
-/// the check shows what the engine did.
+/// A native check item checks itself on a click, whatever the engine says,
+/// which leaves two checked. The tray sets every check anew at once, from the
+/// limit it knows; the new limit shows when the engine reports it.
+fn unchecked_by_click<R: Runtime>(app: &AppHandle<R>) {
+    app.state::<Tray>().refresh_now();
+}
+
+/// The tray looks again either way, so the checks show what the engine did.
 async fn set_limit<R: Runtime>(app: &AppHandle<R>, limit: Option<u64>) -> Result<(), String> {
     let set = session::request(app, "engine.setLimits", json!({ "download": limit })).await;
-    app.state::<Tray>().refresh();
+    app.state::<Tray>().refresh_now();
     set.map(drop).map_err(Into::into)
 }

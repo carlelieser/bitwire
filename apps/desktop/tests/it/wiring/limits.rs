@@ -80,3 +80,37 @@ async fn choosing_custom_in_the_tray_menu_opens_the_speed_limit_window() {
 
     assert!(app.get_webview_window(limit_window::LABEL).is_some());
 }
+
+// A native check item checks itself on a click; one pass sets them all anew.
+#[tokio::test(start_paused = true)]
+async fn choosing_a_limit_item_sets_every_check_right_again_at_once() {
+    let desk = Arc::new(FakeDesk::default());
+    let dir = tempfile::tempdir().expect("temp dir");
+    let app = app(&desk, dir.path());
+    let tray = app.state::<Tray>();
+
+    // No engine is connected, so the limit is refused; the checks are not left.
+    let _ = choose(app.handle(), "limit:7000000").await;
+
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_millis(100), tray.next_look())
+            .await
+            .is_ok()
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn choosing_custom_sets_every_check_right_again_at_once() {
+    let desk = Arc::new(FakeDesk::default());
+    let dir = tempfile::tempdir().expect("temp dir");
+    let app = app(&desk, dir.path());
+    let tray = app.state::<Tray>();
+
+    choose(app.handle(), "limit-custom").await.expect("chosen");
+
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_millis(100), tray.next_look())
+            .await
+            .is_ok()
+    );
+}
