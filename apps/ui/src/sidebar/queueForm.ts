@@ -4,6 +4,7 @@
 import { isAbsoluteFolder } from "../add/model";
 import { endSentence, engineData, reasonOf } from "../engine/errors";
 import type { QueueCreateParams, QueueUpdateParams, QueueView } from "../engine/rpc.gen";
+import { sentence, type Words } from "../i18n";
 import { limitRefusal } from "../limits/refusal";
 import { checkRate, type RateDraft, rateDraftOf } from "../limits/rateDraft";
 import { wholeNumber } from "../settings/values";
@@ -23,7 +24,7 @@ export interface QueueDraft {
 }
 
 export interface DraftProblems {
-  name?: string;
+  name?: Words;
   concurrency?: string;
   folder?: string;
   limit?: string;
@@ -37,7 +38,7 @@ export function draftOf(queue: QueueView | undefined): QueueDraft {
   return { name: queue.name, concurrency: String(queue.maxActive), folder: queue.directory ?? "", limit: rateDraftOf(queue.downloadLimit) };
 }
 
-function nameProblem(name: string, others: readonly QueueView[]): string | undefined {
+function nameProblem(name: string, others: readonly QueueView[]): Words | undefined {
   const trimmed = name.trim();
   if (trimmed === "") {
     return "Enter a name.";
@@ -45,8 +46,8 @@ function nameProblem(name: string, others: readonly QueueView[]): string | undef
   if ([...trimmed].length > MAX_NAME_CHARS) {
     return `Use at most ${MAX_NAME_CHARS} characters.`;
   }
-  const isTaken = others.some((queue) => queue.name.toLowerCase() === trimmed.toLowerCase());
-  return isTaken ? `A queue named ${trimmed} already exists.` : undefined;
+  const existing = others.find((queue) => queue.name.toLowerCase() === trimmed.toLowerCase());
+  return existing === undefined ? undefined : sentence("sidebar-queue-name-taken", { name: existing.name });
 }
 
 /** Why each field can't be saved; `others` are the queues besides the one edited. */
