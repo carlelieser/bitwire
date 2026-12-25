@@ -76,14 +76,14 @@ pub fn stop(_app: &AppHandle) {
         return;
     }
     let Some(delivered) = delivered_within(AT_QUIT) else {
-        return eprintln!("bitwire: the notification center did not list its notifications as Bitwire quit");
+        return crate::logged::said("the notification center did not list its notifications as Bitwire quit");
     };
     let gone = center::gone_at_quit(&delivered);
     remove(&gone);
     let left = delivered_within(AT_QUIT).map(|listed| center::still_listed(&gone, &listed));
     if left.is_none_or(|left| !left.is_empty()) {
-        eprintln!(
-            "bitwire: the notification center did not confirm removing the notifications as Bitwire quit"
+        crate::logged::said(
+            "the notification center did not confirm removing the notifications as Bitwire quit",
         );
     }
 }

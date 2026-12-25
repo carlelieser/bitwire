@@ -1,0 +1,174 @@
+//! Each start line goes two ways (A-123). The log's copy, its `Display`,
+//! writes the home folder as `~`; the terminal's (`OwnLine::terminal`) and
+//! the refusal a client reads write each own path in full. Neither quotes
+//! `config.toml`, whose content is the person's.
+
+use std::io;
+use std::path::Path;
+use std::sync::Arc;
+
+use bw_core::exit::Refusal;
+use bw_core::location::{Surroundings, locate};
+use bw_core::own_path::{Home, OwnLine};
+use bw_core::paths::{self, Endpoint};
+use bw_engine::{Engine, EngineConfig, Listening, NoPolicy, OldConfig, StartError};
+
+const SENTINEL: &str = "S3NT1NEL";
+
+fn config_in(home: &Path) -> EngineConfig {
+    let surroundings = Surroundings {
+        config_dir: Some(home.join("config")),
+        ..Surroundings::default()
+    };
+    let location = locate(&surroundings, Some(&home.join("data"))).expect("a location");
+    EngineConfig::for_home(location, Home::new(Some(home.to_path_buf()))).with_policy(Arc::new(NoPolicy))
+}
+
+/// The log's copy names no home folder; the terminal's names `full`.
+fn assert_two_forms(line: &dyn LineOf, home: &Path, full: &Path) {
+    let (logged, shown) = (line.logged(), line.shown());
+    let home = home.display().to_string();
+    assert!(!logged.contains(&home), "the log names the home folder: {logged}");
+    assert!(shown.contains(&full.display().to_string()), "{shown}");
+}
+
+trait LineOf {
+    fn logged(&self) -> String;
+    fn shown(&self) -> String;
+}
+
+impl<T: OwnLine + std::fmt::Display> LineOf for T {
+    fn logged(&self) -> String {
+        self.to_string()
+    }
+
+    fn shown(&self) -> String {
+        self.terminal().to_string()
+    }
+}
+
+#[test]
+fn a_held_folder_is_logged_from_the_home_folder_and_shown_in_full() {
+    let home = tempfile::tempdir().expect("home");
+    let config = config_in(home.path());
+    let error = StartError::AlreadyRunning(config.roots().data());
+
+    assert_two_forms(&error, home.path(), config.data_dir());
+    let refused = error.refused();
+    assert!(
+        refused.reason.ends_with(&config.data_dir().display().to_string()),
+        "{refused:?}"
+    );
+    assert_eq!(refused.kind, Some(Refusal::AlreadyRunning));
+}
+
+#[test]
+fn where_the_engine_listens_is_logged_from_the_home_folder_and_shown_in_full() {
+    let home = tempfile::tempdir().expect("home");
+    let config = config_in(home.path());
+    let socket = config.roots().endpoint().full().to_path_buf();
+    let listening = Listening::of(&config);
+
+    assert_two_forms(&listening, home.path(), &socket);
+    let logged = listening.to_string();
+    let name = socket.file_name().expect("a name").to_string_lossy();
+    assert!(
+        !logged.contains(name.as_ref()),
+        "the log names the endpoint: {logged}"
+    );
+    assert!(logged.contains(paths::ENDPOINT_RECORD), "{logged}");
+}
+
+/// A pipe's name and a runtime socket's are a hash of the data folder's
+/// path (A-141): a start that cannot listen names the endpoint's record in
+/// the log, and the endpoint in full on stderr.
+#[test]
+fn a_start_that_cannot_listen_is_logged_by_the_endpoints_record() {
+    const HASH: &str = "0123456789abcdef";
+    let home = tempfile::tempdir().expect("home");
+    let pipe = Endpoint::Pipe(format!(r"\\.\pipe\bitwire-{HASH}"));
+    let run = home.path().join("run").join("bitwire");
+    let socket = Endpoint::Socket(run.join(format!("rpc-{HASH}.sock")));
+
+    for endpoint in [pipe, socket] {
+        let surroundings = Surroundings {
+            listening: Some(endpoint),
+            ..Surroundings::default()
+        };
+        let location = locate(&surroundings, Some(&home.path().join("data"))).expect("a location");
+        let mut config = EngineConfig::for_home(location, Home::new(Some(home.path().to_path_buf())));
+        config.settings_flags = vec![("storage.default_dir".to_owned(), format!("/{HASH}/Videos"))];
+        let error = StartError::Io {
+            action: "listen on",
+            path: config.roots().endpoint(),
+            source: io::Error::from(io::ErrorKind::PermissionDenied),
+        };
+
+        for logged in [error.to_string(), format!("{error:?}"), format!("{config:?}")] {
+            assert!(!logged.contains(HASH), "a log form holds the hash: {logged}");
+        }
+        assert!(error.to_string().contains(paths::ENDPOINT_RECORD), "{error}");
+        assert!(
+            format!("{config:?}").contains("storage.default_dir"),
+            "{config:?}"
+        );
+        let shown = error.terminal().to_string();
+        assert!(shown.contains(HASH), "stderr names the endpoint in full: {shown}");
+    }
+}
+
+#[test]
+fn an_unread_config_file_is_logged_from_the_home_folder_and_shown_in_full() {
+    let home = tempfile::tempdir().expect("home");
+    let config = config_in(home.path());
+    std::fs::create_dir_all(config.data_dir()).expect("data folder");
+    let old = paths::config_file(config.data_dir());
+    std::fs::write(&old, "").expect("old config.toml");
+
+    let notice = OldConfig::of(&config).expect("a notice");
+
+    assert_two_forms(&notice, home.path(), &old);
+    assert_two_forms(&notice, home.path(), &paths::config_file(config.config_dir()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_config_file_that_is_not_toml_is_named_by_line_and_column_never_quoted() {
+    let home = tempfile::tempdir().expect("home");
+    let config = config_in(home.path());
+    let file = paths::config_file(config.config_dir());
+    std::fs::create_dir_all(config.config_dir()).expect("config folder");
+    std::fs::write(&file, format!("[connections]\nper_job = {SENTINEL} {SENTINEL}\n")).expect("config.toml");
+
+    let error = Engine::start(config).await.err().expect("the file is refused");
+    let refused = error.refused();
+
+    assert_two_forms(&error, home.path(), &file);
+    for line in [error.to_string(), error.terminal().to_string(), refused.line()] {
+        assert!(!line.contains(SENTINEL), "the file is quoted: {line}");
+        assert!(line.contains("config.toml: line 2, column "), "{line}");
+    }
+    assert_eq!(refused.kind, Some(Refusal::InvalidConfigFile));
+}
+
+/// A value `config.toml` holds is the person's: its refusal names the key,
+/// its line and column, and the rule, never the value (A-123 R2).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refused_value_in_the_config_file_is_named_by_key_line_and_column_never_quoted() {
+    let home = tempfile::tempdir().expect("home");
+    let config = config_in(home.path());
+    let file = paths::config_file(config.config_dir());
+    std::fs::create_dir_all(config.config_dir()).expect("config folder");
+    let text = format!("[tls]\ninsecure_hosts = [\"{SENTINEL}.example\", \"*.{SENTINEL}.example\"]\n");
+    std::fs::write(&file, text).expect("config.toml");
+
+    let error = Engine::start(config).await.err().expect("the value is refused");
+    let refused = error.refused();
+
+    assert_two_forms(&error, home.path(), &file);
+    let named = "config.toml: line 2, column 1: tls.insecure_hosts entry 2 is a wildcard";
+    for line in [error.to_string(), error.terminal().to_string(), refused.line()] {
+        assert!(!line.contains(SENTINEL), "the value is quoted: {line}");
+        assert!(line.contains(named), "{line}");
+    }
+    assert_eq!(refused.kind, Some(Refusal::InvalidConfigFile));
+}

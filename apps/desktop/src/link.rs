@@ -12,6 +12,8 @@ use bw_rpc_client::start::{self as starting, Launcher, Parent, Turn, Wait};
 use bw_rpc_client::{Client, ClientError, location, read_token};
 use serde::Serialize;
 
+use crate::call_failure::CallFailure;
+
 mod clock;
 mod failure;
 mod folders;
@@ -125,12 +127,12 @@ pub async fn events_through(reach: &impl Connect, data_dir: &Path) -> Result<Cli
     Ok(client)
 }
 
-/// Every job the engine knows, over a connection of its own.
-pub async fn all_jobs(data_dir: &Path) -> Result<Vec<JobView>, String> {
-    let refused = |error: ClientError| format!("Bitwire can't read the downloads: {error}.");
+/// Every job the engine knows, over a connection of its own; a failure as
+/// the call met it, so a log line can name its kind.
+pub async fn all_jobs(data_dir: &Path) -> Result<Vec<JobView>, CallFailure> {
     let client = location::connect(data_dir)
         .await
-        .map_err(|error| refused(error.into()))?;
+        .map_err(|error| CallFailure::from(ClientError::from(error)))?;
     let (mut client, _) = hello(data_dir, client).await?;
     let mut jobs = Vec::new();
     let mut params = ListParams {
@@ -138,7 +140,7 @@ pub async fn all_jobs(data_dir: &Path) -> Result<Vec<JobView>, String> {
         ..ListParams::default()
     };
     loop {
-        let page = client.job_list(&params).await.map_err(refused)?;
+        let page = client.job_list(&params).await.map_err(CallFailure::from)?;
         jobs.extend(page.jobs);
         params.cursor = page.next_cursor;
         if params.cursor.is_none() {
@@ -160,6 +162,17 @@ enum Unwelcome {
     Gone(ClientError),
     /// The sentence the window shows as the cause.
     Failed(String),
+}
+
+/// A connection the engine closed is as a call's; one that opened no
+/// session, for want of a token or the engine's welcome, is not connected.
+impl From<Unwelcome> for CallFailure {
+    fn from(failed: Unwelcome) -> Self {
+        match failed {
+            Unwelcome::Gone(error) => Self::from(error),
+            Unwelcome::Failed(_) => Self::NotConnected,
+        }
+    }
 }
 
 impl From<Unwelcome> for String {
@@ -221,7 +234,7 @@ async fn start<S: Spawn + ?Sized>(
     let mut tries = Wait::new(*pace);
     while let Some(turn) = tries.next().await {
         process = match process {
-            Some(running) => follow(running, folders, &mut tries)?,
+            Some(running) => follow(running, &mut tries)?,
             None if turn == Turn::StartAgain => Some(engine.spawn(folders)?),
             None => None,
         };
@@ -234,14 +247,14 @@ async fn start<S: Spawn + ?Sized>(
 
 /// The engine started while it runs; none once it found the data folder
 /// held, when the pause before a start again begins.
-fn follow(mut running: Spawned, folders: &Folders, tries: &mut Wait) -> Result<Option<Spawned>, Failure> {
+fn follow(mut running: Spawned, tries: &mut Wait) -> Result<Option<Spawned>, Failure> {
     match running.process.try_wait() {
         Ok(None) => Ok(Some(running)),
         Ok(Some(status)) if starting::is_started_again(status.code()) => {
             tries.pause();
             Ok(None)
         }
-        Ok(Some(status)) => Err(running.failure(status, folders)),
+        Ok(Some(status)) => Err(running.failure(status)),
         Err(error) => Err(format!("Bitwire lost track of the engine: {error}.").into()),
     }
 }

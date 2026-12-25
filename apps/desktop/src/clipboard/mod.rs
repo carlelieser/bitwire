@@ -124,7 +124,7 @@ impl Desk for AppDesk {
     }
 
     fn failed(&self, cause: &str) {
-        eprintln!("bitwire: can't read the clipboard: {cause}");
+        crate::logged::said("can't read the clipboard");
         drop(self.0.emit_to(window::MAIN, CLIPBOARD_FAILED, cause));
     }
 }

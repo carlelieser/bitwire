@@ -112,8 +112,6 @@ pub fn with_token(mut argv: Vec<String>, token: Option<&str>) -> Vec<String> {
 #[derive(Debug, PartialEq, Eq)]
 pub struct SecondStart {
     pub activation: Activation,
-    /// Whether it asked for no window ([`launch::HIDDEN`]).
-    pub is_hidden: bool,
     /// The arguments without the token and [`launch::HIDDEN`], in their
     /// order.
     pub argv: Vec<String>,
@@ -122,7 +120,8 @@ pub struct SecondStart {
 /// Takes the token and [`launch::HIDDEN`] out of a second start's
 /// arguments: every argument that starts with [`ARGUMENT`] goes, and the
 /// last token among them is taken, since the hand-over appends its own
-/// after any typed one.
+/// after any typed one. `--hidden` asks a running instance for nothing, so
+/// it is dropped, never passed on as a link or file.
 pub fn second_start(argv: Vec<String>) -> SecondStart {
     let (tokens, argv): (Vec<String>, Vec<String>) = argv
         .into_iter()
@@ -134,13 +133,9 @@ pub fn second_start(argv: Vec<String>) -> SecondStart {
             .filter_map(|argument| argument.strip_prefix(ARGUMENT))
             .map(Given::of),
     );
-    let (is_hidden, argv) = launch::take_hidden(argv);
+    let (_, argv) = launch::take_hidden(argv);
     let activation = Activation::given(Trigger::SecondInstance, given);
-    SecondStart {
-        activation,
-        is_hidden,
-        argv,
-    }
+    SecondStart { activation, argv }
 }
 
 /// Where on the session bus the running instance listens.

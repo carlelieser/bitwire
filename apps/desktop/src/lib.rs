@@ -12,11 +12,13 @@ pub mod call_failure;
 pub mod clipboard;
 mod complaint;
 mod data_folder;
+mod first_showing;
 pub mod job_file;
 pub mod launch;
 pub mod left_over;
 pub mod limit_window;
 pub mod link;
+pub mod logged;
 pub mod login_item;
 pub mod notify;
 pub mod opened;
@@ -32,11 +34,12 @@ mod tray_host;
 pub mod update;
 mod web_link;
 mod window;
-pub use appearance::{FirstAppearance, PAGE_PATIENCE};
-pub use window::{
-    Dock, before_first_appearance, first_appear, is_first_showing_signal, is_main_open, on_first_load,
-    on_second_start, on_window_event, waits_for_first_appearance,
+pub use appearance::{FirstAppearance, SHOWING_PATIENCE, SystemTrayHost, TrayHost};
+pub use first_showing::{
+    before_first_appearance, first_appear, is_first_showing_signal, is_main_open, on_first_load,
+    waits_for_first_appearance,
 };
+pub use window::{Dock, on_second_start, on_window_event};
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -177,7 +180,7 @@ pub fn run() {
 
 /// What the shell starts once the app is built.
 fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
-    window::before_first_appearance(app.handle());
+    first_showing::before_first_appearance(app.handle(), Arc::new(SystemTrayHost));
     login_item::refresh_at_start(app.handle());
     update::start(app.handle());
     notify::start(app.handle());
@@ -185,12 +188,13 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     Ok(tray::start(app.handle())?)
 }
 
-/// The main window first shows once its page has loaded.
+/// The main window first shows once its page has loaded; this runs on the
+/// main thread.
 fn on_page_load(webview: &tauri::Webview, payload: &tauri::webview::PageLoadPayload<'_>) {
-    let app = webview.app_handle().clone();
-    tray::plugins::on_page_load(&app, webview.label(), payload.event());
-    if window::is_first_showing_signal(webview.label(), payload.event()) {
-        tauri::async_runtime::spawn(window::on_first_load(app, window::has_tray));
+    let app = webview.app_handle();
+    tray::plugins::on_page_load(app, webview.label(), payload.event());
+    if first_showing::is_first_showing_signal(webview.label(), payload.event()) {
+        first_showing::on_first_load(app);
     }
 }
 
@@ -243,8 +247,8 @@ fn on_macos_event<R: Runtime>(app: &AppHandle<R>, event: &RunEvent) {
         RunEvent::Reopen { .. } => window::show(app, &activation::Activation::by(activation::Trigger::Dock)),
         RunEvent::Opened { urls } => {
             let dropped = opened::text(urls, opened::read_list);
-            if let Err(error) = add::open(app, &dropped, activation::Trigger::Dock) {
-                eprintln!("bitwire: can't open the add dialog: {error}");
+            if add::open(app, &dropped, activation::Trigger::Dock).is_err() {
+                logged::said("can't open the add dialog");
             }
         }
         _ => {}

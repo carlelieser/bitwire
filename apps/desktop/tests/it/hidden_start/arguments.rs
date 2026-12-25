@@ -9,7 +9,7 @@ use bitwire_desktop::{first_appear, is_first_showing_signal, on_second_start};
 use tauri::webview::PageLoadEvent;
 
 use super::{hidden, normal, start};
-use crate::activation::fakes::{LINK, START, Told, arguments, presented};
+use crate::activation::fakes::{LINK, START, arguments, asked_anew, presented};
 
 #[test]
 fn a_start_is_hidden_when_its_arguments_ask_for_it_before_any_double_dash() {
@@ -74,9 +74,7 @@ fn only_the_main_pages_finished_load_first_shows_the_window() {
 fn hidden_is_taken_out_of_a_second_starts_arguments_never_passed_on_as_a_link() {
     let start = second_start(arguments(&[START, HIDDEN, LINK]));
 
-    assert!(start.is_hidden);
     assert_eq!(start.argv, arguments(&[START, LINK]));
-    assert!(!second_start(arguments(&[START, LINK])).is_hidden);
 }
 
 #[test]
@@ -86,19 +84,18 @@ fn a_second_start_takes_only_the_whole_hidden_argument_before_any_double_dash() 
         arguments(&[START, "--hiddenx"]),
         arguments(&[START, "--", HIDDEN]),
     ] {
-        let start = second_start(argv.clone());
-        assert!(!start.is_hidden, "{argv:?}");
-        assert_eq!(start.argv, argv);
+        assert_eq!(second_start(argv.clone()).argv, argv);
     }
 }
 
 #[test]
-fn a_hidden_second_start_leaves_the_main_window_as_it_is() {
+fn a_second_start_ignores_hidden_and_shows_the_window_as_any_second_start() {
     let started = normal();
     first_appear(started.app.handle(), true);
     drop(started.activator.told());
 
     on_second_start(started.app.handle(), arguments(&[START, HIDDEN]));
 
-    assert_eq!(started.activator.told(), Vec::<Told>::new());
+    let [cleared, set] = asked_anew("main");
+    assert_eq!(started.activator.told(), [presented("main", None), cleared, set]);
 }

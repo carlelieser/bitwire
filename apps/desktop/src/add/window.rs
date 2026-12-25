@@ -6,6 +6,7 @@ use super::ADD_DOWNLOAD;
 use super::place::{Display, centered, display_at};
 use super::route::{Destination, MainWindow, Pending, destination};
 use crate::activation::{Activation, Trigger, bring_forward};
+use crate::first_showing::waits_for_first_appearance;
 use crate::window as main_window;
 
 /// The front end shows the add dialog in the window with this label.
@@ -24,10 +25,15 @@ fn main_state<R: Runtime>(app: &AppHandle<R>) -> Option<MainWindow> {
 
 /// Opens the add dialog with `text` in it, where the main window's state
 /// says. Before the main window first shows, the dialog waits for it and
-/// opens as its sheet.
+/// opens as its sheet, with no text too.
 pub fn open<R: Runtime>(app: &AppHandle<R>, text: &str, trigger: Trigger) -> tauri::Result<()> {
-    if main_window::waits_for_first_appearance(app) {
-        app.state::<Pending>().push(Destination::Sheet, text);
+    if waits_for_first_appearance(app) {
+        let pending = app.state::<Pending>();
+        if text.trim().is_empty() {
+            pending.ask_for_sheet();
+        } else {
+            pending.push(Destination::Sheet, text);
+        }
         return app.emit_to(main_window::MAIN, ADD_DOWNLOAD, ());
     }
     match destination(main_state(app)) {
@@ -93,12 +99,26 @@ fn place<R: Runtime>(app: &AppHandle<R>, window: &WebviewWindow<R>) -> tauri::Re
 /// What waits for the dialog in the window that asks.
 #[tauri::command]
 pub fn take_add_text(app: AppHandle, window: WebviewWindow) -> String {
-    let destination = if window.label() == LABEL {
+    take_text(&app, window.label())
+}
+
+/// What waits for the dialog in the window labelled `label`. The main
+/// window, which takes its text as its page starts, is told again of a
+/// request with no text made before it first showed, which the page may
+/// not have been listening for.
+pub fn take_text<R: Runtime>(app: &AppHandle<R>, label: &str) -> String {
+    let destination = if label == LABEL {
         Destination::Standalone
     } else {
         Destination::Sheet
     };
-    app.state::<Pending>().take(destination)
+    let pending = app.state::<Pending>();
+    let text = pending.take(destination);
+    let is_asked = destination == Destination::Sheet && pending.take_sheet_ask();
+    if is_asked && app.emit_to(main_window::MAIN, ADD_DOWNLOAD, ()).is_err() {
+        crate::logged::said("can't open the add dialog");
+    }
+    text
 }
 
 /// Closes the standalone window once the dialog is done.

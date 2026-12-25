@@ -3088,27 +3088,38 @@ deltas rather than full snapshots:
   and text dropped on a window reach the page as ordinary drops; files and
   links dropped on the macOS Dock icon arrive as the app's `Opened` event.
 - Start: the main window is created hidden (`visible: false` in
-  `tauri.conf.json`), and one shell function first shows it. The start's own
-  first showing waits for its page to load, so it never shows blank; if the
-  page has not loaded within 10 s, it shows the window anyway. A request
-  that comes earlier (a second start, the tray, the Dock icon, a
-  notification) shows it at once, and the first showing then does nothing.
-  The first showing shows and focuses the window, with the activation token
-  the start took from its environment on Linux, and asks for no attention.
-  While it is due, the main window counts as open for the macOS Dock icon,
-  so a normal start never hides it. A start with `--hidden` leaves the
-  window hidden where a tray icon can bring it back, and on macOS the Dock
-  icon with it, and keeps no 10 s wait. Where no tray icon can (Linux with
-  no StatusNotifierItem host, asked only on a hidden start) it shows the
-  window, so the app never runs with nothing on screen; at login the
-  desktop's tray host may not be up yet, and the window then shows. A
-  hidden start already shown by a later start stays shown. A link or file
-  opened before the first showing (on macOS, one the start was opened with)
-  waits for it and opens in the main window's add dialog; one opened during
-  a `--hidden` start makes the window first show. `--hidden` counts only
-  before a `--` argument. A second start with `--hidden` leaves the window
-  as it is: the running instance takes the argument out, as it does the
-  token, so it is never taken as a link or file.
+  `tauri.conf.json`), and one shell function first shows it. On a start
+  that is not `--hidden`, that first showing waits for the page to load, so
+  the window shows its page rather than a blank one, unless the page takes
+  over 10 s (it then shows anyway) or something asks for the window first.
+  A request that comes earlier (a second start, the tray, the Dock icon, a
+  notification) shows the window at once once it exists, and the first
+  showing then does nothing. The first showing shows and focuses the
+  window, with the activation token the start took from its environment on
+  Linux, and asks for no attention. It runs on the main thread, in one
+  step with the end of the first showing, and while it is due the main
+  window counts as open for the macOS Dock icon, so a normal start never
+  hides it. A start with `--hidden` hides the Dock icon at setup and asks
+  the tray host then, once; its page load plays no part. With a host the
+  window stays hidden, and the tray icon brings it back. With none (Linux
+  with no StatusNotifierItem host) it waits 10 s for one, watching the
+  session bus for `org.kde.StatusNotifierWatcher` to get an owner: one
+  that comes keeps the window hidden, and the tray icon registers with it;
+  none, and the window shows, so the app never runs with nothing on
+  screen. That also covers a login start whose desktop's tray host is not
+  up yet. A hidden start already shown by a later start stays shown. On
+  macOS, with *Always show in Dock* on, a `--hidden` start hides the Dock
+  icon at setup and the page shows it again when it applies its settings,
+  since the shell cannot read a client setting before the page loads. A
+  link or file always shows the window and its add dialog: one opened
+  before the first showing (on macOS, one the start was opened with) waits
+  for it and opens in the main window's add dialog, and one opened during a
+  `--hidden` start makes the window first show, then the dialog. The tray's
+  **Add…**, with no text, does the same. `--hidden` counts only exactly,
+  after the program and before a `--` argument. A second start ignores
+  it: the running instance shows its window as for any second start, and
+  takes the argument out, as it does the token, so it is never taken as a
+  link or file.
 - Launch at login (FEATURES F-5.1 *Startup*): the system's own login item,
   with no setting and no copy, so a change made in the system's settings
   shows. The port's `status()` reads it each time it is asked: `off`, `on`,
@@ -3456,12 +3467,15 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 
 ### 12.2 Observability
 
-- `tracing` spans per job and per connection; logs rotated in `<data_dir>/logs`
-  (default 5 × 10 MB). Secrets and cookies are redacted by type, not by regex.
-  The engine log may quote an engine mark's stored text and the times
-  beside it, as none is a secret; stored text is cut to its first 64
-  bytes and escaped. The RPC error-text rule (§9.3) is for RPC errors,
-  not the log.
+- The log file is not built yet. When it is: `tracing` spans per job and
+  per connection, and logs rotated in `<data_dir>/logs` (default
+  5 × 10 MB); secrets and cookies redacted by type, not by regex; a mark
+  named by its key, never its text. It takes the log form of the engine's
+  lines (their `Display`, with the home folder as `~`, and the endpoint
+  named by its `rpc.endpoint` record) and `Engine::warnings()`, never the
+  `terminal()` form or the refusal's line stderr shows; the desktop's
+  lines reach it where `logged::write_to` sends them now. The RPC
+  error-text rule (§9.3) is for RPC errors, not the log.
 - `engine.diagnostics` RPC returns a redacted bundle for bug reports.
 - Prometheus endpoint (`/metrics`) in remote mode.
 - Engine and library code never prints: its stderr may be a pipe whose
@@ -3617,17 +3631,31 @@ is the empty list.
 `bw_core::exit` status, and the first line it writes on stderr is the
 marked one, `bitwired: refused: {"kind": …, "reason": …}`: the kind
 (`already_running`, `newer_database`, `invalid_settings`,
-`invalid_policy`, or none) and the reason only, such as the file or
-variable and the rule it breaks. Its own `bitwired: <reason>` line and
-its notices, such as a `config.toml` it does not read, come after. The
-line is JSON, so a line break in the reason is escaped and the reason
-never starts a line of its own; a reason longer than 1,024 characters is
-cut there and ends with `…`, so the line stays within the 8 KiB of
-stderr a client keeps. A client that started the engine reads the
-refusal from the first line only, and only when it is the marked one,
-and words it itself; no other line is ever taken for the refusal (the CLI
-shows them with `-v`). A kind a client does not know is read as an
-unknown refusal, with its reason kept.
+`invalid_config_file`, `invalid_policy`, or none) and the reason only,
+such as the file or variable and the rule it breaks.
+`invalid_config_file` is a `config.toml` that holds the value refused or
+is not TOML, so setting it aside lets the engine start; it ends with
+`invalid_settings`' status. A file that is not TOML is named by its line
+and column and the parser's message, never its text; a value it holds
+that is refused is named by its key, the line and column of the key, and
+the rule, never the value, which is the person's (a list's entry by its
+place in the list). Its own `bitwired: <reason>` line and its notices,
+such as a `config.toml` it does not read, come after. Both the marked
+line and its own write each path in full, as a message to the person
+names the file it is about; the log's copy of the refusal writes the
+home folder as `~` (FEATURES F-7.3). The engine's standard error is a
+terminal only when a person starts `bitwired` themselves. When the app
+or the CLI starts the engine, the starting process reads it, keeping its
+first 8 KiB to explain a failed start, and discards the rest. A client
+tells the refusal by its kind and never reads a path out of the reason.
+The line is JSON, so a line break in the reason is escaped and the
+reason never starts a line of its own; a reason longer than 1,024
+characters is cut there and ends with `…`, so the line stays within the
+8 KiB of stderr a client keeps. A client that started the engine reads
+the refusal from the first line only, and only when it is the marked
+one, and words it itself; no other line is ever taken for the refusal
+(the CLI shows them with `-v`). A kind a client does not know is read as
+an unknown refusal, with its reason kept.
 
 #### Managed policy
 

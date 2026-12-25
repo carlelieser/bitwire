@@ -18,7 +18,7 @@ async fn bitwired_answers_hello_with_its_token() {
     assert_eq!((hello.version, hello.scope), (1, Scope::Admin));
     assert_eq!(hello.engine, env!("CARGO_PKG_VERSION"));
     assert!(
-        config.data_dir.join("bitwire.db").exists(),
+        config.data_dir().join("bitwire.db").exists(),
         "database not created"
     );
 }
@@ -54,7 +54,7 @@ async fn a_second_engine_on_the_same_data_dir_refuses_to_start() {
     assert_eq!(status, Some(3));
     assert!(stderr.contains("already running"), "{stderr}");
     assert_eq!(
-        read_token(&config.data_dir).expect("token"),
+        read_token(config.data_dir()).expect("token"),
         token,
         "the second engine rotated the token"
     );
@@ -87,8 +87,8 @@ fn token_and_socket_are_owner_only() {
     runtime.block_on(connect(&config));
     let mode = |path: &Path| std::fs::metadata(path).expect("metadata").permissions().mode() & 0o777;
 
-    assert_eq!(mode(&config.data_dir.join("rpc.token")), 0o600);
-    let endpoint = bw_rpc_client::location::endpoint(&config.data_dir);
+    assert_eq!(mode(&config.data_dir().join("rpc.token")), 0o600);
+    let endpoint = bw_rpc_client::location::endpoint(config.data_dir());
     let bw_core::paths::Endpoint::Socket(socket) = &endpoint else {
         panic!("socket")
     };

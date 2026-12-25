@@ -48,7 +48,7 @@ pub fn stop(_app: &AppHandle) {
         tokio::time::timeout(AT_QUIT, close_all(bus, shown)).await.is_ok()
     });
     if !is_closed {
-        eprintln!("bitwire: the notification server did not answer as Bitwire quit");
+        crate::logged::said("the notification server did not answer as Bitwire quit");
     }
 }
 
@@ -63,8 +63,8 @@ async fn close_all(bus: &Connection, shown: Vec<(u32, String)>) {
                 &(server_id,),
             )
             .await;
-        if let Err(error) = closed {
-            eprintln!("bitwire: can't close a notification as Bitwire quits: {error}");
+        if closed.is_err() {
+            crate::logged::said("can't close a notification as Bitwire quits");
         }
     }
 }

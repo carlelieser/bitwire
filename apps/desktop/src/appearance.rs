@@ -1,26 +1,59 @@
 //! This start's request for the main window until the window first shows:
 //! whether the start asked for no window, and the activation token it was
-//! given (ARCHITECTURE §10.1).
+//! given, and the desktop's tray host a hidden start asks (ARCHITECTURE
+//! §10.1).
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use async_trait::async_trait;
 use bw_core::ports::ClockPort;
 use tauri::async_runtime::JoinHandle;
 
 use crate::activation::Given;
 use crate::launch;
 
-/// How long a start that shows its window waits for the page to load
-/// before it shows the window anyway.
-pub const PAGE_PATIENCE: Duration = Duration::from_secs(10);
+/// How long a start waits before it shows its window anyway: for its page
+/// to load, or, on a hidden start with no tray host, for one to come.
+pub const SHOWING_PATIENCE: Duration = Duration::from_secs(10);
+
+/// What shows tray icons on this desktop, as a hidden start asks it.
+#[async_trait]
+pub trait TrayHost: Send + Sync {
+    /// Whether one shows tray icons now; `false` when it can't be asked.
+    async fn is_present(&self) -> bool;
+    /// Ends once one has come; never where none can come.
+    async fn appeared(&self);
+}
+
+/// The desktop's own: on Linux the StatusNotifierWatcher on the session
+/// bus; elsewhere the system tray or menu bar, always there.
+pub struct SystemTrayHost;
+
+#[async_trait]
+impl TrayHost for SystemTrayHost {
+    async fn is_present(&self) -> bool {
+        #[cfg(target_os = "linux")]
+        return crate::tray_host::is_present().await;
+        #[cfg(not(target_os = "linux"))]
+        true
+    }
+
+    async fn appeared(&self) {
+        #[cfg(target_os = "linux")]
+        crate::tray_host::appeared().await;
+        #[cfg(not(target_os = "linux"))]
+        std::future::pending::<()>().await;
+    }
+}
 
 /// Managed as app state; once taken, or settled by an earlier showing, the
 /// window's first showing is over.
 pub struct FirstAppearance {
     pending: Mutex<Option<Pending>>,
     clock: Arc<dyn ClockPort>,
-    deadline: Mutex<Option<JoinHandle<()>>>,
+    wait: Mutex<Option<JoinHandle<()>>>,
+    deadline: Mutex<Option<Instant>>,
 }
 
 pub(crate) struct Pending {
@@ -40,12 +73,13 @@ pub(crate) enum Asked {
 
 impl FirstAppearance {
     /// For a start with these arguments, the program first, and the token it
-    /// was given; `clock` times the wait for the page.
+    /// was given; `clock` times the waits before the window shows anyway.
     pub fn for_start(argv: &[String], given: Given, clock: Arc<dyn ClockPort>) -> Self {
         let is_hidden = launch::is_hidden_start(argv);
         Self {
             pending: Mutex::new(Some(Pending { is_hidden, given })),
             clock,
+            wait: Mutex::new(None),
             deadline: Mutex::new(None),
         }
     }
@@ -86,26 +120,34 @@ impl FirstAppearance {
         Arc::clone(&self.clock)
     }
 
-    pub(crate) fn keep_deadline(&self, deadline: JoinHandle<()>) {
+    /// When the window shows anyway, on the start's clock, once a wait for
+    /// it is armed.
+    pub fn deadline(&self) -> Option<Instant> {
+        *self.deadline.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn arm(&self, deadline: Instant) {
+        *self.deadline.lock().unwrap_or_else(PoisonError::into_inner) = Some(deadline);
+    }
+
+    /// Keeps `wait`, ending any earlier one.
+    pub(crate) fn keep_wait(&self, wait: JoinHandle<()>) {
         let replaced = self
-            .deadline
+            .wait
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .replace(deadline);
+            .replace(wait);
         if let Some(earlier) = replaced {
             earlier.abort();
         }
     }
 
-    /// Waits for the wait on the page, if one was started, to end.
+    /// Waits for the wait before the window shows anyway, if one was
+    /// started, to end.
     pub async fn settled(&self) {
-        let deadline = self
-            .deadline
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .take();
-        if let Some(deadline) = deadline {
-            drop(deadline.await);
+        let wait = self.wait.lock().unwrap_or_else(PoisonError::into_inner).take();
+        if let Some(wait) = wait {
+            drop(wait.await);
         }
     }
 }
