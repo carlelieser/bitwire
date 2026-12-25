@@ -219,7 +219,7 @@ fn ask_late<R: Runtime>(system: &dyn WindowActivator<R>, window: &WebviewWindow<
     match system.ask_for_attention(window) {
         Ok(true) => system.report(&report::attention_line(window.label(), trigger)),
         Ok(false) => {}
-        Err(_) => eprintln!("bitwire: the {} window can't ask for attention", window.label()),
+        Err(_) => crate::logged::reported(&format!("the {} window can't ask for attention", window.label())),
     }
 }
 

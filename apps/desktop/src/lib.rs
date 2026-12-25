@@ -2,9 +2,6 @@
 //! reach the engine only through these commands, never the socket
 //! (ARCHITECTURE §10.1).
 
-// The app owns its process: what the window cannot show goes to its stderr.
-#![allow(clippy::print_stderr)]
-
 pub mod activation;
 pub mod add;
 pub mod call_failure;
@@ -160,7 +157,7 @@ pub fn run() {
     let builder = builder.menu(settings_window::menu);
     #[cfg(all(feature = "qa-webdriver", target_os = "macos"))]
     let builder = qa_webdriver::with_server(builder, std::env::args_os()).unwrap_or_else(|error| {
-        eprintln!("bitwire: {error}");
+        logged::reported(&error.to_string());
         std::process::exit(2)
     });
     builder
@@ -178,7 +175,7 @@ fn is_handed_over(identifier: &str, given: &activation::Given) -> bool {
         // Before the hand-over: a second start ends in the single-instance
         // plugin's exit(0), which runs no destructors. stderr is unbuffered,
         // so the line is out; a buffered log writer (#260) must flush here.
-        eprintln!("bitwire: {line}");
+        logged::said(line);
     }
     activation::hand_over(identifier, given)
 }

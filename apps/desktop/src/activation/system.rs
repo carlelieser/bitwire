@@ -30,7 +30,7 @@ impl WindowActivator<tauri::Wry> for System {
     }
 
     fn report(&self, line: &str) {
-        eprintln!("bitwire: {line}");
+        crate::logged::reported(line);
     }
 }
 
@@ -59,6 +59,6 @@ impl WindowActivator<tauri::Wry> for System {
     }
 
     fn report(&self, line: &str) {
-        eprintln!("bitwire: {line}");
+        crate::logged::reported(line);
     }
 }

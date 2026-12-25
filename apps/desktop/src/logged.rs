@@ -61,6 +61,16 @@ pub fn said(what: &'static str) {
     write(&line(what, None));
 }
 
+/// Writes `what`, which its site builds from fixed words, window labels,
+/// trigger names, and the shell's own arguments only: never an error's
+/// text, a job's, or a path.
+pub fn reported(what: &str) {
+    write(&format!("bitwire: {what}"));
+}
+
+// The one place the shell's lines reach stderr; `xtask check-layers`
+// refuses a direct write anywhere else in the shell (#296).
+#[allow(clippy::print_stderr)]
 fn write(line: &str) {
     let mut written_to = WRITTEN_TO.lock().unwrap_or_else(PoisonError::into_inner);
     match written_to.as_mut() {

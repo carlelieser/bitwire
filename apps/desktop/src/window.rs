@@ -101,10 +101,10 @@ fn stop_asking_for_attention<R: Runtime>(window: &Window<R>) {
         return;
     };
     if activation::on_focused(&window).is_err() {
-        eprintln!(
-            "bitwire: the {} window can't stop asking for attention",
+        crate::logged::reported(&format!(
+            "the {} window can't stop asking for attention",
             window.label()
-        );
+        ));
     }
 }
 
