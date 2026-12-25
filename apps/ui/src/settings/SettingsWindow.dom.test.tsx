@@ -37,7 +37,10 @@ function open(lists: string[][], section?: string) {
   const transport = new Relisting(new FakeEngine(scenario, 1_800_000_000), lists);
   const { shell } = createFakeShell({ desktop: scenario.desktop, leftOver: scenario.leftOver, channel: new BroadcastChannel("settings-window"), addText: "", updateResult: scenario.updateResult, openSettings: () => undefined }, []);
   history.replaceState(null, "", section === undefined ? "/" : `/?section=${section}`);
-  render(() => <SettingsWindow transport={transport} shell={shell} client={createClientSettingsFor(shell)} pluginsFor={(methods) => engineGateway(transport, methods)} />);
+  render(() => {
+    const client = createClientSettingsFor(shell);
+    return <SettingsWindow transport={transport} shell={shell} client={client} pluginsFor={(methods) => engineGateway(transport, methods)} />;
+  });
   return { transport };
 }
 
