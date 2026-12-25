@@ -30,6 +30,7 @@ pub const QA_FEATURES: &[QaFeature] = &[
     test_support("crates/bw-engine/Cargo.toml"),
     test_support("crates/bw-adapter-http/Cargo.toml"),
     test_support("crates/bw-adapter-torrent/Cargo.toml"),
+    test_support("crates/bw-private/Cargo.toml"),
 ];
 
 /// The `test-support` feature of the crate whose manifest is `manifest`.

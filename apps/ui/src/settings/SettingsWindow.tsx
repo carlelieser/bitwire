@@ -4,10 +4,12 @@
 import { createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
 
 import { InlineAlert, ToastHost, toasts } from "../components";
+import { failureMessage } from "../engine/failure";
 import { EngineApi } from "../engine/rpc.gen";
 import { createConnection, type EngineConnection } from "../engine/session";
 import type { EngineTransport } from "../engine/transport";
-import { PluginsProvider, usePlugins } from "../plugins/context";
+import { usePlugins } from "../plugins/context";
+import { createListedMethods, EnginePlugins, type PluginsFor } from "../plugins/EnginePlugins";
 import type { PluginGateway } from "../plugins/gateway";
 import type { Shell } from "../shell";
 import type { ClientSettingsStore } from "./client";
@@ -23,30 +25,16 @@ export interface SettingsWindowProps {
   /** Plugins the window is given as they are. */
   plugins?: PluginGateway | undefined;
   /** The gateway for the methods `api.hello` listed (A-103); without either, the window shows no plugins. */
-  pluginsFor?: ((methods: readonly string[]) => PluginGateway) | undefined;
+  pluginsFor?: PluginsFor | undefined;
 }
 
-/** The window inside the plugins it shows. */
+/** The window inside the plugins it shows; its content is built again when the engine's method list changes, as the plugins are. */
 export function SettingsWindow(props: SettingsWindowProps) {
   const connection = createConnection(props.transport);
-  /**
-   * The methods the engine listed when last connected, as one key. The window's content is built again
-   * when the list changes, as its plugins are: they live in a provider above it, and a list that changes
-   * under a connected window means a different engine, whose settings are read afresh.
-   */
-  const listed = createMemo<string>((previous) => {
-    const current = connection.connection();
-    return current.kind === "connected" ? current.info.methods.join(",") : previous;
-  }, "");
-  const gatewayFor = (key: string) => props.plugins ?? (props.pluginsFor?.(key === "" ? [] : key.split(",")));
   return (
-    <For each={[listed()]}>
-      {(key) => (
-        <PluginsProvider gateway={gatewayFor(key)} ports={props.shell}>
-          <SettingsContent {...props} connection={connection} />
-        </PluginsProvider>
-      )}
-    </For>
+    <EnginePlugins listed={createListedMethods(connection.connection)} plugins={props.plugins} pluginsFor={props.pluginsFor} ports={props.shell} generation={connection.generation}>
+      <SettingsContent {...props} connection={connection} />
+    </EnginePlugins>
   );
 }
 
@@ -103,7 +91,7 @@ function ConnectionAlert(props: { connection: EngineConnection; failure: string 
   const state = () => props.connection.connection();
   const cause = () => {
     const current = state();
-    return current.kind === "failed" ? current.cause : undefined;
+    return current.kind === "failed" ? failureMessage(current) : undefined;
   };
   const restart = { label: "Restart engine", onClick: () => props.connection.restart() };
   return (

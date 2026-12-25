@@ -10,8 +10,12 @@ use url::{Host, Url};
 
 use crate::torrent::{Magnet, MagnetErrorKind};
 
+mod network;
+
+pub use network::check_local;
+
 /// A URL, a magnet link, or a local `.torrent`/`.metalink`/`.nzb` file.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub enum Locator {
     Url(Url),
     Magnet(MagnetUri),
@@ -46,8 +50,9 @@ pub enum LocatorErrorKind {
     /// not one, or two hashes of one version that differ.
     InvalidMagnet(MagnetErrorKind),
     NotAnAbsolutePath,
-    /// A `file:` URL naming another machine; only local files are locators.
-    RemoteFile,
+    /// A file on another machine: a `file:` URL with a host, a UNC path,
+    /// or a path on a network drive. Only local files are locators.
+    NetworkPath,
 }
 
 /// An input that is not a usable locator.
@@ -66,7 +71,7 @@ impl fmt::Display for LocatorError {
             LocatorErrorKind::MagnetWithoutInfoHash => "magnet link without an info hash",
             LocatorErrorKind::InvalidMagnet(kind) => kind.reason(),
             LocatorErrorKind::NotAnAbsolutePath => "not an absolute path",
-            LocatorErrorKind::RemoteFile => "file URL on another machine",
+            LocatorErrorKind::NetworkPath => "a file on another machine",
         };
         write!(formatter, "invalid locator {:?}: {reason}", self.input)
     }
@@ -87,6 +92,33 @@ impl fmt::Display for Locator {
     }
 }
 
+/// As `Display` does, never with the login: `Url`'s own `Debug` prints the
+/// user name and password, and a panic message reaches a crash report
+/// (A-164).
+impl fmt::Debug for Locator {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Url(url) => formatter
+                .debug_struct("Url")
+                .field("link", &without_url_login(url).as_str())
+                .field("user", &(!url.username().is_empty()).then_some(Redacted))
+                .field("password", &Redacted)
+                .finish(),
+            Self::Magnet(magnet) => formatter.debug_tuple("Magnet").field(magnet).finish(),
+            Self::File(path) => formatter.debug_tuple("File").field(path).finish(),
+        }
+    }
+}
+
+/// A secret left out of `Debug`.
+struct Redacted;
+
+impl fmt::Debug for Redacted {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("<redacted>")
+    }
+}
+
 /// Why a link is refused before any protocol is asked (`data.rule` of
 /// `unsupported_locator`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -95,6 +127,9 @@ pub enum LocatorRule {
     /// Its host is `0.0.0.0` or `::`, which names no host: direct it
     /// reaches this machine, and through a proxy the proxy's (A-141).
     UnspecifiedAddress,
+    /// It names a file on another machine, which opening would send the
+    /// person's sign-in to (#464).
+    NetworkPath,
 }
 
 /// Whether `url`'s host is an unspecified address: `0.0.0.0`, `::`, or
@@ -144,13 +179,19 @@ impl Locator {
             input: without_login(trimmed),
             kind,
         };
+        // `C:\a.torrent` parses as a URL with scheme `c`, so a drive-letter
+        // path is taken as a path first, on every system: it may be typed
+        // on Windows and reach an engine anywhere.
+        if starts_with_drive_letter(trimmed) {
+            return Self::from_path(Path::new(trimmed));
+        }
         let url = Url::parse(trimmed).map_err(|_| error(LocatorErrorKind::NotAnAbsoluteUrl))?;
         match url.scheme() {
             "magnet" => parse_magnet(&url).map_err(error),
             // `to_file_path` panics on some hosts on Windows, so hosts are
             // refused before it runs.
             "file" if !matches!(url.host_str(), None | Some("" | "localhost")) => {
-                Err(error(LocatorErrorKind::RemoteFile))
+                Err(error(LocatorErrorKind::NetworkPath))
             }
             "file" => url
                 .to_file_path()
@@ -162,7 +203,7 @@ impl Locator {
 
     /// A local file locator; the path must be absolute.
     pub fn from_path(path: &Path) -> Result<Self, LocatorError> {
-        if path.is_absolute() {
+        if path.is_absolute() || path.to_str().is_some_and(is_drive_absolute) {
             return Ok(Self::File(path.to_owned()));
         }
         Err(LocatorError {
@@ -170,6 +211,23 @@ impl Locator {
             kind: LocatorErrorKind::NotAnAbsolutePath,
         })
     }
+}
+
+/// Whether `text` starts `X:` and then a `\`, a `/`, or its end: a drive
+/// letter, where `x:foo` is a URL with a one-letter scheme.
+fn starts_with_drive_letter(text: &str) -> bool {
+    match text.as_bytes() {
+        [letter, b':', rest @ ..] if letter.is_ascii_alphabetic() => {
+            matches!(rest.first(), None | Some(b'\\' | b'/'))
+        }
+        _ => false,
+    }
+}
+
+/// Whether `text` is `X:\` or `X:/` and then anything: a drive's path,
+/// absolute on Windows and, as typed, on every system.
+fn is_drive_absolute(text: &str) -> bool {
+    starts_with_drive_letter(text) && text.len() > 2
 }
 
 fn has_login(url: &Url) -> bool {

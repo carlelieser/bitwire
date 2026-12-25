@@ -62,13 +62,10 @@ fn download(url: &str) -> AddJob {
 
 async fn started(case: &Case) -> (Fixture, Vec<JobId>) {
     let fixture = Fixture::start(GatedProtocol::gated_at(BLOCK)).await;
-    let adds = case.jobs.iter().map(|input| download(input)).collect();
-    let added = fixture
-        .engine
-        .add_all(adds, OnDuplicate::Add)
-        .await
-        .expect("seed");
-    let ids = added.jobs.iter().map(|job| job.id).collect();
+    let mut ids = Vec::new();
+    for input in &case.jobs {
+        ids.push(fixture.engine.add(download(input)).await.expect("seed").id);
+    }
     for (place, input) in case.stored_with_login.iter().enumerate() {
         let mut job = fixture
             .engine

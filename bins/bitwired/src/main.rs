@@ -7,17 +7,29 @@
 //! is read from `--config-dir`, else from the data folder when it holds
 //! both, else from the platform's config folder. Each `--set` sets one setting over `config.toml`, the
 //! stored settings, and `BITWIRE_*` variables. A refused start exits with
-//! `bw_core::exit` codes: 3 when another engine runs, 78 when a settings
-//! layer is invalid, 1 otherwise; 2 is a usage error. A refused start
-//! writes `bw_core::exit::Refused`'s marked line first, which clients read,
-//! then the refusal and its notices for a person.
+//! a `bw_core::exit` code:
+//! - 3, another engine runs with the data folder;
+//! - 65, the database was written by a newer engine;
+//! - 78, a settings layer is invalid, a relative folder among them; 79,
+//!   the managed policy;
+//! - 80, the data folder is another user's; 81, it could not be read or
+//!   made private; 82, its drive keeps nothing private; 83, others could
+//!   change it, or `config.toml` or Bitwire's own folder for it;
+//! - 1 for any other refusal, and 2 for a usage error.
+//!
+//! A refused start writes `bw_core::exit::Refused`'s marked line first,
+//! which clients read, then the refusal and its notices for a person. A
+//! path is named on stderr only when it is a terminal: off one, as when a
+//! client or a service manager reads it, each own path is named by its
+//! folder's role (A-140), and the marked line's reason always is.
 
-use std::io::Write;
+use std::io::{IsTerminal, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
+use bw_core::api::settings::CONFIG_NOT_PRIVATE_HINT;
 use bw_core::own_path::OwnLine;
 use bw_crash::{Process, Reports, Switch};
 use bw_engine::{Engine, EngineConfig, Listening, OldConfig};
@@ -73,16 +85,11 @@ fn add_setting(settings: &mut Vec<(String, String)>, flag: &str) -> Result<(), S
 
 fn config_from_args() -> Result<EngineConfig, String> {
     let args = parse_args()?;
-    let config_dir = args
-        .config_dir
-        .map(std::path::absolute)
-        .transpose()
-        .map_err(|error| error.to_string())?;
-    let location = location::flagged(args.data_dir.as_deref(), config_dir)
+    let location = location::flagged(args.data_dir.as_deref(), args.config_dir)
         .ok_or("no per-user data folder on this system; pass --data-dir")?;
     let mut config = EngineConfig::at(location);
     if let Some(dir) = args.download_dir {
-        config.download_dir = std::path::absolute(dir).map_err(|error| error.to_string())?;
+        config.download_dir = dir;
     }
     config.settings_flags = args.settings;
     Ok(config)
@@ -119,47 +126,72 @@ async fn serve() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    let is_terminal = std::io::stderr().is_terminal();
     let notice = OldConfig::of(&config);
     let listening = Listening::of(&config);
-    let crash_reports = crash_hook(&config);
     let engine = match Engine::start(config).await {
         Ok(engine) => engine,
-        Err(error) => {
-            // stderr is the person's own terminal, so every line here writes
-            // each own path in full (A-123). The log file's copy of a line is
-            // its `Display` (`StartError`, `OldConfig`, `Listening`), which
-            // writes the home folder as `~`; never `terminal()` or `refused()`.
-            write_line(format_args!("{}", error.refused().line()));
-            say(format_args!("{}", error.terminal()));
-            notice
-                .iter()
-                .for_each(|notice| say(format_args!("{}", notice.terminal())));
-            return ExitCode::from(error.exit_code());
-        }
+        Err(error) => return refused(&error, notice.as_ref(), is_terminal),
     };
+    let crash_reports = crash_hook(&engine);
     notice
         .iter()
-        .for_each(|notice| say(format_args!("{}", notice.terminal())));
+        .for_each(|notice| say(format_args!("{}", notice.on_stderr(is_terminal))));
+    if let Some(notice) = engine.data_folder_notice() {
+        say(format_args!("{notice}"));
+    }
+    if let Some(warning) = engine.config_warning() {
+        say(format_args!("warning: {}", warning.on_stderr(is_terminal)));
+        say(format_args!("hint: {CONFIG_NOT_PRIVATE_HINT}"));
+    }
     for notice in engine.policy_notices() {
         say(format_args!("warning: {notice}"));
     }
     tokio::spawn(keep_crash_reports(engine.crash_reports(), crash_reports));
-    say(format_args!("{}", listening.terminal()));
+    say(format_args!("{}", listening.on_stderr(is_terminal)));
     tokio::spawn(write_warnings(engine.warnings(), |line| {
         say(format_args!("warning: {line}"));
     }));
-    tokio::select! {
-        () = wait_for_stop_signal() => {}
-        () = engine.stop_requested() => {}
-    }
-    engine.shutdown().await;
+    shut_down_when_asked(engine).await;
     ExitCode::SUCCESS
 }
 
-/// The panic hook over the engine's data folder, installed before the
-/// engine starts and off until its setting says otherwise (FEATURES F-7.3).
-fn crash_hook(config: &EngineConfig) -> Switch {
-    let reports = Reports::in_data_dir(config.data_dir());
+/// Shuts the engine down once a client or the idle exit asks, or once a
+/// signal forces it, which leaves an owed scrub to the next start
+/// (ARCHITECTURE §7.3).
+async fn shut_down_when_asked(engine: Engine) {
+    let is_forced = tokio::select! {
+        () = wait_for_stop_signal() => true,
+        () = engine.stop_requested() => false,
+    };
+    if is_forced {
+        engine.shutdown_forced().await;
+    } else {
+        engine.shutdown().await;
+    }
+}
+
+/// The refusal: the marked line, then the engine's own words, then the
+/// notice. On the person's own terminal these write each own path in full
+/// (A-123); off one, by its folder's role (A-140). The log file's copy of
+/// a line is its `Display` (`StartError`, `OldConfig`, `Listening`), which
+/// writes the home folder as `~`; never `on_stderr` or `refused()`.
+fn refused(error: &bw_engine::StartError, notice: Option<&OldConfig>, is_terminal: bool) -> ExitCode {
+    write_line(format_args!("{}", error.refused().line()));
+    say(format_args!("{}", error.for_stderr(is_terminal)));
+    notice
+        .iter()
+        .for_each(|notice| say(format_args!("{}", notice.on_stderr(is_terminal))));
+    ExitCode::from(error.exit_code())
+}
+
+/// The panic hook over the engine's data folder, off until its setting
+/// says otherwise (FEATURES F-7.3). It is installed once the engine has
+/// checked the folder, as it makes its own folder and run lock there
+/// (ARCHITECTURE §9.1); no report is lost by that, as the setting is only
+/// read by a started engine.
+fn crash_hook(engine: &Engine) -> Switch {
+    let reports = Reports::in_data_dir(engine.data_dir());
     bw_crash::install(reports, Process::Engine, Arc::new(bw_crash::system_wall))
 }
 

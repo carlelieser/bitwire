@@ -3,11 +3,11 @@
 
 import { onMount, Show } from "solid-js";
 
-import { Button, InlineAlert } from "../components";
+import { Button, InlineAlert, Prose } from "../components";
 import type { Connection } from "../engine/connection";
 import { ConnectionBanner } from "../engine/ConnectionBanner";
 import { withoutStop } from "../engine/errors";
-import { message } from "../i18n";
+import { message, sentence } from "../i18n";
 import type { EngineSettingsStore } from "../settings/engine";
 import type { Shell } from "../shell";
 import { createWelcome, type Welcome } from "./createWelcome";
@@ -35,9 +35,10 @@ export interface WelcomeFlowProps {
 
 export function WelcomeFlow(props: WelcomeFlowProps) {
   const flow = createWelcome({ stepCount: () => props.steps.length, engine: props.engine, isMarkFixed: props.isMarkFixed, onFinish: props.onFinish, onEnding: props.onEnding, onLeave: props.onLeave });
+  let root: HTMLDivElement | undefined;
   return (
-    <div class="welcome">
-      <ConnectionBanner connection={props.connection} onRestart={props.onRestartEngine} />
+    <div class="welcome" ref={root}>
+      <ConnectionBanner connection={props.connection} onRestart={props.onRestartEngine} mainRegion={() => root?.querySelector<HTMLElement>(".welcome-title")} />
       <div class="welcome-body">
         <Show when={props.steps[flow.index()]} keyed>
           {(step) => <StepView step={step} flow={flow} shell={props.shell} isAgain={props.isAgain} />}
@@ -57,11 +58,11 @@ function StepView(props: { step: WelcomeStepSpec; flow: Welcome; shell: Shell; i
         {props.step.title()}
       </h1>
       <p id="welcome-progress" class="welcome-progress numeric">
-        {message("welcome-progress", { n: props.flow.index() + 1, total: props.flow.total() })}
+        <Prose text={sentence("welcome-progress", { n: props.flow.index() + 1, total: props.flow.total() })} />
       </p>
       <props.step.Content settings={props.flow.settings} shell={props.shell} reportProblem={props.flow.reportProblem} unstage={props.flow.unstage} fieldRefusal={props.flow.fieldRefusal} clearFieldRefusal={props.flow.clearFieldRefusal} />
       <Show when={props.flow.error() !== undefined}>
-        <Refused flow={props.flow} isAgain={props.isAgain} />
+        <Refused flow={props.flow} isAgain={props.isAgain} step={props.step} />
       </Show>
       <Buttons step={props.step} flow={props.flow} />
     </section>
@@ -69,16 +70,26 @@ function StepView(props: { step: WelcomeStepSpec; flow: Welcome; shell: Shell; i
 }
 
 /** The engine refused a write that is not about a field: why, and the two ways on. It stays while the write is tried again, so focus stays on **Try again**, and each refusal is a new alert, which is announced. */
-function Refused(props: { flow: Welcome; isAgain: () => boolean }) {
+function Refused(props: { flow: Welcome; isAgain: () => boolean; step: WelcomeStepSpec }) {
   return (
     <div class="welcome-refused">
       <Show when={props.flow.error()} keyed>
-        {(refusal) => (
-          <InlineAlert severity="danger">
-            <p>{message("welcome-save-refused", { reason: withoutStop(refusal.text) })}</p>
-            <p>{message(props.isAgain() ? "welcome-settings-unchanged" : "welcome-setup-returns")}</p>
-          </InlineAlert>
-        )}
+        {(refusal) =>
+          refusal.isOutcomeUnknown ? (
+            <InlineAlert severity="warning">
+              <p>
+                <Prose text={sentence("welcome-unknown-outcome", { step: props.step.name() })} />
+              </p>
+            </InlineAlert>
+          ) : (
+            <InlineAlert severity="danger">
+              <p>
+                <Prose text={sentence("welcome-save-refused", { reason: withoutStop(refusal.text) })} />
+              </p>
+              <p>{message(props.isAgain() ? "welcome-settings-unchanged" : "welcome-setup-returns")}</p>
+            </InlineAlert>
+          )
+        }
       </Show>
       <div class="welcome-actions-end">
         <Button isBusy={props.flow.isBusy()} onClick={() => void props.flow.tryAgain()}>

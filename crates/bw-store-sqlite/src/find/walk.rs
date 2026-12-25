@@ -12,6 +12,7 @@ use bw_core::ports::JobQuery;
 use rusqlite::types::Value;
 use rusqlite::{Connection, OptionalExtension, params_from_iter};
 
+use super::apart::{self, Placed};
 use super::order::{Edge, Reading, beyond, column, order_by, through};
 use super::{Conditions, FEW_MATCHES, page_conditions, sorted_conditions};
 
@@ -23,6 +24,29 @@ const GROWTH: i64 = 4;
 /// The page of `query`, each job as `read` gives it from the conditions
 /// chosen.
 pub fn find_with<T, R>(connection: &Connection, query: &JobQuery, read: R) -> rusqlite::Result<Vec<T>>
+where
+    T: Placed,
+    R: Fn(&Connection, &Conditions, &JobQuery) -> rusqlite::Result<Vec<T>>,
+{
+    let Some(parts) = apart::parts(&query.filter) else {
+        return find_part(connection, query, &read);
+    };
+    let page = |filter| {
+        let part = JobQuery {
+            filter,
+            ..query.clone()
+        };
+        find_part(connection, &part, &read)
+    };
+    let pages = parts
+        .into_iter()
+        .map(page)
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(apart::merged(pages, query.order, query.limit))
+}
+
+/// The page of `query`, whose ids one statement binds.
+fn find_part<T, R>(connection: &Connection, query: &JobQuery, read: &R) -> rusqlite::Result<Vec<T>>
 where
     R: Fn(&Connection, &Conditions, &JobQuery) -> rusqlite::Result<Vec<T>>,
 {

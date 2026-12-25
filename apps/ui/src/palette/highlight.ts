@@ -1,5 +1,6 @@
-// Which palette row is highlighted. It is kept by the row's id, so an answer
-// that inserts rows above it moves nothing under the person's key (A-130).
+// Which palette row is highlighted. Until the person moves it, it is the first
+// row that can be chosen; once they have, it is kept by the row's id, so an
+// answer that inserts rows above it moves nothing under their key (A-130, P-96).
 
 import { type Accessor, createEffect, createMemo, createSignal } from "solid-js";
 
@@ -18,23 +19,28 @@ export interface Highlight {
 
 export function createHighlight(items: Accessor<readonly Item[]>): Highlight {
   const [id, setId] = createSignal<string | undefined>(undefined);
+  // Whether the person has moved the highlight since the query last changed. Until they have, it follows the first row that can be chosen, also when a group arrives above it (P-96).
+  const [isMoved, setMoved] = createSignal(false);
   const [isHeld, setHeld] = createSignal(false);
-  const index = createMemo(() => items().findIndex((item) => item.id === id() && item.isDisabled !== true));
+  const first = createMemo(() => items()[nextEnabled(items(), -1, 1)]?.id);
+  const current = () => (isMoved() ? id() : first());
+  const index = createMemo(() => items().findIndex((item) => item.id === current() && item.isDisabled !== true));
   createEffect(() => {
-    if (index() < 0) {
-      setHeld(id() !== undefined);
-      setId(items()[nextEnabled(items(), -1, 1)]?.id);
+    if (isMoved() && index() < 0) {
+      setHeld(true);
+      setMoved(false);
     }
   });
   const point = (item: Item) => {
     setId(item.id);
+    setMoved(true);
     setHeld(false);
   };
   return {
     index,
     chosen: () => (isHeld() ? undefined : items()[index()]),
     reset: () => {
-      setId(undefined);
+      setMoved(false);
       setHeld(false);
     },
     step: (step) => {

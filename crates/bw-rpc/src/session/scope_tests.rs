@@ -1,13 +1,16 @@
 //! Which scopes may call `job.previewNames`, counts, duplicate checks and
-//! the plugin methods. These set each scope on the session directly; the
-//! integration tests (`capture_scope.rs`) reach scopes through `api.hello`.
+//! the plugin methods, and which may name a folder on another machine.
+//! These set each scope on the session directly; the integration tests
+//! (`capture_scope.rs`) reach scopes through `api.hello`.
 
 use std::sync::Arc;
 
 use bw_app::{Engine, Layers, Ports, Settings};
 use bw_core::api::{Id, Request, Response, Scope};
+use bw_core::ports::{DriveKind, DrivesPort};
 use bw_testkit::fakes::{
-    FakeNetEnv, FnvVerifier, MemoryCredentials, MemoryState, MemoryStorage, PausedClock, RecordingSink,
+    FakeDrives, FakeNetEnv, FnvVerifier, MemoryCredentials, MemoryState, MemoryStorage, PausedClock,
+    RecordingSink,
 };
 use serde_json::json;
 use tokio::sync::{mpsc, watch};
@@ -17,6 +20,11 @@ use crate::ServerConfig;
 
 /// A session granted `scope`, and what it sends apart from its replies.
 async fn session(scope: Scope) -> (Session, mpsc::Receiver<Vec<u8>>) {
+    session_on(scope, Arc::new(FakeDrives::default())).await
+}
+
+/// A session granted `scope` on an engine whose drives are `drives`.
+async fn session_on(scope: Scope, drives: Arc<dyn DrivesPort>) -> (Session, mpsc::Receiver<Vec<u8>>) {
     let ports = Ports {
         plugins: std::sync::Arc::new(bw_testkit::fakes::NoPlugins::default()),
         state: Arc::new(MemoryState::default()),
@@ -29,6 +37,7 @@ async fn session(scope: Scope) -> (Session, mpsc::Receiver<Vec<u8>>) {
         credentials: Arc::new(MemoryCredentials::default()),
         random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
         trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
+        drives,
     };
     let folder = std::env::temp_dir().join("bitwire-rpc-scopes");
     let engine = Engine::start(ports, Settings::new(folder), Layers::default())
@@ -131,4 +140,47 @@ async fn the_plugin_list_and_logs_are_read_methods_and_the_rest_need_admin() {
             );
         }
     }
+}
+
+/// The refusal of a folder on another machine at `path`.
+fn network_folder_at(path: &str) -> serde_json::Value {
+    json!({ "kind": "unsupported_locator", "path": path, "rule": { "name": "networkPath" } })
+}
+
+/// A browser's `job.add` names no folder of its own, so one on another
+/// machine is refused, in every form, before anything opens it (#511).
+#[tokio::test(start_paused = true)]
+async fn a_capture_connection_cannot_add_into_a_folder_on_another_machine() {
+    let drives = Arc::new(FakeDrives::default().with('Z', DriveKind::Remote));
+    let (mut capture, _) = session_on(Scope::Capture, drives).await;
+    let folders = [
+        r"\\server\share\Downloads",
+        "//server/share/Downloads",
+        r"Z:\Downloads",
+    ];
+
+    for folder in folders {
+        let params = json!({ "inputs": ["https://example.com/a.bin"], "options": { "directory": folder } });
+        let request = Request::new(Id::Number(1), "job.add", params);
+        let message = serde_json::to_vec(&request).expect("request");
+        let response = capture.handle(&message).await.expect("a reply");
+
+        let data = response.error.map(|error| error.data);
+        assert_eq!(data, Some(network_folder_at("options.directory")), "{folder}");
+    }
+}
+
+/// Only an admin connection, the app's own window or the CLI, may choose a
+/// folder on another machine; a narrower one is refused it (#511).
+#[tokio::test(start_paused = true)]
+async fn a_control_connection_cannot_point_a_queue_at_a_folder_on_another_machine() {
+    let (mut control, _) = session(Scope::Control).await;
+    let params = json!({ "name": "NAS", "maxActive": 1, "directory": "//nas/share/Downloads" });
+    let request = Request::new(Id::Number(1), "queue.create", params);
+    let message = serde_json::to_vec(&request).expect("request");
+
+    let response = control.handle(&message).await.expect("a reply");
+
+    let data = response.error.map(|error| error.data);
+    assert_eq!(data, Some(network_folder_at("directory")));
 }

@@ -18,6 +18,12 @@ export function retentionScenarios(base: Scenario) {
       jobs: retentionJobs,
       settings: withRetention("400d", { layer: "stored" }),
     },
+    "settings-held": {
+      ...base,
+      description: "The engine takes 6 s to answer every settings change, removal, re-download and queue deletion, as a held one does: a confirmation that waits on it (Keep history, over the 12 finished downloads of `history-retention`; any section's **Restore defaults**, **Reset all settings**, **Clear completed**, an overwrite, a skipped certificate check; a category's **Remove**; a download's **Remove** or **Re-download**; a queue's **Delete**) can be seen waiting.",
+      jobs: retentionJobs,
+      settingsMs: 6_000,
+    },
     "history-retention-clock": {
       ...base,
       description: "The engine is still watching the computer's clock: 30 days removes 7 finished downloads now and 3 more once Bitwire has confirmed the clock, after about 20 minutes of running; 401 days removes none now and 3 then.",

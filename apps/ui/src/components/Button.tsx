@@ -3,7 +3,9 @@ import type { JSX } from "solid-js";
 
 export interface ButtonProps {
   variant?: "primary" | "secondary" | "destructive";
-  onClick?: () => void;
+  onClick?: (event: MouseEvent) => void;
+  /** Pressing it opens a menu. */
+  hasMenu?: boolean;
   disabled?: boolean;
   /** The accessible name, when the visible text alone is ambiguous. */
   label?: string;
@@ -19,7 +21,7 @@ export interface ButtonProps {
 /** Buttons are verbs that say the outcome (DESIGN §2). */
 export function Button(props: ButtonProps) {
   return (
-    <Primitive class="bw-button" data-variant={props.variant ?? "secondary"} disabled={props.disabled} aria-label={props.label} aria-describedby={props.describedBy} aria-busy={props.isBusy} title={props.hint} onClick={() => props.isBusy !== true && props.onClick?.()}>
+    <Primitive class="bw-button" data-variant={props.variant ?? "secondary"} disabled={props.disabled} aria-label={props.label} aria-describedby={props.describedBy} aria-busy={props.isBusy} aria-haspopup={props.hasMenu === true ? "menu" : undefined} title={props.hint} onClick={(event: MouseEvent) => props.isBusy !== true && props.onClick?.(event)}>
       {props.children}
     </Primitive>
   );

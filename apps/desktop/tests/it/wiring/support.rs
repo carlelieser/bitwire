@@ -4,13 +4,13 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use bitwire_desktop::activation::{Activator, Observed, WindowActivator};
-use bitwire_desktop::link::Folders;
+use bitwire_desktop::activation::{Activator, Line, Observed, WindowActivator};
+use bitwire_desktop::link::{self, Folders};
 use bitwire_desktop::notify::Alerts;
 use bitwire_desktop::notify::content::{Effect, Notification};
 use bitwire_desktop::notify::desk::Desk;
 use bitwire_desktop::notify::refused;
-use bitwire_desktop::session::{self, Connection};
+use bitwire_desktop::session::{self, Connection, LinkStop, Starting, StopEngine};
 use bitwire_desktop::{Dock, clipboard, crash_reports, tray::Tray, update::Updates};
 use bw_engine::{Engine, EngineConfig, NoPolicy};
 use serde_json::Value;
@@ -91,13 +91,28 @@ impl WindowActivator<MockRuntime> for StillWindows {
         Observed::Unknown
     }
 
-    fn report(&self, _line: &str) {}
+    fn report(&self, _line: &Line) {}
 }
 
 /// The app's state as `run` manages it, over `desk`, for the engine in `data_dir`.
 pub fn app(desk: &Arc<FakeDesk>, data_dir: &Path) -> App<MockRuntime> {
+    app_stopped_by(desk, data_dir, Box::new(LinkStop))
+}
+
+/// As [`app`], with the engine stopped by `stopper`.
+pub fn app_stopped_by(
+    desk: &Arc<FakeDesk>,
+    data_dir: &Path,
+    stopper: Box<dyn StopEngine>,
+) -> App<MockRuntime> {
+    let folders = Some(Folders::in_data(data_dir.to_owned()));
+    app_over(desk, Connection::stopped_by(folders, stopper))
+}
+
+/// As [`app`], with `connection` the engine connection.
+pub fn app_over(desk: &Arc<FakeDesk>, connection: Connection) -> App<MockRuntime> {
     let app = mock_builder().build(mock_context(noop_assets())).expect("app");
-    app.manage(Connection::new(Some(Folders::in_data(data_dir.to_owned()))));
+    app.manage(connection);
     app.manage(Tray::default());
     app.manage(Dock::default());
     app.manage(Activator::new(
@@ -125,19 +140,31 @@ pub async fn engine() -> Running {
 /// An engine started with `flags`, its `--set <key>=<value>` layer.
 pub async fn engine_with(flags: &[(&str, &str)]) -> Running {
     let dir = tempfile::tempdir().expect("temp dir");
-    let data_dir = dir.path().join("data");
-    let mut config = EngineConfig::for_data_dir(data_dir.clone()).with_policy(Arc::new(NoPolicy));
-    config.download_dir = dir.path().join("downloads");
+    Running {
+        engine: engine_at(dir.path(), flags).await,
+        data_dir: dir.path().join("data"),
+        _dir: dir,
+    }
+}
+
+/// A real engine for the data in `dir`'s `data` folder, downloading to its
+/// `downloads` folder, started with `flags`, its `--set <key>=<value>` layer.
+pub async fn engine_at(dir: &Path, flags: &[(&str, &str)]) -> Engine {
+    let mut config = EngineConfig::for_data_dir(dir.join("data")).with_policy(Arc::new(NoPolicy));
+    config.download_dir = dir.join("downloads");
     config.settings_flags = flags
         .iter()
         .map(|&(key, value)| (key.to_owned(), value.to_owned()))
         .collect();
-    let engine = Engine::start(config).await.expect("engine");
-    Running {
-        engine,
-        data_dir,
-        _dir: dir,
-    }
+    Engine::start(config).await.expect("engine")
+}
+
+/// A start that joins the engine already running and starts none.
+pub fn join_running(folders: &Folders) -> Starting<'_> {
+    Box::pin(async move {
+        let (client, info, _) = link::open_owned(folders, Path::new("no-engine")).await?;
+        Ok((client, info, None))
+    })
 }
 
 pub async fn connect(app: &App<MockRuntime>) {

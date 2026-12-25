@@ -73,7 +73,7 @@ describe("the presets list", () => {
 
     await editor.add();
 
-    expect(editor.problem()).toBe("Keep at most 8 presets.");
+    expect(editor.problem()).toMatchObject({ text: "Keep at most 8 presets." });
     expect(editor.presets()).toHaveLength(8);
     expect(editor.text()).toBe("3");
   });
@@ -157,7 +157,7 @@ describe("the download limit", () => {
 
     await limit.commit({ isOn: false, amount: "5", unit: "MB" });
 
-    expect(limit.problem()).toBe("Set by the BITWIRE_LIMITS_DOWNLOAD variable.");
+    expect(limit.problem()).toMatchObject({ text: "Set by the BITWIRE_LIMITS_DOWNLOAD variable." });
     expect(limit.draft()).toEqual({ isOn: true, amount: "5", unit: "MB" });
     expect(settings.isEditable("limits.download")).toBe(false);
   });

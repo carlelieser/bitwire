@@ -14,6 +14,16 @@ describe("probeFailure", () => {
     expect(probeFailure(failed({ kind: "link_expired", status: 410 }, "files.example.org answered 410 Gone"))).toBe("410 Gone");
   });
 
+  it("words a sign-in required with the server's answer, not the sign-in detail", () => {
+    const needed = new EngineError({
+      code: 1104,
+      message: "files.example.org answered 401 Unauthorized",
+      data: { kind: "invalid_input", error: { kind: "auth_required", status: 401, detail: "sign_in_needed" } },
+    });
+
+    expect(probeFailure(needed)).toBe("401 Unauthorized");
+  });
+
   it("words a host that did not resolve and a certificate that is not trusted", () => {
     const lookup = "request to nowhere.example failed: client error (Connect): dns error: failed to lookup address information";
     const certificate = "TLS with self-signed.example failed: invalid peer certificate: UnknownIssuer";
@@ -39,6 +49,16 @@ describe("probeFailure", () => {
     expect(probeFailure(new EngineError({ code: 1201, message: "no adapter downloads ftp://a.example/x", data: { kind: "unsupported_locator" } }))).toBe(
       "no adapter downloads ftp://a.example/x",
     );
+  });
+
+  it("words a file not on this computer's own drives from the rule, not from the message", () => {
+    const refused = new EngineError({
+      code: 1201,
+      message: "\\\\nas\\share\\a.torrent isn't on one of this computer's own drives",
+      data: { kind: "unsupported_locator", path: "input", rule: { name: "networkPath" } },
+    });
+
+    expect(probeFailure(refused)).toBe("Bitwire only opens files on this computer's own drives. Copy it to one, then add it.");
   });
 
   it("says why a probe that never reached the engine failed", () => {

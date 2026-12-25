@@ -28,7 +28,7 @@ pub use environment::take_activation_token;
 pub use hand_over::{Handed, PATIENCE, SessionBus, hand_over_within};
 #[cfg(target_os = "linux")]
 pub use linux::hand_over;
-pub use report::{Observed, Parent, start_line};
+pub use report::{Line, Observed, Parent, start_line};
 pub use start::{
     ARGUMENT, BusAddress, Given, SecondStart, Taken, VARIABLES, bus_address, second_start, taken, with_token,
 };
@@ -45,6 +45,8 @@ pub const FOCUS_PATIENCE: Duration = Duration::from_millis(500);
 /// What asked for the window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Trigger {
+    /// This start's own first showing of the main window.
+    Start,
     SecondInstance,
     Tray,
     /// An in-app command: a menu item or a button in Bitwire's own windows.
@@ -54,24 +56,36 @@ pub enum Trigger {
     Notification,
     /// The macOS Dock icon.
     Dock,
+    /// The main window, hidden in the tray, coming back because no tray
+    /// host was there to bring it back.
+    TrayLost,
 }
 
 impl Trigger {
     /// Its name in the `window.raise` line.
     pub fn name(self) -> &'static str {
         match self {
+            Self::Start => "start",
             Self::SecondInstance => "second_instance",
             Self::Tray => "tray",
             Self::Menu => "menu",
             Self::Shortcut => "shortcut",
             Self::Notification => "notification",
             Self::Dock => "dock",
+            Self::TrayLost => "tray_lost",
         }
     }
 
     /// Asked from inside the app, which holds focus.
     fn is_in_app(self) -> bool {
         matches!(self, Self::Menu | Self::Shortcut)
+    }
+
+    /// Every raise but the ones no one asked for, the start's own first
+    /// showing and the window coming back from the tray, may ask for
+    /// attention.
+    fn may_ask_for_attention(self) -> bool {
+        !matches!(self, Self::Start | Self::TrayLost)
     }
 }
 
@@ -96,13 +110,18 @@ impl Activation {
         Self::new(trigger, None)
     }
 
+    /// What asked.
+    pub fn trigger(&self) -> Trigger {
+        self.trigger
+    }
+
     fn token(&self) -> Option<&str> {
         self.given.token()
     }
 
     /// Outside the app and with no token, so it asks for attention too.
     fn is_unvouched(&self) -> bool {
-        self.token().is_none() && !self.trigger.is_in_app()
+        self.token().is_none() && !self.trigger.is_in_app() && self.trigger.may_ask_for_attention()
     }
 }
 
@@ -133,7 +152,7 @@ pub trait WindowActivator<R: Runtime>: Send + Sync {
     /// What the system says of the window's transient parent.
     fn observe(&self, window: &WebviewWindow<R>) -> Observed;
     /// Writes a line of the shell's log.
-    fn report(&self, line: &str);
+    fn report(&self, line: &Line);
 }
 
 /// The shell's activator, managed as app state.
@@ -195,7 +214,7 @@ pub fn bring_forward<R: Runtime>(window: &WebviewWindow<R>, activation: &Activat
     system.report(&before.line(window.label(), activation, &after));
     raised?;
     asked?;
-    if activation.token().is_some() {
+    if activation.token().is_some() && activation.trigger.may_ask_for_attention() {
         activator.check_focus_later(window, activation.trigger);
     }
     Ok(())
@@ -219,7 +238,7 @@ fn ask_late<R: Runtime>(system: &dyn WindowActivator<R>, window: &WebviewWindow<
     match system.ask_for_attention(window) {
         Ok(true) => system.report(&report::attention_line(window.label(), trigger)),
         Ok(false) => {}
-        Err(_) => eprintln!("bitwire: the {} window can't ask for attention", window.label()),
+        Err(_) => crate::logged::window_line(&report::cannot_ask_line(window.label())),
     }
 }
 
@@ -241,10 +260,11 @@ pub fn ask_anew(window: &impl UrgencyHint) -> bool {
     true
 }
 
-/// A window that gains focus no longer asks for attention.
-pub fn on_focused<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<()> {
-    window
-        .state::<Activator<R>>()
-        .system
-        .stop_asking_for_attention(window)
+/// A window that gains focus no longer asks for attention; the shell's log
+/// says so when the system refuses.
+pub fn on_focused<R: Runtime>(window: &WebviewWindow<R>) {
+    let activator = window.state::<Activator<R>>();
+    if activator.system.stop_asking_for_attention(window).is_err() {
+        crate::logged::window_line(&report::cannot_stop_asking_line(window.label()));
+    }
 }

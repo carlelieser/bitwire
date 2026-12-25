@@ -8,7 +8,7 @@ import { CHOSEN, chooseFolder, DEFAULT_FOLDER, openFlow } from "../testing/welco
 import type { WelcomeStepSpec } from "./step";
 import { BUILT_STEPS } from "./steps";
 
-const THREE_STEPS: readonly WelcomeStepSpec[] = [...BUILT_STEPS, { id: "later", title: () => "A later step", Content: () => <p>later</p>, hasSkip: true }];
+const THREE_STEPS: readonly WelcomeStepSpec[] = [...BUILT_STEPS, { id: "later", title: () => "A later step", name: () => "A later step", Content: () => <p>later</p>, hasSkip: true }];
 const FOLDER_WORDS = "Choose a folder that exists and that Bitwire can save to.";
 const SAVE_FAILED = "Bitwire couldn't save your setup: ";
 const NEXT_START = "Setup will show again the next time Bitwire starts.";
@@ -89,7 +89,7 @@ describe("a refused last write", () => {
 
     await press("Skip setup");
 
-    expect(screen.getByRole("alert").textContent).toBe(`${SAVE_FAILED}\u2068the settings are read-only\u2069.${NEXT_START}`);
+    expect(screen.getByRole("alert").textContent).toBe(`${SAVE_FAILED}the settings are read-only.${NEXT_START}`);
     expect(onFinish).not.toHaveBeenCalled();
   });
 
@@ -145,7 +145,7 @@ describe("a refused last write", () => {
     release?.();
     await settleReads();
     expect(screen.getByRole("alert")).not.toBe(first);
-    expect(screen.getByRole("alert").textContent).toContain("the disk is still busy\u2069.");
+    expect(screen.getByRole("alert").textContent).toContain("the disk is still busy.");
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Try again" }));
   });
 
@@ -197,10 +197,13 @@ describe("a folder that fails its check", () => {
 
     await typeFolder("relative/folder");
 
+    expect(screen.queryByText("Enter a full folder path.")).toBeNull();
+    await press("Done");
+    expect(patch).toHaveBeenCalledTimes(1);
     expect(screen.getByText("Enter a full folder path.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Done" })).toHaveProperty("disabled", true);
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
-    expect(patch).not.toHaveBeenCalled();
+    expect(patch).toHaveBeenCalledTimes(1);
     await typeFolder(CHOSEN);
     expect(screen.getByRole("button", { name: "Done" })).toHaveProperty("disabled", false);
   });
@@ -224,7 +227,9 @@ describe("a folder that fails its check", () => {
     const { press } = await openFlow(THREE_STEPS);
     await press("Get started");
     await typeFolder("relative/folder");
+    await press("Continue");
 
+    expect(screen.getByText("Enter a full folder path.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Continue" })).toHaveProperty("disabled", true);
     await press("Skip");
 

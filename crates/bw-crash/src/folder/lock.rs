@@ -5,11 +5,11 @@
 //! whether the process still runs: an id is used again once its process
 //! is gone.
 
-use std::fs::{self, File, TryLockError};
+use std::fs::{File, TryLockError};
 use std::io;
-use std::path::Path;
 
 use bw_core::time::Timestamp;
+use bw_private::CheckedFolder;
 
 use super::saved::{Saved, number};
 
@@ -58,12 +58,13 @@ impl RunLock {
     }
 }
 
-/// Holds `lock` in `folder`, made there if no file has its name; the lock
-/// is the file's, and lasts while the file is open.
-pub(super) fn hold(folder: &Path, lock: &RunLock) -> io::Result<File> {
-    let path = folder.join(&lock.name);
+/// Holds `lock` in `crashes`, made there if nothing has its name; the lock
+/// is the file's, and lasts while the file is open. A link at its name, or
+/// another user's file, is refused.
+pub(super) fn hold(crashes: &CheckedFolder, lock: &RunLock) -> io::Result<File> {
+    let name = lock.name.as_str();
     for _ in 0..TRIES {
-        let file = match open(&path, true) {
+        let file = match crashes.open_or_create(name) {
             Ok(file) => file,
             // A name another's pruning left delete-pending, on Windows.
             Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
@@ -75,7 +76,7 @@ pub(super) fn hold(folder: &Path, lock: &RunLock) -> io::Result<File> {
         match file.try_lock() {
             // Another's pruning can remove the file before it is held, and
             // on Windows leave its name delete-pending a moment.
-            Ok(()) if is_same_file(&file, &path) => return Ok(file),
+            Ok(()) if is_same_file(&file, crashes, name) => return Ok(file),
             Ok(()) | Err(TryLockError::WouldBlock) => std::thread::yield_now(),
             Err(TryLockError::Error(error)) => return Err(error),
         }
@@ -89,44 +90,44 @@ pub(super) fn hold(folder: &Path, lock: &RunLock) -> io::Result<File> {
 /// The runs whose locks among `names` are held, `ours` aside. The lock of
 /// a run that is over is removed; one that cannot be opened or tried is
 /// taken as held, so its run's reports stay.
-pub(super) fn running(folder: &Path, names: &[String], ours: &str) -> Vec<RunLock> {
+pub(super) fn running(crashes: &CheckedFolder, names: &[String], ours: &str) -> Vec<RunLock> {
     names
         .iter()
         .filter(|name| name.as_str() != ours)
         .filter_map(|name| RunLock::named(name))
-        .filter(|lock| is_held(&folder.join(&lock.name)))
+        .filter(|lock| is_held(crashes, &lock.name))
         .collect()
 }
 
-/// Whether the lock at `path` is held; one this process can hold is
-/// removed, held until it is gone.
-fn is_held(path: &Path) -> bool {
-    let file = match open(path, false) {
+/// Whether the lock `name` is held; one this process can hold is removed,
+/// held until it is gone. A link at its name is taken as held, and left.
+fn is_held(crashes: &CheckedFolder, name: &str) -> bool {
+    let file = match crashes.open_file(name) {
         Ok(file) => file,
         Err(error) => return error.kind() != io::ErrorKind::NotFound,
     };
     match file.try_lock() {
         Ok(()) => {
-            remove_if_named(&file, path);
+            remove_if_named(&file, crashes, name);
             false
         }
         Err(TryLockError::WouldBlock | TryLockError::Error(_)) => true,
     }
 }
 
-/// Removes the lock `file` this process holds, only while `path` still
+/// Removes the lock `file` this process holds, only while `name` still
 /// names it: another's pruning can remove that file and its process make
 /// its lock again under the same name meanwhile.
-fn remove_if_named(file: &File, path: &Path) {
-    if is_same_file(file, path) {
-        drop(fs::remove_file(path));
+fn remove_if_named(file: &File, crashes: &CheckedFolder, name: &str) {
+    if is_same_file(file, crashes, name) {
+        drop(crashes.remove_file(name));
     }
 }
 
-/// Whether `path` names the file `file` has open; not when either cannot
+/// Whether `name` names the file `file` has open; not when either cannot
 /// be told.
-fn is_same_file(file: &File, path: &Path) -> bool {
-    let named = File::open(path).ok().and_then(|named| identity(&named));
+fn is_same_file(file: &File, crashes: &CheckedFolder, name: &str) -> bool {
+    let named = crashes.open_file(name).ok().and_then(|named| identity(&named));
     named.is_some() && named == identity(file)
 }
 
@@ -166,48 +167,51 @@ fn identity(_file: &File) -> Option<()> {
     None
 }
 
-/// The lock file at `path`, the owner's alone on unix; made when `create`
-/// is set and no file has its name.
-fn open(path: &Path, create: bool) -> io::Result<File> {
-    let mut options = fs::OpenOptions::new();
-    options.read(true).write(true).create(create).truncate(false);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    options.open(path)
-}
-
 // Unix only: on Windows a removed file can keep its name while it is open.
 #[cfg(all(test, unix))]
 mod tests {
     use std::fs;
 
-    use super::{is_same_file, open, remove_if_named};
+    use bw_private::CheckedFolder;
+
+    use super::{is_same_file, remove_if_named};
+
+    const NAME: &str = "run-1-0.lock";
 
     #[test]
     fn a_lock_made_again_under_its_name_is_not_the_file_held() {
-        let dir = tempfile::tempdir().expect("temp dir");
-        let path = dir.path().join("run-1-0.lock");
-        let held = open(&path, true).expect("a lock");
-        assert!(is_same_file(&held, &path));
+        let dir = owner_only_dir();
+        let crashes = CheckedFolder::open(dir.path()).expect("a checked folder");
+        let held = crashes.open_or_create(NAME).expect("a lock");
+        assert!(is_same_file(&held, &crashes, NAME));
 
-        fs::remove_file(&path).expect("removed by another's pruning");
-        let _again = open(&path, true).expect("made again");
+        fs::remove_file(dir.path().join(NAME)).expect("removed by another's pruning");
+        let _again = crashes.open_or_create(NAME).expect("made again");
 
-        assert!(!is_same_file(&held, &path));
+        assert!(!is_same_file(&held, &crashes, NAME));
     }
 
     #[test]
     fn a_pruner_leaves_a_lock_made_again_under_the_name_of_the_one_it_holds() {
-        let dir = tempfile::tempdir().expect("temp dir");
-        let path = dir.path().join("run-1-0.lock");
-        let held = open(&path, true).expect("a lock");
+        let dir = owner_only_dir();
+        let crashes = CheckedFolder::open(dir.path()).expect("a checked folder");
+        let held = crashes.open_or_create(NAME).expect("a lock");
         held.try_lock().expect("held by this pruner");
-        fs::remove_file(&path).expect("removed by another's pruning");
-        let again = open(&path, true).expect("made again by its process");
+        fs::remove_file(dir.path().join(NAME)).expect("removed by another's pruning");
+        let again = crashes.open_or_create(NAME).expect("made again by its process");
         again.try_lock().expect("held by its process");
 
-        remove_if_named(&held, &path);
+        remove_if_named(&held, &crashes, NAME);
 
-        assert!(path.exists(), "the lock made again is left");
+        assert!(dir.path().join(NAME).exists(), "the lock made again is left");
+    }
+
+    /// A data folder as the engine's start leaves it, owner-only (#553).
+    fn owner_only_dir() -> tempfile::TempDir {
+        let dir = tempfile::tempdir().expect("temp dir");
+        #[cfg(unix)]
+        std::fs::set_permissions(dir.path(), std::os::unix::fs::PermissionsExt::from_mode(0o700))
+            .expect("owner-only");
+        dir
     }
 }

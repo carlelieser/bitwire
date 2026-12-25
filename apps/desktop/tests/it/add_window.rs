@@ -1,6 +1,8 @@
 //! Which window shows the add dialog, and where a window of its own goes.
 
-use bitwire_desktop::add::{Destination, Display, MainWindow, Pending, centered, destination, display_at};
+use bitwire_desktop::add::{
+    Destination, Display, MainWindow, Offer, Pending, Waiting, centered, destination, display_at,
+};
 
 const OPEN: MainWindow = MainWindow {
     is_visible: true,
@@ -32,26 +34,75 @@ fn a_hidden_minimized_or_missing_main_window_gets_a_window_of_its_own() {
 fn waiting_text_goes_to_the_window_it_was_meant_for_once() {
     let pending = Pending::default();
 
-    pending.push(Destination::Standalone, "https://a.example/one.iso");
-    pending.push(Destination::Standalone, "  https://a.example/two.iso\n");
-    pending.push(Destination::Sheet, "https://a.example/three.iso");
+    pending.push(
+        Destination::Standalone,
+        &Offer::by_person("https://a.example/one.iso"),
+    );
+    pending.push(
+        Destination::Standalone,
+        &Offer::by_person("  https://a.example/two.iso\n"),
+    );
+    pending.push(
+        Destination::Sheet,
+        &Offer::by_person("https://a.example/three.iso"),
+    );
 
     assert_eq!(
-        pending.take(Destination::Standalone),
+        pending.take(Destination::Standalone).text,
         "https://a.example/one.iso\nhttps://a.example/two.iso"
     );
-    assert_eq!(pending.take(Destination::Standalone), "");
-    assert_eq!(pending.take(Destination::Sheet), "https://a.example/three.iso");
+    assert_eq!(pending.take(Destination::Standalone).text, "");
+    assert_eq!(
+        pending.take(Destination::Sheet).text,
+        "https://a.example/three.iso"
+    );
 }
 
 #[test]
 fn blank_text_waits_for_nothing() {
     let pending = Pending::default();
 
-    pending.push(Destination::Sheet, " \n ");
-    pending.push(Destination::Sheet, "https://a.example/one.iso");
+    pending.push(Destination::Sheet, &Offer::by_person(" \n "));
+    pending.push(Destination::Sheet, &Offer::by_person("https://a.example/one.iso"));
 
-    assert_eq!(pending.take(Destination::Sheet), "https://a.example/one.iso");
+    assert_eq!(pending.take(Destination::Sheet).text, "https://a.example/one.iso");
+}
+
+/// A start's text always opens the dialog, so the window is told where any
+/// of what waits came from one; a drop's follows the person's setting.
+#[test]
+fn what_waits_says_whether_a_start_offered_any_of_it() {
+    let pending = Pending::default();
+
+    pending.push(
+        Destination::Sheet,
+        &Offer::by_person("https://a.example/dropped.iso"),
+    );
+    pending.push(
+        Destination::Standalone,
+        &Offer::by_person("https://a.example/one.iso"),
+    );
+    pending.push(
+        Destination::Standalone,
+        &Offer::by_start("https://a.example/two.iso"),
+    );
+    pending.push(Destination::Sheet, &Offer::by_start(" "));
+
+    assert_eq!(
+        pending.take(Destination::Sheet),
+        Waiting {
+            text: "https://a.example/dropped.iso".to_owned(),
+            is_from_start: false,
+        }
+    );
+    assert_eq!(
+        pending.take(Destination::Standalone),
+        Waiting {
+            text: "https://a.example/one.iso\nhttps://a.example/two.iso".to_owned(),
+            is_from_start: true,
+        }
+    );
+    assert_eq!(pending.take(Destination::Standalone), Waiting::default());
 }
 
 fn displays() -> [Display; 2] {

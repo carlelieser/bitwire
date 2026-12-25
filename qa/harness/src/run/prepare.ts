@@ -18,6 +18,13 @@ const DESKTOP_AWAKE = [
   "gsettings set org.gnome.desktop.screensaver lock-enabled false",
   "gsettings set org.gnome.desktop.screensaver idle-activation-enabled false",
 ].join(" && ");
+/**
+ * The login keyring made and unlocked, as a password login leaves it: autologin starts the session without the
+ * password, so the Secret Service has none and the app (rightly) refuses to keep a job's secrets. `guest/keyring.py`
+ * asks the session's own keyring daemon, with the guest's login password (`vm/linux/user-data.template`).
+ */
+const KEYRING_HELPER = join(dirname(fileURLToPath(import.meta.url)), "../../guest/keyring.py");
+const KEYRING_UNLOCKED = "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus python3 /tmp/qa-keyring.py qa";
 /** The read-only engine reader the evidence uses (`guest/rpc.py`). */
 const RPC_READER = join(dirname(fileURLToPath(import.meta.url)), "../../guest/rpc.py");
 
@@ -39,6 +46,9 @@ export async function prepareGuest(
   );
   const appDir = config.guest.appPath.slice(0, config.guest.appPath.lastIndexOf("/"));
   await guest.exec(DESKTOP_AWAKE);
+  await guest.push(KEYRING_HELPER, "/tmp/qa-keyring.py");
+  const keyring = (await guest.exec(KEYRING_UNLOCKED)).trim();
+  if (!keyring.startsWith("/org/freedesktop/secrets/collection/")) throw new Error(`the guest has no unlocked login keyring: ${keyring}`);
   await guest.exec(`mkdir -p ${appDir}`);
   for (const file of await readdir(buildDir)) {
     if (file !== "SHA256SUMS") await guest.push(join(buildDir, file), `${appDir}/${file}`);

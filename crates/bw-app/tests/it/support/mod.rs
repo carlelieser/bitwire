@@ -4,6 +4,7 @@ pub mod announcing;
 mod breaking;
 mod counting;
 pub mod faulty_state;
+pub mod fixed_proxy;
 mod fixture_waits;
 pub mod flowing;
 mod gated;
@@ -29,12 +30,14 @@ mod streams;
 pub mod swarm;
 pub mod undo;
 pub mod verifying;
+pub mod view_actor;
 pub mod view_jobs;
 pub mod view_model;
 pub mod view_oracle;
 mod view_replica;
 pub mod view_selecting;
 mod view_steps;
+pub mod view_turns;
 mod wait;
 
 use std::path::PathBuf;
@@ -208,6 +211,7 @@ impl Fixture {
             credentials: credentials.clone(),
             random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
             trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
+            drives: Arc::new(bw_testkit::fakes::FakeDrives::default()),
         };
         let engine = Engine::start(ports, settings, layers).await?;
         Ok(Self {
@@ -251,6 +255,7 @@ impl Fixture {
             credentials: setup.credentials.clone(),
             random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
             trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
+            drives: Arc::new(bw_testkit::fakes::FakeDrives::default()),
         };
         let engine = Engine::start(ports, setup.settings, setup.layers)
             .await

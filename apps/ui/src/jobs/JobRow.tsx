@@ -177,23 +177,20 @@ function ProgressCell(props: { row: Row; sizeBase: SizeBase }) {
 export function ActionButton(props: { row: Row; isTabStop?: boolean; isDisabled?: boolean; onAction: (action: JobAction) => void }) {
   return (
     <Show when={rowAction(props.row)}>
-      {(action) => {
-        const Icon = ACTION_ICONS[action().action] as Component<{ size: number; "stroke-width": number }>;
-        return (
-          <button
-            type="button"
-            class="row-action"
-            aria-label={action().label}
-            title={action().label}
-            disabled={!isAvailable(action().action, props.isDisabled === true)}
-            tabIndex={props.isTabStop ? 0 : -1}
-            onMouseDown={(event) => event.stopPropagation()}
-            onClick={() => props.onAction(action().action)}
-          >
-            <Icon size={16} stroke-width={1.75} />
-          </button>
-        );
-      }}
+      {(action) => (
+        <button
+          type="button"
+          class="row-action"
+          aria-label={action().label}
+          title={action().label}
+          disabled={!isAvailable(action().action, props.isDisabled === true)}
+          tabIndex={props.isTabStop ? 0 : -1}
+          onMouseDown={(event) => event.stopPropagation()}
+          onClick={() => props.onAction(action().action)}
+        >
+          <Dynamic component={ACTION_ICONS[action().action]} size={16} stroke-width={1.75} />
+        </button>
+      )}
     </Show>
   );
 }

@@ -1121,7 +1121,7 @@
         "type": "object"
       },
       "DuplicateRow": {
-        "description": "What `job.add` with `onDuplicate` `skip`, `replace`, or `error` makes of\none row. With `add` every row is added.",
+        "description": "What `job.add` with `onDuplicate` `skip`, `replace`, or `error` makes of\none row. With `add` a row a job has is added, and a repeat is still left out.",
         "oneOf": [
           {
             "description": "No job has the input, and no row before it does.",
@@ -1456,7 +1456,7 @@
                 "type": "null"
               }
             ],
-            "description": "`invalid_input`: the rule the refused speed limit or\n`history.retention` broke."
+            "description": "`invalid_input`: the rule the refused speed limit,\n`history.retention`, or folder broke."
           },
           "size": {
             "anyOf": [
@@ -1609,6 +1609,11 @@
           {
             "const": "directory",
             "description": "A job's or a queue's folder.",
+            "type": "string"
+          },
+          {
+            "const": "storage.default_dir",
+            "description": "The setting `storage.default_dir`: where a job with no folder of its\nown or its queue's goes.",
             "type": "string"
           },
           {
@@ -1767,6 +1772,11 @@
             "type": "string"
           },
           {
+            "const": "proxy_not_set",
+            "description": "Manual proxy mode has no host or port, so nothing that would use\nthe proxy connects (F-2.5). Carries no host.",
+            "type": "string"
+          },
+          {
             "const": "proxy_refused",
             "description": "The proxy would not connect to the target, or answered with a\nheader that is not its protocol's or is past its bound (F-2.5).",
             "type": "string"
@@ -1774,6 +1784,11 @@
           {
             "const": "proxy",
             "description": "With `tls`: TLS with an `https` proxy failed, not with the target\n(F-2.5).",
+            "type": "string"
+          },
+          {
+            "const": "network_path",
+            "description": "A saved link names a file on another machine, which opening would\nsend the person's sign-in to (#511).",
             "type": "string"
           }
         ]
@@ -1831,20 +1846,94 @@
           }
         ]
       },
+      "FolderRule": {
+        "description": "The rule a refused folder broke, told apart by its `name`. A folder\nthat is too long is `data.size`, not a rule.",
+        "oneOf": [
+          {
+            "description": "The path is not a full one, by the rules of the system the engine\nruns on: `/x` is not on Windows, and `C:\\x` is not anywhere else.",
+            "properties": {
+              "name": {
+                "const": "notAbsolute",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Nothing is at the path.",
+            "properties": {
+              "name": {
+                "const": "notFound",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A file, not a folder, is at the path.",
+            "properties": {
+              "name": {
+                "const": "notADirectory",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The engine cannot create a file in the folder.",
+            "properties": {
+              "name": {
+                "const": "notWritable",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "FreeSpaceResult": {
+        "description": "The room on the folder's volume; `freeBytes` is `null`, with no volume,\nwhen `reason` says why it was not measured.",
         "properties": {
           "freeBytes": {
+            "description": "Always sent: `null` when the folder was not measured.",
             "format": "uint64",
             "minimum": 0,
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Unmeasured"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "volume": {
             "description": "The volume's label, else its mount point or drive.",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
-          "volume",
           "freeBytes"
         ],
         "type": "object"
@@ -2825,6 +2914,19 @@
               "name"
             ],
             "type": "object"
+          },
+          {
+            "description": "It names a file on another machine, which opening would send the\nperson's sign-in to (#464).",
+            "properties": {
+              "name": {
+                "const": "networkPath",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
           }
         ]
       },
@@ -3257,7 +3359,7 @@
         ]
       },
       "OnDuplicate": {
-        "description": "What `job.add` does with an input an existing job already has. An input\ngiven twice in one call counts once, except with `add`.",
+        "description": "What `job.add` does with an input an existing job already has. An input\ngiven twice in one call counts once under every rule.",
         "oneOf": [
           {
             "const": "error",
@@ -4181,6 +4283,11 @@
             "const": "torrents_unavailable",
             "description": "`job.add` held a magnet link or a `.torrent` file while torrents are\nswitched off in this build (FEATURES F-2.10).",
             "type": "string"
+          },
+          {
+            "const": "folder_not_unicode",
+            "description": "The folder `data.field` names is not valid Unicode, so no text of\nit names the same folder (#598).",
+            "type": "string"
           }
         ]
       },
@@ -4214,6 +4321,9 @@
           },
           {
             "$ref": "#/components/schemas/LocatorRule"
+          },
+          {
+            "$ref": "#/components/schemas/FolderRule"
           }
         ],
         "description": "The rule a refused value broke (`data.rule`), told apart by its `name`."
@@ -5059,6 +5169,10 @@
           "connections.stall_after": {
             "type": "string"
           },
+          "defaultDirUnusable": {
+            "description": "Whether no download folder is set because the system's own is a\nfolder whose name is not valid Unicode; `storage.default_dir` is\nthen empty, and an add with no folder is refused (#598). Absent\nwhen false.",
+            "type": "boolean"
+          },
           "engine.idle_exit": {
             "description": "How long the engine runs with no client and no work before it\nexits, such as `\"10m\"`, or `\"never\"`.",
             "type": "string"
@@ -5162,6 +5276,13 @@
             },
             "description": "The layer each setting above comes from, by its key.",
             "type": "object"
+          },
+          "startWarnings": {
+            "description": "What the engine's start left out, each once; absent when nothing.",
+            "items": {
+              "$ref": "#/components/schemas/StartWarning"
+            },
+            "type": "array"
           },
           "storage.conflict": {
             "$ref": "#/components/schemas/ConflictPolicy",
@@ -5352,6 +5473,54 @@
           }
         ]
       },
+      "StartWarning": {
+        "description": "What the engine's start left out of the settings, as typed data for a\nclient to word (ARCHITECTURE §12.4).",
+        "oneOf": [
+          {
+            "description": "Keys checked together disagreed with their stored values in\neffect, so none of those is: each of `keys` has its value from\nanother layer, or its default.",
+            "properties": {
+              "keys": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "kind": {
+                "const": "settings_pair_refused",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "keys"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "`config.toml` was read though others may read it, as it could not\nbe made private (A-167, P-139): `path`, in full, and the system's\n`reason` when it gave one.",
+            "properties": {
+              "kind": {
+                "const": "config_not_private",
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "path"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "StateCount": {
         "properties": {
           "count": {
@@ -5415,6 +5584,16 @@
             "const": "not_empty",
             "description": "A folder still holds something, so it was not removed (A-113).",
             "type": "string"
+          },
+          {
+            "const": "not_a_directory",
+            "description": "A file, not a folder, is where a folder was asked for.",
+            "type": "string"
+          },
+          {
+            "const": "io",
+            "description": "Reading or writing the disk failed, as a store's I/O error or full\ndisk does (SQLite's `SQLITE_IOERR*` and `SQLITE_FULL`).",
+            "type": "string"
           }
         ]
       },
@@ -5448,6 +5627,16 @@
           "subscription"
         ],
         "type": "object"
+      },
+      "Unmeasured": {
+        "description": "Why `fs.freeSpace` did not measure a folder.",
+        "oneOf": [
+          {
+            "const": "networkPath",
+            "description": "The folder is on another machine, which opening would send the\nperson's sign-in to (#511).",
+            "type": "string"
+          }
+        ]
       },
       "UpdateChannel": {
         "description": "Which releases the desktop app offers (`update.channel`).",

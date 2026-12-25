@@ -4,6 +4,7 @@
 //! search words are quoted FTS5 strings, so none of them is read as query
 //! syntax.
 
+mod apart;
 #[cfg(test)]
 mod fixture;
 mod ids;
@@ -119,6 +120,14 @@ pub fn find(connection: &Connection, query: &JobQuery) -> rusqlite::Result<Found
 /// How many jobs `filter` matches in all. The index holds one row a job,
 /// so a search without other filters is counted from it alone.
 pub fn count(connection: &Connection, filter: &JobMatch) -> rusqlite::Result<u64> {
+    let Some(parts) = apart::parts(filter) else {
+        return counted(connection, filter);
+    };
+    parts.iter().map(|part| counted(connection, part)).sum()
+}
+
+/// As [`count`], for a list of ids that one statement binds.
+fn counted(connection: &Connection, filter: &JobMatch) -> rusqlite::Result<u64> {
     let Some(conditions) = filtered(filter) else {
         return Ok(0);
     };

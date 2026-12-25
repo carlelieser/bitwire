@@ -14,7 +14,7 @@ import { job } from "../sidebar/fixtures";
 import { failedJobsEngine } from "../testing/failedJobs";
 import { answerReads, type FakePlugin, pluginWindow } from "../testing/pluginWindow";
 import { recordingEngine, rowOf } from "../testing/signIn";
-import { person, settleReads } from "../testing/user";
+import { afterTypedAhead, person, settleReads } from "../testing/user";
 
 const GITHUB: FakePlugin = { id: "gh", name: "GitHub Releases", document: { version: 1, settings: [{ id: "sign-in", type: "button", label: "Sign in", action: "sign-in" }], signInAction: "sign-in" } };
 const AUTHORIZE = "https://github.com/login/oauth/authorize?client_id=bw&redirect_uri=http%3A%2F%2F127.0.0.1%3A5123%2Fcallback";
@@ -26,7 +26,7 @@ async function showFailed(plugins: FakePlugin[] = [GITHUB], entry: JobView = FAI
   const engine = failedJobsEngine(() => [entry]);
   const window = pluginWindow(engine.jobs);
   window.plugins.fields = () => ({ plugin: { id: "gh", name: "GitHub Releases" } });
-  render(() => window.wrap(() => <Overview api={engine.api} row={rowOf(entry)} detail={undefined} queueName={undefined} sizeBase={1000} isDisabled={false} onCommand={() => undefined} />));
+  render(() => window.wrap(() => <Overview api={engine.api} row={rowOf(entry)} detail={undefined} queueName={undefined} onReveal={() => undefined} sizeBase={1000} isDisabled={false} onCommand={() => undefined} />));
   await answerReads(window.plugins, plugins);
   return { ...window, retried: engine.retried };
 }
@@ -48,6 +48,7 @@ describe("a download a plugin failed for want of a sign-in", () => {
     const question = screen.getByRole("alertdialog", { name: "From GitHub Releases Sign in to GitHub Releases?" });
     expect(within(question).getByText("GitHub Releases wants to open github.com in your browser.")).toBeTruthy();
     expect(window.opened).toEqual([]);
+    await afterTypedAhead();
     await person().tab();
     await person().keyboard("{Enter}");
     expect(window.opened).toEqual([AUTHORIZE]);
@@ -73,6 +74,7 @@ describe("a download a plugin failed for want of a sign-in", () => {
     await person().click(within(question()).getByRole("button", { name: "Open" }));
     expect(screen.queryByText("Finish signing in to GitHub Releases in your browser.")).toBeNull();
     expect(question().contains(document.activeElement)).toBe(true);
+    await afterTypedAhead();
     await person().keyboard("{Tab}{Enter}");
     expect(window.opened).toEqual([`${AUTHORIZE}&state=1`, `${AUTHORIZE}&state=2`]);
     window.plugins.emit({ seq: 1, id: "gh", change: "signIn", signIn: { signInId: "s2", outcome: "done", effects: [] } });
@@ -139,7 +141,7 @@ describe("a download a plugin failed for want of a sign-in", () => {
     const window = pluginWindow();
     const hostile = `\u202E<b>${"x".repeat(100_000)}</b>`;
     window.plugins.fields = () => ({ plugin: { id: "gh", name: hostile } });
-    render(() => window.wrap(() => <Overview api={recordingEngine().api} row={rowOf(FAILED)} detail={undefined} queueName={undefined} sizeBase={1000} isDisabled={false} onCommand={() => undefined} />));
+    render(() => window.wrap(() => <Overview api={recordingEngine().api} row={rowOf(FAILED)} detail={undefined} queueName={undefined} onReveal={() => undefined} sizeBase={1000} isDisabled={false} onCommand={() => undefined} />));
     await answerReads(window.plugins, [GITHUB]);
     const button = screen.getByRole("button", { name: /^Sign in to / });
     expect(button.textContent ?? "").not.toMatch(/\u202E/u);

@@ -10,7 +10,7 @@ import { Overview } from "./Overview";
 
 function show(entry: JobView) {
   const onCommand = vi.fn();
-  render(() => <Overview api={recordingEngine().api} row={rowOf(entry)} detail={undefined} queueName={undefined} sizeBase={1000} isDisabled={false} onCommand={onCommand} />);
+  render(() => <Overview api={recordingEngine().api} row={rowOf(entry)} detail={undefined} queueName={undefined} onReveal={() => undefined} sizeBase={1000} isDisabled={false} onCommand={onCommand} />);
   return onCommand;
 }
 
@@ -64,7 +64,7 @@ describe("a download added with Overwrite", () => {
 
   it("says it replaces a file of its name while it is queued, running or paused", () => {
     for (const state of ["queued", "active", "paused"] as const) {
-      const { unmount } = render(() => <Overview api={recordingEngine().api} row={rowOf(added(state, "overwrite"))} detail={undefined} queueName={undefined} sizeBase={1000} isDisabled={false} onCommand={vi.fn()} />);
+      const { unmount } = render(() => <Overview api={recordingEngine().api} row={rowOf(added(state, "overwrite"))} detail={undefined} queueName={undefined} onReveal={() => undefined} sizeBase={1000} isDisabled={false} onCommand={vi.fn()} />);
       expect(screen.getByRole("status").textContent).toBe(REPLACES);
       unmount();
     }

@@ -7,6 +7,7 @@ use std::sync::{Mutex, PoisonError};
 
 use bw_core::api::ErrorKind;
 
+use crate::activation::Line;
 use crate::call_failure::CallFailure;
 
 /// Why something failed, as a log line gives it.
@@ -61,6 +62,28 @@ pub fn said(what: &'static str) {
     write(&line(what, None));
 }
 
+/// Writes `what` with a count, the only value it carries.
+pub fn counted(what: &'static str, count: usize) {
+    write(&format!("bitwire: {what}: {count}"));
+}
+
+/// Writes how many links of `list` name files not on this computer's own
+/// drives and were left out (P-160): the count only, never a name or a path.
+pub fn left_out_links(list: &'static str, count: usize) {
+    write(&format!(
+        "bitwire: left out of {list}: {count} links to files not on this computer's own drives"
+    ));
+}
+
+/// Writes a line about a window, which only the activation code builds,
+/// from the shell's own window names, trigger names, and fixed words.
+pub fn window_line(line: &Line) {
+    write(&format!("bitwire: {line}"));
+}
+
+// The one place the shell's lines reach stderr; `xtask check-layers`
+// refuses a direct write anywhere else in the shell (#296).
+#[allow(clippy::print_stderr)]
 fn write(line: &str) {
     let mut written_to = WRITTEN_TO.lock().unwrap_or_else(PoisonError::into_inner);
     match written_to.as_mut() {
@@ -130,6 +153,7 @@ mod tests {
         let failures = [
             CallFailure::Closed {
                 cause: SENTINEL.to_owned(),
+                sent: true,
             },
             CallFailure::BadReply {
                 cause: SENTINEL.to_owned(),

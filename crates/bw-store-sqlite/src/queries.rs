@@ -1,5 +1,5 @@
 use bw_core::ids::{JobId, ResourceId};
-use bw_core::ports::{HostProfile, QueueRecord, ResourceRecord, SealedContext, StateWrite};
+use bw_core::ports::{Checkpoint, HostProfile, QueueRecord, ResourceRecord, SealedContext, StateWrite};
 use bw_core::time::Timestamp;
 use bw_core::validator::Validator;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
@@ -8,12 +8,25 @@ use crate::codec::{
     Column, corrupt, decode_profile, decode_queue_policy, decode_validator, encode_profile,
     encode_queue_policy, encode_validator, from_sql_int, parsed, to_sql_int,
 };
-use crate::{checksums, jobs, log, responses, torrents};
+use crate::{checksums, jobs, log, responses, scrub_mark, torrents, wal};
 
-/// Applies `writes` in one transaction. One that deletes a sealed request
-/// context, alone, with its job, or to put another in its place, also
-/// empties the WAL, whose older frames still hold it.
-pub fn commit(connection: &mut Connection, writes: Vec<StateWrite>) -> rusqlite::Result<()> {
+/// Applies `writes` in one transaction and returns what became of its
+/// checkpoint. One that deletes a sealed request context, alone, with its
+/// job, or to put another in its place, also marks the scrub owed in that
+/// transaction and then empties the WAL, whose older frames still hold it.
+/// The mark stays for the engine's scrub, as a backup may still hold the
+/// context, and a checkpoint that cannot finish fails no commit (#570,
+/// #607).
+pub fn commit(connection: &mut Connection, writes: Vec<StateWrite>) -> rusqlite::Result<Checkpoint> {
+    commit_then(connection, writes, wal::truncate_wal)
+}
+
+/// As [`commit`], emptying the WAL with `checkpoint`.
+pub fn commit_then(
+    connection: &mut Connection,
+    writes: Vec<StateWrite>,
+    checkpoint: impl FnOnce(&Connection) -> rusqlite::Result<()>,
+) -> rusqlite::Result<Checkpoint> {
     let transaction = connection.transaction()?;
     let mut erased = 0;
     for write in writes {
@@ -25,16 +38,14 @@ pub fn commit(connection: &mut Connection, writes: Vec<StateWrite>) -> rusqlite:
         }
         apply(&transaction, write)?;
     }
-    transaction.commit()?;
     if erased > 0 {
-        truncate_wal(connection)?;
+        scrub_mark::set(&transaction)?;
     }
-    Ok(())
-}
-
-/// Copies the WAL into the database and empties it.
-pub fn truncate_wal(connection: &Connection) -> rusqlite::Result<()> {
-    connection.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
+    transaction.commit()?;
+    if erased == 0 {
+        return Ok(Checkpoint::NotNeeded);
+    }
+    Ok(wal::outcome(checkpoint(connection)))
 }
 
 fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<()> {
@@ -90,7 +101,7 @@ fn apply_torrent(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::
         StateWrite::PutTorrentPriorities { job, priorities } => {
             torrents::put_priorities(transaction, job, &priorities)
         }
-        other => unreachable!("not a torrent write: {other:?}"),
+        _ => unreachable!("not a torrent write"),
     }
 }
 
@@ -103,7 +114,7 @@ fn apply_removal(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::
         }
         StateWrite::DeleteRemovalWork(job) => crate::removal_work::delete(transaction, job),
         StateWrite::RefuseRemovalWork(job) => crate::removal_work::refuse(transaction, job),
-        other => unreachable!("not a removal write: {other:?}"),
+        _ => unreachable!("not a removal write"),
     }
 }
 
@@ -147,7 +158,7 @@ fn put_queue(transaction: &Transaction<'_>, queue: &QueueRecord) -> rusqlite::Re
             queue.id.to_string(),
             queue.name,
             queue.max_active,
-            encode_queue_policy(queue),
+            encode_queue_policy(queue)?,
             queue.position
         ],
     )
@@ -273,14 +284,4 @@ pub fn host_profile(connection: &mut Connection, host: &str) -> rusqlite::Result
             |row| decode_profile(&row.get::<_, String>(0)?, Timestamp(row.get(1)?)),
         )
         .optional()
-}
-
-/// Merges the search index so deleted words leave it, rebuilds the file
-/// without free pages, and empties the write-ahead log.
-pub fn purge(connection: &mut Connection) -> rusqlite::Result<()> {
-    connection.execute_batch(
-        "INSERT INTO jobs_fts (jobs_fts) VALUES ('optimize');
-         VACUUM;
-         PRAGMA wal_checkpoint(TRUNCATE);",
-    )
 }

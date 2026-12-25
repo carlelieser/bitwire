@@ -1,7 +1,7 @@
 import { createRoot } from "solid-js";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { startLocale } from "../i18n";
+import { plain, startLocale } from "../i18n";
 import { canCheck, createUpdates, resultText, type UpdateStatus } from "./status";
 
 function shell(first: UpdateStatus, refusal?: string) {
@@ -59,11 +59,11 @@ describe("updates", () => {
   it("tells the download's percentage once the size is known", () => {
     const downloading = (received: number, total: number | null): UpdateStatus => ({ kind: "downloading", version: "1.1.0", received, total });
 
-    expect(resultText(downloading(0, null))).toBe("Downloading Bitwire \u20681.1.0\u2069…");
-    expect(resultText(downloading(5_000, null))).toBe("Downloading Bitwire \u20681.1.0\u2069…");
-    expect(resultText(downloading(0, 2_000))).toBe("Downloading Bitwire \u20681.1.0\u2069… \u20680%\u2069");
-    expect(resultText(downloading(999, 2_000))).toBe("Downloading Bitwire \u20681.1.0\u2069… \u206849%\u2069");
-    expect(resultText(downloading(2_000, 2_000))).toBe("Downloading Bitwire \u20681.1.0\u2069… \u2068100%\u2069");
+    expect(plain(resultText(downloading(0, null)) ?? "")).toBe("Downloading Bitwire 1.1.0…");
+    expect(plain(resultText(downloading(5_000, null)) ?? "")).toBe("Downloading Bitwire 1.1.0…");
+    expect(plain(resultText(downloading(0, 2_000)) ?? "")).toBe("Downloading Bitwire 1.1.0… 0%");
+    expect(plain(resultText(downloading(999, 2_000)) ?? "")).toBe("Downloading Bitwire 1.1.0… 49%");
+    expect(plain(resultText(downloading(2_000, 2_000)) ?? "")).toBe("Downloading Bitwire 1.1.0… 100%");
   });
 
   describe("in the system's regional format", () => {
@@ -73,7 +73,7 @@ describe("updates", () => {
     it("tells the percentage as the system writes one, whatever the text's language", () => {
       startLocale({ locale: "en-US", region: "fr-FR" }, root);
 
-      expect(resultText({ kind: "downloading", version: "1.1.0", received: 999, total: 2_000 })).toBe(`Downloading Bitwire \u20681.1.0\u2069… \u2068${new Intl.NumberFormat("fr-FR", { style: "percent" }).format(0.49)}\u2069`);
+      expect(plain(resultText({ kind: "downloading", version: "1.1.0", received: 999, total: 2_000 }) ?? "")).toBe(`Downloading Bitwire 1.1.0… ${new Intl.NumberFormat("fr-FR", { style: "percent" }).format(0.49)}`);
     });
   });
 });

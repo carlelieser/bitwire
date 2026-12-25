@@ -2,7 +2,7 @@
 
 use tauri::WebviewWindow;
 
-use super::{Observed, WindowActivator};
+use super::{Line, Observed, WindowActivator};
 
 pub struct System;
 
@@ -29,8 +29,8 @@ impl WindowActivator<tauri::Wry> for System {
         super::linux::observe(window)
     }
 
-    fn report(&self, line: &str) {
-        eprintln!("bitwire: {line}");
+    fn report(&self, line: &Line) {
+        crate::logged::window_line(line);
     }
 }
 
@@ -58,7 +58,49 @@ impl WindowActivator<tauri::Wry> for System {
         Observed::Unknown
     }
 
-    fn report(&self, line: &str) {
-        eprintln!("bitwire: {line}");
+    fn report(&self, line: &Line) {
+        crate::logged::window_line(line);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{self, Write};
+    use std::sync::{Arc, Mutex, PoisonError};
+
+    use super::super::report::attention_line;
+    use super::{System, WindowActivator};
+    use crate::activation::Trigger;
+
+    /// What the shell's sink was given.
+    #[derive(Clone, Default)]
+    struct Captured(Arc<Mutex<Vec<u8>>>);
+
+    impl Write for Captured {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            let mut written = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+            written.extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// The system's window lines go where every other line of the shell
+    /// goes, whole (#296).
+    #[test]
+    fn a_window_line_of_the_system_reaches_the_shells_sink_whole() {
+        let captured = Captured::default();
+        crate::logged::write_to(Box::new(captured.clone()));
+
+        WindowActivator::<tauri::Wry>::report(&System, &attention_line("main", Trigger::Tray));
+
+        let written = captured.0.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        assert_eq!(
+            String::from_utf8_lossy(&written),
+            "bitwire: info window.attention window=main trigger=tray reason=no_focus_after_500ms\n"
+        );
     }
 }

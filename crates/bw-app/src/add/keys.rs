@@ -88,13 +88,11 @@ impl Engine {
     }
 }
 
-/// The positions of the rows of `news` whose input an earlier row has, but
-/// under `OnDuplicate::Add`. Every row counts, those answered as the same
-/// add among them, so a call sent again repeats what it did the first time.
-pub(super) fn repeats(news: &[NewJob], on_duplicate: OnDuplicate) -> HashSet<usize> {
-    if on_duplicate == OnDuplicate::Add {
-        return HashSet::new();
-    }
+/// The positions of the rows of `news` whose input an earlier row has,
+/// whatever the duplicate rule (P-98: one add makes one download of a
+/// link). Every row counts, those answered as the same add among them, so a
+/// call sent again repeats what it did the first time.
+pub(super) fn repeats(news: &[NewJob]) -> HashSet<usize> {
     let earlier = earlier_rows(news.iter().map(|new| &new.job.input));
     let repeats = earlier.iter().enumerate().filter(|(_, row)| row.is_some());
     repeats.map(|(index, _)| index).collect()

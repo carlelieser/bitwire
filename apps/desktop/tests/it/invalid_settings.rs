@@ -210,7 +210,7 @@ async fn setting_the_file_aside_starts_the_engine_and_keeps_the_file() {
     let folders = Folders::in_data(data_dir.clone());
     refused(&folders, &engine).await;
 
-    let aside = settings_file::set_aside(&data_dir, "2026-12-21").expect("set aside");
+    let aside = settings_file::set_aside(&data_dir, &data_dir, "2026-12-21").expect("set aside");
     let (_client, _info) = link::open(&folders, &engine).await.expect("starts on defaults");
 
     let saved = data_dir.join("config.toml.broken-2026-12-21");
@@ -270,7 +270,7 @@ async fn an_invalid_file_in_the_config_folder_is_named_and_set_aside_there() {
 
     assert_eq!(failure.reason, Reason::InvalidConfiguration);
     assert!(failure.cause.contains(&path.display().to_string()), "{failure}");
-    let aside = settings_file::set_aside(&folders.config, "2026-12-21").expect("set aside");
+    let aside = settings_file::set_aside(&folders.config, &folders.data, "2026-12-21").expect("set aside");
     let (_client, _info) = link::open(&folders, &engine).await.expect("starts on defaults");
     let saved = folders.config.join(aside.saved_name());
     assert_eq!(std::fs::read_to_string(saved).expect("saved file"), BAD_FILE);

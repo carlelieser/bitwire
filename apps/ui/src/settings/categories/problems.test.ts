@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { EngineError } from "../../engine/errors";
+import { EngineError, LinkError, unknownOutcome } from "../../engine/errors";
 import type { CategorySetting, ErrorData } from "../../engine/rpc.gen";
 import { aboutOther, problemOf } from "./problems";
 
@@ -16,7 +16,7 @@ describe("a refused category setting", () => {
   it.each([
     ["name", /^The engine didn't accept this name/],
     ["extensions", /^The engine didn't accept these extensions/],
-    ["folder", /^This folder doesn't exist/],
+    ["folder", /^Choose a folder that exists/],
   ] as const)("lands on the %s of the category at the index in the path, worded from the field", (leaf, words) => {
     const problem = problemOf(refusal({ kind: "invalid_input", field: "categories.user", path: `categories.user[1].${leaf}` }), lists, "user");
 
@@ -53,6 +53,12 @@ describe("a refused category setting", () => {
     const error = refusal({ kind: "invalid_input", locked: { key: "categories.user", layer: "policy" } }, "categories.user is set by /etc/x");
 
     expect(problemOf(error, lists, "user")).toEqual({ list: "user", text: "Set by your organization's policy." });
+  });
+
+  it("is typed unknown, with P-122's words, when the connection closed before the engine answered", () => {
+    const lost = new LinkError({ kind: "closed", cause: "reset", outcome: "unknown" });
+
+    expect(problemOf(lost, lists, "user")).toEqual({ list: "user", text: unknownOutcome(), isUnknown: true });
   });
 
   it("keeps the engine's message for a refusal it cannot place", () => {

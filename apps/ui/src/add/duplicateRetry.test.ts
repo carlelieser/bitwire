@@ -226,7 +226,8 @@ describe("a duplicate check while the engine is away", () => {
   it("stops listening and watching when the dialog closes", async () => {
     const { dispose, heard } = open(LINK);
     await settle();
-    expect(heard.count()).toBe(2);
+    // The check listens and watches; the probes listen for a new connection.
+    expect(heard.count()).toBe(3);
 
     dispose();
 

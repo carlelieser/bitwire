@@ -65,7 +65,14 @@ pub(super) fn self_signed() -> Tls {
         .clone();
     Tls {
         root: certificate.clone(),
-        acceptor: acceptor(certificate, &key),
+        acceptor: acceptor(
+            certificate,
+            &key,
+            &Offer {
+                versions: rustls::DEFAULT_VERSIONS,
+                alpn: &ALPN,
+            },
+        ),
     }
 }
 
@@ -76,6 +83,44 @@ pub(super) fn generate() -> Tls {
 /// A CA and a certificate it signed for `localhost`, `127.0.0.1`, and
 /// `extra`.
 pub(super) fn generate_for(extra: Option<&str>) -> Tls {
+    let offer = Offer {
+        versions: rustls::DEFAULT_VERSIONS,
+        alpn: &ALPN,
+    };
+    signed(extra, &offer)
+}
+
+/// A certificate from a CA the client trusts that is not valid now.
+pub(super) fn expired() -> Tls {
+    let mut leaf = leaf_params(None);
+    let now = OffsetDateTime::now_utc();
+    leaf.not_before = now - Duration::days(3);
+    leaf.not_after = now - Duration::days(1);
+    signed_leaf(leaf, &default_offer())
+}
+
+/// A certificate from a CA the client trusts that names neither
+/// `localhost` nor `127.0.0.1`.
+pub(super) fn wrong_name() -> Tls {
+    let mut leaf = leaf_params(None);
+    leaf.subject_alt_names = CertificateParams::new(vec!["other.example".to_owned()])
+        .expect("server params")
+        .subject_alt_names;
+    signed_leaf(leaf, &default_offer())
+}
+
+fn default_offer() -> Offer<'static> {
+    Offer {
+        versions: rustls::DEFAULT_VERSIONS,
+        alpn: &ALPN,
+    }
+}
+
+fn signed(extra: Option<&str>, offer: &Offer<'_>) -> Tls {
+    signed_leaf(leaf_params(extra), offer)
+}
+
+fn signed_leaf(leaf: CertificateParams, offer: &Offer<'_>) -> Tls {
     let ca_key = KeyPair::generate().expect("CA key");
     let mut ca = CertificateParams::new(Vec::<String>::new()).expect("CA params");
     ca.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
@@ -90,28 +135,46 @@ pub(super) fn generate_for(extra: Option<&str>) -> Tls {
     let issuer = Issuer::new(ca, ca_key);
 
     let leaf_key = KeyPair::generate().expect("server key");
-    let certificate = leaf_params(extra)
+    let certificate = leaf
         .signed_by(&leaf_key, &issuer)
         .expect("server certificate")
         .der()
         .clone();
     Tls {
         root,
-        acceptor: acceptor(certificate, &leaf_key),
+        acceptor: acceptor(certificate, &leaf_key, offer),
     }
 }
 
-fn acceptor(certificate: CertificateDer<'static>, key: &KeyPair) -> TlsAcceptor {
+/// The TLS versions and ALPN protocols a server offers.
+struct Offer<'a> {
+    versions: &'a [&'static rustls::SupportedProtocolVersion],
+    alpn: &'a [&'a [u8]],
+}
+
+const ALPN: [&[u8]; 2] = [b"h2", b"http/1.1"];
+
+/// What a benchmark's server offers: TLS 1.3 alone, and HTTP/2 only when asked.
+pub(super) fn bench(offers_h2: bool) -> Tls {
+    let alpn: &[&[u8]] = if offers_h2 { &ALPN } else { &ALPN[1..] };
+    let offer = Offer {
+        versions: &[&rustls::version::TLS13],
+        alpn,
+    };
+    signed(None, &offer)
+}
+
+fn acceptor(certificate: CertificateDer<'static>, key: &KeyPair, offer: &Offer<'_>) -> TlsAcceptor {
     let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key.serialize_der()));
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let mut config = rustls::ServerConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
+        .with_protocol_versions(offer.versions)
         .expect("TLS versions")
         .with_no_client_auth()
         // Like a real server, without the root: Windows then looks past its own
         // store to the roots the client was given.
         .with_single_cert(vec![certificate], key)
         .expect("server TLS config");
-    config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+    config.alpn_protocols = offer.alpn.iter().map(|protocol| protocol.to_vec()).collect();
     TlsAcceptor::from(Arc::new(config))
 }

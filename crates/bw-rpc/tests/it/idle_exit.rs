@@ -7,7 +7,8 @@ use std::io;
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::support::server;
+use crate::support::raw::send;
+use crate::support::{TOKEN, hello, server};
 use bw_rpc::{Accept, Connection, serve};
 use tokio::io::{AsyncReadExt, DuplexStream};
 use tokio::sync::{mpsc, watch};
@@ -80,10 +81,11 @@ async fn serving_stops_as_asked_once_idle_for_the_grace_and_refuses_clients_afte
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_connection_holds_serving_and_its_closing_starts_the_grace() {
+async fn a_greeted_connection_holds_serving_and_its_closing_starts_the_grace() {
     let start = Instant::now();
     let mut serving = serving().await;
-    let client = serving.connect().await.expect("accepted");
+    let mut client = serving.connect().await.expect("accepted");
+    send(&mut client, "api.hello", hello(TOKEN, &[1])).await;
 
     sleep(GRACE * 3).await;
     assert!(!serving.task.is_finished(), "stopped with a client connected");

@@ -1,10 +1,11 @@
 import { ArrowRight, CircleCheck, Download, History, Plus, Puzzle, Zap } from "lucide-solid";
-import { createMemo, createSignal, For, onMount, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show, untrack } from "solid-js";
 import { Dynamic } from "solid-js/web";
 
 import { CommandSurface } from "../components";
 import { isComposingKey } from "../components/composition";
 import { createDownloads } from "./downloads";
+import { fitList } from "./fit";
 import { createHighlight } from "./highlight";
 import { type GroupName, type Item, results, type Sources } from "./model";
 import "./palette.css";
@@ -23,8 +24,6 @@ interface Row {
   /** Set on the first row of a group. */
   heading?: GroupName;
 }
-
-const MAX_ROWS = 8;
 
 const ICONS: Record<GroupName, typeof Zap> = { Top: Plus, Recent: History, Selection: CircleCheck, Downloads: Download, "Go to": ArrowRight, Commands: Zap, "Plugin actions": Puzzle };
 
@@ -73,9 +72,22 @@ function PaletteBody(props: PaletteProps) {
     }
   };
   let input: HTMLInputElement | undefined;
+  let root: HTMLDivElement | undefined;
+  let list: HTMLUListElement | undefined;
+  const [listHeight, setListHeight] = createSignal<number>();
+  const refit = () => {
+    if (list === undefined || root === undefined) return;
+    setListHeight(fitList(list, root));
+  };
+  createEffect(() => {
+    rows();
+    refit();
+  });
+  window.addEventListener("resize", refit);
+  onCleanup(() => window.removeEventListener("resize", refit));
   onMount(() => input?.focus());
   return (
-    <div class="palette">
+    <div class="palette" ref={root}>
       <input
         ref={input}
         class="palette-input"
@@ -95,7 +107,7 @@ function PaletteBody(props: PaletteProps) {
         }}
         onKeyDown={onKeyDown}
       />
-      <ul id="palette-list" class="palette-list" role="listbox" aria-label="Results" style={{ "--palette-rows": MAX_ROWS }}>
+      <ul ref={list} id="palette-list" class="palette-list" role="listbox" aria-label="Results" style={{ "max-height": listHeight() === undefined ? undefined : `${listHeight()}px` }}>
         <For each={rows()}>
           {(row, index) => (
             <>

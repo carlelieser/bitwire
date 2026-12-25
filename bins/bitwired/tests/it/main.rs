@@ -4,6 +4,8 @@
 mod boot;
 mod capture_token;
 mod config_dir;
+mod config_open;
+mod crash_folder;
 mod download;
 mod endpoint_record;
 mod machine_policy;

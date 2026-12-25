@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { toasts } from "../../components";
 import { EngineError } from "../../engine/errors";
+import { plain } from "../../i18n";
 import { answerReads, type FakePlugin, pluginWindow } from "../../testing/pluginWindow";
 import { person, settle, settleReads } from "../../testing/user";
 import { PluginsSection } from "./PluginsSection";
@@ -47,7 +48,7 @@ describe("a hostile plugin's words in Settings → Plugins", () => {
     await person().keyboard(" ");
     plugins.take("disable").refuse(new EngineError({ code: 1401, message: `\u202Eno${"r".repeat(10_000)}`, data: { kind: "plugin" } }));
     await settleReads();
-    const [message] = toasts.items.map((toast) => toast.message);
+    const [message] = toasts.items.map((toast) => plain(toast.message));
     expect(message?.startsWith(`Couldn't turn off ${SHOWN}: no`)).toBe(true);
     expect(message ?? "").not.toMatch(BIDI);
   });

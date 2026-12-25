@@ -34,6 +34,7 @@ mod link_logins;
 mod live;
 mod log;
 mod name;
+mod network_input;
 mod owed_work;
 mod part_check;
 mod plan;
@@ -58,6 +59,7 @@ mod schedule;
 mod segmented;
 mod settings;
 mod space;
+mod start_warning;
 mod startup;
 mod stored_file;
 mod torrent;
@@ -75,8 +77,8 @@ mod written;
 use std::sync::Arc;
 
 use bw_core::ports::{
-    ClockPort, CredentialPort, EventSink, NetEnvPort, ProtocolPort, RandomPort, StatePort, StoragePort,
-    TrackerPort, VerifyPort,
+    ClockPort, CredentialPort, DrivesPort, EventSink, NetEnvPort, ProtocolPort, RandomPort, StatePort,
+    StoragePort, TrackerPort, VerifyPort,
 };
 
 pub use add::{AddJob, Added, Batch, Facts, NewJob, PreviewRow, RowAnswer};
@@ -86,8 +88,9 @@ pub use duplicates::Duplicate;
 pub use edit::JobChange;
 pub use effective::{ProxyKeys, Settings};
 pub use engine::Engine;
-pub use error::{AppError, ConfigRefusal};
+pub use error::{AppError, ConfigRefusal, FolderRefusal};
 pub use jobs::Placement;
+pub use link_logins::LoginWarning;
 pub use live::{ConnectionInfo, ConnectionStatus, OpenConnections, Segments};
 pub use owed_work::OwedAtStart;
 pub use published::SIDECAR_DEADLINE;
@@ -98,7 +101,9 @@ pub use remove::{Data, Group, Removal};
 pub use remove_many::RemovedJobs;
 pub use request::{RequestChange, check_connections};
 pub use retention::Pace;
-pub use settings::{ConfigFile, Layers, refusal_of};
+pub use settings::{ConfigFile, Layers, NotPrivate, refusal_of};
+pub use space::Room;
+pub use start_warning::StartWarning;
 pub use torrent::{NewTorrent, TorrentRefusal, TorrentSource, TrackerOutcome, TrackerView};
 pub use tuning::Tuning;
 pub use undo::Restored;
@@ -112,6 +117,8 @@ pub struct Ports {
     pub clock: Arc<dyn ClockPort>,
     pub events: Arc<dyn EventSink>,
     pub net_env: Arc<dyn NetEnvPort>,
+    /// Which drive letters are on another machine (#464).
+    pub drives: Arc<dyn DrivesPort>,
     /// Checksum algorithms; a checksum none of them computes is not enforced.
     pub verifiers: Vec<Arc<dyn VerifyPort>>,
     /// Holds the key that seals request contexts at rest.

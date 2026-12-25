@@ -2,7 +2,7 @@
 
 use bw_app::AppError;
 use bw_core::api::settings::SettingLocked;
-use bw_core::api::{ErrorCause, ErrorData, ErrorField, ErrorKind, RpcError};
+use bw_core::api::{ErrorCause, ErrorData, ErrorField, ErrorKind, RefusalDetail, RpcError};
 use bw_core::ports::{AdapterFailure, PluginRefusal, PluginRefusalKind};
 use bw_core::text_bounds::TooLong;
 
@@ -70,6 +70,23 @@ fn folder_path(row: Option<usize>, is_by_category: bool) -> String {
     }
 }
 
+/// The typed data of a refused folder: where it is, and the rule it broke.
+fn refused_folder(error: &AppError, data: &mut ErrorData) {
+    match error {
+        AppError::Category(refusal) => {
+            data.field = Some(refusal.field.into());
+            data.path = Some(refusal.path.clone());
+            data.rule = refusal.folder.map(Into::into);
+        }
+        AppError::Folder(refusal) => {
+            data.field = Some(refusal.field);
+            data.path.clone_from(&refusal.path);
+            data.rule = Some(refusal.rule.into());
+        }
+        _ => {}
+    }
+}
+
 /// The typed data of a refused value: where it is, and the rule it broke
 /// or what its setting allows.
 fn refused_value(error: &AppError, data: &mut ErrorData) {
@@ -78,15 +95,15 @@ fn refused_value(error: &AppError, data: &mut ErrorData) {
             data.field = Some(refusal.field.into());
             data.path = Some(refusal.path.clone());
         }
-        AppError::Category(refusal) => {
-            data.field = Some(refusal.field.into());
-            data.path = Some(refusal.path.clone());
-        }
         AppError::Limit(refusal) => {
             data.field = Some(refusal.field.into());
             data.rule = Some(refusal.rule.into());
         }
         AppError::Proxy { field, .. } => data.field = Some((*field).into()),
+        AppError::FolderNotUnicode(field) => {
+            data.field = Some(*field);
+            data.detail = Some(RefusalDetail::FolderNotUnicode);
+        }
         AppError::Unsupported { rule: Some(rule), .. } => data.rule = Some((*rule).into()),
         AppError::Retention(rule) => {
             data.field = Some(ErrorField::HistoryRetention);
@@ -105,7 +122,7 @@ fn refused_value(error: &AppError, data: &mut ErrorData) {
         }
         AppError::ConnectionsInUse(limit) => data.limit = Some(*limit),
         AppError::HostBusy(retry_at) => data.retry_at = Some(retry_at.0),
-        _ => {}
+        _ => refused_folder(error, data),
     }
 }
 

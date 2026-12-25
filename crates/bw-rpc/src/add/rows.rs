@@ -8,6 +8,7 @@ use bw_app::{AppError, Engine};
 use bw_core::add_key::AddKey;
 use bw_core::api::add::AddInput;
 use bw_core::api::{ErrorData, ErrorField, ErrorKind, RpcError};
+use bw_core::folder_rule::FolderRule;
 use bw_core::locator::Locator;
 use bw_core::request_rules;
 use bw_core::text_bounds::{self, JobText};
@@ -18,15 +19,15 @@ use crate::jobs::{OPTIONS, locator_at};
 use crate::request::{app_error_within, refused};
 
 /// Each entry's input, in order, or the first refusal.
-pub(super) fn links(inputs: &[AddInput]) -> Result<Vec<Locator>, RpcError> {
+pub(super) fn links(engine: &Engine, inputs: &[AddInput]) -> Result<Vec<Locator>, RpcError> {
     let links = inputs.iter().enumerate();
-    links.map(|(index, input)| link(index, input)).collect()
+    links.map(|(index, input)| link(engine, index, input)).collect()
 }
 
 /// The entry's input, refused at its own path when the login it holds could
 /// not be sent; the engine moves that login into the credentials.
-fn link(index: usize, input: &AddInput) -> Result<Locator, RpcError> {
-    let link = locator_at(input.input(), &input_path(index, input))?;
+fn link(engine: &Engine, index: usize, input: &AddInput) -> Result<Locator, RpcError> {
+    let link = locator_at(engine, input.input(), &input_path(index, input))?;
     if let Err(refusal) = request_rules::take_login(link.clone()) {
         return Err(refused(refusal.at(&input_path(index, input))));
     }
@@ -66,7 +67,9 @@ pub(super) fn input_path(index: usize, input: &AddInput) -> String {
 /// Refuses an input no protocol takes at `path`, where it is in the params,
 /// so the add dialog knows the row.
 pub(crate) fn supported(engine: &Engine, input: &Locator, path: &str) -> Result<(), RpcError> {
-    engine.check_input(input).map_err(|error| at_path(error, path))
+    engine
+        .check_input(input)
+        .map_err(|error| unsupported_at(error, path))
 }
 
 /// The engine's refusal of an add, at the input's place in the params when
@@ -75,7 +78,7 @@ pub(crate) fn supported(engine: &Engine, input: &Locator, path: &str) -> Result<
 pub(super) fn add_refused(error: AppError, inputs: &[AddInput]) -> RpcError {
     match error {
         AppError::Unsupported { row: Some(row), .. } => match inputs.get(row) {
-            Some(input) => at_path(error, &input_path(row, input)),
+            Some(input) => unsupported_at(error, &input_path(row, input)),
             None => app_error(error),
         },
         AppError::PathTooLong {
@@ -86,8 +89,9 @@ pub(super) fn add_refused(error: AppError, inputs: &[AddInput]) -> RpcError {
     }
 }
 
-/// The refusal of an input no protocol takes, at `path`.
-fn at_path(error: AppError, path: &str) -> RpcError {
+/// The refusal of an input no protocol takes, or of a file on another
+/// machine, at `path`.
+pub(crate) fn unsupported_at(error: AppError, path: &str) -> RpcError {
     let mut data = ErrorData::of(ErrorKind::UnsupportedLocator);
     data.path = Some(path.to_owned());
     if let AppError::Unsupported { rule: Some(rule), .. } = &error {
@@ -104,12 +108,18 @@ pub(crate) fn directory(folder: Option<&str>) -> Result<Option<PathBuf>, RpcErro
     }
     let directory = folder.map(PathBuf::from);
     if directory.as_deref().is_some_and(|folder| !folder.is_absolute()) {
-        return Err(RpcError::new(
-            ErrorKind::InvalidInput,
-            "directory must be an absolute path",
-        ));
+        return Err(not_absolute(&format!("{OPTIONS}.directory")));
     }
     Ok(directory)
+}
+
+/// A folder that is not a full path by the engine's own rules, at `path`.
+fn not_absolute(path: &str) -> RpcError {
+    let mut data = ErrorData::of(ErrorKind::InvalidInput);
+    data.field = Some(ErrorField::Directory);
+    data.path = Some(path.to_owned());
+    data.rule = Some(FolderRule::NotAbsolute.into());
+    RpcError::with_data(data, "directory must be an absolute path")
 }
 
 /// Refuses a category that is not one, naming where it was given: the

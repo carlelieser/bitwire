@@ -4,9 +4,10 @@
 // never a reason, so the sentence is the window's, from the list and the
 // field alone.
 
-import { engineData, reasonOf } from "../../engine/errors";
+import { engineData, isOutcomeUnknown, reasonOf, unknownOutcome } from "../../engine/errors";
 import { lockedRefusal } from "../../engine/locked";
 import type { CategorySetting } from "../../engine/rpc.gen";
+import { folderUnusable, folderWords } from "../folderRefusal";
 import { MAX_EXTENSIONS, MAX_NAME_CHARS, MAX_USER_CATEGORIES } from "./rules";
 
 export type ListKey = "builtin" | "user";
@@ -21,6 +22,8 @@ export interface Problem {
   name?: string;
   leaf?: Leaf;
   text: string;
+  /** The change may have been made before the connection closed (P-122): the text is P-122's, shown as a warning. */
+  isUnknown?: boolean;
 }
 
 /** The lists as the refused change would have left them, for the engine's indexes to read. */
@@ -31,11 +34,15 @@ export const LIST_KEYS = { builtin: "categories.builtin", user: "categories.user
 const FIELD_LISTS: Record<string, ListKey> = { "categories.builtin": "builtin", "categories.user": "user" };
 const PATH = /^categories\.(?:builtin|user)(?:\[(\d+)\](?:\.(\w+))?)?$/;
 
-const LEAF_TEXT: Record<Leaf, string> = {
+const LEAF_TEXT: Record<Exclude<Leaf, "folder">, string> = {
   name: `The engine didn't accept this name. Use 1 to ${MAX_NAME_CHARS} characters that can name a folder, and no name another category has.`,
   extensions: `The engine didn't accept these extensions. Use letters and digits, up to 16 each, and at most ${MAX_EXTENSIONS}.`,
-  folder: "This folder doesn't exist, or Bitwire can't write to it.",
 };
+
+/** The words under a category's field, which the engine refused: a folder's from its rule (P-102), the others' as the window words them. */
+function leafText(leaf: Leaf, error: unknown): string {
+  return leaf === "folder" ? (folderWords(error) ?? folderUnusable()) : LEAF_TEXT[leaf];
+}
 
 /** What is wrong with a category, for a message about one the person is not editing, which names it. */
 const LEAF_ABOUT: Record<Leaf, (name: string) => string> = {
@@ -55,6 +62,9 @@ function isLeaf(name: string | undefined): name is Leaf {
 
 /** The refusal of a change to `change`'s list as the window words it: a lock from its layer, a place from the list and field; one it cannot place keeps the engine's message. */
 export function problemOf(error: unknown, lists: Lists, change: ListKey): Problem {
+  if (isOutcomeUnknown(error)) {
+    return { list: change, text: unknownOutcome(), isUnknown: true };
+  }
   const locked = lockedRefusal(error);
   if (locked !== undefined) {
     return { list: change, text: locked };
@@ -72,7 +82,7 @@ export function problemOf(error: unknown, lists: Lists, change: ListKey): Proble
   }
   const leaf = found?.[2];
   const name = lists[list][Number(index)]?.name;
-  return isLeaf(leaf) ? { list, id, name, leaf, text: LEAF_TEXT[leaf] } : { list, id, name, text: reasonOf(error) };
+  return isLeaf(leaf) ? { list, id, name, leaf, text: leafText(leaf, error) } : { list, id, name, text: reasonOf(error) };
 }
 
 /** What `problem` says when it is about a category other than the one being worked on: it names the category. */

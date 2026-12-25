@@ -1,4 +1,5 @@
-// The add dialog's entries: parsed from the typed text, each probed once.
+// The add dialog's entries: parsed from the typed text, each probed once on
+// a connection.
 
 import { batch, createSignal, onCleanup, untrack } from "solid-js";
 
@@ -14,6 +15,13 @@ import { createRowStore, type RowReader, type RowStore } from "./rows";
 
 /** The options `job.probe` carries; connections only apply to the job. */
 const PROBED_OPTIONS: readonly (keyof RequestDraft)[] = ["headers", "cookies", "userAgent", "referrer"];
+
+/** Whether `change` ticks Allow sending it unencrypted on a sign-in that was not allowed to go that way before. */
+function allowsUnencrypted(before: RequestDraft["signIn"] | undefined, change: Partial<RequestDraft>): boolean {
+  const after = change.signIn;
+  const wasAllowed = before?.kind === "set" && before.value.allowUnencrypted;
+  return after?.kind === "set" && after.value.allowUnencrypted && !wasAllowed;
+}
 
 /** What a person does to one row. */
 function entryEdits(update: Update) {
@@ -67,6 +75,31 @@ function rowActions(rows: RowStore, cancel: (input: string) => boolean) {
   return { scrub, refuse, forgetOverwrites };
 }
 
+/** Statuses a new connection leaves as they are: a row the engine can never take, and one whose refusal stands under its field. */
+const KEPT_ON_RETURN: ReadonlySet<Status["kind"]> = new Set(["unavailable", "refused"]);
+
+/** Whether the row is probed again once the engine is back on a new connection, since what it found may have changed (P-147). */
+function isProbedOnReturn(entry: Entry | undefined): entry is Entry {
+  if (entry === undefined || KEPT_ON_RETURN.has(entry.status.kind)) {
+    return false;
+  }
+  return !isLinkTooLong(entry.input) && !isTorrentInput(entry.input);
+}
+
+/** Runs `probeAll` once for each new connection, on the `events.resync` it brings (A-130); a session told again keeps its answers, and the prober drops what an old connection answers late. */
+function probeOnReturn(transport: DuplicateCheckDeps["transport"], probeAll: () => void) {
+  let probedOn = transport?.generation?.();
+  const resynced = () => {
+    const current = transport?.generation?.();
+    if (current !== probedOn) {
+      probedOn = current;
+      probeAll();
+    }
+  };
+  const stop = transport?.listen((notification) => notification.method === "events.resync" && resynced());
+  onCleanup(() => stop?.());
+}
+
 /** The row whose name and checksum show: the one picked, or the only one. */
 export function createSelection(rows: RowReader) {
   const [picked, select] = createSignal<string | undefined>(undefined);
@@ -81,19 +114,19 @@ export function createSelection(rows: RowReader) {
   return { selected, select };
 }
 
-/** Entries parsed from the text, each probed once; editing re-parses after a pause. */
-export function createEntries(api: EngineApi, initial: string, around: Pick<DuplicateCheckDeps, "scheduler" | "transport"> = { scheduler: BROWSER_SCHEDULER }) {
-  const [text, setText] = createSignal(initial);
-  const rows = createRowStore();
-  const [rejected, setRejected] = createSignal<string[]>([]);
-  const update: Update = rows.update;
-  const peek = (input: string) => untrack(() => rows.row(input));
-  const { probe, probeNew, reprobe, cancel, show } = createProber(api, peek, update);
-  const duplicates = createDuplicateCheck({ api, rows, ...around });
-  /** Each line once, in a set, so a paste of thousands of links costs work in proportion to them. */
-  const parseRows = () =>
+interface Parsing {
+  rows: RowStore;
+  cancel: (input: string) => boolean;
+  probeNew: (input: string) => void;
+  setRejected: (inputs: string[]) => void;
+  duplicates: Pick<ReturnType<typeof createDuplicateCheck>, "rowsChanged">;
+}
+
+/** Makes the rows the text names, each line once, in a set, so a paste of thousands of links costs work in proportion to them; probes the new ones. */
+function createParse({ rows, cancel, probeNew, setRejected, duplicates }: Parsing): (text: string) => void {
+  const parseRows = (text: string) =>
     batch(() => {
-      const parsed = parseInputs(text());
+      const parsed = parseInputs(text);
       const kept = new Set(parsed.inputs);
       const known = new Set(untrack(rows.order));
       [...known].filter((input) => !kept.has(input)).forEach(cancel);
@@ -101,31 +134,46 @@ export function createEntries(api: EngineApi, initial: string, around: Pick<Dupl
       setRejected(parsed.rejected);
       parsed.inputs.filter((input) => !known.has(input) && !isLinkTooLong(input) && !isTorrentInput(input)).forEach(probeNew);
     });
-  const parse = () => {
-    parseRows();
+  return (text) => {
+    parseRows(text);
     duplicates.rowsChanged();
   };
+}
+
+/** What is typed; editing parses it again after a pause. */
+function createTypedText(initial: string, parse: (text: string) => void) {
+  const [text, setText] = createSignal(initial);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const edit = (next: string) => {
     setText(next);
     clearTimeout(timer);
-    timer = setTimeout(parse, PROBE_DELAY_MS);
+    timer = setTimeout(() => parse(text()), PROBE_DELAY_MS);
   };
   onCleanup(() => clearTimeout(timer));
-  parse();
-  /** Adds lines to what is typed, and checks them at once. */
-  const append = (more: string) => {
+  const replace = (next: string) => {
     clearTimeout(timer);
-    setText(`${text().trimEnd()}\n${more}`);
-    parse();
+    setText(next);
+    parse(next);
   };
+  /** Adds lines to what is typed, and checks them at once. */
+  const append = (more: string) => replace(`${text().trimEnd()}\n${more}`);
   /** Takes rows out of the dialog, as an add that sent them does. */
   const drop = (inputs: readonly string[]) => {
     const gone = new Set(inputs);
-    clearTimeout(timer);
-    setText(text().split(/\r?\n/).filter((line) => !gone.has(line.trim())).join("\n"));
-    parse();
+    replace(text().split(/\r?\n/).filter((line) => !gone.has(line.trim())).join("\n"));
   };
+  return { text, edit, append, drop };
+}
+
+interface RequestEdits {
+  peek: (input: string) => Entry | undefined;
+  update: Update;
+  probe: (input: string, isNow?: boolean) => void;
+  reprobe: (input: string) => void;
+}
+
+/** Edits to a row's options that may make it probe again. */
+function requestEdits({ peek, update, probe, reprobe }: RequestEdits) {
   const edits = entryEdits(update);
   /** The edit that clears a row's last refusal lets it go ahead: as the probe found it, unless the edit changes what a probe sends. */
   const edited = (input: string, field: OptionField) => {
@@ -141,11 +189,21 @@ export function createEntries(api: EngineApi, initial: string, around: Pick<Dupl
     const answer = entry.status.probe;
     update(input, (row) => probed(row, { kind: "ready", probe: answer }));
   };
+  /** Whether a row is held by its sign-in: waiting for one, or refused with the one that was sent. */
+  const isWaitingOnSignIn = (entry: Entry) => {
+    const isHeld = isAwaitingSignIn(entry) || entry.status.kind === "checking" || entry.status.kind === "refused";
+    return isHeld && hasWholeSignIn(entry.request);
+  };
   /** Changes a row's options; those the probe sends make it probe again. */
   const changeRequest = (input: string, change: Partial<RequestDraft>) => {
+    const before = peek(input)?.request.signIn;
     edits.setRequest(input, change);
     if (PROBED_OPTIONS.some((option) => option in change)) {
       reprobe(input);
+    }
+    const entry = peek(input);
+    if (entry !== undefined && allowsUnencrypted(before, change) && isWaitingOnSignIn(entry)) {
+      probe(input, true);
     }
   };
   /** Focus left a row's sign-in fields: a row waiting for a sign-in that is now whole probes with it. */
@@ -155,11 +213,26 @@ export function createEntries(api: EngineApi, initial: string, around: Pick<Dupl
       probe(input, true);
     }
   };
+  return { ...edits, edited, changeRequest, signInDone };
+}
+
+/** Entries parsed from the text, each probed once; editing re-parses after a pause. */
+export function createEntries(api: EngineApi, initial: string, around: Pick<DuplicateCheckDeps, "scheduler" | "transport"> = { scheduler: BROWSER_SCHEDULER }) {
+  const rows = createRowStore();
+  const [rejected, setRejected] = createSignal<string[]>([]);
+  const peek = (input: string) => untrack(() => rows.row(input));
+  const { probe, probeNew, reprobe, cancel, show } = createProber(api, peek, rows.update);
+  const duplicates = createDuplicateCheck({ api, rows, ...around });
+  probeOnReturn(around.transport, () => untrack(rows.order).filter((input) => isProbedOnReturn(peek(input))).forEach(probeNew));
+  const parse = createParse({ rows, cancel, probeNew, setRejected, duplicates });
+  const typed = createTypedText(initial, parse);
+  parse(initial);
+  const edits = requestEdits({ peek, update: rows.update, probe, reprobe });
   /** The row's **Retry** or **Sign in**: probes again, with its sign-in when one is typed. */
   const retry = (input: string) => probe(input, true);
   /** The engine refused the row as a torrent this build does not add; it is marked as the dialog marks those it finds. */
-  const markUnavailable = (input: string) => update(input, unavailable);
+  const markUnavailable = (input: string) => rows.update(input, unavailable);
   /** The rows drawn in the list and the one selected, whose probes go before the other rows still waiting. */
   const showing = show;
-  return { text, edit, append, drop, entries: rows.entries, order: rows.order, row: rows.row, first: rows.first, rejected, duplicates, probe, retry, markUnavailable, signInDone, showing, ...rowActions(rows, cancel), ...edits, edited, changeRequest };
+  return { ...typed, entries: rows.entries, order: rows.order, row: rows.row, first: rows.first, rejected, duplicates, probe, retry, markUnavailable, showing, ...rowActions(rows, cancel), ...edits };
 }

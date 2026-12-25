@@ -1,30 +1,31 @@
 // The situations the preview can show, chosen by `?scenario=` in the address.
 
-import type { FailureReason } from "../engine/transport";
-import type { LeftOver } from "../settings/leftOver";
 import { categoryJobs, withFonts } from "./categoryJobs";
 import { conflictJobs } from "./conflictJobs";
 import { categoryFieldJobs, RETIRED } from "./categoryFieldJobs";
 import { withCategorySettings, withLockedCategories, withLockedUserCategories, withUnmountedFolder } from "./categorySettings";
 import { integrityJobs } from "./integrityJobs";
-import type { ClockWatch } from "./fakeHistory";
-import type { Listing } from "./fakeListing";
-import { type SampleJobs, sampleJobs } from "./jobs";
 import { logJobs } from "./logJobs";
 import { longPathJobs, withDeepCategory } from "./longPathJobs";
 import { manyJobs, manyLinks } from "./manyJobs";
-import type { FailedReads } from "./failedReads";
 import { duplicateScenarios } from "./duplicateScenarios";
+import { folderTrustScenarios } from "./folderTrustScenarios";
+import { withUnusableSystemFolder } from "./fakeSystemFolder";
+import { proxyNotSetScenarios } from "./proxyNotSetScenarios";
+import { startFailedScenarios } from "./startFailedScenarios";
 import { rerunScenarios } from "./rerunScenarios";
+import { startedElsewhereScenarios } from "./startedElsewhereScenarios";
+import { proxyRefusalScenarios } from "./proxyRefusalScenarios";
+import { proxyScenarios } from "./proxyScenarios";
 import { retentionScenarios } from "./retentionScenarios";
+import { unknownOutcomeScenarios } from "./unknownOutcomeScenarios";
 import { pluginJobs } from "./pluginJobs";
 import { FULL_PLUGIN_METHODS, MAIN_PLUGIN_METHODS } from "./pluginMethods";
 import { signInJobs } from "./signInJobs";
 import { BUSY_TICK_MS, busySearchJobs, filterSearchJobs, searchJobs } from "./searchJobs";
 import { requestJobs, requestTabJobs } from "./requestJobs";
-import type { UpdateStatus } from "../update/status";
-import { sampleQueues } from "./queues";
-import type { UndoPlan } from "./fakeUndo";
+import { EVERYTHING, FIRST_RUN, GB } from "./scenarioBase";
+import type { Scenario } from "./scenarioTypes";
 import {
   sampleSettings,
   withDownloadLimit,
@@ -36,89 +37,12 @@ import {
   withPolicy,
   withSidecarDiscovery,
 } from "./settings";
-import type { DesktopPlan } from "./fakeDesktop";
-import { firstRunPolicyMarkSettings, firstRunPolicySettings, firstRunSettings } from "./welcomeSettings";
-import type { QueueView, SettingsView } from "../engine/rpc.gen";
+import { firstRunPolicyMarkSettings, firstRunPolicySettings } from "./welcomeSettings";
 
-const GB = 1_000_000_000;
-
-/** How the engine connection behaves. */
-export type ConnectionPlan =
-  | { kind: "up" }
-  /** Goes away after `afterMs`; comes back on reconnect attempt `recoversOn` (1 is the first), or never. */
-  | { kind: "drops"; afterMs: number; recoversOn?: number }
-  | { kind: "refused"; cause: string; reason?: FailureReason };
-
-export type SpacePlan = { kind: "free"; freeBytes: number } | { kind: "unreadable" };
-
-export interface Scenario {
-  description: string;
-  jobs: (now: number) => SampleJobs;
-  queues: () => QueueView[];
-  settings: () => SettingsView;
-  leftOver: LeftOver | null;
-  space: SpacePlan;
-  connection: ConnectionPlan;
-  /** The engine has had a download before, even when none is left. */
-  hasHadJobs: boolean;
-  undo: UndoPlan;
-  /** How often running downloads advance and report; the engine batches progress every 250 ms. */
-  progressEveryMs: number;
-  /** What a check for updates comes to. */
-  updateResult: UpdateStatus;
-  /** What the system lets Bitwire do with the clipboard and with notifications. */
-  desktop: DesktopPlan;
-  /** Categories the settings still list but the engine no longer knows, as after another window removed them: a job given one is refused. */
-  retiredCategories?: readonly string[];
-  /** The engine has plugins: the preview's fake ones (`pluginList.ts`); without, none, as the engine has today. */
-  hasPlugins?: boolean;
-  /** The plugin methods the engine lists in `api.hello` (`pluginMethods.ts`); main's when absent. */
-  pluginMethods?: readonly string[];
-  /** The settings window reaches the plugins through the engine's `plugin.*` methods and the real gateway, over the preview's plugins. */
-  hasEnginePlugins?: boolean;
-  /** What the add dialog starts with when the address gives no `text`. */
-  addText?: () => string;
-  /** How long the engine takes to answer a probe; at once when absent. */
-  probeMs?: number;
-  /** How much a command's answer lists; the engine's own when absent. */
-  listing?: Listing;
-  /** The engine watches a wall clock it does not believe yet, so what a count of days would remove is partly still to come. */
-  clockWatch?: ClockWatch;
-  /** The first this many reads of each thing the main window loads fail, as an engine that is not ready does. */
-  failedReads?: FailedReads;
-  /** How `job.checkDuplicates` goes wrong: refused (for the first `first` calls, or every call when absent), or as if the engine were away. */
-  duplicateCheck?: { kind: "refused"; first?: number } | { kind: "away" };
-}
-
-const LEFT_OVER: LeftOver = { found: "/Users/preview/Library/Application Support/Bitwire/config.toml", readFrom: "/Users/preview/.config/bitwire/config.toml" };
-
-const EVERYTHING: Scenario = {
-  description: "Every state, queues, settings from each layer, a left-over config, plenty of room.",
-  jobs: sampleJobs,
-  queues: sampleQueues,
-  settings: sampleSettings,
-  leftOver: LEFT_OVER,
-  space: { kind: "free", freeBytes: 200 * GB },
-  connection: { kind: "up" },
-  hasHadJobs: true,
-  undo: "restores",
-  progressEveryMs: 1_000,
-  updateResult: { kind: "upToDate" },
-  desktop: { clipboardAccess: "allowed", permission: "granted" },
-};
+export type { ConnectionPlan, Scenario, SpacePlan } from "./scenarioTypes";
 
 /** The settings of the first scenario with the clipboard monitor on. */
 const watching = () => ({ ...sampleSettings(), "clipboard.enabled": true });
-
-/** The welcome flow over a data folder nobody has set up. */
-const FIRST_RUN: Scenario = {
-  ...EVERYTHING,
-  description: "First run: the welcome flow over a data folder nobody has set up, every setting at its default. Step 2 refuses a folder with `missing` or `read-only` in its path, as the engine does for one that is not there or not writable. Finishing lands on All with its first-run empty state.",
-  jobs: () => ({ jobs: [], retrying: [], held: [] }),
-  settings: firstRunSettings,
-  leftOver: null,
-  hasHadJobs: false,
-};
 
 export const SCENARIOS = {
   all: EVERYTHING,
@@ -184,6 +108,7 @@ export const SCENARIOS = {
   "many-links": { ...EVERYTHING, description: "The add dialog starts with 10,000 links, each probed in 5 ms, two at a time as the dialog sends them: for the list's window, its keys, and its long tasks.", addText: manyLinks, probeMs: 5 },
   "many-jobs": { ...EVERYTHING, description: "10,000 downloads, 100 of them running and reporting progress every 250 ms: for measuring scrolling (`bitwirePreview.measureScroll`).", jobs: manyJobs, progressEveryMs: 250 },
   "engine-stops": { ...EVERYTHING, description: "The engine goes away after 3 s and never comes back.", connection: { kind: "drops", afterMs: 3_000 } },
+  "restart-not-stopped": { ...EVERYTHING, description: "Restart engine (Settings › Advanced) fails to stop the engine, so it keeps running with its session: the window stays as it was and says so in a toast.", connection: { kind: "up", stopFails: true } },
   "engine-reconnects": { ...EVERYTHING, description: "The engine goes away after 3 s and answers the second reconnect.", connection: { kind: "drops", afterMs: 3_000, recoversOn: 2 } },
   "counts-retry": { ...EVERYTHING, description: "The first three reads of the sidebar's counts fail: the numbers are missing, then arrive at the third retry, 7 s in (retries at 1, 2 and 4 s).", failedReads: { counts: 3 } },
   "load-retry": { ...EVERYTHING, description: "The first reads of what the list loads fail: the downloads once, the queues and the categories twice, the download history three times, the counts four times. The banner names one failure at a time, and each goes when a read of what it names answers (retries at 1, 2 and 4 s).", failedReads: { downloads: 1, queues: 2, categories: 2, history: 3, counts: 4 } },
@@ -231,6 +156,11 @@ export const SCENARIOS = {
     description: "The Categories section with Anime's folder on a drive that is not mounted: the engine refuses every change to the person's list and names Anime, which is invisible behind another category's open sheet unless the sheet says so.",
     jobs: categoryJobs,
     settings: withUnmountedFolder,
+  },
+  "system-folder-unreadable": {
+    ...EVERYTHING,
+    description: "The system's download folder has a name that is not valid text, so no download folder is set: Settings → General says so under the download folder, and the add dialog with no folder chosen says so under its Folder field.",
+    settings: () => withUnusableSystemFolder(sampleSettings()),
   },
   "policy-locked": {
     ...EVERYTHING,
@@ -280,27 +210,14 @@ export const SCENARIOS = {
   },
   ...duplicateScenarios(EVERYTHING),
   ...rerunScenarios(EVERYTHING),
+  ...startedElsewhereScenarios(EVERYTHING),
+  ...startFailedScenarios(EVERYTHING),
   ...retentionScenarios(EVERYTHING),
-  "start-failed-newer": {
-    ...EVERYTHING,
-    description: "The data is newer than this version; checking for updates finds one.",
-    connection: { kind: "refused", cause: "This version is older than your data. Update Bitwire.", reason: "newerData" },
-    updateResult: { kind: "ready", version: "0.2.0" },
-  },
-  "start-failed-config": {
-    ...EVERYTHING,
-    description: "The engine refuses an invalid config.toml.",
-    connection: { kind: "refused", cause: "config.toml line 4: unknown key.", reason: "invalidConfiguration" },
-  },
-  "start-failed-policy": {
-    ...EVERYTHING,
-    description: "The organization's managed policy cannot be applied, so the engine does not start: the cause points to an administrator and only Restart engine is offered.",
-    connection: {
-      kind: "refused",
-      cause: "Your organization's policy for Bitwire can't be applied: /etc/bitwire/policy.toml: connections.per_job must be 1 to 32. Contact your administrator.",
-      reason: "invalidPolicy",
-    },
-  },
+  ...proxyNotSetScenarios(EVERYTHING),
+  ...proxyScenarios(EVERYTHING),
+  ...proxyRefusalScenarios(EVERYTHING),
+  ...unknownOutcomeScenarios(EVERYTHING, FIRST_RUN),
+  ...folderTrustScenarios(EVERYTHING),
   "limit-custom": { ...EVERYTHING, description: "The engine's download limit is 3 MB/s, which is no preset: the status bar says so, and the custom value starts from it.", settings: withDownloadLimit("3MB", { layer: "stored" }) },
   "limit-fixed": {
     ...EVERYTHING,

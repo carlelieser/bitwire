@@ -5,7 +5,7 @@
 import { type Accessor, createMemo, createSignal } from "solid-js";
 
 import { categoriesOf, type CategoryItem } from "../../categories/list";
-import { reasonOf } from "../../engine/errors";
+import { reasonOf, type Refusal } from "../../engine/errors";
 import type { EngineApi } from "../../engine/rpc.gen";
 import type { EngineSettingsStore } from "../engine";
 import { type CategoryDraft, settingOf, withEntry, withoutEntry } from "./model";
@@ -48,7 +48,7 @@ export interface CategoryEditor {
   /** Why `item` was not removed, naming it; `undefined` when it was. */
   remove: (item: CategoryItem) => Promise<string | undefined>;
   /** Why the built-in list was not restored; `undefined` when it was. */
-  restoreBuiltin: () => Promise<string | undefined>;
+  restoreBuiltin: () => Promise<Refusal | undefined>;
   /** Drops what the engine last refused. */
   clearProblems: () => void;
   /** Drops what the engine refused about the list as a whole and about the category `id`, which a sheet closed on, or about one that is not listed (a new one); a refusal about another category stays on its row. */

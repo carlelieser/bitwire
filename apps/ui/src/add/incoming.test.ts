@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { receiveAddRequests } from "./incoming";
 
-function shell(waiting: string) {
+function shell(waiting: string, isFromStart = false) {
   let pending = waiting;
   const listeners = new Set<() => void>();
   return {
@@ -14,7 +14,7 @@ function shell(waiting: string) {
       takeAddText: () => {
         const text = pending;
         pending = "";
-        return Promise.resolve(text);
+        return Promise.resolve({ text, isFromStart });
       },
     },
   };
@@ -22,8 +22,10 @@ function shell(waiting: string) {
 
 function received(source: ReturnType<typeof shell>["source"]) {
   const texts: string[] = [];
-  const dispose = createRoot((stop) => (receiveAddRequests(source, (text) => texts.push(text)), stop));
-  return { texts, dispose };
+  const starts: boolean[] = [];
+  const receive = (text: string, isFromStart: boolean) => (texts.push(text), starts.push(isFromStart));
+  const dispose = createRoot((stop) => (receiveAddRequests(source, receive), stop));
+  return { texts, starts, dispose };
 }
 
 const flush = () => Promise.resolve().then(() => undefined);
@@ -67,5 +69,14 @@ describe("receiveAddRequests", () => {
     await flush();
 
     expect(texts).toEqual([]);
+  });
+
+  it("says when a start of the app gave the text", async () => {
+    const { texts, starts } = received(shell("https://a.example/one.iso", true).source);
+
+    await flush();
+
+    expect(texts).toEqual(["https://a.example/one.iso"]);
+    expect(starts).toEqual([true]);
   });
 });

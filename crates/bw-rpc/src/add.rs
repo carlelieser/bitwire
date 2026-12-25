@@ -28,7 +28,7 @@ mod rows;
 use gate::check_torrents;
 use result::add_result;
 use rows::{add_refused, links, row_key};
-pub(crate) use rows::{check_categories, directory, key_path, supported};
+pub(crate) use rows::{check_categories, directory, key_path, supported, unsupported_at};
 
 /// Why `overwrite` was refused, without the input.
 pub(crate) const OVERWRITE_NEEDS_NAME: &str =
@@ -41,7 +41,7 @@ pub async fn add(engine: &Engine, params: Value, bounds: &Bounds) -> Outcome {
     let shared = shared_options(engine, &params)?;
     let directory = directory(params.options.directory.as_deref())?;
     let queue = params.options.queue.as_deref().map(queue_id).transpose()?;
-    let inputs = links(&params.inputs)?;
+    let inputs = links(engine, &params.inputs)?;
     let takes = |index: usize, field| takes_shared(&params.inputs[index], field);
     request_rules::check_one_origin(&shared.context, &inputs, takes)
         .map_err(|refusal| refused(refusal.within(OPTIONS)))?;

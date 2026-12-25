@@ -6,7 +6,7 @@ use std::process::{Command, Stdio};
 
 use xtask::bench::{self, Results};
 
-use crate::{Failure, repo_root};
+use crate::{Failure, repo_root, scenarios};
 
 /// The cargo that invoked this task, so the pinned toolchain is used.
 fn cargo() -> Command {
@@ -17,6 +17,11 @@ fn cargo() -> Command {
 /// a machine's baseline or compares them with one.
 pub(crate) fn run_bench(args: &[String]) -> Result<(), Failure> {
     let (record, compare) = match args {
+        [flag] if flag == "--help" => {
+            println!("{}", scenarios::HELP);
+            return Ok(());
+        }
+        [scenario] if scenarios::is_scenario(scenario) => return scenarios::run(scenario),
         [] => (None, None),
         [flag, machine] if flag == "--record" => (Some(machine), None),
         [flag, machine] if flag == "--compare" => (None, Some(machine)),

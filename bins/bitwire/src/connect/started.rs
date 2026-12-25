@@ -7,6 +7,8 @@ use std::path::Path;
 use std::time::Duration;
 
 use bw_core::exit::{Refusal, Refused};
+use bw_core::location::Location;
+use bw_core::own_path::in_full;
 use bw_core::paths::Endpoint;
 use bw_rpc_client::start::StartError;
 
@@ -43,10 +45,6 @@ impl Failure {
         match error {
             StartError::Missing { .. } => unavailable(format!("Bitwire can't start the engine: {error}"))
                 .hint("install bitwired beside bitwire or on the PATH."),
-            StartError::DataFolder { .. } => {
-                unavailable(format!("Bitwire can't create the engine's data folder {error}"))
-                    .hint("pass --data-dir with a folder you may write to.")
-            }
             StartError::Refused { .. } => unavailable(format!("Bitwire can't start the engine: {error}")),
         }
     }
@@ -57,15 +55,31 @@ impl Failure {
     }
 
     /// The engine this run started ended before it listened: worded from
-    /// the refusal it marked, else from its exit status.
-    pub(super) fn ended(exited: &Exited) -> Self {
+    /// the refusal it marked, else from its exit status. The engine's
+    /// stderr names no path, so the folders this run asked for, `at`, are
+    /// named in full in their roles' place: a refused data folder in the
+    /// Product owner's sentence, any other reason by `in_full` (A-140).
+    pub(super) fn ended(exited: &Exited, at: &Location) -> Self {
+        let data = at.data();
         let (marked, _) = Refused::read(&exited.said);
         let refusal = match &marked {
             Some(refused) => refused.kind,
             None => exited.code.and_then(Refusal::of_status),
         };
+        let settings = at.config().join(bw_core::paths::CONFIG_FILE);
+        let sentence = match marked.as_ref().filter(|refused| refused.kind.is_some()) {
+            Some(refused) => refused.sentence(data, &settings),
+            None => refusal.and_then(|refusal| refusal.data_folder_sentence(data, marked.as_ref())),
+        };
+        if let Some(sentence) = sentence {
+            return Self::unreachable(sentence);
+        }
         let reason = match marked {
-            Some(refused) => format!("{}: {}", meaning(refusal), refused.reason),
+            Some(refused) => format!(
+                "{}: {}",
+                meaning(refusal),
+                in_full(&refused.reason, data, at.config())
+            ),
             None => format!("{} ({})", meaning(refusal), status(exited.code)),
         };
         let failure = Self::unreachable(format!("the engine didn't start: {reason}"));
@@ -77,18 +91,17 @@ impl Failure {
 }
 
 /// What else the engine said, each line as `-v` shows it: its notices
-/// and warnings, never the refusal it opened with.
-pub(super) fn said_besides(exited: &Exited) -> impl Iterator<Item = String> + '_ {
+/// and warnings, never the refusal it opened with, with the folders this
+/// run asked for, `at`, named in full in their roles' place.
+pub(super) fn said_besides<'a>(exited: &'a Exited, at: &'a Location) -> impl Iterator<Item = String> + 'a {
     let (_, besides) = Refused::read(&exited.said);
     besides
         .lines()
         .map(str::trim_end)
         .filter(|line| !line.is_empty())
         .map(|line| {
-            format!(
-                "the engine said: {}",
-                line.strip_prefix("bitwired: ").unwrap_or(line)
-            )
+            let line = line.strip_prefix("bitwired: ").unwrap_or(line);
+            format!("the engine said: {}", in_full(line, at.data(), at.config()))
         })
 }
 
@@ -98,6 +111,14 @@ fn meaning(refusal: Option<Refusal>) -> &'static str {
         Some(Refusal::NewerDatabase) => "its data was written by a newer Bitwire",
         Some(Refusal::InvalidSettings | Refusal::InvalidConfigFile) => "it refused its settings",
         Some(Refusal::InvalidPolicy) => "the managed policy can't be applied",
+        Some(
+            Refusal::DataFolderForeign
+            | Refusal::ForeignLinkAbove
+            | Refusal::DataFolderNotPrivate
+            | Refusal::DataFolderUnkept
+            | Refusal::DataFolderPathNotUnicode
+            | Refusal::OthersCanChange,
+        ) => "it refused its data folder",
         Some(Refusal::Unknown) => "it refused to start",
         None => "it stopped",
     }
@@ -110,7 +131,14 @@ fn fix(refusal: Option<Refusal>) -> Option<&'static str> {
             Some("correct the setting it names, then run the command again.")
         }
         Refusal::InvalidPolicy => Some("ask your administrator to fix the managed policy."),
-        Refusal::AlreadyRunning | Refusal::Unknown => None,
+        Refusal::AlreadyRunning
+        | Refusal::DataFolderForeign
+        | Refusal::ForeignLinkAbove
+        | Refusal::DataFolderNotPrivate
+        | Refusal::DataFolderUnkept
+        | Refusal::DataFolderPathNotUnicode
+        | Refusal::OthersCanChange
+        | Refusal::Unknown => None,
     }
 }
 

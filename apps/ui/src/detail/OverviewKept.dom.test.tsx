@@ -18,7 +18,7 @@ function show(folderKept?: FolderKept) {
   const entry: JobView = { ...job("j1", { state: "complete" }), directory: "/Users/preview/Downloads", ...(folderKept === undefined ? {} : { folderKept }) };
   render(() => (
     <CategoriesProvider value={() => LIVE}>
-      <Overview api={recordingEngine().api} row={rowOf(entry)} detail={undefined} queueName={undefined} sizeBase={1000} isDisabled={false} onCommand={() => undefined} />
+      <Overview api={recordingEngine().api} row={rowOf(entry)} detail={undefined} queueName={undefined} onReveal={() => undefined} sizeBase={1000} isDisabled={false} onCommand={() => undefined} />
     </CategoriesProvider>
   ));
 }

@@ -12,6 +12,7 @@
 
 .bw-command {
   width: min(560px, calc(100vw - 2 * var(--space-4)));
+  max-height: calc(100vh * 2 / 3 - var(--space-4));
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);

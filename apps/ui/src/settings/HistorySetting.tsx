@@ -6,6 +6,7 @@ import { Show } from "solid-js";
 import { ConfirmDialog, Select, Stepper } from "../components";
 import type { EngineApi } from "../engine/rpc.gen";
 import type { Scheduler } from "../engine/scheduler";
+import { message } from "../i18n";
 import type { EngineSettingsStore } from "./engine";
 import { createKeepHistory, type KeepHistory } from "./keepHistory";
 import { removalBody, removalTitle } from "./removal";
@@ -76,15 +77,12 @@ export function HistorySetting(props: { engine: EngineSettingsStore; api: Pick<E
             body={removalBody(asked.removal)}
             keep="Keep current setting"
             confirm="Remove from history"
+            busy={message("settings-removing")}
             isHeld={true}
             isProblemAtTop={true}
-            isKeepOff={history.isConfirming()}
-            isFocusReturned={true}
             opener={() => field() ?? select()}
-            isBusy={history.isConfirming()}
-            problem={history.askedProblem()}
             onClose={history.keep}
-            onConfirm={() => void history.confirm(asked.value)}
+            onConfirm={() => history.confirm(asked.value)}
           />
         )}
       </Show>

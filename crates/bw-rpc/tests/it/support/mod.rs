@@ -16,6 +16,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
 mod boot;
 mod example;
 pub mod keyed;
+pub mod raw;
 
 pub use boot::{Setup, boot, server};
 pub use example::{BAD, Example, HANGING, MOVED, QUIETING, SLOW, UNSIZED};

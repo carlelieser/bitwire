@@ -1,7 +1,7 @@
 // The job list for the selected sidebar view: title, the list or its empty
 // state, and job commands.
 
-import { onCleanup, type Signal } from "solid-js";
+import { type Accessor, onCleanup, type Signal } from "solid-js";
 
 import { createDesktopAlerts } from "../alerts/desktopAlerts";
 import { DropHint } from "../add/DropHint";
@@ -9,7 +9,9 @@ import { usePlugins } from "../plugins/context";
 import { createAddFlow } from "../add/flow";
 import { CategoriesProvider } from "../categories/context";
 import { toasts } from "../components";
+import { reasonOf } from "../engine/errors";
 import type { AddedJobs } from "../add/submit";
+import type { ProxyMode } from "../engine/rpc.gen";
 import type { Scheduler } from "../engine/scheduler";
 import type { EngineTransport } from "../engine/transport";
 import type { SpeedLimit } from "../limits/speedLimit";
@@ -45,6 +47,8 @@ export interface JobsViewProps {
   skipAddDialog: () => boolean;
   client: ClientSettingsStore;
   limit: SpeedLimit;
+  /** The engine's `proxy.mode` now; `undefined` until it is read. */
+  proxyMode?: Accessor<ProxyMode | undefined>;
   onRestartEngine: () => void;
   isDimmed: () => boolean;
   /** What the search field holds; the window keeps it across the engine's restarts. */
@@ -83,14 +87,15 @@ export function JobsView(props: JobsViewProps) {
   const resumeAll = () => (props.isDimmed() ? undefined : resumeAllRunner(api)());
   const reorder: RowMoves = {
     isAllowed: () => (data.refresh.revision(), canReorder({ view: props.sidebar.view(), sort: table.sort, isDimmed: props.isDimmed(), isSearching: search.isActive() })),
-    move: (params) => void sendMove(api, params),
+    move: (params) => void sendMove(api, params, { nameOf: dialogs.handlers.nameOf }),
   };
   const chosen = createSelected(table, data.refresh, props.selection);
   const focus = createSearchFocus(table, chosen, search);
   const searchDownloads = (text: string) => (search.change(text), focus.focusField());
   const window = { jobAction: onAction, showJob: reveal.showId, showView: props.sidebar.select, add: (text: string) => adder.open(text), searchDownloads, restartEngine: props.onRestartEngine };
   const palette = createPaletteContext({ api, shell: props.shell, client: props.client, limit: props.limit, window, data, chosen, isDimmed: props.isDimmed, isMac });
-  const list = { chosen, reorder, searchKey: search.query, isBusy: search.isReading, attachGrid: focus.attachGrid, api, table, refresh: data.refresh, isLoaded: data.isLoaded, queueNames: data.queueNames, reveal: reveal.ids, sizeBase: base, isMac, onAction, isDimmed: props.isDimmed, view: props.sidebar.view };
+  const onOpenSettings = (section: string) => void props.shell.openSettings(section, "menu").catch((error: unknown) => toasts.show({ message: reasonOf(error) }));
+  const list = { chosen, reorder, searchKey: search.query, isBusy: search.isReading, attachGrid: focus.attachGrid, api, table, refresh: data.refresh, isLoaded: data.isLoaded, queueNames: data.queueNames, reveal: reveal.ids, sizeBase: base, isMac, onAction, onOpenSettings, proxyMode: props.proxyMode, isDimmed: props.isDimmed, view: props.sidebar.view };
   return (
     <CategoriesProvider value={data.liveCategories}>
       <ListAndDetails {...list} rowHeight={props.rowHeight}>
@@ -98,7 +103,7 @@ export function JobsView(props: JobsViewProps) {
       </ListAndDetails>
       <DropHint isOver={isDropOver} />
       <PaletteHost context={palette} />
-      <JobSheets api={api} transport={props.transport} shell={props.shell} dialogs={dialogs} adder={adder} queueNames={data.queueNames} onAdded={added} sizeBase={base} isMac={isMac} />
+      <JobSheets api={api} transport={props.transport} shell={props.shell} dialogs={dialogs} adder={adder} queueNames={data.queueNames} onAdded={added} sizeBase={base} isMac={isMac} focusList={focus.focusGrid} />
     </CategoriesProvider>
   );
 }

@@ -6,3 +6,4 @@ ba35dc7390f2b6d085b96db8d9adf4ea3c4468f1af3411d6d48f364f8bbe4f6b  FX-500 /flaky/
 9e5caf555715a0ea3314a8dffe88a3b9553643d483094eed92da793ee7bf0bc0  FX-503 /busy/small.bin
 5cc9b0a557eae68adc4ac6caa03343a9a351937e7e3e7a605b15369465cded82  FX-BADDIGEST /digest/bad.bin
 1fad837136b7e4e2242859bf588b6ee27bc7aca9d6ca55d259c0fa8fd7a3a7dd  FX-SIDECAR /sums/file.iso
+8a7bf1de0f0717f706e5afec576d7d0d12919808a20bbd93d00a9b9acd530cb3  FX-AUTH /auth/basic.bin

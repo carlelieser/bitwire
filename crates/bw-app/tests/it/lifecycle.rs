@@ -70,6 +70,64 @@ async fn pausing_all_holds_every_unfinished_job_and_resuming_all_releases_only_t
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_job_the_user_pauses_after_pause_all_stays_paused_when_all_resume() {
+    let fixture = Fixture::start(GatedProtocol::gated_at(2 * BLOCK)).await;
+    let id = add(&fixture, "after").await;
+    fixture.wait_for(id, |job| holds_slot(job.state)).await;
+    fixture.engine.pause_all().await.expect("pause all");
+    fixture
+        .wait_for(id, |job| reason(job.state) == Some(PauseReason::All))
+        .await;
+
+    fixture.engine.pause(id).await.expect("pause");
+    fixture.engine.resume_all().await.expect("resume all");
+    idle().await;
+
+    let job = fixture.engine.job(id).await.expect("job");
+    assert_eq!(reason(job.state), Some(PauseReason::User));
+}
+
+#[tokio::test(start_paused = true)]
+async fn pause_all_leaves_a_job_the_user_paused_paused_when_all_resume() {
+    let fixture = Fixture::start(GatedProtocol::gated_at(2 * BLOCK)).await;
+    let id = add(&fixture, "before").await;
+    fixture.engine.pause(id).await.expect("pause");
+
+    fixture.engine.pause_all().await.expect("pause all");
+    fixture.engine.resume_all().await.expect("resume all");
+    idle().await;
+
+    let job = fixture.engine.job(id).await.expect("job");
+    assert_eq!(reason(job.state), Some(PauseReason::User));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_user_pause_that_replaced_pause_all_survives_a_restart() {
+    let (state, storage) = (
+        Arc::new(MemoryState::default()),
+        Arc::new(MemoryStorage::default()),
+    );
+    let first = Fixture::start_with(
+        one_connection(Arc::clone(&state), Arc::clone(&storage)),
+        GatedProtocol::gated_at(2 * BLOCK),
+    )
+    .await;
+    let id = add(&first, "restart").await;
+    first.wait_for(id, |job| holds_slot(job.state)).await;
+    first.engine.pause_all().await.expect("pause all");
+    first.engine.pause(id).await.expect("pause");
+    first.engine.stop().await;
+    drop(first);
+
+    let second = Fixture::start_with(one_connection(state, storage), GatedProtocol::open()).await;
+    second.engine.resume_all().await.expect("resume all");
+    idle().await;
+
+    let job = second.engine.job(id).await.expect("job");
+    assert_eq!(reason(job.state), Some(PauseReason::User));
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_stopped_engine_starts_nothing_and_the_next_one_goes_on_where_it_stopped() {
     let (state, storage) = (
         Arc::new(MemoryState::default()),

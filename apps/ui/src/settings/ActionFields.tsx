@@ -1,8 +1,8 @@
 // The settings that are buttons: restart, clear, reveal, and reset.
 
-import { createSignal, onCleanup, Show } from "solid-js";
+import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 
-import { reasonOf } from "../engine/errors";
+import { reasonOf, refusalOf } from "../engine/errors";
 import { message } from "../i18n";
 import { Button, ConfirmDialog } from "../components";
 import type { EngineConnection } from "../engine/session";
@@ -46,11 +46,15 @@ export function ClearCompleted(props: SectionsProps & { label: string }) {
       setCount(await countCompleted(props.api));
       return count() === 0 ? "There are no completed downloads." : undefined;
     });
-  const clear = () =>
-    result.run(async () => {
+  /** The refusal, or `undefined` when the engine took them off the list; the question shows it. */
+  const clear = async () => {
+    try {
       await clearCompleted(props.api);
       return undefined;
-    });
+    } catch (error) {
+      return refusalOf(error, reasonOf(error));
+    }
+  };
   return (
     <Row label={props.label} messageId="clear-message" problem={result.problem()} note={result.note()}>
       <Button disabled={!props.connection.isConnected()} onClick={() => void ask()}>
@@ -62,8 +66,10 @@ export function ClearCompleted(props: SectionsProps & { label: string }) {
           body="The files stay on disk."
           keep="Keep"
           confirm="Clear"
+          busy={message("settings-clearing")}
+          isHeld={true}
           onClose={() => setCount(0)}
-          onConfirm={() => void clear()}
+          onConfirm={clear}
         />
       </Show>
     </Row>
@@ -87,6 +93,8 @@ export function RunSetup(props: { shell: Shell; connection: EngineConnection; la
   const [problem, setProblem] = createSignal<string>();
   const [isRefused, setIsRefused] = createSignal(false);
   onCleanup(props.shell.onSetupRefused?.(() => setIsRefused(true)) ?? (() => undefined));
+  // The main window refused it at Start failed, which ends for every window when the engine returns (#433).
+  createEffect(() => props.connection.isConnected() && setIsRefused(false));
   const isFailed = () => props.connection.connection().kind === "failed";
   const isWaiting = () => isFailed() || isRefused();
   const ask = () => (setIsRefused(false), void runSetupAgain(props.shell).then(setProblem));
@@ -101,9 +109,8 @@ export function RunSetup(props: { shell: Shell; connection: EngineConnection; la
 
 export function ResetAll(props: SectionsProps & { label: string }) {
   const [isAsking, setAsking] = createSignal(false);
-  const [problem, setProblem] = createSignal<string>();
   return (
-    <Row label={props.label} messageId="reset-message" problem={problem()}>
+    <Row label={props.label} messageId="reset-message" isAction>
       <Button disabled={!props.engine.isReady()} onClick={() => setAsking(true)}>
         Reset all settings
       </Button>
@@ -113,8 +120,10 @@ export function ResetAll(props: SectionsProps & { label: string }) {
           body="Queues, categories, and downloads are not affected."
           keep="Keep"
           confirm="Reset"
+          busy={message("settings-resetting")}
+          isHeld={true}
           onClose={() => setAsking(false)}
-          onConfirm={() => void resetAll(props).then(setProblem)}
+          onConfirm={() => resetAll(props)}
         />
       </Show>
     </Row>

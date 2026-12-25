@@ -38,12 +38,6 @@ function Footer(props: { sheet: CategorySheetProps; state: SheetState }) {
 
 export function CategorySheet(props: CategorySheetProps) {
   const state = createSheetState(props);
-  const choose = async () => {
-    const folder = await props.chooseFolder(state.draft().folder);
-    if (folder !== null) {
-      state.edit({ folder });
-    }
-  };
   const onKeyDown = (event: KeyboardEvent) => {
     const isField = event.target instanceof HTMLInputElement;
     if (event.key === "Enter" && isField && !event.defaultPrevented && !isComposingKey(event)) {
@@ -55,11 +49,11 @@ export function CategorySheet(props: CategorySheetProps) {
     <Sheet title={titleOf(props)} width={480} isOpen={true} onClose={() => props.onClose()} footer={<Footer sheet={props} state={state} />}>
       <div class="category-form" onKeyDown={onKeyDown}>
         <Show when={props.isReadOnly === true && props.fixedBy}>{(text) => <InlineAlert severity="info">{`${text()} Its categories can be read here, not changed.`}</InlineAlert>}</Show>
-        <Show when={state.wholeProblem()}>{(text) => <InlineAlert severity="danger">{text()}</InlineAlert>}</Show>
+        <Show when={state.wholeProblem()}>{(text) => <InlineAlert severity={state.isWholeUnknown() ? "warning" : "danger"}>{text()}</InlineAlert>}</Show>
         <Show when={state.otherProblem()}>{(text) => <InlineAlert severity="danger">{text()}</InlineAlert>}</Show>
         <NameField state={state} />
         <ExtensionsField state={state} />
-        <FolderField state={state} downloadFolder={props.downloadFolder} onChoose={() => void choose()} />
+        <FolderField state={state} downloadFolder={props.downloadFolder} onChoose={() => void state.chooseFolder()} />
       </div>
     </Sheet>
   );

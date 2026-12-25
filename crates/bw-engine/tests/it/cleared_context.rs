@@ -41,6 +41,7 @@ async fn engine(store: Arc<SqliteStore>, folder: &Path) -> Engine {
         credentials: Arc::new(MemoryCredentials::default()),
         random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
         trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
+        drives: Arc::new(bw_testkit::fakes::FakeDrives::default()),
     };
     let settings = Settings::new(folder.to_owned());
     Engine::start(ports, settings, Layers::default())

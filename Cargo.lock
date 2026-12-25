@@ -532,6 +532,7 @@ dependencies = [
  "bw-rpc-client",
  "bw-testkit",
  "clap",
+ "getrandom 0.4.4",
  "rustix",
  "serde",
  "serde_json",
@@ -549,6 +550,8 @@ dependencies = [
  "bw-core",
  "bw-crash",
  "bw-engine",
+ "bw-integrate",
+ "bw-private",
  "bw-rpc-client",
  "bw-testkit",
  "futures-lite",
@@ -780,8 +783,10 @@ dependencies = [
  "md-5",
  "mime",
  "percent-encoding",
+ "rcgen",
  "rustls",
  "rustls-platform-verifier",
+ "rustls-webpki",
  "sha2 0.11.3",
  "tokio",
  "tower-service",
@@ -807,6 +812,7 @@ dependencies = [
  "windows-native-keyring-store",
  "windows-registry",
  "windows-result",
+ "windows-sys 0.61.2",
  "zbus-secret-service-keyring-store",
 ]
 
@@ -881,6 +887,7 @@ version = "0.1.0-dev"
 dependencies = [
  "backtrace",
  "bw-core",
+ "bw-private",
  "plist",
  "serde",
  "serde_json",
@@ -902,6 +909,7 @@ dependencies = [
  "bw-core",
  "bw-engine",
  "bw-plugin-host",
+ "bw-private",
  "bw-rpc",
  "bw-runtime",
  "bw-store-sqlite",
@@ -913,6 +921,7 @@ dependencies = [
  "hex",
  "refinery",
  "rusqlite",
+ "rustix",
  "semver",
  "serde_json",
  "sha2 0.11.3",
@@ -920,6 +929,17 @@ dependencies = [
  "tokio",
  "toml",
  "url",
+]
+
+[[package]]
+name = "bw-integrate"
+version = "0.1.0-dev"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+ "windows-registry",
+ "windows-result",
 ]
 
 [[package]]
@@ -950,20 +970,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "bw-private"
+version = "0.1.0-dev"
+dependencies = [
+ "bw-private",
+ "libc",
+ "nix",
+ "rustix",
+ "tempfile",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "bw-rpc"
 version = "0.1.0-dev"
 dependencies = [
  "async-trait",
  "bw-app",
  "bw-core",
+ "bw-private",
  "bw-testkit",
  "bytes",
+ "rustix",
  "schemars 1.2.3",
  "serde",
  "serde_json",
  "serde_path_to_error",
+ "tempfile",
  "tokio",
  "url",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -971,6 +1007,8 @@ name = "bw-rpc-client"
 version = "0.1.0-dev"
 dependencies = [
  "bw-core",
+ "bw-private",
+ "bw-rpc-client",
  "dirs",
  "libc",
  "rustix",
@@ -6367,8 +6405,6 @@ dependencies = [
 [[package]]
 name = "tray-icon"
 version = "0.27.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "19886363e700addca09f3787a1394eda88a80c89b9305f96effb9ea5ce09146d"
 dependencies = [
  "crossbeam-channel",
  "dirs",
@@ -7774,6 +7810,7 @@ name = "xtask"
 version = "0.1.0-dev"
 dependencies = [
  "flate2",
+ "libc",
  "serde",
  "serde_json",
  "sha2 0.11.3",

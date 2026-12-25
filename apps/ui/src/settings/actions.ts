@@ -27,6 +27,7 @@ const SECTION_KEYS: Partial<Record<SectionId, SettingsKey[]>> = {
     "retry.max_after",
   ],
   limits: ["limits.download", "limits.presets"],
+  proxies: ["proxy.mode", "proxy.manual.type", "proxy.manual.host", "proxy.manual.port", "proxy.remote_dns", "proxy.bypass"],
   advanced: ["storage.preallocate", "resume.on_remote_change", "tls.insecure_hosts", "engine.idle_exit"],
 };
 
@@ -85,7 +86,7 @@ export function downloads(count: number, kind = ""): string {
 }
 
 /** Why the data folder could not be shown; `undefined` when it was. */
-export async function revealDataFolder(shell: Pick<Shell, "revealDataFolder">): Outcome {
+export async function revealDataFolder(shell: Pick<Shell, "revealDataFolder">): Promise<string | undefined> {
   try {
     await shell.revealDataFolder();
     return undefined;
@@ -95,7 +96,7 @@ export async function revealDataFolder(shell: Pick<Shell, "revealDataFolder">): 
 }
 
 /** Why the welcome flow could not be run again; `undefined` when the shell took the request. */
-export async function runSetupAgain(shell: Pick<Shell, "runSetupAgain">): Outcome {
+export async function runSetupAgain(shell: Pick<Shell, "runSetupAgain">): Promise<string | undefined> {
   try {
     await shell.runSetupAgain?.();
     return undefined;

@@ -188,9 +188,12 @@ impl Default for ProxyKeys {
 
 impl ProxyKeys {
     /// The proxy settings connections are made under. Manual mode without
-    /// a host and port never takes effect: the settings refuse it.
+    /// a host or port, which a layer no write changes can set, fails
+    /// closed: no connection the proxy would carry is made (ARCHITECTURE
+    /// §12.4).
     pub(crate) fn settings(&self) -> ProxySettings {
         let using = match (self.mode, &self.host, self.port) {
+            (ProxyMode::System, ..) => ProxyUse::System,
             (ProxyMode::None, ..) => ProxyUse::None,
             (ProxyMode::Manual, Some(host), Some(port)) => ProxyUse::Manual(ManualProxy {
                 kind: self.kind,
@@ -198,7 +201,7 @@ impl ProxyKeys {
                 port,
                 remote_dns: self.remote_dns,
             }),
-            _ => ProxyUse::System,
+            (ProxyMode::Manual, ..) => ProxyUse::Unusable,
         };
         ProxySettings {
             using,

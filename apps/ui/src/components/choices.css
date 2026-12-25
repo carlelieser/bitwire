@@ -8,6 +8,11 @@
   color: var(--on-danger);
 }
 
+/* The ordinary hover would put `on-danger` text on a light ground, as it would on the pressed, busy button under the pointer. */
+.bw-button[data-variant="destructive"]:hover:not(:disabled, [aria-disabled="true"]) {
+  background: var(--danger);
+}
+
 .bw-button[data-variant="destructive"]:disabled {
   border-color: var(--border);
   background: var(--surface-1);
@@ -178,6 +183,10 @@
   display: inline-flex;
   border: 1px solid var(--border-control);
   border-radius: var(--radius-sm);
+}
+
+.bw-segmented[data-disabled] {
+  opacity: 0.5;
 }
 
 .bw-segment {

@@ -5,7 +5,8 @@ use super::records::{
     SealedContext,
 };
 use super::{
-    FileState, FoundJobs, JobCounts, JobCursor, JobMatch, JobPage, JobQuery, RemovalWork, StateError,
+    Committed, FileState, FoundJobs, JobCounts, JobCursor, JobMatch, JobPage, JobQuery, RemovalWork,
+    StateError,
 };
 use crate::add_key::{AddKey, Fingerprint, HeldKey};
 use crate::checksum::Checksum;
@@ -21,7 +22,9 @@ use crate::torrent::{FilePriority, InfoHashes, TorrentProgress, TorrentRecord};
 /// applies a batch atomically, so a checkpoint is never half written.
 #[async_trait]
 pub trait StatePort: Send + Sync {
-    async fn commit(&self, writes: Vec<StateWrite>) -> Result<(), StateError>;
+    /// Stores `writes` in one transaction, and reports what became of the
+    /// checkpoint that follows one erasing a sealed request context.
+    async fn commit(&self, writes: Vec<StateWrite>) -> Result<Committed, StateError>;
 
     /// Every queue, by position, then oldest first.
     async fn queues(&self) -> Result<Vec<QueueRecord>, StateError>;
@@ -147,6 +150,24 @@ pub trait StatePort: Send + Sync {
     /// Overwrites what deleted records left behind in the store's files, so
     /// a forgotten job cannot be read back from them (F-7.3).
     async fn purge(&self) -> Result<(), StateError>;
+
+    /// Copies the write-ahead log into the database and empties it, so the
+    /// store's files hold no page a commit replaced; fails when it cannot
+    /// finish, as while another program reads the database. A store that
+    /// keeps no log has nothing to do.
+    async fn checkpoint(&self) -> Result<(), StateError> {
+        Ok(())
+    }
+
+    /// Clears, in each copy the store took before a migration, the user
+    /// name and password of a stored link whose job's own link no longer
+    /// holds them, giving that job the job's request context instead, and
+    /// deletes each sealed request context the store no longer holds, then
+    /// empties and rebuilds the copy. The copies are kept (A-164, #607). A
+    /// store that keeps no copies has nothing to do.
+    async fn scrub_backups(&self) -> Result<(), StateError> {
+        Ok(())
+    }
 }
 
 /// One change in a [`StatePort::commit`] batch.

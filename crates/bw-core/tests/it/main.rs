@@ -29,6 +29,7 @@ mod locators_and_ids;
 mod logged_kind_names;
 mod name_folding;
 mod net;
+mod network_locators;
 mod plugin;
 mod plugin_kv;
 mod ports;

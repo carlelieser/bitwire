@@ -16,6 +16,8 @@ export type RequestRecord = {
   range: string | null;
   status: number;
   bytesSent: number;
+  /** The request's headers, names lowercase (test values only: the fixtures take no real secret). */
+  headers: Record<string, string>;
 };
 
 type Range = { start: number; end: number };
@@ -108,7 +110,7 @@ export class FixtureServer {
   }
 
   private async sendFixture(fixture: Fixture, request: IncomingMessage, response: ServerResponse): Promise<number> {
-    const refusal = this.refusal(fixture);
+    const refusal = this.refusal(fixture, request);
     if (refusal) {
       response.writeHead(refusal.status, refusal.headers);
       response.end();
@@ -123,8 +125,11 @@ export class FixtureServer {
     return this.stream(fixture, range, response);
   }
 
-  private refusal(fixture: Fixture): { status: number; headers: Record<string, string> } | undefined {
+  private refusal(fixture: Fixture, request: IncomingMessage): { status: number; headers: Record<string, string> } | undefined {
     const behaviour = fixture.behaviour;
+    if (behaviour.kind === "basicAuth" && request.headers.authorization !== basicAnswer(behaviour)) {
+      return { status: 401, headers: { "WWW-Authenticate": `Basic realm="${behaviour.realm}"` } };
+    }
     if (behaviour.kind === "busyOnce" && this.isBusyArmed && !this.busyAnswered.has(fixture.path)) {
       this.busyAnswered.add(fixture.path);
       return { status: 503, headers: { "Retry-After": String(behaviour.retryAfterSeconds) } };
@@ -200,17 +205,23 @@ export class FixtureServer {
     response.end();
   }
 
-  private record(request: IncomingMessage, answer: Omit<RequestRecord, "at" | "connection" | "method" | "range">): void {
+  private record(request: IncomingMessage, answer: Omit<RequestRecord, "at" | "connection" | "method" | "range" | "headers">): void {
     const entry: RequestRecord = {
       ...answer,
       at: Date.now(),
       connection: this.connections.get(request.socket) ?? 0,
       method: request.method ?? "",
       range: request.headers.range ?? null,
+      headers: Object.fromEntries(Object.entries(request.headers).map(([name, value]) => [name, Array.isArray(value) ? value.join(", ") : (value ?? "")])),
     };
     this.records.push(entry);
     appendFileSync(this.logPath, `${JSON.stringify(entry)}\n`);
   }
+}
+
+/** The Authorization value that answers a Basic challenge with the fixture's sign-in. */
+export function basicAnswer(sign: { userName: string; password: string }): string {
+  return `Basic ${Buffer.from(`${sign.userName}:${sign.password}`).toString("base64")}`;
 }
 
 export function parseRange(header: string | undefined, size: number): Range & { partial: boolean } {

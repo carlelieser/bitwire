@@ -37,6 +37,8 @@ pub enum Unread {
     },
     /// More bytes per second than a number holds.
     TooLarge,
+    /// More than nothing, but less than a byte per second.
+    BelowOneByte,
 }
 
 /// A number with the prefix and byte mark that follow it.
@@ -54,8 +56,7 @@ pub fn parse_rate(text: &str) -> Result<u64, Unread> {
     let speed = split(text.trim());
     let multiplier = multiplier(&speed.prefix.to_ascii_lowercase(), speed.mark.is_some())?;
     let (whole, fraction) = speed.number.split_once('.').unwrap_or((speed.number, ""));
-    let is_number = !(whole.is_empty() && fraction.is_empty()) && fraction.len() <= 12;
-    if !is_number || fraction.contains('.') {
+    if (whole.is_empty() && fraction.is_empty()) || fraction.contains('.') {
         return Err(Unread::NotASpeed);
     }
     if speed.mark == Some('b') {
@@ -63,14 +64,39 @@ pub fn parse_rate(text: &str) -> Result<u64, Unread> {
             fix: in_bytes(&speed),
         });
     }
+    let fraction = fraction.trim_end_matches('0');
+    if fraction.len() > MAX_FRACTION {
+        return finer(whole, fraction, multiplier);
+    }
+    let scaled = scaled(whole, fraction, multiplier)?;
+    let is_zero = fraction.is_empty() && whole.trim_start_matches('0').is_empty();
+    if scaled == 0 && !is_zero {
+        return Err(Unread::BelowOneByte);
+    }
+    u64::try_from(scaled).map_err(|_| Unread::TooLarge)
+}
+
+/// The most digits after the point a speed is read to.
+const MAX_FRACTION: usize = 12;
+
+/// A speed written to more digits than it is read to: below 1 B/s when
+/// its first digits say so, otherwise not a speed.
+fn finer(whole: &str, fraction: &str, multiplier: u128) -> Result<u64, Unread> {
+    match scaled(whole, &fraction[..MAX_FRACTION], multiplier)? {
+        0 => Err(Unread::BelowOneByte),
+        _ => Err(Unread::NotASpeed),
+    }
+}
+
+/// Bytes per second of `whole.fraction` times `multiplier`, cut to whole bytes.
+fn scaled(whole: &str, fraction: &str, multiplier: u128) -> Result<u128, Unread> {
     let digits: u128 = format!("{whole}{fraction}")
         .parse()
         .map_err(|error: std::num::ParseIntError| match error.kind() {
             IntErrorKind::PosOverflow => Unread::TooLarge,
             _ => Unread::NotASpeed,
         })?;
-    let scaled = digits.checked_mul(multiplier).ok_or(Unread::TooLarge)? / 10_u128.pow(fraction.len() as u32);
-    u64::try_from(scaled).map_err(|_| Unread::TooLarge)
+    Ok(digits.checked_mul(multiplier).ok_or(Unread::TooLarge)? / 10_u128.pow(fraction.len() as u32))
 }
 
 fn split(text: &str) -> Speed<'_> {
