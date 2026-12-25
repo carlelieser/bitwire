@@ -22,6 +22,7 @@ mod plugin_migration;
 mod plugins;
 mod private_rows;
 mod purge;
+mod record_fields;
 mod schema_history;
 mod search_agreement;
 mod search_index;
