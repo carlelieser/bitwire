@@ -13,10 +13,9 @@ use serde_json::{Value, json};
 const SAVED: &str = "proxy.manual.passwordSaved";
 const REMOVED: &str = "proxy.passwordRemoved";
 
-/// The password the tests save, formed at run time so that no line of the
-/// source reads as one.
+/// A made-up value, formed at run time so that no line reads as a password.
 fn password() -> String {
-    format!("pr0xy-{}", 6)
+    ["TEST_ONLY", "first"].join("_")
 }
 
 /// A peer with a proxy user, subscribed to `settings.changed`.

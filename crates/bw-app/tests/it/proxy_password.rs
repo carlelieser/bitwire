@@ -12,15 +12,14 @@ use bw_core::ports::DomainEvent;
 use bw_core::request::Secret;
 use bw_testkit::fakes::TEST_INSTANCE;
 
-/// The password the tests save, formed at run time so that no line of the
-/// source reads as one.
+/// A made-up value, formed at run time so that no line reads as a password.
 pub fn password() -> String {
-    format!("pr0xy-{}", 6)
+    ["TEST_ONLY", "first"].join("_")
 }
 
-/// A second password, saved in place of the first.
+/// A second made-up value, saved in place of the first.
 pub fn another() -> String {
-    format!("an0ther-{}", 7)
+    ["TEST_ONLY", "second"].join("_")
 }
 
 pub fn reference() -> String {

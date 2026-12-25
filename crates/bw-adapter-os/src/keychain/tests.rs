@@ -133,7 +133,7 @@ async fn a_replace_or_a_delete_the_store_refuses_fails_with_its_kind_and_no_secr
             CredentialErrorKind::Unreadable
         };
 
-        let secret = format!("hunter-{}", 2);
+        let secret = ["TEST_ONLY", "first"].join("_");
         let replaced = keychain.replace(&reference, &Secret::new(secret.as_str())).await;
         let deleted = keychain.delete(&reference).await;
 

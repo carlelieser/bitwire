@@ -5,9 +5,9 @@ import { SCENARIOS } from "./scenario";
 
 const NOW = 1_800_000_000;
 
-/** A password formed at run time, so that no line of the source reads as one. */
+/** A made-up value, formed at run time so that no line reads as a password. */
 function password(n: number): string {
-  return `pr0xy-${n}`;
+  return ["TEST_ONLY", String(n)].join("_");
 }
 
 async function withPassword() {

@@ -36,10 +36,9 @@ fn password(credentials: &Arc<MemoryCredentials>, mark: Mark) -> ProxyPassword {
     }))
 }
 
-/// The password in the store, formed at run time so that no line of the
-/// source reads as one.
+/// A made-up value, formed at run time so that no line reads as a password.
 fn secret() -> String {
-    format!("pr0xy-{}", 6)
+    ["TEST_ONLY", "first"].join("_")
 }
 
 fn saved_for(proxy: &ProxyKeys) -> Mark {

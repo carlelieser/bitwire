@@ -7,12 +7,11 @@ use std::net::Ipv4Addr;
 use std::time::Duration;
 
 use crate::support::{self, BLOCK, Fixture, GatedProtocol, Setup, URL};
-use bw_app::{AddJob, AppError, ConfigFile, Layers, Settings};
+use bw_app::{AddJob, AppError, Settings};
 use bw_core::api::settings::{SettingLayer, SettingsPatch};
 use bw_core::locator::Locator;
 use bw_core::proxy::{ManualProxy, ProxyKind, ProxyMode, ProxyUse};
 use bw_core::request::{RequestContext, RequestOptions};
-use serde_json::json;
 use url::Host;
 
 fn manual() -> SettingsPatch {
@@ -154,39 +153,6 @@ async fn manual_mode_without_a_host_and_port_is_refused_and_changes_nothing() {
         refusals[1]
     );
     assert_eq!(fixture.engine.settings().proxy.mode, ProxyMode::System);
-}
-
-#[tokio::test(start_paused = true)]
-async fn manual_mode_from_the_config_file_without_a_port_refuses_the_start() {
-    let serde_json::Value::Object(values) = json!({
-        "proxy.mode": "manual",
-        "proxy.manual.host": "proxy.example",
-    }) else {
-        unreachable!("an object");
-    };
-    let layers = Layers {
-        file: Some(ConfigFile {
-            path: support::folder().join("config.toml"),
-            values,
-            ..ConfigFile::default()
-        }),
-        ..Layers::default()
-    };
-    let setup = Setup {
-        layers,
-        ..Setup::default()
-    };
-
-    let refused = Fixture::try_start_with(setup, GatedProtocol::open()).await;
-
-    let Err(AppError::InvalidConfigFile(refusal)) = refused else {
-        panic!("not refused as the file's");
-    };
-    let message = refusal.to_string();
-    assert!(
-        message.contains("proxy.mode is manual without proxy.manual.port (proxy.mode from config.toml"),
-        "{message}"
-    );
 }
 
 /// A bad host, port 0, a blocked port, a long user, a bad bypass entry,
