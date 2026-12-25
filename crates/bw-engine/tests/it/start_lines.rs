@@ -170,6 +170,35 @@ async fn a_config_file_that_is_not_toml_is_named_by_line_and_column_never_quoted
 /// client names the folder it asked for in its place (A-140).
 const BY_FOLDER: &str = "config.toml in the config folder";
 
+/// Older toml lines quoted a key in their messages: a secret typed where a
+/// key goes is quoted by none of the refusal's forms.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_secret_where_a_key_goes_in_the_config_file_is_never_quoted() {
+    for (text, line) in [
+        (format!("[connections]\n{SENTINEL}\n"), 2),
+        (format!("[connections]\n{SENTINEL} = 1\n{SENTINEL} = 2\n"), 3),
+        (format!("[connections]\npass {SENTINEL} = 1\n"), 2),
+    ] {
+        let home = tempfile::tempdir().expect("home");
+        let config = config_in(home.path());
+        std::fs::create_dir_all(config.config_dir()).expect("config folder");
+        std::fs::write(paths::config_file(config.config_dir()), &text).expect("config.toml");
+
+        let error = Engine::start(config).await.err().expect("the file is refused");
+
+        let at = format!("config.toml: line {line}, column ");
+        for shown in [
+            error.to_string(),
+            format!("{error:?}"),
+            error.terminal().to_string(),
+        ] {
+            assert!(!shown.contains(SENTINEL), "the key is quoted: {shown}");
+            assert!(shown.contains(&at), "{shown}");
+        }
+        assert!(!error.refused().line().contains(SENTINEL), "{text}");
+    }
+}
+
 /// A value `config.toml` holds is the person's: its refusal names the key,
 /// its line and column, and the rule, never the value (A-123 R2).
 #[tokio::test(flavor = "multi_thread")]
