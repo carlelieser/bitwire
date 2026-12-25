@@ -1,7 +1,8 @@
 //! The real store, whose checkpoints, purges and backup scrubs a test can
 //! make fail, as another program reading the database or a full disk
-//! would, and whose commits' checkpoints it can report as busy or failed.
-//! Everything else goes to the store as it is.
+//! would, and whose commits' checkpoints it can report as busy or failed,
+//! and which tells each setting it has read. Everything else goes to the
+//! store as it is.
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -20,6 +21,7 @@ use bw_core::response::ProbeResponse;
 use bw_core::time::Timestamp;
 use bw_core::torrent::{InfoHashes, TorrentProgress, TorrentRecord};
 use bw_store_sqlite::SqliteStore;
+use tokio::sync::watch;
 
 pub struct FlakyStore {
     inner: SqliteStore,
@@ -27,6 +29,7 @@ pub struct FlakyStore {
     is_purge_failing: AtomicBool,
     is_scrub_failing: AtomicBool,
     reported_checkpoint: Mutex<Option<Checkpoint>>,
+    read_settings: watch::Sender<Vec<String>>,
 }
 
 impl FlakyStore {
@@ -37,6 +40,7 @@ impl FlakyStore {
             is_purge_failing: AtomicBool::new(false),
             is_scrub_failing: AtomicBool::new(false),
             reported_checkpoint: Mutex::new(None),
+            read_settings: watch::Sender::new(Vec::new()),
         }
     }
 
@@ -45,6 +49,12 @@ impl FlakyStore {
     /// commit itself is stored as it is.
     pub fn report_checkpoints(&self, checkpoint: Checkpoint) {
         *self.reported_checkpoint.lock().expect("reported") = Some(checkpoint);
+    }
+
+    /// The key of each setting read so far, in order, told as each read
+    /// returns, in the task that read it.
+    pub fn read_settings(&self) -> watch::Receiver<Vec<String>> {
+        self.read_settings.subscribe()
     }
 
     /// Fails the next `count` checkpoints; `usize::MAX`, every one.
@@ -133,7 +143,9 @@ impl StatePort for FlakyStore {
     }
 
     async fn setting(&self, key: &str) -> Result<Option<String>, StateError> {
-        self.inner.setting(key).await
+        let read = self.inner.setting(key).await;
+        self.read_settings.send_modify(|keys| keys.push(key.to_owned()));
+        read
     }
 
     async fn history(&self, cut: HistoryCut) -> Result<Vec<HistoryEntry>, StateError> {
