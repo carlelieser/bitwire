@@ -61,21 +61,32 @@ fn image(appimage: Option<OsString>, temp: &Path) -> Result<PathBuf, LoginItemEr
         .ok_or(LoginItemError::AppImageUnknown)
 }
 
-/// A program whose file is gone (`<path> (deleted)`) is named by its path
-/// only when a program this user may run is there now: the upgraded one,
-/// in the same place. Otherwise the item would name nothing.
+/// A program whose path ends ` (deleted)` is first taken as named: a file
+/// of that name, if there is one, is the program. Only when there is none
+/// is its file gone, and the item then names its path without the suffix,
+/// the upgraded program in the same place. Whichever path is named must be
+/// a program this user may run; otherwise the item would name nothing.
 fn in_place(executable: PathBuf, is_runnable: fn(&Path) -> bool) -> Result<PathBuf, LoginItemError> {
     let Some(path) = executable.to_str().and_then(|path| path.strip_suffix(DELETED)) else {
         return Ok(executable);
     };
     let path = PathBuf::from(path);
-    if is_runnable(&path) {
-        return Ok(path);
+    let (named, missing) = if is_there(&executable) {
+        (executable, "the running program is not one this user may run")
+    } else {
+        (path, "the running program was replaced, and no program is in its place")
+    };
+    if is_runnable(&named) {
+        return Ok(named);
     }
-    Err(LoginItemError::failed(
-        Operation::FindProgram,
-        &"the running program was replaced, and no program is in its place",
-    ))
+    Err(LoginItemError::failed(Operation::FindProgram, &missing))
+}
+
+/// Whether a file, or a link, is at `path`. One the system cannot look at
+/// counts as there, so the suffix is not stripped from a program it cannot
+/// see.
+fn is_there(path: &Path) -> bool {
+    !matches!(std::fs::symlink_metadata(path), Err(error) if error.kind() == std::io::ErrorKind::NotFound)
 }
 
 /// Whether the file at `path` is a program this user may run: a regular

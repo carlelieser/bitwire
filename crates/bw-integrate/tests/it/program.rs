@@ -110,6 +110,31 @@ fn a_replaced_program_is_named_only_when_one_is_in_its_place() {
     );
 }
 
+/// A real program whose name ends ` (deleted)` is itself, never the file
+/// its name would be without the suffix; and, as any path the item names,
+/// it is named only when this user may run it.
+#[test]
+fn a_program_named_with_the_suffix_is_taken_as_named() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let other = folder.path().join("bitwire-desktop");
+    let named = folder.path().join("bitwire-desktop (deleted)");
+    std::fs::write(&other, "").expect("a file of the stripped name");
+    std::fs::write(&named, "").expect("a file of the name as given");
+    let running_it = |is_runnable: fn(&Path) -> bool| Running {
+        is_runnable,
+        ..running(false, named.to_str().expect("a UTF-8 path"), None)
+    };
+
+    assert_eq!(program(running_it(|_| true)), Ok(named.clone()));
+    assert_eq!(
+        program(running_it(|path| !path.to_string_lossy().ends_with(" (deleted)"))),
+        Err(LoginItemError::Failed {
+            operation: Operation::FindProgram,
+            reason: "the running program is not one this user may run".to_owned(),
+        })
+    );
+}
+
 /// A regular file, not a link, executable, and owned by the user or root.
 #[cfg(unix)]
 #[test]
@@ -128,6 +153,9 @@ fn only_a_program_the_user_may_run_is_runnable() {
     if user != 0 {
         assert!(!is_runnable_by(&file, user + 1), "another user's");
     }
+    // A package's program belongs to root: `/bin/ls` is a regular,
+    // root-owned file on macOS and on usr-merged Linux alike.
+    assert!(is_runnable_by(Path::new("/bin/ls"), u32::MAX), "root's");
     let link = folder.path().join("link");
     std::os::unix::fs::symlink(&file, &link).expect("a link");
     assert!(!is_runnable_by(&link, user), "a link");
