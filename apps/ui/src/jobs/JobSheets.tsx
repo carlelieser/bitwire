@@ -24,6 +24,8 @@ export interface JobSheetsProps {
   onAdded: (added: AddedJobs, notice: string | undefined) => void;
   sizeBase: SizeBase;
   isMac: boolean;
+  /** The list's focused row, else the list, takes the focus when a question closes with what had it gone (P-142). */
+  focusList: () => void;
 }
 
 export function JobSheets(props: JobSheetsProps) {
@@ -31,8 +33,8 @@ export function JobSheets(props: JobSheetsProps) {
   const { adder } = props;
   return (
     <>
-      <RemoveDialog removal={removal} sizeBase={props.sizeBase} />
-      <RedownloadDialog redownload={redownload} sizeBase={props.sizeBase} />
+      <RemoveDialog removal={removal} sizeBase={props.sizeBase} focusList={props.focusList} />
+      <RedownloadDialog redownload={redownload} sizeBase={props.sizeBase} focusList={props.focusList} />
       <Show when={edit.jobs()}>
         {(jobs) => <EditSheet api={props.api} jobs={jobs()} removed={edit.gone()} focus={edit.focus()} queues={props.queueNames()} sizeBase={props.sizeBase} chooseFolder={props.shell.chooseFolder} onClose={edit.close} />}
       </Show>

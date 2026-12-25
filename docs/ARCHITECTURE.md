@@ -1187,14 +1187,19 @@ After a move commits, the engine settles the store's files in this order:
 2. The purge.
 3. A scrub of each pre-migration copy `bitwire.db.pre-<N>`. The moved jobs'
    links there are stripped, and their sealed context and revision are
-   replaced with the live ones, so a restored copy still signs in. Then
-   the copy gets a checked TRUNCATE and a VACUUM. The copy is never
-   deleted.
+   replaced with the live ones, so a restored copy still signs in. A
+   sealed context the live store has no row for, as a removed job's or a
+   cleared sign-in's, is deleted from the copy. Then the copy gets a
+   checked TRUNCATE and a VACUUM. The copy is never deleted.
 
-The mark is cleared only when all three succeed. Otherwise the start goes
+The mark is cleared only when all three succeed, by the scrub's own
+commit; the store never clears it. The same scrub settles the mark a
+commit that erases a sealed context sets, soon after that commit
+([§8.1](#81-engine-state-sqlite)). Otherwise the start goes
 on and the scrub is owed, with the typed warning
 `credentials_scrub_owed`. It is tried again at each checkpoint interval,
-at a clean exit, and at the next start. An exit forced by a signal or by
+at a clean exit, at the next start, and soon after the next commit that
+sets the mark. An exit forced by a signal or by
 the system skips the retries, and the mark stays owed for the next start.
 A start whose own checkpoint is busy or leaves frames behind still opens
 the store, and the scrub stays owed (§8.1). A copy written before schema 13
@@ -1653,17 +1658,32 @@ implementations where available.
   it set for the next start's scrub. The commit returns the transaction's
   result: a checkpoint after it that is busy, doesn't truncate, or fails
   with an I/O or corruption error is not an error for the caller, and the
-  mark stays owed for the scrub's existing schedule. Once that checkpoint
-  truncates, a mark the commit set itself is cleared by a small commit of
-  its own, which erases nothing and so doesn't checkpoint; a mark already
-  owed before it, or written by the commit's own writes as a link login's
-  move does, is cleared only by the scrub, once both the WAL and the
-  backups are clean ([§7.3](#73-resume-and-validation)). No other commit
-  gains a checkpoint. An open whose checkpoint is busy with no mark set
-  does not set it: the WAL then holds no erased secret, and no warning is
-  raised.
+  mark stays owed. `commit` stays Ok for the caller's writes. It also
+  reports what happened to its checkpoint:
+  `Checkpoint::{NotNeeded, Done, Busy, Failed(kind)}`, as a field of the
+  commit's success value. The store's `rusqlite` error kind is mapped to a
+  `StorageErrorKind`, with no path and no SQL: `no_space` for a full disk,
+  `permission_denied` for a refused or read-only file, and `other` for
+  anything else. A commit that erases nothing reports `NotNeeded`, sets no
+  mark and runs no checkpoint. The engine logs `Failed` once, as
+  `store_checkpoint_failed {kind}`. `Busy` is not logged; it is normal and
+  the retry handles it. The store never clears the mark. Only the engine's
+  scrub does: a truncate after a deletion empties the WAL, but the
+  `bitwire.db.pre-<N>` backups still hold the deleted sealed row until the
+  engine's backup scrub deletes it there. The engine's scrub runs the
+  TRUNCATE checkpoint and then the backup scrub. When both succeed, it
+  clears the mark in its own commit. That is the one place it clears
+  ([§7.3](#73-resume-and-validation)). The engine runs its scrub at the
+  next idle moment after a commit that set the mark (any outcome but
+  `NotNeeded`), within 5 s, off the request path: once 1 s has passed on
+  the engine clock with no other commit that set it, and never later than
+  5 s after the first. This raises no warning; `credentials_scrub_owed` is
+  still raised only when a scrub fails. No other commit gains a
+  checkpoint. An open whose checkpoint is busy with no mark set does not
+  set it: the WAL then holds no erased secret, and no warning is raised.
   Backups written before the
-  delete still hold it, sealed. These overwrite the pages SQLite frees,
+  delete still hold it, sealed, until the engine's scrub deletes it there
+  ([§7.3](#73-resume-and-validation)). These overwrite the pages SQLite frees,
   not the blocks the file system or the drive frees. A copy-on-write file
   system (APFS, Btrfs), local snapshots, an SSD's wear levelling and the
   file system's journal may keep an old block, a moved login's included,
@@ -1732,7 +1752,7 @@ implementations where available.
 | `plugins`       | Installed plugins (PLUGINS §8) from schema v20: the manifest and `.bwx` package as installed, its digest, whether its signature was verified, why it is disabled (`user`, `faults`, `failed`; none while enabled), granted capabilities, settings (JSON), and, from schema v21, `kv_bytes`, the running total of its `plugin_kv` rows. Listing plugins never reads the package column. Schema v1's placeholder, which no engine wrote, is replaced |
 | `plugin_kv`     | Per-plugin key-value store (PLUGINS §3.2, §6 `kv`): bytes per key, with an optional expiry; deleted with its plugin. An expired key reads as absent and counts for nothing; a write drops the plugin's expired keys and checks its quota (key bytes, value bytes and 64 bytes per row of its live keys) against `plugins.kv_bytes`, which it keeps, in one transaction, and a refused write still drops them, so instances writing at once cannot overrun it and no write reads the plugin's other rows; expired keys are found through `plugin_kv_by_expiry` |
 | `tokens`        | Remote access tokens (SHA-256 hashes, scope, label)   |
-| `settings`      | Key/value settings with schema version; also the engine's own marks (`queues.default`, `contexts.key_id`, `history.started`, `history.seen`, `history.highest`, `history.pending`, `history.read`, `history.ageing`, `history.completions`, `capture.connected`, `credentials.scrub_owed`), which the store lists as `ENGINE_MARKS`; `credentials.scrub_owed` is written in the transaction of every commit that erases a sealed request context, a link login's move included, and cleared once the store's files and its backups are scrubbed (§7.3, §8.1), so it needs no migration; a test that drives a first start, a download with a request context, a browser connection and a stop fails when the engine writes a key that is neither a setting nor listed there, and another when a listed key is a setting; `capture.connected` holds a JSON map from each browser whose extension has connected to this engine (`chrome`, `edge`, `brave`, `vivaldi`, `opera`, `chromium`, `firefox`, or `other` for any it does not name) to `{ lastAt, extensionId }`: the wall time of its last connection, and the extension id the browser gave (a Chromium extension's 32 letters `a` to `p`, or a Firefox add-on's id as Firefox takes one: a GUID in braces, or `name@domain` of letters, digits, `-`, `.`, and `_`, at most 80 characters; any other is refused and not quoted back); it keeps at most 16 entries, dropping the one with the oldest `lastAt`, for the welcome flow's browser step (FEATURES F-5.1), and one the store cannot read counts as none, which the engine log reports at each read, until the next connection rewrites it; schema v26 gives a data folder that already holds a job, a setting row whose key is none of the marks the engine writes whatever the person does (`queues.default`, `history.seen`, `history.highest`, `history.pending`, `history.read`, `history.ageing`, `history.completions`; so `history.started`, `contexts.key_id` and `capture.connected`, which mark a download once added, a request context sealed for one and a browser's extension connected, count as use), a queue other than the default one `queues.default` names, or an installed plugin `welcome.version` 1, so no one who used Bitwire before sees the welcome flow, and a new data folder keeps the key absent; that list of marks is frozen with the migration (`ENGINE_MARKS_AT_V26`), and a later mark grows `ENGINE_MARKS` only; a start that cannot read `history.read` counts as one behind the last reading (FEATURES F-3.4); a start that cannot read `history.highest` rebuilds it from the latest of `history.seen`, the time `history.ageing` holds, and the latest `ageing_at` of a complete job, writes it back, and reports it in the engine log, so the floor is never lowered past what the store still shows was believed |
+| `settings`      | Key/value settings with schema version; also the engine's own marks (`queues.default`, `contexts.key_id`, `history.started`, `history.seen`, `history.highest`, `history.pending`, `history.read`, `history.ageing`, `history.completions`, `capture.connected`, `credentials.scrub_owed`), which the store lists as `ENGINE_MARKS`; `credentials.scrub_owed` is written in the transaction of every commit that erases a sealed request context, a link login's move included, and cleared only by the engine's scrub, in a commit of its own, once the store's files and its backups are scrubbed (§7.3, §8.1), so it needs no migration; a test that drives a first start, a download with a request context, a browser connection and a stop fails when the engine writes a key that is neither a setting nor listed there, and another when a listed key is a setting; `capture.connected` holds a JSON map from each browser whose extension has connected to this engine (`chrome`, `edge`, `brave`, `vivaldi`, `opera`, `chromium`, `firefox`, or `other` for any it does not name) to `{ lastAt, extensionId }`: the wall time of its last connection, and the extension id the browser gave (a Chromium extension's 32 letters `a` to `p`, or a Firefox add-on's id as Firefox takes one: a GUID in braces, or `name@domain` of letters, digits, `-`, `.`, and `_`, at most 80 characters; any other is refused and not quoted back); it keeps at most 16 entries, dropping the one with the oldest `lastAt`, for the welcome flow's browser step (FEATURES F-5.1), and one the store cannot read counts as none, which the engine log reports at each read, until the next connection rewrites it; schema v26 gives a data folder that already holds a job, a setting row whose key is none of the marks the engine writes whatever the person does (`queues.default`, `history.seen`, `history.highest`, `history.pending`, `history.read`, `history.ageing`, `history.completions`; so `history.started`, `contexts.key_id` and `capture.connected`, which mark a download once added, a request context sealed for one and a browser's extension connected, count as use), a queue other than the default one `queues.default` names, or an installed plugin `welcome.version` 1, so no one who used Bitwire before sees the welcome flow, and a new data folder keeps the key absent; that list of marks is frozen with the migration (`ENGINE_MARKS_AT_V26`), and a later mark grows `ENGINE_MARKS` only; a start that cannot read `history.read` counts as one behind the last reading (FEATURES F-3.4); a start that cannot read `history.highest` rebuilds it from the latest of `history.seen`, the time `history.ageing` holds, and the latest `ageing_at` of a complete job, writes it back, and reports it in the engine log, so the floor is never lowered past what the store still shows was believed |
 | `events`        | Bounded audit log (ring, default 10k rows)            |
 
 **Job log.** Every entry in `events` today belongs to a job and makes up
@@ -2617,6 +2637,23 @@ Conventions:
   input, rising. A link that serves a torrent is only known after its
   probe, so it downloads as a plain file. The store-contract PR removes
   the gate.
+- A folder whose path is not valid Unicode (`Path::to_str` gives none,
+  which covers a Windows unpaired surrogate) is refused wherever it enters,
+  since no text of it names the same folder (#598): `job.add`'s, a queue's
+  or `job.update`'s folder is `invalid_input` with `data.detail`
+  `folder_not_unicode` and `data.field` `directory`; an add with no folder
+  of its own or its queue's while the download folder is such a folder is
+  the same with `data.field` `storage.default_dir`. Neither names a path.
+  Every setting, `config.toml` and the policy hold folders as text, which
+  is Unicode already (a `config.toml` that is not UTF-8 is refused at
+  start, #457), so only the system's own download folder, the built-in
+  default, can be one: the engine then starts, `storage.default_dir` reads
+  empty and the settings view carries `defaultDirUnusable: true` (absent
+  otherwise), and nothing falls back to another folder. The store refuses
+  a write holding a path that is not valid Unicode as `path_not_unicode`
+  and writes nothing of the commit, so no row holds a lossy copy that
+  names another file; a name read back from disk that is not valid
+  Unicode is left as it was, never converted.
 - `job.add` takes at most 10,000 inputs (`MAX_ADD_ROWS`); more is
   `invalid_params` with `data.maxRows` `10000`, refused before anything
   else, so nothing is added. The whole call is one message, at most 16
@@ -3898,8 +3935,18 @@ deltas rather than full snapshots:
   start's activation token; with nothing, it only brings the main window
   forward and opens no dialog. A first start leaves the text waiting for the
   main window's dialog, which takes it as its page starts, and asks for
-  nothing, since the window shows by itself; an empty list opens no dialog
-  then. No line names an argument. The packages' desktop entry has
+  nothing, since the window shows by itself. A list read with no link in it
+  (`opened::has_link`: every line blank or led by `#`, judged before the
+  lines on another host are dropped) is left out of the text and its file
+  name waits in `refusals::Refusals` beside the names of files on another
+  host; the shell tells the window with the `start-empty` event, and the
+  window takes the names (`take_start_empty`) as it takes the others. Each
+  gives one info toast, `add-list-has-no-links`, cleaned and cut as the
+  others are. When every list given was empty and nothing else gave text,
+  the start or the drop on the Dock icon (`launch::on_dropped`, the same
+  path as a second start) opens no dialog and brings the main window
+  forward; with other text, the dialog opens with it and tells them. No
+  line names an argument. The packages' desktop entry has
   `Exec={{exec}} %U`, since the Tauri 2.13 bundler fills `{{exec_arg}}` only
   with a deep-link scheme (` %U`) or a Linux file association (` %F`), as
   its `desktopTemplate` documentation says, and this app has neither. It has

@@ -2,6 +2,8 @@
 
 settings-folder-not-full = Enter a full folder path.
 settings-folder-unusable = Choose a folder that exists and that Bitwire can save to.
+# No download folder is set, and the system's own has a name that is not valid text (P-146).
+settings-system-folder-not-unicode = Your system's download folder has characters in its name that Bitwire can't read. Choose a folder for this download, or set one in Settings → General.
 # $reason (the engine's reason) Without its closing period: the message ends the sentence.
 settings-folder-refused = Bitwire couldn't use that folder: { $reason }.
 
@@ -54,3 +56,10 @@ settings-save-refused = Bitwire couldn't save { $setting }: { $reason }.
 
 settings-removing = Removing…
 settings-restoring = Restoring…
+settings-resetting = Resetting…
+settings-overwriting = Overwriting…
+settings-clearing = Clearing…
+settings-skipping = Skipping…
+
+# $section (the section's label) The section whose Restore defaults was pressed (P-142).
+settings-restore-unknown = Bitwire lost its connection to the engine before hearing back, so { $section }'s defaults may or may not have been restored. Check them once Bitwire reconnects.

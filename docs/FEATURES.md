@@ -187,7 +187,7 @@ menu-bar icon, or the Dock icon. Windows and Linux tray icons accept no drops.
   in as its path, which the engine accepts or refuses in the row's status. The
   drop opens the add dialog where F-5.1 says: a sheet while the main window is
   open, the standalone window otherwise.
-- Opening a link, a text file of links, or a file an installed adapter accepts with Bitwire, from the file manager's **Open with** or a double-click where Bitwire is that type's app, acts as a drop on the Dock icon on every system, whether Bitwire is running or not, except that links and files passed to Bitwire when it starts always open the add dialog, even with **Skip the add dialog** on, since another program chose them; on macOS, one opened with Bitwire from Finder or another app arrives as a drop on the Dock icon and follows **Skip the add dialog** as a drop does. A file Bitwire can tell isn't on one of this computer's own drives (on Windows, a network share, a mapped network drive, or a drive whose kind can't be read; anywhere, a `file:` link that names another computer) isn't opened, and a toast says so; on macOS and Linux, a share mounted as a folder opens like any other file. The add dialog opens where F-5.1 says, and an open window comes to the front. Bitwire is listed under **Open with** for those kinds, and is the default only for an adapter's own type (`.torrent`) when no other app claims it or the person chooses it; it is never made the default for `.txt`. This is not built yet on Linux and Windows (#430): until it is, Bitwire isn't listed under **Open with** there, and only a program or a command that starts Bitwire with a link or file opens the add dialog.
+- Opening a link, a text file of links, or a file an installed adapter accepts with Bitwire, from the file manager's **Open with** or a double-click where Bitwire is that type's app, acts as a drop on the Dock icon on every system, whether Bitwire is running or not, except that links and files passed to Bitwire when it starts always open the add dialog, even with **Skip the add dialog** on, since another program chose them; on macOS, one opened with Bitwire from Finder or another app arrives as a drop on the Dock icon and follows **Skip the add dialog** as a drop does. A file Bitwire can tell isn't on one of this computer's own drives (on Windows, a network share, a mapped network drive, or a drive whose kind can't be read; anywhere, a `file:` link that names another computer) isn't opened, and a toast says so; on macOS and Linux, a share mounted as a folder opens like any other file. A links list file with no link in it (blank lines and `#` comments are no links) opens no add dialog, on a first or a second start or a drop, and an info toast says "{file name} has no links to add." The add dialog opens where F-5.1 says, and an open window comes to the front. Bitwire is listed under **Open with** for those kinds, and is the default only for an adapter's own type (`.torrent`) when no other app claims it or the person chooses it; it is never made the default for `.txt`. This is not built yet on Linux and Windows (#430): until it is, Bitwire isn't listed under **Open with** there, and only a program or a command that starts Bitwire with a link or file opens the add dialog.
 - **Accept:** dropping a link and a 10-line `.txt` opens the add dialog with 11 entries.
 
 ### F-1.4 Browser capture — `MVP` · FR-A2, FR-A3
@@ -2177,7 +2177,7 @@ are not updated until scrolled into view.
    | `auth_required` with a `challenge` from an origin the link's credentials are never sent to (another site, as after a redirect) | "Another site asked for a sign-in. This download's credentials only go to its own site." | — |
    | `input_required` | "{plugin} needs more information." | **Answer…** (the plugin's form sheet; `job.answer`) |
    | 404, 410, expired link | "The link no longer works." | **Update link…** (sheet: URL field; `job.refreshSource`) |
-   | `403` on an `http` link while `proxy.mode` is `manual` | This is not built yet (#418): until it is, a 403 on an `http` link through a manual proxy shows only the site's-refusal text. Once built: "The link no longer works. Your proxy may be the one refusing." Bitwire can't yet tell a proxy's refusal from the site's: until it can, every 403 on an `http` link through a manual proxy shows this sentence, whoever refused. | **Update link…** |
+   | `403` on an `http` link while `proxy.mode` is `manual` | "The link no longer works. Your proxy may be the one refusing." Bitwire can't yet tell a proxy's refusal from the site's: until it can, every 403 on an `http` link through a manual proxy shows this sentence, whoever refused. | **Update link…** |
    | `checksum_mismatch` | "The file doesn't match its checksum." | **Re-download** |
    | `disk_full` | "{volume} is full. Needs {n} more." | **Resume** |
    | `disk_full`, size unknown or room freed since | "{volume} ran out of space." | **Resume** |
@@ -2489,8 +2489,10 @@ torrents).
 
 | Platform | Click | Right-click |
 | --- | --- | --- |
-| macOS | Opens the menu | Opens the menu |
-| Windows, Linux | Shows or hides the main window | Opens the menu |
+| macOS, Linux | Opens the menu | Opens the menu |
+| Windows | Shows or hides the main window | Opens the menu |
+
+On Linux a double click opens the menu too, and never shows or hides the window; **Open Bitwire** in the menu shows it.
 
 **Icon states:**
 
@@ -2586,8 +2588,7 @@ list it was sent in: the window numbers each list it sends from its
 generation, which grows with every one, and runs only a token of the latest
 list that the shell answered it had kept. A token of an earlier list, one
 the shell dropped, and one the window never sent show the toast "That
-Plugins menu item is no longer available." On Windows and Linux the menu is drawn by the same
-code as the macOS one; only the click on the icon differs (above).
+Plugins menu item is no longer available." On Windows and Linux the menu is drawn by the same code as the macOS one; only a click on the Windows icon differs (above).
 
 **Dock and taskbar:**
 
@@ -4044,6 +4045,8 @@ by the name `/Volumes` lists.
 | A magnet line or a local `.torrent` file while torrents are not available, found by the dialog or listed in the engine's `data.inputs` (`detail: torrents_unavailable`) | Row status, error | Status column; "Torrents aren't available in this build yet." on the second line | "Not available" | — | The row is unchecked and can't be checked; Download is disabled when no other row is checked |
 | A given folder too long once the name is in it (`job.previewNames` row `error`, or `job.add` `invalid_input` naming the row) | Row status, error; field message, error, under the Folder field the folder came from | Status column, "The folder and name together are too long. Choose a shorter folder or name." on the second line | "Path too long" | — | Row stays checked; Download disabled until the folder or name is edited |
 | Folder inside a torrent's folder (`invalid_input`, `data.path` `options.directory` or `inputs[N]`, `data.jobId` the torrent) | Field message, error | Under the Folder field the path names: the shared one, or the row's own (its Advanced section opens) | "This folder is inside the folder of {torrent}, which holds that download's files. Choose another folder." ({torrent} the job's name, isolated; "another download" when it can't be read); each row it applies to reads "Folder refused", "See Folder" below | — | Disabled until the folder is edited |
+| Folder whose name is not valid text (`invalid_input`, `data.detail` `folder_not_unicode`, `data.field` `directory`) | Field message, error | Under the Folder field | "This folder's name, or the name of a folder above it, has characters Bitwire can't read. Choose another folder, or rename it." (P-146; no path) | — | The field keeps the choice; the dialog stays open |
+| No folder given while the system's download folder's name is not valid text (`folder_not_unicode`, `data.field` `storage.default_dir`) | Field message, error | Under the Folder field; Settings → General's download folder shows it as an info message while no folder is set (`defaultDirUnusable`) | "Your system's download folder has characters in its name that Bitwire can't read. Choose a folder for this download, or set one in Settings → General." (P-146) | — | The dialog stays open |
 | The engine refuses a row's category (`data.path` `inputs[N].category`) | Row status, error; field message, error, under that row's Category | Status column, with "See Category" on the second line | "Category refused"; "This category no longer exists. Choose another, or Automatic." | — | Row stays checked; Download disabled until the category is chosen again |
 | Folder not writable | Field message, error | Under the folder field | "Bitwire can't write to this folder." | — | Disabled |
 | Checksum recognized | Field message, info | Under the checksum field | Algorithm name, e.g. "SHA-256"; a bare 64-digit digest says "SHA-256 (for BLAKE3, write blake3: before it)" | — | — |

@@ -12,6 +12,10 @@ add-nothing-to-add-unavailable = None of these links can be downloaded yet.
 add-folder-inside-torrent = This folder is inside the folder of { $torrent }, which holds that download's files. Choose another folder.
 # The same refusal when the torrent's job can't be read.
 add-folder-inside-another = This folder is inside the folder of another download, which holds that download's files. Choose another folder.
+# A folder whose name, or a name above it, is not valid text (P-146).
+add-folder-not-unicode = This folder's name, or the name of a folder above it, has characters Bitwire can't read. Choose another folder, or rename it.
+# An add with no folder while the system's download folder's name is not valid text (P-146).
+add-system-folder-not-unicode = Your system's download folder has characters in its name that Bitwire can't read. Choose a folder for this download, or set one in Settings → General.
 
 ## An add whose connection closed before the engine answered (P-122).
 
@@ -37,3 +41,9 @@ add-file-not-on-this-computer = { $name } isn't on one of this computer's own dr
 ## The second line of a row whose link is a file that isn't on one of this computer's own drives (FEATURES §5 "Add dialog", "Messages", P-132).
 
 add-probe-not-on-own-drives = Bitwire only opens files on this computer's own drives. Copy it to one, then add it.
+
+## A list of links given to Bitwire that has no link in it, by a start or a drop on the Dock icon: no add dialog opens (FEATURES F-1.3, P-116).
+
+# An info toast, one for each such file.
+# $name (file name) The file's own name, never its folder.
+add-list-has-no-links = { $name } has no links to add.

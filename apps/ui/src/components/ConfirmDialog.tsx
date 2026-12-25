@@ -1,6 +1,7 @@
 import { AlertDialog } from "@kobalte/core/alert-dialog";
 import { batch, createEffect, createSignal, For, on, Show } from "solid-js";
 
+import { unknownOutcome } from "../engine/errors";
 import { Button } from "./Button";
 import { Checkbox } from "./Checkbox";
 import { InlineAlert } from "./InlineAlert";
@@ -41,6 +42,8 @@ export interface ConfirmDialogProps {
   isHeld?: boolean;
   /** What the confirm button reads while the engine is asked: its verb with "…", as "Removing…". */
   busy?: string;
+  /** What a refusal that is not one says: the engine may or may not have done it (P-122). It shows in the warning style, with this text when given. */
+  unknownText?: string;
   /** The refusal comes first, above the body, where the person is already reading. */
   isProblemAtTop?: boolean;
   /**
@@ -49,6 +52,8 @@ export interface ConfirmDialogProps {
    */
   isFocusReturned?: boolean;
   opener?: () => HTMLElement | null | undefined;
+  /** Where the focus goes when what had it is gone (P-142): the main region of the window. */
+  fallbackFocus?: () => void;
   onClose: () => void;
   /** The ids of the checked options, when confirmed. A held dialog's work answers `undefined` when done, or why it was not. */
   onConfirm: (checked: ReadonlySet<string>) => void | Promise<string | undefined>;
@@ -79,6 +84,12 @@ function Options(props: { checks: readonly ConfirmCheck[]; options: ReturnType<t
   );
 }
 
+/** Why the engine did not do it: a refusal, or, when it may have done it before the connection closed, a warning that says so (P-122). */
+function Refusal(props: { text: string; unknownText: string | undefined }) {
+  const isUnknown = () => props.text === unknownOutcome();
+  return <InlineAlert severity={isUnknown() ? "warning" : "danger"}>{isUnknown() ? (props.unknownText ?? props.text) : props.text}</InlineAlert>;
+}
+
 /** A modal question; the safe button has the focus, so Enter and Esc both keep things as they are. */
 export function ConfirmDialog(props: ConfirmDialogProps) {
   let content: HTMLDivElement | undefined;
@@ -94,8 +105,8 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
     const target = props.opener?.();
     if (target) {
       target.focus();
-    } else {
-      returnFocus();
+    } else if (!returnFocus()) {
+      props.fallbackFocus?.();
     }
   };
   const options = createChecked(props.checks ?? []);
@@ -136,11 +147,11 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
             <AlertDialog.Title class="bw-confirm-title">
               <AttributedTitle fromPlugin={props.fromPlugin}>{props.title}</AttributedTitle>
             </AlertDialog.Title>
-            <Show when={props.isProblemAtTop === true && problem()}>{(text) => <InlineAlert severity="danger">{text()}</InlineAlert>}</Show>
+            <Show when={props.isProblemAtTop === true && problem()}>{(text) => <Refusal text={text()} unknownText={props.unknownText} />}</Show>
             <AlertDialog.Description class="bw-confirm-body">{props.body}</AlertDialog.Description>
             <Show when={props.warning}>{(text) => <InlineAlert severity="warning">{text()}</InlineAlert>}</Show>
             <Show when={props.checks}>{(checks) => <Options checks={checks()} options={options} />}</Show>
-            <Show when={props.isProblemAtTop !== true && problem()}>{(text) => <InlineAlert severity="danger">{text()}</InlineAlert>}</Show>
+            <Show when={props.isProblemAtTop !== true && problem()}>{(text) => <Refusal text={text()} unknownText={props.unknownText} />}</Show>
             <div class="bw-confirm-buttons">
               <Button disabled={isBusy()} onClick={close}>
                 {props.keep}

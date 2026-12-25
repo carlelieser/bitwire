@@ -132,7 +132,7 @@ function createSettingsShortcut(shell: Shell, gate: Accessor<WelcomeGate>) {
   onCleanup(() => document.removeEventListener("keydown", onKey));
 }
 
-function Window(props: AppProps & { engine: EngineConnection; memory: WindowMemory; landing: View | undefined; isAfterFlow: boolean }) {
+function Window(props: AppProps & { settings: EngineSettingsStore; engine: EngineConnection; memory: WindowMemory; landing: View | undefined; isAfterFlow: boolean }) {
   let content: HTMLElement | undefined;
   const sidebar = createSidebarState(localStorage);
   followLanding(sidebar, props, () => content);
@@ -154,7 +154,7 @@ function Window(props: AppProps & { engine: EngineConnection; memory: WindowMemo
       <main class="content" tabindex="-1" ref={content}>
         <ConnectionBanner connection={connection()} onRestart={props.engine.restart} mainRegion={() => content?.querySelector<HTMLElement>(".job-grid") ?? content} />
         <Show when={hasConnected()} fallback={<div class="job-list" aria-busy={true} />}>
-          <JobsView transport={props.transport} shell={props.shell} sidebar={sidebar} isDimmed={isDimmed} rowHeight={ROW_HEIGHTS[props.client.settings().density]} skipAddDialog={() => props.client.settings().skipAddDialog} client={props.client} limit={limit} onRestartEngine={props.engine.restart} searchInput={props.memory.search} selection={props.memory.selection} scheduler={props.scheduler ?? BROWSER_SCHEDULER} />
+          <JobsView transport={props.transport} shell={props.shell} sidebar={sidebar} isDimmed={isDimmed} rowHeight={ROW_HEIGHTS[props.client.settings().density]} skipAddDialog={() => props.client.settings().skipAddDialog} client={props.client} limit={limit} proxyMode={() => props.settings.view()?.["proxy.mode"]} onRestartEngine={props.engine.restart} searchInput={props.memory.search} selection={props.memory.selection} scheduler={props.scheduler ?? BROWSER_SCHEDULER} />
         </Show>
       </main>
       <footer class="status-bar">

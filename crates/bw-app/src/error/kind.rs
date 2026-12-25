@@ -40,6 +40,7 @@ impl AppError {
             Self::NotAllowed { .. } => ErrorKind::InvalidState,
             Self::InvalidInput(_)
             | Self::TooLong(_)
+            | Self::FolderNotUnicode(_)
             | Self::PathTooLong { .. }
             | Self::InvalidConfigFile(_)
             | Self::InvalidPolicy(_)

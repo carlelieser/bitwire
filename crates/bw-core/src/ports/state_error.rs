@@ -21,6 +21,9 @@ pub enum StateErrorKind {
     /// `job.list` decodes a cursor in the order it reads, so this never
     /// answers a client; met, it is the engine's bug and reported as one.
     InvalidQuery,
+    /// A write holds a path that is not valid Unicode, which no stored
+    /// text names exactly, so nothing of the commit is written (#598).
+    PathNotUnicode,
     Io,
 }
 
@@ -34,6 +37,7 @@ impl StateErrorKind {
             Self::Corrupt => "corrupt",
             Self::InvalidQuery => "invalid_query",
             Self::Taken => "taken",
+            Self::PathNotUnicode => "path_not_unicode",
             Self::Io => "io",
         }
     }

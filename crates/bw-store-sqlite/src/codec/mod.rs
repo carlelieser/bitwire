@@ -7,6 +7,7 @@
 
 mod corrupt;
 mod options;
+mod path_text;
 
 use std::path::PathBuf;
 
@@ -22,6 +23,7 @@ pub use self::options::{
     decode_conflict, decode_cut, decode_directory, decode_download_limit, decode_file_replaced,
     decode_folder_kept, decode_max_connections, encode_options,
 };
+pub use self::path_text::path_text;
 
 pub fn encode_state(state: State) -> String {
     let with_step = |head: String, step: Option<StepIndex>| match step {
@@ -102,14 +104,15 @@ pub fn decode_validator(text: &str) -> Option<Validator> {
     }
 }
 
-pub fn encode_locator(locator: &Locator) -> String {
-    match locator {
+pub fn encode_locator(locator: &Locator) -> rusqlite::Result<String> {
+    Ok(match locator {
         Locator::Url(url) => url.to_string(),
         Locator::Magnet(magnet) => magnet.as_str().to_owned(),
-        Locator::File(path) => {
-            url::Url::from_file_path(path).map_or_else(|()| path.display().to_string(), |url| url.to_string())
-        }
-    }
+        Locator::File(path) => match url::Url::from_file_path(path) {
+            Ok(url) => url.to_string(),
+            Err(()) => path_text(path)?.to_owned(),
+        },
+    })
 }
 
 pub fn to_sql_int(value: u64) -> i64 {
@@ -136,11 +139,13 @@ pub fn state_error(error: rusqlite::Error) -> StateError {
         rusqlite::Error::FromSqlConversionFailure(..) | rusqlite::Error::InvalidColumnType(..) => {
             StateErrorKind::Corrupt
         }
+        error if path_text::is_path_not_unicode(error) => StateErrorKind::PathNotUnicode,
         _ => StateErrorKind::Io,
     };
     let message = match &error {
         // The cause alone, which names the column whose value does not decode.
-        rusqlite::Error::FromSqlConversionFailure(_, _, cause) => cause.to_string(),
+        rusqlite::Error::FromSqlConversionFailure(_, _, cause)
+        | rusqlite::Error::ToSqlConversionFailure(cause) => cause.to_string(),
         _ => error.to_string(),
     };
     StateError::new(kind, message)
@@ -164,17 +169,14 @@ pub fn decode_profile(text: &str, updated_at: Timestamp) -> rusqlite::Result<Hos
 }
 
 /// A queue's folder and paused flag, as the `policy` column holds them.
-pub fn encode_queue_policy(queue: &QueueRecord) -> String {
-    let directory = queue
-        .directory
-        .as_deref()
-        .map(|folder| folder.to_string_lossy().into_owned());
+pub fn encode_queue_policy(queue: &QueueRecord) -> rusqlite::Result<String> {
+    let directory = queue.directory.as_deref().map(path_text).transpose()?;
     let policy = serde_json::json!({
         "directory": directory,
         "paused": queue.is_paused,
         "download_limit": queue.download_limit,
     });
-    policy.to_string()
+    Ok(policy.to_string())
 }
 
 /// What a queue's `policy` column holds.

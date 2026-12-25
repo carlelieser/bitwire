@@ -37,7 +37,12 @@ pub(crate) fn place(job: &mut JobRecord, settings: &Settings) -> Result<(), TooL
     let Some(folder) = settings.categories.folder(&job.category, &settings.default_dir) else {
         return Ok(());
     };
-    text_bounds::check(JobText::Directory, &folder.display().to_string())?;
+    // A folder below a download folder that is not valid Unicode is none
+    // a job can keep (#598), so the job stays where it was.
+    let Some(text) = folder.to_str() else {
+        return Ok(());
+    };
+    text_bounds::check(JobText::Directory, text)?;
     job.directory = Some(folder);
     Ok(())
 }

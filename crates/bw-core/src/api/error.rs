@@ -186,6 +186,9 @@ pub enum RefusalDetail {
     /// `job.add` held a magnet link or a `.torrent` file while torrents are
     /// switched off in this build (FEATURES F-2.10).
     TorrentsUnavailable,
+    /// The folder `data.field` names is not valid Unicode, so no text of
+    /// it names the same folder (#598).
+    FolderNotUnicode,
 }
 
 /// Why a call failed as `internal`, when a client can do better than say so.
