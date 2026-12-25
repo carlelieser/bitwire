@@ -1,7 +1,3 @@
-//! Hashing during the transfer reads only bytes that count as on disk, so
-//! a response under a content check is not hashed before it passes
-//! (ARCHITECTURE §7.6).
-
 use std::sync::Arc;
 
 use crate::support::served::{Fixture, Served, Setup, UNIT, body, checksum, fnv};
@@ -15,8 +11,6 @@ use bw_testkit::fakes::{FNV1A_32, FNV1A_64, FnvVerifier};
 use bytes::Bytes;
 use tokio::sync::watch;
 
-/// Serves `len` bytes whose streams give an FNV-1a 32 content digest, and
-/// whose probe gives the FNV-1a 64 digest of the whole body.
 async fn digested(len: u64) -> Served {
     let whole = fnv(&body(len)).await;
     Served {
@@ -82,10 +76,6 @@ impl VerifyPort for Reporting {
     }
 }
 
-/// The first range arrives with a flipped byte and is held just before its
-/// end. Hashing during the transfer reads only bytes that count as on disk,
-/// so it reads none of the range before its content digest is checked,
-/// and the whole file is judged on the bytes fetched again.
 #[tokio::test(start_paused = true)]
 async fn hashing_during_the_transfer_waits_for_a_response_to_pass_its_check() {
     let protocol = Arc::new(Served {

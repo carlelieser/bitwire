@@ -1,6 +1,3 @@
-//! F-2.4: a queue's limit holds with no engine limit, and a job moved
-//! from one limited queue to another takes the new queue's rate.
-
 use crate::support::flowing::Flowing;
 use crate::support::limited::{Limited, assert_rate, settings};
 use bw_app::{NewQueue, Placement};

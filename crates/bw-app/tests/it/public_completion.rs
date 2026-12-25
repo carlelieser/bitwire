@@ -1,7 +1,3 @@
-//! What an ordinary download keeps once it completes, and what a private
-//! one must not (FEATURES F-7.3): its row, with its place in the history,
-//! across a restart too, and the connection count its host taught.
-
 use std::sync::Arc;
 
 use crate::support::{Fixture, GatedProtocol, URL};
@@ -46,7 +42,6 @@ async fn a_public_job_teaches_its_host_a_connection_count() {
     assert!(profile.is_some(), "the host's profile is written");
 }
 
-/// A queue and a `Complete` job in it, stored as a previous run left them.
 async fn planted(state: &MemoryState, job: JobRecord) {
     let queue = QueueRecord {
         id: job.queue,

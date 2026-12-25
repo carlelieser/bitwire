@@ -16,7 +16,6 @@ fn add() -> AddJob {
     }
 }
 
-/// The validator a server serves after its file changed.
 fn changed() -> Validator {
     Validator::StrongEtag("\"v2\"".to_owned())
 }
@@ -28,8 +27,6 @@ fn setting(choice: RemoteChange) -> SettingsPatch {
     }
 }
 
-/// A job with two of its four blocks written and checkpointed, held at the
-/// gate. Its stored file carries the default validator.
 async fn halfway() -> (Fixture, JobId) {
     let fixture = Fixture::start(GatedProtocol::gated_at(2 * BLOCK)).await;
     let job = fixture.engine.add(add()).await.expect("add");
@@ -39,13 +36,12 @@ async fn halfway() -> (Fixture, JobId) {
     (fixture, job.id)
 }
 
-/// The first range each attempt opened. An attempt may open more to race
-/// its last bytes (ARCHITECTURE §7.2), so only the first two are compared.
+/// An attempt may open more to race its last bytes, so only the first two
+/// are compared.
 fn first_two_opens(fixture: &Fixture) -> Vec<Range<u64>> {
     fixture.protocol.opens().into_iter().take(2).collect()
 }
 
-/// Pauses a job, changes the source's file, and lets it run again.
 async fn resume_after_change(fixture: &Fixture, id: JobId) {
     fixture.engine.pause(id).await.expect("pause");
     fixture.protocol.changed_to(changed());

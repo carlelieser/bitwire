@@ -1,8 +1,3 @@
-//! A start's replay of a torrent's journaled removal (ARCHITECTURE §9.2,
-//! A-113): it does each row's action, never what the file's name says,
-//! counts a file already gone as done, leaves one a listed job has now,
-//! and keeps the row while a file the disk refused is pending.
-
 use bw_app::OwedAtStart;
 use bw_core::path::TargetPath;
 use bw_core::ports::{FileAction, FileState, Preallocate, StoragePort};

@@ -1,6 +1,3 @@
-//! `preview_names` for rows beyond a typed name: one the probe names, one
-//! with no name to try, and that a preview leaves nothing behind.
-
 use crate::support::URL;
 use crate::support::names::{Scene, done_to, named, names, numbered, row, save, start, will_fail};
 use bw_app::{AddJob, Added, NewJob, PreviewRow};

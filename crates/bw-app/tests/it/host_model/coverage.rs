@@ -1,32 +1,23 @@
-//! How often each kind of step and each check ran, over every seed.
-
 #[derive(Debug, Default)]
 pub struct Coverage {
     pub added: usize,
     pub served: usize,
     pub failed: usize,
-    /// Requests answered `429` with `Retry-After`.
     pub busied: usize,
     pub redirected: usize,
-    /// Pauses of a job that had no request open: it was waiting in line.
     pub paused_waiting: usize,
     pub resumed: usize,
     pub removed: usize,
     pub restarted: usize,
     pub resized: usize,
-    /// Times the global speed limit was set or lifted.
     pub limited: usize,
-    /// Steps that let paused time pass.
     pub waited: usize,
     pub lookups: usize,
     pub probes_answered: usize,
     pub probes_busy: usize,
     pub probes_quiet: usize,
-    /// Steps that found a host or the engine with every connection taken.
     pub at_a_limit: usize,
-    /// Steps a job wanting a connection held none from start to end.
     pub starving: usize,
-    /// `job.probe` requests that arrived after another on their host.
     pub in_turn: usize,
 }
 
@@ -37,7 +28,6 @@ impl Coverage {
         }
     }
 
-    /// Every count, in the order the fields are declared.
     pub fn counts(&self) -> [usize; 19] {
         [
             self.added,

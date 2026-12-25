@@ -1,7 +1,5 @@
-//! A connection that receives nothing for `connections.stall_after` shows
-//! as Stalled, whether or not bytes came before. Time is
-//! a manual clock: each check reads the speed sample taken at an exact
-//! moment the test moves to.
+//! Time is a manual clock: each check reads the speed sample taken at an
+//! exact moment the test moves to.
 
 use std::future::Future;
 use std::sync::Arc;
@@ -51,7 +49,6 @@ impl Stalling {
             .sum()
     }
 
-    /// The statuses of the speed sample taken at `at`.
     async fn sampled_at(&self, id: JobId, at: Duration) -> Vec<ConnectionStatus> {
         self.clock.advance_to(at);
         self.clock

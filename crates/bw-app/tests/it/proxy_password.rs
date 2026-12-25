@@ -1,10 +1,3 @@
-//! The manual proxy's password (A-105): kept in the credential store under
-//! the instance's own name, replaced and deleted there, shown only as
-//! `passwordSaved`; refused empty, too long, or with no user, each with
-//! its typed refusal. An engine that never saved one never calls the
-//! store, at a start, a write, or a clear; one that did reads only its
-//! mark at a start.
-
 use crate::support::{Fixture, GatedProtocol, Setup, idle};
 use bw_app::{AppError, PasswordRefusal};
 use bw_core::api::settings::SettingsPatch;
@@ -17,7 +10,6 @@ pub fn password() -> String {
     ["TEST_ONLY", "first"].join("_")
 }
 
-/// A second made-up value, saved in place of the first.
 pub fn another() -> String {
     ["TEST_ONLY", "second"].join("_")
 }
@@ -33,15 +25,12 @@ pub fn user(name: Option<&str>) -> SettingsPatch {
     }
 }
 
-/// An engine whose proxy user is set and whose password is saved.
 pub async fn saved() -> Fixture {
     let fixture = Fixture::start(GatedProtocol::open()).await;
     save(&fixture).await;
     fixture
 }
 
-/// Sets the user and saves the password, then lets the work the start and
-/// the write spawned end.
 pub async fn save(fixture: &Fixture) {
     let engine = &fixture.engine;
     engine.patch_settings(&user(Some("person"))).await.expect("user");
@@ -57,7 +46,6 @@ pub fn stored(fixture: &Fixture) -> Option<String> {
     secret.map(|secret| secret.expose().to_owned())
 }
 
-/// The same store and keychain, started again under `setup`'s layers.
 pub async fn restarted(fixture: &Fixture, setup: Setup) -> Fixture {
     let setup = Setup {
         state: fixture.state.clone(),

@@ -1,7 +1,3 @@
-//! The limit settings (ARCHITECTURE §12.4): `limits.download` and
-//! `limits.presets`, the engine's limit set through them, and queue limits
-//! kept with the queue.
-
 use std::sync::Arc;
 
 use crate::support::{Fixture, GatedProtocol, Setup};
@@ -191,8 +187,6 @@ async fn a_queue_keeps_its_limit_until_it_is_removed() {
     lifts_after_a_restart(state, queue.id).await;
 }
 
-/// The queue still has its limit on an engine started again, and loses it
-/// once it is lifted.
 async fn lifts_after_a_restart(state: Arc<MemoryState>, queue: QueueId) {
     let restarted = Fixture::start_on(state, GatedProtocol::open()).await;
     let kept = restarted.engine.queue(queue).await.expect("queue");

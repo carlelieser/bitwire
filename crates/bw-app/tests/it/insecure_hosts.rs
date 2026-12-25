@@ -1,7 +1,3 @@
-//! `tls.insecure_hosts`: checked like every key, settable from every layer
-//! with its layer reported, and carried by each request as it was when the
-//! attempt began.
-
 use std::path::PathBuf;
 
 use crate::support::{Fixture, GatedProtocol, Setup, URL};

@@ -1,6 +1,3 @@
-//! F-2.4: limits change while downloads run, a paused download resumes
-//! under its limit, and the lowest limit starves no one.
-
 use std::time::Duration;
 
 use crate::support::flowing::Flowing;
@@ -12,9 +9,8 @@ use tokio::time::Instant;
 
 const A: &str = "https://example.com/a.bin";
 const B: &str = "https://example.com/b.bin";
-/// What [`Flowing`] sends at a time.
 const CHUNK: u64 = 4 * 1024;
-/// F-2.4: a changed limit takes effect within this.
+/// A changed limit takes effect within this.
 const TAKES_EFFECT: Duration = Duration::from_secs(1);
 
 #[tokio::test(start_paused = true)]
@@ -92,8 +88,6 @@ async fn a_limit_lowered_under_eight_downloads_owes_nothing_reserved_before() {
     assert_rate(8 * LENGTH - CHUNK, last - lowered, 1_000);
 }
 
-/// Eight downloads of `length` bytes each under `limit`, the server
-/// holding back what is past `held`.
 async fn eight_under(limit: u64, length: u64, held: Option<u64>) -> (Limited, Vec<(JobId, String)>) {
     let urls: Vec<String> = (0..8)
         .map(|index| format!("https://example.com/{index}.bin"))
@@ -129,7 +123,6 @@ async fn a_raised_or_removed_limit_frees_waiting_downloads_at_once() {
     for raised in [Some(10_000_000), None] {
         let (fixture, jobs) = eight_under(1_000, 96_000, None).await;
 
-        // Every job has passed its first chunk and waits on the limiter.
         let changed = fixture.delivered(8 * CHUNK + 1).await;
         fixture.engine.set_download_limit(raised).await.expect("limit");
 

@@ -1,6 +1,4 @@
-//! A `Retry-After` is honored up to `retry.max_after`, and the user's
-//! **Retry** starts a job at once whatever its host's quiet period
-//! (FEATURES F-2.3). Time is paused, so it moves only when every task waits.
+//! Time is paused, so it moves only when every task waits.
 
 use crate::support;
 
@@ -70,8 +68,6 @@ async fn a_retry_after_past_the_limit_holds_the_host_only_for_the_limit() {
     );
 }
 
-/// A failed job of the second file, and a first job that quiets the host
-/// for `seconds` once it is failed.
 async fn failed_beside_a_quiet_host(
     seconds: u64,
 ) -> (support::Fixture, Arc<support::Breaking>, bw_core::ids::JobId) {
@@ -129,10 +125,6 @@ async fn a_new_retry_after_to_the_retried_job_quiets_the_host_again() {
     );
 }
 
-/// Two connections asking piece by piece, as content digests make them.
-/// A piece request is answered `503` with `Retry-After: 30`; the other
-/// connection finishes the piece it is in but asks for no other until the
-/// 30 s are over.
 #[tokio::test(start_paused = true)]
 async fn a_retry_after_holds_back_the_next_piece_of_every_connection() {
     let protocol = Arc::new(Served {
@@ -167,8 +159,6 @@ async fn a_retry_after_holds_back_the_next_piece_of_every_connection() {
     assert_eq!(placed.as_deref(), Some(&body(8 * UNIT)[..]));
 }
 
-/// `Retry-After: 0` still holds back the job's next request for the
-/// retry gap (NFR-R3): the other connection, past its piece, waits too.
 #[tokio::test(start_paused = true)]
 async fn a_retry_after_of_zero_holds_back_the_next_piece_for_the_retry_gap() {
     let gap = Duration::from_millis(250);
@@ -201,8 +191,6 @@ async fn a_retry_after_of_zero_holds_back_the_next_piece_for_the_retry_gap() {
     assert!(later.iter().all(|(at, _)| *at >= replied + gap), "{requested:?}");
 }
 
-/// What an engine left when it stopped a three-connection job of `len`
-/// bytes whose responses gave content digests, before any counted.
 async fn stopped_with_digests(len: u64) -> (bw_core::ids::JobId, Arc<MemoryState>, Arc<MemoryStorage>) {
     let (state, storage) = (Arc::new(MemoryState::default()), storage());
     let protocol = Arc::new(Served {
@@ -224,13 +212,6 @@ async fn stopped_with_digests(len: u64) -> (bw_core::ids::JobId, Arc<MemoryState
     (id, state, storage)
 }
 
-/// A job whose server sent digests before asks in pieces. The first
-/// range's request waits for its headers, and the second range's first
-/// piece for its last byte; the third connection takes half of the second
-/// range, and its request is refused `503`, `Retry-After: 30`. The second
-/// connection, past its first piece, then gives the rest back, and the
-/// first range's request, answered only then, is refused too. No connection runs, but the given-back range
-/// still waits in line, so the attempt goes on.
 #[tokio::test(start_paused = true)]
 async fn a_range_given_back_in_a_quiet_period_keeps_the_attempt_going() {
     let (id, state, storage) = stopped_with_digests(12 * UNIT).await;

@@ -1,7 +1,3 @@
-//! What a transaction tells the model: which removal took which jobs, and
-//! with what work for their data; which restore brought which back, and
-//! whether each came back as it should.
-
 use std::time::Duration;
 
 use bw_core::ids::{JobId, RemovalId};
@@ -41,7 +37,6 @@ pub fn landed(
     Ok(())
 }
 
-/// The store refused a removal's batch, or a restore's.
 fn refused(oracle: &mut Oracle, writes: &[StateWrite]) {
     let deleted: Vec<JobId> = writes
         .iter()
@@ -76,15 +71,11 @@ fn refused(oracle: &mut Oracle, writes: &[StateWrite]) {
     }
 }
 
-/// Whether the restore that last brought job `id` back left its file in
-/// the Trash.
 fn is_file_away(oracle: &Oracle, id: JobId) -> bool {
     let before = oracle.taken.iter().rev().find(|one| one.id() == id);
     before.is_some_and(|one| one.is_file_away || one.untrash.is_some_and(|untrash| untrash.is_err()))
 }
 
-/// A transaction took `record` off the list with the jobs of `ids`: the
-/// removal calls that can have done it, and the work each gives its data.
 fn took(
     oracle: &mut Oracle,
     (record, part): (&JobRecord, Option<&str>),
@@ -121,8 +112,6 @@ fn took(
     Ok(())
 }
 
-/// `record`, just taken off the list with `part`, by one of the removal
-/// calls of `options`; its removal is known when they all name the same.
 fn new_taken(
     oracle: &Oracle,
     (record, part): (&JobRecord, Option<&str>),
@@ -158,8 +147,6 @@ fn new_taken(
     }
 }
 
-/// A job came onto the list: a new one, or one a restore brought back,
-/// which must come back as it was, queued again if it was running.
 fn came_back(oracle: &mut Oracle, record: &JobRecord) -> Result<(), String> {
     let has_clips = oracle.has_clips;
     let Some(one) = oracle
@@ -200,15 +187,12 @@ fn came_back(oracle: &mut Oracle, record: &JobRecord) -> Result<(), String> {
     Ok(())
 }
 
-/// The restores running that can bring back a job of removal `undo`, each
-/// with the removal it restores.
 fn restores_of(restoring: &HashMap<usize, Restoring>, undo: Option<RemovalId>) -> Vec<(usize, RemovalId)> {
     let can_restore = |restoring: &&Restoring| undo.is_none_or(|undo| undo == restoring.undo);
     let by = restoring.iter().filter(|(_, restoring)| can_restore(restoring));
     by.map(|(n, restoring)| (*n, restoring.undo)).collect()
 }
 
-/// The first field `came` has that a job coming back as `expected` would not.
 fn differs(expected: &JobRecord, came: &JobRecord, has_clips: Option<bool>) -> Option<&'static str> {
     let is_clips = expected.category == super::world::CLIPS;
     let is_category_right = match (is_clips, has_clips) {
@@ -236,7 +220,6 @@ fn differs(expected: &JobRecord, came: &JobRecord, has_clips: Option<bool>) -> O
         .map(|(field, _)| field)
 }
 
-/// A removal that saw a job outside the group it confirmed may skip it.
 fn changed(oracle: &mut Oracle, landed: &Landed) {
     for record in &landed.changed {
         if record.state == State::Starting && is_passed_over(oracle, record) {
@@ -253,8 +236,6 @@ fn changed(oracle: &mut Oracle, landed: &Landed) {
     }
 }
 
-/// Whether `record` starts while a job queued ahead of it waits on a
-/// removal that named it.
 fn is_passed_over(oracle: &Oracle, record: &JobRecord) -> bool {
     let is_named = |id| {
         oracle

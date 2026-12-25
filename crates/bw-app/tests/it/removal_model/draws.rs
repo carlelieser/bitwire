@@ -1,5 +1,3 @@
-//! Drawing the next step from what the world and the model hold now.
-
 use std::time::Duration;
 
 use bw_app::{Group, Removal};
@@ -14,8 +12,7 @@ use super::store::Refusal;
 use super::world::{RETRY, World};
 
 const ADVANCES: [u64; 7] = [1, 2, 5, 20, 31, 45, 61];
-/// Each failing operation once, the Trash, whose refusals a removal
-/// reports, three times.
+/// The Trash three times, since a removal reports its refusals.
 const FAILING: [&str; 8] = [
     "trash",
     "trash",
@@ -27,7 +24,6 @@ const FAILING: [&str; 8] = [
     "part_size",
 ];
 
-/// What the next step is drawn from.
 pub struct Scene<'a> {
     pub world: &'a World,
     pub oracle: &'a Oracle,
@@ -89,7 +85,6 @@ impl Scene<'_> {
         }
     }
 
-    /// One of the jobs the model made, on the list or not.
     fn made(&self, draw: &mut Draw) -> JobId {
         let made = self.world.made();
         made[draw.below(made.len())].0
@@ -146,8 +141,6 @@ impl Scene<'_> {
         })
     }
 
-    /// A job's link finishes; often with its verify or its finalize held,
-    /// so a removal meets the job verifying or placing its file.
     fn finish(&self, draw: &mut Draw) -> Step {
         let job = self.made(draw);
         let hold = match draw.below(7) {
@@ -179,7 +172,6 @@ impl Scene<'_> {
         })
     }
 
-    /// Moves the clock to when a removal's window closes, or just before.
     fn to_window_end(&self, draw: &mut Draw) -> Option<Step> {
         let now = self.world.clock.elapsed();
         let undo = self.oracle.undos.get(self.undo(draw)?)?;
@@ -199,7 +191,6 @@ fn advance(draw: &mut Draw) -> Step {
     }
 }
 
-/// The group a removal confirms for a job, or the other one.
 pub fn group(is_complete: bool, is_other: bool) -> Group {
     match is_complete != is_other {
         true => Group::Finished,

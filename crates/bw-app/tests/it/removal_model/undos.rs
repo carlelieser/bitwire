@@ -1,25 +1,17 @@
-//! Each Undo as the spec says it lives (ARCHITECTURE §9.2): open while a
-//! call uses it, then for the window after the last use ends; gone at
-//! once when it holds nothing, and with its process.
-
 use std::time::Duration;
 
 use bw_core::ids::RemovalId;
 
-/// How long a removal stays open once nothing uses it.
 pub const WINDOW: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Debug)]
 pub struct Undo {
     pub id: RemovalId,
-    /// Calls using it now.
     pub uses: usize,
-    /// When its window closes, once nothing uses it.
     pub until: Option<Duration>,
     /// A call on it was dropped, and its batch may use it still, or a job
     /// it may hold is not known: the model cannot tell when it closes.
     pub is_uncertain: bool,
-    /// Its process ended, or it emptied.
     pub is_gone: bool,
 }
 
@@ -44,8 +36,6 @@ impl Undo {
         self.is_gone || (!self.is_uncertain && is_past)
     }
 
-    /// A use ends at `now`; with `held` jobs left and none using it, its
-    /// window starts, and without any it is gone.
     pub fn release(&mut self, now: Duration, held: usize) {
         self.uses = self.uses.saturating_sub(1);
         if self.uses > 0 {
@@ -72,12 +62,10 @@ impl Undos {
         self.get(id).is_some_and(|undo| undo.is_surely_open(now))
     }
 
-    /// Whether removal `id` surely is not open: never named, closed, or gone.
     pub fn is_surely_closed(&self, id: RemovalId, now: Duration) -> bool {
         self.get(id).is_none_or(|undo| undo.is_surely_closed(now))
     }
 
-    /// Every Undo dies with its process.
     pub fn end_all(&mut self) {
         for undo in &mut self.0 {
             undo.is_gone = true;

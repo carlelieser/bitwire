@@ -1,7 +1,5 @@
-//! A `Retry-After` reply holds back every job's new requests to that host,
-//! probes included, until it is over (FEATURES F-2.3). Time is paused, so
-//! it moves only when every task waits and a request a job may send is
-//! sent before the clock passes it.
+//! Time is paused, so it moves only when every task waits, and a request a
+//! job may send is sent before the clock passes it.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -17,8 +15,6 @@ use bw_core::ports::{ClockPort, JobRecord};
 use bw_core::time::Timestamp;
 use tokio::time::Instant;
 
-/// The running job's first stream stalls, so it keeps one connection open
-/// throughout; its other one fails once the gate opens.
 #[tokio::test(start_paused = true)]
 async fn a_running_job_opens_nothing_on_the_host_until_another_jobs_retry_after_is_over() {
     let (fixture, breaking) = start_on(GatedProtocol::gated_at(GATE).stalling_first_at(0)).await;
@@ -108,8 +104,6 @@ async fn another_host_is_not_held_back() {
     complete(&fixture, &[busy]).await;
 }
 
-/// A second reply `later` seconds after the first, asking for `seconds`,
-/// ends the quiet period at the later of the two ends.
 async fn holds_until_the_later_end(later: u64, seconds: u64) {
     let (fixture, breaking) = start().await;
     breaking.break_streams_of(URL, at(BLOCK, busy_for(30)));
@@ -149,7 +143,6 @@ fn is_paused(job: &JobRecord) -> bool {
     )
 }
 
-/// How a job is stopped while it waits to probe.
 #[derive(Clone, Copy, Debug)]
 enum Ending {
     Pause,

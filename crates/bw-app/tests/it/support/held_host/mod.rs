@@ -1,8 +1,5 @@
-//! An in-memory server that holds every request it gets, probes and range
-//! requests alike, until the test answers it, counts how many are open at
-//! once on each host and in all, and notes each arrival past a limit or
-//! during a quiet period it asked for. A request counts against the host
-//! of the link it was sent for, whoever answers it.
+//! A request counts against the host of the link it was sent for, whoever
+//! answers it.
 
 mod ledger;
 
@@ -32,23 +29,19 @@ pub struct HeldHost {
 }
 
 impl HeldHost {
-    /// Sees every arrival, answer, and close.
     pub fn changes(&self) -> watch::Receiver<u64> {
         self.ledger.lock().expect("lock").changes.subscribe()
     }
 
-    /// The requests waiting for an answer, oldest first.
     pub fn held(&self) -> Vec<Held> {
         let ledger = self.ledger.lock().expect("lock");
         ledger.held.iter().map(|(held, _)| held.clone()).collect()
     }
 
-    /// Every request so far, in the order it arrived.
     pub fn arrived(&self) -> Vec<Held> {
         self.ledger.lock().expect("lock").arrived.clone()
     }
 
-    /// The most requests ever open at once on one host, and in all.
     pub fn peaks(&self) -> (usize, usize) {
         let ledger = self.ledger.lock().expect("lock");
         (ledger.peak_per_host, ledger.peak)
@@ -58,18 +51,14 @@ impl HeldHost {
         self.answer(id, Answer::Serve);
     }
 
-    /// Serves the request as the other host's answer, as after a redirect.
     pub fn redirect(&self, id: u64) {
         self.answer(id, Answer::Redirect);
     }
 
-    /// Fails the request with a transient network error.
     pub fn fail(&self, id: u64) {
         self.answer(id, Answer::Fail);
     }
 
-    /// Answers `429` with `Retry-After: after`, and from now on counts
-    /// any request to the host before that time as a breach.
     pub fn busy(&self, id: u64, after: Duration) {
         let mut ledger = self.ledger.lock().expect("lock");
         let held = ledger.held.iter().find(|(held, _)| held.id == id);
@@ -81,18 +70,14 @@ impl HeldHost {
         self.answer(id, Answer::Busy(after));
     }
 
-    /// From now on an arrival on a host with `per_host` open, or with
-    /// `global` open in all, is a breach.
     pub fn set_limits(&self, per_host: usize, global: usize) {
         self.ledger.lock().expect("lock").limits = Some((per_host, global));
     }
 
-    /// Each arrival that broke a limit or a quiet period, as it came.
     pub fn breaches(&self) -> Vec<String> {
         self.ledger.lock().expect("lock").breaches.clone()
     }
 
-    /// Whether the server asked `host` for quiet that has not ended yet.
     pub fn is_quiet(&self, host: &str) -> bool {
         let ledger = self.ledger.lock().expect("lock");
         ledger
@@ -101,18 +86,14 @@ impl HeldHost {
             .is_some_and(|until| Instant::now() < *until)
     }
 
-    /// Forgets every quiet period the server asked for, as an engine that
-    /// restarts does (FEATURES F-2.3).
     pub fn forget_quiet(&self) {
         self.ledger.lock().expect("lock").quiet.clear();
     }
 
-    /// How many requests are open for each link now.
     pub fn open_by_url(&self) -> HashMap<String, usize> {
         self.ledger.lock().expect("lock").open_urls.clone()
     }
 
-    /// How many requests are open on `host` now.
     pub fn open_on(&self, host: &str) -> usize {
         let ledger = self.ledger.lock().expect("lock");
         ledger.open.get(host).copied().unwrap_or_default()
@@ -127,8 +108,6 @@ impl HeldHost {
         ledger.changes.report();
     }
 
-    /// Counts `url`'s request as open and waits for its answer: whether
-    /// it was served, and from where.
     async fn arrive(&self, url: &Url, is_probe: bool) -> (Open, Result<Option<Url>, ProtocolError>) {
         let host = url.host_str().unwrap_or_default().to_owned();
         let (sender, answer) = oneshot::channel();
@@ -181,7 +160,6 @@ fn busy(after: Duration) -> ProtocolError {
     .into()
 }
 
-/// `url` on the other of the two hosts the tests use.
 fn moved(url: &Url) -> Url {
     let mut moved = url.clone();
     let other = if url.host_str() == Some("example.com") {
@@ -246,7 +224,6 @@ impl ProtocolPort for HeldHost {
     }
 }
 
-/// A served range, sent in one chunk; open until dropped.
 struct Served {
     rest: Option<Bytes>,
     answered_by: Option<Url>,

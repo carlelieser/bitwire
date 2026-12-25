@@ -25,7 +25,6 @@ fn listed(queues: &[QueueRecord]) -> Vec<&str> {
     queues.iter().map(|queue| queue.name.as_str()).collect()
 }
 
-/// The default queue and three more, created A, B, C.
 async fn three(fixture: &Fixture) -> [QueueId; 3] {
     let engine = &fixture.engine;
     let a = create(engine, "A").await.id;

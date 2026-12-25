@@ -1,7 +1,3 @@
-//! The engine mark `capture.connected`: for each browser whose extension
-//! has connected, when it last did and with which extension id (FEATURES
-//! F-5.1, the browser step).
-
 use std::collections::BTreeMap;
 use std::sync::Arc;
 

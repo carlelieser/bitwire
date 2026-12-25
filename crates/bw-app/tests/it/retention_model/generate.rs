@@ -30,7 +30,6 @@ impl Draw {
         mixed ^ (mixed >> 31)
     }
 
-    /// A number from `low` to `high`, both included.
     fn between(&mut self, low: u64, high: u64) -> u64 {
         low + self.next() % (high - low + 1)
     }
@@ -55,11 +54,8 @@ impl Draw {
     }
 }
 
-/// The sequence `seed` names: `length` steps. Most mix every kind of step,
-/// the wall clock correct throughout in about a third of those; the rest
-/// follow one of the attacks of [`attacks`], assigned by the seed or drawn
-/// on a stream of its own, so a mixed seed names the same sequence as
-/// before they were added.
+/// Attacks are drawn on a stream of their own, so they leave a mixed seed's
+/// sequence unchanged.
 pub fn sequence(seed: u64, length: usize) -> Sequence {
     let mut choice = Draw::new(seed ^ attacks::STREAM);
     let attack = attacks::Attack::assigned(seed).or_else(|| attacks::Attack::drawn(&mut choice));

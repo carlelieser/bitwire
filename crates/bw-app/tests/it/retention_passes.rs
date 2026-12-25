@@ -1,8 +1,3 @@
-//! How a retention pass runs through the jobs it lists (FEATURES F-3.4,
-//! ARCHITECTURE §2): it runs as the engine starts, goes in the order the
-//! jobs started to age, skips a job that is gone or cannot be removed, and
-//! a stop waits for the job under way and ends the pass there.
-
 use crate::support;
 
 use bw_core::ports::{DomainEvent, StatePort, StateWrite};

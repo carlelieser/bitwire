@@ -1,9 +1,3 @@
-//! A state store over [`MemoryState`] that refuses the first batch
-//! storing a connection's failure, as a checkpoint whose commit fails
-//! once, the first that only clears owed file work, or all after one that
-//! completes a job, holds log reads, fails the reads of one setting, or
-//! refuses the writes of one.
-
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
@@ -42,7 +36,6 @@ pub struct FaultyState {
 }
 
 impl FaultyState {
-    /// Refuses the first batch that logs a connection's failure.
     pub fn refusing_a_failure_log(inner: Arc<MemoryState>) -> Self {
         Self {
             inner,
@@ -57,7 +50,6 @@ impl FaultyState {
         }
     }
 
-    /// Holds every log read until [`FaultyState::open_log_reads`].
     pub fn holding_log_reads(inner: Arc<MemoryState>) -> Self {
         Self {
             log_reads: Semaphore::new(0),
@@ -65,8 +57,6 @@ impl FaultyState {
         }
     }
 
-    /// Fails every read of the setting `key`, as a database that cannot be
-    /// read does.
     pub fn refusing_setting(inner: Arc<MemoryState>, key: &'static str) -> Self {
         Self {
             inner,
@@ -81,8 +71,6 @@ impl FaultyState {
         }
     }
 
-    /// Fails every read of a last response as a stored one that no longer
-    /// decodes does.
     pub fn corrupting_last_responses(inner: Arc<MemoryState>) -> Self {
         Self {
             is_response_corrupt: true,
@@ -90,8 +78,6 @@ impl FaultyState {
         }
     }
 
-    /// Refuses the first commit that only clears owed file work, as a
-    /// store that fails after the batch's own commit does.
     pub fn refusing_a_clear(inner: Arc<MemoryState>) -> Self {
         Self {
             is_refusing_clear: AtomicBool::new(true),
@@ -99,13 +85,10 @@ impl FaultyState {
         }
     }
 
-    /// Lets the next `passing` commits that write the setting `key` through
-    /// and refuses every one after them.
     pub fn refuse_writes_of(&self, key: &'static str, passing: usize) {
         self.refused_writes.refuse(key, passing);
     }
 
-    /// Refuses every commit after the first that completes a job.
     pub fn dying_after_completion(inner: Arc<MemoryState>) -> Self {
         Self {
             death: Some(AtomicBool::new(false)),

@@ -1,7 +1,3 @@
-//! Keys checked together: a stored pair that holds as a whole outlives a
-//! restart, one that does not is left out with a start warning, and a
-//! change that breaks a pair is refused (ARCHITECTURE §12.4).
-
 use std::sync::Arc;
 
 use crate::support::{Fixture, GatedProtocol, Setup, folder};
@@ -26,8 +22,6 @@ fn timeouts(read: &str, stall: &str) -> SettingsPatch {
     }
 }
 
-/// The settings once `patch` is stored and the engine starts again on
-/// the same store.
 async fn restarted_after(patch: SettingsPatch) -> SettingsView {
     let state = Arc::new(MemoryState::default());
     let first = Fixture::start_on(Arc::clone(&state), GatedProtocol::open()).await;
@@ -43,7 +37,6 @@ fn object(values: Value) -> Map<String, Value> {
     values
 }
 
-/// A store that holds `values`, each key's value as its JSON text.
 async fn store_of(values: Value) -> Arc<MemoryState> {
     let state = Arc::new(MemoryState::default());
     let writes = object(values)

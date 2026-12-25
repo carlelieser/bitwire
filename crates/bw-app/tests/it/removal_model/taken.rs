@@ -1,6 +1,3 @@
-//! Each job a removal took off the list, as the store's transaction shows
-//! it, and what became of its data, as the disk's record shows it.
-
 use std::path::PathBuf;
 
 use bw_core::ids::{JobId, RemovalId};
@@ -9,17 +6,11 @@ use bw_testkit::fakes::StorageOp;
 
 use super::spec::{self, Work};
 
-/// What became of a removed job's data.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Outcome {
-    /// Its work has not run yet.
     Pending,
-    /// The data is where the choice puts it; Undo can bring the job back.
-    /// `is_trashed`: its file is in the Trash.
     Restorable { is_trashed: bool },
-    /// The disk refused, so the data stays; Undo can bring the job back.
     Refused(StorageErrorKind),
-    /// Its part is gone, or it never had one: the removal is final.
     Final,
     /// Its process ended, or a stop's bound passed, before its work ended:
     /// what is on disk is not known.
@@ -34,47 +25,27 @@ impl Outcome {
 
 #[derive(Clone, Debug)]
 pub struct Taken {
-    /// As the store had it just before the transaction.
     pub record: JobRecord,
-    /// The name of its part, when it had a resource.
     pub part: Option<String>,
-    /// The removal calls that may have taken it, each with the work its
-    /// choice gives the job's data: each names it, admits its state, and has
-    /// it in a batch with every job the transaction took. One once known.
     pub options: Vec<(usize, Work)>,
     pub outcome: Outcome,
-    /// For a part's deletion: the part was opened to be deleted.
     pub is_prepared: bool,
-    /// A call for its work waits at a gate.
     pub is_in_flight: bool,
     pub undo: Option<RemovalId>,
-    /// A restore put it back.
     pub is_back: bool,
-    /// As the restore's transaction stored it.
     pub returned: Option<JobRecord>,
-    /// The restore calls that may have brought it back.
     pub back_by: Vec<usize>,
-    /// Its process ended, and its Undo with it.
     pub is_ended: bool,
-    /// The reply of the call that took it came.
     pub is_reported: bool,
-    /// The reply of the restore that brought it back came.
     pub is_claimed: bool,
-    /// Its file was left in the Trash by the restore that brought it back
-    /// before this removal.
     pub is_file_away: bool,
-    /// How its untrash went, when a restore tried it.
     pub untrash: Option<Result<(), StorageErrorKind>>,
     /// Operations on its part that its own transfer, still running, can
     /// have made as well as one of the calls: learned once one call is left.
     pub unsure: Vec<StorageOp>,
-    /// When the transaction took it.
     pub at: std::time::Duration,
-    /// Each call that may have taken it opened a removal of its own.
     pub is_own_removal: bool,
-    /// The jobs its transaction took with it.
     pub batch: Vec<JobId>,
-    /// Its batch began its data's work, so its transfer has let go.
     pub is_halted: bool,
 }
 
@@ -83,7 +54,6 @@ impl Taken {
         self.record.id
     }
 
-    /// Where its file is, or its part's target.
     pub fn file(&self) -> PathBuf {
         spec::path_in(&self.record, &self.record.name)
     }
@@ -92,7 +62,6 @@ impl Taken {
         self.part.as_deref().map(|part| spec::path_in(&self.record, part))
     }
 
-    /// The call that took it, once only one can have.
     pub fn call(&self) -> Option<usize> {
         match self.options.as_slice() {
             [(call, _)] => Some(*call),
@@ -100,15 +69,12 @@ impl Taken {
         }
     }
 
-    /// What its data needs, once every call that can have taken it agrees.
     pub fn work(&self) -> Option<&Work> {
         let (_, first) = self.options.first()?;
         let is_agreed = self.options.iter().all(|(_, work)| work == first);
         is_agreed.then_some(first)
     }
 
-    /// Keeps only the calls `keep` admits; work with nothing to do ends at
-    /// once when they agree on it.
     pub fn narrow(&mut self, keep: impl Fn(usize, &Work) -> bool) {
         self.options.retain(|(call, work)| keep(*call, work));
         if self.work().is_some() {
@@ -129,8 +95,6 @@ impl Taken {
         self.outcome = settled;
     }
 
-    /// Learns from `op` when it is this job's work, for any call that can
-    /// have taken it; whether it was.
     pub fn learn(&mut self, op: &StorageOp) -> bool {
         // The job's own transfer can touch its part till its halt ends, and
         // the removal's own work comes after: the last word on a part wins.
@@ -164,7 +128,6 @@ impl Taken {
         true
     }
 
-    /// Whether a call held at a gate on `file` is its work.
     pub fn is_work_on(&self, file: &std::path::Path) -> bool {
         let is_pending = self.outcome == Outcome::Pending;
         let is_on = self.options.iter().any(|(_, work)| match work {
@@ -192,8 +155,6 @@ fn trashed(op: &StorageOp) -> Outcome {
     }
 }
 
-/// What an operation of a part's deletion settles: a prepare that worked
-/// settles nothing yet.
 fn deleted(op: &StorageOp) -> Option<Outcome> {
     match op.outcome {
         Ok(()) if op.operation == "prepare" => None,

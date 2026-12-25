@@ -1,6 +1,3 @@
-//! The managed policy locks the keys it sets, above every other layer
-//! (ARCHITECTURE §12.4).
-
 use crate::support;
 
 use std::sync::Arc;

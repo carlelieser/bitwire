@@ -1,6 +1,3 @@
-//! [`GatedState`]'s holds and faults of the reads a list view makes: of a
-//! query's members, of which jobs it matches, and of jobs by id.
-
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use bw_core::ports::{StateError, StateErrorKind};
@@ -12,37 +9,29 @@ pub(super) struct Lists {
     is_holding: AtomicBool,
     /// The read of a query's jobs that waits, counted from 1; none when 0.
     held_read: AtomicUsize,
-    /// Reads of lists or of jobs by id still to fail.
     failing: AtomicUsize,
     member_reads: AtomicUsize,
     match_reads: AtomicUsize,
 }
 
 impl GatedState {
-    /// Every read of a list of jobs from now on waits for
-    /// [`Self::release`] before it reads.
     pub fn hold_lists(&self) {
         self.is_released.send_replace(false);
         self.lists.is_holding.store(true, Ordering::SeqCst);
     }
 
-    /// The next `count` reads of lists of jobs, or of jobs by id, fail as
-    /// a failing disk.
     pub fn fail_next_view_reads(&self, count: usize) {
         self.lists.failing.store(count, Ordering::SeqCst);
     }
 
-    /// How many reads of a query's jobs in order were made.
     pub fn member_reads(&self) -> usize {
         self.lists.member_reads.load(Ordering::SeqCst)
     }
 
-    /// How many reads of which jobs a query matches were made.
     pub fn match_reads(&self) -> usize {
         self.lists.match_reads.load(Ordering::SeqCst)
     }
 
-    /// How many reads wait at a hold now.
     pub fn reads_held(&self) -> usize {
         *self.held.borrow()
     }
@@ -65,7 +54,6 @@ impl GatedState {
         self.list_read(false).await
     }
 
-    /// Fails one read, while reads are set to fail.
     pub(super) fn view_read(&self) -> Result<(), StateError> {
         let take_one = |left: usize| left.checked_sub(1);
         let failing = &self.lists.failing;

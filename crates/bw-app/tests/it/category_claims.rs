@@ -1,6 +1,3 @@
-//! A job whose folder follows its category (FEATURES F-3.3) never takes
-//! the name another job holds in the folder it moves to.
-
 use std::path::{Path, PathBuf};
 
 use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, URL, body, folder, settings};

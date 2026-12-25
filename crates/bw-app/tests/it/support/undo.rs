@@ -1,6 +1,3 @@
-//! An engine whose removals can be undone within a window, as the undo
-//! tests drive it.
-
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -53,7 +50,6 @@ impl Undo {
         id
     }
 
-    /// Removes the job and keeps it for Undo.
     pub async fn remove(&self, id: JobId, data: Data) -> bw_core::ids::RemovalId {
         let engine = &self.fixture.engine;
         let removed = engine.remove(id, data).await.expect("remove");
@@ -65,7 +61,6 @@ pub fn path() -> PathBuf {
     folder().join("file.bin")
 }
 
-/// A finished file at `path()` that no job made.
 pub async fn file_at_path(storage: &MemoryStorage, data: &'static [u8]) {
     let target = TargetPath::new(path()).expect("absolute");
     let part = storage

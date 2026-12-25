@@ -24,7 +24,6 @@ fn busy_for(delay: Duration) -> AdapterFailure {
     AdapterFailure::new(JobErrorKind::HttpStatus, Retry::TransientAfter(delay), "HTTP 503")
 }
 
-/// A job that waits out `delay`, on a wall clock fixed at [`NOW`].
 async fn waiting_for(delay: Duration) -> (Fixture, JobRecord) {
     let protocol = GatedProtocol::open();
     protocol.fail_next_open(busy_for(delay));
@@ -66,7 +65,6 @@ async fn a_job_that_leaves_waiting_has_no_retry_time() {
     assert_eq!(fixture.engine.job(job.id).await.expect("job").retry_at, None);
 }
 
-/// A job a previous run left waiting for a retry time that has passed.
 fn stale_waiting_job(queue: QueueId) -> JobRecord {
     JobRecord {
         name: "file.bin".to_owned(),

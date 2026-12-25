@@ -1,7 +1,3 @@
-//! Once a job's responses give content digests, each request asks for one
-//! piece (ARCHITECTURE §7.6): a drop costs at most that piece, and every
-//! piece that passes its check counts at once.
-
 use std::sync::Arc;
 
 use crate::support::served::{Dropping, Fixture, Served, Setup, UNIT, body};
@@ -26,9 +22,6 @@ async fn reached(protocol: &Served) {
     assert!(is_reached, "no request reached the gate");
 }
 
-/// One connection over a link that drops every six units. Each drop costs
-/// at most the piece under way, and each piece that passed is progress, so
-/// the job outlasts more drops than it has tries.
 #[tokio::test(start_paused = true)]
 async fn a_single_connection_that_keeps_dropping_completes_piece_by_piece() {
     let protocol = Arc::new(Served {
@@ -50,8 +43,6 @@ async fn a_single_connection_that_keeps_dropping_completes_piece_by_piece() {
     assert_eq!(placed(&fixture).as_deref(), Some(&body(16 * UNIT)[..]));
 }
 
-/// Paused in the last piece, the job keeps every piece before it: the
-/// resumed job asks only for the last.
 #[tokio::test(start_paused = true)]
 async fn a_pause_near_the_end_keeps_every_verified_piece() {
     let protocol = Arc::new(Served {
@@ -79,11 +70,6 @@ async fn a_pause_near_the_end_keeps_every_verified_piece() {
     assert_eq!(placed(&fixture).as_deref(), Some(&body(8 * UNIT)[..]));
 }
 
-/// The first response's digest sets the job asking in pieces, the second
-/// connection's request among them. That request gets no response until
-/// the first connection is done; the idle first connection does not split
-/// the range before its headers show the check that covers it, so no byte
-/// is fetched twice.
 #[tokio::test(start_paused = true)]
 async fn a_range_asked_in_pieces_is_not_split_before_its_headers_arrive() {
     let protocol = Arc::new(Served {
@@ -109,9 +95,6 @@ async fn a_range_asked_in_pieces_is_not_split_before_its_headers_arrive() {
     assert_eq!(placed(&fixture).as_deref(), Some(&body(8 * UNIT)[..]));
 }
 
-/// A job whose server sent a content digest in an earlier attempt asks
-/// for one piece from the first request of the next: after the pause only
-/// the first request, before any digest, was closed at its headers.
 #[tokio::test(start_paused = true)]
 async fn a_job_whose_server_sent_digests_asks_for_pieces_from_the_first_request() {
     let protocol = Arc::new(Served {
@@ -140,11 +123,6 @@ async fn a_job_whose_server_sent_digests_asks_for_pieces_from_the_first_request(
     assert_eq!(placed(&fixture).as_deref(), Some(&body(8 * UNIT)[..]));
 }
 
-/// Three connections, in pieces once a response gives a digest. The
-/// first range's response has no digest and waits at byte 5U; the last
-/// range's request waits for its headers, held whole, and has more left
-/// than the first.
-/// The middle connection, done, splits the first range at once.
 #[tokio::test(start_paused = true)]
 async fn an_idle_connection_splits_another_range_when_the_largest_is_held() {
     let protocol = Arc::new(Served {

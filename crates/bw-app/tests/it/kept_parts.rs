@@ -1,7 +1,3 @@
-//! What becomes of a part `fail` keeps when a file takes the job's name
-//! mid-download (ARCHITECTURE §7.5). The gate holds the transfer while the
-//! file appears, so no order is left to chance.
-
 use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, URL, body, folder, settings};
 use bw_app::{AddJob, Data, NewJob, Settings};
 use bw_core::checksum::{Checksum, ChecksumOrigin, ChecksumScope};
@@ -18,7 +14,6 @@ fn target() -> TargetPath {
     TargetPath::new(folder().join("file.bin")).expect("absolute")
 }
 
-/// The whole file's digest, as the user gives it.
 async fn given_checksum() -> Checksum {
     let mut hasher = FnvVerifier::default().hasher(&FNV1A_64).await.expect("fnv");
     hasher.update(&body());
@@ -33,8 +28,6 @@ async fn given_checksum() -> Checksum {
     }
 }
 
-/// A job under `fail` whose part was kept because a file took its name
-/// mid-download, with that file still there.
 async fn kept(checksums: Vec<Checksum>) -> (Fixture, JobRecord) {
     let setup = Setup {
         settings: Settings {

@@ -1,8 +1,3 @@
-//! One engine's disk: the shared memory storage behind the engine's fence,
-//! with gates before a Trash move, a restore from the Trash, a part's
-//! deletion, a read of a part, as a verify hashes it, and a finalize. What the storage did is copied into the ledger
-//! as it happens, from the storage's own record.
-
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -21,7 +16,6 @@ pub struct SharedDisk {
     pub inner: Arc<MemoryStorage>,
     pub ledger: Arc<Ledger>,
     pub gates: Arc<Gates>,
-    /// How many of the storage's operations the ledger has.
     noted: Arc<Mutex<usize>>,
 }
 
@@ -42,7 +36,6 @@ impl SharedDisk {
         })
     }
 
-    /// Copies what the storage did since the last copy into the ledger.
     pub fn note_ops(&self) {
         let mut noted = self.noted.lock().expect("noted");
         let ops = self.inner.ops();
@@ -53,7 +46,6 @@ impl SharedDisk {
     }
 }
 
-/// A gate before a call, and what the ledger says of a call it holds.
 struct Held {
     gate: Gate,
     name: &'static str,

@@ -1,7 +1,3 @@
-//! Which paths a job's claims cover (ARCHITECTURE §7.5): every folder of a
-//! path folded as the strictest volume folds it, a finished torrent's
-//! folder, and a torrent's files wherever it placed them.
-
 use bw_app::{AppError, Data, NewTorrent, TorrentSource};
 use bw_core::job::State;
 use bw_core::path::ConflictPolicy;
@@ -103,8 +99,8 @@ async fn a_name_numbered_past_the_bound_is_refused() {
     assert_eq!(refused, Err(AppError::NamesExhausted("x.bin".to_owned())));
 }
 
-/// A finished single-file torrent whose file was numbered at its finish,
-/// outside its root: `file.bin` was taken while it waited to retry.
+/// Numbered at its finish, outside its root, as `file.bin` was taken while it
+/// waited to retry.
 async fn renamed_single_file(fixture: &SwarmFixture) -> JobRecord {
     let data: Vec<u8> = (0..64_000).map(|index| (index % 239) as u8).collect();
     let builder = TorrentBuilder::new("file.bin", Version::V1)
@@ -162,9 +158,8 @@ async fn a_removed_torrents_file_outside_its_folder_is_held_while_undo_can_bring
     assert_ne!(http.name, "file (1).bin");
 }
 
-/// A finished single-file torrent that, renamed at its finish, took the
-/// name of a download added while it waited: only the finish's own check
-/// stands between them, so the download overwriting it marks the torrent.
+/// Only the finish's own check stands between the two, so the download
+/// overwriting it marks the torrent.
 #[tokio::test(start_paused = true)]
 async fn a_download_finishing_over_a_torrents_renamed_file_marks_the_torrent_replaced() {
     let fixture = SwarmFixture::beside_http(under(slow())).await;

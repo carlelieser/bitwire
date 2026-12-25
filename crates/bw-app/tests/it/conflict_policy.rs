@@ -1,7 +1,3 @@
-//! What each `storage.conflict` policy, or a job's own, does when a file
-//! has the job's name (FEATURES F-4.2). Files appear through the fake
-//! storage while the gate holds the transfer, so no order is left to chance.
-
 use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, URL, body, folder, settings};
 use bw_app::{AddJob, NewJob, Settings};
 use bw_core::api::settings::SettingsPatch;

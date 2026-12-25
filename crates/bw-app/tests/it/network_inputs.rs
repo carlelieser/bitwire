@@ -1,7 +1,3 @@
-//! A saved job whose link names a file on another machine, as a row
-//! stored before #464 can, fails as the engine starts and again when
-//! retried, so nothing opens it (#511).
-
 use std::path::PathBuf;
 
 use crate::support::owed::start_again;
@@ -18,7 +14,6 @@ const FAILED: State = State::Failed(Failure {
     failed_step: None,
 });
 
-/// What a job refused for its link says.
 fn refused(job: &JobRecord) -> (State, Option<FailureDetail>, Option<String>) {
     let message = job.failure_message().map(ToString::to_string);
     (job.state, job.failure_detail(), message)

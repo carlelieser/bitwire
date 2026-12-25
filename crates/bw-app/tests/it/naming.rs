@@ -25,7 +25,6 @@ async fn add(fixture: &Fixture) -> JobRecord {
     fixture.engine.add(download_to(URL, None)).await.expect("add")
 }
 
-/// An engine whose jobs stay unfinished.
 async fn holding() -> Fixture {
     Fixture::start(GatedProtocol::gated_at(BLOCK)).await
 }
@@ -128,7 +127,6 @@ fn url_of(name: &str) -> String {
     format!("https://example.com/files/{name}")
 }
 
-/// Adds one job per URL together; each runs until the gate opens.
 async fn add_running(fixture: &Fixture, urls: &[String]) -> Vec<JobRecord> {
     let adds = urls.iter().map(|url| download_to(url, None)).collect();
     let added = fixture.engine.add_all(adds, OnDuplicate::Add).await.expect("add");
@@ -202,10 +200,9 @@ async fn a_resumed_job_keeps_the_name_it_has() {
     assert_eq!(done.name, "first.bin");
 }
 
-/// An engine whose first check for `file.bin` waits for a second one, so
-/// two picks of that name that are not serialized overlap every time.
-/// Serialized picks never bring the second: [`release_when_idle`] ends the
-/// wait.
+/// Picks of `file.bin` that are not serialized overlap every time;
+/// serialized ones never bring the second check, so [`release_when_idle`]
+/// ends the wait.
 async fn meeting_at_file_bin() -> Fixture {
     let meeting = MemoryStorage::default()
         .with_folder(folder())
@@ -217,7 +214,7 @@ async fn meeting_at_file_bin() -> Fixture {
     Fixture::start_with(setup, GatedProtocol::gated_at(2 * BLOCK)).await
 }
 
-/// Lets the held check go once every task waits, so no second check is coming.
+/// Once every task waits, no second check is coming.
 async fn release_when_idle(fixture: &Fixture) {
     fixture.storage.rendezvous_held().await;
     idle().await;

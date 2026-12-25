@@ -11,9 +11,7 @@ use bw_core::locator::Locator;
 use bw_core::path::TargetPath;
 use bw_core::ports::{AdapterFailure, DomainEvent, JobRecord, Preallocate, Retry, StoragePort};
 
-/// The gated protocol's chunk size.
 const CHUNK: u64 = 4 * 1024;
-/// Halfway through the second block.
 const MIDWAY: u64 = BLOCK + BLOCK / 2;
 const MINUTE: Duration = Duration::from_secs(60);
 /// Another host, which a `Retry-After` from the first does not hold back.
@@ -53,8 +51,6 @@ fn reset() -> AdapterFailure {
     AdapterFailure::new(JobErrorKind::Network, Retry::Transient, "reset")
 }
 
-/// A reply that asks for a minute's wait, which a paused clock passes once
-/// every task waits.
 fn busy_for_a_minute() -> AdapterFailure {
     let minute = Retry::TransientAfter(MINUTE);
     AdapterFailure::new(JobErrorKind::HttpStatus, minute, "HTTP 503")
@@ -75,7 +71,6 @@ async fn add(fixture: &Fixture, url: &str, directory: Option<&str>) -> JobId {
     fixture.engine.add(add).await.expect("add").id
 }
 
-/// Polls until one of the job's connections waits to retry.
 async fn until_retrying(fixture: &Fixture, id: JobId) {
     let look = async || {
         let open = fixture.engine.connections(id).await.expect("connections");
@@ -220,7 +215,6 @@ async fn a_connection_waiting_to_retry_frees_its_permit() {
     assert_eq!(job.state, State::Active, "the first job still retries");
 }
 
-/// How a job is stopped while one of its connections waits to retry.
 #[derive(Clone, Copy, Debug)]
 enum Ending {
     Pause,
@@ -247,8 +241,6 @@ async fn a_job_stops_cleanly_while_a_connection_waits_to_retry() {
     }
 }
 
-/// Pauses the job, then shows it resumes to completion once the host's
-/// `Retry-After` is over.
 async fn paused(fixture: &Fixture, id: JobId) {
     fixture.engine.pause(id).await.expect("pause");
     let is_paused = |job: &JobRecord| {

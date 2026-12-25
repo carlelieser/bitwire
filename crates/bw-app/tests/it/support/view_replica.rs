@@ -1,7 +1,3 @@
-//! The model's check: the client replica takes each emitted change, and
-//! must then equal the oracle, with the rows that entered the window and
-//! those that changed in it told exactly.
-
 use std::collections::HashSet;
 
 use bw_app::views::{Emitted, Op};
@@ -9,24 +5,19 @@ use bw_core::ids::JobId;
 
 use super::view_model::Model;
 
-/// A step that must end in a reset: more than `MAX_OPS` ops in one batch.
 pub const FLOOD: &str = "flood";
 
-/// The rows a change names for `jobs`.
 struct Told {
     entered: Vec<JobId>,
     changed: Vec<JobId>,
 }
 
 impl Model {
-    /// Takes the view's change and checks it.
     pub fn check(&mut self, step: &str) {
         let change = self.view.take();
         self.receive(step, change);
     }
 
-    /// Applies `change`, made against the window set now, to the replica,
-    /// and compares the replica with the oracle.
     pub fn receive(&mut self, step: &str, change: Option<Emitted>) {
         let at = &format!("seed {}, {step}", self.seed());
         let before = self.in_window(&self.replica);
@@ -46,7 +37,6 @@ impl Model {
         assert_eq!(self.view.version(), self.version, "{at}: version");
     }
 
-    /// The rows of `list` in the window set now.
     pub fn in_window(&self, list: &[JobId]) -> Vec<JobId> {
         let (offset, count) = self.window;
         list.iter().skip(offset).take(count).copied().collect()
@@ -108,9 +98,6 @@ impl Model {
         }
     }
 
-    /// `entered` is the window's rows now that were not in it `before`;
-    /// `changed` those in it before and now that the batch read as
-    /// matching; each exactly, in window order.
     fn check_told(&mut self, at: &str, before: &[JobId], told: Told) {
         let was_in: HashSet<&JobId> = before.iter().collect();
         let now = self.in_window(&self.shown());

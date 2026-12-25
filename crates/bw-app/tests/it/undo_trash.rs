@@ -1,6 +1,3 @@
-//! Undo of a removal that moved a finished file to the Trash: the file
-//! comes back from it when it can, and the job comes back either way.
-
 use crate::support;
 
 use std::sync::Arc;

@@ -1,8 +1,3 @@
-//! A server that sends no content digest gets the requests it got before
-//! content checks (ARCHITECTURE §7.2): one per segment, split by an idle
-//! connection whether or not its headers have come, even when its probe
-//! gives a digest of the whole file.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -15,8 +10,6 @@ fn placed(fixture: &Fixture) -> Option<Vec<u8>> {
     fixture.storage.file(&fixture.target())
 }
 
-/// However small a checked piece, a job that never sees a digest asks
-/// for each segment whole.
 #[tokio::test(start_paused = true)]
 async fn each_segment_is_asked_for_whole() {
     let protocol = Arc::new(Served::new(body(8 * UNIT), Vec::new()));
@@ -35,8 +28,7 @@ async fn each_segment_is_asked_for_whole() {
     assert_eq!(placed(&fixture).as_deref(), Some(&body(8 * UNIT)[..]));
 }
 
-/// A `Repr-Digest` from the probe describes the whole file, not the
-/// responses: with no content digest the segments are asked for whole.
+/// A `Repr-Digest` from the probe describes the whole file, not the responses.
 #[tokio::test(start_paused = true)]
 async fn a_digest_of_the_whole_file_alone_asks_for_each_segment_whole() {
     let whole = checksum(FNV1A_64.clone(), fnv(&body(8 * UNIT)).await);
@@ -58,9 +50,6 @@ async fn a_digest_of_the_whole_file_alone_asks_for_each_segment_whole() {
     assert_eq!(placed(&fixture).as_deref(), Some(&body(8 * UNIT)[..]));
 }
 
-/// The second connection's request gets no response until the test lets
-/// it. The first connection, done with its own range, takes half of that
-/// one at once, headers or not, and once done, half of what is left.
 #[tokio::test(start_paused = true)]
 async fn an_idle_connection_splits_a_range_still_waiting_for_its_headers() {
     let protocol = Arc::new(Served {
@@ -85,7 +74,6 @@ async fn an_idle_connection_splits_a_range_still_waiting_for_its_headers() {
     assert_eq!(placed(&fixture).as_deref(), Some(&body(8 * UNIT)[..]));
 }
 
-/// Where each request started, in units, and when, counted from the first.
 fn requests(protocol: &Served) -> Vec<(Duration, u64)> {
     let requested = protocol.requested.lock().expect("requests").clone();
     let first = requested.first().map(|(at, _)| *at).expect("a request");
@@ -93,11 +81,8 @@ fn requests(protocol: &Served) -> Vec<(Duration, u64)> {
     requested.iter().map(since).collect()
 }
 
-/// The second range is answered `503` with `Retry-After: 30` after the
-/// first connection finished. The reply quiets the job before its
-/// connection lets go, so the finished connection takes no half of the
-/// refused range; with no connection left running the attempt ends, and
-/// the next one, 30 s later, asks for the range on two connections.
+/// The busy reply quiets the job before its connection lets go, so the
+/// finished connection takes no half of the refused range.
 #[tokio::test(start_paused = true)]
 async fn a_retry_after_holds_back_every_range_until_it_ends() {
     let protocol = Arc::new(Served::new(body(8 * UNIT), Vec::new()));
@@ -119,9 +104,7 @@ async fn a_retry_after_holds_back_every_range_until_it_ends() {
     assert_eq!(placed(&fixture).as_deref(), Some(&body(8 * UNIT)[..]));
 }
 
-/// A link that drops every three units: each drop comes after progress,
-/// so it uses one try, not one more, and the job outlasts more drops than
-/// it has tries, each retry asking from the last byte written.
+/// Each drop comes after progress, so it uses one try, not one more.
 #[tokio::test(start_paused = true)]
 async fn drops_after_progress_each_use_one_try() {
     let protocol = Arc::new(Served {

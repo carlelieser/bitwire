@@ -1,8 +1,6 @@
-//! A source that cannot be asked for pieces sends one body per attempt
-//! (ARCHITECTURE §7.6). Its content digest is the whole file's only when
-//! that body starts at byte 0: a body of unknown size resumed from a later
-//! byte covers only the rest, and a good file completes, checked against
-//! the first body's digest.
+//! A source that cannot be asked for pieces sends one body per attempt.
+//! Its content digest is the whole file's only when that body starts at
+//! byte 0, so a resumed file is checked against the first body's digest.
 
 use std::sync::{Arc, Mutex};
 
@@ -57,9 +55,6 @@ async fn a_body_of_unknown_size_paused_and_resumed_completes() {
     assert_eq!(placed(&fixture).as_deref(), Some(&body(4 * UNIT)[..]));
 }
 
-/// The resumed body spoils its first byte. The first body's digest still
-/// holds for the file the validator matched, so the file fails it and is
-/// downloaded again from byte 0.
 #[tokio::test(start_paused = true)]
 async fn a_resumed_body_is_checked_against_the_first_bodys_digest() {
     let protocol = Arc::new(Served {
@@ -83,7 +78,6 @@ async fn a_resumed_body_is_checked_against_the_first_bodys_digest() {
     assert_eq!(placed(&fixture).as_deref(), Some(&body(4 * UNIT)[..]));
 }
 
-/// The one connection drops at byte 2U; the next attempt resumes there.
 #[tokio::test(start_paused = true)]
 async fn a_body_of_unknown_size_dropped_mid_way_completes() {
     let protocol = Arc::new(Served {

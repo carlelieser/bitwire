@@ -1,6 +1,3 @@
-//! The model's steps (A-1 "Test strategy"). Each returns the name it is
-//! counted under, and whether it did what it names.
-
 use bw_app::views::{LiveBy, MAX_OPS, ViewSort};
 use bw_core::ids::JobId;
 use bw_core::ports::JobRecord;
@@ -13,7 +10,6 @@ const KINDS: usize = 11;
 const CHANGES: [&str; 7] = ["add", "remove", "rename", "state", "size", "reorder", "progress"];
 
 impl Model {
-    /// One random step, then the check.
     pub fn step(&mut self) {
         let (name, is_done) = self.random_step();
         if is_done {
@@ -39,7 +35,6 @@ impl Model {
         }
     }
 
-    /// A change to one job, then its refresh.
     fn change_job(&mut self, kind: usize) -> (&'static str, bool) {
         if kind == 0 {
             self.add();
@@ -90,8 +85,6 @@ impl Model {
         is_unknown
     }
 
-    /// `job.move`: the job takes a place, and every job at or below it
-    /// moves down one.
     fn reorder(&mut self, id: JobId) -> bool {
         let place = self.rng.i64(0..20);
         let records = self.jobs.records().iter();
@@ -106,7 +99,6 @@ impl Model {
         self.edit(id, |_, job| job.position = place)
     }
 
-    /// The job's transfer and bytes done change.
     fn progress(&mut self, id: JobId) -> bool {
         let reading = self.reading();
         self.jobs.set_reading(id, reading);
@@ -115,7 +107,6 @@ impl Model {
         matches!(self.view.query().sort, ViewSort::Live(_))
     }
 
-    /// A new query, or the same one again.
     fn query(&mut self) -> (&'static str, bool) {
         let query = if self.rng.u8(..4) == 0 {
             self.view.query().clone()
@@ -176,7 +167,6 @@ impl Model {
         }
     }
 
-    /// Reads a window, and makes it the one the view tells changes in.
     fn window(&mut self) -> (&'static str, bool) {
         let shown = self.shown();
         let offset = self.rng.usize(..=shown.len());
@@ -193,8 +183,6 @@ impl Model {
         ("window", true)
     }
 
-    /// A shown job leaves and comes back until one batch holds more than
-    /// `MAX_OPS` ops.
     fn flood(&mut self) -> (&'static str, bool) {
         let shown = self.shown();
         if shown.is_empty() {

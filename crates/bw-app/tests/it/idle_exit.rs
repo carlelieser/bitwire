@@ -1,6 +1,3 @@
-//! Idle exit (ARCHITECTURE §2): with no client and no work for
-//! `engine.idle_exit`, the engine's idle wait ends; a client starts it over.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -70,8 +67,6 @@ async fn never_is_never_done() {
     assert!(wait.is_still_waiting().await, "an engine set to never exited");
 }
 
-/// The grace ends while the last look at the engine's work waits; a
-/// client accepted meanwhile is counted before the wait decides.
 #[tokio::test(start_paused = true)]
 async fn a_client_counted_as_the_grace_ends_keeps_the_engine() {
     let state = Arc::new(MemoryState::default());
@@ -97,8 +92,6 @@ async fn a_client_counted_as_the_grace_ends_keeps_the_engine() {
     assert_eq!(wait.ended_at().await - start, left_at + GRACE);
 }
 
-/// An engine whose state fails the next reads of the queues, from when
-/// its last client left.
 struct Left {
     _fixture: Fixture,
     wait: IdleWait,
@@ -106,8 +99,8 @@ struct Left {
     warnings: broadcast::Receiver<String>,
 }
 
-/// The idle wait is held by a client until the engine has settled, so only
-/// the idle wait reads the queues once the client leaves.
+/// Held by a client until the engine settles, so only the idle wait reads
+/// the queues.
 async fn left_with_failing_reads(failures: usize) -> Left {
     let state = Arc::new(MemoryState::default());
     let port = Arc::new(GatedState::new(Arc::clone(&state)));
@@ -141,8 +134,6 @@ async fn a_failed_read_while_deciding_is_tried_again_a_second_later() {
     assert!(warning.ends_with("(internal: io)"), "{warning}");
 }
 
-/// Eight reads in a row fail: the engine looks again after 1, 2, 4, 8, 16
-/// and 32 seconds, then each minute, and logs the streak once.
 #[tokio::test(start_paused = true)]
 async fn a_streak_of_failed_reads_backs_off_to_a_minute_and_is_logged_once() {
     let mut left = left_with_failing_reads(8).await;

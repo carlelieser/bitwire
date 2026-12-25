@@ -1,14 +1,9 @@
-//! F-2.4: a job's connections share its limit evenly by bytes, whatever
-//! their chunk sizes, and none is replaced or raced because the limit held
-//! it back.
-
 use crate::support::flowing::Flowing;
 use crate::support::limited::{Limited, settings};
 use bw_app::{Settings, Tuning};
 
 const A: &str = "https://example.com/a.bin";
 const BLOCK: u64 = 64 * 1024;
-/// A piece at the limit below.
 const PIECE: u64 = 8_192;
 const LIMIT: u64 = 4 * PIECE;
 

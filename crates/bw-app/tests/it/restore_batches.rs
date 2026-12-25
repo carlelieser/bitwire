@@ -1,7 +1,3 @@
-//! Undo of a large removal (ARCHITECTURE §9.2): the jobs come back a
-//! batch at a time, a batch that fails leaves the rest under the same
-//! removal with their names, and calls may add to one removal.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -32,7 +28,6 @@ async fn gated() -> (Fixture, Arc<GatedState>) {
     )
 }
 
-/// `count` paused jobs, the first named `file.bin`, the others `file-{n}.bin`.
 async fn seeded(fixture: &Fixture, queue: QueueId, count: u64) -> Vec<JobId> {
     let paused = State::Paused {
         reason: PauseReason::User,

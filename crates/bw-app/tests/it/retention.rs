@@ -1,6 +1,3 @@
-//! `history.retention` (FEATURES F-3.4): finished jobs leave the history
-//! once the policy has run out for them.
-
 use crate::support;
 
 use std::time::Duration;

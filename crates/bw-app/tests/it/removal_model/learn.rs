@@ -1,6 +1,3 @@
-//! Reading the ledger in order: each entry updates what the model knows,
-//! and each reply is checked against it as it comes.
-
 use super::det::HashSet;
 use std::time::Duration;
 
@@ -17,7 +14,6 @@ use super::taken::Outcome;
 use super::{on_disk, on_removed, on_restored, on_tx};
 
 impl Oracle {
-    /// Learns from `entries`, the ledger since the last read.
     pub fn learn(&mut self, entries: &[Noted], calls: &mut Calls) -> Result<(), String> {
         for noted in entries {
             self.learn_one(noted, calls)?;
@@ -107,7 +103,6 @@ impl Oracle {
         }
     }
 
-    /// Call `n` began removing `ids` into `into`, if given.
     fn remove_began(
         &mut self,
         n: usize,
@@ -140,8 +135,6 @@ impl Oracle {
         self.meet_placing();
     }
 
-    /// Notes which of `removing`'s jobs are unfit now, and which another
-    /// removal running names, on both.
     fn contest(&mut self, removing: &mut Removing) {
         for id in &removing.ids {
             let row = self.rows.get(*id);
@@ -186,7 +179,6 @@ impl Oracle {
         self.restoring.insert(n, restoring);
     }
 
-    /// A call begins to use removal `undo` at `now`: whether it surely was open.
     fn use_undo(&mut self, undo: RemovalId, now: Duration) -> Open {
         let Some(known) = self.undos.get_mut(undo) else {
             return Open::Not;
@@ -217,8 +209,6 @@ impl Oracle {
         }
     }
 
-    /// The process ended: its calls never answer, its work stops where it
-    /// is, and every Undo goes with it.
     pub fn ended(&mut self) {
         self.is_alive = false;
         self.owed.ended();

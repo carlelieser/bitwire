@@ -1,7 +1,3 @@
-//! Policy values a system keeps as text, such as a registry string for a
-//! number or a list, are read as the text of a variable is (ARCHITECTURE
-//! §12.4).
-
 use std::sync::Arc;
 
 use crate::support::{Fixture, GatedProtocol, Setup};

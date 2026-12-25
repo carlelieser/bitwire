@@ -1,7 +1,3 @@
-//! A job never keeps a category that is gone (FEATURES F-3.3): it is
-//! handed back to the rules, and only a change that drops a category
-//! looks for such jobs.
-
 use std::sync::Arc;
 
 use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, folder, idle, within};
@@ -61,7 +57,6 @@ async fn a_change_that_drops_no_category_reads_no_jobs() {
     assert_eq!(fixture.state.job_list_reads(), before);
 }
 
-/// An engine on `state` under `layers`.
 async fn start(state: &Arc<MemoryState>, layers: Layers) -> Fixture {
     let setup = Setup {
         state: Arc::clone(state),
@@ -71,8 +66,6 @@ async fn start(state: &Arc<MemoryState>, layers: Layers) -> Fixture {
     Fixture::start_with(setup, GatedProtocol::gated_at(BLOCK)).await
 }
 
-/// A job in the person's `isos` category, added by an engine that the
-/// flag gives it, and stopped.
 async fn sorted_into_isos(state: &Arc<MemoryState>) -> JobId {
     let flag = ("categories.user".to_owned(), json!([isos()]).to_string());
     let layers = Layers {

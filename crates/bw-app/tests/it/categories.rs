@@ -1,8 +1,3 @@
-//! A job's category (FEATURES F-3.3): from its name, else its media type,
-//! learned again when the probe names the file, and kept once the person
-//! sets it; with sorting on, a job no one chose a folder for goes to its
-//! category's.
-
 use std::path::PathBuf;
 
 use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, URL, folder, settings};

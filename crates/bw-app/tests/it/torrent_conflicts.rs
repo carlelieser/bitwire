@@ -1,7 +1,3 @@
-//! A torrent job's files under each conflict policy (FEATURES F-2.10,
-//! F-4.2): what a file already at a place does, before fetching and at
-//! the finish.
-
 use bw_app::Settings;
 use bw_core::job::{Failure, JobErrorKind, State};
 use bw_core::path::ConflictPolicy;

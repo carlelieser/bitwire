@@ -1,7 +1,3 @@
-//! `history.countExpired` (FEATURES F-3.4): what a new `history.retention`
-//! would remove, counted without removing, for the confirmation that asks
-//! before the setting changes.
-
 use crate::support;
 
 use std::time::Duration;
@@ -59,9 +55,6 @@ async fn a_value_that_is_not_a_policy_is_refused_by_its_rule() {
     );
 }
 
-/// A start after two weeks off: the wall clock is watched, and days age by
-/// the time last believed meanwhile. The count says what goes now and
-/// what goes once the clock is believed, and the passes remove just that.
 #[tokio::test(start_paused = true)]
 async fn days_count_what_goes_now_and_once_a_watched_clock_is_believed() {
     let history = History::begin(Begin {
@@ -137,9 +130,9 @@ async fn items_count_what_the_pass_removes_while_a_clock_is_watched() {
     assert_eq!(history.listed().await, 2);
 }
 
-/// The count writes the ageing start the hold [`owing`] reaches owes
-/// first, as the pass does, so the history from before the upgrade counts
-/// among what goes once the clock is believed.
+/// As the pass does, the count first writes the ageing start the hold owes, so
+/// the history from before the upgrade counts among what goes once the clock is
+/// believed.
 #[tokio::test(start_paused = true)]
 async fn the_count_writes_what_a_hold_owes_before_counting() {
     let (history, old) = owing().await;
@@ -151,8 +144,6 @@ async fn the_count_writes_what_a_hold_owes_before_counting() {
     assert!(history.is_listed(old).await, "the count removes none");
 }
 
-/// What the hold owes is written by the first count: a second finds
-/// nothing owed, writes only the reading it took, and counts the same.
 #[tokio::test(start_paused = true)]
 async fn a_second_count_writes_nothing_and_counts_the_same() {
     let (history, old) = owing().await;
@@ -183,12 +174,9 @@ async fn a_second_count_writes_nothing_and_counts_the_same() {
     );
 }
 
-/// A watch resumed after a day and an hour off has ten minutes left, and
-/// its pass is due then. Five minutes in, the machine sleeps for ten: the
-/// mark a minute after it wakes reaches the hour, held believing a time
-/// behind the clock, which is then watched anew, and a mark that leaves a
-/// reading watched runs no pass, so the ageing start the hold owes the
-/// history from before the upgrade is not yet written. Says that history.
+/// The machine sleeps past its watch's hour, so the hold leaves a reading
+/// watched, runs no pass, and leaves the ageing start it owes unwritten.
+/// Returns the job from before the upgrade.
 async fn owing() -> (History, JobId) {
     let minute = Duration::from_secs(60);
     let history = History::begin(Begin {
@@ -206,9 +194,8 @@ async fn owing() -> (History, JobId) {
     (history, old)
 }
 
-/// A count that reaches a hold the engine has not, the machine asleep
-/// past the hour of a first start's watch, writes the ageing start that
-/// hold owes; a second count reaches it again and changes nothing.
+/// The machine sleeps past the hour of the first start's watch, so the count
+/// reaches the hold before the engine does.
 #[tokio::test(start_paused = true)]
 async fn a_count_that_reaches_a_hold_itself_changes_nothing_when_repeated() {
     let minute = Duration::from_secs(60);

@@ -1,9 +1,3 @@
-//! Every keychain call has 10 s to answer (ARCHITECTURE §5, #554). A key
-//! whose create did not answer is never named by `contexts.key_id`; its id
-//! waits in `contexts.key_pending` until a delete of exactly that entry
-//! succeeds, at the next start or before the next create, and an id the
-//! row names is never deleted.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -73,9 +67,8 @@ fn assert_unavailable(refused: Result<impl std::fmt::Debug, AppError>) {
     assert_eq!(failure.detail, Some(FailureDetail::CredentialsUnavailable));
 }
 
-/// An engine whose add timed out on a create, with the key that create
-/// was to store landed late in the keychain, as a hung keychain's call
-/// that finishes after the deadline stores it; and that key's id.
+/// The late key is as a hung keychain's call that finishes after the
+/// deadline stores it.
 async fn timed_out() -> (Fixture, String) {
     let fixture = started_on(Arc::default(), Arc::default()).await;
     fixture.credentials.set_creates_held(true);

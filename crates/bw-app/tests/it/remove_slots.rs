@@ -1,6 +1,3 @@
-//! A removed running job's slot (ARCHITECTURE §9.2): it goes to the next
-//! queued job once the batch has stopped the job, not once its files moved.
-
 use crate::remove_races::{add_to, gated, one_slot_taken};
 use crate::support::GatedProtocol;
 use bw_app::{Data, Removal};

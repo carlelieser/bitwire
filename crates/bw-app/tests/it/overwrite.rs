@@ -1,7 +1,3 @@
-//! How `overwrite` replaces a file: the old one goes to the Trash, then the
-//! download takes its name (ARCHITECTURE §7.5). Each failure is set up in
-//! the fake storage before the job starts, so no order is left to chance.
-
 use std::sync::Arc;
 
 use crate::support::{Fixture, GatedProtocol, Setup, URL, body, folder, settings};
@@ -48,7 +44,6 @@ async fn settled(fixture: &Fixture, job: &JobRecord) -> JobRecord {
     fixture.wait_for(job.id, |job| job.state.is_terminal()).await
 }
 
-/// The first bytes of the part the job kept, which `prepare` reopens.
 async fn kept_part(fixture: &Fixture) -> Vec<u8> {
     let storage: &dyn StoragePort = &*fixture.storage;
     let part = storage

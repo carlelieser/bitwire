@@ -1,7 +1,3 @@
-//! The engine calls a sequence has made, each numbered and on a task of its
-//! own, so a later step can land while one waits at a gate. Each notes in
-//! the ledger when it began and when it answered, on the engine's clock.
-
 use super::det::HashMap;
 use std::future::Future;
 use std::sync::{Arc, Mutex};
@@ -13,7 +9,6 @@ use tokio::task::JoinHandle;
 
 use super::ledger::{Entry, Ledger};
 
-/// What a call asked.
 #[derive(Clone, Debug)]
 pub enum Kind {
     Remove {
@@ -30,19 +25,15 @@ pub enum Kind {
         job: JobId,
         is_marked: bool,
     },
-    /// An add of a link, as the person adds the same file again.
     Add(String),
-    /// Adds the user category for `.mp4` files, or drops it.
     Clips(bool),
     Stop,
 }
 
-/// What a call answered.
 #[derive(Debug)]
 pub enum Reply {
     Removed(Box<Result<RemovedJobs, AppError>>),
     Restored(Box<Result<Restored, AppError>>),
-    /// The model reads a pause's effect in the store.
     Paused,
     PausedAll(Result<Bulk<JobRecord>, AppError>),
     Resumed,
@@ -65,7 +56,6 @@ pub struct Calls {
 }
 
 impl Calls {
-    /// Starts `work` as call `n`, the number returned.
     pub fn spawn(
         &mut self,
         kind: Kind,
@@ -85,14 +75,11 @@ impl Calls {
         n
     }
 
-    /// The reply of call `n`, once it answered; the call is no longer live.
     pub fn take_reply(&mut self, n: usize) -> Option<(Kind, Reply)> {
         let reply = self.replies.lock().expect("replies").remove(&n)?;
         self.live.remove(&n).map(|call| (call.kind, reply))
     }
 
-    /// Drops the `index`th call still live, as a client that goes away;
-    /// the number of the call dropped.
     pub fn drop_one(&mut self, index: usize) -> Option<usize> {
         // A stop is the host's, which no client can walk away from.
         let droppable = self
@@ -107,7 +94,6 @@ impl Calls {
         Some(n)
     }
 
-    /// Drops every call: their process ended.
     pub fn drop_all(&mut self) -> Vec<usize> {
         let numbers: Vec<usize> = self.live.keys().copied().collect();
         for (_, call) in self.live.drain() {

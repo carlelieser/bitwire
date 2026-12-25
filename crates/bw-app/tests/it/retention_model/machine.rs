@@ -1,7 +1,3 @@
-//! The engine and the machine it runs on, driven step by step through the
-//! retention tests' harness: a manual clock that counts through sleep,
-//! the wall clock set apart from it, restarts on the stored state.
-
 use std::time::Duration;
 
 use bw_app::Data;
@@ -21,21 +17,17 @@ use super::steps::{Boot, Ending, Sequence, Set, Step};
 use super::wall::Wall;
 use crate::support::history::{Begin, History, START};
 
-/// A flat battery's date: 2001.
 const FIRMWARE: i64 = 978_307_200;
 const MINUTE: Duration = Duration::from_secs(60);
 /// The shortest timer stepped to: the engine's checkpoint ticks every
 /// millisecond, and fires late, as each step moves on.
 const TIMER: Duration = Duration::from_secs(1);
 
-/// A job the history lists, by what the oracle knows of it.
 #[derive(Clone, Copy, Debug)]
 pub struct Tracked {
     pub id: JobId,
     pub place: u64,
-    /// The true time it completed, or came back by Undo.
     pub origin: i64,
-    /// Its ageing start, as first seen written.
     pub stamped: Option<Stamp>,
 }
 
@@ -44,18 +36,13 @@ pub struct Machine {
     pub wall: Wall,
     pub bar: Bar,
     pub highest: Highest,
-    /// The schedule an ordinary machine's holds follow, while the wall
-    /// clock reads the true time throughout.
     pub live: Option<Live>,
     pub policy: Retention,
     pub run: u32,
-    /// The last place in the completion order handed out.
     pub place: u64,
     pub jobs: Vec<Tracked>,
     pub readings: u64,
     pub last: Option<Reading>,
-    /// Jobs due by the ordinary schedule, with the run and monotonic time
-    /// they were found due at.
     pub due: Vec<(u64, u32, Duration)>,
     pub tally: Tally,
     pub settled: Settled,
@@ -101,7 +88,6 @@ impl Machine {
         self.history.as_ref().expect("running")
     }
 
-    /// The true time now.
     pub fn truth(&self) -> i64 {
         self.history().now()
     }
@@ -127,7 +113,6 @@ impl Machine {
         }
     }
 
-    /// Puts the wall clock where the model has it at the true time now.
     pub fn show_wall(&self) {
         self.history().set_skew(self.wall.error(self.truth()));
     }
@@ -144,8 +129,6 @@ impl Machine {
         self.show_wall();
     }
 
-    /// Fires the engine's timers one moment at a time until `length` has
-    /// passed, the wall clock set at each.
     async fn run_for(&mut self, length: Duration) -> Result<(), String> {
         let clock = self.history().clock.clone();
         let end = clock.elapsed() + length;
@@ -269,7 +252,6 @@ impl Machine {
         self.tally.changed(at);
     }
 
-    /// The wall clock now, as the engine would read it.
     pub fn reading_now(&self) -> Reading {
         let truth = self.truth();
         Reading {
@@ -281,8 +263,6 @@ impl Machine {
     }
 }
 
-/// The jobs stored before the start, at the true times `stored`, each
-/// told to `live` too.
 fn stored_jobs(stored: Vec<i64>, ids: Vec<JobId>, live: &mut Option<Live>) -> Vec<Tracked> {
     let mut jobs = Vec::new();
     for ((place, origin), id) in (1..).zip(stored).zip(ids) {

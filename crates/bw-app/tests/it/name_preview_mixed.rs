@@ -1,9 +1,5 @@
-//! `preview_names` for an add of typed rows and rows the probe names, whose
-//! link gives another name than the probe: the add claims each row's typed
-//! or link name in order, and each plan then names its file from the probe
-//! around the other rows. The comparison runs every job through its probe
-//! to the name it ends with. No two rows a probe names clash with each
-//! other, so the order the probes finish in decides nothing.
+//! No two rows a probe names clash, so the order the probes finish in
+//! decides nothing.
 
 use crate::support::names::{POLICIES, Scene, done_to, from_link, named, names, numbered, save, start};
 use bw_app::{NewJob, PreviewRow};
@@ -11,7 +7,6 @@ use bw_core::api::add::OnDuplicate;
 use bw_core::api::names::NamePreview;
 use bw_core::path::ConflictPolicy;
 
-/// A row: its link, and its typed name or the name its probe gives.
 #[derive(Clone, Copy)]
 enum Row {
     Typed(&'static str),
@@ -95,7 +90,6 @@ fn cases() -> Vec<Mixed> {
     vec![link_name_claimed, probed_after_typed, on_disk]
 }
 
-/// What the preview said of each row of `case`, and what the add then did.
 async fn preview_and_add(case: &Mixed, policy: ConflictPolicy) -> (Vec<NamePreview>, Vec<NamePreview>) {
     let fixture = start(case.scene, policy).await;
     for row in case.rows {

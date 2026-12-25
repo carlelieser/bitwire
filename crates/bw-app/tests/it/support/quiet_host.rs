@@ -1,6 +1,3 @@
-//! The engine and helpers the host quiet period tests share: paused time,
-//! two connections per job, and streams that break only where a test says.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,7 +13,6 @@ use super::{BLOCK, Break, Breaking, Fixture, GatedProtocol, PausedClock, Request
 pub const SAME_HOST: &str = "https://example.com/second/file.bin";
 pub const OTHER_HOST: &str = "https://other.example/file.bin";
 pub const CHUNK: u64 = 4 * 1024;
-/// Streams that start before this wait here until the release.
 pub const GATE: u64 = 3 * BLOCK;
 
 /// Two connections over single-block ranges, never replaced or raced, and
@@ -36,7 +32,6 @@ pub fn settings() -> Settings {
     }
 }
 
-/// An engine whose streams break only where a test says.
 pub async fn start() -> (Fixture, Arc<Breaking>) {
     start_on(GatedProtocol::gated_at(GATE)).await
 }
@@ -83,7 +78,6 @@ pub fn at(offset: u64, failure: AdapterFailure) -> Break {
     }
 }
 
-/// Adds a job for `url`; a second job of the same name goes elsewhere.
 pub async fn add(fixture: &Fixture, url: &str) -> JobId {
     let directory = (url != URL).then(|| folder().join("elsewhere"));
     let add = AddJob {
@@ -94,7 +88,6 @@ pub async fn add(fixture: &Fixture, url: &str) -> JobId {
     fixture.engine.add(add).await.expect("add").id
 }
 
-/// When the `count`th failure was answered, once it was.
 pub async fn failure(fixture: &Fixture, breaking: &Breaking, count: usize) -> Instant {
     let has_failed = || breaking.failed_at().len() >= count;
     fixture.until("the failure", has_failed).await;
@@ -108,7 +101,6 @@ pub fn requests_to(breaking: &Breaking, prefix: &str) -> Vec<Request> {
         .collect()
 }
 
-/// Requests to example.com after `start` and before `end`.
 pub fn sent_between(breaking: &Breaking, start: Instant, end: Instant) -> Vec<Request> {
     let requests = requests_to(breaking, "https://example.com/").into_iter();
     requests

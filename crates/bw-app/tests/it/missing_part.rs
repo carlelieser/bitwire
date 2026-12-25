@@ -1,7 +1,3 @@
-//! A job resumes from its stored segment map only as far as its part on
-//! disk reaches (ARCHITECTURE §7.3): a part that is gone starts the
-//! download over, so the file never finishes with ranges it never got.
-
 use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, URL, body, folder};
 use bw_app::AddJob;
 use bw_core::job::State;
@@ -13,7 +9,6 @@ fn target() -> TargetPath {
     TargetPath::new(folder().join("file.bin")).expect("absolute")
 }
 
-/// Deletes the job's part behind the engine's back.
 async fn delete_part(fixture: &Fixture) {
     let storage = &fixture.storage;
     let part = storage

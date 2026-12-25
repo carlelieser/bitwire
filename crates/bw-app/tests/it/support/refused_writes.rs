@@ -1,6 +1,3 @@
-//! Which commits [`super::faulty_state::FaultyState`] refuses for the
-//! setting they write: the first few pass, every one after them fails.
-
 use std::sync::Mutex;
 
 use bw_core::ports::StateWrite;
@@ -9,8 +6,6 @@ use bw_core::ports::StateWrite;
 pub struct RefusedWrites(Mutex<Option<(&'static str, usize)>>);
 
 impl RefusedWrites {
-    /// Lets the next `passing` commits that write the setting `key` through
-    /// and refuses every one after them.
     pub fn refuse(&self, key: &'static str, passing: usize) {
         *self.0.lock().expect("refused writes lock") = Some((key, passing));
     }

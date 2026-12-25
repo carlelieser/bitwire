@@ -1,7 +1,3 @@
-//! Where `skip` and `fail` stop a job whose name a file has, and what they
-//! say stopped it (FEATURES F-4.2). The gate holds each transfer, and files
-//! appear through the fake storage, so no order is left to chance.
-
 use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, URL, body, folder, settings};
 use bw_app::{AddJob, AppError, NewJob, Settings};
 use bw_core::api::add::OnDuplicate;
@@ -45,7 +41,6 @@ fn theirs_kept(fixture: &Fixture) -> bool {
     fixture.storage.file(&folder().join("file.bin")).as_deref() == Some(THEIRS)
 }
 
-/// The job once it failed, with the policy that stopped it.
 async fn stopped(fixture: &Fixture, job: &JobRecord) -> (State, Option<FailureDetail>) {
     let done = fixture.wait_for(job.id, |job| job.state.is_terminal()).await;
     (done.state, done.failure_detail())

@@ -1,7 +1,3 @@
-//! Running torrent jobs on the fake swarm (ARCHITECTURE §6.3): files laid
-//! out below the job's name, progress as the verified-piece bitfield, and
-//! pause and resume as for any job.
-
 use std::sync::Arc;
 
 use bw_app::{AppError, JobChange, NewTorrent, TorrentRefusal, TorrentSource};

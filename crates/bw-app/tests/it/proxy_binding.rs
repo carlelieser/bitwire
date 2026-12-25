@@ -1,9 +1,3 @@
-//! A saved proxy password is bound to the proxy's kind, host, port and
-//! user (A-105): a change of any, by a write or by a fixed layer at a
-//! start, makes it unsaved in that change and deletes it, and
-//! `proxy.passwordRemoved` says which (P-124) until a password is saved or
-//! the user is emptied. Until the delete succeeds it is never sent.
-
 use crate::proxy_password::{another, password, restarted, save, saved, stored, user};
 use crate::support::{Fixture, GatedProtocol, Setup, idle};
 use bw_app::Layers;

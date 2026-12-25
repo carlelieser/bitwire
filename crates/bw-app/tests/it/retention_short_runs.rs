@@ -1,8 +1,3 @@
-//! `history.retention` (FEATURES F-3.4) for engines that run for less
-//! than a pass interval at a time: a stop takes in the wall clock, so a
-//! run's running time counts to its end, and while a reading is watched
-//! the engine stores it every minute, so a crash loses at most a minute.
-
 use crate::support;
 
 use std::time::Duration;
@@ -29,9 +24,6 @@ async fn watched(history: &History) -> u64 {
     seconds.parse().expect("seconds")
 }
 
-/// A CLI download of 3 minutes and the 10 minutes idle exit waits: no
-/// pass falls due after the one at start, so only the stops count the
-/// time, 13 minutes a session, and the fifth session reaches the hour.
 #[tokio::test(start_paused = true)]
 async fn thirteen_minute_sessions_reach_the_hold_and_remove() {
     let session = 13 * MINUTE;
@@ -83,16 +75,6 @@ async fn a_crash_loses_at_most_the_minute_since_the_last_mark() {
     );
 }
 
-/// 20 minutes a day, with passes at start and 15 minutes in: each stop
-/// takes in the time to the session's end, so every third session reaches
-/// an hour watched at the pass the hold's end wakes, 20 minutes in, which
-/// believes the reading of three days before plus that hour. The lower
-/// bound so lags the real time by three to six days, and a job already
-/// ageing goes up to 6 days less 115 minutes after it was due by the real
-/// time. A download waits for the hold of the watch after the one it
-/// finished in, which ages it from the first hold's time plus an hour: one
-/// finished as the first session starts goes at the fifth hold, in the
-/// fifteenth session, 7 days and 20 minutes after it was due.
 #[tokio::test(start_paused = true)]
 async fn twenty_minutes_a_day_removes_within_three_watches_of_the_due_time() {
     let mut history = History::begin(last_ran_a_day_ago(Retention::Days(7))).await;
@@ -129,7 +111,6 @@ async fn twenty_minutes_a_day_removes_within_three_watches_of_the_due_time() {
     }
 }
 
-/// Runs a session of `length`, the pass the hold's end wakes included.
 async fn use_for(history: &History, length: Duration) {
     let remaining = HOLD - Duration::from_secs(watched(history).await);
     if remaining < length {
@@ -141,11 +122,6 @@ async fn use_for(history: &History, length: Duration) {
     history.settled().await;
 }
 
-/// 13 minutes a day: the holds come in the 5th session 8 minutes in, the
-/// 10th (3), the 14th (11), and the 19th (6). A download finished as the
-/// first session starts ages from the second hold's belief, the first
-/// hold's reading plus an hour, and goes at the fourth hold, 11 days and
-/// 6 minutes after it was due.
 #[tokio::test(start_paused = true)]
 async fn thirteen_minutes_a_day_ages_and_removes_a_download() {
     let session = 13 * MINUTE;

@@ -1,6 +1,3 @@
-//! A warning the engine sends before its host asks for them is not lost:
-//! the first receiver holds every line since the engine was created.
-
 use std::sync::Arc;
 
 use crate::support::faulty_state::FaultyState;
@@ -92,8 +89,6 @@ async fn lines_past_the_kept_count_reach_the_first_caller_as_a_lag() {
     assert!(matches!(warnings.try_recv(), Err(TryRecvError::Empty)));
 }
 
-/// The start's line on owed removal work is sent outside `Jobs`, before
-/// the host can ask (A-66, A-84).
 #[tokio::test(start_paused = true)]
 async fn the_line_a_start_writes_on_owed_work_reaches_the_first_caller() {
     let fixture = Fixture::start(GatedProtocol::open()).await;

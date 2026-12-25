@@ -1,7 +1,3 @@
-//! The one automatic restart after a mismatch (ARCHITECTURE §7.6) is
-//! counted on the job, so later probes and engine restarts do not grant
-//! another, and a digest the first file failed stays enforced.
-
 use std::sync::Arc;
 
 use crate::support::served::{Fixture, Served, Setup, UNIT, body, checksum, stopped_at};

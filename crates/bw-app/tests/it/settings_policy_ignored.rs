@@ -1,6 +1,3 @@
-//! A policy key this build has no setting for is skipped and reported,
-//! never a reason not to start (ARCHITECTURE §12.4).
-
 use std::sync::Arc;
 
 use crate::support::{Fixture, GatedProtocol, Setup};

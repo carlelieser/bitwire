@@ -1,7 +1,3 @@
-//! The engine refuses a link or folder longer than a job's may be on
-//! every route that sets one, before anything is stored, whatever the
-//! caller checked (ARCHITECTURE §9.2).
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -93,8 +89,6 @@ async fn a_change_to_a_link_or_folder_past_its_bound_is_refused_and_changes_noth
     assert_eq!(jobs[0].directory, job.directory);
 }
 
-/// A download folder whose `Video` folder is within a folder's bound and
-/// whose `Documents` one is past it.
 fn download_folder() -> PathBuf {
     let root = folder();
     let len = MAX_DIRECTORY_BYTES - "/Video".len() - root.as_os_str().len() - 1;

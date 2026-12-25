@@ -1,7 +1,3 @@
-//! `history.retention` (FEATURES F-3.4): a job that completes while the
-//! engine trusts the time through a hold starts to age at once, never
-//! before its own completion time.
-
 use crate::support;
 
 use std::time::Duration;
@@ -11,9 +7,8 @@ use support::history::History;
 
 const HOUR: Duration = Duration::from_secs(3_600);
 
-/// Held at the hour, the wall clock then reads 100 seconds ahead of the
-/// trusted time, within the slack, so it is in step and the trusted time
-/// is the earlier.
+/// 100 seconds ahead is within the slack, so the clock is in step and the
+/// trusted time is the earlier.
 #[tokio::test(start_paused = true)]
 async fn a_download_never_ages_from_before_it_completed() {
     let history = History::start(Retention::Days(7), 100).await;
@@ -26,12 +21,8 @@ async fn a_download_never_ages_from_before_it_completed() {
     assert_eq!(downloaded.ages_from, downloaded.completed_at);
 }
 
-/// A machine left running on a right clock: its first reading is watched
-/// for an hour, and a download at the first pass, placed after that
-/// reading, waits for the hold of the clock followed in step from that
-/// hour, so it goes two hours after it was due; one after the first hold
-/// ages at once and goes at the first pass after it is due, 15 minutes
-/// later.
+/// The early download waits for the hold at two hours, so it goes two hours
+/// late; the late one, after the first hold, ages at once.
 #[tokio::test(start_paused = true)]
 async fn a_machine_left_running_removes_by_its_holds_and_the_next_pass() {
     let minute = Duration::from_secs(60);

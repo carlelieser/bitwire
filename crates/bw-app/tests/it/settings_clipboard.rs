@@ -1,5 +1,3 @@
-//! `clipboard.enabled` and `clipboard.extensions` (ARCHITECTURE §12.4).
-
 use std::sync::Arc;
 
 use crate::support::{Fixture, GatedProtocol, Setup, folder};
@@ -80,8 +78,8 @@ async fn an_extension_that_is_not_one_changes_nothing() {
     assert_eq!(fixture.engine.settings(), before);
 }
 
-/// The value is the person's: the refusal names the key and the entry's
-/// place, never what it holds (A-123 R2).
+/// The value is the person's, so the refusal names the key and the
+/// entry's place, never what it holds.
 #[tokio::test(start_paused = true)]
 async fn a_refused_extension_is_named_by_its_place_never_quoted() {
     let fixture = Fixture::start(GatedProtocol::open()).await;

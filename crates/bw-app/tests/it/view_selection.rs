@@ -1,7 +1,3 @@
-//! The selection and the outside rows (A-1, A-1.1 T1-a, b, c and d,
-//! A-10 (c)): selected jobs that stop matching are shown first, in the
-//! order they left, and every position counts them first.
-
 use bw_app::views::{Emitted, Op, SelectIds, SelectOp, Target};
 use bw_core::job::{JobState, State};
 use bw_core::ports::{Direction, JobOrder, SortBy};
@@ -11,8 +7,6 @@ use crate::support::view_selecting::{
     Pick, change, counts, ids, ids_of, in_states, queued_by_name, range, select, start,
 };
 
-/// T1-c with the selection: a selected member that stops matching goes
-/// to the top, shown first; an unselected one leaves.
 #[test]
 fn a_selected_member_that_stops_matching_is_shown_first() {
     let mut jobs = lettered(4);
@@ -28,8 +22,6 @@ fn a_selected_member_that_stops_matching_is_shown_first() {
     assert_eq!((view.outside_count(), view.total()), (1, 2));
 }
 
-/// A-10 (c): jobs that leave in one batch enter `outside` in the order
-/// they had in the view; a later batch's go after them.
 #[test]
 fn jobs_leaving_together_keep_their_order_among_the_outside_rows() {
     let mut jobs = lettered(4);
@@ -63,8 +55,6 @@ fn an_outside_row_that_matches_again_rejoins_at_its_key() {
     assert!(view.is_selected(id(2)));
 }
 
-/// T1-b: removing a job that is outside takes it out of `outside` and of
-/// the selection in one change, and nothing about it is sent again.
 #[test]
 fn removing_an_outside_job_takes_it_out_of_the_selection_at_once() {
     let mut jobs = lettered(4);
@@ -81,8 +71,6 @@ fn removing_an_outside_job_takes_it_out_of_the_selection_at_once() {
     assert_eq!(view.take(), None);
 }
 
-/// T1-d `deselectOutside`: deselecting an outside row takes it out of
-/// the view; the reply tells the selection.
 #[test]
 fn deselecting_an_outside_row_takes_it_out_of_the_view() {
     let mut jobs = lettered(4);
@@ -96,9 +84,6 @@ fn deselecting_an_outside_row_takes_it_out_of_the_view() {
     assert_eq!(view.rows(0, 9), ids_of(&[1, 3, 4]));
 }
 
-/// T1-d `selectRangeAcrossOutside` (M11): a range is the rows between
-/// its two jobs in the view's order when it is read, outside rows too,
-/// so a job that came in between since the click is in it.
 #[test]
 fn a_range_spans_outside_rows_and_members_by_their_ids() {
     let mut jobs = lettered(4);
@@ -115,8 +100,6 @@ fn a_range_spans_outside_rows_and_members_by_their_ids() {
     assert!(!view.is_selected(id(2)));
 }
 
-/// A-10 (c): a range whose end is not in the view selects nothing and
-/// leaves the selection as it was, even for `set`.
 #[test]
 fn a_range_whose_end_is_not_in_the_view_selects_nothing() {
     let mut jobs = lettered(4);
@@ -131,8 +114,6 @@ fn a_range_whose_end_is_not_in_the_view_selects_nothing() {
     assert!(view.is_selected(id(2)) && !view.is_selected(id(1)));
 }
 
-/// A-10 (c): ids the view holds neither as members nor as outside rows
-/// are ignored, a job the store has among them; each id counts once.
 #[test]
 fn ids_the_view_does_not_hold_are_ignored() {
     let mut jobs = lettered(4);
@@ -154,8 +135,6 @@ fn an_ids_target_names_one_to_a_thousand_jobs() {
     }
 }
 
-/// `"all"` is every member; `set` deselects the rest, and an outside row
-/// it deselects leaves the view.
 #[test]
 fn set_all_selects_every_member_and_drops_the_outside_rows() {
     let mut jobs = lettered(4);
@@ -181,8 +160,6 @@ fn toggle_turns_each_row_of_its_target_over() {
     assert_eq!(selected, [true, false, true, false]);
 }
 
-/// A-10 (c) and A-45: ops and the window count the outside rows first;
-/// an outside row in the window whose job changed is told as changed.
 #[test]
 fn positions_count_the_outside_rows_first() {
     let mut jobs = lettered(4);
@@ -210,10 +187,6 @@ fn positions_count_the_outside_rows_first() {
     }
 }
 
-/// T1-a: a new query keeps the selection. Selected jobs it does not match
-/// go outside after those already there, in their order in the view;
-/// outside jobs it matches rejoin the members. A reset carries the
-/// selection.
 #[test]
 fn a_new_query_keeps_the_selection_and_its_outside_rows() {
     let mut jobs = lettered(4);

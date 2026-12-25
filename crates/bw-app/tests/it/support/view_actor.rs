@@ -1,7 +1,3 @@
-//! A view's actor over a memory store, on a manual clock: events the test
-//! sends, and a sink the test reads, which holds only as many messages as
-//! the test lets it.
-
 mod fakes;
 
 use std::collections::HashMap;
@@ -23,26 +19,17 @@ use super::gated_state::GatedState;
 use super::view_jobs::job;
 use super::{Fixture, GatedProtocol, idle, within};
 
-/// How often the actor sends changes.
 pub const FLUSH: Duration = Duration::from_millis(100);
 
-/// How a view starts: its jobs, query and window, and its readings.
 pub struct Setup {
     pub jobs: Vec<JobRecord>,
     pub query: ViewQuery,
     pub window: (usize, usize),
-    /// The jobs measured; the others have no reading.
     pub readings: HashMap<JobId, Reading>,
-    /// How many messages the sink holds unread.
     pub room: usize,
-    /// How many events wait for the actor before it loses some.
     pub backlog: usize,
-    /// What every draw of randomness gives.
     pub fraction: f64,
-    /// Readings that panic, as a broken invariant would.
     pub is_panicking: bool,
-    /// The read of the query's jobs in order, counted from 1, that waits
-    /// for the store's release.
     pub held_read: Option<usize>,
 }
 
@@ -62,19 +49,16 @@ impl Setup {
     }
 }
 
-/// An open view and what the test drives it by.
 pub struct Viewed {
     pub state: Arc<GatedState>,
     pub clock: Arc<ManualClock>,
     pub events: broadcast::Sender<DomainEvent>,
     pub handle: ViewHandle,
     pub sent: mpsc::Receiver<ViewOutbound>,
-    /// The log lines written since the view opened.
     pub warnings: broadcast::Receiver<String>,
     ports: ViewPorts,
 }
 
-/// Opens the view `setup` describes, its opening reply left unread.
 pub async fn start(setup: Setup) -> Viewed {
     let memory = Arc::new(MemoryState::default());
     let queue = setup.jobs.first().map(|job| job.queue).expect("a job");
@@ -107,14 +91,12 @@ pub async fn start(setup: Setup) -> Viewed {
     shared.open(setup.query, setup.window, setup.room).await
 }
 
-/// The ports an engine of its own gives a view, its turns to read whole
-/// among them, which only an engine makes.
+/// Only an engine makes the turns to read whole.
 async fn engine_ports(readings: Arc<dyn Readings>) -> ViewPorts {
     let fixture = Fixture::start(GatedProtocol::open()).await;
     fixture.engine.view_ports(readings)
 }
 
-/// What the views a test opens share.
 #[derive(Clone)]
 struct Shared {
     state: Arc<GatedState>,
@@ -152,8 +134,6 @@ impl Shared {
 }
 
 impl Viewed {
-    /// Opens another view of `query` over the same store, clock, events
-    /// and turns to read whole, its sink holding `room` messages.
     pub async fn beside(&self, query: ViewQuery, window: (usize, usize), room: usize) -> Self {
         let shared = Shared {
             state: Arc::clone(&self.state),
@@ -164,7 +144,6 @@ impl Viewed {
         shared.open(query, window, room).await
     }
 
-    /// The opening reply.
     pub async fn opened(&mut self) -> Snapshot {
         match self.recv().await {
             ViewOutbound::Reply {
@@ -175,23 +154,19 @@ impl Viewed {
         }
     }
 
-    /// The next message the actor sent, within paused time's patience.
     pub async fn recv(&mut self) -> ViewOutbound {
         let sent = within(self.sent.recv()).await.expect("a message within patience");
         sent.expect("the view goes on")
     }
 
-    /// Every message sent and not read yet.
     pub fn drain(&mut self) -> Vec<ViewOutbound> {
         std::iter::from_fn(|| self.sent.try_recv().ok()).collect()
     }
 
-    /// Every log line written and not read yet.
     pub fn logged(&mut self) -> Vec<String> {
         std::iter::from_fn(|| self.warnings.try_recv().ok()).collect()
     }
 
-    /// Stores `job` as it is now and says it changed.
     pub async fn change(&self, job: JobRecord) {
         let id = job.id;
         self.put(vec![job]).await;
@@ -210,7 +185,6 @@ impl Viewed {
             .expect("the jobs are stored");
     }
 
-    /// Job `id` as the store holds it now.
     pub async fn stored(&self, id: JobId) -> JobRecord {
         let job = self.state.inner.job(id).await.expect("a read");
         job.expect("a stored job")
@@ -220,7 +194,6 @@ impl Viewed {
         self.events.send(event).expect("the view listens");
     }
 
-    /// Sends request `id` and lets the actor answer it.
     pub async fn ask(&self, id: u64, op: ViewOp) {
         self.handle
             .send(ViewRequest { id, op })
@@ -228,7 +201,6 @@ impl Viewed {
         idle().await;
     }
 
-    /// Moves the clock on by `by`, then lets the actor do what it would.
     pub async fn tick(&self, by: Duration) {
         idle().await;
         self.clock.advance(by);
@@ -236,7 +208,6 @@ impl Viewed {
     }
 }
 
-/// `count` jobs that sort after every other, and their arrivals.
 pub fn arrivals(count: u64) -> (Vec<JobRecord>, Vec<DomainEvent>) {
     let jobs: Vec<JobRecord> = (1..=count)
         .map(|number| job(100_000 + number, &format!("z{number:05}")))
@@ -249,7 +220,6 @@ pub fn arrivals(count: u64) -> (Vec<JobRecord>, Vec<DomainEvent>) {
     (jobs, events)
 }
 
-/// Each of `jobs` with `completed` bytes done, and the events that say so.
 pub fn progressed(jobs: &[JobRecord], completed: u64) -> (Vec<JobRecord>, Vec<DomainEvent>) {
     let changed = jobs.iter().map(|job| JobRecord {
         completed_bytes: completed,
@@ -262,7 +232,6 @@ pub fn progressed(jobs: &[JobRecord], completed: u64) -> (Vec<JobRecord>, Vec<Do
     (changed.collect(), updated.collect())
 }
 
-/// The reply to request `id`.
 pub fn reply_to(message: ViewOutbound, id: u64) -> ViewReply {
     match message {
         ViewOutbound::Reply { request, reply } if request == id => reply,

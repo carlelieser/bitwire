@@ -1,8 +1,3 @@
-//! The `proxy.*` keys (F-2.5): their defaults and refusals, manual mode
-//! taking effect only with a host and port, and every request taking the
-//! proxy in effect when it is made, a running download's next one,
-//! a probe, and a published checksum's lookup included.
-
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
@@ -83,7 +78,6 @@ async fn a_manual_proxy_reaches_every_request() {
     assert_eq!(used(&requests), [manual_proxy(), manual_proxy()]);
 }
 
-/// The proxy [`manual`] sets, as a request carries it.
 fn manual_proxy() -> ProxyUse {
     ProxyUse::Manual(ManualProxy {
         kind: ProxyKind::Socks5,
@@ -155,8 +149,6 @@ async fn manual_mode_without_a_host_and_port_is_refused_and_changes_nothing() {
     assert_eq!(fixture.engine.settings().proxy.mode, ProxyMode::System);
 }
 
-/// A bad host, port 0, a blocked port, a long user, a bad bypass entry,
-/// and a bypass list past its bound.
 fn bad_values() -> [SettingsPatch; 6] {
     [
         SettingsPatch {
@@ -211,9 +203,8 @@ async fn a_bad_host_port_user_or_bypass_is_refused() {
     assert_eq!(reasons[5], "proxy.bypass has more than 256 entries");
 }
 
-/// Two connections that split down to single blocks, the second slow, so
-/// the first finishes and takes half of the second's range: a new request
-/// of the same running transfer.
+/// The first connection finishes and takes half of the slow one's range: a
+/// new request of the same running transfer.
 fn splitting_around_a_slow_connection() -> (Setup, GatedProtocol) {
     let setup = Setup {
         settings: Settings {

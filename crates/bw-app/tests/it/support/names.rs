@@ -1,6 +1,3 @@
-//! What the name-preview tests share: the answers, the rows, an engine over
-//! a folder set up before the add starts, and what an add did to a row.
-
 use std::sync::Arc;
 
 use bw_app::{AddJob, Added, NewJob, PreviewRow, RowAnswer, Settings};
@@ -13,7 +10,6 @@ use bw_testkit::fakes::MemoryStorage;
 
 use super::{Fixture, GatedProtocol, Setup, URL, folder, settings};
 
-/// The names of a preview whose rows are all named, with no folder kept.
 pub fn names(answers: Vec<RowAnswer>) -> Vec<NamePreview> {
     let name = |answer: RowAnswer| {
         assert!(answer.folder_kept.is_none(), "{answer:?}");
@@ -80,7 +76,6 @@ fn named_of(url: &str, name: &str) -> NewJob {
     }
 }
 
-/// A row of `url` with no typed name, which its probe names.
 pub fn from_link(url: &str) -> NewJob {
     NewJob::from(AddJob {
         input: Locator::parse(url).expect("URL"),
@@ -97,7 +92,6 @@ pub fn row(job: NewJob) -> PreviewRow {
     }
 }
 
-/// The folder and the jobs an add meets.
 #[derive(Clone, Copy, Default)]
 pub struct Scene {
     pub folding: NameFolding,
@@ -105,7 +99,6 @@ pub struct Scene {
     pub folders: &'static [&'static str],
     /// A job added first, held at its start, so it keeps its name.
     pub holder: Option<&'static str>,
-    /// `storage.sort_by_category`.
     pub is_sorting: bool,
 }
 
@@ -140,8 +133,6 @@ pub async fn start(scene: Scene, conflict: ConflictPolicy) -> Fixture {
     fixture
 }
 
-/// What the add did to row `position`, wanting `name`, from the name its
-/// job has once its plan named the file, and how that job ended.
 pub async fn done_to(fixture: &Fixture, added: &Added, row: (usize, &str), files: &[&str]) -> NamePreview {
     let (position, name) = row;
     if added.not_added.contains(&position) {

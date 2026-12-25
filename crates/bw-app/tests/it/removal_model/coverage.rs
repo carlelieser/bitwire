@@ -1,6 +1,3 @@
-//! What the sequences reached, counted by name over a set of seeds, so a
-//! test can say the cases it means to cover were covered.
-
 use std::collections::BTreeMap;
 
 use bw_app::Skip;
@@ -8,7 +5,6 @@ use bw_core::job::{PauseReason, State};
 use bw_core::ports::JobRecord;
 use bw_testkit::fakes::StorageOp;
 
-/// Every case the seeds of one test must reach at least once.
 pub const CASES: [&str; 46] = [
     "took queued",
     "took running",
@@ -114,7 +110,6 @@ impl Coverage {
         }
     }
 
-    /// The cases never reached.
     pub fn missing(&self) -> Vec<&'static str> {
         CASES
             .into_iter()

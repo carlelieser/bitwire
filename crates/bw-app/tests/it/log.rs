@@ -1,7 +1,3 @@
-//! The job log in the engine: why a job waits, a connection's failure
-//! stored with the next checkpoint and kept across a restart, and the log
-//! leaving and coming back with its job.
-
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::{Duration, Instant};

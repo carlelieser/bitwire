@@ -1,6 +1,3 @@
-//! `job.update` checks that the new folder can be written to before it
-//! changes the job, whether or not the job has a file on disk yet.
-
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -27,7 +24,7 @@ async fn start() -> Fixture {
     Fixture::start_with(setup, GatedProtocol::open()).await
 }
 
-/// A job waiting in a paused queue, so nothing of it is on disk.
+/// In a paused queue, so nothing of it is on disk.
 async fn queued(fixture: &Fixture) -> JobId {
     let new = NewQueue {
         name: "Held".to_owned(),

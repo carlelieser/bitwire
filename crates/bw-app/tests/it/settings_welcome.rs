@@ -1,7 +1,3 @@
-//! `welcome.version`: the welcome flow last finished or skipped, 0 until
-//! then, set like every key and lockable by the policy; a reset of every
-//! setting leaves it (FEATURES F-5.1).
-
 use std::sync::Arc;
 
 use crate::support::{Fixture, GatedProtocol, Setup};

@@ -1,7 +1,3 @@
-//! A job a removal leaves on the list (ARCHITECTURE §9.2) goes on exactly
-//! as it was: a refused commit stops nothing, so a waiting job keeps its
-//! retry and a running one keeps running, with no change of state.
-
 use std::time::Duration;
 
 use crate::support::gated_state::GatedState;
@@ -37,7 +33,6 @@ async fn refusing_removal(protocol: GatedProtocol) -> (Fixture, JobId) {
     (fixture, id)
 }
 
-/// The states `id` entered, in order.
 fn states_of(fixture: &Fixture, id: JobId) -> Vec<State> {
     let events = fixture.events.events();
     let entered = events.iter().filter_map(|event| match event {
@@ -108,7 +103,7 @@ async fn an_update_to_a_job_being_removed_changes_nothing() {
         ..JobChange::default()
     };
     let updated = fixture.engine.update_job(id, change).await;
-    // Refused before it looks at what it is given (§9.2's order).
+    // Refused before it looks at what it is given.
     let unknown = JobChange {
         category: Some(Some("no such category".to_owned())),
         ..JobChange::default()

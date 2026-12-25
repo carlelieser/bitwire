@@ -1,11 +1,3 @@
-//! Links beneath a torrent job's folder (A-67, A-70): no part opens
-//! through one, wherever it points, so a link inside the folder can never
-//! lead into another job's file or make two of the torrent's paths one;
-//! a root swapped for a link between runs stops it on resume; a link at
-//! a skipped file's part is left alone, where one at a wanted file's part
-//! stops the resume (A-113); and a removal leaves a link planted at a
-//! part's name, removing the rest.
-
 use bw_app::{Data, NewTorrent, Removal, TorrentSource};
 use bw_core::ids::ResourceId;
 use bw_core::job::{JobErrorKind, State};
@@ -184,7 +176,6 @@ async fn removing_a_named_unfinished_torrent_opens_no_part_by_its_name() {
     assert_eq!(part_of(&fixture.storage, "album/a.bin").await, None);
 }
 
-/// Keeps what finished; removes the rest.
 fn keep() -> Removal {
     Removal {
         data: Data::KeepFinished,
@@ -192,8 +183,6 @@ fn keep() -> Removal {
     }
 }
 
-/// A torrent of two files at `priorities`, paused once its session failed
-/// after `pieces` verified pieces.
 async fn paused_part_way(
     priorities: Option<Vec<FilePriority>>,
     pieces: u32,
@@ -220,9 +209,6 @@ async fn paused_part_way(
     (fixture, job)
 }
 
-/// [`paused_part_way`] with the second file skipped, and a link at the
-/// part of the file at `linked` pointing to another job's file; the job
-/// and that link.
 async fn paused_with_a_link(linked: &str) -> (SwarmFixture, bw_core::ports::JobRecord, std::path::PathBuf) {
     let skipped = vec![FilePriority::Normal, FilePriority::Skip];
     let (fixture, job) = paused_part_way(Some(skipped), 1).await;

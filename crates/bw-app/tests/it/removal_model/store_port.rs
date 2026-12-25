@@ -1,6 +1,3 @@
-//! The store port of [`ModelStore`]: every call behind the fence, reads of
-//! jobs and of the queues past their gates.
-
 use async_trait::async_trait;
 use bw_core::add_key::{AddKey, HeldKey};
 use bw_core::ids::{JobId, QueueId, ResourceId};

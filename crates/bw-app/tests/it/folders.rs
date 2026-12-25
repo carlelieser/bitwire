@@ -1,7 +1,3 @@
-//! Where `job.add` puts a job's file (FEATURES, "Folder resolution"): the
-//! folder chosen for it, else its queue's, else `storage.default_dir`, and
-//! a name the server suggests later leaves that folder as it is.
-
 use std::path::PathBuf;
 
 use crate::support::{Fixture, GatedProtocol, URL, folder};

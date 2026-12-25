@@ -1,8 +1,3 @@
-//! How a range that fails its `Content-Digest` is fetched again
-//! (ARCHITECTURE §7.6): its bytes in one request, which no connection
-//! splits first, so the second check covers the bytes of the first and
-//! failing it with other bytes fails the job, whichever connection is free.
-
 use std::sync::Arc;
 
 use crate::support::served::{
@@ -21,8 +16,6 @@ fn mismatch() -> State {
     })
 }
 
-/// Serves `len` bytes whose streams give an FNV-1a 32 content digest, and
-/// whose probe gives the FNV-1a 64 digest of the whole body.
 async fn digested(len: u64) -> Served {
     let whole = fnv(&body(len)).await;
     Served {
@@ -31,20 +24,16 @@ async fn digested(len: u64) -> Served {
     }
 }
 
-/// Returns once `what` waits at the gate.
 async fn reached(protocol: &Served, what: &str) {
     let mut reached = protocol.reached.subscribe();
     let is_reached = within(reached.wait_for(|is_held| *is_held)).await.is_some();
     assert!(is_reached, "{what} never reached the gate");
 }
 
-/// How often a request started at `at`.
 fn tries(protocol: &Served, at: u64) -> usize {
     protocol.opens().iter().filter(|start| **start == at).count()
 }
 
-/// The other connection ends before the first range fails, so a slot is
-/// free when that range is fetched again: the range is not split with it.
 #[tokio::test(start_paused = true)]
 async fn a_range_failing_again_after_the_other_connection_ended_fails_the_job() {
     let protocol = Arc::new(Served {
@@ -60,7 +49,6 @@ async fn a_range_failing_again_after_the_other_connection_ended_fails_the_job() 
     let fixture = Fixture::start(setup).await;
     let id = fixture.add().await;
     fixture.until(id, |job| job.completed_bytes >= 4 * UNIT).await;
-    // The other connection's end is handled before the first range fails.
     idle().await;
 
     protocol.gate.send_replace(true);
@@ -72,9 +60,6 @@ async fn a_range_failing_again_after_the_other_connection_ended_fails_the_job() 
     assert_eq!(piece.scope, ChecksumScope::Range(0..4 * UNIT));
 }
 
-/// The first range waits for its response, so the second is asked for
-/// whole before any digest is seen, across a piece boundary: it is fetched
-/// again whole, not as the piece it starts in.
 #[tokio::test(start_paused = true)]
 async fn a_failed_range_across_a_piece_boundary_is_fetched_again_whole() {
     let protocol = Arc::new(Served {
@@ -89,7 +74,6 @@ async fn a_failed_range_across_a_piece_boundary_is_fetched_again_whole() {
     };
     let fixture = Fixture::start(setup).await;
     let id = fixture.add().await;
-    // The second range has been fetched, checked and fetched again.
     idle().await;
 
     protocol.gate.send_replace(true);
@@ -101,10 +85,6 @@ async fn a_failed_range_across_a_piece_boundary_is_fetched_again_whole() {
     assert_eq!(piece.scope, ChecksumScope::Range(3 * UNIT..6 * UNIT));
 }
 
-/// A resumed job asks in pieces from its first request, so the second
-/// range's first piece ends at a piece boundary short of the range: only
-/// that piece is fetched again, apart from the rest of the range. The first
-/// range's check ends before that piece's, and after.
 #[tokio::test(start_paused = true)]
 async fn a_failed_piece_is_fetched_again_apart_from_the_rest_of_its_range() {
     for order in both_orders(0, 3 * UNIT) {
@@ -139,12 +119,6 @@ async fn failed_piece_fetched_again(order: [u64; 2]) {
     assert_eq!(piece.scope, ChecksumScope::Range(3 * UNIT..4 * UNIT));
 }
 
-/// In the endgame a racer asks for the last block of the first range,
-/// whose response waits at the gate, and its request waits too. The
-/// response then goes on and drops a thousand bytes later; the racer's
-/// response then fails its digest, its claims fewer bytes than the
-/// digest covered. Those are fetched again as a shorter range, which
-/// fails again: its bytes failed before, so the job fails.
 #[tokio::test(start_paused = true)]
 async fn bytes_a_racer_failed_failing_again_in_a_shorter_range_fail_the_job() {
     let cut = 31 * UNIT + 1000;
@@ -168,7 +142,6 @@ async fn bytes_a_racer_failed_failing_again_in_a_shorter_range_fail_the_job() {
     protocol.reached.send_replace(false);
     reached(&protocol, "the racer's request").await;
     protocol.gate.send_replace(true);
-    // The first range's response has dropped at `cut`.
     idle().await;
 
     let open_gate = protocol.open_gate.as_ref().expect("an open gate");
@@ -184,8 +157,6 @@ async fn bytes_a_racer_failed_failing_again_in_a_shorter_range_fail_the_job() {
     assert_eq!(fixture.storage.file(&fixture.target()), None);
 }
 
-/// Two ranges each fail once, with no byte in common, in either order:
-/// each is fetched again once and the job completes.
 #[tokio::test(start_paused = true)]
 async fn bytes_failing_for_the_first_time_are_fetched_again_once() {
     for order in both_orders(0, 4 * UNIT) {

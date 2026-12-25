@@ -1,8 +1,3 @@
-//! What a running torrent tells its trackers and when (FEATURES F-2.10,
-//! "Announces"): `started` with the swarm's listening port as it joins,
-//! the tracker's interval within bounds, `completed` and `stopped` as it
-//! leaves, every hash of a hybrid, and peers handed to the session.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -152,7 +147,6 @@ async fn the_peer_id_is_random_for_each_run_and_the_key_for_each_torrent() {
     fixture.add(TorrentSource::File(second_bytes)).await;
     let before = fixture.announces(2).await;
 
-    // The stop tells both trackers; the next run announces again.
     let fixture = fixture.restart(settings()).await;
     let after = fixture.announces(5).await;
 

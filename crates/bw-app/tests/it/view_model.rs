@@ -1,11 +1,8 @@
-//! T1 (ADR-0013): the view against an independent recompute, over a fixed
-//! range of seeds, with every step kind hit.
-
 use std::collections::HashMap;
 
 use crate::support::view_model::Model;
 
-/// The seeds run; a reviewer runs a disjoint range by changing it.
+/// Change the range to run a disjoint set of seeds.
 const SEEDS: std::ops::Range<u64> = 0..300;
 const STEPS: usize = 60;
 const AT_LEAST: u64 = 20;

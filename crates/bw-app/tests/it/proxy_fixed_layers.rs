@@ -1,8 +1,3 @@
-//! Manual proxy mode without a host or port (ARCHITECTURE §12.4): set by
-//! a layer no write changes, the engine starts and fails closed, every
-//! request carrying the unusable proxy, never the system's and never none;
-//! a write that leaves it so is accepted (`proxy_writes` has the rule).
-
 use std::ffi::OsString;
 use std::sync::Arc;
 

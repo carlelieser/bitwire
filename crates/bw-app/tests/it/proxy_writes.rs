@@ -1,9 +1,3 @@
-//! The proxy's write rule (ARCHITECTURE §12.4): a patch or reset is
-//! refused for manual mode without a host or port only when it takes the
-//! proxy in effect from usable or off into that state; one that leaves it
-//! as it was, or mends it a key at a time, is accepted. Set so by a layer
-//! no write changes, the engine starts, fails closed, and warns once.
-
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::Arc;

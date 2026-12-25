@@ -32,7 +32,6 @@ impl<T> Signal<T> {
         look(&self.value.lock().expect("signal"))
     }
 
-    /// Returns once `is_ready` holds of the value.
     pub async fn wait_for(&self, is_ready: impl Fn(&T) -> bool) {
         loop {
             let changed = self.changed.notified();

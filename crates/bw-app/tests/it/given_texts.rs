@@ -1,6 +1,3 @@
-//! A failure's reason a server or the system gave is cut as the engine
-//! stores it, the cut recorded on the job and in its log entry.
-
 use crate::support::{Fixture, GatedProtocol, URL};
 use bw_app::AddJob;
 use bw_core::job::{JobErrorKind, State};

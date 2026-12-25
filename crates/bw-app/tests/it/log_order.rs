@@ -1,6 +1,3 @@
-//! A connection's failure, waiting for the next checkpoint, is logged
-//! ahead of the change that follows it.
-
 use std::sync::Arc;
 
 use crate::support::splitting::{CHUNK, MIDWAY, add, reset, splitting_setup};
@@ -11,7 +8,6 @@ use bw_core::log::LogEvent;
 use bw_core::ports::{AdapterFailure, Retry};
 use bw_testkit::fakes::MemoryState;
 
-/// A job whose connection failed, with the failure not yet stored.
 async fn failed_a_connection() -> (Fixture, JobId) {
     let state = Arc::new(MemoryState::default());
     let held = GatedProtocol::gated_at(4 * BLOCK - CHUNK);
@@ -22,7 +18,6 @@ async fn failed_a_connection() -> (Fixture, JobId) {
     (fixture, id)
 }
 
-/// Where the failure and `next` are in the job's log.
 async fn positions(fixture: &Fixture, id: JobId, next: &LogEvent) -> (usize, usize) {
     let logged = fixture.logged(id).await;
     let is_failed = |event: &LogEvent| matches!(event, LogEvent::ConnectionFailed { .. });

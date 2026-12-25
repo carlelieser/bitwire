@@ -1,7 +1,5 @@
-//! F-2.4: a change to a job's limit or queue that lands while its transfer
-//! joins the limiter holds for the whole attempt. The store holds the
-//! transfer's read of the job once read, the change is made, and only
-//! then does the transfer go on with what it read.
+//! The store holds the transfer's read of the job while the change is made,
+//! so the change always lands mid-join.
 
 use std::sync::Arc;
 
@@ -19,8 +17,6 @@ const A: &str = "https://example.com/a.bin";
 const LENGTH: u64 = 960_000;
 const SLOW: u64 = 1_000;
 
-/// An engine whose job, in `queue` with its own `limit`, has probed and
-/// whose transfer's read of the job record waits at the store's hold.
 async fn joining(limit: Option<u64>, queue_limit: Option<u64>) -> (Limited, Arc<GatedState>, JobId) {
     let state = Arc::new(GatedState::new(Arc::new(MemoryState::default())));
     let protocol = Flowing::default().serving(A, LENGTH);
@@ -57,7 +53,6 @@ async fn limited_queue(engine: &Engine, limit: u64) -> QueueId {
     engine.create_queue(new).await.expect("create").id
 }
 
-/// Lets the held read go once the engine has done all it can.
 async fn release_when_idle(state: &GatedState) -> Instant {
     idle().await;
     state.release();

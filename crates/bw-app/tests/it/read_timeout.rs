@@ -1,6 +1,3 @@
-//! The engine owns the read timeout: every probe and range request carries
-//! `connections.read_timeout` as it was when the attempt began.
-
 use std::time::Duration;
 
 use crate::support::{Fixture, GatedProtocol, URL};

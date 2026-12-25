@@ -1,9 +1,3 @@
-//! Each response that gives a digest of its content is checked when it
-//! ends (ARCHITECTURE §7.6): a range that fails is fetched again alone, at
-//! once, and its blocks show as failed until it is written again. A range
-//! that fails again with other bytes fails the job with
-//! `checksum_mismatch`, and no file takes the final name.
-
 use std::sync::Arc;
 
 use crate::support::served::{
@@ -22,8 +16,6 @@ fn mismatch() -> State {
     })
 }
 
-/// Serves `len` bytes whose streams give an FNV-1a 32 content digest, and
-/// whose probe gives the FNV-1a 64 digest of the whole body.
 async fn digested(len: u64) -> Served {
     let whole = fnv(&body(len)).await;
     Served {
@@ -36,7 +28,6 @@ async fn failed_blocks(fixture: &Fixture, id: JobId) -> Vec<std::ops::Range<u64>
     fixture.engine.segments(id).await.expect("segments").failed
 }
 
-/// The bad range's check ends first, and then last.
 #[tokio::test(start_paused = true)]
 async fn a_range_failing_its_content_digest_is_fetched_again_alone() {
     let starts = [0, UNIT, 2 * UNIT, 3 * UNIT];
@@ -66,8 +57,6 @@ async fn a_range_failing_its_content_digest_is_fetched_again_alone() {
     }
 }
 
-/// Serves 2 units on two connections whose checks end in `order`; the
-/// second range fails its digest twice.
 async fn failing_second_range(order: [u64; 2]) -> (Arc<Served>, Fixture, JobId) {
     let protocol = Arc::new(Served {
         end_gates: EndGates::at(&[0, UNIT]),
@@ -100,10 +89,8 @@ async fn a_range_that_keeps_failing_fails_the_job_and_shows_its_blocks() {
     }
 }
 
-/// The first range is right and the second fails twice. A retry fetches
-/// what passed no check: the failed range alone when the first range's
-/// check ended first, and the first range too when the job failed while
-/// that check was still open, since no byte counts before its check passes.
+/// No byte counts before its check passes, so a retry also fetches a range
+/// whose check was still open.
 #[tokio::test(start_paused = true)]
 async fn failed_blocks_outlast_a_restart_and_a_retry_fetches_what_passed_no_check() {
     let failed_range_alone: &[u64] = &[UNIT];
@@ -113,7 +100,6 @@ async fn failed_blocks_outlast_a_restart_and_a_retry_fetches_what_passed_no_chec
     }
 }
 
-/// Lets the checks end in `order`, then restarts and retries the job.
 async fn restart_after_failed_blocks(order: [u64; 2], refetched: &[u64]) {
     let protocol = Arc::new(Served {
         end_gates: EndGates::at(&[0, UNIT]),
@@ -164,8 +150,6 @@ async fn a_redownload_forgets_the_failed_blocks() {
     }
 }
 
-/// The first range fails its digest, before and after the second range's
-/// check ends, and its second fetch is held.
 #[tokio::test(start_paused = true)]
 async fn a_job_paused_while_a_failed_range_is_fetched_again_resumes_to_a_verified_file() {
     for order in both_orders(0, UNIT) {
@@ -208,10 +192,6 @@ async fn paused_while_fetched_again(order: [u64; 2]) {
     assert_eq!(done.mismatch_restarts, 0);
 }
 
-/// The first range has no content digest and drops a hundred bytes into
-/// its second block; its retry starts there and fails its digest, while the
-/// next range is held. Only the retried bytes are fetched again: the
-/// rejection does not reach back to the block's start.
 #[tokio::test(start_paused = true)]
 async fn a_rejection_that_starts_mid_block_fetches_again_only_its_own_bytes() {
     let cut = UNIT + 100;
@@ -241,10 +221,8 @@ async fn a_rejection_that_starts_mid_block_fetches_again_only_its_own_bytes() {
     assert_eq!(placed.as_deref(), Some(&body(8 * UNIT)[..]));
 }
 
-/// The server gives no length, so its body cannot be asked for in pieces:
-/// the digest of the whole body is a checksum of the whole file. It is kept
-/// on the job before the first byte counts, its bytes count as they arrive,
-/// and the file fails it when it verifies and is fetched again once.
+/// With no length the body cannot be asked for in pieces, so its digest is a
+/// checksum of the whole file.
 #[tokio::test(start_paused = true)]
 async fn the_digest_of_a_body_that_cannot_be_asked_for_in_pieces_checks_the_whole_file() {
     let protocol = Arc::new(Served {

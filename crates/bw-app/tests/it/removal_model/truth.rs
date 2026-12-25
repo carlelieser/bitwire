@@ -1,20 +1,15 @@
-//! The store as the ledger's transactions tell it: each job's row and its
-//! part's name, replayed from the writes the store took, never read from
-//! the engine.
+//! The store replayed from the writes the ledger's transactions took,
+//! never read from the engine.
 
 use super::det::HashMap;
 
 use bw_core::ids::{JobId, ResourceId};
 use bw_core::ports::{JobRecord, StateWrite};
 
-/// What one transaction did to the list.
 #[derive(Debug, Default)]
 pub struct Landed {
-    /// Jobs it took off the list, as they were just before.
     pub removed: Vec<(JobRecord, Option<String>)>,
-    /// Jobs it put on the list that were not on it.
     pub added: Vec<JobRecord>,
-    /// Jobs on the list it wrote again, as they are now.
     pub changed: Vec<JobRecord>,
 }
 

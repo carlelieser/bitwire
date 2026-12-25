@@ -1,8 +1,3 @@
-//! `history.retention` (FEATURES F-3.4) on a first start after the
-//! upgrade, on a wall clock that is wrong for the hour the engine first
-//! watches it: the history from before the upgrade starts to age at the
-//! time first believed, or its own completion time where that is later.
-
 use crate::support;
 
 use std::time::Duration;
@@ -25,8 +20,6 @@ fn first_start(skew: i64, unaged: Vec<i64>) -> Begin {
     }
 }
 
-/// An hour offline on a flat battery's date is believed; the clock is
-/// then set right and believed in turn an hour later.
 #[tokio::test(start_paused = true)]
 async fn a_past_date_believed_first_never_ages_old_history_from_it() {
     let stored = vec![START - 2 * DAY, START - 40 * DAY];
@@ -42,11 +35,8 @@ async fn a_past_date_believed_first_never_ages_old_history_from_it() {
     assert!(!history.is_listed(old).await, "forty days old by its completion");
 }
 
-/// A first hour three days ahead is believed; set right, the clock reads
-/// behind the highest time believed, so nothing goes, and is held an hour
-/// later, behind that time, which owes nothing: a new download then waits
-/// for the first hold not behind it, of a run once the real time has
-/// passed it, and starts to age no earlier, a delay of the error's size.
+/// Set right, the clock reads behind the highest time believed, so a new
+/// download ages only once real time passes it: a delay of the error's size.
 #[tokio::test(start_paused = true)]
 async fn a_future_date_believed_first_deletes_nothing_and_delays_new_ageing() {
     let ahead = 3 * DAY;

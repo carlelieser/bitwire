@@ -33,7 +33,6 @@ fn isos() -> CategorySetting {
     }
 }
 
-/// An engine started with `Settings::new`, then changed in three keys.
 async fn changed() -> (Arc<MemoryState>, Fixture) {
     let state = Arc::new(MemoryState::default());
     let setup = Setup {
@@ -46,7 +45,6 @@ async fn changed() -> (Arc<MemoryState>, Fixture) {
     (state, fixture)
 }
 
-/// A stored value for every key.
 fn every_key() -> SettingsPatch {
     SettingsPatch {
         connections_per_job: Some(4),

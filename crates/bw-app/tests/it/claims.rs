@@ -15,7 +15,6 @@ async fn add(fixture: &Fixture, queue: Option<bw_core::ids::QueueId>) -> JobId {
     fixture.engine.add(add).await.expect("add").id
 }
 
-/// A queued job in the default folder, renamed away from the shared name.
 async fn renamed_aside(fixture: &Fixture) -> JobId {
     let new = NewQueue {
         name: "Held".to_owned(),

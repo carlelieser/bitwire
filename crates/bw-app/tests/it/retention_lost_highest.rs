@@ -1,9 +1,6 @@
-//! `history.retention` (FEATURES F-3.4) when `history.highest` cannot be
-//! read at a start: it is rebuilt from the latest of `history.seen`, the
-//! time `history.ageing` holds, and the latest believed time a complete
-//! job started to age at, written back, and reported once in the engine's
-//! log, so a clock behind that was believed never becomes the floor, nor a
-//! clock ahead that never was.
+//! An unreadable `history.highest` is rebuilt from the latest believed times,
+//! so a clock behind that was believed never becomes the floor, nor a clock
+//! ahead that never was.
 
 use crate::support;
 
@@ -31,18 +28,13 @@ async fn lose_the_highest(state: &dyn StatePort) {
     state.commit(vec![lost]).await.expect("lost");
 }
 
-/// The warnings that say `history.highest` was rebuilt.
 fn rebuilt(warnings: &[String]) -> Vec<&String> {
     let is_rebuilt = |warning: &&String| warning.starts_with("history.highest does not hold a time");
     warnings.iter().filter(is_rebuilt).collect()
 }
 
-/// The `BehindThenRight` path with the mark lost: a download ages on a
-/// right clock, the clock is set three days back and believed an hour
-/// later, and the engine stops. Rebuilt from that download's ageing start,
-/// the floor is above the clock behind, so its hold in the next run lets
-/// no download age by it, and once the clock is set right a download made
-/// on it is not three days old.
+/// Rebuilt from the download's ageing start, the floor stays above the clock
+/// set three days back, so once set right a new download is not three days old.
 #[tokio::test(start_paused = true)]
 async fn a_lost_highest_never_lets_a_clock_behind_make_its_downloads_look_old() {
     let history = History::start(Retention::Days(1), 100).await;
@@ -71,9 +63,6 @@ async fn a_lost_highest_never_lets_a_clock_behind_make_its_downloads_look_old() 
     assert_eq!(reports, 1, "reported once");
 }
 
-/// With no job ageing and no ageing start owed, the floor is
-/// `history.seen`; it is written at the start and reported once however
-/// many passes follow.
 #[tokio::test(start_paused = true)]
 async fn a_lost_highest_with_nothing_aged_rebuilds_to_the_seen_time() {
     let setup = Setup::default();
@@ -90,15 +79,12 @@ async fn a_lost_highest_with_nothing_aged_rebuilds_to_the_seen_time() {
     let warnings = history.warnings();
     let lines = rebuilt(&warnings);
     assert_eq!(lines.len(), 1, "{warnings:?}");
-    // The rebuilt time is in the mark; the line names keys only (A-123 Q2).
+    // The rebuilt time is in the mark; the line names keys only.
     assert!(!lines[0].contains(&START.to_string()), "{}", lines[0]);
 }
 
-/// A download completes on a clock three days ahead, never believed, and
-/// ages from that completion time under the lower time a hold believes;
-/// the clock is then followed a day back and believed, and the mark lost.
-/// Rebuilt from the time the hold believed, not the completion time ahead,
-/// the floor lets a download on the right clock age at once.
+/// Rebuilt from the time the hold believed, not the completion time on a clock
+/// ahead, the floor lets a download on the right clock age at once.
 #[tokio::test(start_paused = true)]
 async fn a_lost_highest_is_rebuilt_from_believed_ageing_not_a_clock_ahead() {
     let history = History::start(Retention::Days(1), 100).await;
@@ -157,8 +143,6 @@ async fn a_lost_highest_is_written_back_before_the_first_pass_writes() {
     assert_eq!(history.mark(HIGHEST).await, Some(START.to_string()));
 }
 
-/// A load whose write back fails reports nothing; the next, which
-/// succeeds, reports each unreadable mark once.
 #[tokio::test(start_paused = true)]
 async fn a_failed_rebuild_reports_the_other_marks_once() {
     let state = Arc::new(MemoryState::default());

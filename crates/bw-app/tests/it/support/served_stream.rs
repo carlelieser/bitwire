@@ -1,6 +1,3 @@
-//! A stream of [`super::served::Served`]: held at its gate, and failing
-//! where it is told to.
-
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -13,8 +10,6 @@ use tokio::sync::watch;
 use super::served_ends::EndGate;
 use url::Url;
 
-/// A link that drops every `every` bytes it carries, whichever stream
-/// carries them.
 #[derive(Debug)]
 pub struct Dropping {
     pub every: u64,
@@ -35,7 +30,6 @@ impl Dropping {
         self.drops.load(Ordering::SeqCst)
     }
 
-    /// How many bytes may go before the next drop; zero drops the stream now.
     fn allowance(&self) -> u64 {
         let next = (self.drops() + 1).saturating_mul(self.every);
         let left = next.saturating_sub(self.delivered.load(Ordering::SeqCst));

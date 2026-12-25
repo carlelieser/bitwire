@@ -1,7 +1,3 @@
-//! The kind a refused pair of keys carries: a write that breaks a pair is
-//! the person's input whatever layer holds the other value, and the file
-//! is blamed only when the engine starts (ARCHITECTURE §12.4).
-
 use std::sync::Arc;
 
 use crate::support::{Fixture, GatedProtocol, Setup, folder};

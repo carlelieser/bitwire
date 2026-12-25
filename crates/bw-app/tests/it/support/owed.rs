@@ -1,6 +1,3 @@
-//! The file work removals owe, as tests read it, and a second engine on
-//! a first one's store and disk.
-
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -12,7 +9,6 @@ use bw_core::ports::{FileWork, MAX_STARTUP_WORK, RemovalWork, StatePort, StateWr
 
 use super::{Fixture, GatedProtocol, Setup, folder};
 
-/// A second engine on the first one's store and disk, as after a crash.
 pub async fn start_again(fixture: &Fixture) -> Fixture {
     let setup = Setup {
         state: Arc::clone(&fixture.state),
@@ -22,7 +18,6 @@ pub async fn start_again(fixture: &Fixture) -> Fixture {
     Fixture::start_with(setup, GatedProtocol::open()).await
 }
 
-/// A finished job, and where its file is.
 pub async fn finished(fixture: &Fixture, name: &str) -> (JobId, PathBuf) {
     let add = AddJob {
         input: Locator::parse(&format!("https://example.com/{name}.bin")).expect("URL"),
@@ -39,7 +34,6 @@ pub async fn owed(fixture: &Fixture) -> Vec<JobId> {
     rows.into_iter().map(|row| row.job).collect()
 }
 
-/// Owes moving `file` to the Trash for a job no longer listed.
 pub async fn owe_trash(fixture: &Fixture, n: u64, file: PathBuf) {
     let row = RemovalWork {
         job: JobId::from_parts(n, u128::from(n)),

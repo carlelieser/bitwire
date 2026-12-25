@@ -1,6 +1,3 @@
-//! Hand-written sequences: each scenario of the retention_* tests and of
-//! the review findings, under the same oracle as the generated ones.
-
 use std::time::Duration;
 
 use bw_core::retention::Retention;
@@ -18,7 +15,6 @@ mod sessions;
 const MINUTE: i64 = 60;
 const HOUR: i64 = 3_600;
 
-/// A start after a run that stopped on time, the clock right.
 fn begin(policy: Retention, steps: Vec<Step>) -> Sequence {
     Sequence {
         seen_lag: Some(0),
@@ -49,7 +45,6 @@ fn asleep(length: i64) -> Step {
     Step::Sleep(seconds(length))
 }
 
-/// A stop, the machine off for `off` seconds, and a boot.
 fn off(length: i64, boot: Boot) -> Step {
     Step::Restart {
         ending: Ending::Stop,
@@ -66,7 +61,6 @@ fn crash(length: i64) -> Step {
     }
 }
 
-/// The next day's session, `session` seconds after the last began.
 fn next_day(session: i64) -> Step {
     off(DAY - session, Boot::Kept)
 }
@@ -79,8 +73,6 @@ fn correct() -> Step {
     Step::Clock(Set::Correct)
 }
 
-/// Fails with the oracle's finding unless `sequence` passes; says what
-/// the engine removed.
 fn passes(sequence: &Sequence) -> Vec<Removal> {
     match super::check(sequence) {
         Ok(outcome) => outcome.removals,
@@ -88,9 +80,6 @@ fn passes(sequence: &Sequence) -> Vec<Removal> {
     }
 }
 
-/// The ageing starts the engine wrote under `sequence`, each with the
-/// floor on `history.highest` the oracle knew as it was first seen; fails
-/// with any other finding of the oracle.
 fn stamps(sequence: &Sequence) -> Vec<Floored> {
     match super::run(sequence) {
         Ok(outcome) => outcome.stamps,
@@ -98,7 +87,6 @@ fn stamps(sequence: &Sequence) -> Vec<Floored> {
     }
 }
 
-/// The removal of the job at `place`, if the engine removed it.
 fn removal(removals: &[Removal], place: u64) -> Option<Removal> {
     removals.iter().copied().find(|removal| removal.place == place)
 }

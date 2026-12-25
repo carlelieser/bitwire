@@ -9,7 +9,6 @@ pub fn step(world: &World, oracle: &Oracle, step: &Step) -> String {
     named(world, oracle, format!("{step:?}"))
 }
 
-/// `text` with every job and removal by its short name.
 pub fn named(world: &World, oracle: &Oracle, mut text: String) -> String {
     for (index, (id, _)) in world.made().iter().enumerate() {
         for form in [format!("{id:?}"), id.to_string()] {
@@ -24,7 +23,6 @@ pub fn named(world: &World, oracle: &Oracle, mut text: String) -> String {
     text
 }
 
-/// The legend of the job names, with their links.
 pub fn jobs(world: &World) -> String {
     let made = world.made();
     let named = made

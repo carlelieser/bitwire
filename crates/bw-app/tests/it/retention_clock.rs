@@ -1,7 +1,3 @@
-//! `history.retention` (FEATURES F-3.4) under a wall clock that is wrong:
-//! the history ages by the time the engine trusts, which follows the wall
-//! clock while it keeps pace with the time since boot.
-
 use crate::support;
 
 use std::sync::Arc;
@@ -16,7 +12,6 @@ use support::history::{Begin, DAY, EVERY, History, START};
 const HOUR: Duration = Duration::from_secs(3_600);
 const MINUTE: Duration = Duration::from_secs(60);
 
-/// Passes every 15 minutes until `until` after the clock's start.
 #[tokio::test(start_paused = true)]
 async fn time_asleep_counts_toward_age() {
     let history = History::start(Retention::Days(30), 100).await;
@@ -28,8 +23,6 @@ async fn time_asleep_counts_toward_age() {
     assert!(!history.is_listed(old).await, "29 days and 2 asleep is past 30");
 }
 
-/// Awake 20 minutes a day, asleep the rest, with the engine running: each
-/// day's pass ages the history by the day that passed.
 #[tokio::test(start_paused = true)]
 async fn twenty_minutes_a_day_keeps_up() {
     let history = History::start(Retention::Days(30), 100).await;
@@ -122,9 +115,8 @@ async fn a_restart_holds_a_date_set_forward_while_off_for_an_hour() {
         ..Begin::new(Retention::Days(30))
     })
     .await;
-    // The start resumes the watch the first start stored, whose hold
-    // believes that start's reading plus the hour; the reading a year
-    // ahead is then watched anew.
+    // The resumed watch's hold believes the first start's reading plus the
+    // hour; the reading a year ahead is then watched anew.
     second.passes_until(2 * HOUR - EVERY).await;
     assert!(
         second.is_listed(young).await,
@@ -196,11 +188,8 @@ async fn an_unreadable_seen_time_is_reported_and_held() {
     assert!(!history.is_listed(old).await);
 }
 
-/// A watch 50 minutes in is stored, with a last reading that cannot be
-/// read. Read as none, the floor would be the watch's expected time, and
-/// the start, not behind it, would hold the watch ten minutes in. The start
-/// is taken as behind the last reading instead: the watch is dropped, and
-/// the clock is never believed in this run.
+/// Read as none, the last reading would let the start hold the watch ten
+/// minutes in; taking the start as behind it drops the watch instead.
 #[tokio::test(start_paused = true)]
 async fn an_unreadable_last_reading_is_taken_as_a_start_behind_it() {
     let setup = Setup::default();
@@ -238,8 +227,6 @@ async fn an_unreadable_last_reading_is_taken_as_a_start_behind_it() {
     );
 }
 
-/// A pass a change of policy runs mid-hold sets its next timer for the
-/// moment the hold ends.
 #[tokio::test(start_paused = true)]
 async fn a_hold_wakes_the_pass_as_it_ends() {
     let history = History::start(Retention::Days(31), 100).await;

@@ -1,7 +1,3 @@
-//! A removed torrent's folders go last, deepest first, each only once
-//! empty (ARCHITECTURE §9.2, A-113): one holding a file the torrent did
-//! not make stays, with the folders above it, and is reported.
-
 use bw_core::ports::StorageErrorKind;
 
 use crate::support::journal::{TRASH, finished, folder_ops};

@@ -1,7 +1,3 @@
-//! A restore's reply, checked against what the model saw it do: the jobs
-//! its transactions brought back, the files that stayed in the Trash, what
-//! the removal still holds, and why it stopped.
-
 use std::collections::BTreeSet;
 use std::time::Duration;
 
@@ -13,22 +9,14 @@ use super::calls::Reply;
 use super::oracle::{Open, Oracle};
 use super::taken::Taken;
 
-/// A restore call as the model follows it.
 #[derive(Clone, Debug)]
 pub struct Restoring {
     pub undo: RemovalId,
     pub open: Open,
-    /// How many jobs the removal held as it began.
     pub held: usize,
-    /// Of those, where in `taken` the jobs are that it must bring back
-    /// while no other restore of the removal runs: a batch still moving
-    /// their files is waited for.
     pub owed: Vec<usize>,
-    /// No other call used the removal while it ran.
     pub is_alone: bool,
-    /// The store refused one of its batches.
     pub is_refused: bool,
-    /// Its client went away; the batch it was in runs on.
     pub is_dropped: bool,
 }
 
@@ -95,8 +83,7 @@ fn restored_jobs(
     left(oracle, restoring, restored)
 }
 
-/// Each job the restore owed is back, or its part went and the removal
-/// let it go; a stop or a refusal excuses it. A job still held, its file
+/// A stop or a refusal excuses a job not back. A job still held, its file
 /// still moving, is one the restore did not wait for.
 fn paid(oracle: &Oracle, restoring: &Restoring) -> Result<(), String> {
     if restoring.is_refused || oracle.stop_began.is_some() {
@@ -113,8 +100,6 @@ fn paid(oracle: &Oracle, restoring: &Restoring) -> Result<(), String> {
     }
 }
 
-/// Takes `job`, which restore call `n` of `undo` says came back, as the
-/// one the store took back for it; whether its file stayed in the Trash.
 fn claim(oracle: &mut Oracle, (n, undo): (usize, RemovalId), job: &JobRecord) -> Result<bool, String> {
     let is_its = |one: &&mut Taken| one.id() == job.id && one.is_back && !one.is_claimed;
     let one = oracle
@@ -141,7 +126,6 @@ fn claim(oracle: &mut Oracle, (n, undo): (usize, RemovalId), job: &JobRecord) ->
     Ok(one.untrash.is_some_and(|untrash| untrash.is_err()))
 }
 
-/// What the removal still holds, and the failure that stopped the call.
 fn left(oracle: &mut Oracle, restoring: &Restoring, restored: &Restored) -> Result<(), String> {
     let held = oracle.held(restoring.undo);
     let is_known = restoring.is_alone && oracle.is_held_known(restoring.undo);
@@ -168,7 +152,6 @@ fn left(oracle: &mut Oracle, restoring: &Restoring, restored: &Restored) -> Resu
     }
 }
 
-/// A restore that brought nothing back: for a reason the model saw.
 fn failed(oracle: &mut Oracle, (n, restoring): (usize, &Restoring), error: &AppError) -> Result<(), String> {
     let is_empty = restoring.held == 0 || restoring.open != Open::Surely;
     let is_justified = match error {

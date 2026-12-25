@@ -1,7 +1,3 @@
-//! A write of one key of a pair is checked against the pair as it will be
-//! stored: the other key is its stored value, held back at start or not,
-//! else its default (ARCHITECTURE §12.4, #558).
-
 use std::sync::Arc;
 
 use crate::support::{Fixture, GatedProtocol, Setup, folder};

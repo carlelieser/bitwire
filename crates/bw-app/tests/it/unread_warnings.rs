@@ -1,7 +1,5 @@
-//! The engine outlives whoever reads its stderr: `bitwire` reads it only
-//! until it ends. A stored response that no longer decodes is told among
-//! the engine's warnings, which the process running it writes as it can,
-//! so reading one in a process whose stderr nobody reads answers as usual.
+//! `bitwire` reads the engine's stderr only until it ends, so a warning written
+//! where nobody reads stderr must still let the read answer as usual.
 
 use std::process::{Command, Stdio};
 use std::sync::Arc;

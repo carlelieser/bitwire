@@ -1,8 +1,3 @@
-//! A job's request context through the engine: stored sealed only when it
-//! has something in it, refused before anything is stored, never added
-//! without the keychain, brought back by Undo with its job, and sealed
-//! under its data folder's own key.
-
 use std::sync::Arc;
 
 use crate::support::{Fixture, GatedProtocol, Setup, URL};
@@ -120,8 +115,7 @@ async fn undo_brings_the_context_back_with_its_job() {
     assert_eq!(stored(&fixture, id).await, Some(before));
 }
 
-/// An engine on `fixture`'s state and keychain, as after a restart: it has
-/// not read the key yet.
+/// As after a restart: it has not read the key yet.
 async fn restarted(fixture: Fixture) -> Fixture {
     fixture.engine.stop().await;
     let setup = Setup {
@@ -132,7 +126,6 @@ async fn restarted(fixture: Fixture) -> Fixture {
     Fixture::start_with(setup, GatedProtocol::held()).await
 }
 
-/// Adds a job with a context to the default queue, paused first.
 async fn paused_add(fixture: &Fixture) -> JobId {
     let queue = fixture.engine.default_queue();
     fixture.engine.pause_queue(queue).await.expect("pause");
@@ -144,7 +137,6 @@ async fn paused_add(fixture: &Fixture) -> JobId {
         .id
 }
 
-/// Adds a job with a context to a paused queue, then restarts the engine.
 async fn waiting_after_restart() -> (Fixture, JobId) {
     let fixture = Fixture::start(GatedProtocol::held()).await;
     let id = paused_add(&fixture).await;

@@ -1,9 +1,3 @@
-//! The model's world: an engine process on a manual clock over a store and
-//! a disk that outlive it, two queues of one or two slots, jobs of several
-//! kinds, links that clash on one name, and jobs left failed or waiting for
-//! input. A process can crash, or end once its stop returns, and a new one
-//! starts over what it left.
-
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -30,14 +24,12 @@ use crate::support::{active_job, folder, idle};
 
 /// Retries wait at most this long (full jitter).
 pub const RETRY: Duration = Duration::from_secs(30);
-/// The id of the category the model adds and drops, for `.mp4` files.
 pub const CLIPS: &str = "clips";
 
 /// Seconds of wall time set aside for each sequence, far more than one runs.
 const SEQUENCE_SPAN: i64 = 1_000_000;
 /// How many jobs a bulk call decides at once, so a few span batches.
 pub const BATCH: usize = 3;
-/// The links of the jobs a past run left failed and waiting for input.
 const STILL: [&str; 2] = [
     "https://example.com/s/failed.bin",
     "https://example.com/s/input.bin",
@@ -65,9 +57,7 @@ pub struct World {
     pub protocol: Arc<ModelProtocol>,
     pub is_case_insensitive: bool,
     pub queues: Vec<QueueId>,
-    /// Each queue's slots, in the order of `queues`.
     pub slots: Vec<u16>,
-    /// Every job the model made, with its link, in the order made.
     pub jobs: Mutex<Vec<(JobId, String)>>,
     process: Mutex<Option<(Engine, Arc<Fence>)>>,
 }
@@ -89,7 +79,6 @@ pub fn settings() -> Settings {
     }
 }
 
-/// The user category the model starts with, and drops and adds back.
 pub fn clips() -> CategorySetting {
     CategorySetting {
         id: CLIPS.to_owned(),
@@ -104,9 +93,9 @@ pub fn link(index: usize) -> &'static str {
 }
 
 impl World {
-    /// The world of sequence `seed`. Its clock starts far past where any
-    /// sequence before it in the process ended: the engine's ids are
-    /// monotonic within a process, so a sequence replays alone as it ran.
+    /// Its clock starts far past where any earlier sequence in the process
+    /// ended: the engine's ids are monotonic within a process, so a
+    /// sequence replays alone as it ran.
     pub async fn build(draw: &mut Draw, seed: u64) -> Self {
         let seed = i64::try_from(seed).expect("a small seed");
         let start = Timestamp(1_700_000_000 + seed * SEQUENCE_SPAN);
@@ -121,8 +110,6 @@ impl World {
         world
     }
 
-    /// Puts a failed job and one waiting for input on the list, as a past
-    /// run left them.
     async fn seed_still(&self) {
         let failed = State::Failed(Failure {
             kind: JobErrorKind::Network,
@@ -182,7 +169,6 @@ impl World {
         }
     }
 
-    /// Starts an engine process over what the last one left.
     pub async fn start(&self) {
         let fence = Arc::new(Fence::new(Arc::clone(&self.ledger)));
         let ports = Ports {
@@ -210,8 +196,6 @@ impl World {
         self.process.lock().expect("process").replace((engine, fence));
     }
 
-    /// Ends the engine's process: nothing it still runs reaches the store
-    /// or the disk.
     pub fn end(&self) {
         if let Some((_, fence)) = self.process.lock().expect("process").take() {
             fence.end();
@@ -220,13 +204,11 @@ impl World {
         }
     }
 
-    /// The engine's process, while one runs.
     pub fn engine(&self) -> Option<Engine> {
         let process = self.process.lock().expect("process");
         process.as_ref().map(|(engine, _)| engine.clone())
     }
 
-    /// The fence of the engine's process, for a stop to end it by.
     pub fn fence(&self) -> Option<Arc<Fence>> {
         let process = self.process.lock().expect("process");
         process.as_ref().map(|(_, fence)| Arc::clone(fence))
@@ -253,8 +235,6 @@ impl World {
         self
     }
 
-    /// Adds the job of link `index`, which finishes at once, fails its
-    /// first open, or holds.
     async fn add_one(&self, index: usize, draw: &mut Draw) {
         let url = link(index);
         match draw.below(3) {

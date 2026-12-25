@@ -1,6 +1,3 @@
-//! Torrents removed with their files journaled (A-113), and the start
-//! after: what the journal tests share.
-
 use std::path::PathBuf;
 
 use bw_app::{Data, Removal, TorrentSource};
@@ -21,7 +18,6 @@ pub const TRASH: Removal = Removal {
     expect: None,
 };
 
-/// `count` files at the top of `album`, `f1.bin` on.
 pub fn flat(count: usize) -> Vec<Vec<String>> {
     (1..=count).map(|n| vec![format!("f{n}.bin")]).collect()
 }
@@ -30,7 +26,6 @@ pub fn file(n: usize) -> PathBuf {
     placed(&format!("album/f{n}.bin"))
 }
 
-/// A finished torrent `album` of the files at `paths` below it.
 pub async fn finished(fixture: &SwarmFixture, paths: &[Vec<String>]) -> (JobId, Vec<Vec<u8>>) {
     let contents: Vec<Vec<u8>> = (0..paths.len())
         .map(|seed| {
@@ -50,7 +45,6 @@ pub async fn finished(fixture: &SwarmFixture, paths: &[Vec<String>]) -> (JobId, 
     (job.id, contents)
 }
 
-/// A second engine on the first one's store and disk, as after a crash.
 pub async fn start_again(fixture: &SwarmFixture) -> SwarmFixture {
     let setup = Setup {
         state: std::sync::Arc::clone(&fixture.state),
@@ -74,8 +68,6 @@ pub fn files_of(row: &RemovalWork) -> Vec<RemovalFile> {
     }
 }
 
-/// Owes the files at `files` beneath the default folder for a job no
-/// longer listed.
 pub async fn owe(fixture: &SwarmFixture, files: Vec<(PathBuf, FileAction)>) {
     let files = files.into_iter().map(|(path, action)| RemovalFile {
         path,

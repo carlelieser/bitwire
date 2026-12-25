@@ -15,7 +15,6 @@ fn download(url: &str) -> AddJob {
     }
 }
 
-/// An engine with a job for `URL` that cannot finish.
 async fn with_one_job() -> (Fixture, JobRecord) {
     let fixture = Fixture::start(GatedProtocol::gated_at(BLOCK)).await;
     let job = fixture.engine.add(download(URL)).await.expect("add");

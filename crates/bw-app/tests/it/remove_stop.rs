@@ -1,7 +1,3 @@
-//! A long removal against a stop and against new downloads (ARCHITECTURE
-//! §9.2): a stop waits for the batch in hand and starts no other, and the
-//! names of the jobs removed so far stay theirs from each batch's commit.
-
 use std::sync::Arc;
 
 use crate::support::gated_state::GatedState;
@@ -14,8 +10,6 @@ use bw_core::locator::Locator;
 use bw_core::ports::{JobRecord, StatePort, StateWrite};
 use bw_testkit::fakes::MemoryState;
 
-/// Jobs numbered from 1 in `queue`, each in `state` and named
-/// `file-{n}.bin`, put in the store at once.
 async fn seeded(fixture: &Fixture, queue: QueueId, count: u64, state: State) -> Vec<JobId> {
     let records = (1..=count).map(|n| JobRecord {
         id: JobId::from_parts(n, u128::from(n)),
@@ -191,7 +185,6 @@ async fn a_crash_between_a_commit_and_its_file_work_leaves_no_file_without_its_j
     let second = Fixture::start_with(setup, GatedProtocol::open()).await;
 
     assert_eq!(second.engine.jobs().await.expect("jobs"), []);
-    // The start finishes the move the first process owed.
     assert_eq!(
         second.storage.file(&folder().join(&name)),
         None,

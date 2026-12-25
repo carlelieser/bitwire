@@ -1,7 +1,3 @@
-//! FEATURES F-2.1: a limit lowered at run time holds back every request
-//! not yet sent, one that already took its place under the host's limit
-//! and waits for the global one included; requests already open go on.
-
 use bw_app::AppError;
 use bw_core::api::settings::SettingsPatch;
 use bw_core::locator::Locator;
@@ -15,11 +11,6 @@ const OPEN: &str = "https://example.org/open/file.bin";
 const ELSEWHERE: &str = "https://example.net/elsewhere/file.bin";
 const WAITING: &str = "https://example.org/waiting/file.bin";
 
-/// Two connections per host, two in all: a `job.probe` holds one on the
-/// host, another holds the other global one, and a job's probe takes the
-/// host's second place to wait for a global one. The host's limit then
-/// falls to one; as the global place comes free, the job's probe still
-/// waits, for the host's place the open probe holds.
 #[tokio::test(start_paused = true)]
 async fn a_lowered_host_limit_holds_back_a_request_waiting_for_the_global_one() {
     let hosted = Hosted::start(capped(2, 2)).await;
@@ -51,7 +42,6 @@ async fn a_lowered_host_limit_holds_back_a_request_waiting_for_the_global_one() 
     assert_eq!(hosted.server.breaches(), Vec::<String>::new());
 }
 
-/// Calls `job.probe` on `url` on a task of its own.
 fn spawn_probe(hosted: &Hosted, url: &str) -> JoinHandle<Result<Probe, AppError>> {
     let engine = hosted.engine.clone();
     let input = Locator::parse(url).expect("test URL");

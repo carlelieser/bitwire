@@ -1,7 +1,3 @@
-//! A job a batch marks and then gives back goes on exactly as it was
-//! (ARCHITECTURE §9.2): its task waits out the mark instead of ending, and
-//! a pause of every job that met the mark lands as the batch lets go.
-
 use std::time::Duration;
 
 use crate::remove_races::{add_to, gated};

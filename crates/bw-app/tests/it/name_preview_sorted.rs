@@ -1,8 +1,3 @@
-//! `preview_names` with "Sort into category folders" on: a job's plan
-//! places its file by the type the probe reports once the name has no
-//! extension a category knows, so the preview looks for clashes in that
-//! folder; a queue with a folder of its own is not sorted.
-
 use crate::support::folder;
 use crate::support::names::{Scene, done_to, from_link, named, numbered, start};
 use bw_app::{NewJob, NewQueue, PreviewRow};
@@ -13,7 +8,6 @@ use bw_core::path::ConflictPolicy;
 const LINK: &str = "https://example.com/files/download?id=3";
 const PDF: &str = "application/pdf";
 
-/// A row, the name it ends up wanting, and the type its probe reports.
 struct Sorted {
     label: &'static str,
     job: fn() -> NewJob,

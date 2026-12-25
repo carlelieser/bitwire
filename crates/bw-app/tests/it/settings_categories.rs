@@ -1,7 +1,3 @@
-//! `categories.builtin` and `categories.user` (FEATURES F-3.3): checked
-//! with the place of a refused value, locked by the managed policy like
-//! any key, and a category taken away hands its jobs back to the rules.
-
 use std::sync::Arc;
 
 use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, folder};
@@ -164,7 +160,6 @@ async fn a_category_folder_that_cannot_take_files_is_refused_with_its_place() {
     assert!(fixture.engine.settings().categories.user.is_empty());
 }
 
-/// The built-in categories with Documents named `name`.
 fn documents_named(name: &str) -> SettingsPatch {
     let builtin = builtin_defaults()
         .iter()
@@ -182,8 +177,6 @@ fn documents_named(name: &str) -> SettingsPatch {
     }
 }
 
-/// Patches that would give two categories one folder, or a name no
-/// folder has as it is, and where each is refused.
 fn shared_folders() -> [(SettingsPatch, &'static str); 8] {
     let other_id = |name: &str| CategorySetting {
         id: "isos-2".to_owned(),

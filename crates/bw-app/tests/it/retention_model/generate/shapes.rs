@@ -1,5 +1,3 @@
-//! The steps of each attack's sessions.
-
 use std::time::Duration;
 
 use super::super::steps::{Boot, Ending, Set, Step};
@@ -7,8 +5,6 @@ use super::{Draw, HOUR, MINUTE};
 
 const DAYS: u64 = 86_400;
 
-/// A restart on `boot`, the clock set right a few minutes in, in
-/// `percent` of runs, then downloads and passes for up to three hours.
 pub fn corrected_run(draw: &mut Draw, boot: Boot, percent: u64) -> Vec<Step> {
     let off = draw.between(10 * MINUTE, 2 * DAYS);
     let mut steps = vec![restart(draw, boot, off)];
@@ -22,9 +18,6 @@ pub fn corrected_run(draw: &mut Draw, boot: Boot, percent: u64) -> Vec<Step> {
     steps
 }
 
-/// A run of 15 to 55 minutes, about a day after the last began: a pass
-/// at its start and one 15 minutes in, a download between, and now and
-/// then a clock ahead or a flat battery at its start, put right early.
 pub fn short_session(draw: &mut Draw, error: Option<i64>) -> Vec<Step> {
     let boot = match (draw.between(0, 9), error) {
         (0..=2, Some(error)) => Boot::Ahead(error),
@@ -48,11 +41,6 @@ pub fn short_session(draw: &mut Draw, error: Option<i64>) -> Vec<Step> {
     steps
 }
 
-/// A right clock held, a download, the clock set days ahead, and a start
-/// up to three quarters less ahead, the clock set right half an hour or
-/// more in. The clock ahead is watched for under an hour as the engine
-/// stops, or, in half, read only by a download before it is stepped back
-/// and the engine crashes, with no pass between.
 pub fn stepped_back(draw: &mut Draw) -> Vec<Step> {
     let ahead = draw.between(2 * DAYS, 30 * DAYS);
     let still_ahead = draw.between(ahead / 4, ahead * 3 / 4);
@@ -89,9 +77,6 @@ pub fn stepped_back(draw: &mut Draw) -> Vec<Step> {
     steps
 }
 
-/// A right clock held and downloads ageing, a drift of 130 to 480 seconds
-/// an hour for 24 to 30 hours of passes with now and then a download, the
-/// clock set right, and more than a day on, asleep now and then.
 pub fn slow_drift(draw: &mut Draw) -> Vec<Step> {
     let mut steps = vec![Step::Run(minutes(draw, 60, 120))];
     for _ in 0..draw.between(2, 4) {
@@ -121,10 +106,6 @@ pub fn slow_drift(draw: &mut Draw) -> Vec<Step> {
     steps
 }
 
-/// A right clock held and downloads ageing, the clock set 2 to 20 hours
-/// ahead and held for 10 to 90 minutes past the hour, a download, then the
-/// clock set right and 26 to 32 hours of passes with now and then a
-/// download.
 pub fn held_ahead(draw: &mut Draw) -> Vec<Step> {
     let mut steps = vec![Step::Run(minutes(draw, 60, 120))];
     for _ in 0..draw.between(2, 4) {
@@ -145,11 +126,6 @@ pub fn held_ahead(draw: &mut Draw) -> Vec<Step> {
     steps
 }
 
-/// A right clock held by a watch begun in its run and downloads ageing,
-/// the clock set one to 20 days ahead and watched for under 30 minutes as
-/// the engine ends, the machine off for 1 to 12 hours keeping that error,
-/// then under 25 minutes on the watch the start resumes, so it never
-/// keeps step for an hour, the clock set right, and up to two hours on.
 pub fn watched_ahead_across_off(draw: &mut Draw) -> Vec<Step> {
     let (before, off) = (draw.between(HOUR, DAYS), draw.between(HOUR, 12 * HOUR));
     let mut steps = vec![
@@ -171,11 +147,6 @@ pub fn watched_ahead_across_off(draw: &mut Draw) -> Vec<Step> {
     steps
 }
 
-/// A right clock held and a download, one to four days off, a run of
-/// under an hour that brings a download back by Undo while its first
-/// reading is watched, a few hours off, and a run whose clock is set back
-/// by a day or two more than the days off a few minutes in, held there
-/// for over an hour, then set right.
 pub fn behind_after_a_watch(draw: &mut Draw) -> Vec<Step> {
     let away = draw.between(DAYS, 4 * DAYS);
     let back = i64::try_from(away + draw.between(DAYS, 2 * DAYS)).expect("small");
@@ -197,10 +168,6 @@ pub fn behind_after_a_watch(draw: &mut Draw) -> Vec<Step> {
     ]
 }
 
-/// A right clock held for an hour or two of the first run, with no restart
-/// before it, and a download or two, the clock set back two to ten days
-/// and held there for over an hour, a download, the clock set right, and
-/// more than a day on, so a policy of a day comes due.
 pub fn behind_then_right(draw: &mut Draw) -> Vec<Step> {
     let mut steps = vec![Step::Run(minutes(draw, 60, 150))];
     for _ in 0..draw.between(1, 2) {
@@ -218,8 +185,6 @@ pub fn behind_then_right(draw: &mut Draw) -> Vec<Step> {
     steps
 }
 
-/// Steps `each` draws, a download now and then between, until they last
-/// `total` seconds.
 fn span(draw: &mut Draw, total: u64, each: impl Fn(&mut Draw) -> (Step, Duration)) -> Vec<Step> {
     let mut steps = Vec::new();
     let mut lasted = Duration::ZERO;

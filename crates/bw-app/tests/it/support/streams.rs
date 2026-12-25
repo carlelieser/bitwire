@@ -1,5 +1,3 @@
-//! The gated protocol's streams, and which of them are open, by URL.
-
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -14,14 +12,11 @@ use url::Url;
 
 const CHUNK: usize = 4 * 1024;
 
-/// Which streams are open, by URL.
 #[derive(Default)]
 pub(super) struct Streams {
     pub(super) live: HashMap<String, usize>,
     pub(super) peak: usize,
-    /// Streams waiting at the gate now.
     pub(super) waiting: usize,
-    /// Reports every open, close, and arrival at or departure from the gate.
     pub(super) changes: Changes,
 }
 
@@ -33,7 +28,6 @@ impl Streams {
     }
 }
 
-/// Counts a stream as open until it is dropped.
 pub(super) struct Tracked {
     pub(super) streams: Arc<Mutex<Streams>>,
     pub(super) url: String,

@@ -1,6 +1,3 @@
-//! An engine whose proxy keys come from layers no write changes, and the
-//! proxy its downloads carry (ARCHITECTURE §12.4).
-
 use std::net::Ipv4Addr;
 use std::sync::Arc;
 
@@ -64,7 +61,6 @@ pub async fn start(layers: Layers, state: Arc<MemoryState>) -> Fixture {
     }
 }
 
-/// The proxy the first request of a new download carries.
 pub async fn used(fixture: &Fixture) -> ProxyUse {
     let add = AddJob {
         input: Locator::parse(URL).expect("URL"),

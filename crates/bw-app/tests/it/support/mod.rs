@@ -1,5 +1,3 @@
-//! An engine on paused time, wired to fakes and the gated protocol.
-
 pub mod announcing;
 mod breaking;
 mod counting;
@@ -63,7 +61,6 @@ pub use records::active_job;
 pub use wait::{Watch, bounded, idle, settled, still, within};
 
 pub const URL: &str = "https://example.com/files/file.bin";
-/// One segment-map block.
 pub const BLOCK: u64 = 64 * 1024;
 
 /// Four blocks of bytes that differ from block to block.
@@ -77,7 +74,6 @@ pub fn body() -> Bytes {
 pub struct Fixture {
     pub engine: Engine,
     pub state: Arc<MemoryState>,
-    /// Sees the wakes of the engine's clock.
     pub woke: watch::Receiver<u64>,
     pub storage: Arc<MemoryStorage>,
     pub events: Arc<RecordingSink>,
@@ -105,7 +101,6 @@ pub fn settings() -> Settings {
     }
 }
 
-/// What an engine starts on, besides its protocol.
 pub struct Setup {
     pub state: Arc<MemoryState>,
     pub storage: Arc<MemoryStorage>,
@@ -139,7 +134,6 @@ impl Default for Setup {
 }
 
 impl Setup {
-    /// The default setup on `clock`.
     pub fn on_clock(clock: Arc<PausedClock>) -> Self {
         Self {
             woke: clock.woke(),
@@ -229,7 +223,6 @@ impl Fixture {
         })
     }
 
-    /// An engine whose streams fail at `rule`'s break, over `protocol`.
     pub async fn start_breaking(setup: Setup, protocol: GatedProtocol, rule: Break) -> (Self, Arc<Breaking>) {
         let state = setup.state.clone();
         Self::start_breaking_on(setup, protocol, rule, state).await
@@ -277,7 +270,6 @@ impl Fixture {
         (fixture, breaking)
     }
 
-    /// What the job's log holds, oldest first.
     pub async fn logged(&self, id: JobId) -> Vec<LogEvent> {
         let log = self.engine.job_and_log(id, None).await.expect("log").1;
         log.entries.into_iter().map(|logged| logged.entry.event).collect()

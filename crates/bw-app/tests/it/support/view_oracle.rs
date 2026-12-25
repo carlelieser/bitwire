@@ -1,9 +1,3 @@
-//! What a view must show, recomputed from the jobs over a plain list: the
-//! members filtered and sorted as `job.list` sorts them, or under a live
-//! sort the arrivals since it froze (latest first), then the jobs whose
-//! frozen value is known in the sort's direction, then those whose value
-//! was unknown; ties newest added first, then highest id.
-
 use std::collections::HashMap;
 
 use bw_app::views::{LiveBy, Reading, ViewQuery, ViewSort};
@@ -16,13 +10,11 @@ use super::view_jobs::Jobs;
 
 pub struct Oracle {
     query: ViewQuery,
-    /// Under a live sort: each member's value when the sort was chosen.
     frozen: HashMap<JobId, Option<u64>>,
-    /// Under a live sort: the jobs that came to match since, oldest first.
     late: Vec<JobId>,
 }
 
-/// A live value as A-10 encodes it, written apart from the view's own.
+/// Written apart from the view's own encoding, so the oracle checks it.
 fn value(by: LiveBy, job: &JobRecord, reading: Reading) -> Option<u64> {
     let speed = reading.bytes_per_second;
     let is_complete = matches!(job.state, State::Complete);
@@ -70,8 +62,6 @@ impl Oracle {
         }
     }
 
-    /// The frozen values: whether one is unknown, and whether two known
-    /// ones are equal.
     pub fn frozen_facts(&self) -> (bool, bool) {
         let mut known: Vec<u64> = self.frozen.values().filter_map(|value| *value).collect();
         let has_unknown = known.len() < self.frozen.len();
@@ -80,7 +70,6 @@ impl Oracle {
         (has_unknown, has_tie)
     }
 
-    /// The members in order.
     pub fn members(&self, jobs: &Jobs) -> Vec<JobId> {
         let found = jobs
             .records()
@@ -117,8 +106,6 @@ impl Oracle {
             .collect()
     }
 
-    /// Job `id` changed in `jobs`; returns whether it arrived under a live
-    /// sort.
     pub fn observe(&mut self, id: JobId, jobs: &Jobs) -> bool {
         let is_match = jobs.get(id).is_some_and(|job| matches(job, &self.query.filter));
         if !is_match {

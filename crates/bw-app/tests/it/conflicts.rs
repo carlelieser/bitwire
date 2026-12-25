@@ -14,7 +14,6 @@ fn download() -> AddJob {
     }
 }
 
-/// A job that has fetched its first block and waits at the gate for the rest.
 async fn downloading(fixture: &Fixture) -> JobRecord {
     let job = fixture.engine.add(download()).await.expect("add");
     fixture.wait_for(job.id, |job| job.completed_bytes >= BLOCK).await

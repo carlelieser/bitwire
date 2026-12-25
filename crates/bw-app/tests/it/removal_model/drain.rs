@@ -1,9 +1,3 @@
-//! What must hold at rest: with every gate open, every link let finish, and
-//! the clock moved past every retry and every window, every call answered,
-//! no job is left in a run with nothing driving it, every file and part on
-//! disk belongs somewhere, a client listening to events shows the list, a
-//! restore finds nothing, and the names removed jobs had are free.
-
 use std::path::Path;
 
 use super::det::HashSet;
@@ -20,8 +14,6 @@ use super::taken::{Outcome, Taken};
 use super::undos::WINDOW;
 use super::world::{RETRY, World};
 
-/// Rounds of moving the clock past every retry before a job still in a
-/// run counts as stalled.
 const ROUNDS: usize = 6;
 
 impl Model {
@@ -33,7 +25,6 @@ impl Model {
             world.protocol.finish(&link);
         }
         for _ in 0..ROUNDS {
-            // A stop that was held returns once its gates open.
             if world.engine().is_none() {
                 self.take(world, &Step::Restart).await?;
             }
@@ -52,8 +43,6 @@ impl Model {
         self.after_windows(world).await
     }
 
-    /// Once every window closed, a restore finds nothing, and an add of
-    /// each removed job's link takes the name it gives when nothing has it.
     async fn after_windows(&mut self, world: &World) -> Result<(), String> {
         self.take(world, &Step::Advance(WINDOW)).await?;
         for undo in self.oracle.undos.ids() {
@@ -87,11 +76,7 @@ impl Model {
     }
 }
 
-/// Every job on the list is done, failed, or paused: none is left queued
-/// or in a run with every link able to finish and every retry due, but
-/// one whose own write the store refused, and those queued behind it. A
-/// queued one whose grant was refused stays first in line, so its queue
-/// waits behind it as behind one in a slot.
+/// A job whose own write the store refused stalls, and so does its queue.
 fn stalled(oracle: &Oracle) -> Result<(), String> {
     let is_at_rest =
         |state: State| matches!(state, State::Complete | State::Failed(_) | State::Paused { .. });
@@ -114,16 +99,12 @@ fn stalled(oracle: &Oracle) -> Result<(), String> {
     }
 }
 
-/// Faults of the engine outside removals, which the model excuses: a
-/// pause that lands while the job places its file, or a store that refuses
-/// the job's write of its completion, leaves it unfinished with its file in
-/// place, which a removal then leaves, as it takes the job as unfinished
-/// and deals only with a part.
+/// Engine faults outside removals the model excuses: they leave a job
+/// unfinished with its file in place.
 fn is_placed_unfinished(oracle: &Oracle, one: &Taken) -> bool {
     one.record.state != State::Complete && oracle.placed_by.get(&one.file()) == Some(&one.id())
 }
 
-/// Whether `file` is a listed job's, by its name or as the one it placed.
 fn is_file_listed(oracle: &Oracle, file: &Path) -> bool {
     let is_named = oracle
         .rows
@@ -137,7 +118,6 @@ fn is_file_listed(oracle: &Oracle, file: &Path) -> bool {
             .is_some_and(|job| oracle.rows.has(*job))
 }
 
-/// Whether a removal's choice left `file` where it is.
 fn is_file_left(oracle: &Oracle, file: &Path) -> bool {
     oracle.taken.iter().any(|one| {
         let is_left = matches!(
@@ -150,15 +130,11 @@ fn is_file_left(oracle: &Oracle, file: &Path) -> bool {
     })
 }
 
-/// A file the job placed under another name before, as a transfer paused
-/// while it placed its file does: its next run numbers its own around it.
+/// A transfer paused while placing its file numbers its next file around it.
 fn is_placed_before(oracle: &Oracle, one: &Taken, file: &Path) -> bool {
     oracle.placed_by.get(file) == Some(&one.id()) && one.file() != file
 }
 
-/// Every file on disk is a finished job's, on the list or removed with its
-/// file left where it was; every part is a job's on the list, or a removed
-/// job's whose part was not deleted.
 fn belongs(oracle: &Oracle) -> Result<(), String> {
     let stray = oracle
         .disk

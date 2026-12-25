@@ -1,6 +1,3 @@
-//! A checksum changed with `job.update` while the job runs applies to the
-//! verification that follows (ARCHITECTURE §7.6), whenever it comes.
-
 use std::sync::Arc;
 
 use crate::support::served::{Counting, Fixture, Served, Setup, UNIT, body, checksum, fnv};
@@ -29,8 +26,6 @@ async fn set_checksum(fixture: &Fixture, id: JobId, checksum: Checksum) {
     fixture.engine.update_job(id, change).await.expect("update");
 }
 
-/// An engine whose verification of each download is held before its
-/// first read, until the test releases it.
 async fn holding_verification(protocol: Arc<Served>) -> Fixture {
     Fixture::start(Setup {
         hold_reads_from: 0,

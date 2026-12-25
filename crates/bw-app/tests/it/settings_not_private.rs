@@ -1,7 +1,3 @@
-//! A settings file others may read that could not be made private: read
-//! all the same, and listed once in `startWarnings` with its path in full
-//! and the system's reason as typed data (A-167, P-139).
-
 use crate::support::{Fixture, GatedProtocol, Setup, folder};
 use bw_app::{ConfigFile, Layers, NotPrivate};
 use bw_core::api::settings::{SettingsView, StartWarning};

@@ -1,5 +1,4 @@
-//! `job.refreshSource` refuses a job in the wrong state before it reads
-//! the job's request context (ARCHITECTURE §9.2), so neither its secrets'
+//! Refused before the request context is read, so neither its secrets'
 //! origin nor the keychain decides the refusal.
 
 use crate::support::{Fixture, GatedProtocol, Setup, URL};
@@ -13,7 +12,6 @@ use bw_core::request::{RequestContext, Secret};
 const SAME_SITE: &str = "https://example.com/files/renewed.bin";
 const OTHER_SITE: &str = "https://mirror.example.net/file.bin";
 
-/// A started fixture whose default queue is paused, so jobs stay queued.
 async fn held_queue(setup: Setup) -> Fixture {
     let fixture = Fixture::start_with(setup, GatedProtocol::held()).await;
     let queue = fixture.engine.default_queue();
@@ -21,7 +19,6 @@ async fn held_queue(setup: Setup) -> Fixture {
     fixture
 }
 
-/// Adds a job on `URL` holding cookies; it stays queued.
 async fn queued_with_secrets(fixture: &Fixture) -> JobId {
     let job = AddJob {
         input: Locator::parse(URL).expect("URL"),
