@@ -26,7 +26,13 @@ async fn a_client_without_the_engines_runtime_folder_finds_it_by_the_record() {
         Endpoint::Socket(path) => path.display().to_string(),
         Endpoint::Pipe(name) => name.clone(),
     };
-    assert!(daemon.said.contains(&listening), "{}", daemon.said);
+    let by_record = "listening on the endpoint rpc.endpoint in the data folder records";
+    assert!(daemon.said.contains(by_record), "{}", daemon.said);
+    assert!(
+        !daemon.said.contains(&listening),
+        "named off a terminal: {}",
+        daemon.said
+    );
     let mut client = Client::connect(&found).await.expect("connect");
     let token = read_token(config.data_dir()).expect("token");
     client.hello(&token, client_info()).await.expect("hello");

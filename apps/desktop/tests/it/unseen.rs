@@ -146,3 +146,31 @@ fn the_file_holds_job_ids_and_no_temporary_file_is_left() {
     assert_eq!(text, r#"{"jobIds":["a"]}"#);
     assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 1);
 }
+
+/// The engine makes the data folder, owner-only; a shell started before
+/// it never does (ARCHITECTURE §9.1), and keeps the set to write later.
+#[test]
+fn a_shell_started_before_the_engine_creates_no_folder() {
+    let dir = TempDir::new().unwrap();
+    let data_dir = dir.path().join("data");
+    let mut store = Store::open(data_dir.join(FILE_NAME)).store;
+
+    let written = store.save_if_changed(&ids(&["a"])).unwrap();
+
+    assert!(!written);
+    assert!(!data_dir.exists(), "the shell made the data folder");
+}
+
+#[test]
+fn the_set_is_written_once_the_engine_has_made_the_folder() {
+    let dir = TempDir::new().unwrap();
+    let data_dir = dir.path().join("data");
+    let mut store = Store::open(data_dir.join(FILE_NAME)).store;
+    store.save_if_changed(&ids(&["a"])).unwrap();
+    std::fs::create_dir(&data_dir).unwrap();
+
+    let written = store.save_if_changed(&ids(&["a"])).unwrap();
+
+    assert!(written);
+    assert_eq!(Store::open(data_dir.join(FILE_NAME)).ids, ids(&["a"]));
+}

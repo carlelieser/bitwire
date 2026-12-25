@@ -228,8 +228,9 @@ when it cannot tell where an inline `#[cfg(test)]` module ends (its
 braces do not balance on a `}` line at the `mod` line's indent), and
 when `apps/desktop/src` is missing or holds no file to read. The shell
 writes each line through
-`logged::said("fixed words")`, `logged::failed("what", Why::…)`, or, for a
-window's line the activation code builds, `logged::window_line`, so one
+`logged::said("fixed words")`, `logged::failed("what", Why::…)`,
+`logged::counted("fixed words", count)`, or, for a window's line the
+activation code builds, `logged::window_line`, so one
 sink sees them all. The check is a structural guard, not a proof: it
 cannot see a renamed import, `io::stderr` used as a value, a raw
 descriptor write, a panic's message through the default hook (#301), or

@@ -60,7 +60,7 @@ fn read_file(own: &OwnPath) -> Result<Option<ConfigFile>, StartError> {
     };
     let table = text
         .parse::<toml::Table>()
-        .map_err(|error| StartError::ConfigFile(not_toml(own, &text, &error)))?;
+        .map_err(|error| StartError::ConfigFile(Box::new(not_toml(own, &text, &error))))?;
     let json = serde_json::to_value(table).expect("a TOML table converts to JSON");
     Ok(Some(ConfigFile {
         path: path.to_owned(),
