@@ -147,10 +147,12 @@ on `bw-app`. The composition root (`bw-engine`) is the only library crate that
 depends on every adapter; the `bitwired` binary, the CLI's `--standalone`
 mode, and the mobile shells embed it. One adapter is an executable's own:
 `bw-integrate`, Bitwire's place in the OS outside its folders (the login
-item), which the desktop shell alone uses directly; `bitwired` and the CLI
-may not, as they have no login item (A-150). `check-layers` names each
-executable allowed an adapter with that adapter, so a new one is named by
-the change that needs it. `cargo-deny` and a `cargo xtask check-layers`
+item), which the desktop shell alone may depend on, directly or through
+another crate: `bitwired`, the CLI and the composition root may not, as
+they have no login item (A-150). `check-layers` names each executable
+allowed an adapter with that adapter, so a new one is named by the change
+that needs it, and refuses every other crate's edge to that adapter; as
+nothing may depend on an executable, none reaches it through another. `cargo-deny` and a `cargo xtask check-layers`
 lint enforce this.
 
 ## 4. Repository layout
@@ -3127,24 +3129,37 @@ deltas rather than full snapshots:
   `reason`, which names no path. The window words it.
   - A debug build has its own item, so it never takes over the installed
     app's: `Bitwire (dev)` where a name shows and as the `Run` value,
-    `bitwire-dev.desktop`, and on macOS the bundle id with `.dev`.
+    `bitwire-dev.desktop`, and on macOS the bundle id with `.dev`. The
+    shell's `names` makes that choice on every system, and is tested.
   - At start, an item that is on is rewritten only when the program it
     names no longer exists (an AppImage moved, an update installed
-    elsewhere). One naming another copy that exists is left alone, so a
-    stray copy started once does not take over the person's item; the
-    shell writes `bitwire: info login_item.refresh outcome=rewritten` or
-    `outcome=other_copy`, naming no path. An item whose program cannot be
-    read back (not quoted as Bitwire writes it) is left alone.
+    elsewhere): `fs::exists` answers `Ok(false)`. A stat error is not
+    "gone", and keeps it. One naming another copy that exists is left
+    alone, so a stray copy started once does not take over the person's
+    item; the shell writes `bitwire: info login_item.refresh
+    outcome=rewritten` or `outcome=other_copy`, and on a failure `bitwire:
+    warn login_item.refresh outcome=failed kind=<kind>` (`kept_off`,
+    `failed`, …), each naming no path and no reason. An item whose program
+    cannot be read back (not quoted as Bitwire writes it) is left alone, and
+    a start with no item writes none.
+  - The program the item names is the running one. After a package
+    upgrade Linux gives it as `<path> (deleted)`: the suffix is taken off
+    and the path named only when a program this user may run is there now
+    (a regular file, not a link, executable, owned by the user or root:
+    the upgraded one, in the same place); otherwise turning it on is
+    refused, `failed` with `findProgram` (A-150).
   - Linux: an XDG autostart entry, `bitwire.desktop` in
     `$XDG_CONFIG_HOME/autostart` (`~/.config/autostart` when that is unset,
     empty, or relative; no item with no absolute `$HOME` either), written
-    under a hidden name, synced, and renamed over the old one. Its `Exec`
+    under a hidden name, synced, and renamed over the old one. Whatever is
+    at the hidden name goes first, and the file there is made new, so a
+    link planted at it is never followed. Its `Exec`
     is the program, quoted as one argument by the Desktop Entry rules, then
     `--hidden`. Run from an AppImage (the package type the bundler marks in
     the program, or a program under `<temp>/.mount_*`), it names
     `$APPIMAGE`, never the program in the mount, which is gone once it is
-    unmounted. With `$APPIMAGE` unset, empty, or relative, turning it on is
-    refused with `appImageUnknown`. `$APPIMAGE` alone makes no AppImage,
+    unmounted. With `$APPIMAGE` unset, empty, relative, or inside the
+    mount, turning it on is refused with `appImageUnknown`. `$APPIMAGE` alone makes no AppImage,
     since a program an AppImage starts inherits it; `bw-integrate` decides
     that, from what the shell gathers. An entry a desktop turned off
     (`Hidden=true`, `X-GNOME-Autostart-enabled=false`) reads `off`. deb and
@@ -3158,11 +3173,18 @@ deltas rather than full snapshots:
     Task Manager's Startup apps page turns an item off with a value of the
     same name under `…\Explorer\StartupApproved\Run` whose first byte is
     odd (from third-party descriptions, not Microsoft's documentation;
-    unverified, TODO); that reads `off`. Turning the item on here writes the
-    `Run` value and removes that mark. When Windows refuses the removal (a
-    policy, say), the answer is `keptOff`: the `Run` value stays, so Task
-    Manager lists the item for the person to turn on there, and it reads
-    `off`. Turning it off removes both. The NSIS uninstaller removes the
+    unverified, TODO); that reads `off`, and is the person's own choice.
+    Turning the item on here writes the `Run` value and removes that mark,
+    when there is one. When Windows refuses the removal (a policy, say) and
+    the item then reads `off`, the answer is `keptOff`: the `Run` value
+    stays, so Task Manager lists the item for the person to turn on there.
+    A refused removal of a mark that runs the item is no failure. Turning
+    it off removes the value, then the mark, when there is one; with the
+    value gone the item is off, so a mark Windows keeps changes nothing.
+    The status has three states, not a fourth `blocked` (P-110): whether
+    Windows would keep the mark cannot be read without trying to change it,
+    and nothing here probes by writing, so a policy shows only as `keptOff`
+    right after the attempt, and a later read gives plain `off`. The NSIS uninstaller removes the
     `Run` value unless it runs for an update, and the MSI removes it on
     removal but not in an upgrade (`windows/login_item.wxs`, a deferred
     `reg.exe delete` run as the user, with a component of its own so the
@@ -3179,7 +3201,9 @@ deltas rather than full snapshots:
     Login Items gives) to `needsApproval`, and `notRegistered` and
     `notFound` to `off`. Turning it on registers whatever the status, so a
     person who turned it off in Login Items is asked again. Registering an
-    item already registered, or removing one that is not, is no failure. A
+    item already registered, or removing one that is not, is no failure.
+    The service's error carries the `NSError`'s domain and code only, never
+    a description, which could name the bundle's path (A-150). A
     moved app leaves nothing to rewrite, as `BundleProgram` is relative to
     the bundle. Not yet: these rules are built against a fake, but the
     binding, the plist and its two lock entries come in the change stacked

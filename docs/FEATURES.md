@@ -2595,6 +2595,7 @@ Launch at login: the switch shows the system's own login item, read from the sys
 - macOS, under the switch: "macOS lists this in System Settings → General → Login Items, under Allow in the Background."
 - macOS, when macOS still needs the person's approval after they turn the switch on: the switch stays off, and under it, in the info style: "macOS needs you to allow Bitwire in Login Items before it can start at login." with the button **Open Login Items**, which opens that pane. The line goes once the switch next reads on.
 - Windows, when Windows refuses to clear Task Manager's "disabled" mark as the switch turns on: the switch stays off, and under it, in the info style: "Windows is keeping Bitwire from starting at login. Turn it on in Task Manager → Startup apps." No button.
+- Windows, Task Manager's "disabled" mark alone: it is the person's own choice, and turning the switch on clears it, so with only that mark the switch reads plain off with no line. The line above shows whenever a fresh read finds Windows actually holding Bitwire off (a policy, or a mark that cannot be cleared), as a fourth state, `blocked`, if a read alone can tell; if it cannot, the line shows only right after the refused attempt. A read alone cannot tell: whether Windows would keep the mark is known only by trying to clear it, and nothing probes by writing. So the status keeps its three states, and the line shows only right after the attempt, as `keptOff` ([ARCHITECTURE §10.1](ARCHITECTURE.md#101-desktop-tauri-2)).
 
 **Appearance** (client)
 
