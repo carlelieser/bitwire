@@ -9,17 +9,9 @@ pub const MAX_OPS: usize = 1_000;
 /// Indexes are in the list as the op before it left it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Op {
-    Insert {
-        at: usize,
-        id: JobId,
-    },
-    Remove {
-        at: usize,
-    },
-    Move {
-        from: usize,
-        to: usize,
-    },
+    Insert { at: usize, id: JobId },
+    Remove { at: usize },
+    Move { from: usize, to: usize },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -33,7 +25,10 @@ pub enum Emitted {
         selection: Totals,
         news: TotalsNews,
     },
-    Reset { version: u64, selection: Totals },
+    Reset {
+        version: u64,
+        selection: Totals,
+    },
 }
 
 #[derive(Debug, Default)]

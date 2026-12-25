@@ -5,7 +5,10 @@ const SHELLS: [(&str, &str); 4] = [
     ("bash", "complete -F _bitwire"),
     ("zsh", "#compdef bitwire"),
     ("fish", "complete -c bitwire"),
-    ("powershell", "Register-ArgumentCompleter -Native -CommandName 'bitwire'"),
+    (
+        "powershell",
+        "Register-ArgumentCompleter -Native -CommandName 'bitwire'",
+    ),
 ];
 
 #[tokio::test]
@@ -36,6 +39,10 @@ async fn another_shell_or_none_is_a_usage_error() {
     let none = run_with(&["completions"], |_| Unreachable).await;
 
     assert_eq!((elvish.code, elvish.out.as_str()), (2, ""));
-    assert!(elvish.err.starts_with("error: invalid value 'elvish'"), "{}", elvish.err);
+    assert!(
+        elvish.err.starts_with("error: invalid value 'elvish'"),
+        "{}",
+        elvish.err
+    );
     assert_eq!((none.code, none.out.as_str()), (2, ""));
 }

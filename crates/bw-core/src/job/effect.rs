@@ -11,8 +11,6 @@ pub enum Effect {
     CancelRetry,
     CancelWork,
     VerifyAndFinalize,
-    RunStep {
-        step: StepIndex,
-    },
+    RunStep { step: StepIndex },
     ResetProgress,
 }

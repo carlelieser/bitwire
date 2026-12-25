@@ -12,8 +12,12 @@ pub const PORT_ARGUMENT: &str = "--qa-webdriver-port";
 #[derive(Debug, PartialEq, Eq)]
 pub enum PortArgumentError {
     /// `None` when nothing followed the argument.
-    NotAPort { value: Option<String> },
-    Repeated { values: Vec<Option<String>> },
+    NotAPort {
+        value: Option<String>,
+    },
+    Repeated {
+        values: Vec<Option<String>>,
+    },
 }
 
 impl fmt::Display for PortArgumentError {

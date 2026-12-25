@@ -40,7 +40,9 @@ pub enum ClientError {
     Rpc(RpcError),
     Protocol(String),
     /// Not sent; the connection stays.
-    TooLarge { len: usize },
+    TooLarge {
+        len: usize,
+    },
 }
 
 impl fmt::Display for ClientError {

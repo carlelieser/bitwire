@@ -24,8 +24,15 @@ pub enum DiskJob {
         is_v1: bool,
         v2_blocks: u32,
     },
-    BlockHash { id: u64, piece: u32, offset: u32 },
-    Fence { id: u64, is_flushing: bool },
+    BlockHash {
+        id: u64,
+        piece: u32,
+        offset: u32,
+    },
+    Fence {
+        id: u64,
+        is_flushing: bool,
+    },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

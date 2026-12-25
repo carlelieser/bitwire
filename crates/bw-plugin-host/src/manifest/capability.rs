@@ -26,24 +26,11 @@ pub enum EngineAccess {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Scope {
-    Network {
-        hosts: Hosts,
-        is_local: bool,
-    },
-    Sockets {
-        hosts: Hosts,
-        ports: Vec<u16>,
-    },
-    Credentials {
-        keys: Vec<String>,
-        purpose: String,
-    },
-    Storage {
-        quota: u64,
-    },
-    Exec {
-        programs: Vec<String>,
-    },
+    Network { hosts: Hosts, is_local: bool },
+    Sockets { hosts: Hosts, ports: Vec<u16> },
+    Credentials { keys: Vec<String>, purpose: String },
+    Storage { quota: u64 },
+    Exec { programs: Vec<String> },
     EngineJobs(EngineAccess),
     Plain,
 }

@@ -18,7 +18,9 @@ pub enum DefaultStart {
         /// The name `config.toml` was set aside under.
         saved_as: String,
     },
-    Skipped { reason: Skipped },
+    Skipped {
+        reason: Skipped,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]

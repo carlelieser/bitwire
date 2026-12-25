@@ -9,7 +9,9 @@ use super::spec::{self, Work};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Outcome {
     Pending,
-    Restorable { is_trashed: bool },
+    Restorable {
+        is_trashed: bool,
+    },
     Refused(StorageErrorKind),
     Final,
     /// Its process ended, or a stop's bound passed, before its work ended:

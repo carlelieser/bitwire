@@ -77,7 +77,10 @@ pub struct Credentials {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Login {
-    Password { user_name: Secret, password: Secret },
+    Password {
+        user_name: Secret,
+        password: Secret,
+    },
     /// Sent as `Authorization: Bearer`.
     Bearer(Secret),
 }

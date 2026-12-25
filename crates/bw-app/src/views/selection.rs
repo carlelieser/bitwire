@@ -19,10 +19,7 @@ pub enum SelectOp {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Target {
     Ids(SelectIds),
-    Range {
-        from: JobId,
-        to: JobId,
-    },
+    Range { from: JobId, to: JobId },
     All,
     None,
 }

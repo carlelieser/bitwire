@@ -143,9 +143,7 @@ impl Attempt<'_> {
             extra: Vec::new(),
             notes: Vec::new(),
         };
-        jobs.apply_change(self.id, verified)
-            .await
-            .map_err(gone)?;
+        jobs.apply_change(self.id, verified).await.map_err(gone)?;
         jobs.apply(self.id, Event::StepsSucceeded, "post-process")
             .await
             .map_err(gone)?;

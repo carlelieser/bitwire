@@ -58,7 +58,9 @@ async fn held(state: Arc<MemoryState>) -> (Fixture, Arc<GatedState>, JobId) {
     let (fixture, port) = kept(state, GatedProtocol::gated_at(BLOCK)).await;
     let id = fixture.engine.add(add()).await.expect("add").id;
     let protocol = Arc::clone(&fixture.protocol);
-    fixture.until("a stream at the gate", || protocol.at_gate() > 0).await;
+    fixture
+        .until("a stream at the gate", || protocol.at_gate() > 0)
+        .await;
     port.fill_with(move |write| matches!(write, StateWrite::PutJob(job) if job.id == id));
     fixture.protocol.release();
     fixture.wait_for_state(id, FULL).await;
@@ -117,7 +119,9 @@ async fn a_held_pause_lost_at_exit_is_logged_and_the_next_start_queues_the_job()
     fixture.engine.stop().await;
 
     let lines: Vec<String> = std::iter::from_fn(|| warnings.try_recv().ok()).collect();
-    let lost = lines.iter().any(|line| line.starts_with("store_pending_lost { count: 1 }"));
+    let lost = lines
+        .iter()
+        .any(|line| line.starts_with("store_pending_lost { count: 1 }"));
     assert!(lost, "{lines:?}");
     let restarted = Fixture::start_on(state, GatedProtocol::open()).await;
     restarted.wait_for_state(id, State::Complete).await;

@@ -52,9 +52,19 @@ pub struct Member<'a> {
 pub(super) enum Entry {
     Stored(JobCursor),
     /// Came to match after the sort froze: the latest arrival first.
-    Arrived { seq: u64, id: JobId },
-    Known { value: u64, added: Timestamp, id: JobId },
-    Unknown { added: Timestamp, id: JobId },
+    Arrived {
+        seq: u64,
+        id: JobId,
+    },
+    Known {
+        value: u64,
+        added: Timestamp,
+        id: JobId,
+    },
+    Unknown {
+        added: Timestamp,
+        id: JobId,
+    },
 }
 
 impl Entry {

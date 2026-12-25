@@ -11,7 +11,9 @@ use serde::{Deserialize, Serialize, Serializer};
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum CallFailure {
-    Engine { error: RpcError },
+    Engine {
+        error: RpcError,
+    },
     NotConnected,
     /// When not `sent`, the call never reached the engine, which did not do it.
     Closed {
@@ -19,9 +21,14 @@ pub enum CallFailure {
         #[serde(skip)]
         sent: bool,
     },
-    BadReply { cause: String },
+    BadReply {
+        cause: String,
+    },
     /// Not sent; the connection stays.
-    TooLarge { bytes: u64, limit: u64 },
+    TooLarge {
+        bytes: u64,
+        limit: u64,
+    },
 }
 
 /// The failure and the generation of the connection the call was sent on

@@ -6,14 +6,20 @@ use super::tree::TreeError;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum VendorError {
-    Pins { path: PathBuf, reason: String },
+    Pins {
+        path: PathBuf,
+        reason: String,
+    },
     Io {
         operation: &'static str,
         path: PathBuf,
         reason: String,
     },
     /// A pinned URL is not one of the official upstreams.
-    NotUpstream { source: String, url: String },
+    NotUpstream {
+        source: String,
+        url: String,
+    },
     Download {
         source: String,
         url: String,
@@ -28,7 +34,10 @@ pub enum VendorError {
         entry: String,
         reason: &'static str,
     },
-    Tree { source: String, error: TreeError },
+    Tree {
+        source: String,
+        error: TreeError,
+    },
     TreeChecksum(Mismatch<String>),
 }
 
