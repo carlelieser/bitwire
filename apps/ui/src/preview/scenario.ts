@@ -222,6 +222,15 @@ export const SCENARIOS = {
       reason: "invalidPolicy",
     },
   },
+  "start-failed-foreign-link": {
+    ...EVERYTHING,
+    description: "A link on the way to the data folder belongs to another user, so the engine does not start (exit 80): the cause names the data folder and the link, both in full, and Restart engine is offered as for any start that failed (P-134).",
+    connection: {
+      kind: "refused",
+      cause:
+        "Bitwire can't use its data folder, /Users/preview/Library/Application Support/Bitwire, because /Users/preview/Library, on the way to it, is a link another user of this computer controls. Choose a folder inside your home folder, or have that link removed.",
+    },
+  },
   "limit-custom": { ...EVERYTHING, description: "The engine's download limit is 3 MB/s, which is no preset: the status bar says so, and the custom value starts from it.", settings: withDownloadLimit("3MB", { layer: "stored" }) },
   "limit-fixed": {
     ...EVERYTHING,

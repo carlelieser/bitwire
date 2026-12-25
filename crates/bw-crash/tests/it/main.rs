@@ -6,6 +6,7 @@
 
 mod cap;
 mod channel;
+mod checked;
 mod fatal;
 mod hook;
 mod location;

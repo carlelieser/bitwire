@@ -77,6 +77,17 @@ pub fn install() -> Keeping {
     }
 }
 
+/// Holds the shell's run in its data folder once the engine is reached,
+/// which has made that folder by then: the hook writes there, and what it
+/// kept before, only once the folder passes the shell's own check (#489).
+/// Held already, it is held still.
+pub fn hold() {
+    if let Some(reports) = reports() {
+        // A folder that does not pass gets no report.
+        drop(reports.hold_run(bw_crash::system_wall()));
+    }
+}
+
 /// Follows `telemetry.crash_reports` as it changes.
 pub fn on_engine_event<R: Runtime>(app: &AppHandle<R>, event: &Request) {
     if event.method != "settings.changed" {

@@ -158,6 +158,7 @@ fn refused_settings() -> String {
     let refused = bw_core::exit::Refused {
         kind: Some(bw_core::exit::Refusal::InvalidSettings),
         reason: "/x/config.toml: connections.per_job must be from 1 to 32".into(),
+        depth: None,
     };
     format!(
         "{}\nbitwired: invalid settings: /x/config.toml: connections.per_job must be from 1 to 32\n\

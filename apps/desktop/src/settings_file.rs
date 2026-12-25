@@ -1,10 +1,16 @@
 //! Setting `config.toml` aside so the engine starts on its default settings
 //! (FEATURES §5 "Engine connection"). The file is renamed, never rewritten.
+//! When the config folder is the data folder (macOS, and any `--data-dir`),
+//! it is renamed only through the data folder's handle, once the folder
+//! passes the shell's own check (A-160 Q3); a config folder of its own is
+//! not the data folder, and goes by its path.
 
+use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use bw_core::paths;
+use bw_private::CheckedFolder;
 use tauri::AppHandle;
 use tauri_plugin_opener::OpenerExt;
 
@@ -13,50 +19,95 @@ use crate::session;
 const SET_ASIDE: &str = "config.toml.broken-";
 const SECONDS_PER_DAY: u64 = 86_400;
 
+/// The folder `config.toml` is renamed in: the data folder as the shell
+/// checked it, or a config folder of its own, by its path.
+#[derive(Debug)]
+enum Place {
+    Checked(CheckedFolder),
+    Own(PathBuf),
+}
+
+impl Place {
+    fn of(config_dir: &Path, data_dir: &Path) -> io::Result<Self> {
+        if config_dir == data_dir {
+            Ok(Self::Checked(CheckedFolder::open(data_dir)?))
+        } else {
+            Ok(Self::Own(config_dir.to_owned()))
+        }
+    }
+
+    /// Whether `name` is a file; in the checked folder, one of the user's.
+    fn has_file(&self, name: &str) -> bool {
+        match self {
+            Self::Checked(folder) => folder.open_file(name).is_ok(),
+            Self::Own(dir) => dir.join(name).is_file(),
+        }
+    }
+
+    fn is_free(&self, name: &str) -> bool {
+        match self {
+            Self::Checked(folder) => matches!(folder.exists(name), Ok(false)),
+            Self::Own(dir) => !dir.join(name).exists(),
+        }
+    }
+
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        match self {
+            Self::Checked(folder) => folder.rename(from, to),
+            Self::Own(dir) => std::fs::rename(dir.join(from), dir.join(to)),
+        }
+    }
+}
+
 /// A `config.toml` that was renamed to `saved`.
 #[derive(Debug)]
 pub struct SetAside {
     original: PathBuf,
-    saved: PathBuf,
+    saved: String,
+    place: Place,
 }
 
 impl SetAside {
     pub fn saved_name(&self) -> String {
-        self.saved
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default()
+        self.saved.clone()
     }
 
     /// Gives the file its name back, when the engine still would not start.
     pub fn put_back(self) -> Result<(), String> {
-        std::fs::rename(&self.saved, &self.original)
+        self.place
+            .rename(&self.saved, paths::CONFIG_FILE)
             .map_err(|error| format!("Bitwire can't put {} back: {error}.", self.original.display()))
     }
 }
 
 /// Renames `config.toml` in the config folder to `config.toml.broken-{date}`,
-/// numbered when that name is taken so an earlier file is never replaced.
-pub fn set_aside(config_dir: &Path, date: &str) -> Result<SetAside, String> {
+/// numbered when that name is taken so an earlier file is never replaced;
+/// through the checked data folder when the config folder is `data_dir`.
+pub fn set_aside(config_dir: &Path, data_dir: &Path, date: &str) -> Result<SetAside, String> {
     let original = paths::config_file(config_dir);
-    if !original.is_file() {
+    let cannot = |error: io::Error| format!("Bitwire can't rename {}: {error}.", original.display());
+    let place = Place::of(config_dir, data_dir).map_err(cannot)?;
+    if !place.has_file(paths::CONFIG_FILE) {
         return Err(format!(
             "There is no {} to set aside; the invalid setting is not in a file.",
             original.display()
         ));
     }
-    let saved = free_name(config_dir, date);
-    std::fs::rename(&original, &saved)
-        .map_err(|error| format!("Bitwire can't rename {}: {error}.", original.display()))?;
-    Ok(SetAside { original, saved })
+    let saved = free_name(&place, date);
+    place.rename(paths::CONFIG_FILE, &saved).map_err(cannot)?;
+    Ok(SetAside {
+        original,
+        saved,
+        place,
+    })
 }
 
-fn free_name(config_dir: &Path, date: &str) -> PathBuf {
-    let first = config_dir.join(format!("{SET_ASIDE}{date}"));
-    let numbered = (2..).map(|number| config_dir.join(format!("{SET_ASIDE}{date}-{number}")));
+fn free_name(place: &Place, date: &str) -> String {
+    let first = format!("{SET_ASIDE}{date}");
+    let numbered = (2..).map(|number| format!("{SET_ASIDE}{date}-{number}"));
     std::iter::once(first)
         .chain(numbered)
-        .find(|path| !path.exists())
+        .find(|name| place.is_free(name))
         .expect("an endless count")
 }
 

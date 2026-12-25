@@ -159,8 +159,11 @@ Platform layer: `bw-private` makes folders, files and pipes owner-only, checks
 and repairs a folder already there, and reads each back; nothing else. It sits
 below Core, for operating-system primitives: it depends on no workspace crate,
 only std, `windows-sys` on Windows and `nix` (its `user` feature) on Unix;
-Core, the adapters, `bw-rpc`, `bw-rpc-client` and `bw-engine` may depend on it,
-and only `bw-engine` does. What is owner-only, what
+Core, the adapters, `bw-rpc`, the client layer, the composition root and the
+executables may depend on it (an executable may, as no edge to a crate that
+depends on nothing reaches past a layer), and `bw-engine`, `bw-crash` and the
+desktop shell do, for the data folder each checks itself (§9.1). What is
+owner-only, what
 becomes of a folder already there, and the Windows long-path prefix are pure
 functions in it, tested on every system. The `bw-core` domain crate itself
 stays free of I/O and does not use it.
@@ -1867,18 +1870,63 @@ drive that keeps nothing (82). On Windows it gets the system's defaults. Only
 the engine makes the data folder and the folders missing above it, and only
 after the folders already above have passed the check below: the CLI and the
 desktop app make neither, not even to start the engine, and the app keeps its
-own files in the data folder only once it is there. `bitwired` installs
-its panic hook, which makes the `crashes` folder and its run lock in the data
-folder, only once the engine has checked the folder, over its resolved path, so
-nothing is made in a data folder the engine refuses; no report is lost by that,
-as `telemetry.crash_reports` is only read by a started engine. The CLI's and
-the shell's hooks still go in before any engine has checked the folder, and
-make the same folder and lock in a data folder that is already there, following
-links in it (a known limit, below; #489).
+own files in the data folder only once it is there. `bitwired` installs its
+panic hook only once the engine has checked the folder, over its resolved path;
+no report is lost by that, as `telemetry.crash_reports` is only read by a
+started engine.
+
+No process writes in the data folder before it has checked the folder itself
+(A-160, #489). A client process (the CLI, the shell, and each one's panic
+hook) runs the walk below with nothing made or repaired
+(`bw_private::CheckedFolder`): a missing folder is left to the engine, and so
+is one others may only read, which the engine's next start repairs; any other
+refusal leaves the folder untouched. The CLI's and the shell's hooks are
+installed at once and check as they are, and again once the engine is reached;
+until a check passes, a report waits in memory, under the run's cap (§12.2),
+and a clean exit drops it. The shell's unseen-failures file and its kept update
+are written only once the shell's check passes, checked again at each write
+until it does. The kept update is read and removed the same way, at the start
+and at each check for updates: in a folder that fails the check nothing is
+read or removed; else its two files are read only when each is the user's own
+regular file (a link, a pipe or a device is refused without waiting on it),
+removed with `unlinkat`, and `updates` itself with `unlinkat(AT_REMOVEDIR)`,
+never a removal by path. `config.toml` is set aside, and given its name back,
+with `renameat` through the checked handle when the config folder is the data
+folder (macOS, and any `--data-dir`); a config folder of its own is not the
+data folder, and is renamed in by its path. Every write after the check goes
+through a handle on the folder:
+on Unix the folder is opened `O_DIRECTORY | O_NOFOLLOW`, a file is made
+`O_CREAT | O_EXCL | O_NOFOLLOW` and owner-only, or opened `O_NOFOLLOW` and used
+only when it is the user's own regular file; a name is given with `renameat`;
+and `unlinkat` removes only what `lstat` shows to be the user's own regular
+file. A folder in it, such as `crashes`, is made `0700` or opened
+`O_NOFOLLOW`, and used only when it is the user's and nobody else can write in
+it: once made, it is read again with `lstat`, and must be a folder of the
+user's, no link swapped in for it, and the folder it is in is checked again,
+before anything is written in it (A-160 Q5). On Windows each name is opened by
+its path with `FILE_FLAG_OPEN_REPARSE_POINT` and refused when it is a reparse
+point or not the user's; the folder's own handle is held without
+`FILE_SHARE_DELETE`, so it is not renamed or removed while it is held. So a
+link planted at a name in the data folder is never followed or removed; one at
+the name of the
+unseen-failures file, or of `config.toml` set aside, is replaced by the file
+renamed there, never written through.
 
 At every start the engine checks a data folder that is already there. A path
 that ends in a link (or, on Windows, a junction) owned by another user is
-refused, whatever it names; one with no owner gets the drive refusal. Any other
+refused, whatever it names; one with no owner gets the drive refusal. So is a
+path with such a link anywhere above the folder, as its owner could re-point it
+(A-160 Q5): there a link must be the user's or root's on Unix, and the user's,
+SYSTEM's or the Administrators group's on Windows, as the system's own links
+are (`/var` on macOS). Both are refused with exit status 80; a link above the
+folder is marked `foreign_link_above`, with its `depth`: how many parts of the
+data folder's absolute path, as given and before any link is resolved, lie
+between the folder and the link. The client rebuilds the link's path from the
+folder it asked for, to name it (P-134). Each folder the engine makes,
+above the data folder or the folder itself, is read again with `lstat` once
+made: a link swapped in for it, or one not the user's, is refused as another
+user's (80) before it is given its mode or anything is made in it, and the
+folder above it is checked again (A-160 Q5). Any other
 link is resolved once, and the folder it names is the one checked; the engine
 uses that resolved path from then on, for the data folder and for the config
 folder when that is the data folder (every `--data-dir`, and macOS by default),
@@ -1926,7 +1974,8 @@ removed; a new folder that reads back so is left where it is, empty, and the
 next start refuses it again.
 
 A refused data folder ends `bitwired` with a status of its own
-(`bw_core::exit`): 80 `data_folder_foreign`, 81 `data_folder_not_private`, 82
+(`bw_core::exit`): 80 `data_folder_foreign` (or `foreign_link_above`, a link
+anywhere above it), 81 `data_folder_not_private`, 82
 `data_folder_unkept`, 83 `others_can_change`, marked as any refused start.
 
 No line `bitwired` writes on a stderr that is no terminal names a path, as a
@@ -1935,7 +1984,8 @@ named by its role, with the names joined on it ("the data folder",
 "`bitwire.db` in the data folder", "`config.toml` in the config folder", "the
 endpoint `rpc.endpoint` in the data folder records"). That holds for every
 refusal, the old-config notice and the `listening on` line; the marked line's
-reason is always so. Only when stderr is a terminal, a person who started
+reason is always so, and a link above the data folder is told by its depth,
+never its path (P-134). Only when stderr is a terminal, a person who started
 `bitwired` themselves, are paths written in full, `config.toml` by the path it
 was read by; a terminal the person records is their own choice. The app and
 the CLI name the folders they asked for in the roles' place
@@ -1946,7 +1996,8 @@ folder above it that others could change:
 
 | Code | Sentence |
 | --- | --- |
-| `data_folder_foreign` | "Bitwire can't use its data folder, {path}, because it belongs to another user of this computer." |
+| `data_folder_foreign` | "Bitwire can't use its data folder, {path}, because it belongs to another user of this computer." (the folder itself, or the link its path ends in) |
+| `foreign_link_above` | "Bitwire can't use its data folder, {path}, because {link}, on the way to it, is a link another user of this computer controls. Choose a folder inside your home folder, or have that link removed." (P-134; exit status 80; {link} rebuilt from {path} by the marked depth) |
 | `data_folder_not_private` | "Bitwire didn't start because it couldn't make its data folder, {path}, private to your account: {reason}." |
 | `data_folder_unkept` | "Bitwire didn't start because its data folder, {path}, is on a drive that can't keep it private to your account. Choose a folder on another drive." |
 | `others_can_change` | "Bitwire didn't start because other people on this computer can change its data folder, {path}. Choose a folder inside your home folder, or have its permissions set so only your account can change it." |
@@ -1979,14 +2030,23 @@ Known limits:
   still named off a terminal in a policy refusal and in the policy's notices
   ("managed policy {location}: …"); and the engine's warnings, free text, are
   its log's (A-123).
-- The CLI's and the shell's panic hooks make the `crashes` folder (`0700`) and
-  a run lock (`0600`) in a data folder that is already there before any engine
-  has checked it, through its configured path, and follow links in it, as the
-  shell's unseen-failures store does; they never make the data folder itself
-  (#489).
-- A link of another user's is refused only where the data folder's path ends:
-  one higher on the path is followed, and the engine uses the folder it names
-  (#489).
+- On Unix a client's check and its handle are two steps: the handle is opened
+  by the resolved path the check passed, which nobody else can change while
+  the folders above it pass. On Windows every name in the checked folder is
+  still opened by its path, so a folder above it renamed between the check and
+  an open is not caught (the folders above are not checked there either); the
+  folder's own handle is held without `FILE_SHARE_DELETE`, so the checked
+  folder itself cannot be renamed or removed while it is held. Opens relative
+  to the handle are #520.
+- A client accepts a data folder of the user's that others may only read, as
+  the engine repairs it. On a volume that keeps no modes, that folder reads
+  `0755` and the engine refuses it (82) once it fails to repair it, but a
+  client's hook may already have left an empty `crashes` folder and run lock
+  there.
+- The saved crash reports' list and text are read by their paths. Nothing
+  reads them yet; they must move behind the client's check and through its
+  handle before their first readers land: the next start's offer to send them
+  (A-71, P-126) and the diagnostics file (#502).
 - A data folder an earlier elevated run left owned by the Administrators group
   is refused as another's. Files are opened with `GENERIC_WRITE` alone, which
   some network shares do not honour as expected.
@@ -4018,12 +4078,22 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
     threads of a process write one at a time.
   - Each process that installs the hook holds `run-<pid>-<start>.lock` in
     the `crashes` folder, `<start>` the second it started (UTC), with std's
-    `File::try_lock`, for as long as it runs; folder and lock are made as
-    the hook is installed, whether the setting is on or off, and the lock
-    holds nothing (A-125). A held lock, not whether a process of that id
-    runs, tells a running process, as an id is used again once its process
-    is gone. A process that cannot make or hold its lock, such as an engine
-    started before its data folder exists, writes no report in that run.
+    `File::try_lock`, for as long as it runs; folder and lock are made
+    once the process has checked the data folder itself (§9.1), as the hook
+    is installed and, for the CLI and the shell, again once the engine is
+    reached, whether the setting is on or off, and the lock holds nothing
+    (A-125). A held lock, not whether a process of that id runs, tells a
+    running process, as an id is used again once its process is gone.
+    Until a process holds its lock, its reports wait in memory by the same
+    rules as its writing: at most 10 not known to be fatal, one a second,
+    the rest counted in its warning, and fatal ones up to 20 in all. They
+    are written once the lock is held, and the lock is named by the oldest
+    of their seconds when that is earlier than the start; a process that
+    never holds it, such as one whose data folder others can write in,
+    writes none, and a fatal crash before the first passing check loses
+    what waited, as memory is all it was kept in. Every file in the folder
+    is made, renamed and removed through the folder's checked handle
+    (§9.1).
   - The folder is pruned as each process starts, once it holds its lock
     and whatever the setting; after each write; and as it exits cleanly,
     once it has given its lock back (`bw_crash::end_runs`). Pruning ranks

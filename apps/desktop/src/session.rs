@@ -13,7 +13,7 @@ use crate::call_failure::{CallFailure, Rejection};
 use crate::link::{self, EngineInfo, Failure, Folders};
 use crate::tray::{self, Tray, face::Link};
 use crate::update;
-use crate::{notify, settings_file};
+use crate::{crash_reports, notify, settings_file};
 
 mod calls;
 mod change;
@@ -143,7 +143,8 @@ pub async fn engine_start_with_default_settings<R: Runtime>(
 ) -> Result<DefaultStart, Failure> {
     let connection = app.state::<Connection>();
     let mut session = connection.session.lock().await;
-    let aside = settings_file::set_aside(&connection.folders()?.config, &settings_file::today())?;
+    let folders = connection.folders()?;
+    let aside = settings_file::set_aside(&folders.config, &folders.data, &settings_file::today())?;
     announce(&app, Change::Restarting);
     match open(&app, &mut session).await {
         Ok(info) => Ok(DefaultStart {
@@ -190,6 +191,7 @@ async fn open<R: Runtime>(
     let folders = app.state::<Connection>().folders()?;
     let data_dir = folders.data.clone();
     let (client, info, engine) = link::open_owned(&folders, &link::engine_binary()).await?;
+    crash_reports::hold();
     let events = link::open_events(&data_dir).await?;
     *app.state::<Connection>().engine.lock().await = engine;
     let client = Arc::new(client);
