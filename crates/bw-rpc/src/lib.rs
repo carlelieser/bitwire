@@ -9,6 +9,7 @@ mod catalog;
 mod commands;
 mod counts;
 mod cursor;
+mod diagnostics;
 mod duplicates;
 mod errors;
 mod feed;
@@ -67,6 +68,8 @@ pub struct ServerConfig {
     pub token: String,
     /// The engine's version, reported by `api.hello`.
     pub engine_version: String,
+    /// The schema of the engine's database, which an opened store is at.
+    pub schema_version: u32,
     pub engine: Engine,
     pub events: Subscribe,
     /// Set by `engine.shutdown`, and by `serve` once the engine has been

@@ -2,9 +2,10 @@
 // and how the fake engine sorts a job by its name.
 
 import builtinTable from "../../../../api/builtin-categories.json";
-import type { AddEntry, CategorySetting, JobView } from "../engine/rpc.gen";
+import type { AddEntry, CategorySetting, JobView, SettingsView } from "../engine/rpc.gen";
 import { itemsOf } from "../categories/list";
 import { assignCategory } from "../category/match";
+import type { FakeJobs } from "./fakeJobs";
 import { refused } from "./refusals";
 
 export const BUILTIN_CATEGORIES: CategorySetting[] = builtinTable.map(({ id, name, extensions }) => ({ id, name, extensions }));
@@ -51,4 +52,14 @@ export function categoryChange(chosen: string | null | undefined, file: SortedFi
     return {};
   }
   return categoryFields(chosen ?? undefined, file, categories);
+}
+
+/** Hands each job whose category is gone back to the rules, as the engine does when a category is removed; answers `view`. */
+export function regainCategories(jobs: Pick<FakeJobs, "all" | "categories" | "change">, view: SettingsView): SettingsView {
+  const categories = jobs.categories();
+  const isGone = (entry: JobView) => !categories.some((category) => category.id === entry.category);
+  for (const entry of jobs.all().filter(isGone)) {
+    jobs.change(entry.id, categoryFields(undefined, entry, categories));
+  }
+  return view;
 }

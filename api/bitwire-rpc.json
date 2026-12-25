@@ -642,6 +642,72 @@
         ],
         "type": "object"
       },
+      "ChangedSetting": {
+        "description": "A setting that differs from its default, shown as its kind allows\n(FEATURES F-7.3). A secret is never listed.",
+        "oneOf": [
+          {
+            "description": "A number, a switch, or a choice from a fixed list, with its value;\na size, a duration, or a speed is a number.",
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "shown": {
+                "const": "value",
+                "type": "string"
+              },
+              "value": {
+                "$ref": "#/components/schemas/ShownValue"
+              }
+            },
+            "required": [
+              "shown",
+              "key",
+              "value"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A list, with how many entries it holds.",
+            "properties": {
+              "count": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "key": {
+                "type": "string"
+              },
+              "shown": {
+                "const": "count",
+                "type": "string"
+              }
+            },
+            "required": [
+              "shown",
+              "key",
+              "count"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A path or free text: only that it changed.",
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "shown": {
+                "const": "changed",
+                "type": "string"
+              }
+            },
+            "required": [
+              "shown",
+              "key"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "CheckDuplicatesResult": {
         "description": "`job.checkDuplicates`'s result.",
         "properties": {
@@ -1098,6 +1164,81 @@
         },
         "type": "array"
       },
+      "DiagnosticsCounts": {
+        "properties": {
+          "byState": {
+            "description": "The jobs in each state that has one, in a job's life order; every\njob is counted, and none is named.",
+            "items": {
+              "$ref": "#/components/schemas/StateCount"
+            },
+            "type": "array"
+          },
+          "categories": {
+            "description": "The built-in categories and the person's.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "queues": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "byState",
+          "queues",
+          "categories"
+        ],
+        "type": "object"
+      },
+      "DiagnosticsResult": {
+        "description": "`engine.diagnostics`'s result. Its order follows the engine's state\nalone, so the same state gives the same bytes.",
+        "properties": {
+          "changedSettings": {
+            "description": "The settings whose value in effect differs from their default, in\nthe order `settings.get` lists them.",
+            "items": {
+              "$ref": "#/components/schemas/ChangedSetting"
+            },
+            "type": "array"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/DiagnosticsCounts"
+          },
+          "engine": {
+            "$ref": "#/components/schemas/EngineFacts"
+          },
+          "plugins": {
+            "description": "Every installed plugin, by id.",
+            "items": {
+              "$ref": "#/components/schemas/PluginFacts"
+            },
+            "type": "array"
+          },
+          "warnings": {
+            "description": "The engine's latest warnings, oldest first, each cut to 512 bytes:\na host written `[host]`, the home folder `~`.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "warningsDropped": {
+            "description": "How many warnings since the engine started are older than those.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "engine",
+          "counts",
+          "changedSettings",
+          "plugins",
+          "warnings",
+          "warningsDropped"
+        ],
+        "type": "object"
+      },
       "DiskFullView": {
         "description": "The volume a `disk_full` pause found full.",
         "properties": {
@@ -1194,6 +1335,31 @@
           "control"
         ],
         "type": "string"
+      },
+      "EngineFacts": {
+        "properties": {
+          "schemaVersion": {
+            "description": "The schema of the engine's database.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "uptimeSeconds": {
+            "description": "Whole seconds since the engine started.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "schemaVersion",
+          "uptimeSeconds"
+        ],
+        "type": "object"
       },
       "EngineLimits": {
         "description": "The engine's limits in effect: what `engine.setLimits` answers.",
@@ -3664,6 +3830,26 @@
         "description": "What `plugin.install`, `plugin.uninstall`, `plugin.enable`,\n`plugin.disable`, `plugin.grant`, and `plugin.revoke` answer: `{}`.",
         "type": "object"
       },
+      "PluginFacts": {
+        "description": "An installed plugin: its id, its version, and whether it is on.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "isEnabled": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "isEnabled"
+        ],
+        "type": "object"
+      },
       "PluginInspectResult": {
         "description": "`plugin.inspect`: a package read and checked, nothing installed and\nnone of its code run. Its capabilities are all `revoked` or\n`unavailable`, and its status `disabled`.",
         "properties": {
@@ -5442,6 +5628,23 @@
         ],
         "type": "object"
       },
+      "ShownValue": {
+        "anyOf": [
+          {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "description": "A choice's name, or a size, a duration, or a speed as text.",
+            "type": "string"
+          }
+        ],
+        "description": "A changed setting's value, as `settings.get` writes it."
+      },
       "SizeExceeded": {
         "description": "How many bytes a refused value held, and the most it may hold.",
         "properties": {
@@ -5879,6 +6082,19 @@
       },
       "summary": "Sets the engine's download limit, which applies to running jobs at once.",
       "x-scope": "control"
+    },
+    {
+      "name": "engine.diagnostics",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/DiagnosticsResult"
+        }
+      },
+      "summary": "The engine's part of a diagnostics file: versions, uptime, counts, changed settings, plugins, and recent warnings; nothing of a job, no path, no secret.",
+      "x-scope": "admin"
     },
     {
       "name": "engine.shutdown",

@@ -12,12 +12,13 @@ use bw_core::ports::{ClockPort, EventSink, JobRecord, StatePort, StateWrite};
 use bw_core::scheduler::holds_slot;
 use bw_core::time::Timestamp;
 use bw_core::trusted_time::{Reading, TrustedTime};
-use tokio::sync::{Mutex, broadcast, watch};
+use tokio::sync::{Mutex, watch};
 
 use crate::AppError;
 use crate::bandwidth::{Bandwidth, Paced};
 use crate::gateway::Gateway;
 use crate::progress::Progress;
+use crate::warnings::Warnings;
 
 mod arrange;
 mod completion;
@@ -34,9 +35,6 @@ pub(crate) use arrange::Edit;
 pub use arrange::Placement;
 pub(crate) use placing::Placed;
 use running::{Running, Waiting};
-
-/// Warnings kept for a log writer that falls behind.
-const WARNINGS_KEPT: usize = 16;
 
 /// A state change with the edits and writes that go with it.
 pub(crate) struct Change<F> {
@@ -60,9 +58,7 @@ pub(crate) struct Jobs {
     /// Held while the belief is loaded, so it is loaded once.
     loading: Mutex<()>,
     /// Lines for the engine's log, sent as they happen.
-    pub warnings: broadcast::Sender<String>,
-    /// The receiver made with `warnings`, for the first `Engine::warnings`.
-    pub(crate) first_warnings: std::sync::Mutex<Option<broadcast::Receiver<String>>>,
+    pub warnings: Arc<Warnings>,
     /// Changed by each commit that marked the scrub owed, for the scrub
     /// that runs soon after it (ARCHITECTURE §8.1).
     pub scrub_asked: watch::Sender<()>,
@@ -74,7 +70,6 @@ pub(crate) struct Jobs {
 
 impl Jobs {
     pub fn new(state: Arc<dyn StatePort>, events: Arc<dyn EventSink>, clock: Arc<dyn ClockPort>) -> Self {
-        let (warnings, first_warnings) = broadcast::channel(WARNINGS_KEPT);
         Self {
             bandwidth: Arc::new(Bandwidth::new(Arc::clone(&clock))),
             state,
@@ -82,8 +77,7 @@ impl Jobs {
             clock,
             belief: std::sync::Mutex::default(),
             loading: Mutex::new(()),
-            warnings,
-            first_warnings: std::sync::Mutex::new(Some(first_warnings)),
+            warnings: Arc::new(Warnings::new()),
             scrub_asked: watch::Sender::new(()),
             lock: Mutex::new(()),
             running: Running::default(),

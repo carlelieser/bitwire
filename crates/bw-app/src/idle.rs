@@ -118,8 +118,7 @@ impl Engine {
     /// out the streak's delay unless a change comes first.
     async fn after_failed_read(&self, streak: &mut Streak, error: &AppError, changes: &mut Changes) {
         if let Some(warning) = streak.fail(error) {
-            // No log writer listening is no reason to stop looking.
-            let _ = self.core.warnings.send(warning);
+            self.core.warnings.send(warning);
         }
         self.until_changed_within(streak.retry_after(), changes).await;
     }

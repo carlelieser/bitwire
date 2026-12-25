@@ -45,3 +45,4 @@ pub mod torrent;
 pub mod trusted_time;
 pub mod units;
 pub mod validator;
+pub mod warning;

@@ -40,7 +40,7 @@ impl Engine {
             clock: Arc::clone(&jobs.clock),
             readings,
             random: Arc::clone(&self.core.shared.random),
-            warnings: self.core.warnings.clone(),
+            warnings: self.core.warnings.sender(),
             rebuilds: self.core.rebuilds.clone(),
         }
     }

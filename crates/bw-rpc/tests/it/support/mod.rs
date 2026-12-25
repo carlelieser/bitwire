@@ -11,17 +11,21 @@ use bw_core::api::{Id, Request, Response, frame_header, frame_len};
 use bw_core::ports::{DomainEvent, DrivesPort, EventSink, PluginsPort};
 use bw_rpc::{Bounds, ServerConfig, serve_connection};
 use bw_testkit::fakes::{FakeDrives, MemoryCredentials, MemoryState, MemoryStorage, PausedClock};
-use serde_json::{Value, json};
+use serde_json::Value;
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
 use tokio::sync::broadcast;
 
 mod example;
 pub mod keyed;
+mod messages;
 pub mod raw;
 
 pub use example::{BAD, Example, HANGING, MOVED, QUIETING, SLOW, UNSIZED};
+pub use messages::{hello, options_only};
 
 pub const TOKEN: &str = "0123456789abcdef";
+/// The schema the server says its store is at.
+pub const SCHEMA_VERSION: u32 = 28;
 pub const URL: &str = "https://example.com/file.bin";
 /// Longer than any wait a test sets up. The tests run on paused time, which
 /// moves only once every task waits, so the bound passes only when nothing
@@ -34,16 +38,6 @@ impl EventSink for Broadcast {
     fn publish(&self, event: DomainEvent) {
         let _ = self.0.send(event);
     }
-}
-
-/// A request view's options alone: the tests of options leave the method
-/// and the last response to their own.
-pub fn options_only(mut request: Value) -> Value {
-    if let Some(fields) = request.as_object_mut() {
-        fields.remove("method");
-        fields.remove("lastResponse");
-    }
-    request
 }
 
 pub struct Peer {
@@ -119,6 +113,7 @@ pub async fn boot(protocol: Arc<Example>, storage: Arc<MemoryStorage>, setup: Se
     Arc::new(ServerConfig {
         token: TOKEN.into(),
         engine_version: "9.9.9".into(),
+        schema_version: SCHEMA_VERSION,
         engine,
         events: Arc::new(move || sender.subscribe()),
         shutdown: tokio::sync::watch::Sender::new(false),
@@ -300,8 +295,4 @@ impl Peer {
 
 fn no_plugins() -> Arc<dyn PluginsPort> {
     Arc::new(bw_testkit::fakes::NoPlugins::default())
-}
-
-pub fn hello(token: &str, versions: &[u32]) -> Value {
-    json!({ "token": token, "client": { "name": "test", "version": "0" }, "versions": versions })
 }

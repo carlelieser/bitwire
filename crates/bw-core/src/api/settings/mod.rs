@@ -8,12 +8,14 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 mod categories;
+mod diagnosed;
 mod not_private;
 mod patch;
 mod text;
 mod view;
 
 pub use categories::CategorySetting;
+pub use diagnosed::{Diagnosed, SETTING_DIAGNOSTICS, diagnosed};
 pub use not_private::{CONFIG_NOT_PRIVATE_HINT, config_not_private_warning};
 pub use view::{
     CategoriesSettings, ChecksumSettings, ClipboardSettings, ConnectionsSettings, EngineSettings,
