@@ -81,7 +81,7 @@ describe("insecure hosts", () => {
     expect(patches).toEqual([]);
   });
 
-  it("keeps the typed host and answers the engine's reason, for the question to show, when it refuses", async () => {
+  it("keeps the typed host and answers the engine's reason, with no key, under the row's label, for the question to show, when it refuses", async () => {
     const message = "tls.insecure_hosts entry 1 is not a host name or IP address";
     const { editor } = subject([], () => Promise.reject(new EngineError({ code: 1104, message, data: { kind: "invalid_input" } })));
     editor.setText("999.1.1.1");
@@ -89,7 +89,7 @@ describe("insecure hosts", () => {
     const refusal = await editor.add("999.1.1.1");
 
     expect(editor.text()).toBe("999.1.1.1");
-    expect(refusal).toBe(message);
+    expect(refusal).toBe("Bitwire couldn't save Skip certificate checks for: entry 1 is not a host name or IP address.");
     expect(editor.problem()).toBeUndefined();
   });
 

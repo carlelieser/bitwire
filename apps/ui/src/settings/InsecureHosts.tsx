@@ -33,7 +33,6 @@ export function InsecureHostsSetting(props: { engine: EngineSettingsStore; label
             confirm="Skip checks"
             busy={message("settings-skipping")}
             isHeld={true}
-            isFocusReturned={true}
             onClose={editor.cancel}
             onConfirm={() => editor.add(host)}
           />

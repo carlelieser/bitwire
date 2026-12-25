@@ -17,16 +17,16 @@ const SENTINEL: &str = "S3NT1NEL";
 /// The lines the shell writes, once `logged` writes here, and a signal
 /// each write gives.
 #[derive(Clone, Default)]
-struct Captured(Arc<Mutex<Vec<u8>>>, Arc<Notify>);
+pub(super) struct Captured(Arc<Mutex<Vec<u8>>>, Arc<Notify>);
 
 impl Captured {
-    fn start() -> Self {
+    pub(super) fn start() -> Self {
         let captured = Self::default();
         logged::write_to(Box::new(captured.clone()));
         captured
     }
 
-    fn lines(&self) -> Vec<String> {
+    pub(super) fn lines(&self) -> Vec<String> {
         let bytes = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         String::from_utf8_lossy(&bytes)
             .lines()

@@ -16,8 +16,18 @@ export interface EngineInfo {
 }
 
 /** What the shell found out about why the engine did not start. */
-/** `notStopped`: a restart whose stop failed, the engine and its session kept (A-5). */
-export type FailureReason = "other" | "invalidConfiguration" | "invalidSettings" | "invalidPolicy" | "newerData" | "notStopped";
+/** `notStopped`: a restart whose stop failed, the engine and its session kept (A-5). `engineKeepsStopping`: three failures in a row, the last a session that ended soon after it connected, with no cause text (#604). */
+export type FailureReason = "other" | "invalidConfiguration" | "invalidSettings" | "invalidPolicy" | "newerData" | "notStopped" | "engineKeepsStopping";
+
+/** How the engine's last session ended, from the shell's own wait on the process: `unknown` when the shell did not start that engine (#604). */
+export type EndedBy = { kind: "exit"; code: number } | { kind: "signal"; signal: string } | { kind: "unknown" };
+
+/** What Start failed tells of an engine that keeps stopping. */
+export interface KeepsStopping {
+  endedBy?: EndedBy;
+  /** A crash report was saved for the engine's last run. */
+  hasCrashReport?: boolean;
+}
 
 /** What happened to the connection every window shares. */
 export type EngineChange =
@@ -27,7 +37,7 @@ export type EngineChange =
   /** Start failed, which only the shell says; `generation` is the last connection's it opened (#433). */
   | StartFailure;
 
-export interface StartFailure {
+export interface StartFailure extends KeepsStopping {
   kind: "failed";
   cause: string;
   reason?: FailureReason;

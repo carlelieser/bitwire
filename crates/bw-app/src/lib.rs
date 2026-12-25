@@ -88,7 +88,7 @@ pub use duplicates::Duplicate;
 pub use edit::JobChange;
 pub use effective::{ProxyKeys, Settings};
 pub use engine::Engine;
-pub use error::{AppError, ConfigRefusal};
+pub use error::{AppError, ConfigRefusal, FolderRefusal};
 pub use jobs::Placement;
 pub use link_logins::LoginWarning;
 pub use live::{ConnectionInfo, ConnectionStatus, OpenConnections, Segments};

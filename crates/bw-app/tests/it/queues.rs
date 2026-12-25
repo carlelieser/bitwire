@@ -123,7 +123,7 @@ async fn queues_list_default_first_and_refuse_bad_values() {
     for queue in refused {
         let result = fixture.engine.create_queue(queue.clone()).await;
         assert!(
-            matches!(result, Err(AppError::InvalidInput(_))),
+            matches!(result, Err(AppError::InvalidInput(_) | AppError::Folder(_))),
             "{queue:?} gave {result:?}"
         );
     }

@@ -9,6 +9,30 @@ use std::path::Path;
 
 use crate::{Maker, Native, Object, Verdict, decide, repair_with};
 
+/// What a thing's access list says of others' writes, read for
+/// `config.toml` only: a list that lets someone not trusted change it is
+/// refused, never removed, as what it holds may be theirs (A-167, #648).
+/// The data folder's lists are always removed instead.
+pub(crate) trait ListedWriters {
+    fn lets_others_write_by_list(&self, path: &Path) -> bool;
+}
+
+#[cfg(unix)]
+impl ListedWriters for Native {
+    fn lets_others_write_by_list(&self, path: &Path) -> bool {
+        let list = crate::acl_native::access_list(path);
+        crate::list_lets_others_write(&list, crate::unix::effective_uid(), self)
+    }
+}
+
+/// Windows's list is the protection itself, read with the thing.
+#[cfg(windows)]
+impl ListedWriters for Native {
+    fn lets_others_write_by_list(&self, _: &Path) -> bool {
+        false
+    }
+}
+
 /// What the folder `config.toml` is read from is to Bitwire.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConfigFolder {
@@ -48,7 +72,7 @@ pub fn ensure_config_private(file: &Path, folder: ConfigFolder) -> Result<Config
 }
 
 pub(crate) fn ensure_config_with(
-    maker: &impl Maker,
+    maker: &(impl Maker + ListedWriters),
     file: &Path,
     folder: ConfigFolder,
 ) -> Result<ConfigState, ConfigPart> {
@@ -70,9 +94,9 @@ pub(crate) fn ensure_config_with(
 
 /// Whether the thing at `path` is private, once repaired if it was the
 /// user's and only readable by others; refused as `part` when others could
-/// change it. One that cannot be read is not private, and its read says
+/// change it, by its mode or its list. One that cannot be read is not private, and its read says
 /// why after.
-fn is_kept(maker: &impl Maker, path: &Path, part: ConfigPart) -> Result<bool, ConfigPart> {
+fn is_kept(maker: &(impl Maker + ListedWriters), path: &Path, part: ConfigPart) -> Result<bool, ConfigPart> {
     let object = match part {
         ConfigPart::File => Object::File,
         ConfigPart::Folder => Object::Folder,
@@ -83,6 +107,9 @@ fn is_kept(maker: &impl Maker, path: &Path, part: ConfigPart) -> Result<bool, Co
     let Ok(found) = maker.folder(path, &protection) else {
         return Ok(false);
     };
+    if maker.lets_others_write_by_list(path) {
+        return Err(part);
+    }
     match decide(found) {
         Verdict::Refuse | Verdict::Changeable => Err(part),
         Verdict::Leave => Ok(true),

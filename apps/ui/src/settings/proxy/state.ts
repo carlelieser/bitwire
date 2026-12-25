@@ -6,7 +6,7 @@ import { createEffect } from "solid-js";
 
 import type { ProxyMode, SettingsPatchParams, SettingsView } from "../../engine/rpc.gen";
 import type { EngineSettingsStore } from "../engine";
-import { holdOf, storedKeys, type TypedProxy } from "./hold";
+import { holdOf, type ProxyHold, storedKeys, type TypedProxy } from "./hold";
 import { type ProxyKeys, proxyKeysOf } from "./keys";
 import { proxyActions } from "./proxyActions";
 import { isComplete } from "./manual";
@@ -47,6 +47,25 @@ function heldOf(changes: SettingsPatchParams): TypedProxy {
   return held;
 }
 
+/** The store as Type and Resolve DNS see it: their change waits for host and port while either is missing. */
+function heldStoreOf(engine: EngineSettingsStore, hold: ProxyHold): EngineSettingsStore {
+  return {
+    ...engine,
+    view: () => {
+      const view = engine.view();
+      return view === undefined ? undefined : withHeld(view, hold.typed());
+    },
+    patch: async (changes) => {
+      if (isComplete({}, storedKeys(engine))) {
+        hold.drop(heldOf(changes));
+        return engine.patch(changes);
+      }
+      hold.remember(heldOf(changes));
+      return undefined;
+    },
+  };
+}
+
 /**
  * The section's state. Choosing Manual while the host or the port is not saved
  * keeps the earlier mode in force and the choice; the host, port, Type, and
@@ -60,31 +79,16 @@ export function createProxyState(engine: EngineSettingsStore) {
     return view === undefined ? undefined : proxyKeysOf(withHeld(view, hold.typed()));
   };
   const mode = (): ProxyMode => keys()?.mode ?? "system";
-  const isHolding = () => hold.wantsManual() && mode() !== "manual";
+  const isHolding = () => hold.isManualChosen() && mode() !== "manual";
   const shownMode = (): ProxyMode => (isHolding() ? "manual" : mode());
   const refusals = createRefusals((field) => isFieldShown(field, shownMode(), keys()));
-  createEffect(() => mode() === "manual" && hold.setWantsManual(false));
+  createEffect(() => mode() === "manual" && hold.setManualChosen(false));
   createEffect(() => engine.resets() > 0 && refusals.clear());
   const actions = proxyActions({ engine, hold, refusals, keys, mode, isHolding });
   const isSaved = () => isComplete({}, storedKeys(engine));
-  /** The store as Type and Resolve DNS see it: their change waits for host and port while either is missing. */
-  const heldEngine: EngineSettingsStore = {
-    ...engine,
-    view: () => {
-      const view = engine.view();
-      return view === undefined ? undefined : withHeld(view, hold.typed());
-    },
-    patch: async (changes) => {
-      if (isSaved()) {
-        return engine.patch(changes);
-      }
-      hold.remember(heldOf(changes));
-      return undefined;
-    },
-  };
   return {
     keys,
-    heldEngine,
+    heldEngine: heldStoreOf(engine, hold),
     shownMode,
     /** Manual is shown but the proxy has no host or no port saved yet. */
     isMissing: () => shownMode() === "manual" && keys() !== undefined && !isSaved(),

@@ -20,7 +20,7 @@ use super::support::{FakeDesk, app_stopped_by, connect, engine};
 use super::updating::{generation, with_a_stop_that_fails};
 
 /// Each `engine-state` every window is told, as `{ kind, … }`.
-fn engine_states(app: &App<MockRuntime>) -> Arc<Mutex<Vec<Value>>> {
+pub(super) fn engine_states(app: &App<MockRuntime>) -> Arc<Mutex<Vec<Value>>> {
     let told: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::default());
     let heard = Arc::clone(&told);
     app.listen_any("engine-state", move |event| {
@@ -62,7 +62,7 @@ async fn a_restart_whose_stop_fails_is_told_restarting_then_connected_again_on_t
 
 /// An update kept, which installs nothing: what is asked of it.
 #[derive(Default)]
-struct FakeKept {
+pub(super) struct FakeKept {
     installed: AtomicUsize,
 }
 

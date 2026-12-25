@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+
+import { EngineError } from "../engine/errors";
+import type { SettingsPatchParams } from "../engine/rpc.gen";
+import { SETTING_DEFAULTS } from "../preview/settings";
+import { describeRefusal, describeSetupRefusal } from "./engine";
+import { SETTING_KEYS, settingLabel, withoutKeys } from "./settingKeys";
+
+const refusal = (key: string, shape: "path" | "field" | "none") => {
+  const data = shape === "none" ? ({ kind: "invalid_input" } as const) : ({ kind: "invalid_input", [shape]: key } as const);
+  return new EngineError({ code: 1104, message: `${key} cannot be that`, data });
+};
+
+describe("every setting the engine keeps", () => {
+  it("is listed, so a new one cannot be added without saying whether Settings shows it", () => {
+    expect([...SETTING_KEYS].sort()).toEqual(Object.keys(SETTING_DEFAULTS).sort());
+  });
+
+  it.each(SETTING_KEYS)("%s: a refusal of it names no key, however the engine points at it", (key) => {
+    const changes = { [key]: null } as unknown as SettingsPatchParams;
+    for (const shape of ["path", "field", "none"] as const) {
+      const text = describeRefusal(refusal(key, shape), changes);
+      expect(text, `${shape}`).not.toContain(key);
+      expect(text, `${shape}`).not.toMatch(/\b[a-z]+\.[a-z_]+\b(?= )/);
+      const label = settingLabel(key);
+      if (key === "storage.default_dir" && shape === "field") {
+        expect(text).toBe("Bitwire couldn't use that folder: cannot be that.");
+      } else if (label !== undefined) {
+        expect(text).toBe(`Bitwire couldn't save ${label}: cannot be that.`);
+      } else {
+        expect(text).toBe("cannot be that.");
+      }
+      expect(describeSetupRefusal(refusal(key, shape), changes).text).not.toContain(key);
+    }
+  });
+});
+
+describe("the engine's reason without keys", () => {
+  it("drops a key, a category's place in a list, and the closing period", () => {
+    expect(withoutKeys("categories.user[2].folder is not an existing folder.")).toBe("is not an existing folder");
+    expect(withoutKeys("connections.per_job must not exceed connections.per_host")).toBe("must not exceed");
+  });
+});
+
+describe("a refusal of a value", () => {
+  it("shows the field's own message, never the key: a number reads as its range", () => {
+    const data = { kind: "invalid_input", path: "connections.per_job", allowed: { name: "wholeNumber", min: 1, max: 32 } } as const;
+    const error = new EngineError({ code: 1104, message: "connections.per_job must be from 1 to 32", data });
+
+    expect(describeRefusal(error, { "connections.per_job": 99 })).toBe("Enter a whole number from 1 to 32.");
+  });
+});

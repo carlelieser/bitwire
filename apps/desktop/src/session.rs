@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 
+use bw_core::ports::ClockPort;
 use bw_rpc_client::Client;
-use serde::Serialize;
 use serde_json::Value;
 use tauri::async_runtime::JoinHandle;
 use tauri::{AppHandle, Manager, Runtime, State};
@@ -13,16 +13,19 @@ use crate::call_failure::{CallFailure, Rejection};
 use crate::link::{self, EngineInfo, Failure, Folders};
 use crate::tray;
 use crate::update::{self, Kept, KeptPackage, Updates};
-use crate::{crash_reports, notify, settings_file};
+use crate::{crash_reports, notify};
 
 mod calls;
 mod change;
 mod current;
+pub mod defaults;
 pub mod events;
 mod learning;
 mod restarting;
 mod slot;
+mod starting;
 mod stopping;
+mod stops;
 
 pub use calls::{call, request, settings};
 use change::{Change, announce};
@@ -32,7 +35,10 @@ pub use learning::settings_learned;
 use restarting::Restarts;
 pub use restarting::{restart, stop, update, update_from};
 pub use slot::{Held, OnClient, Slot};
+pub use starting::{LinkStart, StartEngine, Starting};
 pub use stopping::{LinkStop, StopEngine, Stopping};
+use stops::ended;
+pub use stops::{EndedBy, KeepsStopping};
 
 use learning::learn_settings;
 
@@ -45,10 +51,14 @@ pub struct Connection {
     /// The engine process this shell started, kept past its session so its
     /// exit is collected once it stops.
     engine: Mutex<Option<link::Started>>,
+    starter: Box<dyn StartEngine>,
     stopper: Box<dyn StopEngine>,
     restarts: Restarts,
     /// What every window was last told of the session.
     current: Current,
+    /// The shell's monotonic clock, which times how long a session stayed
+    /// connected (#604).
+    clock: Arc<dyn ClockPort>,
 }
 
 impl Connection {
@@ -59,13 +69,24 @@ impl Connection {
 
     /// As [`Connection::new`], with the engine stopped by `stopper`.
     pub fn stopped_by(folders: Option<Folders>, stopper: Box<dyn StopEngine>) -> Self {
+        Self::with_engine(folders, Box::new(LinkStart), stopper)
+    }
+
+    /// As [`Connection::new`], with the engine started by `starter` and stopped by `stopper`.
+    pub fn with_engine(
+        folders: Option<Folders>,
+        starter: Box<dyn StartEngine>,
+        stopper: Box<dyn StopEngine>,
+    ) -> Self {
         Self {
             folders,
             session: Slot::default(),
             engine: Mutex::default(),
+            starter,
             stopper,
             restarts: Restarts::default(),
             current: Current::default(),
+            clock: Arc::new(link::TokioClock),
         }
     }
 
@@ -168,41 +189,6 @@ pub async fn engine_restart<R: Runtime>(app: AppHandle<R>) -> Result<SessionInfo
     restart(&app).await
 }
 
-/// What the page needs once the engine runs on its default settings.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DefaultStart {
-    info: SessionInfo,
-    /// The name `config.toml` was given, in its own folder.
-    saved_as: String,
-}
-
-/// Starts the engine without the `config.toml` it refused, which is set
-/// aside under another name for this start and every one after it.
-#[tauri::command]
-pub async fn engine_start_with_default_settings<R: Runtime>(
-    app: AppHandle<R>,
-) -> Result<DefaultStart, Failure> {
-    let connection = app.state::<Connection>();
-    let mut session = connection.session.lock().await;
-    let folders = connection.folders()?;
-    let aside = settings_file::set_aside(&folders.config, &folders.data, &settings_file::today())?;
-    announce(&app, Change::Restarting);
-    match open(&app, &mut session).await {
-        Ok(info) => Ok(DefaultStart {
-            info,
-            saved_as: aside.saved_name(),
-        }),
-        Err(mut failure) => {
-            if let Err(error) = aside.put_back() {
-                failure.cause = format!("{} {error}", failure.cause);
-            }
-            announce(&app, Change::Failed(numbered(&connection, failure.clone())));
-            Err(failure)
-        }
-    }
-}
-
 /// The window words a failure from its values (FEATURES §5 "Engine errors").
 #[tauri::command]
 pub async fn engine_call<R: Runtime>(
@@ -227,8 +213,9 @@ async fn open<R: Runtime>(
 ) -> Result<SessionInfo, Failure> {
     let connection = app.state::<Connection>();
     let folders = connection.folders()?;
+    session.attempt();
     let data_dir = folders.data.clone();
-    let (client, info, engine) = link::open_owned(&folders, &link::engine_binary()).await?;
+    let (client, info, engine) = connection.starter.start(&folders).await?;
     let mut kept = connection.engine.lock().await;
     *kept = link::kept(kept.take(), engine);
     drop(kept);
@@ -270,14 +257,17 @@ fn session_info(connection: &Connection, open: &Session) -> SessionInfo {
     }
 }
 
-/// Start failed for `failure`, with the generation of the last connection opened.
+/// Start failed for `failure`, with the generation of the last start attempt.
 fn numbered(connection: &Connection, failure: Failure) -> StartFailed {
     StartFailed {
         failure,
         generation: connection.session.generation(),
+        stops: None,
     }
 }
 
+/// Ends the session for a stop that was asked for, which does not count
+/// toward Start failed.
 fn close<R: Runtime>(app: &AppHandle<R>, session: &mut Held<'_, Session>) {
     if session.take().is_some() {
         announce(app, Change::Stopped);

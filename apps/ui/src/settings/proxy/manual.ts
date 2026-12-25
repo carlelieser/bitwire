@@ -4,13 +4,6 @@ import type { SettingsPatchParams } from "../../engine/rpc.gen";
 import type { TypedProxy } from "./hold";
 import type { ProxyKeys } from "./keys";
 
-const SETTING_OF = {
-  host: "proxy.manual.host",
-  port: "proxy.manual.port",
-  kind: "proxy.manual.type",
-  isRemoteDns: "proxy.remote_dns",
-} as const;
-
 /** Whether the proxy has a host and a port, saved or in `typed`. */
 export function isComplete(typed: TypedProxy, keys: ProxyKeys | undefined): boolean {
   const hasHost = typed.host !== undefined || keys?.host !== undefined;
@@ -30,12 +23,18 @@ export function manualChange(typed: TypedProxy, held: TypedProxy, keys: ProxyKey
   if (!isComplete(all, keys)) {
     return undefined;
   }
-  const change: Record<string, unknown> = {};
-  for (const [name, setting] of Object.entries(SETTING_OF)) {
-    const value = all[name as keyof TypedProxy];
-    if (value !== undefined) {
-      change[setting] = value;
-    }
+  const change: SettingsPatchParams = {};
+  if (all.host !== undefined) {
+    change["proxy.manual.host"] = all.host;
   }
-  return change as SettingsPatchParams;
+  if (all.port !== undefined) {
+    change["proxy.manual.port"] = all.port;
+  }
+  if (all.kind !== undefined) {
+    change["proxy.manual.type"] = all.kind;
+  }
+  if (all.isRemoteDns !== undefined) {
+    change["proxy.remote_dns"] = all.isRemoteDns;
+  }
+  return change;
 }

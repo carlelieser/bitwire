@@ -105,8 +105,9 @@ not work. Seeding and scheduler windows (F-3.5) are work once built.
 - A connection counts as a client from the moment it is accepted, before
   `api.hello`, until it closes; a call in progress, such as `job.add`,
   keeps its connection open, so its work is stored before its client
-  stops counting. So any process of the same user that holds a connection
-  open keeps the engine running, whether or not it ever says hello.
+  stops counting. The engine closes a connection that has not completed
+  `api.hello` within 10 s (§9.2), so any process of the same user that
+  holds a connection open after its hello keeps the engine running.
 - The server decides between accepts and reads the client count last, so
   no connection is accepted once it has decided. A client still connecting
   then is refused: the endpoint is gone, or the connection the engine had
@@ -2262,6 +2263,9 @@ JSON-RPC 2.0. Local IPC frames each message with a 4-byte big-endian length
 a connection **MUST** be `api.hello { token, client, versions }`; the engine
 answers with the selected API version (currently `1`), its own version, the
 connection's scope, and `methods`, or fails with `version_unsupported`.
+The engine closes a connection on which no `api.hello` has succeeded
+within 10 s of its accept, on every platform; a refused hello does not
+stop that wait.
 `methods` is the sorted names of every method the engine serves on this
 connection's scope, taken from the router's own table (generated, so it
 cannot drift). At most 256 entries.
@@ -3389,9 +3393,9 @@ the frame limit (§9.2).
 | 1101 | `not_found`           | Unknown job, queue, plugin, token, or open undo      |
 | 1102 | `invalid_state`       | Transition not allowed from the current state        |
 | 1103 | `duplicate`           | Input matches an existing job (`data.jobId`)         |
-| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`, or a sign-in's, with `data.error.challenge`, as on a failed job); a refused request option, connection limit, or conflict policy (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `credentials`, `maxConnections`, `conflict`, for `job.add` also `answers` and `stepOptions` (a plugin's values, [PLUGINS §7.5](PLUGINS.md#75-client-contract)), and for `job.refreshSource` also `answers`; `data.path`, where it is in the params, or the saved option's name); a setting a variable, a flag, or the managed policy fixes (`data.locked`: `{ key, layer }`, the layer being `environment`, `flag`, or `policy`); a refused speed limit (`data.field`: `download`, `downloadLimit` (a queue's or a job's; a job's also has `data.path`), `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`); a refused `history.retention` (`data.field`: `history.retention`; `data.rule`: `{ name: "notARetention" }`, `{ name: "notACount" }`, or `{ name: "tooLarge" }` / `{ name: "tooSmall" }` with `range: { unit, min, max }`, `unit` being `days` or `items`); a refused category (`data.field`: `category`, `categories.builtin`, `categories.user`; `data.path`, where it is: `options.category`, `inputs[1].category`, `category`, `filter.category`, `categories.user[2].name`); a refused value of any other setting whose rule is a choice or a range (`data.path`: the key, such as `connections.per_job`; `data.allowed`: `{ name: "oneOf", values }`, `{ name: "wholeNumber", min, max }`, `{ name: "size", min, max }` in bytes, or `{ name: "duration", min, max }` in milliseconds); a link or folder longer than a job's may be, or a link whose host is longer than any name can be (`data.field`: `input`, `directory`, or `host`; `data.path`, where it is: `inputs[3]`, `inputs[3].input`, `options.directory`, `input`, `directory`; `data.size`: `{ bytes, maxBytes }`; §9.2); a folder inside a torrent's tree (`data.field`: `directory`, with `data.jobId` naming the torrent; `data.path`: `options.directory`, or `inputs[1]` for a row whose category chose its folder, as for a folder too long) |
+| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`, or a sign-in's, with `data.error.challenge`, as on a failed job); a refused request option, connection limit, or conflict policy (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `credentials`, `maxConnections`, `conflict`, for `job.add` also `answers` and `stepOptions` (a plugin's values, [PLUGINS §7.5](PLUGINS.md#75-client-contract)), and for `job.refreshSource` also `answers`; `data.path`, where it is in the params, or the saved option's name); a setting a variable, a flag, or the managed policy fixes (`data.locked`: `{ key, layer }`, the layer being `environment`, `flag`, or `policy`); a refused speed limit (`data.field`: `download`, `downloadLimit` (a queue's or a job's; a job's also has `data.path`), `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`); a refused `history.retention` (`data.field`: `history.retention`; `data.rule`: `{ name: "notARetention" }`, `{ name: "notACount" }`, or `{ name: "tooLarge" }` / `{ name: "tooSmall" }` with `range: { unit, min, max }`, `unit` being `days` or `items`); a refused category (`data.field`: `category`, `categories.builtin`, `categories.user`; `data.path`, where it is: `options.category`, `inputs[1].category`, `category`, `filter.category`, `categories.user[2].name`); a refused value of any other setting whose rule is a choice or a range (`data.path`: the key, such as `connections.per_job`; `data.allowed`: `{ name: "oneOf", values }`, `{ name: "wholeNumber", min, max }`, `{ name: "size", min, max }` in bytes, or `{ name: "duration", min, max }` in milliseconds); a link or folder longer than a job's may be, or a link whose host is longer than any name can be (`data.field`: `input`, `directory`, or `host`; `data.path`, where it is: `inputs[3]`, `inputs[3].input`, `options.directory`, `input`, `directory`; `data.size`: `{ bytes, maxBytes }`; §9.2); a refused folder, from the engine's own check on the system it runs on (`data.field`: `directory` for the add's, a queue's, or a job's folder, `storage.default_dir` for the download folder, `categories.builtin` or `categories.user` for a category's, with `data.path` as for any category; `data.rule`: `{ name: "notAbsolute" }`, `{ name: "notFound" }`, `{ name: "notADirectory" }`, or `{ name: "notWritable" }`; a client words it from the rule alone, never from the message; a folder too long stays `data.size`; `backupDisk` and `notPrivateCapable` join the rules when the engine refuses for them); a folder inside a torrent's tree (`data.field`: `directory`, with `data.jobId` naming the torrent; `data.path`: `options.directory`, or `inputs[1]` for a row whose category chose its folder, as for a folder too long) |
 | 1201 | `unsupported_locator` | No adapter handles the input; or its host is an unspecified address (`0.0.0.0`, `::`, `::ffff:0.0.0.0`), which names no host (`data.rule` `{ "name": "unspecifiedAddress" }`, §12.3); or it names, or could reach, a file on another machine: a UNC path in either slash, any device or NT object path other than a verbatim one on a local drive's root, `\\?\X:\` with backslashes and no `.` or `..` segment (so `\\.\`, `//?/`, `\??\`, `\\?\UNC\` and `\\?\GLOBALROOT\` are refused), a `file:` URL with a host other than `localhost` or one the URL parser refuses (a port or a login), or a path on a drive the system does not call local, a mapped network drive or one it cannot place (`data.rule` `{ "name": "networkPath" }`, `data.path` the link's place in the params; refused by every call that takes a link before anything opens it, #464); or a download folder on another machine, by the same check, named by a connection other than `admin` (`job.add` and `job.previewNames` at `options.directory`, `job.update`, `queue.create` and `queue.update` at `directory`, rule `networkPath`). Only an `admin` connection, the app's own window or the CLI, may choose such a folder, and settings and queues keep theirs; a folder a file or page supplies reaches the engine only through such a call, and a plugin names none (its `add-job` is refused), #511. `fs.freeSpace` never measures such a folder: it answers `{ "freeBytes": null, "reason": "networkPath" }` without opening anything. A saved job whose link the check refuses, as a row stored before #464 can hold, fails as the engine starts, and again whenever it runs, as `no_source` / `network_path`, never opened (#511) |
-| 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `is_folder`, `unknown_part`, `other`); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the store holds the key in a form it cannot hand back, such as two matching entries or one that is not text, or the key is malformed); a database that fails while the key is looked up is `internal` |
+| 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `is_folder`, `not_a_directory`, `unknown_part`, `other`); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the store holds the key in a form it cannot hand back, such as two matching entries or one that is not text, or the key is malformed); a database that fails while the key is looked up is `internal` |
 | 1401 | `plugin`              | Plugin fault, rejected package, or a refusal of the plugin's own (`on-settings-changed`, `on-action`, or `ui.options` returning an error; the plugin's words are `message`, `data.pluginId` names it) |
 | 1402 | `capability_denied`   | Plugin lacks a required capability                   |
 | 1501 | `busy`                | Engine is shutting down or migrating                 |
@@ -4074,16 +4078,19 @@ deltas rather than full snapshots:
   duration.
 - The shell connects to the engine with `bw-rpc-client`; the web view talks
   only to the shell through Tauri commands, never directly to the socket.
-- Connection generations (#373). The shell numbers each engine connection
-  it opens, its generation: 1 for the first in each run of the shell and
-  one more for each after it, so a number never repeats or goes back; a
-  start that fails numbers nothing. `engine_connect`, `engine_restart`, and
+- Connection generations (#373, #656). The shell numbers each start
+  attempt, whether it fails or opens a connection: 1 for the first in each
+  run of the shell and one more for each after it, so a number never
+  repeats or goes back, and one counter does it. A connection keeps its
+  attempt's number, and a start that fails carries the number of its
+  attempt, so two failures with no connection between them never share
+  one. `engine_connect`, `engine_restart`, and
   each `connected` change give it beside the engine's hello, as
   `generation`. Every failed `engine_call` carries the generation of the
   connection it was sent on, taken when the call took the session's
   client, never when it failed. A call made while no session is open fails
   `notConnected` at once, as before, with the generation of the last
-  connection opened (0 before the first); one made while a session opens
+  start attempt (0 before the first); one made while a session opens
   waits for it and is sent on it. A generation ends, and its pending calls
   are rejected, only when its connection has actually closed; a live
   connection's calls are never cancelled. So the shell gives a session up
@@ -4173,15 +4180,40 @@ deltas rather than full snapshots:
   the API versions the shell's hello offers.
 - Start failed is the shell's (#433). The shell keeps what it last told
   every window in `engine-state`, and it alone says `failed`, with the
-  cause, its `reason`, and the generation of the last connection opened (0
+  cause, its `reason`, and the generation of its start attempt (0
   before the first). A first start that fails, or a restart's, is Start
   failed at once; once a session has ended, while the windows reconnect
-  after 1, 2 and 4 s, the third start in a row to fail is. With no session
-  open, `engine_connect` answers with that state, and tries no start while
-  it is Start failed: `{ kind: "failed", cause, reason, generation }`, or
-  `{ kind: "stopped", generation }` while a session has ended and fewer
-  than three starts have failed since. So a window opened during Start
-  failed starts in it, and every window leaves it when told `connected`.
+  after 1, 2 and 4 s, the third failure in a row is (#604). A failure is a
+  start that fails, or a session that ends by itself (its connection
+  breaks) less than 60 s after it was told connected; a session connected
+  for 60 s starts the count again. The 60 s is measured on the shell's
+  monotonic clock, and failed starts have no time window, so a start that
+  is slow to fail still counts as one. A stop that was asked for (Quit,
+  **Restart engine**, an update) neither counts nor starts the count
+  again; nor does Start failed itself, so a session after it that ends as
+  soon is Start failed again. A person's own action starts the count again
+  (#652): pressing **Restart engine**, on Start failed or in a banner,
+  from any window, and **Start with default settings** that starts the
+  engine (`started`) each set the count to 0 before the start it begins,
+  so that start gets the full sequence again (restarts after 1, 2 and 4 s,
+  and Start failed after 3 failures in a row), and a single early end after
+  the press is not Start failed at once. A press that is skipped or
+  refused leaves the count as it was. The shell's own automatic restarts
+  never reset it. When the third failure is a session's end,
+  Start failed takes its cause from it: `reason: "engineKeepsStopping"`,
+  no cause text, `endedBy` (`{ kind: "exit", code }`, `{ kind: "signal",
+  signal }` with the system's name such as `SIGSEGV`, or `{ kind:
+  "unknown" }` when the shell did not start that engine or it did not exit
+  within 5 s) from the shell's own wait on the process, and
+  `hasCrashReport`, whether that process saved a crash report in the data
+  folder's `crashes`. Otherwise the cause is the failed start's. The
+  session's slot stays held until that is told, so no start is tried
+  meanwhile. With no session open, `engine_connect` answers with that
+  state, and tries no start while it is Start failed: `{ kind: "failed",
+  cause, reason, generation }`, or `{ kind: "stopped", generation }` while
+  a session has ended and fewer than three failures in a row have come
+  since. So a window opened during Start failed starts in it, and every
+  window leaves it when told `connected`.
   No window sets `failed` from its own reconnect or restart: a reconnect
   that gives up waits for the shell's word, a refused restart only says so
   when its stop failed (`notStopped`), and a window takes `failed` or
@@ -4670,12 +4702,18 @@ is the empty list.
 
 **`config.toml` is checked before it is read (A-167, #399).** It may send
 traffic elsewhere, so a file others could change (on Unix others' or a
-foreign group's write bit, or an access list as §9.1 reads it; on Windows an
-allowing entry with a right to change it) refuses the start with 83, marked
+foreign group's write bit, or an access list that lets someone not trusted
+change it: on Linux a named user's or group's entry with `w`, whatever the
+mask, for anyone but the user, root or the user's own private group; on
+macOS an allowing entry with a right that changes it, as §9.1 reads a folder
+above; a list that cannot be read counts as one; on Windows an allowing
+entry with a right to change it) refuses the start with 83, marked
 `target: config`, `part: file`, and is left as it is. Bitwire's own folder for
 it, the platform's `<config dir>/Bitwire` (`bitwire` on Linux) when that is
 not the data folder, is checked by the same rule, `part: folder`, and made
-owner-only when others may only read it; any other folder, one
+owner-only when others may only read it. A list whose entries only read, and
+a default list, are removed with the repair; one that lets others change the
+file is never removed, unlike the data folder's (#648); any other folder, one
 `--config-dir` names or a shared one such as `/etc`, is never changed. A file
 others may only read is made owner-only; if that fails it is still read, and
 `bitwired` writes the typed warning `config_not_private`, which has no words
@@ -4769,6 +4807,24 @@ the refusal from the first line only, and only when it is the marked
 one, and words it itself; no other line is ever taken for the refusal
 (the CLI shows them with `-v`). A kind a client does not know is read as
 an unknown refusal, with its reason kept.
+
+**Start with default settings acts only on the failed start it was pressed
+against (#462).** The window sends `seenGeneration`, the generation of the
+Start failed it shows (§10.1). The shell decides under the start lock, the
+one that serialises starts and restarts, before it touches `config.toml`:
+
+| State under the lock | What the shell does | Reply to the window that pressed it |
+| --- | --- | --- |
+| A session is connected, of any generation (another window started the engine) | Nothing: `config.toml` is untouched and no call is cut; the window joins the running engine as on a reconnect | `skipped: connected` |
+| Still the Start failed of `seenGeneration` | Sets `config.toml` aside and starts with defaults; the new generation begins | `started` |
+| A newer state than that Start failed: a newer refusal, which every window was told, or a session that opened and ended since | Nothing: the window shows the current state, and a refusal that still offers the action can be pressed again | `skipped: newer_refusal` |
+| A start or restart in progress | The press waits for the lock, then applies the rows above to what that start left | as above |
+
+Only the window that pressed it is told the outcome; a skip is told to no
+other window. A skip writes `start_with_defaults_skipped {reason: connected}`
+or `start_with_defaults_skipped {reason: newer_refusal}` to the shell's log,
+with no path. On the wire the reply is `{kind: "started", info, savedAs}` or
+`{kind: "skipped", reason: "connected" | "newerRefusal"}`.
 
 #### Managed policy
 

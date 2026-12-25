@@ -31,7 +31,6 @@ function Question(props: { jobs: readonly JobView[]; sizeBase: SizeBase; redownl
       confirm={dialog().confirm}
       busy={message("jobs-redownloading")}
       isHeld={true}
-      isFocusReturned={true}
       fallbackFocus={props.focusList}
       onClose={props.redownload.close}
       onConfirm={() => props.redownload.confirm(asked)}

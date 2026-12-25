@@ -27,6 +27,8 @@ function createSheetState(props: QueueSheetProps) {
   const [failure, setFailure] = createSignal<string>();
   /** The engine's reason for refusing the limit, until the limit changes. */
   const [limitRefusal, setLimitRefusal] = createSignal<string>();
+  /** The engine's words for refusing the folder, until the folder changes. */
+  const [folderRefusal, setFolderRefusal] = createSignal<string>();
   const [isSaving, setSaving] = createSignal(false);
   const others = () => props.queues.filter((queue) => queue.id !== props.queue?.id);
   const problems = createMemo(() => draftProblems(draft(), others()));
@@ -35,12 +37,15 @@ function createSheetState(props: QueueSheetProps) {
     if ("limit" in change) {
       setLimitRefusal(undefined);
     }
-    "folder" in change && pick.clear();
+    if ("folder" in change) {
+      setFolderRefusal(undefined);
+      pick.clear();
+    }
     setDraft({ ...draft(), ...change });
   };
   const chooseFolder = () => pick.choose(props.chooseFolder, draft().folder, (folder) => edit({ folder }));
   /** A field's problem shows once its value differs from where it started. */
-  const shown = (field: keyof QueueDraft) => (draft()[field] === initial[field] ? undefined : problems()[field]);
+  const shown = <Field extends keyof QueueDraft>(field: Field): DraftProblems[Field] => (draft()[field] === initial[field] ? undefined : problems()[field]);
   const submit = async () => {
     if (!canSave(problems()) || isSaving()) {
       return;
@@ -51,12 +56,13 @@ function createSheetState(props: QueueSheetProps) {
       props.onClose();
     } catch (error: unknown) {
       const refusal = saveRefusal(error);
-      (refusal.field === "limit" ? setLimitRefusal : setFailure)(refusal.text);
+      const place = { limit: setLimitRefusal, folder: setFolderRefusal, sheet: setFailure }[refusal.field];
+      place(refusal.text);
     } finally {
       setSaving(false);
     }
   };
-  return { draft, edit, chooseFolder, pickProblem: pick.problem, problems, shown, failure, limitRefusal, isSaving, submit };
+  return { draft, edit, chooseFolder, pickProblem: pick.problem, problems, shown, failure, limitRefusal, folderRefusal, isSaving, submit };
 }
 
 type SheetState = ReturnType<typeof createSheetState>;
@@ -123,8 +129,8 @@ function ConcurrencyField(props: { state: SheetState; fallback: number | undefin
   );
 }
 
-function folderMessage(folder: string, problems: DraftProblems, pickProblem: string | undefined): { severity: "info" | "danger"; text: string } {
-  const problem = problems.folder ?? pickProblem;
+function folderMessage(folder: string, refusal: string | undefined, problems: DraftProblems, pickProblem: string | undefined): { severity: "info" | "danger"; text: string } {
+  const problem = refusal ?? problems.folder ?? pickProblem;
   if (problem !== undefined) {
     return { severity: "danger", text: problem };
   }
@@ -132,7 +138,7 @@ function folderMessage(folder: string, problems: DraftProblems, pickProblem: str
 }
 
 function FolderField(props: { state: SheetState; onChoose: () => void }) {
-  const message = () => folderMessage(props.state.draft().folder, props.state.problems(), props.state.pickProblem());
+  const message = () => folderMessage(props.state.draft().folder, props.state.folderRefusal(), props.state.problems(), props.state.pickProblem());
   return (
     <div class="bw-field">
       <label for="queue-folder">Folder</label>

@@ -29,6 +29,11 @@ impl State {
     /// Whether files can be made in `folder`, as `check_folder` reports.
     pub(super) fn check_folder(&self, folder: &Path) -> Result<(), StorageError> {
         match self.folder(folder) {
+            None if self.file_key(folder).is_some() => Err(error(
+                StorageErrorKind::NotADirectory,
+                "check_folder",
+                Some(folder),
+            )),
             None => Err(error(StorageErrorKind::NotFound, "check_folder", Some(folder))),
             Some(false) => Err(error(
                 StorageErrorKind::PermissionDenied,

@@ -1,5 +1,5 @@
 // Which refusals of a write that holds the folder are the folder's (P-109,
-// P-111): only a plain `invalid_input`; every other raises P-102's alert.
+// P-111): only one with a folder rule (#400); every other raises P-102's alert.
 
 import { screen } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";
@@ -14,6 +14,7 @@ import { BUILT_STEPS } from "./steps";
 
 const THREE_STEPS: readonly WelcomeStepSpec[] = [...BUILT_STEPS, { id: "later", title: () => "A later step", name: () => "A later step", Content: () => <p>later</p>, hasSkip: true }];
 const refuse = (engine: FakeEngine, data: ErrorData, text: string) => (engine.settingsPatch = () => Promise.reject(new EngineError({ code: 1104, message: text, data })));
+const FOLDER_DATA: ErrorData = { kind: "invalid_input", field: "storage.default_dir", path: "storage.default_dir", rule: { name: "notFound" } };
 const folderField = () => screen.getByLabelText("Download folder");
 
 describe("a refusal of a write holding the folder that is not the folder's", () => {
@@ -52,17 +53,34 @@ describe("a refusal of a write holding the folder that is not the folder's", () 
     expect(folderField().getAttribute("aria-describedby")).toBeNull();
   });
 
-  it("leaves a plain invalid_input as the folder's, under the field", async () => {
+  it.each([
+    ["notFound", "Choose a folder that exists and that Bitwire can save to."],
+    ["notADirectory", "Choose a folder that exists and that Bitwire can save to."],
+    ["notWritable", "Choose a folder that exists and that Bitwire can save to."],
+    ["notAbsolute", "Enter a full folder path."],
+  ] as const)("shows a refusal by the rule %s under the field, in the rule's words alone", async (name, words) => {
     const { engine, press } = await openFlow();
     await press("Get started");
     await chooseFolder();
-    refuse(engine, { kind: "invalid_input" }, "storage.default_dir is not an existing folder");
+    refuse(engine, { kind: "invalid_input", field: "storage.default_dir", path: "storage.default_dir", rule: { name } }, "storage.default_dir is something the engine words its own way");
 
     await press("Done");
 
-    expect(screen.getByRole("alert").textContent).toBe("Choose a folder that exists and that Bitwire can save to.");
+    expect(screen.getByRole("alert").textContent).toBe(words);
     expect(screen.getByRole("alert").closest(".welcome-refused")).toBeNull();
     expect(screen.getByRole("button", { name: "Done" })).toHaveProperty("disabled", true);
+  });
+
+  it("does not take a plain invalid_input with no rule and no field for the folder's: the alert, with no key in it", async () => {
+    const { engine, press } = await openFlow();
+    await press("Get started");
+    await chooseFolder();
+    refuse(engine, { kind: "invalid_input" }, "storage.default_dir is odd");
+
+    await press("Done");
+
+    expect(screen.getByRole("alert").closest(".welcome-refused")).not.toBeNull();
+    expect(screen.getByRole("alert").textContent).not.toContain("storage.default_dir");
   });
 });
 
@@ -84,7 +102,7 @@ describe("the field's refusal", () => {
   it("is gone after Back and Continue to the step again", async () => {
     const { engine, press } = await openFlow(THREE_STEPS);
     await press("Get started");
-    refuse(engine, { kind: "invalid_input" }, "not a folder");
+    refuse(engine, FOLDER_DATA, "not a folder");
     await person().clear(folderField());
     await person().type(folderField(), "/Users/preview/missing[Enter]");
     await press("Continue");
@@ -101,7 +119,7 @@ describe("the field's refusal", () => {
     const { engine, press } = await openFlow();
     await press("Get started");
     await chooseFolder();
-    refuse(engine, { kind: "invalid_input" }, "not a folder");
+    refuse(engine, FOLDER_DATA, "not a folder");
     await press("Done");
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     refuse(engine, { kind: "internal" }, "the settings are read-only");
@@ -118,7 +136,7 @@ describe("the field's refusal", () => {
     const { engine, press } = await openFlow();
     await press("Get started");
     await chooseFolder();
-    refuse(engine, { kind: "invalid_input" }, "not a folder");
+    refuse(engine, FOLDER_DATA, "not a folder");
     await press("Done");
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     engine.settingsPatch = () => new Promise(() => undefined);

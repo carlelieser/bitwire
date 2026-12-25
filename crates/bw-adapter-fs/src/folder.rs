@@ -10,12 +10,22 @@ use bw_core::ports::{StorageError, StorageErrorKind};
 use crate::io::storage_error;
 
 /// Creating and removing a file is the one test of writability that holds
-/// for every permission model.
+/// for every permission model. A file where the folder should be, or a
+/// file in the way of its path, is `NotADirectory`, and nothing there is
+/// `NotFound`.
 pub fn check(folder: &Path) -> Result<(), StorageError> {
     let failed = |error: std::io::Error| storage_error("check_folder", folder, &error);
-    if !folder.metadata().map_err(failed)?.is_dir() {
+    let metadata = folder.metadata().map_err(|error| {
+        let is_in_the_way = error.kind() == io::ErrorKind::NotADirectory;
+        let mut refusal = failed(error);
+        if is_in_the_way {
+            refusal.kind = StorageErrorKind::NotADirectory;
+        }
+        refusal
+    })?;
+    if !metadata.is_dir() {
         return Err(StorageError {
-            kind: StorageErrorKind::NotFound,
+            kind: StorageErrorKind::NotADirectory,
             operation: "check_folder",
             path: Some(folder.to_owned()),
             message: "not a folder".to_owned(),

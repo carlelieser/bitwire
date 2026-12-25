@@ -31,6 +31,12 @@ export interface AddText {
   isFromStart: boolean;
 }
 
+/**
+ * What came of **Start with default settings**, told only to the window that pressed it (#462): started, with the name `config.toml`
+ * was given; or nothing done, as a session was already open (`connected`) or the shell's state is newer than the failed start the window showed.
+ */
+export type DefaultStart = { kind: "started"; savedAs: string } | { kind: "skipped"; reason: "connected" | "newerRefusal" };
+
 export interface Shell {
   /** What the system lets the clipboard monitor do; the shell runs the monitor itself (FEATURES F-1.2). */
   clipboardAccess(): Promise<ClipboardAccess>;
@@ -110,8 +116,8 @@ export interface Shell {
   installUpdate(): Promise<void>;
   /** Shows the engine's data folder in the file manager; rejects with why it could not. */
   revealDataFolder(): Promise<void>;
-  /** Sets the refused `config.toml` aside and starts the engine without it; resolves with the file's new name, rejects with why it could not start. */
-  startWithDefaultSettings(): Promise<string>;
+  /** Sets the refused `config.toml` aside and starts the engine without it, unless the shell's state is no longer the failed start of `seenGeneration`; rejects with why it could not start. */
+  startWithDefaultSettings(seenGeneration: number): Promise<DefaultStart>;
   /** Shows a file that `startWithDefaultSettings` set aside in the file manager. */
   revealSetAsideSettings(name: string): Promise<void>;
   /** The `config.toml` in the data folder that the engine no longer reads, if any. */
@@ -173,10 +179,7 @@ export const tauriShell: Shell = {
   checkForUpdate: () => invoke("update_check"),
   installUpdate: () => invoke("update_install"),
   revealDataFolder: () => invoke("reveal_data_folder"),
-  startWithDefaultSettings: async () => {
-    const started = await invoke<{ savedAs: string }>("engine_start_with_default_settings");
-    return started.savedAs;
-  },
+  startWithDefaultSettings: (seenGeneration) => invoke<DefaultStart>("engine_start_with_default_settings", { seenGeneration }),
   revealSetAsideSettings: (name) => invoke("reveal_set_aside_settings", { name }),
   leftOverSettings: () => invoke<LeftOver | null>("left_over_settings"),
 };

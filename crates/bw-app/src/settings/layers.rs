@@ -11,6 +11,7 @@ use bw_core::api::settings::{PolicyView, SettingLayer, SettingSource, SettingSou
 use bw_core::ports::ManagedPolicy;
 use serde_json::{Map, Value};
 
+use super::conflicts::Moment;
 use super::entries::{from_environment, from_file, from_flags, refused_entry};
 use super::keys::{KEYS, Key, key};
 use super::pairs::first_broken;
@@ -124,7 +125,7 @@ impl Resolved {
     pub fn effective(&self, stored: &Map<String, Value>) -> Result<Settings, AppError> {
         let settings = self.build(stored)?;
         match first_broken(&settings) {
-            Some(broken) => Err(self.pair_error(broken, stored)),
+            Some(broken) => Err(self.pair_error(broken, stored, Moment::Start)),
             None => Ok(settings),
         }
     }

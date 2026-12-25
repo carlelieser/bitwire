@@ -1,62 +1,153 @@
 //! The session's state as every window was last told it, which a window
-//! joining starts from, and the starts that failed since a session ended.
+//! joining starts from, and the failures in a row that make Start failed.
 //! The shell alone says Start failed (#433): at once for a first start or a
-//! restart, and at the third start in a row to fail once a session ended,
-//! as the windows reconnect (FEATURES §5 "Engine connection").
+//! restart, and at the third failure in a row once a session ended, as the
+//! windows reconnect. A failure is a start that fails, or a session that
+//! ends by itself within [`RAN_FOR`] of connecting; one that stays
+//! connected that long starts the count again (FEATURES §5 "Engine
+//! connection", #604). Times are the shell's monotonic clock.
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use super::change::{Change, NotOpen, StartFailed};
 
-/// Failed starts in a row, once a session ended, that are Start failed.
-const FAILED_STARTS: usize = 3;
+/// Failures in a row that are Start failed.
+const FAILURES: usize = 3;
+/// A session connected this long ran: the count starts again, and its end
+/// is no failure.
+const RAN_FOR: Duration = Duration::from_secs(60);
 
 #[derive(Default)]
-enum State {
-    /// No session ended since the last start: one that fails is Start failed.
+enum Phase {
+    /// A session is open, or the first start or a restart is under way: a
+    /// start that fails is Start failed.
     #[default]
     Starting,
-    /// A session ended, and `failed_starts` starts have failed since.
-    Stopped {
-        failed_starts: usize,
-    },
+    /// A session ended; the windows reconnect.
+    Stopped,
     Failed(StartFailed),
+}
+
+/// The session told connected: its generation, and when it was first told.
+#[derive(Clone, Copy)]
+struct Opened {
+    generation: u64,
+    at: Instant,
+}
+
+#[derive(Default)]
+struct State {
+    phase: Phase,
+    failures: usize,
+    opened: Option<Opened>,
+}
+
+impl State {
+    /// The open session, once it has been connected for [`RAN_FOR`] by
+    /// `now`, has started the count again.
+    fn settle(&mut self, now: Instant) {
+        let has_run = self
+            .opened
+            .is_some_and(|opened| now.duration_since(opened.at) >= RAN_FOR);
+        if has_run {
+            self.failures = 0;
+        }
+    }
+
+    /// Counts one failure; whether it is the one that makes Start failed.
+    fn fail(&mut self) -> bool {
+        self.failures += 1;
+        self.failures >= FAILURES
+    }
+
+    fn connected(&mut self, generation: u64, now: Instant) {
+        let is_same = self.opened.is_some_and(|opened| opened.generation == generation);
+        if !is_same {
+            self.opened = Some(Opened { generation, at: now });
+        }
+    }
+}
+
+/// What a session that ended by itself comes to.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Ended {
+    /// The windows reconnect.
+    Stopped,
+    /// The engine keeps stopping: Start failed, which every window is to be
+    /// told.
+    KeepsStopping,
 }
 
 #[derive(Default)]
 pub(super) struct Current(Mutex<State>);
 
 impl Current {
-    /// Every window is told `change`.
-    pub(super) fn record(&self, change: &Change) {
-        *self.state() = match change {
-            Change::Stopped => State::Stopped { failed_starts: 0 },
-            Change::Failed(failed) => State::Failed(failed.clone()),
-            Change::Connected { .. } | Change::Restarting => State::Starting,
-        };
+    /// Every window is told `change`, at `now`. A planned stop (Quit, a
+    /// restart, an update) neither counts nor starts the count again.
+    pub(super) fn record(&self, change: &Change, now: Instant) {
+        let mut state = self.state();
+        state.settle(now);
+        match change {
+            Change::Connected { info } => {
+                state.phase = Phase::Starting;
+                state.connected(info.generation, now);
+            }
+            Change::Restarting => {
+                state.phase = Phase::Starting;
+                state.opened = None;
+            }
+            Change::Stopped => {
+                state.phase = Phase::Stopped;
+                state.opened = None;
+            }
+            Change::Failed(failed) => {
+                state.phase = Phase::Failed(failed.clone());
+                state.opened = None;
+            }
+        }
+    }
+
+    /// The person pressed Restart engine, or Start with default settings,
+    /// and the start it begins gets the full sequence again (#652). Neither
+    /// Start failed nor the shell's own restarts do this.
+    pub(super) fn start_again(&self) {
+        self.state().failures = 0;
     }
 
     /// Start failed, while it is what every window was last told.
     pub(super) fn failed(&self) -> Option<StartFailed> {
-        match &*self.state() {
-            State::Failed(failed) => Some(failed.clone()),
-            State::Starting | State::Stopped { .. } => None,
+        match &self.state().phase {
+            Phase::Failed(failed) => Some(failed.clone()),
+            Phase::Starting | Phase::Stopped => None,
         }
     }
 
-    /// What a start that failed comes to: still stopped while fewer than
-    /// [`FAILED_STARTS`] have failed in a row since a session ended, and
+    /// What a start that failed comes to: still stopped, once a session
+    /// ended, while fewer than [`FAILURES`] have failed in a row, and
     /// otherwise Start failed, which every window is to be told.
     pub(super) fn start_failed(&self, failed: StartFailed) -> NotOpen {
-        if let State::Stopped { failed_starts } = &mut *self.state() {
-            *failed_starts += 1;
-            if *failed_starts < FAILED_STARTS {
-                return NotOpen::Stopped {
-                    generation: failed.generation,
-                };
-            }
+        let mut state = self.state();
+        let is_start_failed = state.fail();
+        if matches!(state.phase, Phase::Stopped) && !is_start_failed {
+            return NotOpen::Stopped {
+                generation: failed.generation,
+            };
         }
         NotOpen::Failed(failed)
+    }
+
+    /// The open session ended by itself, at `now`: a failure when it ended
+    /// within [`RAN_FOR`] of connecting.
+    pub(super) fn ended(&self, now: Instant) -> Ended {
+        let mut state = self.state();
+        state.settle(now);
+        let opened = state.opened.take();
+        let is_soon = opened.is_some_and(|opened| now.duration_since(opened.at) < RAN_FOR);
+        if is_soon && state.fail() {
+            return Ended::KeepsStopping;
+        }
+        Ended::Stopped
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -65,66 +156,4 @@ impl Current {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{Current, FAILED_STARTS};
-    use crate::link::{Failure, Reason};
-    use crate::session::change::{Change, NotOpen, StartFailed};
-
-    fn refused(cause: &str) -> StartFailed {
-        StartFailed {
-            failure: Failure {
-                cause: cause.to_owned(),
-                reason: Reason::Other,
-            },
-            generation: 1,
-        }
-    }
-
-    #[test]
-    fn a_first_start_that_fails_is_start_failed_at_once() {
-        let current = Current::default();
-
-        let told = current.start_failed(refused("locked"));
-
-        assert_eq!(told, NotOpen::Failed(refused("locked")));
-    }
-
-    #[test]
-    fn once_a_session_ended_the_third_start_in_a_row_to_fail_is_start_failed() {
-        let current = Current::default();
-        current.record(&Change::Stopped);
-
-        let told: Vec<NotOpen> = (1..=FAILED_STARTS)
-            .map(|start| current.start_failed(refused(&format!("try {start}"))))
-            .collect();
-
-        let still_stopped = NotOpen::Stopped { generation: 1 };
-        let expected = [
-            still_stopped.clone(),
-            still_stopped,
-            NotOpen::Failed(refused("try 3")),
-        ];
-        assert_eq!(told, expected);
-    }
-
-    #[test]
-    fn a_restart_that_fails_after_a_session_ended_is_start_failed_at_once() {
-        let current = Current::default();
-        current.record(&Change::Stopped);
-        current.record(&Change::Restarting);
-
-        let told = current.start_failed(refused("locked"));
-
-        assert_eq!(told, NotOpen::Failed(refused("locked")));
-    }
-
-    #[test]
-    fn a_window_joining_is_told_start_failed_until_the_engine_connects() {
-        let current = Current::default();
-        current.record(&Change::Failed(refused("locked")));
-        let during = current.failed();
-        current.record(&Change::Restarting);
-
-        assert_eq!((during, current.failed()), (Some(refused("locked")), None));
-    }
-}
+mod tests;

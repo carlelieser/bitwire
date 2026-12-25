@@ -72,7 +72,7 @@ describe("Settings Categories: what the window refuses before it sends", () => {
     await user.clear(nameField());
     await user.type(nameField(), "video{Enter}");
 
-    expect(screen.getByText("Another category has this name.")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toBe("A category named Video already exists.");
     expect(nameField().getAttribute("aria-invalid")).toBe("true");
     expect(folderField().getAttribute("aria-invalid")).toBe("false");
     expect(saveButton().disabled).toBe(true);
@@ -89,7 +89,7 @@ describe("Settings Categories: what the engine refuses", () => {
     await user.click(saveButton());
     await flush();
 
-    expect(screen.getByText("This folder doesn't exist, or Bitwire can't write to it.")).toBeTruthy();
+    expect(screen.getByText("Choose a folder that exists and that Bitwire can save to.")).toBeTruthy();
     expect(folderField().getAttribute("aria-invalid")).toBe("true");
     expect(folderField().value).toBe("/Volumes/missing");
     expect(nameField().getAttribute("aria-invalid")).toBe("false");
@@ -102,10 +102,10 @@ describe("Settings Categories: what the engine refuses", () => {
     await user.type(folderField(), "/Volumes/read-only");
     await user.click(saveButton());
     await flush();
-    expect(screen.getByText("This folder doesn't exist, or Bitwire can't write to it.")).toBeTruthy();
+    expect(screen.getByText("Choose a folder that exists and that Bitwire can save to.")).toBeTruthy();
     await user.clear(folderField());
     await user.type(folderField(), "/Volumes/Fonts");
-    expect(screen.queryByText("This folder doesn't exist, or Bitwire can't write to it.")).toBeNull();
+    expect(screen.queryByText("Choose a folder that exists and that Bitwire can save to.")).toBeNull();
     await user.click(saveButton());
     await flush();
 

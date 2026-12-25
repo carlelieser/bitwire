@@ -6,7 +6,7 @@ use std::path::Path;
 use bw_core::api::ErrorField;
 use bw_core::text_bounds::{self, JobText};
 
-use crate::{AppError, Settings};
+use crate::{AppError, FolderRefusal, Settings};
 
 /// Refuses built-in settings no engine can start with. A start's refusal
 /// is logged, so the download folder, which can name the account, is said
@@ -18,7 +18,7 @@ pub(super) fn check_defaults(settings: &Settings) -> Result<(), AppError> {
         None => Ok(()),
     };
     checked.map_err(|error| match error {
-        AppError::InvalidInput(_) => {
+        AppError::Folder(_) => {
             AppError::InvalidInput("storage.default_dir is not an absolute folder".to_owned())
         }
         other => other,
@@ -30,14 +30,17 @@ pub(super) fn check_defaults(settings: &Settings) -> Result<(), AppError> {
 }
 
 /// Refuses a folder given for a job or a queue that is not valid Unicode,
-/// past a job's folder bound, or relative.
+/// past a job's folder bound, or one that is not a full path by the rules
+/// of the system the engine runs on.
 pub(crate) fn absolute(folder: &Path) -> Result<(), AppError> {
     let text = unicode(folder, ErrorField::Directory)?;
     text_bounds::check(JobText::Directory, text).map_err(AppError::TooLong)?;
     if folder.is_absolute() {
         return Ok(());
     }
-    Err(AppError::InvalidInput(format!("folder {text} is not absolute")))
+    Err(AppError::Folder(FolderRefusal::not_absolute(format!(
+        "folder {text} is not absolute"
+    ))))
 }
 
 /// `folder` as text, or `folder_not_unicode` for `field`: no text of a

@@ -2,7 +2,6 @@
 
 import { createEffect, createSignal, on, Show } from "solid-js";
 
-import { isAbsoluteFolder } from "../add/model";
 import { Button, Select, type SelectOption, Stepper, Switch } from "../components";
 import { isComposingKey } from "../components/composition";
 import type { SettingsView } from "../engine/rpc.gen";
@@ -12,12 +11,12 @@ import type { FolderPicker } from "../shell";
 import { createDraft } from "./draft";
 import type { EngineSettingsStore, SettingsKey } from "./engine";
 import { Row } from "./Row";
-import { wholeNumber } from "./values";
+import { countShown, wholeNumber } from "./values";
 
 type KeysOf<Value> = { [Key in SettingsKey]: SettingsView[Key] extends Value ? Key : never }[SettingsKey];
 
 export function NumberSetting(props: { engine: EngineSettingsStore; setting: KeysOf<number>; label: string; min: number; max: number }) {
-  const value = () => props.engine.view()?.[props.setting] ?? props.min;
+  const stored = () => props.engine.view()?.[props.setting] ?? props.min;
   const draft = createDraft({
     current: () => String(props.engine.view()?.[props.setting] ?? ""),
     check: (text) => wholeNumber(text, props.min, props.max),
@@ -30,14 +29,16 @@ export function NumberSetting(props: { engine: EngineSettingsStore; setting: Key
       <Stepper
         label={props.label}
         text={draft.text()}
-        value={value()}
+        value={countShown(draft.text(), stored(), props.min, props.max)}
         min={props.min}
         max={props.max}
         disabled={!props.engine.isEditable(props.setting)}
         isInvalid={draft.problem() !== undefined}
         describedBy={draft.problem() === undefined ? undefined : messageId}
+        isStepDeferred={true}
         onInput={draft.edit}
-        onCommit={(text) => void draft.commit(text)}
+        onCommit={draft.settle}
+        onCancel={draft.clear}
       />
     </Row>
   );
@@ -91,7 +92,7 @@ export interface FolderSettingProps {
 export function FolderSetting(props: FolderSettingProps) {
   const draft = createDraft({
     current: () => props.engine.view()?.["storage.default_dir"] ?? "",
-    check: (text) => (isAbsoluteFolder(text) ? { value: text.trim() } : { problem: message("settings-folder-not-full") }),
+    check: (text) => (text.trim() === "" ? { problem: message("settings-folder-not-full") } : { value: text.trim() }),
     send: (folder) => props.engine.patch({ "storage.default_dir": folder }),
   });
   createEffect(on(props.engine.resets, draft.clear, { defer: true }));

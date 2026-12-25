@@ -8,6 +8,7 @@ use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, folder};
 use bw_app::{AddJob, AppError, NewJob};
 use bw_core::api::settings::{CategorySetting, SettingsPatch};
 use bw_core::category::{CategoryField, builtin_defaults};
+use bw_core::folder_rule::FolderRule;
 use bw_core::locator::Locator;
 use bw_testkit::fakes::MemoryStorage;
 
@@ -139,9 +140,13 @@ async fn a_category_folder_that_cannot_take_files_is_refused_with_its_place() {
     };
     let fixture = Fixture::start_with(setup, GatedProtocol::gated_at(BLOCK)).await;
 
-    for (missing_or_locked, reason) in [
-        (folder().join("missing"), "is not an existing folder"),
-        (locked, "is not writable"),
+    for (missing_or_locked, reason, rule) in [
+        (
+            folder().join("missing"),
+            "is not an existing folder",
+            FolderRule::NotFound,
+        ),
+        (locked, "is not writable", FolderRule::NotWritable),
     ] {
         let elsewhere = CategorySetting {
             folder: Some(missing_or_locked.display().to_string()),
@@ -152,10 +157,9 @@ async fn a_category_folder_that_cannot_take_files_is_refused_with_its_place() {
         let Err(AppError::Category(refusal)) = refused else {
             panic!("{refused:?}");
         };
-        assert_eq!(
-            (refusal.field, refusal.path.as_str(), refusal.reason.as_str()),
-            (CategoryField::User, "categories.user[0].folder", reason)
-        );
+        let found = (refusal.field, refusal.path.as_str(), refusal.reason.as_str());
+        let place = (CategoryField::User, "categories.user[0].folder", reason);
+        assert_eq!((found, refusal.folder), (place, Some(rule)));
     }
     assert!(fixture.engine.settings().categories.user.is_empty());
 }

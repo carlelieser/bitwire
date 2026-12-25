@@ -1,5 +1,6 @@
 //! Local IPC listeners: a Unix domain socket (`0600`, peer UID checked) or
-//! a Windows named pipe that refuses remote clients.
+//! a Windows named pipe (owner-only, client SID checked) that refuses
+//! remote clients.
 
 use std::future::Future;
 use std::io;
@@ -46,119 +47,13 @@ impl Accept for Listener {
     }
 }
 
+#[cfg(any(windows, test))]
+mod same_user;
 #[cfg(unix)]
-mod platform {
-    use std::fs;
-    use std::io;
-    use std::os::unix::fs::{MetadataExt, PermissionsExt};
-    use std::path::PathBuf;
-
-    use bw_core::paths::Endpoint;
-    use bw_private::Refusal;
-    use tokio::net::UnixListener;
-
-    use super::Connection;
-
-    pub struct Inner {
-        listener: UnixListener,
-        owner: u32,
-        path: PathBuf,
-    }
-
-    pub fn bind(endpoint: &Endpoint) -> io::Result<Inner> {
-        let Endpoint::Socket(path) = endpoint else {
-            return Err(io::Error::new(
-                io::ErrorKind::Unsupported,
-                "named pipes exist only on Windows",
-            ));
-        };
-        let parent = path
-            .parent()
-            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "socket path has no folder"))?;
-        bw_private::ensure_dir_private(parent).map_err(refused)?;
-        match fs::remove_file(path) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-            _ => {}
-        }
-        let listener = UnixListener::bind(path)?;
-        fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
-        let owner = fs::metadata(path)?.uid();
-        Ok(Inner {
-            listener,
-            owner,
-            path: path.clone(),
-        })
-    }
-
-    /// The socket's folder refused by `bw-private`, as the system's error.
-    fn refused(refusal: Refusal) -> io::Error {
-        let reason = match refusal {
-            Refusal::NotMade(error) | Refusal::NotPrivate(error) => return error,
-            Refusal::ForeignOwner => "it belongs to another user",
-            Refusal::ForeignLinkAbove { .. } => "a link on the way to it belongs to another user",
-            Refusal::NotKept => "its volume can't keep it private",
-            Refusal::OthersCanChange => "other users can change it",
-        };
-        io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            format!("the socket's folder is refused: {reason}"),
-        )
-    }
-
-    /// Accepts the next client running as the same user as the engine.
-    pub async fn accept(inner: &mut Inner) -> io::Result<Box<dyn Connection>> {
-        loop {
-            let (stream, _) = inner.listener.accept().await?;
-            if stream.peer_cred()?.uid() == inner.owner {
-                return Ok(Box::new(stream));
-            }
-        }
-    }
-
-    impl Drop for Inner {
-        fn drop(&mut self) {
-            let _ = fs::remove_file(&self.path);
-        }
-    }
-}
-
+mod unix;
+#[cfg(unix)]
+use unix as platform;
 #[cfg(windows)]
-mod platform {
-    use std::io;
-
-    use bw_core::paths::Endpoint;
-    use tokio::net::windows::named_pipe::{NamedPipeServer, ServerOptions};
-
-    use super::Connection;
-
-    pub struct Inner {
-        name: String,
-        next: NamedPipeServer,
-    }
-
-    fn create(name: &str, first: bool) -> io::Result<NamedPipeServer> {
-        ServerOptions::new()
-            .first_pipe_instance(first)
-            .reject_remote_clients(true)
-            .create(name)
-    }
-
-    pub fn bind(endpoint: &Endpoint) -> io::Result<Inner> {
-        let Endpoint::Pipe(name) = endpoint else {
-            return Err(io::Error::new(
-                io::ErrorKind::Unsupported,
-                "Unix sockets are not used on Windows",
-            ));
-        };
-        Ok(Inner {
-            name: name.clone(),
-            next: create(name, true)?,
-        })
-    }
-
-    pub async fn accept(inner: &mut Inner) -> io::Result<Box<dyn Connection>> {
-        inner.next.connect().await?;
-        let connected = std::mem::replace(&mut inner.next, create(&inner.name, false)?);
-        Ok(Box::new(connected))
-    }
-}
+mod windows;
+#[cfg(windows)]
+use windows as platform;

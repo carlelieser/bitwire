@@ -43,7 +43,7 @@ use std::path::{Path, PathBuf};
 
 pub use acl::{
     AccessList, AclEntry, Principal, acl_lets_others_change, is_decided_by_access_list, is_extended_posix,
-    parse_acl_text, posix_base_mode,
+    list_lets_others_write, parse_acl_text, posix_base_mode,
 };
 pub use check::{
     Account, Accounts, Found, Group, Owner, ROOT, UnixFolder, Verdict, decide, is_owner_only_list,

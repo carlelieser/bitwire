@@ -8,6 +8,7 @@ import type { Words } from "../i18n";
 import { BROWSER_SCHEDULER, type Scheduler } from "../engine/scheduler";
 import type { DuplicateTransport } from "./duplicates";
 import { addRefusal } from "./addRefusal";
+import { folderWords } from "../settings/folderRefusal";
 import { folderClaimOf, folderClaimWords } from "./folderClaim";
 import { folderNotUnicodeText } from "./folderNotUnicode";
 import { createEntries, createSelection } from "./entries";
@@ -56,6 +57,12 @@ function refuser({ plugins, paths, folder }: { plugins: AddPlugins; paths: PathR
     if (unreadable !== undefined) {
       setFailure(null);
       folder.refuse(unreadable);
+      return;
+    }
+    const refusedFolder = folderWords(error instanceof AddFailure ? error.cause : error);
+    if (refusedFolder !== undefined) {
+      setFailure(null);
+      folder.refuse(refusedFolder);
       return;
     }
     const torrents = torrentRows(error);

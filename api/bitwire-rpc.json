@@ -1456,7 +1456,7 @@
                 "type": "null"
               }
             ],
-            "description": "`invalid_input`: the rule the refused speed limit or\n`history.retention` broke."
+            "description": "`invalid_input`: the rule the refused speed limit,\n`history.retention`, or folder broke."
           },
           "size": {
             "anyOf": [
@@ -1843,6 +1843,63 @@
             "const": "tooLong",
             "description": "The category's folder would be longer than a job's may be.",
             "type": "string"
+          }
+        ]
+      },
+      "FolderRule": {
+        "description": "The rule a refused folder broke, told apart by its `name`. A folder\nthat is too long is `data.size`, not a rule.",
+        "oneOf": [
+          {
+            "description": "The path is not a full one, by the rules of the system the engine\nruns on: `/x` is not on Windows, and `C:\\x` is not anywhere else.",
+            "properties": {
+              "name": {
+                "const": "notAbsolute",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Nothing is at the path.",
+            "properties": {
+              "name": {
+                "const": "notFound",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A file, not a folder, is at the path.",
+            "properties": {
+              "name": {
+                "const": "notADirectory",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The engine cannot create a file in the folder.",
+            "properties": {
+              "name": {
+                "const": "notWritable",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
           }
         ]
       },
@@ -4264,6 +4321,9 @@
           },
           {
             "$ref": "#/components/schemas/LocatorRule"
+          },
+          {
+            "$ref": "#/components/schemas/FolderRule"
           }
         ],
         "description": "The rule a refused value broke (`data.rule`), told apart by its `name`."
@@ -5500,6 +5560,11 @@
           {
             "const": "not_empty",
             "description": "A folder still holds something, so it was not removed (A-113).",
+            "type": "string"
+          },
+          {
+            "const": "not_a_directory",
+            "description": "A file, not a folder, is where a folder was asked for.",
             "type": "string"
           },
           {

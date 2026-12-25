@@ -2,34 +2,57 @@
 
 use std::path::Path;
 
+use bw_core::api::ErrorField;
+use bw_core::folder_rule::FolderRule;
 use bw_core::ports::{StorageErrorKind, StoragePort};
 use bw_core::setting_rules::SettingRefusal;
 
 use super::parse::Refusal;
-use crate::AppError;
+use crate::{AppError, FolderRefusal};
 
-/// Refuses a folder that is missing or cannot be written to.
+/// Refuses a folder that is missing, is a file, or cannot be written to.
 pub(crate) async fn usable_folder(storage: &dyn StoragePort, folder: &Path) -> Result<(), AppError> {
     match folder_problem(storage, folder).await? {
-        Some(reason) => Err(invalid("storage.default_dir", reason)),
+        Some(rule) => Err(folder_refused("storage.default_dir", rule)),
         None => Ok(()),
     }
 }
 
-/// Why `folder` cannot take downloads: it is missing or cannot be written
-/// to; `None` when it can.
+/// The rule `folder` breaks as a place for downloads: it is missing, is a
+/// file, or cannot be written to; `None` when it can take them.
 pub(crate) async fn folder_problem(
     storage: &dyn StoragePort,
     folder: &Path,
-) -> Result<Option<&'static str>, AppError> {
+) -> Result<Option<FolderRule>, AppError> {
     let Err(error) = storage.check_folder(folder).await else {
         return Ok(None);
     };
     match error.kind {
-        StorageErrorKind::NotFound => Ok(Some("is not an existing folder")),
-        StorageErrorKind::PermissionDenied => Ok(Some("is not writable")),
+        StorageErrorKind::NotFound => Ok(Some(FolderRule::NotFound)),
+        StorageErrorKind::NotADirectory => Ok(Some(FolderRule::NotADirectory)),
+        StorageErrorKind::PermissionDenied => Ok(Some(FolderRule::NotWritable)),
         _ => Err(AppError::Storage(error)),
     }
+}
+
+/// What the engine says of a folder that breaks `rule`, after its key.
+pub(crate) fn folder_reason(rule: FolderRule) -> &'static str {
+    match rule {
+        FolderRule::NotAbsolute => "is not an absolute path",
+        FolderRule::NotFound => "is not an existing folder",
+        FolderRule::NotADirectory => "is not a folder",
+        FolderRule::NotWritable => "is not writable",
+    }
+}
+
+/// The refusal of the download folder `key`, with the rule it breaks.
+fn folder_refused(key: &str, rule: FolderRule) -> AppError {
+    AppError::Folder(FolderRefusal {
+        field: ErrorField::StorageDefaultDir,
+        rule,
+        path: Some(key.to_owned()),
+        reason: format!("{key} {}", folder_reason(rule)),
+    })
 }
 
 pub(crate) fn invalid(key: &str, reason: &str) -> AppError {
@@ -37,7 +60,7 @@ pub(crate) fn invalid(key: &str, reason: &str) -> AppError {
 }
 
 /// A refused value of `key`; a speed limit's and `history.retention`'s
-/// carry their rule.
+/// carry their rule, and a folder's its own.
 pub(crate) fn refused_value(key: &str, refusal: Refusal) -> AppError {
     match refusal {
         Refusal::Reason(reason) => invalid(key, &reason),
@@ -52,5 +75,11 @@ pub(crate) fn refused_value(key: &str, refusal: Refusal) -> AppError {
             field,
             reason: format!("{key} {reason}"),
         },
+        Refusal::Folder(rule, reason) => AppError::Folder(FolderRefusal {
+            field: ErrorField::StorageDefaultDir,
+            rule,
+            path: Some(key.to_owned()),
+            reason: format!("{key} {reason}"),
+        }),
     }
 }
