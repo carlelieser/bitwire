@@ -167,7 +167,11 @@ impl TestBlock {
         if self.is_after_cfg_test && is_module {
             let indent = &line[..line.len() - trimmed.len()];
             let (closing, depth) = (format!("{indent}}}"), depth_change(code));
-            self.open = Some(Module { closing, opened: number, depth });
+            self.open = Some(Module {
+                closing,
+                opened: number,
+                depth,
+            });
             self.is_after_cfg_test = false;
             return true;
         }
