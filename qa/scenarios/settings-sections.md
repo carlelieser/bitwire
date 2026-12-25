@@ -268,6 +268,28 @@ QA-SET-00's. Categories is built (the line stopped naming it in #227).
      - Check 5.1 [D1, D3]: the row reads "Disk images" again.
 - Goal: built-ins can be changed and restored; removing a category loses no file.
 
+## QA-SET-46: Categories: the Remove and Restore questions while the engine is asked, and a refusal shown in the question
+
+- Platform: Linux. Criticality C2. Added 2026-12-25 by QA B for #424 (fixes #290).
+- Documentation:
+  - D1 #424: "In Settings → Categories, the Remove and Restore questions stay open while the engine is asked: Keep is off and Esc does nothing. A refusal that comes back is shown in the question and Keep works again. Pressing Remove or Restore again clears the old refusal first, so a repeated refusal is a new alert."
+  - D2 `FEATURES.md` §F-5.1 Settings, Categories: "A removal the engine refuses keeps its dialog open and says in it, as an alert, "{name} was not removed." and the same sentence about the category the engine named."
+  - D3 P-101(a), as issue #428 quotes it: after a refusal the focus is on **Keep**.
+- Steps:
+  1. Settings → Categories; add "Raw data" (bin). Press **Remove** on its row — wait: the question. Hold the engine in the guest (`kill -STOP` on its pid) and press **Remove**; 1 s later read the question; press `Esc`, click the window's corner outside the dialog, press the button again; 1 s later read it again. Let the engine run (`kill -CONT`).
+     - Check 1.1 [D1]: one question is open throughout, with **Keep** and **Remove** off.
+     - Check 1.2 [D1]: within 10 s it closes, Raw data is gone, and `categories.user` is empty.
+  2. Press **Restore built-in categories** — wait: the question. The same, with **Restore**.
+     - Check 2.1 [D1]: as 1.1.
+     - Check 2.2 [D1]: within 10 s it closes and the built-in categories have Bitwire's names.
+  3. In the guest make `/home/qa/Films-gone`; add "Films" (mkv) with that folder, and "Raw data" (bin); remove the folder in the guest. Press **Remove** on Raw data, then **Remove** in the question — wait: an alert in it, bound 10 s; 1 s later read it.
+     - Check 3.1 [D1, D2]: the question is open and says "Raw data was not removed. The folder of Films doesn't exist, or Bitwire can't write to it."; **Keep** and **Remove** are usable.
+     - Check 3.2 [D3]: the focus is on **Keep** (issue #428).
+     - Press **Remove** again — wait: the alert; then **Keep**.
+     - Check 3.3 [D1, D2]: the same refusal shows again; **Keep** closes the question; Films and Raw data are both still listed.
+- Goal: a change the person confirmed cannot be abandoned half-way, and a refusal is said where they are looking.
+- Not covered: a refusal of **Restore built-in categories** (the window checks the names first; it needs a second client changing the list in between); the section's **Restore defaults**, which closes before the engine answers (issue #454).
+
 ## QA-SET-10: Download through a manual proxy
 
 - Journey: tell Bitwire to use a proxy and check that it does.
