@@ -79,6 +79,14 @@ describe("Settings Categories: what the window refuses before it sends", () => {
     expect(patch).not.toHaveBeenCalled();
   });
 
+  it("names the existing category as the sidebar shows it, not as typed: a renamed built-in by its new name, in its own case", async () => {
+    const { user } = await openCategories();
+    await user.click(screen.getByRole("button", { name: "Edit Fonts" }));
+    await user.clear(nameField());
+    await user.type(nameField(), "sOUNDS");
+
+    expect(screen.getByRole("alert").textContent).toBe("A category named Sounds already exists.");
+  });
 });
 
 describe("Settings Categories: what the engine refuses", () => {
