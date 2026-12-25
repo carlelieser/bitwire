@@ -1,5 +1,5 @@
 import { render, screen } from "@solidjs/testing-library";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { FakeEngine } from "../preview/engine";
 import { SCENARIOS, type ScenarioName } from "../preview/scenario";
@@ -24,7 +24,7 @@ async function open(name: ScenarioName) {
   const shell = { closeLimitWindow: () => Promise.resolve(void closed.push("closed")) } as unknown as Shell;
   render(() => <LimitWindow transport={transport} shell={shell} />);
   await flush();
-  return { user: person(), engine, closed, field: screen.getByRole("textbox", { name: "Speed limit" }) };
+  return { user: person(), engine, transport, closed, field: screen.getByRole("textbox", { name: "Speed limit" }) };
 }
 
 describe("speed limit window", () => {
@@ -96,5 +96,63 @@ describe("speed limit window", () => {
     }
 
     expect(names).toEqual(["Unit", "Cancel", "Set limit"]);
+  });
+});
+
+describe("speed limit window across a reconnect", () => {
+  it("keeps the window, what was typed, the unit and the focus", async () => {
+    const { user, transport, field } = await open("limit-custom");
+    await user.clear(field);
+    await user.type(field, "7");
+    await user.click(screen.getByLabelText("Unit"));
+    await user.click(await screen.findByText("KB/s", { selector: "[role=option] *" }));
+    field.focus();
+
+    await transport.restart();
+    await flush();
+
+    const after = screen.getByRole("textbox", { name: "Speed limit" }) as HTMLInputElement;
+    expect(after).toBe(field);
+    expect(after.value).toBe("7");
+    expect(screen.getByLabelText("Unit").textContent).toContain("KB/s");
+    expect(document.activeElement).toBe(field);
+  });
+
+  it("reads the engine's limit again, and keeps what was typed over it", async () => {
+    const { user, engine, transport, field } = await open("limit-custom");
+    await user.clear(field);
+    await user.type(field, "7");
+    const read = vi.spyOn(engine, "settingsGet");
+    await engine.engineSetLimits({ download: 9_000_000 });
+
+    await transport.restart();
+    await flush();
+
+    expect((screen.getByRole("textbox", { name: "Speed limit" }) as HTMLInputElement).value).toBe("7");
+    expect(read).toHaveBeenCalled();
+  });
+
+  it("shows the engine's new limit after a reconnect when nothing was typed", async () => {
+    const { engine, transport } = await open("limit-custom");
+    await engine.engineSetLimits({ download: 9_000_000 });
+
+    await transport.restart();
+    await flush();
+
+    expect((screen.getByRole("textbox", { name: "Speed limit" }) as HTMLInputElement).value).toBe("9");
+  });
+
+  it("sets what was typed through the new session after a reconnect", async () => {
+    const { user, engine, transport, closed, field } = await open("limit-custom");
+    await user.clear(field);
+    await user.type(field, "7");
+    await transport.restart();
+    await flush();
+
+    await user.click(screen.getByRole("button", { name: "Set limit" }));
+    await flush();
+
+    expect((await engine.settingsGet())["limits.download"]).toBe("7MB");
+    expect(closed).toEqual(["closed"]);
   });
 });
