@@ -4176,12 +4176,29 @@ deltas rather than full snapshots:
   cause, its `reason`, and the generation of the last connection opened (0
   before the first). A first start that fails, or a restart's, is Start
   failed at once; once a session has ended, while the windows reconnect
-  after 1, 2 and 4 s, the third start in a row to fail is. With no session
-  open, `engine_connect` answers with that state, and tries no start while
-  it is Start failed: `{ kind: "failed", cause, reason, generation }`, or
-  `{ kind: "stopped", generation }` while a session has ended and fewer
-  than three starts have failed since. So a window opened during Start
-  failed starts in it, and every window leaves it when told `connected`.
+  after 1, 2 and 4 s, the third failure in a row is (#604). A failure is a
+  start that fails, or a session that ends by itself (its connection
+  breaks) less than 60 s after it was told connected; a session connected
+  for 60 s starts the count again. The 60 s is measured on the shell's
+  monotonic clock, and failed starts have no time window, so a start that
+  is slow to fail still counts as one. A stop that was asked for (Quit,
+  **Restart engine**, an update) neither counts nor starts the count
+  again; nor does Start failed itself, so a session after it that ends as
+  soon is Start failed again. When the third failure is a session's end,
+  Start failed takes its cause from it: `reason: "engineKeepsStopping"`,
+  no cause text, `endedBy` (`{ kind: "exit", code }`, `{ kind: "signal",
+  signal }` with the system's name such as `SIGSEGV`, or `{ kind:
+  "unknown" }` when the shell did not start that engine or it did not exit
+  within 5 s) from the shell's own wait on the process, and
+  `hasCrashReport`, whether that process saved a crash report in the data
+  folder's `crashes`. Otherwise the cause is the failed start's. The
+  session's slot stays held until that is told, so no start is tried
+  meanwhile. With no session open, `engine_connect` answers with that
+  state, and tries no start while it is Start failed: `{ kind: "failed",
+  cause, reason, generation }`, or `{ kind: "stopped", generation }` while
+  a session has ended and fewer than three failures in a row have come
+  since. So a window opened during Start failed starts in it, and every
+  window leaves it when told `connected`.
   No window sets `failed` from its own reconnect or restart: a reconnect
   that gives up waits for the shell's word, a refused restart only says so
   when its stop failed (`notStopped`), and a window takes `failed` or

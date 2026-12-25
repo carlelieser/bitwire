@@ -1675,7 +1675,7 @@ bar and, when blocking, as a banner above the job list:
 | Connecting, ≥ 300 ms            | Banner: "Starting engine…" with a progress indicator                                | Keep waiting |
 | Connecting, ≥ 10 s              | Banner: "The engine is taking longer than usual." **Restart engine**, **View log**  | Keep waiting |
 | Start failed                    | Full-window error: cause in one sentence (database locked by another process, migration failed, data directory not writable, …), **Restart engine**, **View log**, **Save diagnostics…** (the Export diagnostics sheet), and the cause's action below | No automatic retry |
-| Engine stopped mid-session      | Banner: "Engine stopped. Reconnecting…" with **Restart engine**; job list keeps its last data, dimmed; job actions disabled | Restart after 1 s, 2 s, 4 s; after 3 failures within 60 s, show **Start failed** |
+| Engine stopped mid-session      | Banner: "Engine stopped. Reconnecting…" with **Restart engine**; job list keeps its last data, dimmed; job actions disabled | Restart after 1 s, 2 s, 4 s; after 3 failures in a row, a start that fails or a session that ends within 60 s of connecting, show **Start failed**. A session that stays connected for 60 s starts the count again. |
 | Reconnected                     | Banner clears; status bar shows connected                                           | Jobs resume per F-2.2 |
 
 **View log** and **Save diagnostics…** are not built yet (#638 for the log, #502 for diagnostics): until they are, the slow-start banner shows only **Restart engine**, and the Start failed screen shows the cause, **Restart engine**, and the cause's own action.
@@ -1708,6 +1708,7 @@ The Start failed screen adds one action for the cause the engine reports:
 | Database newer than this engine | Message "This version is older than your data. Update Bitwire." with **Check for updates**; no restart offered |
 | Managed policy cannot be applied (exit status 79) | Message "Your organization's policy for Bitwire can't be applied: {reason}. Contact your administrator.", the reason naming the policy file or registry key and the setting at fault (for a file, its line and column), never what the setting holds; **Restart engine** reads the policy again once an administrator has fixed it |
 | Data folder another user's, not private, or one others can change (exit status 80 to 83), as the engine finds it or as the app's own check before it reads the folder does | The sentence for the cause from F-7.3's list, naming the data folder ([ARCHITECTURE §9.1](ARCHITECTURE.md#91-transport)) |
+| The engine keeps stopping: the third failure in a row is a session that ended within 60 s of connecting | "Bitwire's engine stopped soon after it started, three times in a row, so Bitwire has stopped restarting it.", and with a crash report saved for its last run, "A crash report was saved on this computer."; under it a detail line, "Last stop: exit code {code}" or "Last stop: signal {name}" ({name} as the system names it, for example SIGSEGV), left out when the shell did not start that engine (P-152); the screen keeps its usual actions |
 | Data folder not writable | **Reveal data folder** |
 | Engine binary missing or corrupt | **Reinstall Bitwire** (opens the download page) |
 

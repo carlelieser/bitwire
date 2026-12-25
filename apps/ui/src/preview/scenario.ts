@@ -11,6 +11,7 @@ import { manyJobs, manyLinks } from "./manyJobs";
 import { duplicateScenarios } from "./duplicateScenarios";
 import { withUnusableSystemFolder } from "./fakeSystemFolder";
 import { proxyNotSetScenarios } from "./proxyNotSetScenarios";
+import { keepsStoppingScenarios } from "./keepsStoppingScenarios";
 import { rerunScenarios } from "./rerunScenarios";
 import { proxyRefusalScenarios } from "./proxyRefusalScenarios";
 import { proxyScenarios } from "./proxyScenarios";
@@ -208,6 +209,7 @@ export const SCENARIOS = {
   },
   ...duplicateScenarios(EVERYTHING),
   ...rerunScenarios(EVERYTHING),
+  ...keepsStoppingScenarios(EVERYTHING),
   ...retentionScenarios(EVERYTHING),
   ...proxyNotSetScenarios(EVERYTHING),
   ...proxyScenarios(EVERYTHING),

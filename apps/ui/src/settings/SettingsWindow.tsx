@@ -4,6 +4,7 @@
 import { createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
 
 import { InlineAlert, ToastHost, toasts } from "../components";
+import { failureMessage } from "../engine/failure";
 import { EngineApi } from "../engine/rpc.gen";
 import { createConnection, type EngineConnection } from "../engine/session";
 import type { EngineTransport } from "../engine/transport";
@@ -103,7 +104,7 @@ function ConnectionAlert(props: { connection: EngineConnection; failure: string 
   const state = () => props.connection.connection();
   const cause = () => {
     const current = state();
-    return current.kind === "failed" ? current.cause : undefined;
+    return current.kind === "failed" ? failureMessage(current) : undefined;
   };
   const restart = { label: "Restart engine", onClick: () => props.connection.restart() };
   return (

@@ -13,7 +13,7 @@ use bw_core::api::frame_header;
 use serde_json::{Value, json};
 use tokio::io::{AsyncWriteExt, DuplexStream};
 
-use crate::session_calls::{LONG, Open, answer, connection, opened, request};
+use crate::session_calls::{LONG, Open, answer, connection, dropped, marked, opened, request};
 
 /// Writes a frame whose body is not JSON: the client's reader ends on it.
 async fn bad_frame(engine: &mut DuplexStream) {
@@ -42,7 +42,7 @@ async fn called_with(
     reply_with: impl AsyncFnOnce(&mut DuplexStream, Value),
     ended: &Cell<bool>,
 ) -> Result<Value, Rejection> {
-    let calling = slot.call("job.list", json!({}), |_| ended.set(true));
+    let calling = slot.call("job.list", json!({}), |_| marked(ended));
     let engine_side = async {
         let asked = request(engine).await;
         reply_with(engine, asked).await;
@@ -78,7 +78,7 @@ async fn a_bad_frame_on_the_call_connection_ends_its_session() {
     );
     assert!(ended.get(), "the session kept a client whose reader had ended");
     assert!(slot.lock().await.is_none());
-    let later = slot.call("job.list", json!({}), drop).await;
+    let later = slot.call("job.list", json!({}), dropped).await;
     assert_eq!(
         later,
         Err(Rejection {
