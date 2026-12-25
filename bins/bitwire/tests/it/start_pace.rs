@@ -65,7 +65,7 @@ async fn the_wait_names_the_engine_holding_the_folder_whatever_its_last_try_met(
 
     let ran = ran.expect("the run ends by its own wait");
     assert_eq!(launcher.launches(), 2, "the last try follows a start again");
-    let endpoint = bw_rpc_client::location::endpoint(&data);
+    let endpoint = bw_rpc_client::location::endpoint(&data).expect("the record read");
     let shown = match endpoint {
         bw_core::paths::Endpoint::Socket(path) => path.display().to_string(),
         bw_core::paths::Endpoint::Pipe(name) => name,

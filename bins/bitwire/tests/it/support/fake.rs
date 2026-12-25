@@ -62,11 +62,28 @@ pub fn serve_dropping(data_dir: &Path) -> PathBuf {
 
 fn record(data_dir: &Path, token: &str) -> PathBuf {
     std::fs::create_dir_all(data_dir).expect("create data dir");
-    std::fs::write(paths::token(data_dir), token).expect("write token");
+    write_private(&paths::token(data_dir), token);
     let socket = data_dir.join("fake.sock");
     let record = Endpoint::Socket(socket.clone()).record().expect("a record");
-    std::fs::write(paths::endpoint_record(data_dir), record).expect("write record");
+    write_private(&paths::endpoint_record(data_dir), &record);
     socket
+}
+
+/// Writes `text` to `path` as the engine writes its files, private to
+/// this user, as a client reads none other (A-167). A file that exists
+/// keeps its mode.
+pub fn write_private(path: &Path, text: &str) {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(path)
+        .expect("open the file");
+    file.write_all(text.as_bytes()).expect("write the file");
 }
 
 async fn answer_on(mut stream: UnixStream, data_dir: PathBuf, answer: Arc<Answer>) {
@@ -118,7 +135,7 @@ pub fn rotating_to(current: &'static str, then: Arc<Answer>) -> Arc<Answer> {
         if params.token == current {
             return Some(welcome(request));
         }
-        std::fs::write(paths::token(data_dir), current).expect("rotate token");
+        write_private(&paths::token(data_dir), current);
         let refused = RpcError::new(ErrorKind::Unauthorized, "the token is not this engine's");
         Some(Response::failure(request.id.clone(), refused))
     })

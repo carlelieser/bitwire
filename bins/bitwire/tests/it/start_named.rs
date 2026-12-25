@@ -25,11 +25,10 @@ fn ended(code: i32, said: &str) -> Scripted {
 
 /// What `bitwired` says on a pipe when it refuses `config.toml`.
 fn refused_file() -> String {
-    let refused = bw_core::exit::Refused {
-        kind: Some(bw_core::exit::Refusal::InvalidConfigFile),
-        reason: "config.toml in the data folder: line 2, column 1: connections.per_job must be from 1 to 32"
-            .into(),
-    };
+    let refused = bw_core::exit::Refused::new(
+        Some(bw_core::exit::Refusal::InvalidConfigFile),
+        "config.toml in the data folder: line 2, column 1: connections.per_job must be from 1 to 32",
+    );
     format!(
         "{}\nbitwired: invalid settings: config.toml in the data folder: line 2, column 1: \
          connections.per_job must be from 1 to 32\n",
@@ -65,10 +64,7 @@ async fn a_refused_config_file_is_named_in_the_folder_this_run_asked_for() {
 async fn a_data_folder_not_made_is_named_by_the_folder_this_run_asked_for() {
     let dir = tempfile::tempdir().expect("temp dir");
     let data = dir.path().join("data");
-    let refused = bw_core::exit::Refused {
-        kind: None,
-        reason: "could not create the data folder: permission denied".into(),
-    };
+    let refused = bw_core::exit::Refused::new(None, "could not create the data folder: permission denied");
     let said = format!("{}\n", refused.line());
 
     let ran = tokio::time::timeout(BOUND, get(&data, start(ended(1, &said), 10))).await;

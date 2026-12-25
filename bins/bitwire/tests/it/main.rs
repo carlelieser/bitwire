@@ -39,5 +39,6 @@ mod show;
 mod start;
 mod start_named;
 mod start_pace;
+mod start_trusted;
 mod start_wait;
 mod support;

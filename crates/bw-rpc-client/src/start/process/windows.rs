@@ -34,6 +34,7 @@ use windows_sys::Win32::System::Threading::{
 };
 
 use super::quote::command_line;
+use super::system_folder::windows_folder;
 use super::{Launcher, Parent};
 
 pub(super) struct Process {
@@ -91,10 +92,7 @@ fn create(
     let arguments = arguments.each_ref().map(Vec::as_slice);
     let mut line = command_line(&wide(program.as_os_str()), &arguments)?;
     line.push(0);
-    let (application, directory) = (
-        nul_ended(program.as_os_str())?,
-        nul_ended(std::env::temp_dir().as_os_str())?,
-    );
+    let (application, directory) = (nul_ended(program.as_os_str())?, windows_folder()?);
     let startup = startup(handles, list);
     let flags = EXTENDED_STARTUPINFO_PRESENT | detached(launcher.parent);
     let mut created = PROCESS_INFORMATION::default();

@@ -33,7 +33,7 @@ async fn an_engine_that_never_listens_is_tried_exactly_the_given_times() {
         "four polls a second apart"
     );
     assert_eq!((ran.code, ran.out.as_str()), (3, ""));
-    let endpoint = bw_rpc_client::location::endpoint(&data);
+    let endpoint = bw_rpc_client::location::endpoint(&data).expect("the record read");
     let shown = match endpoint {
         bw_core::paths::Endpoint::Socket(path) => path.display().to_string(),
         bw_core::paths::Endpoint::Pipe(name) => name,
@@ -155,10 +155,10 @@ fn shown(endpoint: bw_core::paths::Endpoint) -> String {
 /// `/x/config.toml`: the marked line, then the refusal and a notice about
 /// a file it does not read for a person.
 fn refused_settings() -> String {
-    let refused = bw_core::exit::Refused {
-        kind: Some(bw_core::exit::Refusal::InvalidSettings),
-        reason: "/x/config.toml: connections.per_job must be from 1 to 32".into(),
-    };
+    let refused = bw_core::exit::Refused::new(
+        Some(bw_core::exit::Refusal::InvalidSettings),
+        "/x/config.toml: connections.per_job must be from 1 to 32",
+    );
     format!(
         "{}\nbitwired: invalid settings: /x/config.toml: connections.per_job must be from 1 to 32\n\
          bitwired: notice: /d/config.toml is not read; settings come from /x/config.toml\n",
@@ -231,7 +231,7 @@ async fn an_engine_that_holds_the_folder_but_never_listens_is_named() {
         Duration::from_secs(3),
         "another engine may yet listen"
     );
-    let endpoint = shown(bw_rpc_client::location::endpoint(&data));
+    let endpoint = shown(bw_rpc_client::location::endpoint(&data).expect("the record read"));
     let held = format!(
         "error: an engine holds {} but does not listen at {endpoint}\n",
         data.display()

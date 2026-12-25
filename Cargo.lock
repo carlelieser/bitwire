@@ -967,6 +967,7 @@ dependencies = [
 name = "bw-private"
 version = "0.1.0-dev"
 dependencies = [
+ "libc",
  "nix",
  "rustix",
  "tempfile",
@@ -995,6 +996,7 @@ name = "bw-rpc-client"
 version = "0.1.0-dev"
 dependencies = [
  "bw-core",
+ "bw-private",
  "dirs",
  "libc",
  "rustix",

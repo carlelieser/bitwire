@@ -16,9 +16,13 @@ mod events;
 mod inbox;
 pub mod location;
 mod methods;
+mod peer;
 pub mod start;
+mod trust;
 
 pub use events::Event;
+pub use peer::{Connection, PeerCheck, ThisUser};
+pub use trust::Distrust;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -90,14 +94,31 @@ impl Drop for Client {
     }
 }
 
-/// Reads the session token the engine wrote to its data folder.
+/// Reads the session token the engine wrote to its data folder, once the
+/// folder and the file pass a client's check ([`Distrust`]).
 pub fn read_token(data_dir: &Path) -> io::Result<String> {
-    Ok(std::fs::read_to_string(paths::token(data_dir))?.trim().to_owned())
+    Ok(trust::read(data_dir, paths::TOKEN)?.trim().to_owned())
 }
 
 impl Client {
+    /// A connection to the engine at `endpoint`, refused with
+    /// [`Distrust::EngineNotYours`] when the program answering there runs
+    /// as another user: then nothing is sent.
     pub async fn connect(endpoint: &Endpoint) -> io::Result<Self> {
-        Ok(Self::over(transport::connect(endpoint).await?))
+        Self::connect_checked(endpoint, &ThisUser).await
+    }
+
+    /// As [`Client::connect`], asking `peers` whose the program answering
+    /// is, before anything is written to it.
+    pub async fn connect_checked(endpoint: &Endpoint, peers: &impl PeerCheck) -> io::Result<Self> {
+        let connection = transport::connect(endpoint).await?;
+        if !peers.is_this_users(&connection)? {
+            return Err(Distrust::EngineNotYours {
+                endpoint: endpoint.clone(),
+            }
+            .into());
+        }
+        Ok(Self::over(connection))
     }
 
     /// A client on an already-open connection, such as an in-memory pipe.
@@ -179,16 +200,14 @@ mod transport {
     use bw_core::paths::Endpoint;
     use tokio::net::UnixStream;
 
-    use super::Stream;
-
-    pub async fn connect(endpoint: &Endpoint) -> io::Result<Box<dyn Stream>> {
+    pub async fn connect(endpoint: &Endpoint) -> io::Result<UnixStream> {
         let Endpoint::Socket(path) = endpoint else {
             return Err(io::Error::new(
                 io::ErrorKind::Unsupported,
                 "named pipes exist only on Windows",
             ));
         };
-        Ok(Box::new(UnixStream::connect(path).await?))
+        UnixStream::connect(path).await
     }
 }
 
@@ -198,14 +217,12 @@ mod transport {
     use std::time::Duration;
 
     use bw_core::paths::Endpoint;
-    use tokio::net::windows::named_pipe::ClientOptions;
-
-    use super::Stream;
+    use tokio::net::windows::named_pipe::{ClientOptions, NamedPipeClient};
 
     /// `ERROR_PIPE_BUSY`: every pipe instance is taken; one frees up soon.
     const PIPE_BUSY: i32 = 231;
 
-    pub async fn connect(endpoint: &Endpoint) -> io::Result<Box<dyn Stream>> {
+    pub async fn connect(endpoint: &Endpoint) -> io::Result<NamedPipeClient> {
         let Endpoint::Pipe(name) = endpoint else {
             return Err(io::Error::new(
                 io::ErrorKind::Unsupported,
@@ -214,7 +231,7 @@ mod transport {
         };
         for _ in 0..50 {
             match ClientOptions::new().open(name) {
-                Ok(client) => return Ok(Box::new(client)),
+                Ok(client) => return Ok(client),
                 Err(error) if error.raw_os_error() == Some(PIPE_BUSY) => {
                     tokio::time::sleep(Duration::from_millis(20)).await
                 }

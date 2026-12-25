@@ -15,6 +15,7 @@ use serde::Serialize;
 use crate::call_failure::CallFailure;
 
 mod clock;
+mod distrust;
 mod failure;
 mod folders;
 mod holder;
@@ -90,12 +91,13 @@ pub async fn open_through(
     reach: &impl Launch,
     data_dir: &Path,
 ) -> Result<(Client, EngineInfo, Option<Started>), Failure> {
-    if let Ok(client) = reach.connect().await {
-        match hello(data_dir, client).await {
+    match reach.connect().await {
+        Ok(client) => match hello(data_dir, client).await {
             Ok((client, info)) => return Ok((client, info, None)),
             Err(Unwelcome::Gone(_)) => {}
             Err(failed) => return Err(String::from(failed).into()),
-        }
+        },
+        Err(error) => distrust::distrusted(&error, data_dir).map_or(Ok(()), Err)?,
     }
     let (client, process) = reach.start().await?;
     let (client, info) = hello(data_dir, client).await.map_err(String::from)?;
@@ -186,7 +188,10 @@ impl From<Unwelcome> for String {
 
 async fn hello(data_dir: &Path, mut client: Client) -> Result<(Client, EngineInfo), Unwelcome> {
     let token = read_token(data_dir).map_err(|error| {
-        Unwelcome::Failed(format!("Bitwire can't read the engine's access token: {error}."))
+        let distrusted = distrust::distrusted(&error, data_dir).map(String::from);
+        Unwelcome::Failed(
+            distrusted.unwrap_or_else(|| format!("Bitwire can't read the engine's access token: {error}.")),
+        )
     })?;
     let me = ClientInfo {
         name: "bitwire-desktop".into(),
@@ -238,8 +243,9 @@ async fn start<S: Spawn + ?Sized>(
             None if turn == Turn::StartAgain => Some(engine.spawn(folders)?),
             None => None,
         };
-        if let Ok(client) = location::connect(&folders.data).await {
-            return Ok((client, process.and_then(|running| still_running(running.process))));
+        match location::connect(&folders.data).await {
+            Ok(client) => return Ok((client, process.and_then(|running| still_running(running.process)))),
+            Err(error) => distrust::distrusted(&error, &folders.data).map_or(Ok(()), Err)?,
         }
     }
     Err("The engine didn't start listening in time.".to_owned().into())
