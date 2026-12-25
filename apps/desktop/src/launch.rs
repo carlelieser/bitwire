@@ -1,7 +1,8 @@
 //! How a start of the app asks to open, and whether the main window first
 //! shows (ARCHITECTURE §10.1). Pure, so it is tested on every platform.
 
-/// Starts the app with no window, to the tray, as a login item does.
+/// Starts the app with no window, to the tray, as a login item does; the
+/// tree's one spelling of it.
 pub const HIDDEN: &str = "--hidden";
 
 /// Ends the shell's own flags: what follows is never one.
@@ -15,8 +16,15 @@ pub enum Appearance {
     Hidden,
 }
 
-/// Takes [`HIDDEN`] out of a start's arguments, the program first, up to
-/// `--`: whether it was there, and every other argument in its order.
+/// Takes [`HIDDEN`] out of a start's arguments, given the program first:
+/// whether it was there, and every other argument in its order.
+///
+/// It consumes each argument that is exactly `--hidden`, after the program
+/// and before the first `--`, and nothing else. It leaves, unchanged and in
+/// order: the program (`argv[0]`), even if it is `--hidden`; the first `--`
+/// and everything after it, a `--hidden` there included; and every other
+/// argument, `--hidden=1`, `--hiddenx` and other `--flags` included, which
+/// the caller decides about.
 pub fn take_hidden(argv: Vec<String>) -> (bool, Vec<String>) {
     let mut is_hidden = false;
     let mut is_flag = true;

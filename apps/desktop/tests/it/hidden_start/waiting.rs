@@ -1,63 +1,61 @@
-//! The wait for the page: a start that shows its window shows it after
-//! 10 s on the start's clock if the page has not loaded by then, once.
+//! The wait for the page: a start that shows its window shows it 10 s
+//! after setup on the start's clock if the page has not loaded by then,
+//! once.
 
 use std::time::Duration;
 
-use bitwire_desktop::{PAGE_PATIENCE, before_first_appearance, first_appear};
+use bitwire_desktop::{SHOWING_PATIENCE, first_appear};
 use bw_core::ports::ClockPort;
 
-use super::{Started, hidden, normal};
-
-/// Runs the start's clock until its wait for the page is over; the times
-/// it moved to.
-fn run_out(started: &Started) -> Vec<Duration> {
-    let mut waits = Vec::new();
-    let first = started.first();
-    let settled = started.clock.run(first.settled(), |wake| waits.push(wake));
-    tauri::async_runtime::block_on(settled);
-    waits
-}
+use super::{block_on, hidden, normal};
+use crate::activation::fakes::{Told, presented};
 
 #[test]
 fn a_page_not_loaded_by_10_s_shows_the_window_anyway() {
     let started = normal();
-    before_first_appearance(started.app.handle());
-    assert_eq!(started.raises(), 0);
+    started.set_up_with_tray();
+    assert_eq!(started.deadline(), Some(started.clock.now() + SHOWING_PATIENCE));
+    assert_eq!(started.activator.told(), Vec::<Told>::new());
 
-    let waits = run_out(&started);
+    let waits = started.run_out();
 
-    assert_eq!(PAGE_PATIENCE, Duration::from_secs(10));
-    assert_eq!(waits, [PAGE_PATIENCE]);
-    assert_eq!(started.raises(), 1);
+    assert_eq!(SHOWING_PATIENCE, Duration::from_secs(10));
+    assert_eq!(waits, [SHOWING_PATIENCE]);
+    assert_eq!(started.activator.told(), [presented("main", None)]);
 }
 
+/// The wait's task runs only once the test's own future waits, on a
+/// runtime of one thread: the clock is at 2 s by the time the task first
+/// reads it, so a wait counted from then, not from setup, ends at 12 s.
 #[test]
-fn a_page_loaded_at_2_s_shows_the_window_once_and_the_wait_then_does_nothing() {
+fn a_page_loaded_at_2_s_shows_the_window_once_and_the_wait_still_ends_10_s_after_setup() {
     let started = normal();
-    before_first_appearance(started.app.handle());
-    tauri::async_runtime::block_on(started.clock.sleeping(1));
-    let (first, mut waits, mut raises) = (started.first(), Vec::new(), Vec::new());
+    started.set_up_with_tray();
+    let at_setup = started.clock.now();
+    assert_eq!(started.deadline(), Some(at_setup + SHOWING_PATIENCE));
+    let (first, mut waits, mut told) = (started.first(), Vec::new(), Vec::new());
     let loaded_at_2_s = async {
         started.clock.sleep(Duration::from_secs(2)).await;
         first_appear(started.app.handle(), true);
-        raises.push(started.raises());
+        told.push(started.activator.told());
         first.settled().await;
     };
 
-    tauri::async_runtime::block_on(started.clock.run(loaded_at_2_s, |wake| waits.push(wake)));
+    block_on(started.clock.run(loaded_at_2_s, |wake| waits.push(wake)));
 
-    assert_eq!(waits, [Duration::from_secs(2), PAGE_PATIENCE]);
-    assert_eq!(raises, [1]);
-    assert_eq!(started.raises(), 0);
+    assert_eq!(waits, [Duration::from_secs(2), SHOWING_PATIENCE]);
+    assert_eq!(told, [[presented("main", None)]]);
+    assert_eq!(started.activator.told(), Vec::<Told>::new());
 }
 
 #[test]
-fn a_hidden_start_keeps_no_wait_and_never_shows_the_window() {
+fn a_hidden_start_keeps_no_wait_for_its_page() {
     let started = hidden();
-    before_first_appearance(started.app.handle());
+    started.set_up_with_tray();
 
-    let waits = run_out(&started);
+    let waits = started.run_out();
 
     assert_eq!(waits, Vec::<Duration>::new());
-    assert_eq!(started.raises(), 0);
+    assert_eq!(started.deadline(), None);
+    assert_eq!(started.activator.told(), Vec::<Told>::new());
 }
