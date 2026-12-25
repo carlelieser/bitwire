@@ -7,6 +7,7 @@ import { createDraft } from "./draft";
 import { boundsIn, checkDuration, type DurationKey, splitDuration, type TimeUnit, unitsFor } from "./durations";
 import type { EngineSettingsStore } from "./engine";
 import { Row } from "./Row";
+import { countShown } from "./values";
 
 export function DurationSetting(props: { engine: EngineSettingsStore; setting: DurationKey; label: string }) {
   const current = () => props.engine.view()?.[props.setting] ?? "";
@@ -28,14 +29,16 @@ export function DurationSetting(props: { engine: EngineSettingsStore; setting: D
         <Stepper
           label={props.label}
           text={shown().amount}
-          value={shown().unit === inEffect().unit ? Number(inEffect().amount) : bounds().min}
+          value={countShown(shown().amount, shown().unit === inEffect().unit ? Number(inEffect().amount) : bounds().min, bounds().min, bounds().max)}
           min={bounds().min}
           max={bounds().max}
           disabled={isDisabled()}
           isInvalid={draft.problem() !== undefined}
           describedBy={draft.problem() === undefined ? undefined : messageId}
+          isStepDeferred={true}
           onInput={(amount) => draft.edit(withUnit(amount))}
-          onCommit={(amount) => void draft.commit(withUnit(amount))}
+          onCommit={(amount) => draft.settle(withUnit(amount))}
+          onCancel={draft.clear}
         />
         <Select<TimeUnit>
           label={`${props.label}, unit`}
