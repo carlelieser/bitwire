@@ -37,6 +37,9 @@ function checkSize(method: string, params: unknown): void {
 
 const REAL_TIMERS: Timers = { after: (run, ms) => void setTimeout(run, ms) };
 
+/** The changes a `holdsChanges` plan keeps unanswered until the connection drops; reads are answered, so the windows still load. */
+const HELD: ReadonlySet<string> = new Set(["job.add", "job.pause", "job.resume", "job.retry", "job.remove", "job.move", "settings.patch", "settings.reset"]);
+
 export class FakeTransport implements EngineTransport {
   private readonly engine: FakeEngine;
   private readonly plan: ConnectionPlan;
@@ -46,6 +49,8 @@ export class FakeTransport implements EngineTransport {
   private attempts = 0;
   /** Each connection the fake opens is the next, as the shell numbers them. */
   private connections = 0;
+  /** Changes waiting unanswered, rejected when the connection drops (`holdsChanges`). */
+  private readonly held = new Set<(error: LinkError) => void>();
 
   constructor(engine: FakeEngine, plan: ConnectionPlan, timers: Timers = REAL_TIMERS) {
     this.engine = engine;
@@ -98,6 +103,9 @@ export class FakeTransport implements EngineTransport {
       throw refused({ kind: "method_not_found" }, `unknown method ${method}`);
     }
     checkSize(method, params);
+    if (this.plan.kind === "drops" && this.plan.holdsChanges === true && HELD.has(method)) {
+      return new Promise((_, reject) => this.held.add(reject));
+    }
     return handler.call(this.engine, params);
   }
 
@@ -116,6 +124,10 @@ export class FakeTransport implements EngineTransport {
 
   private drop(): void {
     this.isUp = false;
+    // As the shell does: the calls out on the connection are rejected before its end is announced.
+    const lost = new LinkError({ kind: "closed", cause: "the engine closed the connection", outcome: "unknown" }, { generation: this.connections, isStale: false });
+    this.held.forEach((reject) => reject(lost));
+    this.held.clear();
     this.announce({ kind: "stopped" });
   }
 
