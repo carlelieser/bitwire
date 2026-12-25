@@ -1,11 +1,12 @@
-// An engine that takes its time over every settings change, as one that is
-// held does: a confirmation that waits on it can be seen waiting.
+// An engine that takes its time over every change a confirmation waits on, as
+// a held one does: the question can be seen waiting.
 
 type Change = (...params: unknown[]) => Promise<unknown>;
 
-const METHODS = ["settingsPatch", "settingsReset"];
+/** Settings changes, removing jobs (Clear completed, Remove), re-downloading, and deleting a queue. */
+const METHODS = ["settingsPatch", "settingsReset", "jobRemove", "jobRetry", "queueRemove"];
 
-/** Replaces the engine's settings changes with ones that answer after `ms`; at once when `ms` is absent. */
+/** Replaces those changes of the engine with ones that answer after `ms`; at once when `ms` is absent. */
 export function slowSettings(engine: object, ms: number | undefined): void {
   if (ms === undefined) {
     return;

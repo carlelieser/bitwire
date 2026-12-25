@@ -121,11 +121,12 @@ describe("removalRunner", () => {
     expect(queue.items.map((toast) => toast.message)).toEqual(["Canceled 2 downloads. The partial data of 2 downloads stayed in their folders."]);
   });
 
-  it("names the reason when the engine refuses", async () => {
+  it("answers the reason when the engine refuses, for the question to show, and shows no toast", async () => {
     const queue = new ToastQueue();
-    await removalRunner(engineThat(() => Promise.reject(new Error("no such job"))), queue)(planRemoval(rows("active", "paused")), new Set());
+    const refusal = await removalRunner(engineThat(() => Promise.reject(new Error("no such job"))), queue)(planRemoval(rows("active", "paused")), new Set());
 
-    expect(queue.items.map((toast) => toast.message)).toEqual(["Bitwire couldn't cancel 2 downloads: no such job"]);
+    expect(refusal).toBe("Bitwire couldn't cancel 2 downloads: no such job");
+    expect(queue.items).toEqual([]);
   });
 });
 

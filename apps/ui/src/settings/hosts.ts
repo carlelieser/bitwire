@@ -70,7 +70,14 @@ export function createHostEditor(engine: EngineSettingsStore) {
       setAsking("value" in checked ? checked.value : undefined);
     },
     cancel: () => setAsking(undefined),
-    add: async (host: string) => (await save([...hosts(), host])) && clear(),
+    /** Adds `host`; the refusal is the question's to show, so the row shows none. */
+    add: async (host: string) => {
+      const refusal = await engine.patch({ [INSECURE_HOSTS]: [...hosts(), host] });
+      if (refusal === undefined) {
+        clear();
+      }
+      return refusal;
+    },
     remove: (host: string) => void save(hosts().filter((listed) => listed !== host)),
   };
 }
