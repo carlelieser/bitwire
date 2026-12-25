@@ -1,6 +1,4 @@
-//! `config.toml` and Bitwire's own folder for it with real POSIX lists
-//! (#648): a list that lets `nobody` write is refused and left; one
-//! that lets `nobody` only read is removed.
+//! Real POSIX lists on `config.toml` and its folder (#648).
 
 use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt;
@@ -24,7 +22,6 @@ impl SystemOwners for PrivateGroup {
     }
 }
 
-/// Bitwire's own folder, owner-only, holding `config.toml` at `mode`.
 fn settings(mode: u32) -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().expect("temp dir");
     let folder = dir.path().join("bitwire");

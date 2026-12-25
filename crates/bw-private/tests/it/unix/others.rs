@@ -1,7 +1,5 @@
-//! What others own or could change: another user's folder or link,
-//! refused and left as they are; a folder others could write in; and the
-//! folders above it. Run as root, every folder is root's own, so the
-//! foreign ones are made here and given to `nobody`: no test is skipped.
+//! Run as root, every folder is root's own, so the foreign ones are made
+//! here and given to `nobody`: no test is skipped.
 
 use std::os::unix::fs::{MetadataExt, lchown, symlink};
 use std::path::PathBuf;
@@ -17,8 +15,7 @@ fn is_root() -> bool {
     rustix::process::geteuid().is_root()
 }
 
-/// A folder of another user's that exists: as root, one made in `dir` and
-/// given to `nobody`; else `/usr`, root's.
+/// Without root, `/usr`, which is root's.
 fn foreign_folder(dir: &Path) -> PathBuf {
     if !is_root() {
         return PathBuf::from("/usr");
@@ -29,9 +26,7 @@ fn foreign_folder(dir: &Path) -> PathBuf {
     path
 }
 
-/// A link of another user's that exists: as root, one made in `dir` and
-/// given to `nobody`; else the system's own, root's: `/tmp` on macOS (to
-/// `/private/tmp`), `/dev/fd` on Linux (to `/proc/self/fd`).
+/// Without root, a link of root's own: `/tmp` on macOS, `/dev/fd` on Linux.
 fn foreign_link(dir: &Path) -> PathBuf {
     if is_root() {
         let target = dir.join("target");
@@ -94,10 +89,8 @@ fn the_users_own_link_above_the_folder_is_followed() {
     assert!(real.join("data").is_dir(), "made in the folder it names");
 }
 
-/// Only root can give a link to another user, so this runs with
-/// `--ignored` as root; without root,
-/// `another_users_link_above_the_folder_is_refused_naming_it` holds the
-/// rule through the reported owner.
+/// Only root can give a link to another user; without root,
+/// `another_users_link_above_the_folder_is_refused_naming_it` holds the rule.
 #[test]
 #[ignore = "needs root"]
 fn another_users_link_above_the_folder_is_refused_naming_it_as_root() {
@@ -114,9 +107,8 @@ fn another_users_link_above_the_folder_is_refused_naming_it_as_root() {
     );
 }
 
-/// Anyone may write in these, whatever their group: whether a group is the
-/// user's own private one depends on the account, so the group's case is
-/// `modes`'s, pure.
+/// Whether a group is the user's private one depends on the account, so the
+/// group's case is tested, pure, in `modes`.
 #[test]
 fn a_folder_others_could_write_in_is_refused_and_left_as_it_is() {
     let _umask = usual_umask();
@@ -128,7 +120,6 @@ fn a_folder_others_could_write_in_is_refused_and_left_as_it_is() {
     assert_eq!(mode(&path), 0o707);
 }
 
-/// The data folder, owner-only, in a folder of `mode`.
 fn in_folder_of(mode: u32) -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().expect("temp dir");
     let above = dir.path().join("above");
@@ -160,8 +151,7 @@ fn a_sticky_folder_above_like_tmp_passes() {
     assert!(matches!(ensured, Ok(Folder::Kept)), "{ensured:?}");
 }
 
-/// Only root can give a folder above ours to another user, so this runs
-/// with `--ignored` as root; without root,
+/// Only root can give a folder to another user; without root,
 /// `a_folder_above_reported_as_another_users_is_refused` holds the rule.
 #[test]
 #[ignore = "needs root"]
@@ -177,8 +167,8 @@ fn a_folder_above_of_another_users_is_refused_as_root() {
     assert!(matches!(ensured, Err(Refusal::OthersCanChange)), "{ensured:?}");
 }
 
-/// The link's owner as reported in place of the system's: the walk reads it
-/// as another user's, as root's `lchown` would make it (#553).
+/// Reported in place of the system's, as root's `lchown` would make it
+/// (#553).
 #[test]
 fn another_users_link_above_the_folder_is_refused_naming_it() {
     let _umask = usual_umask();

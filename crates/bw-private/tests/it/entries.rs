@@ -1,5 +1,3 @@
-//! The Windows access list as data, checked on every system.
-
 use bw_private::{Access, Entry, Object, OwnerOnly, Trustee, UserSid, owner_only_entries};
 
 const SID: &str = "S-1-5-21-1004336348-1177238915-682003330-1001";

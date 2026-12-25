@@ -1,6 +1,5 @@
-//! On a volume that keeps no modes, whatever is set reads back as the
-//! volume's one mode, so the engine refuses the data folder there,
-//! and a client that checked it reads it but writes nothing in it (#553).
+//! A volume that keeps no modes reads back one mode for everything, so the
+//! engine refuses the data folder there (#553).
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -10,15 +9,12 @@ use bw_private::{CheckedFolder, Refusal};
 
 use super::{state_of, usual_umask};
 
-/// A data folder of the user's, owner-only as set, on a volume that reads
-/// back `0755` for everything in it.
 fn on_a_volume_without_modes() -> tempfile::TempDir {
     let data = owner_only();
     keep_no_modes_under(data.path(), 0o755);
     data
 }
 
-/// A data folder as the engine's start leaves it: owner-only.
 fn owner_only() -> tempfile::TempDir {
     let mut builder = tempfile::Builder::new();
     builder.permissions(fs::Permissions::from_mode(0o700));

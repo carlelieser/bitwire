@@ -1,6 +1,3 @@
-//! Extended access lists, read back as the system writes them: pure, so
-//! on every system.
-
 use bw_private::{
     FileRefusal, FileStat, Owner, acl_lets_others_change, decide_file, is_extended_posix, parse_acl_text,
     posix_base_mode,
@@ -11,7 +8,6 @@ use crate::support::{BASE, NO_ID, posix};
 const ME: u32 = 501;
 const TRUSTED: [u32; 2] = [ME, 0];
 
-/// `acl_to_text`'s own form, as macOS writes it.
 fn list(entries: &[&str]) -> String {
     format!("!#acl 1\n{}\n", entries.join("\n"))
 }

@@ -1,13 +1,9 @@
-//! What the pure tests share: an account database each test sets, a Unix
-//! folder by its facts, and a POSIX access list as its bytes.
-
 use bw_private::{Account, Accounts, Group, UnixFolder};
 
 pub const ME: u32 = 1000;
 pub const MY_GROUP: u32 = 1000;
 
-/// The account database, the same for every id asked, so each test changes
-/// one fact; none for a lookup that fails.
+/// The same for every id asked, so each test changes one fact.
 pub struct Book {
     pub user: Option<Account>,
     pub group: Option<Group>,
@@ -55,7 +51,6 @@ pub const NO_ID: u32 = u32::MAX;
 /// The mode's own three entries: the owner, the group, others.
 pub const BASE: [(u16, u16, u32); 3] = [(0x01, 7, NO_ID), (0x04, 5, NO_ID), (0x20, 0, NO_ID)];
 
-/// The version, then tag, rights and id of each entry, little-endian.
 pub fn posix(entries: &[(u16, u16, u32)]) -> Vec<u8> {
     let mut bytes = 2_u32.to_le_bytes().to_vec();
     for (tag, perm, id) in entries {

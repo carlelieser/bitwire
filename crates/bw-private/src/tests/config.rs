@@ -1,6 +1,3 @@
-//! The settings file, `config.toml`, and Bitwire's own folder for it
-//! on every system through the fake.
-
 use super::*;
 use crate::config::{ConfigFolder, ConfigPart, ConfigState, ensure_config_with};
 
@@ -29,8 +26,6 @@ fn a_settings_file_others_may_read_that_cannot_be_made_private_is_read_with_a_wa
     );
 }
 
-/// With no reason from the system, as when what it read back was still
-/// open, the warning has none.
 #[test]
 fn a_settings_file_still_open_once_repaired_is_read_with_a_warning_and_no_reason() {
     let (_dir, file) = config_file();
@@ -66,8 +61,6 @@ fn no_settings_file_is_neither_read_nor_checked() {
     assert_eq!(fake.reads.get(), 0);
 }
 
-/// Another account's settings file at `mode`: the system's (root, or
-/// SYSTEM or Administrators) when `is_system_owned`.
 fn owned_by_another(mode: u32, is_system_owned: bool) -> Fake {
     Fake {
         owner: Owner::Other,
@@ -76,8 +69,7 @@ fn owned_by_another(mode: u32, is_system_owned: bool) -> Fake {
     }
 }
 
-/// The system's file, as the folder walk trusts it (#591): read as it is,
-/// with a warning when others may read it, and never repaired.
+/// The folder walk trusts the system's file too (#591).
 #[test]
 fn a_settings_file_the_system_owns_is_read_as_it_is_and_never_repaired() {
     let (_dir, file) = config_file();
@@ -138,7 +130,6 @@ fn with_list(mode: u32, list: AccessList) -> Fake {
     fake
 }
 
-/// Refused by `part`, and nothing changed: no repair, no list removed.
 fn assert_refused(fake: &Fake, folder: ConfigFolder, part: ConfigPart) {
     let (_dir, file) = config_file();
     let mode = fake.mode.get();
@@ -151,7 +142,6 @@ fn assert_refused(fake: &Fake, folder: ConfigFolder, part: ConfigPart) {
     assert!(fake.removed.borrow().is_empty(), "a list was removed");
 }
 
-/// Repaired, owner-only, with no list left.
 fn assert_repaired(fake: &Fake, folder: ConfigFolder) {
     let (_dir, file) = config_file();
 
@@ -211,7 +201,7 @@ fn a_named_entry_of_the_users_own_that_may_write_is_repaired_and_read() {
     );
 }
 
-/// `0660` in the user's own private group: its list decides.
+/// In the user's own private group, its list decides.
 #[test]
 fn a_private_group_settings_file_is_repaired_or_refused_by_its_lists_entries() {
     let private = |list| Fake {

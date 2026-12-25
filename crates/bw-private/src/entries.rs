@@ -1,6 +1,4 @@
-//! The access an owner-only thing is made with on Windows, as data: the
-//! user and SYSTEM with full access, nothing inherited from the folder
-//! above. Pure, so it is tested on every system.
+//! Pure, so it is tested on every system.
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UserSid(String);
@@ -39,8 +37,6 @@ pub struct Entry {
     pub access: Access,
 }
 
-/// An access list that allows its entries and nothing else. A protected
-/// list takes no entry from the folder above.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OwnerOnly {
     /// The user, even when Bitwire runs elevated (the system would otherwise
@@ -52,7 +48,6 @@ pub struct OwnerOnly {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Object {
-    /// Its entries pass to what is later made in it.
     Folder,
     File,
     Pipe,
@@ -76,9 +71,8 @@ pub fn owner_only_entries(user: &UserSid) -> OwnerOnly {
 }
 
 impl OwnerOnly {
-    /// The descriptor as SDDL, the text Windows builds one from: `O:` the
-    /// owner of a folder or file, `P` protects the list, and on a folder
-    /// `OICI` passes each entry to the files and folders made in it.
+    /// `P` protects the list; on a folder `OICI` passes each entry to what is
+    /// made in it.
     pub fn sddl(&self, object: Object) -> String {
         let protection = if self.is_protected { "P" } else { "" };
         let inheritance = match object {

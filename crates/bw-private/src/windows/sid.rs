@@ -1,4 +1,3 @@
-//! The SID of the user this process runs as, read from its token.
 #![allow(unsafe_code, reason = "a process token has no safe wrapper")]
 
 use std::io;
@@ -21,8 +20,8 @@ pub fn current_user_sid() -> io::Result<UserSid> {
     user_of(unsafe { GetCurrentProcess() })
 }
 
-/// For example the server of a pipe a client opened. Another user's process
-/// or token may not be openable: that is `PermissionDenied`.
+/// Another user's process or token may not be openable: that is
+/// `PermissionDenied`.
 pub fn process_user_sid(id: u32) -> io::Result<UserSid> {
     // SAFETY: a plain call; the handle it returns is owned below.
     let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, id) };

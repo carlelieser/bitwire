@@ -1,5 +1,3 @@
-// What the desktop shell offers beyond the engine.
-
 import { invoke } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
 
@@ -13,107 +11,82 @@ import type { ClientSettings } from "./settings/client";
 import type { LeftOver } from "./settings/leftOver";
 import type { UpdateStatus } from "./update/status";
 
-/** The client settings only the shell can apply. */
 export type ShellSettings = Pick<ClientSettings, "showSpeed" | "alwaysInDock" | "notifyFinished" | "notifyFailed" | "notifyAdded" | "notifyClipboard">;
 
-/** What in a window asked for the settings: the app's own menu (the palette) or `⌘,` / `Ctrl+,`. */
+/** `menu` is the app's own menu, the palette. */
 export type SettingsTrigger = "menu" | "shortcut";
 
-/** What a picker gave: the path, or that its name, or the name of a folder above it, isn't valid text, which the shell never rewrites to fit (#617). */
+/** The shell never rewrites a path that isn't valid text to fit (#617). */
 export type Picked = { kind: "chosen"; path: string } | { kind: "not_unicode" };
 
-/** Asks for a folder, starting in `current`; `null` when cancelled. */
 export type FolderPicker = (current: string) => Promise<Picked | null>;
 
-/** Text waiting for the add dialog, one entry per line, and whether a start of the app gave any of it: another program chose that, so it always opens the dialog (FEATURES F-1.3). */
+/** Text from a start was chosen by another program, so it always opens the dialog (FEATURES F-1.3). */
 export interface AddText {
   text: string;
   isFromStart: boolean;
 }
 
-/**
- * What came of **Start with default settings**, told only to the window that pressed it (#462): started, with the name `config.toml`
- * was given; or nothing done, as a session was already open (`connected`) or the shell's state is newer than the failed start the window showed.
- */
+/** Told only to the window that pressed **Start with default settings** (#462). */
 export type DefaultStart = { kind: "started"; savedAs: string } | { kind: "skipped"; reason: "connected" | "newerRefusal" };
 
 export interface Shell {
-  /** What the system lets the clipboard monitor do; the shell runs the monitor itself (FEATURES F-1.2). */
+  /** The shell runs the clipboard monitor itself (FEATURES F-1.2). */
   clipboardAccess(): Promise<ClipboardAccess>;
-  /** The monitor offers links while the person looks at the main window. */
   onClipboardOffer(listener: (links: CopiedLink[]) => void): () => void;
-  /** The monitor can't read the clipboard, with why. */
   onClipboardFailed(listener: (cause: string) => void): () => void;
-  /** The system refused to show a notification, with why; told once. */
   onNotificationRefused(listener: (cause: string) => void): () => void;
-  /** Tells of jobs the add window added while the main window is hidden, and of `notice`, the window's sentence about the add. */
   notifyAdded(jobs: AddedJob[], notice?: string): void;
-  /** Sentences the system would not show as notifications, which say that something was not added: now, and each time the window is shown again. */
   onNotices(listener: (notices: string[]) => void): () => void;
   notificationPermission(): Promise<NotificationPermission>;
-  /** Opens the system's notification settings; rejects with the reason when it can't. */
   openNotificationSettings(): Promise<void>;
-  /** Opens the settings window, at `section` when given, saying what asked; rejects with the reason when it can't. */
   openSettings(section: string | undefined, trigger: SettingsTrigger): Promise<void>;
   onShowSection(listener: (section: string) => void): () => void;
-  /** Brings the main window forward and has it run the welcome flow again; rejects with the reason when it can't. Absent where no desktop shell runs the flow (FEATURES F-5.4). */
+  /** Absent where no desktop shell runs the welcome flow (FEATURES F-5.4). */
   runSetupAgain?(): Promise<void>;
   onRunSetup?(listener: () => void): () => void;
-  /** The main window refused to run the flow, as Start failed shows there; the settings window says so. */
   refuseSetup?(): void;
   onSetupRefused?(listener: () => void): () => void;
-  /** While the welcome flow shows (`true`), the shell holds what the tray and menu ask for, such as Settings or the add dialog, until the flow ends. */
+  /** While the welcome flow shows, the shell holds what the tray and menu ask for until it ends. */
   setupState(open: boolean): void;
   chooseFolder: FolderPicker;
-  /** Asks for a plugin package (`.bwx`) to install; `null` when cancelled. */
   choosePluginPackage(): Promise<Picked | null>;
   announceClientSettings(): void;
   onClientSettings(listener: () => void): () => void;
-  /** Applies the client settings only the shell can: menu bar and Dock. */
   applySettings(settings: ShellSettings): void;
-  /** Opens a finished job's file with its default app; rejects with the reason when it can't. */
   openJobFile(id: string): Promise<void>;
-  /** Shows a finished job's file in the file manager; rejects with the reason when it can't. */
   revealJobFile(id: string): Promise<void>;
-  /** Opens an `http` or `https` address in the default browser; the shell refuses any other, with the reason. */
+  /** The shell refuses any address but `http` or `https`. */
   openWebLink(url: string): Promise<void>;
   hasTray(): Promise<boolean>;
-  /** Something outside the window asked for the add dialog: the tray menu, or links dropped on the Dock icon. */
   onAddDownload(listener: () => void): () => void;
-  /** The text waiting for the add dialog in this window; nothing is waiting afterwards. */
   takeAddText(): Promise<AddText>;
   closeAddWindow(): Promise<void>;
-  /** Files a start was given on another host, which Bitwire didn't open, by each file's own name, taken only while this window is shown: those waiting as it starts or is shown, then each the shell sends. */
+  /** Files a start was given on another host, taken only while this window is shown. */
   onStartRefused(listener: (names: string[]) => void): () => void;
-  /** Files given at a start or Dock drop that held no link, by file name; taken as `onStartRefused`'s are. */
   onStartEmpty(listener: (names: string[]) => void): () => void;
-  /** Files given at a start or Dock drop whose links all name files off this computer's drives, by file name; taken as `onStartRefused`'s are. */
+  /** Files whose links all name files off this computer's drives. */
   onStartElsewhere(listener: (names: string[]) => void): () => void;
-  /** One count per start or Dock drop of files whose path isn't valid text; never a path. Taken as `onStartRefused`'s are. */
+  /** Counts only, never a path. */
   onStartNotUnicode(listener: (counts: number[]) => void): () => void;
   closeLimitWindow(): Promise<void>;
   onShowJob(listener: (id: string) => void): () => void;
-  /** A notification asked to see jobs, now or before this window started. */
   onShowJobs(listener: (ids: string[]) => void): () => void;
-  /** The tray menu asked to open a sidebar view, named by its stored key. */
   onShowView(listener: (key: string) => void): () => void;
-  /** The window shows the sidebar view with this stored key; the tray counts failures as seen only on Failed. */
+  /** The tray counts failures as seen only on Failed. */
   viewShown(key: string): void;
-  /** The actions plugins place in the tray, which the shell lists under **Plugins** while the engine is connected; it checks them again, and answers with the tokens of those it kept. */
+  /** The shell checks them again and answers with the tokens of those it kept. */
   setTrayPlugins(groups: TrayGroup[]): Promise<string[]>;
   onTrayPluginAction(listener: (token: string) => void): () => void;
   updateStatus(): Promise<UpdateStatus>;
   onUpdateStatus(listener: (status: UpdateStatus) => void): () => void;
-  /** Looks for an update and downloads it; the status tells how it goes. */
   checkForUpdate(): Promise<void>;
-  /** Installs the update that is ready and restarts; comes back only when that failed. */
+  /** Comes back only when the install failed. */
   installUpdate(): Promise<void>;
-  /** Shows the engine's data folder in the file manager; rejects with why it could not. */
   revealDataFolder(): Promise<void>;
-  /** Sets the refused `config.toml` aside and starts the engine without it, unless the shell's state is no longer the failed start of `seenGeneration`; rejects with why it could not start. */
+  /** Does nothing once the shell's state is newer than the failed start of `seenGeneration`. */
   startWithDefaultSettings(seenGeneration: number): Promise<DefaultStart>;
   revealSetAsideSettings(name: string): Promise<void>;
-  /** The `config.toml` in the data folder that the engine no longer reads, if any. */
   leftOverSettings(): Promise<LeftOver | null>;
 }
 

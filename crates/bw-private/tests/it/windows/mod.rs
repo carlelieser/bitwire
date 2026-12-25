@@ -1,9 +1,6 @@
-//! Windows access lists, read back from what was made or repaired: exactly
-//! the user and SYSTEM, protected from the folder above. The user's SID is
-//! the one `whoami` gives, not the crate's own lookup, so the expected list
-//! is a literal of the test's own; the accounts the system writes by an
-//! alias instead of their SID (the built-in Administrator and Guest, `LA`
-//! and `LG`) are skipped, as no literal SID can match them.
+//! The user's SID is the one `whoami` gives, not the crate's own lookup;
+//! accounts the system writes by an alias (`LA`, `LG`) are skipped, as no
+//! literal SID can match them.
 
 use std::io::ErrorKind;
 

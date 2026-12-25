@@ -1,5 +1,4 @@
-//! Whether an access list lets someone not trusted change `config.toml`
-//! (#648): pure, so on every system.
+//! See #648.
 
 use bw_private::{AccessList, AclEntry, Principal, ROOT, list_lets_others_write};
 
@@ -11,7 +10,6 @@ const MASK: u16 = 0x10;
 const MALLORY: u32 = 1001;
 const STAFF: u32 = 20;
 
-/// The mode's three entries and `named`, under a mask of `mask`.
 fn listed(named: (u16, u16, u32), mask: u16) -> AccessList {
     AccessList::Posix(posix(&[BASE[0], named, BASE[1], (MASK, mask, NO_ID), BASE[2]]))
 }

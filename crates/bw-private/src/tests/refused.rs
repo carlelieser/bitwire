@@ -1,5 +1,3 @@
-//! Refused: no owner, another user's link, and what cannot be read.
-
 use super::*;
 
 #[test]

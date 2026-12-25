@@ -1,10 +1,4 @@
-//! Owner-only folders, files and pipes (ARCHITECTURE §3), private to the user
-//! Bitwire runs as from the moment they exist. On Unix a folder is made with mode `0700` and
-//! a file with `0600`; on Windows with a protected access list giving the
-//! user and SYSTEM full access ([`owner_only_entries`]). A folder that was
-//! already there is repaired when it is the user's and refused when it is
-//! another user's; what is made or repaired is read back and refused when
-//! the system did not keep it private.
+//! Owner-only folders, files and pipes (ARCHITECTURE §3).
 
 #[cfg(unix)]
 mod above;
@@ -72,14 +66,12 @@ pub use windows::{SecurityAttributes, current_user_sid, pipe_security, process_u
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Folder {
     Made,
-    /// Already there and owner-only: left as it is.
     Kept,
-    /// Already there, the user's, and open to others: now owner-only.
     Repaired,
 }
 
-/// `path` has every link resolved: use it from then on, so a link
-/// re-pointed after the check is not followed.
+/// Use `path` from then on, so a link re-pointed after the check is not
+/// followed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ensured {
     pub folder: Folder,
@@ -88,48 +80,25 @@ pub struct Ensured {
 
 #[derive(Debug)]
 pub enum Refusal {
-    /// It could not be made, or its protection could not be had.
     NotMade(io::Error),
-    /// It, or the link its path ends in, belongs to another user: never
-    /// used, never changed.
     ForeignOwner,
-    /// The link above it belongs to another user, who could re-point it.
-    /// `link` is the folder's `depth`th ancestor, counted on its absolute
-    /// path before links are resolved.
+    /// Its owner could re-point the link.
     ForeignLinkAbove { link: PathBuf, depth: usize },
-    /// It could not be read, or repaired.
     NotPrivate(io::Error),
-    /// It, or the link its path ends in, has no owner, or read back after
-    /// it was made or repaired it is still open to others: its volume keeps
-    /// no owners, modes or access lists.
+    /// Its volume keeps no owners, modes or access lists.
     NotKept,
-    /// Others could change it: it was found open to their writes, so what
-    /// it holds may be theirs, or a folder above it lets them replace it.
+    /// What it holds may be others', or a folder above lets them replace it.
     OthersCanChange,
 }
 
-/// Makes the folder `path` owner-only, or checks the one already there.
-/// Another user's is refused, as is the user's if others could write in it
-/// (what it holds may be theirs); the user's if others could only read it is
-/// made owner-only. One that reads back open once made or repaired is
-/// refused. Links are resolved once and the folder they name is returned;
-/// another user's link on the path is refused.
-///
-/// On Unix every folder above must be the user's or root's and closed to
-/// others' writes unless sticky, and is checked before anything is made. A
-/// missing folder above is made `0755`, the folder itself `0700`, whatever
-/// the umask. A writable group counts as others unless it is the user's own
-/// private group ([`is_private_group`]); on the folder itself an access list
-/// is removed rather than counted ([`lets_others_write_own`]). On Windows
-/// the folders above are not checked.
+/// A folder others could write in is refused, not repaired: what it holds
+/// may be theirs.
 pub fn ensure_dir_private(path: &Path) -> Result<Ensured, Refusal> {
     ensure_dir_with(&Native, path)
 }
 
-/// Makes the file `path` owner-only and opens it for writing. An existing
-/// file is refused (`AlreadyExists`) and left alone: its access is not this
-/// crate's to vouch for. One that reads back open, another's, or unreadable
-/// is removed and refused.
+/// An existing file is refused and left alone: its access is not this
+/// crate's to vouch for.
 pub fn create_file_private(path: &Path) -> io::Result<File> {
     create_file_with(&Native, path)
 }
@@ -148,7 +117,6 @@ fn ensure_dir_with(maker: &impl Maker, path: &Path) -> Result<Ensured, Refusal> 
     Ok(Ensured { folder, path })
 }
 
-/// An extended access list that cannot be removed is [`Refusal::NotKept`].
 fn repair_with<M: Maker>(maker: &M, path: &Path, protection: &M::Protection) -> Result<Folder, Refusal> {
     maker.strip_extended(path).map_err(|_| Refusal::NotKept)?;
     maker.repair(path, protection).map_err(Refusal::NotPrivate)?;
@@ -159,8 +127,6 @@ fn repair_with<M: Maker>(maker: &M, path: &Path, protection: &M::Protection) -> 
     }
 }
 
-/// Makes the folder, and the folders missing above it; false when one was
-/// already there.
 fn make_new_dir<M: Maker>(maker: &M, path: &Path, protection: &M::Protection) -> Result<bool, Refusal> {
     let missing: Vec<&Path> = path
         .ancestors()

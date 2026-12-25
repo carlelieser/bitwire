@@ -1,13 +1,10 @@
-//! Extended access lists as the system reads them back: macOS's as
-//! `acl_to_text` writes them, Linux's `system.posix_acl_access` as its
-//! bytes. Pure, so it is tested on every system; each system's module only
-//! reads and removes them.
+//! Pure, so it is tested on every system; each system's module only reads
+//! and removes the lists.
 
 use crate::{Accounts, ROOT, UnixFolder, is_private_group, is_safe_above, is_trusted_owner};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Principal {
-    /// A user, by uid.
     User(u32),
     /// A group, `everyone` included, or a user the system gave no uid for.
     Other,
@@ -17,12 +14,10 @@ pub enum Principal {
 pub struct AclEntry {
     pub principal: Principal,
     pub is_allow: bool,
-    /// Its rights by `acl_to_text`'s names, such as `write` or `delete_child`.
     pub rights: Vec<String>,
 }
 
-/// The rights that never change what a folder holds or who may. Any other
-/// right, including an unknown name, is taken as changing.
+/// Any other right, an unknown name included, counts as changing.
 const UNCHANGING: [&str; 9] = [
     "read",
     "list",
@@ -35,9 +30,8 @@ const UNCHANGING: [&str; 9] = [
     "synchronize",
 ];
 
-/// Parses `acl_to_text` output: `user:<uuid>:<name>:<uid>:allow[,<flag>…]:<right>[,<right>…]`
-/// after a `!#acl` line. An unreadable line becomes an entry allowing someone
-/// else every right, so checks fail closed.
+/// `user:<uuid>:<name>:<uid>:allow[,<flag>…]:<right>[,<right>…]`. An
+/// unreadable line allows someone else every right, so checks fail closed.
 pub fn parse_acl_text(text: &str) -> Vec<AclEntry> {
     text.lines()
         .map(str::trim)
@@ -79,7 +73,6 @@ fn unreadable() -> AclEntry {
     }
 }
 
-/// Deny entries and read-only grants are ignored.
 pub fn acl_lets_others_change(entries: &[AclEntry], trusted: &[u32]) -> bool {
     entries.iter().any(|entry| {
         let is_trusted = matches!(entry.principal, Principal::User(uid) if trusted.contains(&uid));
@@ -102,8 +95,6 @@ const POSIX_WRITE: u16 = 0o2;
 /// The only version Linux writes.
 const POSIX_VERSION: u32 = 2;
 
-/// Layout: a 4-byte version, then 8 bytes per entry (tag, rights, id,
-/// little-endian). None when unreadable.
 fn posix_entries(bytes: &[u8]) -> Option<Vec<(u16, u16, u32)>> {
     let (version, body) = bytes.split_first_chunk::<4>()?;
     let is_known = u32::from_le_bytes(*version) == POSIX_VERSION;
@@ -120,23 +111,17 @@ fn posix_entries(bytes: &[u8]) -> Option<Vec<(u16, u16, u32)>> {
     Some(entries.collect())
 }
 
-/// An entry beyond the mode's three, such as a named user's, shows in the
-/// group bits through the mask. An unreadable value counts as extended.
 pub fn is_extended_posix(bytes: &[u8]) -> bool {
     posix_entries(bytes).is_none_or(|entries| entries.iter().any(|(tag, _, _)| !POSIX_BASE.contains(tag)))
 }
 
-/// A folder's access list as reading it went: Linux's
-/// `system.posix_acl_access`, or macOS's extended list (#566).
+/// See #566.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AccessList {
-    /// It has none, or its volume keeps none (`ENODATA`, `ENOTSUP`).
+    /// Also when its volume keeps none (`ENOTSUP`).
     Absent,
-    /// Linux's value, as its bytes.
     Posix(Vec<u8>),
-    /// macOS's entries.
     Extended(Vec<AclEntry>),
-    /// It could not be read, for any other reason.
     Unread,
 }
 
@@ -152,10 +137,8 @@ impl AccessList {
     }
 }
 
-/// A named POSIX entry that may write counts unless it is the user, root or
-/// the user's private group, whatever the mask (the owner may widen it
-/// again). Unreadable lists, values and tags count as writable, so checks
-/// fail closed (#648).
+/// The mask is ignored, as the owner may widen it again; whatever is
+/// unreadable counts as writable (#648).
 pub fn list_lets_others_write(list: &AccessList, user: u32, accounts: &impl Accounts) -> bool {
     match list {
         AccessList::Absent => false,
@@ -196,10 +179,8 @@ impl UnixFolder {
     }
 }
 
-/// True when [`is_safe_above`] passes only because the writable group is the
-/// user's private group, so the access list decides: a named entry shows in
-/// the group bits through the mask (#566). With the group's write bit clear
-/// the mask caps every named entry and the list is not read.
+/// With the group's write bit clear the mask caps every named entry, so the
+/// list need not be read (#566).
 pub fn is_decided_by_access_list(folder: UnixFolder, user: u32, accounts: &impl Accounts) -> bool {
     let unlisted = UnixFolder {
         has_extended_acl: false,
@@ -215,27 +196,19 @@ pub fn is_decided_by_access_list(folder: UnixFolder, user: u32, accounts: &impl 
 #[cfg(any(test, target_os = "linux"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PosixList {
-    /// `system.posix_acl_access`: who may use the thing itself.
     Access,
-    /// `system.posix_acl_default`: what a folder passes to what is made in
-    /// it.
     Default,
 }
 
 #[cfg(any(test, target_os = "linux"))]
 #[derive(Debug)]
 pub(crate) enum Removal {
-    /// Removed, or the thing had none (`ENODATA`).
     Removed,
-    /// Its volume keeps no lists (`ENOTSUP`).
     Unkept,
-    /// Any other failure.
     Failed(std::io::Error),
 }
 
-/// Removes both lists so nothing made in it inherits an entry (#586). A
-/// volume that keeps no lists passes; any other failure is returned, so the
-/// repair fails closed.
+/// Both lists go, so nothing made in it inherits an entry (#586).
 #[cfg(any(test, target_os = "linux"))]
 pub(crate) fn remove_posix_lists(mut remove: impl FnMut(PosixList) -> Removal) -> std::io::Result<()> {
     for list in [PosixList::Access, PosixList::Default] {
@@ -246,8 +219,7 @@ pub(crate) fn remove_posix_lists(mut remove: impl FnMut(PosixList) -> Removal) -
     Ok(())
 }
 
-/// `mode` with its group bits taken from the group's own entry in the list,
-/// not the mask shown there. Unchanged when the list is unreadable or has none.
+/// Group bits from the group's own entry, not the mask the mode shows.
 pub fn posix_base_mode(mode: u32, bytes: &[u8]) -> u32 {
     let group = posix_entries(bytes)
         .and_then(|entries| entries.into_iter().find(|(tag, _, _)| *tag == POSIX_GROUP_OBJ));

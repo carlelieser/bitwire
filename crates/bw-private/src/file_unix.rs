@@ -1,6 +1,3 @@
-//! Unix: a file a checked folder opened `O_NOFOLLOW | O_NONBLOCK`, read
-//! back with `fstat`.
-
 use std::fs::File;
 use std::io;
 use std::os::unix::fs::MetadataExt;

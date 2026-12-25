@@ -1,6 +1,4 @@
-//! The user's-private-group acceptance of a folder above the data folder,
-//! with its access list (#566), and of the data folder itself,
-//! whose lists are Bitwire's to remove (#594): pure, so on every system.
+//! A folder above the data folder (#566), and the data folder itself (#594).
 
 use bw_private::{
     AccessList, AclEntry, Principal, is_decided_by_access_list, is_safe_above, lets_others_write_own,
@@ -10,15 +8,13 @@ use bw_private::{
 use crate::support::{BASE, Book, ME, MY_GROUP, NO_ID, folder, group, posix, private};
 
 const STAFF: u32 = 20;
-/// Mine, of my group, which may write.
 const GROUP_WRITABLE: u32 = 0o40_770;
-/// Mine, of my group, which may not write: the mask caps every named entry.
+/// The mask caps every named entry.
 const GROUP_READABLE: u32 = 0o40_750;
 
 const USER: u16 = 0x02;
 const MASK: u16 = 0x10;
 
-/// Another user's entry that may write, with the mask `mask`.
 fn named(mask: u16) -> AccessList {
     let entries = [BASE[0], (USER, 7, 1001), BASE[1], (MASK, mask, NO_ID), BASE[2]];
     AccessList::Posix(posix(&entries))
@@ -119,9 +115,7 @@ fn a_macos_list_with_any_entry_keeps_the_group_from_passing_as_private() {
     ));
 }
 
-/// The data folder itself, `0770` and of my private group, with another
-/// user's `r-x` entry: read by its base entries, its list is Bitwire's to
-/// remove, not others' write (#594).
+/// Its list is Bitwire's to remove, not others' write (#594).
 #[test]
 fn a_private_group_data_folder_with_a_named_entry_is_not_others_to_write_in() {
     let group_entry = (0x04, 7, NO_ID);

@@ -13,21 +13,16 @@ publish.workspace = true
 doctest = false
 
 [features]
-# Lets tests report another owner for a path, or a volume that keeps no
-# modes (`test_support`), so refusals that need another user run without
-# root (#553); a release build has neither.
+# So refusals that need another user run without root (#553).
 test-support = []
 
 [target.'cfg(unix)'.dependencies]
-# Reads accounts and groups (`getpwuid_r`, `getgrgid_r`), to tell a user's
-# own private group; already in the lock, so it adds no crate (A-140).
+# Already in the lock, so it adds no crate.
 nix = { version = "0.31", default-features = false, features = ["user"] }
-# Linux's extended attributes, which hold its access lists; already in the
-# lock (A-167). macOS's acl(3) calls are not in it, so they are declared in
-# `acl_macos.rs`.
+# Already in the lock. macOS's acl(3) calls are not in it, so
+# `acl_macos.rs` declares them.
 libc = "0.2"
-# The `*at` calls a checked folder reaches its entries with, no link
-# followed; already in the lock, so it adds no crate (#489).
+# Already in the lock, so it adds no crate (#489).
 rustix = { version = "1", features = ["fs"] }
 
 [target.'cfg(windows)'.dependencies]
@@ -38,7 +33,7 @@ bw-private = { path = ".", features = ["test-support"] }
 tempfile = "3"
 
 [target.'cfg(unix)'.dev-dependencies]
-# Sets the test process's umask, which every mode made at creation passes through.
+# Sets the test process's umask.
 rustix = { version = "1", features = ["fs", "process"] }
 
 [target.'cfg(windows)'.dev-dependencies]

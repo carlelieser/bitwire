@@ -1,9 +1,6 @@
-//! Unix: the owner and the mode the system reports of a path, read by every
-//! check in this crate through here. With `test-support` a test may report
-//! another owner for one path, or one mode for everything under a folder,
-//! so the refusals that need another user, or a volume that keeps no
-//! modes, run without root (#553); without it, what the system reports is
-//! all there is.
+//! With `test-support` a test may report another owner or mode, so the
+//! refusals that need another user, or a volume that keeps no modes, run
+//! without root (#553).
 
 #[cfg(not(feature = "test-support"))]
 use std::path::Path;
@@ -27,8 +24,6 @@ mod faked {
     use std::path::{Path, PathBuf};
     use std::sync::{Mutex, PoisonError};
 
-    /// What a test reports in place of the system: owners by path, and
-    /// modes by the folder they hold for.
     #[derive(Default)]
     struct Reported {
         owners: HashMap<PathBuf, u32>,
@@ -66,20 +61,18 @@ mod faked {
         held.map_or(real, |mode| real & !0o7777 | mode)
     }
 
-    /// For `path` itself; a link is not followed.
+    /// A link is not followed.
     pub fn report_owner(path: &Path, uid: u32) {
         let path = named(path).unwrap_or_else(|| path.to_owned());
         with(|reported| reported.owners.insert(path, uid));
     }
 
-    /// Simulates a volume that keeps no modes.
     pub fn keep_no_modes_under(root: &Path, mode: u32) {
         let root = named(root).unwrap_or_else(|| root.to_owned());
         with(|reported| reported.modes.push((root, mode)));
     }
 }
 
-/// What tests may report in place of the system (`test-support` only).
 #[cfg(feature = "test-support")]
 pub mod test_support {
     pub use super::faked::{keep_no_modes_under, report_owner};

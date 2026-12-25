@@ -1,7 +1,3 @@
-//! macOS extended access lists, read as `acl_to_text` writes them and
-//! removed by giving the path an empty list. libc has no binding
-//! for these libSystem calls, so they are declared here. No rule lives
-//! here: [`crate::acl`] decides.
 #![allow(
     unsafe_code,
     reason = "the acl(3) calls have no binding in libc or any crate in the lock"
@@ -15,7 +11,7 @@ use std::ptr::null_mut;
 
 use crate::acl::{AccessList, acl_lets_others_change, parse_acl_text};
 
-/// `ACL_TYPE_EXTENDED` of `<sys/acl.h>`, the only type macOS keeps.
+/// The only type macOS keeps.
 const ACL_TYPE_EXTENDED: c_int = 0x0000_0100;
 
 unsafe extern "C" {

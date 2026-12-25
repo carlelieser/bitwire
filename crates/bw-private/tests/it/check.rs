@@ -1,12 +1,8 @@
-//! What is owner-only, and what becomes of a folder already there: pure,
-//! so on every system, Windows access lists included.
-
 use bw_private::{
     Found, Owner, Verdict, decide, is_owner_only_list, is_owner_only_mode, is_trusted_link_owner,
     lets_others_write_list, trusted_sids,
 };
 
-/// A link above the data folder whose owner could re-point it.
 #[test]
 fn a_windows_link_above_the_folder_may_be_the_users_systems_or_administrators_alone() {
     const ME: &str = "S-1-5-21-1004336348-1177238915-682003330-1001";

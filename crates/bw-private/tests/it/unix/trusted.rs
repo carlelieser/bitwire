@@ -1,6 +1,3 @@
-//! On the real file system: a client's reads, the settings file, and on
-//! macOS extended access lists.
-
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
@@ -143,8 +140,7 @@ fn a_folder_above_that_lets_others_only_read_is_accepted() {
     assert!(matches!(state_of(&above.join("data")), Ok(Folder::Made)));
 }
 
-/// A list that lets others change the settings file is refused and left
-/// (#648); one that lets them only read is removed.
+/// See #648.
 #[cfg(target_os = "macos")]
 #[test]
 fn a_settings_file_whose_list_lets_others_write_is_refused_and_left() {

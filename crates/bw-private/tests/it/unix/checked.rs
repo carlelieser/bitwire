@@ -1,7 +1,4 @@
-//! A checked folder writes only in itself (#489): a link planted at
-//! a name is never followed, nothing but the user's own files is removed,
-//! and a folder others could change, or one that is missing, is never
-//! opened.
+//! See #489.
 
 use std::fs;
 use std::io::Write;
@@ -24,8 +21,8 @@ fn planted() -> (TempDir, CheckedFolder, TempDir) {
     (data, checked, elsewhere)
 }
 
-/// A folder as the engine's start leaves the data folder: owner-only, so
-/// a client writes in it (#553).
+/// Owner-only, as the engine's start leaves the data folder, so a client
+/// writes in it (#553).
 fn owner_only() -> TempDir {
     let mut builder = tempfile::Builder::new();
     builder.permissions(fs::Permissions::from_mode(0o700));
@@ -208,7 +205,6 @@ fn a_folder_in_it_is_opened_but_never_made_and_removed_only_when_the_users() {
     assert!(elsewhere.path().is_dir(), "removed through the link");
 }
 
-/// A pipe at a name is never opened to wait on: it is refused at once.
 #[test]
 fn a_pipe_at_a_name_is_refused_without_waiting_on_it() {
     let (data, checked, _elsewhere) = planted();
@@ -221,10 +217,8 @@ fn a_pipe_at_a_name_is_refused_without_waiting_on_it() {
     assert!(read.is_err(), "{read:?}");
 }
 
-/// Only root can give a file in the folder to another user, so this runs
-/// with `--ignored` as root; without root,
-/// `a_file_reported_as_another_users_is_neither_read_nor_removed` holds the
-/// rule through the reported owner.
+/// Only root can give a file to another user; without root,
+/// `a_file_reported_as_another_users_is_neither_read_nor_removed` holds the rule.
 #[test]
 #[ignore = "needs root"]
 fn another_users_file_is_refused_and_not_read_as_root() {
@@ -238,8 +232,8 @@ fn another_users_file_is_refused_and_not_read_as_root() {
     assert!(read.is_err(), "{read:?}");
 }
 
-/// The owners as reported in place of the system's, as root's `chown`
-/// would make them (#553).
+/// Reported in place of the system's, as root's `chown` would make them
+/// (#553).
 #[test]
 fn a_file_reported_as_another_users_is_neither_read_nor_removed() {
     let (data, checked, _elsewhere) = planted();

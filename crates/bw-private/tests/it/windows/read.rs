@@ -1,5 +1,3 @@
-//! Reading back what Windows made: the access list and the owner as SDDL,
-//! and the user's SID as `whoami` gives it.
 #![allow(unsafe_code, reason = "reading an access list back has no safe wrapper")]
 
 use std::ffi::c_void;
@@ -25,8 +23,6 @@ pub(super) fn wide(text: &std::ffi::OsStr) -> Vec<u16> {
     text.encode_wide().chain([0]).collect()
 }
 
-/// The access list as SDDL, split into its flags (`P` for protected) and
-/// its entries.
 pub(super) struct Read {
     pub(super) flags: String,
     pub(super) entries: String,
@@ -91,8 +87,7 @@ pub(super) fn access_list(path: &Path) -> Read {
     read_back(status, descriptor)
 }
 
-/// The user's SID, from `whoami /user`: `"machine\\user","S-1-5-…"`. None
-/// for an account the system writes by an alias.
+/// None for an account the system writes by an alias.
 pub(super) fn user_sid() -> Option<String> {
     let said = std::process::Command::new("whoami")
         .args(["/user", "/fo", "csv", "/nh"])

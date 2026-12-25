@@ -1,7 +1,5 @@
-//! A folder above the data folder as the shared walk reads it, for the
-//! engine's start and every client alike: by its mode, whose group bits
-//! show a named entry through the mask, and by its access list only when
-//! that list decides whether it passes (#566).
+//! A named entry shows in the group bits through the mask, so the access
+//! list is read only when it decides whether a folder passes (#566).
 
 use std::fs::Metadata;
 use std::os::unix::fs::MetadataExt;
@@ -10,8 +8,6 @@ use std::path::Path;
 use crate::unix::effective_uid;
 use crate::{Accounts, UnixFolder, acl_native, is_decided_by_access_list, reported};
 
-/// The access list is read only when [`is_decided_by_access_list`]; one
-/// that cannot be read keeps the folder from passing.
 pub(crate) fn above_folder(path: &Path, metadata: &Metadata, accounts: &impl Accounts) -> UnixFolder {
     let folder = UnixFolder {
         uid: reported::uid(path, metadata.uid()),
@@ -26,7 +22,7 @@ pub(crate) fn above_folder(path: &Path, metadata: &Metadata, accounts: &impl Acc
     }
 }
 
-/// Real folders and real POSIX lists: macOS cannot set one, so Linux only.
+/// macOS cannot set a POSIX list, so Linux only.
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
     use std::fs::{self, Permissions};
@@ -39,8 +35,8 @@ mod tests {
     use crate::unix::effective_uid;
     use crate::{Account, Accounts, Group, is_safe_above};
 
-    /// An account database in which the folder's group is the user's own
-    /// private group, whatever this machine's is.
+    /// The folder's group is the user's private group, whatever this
+    /// machine's is.
     struct Private {
         gid: u32,
     }

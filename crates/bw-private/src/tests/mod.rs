@@ -1,8 +1,5 @@
-//! Fail closed, on every system: a thing whose protection cannot be had is
-//! not made; a folder already there is repaired, left or refused; and what
-//! does not read back private is refused. The fake keeps a folder's mode
-//! in memory, so another owner, a failed repair and a volume that keeps no
-//! modes can be had without them.
+//! The fake keeps a folder's mode in memory, so another owner, a failed
+//! repair and a volume that keeps no modes can be had without them.
 
 use std::cell::{Cell, RefCell};
 
@@ -77,17 +74,14 @@ impl Maker for Unprotectable {
     }
 }
 
-/// One folder's owner and mode, kept here; the folder itself is real, so
-/// it is there or not.
+/// The folder itself is real, so it is there or not.
 struct Fake {
     owner: Owner,
     /// Its owner, when not the user, is the system (root).
     is_system_owned: bool,
-    /// The owner of the link the path ends in; none for no link.
+    /// The owner of the link the path ends in.
     link: Option<Owner>,
-    /// A link above the folder is another user's.
     is_foreign_above: bool,
-    /// No folder above lets others replace it.
     is_safe_above: bool,
     mode: Cell<u32>,
     /// The volume keeps the modes it is given.
@@ -101,20 +95,15 @@ struct Fake {
     given: Cell<u32>,
     repair_fails: bool,
     repairs: Cell<u32>,
-    /// It has an extended access list, which makes it open to others.
     has_extended: Cell<bool>,
-    /// The entries of that list, as the system reads them.
     list: RefCell<AccessList>,
-    /// The list whose removal fails while it has one.
+    /// Its removal fails while the folder has it.
     failing_list: Option<PosixList>,
-    /// The volume keeps access lists.
     keeps_lists: bool,
-    /// The lists removed, in order.
     removed: RefCell<Vec<PosixList>>,
-    /// The read of the folder that fails, counted from 1; none never.
+    /// Counted from 1.
     failing_read: Option<u32>,
     reads: Cell<u32>,
-    /// Its group is the user's own private group, which may write.
     is_private_group: bool,
 }
 
@@ -141,7 +130,6 @@ impl Accounts for Fake {
 }
 
 impl Fake {
-    /// A folder already at the path, with `mode`, of the user's.
     fn with(mode: u32) -> Self {
         Self {
             owner: Owner::User,
@@ -190,7 +178,6 @@ impl Maker for Fake {
         Ok(())
     }
 
-    /// Read back as the volume keeps it.
     fn make_above(&self, path: &Path) -> io::Result<bool> {
         std::fs::create_dir(path)?;
         if self.made_meanwhile {

@@ -1,10 +1,5 @@
-//! Unix modes, exact. Every test sets the process's umask, which every mode
-//! given at creation passes through: the usual `022`, or one that takes an
-//! owner bit away, which only a mode given at creation shows (a mode set
-//! afterwards ignores the umask); that umask is set after the temporary
-//! folder is made, which it would lock. The umask is the process's, so
-//! every test takes one lock for it and puts it back: the file holds under
-//! threads as under nextest's process per test.
+//! The umask is the process's, so every test holds one lock for it and puts
+//! it back; it is set after the temporary folder is made, which it could lock.
 
 use std::fs;
 use std::io::{ErrorKind, Write};
@@ -35,13 +30,11 @@ impl Drop for Umask {
 }
 
 impl Umask {
-    /// Another umask, while the lock is still held.
     fn set(&self, mask: rustix::fs::RawMode) {
         rustix::process::umask(Mode::from_raw_mode(mask));
     }
 }
 
-/// The lock, with the usual umask `022` until [`Umask::set`] changes it.
 fn usual_umask() -> Umask {
     let held = UMASK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     Umask {
@@ -103,8 +96,7 @@ fn folders_missing_above_it_are_made_0755_whatever_the_umask() {
 }
 
 /// A user whose group is their own commonly has the umask `002` (Fedora,
-/// Ubuntu): a folder made as the system makes folders would let that group
-/// write, and the start would refuse it.
+/// Ubuntu), under which a folder made as usual would let that group write.
 #[test]
 fn a_new_folder_under_umask_002_is_made_and_its_folders_above_closed() {
     let umask = usual_umask();

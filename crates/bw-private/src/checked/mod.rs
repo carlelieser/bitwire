@@ -1,9 +1,5 @@
-//! A data folder this process checked itself before writing there (ARCHITECTURE §9.1, #489):
-//! it passes the engine's start walk with nothing made or repaired, and
-//! everything in it is reached through the held handle, never following a
-//! link at a name. On Unix that means `O_NOFOLLOW`, `renameat` and
-//! `unlinkat`; on Windows each name is opened with
-//! `FILE_FLAG_OPEN_REPARSE_POINT` and a reparse point is refused.
+//! Everything in the folder is reached through the held handle, never by
+//! following a link at a name (ARCHITECTURE §9.1, #489).
 
 #[cfg(unix)]
 mod unix;
@@ -22,16 +18,14 @@ use crate::{Accepted, Maker, Native, Object, Refusal, accept, walk_after};
 #[derive(Debug)]
 pub struct CheckedFolder {
     handle: Handle,
-    /// The engine's start keeps the data folder as it is: only then does a
-    /// client write in it, or in a folder in it (#553).
+    /// A client writes only in a folder the engine's start keeps as it is
+    /// (#553).
     can_write: bool,
 }
 
 impl CheckedFolder {
-    /// The data folder at `path`, once it passes the check. A missing folder
-    /// is not made, and one others may only read is not repaired: both are
-    /// the engine's start's to do, and until then it is only read
-    /// ([`Self::can_write`]).
+    /// A missing folder is not made, nor one others may read repaired: both
+    /// are the engine's start's to do.
     pub fn open(path: &Path) -> Result<Self, Refusal> {
         let (resolved, accepted) = check_dir_with(&Native, path)?;
         let handle = Handle::open(&resolved).map_err(Refusal::NotPrivate)?;
@@ -45,9 +39,6 @@ impl CheckedFolder {
         self.can_write
     }
 
-    /// The folder `name` in this one, made the owner's alone when it is
-    /// missing; refused when it is a link, or not the user's, or others may
-    /// write in it.
     pub fn folder(&self, name: &str) -> io::Result<Self> {
         self.refuse_unless_writable()?;
         let handle = self.handle.folder(one(name)?)?;
@@ -57,8 +48,6 @@ impl CheckedFolder {
         })
     }
 
-    /// The folder `name` in this one, never made; refused as
-    /// [`Self::folder`] refuses.
     pub fn open_folder(&self, name: &str) -> io::Result<Self> {
         let handle = self.handle.open_folder(one(name)?)?;
         Ok(Self {
@@ -67,22 +56,16 @@ impl CheckedFolder {
         })
     }
 
-    /// A new file `name`, the owner's alone, open for writing; refused when
-    /// anything has the name, a link included.
     pub fn create_new(&self, name: &str) -> io::Result<File> {
         self.refuse_unless_writable()?;
         self.handle.create_new(one(name)?)
     }
 
-    /// The file `name`, open to read and write, made the owner's alone when
-    /// missing; refused when it is a link, or not a file of the user's.
     pub fn open_or_create(&self, name: &str) -> io::Result<File> {
         self.refuse_unless_writable()?;
         self.handle.open_or_create(one(name)?)
     }
 
-    /// The file `name`, open to read; refused when it is a link, or not a
-    /// file of the user's.
     pub fn open_file(&self, name: &str) -> io::Result<File> {
         self.handle.open_file(one(name)?)
     }
@@ -97,28 +80,21 @@ impl CheckedFolder {
         self.handle.exists(one(name)?)
     }
 
-    /// Gives `from` the name `to`, in place of what had it.
     pub fn rename(&self, from: &str, to: &str) -> io::Result<()> {
         self.refuse_unless_writable()?;
         self.handle.rename(one(from)?, one(to)?)
     }
 
-    /// Removes the file `name`; refused, and left, when it is not a file of
-    /// the user's: a link, a folder, or another user's.
     pub fn remove_file(&self, name: &str) -> io::Result<()> {
         self.refuse_unless_writable()?;
         self.handle.remove_file(one(name)?)
     }
 
-    /// Removes the empty folder `name`; refused, and left, when it is not a
-    /// folder of the user's: a link, a file, or another user's.
     pub fn remove_dir(&self, name: &str) -> io::Result<()> {
         self.refuse_unless_writable()?;
         self.handle.remove_dir(one(name)?)
     }
 
-    /// A client never repairs the data folder, and writes nothing in one the
-    /// engine's start would still repair.
     fn refuse_unless_writable(&self) -> io::Result<()> {
         if self.can_write {
             return Ok(());
@@ -138,8 +114,6 @@ impl CheckedFolder {
     }
 }
 
-/// `name` when it names one entry of the folder: not empty, `.` or `..`,
-/// and with no separator in it.
 fn one(name: &str) -> io::Result<&str> {
     let is_special = matches!(name, "" | "." | "..");
     if is_special || name.contains(['/', '\\', '\0']) {

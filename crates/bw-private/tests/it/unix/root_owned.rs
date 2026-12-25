@@ -1,7 +1,5 @@
-//! A settings file root owns, read by another user (#591). Only root can
-//! make one, so these run with `--ignored` as root and read the file as
-//! `nobody` once it is made; without root, bw-engine's `settings_file` tests
-//! hold the rule through the reported owner.
+//! Only root can make a file root owns (#591); without root, bw-engine's
+//! `settings_file` tests hold the rule through the reported owner.
 
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, chown};
@@ -21,7 +19,6 @@ const DAEMON: u32 = 1;
 /// The effective uid is the process's, so one lock holds it across threads.
 static EUID: Mutex<()> = Mutex::new(());
 
-/// Acting as `nobody` until dropped, then as root again.
 struct AsNobody {
     _held: MutexGuard<'static, ()>,
 }
@@ -32,8 +29,6 @@ impl Drop for AsNobody {
     }
 }
 
-/// A `config.toml` of `mode` that `owner` owns, in a folder `nobody` may
-/// pass through, and the process acting as `nobody`.
 fn settings_of(owner: u32, mode: u32) -> (tempfile::TempDir, PathBuf, AsNobody) {
     let held = EUID.lock().unwrap_or_else(PoisonError::into_inner);
     assert!(geteuid().is_root(), "run as root: no file of root's can be had");
@@ -76,7 +71,6 @@ fn a_settings_file_another_user_owns_is_refused_as_root() {
     assert_eq!(state_of(&file), Err(ConfigPart::File));
 }
 
-/// Passed, as nobody else may read it, and then unreadable to the user.
 #[test]
 #[ignore = "needs root"]
 fn a_settings_file_root_keeps_to_itself_passes_and_cannot_be_read() {

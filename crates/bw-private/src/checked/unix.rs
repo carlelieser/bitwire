@@ -1,6 +1,3 @@
-//! Unix: every entry is reached from the folder's own descriptor with the
-//! `*at` calls, and no link at a name is followed.
-
 use std::fs::{File, Metadata, Permissions};
 use std::io;
 use std::os::fd::OwnedFd;
@@ -175,8 +172,6 @@ fn own_file(opened: OwnedFd, path: &Path) -> io::Result<File> {
     }
 }
 
-/// Whether a thing of the kind asked for (`is_kind`), owned by `owner`, is
-/// `user`'s: a pipe, a device, a link or another user's file is not.
 fn is_users(is_kind: bool, owner: u32, user: u32) -> bool {
     is_kind && owner == user
 }
@@ -202,8 +197,6 @@ mod tests {
         assert!(!is_users(false, 501, 501), "a pipe, a device or a link");
     }
 
-    /// A link swapped in for the folder `mkdirat` just made is caught between
-    /// the walk and the first write.
     #[test]
     fn a_link_swapped_in_for_a_folder_just_made_is_refused_before_any_write() {
         let data = tempfile::tempdir().expect("data folder");

@@ -1,6 +1,3 @@
-//! Who may write in a Unix folder, and which folders above the data folder
-//! keep it: pure, so on every system, with the account database given.
-
 use bw_private::{ROOT, UnixFolder, is_private_group, is_safe_above, lets_others_write_unix};
 
 use crate::support::{Book, ME, MY_GROUP, folder, group, private};

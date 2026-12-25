@@ -1,9 +1,6 @@
-//! Windows: each name is opened by its path with
-//! `FILE_FLAG_OPEN_REPARSE_POINT`, so a link or junction is opened as itself
-//! and refused, never followed. The folder is held without
-//! `FILE_SHARE_DELETE`, so nobody renames or removes it; but a folder above
-//! it renamed between the check and an open is not caught, as names are
-//! opened by path rather than relative to the handle (#520).
+//! The folder is held without `FILE_SHARE_DELETE`, so nobody renames or
+//! removes it; a folder above it renamed between the check and an open is
+//! not caught, as names are opened by path (#520).
 
 use std::fs::File;
 use std::io;
@@ -160,8 +157,6 @@ fn open(path: &Path, access: u32, disposition: Disposition<'_>) -> io::Result<Fi
     Ok(File::from(unsafe { OwnedHandle::from_raw_handle(handle) }))
 }
 
-/// Refuses a reparse point, the wrong kind, another user's, or a folder
-/// others can write in.
 fn own(opened: &File, is_folder: bool, path: &Path) -> io::Result<()> {
     let attributes = attributes(opened)?;
     let is_link = attributes & FILE_ATTRIBUTE_REPARSE_POINT != 0;

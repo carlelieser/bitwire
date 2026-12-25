@@ -1,5 +1,4 @@
-//! The integration tests: one test binary for the crate, one module per
-//! file (CONTRIBUTING.md, "Tests").
+//! One test binary for the crate (CONTRIBUTING.md, "Tests").
 
 mod acl;
 mod check;

@@ -1,7 +1,5 @@
-//! Unix: the mode is given to the call that makes the thing, so the umask
-//! can only take bits away and nothing is ever open to others; a folder is
-//! then set to its full mode, which the umask may have narrowed. Accounts and
-//! groups are read with `getpwuid_r` and `getgrgid_r`, through nix.
+//! The mode is given to the call that makes the thing, so the umask can only
+//! take bits away and nothing is ever open to others.
 
 use std::fs::{self, DirBuilder, File, Permissions};
 use std::io;
@@ -81,8 +79,6 @@ impl Maker for Native {
         }
     }
 
-    /// An access list that lets anyone but the user or root change the
-    /// folder is unsafe, as a mode that does.
     fn is_safe_from(&self, path: &Path) -> io::Result<bool> {
         let user = effective_uid();
         for folder in path.ancestors() {
@@ -130,8 +126,8 @@ impl Accounts for Native {
     }
 }
 
-/// An extended access list makes it open to others, to be repaired; whether
-/// others may write in it is told by the mode alone ([`lets_others_write_own`]).
+/// An extended list only marks it for repair; whether others may write in it
+/// is told by the mode alone.
 pub(crate) fn read_folder(path: &Path, mode: u32, accounts: &impl Accounts) -> io::Result<Found> {
     let metadata = fs::metadata(path)?;
     let folder = base_folder(path, &metadata)?;
@@ -230,8 +226,6 @@ mod tests {
         );
     }
 
-    /// The members of root's group as the system's own tool lists them
-    /// (`root` in macOS's `wheel`; none in Linux's `root`, as a rule).
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]
     fn a_groups_members_are_the_ones_the_system_lists() {

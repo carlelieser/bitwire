@@ -1,16 +1,13 @@
-//! `config.toml` kept private to the user: the file and Bitwire's own folder
-//! for it are made owner-only; a shared folder such as `~/.config` is never
-//! changed. One others could change is refused, as starting without what it
-//! sets, such as a proxy, could send traffic another way.
+//! A `config.toml` others could change is refused, as starting without what
+//! it sets, such as a proxy, could send traffic another way.
 
 use std::io;
 use std::path::Path;
 
 use crate::{Found, Maker, Native, Object, Refusal, Verdict, decide, repair_with};
 
-/// For `config.toml` only: a list letting someone untrusted change it is
-/// refused, never removed, as what it holds may be theirs (#648). The data
-/// folder's lists are always removed instead.
+/// A list letting someone untrusted change `config.toml` is refused, never
+/// removed: what it holds may be theirs (#648).
 pub(crate) trait ListedWriters {
     fn lets_others_write_by_list(&self, path: &Path) -> bool;
 }
@@ -47,11 +44,9 @@ impl SystemOwners for Native {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConfigFolder {
-    /// Bitwire's own, `<config dir>/bitwire`: checked and repaired as the
-    /// file is.
     Own,
-    /// Shared with other programs, such as one a flag names, or the data
-    /// folder, which is checked already: never changed.
+    /// Shared with other programs, or the data folder, checked already:
+    /// never changed.
     Shared,
 }
 
@@ -63,13 +58,10 @@ pub enum ConfigPart {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConfigState {
-    /// There is none: nothing is read, so nothing is checked.
     Absent,
-    /// Private, as found or once repaired.
     Private,
-    /// Others may read it, or its own folder, and it could not be made
-    /// private. It is read all the same: passwords are kept in the
-    /// credential store, so it holds no secret. `reason` is the system's.
+    /// Read all the same: passwords are kept in the credential store, so it
+    /// holds no secret.
     NotPrivate { reason: Option<String> },
 }
 
@@ -81,10 +73,6 @@ impl Unkept {
     }
 }
 
-/// Checks `file`, and its folder when that is [`ConfigFolder::Own`]. One
-/// others could change, or another user's, is refused; one others may only
-/// read is made owner-only. The system's is read as it is, with a warning
-/// when others may read it (#591).
 pub fn ensure_config_private(file: &Path, folder: ConfigFolder) -> Result<ConfigState, ConfigPart> {
     ensure_config_with(&Native, file, folder)
 }
@@ -109,8 +97,6 @@ pub(crate) fn ensure_config_with(
     })
 }
 
-/// Refused as `part` when others could change it, by mode or list. One that
-/// cannot be read is not private.
 fn is_kept(
     maker: &(impl Maker + ListedWriters + SystemOwners),
     path: &Path,
@@ -140,9 +126,7 @@ fn is_kept(
     }
 }
 
-/// Another account's thing is refused unless the system owns it (#591): then
-/// it is read as it is, never repaired, and still refused when others could
-/// change it. An owner that cannot be read back is not trusted.
+/// The system's own is read as it is, never repaired (#591).
 fn kept_by_system(
     maker: &impl SystemOwners,
     path: &Path,

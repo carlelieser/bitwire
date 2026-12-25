@@ -1,6 +1,3 @@
-//! Linux POSIX access lists, read from and removed as the extended
-//! attributes `system.posix_acl_access` and `system.posix_acl_default`
-//! through libc. No rule lives here: [`crate::acl`] decides.
 #![allow(
     unsafe_code,
     reason = "getxattr and removexattr have no safe binding in the lock"
@@ -35,7 +32,6 @@ fn value(path: &Path, name: &CStr) -> io::Result<Option<Vec<u8>>> {
     Ok(Some(buffer))
 }
 
-/// No such attribute, or a volume that keeps none: no list.
 fn absent<T>(error: io::Error) -> io::Result<Option<T>> {
     match error.raw_os_error() {
         Some(libc::ENODATA | libc::ENOTSUP) => Ok(None),
@@ -49,8 +45,7 @@ pub(crate) fn has_extended(path: &Path) -> io::Result<bool> {
 }
 
 /// Folders above are checked by mode: a named entry that may write shows in
-/// the group bits through the mask. The list is read only when the user's
-/// private group decides ([`access_list`]).
+/// the group bits through the mask.
 pub(crate) fn lets_others_change(_: &Path, _: &[u32]) -> io::Result<bool> {
     Ok(false)
 }
@@ -87,7 +82,7 @@ fn attribute(list: PosixList) -> &'static CStr {
     }
 }
 
-/// How one `removexattr` went: a list the thing did not have is gone too.
+/// A list the thing did not have counts as removed.
 fn removal(removed: io::Result<()>) -> Removal {
     let Err(error) = removed else {
         return Removal::Removed;

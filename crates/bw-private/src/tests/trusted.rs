@@ -1,7 +1,3 @@
-//! An extended access list on the data folder, on every system through the
-//! fake. A client's walk is the checked folder's
-//! (`checked.rs`); the settings file's is in `config.rs`.
-
 use super::*;
 
 fn listed(mode: u32) -> Fake {
@@ -105,7 +101,6 @@ fn a_volume_that_keeps_no_lists_passes_the_removal() {
     assert!(matches!(repaired, Ok(Folder::Repaired)), "{repaired:?}");
 }
 
-/// A `0770` data folder of the user's own private group, which may write.
 fn private_group(fake: Fake) -> Fake {
     Fake {
         is_private_group: true,
@@ -113,8 +108,8 @@ fn private_group(fake: Fake) -> Fake {
     }
 }
 
-/// A list on the data folder is Bitwire's to remove: it never makes the
-/// folder others' (#594), and the repair goes all the way to `0700`.
+/// A list on the data folder is Bitwire's to remove, so it never makes the
+/// folder others' (#594).
 #[test]
 fn a_private_group_data_folder_with_a_list_is_repaired_to_0700_with_no_lists_and_starts() {
     let (_dir, path) = existing();
@@ -179,7 +174,6 @@ fn a_data_folder_another_group_may_write_in_is_refused_with_its_list_and_left() 
     assert!(fake.has_extended.get(), "its list was removed");
 }
 
-/// A client's check gives the engine's outcome, and changes nothing.
 #[test]
 fn the_check_passes_a_private_group_data_folder_with_a_list_and_leaves_it() {
     let (_dir, path) = existing();

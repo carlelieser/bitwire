@@ -1,10 +1,8 @@
-//! Windows long paths: the Win32 calls this crate makes reach past 260
-//! characters only with the `\\?\` prefix, which also turns off the
-//! system's own clean-up of the path, so that clean-up is done here first.
-//! Pure, on Windows path text, so it is tested on every system.
+//! Win32 calls reach past 260 characters only with the `\\?\` prefix, which
+//! also turns off the system's own clean-up of the path, so that is done here.
 
-/// A path with no drive or share. The caller makes a path absolute first:
-/// what it is relative to is the process's to know.
+/// The caller makes a path absolute first: what it is relative to is the
+/// process's to know.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NotAbsolute(pub String);
 
@@ -19,9 +17,7 @@ impl std::error::Error for NotAbsolute {}
 const VERBATIM: &str = r"\\?\";
 const DEVICE: &str = r"\\.\";
 
-/// Prefixes with `\\?\` (a drive) or `\\?\UNC\` (a share) after cleaning the
-/// path up; never goes above the drive or share. A path already prefixed, or
-/// a device path, is left alone; a relative one is refused.
+/// Never goes above the drive or share.
 pub fn verbatim(path: &str) -> Result<String, NotAbsolute> {
     if path.starts_with(VERBATIM) || path.starts_with(DEVICE) {
         return Ok(path.to_owned());

@@ -1,7 +1,5 @@
-//! What a client checks before it reads what the engine left for it in the
-//! data folder: the folder is a [`CheckedFolder`] (#489), and each file is
-//! opened through it, never through a link, and read only when it is the
-//! user's own owner-only regular file.
+//! A client opens each file the engine left through a [`CheckedFolder`]
+//! (#489).
 
 use std::io::{self, Read};
 
@@ -9,23 +7,18 @@ use crate::{CheckedFolder, Owner};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FileStat {
-    /// A regular file: no link, folder, pipe or device.
     pub is_regular: bool,
     pub owner: Owner,
-    /// Its mode is `0600` or less, or its access list is owner-only.
     pub is_private: bool,
 }
 
 #[derive(Debug)]
 pub enum FileRefusal {
-    /// A link, a pipe, a folder or a device; or, as the checked folder
-    /// opens it, one not the user's.
+    /// Also another user's file, as the checked folder will not open it.
     NotAFile,
-    /// Another user's, or of no owner.
     NotUsers,
-    /// Open to others.
     NotPrivate,
-    /// It could not be opened or read; `NotFound` when it is not there.
+    /// `NotFound` when it is not there.
     Unread(io::Error),
 }
 
@@ -53,7 +46,6 @@ pub fn decide_file(stat: FileStat) -> Result<(), FileRefusal> {
     Ok(())
 }
 
-/// Refused unless what was opened passes [`decide_file`].
 pub fn read_private(folder: &CheckedFolder, name: &str) -> Result<Vec<u8>, FileRefusal> {
     let mut file = folder.open_file(name).map_err(refused_open)?;
     decide_file(crate::native_file::stat(&file).map_err(FileRefusal::Unread)?)?;

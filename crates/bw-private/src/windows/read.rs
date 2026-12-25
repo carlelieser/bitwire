@@ -1,5 +1,3 @@
-//! Reading an owner and an access list back from the system, and setting
-//! the owner-only list on an existing folder.
 #![allow(unsafe_code, reason = "security descriptors have no safe wrapper")]
 
 use std::fs::File;

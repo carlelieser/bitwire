@@ -1,5 +1,3 @@
-//! What is made, repaired or left, and what the volume does not keep.
-
 use super::*;
 
 #[test]
@@ -159,8 +157,6 @@ fn a_new_folder_the_volume_does_not_keep_is_refused() {
     assert!(matches!(made, Err(Refusal::NotKept)), "{made:?}");
 }
 
-/// Its volume keeps no modes: refused as one that keeps nothing, not as a
-/// folder that could not be made, and nothing more is made in it.
 #[test]
 fn a_folder_made_above_that_reads_back_open_is_refused_as_unkept() {
     let dir = tempfile::tempdir().expect("temp dir");
@@ -176,8 +172,7 @@ fn a_folder_made_above_that_reads_back_open_is_refused_as_unkept() {
     assert!(!path.exists(), "the data folder was made under it");
 }
 
-/// Another process made a folder missing above as this one did: the
-/// folder is made in it, and the walk after it checks what that one is.
+/// The walk after it checks the folder the other process made.
 #[test]
 fn a_folder_above_made_meanwhile_is_made_in() {
     let dir = tempfile::tempdir().expect("temp dir");

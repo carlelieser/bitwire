@@ -1,5 +1,3 @@
-//! Windows long paths, as text: pure, so on every system.
-
 use bw_private::{NotAbsolute, verbatim};
 
 fn prefixed(path: &str) -> String {

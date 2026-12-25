@@ -1,6 +1,4 @@
-//! Real folders and real POSIX lists, set as `nobody`'s entries (#586).
-//! A folder of the user's own private group is read with an account book
-//! that says so ([`PrivateGroup`]), whatever this machine's accounts are.
+//! Real POSIX lists, set as `nobody`'s entries (#586).
 
 use std::ffi::CStr;
 use std::fs::{self, File, Permissions};
@@ -20,8 +18,8 @@ use crate::{
 
 mod config;
 
-/// The system, in every call, with an account book in which the folder's
-/// group, `gid`, is the user's own private group.
+/// The folder's group, `gid`, is the user's private group, whatever this
+/// machine's accounts are.
 struct PrivateGroup {
     gid: u32,
 }
@@ -110,8 +108,7 @@ fn nobodys_list(rights: u16) -> Vec<u8> {
     owned_nobodys_list(0o7, rights)
 }
 
-/// As [`nobodys_list`], with the owner's rights `owner`: a settings file,
-/// which needs no execute, gives its owner `0o6`.
+/// A settings file, which needs no execute, gives its owner `0o6`.
 fn owned_nobodys_list(owner: u16, rights: u16) -> Vec<u8> {
     list_of([
         (0x01, owner, NO_ID),
@@ -134,7 +131,6 @@ fn group_list(rights: u16) -> Vec<u8> {
     ])
 }
 
-/// The version, then the tag, rights and id of each entry, little-endian.
 fn list_of(entries: [(u16, u16, u32); 5]) -> Vec<u8> {
     let mut bytes = 2_u32.to_le_bytes().to_vec();
     for (tag, perm, id) in entries {
@@ -210,8 +206,6 @@ fn under_a_default_list_the_level_made_above_grants_no_write_and_the_data_folder
     assert_eq!(named & mask & WRITE, 0, "nobody may write in the level");
 }
 
-/// A `0770` data folder, and the account book in which its group is the
-/// user's own private group.
 fn private_group_folder() -> (tempfile::TempDir, PathBuf, PrivateGroup) {
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().join("data");
@@ -221,7 +215,6 @@ fn private_group_folder() -> (tempfile::TempDir, PathBuf, PrivateGroup) {
     (dir, path, PrivateGroup { gid })
 }
 
-/// The engine's start repairs the folder, and leaves no list on it.
 fn assert_repaired(accounts: &PrivateGroup, path: &Path) {
     let state = ensure_dir_with(accounts, path).map(|ensured| ensured.folder);
 
@@ -259,8 +252,7 @@ fn a_private_group_data_folder_with_no_list_starts_owner_only() {
     assert_eq!(mode(&path), 0o700);
 }
 
-/// A named entry that may write shows in the group bits through the mask;
-/// the engine's start would remove the list, so a client only reads.
+/// The engine's start would remove the list, so a client only reads.
 #[test]
 fn the_check_opens_an_owner_only_data_folder_with_a_named_entry_to_read_and_writes_nothing() {
     let dir = tempfile::tempdir().expect("temp dir");

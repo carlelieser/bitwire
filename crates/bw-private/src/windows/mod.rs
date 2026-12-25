@@ -1,6 +1,5 @@
-//! Windows: a security descriptor built from [`owner_only_entries`] is
-//! given to `CreateDirectoryW` or `CreateFileW`, so the thing is private from
-//! the moment it exists. No rule lives here.
+//! The descriptor is given to the call that makes the thing, so it is
+//! private from the moment it exists.
 #![allow(
     unsafe_code,
     reason = "security descriptors, and making things with them, have no safe wrapper"
@@ -41,7 +40,6 @@ pub fn pipe_security() -> io::Result<SecurityAttributes> {
     SecurityAttributes::owner_only(Object::Pipe)
 }
 
-/// The handle made is not inherited by child processes.
 pub struct SecurityAttributes {
     attributes: SECURITY_ATTRIBUTES,
     descriptor: Local,
@@ -212,7 +210,6 @@ impl crate::config::SystemOwners for Native {
     }
 }
 
-/// Memory the system allocated for a result, freed with `LocalFree` once.
 struct Local(*mut c_void);
 
 impl Drop for Local {
@@ -265,8 +262,6 @@ fn wide(text: &OsStr) -> io::Result<Vec<u16>> {
     Ok(wide)
 }
 
-/// The NUL-terminated UTF-16 at `text`.
-///
 /// # Safety
 /// `text` points at a NUL-terminated string that lives past this call.
 unsafe fn wide_text(text: *const u16) -> String {

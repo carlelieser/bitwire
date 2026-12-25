@@ -1,5 +1,4 @@
-//! A Unix other than macOS and Linux: extended access lists are not read,
-//! and the mode alone decides (ARCHITECTURE §9.1, known limits).
+//! The mode alone decides on other Unixes (ARCHITECTURE §9.1).
 
 use std::io;
 use std::path::Path;

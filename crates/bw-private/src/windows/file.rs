@@ -1,5 +1,3 @@
-//! Windows: a file a checked folder opened, read back from the open handle.
-
 use std::fs::File;
 use std::io;
 use std::os::windows::fs::MetadataExt;
