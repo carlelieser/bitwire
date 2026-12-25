@@ -72,10 +72,15 @@ async fn a_client_file_that_cannot_be_removed_is_logged_and_the_stop_goes_on() {
         said.push(line);
     }
     assert!(
-        said.iter().any(|line| line.starts_with("client_file_left rpc.token")),
+        said.iter()
+            .any(|line| line.starts_with("client_file_left rpc.token")),
         "{said:?}"
     );
-    assert!(said.iter().all(|line| !line.contains(&*data_dir.to_string_lossy())), "{said:?}");
+    assert!(
+        said.iter()
+            .all(|line| !line.contains(&*data_dir.to_string_lossy())),
+        "{said:?}"
+    );
     assert!(!paths::endpoint_record(&data_dir).exists());
 }
 
@@ -86,7 +91,11 @@ async fn a_client_file_that_cannot_be_removed_is_logged_and_the_stop_goes_on() {
 async fn a_start_replaces_a_linked_token_and_a_fifo_record_and_leaves_the_target() {
     let dir = tempfile::tempdir().expect("temp dir");
     let data_dir = dir.path().join("data");
-    Engine::start(config(&data_dir)).await.expect("engine").shutdown().await;
+    Engine::start(config(&data_dir))
+        .await
+        .expect("engine")
+        .shutdown()
+        .await;
     let outside = dir.path().join("outside");
     std::fs::write(&outside, "not the engine's").expect("a file outside");
     std::os::unix::fs::symlink(&outside, paths::token(&data_dir)).expect("link the token");
@@ -95,7 +104,13 @@ async fn a_start_replaces_a_linked_token_and_a_fifo_record_and_leaves_the_target
         .status()
         .expect("mkfifo");
     assert!(fifo.success());
-    assert!(paths::endpoint_record(&data_dir).symlink_metadata().expect("fifo").file_type().is_fifo());
+    assert!(
+        paths::endpoint_record(&data_dir)
+            .symlink_metadata()
+            .expect("fifo")
+            .file_type()
+            .is_fifo()
+    );
 
     let engine = Engine::start(config(&data_dir)).await.expect("engine");
 
@@ -104,6 +119,9 @@ async fn a_start_replaces_a_linked_token_and_a_fifo_record_and_leaves_the_target
         assert!(metadata.file_type().is_file(), "{}", file.display());
         assert_eq!(metadata.permissions().mode() & 0o777, 0o600, "{}", file.display());
     }
-    assert_eq!(std::fs::read_to_string(&outside).expect("outside"), "not the engine's");
+    assert_eq!(
+        std::fs::read_to_string(&outside).expect("outside"),
+        "not the engine's"
+    );
     engine.shutdown().await;
 }

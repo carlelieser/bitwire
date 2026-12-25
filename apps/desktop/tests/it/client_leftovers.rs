@@ -68,12 +68,16 @@ async fn planted(dir: &Path) -> (PathBuf, PathBuf) {
 
 fn make_fifo(path: &Path) {
     drop(std::fs::remove_file(path));
-    let made = std::process::Command::new("mkfifo").arg(path).status().expect("mkfifo");
+    let made = std::process::Command::new("mkfifo")
+        .arg(path)
+        .status()
+        .expect("mkfifo");
     assert!(made.success());
 }
 
 fn is_fifo(path: &Path) -> bool {
-    path.symlink_metadata().is_ok_and(|metadata| metadata.file_type().is_fifo())
+    path.symlink_metadata()
+        .is_ok_and(|metadata| metadata.file_type().is_fifo())
 }
 
 /// The Architect's first test: the lock is free, Restart engine is
@@ -86,7 +90,9 @@ async fn with_the_lock_free_restart_engine_starts_the_engine_and_it_replaces_bot
     let folders = Folders::in_data(data_dir.clone());
     let engine = launcher(dir.path());
 
-    link::stop_owned(&data_dir, &engine, None).await.expect("nothing to stop");
+    link::stop_owned(&data_dir, &engine, None)
+        .await
+        .expect("nothing to stop");
     let opened = link::open_owned(&folders, &engine).await;
 
     let (_client, info, process) = opened.expect("a working session");
@@ -96,9 +102,14 @@ async fn with_the_lock_free_restart_engine_starts_the_engine_and_it_replaces_bot
         assert!(metadata.file_type().is_file(), "{}", file.display());
         assert_eq!(metadata.permissions().mode() & 0o777, 0o600, "{}", file.display());
     }
-    assert_eq!(std::fs::read_to_string(&outside).expect("outside"), "not the engine's");
+    assert_eq!(
+        std::fs::read_to_string(&outside).expect("outside"),
+        "not the engine's"
+    );
     let mut process = process.expect("the engine this start began");
-    link::stop_owned(&data_dir, &engine, Some(&mut process)).await.expect("stopped");
+    link::stop_owned(&data_dir, &engine, Some(&mut process))
+        .await
+        .expect("stopped");
 }
 
 /// The Architect's second test: an engine holds the lock, so the refused
@@ -125,8 +136,14 @@ async fn with_an_engine_holding_the_lock_the_81_stands_and_nothing_is_started_or
     assert!(failure.cause.contains("its rpc.endpoint is refused"), "{failure}");
     assert_eq!(failure.reason, Reason::Other);
     assert!(!started.exists(), "an engine was started beside a live one");
-    assert!(is_fifo(&paths::endpoint_record(&data_dir)), "the shell removed the record");
-    assert_eq!(std::fs::read_to_string(paths::token(&data_dir)).expect("the token"), token);
+    assert!(
+        is_fifo(&paths::endpoint_record(&data_dir)),
+        "the shell removed the record"
+    );
+    assert_eq!(
+        std::fs::read_to_string(paths::token(&data_dir)).expect("the token"),
+        token
+    );
     running.shutdown().await;
 }
 
@@ -137,7 +154,10 @@ async fn with_an_engine_holding_the_lock_the_81_stands_and_nothing_is_started_or
 async fn an_engine_that_refuses_its_folder_is_shown_by_that_refusal_and_nothing_is_removed() {
     let dir = tempfile::tempdir().expect("temp dir");
     let (data_dir, outside) = planted(dir.path()).await;
-    let refused = Refused::new(Some(Refusal::DataFolderUnkept), "its drive can't keep it private to this account");
+    let refused = Refused::new(
+        Some(Refusal::DataFolderUnkept),
+        "its drive can't keep it private to this account",
+    );
     let said = dir.path().join("said");
     std::fs::write(&said, format!("{}\n", refused.line())).expect("the engine's line");
     let script = dir.path().join("unkept.sh");
@@ -150,10 +170,18 @@ async fn an_engine_that_refuses_its_folder_is_shown_by_that_refusal_and_nothing_
         .map(|(_, info, _)| info)
         .expect_err("the engine refuses its folder");
 
-    let sentence = refused.sentence(&folders.data, &folders.config_file()).expect("a sentence");
+    let sentence = refused
+        .sentence(&folders.data, &folders.config_file())
+        .expect("a sentence");
     assert_eq!(failure.cause, sentence);
-    assert!(is_fifo(&paths::endpoint_record(&data_dir)), "the shell removed the record");
+    assert!(
+        is_fifo(&paths::endpoint_record(&data_dir)),
+        "the shell removed the record"
+    );
     let token = paths::token(&data_dir).symlink_metadata().expect("the link");
     assert!(token.file_type().is_symlink(), "the shell removed the token");
-    assert_eq!(std::fs::read_to_string(&outside).expect("outside"), "not the engine's");
+    assert_eq!(
+        std::fs::read_to_string(&outside).expect("outside"),
+        "not the engine's"
+    );
 }
