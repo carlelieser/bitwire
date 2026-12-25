@@ -26,6 +26,12 @@ settings-config-not-private-no-reason = Other people on this computer can read B
 # $setting (label) The row's label.
 settings-unknown-outcome = Bitwire lost its connection to the engine before hearing back, so { $setting } may or may not have been saved. Check it once Bitwire reconnects.
 
+# A change of a setting was replaced by a newer one made elsewhere (P-161). $value (value) What is in force now.
+settings-superseded = This setting was changed elsewhere to { $value } while you were editing. Press Enter to save yours instead.
+
+# The same for a text area, where Enter adds a line (P-161). $key (key) What saves the typed text: ⌘Enter on macOS, Ctrl+Enter elsewhere.
+settings-superseded-area = This setting was changed elsewhere while you were editing. Press { $key } to save yours instead.
+
 ## Settings → Proxies (FEATURES F-2.5, F-5.1).
 
 settings-proxies = Proxies
@@ -61,6 +67,12 @@ settings-proxy-bypass-too-many = There can be at most 256 bypass entries.
 # $setting (the row's label) What was being saved.
 # $reason (the engine's reason, without its key) Without its closing period: the message ends the sentence.
 settings-save-refused = Bitwire couldn't save { $setting }: { $reason }.
+
+# $reason (the engine's reason, without its key) For a setting that Settings has no row for.
+settings-save-refused-unlabelled = Bitwire couldn't save a setting: { $reason }.
+
+# Stands for a setting that Settings has no row for, where a reason names it.
+settings-another-setting = another setting
 
 ## A confirmation that waits on the engine: the pressed button's verb while it waits (FEATURES §5 "Confirmations").
 

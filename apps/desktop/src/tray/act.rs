@@ -18,27 +18,37 @@ const SHOW_VIEW: &str = "show-view";
 /// Asks the main window to run the plugin action a token names.
 const PLUGIN_ACTION: &str = "plugin-action";
 
+/// What a menu item came to, once it has done what it does.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Chosen {
+    Done,
+    /// The app ends now.
+    Quit,
+}
+
 /// Handles the tray menu and the macOS app menu.
 pub fn on_menu<R: Runtime>(app: &AppHandle<R>, id: &str) {
     let app = app.clone();
     let id = id.to_owned();
     tauri::async_runtime::spawn(async move {
-        if let Err(cause) = choose(&app, &id).await {
-            complaint::show(&app, &cause, Trigger::Tray);
+        match choose(&app, &id).await {
+            Ok(Chosen::Done) => {}
+            Ok(Chosen::Quit) => app.exit(0),
+            Err(cause) => complaint::show(&app, &cause, Trigger::Tray),
         }
     });
 }
 
 /// Does what the menu item `id` says, and answers once that is done; an id
 /// no item has does nothing.
-pub async fn choose<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<(), String> {
+pub async fn choose<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<Chosen, String> {
     match menu::parse(id) {
         Some(action) => act(app, action).await,
-        None => Ok(()),
+        None => Ok(Chosen::Done),
     }
 }
 
-async fn act<R: Runtime>(app: &AppHandle<R>, action: Action) -> Result<(), String> {
+async fn act<R: Runtime>(app: &AppHandle<R>, action: Action) -> Result<Chosen, String> {
     match action {
         Action::Show => window::show(app, &Activation::by(Trigger::Tray)),
         Action::ShowJob(id) => unless_held(app, Request::ShowJob(id.clone()), || show_job(app, &id))?,
@@ -67,14 +77,14 @@ async fn act<R: Runtime>(app: &AppHandle<R>, action: Action) -> Result<(), Strin
                 .map_err(|error| format!("Bitwire can't open the speed limit window: {error}."))?;
         }
         Action::RestartEngine => drop(session::restart(app).await?),
-        Action::Quit => app.exit(0),
+        Action::Quit => return Ok(Chosen::Quit),
         Action::StopAndQuit => {
             session::call(app, "engine.pauseAll").await?;
             session::stop(app).await?;
-            app.exit(0);
+            return Ok(Chosen::Quit);
         }
     }
-    Ok(())
+    Ok(Chosen::Done)
 }
 
 /// Carries out `request` at once, unless the welcome flow is open, which

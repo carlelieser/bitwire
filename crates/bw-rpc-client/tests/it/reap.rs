@@ -3,13 +3,9 @@
 #![cfg(unix)]
 
 use std::path::Path;
-use std::time::{Duration, Instant};
 
 use bw_rpc_client::start::{Launcher, Started};
-use rustix::process::{Pid, Signal, kill_process};
-
-/// How long any one wait in these tests may take.
-const DEADLINE: Duration = Duration::from_secs(5);
+use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, kill_process, waitid};
 
 fn start(dir: &Path, script: &str) -> (Started, u32) {
     let program = dir.join("bitwired");
@@ -46,25 +42,25 @@ fn is_uncollected(state: Option<String>) -> bool {
     state.is_some_and(|state| state.starts_with('Z'))
 }
 
-/// Waits until `pid` is in a state `is_in` accepts, failing after [`DEADLINE`].
-fn until(pid: u32, is_in: impl Fn(Option<String>) -> bool, what: &str) {
-    let deadline = Instant::now() + DEADLINE;
-    while !is_in(state(pid)) {
-        assert!(Instant::now() < deadline, "process {pid}: {what}");
-        std::thread::sleep(Duration::from_millis(10));
-    }
+fn process(pid: u32) -> Pid {
+    Pid::from_raw(i32::try_from(pid).expect("a pid")).expect("a process")
+}
+
+/// Blocks until `pid` has ended, leaving its exit to be collected.
+fn ended(pid: u32) {
+    let exited = WaitIdOptions::EXITED | WaitIdOptions::NOWAIT;
+    waitid(WaitId::Pid(process(pid)), exited).expect("wait for the stand-in to end");
 }
 
 fn kill(pid: u32) {
-    let pid = Pid::from_raw(i32::try_from(pid).expect("a pid")).expect("a process");
-    kill_process(pid, Signal::KILL).expect("kill the stand-in");
+    kill_process(process(pid), Signal::KILL).expect("kill the stand-in");
 }
 
 #[test]
 fn an_engine_that_ended_is_collected_when_left() {
     let dir = tempfile::tempdir().expect("temp dir");
     let (started, pid) = start(dir.path(), "#!/bin/sh\nexit 0\n");
-    until(pid, is_uncollected, "it never ended");
+    ended(pid);
 
     started.reap();
 
@@ -74,7 +70,8 @@ fn an_engine_that_ended_is_collected_when_left() {
 #[test]
 fn an_engine_left_running_runs_on_and_is_collected_once_it_ends() {
     let dir = tempfile::tempdir().expect("temp dir");
-    let (started, pid) = start(dir.path(), "#!/bin/sh\nexec sleep 600\n");
+    let (mut started, pid) = start(dir.path(), "#!/bin/sh\nexec sleep 600\n");
+    let collected = started.collected();
 
     started.reap();
     let running = state(pid);
@@ -84,5 +81,6 @@ fn an_engine_left_running_runs_on_and_is_collected_once_it_ends() {
         running.is_some() && !is_uncollected(running.clone()),
         "it was ended: {running:?}"
     );
-    until(pid, |state| state.is_none(), "it ended and was not collected");
+    collected.recv().expect("the reaper collected it");
+    assert_eq!(state(pid), None, "it ended and was not collected");
 }

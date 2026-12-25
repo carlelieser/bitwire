@@ -4,6 +4,7 @@
 
 import { createEffect, createSignal, on } from "solid-js";
 
+import type { Problem } from "../engine/errors";
 import { checkRate, type RateDraft, rateDraftOf, rateSetting, settingRate } from "../limits/rateDraft";
 import type { EngineSettingsStore } from "./engine";
 
@@ -12,7 +13,7 @@ export const DOWNLOAD = "limits.download";
 export function createDownloadLimit(engine: EngineSettingsStore) {
   const stored = () => settingRate(engine.view()?.[DOWNLOAD]);
   const [typed, setTyped] = createSignal<RateDraft>();
-  const [problem, setProblem] = createSignal<string>();
+  const [problem, setProblem] = createSignal<Problem>();
   createEffect(on(engine.resets, () => (setTyped(undefined), setProblem(undefined)), { defer: true }));
   /** Sends what the field says, once it is a valid limit that differs from the one in effect. */
   const commit = async (next: RateDraft) => {

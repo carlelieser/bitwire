@@ -9,7 +9,7 @@
 import { onCleanup } from "solid-js";
 
 import { toasts, type ToastQueue } from "../components/toasts";
-import { sentence } from "../i18n";
+import { message, sentence } from "../i18n";
 import { bounded } from "../plugins/text";
 import type { Shell } from "../shell";
 import { keep } from "../text/invisible";
@@ -19,10 +19,15 @@ export const NAME_LIMIT = 255;
 
 /** Shows a toast for each name the shell holds now and each it sends later, until the window is gone. */
 export function showStartRefusals(shell: Pick<Shell, "onStartRefused" | "onStartEmpty" | "onStartElsewhere" | "onStartNotUnicode">, queue: ToastQueue = toasts): void {
-  onCleanup(shell.onStartRefused((names) => names.forEach((name) => queue.show({ message: sentence("add-file-not-on-this-computer", { name: shownName(name) }) }))));
+  onCleanup(shell.onStartRefused((names) => names.forEach((name) => queue.show({ message: sentence("add-file-not-on-this-computer", { name: refusedName(name) }) }))));
   onCleanup(shell.onStartEmpty((names) => names.forEach((name) => queue.show({ message: sentence("add-list-has-no-links", { name: shownName(name) }) }))));
   onCleanup(shell.onStartElsewhere((names) => names.forEach((name) => queue.show({ message: sentence("add-list-all-elsewhere", { name: shownName(name) }) }))));
   onCleanup(shell.onStartNotUnicode((counts) => counts.forEach((count) => queue.show({ message: sentence("add-files-not-unicode", { count }) }))));
+}
+
+/** A refused file's name; the shell sends none when it doesn't decode cleanly, and "A file passed to Bitwire" takes its place (P-159). */
+function refusedName(name: string): string {
+  return name === "" ? message("add-file-passed-to-bitwire") : shownName(name);
 }
 
 /** A name from a link can hold control and direction characters, and be long: the invisible-character rule removes the first, and the cut ends with `…`. */

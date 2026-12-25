@@ -3,9 +3,10 @@
 //! shell when the flow shows and when it ends; until it has said, and while
 //! the flow shows, the tray's **Settings…**, the macOS app menu's, an add
 //! dialog that would open in a window of its own, and 'show job' and 'show
-//! view' wait here, in order, with the flow's window brought forward, and
-//! are carried out when the flow ends. A page that says nothing within
-//! [`PATIENCE`] of its load has no flow open.
+//! view' wait here, with the flow's window brought forward, and are carried
+//! out in order when the flow ends: of the requests that only choose a
+//! view, the latest alone. A page that says nothing within [`PATIENCE`] of
+//! its load has no flow open.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -30,6 +31,17 @@ pub enum Request {
     ShowJob(String),
     /// The sidebar view with this stored key.
     ShowView(String),
+}
+
+impl Request {
+    /// Whether it only chooses a view, which a later one supersedes (#596).
+    /// An add carries what the person gave, and is never dropped.
+    fn is_view(&self) -> bool {
+        match self {
+            Self::Settings | Self::ShowJob(_) | Self::ShowView(_) => true,
+            Self::Add { .. } => false,
+        }
+    }
 }
 
 /// A request that waits, and what asked, so its failure is told as that did.
@@ -84,19 +96,23 @@ impl SetupState {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Keeps `held` for the end of the flow while it is open or not known;
-    /// with it closed, gives `held` back to be carried out at once.
+    /// Keeps `held` for the end of the flow while it is open or not known,
+    /// dropping any view it supersedes; with it closed, gives `held` back
+    /// to be carried out at once.
     pub fn hold(&self, held: Held) -> Result<(), Held> {
         let mut inner = self.inner();
         if inner.flow == Flow::Closed {
             return Err(held);
+        }
+        if held.request.is_view() {
+            inner.waiting.retain(|waiting| !waiting.request.is_view());
         }
         inner.waiting.push(held);
         Ok(())
     }
 
     /// The flow shows or ends, which the page now knows. What waited, in
-    /// order, once it ends.
+    /// the order it came, once it ends.
     pub fn set_open(&self, is_open: bool) -> Vec<Held> {
         self.end_deadline();
         let mut inner = self.inner();

@@ -4,7 +4,7 @@
 
 import { createEffect, createMemo, createSignal, on } from "solid-js";
 
-import { reasonOf } from "../engine/errors";
+import { type Problem, reasonOf, refusalOf } from "../engine/errors";
 import type { EngineApi } from "../engine/rpc.gen";
 import type { Scheduler } from "../engine/scheduler";
 import type { EngineSettingsStore, Outcome } from "./engine";
@@ -20,7 +20,7 @@ export interface Asked {
 export function createKeepHistory(engine: EngineSettingsStore, api: Pick<EngineApi, "historyCountExpired">, scheduler: Scheduler) {
   const [picked, setPicked] = createSignal<KeepUnit>();
   const [typed, setTyped] = createSignal<string>();
-  const [problem, setProblem] = createSignal<string>();
+  const [problem, setProblem] = createSignal<Problem>();
   const [asked, setAsked] = createSignal<Asked>();
   let isBusy = false;
   let isAsking = false;
@@ -61,7 +61,7 @@ export function createKeepHistory(engine: EngineSettingsStore, api: Pick<EngineA
       });
       return undefined;
     } catch (error) {
-      return retentionRefusal(error) ?? reasonOf(error);
+      return refusalOf(error, retentionRefusal(error) ?? reasonOf(error));
     }
   };
   const request = async (next: string) => {
@@ -72,7 +72,7 @@ export function createKeepHistory(engine: EngineSettingsStore, api: Pick<EngineA
     const refusal = await decide(next);
     // A question still to open keeps the guard, so a blur before it opens cannot ask a second time.
     isBusy = isAsking;
-    refusedText = refusal === undefined ? undefined : typed();
+    refusedText = refusal === undefined || refusal.canRetry ? undefined : typed();
     setProblem(refusal);
   };
   return {

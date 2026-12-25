@@ -34,7 +34,9 @@ pub(super) async fn stop_engine<R: Runtime>(app: &AppHandle<R>) -> Result<(), St
     let connection = app.state::<Connection>();
     let data_dir = connection.folders()?.data;
     let mut engine = connection.engine.lock().await.take();
-    let owned = engine.as_mut().map(|engine| engine as &mut dyn link::Owned);
+    let owned = engine
+        .as_mut()
+        .map(|engine| &mut **engine as &mut dyn link::Owned);
     let stopped = connection.stopper.stop(&data_dir, owned).await;
     match (&stopped, engine) {
         (Err(_), engine) => *connection.engine.lock().await = engine,

@@ -28,7 +28,7 @@ pub use bw_rpc_client::start::Started;
 pub use clock::TokioClock;
 pub use failure::{Failure, Reason, Spawned};
 pub use folders::Folders;
-pub use kept::kept;
+pub use kept::{Exit, Process, kept};
 pub use reach::{Connect, Installed, Launch, Recorded, Spawn};
 pub use stop::{EXIT_WITHIN, KILL_AFTER, Owned, Stopper, TERMINATE_AFTER, stop, stop_owned};
 

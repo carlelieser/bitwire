@@ -34,6 +34,7 @@ mod session_events;
 mod session_faults;
 mod set_aside;
 mod settings_page;
+mod setup_latest;
 mod setup_state;
 mod setup_unknown;
 mod shell_settings;

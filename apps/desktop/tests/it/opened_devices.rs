@@ -168,6 +168,41 @@ fn a_file_link_names_its_last_segment_or_else_its_host() {
     }
 }
 
+/// P-159: a name that doesn't decode cleanly is never shown, with U+FFFD or
+/// otherwise: the file has no name to give, which is the empty one.
+#[test]
+fn a_file_link_whose_name_does_not_decode_cleanly_gives_no_name() {
+    for argument in [
+        "file://host/a%FF.txt",
+        "file://host/folder/a%FF.txt",
+        "file://host/%EF%BF%BD.txt",
+        "file:///Z:/a%FF.txt",
+    ] {
+        assert_eq!(
+            opened::network_file_name(argument, &drives()).as_deref(),
+            Some(""),
+            "{argument}"
+        );
+    }
+}
+
+/// P-159: a bad byte in a folder above the file doesn't touch its own name.
+#[test]
+fn a_file_link_whose_name_decodes_cleanly_keeps_it_under_a_folder_that_does_not() {
+    assert_eq!(
+        opened::network_file_name("file://host/a%FF/links.txt", &drives()).as_deref(),
+        Some("links.txt")
+    );
+}
+
+/// P-159: the start's toast takes the empty name as "a file passed to Bitwire".
+#[test]
+fn a_starts_names_give_the_empty_one_for_a_name_that_does_not_decode_cleanly() {
+    let given = start(&["file://host/a%FF.txt", r"\\server\share\one.txt"]);
+
+    assert_eq!(opened::refused_names_on(&given, &drives()), ["", "one.txt"]);
+}
+
 #[test]
 fn a_share_a_device_or_a_local_file_names_no_file_on_another_host() {
     for argument in [

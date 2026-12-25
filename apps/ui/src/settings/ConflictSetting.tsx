@@ -4,6 +4,7 @@
 import { createSignal, Show } from "solid-js";
 
 import { ConfirmDialog, Select } from "../components";
+import type { Problem } from "../engine/errors";
 import type { SettingsView } from "../engine/rpc.gen";
 import { message } from "../i18n";
 import type { EngineSettingsStore } from "./engine";
@@ -19,7 +20,7 @@ const TRIGGER_ID = `${KEY}-select`;
 export const OVERWRITE_NOTE = "Overwrite moves an existing file with the same name to the Trash when a download completes.";
 
 export function ConflictSetting(props: { engine: EngineSettingsStore; label: string }) {
-  const [problem, setProblem] = createSignal<string>();
+  const [problem, setProblem] = createSignal<Problem>();
   const [isAsking, setAsking] = createSignal(false);
   const change = async (next: Policy) => setProblem(await props.engine.patch({ [KEY]: next }));
   // Enter chose it, and its keypress would still press the dialog's focused safe button if the dialog opened now.

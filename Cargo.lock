@@ -1006,6 +1006,7 @@ version = "0.1.0-dev"
 dependencies = [
  "bw-core",
  "bw-private",
+ "bw-rpc-client",
  "dirs",
  "libc",
  "rustix",

@@ -2,7 +2,7 @@
 
 import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 
-import { isOutcomeUnknown, reasonOf, unknownOutcome } from "../engine/errors";
+import { reasonOf, refusalOf } from "../engine/errors";
 import { message } from "../i18n";
 import { Button, ConfirmDialog } from "../components";
 import type { EngineConnection } from "../engine/session";
@@ -52,7 +52,7 @@ export function ClearCompleted(props: SectionsProps & { label: string }) {
       await clearCompleted(props.api);
       return undefined;
     } catch (error) {
-      return isOutcomeUnknown(error) ? unknownOutcome() : reasonOf(error);
+      return refusalOf(error, reasonOf(error));
     }
   };
   return (

@@ -117,14 +117,14 @@ fn reason(data: &ErrorData, message: &str) -> String {
     }
 }
 
-/// What a refused folder should be, in Product's words for its rule (P-102),
-/// the same as every window words it.
+/// What a refused folder should be, in the CLI's own hint for its rule
+/// (P-162), one for each rule.
 fn folder_reason(rule: FolderRule) -> String {
     match rule {
-        FolderRule::NotAbsolute => "Enter a full folder path.".to_owned(),
-        FolderRule::NotFound | FolderRule::NotADirectory | FolderRule::NotWritable => {
-            "Choose a folder that exists and that Bitwire can save to.".to_owned()
-        }
+        FolderRule::NotAbsolute => "give the folder's full path.".to_owned(),
+        FolderRule::NotFound => "create the folder first, or give one that exists.".to_owned(),
+        FolderRule::NotADirectory => "that is a file; give a folder.".to_owned(),
+        FolderRule::NotWritable => "give a folder bitwire can save to.".to_owned(),
     }
 }
 

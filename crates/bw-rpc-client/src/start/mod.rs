@@ -87,6 +87,8 @@ impl Launcher<'_> {
         Ok(Started {
             process,
             said: Some(said),
+            #[cfg(any(test, feature = "test-hooks"))]
+            collected: None,
         })
     }
 
@@ -104,6 +106,8 @@ impl Launcher<'_> {
 pub struct Started {
     process: process::Process,
     said: Option<JoinHandle<io::Result<String>>>,
+    #[cfg(any(test, feature = "test-hooks"))]
+    collected: Option<std::sync::mpsc::Sender<()>>,
 }
 
 impl Started {
@@ -130,9 +134,33 @@ impl Started {
     /// ended here, so an engine that outlives its client runs on (#443).
     pub fn reap(mut self) {
         if let Ok(Some(_)) = self.try_wait() {
+            self.tell_collected();
             return;
         }
-        std::thread::spawn(move || self.wait());
+        std::thread::spawn(move || {
+            let waited = self.wait();
+            if waited.is_ok() {
+                self.tell_collected();
+            }
+            waited
+        });
+    }
+
+    /// Test hook: told once [`Started::reap`] has collected the exit; closed
+    /// unsent if it could not.
+    #[cfg(any(test, feature = "test-hooks"))]
+    pub fn collected(&mut self) -> std::sync::mpsc::Receiver<()> {
+        let (sender, receiver) = std::sync::mpsc::channel();
+        self.collected = Some(sender);
+        receiver
+    }
+
+    fn tell_collected(&mut self) {
+        #[cfg(any(test, feature = "test-hooks"))]
+        if let Some(collected) = self.collected.take() {
+            // Unsent only when the test no longer listens.
+            let _ = collected.send(());
+        }
     }
 
     /// The first [`KEPT`] bytes it said on stderr, waiting until it closed

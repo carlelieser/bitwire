@@ -38,6 +38,9 @@ add-probe-sign-in-answer = 401 Unauthorized
 # $name (file name) The file's own name, never its server, share or folder.
 add-file-not-on-this-computer = { $name } isn't on one of this computer's own drives, so Bitwire didn't open it. Copy it to one, then open it.
 
+# Takes the place of the file's name above when it doesn't decode cleanly (P-159).
+add-file-passed-to-bitwire = A file passed to Bitwire
+
 ## The second line of a row whose link is a file that isn't on one of this computer's own drives (FEATURES §5 "Add dialog", "Messages", P-132).
 
 add-probe-not-on-own-drives = Bitwire only opens files on this computer's own drives. Copy it to one, then add it.
