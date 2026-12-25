@@ -29,7 +29,7 @@ pub use run::NOT_FATAL_PER_RUN;
 pub use saved::Saved;
 
 use lock::RunLock;
-use run::{Held, Kept, Run, Waiting, WritingHere};
+use run::{Held, Hold, Kept, Run, Waiting, WritingHere};
 
 /// The newest reports a folder keeps, whatever their run; a running
 /// process's stay beyond them, and the oldest of the others go.
@@ -81,7 +81,7 @@ impl Reports {
             waiting.map_or(start, |since| since.min(start)),
         );
         let file = lock::hold(&crashes, &lock)?;
-        run.held.push(Held::new(self.folder.clone(), crashes, lock, file));
+        run.held.push(Held::new(self.folder.clone(), Hold { crashes, lock, file }));
         self.write_waiting(&mut run);
         Ok(())
     }

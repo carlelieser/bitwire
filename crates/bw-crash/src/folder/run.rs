@@ -111,8 +111,17 @@ impl Run {
     }
 }
 
+/// What holding a run's lock in a folder takes: the folder, as this process
+/// checked it, the lock, and its file, open while the process runs.
+pub(super) struct Hold {
+    pub(super) crashes: CheckedFolder,
+    pub(super) lock: RunLock,
+    pub(super) file: File,
+}
+
 impl Held {
-    pub(super) fn new(folder: PathBuf, crashes: CheckedFolder, lock: RunLock, file: File) -> Self {
+    pub(super) fn new(folder: PathBuf, hold: Hold) -> Self {
+        let Hold { crashes, lock, file } = hold;
         Self {
             folder,
             crashes,
