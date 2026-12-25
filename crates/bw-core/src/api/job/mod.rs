@@ -107,6 +107,10 @@ pub struct JobView {
     /// leave the file alone. Absent when false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub file_replaced: bool,
+    /// A private download (FEATURES F-7.3), as chosen when it was added.
+    /// Absent when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_private: bool,
     /// Only from `job.get` with `include: ["segments"]`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub segments: Option<SegmentsView>,

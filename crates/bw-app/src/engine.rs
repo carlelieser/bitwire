@@ -23,7 +23,7 @@ use crate::link_logins::Logins;
 use crate::owed_work::finish_owed_work;
 use crate::removals::Removals;
 use crate::settings::{Layers, LiveSettings};
-use crate::startup::{default_queue, regain_unknown, requeue_interrupted};
+use crate::startup::{default_queue, regain_unknown, requeue_interrupted, sweep_finished_private};
 use crate::torrent::Announcing;
 use crate::warnings::Warnings;
 use crate::{AppError, Ports, Settings};
@@ -112,6 +112,7 @@ impl Engine {
         let jobs = Arc::new(jobs.with_data_folder(Arc::clone(&ports.storage)));
         let settings = LiveSettings::load(&jobs, settings, layers).await?;
         let default_queue = default_queue(&jobs).await?;
+        sweep_finished_private(&jobs).await?;
         let started = finish_owed_work(&jobs, &*ports.storage, &settings.get()).await?;
         requeue_interrupted(&jobs).await?;
         network_input::fail_saved(&jobs, &*ports.drives).await?;

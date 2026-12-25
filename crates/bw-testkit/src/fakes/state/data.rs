@@ -186,7 +186,14 @@ impl Data {
         // Checksums are stored by their own write, as on disk.
         let stored = self.jobs.get(&job.id);
         let checksums = stored.map(|j| j.checksums.clone()).unwrap_or_default();
-        self.jobs.insert(job.id, Arc::new(JobRecord { checksums, ..job }));
+        // Whether a job is private is its first write's alone, as on disk.
+        let is_private_download = stored.map_or(job.is_private_download, |j| j.is_private_download);
+        let kept = JobRecord {
+            checksums,
+            is_private_download,
+            ..job
+        };
+        self.jobs.insert(job.id, Arc::new(kept));
         Ok(())
     }
 

@@ -118,6 +118,10 @@ export interface AddOptions {
    */
   maxConnections?: number;
   /**
+   * Each job is a private download (FEATURES F-7.3); `false` when absent.
+   */
+  private?: boolean;
+  /**
    * Queue id; defaults to the default queue.
    */
   queue?: string;
@@ -1179,6 +1183,11 @@ export interface JobView {
    */
   isCategoryChosen: boolean;
   /**
+   * A private download (FEATURES F-7.3), as chosen when it was added.
+   * Absent when false.
+   */
+  isPrivate?: boolean;
+  /**
    * The failure the job waits to retry: set exactly while `state` is
    * `waiting` with `retryAt` set after a failed attempt. Absent for a
    * wait for the network, and for a job stored before it was kept.
@@ -1492,6 +1501,10 @@ export interface OptionsChange {
    * 1 to 32 concurrent range requests, or `null` for `connections.per_job`.
    */
   maxConnections?: number | null;
+  /**
+   * In a `job.add` entry, its own `private`, over the shared one; `job.update` refuses it.
+   */
+  private?: boolean;
   /**
    * Replaces the shared referrer, or `null` to send none.
    */

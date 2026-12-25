@@ -50,6 +50,7 @@ impl Engine {
             is_category_chosen: new.category.is_some(),
             category: new.category.unwrap_or_default(),
             is_folder_by_category: is_placed && settings.sort_by_category,
+            is_private_download: new.is_private_download,
             created_at: shared.jobs.clock.wall(),
             ..untouched(id, queue.id, add.input)
         };

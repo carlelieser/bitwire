@@ -45,6 +45,7 @@ mod network_paths;
 mod openrpc;
 mod palette_search;
 mod plugins;
+mod private_downloads;
 mod probes;
 mod proxy_settings;
 mod queues;

@@ -8,15 +8,15 @@ use crate::codec::{
     Column, corrupt, decode_profile, decode_queue_policy, decode_validator, encode_profile,
     encode_queue_policy, encode_validator, from_sql_int, parsed, to_sql_int,
 };
-use crate::{checksums, jobs, log, responses, scrub_mark, torrents, wal};
+use crate::{checksums, jobs, log, responses, scrub_mark, search_index, torrents, wal};
 
 /// Applies `writes` in one transaction and returns what became of its
 /// checkpoint. One that deletes a sealed request context, alone, with its
-/// job, or to put another in its place, also marks the scrub owed in that
-/// transaction and then empties the WAL, whose older frames still hold it.
-/// The mark stays for the engine's scrub, as a backup may still hold the
-/// context, and a checkpoint that cannot finish fails no commit (#570,
-/// #607).
+/// job, or to put another in its place, or a private download's row
+/// (FEATURES F-7.3), also marks the scrub owed in that transaction and
+/// then empties the WAL, whose older frames still hold it. The mark stays
+/// for the engine's scrub, as a backup may still hold the context, and a
+/// checkpoint that cannot finish fails no commit (#570, #607).
 pub fn commit(connection: &mut Connection, writes: Vec<StateWrite>) -> rusqlite::Result<Checkpoint> {
     commit_then(connection, writes, wal::truncate_wal)
 }
@@ -28,16 +28,7 @@ pub fn commit_then(
     checkpoint: impl FnOnce(&Connection) -> rusqlite::Result<()>,
 ) -> rusqlite::Result<Checkpoint> {
     let transaction = connection.transaction()?;
-    let mut erased = 0;
-    for write in writes {
-        if let StateWrite::DeleteJob(id)
-        | StateWrite::DeleteRequestContext(id)
-        | StateWrite::PutRequestContext { job: id, .. } = &write
-        {
-            erased += delete_request_context(&transaction, *id)?;
-        }
-        apply(&transaction, write)?;
-    }
+    let erased = apply_all(&transaction, writes)?;
     if erased > 0 {
         scrub_mark::set(&transaction)?;
     }
@@ -46,6 +37,28 @@ pub fn commit_then(
         return Ok(Checkpoint::NotNeeded);
     }
     Ok(wal::outcome(checkpoint(connection)))
+}
+
+/// Applies `writes`; how many sealed contexts and private rows they erased.
+/// The search words of a private row are merged out of the index too.
+fn apply_all(transaction: &Transaction<'_>, writes: Vec<StateWrite>) -> rusqlite::Result<usize> {
+    let (mut erased, mut private) = (0, 0);
+    for write in writes {
+        if let StateWrite::DeleteJob(id)
+        | StateWrite::DeleteRequestContext(id)
+        | StateWrite::PutRequestContext { job: id, .. } = &write
+        {
+            erased += delete_request_context(transaction, *id)?;
+        }
+        private += match write {
+            StateWrite::DeleteJob(id) => jobs::delete(transaction, id)?,
+            write => apply(transaction, write).map(|()| 0)?,
+        };
+    }
+    if private > 0 {
+        search_index::merge(transaction)?;
+    }
+    Ok(erased + private)
 }
 
 fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<()> {
@@ -65,7 +78,7 @@ fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<(
         StateWrite::DeleteRequestContext(_) => Ok(0),
         StateWrite::PutLastResponse { job, response } => responses::put(transaction, job, &response),
         StateWrite::DeleteLastResponse(job) => responses::delete(transaction, job),
-        StateWrite::DeleteJob(id) => transaction.execute("DELETE FROM jobs WHERE id = ?1", [id.to_string()]),
+        StateWrite::DeleteJob(id) => jobs::delete(transaction, id),
         StateWrite::AppendLog { job, entry } => log::append(transaction, job, &entry).map(|()| 1),
         StateWrite::PutLog { job, entries } => log::put(transaction, job, &entries).map(|()| entries.len()),
         torrent @ (StateWrite::PutTorrent { .. }

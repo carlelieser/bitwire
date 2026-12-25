@@ -1,7 +1,7 @@
 //! A state store over [`MemoryState`] that refuses the first batch
 //! storing a connection's failure, as a checkpoint whose commit fails
-//! once, or the first that only clears owed file work, holds log reads
-//! until the test lets them through, or fails the reads of one setting.
+//! once, the first that only clears owed file work, or all after one that
+//! completes a job, holds log reads, or fails the reads of one setting.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use async_trait::async_trait;
 use bw_core::add_key::{AddKey, HeldKey};
 use bw_core::ids::{JobId, QueueId, ResourceId};
+use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::log::{JobLog, LogEvent};
 use bw_core::ports::{
@@ -33,6 +34,7 @@ pub struct FaultyState {
     log_reads: Semaphore,
     is_response_corrupt: bool,
     is_refusing_clear: AtomicBool,
+    death: Option<AtomicBool>,
 }
 
 impl FaultyState {
@@ -46,19 +48,15 @@ impl FaultyState {
             log_reads: Semaphore::new(OPEN),
             is_response_corrupt: false,
             is_refusing_clear: AtomicBool::new(false),
+            death: None,
         }
     }
 
     /// Holds every log read until [`FaultyState::open_log_reads`].
     pub fn holding_log_reads(inner: Arc<MemoryState>) -> Self {
         Self {
-            inner,
-            refused_setting: None,
-            is_refusing: AtomicBool::new(false),
-            has_refused: AtomicBool::new(false),
             log_reads: Semaphore::new(0),
-            is_response_corrupt: false,
-            is_refusing_clear: AtomicBool::new(false),
+            ..Self::refusing_setting(inner, "")
         }
     }
 
@@ -73,6 +71,7 @@ impl FaultyState {
             log_reads: Semaphore::new(OPEN),
             is_response_corrupt: false,
             is_refusing_clear: AtomicBool::new(false),
+            death: None,
         }
     }
 
@@ -90,6 +89,14 @@ impl FaultyState {
     pub fn refusing_a_clear(inner: Arc<MemoryState>) -> Self {
         Self {
             is_refusing_clear: AtomicBool::new(true),
+            ..Self::refusing_setting(inner, "")
+        }
+    }
+
+    /// Refuses every commit after the first that completes a job.
+    pub fn dying_after_completion(inner: Arc<MemoryState>) -> Self {
+        Self {
+            death: Some(AtomicBool::new(false)),
             ..Self::refusing_setting(inner, "")
         }
     }
@@ -123,6 +130,14 @@ fn only_clears(writes: &[StateWrite]) -> bool {
 #[async_trait]
 impl StatePort for FaultyState {
     async fn commit(&self, writes: Vec<StateWrite>) -> Result<Committed, StateError> {
+        let is_end = writes
+            .iter()
+            .any(|write| matches!(write, StateWrite::PutJob(job) if job.state == State::Complete));
+        // Set by the first commit that completes a job, refusing every later one.
+        let death = self.death.as_ref();
+        if death.is_some_and(|died| died.fetch_or(is_end, Ordering::SeqCst)) {
+            return Err(StateError::new(StateErrorKind::Io, "disk I/O error"));
+        }
         let is_refused =
             writes.iter().any(logs_a_connection_failure) && self.is_refusing.load(Ordering::SeqCst);
         let is_clear_refused = only_clears(&writes) && self.is_refusing_clear.swap(false, Ordering::SeqCst);

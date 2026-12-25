@@ -17,8 +17,8 @@ mod row;
 
 pub use self::row::{JOB_COLUMNS, job_from_row};
 
-const PUT_JOB: &str = "INSERT INTO jobs (id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision, category, is_category_chosen, is_folder_by_category, error_challenge, completion_seq, ages_from, ageing_at, retry_error_kind, disk_full_data_folder)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33)
+const PUT_JOB: &str = "INSERT INTO jobs (id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision, category, is_category_chosen, is_folder_by_category, error_challenge, completion_seq, ages_from, ageing_at, retry_error_kind, disk_full_data_folder, private_download)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34)
      ON CONFLICT (id) DO UPDATE SET
          queue_id = excluded.queue_id, name = excluded.name, input = excluded.input,
          state = excluded.state, total_bytes = excluded.total_bytes,
@@ -41,7 +41,9 @@ const PUT_JOB: &str = "INSERT INTO jobs (id, queue_id, name, input, state, total
 
 /// A write of a job whose indexed columns, and the columns triggers
 /// watch, hold what is stored: it sets only the others, so a checkpoint
-/// rewrites no index and fires no trigger. Its parameters are `PUT_JOB`'s.
+/// rewrites no index and fires no trigger. Its parameters are `PUT_JOB`'s
+/// but the last: whether a job is private is the insert's alone, so no
+/// later write changes it.
 const PUT_UNINDEXED: &str = "UPDATE jobs SET
          completed_bytes = ?7, completed_at = ?9, options = bw_kept_options(options, ?10),
          error_message = ?12, mime = ?13,
@@ -67,9 +69,11 @@ pub fn put(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<u
     Ok(written)
 }
 
-/// Runs `sql` with `job`'s columns as `PUT_JOB` numbers them.
+/// Runs `sql` with as many of `job`'s columns as it takes, numbered as in
+/// `PUT_JOB`.
 fn put_with(transaction: &Transaction<'_>, sql: &str, job: &JobRecord) -> rusqlite::Result<usize> {
-    transaction.prepare_cached(sql)?.execute(params![
+    let mut statement = transaction.prepare_cached(sql)?;
+    let columns = params![
         job.id.to_string(),
         job.queue.to_string(),
         job.name,
@@ -106,7 +110,13 @@ fn put_with(transaction: &Transaction<'_>, sql: &str, job: &JobRecord) -> rusqli
         job.ageing_at.map(|at| at.0),
         job.retry_kind().map(JobErrorKind::name),
         job.disk_full.as_ref().is_some_and(|full| full.is_data_folder),
-    ])
+        job.is_private_download,
+    ];
+    let count = statement.parameter_count();
+    let taken = columns
+        .get(..count)
+        .ok_or(rusqlite::Error::InvalidParameterCount(count, columns.len()))?;
+    statement.execute(taken)
 }
 
 fn encode_challenge(challenge: &AuthChallenge) -> String {
@@ -193,4 +203,15 @@ pub fn categorize_unsorted(connection: &mut Connection) -> rusqlite::Result<()> 
         }
     }
     transaction.commit()
+}
+
+/// Deletes the job and every row keyed by it; 1 when it was a private
+/// download.
+pub fn delete(transaction: &Transaction<'_>, id: JobId) -> rusqlite::Result<usize> {
+    let mut statement =
+        transaction.prepare_cached("DELETE FROM jobs WHERE id = ?1 RETURNING private_download")?;
+    let markers = statement.query_map([id.to_string()], |row| row.get::<_, i64>(0))?;
+    markers
+        .map(|marker| marker.map(|value| usize::from(value != 0)))
+        .sum()
 }

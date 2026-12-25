@@ -187,6 +187,7 @@ impl UpdateParams {
             user_agent: self.user_agent.clone(),
             referrer: self.referrer.clone(),
             conflict: self.conflict,
+            private: None,
             credentials: self.credentials.clone(),
         }
     }

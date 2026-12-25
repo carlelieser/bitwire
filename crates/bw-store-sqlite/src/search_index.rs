@@ -26,3 +26,13 @@ fn indexed_words(context: &mut Context<'_>) -> rusqlite::Result<String> {
     })?;
     Ok(job_words(&name, &locator).join(" "))
 }
+
+/// Merges the search index into one segment, which drops the words of the
+/// rows deleted from it: a contentless index (`contentless_delete`) only
+/// marks a deleted row, and FTS5's `secure-delete` leaves its words until
+/// such a merge.
+pub fn merge(connection: &Connection) -> rusqlite::Result<()> {
+    connection
+        .execute("INSERT INTO jobs_fts (jobs_fts) VALUES ('optimize')", [])
+        .map(drop)
+}

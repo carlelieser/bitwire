@@ -4,6 +4,8 @@
 //! drops exactly those and sends the rest once. The store-contract PR
 //! removes it.
 
+use bw_app::NewJob;
+use bw_core::api::add::AddInput;
 use bw_core::api::{ErrorData, ErrorKind, RefusalDetail, RpcError};
 use bw_core::locator::Locator;
 
@@ -25,6 +27,28 @@ pub(super) fn check_torrents(inputs: &[Locator]) -> Result<(), RpcError> {
     Err(RpcError::with_data(
         data,
         "torrents are not available in this build",
+    ))
+}
+
+/// Refuses a private download of a torrent (A11) at the `private` that
+/// asked for it, the entry's own or the shared one, while no private
+/// torrent rule (stop at data complete, never seed) exists. It stands
+/// apart from the torrent gate above and outlives it.
+pub(super) fn check_private_torrent(index: usize, input: &AddInput, new: &NewJob) -> Result<(), RpcError> {
+    if !new.is_private_download || !is_torrent(&new.job.input) {
+        return Ok(());
+    }
+    let has_own = input.own_options().is_some_and(|own| own.private.is_some());
+    let path = if has_own {
+        format!("inputs[{index}].options.private")
+    } else {
+        "options.private".to_owned()
+    };
+    let mut data = ErrorData::of(ErrorKind::InvalidParams);
+    data.path = Some(path);
+    Err(RpcError::with_data(
+        data,
+        "a torrent cannot be a private download in this build",
     ))
 }
 

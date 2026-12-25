@@ -16,7 +16,7 @@ use crate::codec::{
 };
 use crate::swarm_options;
 
-pub const JOB_COLUMNS: &str = "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision, category, is_category_chosen, is_folder_by_category, error_challenge, completion_seq, ages_from, ageing_at, retry_error_kind, disk_full_data_folder";
+pub const JOB_COLUMNS: &str = "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision, category, is_category_chosen, is_folder_by_category, error_challenge, completion_seq, ages_from, ageing_at, retry_error_kind, disk_full_data_folder, private_download";
 
 const ID: Column = Column::new("jobs", "id", 0);
 const QUEUE: Column = Column::new("jobs", "queue_id", 1);
@@ -48,17 +48,15 @@ pub fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
 }
 
 /// The job a row holds, each text within its bound: a row stored before
-/// the bounds may hold one past them.
+/// the bounds may hold one past them. Its state and progress are read
+/// here, over the rest of the row as [`stored_choices`] reads it.
 fn stored_job(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
+    let base = stored_choices(row)?;
     Ok(JobRecord {
-        id: parsed(row, ID, |text| text.parse().ok())?,
-        queue: job_parsed(row, QUEUE, |text| text.parse().ok())?,
         name: row.get(2)?,
-        input: job_parsed(row, INPUT, |text| Locator::parse(text).ok())?,
         state: job_parsed(row, STATE, decode_state)?,
         failure: failure(row)?,
         disk_full: disk_full(row)?,
-        directory: job_parsed(row, OPTIONS, decode_directory)?,
         total_bytes: row.get::<_, Option<i64>>(5)?.map(from_sql_int),
         completed_bytes: from_sql_int(row.get(6)?),
         mime: row.get::<_, Option<String>>(12)?.map(Label::cut),
@@ -72,13 +70,26 @@ fn stored_job(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
         elapsed_seconds: from_sql_int(row.get(15)?),
         retry_at: row.get::<_, Option<i64>>(18)?.map(Timestamp),
         position: row.get(10)?,
-        checksums: Vec::new(),
         mismatch_restarts: row.get(19)?,
+        ..base
+    })
+}
+
+/// The row's job, its options, and the flags it keeps, over a queued
+/// record of its id, queue, and input; its checksums are read apart.
+fn stored_choices(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
+    let id = parsed(row, ID, |text| text.parse().ok())?;
+    let queue = job_parsed(row, QUEUE, |text| text.parse().ok())?;
+    let input = job_parsed(row, INPUT, |text| Locator::parse(text).ok())?;
+    Ok(JobRecord {
+        directory: job_parsed(row, OPTIONS, decode_directory)?,
         max_connections: job_parsed(row, OPTIONS, decode_max_connections)?,
         download_limit: job_parsed(row, OPTIONS, decode_download_limit)?,
         ignores_content_digest: row.get(20)?,
         has_seen_content_digest: row.get(21)?,
         is_file_replaced: job_parsed(row, OPTIONS, decode_file_replaced)?,
+        // Any value but 0 reads as private, so a damaged row fails closed.
+        is_private_download: row.get::<_, i64>(33)? != 0,
         conflict: job_parsed(row, OPTIONS, decode_conflict)?,
         context_revision: row.get(23)?,
         category: category(row)?,
@@ -87,6 +98,7 @@ fn stored_job(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
         folder_kept: job_parsed(row, OPTIONS, decode_folder_kept)?,
         seeding: job_parsed(row, OPTIONS, swarm_options::decode_seeding)?,
         swarm: job_parsed(row, OPTIONS, swarm_options::decode_swarm)?,
+        ..JobRecord::queued(id, queue, input)
     })
 }
 
