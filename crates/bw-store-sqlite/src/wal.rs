@@ -15,7 +15,12 @@ use crate::codec::state_error;
 
 /// How long a statement waits for another connection's lock; the store's
 /// connection is opened with it.
-pub(crate) const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Sets `connection` to wait [`BUSY_TIMEOUT`] for another connection's lock.
+pub(crate) fn wait_for_locks(connection: &Connection) -> Result<(), StateError> {
+    connection.busy_timeout(BUSY_TIMEOUT).map_err(state_error)
+}
 
 /// Whether a commit erased something the WAL still holds.
 #[derive(Debug, Default)]

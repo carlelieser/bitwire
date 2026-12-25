@@ -76,7 +76,9 @@ fn chosen(job: &mut JobRecord) {
     job.is_file_replaced = true;
     job.is_private_download = true;
     job.conflict = ConflictPolicy::Overwrite.into();
-    job.seeding = Some(Seeding::Stopped { reason: SeedStop::Ratio });
+    job.seeding = Some(Seeding::Stopped {
+        reason: SeedStop::Ratio,
+    });
     job.swarm = SwarmOptions {
         seed_ratio: SeedLimit::At(Ratio::from_thousandths(2_000)),
         seed_time: SeedLimit::At(Duration::from_secs(60)),

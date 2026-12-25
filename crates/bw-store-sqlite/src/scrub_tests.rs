@@ -186,8 +186,11 @@ fn damaged_part_way(path: &Path) -> Connection {
              CREATE TABLE second (x BLOB); INSERT INTO second VALUES (zeroblob(100000));",
         )
         .expect("fill");
-    let query = "SELECT rootpage, (SELECT page_size FROM pragma_page_size) FROM sqlite_schema WHERE name = 'second'";
-    let (page, size): (i64, i64) = connection.query_row(query, [], |row| Ok((row.get(0)?, row.get(1)?))).expect("page");
+    let query =
+        "SELECT rootpage, (SELECT page_size FROM pragma_page_size) FROM sqlite_schema WHERE name = 'second'";
+    let (page, size): (i64, i64) = connection
+        .query_row(query, [], |row| Ok((row.get(0)?, row.get(1)?)))
+        .expect("page");
     drop(connection);
     let mut bytes = std::fs::read(path).expect("read");
     let start = usize::try_from((page - 1) * size).expect("offset");

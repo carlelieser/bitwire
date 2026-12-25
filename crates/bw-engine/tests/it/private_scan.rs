@@ -140,7 +140,11 @@ fn remembering(data: &Path, sealed: Option<&SealedContext>) -> Vec<PathBuf> {
         "the backup was not read: {names:?}"
     );
     let ciphertext = sealed.map(|sealed| sealed.ciphertext.as_slice());
-    let needles: Vec<&[u8]> = SENTINELS.iter().map(|word| word.as_bytes()).chain(ciphertext).collect();
+    let needles: Vec<&[u8]> = SENTINELS
+        .iter()
+        .map(|word| word.as_bytes())
+        .chain(ciphertext)
+        .collect();
     let holds = |bytes: &[u8], needle: &[u8]| bytes.windows(needle.len()).any(|window| window == needle);
     read.into_iter()
         .filter(|path| {
@@ -153,7 +157,11 @@ fn remembering(data: &Path, sealed: Option<&SealedContext>) -> Vec<PathBuf> {
 /// Asserts that nothing under `data` remembers the job at `moment`.
 fn assert_forgotten(data: &Path, sealed: Option<&SealedContext>, moment: &str) {
     let kept = remembering(data, sealed);
-    assert_eq!(kept, Vec::<PathBuf>::new(), "{moment}, the data folder remembers it");
+    assert_eq!(
+        kept,
+        Vec::<PathBuf>::new(),
+        "{moment}, the data folder remembers it"
+    );
 }
 
 /// The private job added held, and its sealed context as stored before

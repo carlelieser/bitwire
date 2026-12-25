@@ -85,7 +85,7 @@ impl SqliteStore {
                  PRAGMA secure_delete = ON;",
             )
             .map_err(codec::state_error)?;
-        connection.busy_timeout(wal::BUSY_TIMEOUT).map_err(codec::state_error)?;
+        wal::wait_for_locks(&connection)?;
         search_index::register(&connection).map_err(codec::state_error)?;
         kept_options::register(&connection).map_err(codec::state_error)?;
         migrate::migrate(&mut connection, path)?;
