@@ -1,15 +1,16 @@
 //! A private job's row (FEATURES F-7.3) leaves every file of the data
 //! folder once it is deleted, the WAL included, even with no request
-//! context to erase, and even when another connection's reader held the
-//! WAL as it went; an ordinary job's deletion leaves the WAL to the idle
-//! checkpoint. The marker reads back across a reopen, rows from before it
-//! read ordinary, and any stored value but 0 reads private.
+//! context to erase; when another connection's reader holds the WAL, the
+//! scrub stays owed until a later checkpoint. An ordinary job's deletion
+//! leaves the WAL to the idle checkpoint. The marker reads back across a
+//! reopen, rows from before it read ordinary, and any stored value but 0
+//! reads private.
 
 use std::path::Path;
 
 use bw_core::ids::{JobId, QueueId};
 use bw_core::locator::Locator;
-use bw_core::ports::{JobRecord, QueueRecord, StatePort, StateWrite};
+use bw_core::ports::{Checkpoint, JobRecord, QueueRecord, StatePort, StateWrite};
 use bw_core::time::Timestamp;
 use bw_store_sqlite::SqliteStore;
 use refinery::Target;
@@ -22,6 +23,7 @@ mod embedded {
 
 /// The schema before private downloads.
 const BEFORE_PRIVATE: i32 = 28;
+const SCRUB_OWED: &str = "credentials.scrub_owed";
 /// One word each, as the search index holds the words of a name and link,
 /// each starting with a letter of its own: the index stores a word after
 /// the shared start of the word before it, which would hide it from a scan.
@@ -104,11 +106,12 @@ async fn deleting_a_private_job_without_a_context_leaves_no_trace_on_disk() {
     let store = stored(dir.path(), &private).await;
     assert_eq!(held(dir.path()), SENTINELS, "the job was written");
 
-    store
+    let committed = store
         .commit(vec![StateWrite::DeleteJob(private.id)])
         .await
         .expect("delete");
 
+    assert_eq!(committed.checkpoint, Checkpoint::Done);
     assert_eq!(wal_len(dir.path()), 0, "the WAL still holds frames");
     assert_eq!(
         held(dir.path()),
@@ -119,7 +122,7 @@ async fn deleting_a_private_job_without_a_context_leaves_no_trace_on_disk() {
 }
 
 #[tokio::test]
-async fn a_reader_held_across_the_delete_sees_the_wal_emptied_once_it_closes() {
+async fn a_delete_a_reader_holds_back_leaves_the_scrub_owed_until_a_later_checkpoint() {
     let dir = tempfile::tempdir().expect("temp dir");
     let private = job(1, true);
     let store = stored(dir.path(), &private).await;
@@ -127,14 +130,15 @@ async fn a_reader_held_across_the_delete_sees_the_wal_emptied_once_it_closes() {
     reader
         .execute_batch("BEGIN; SELECT count(*) FROM jobs;")
         .expect("a read held open");
-    store
+    let committed = store
         .commit(vec![StateWrite::DeleteJob(private.id)])
         .await
         .expect("delete");
-    assert!(wal_len(dir.path()) > 0, "the reader let the WAL go");
+    assert_eq!(committed.checkpoint, Checkpoint::Busy);
+    assert_eq!(store.setting(SCRUB_OWED).await.expect("read"), Some("1".to_owned()));
 
     drop(reader);
-    store.job(private.id).await.expect("the next call");
+    store.checkpoint().await.expect("the scrub's checkpoint");
 
     assert_eq!(wal_len(dir.path()), 0, "the WAL still holds frames");
     assert_eq!(
@@ -240,26 +244,15 @@ async fn a_stored_marker_other_than_zero_or_one_reads_private() {
     assert!(read.is_private_download, "a marker of 7 read ordinary");
 }
 
-/// The open's truncation, for a commit a crash cut off before its own,
-/// stays owed while another connection's reader holds the WAL, and is
-/// made by the next call once the reader has closed.
+/// The mark outlives the process, so a crash before the checkpoint leaves
+/// the next start's scrub to make it.
 #[tokio::test]
-async fn a_truncation_a_reader_refuses_at_open_is_made_by_a_later_call() {
+async fn deleting_a_private_job_marks_the_scrub_owed_across_a_reopen() {
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().join("bitwire.db");
-    let writer = stored(dir.path(), &job(1, false)).await;
-    let reader = Connection::open(&path).expect("reader");
-    reader
-        .execute_batch("BEGIN; SELECT count(*) FROM jobs;")
-        .expect("a read held open");
-    let later = vec![StateWrite::put_job(job(2, false))];
-    writer.commit(later).await.expect("frames after the read began");
+    drop(stored_then_deleted(dir.path(), job(1, true)).await);
 
-    let store = SqliteStore::open(&path).expect("open");
-    assert!(wal_len(dir.path()) > 0, "the reader let the WAL go");
-    drop(reader);
-    store.queues().await.expect("the next call");
+    let store = SqliteStore::open(&path).expect("reopen");
 
-    assert_eq!(wal_len(dir.path()), 0, "the WAL still holds frames");
-    drop((store, writer));
+    assert_eq!(store.setting(SCRUB_OWED).await.expect("read"), Some("1".to_owned()));
 }
