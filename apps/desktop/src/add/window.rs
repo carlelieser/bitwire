@@ -62,7 +62,7 @@ fn open_standalone<R: Runtime>(app: &AppHandle<R>, activation: &Activation) -> t
         .build()?;
     place(app, &window)?;
     window.show()?;
-    window.set_focus()
+    bring_forward(&window, activation)
 }
 
 /// Centers the window on the display under the pointer, else leaves it where

@@ -110,6 +110,19 @@ impl UrgencyHint for Hint<'_> {
     }
 }
 
+/// An app with no window yet, as when the main window is gone, over
+/// `activator`.
+pub(super) fn app_without_windows(activator: &Arc<FakeActivator>) -> App<MockRuntime> {
+    let app = mock_builder().build(mock_context(noop_assets())).expect("app");
+    app.manage(Dock::default());
+    app.manage(Tray::default());
+    app.manage(Pending::default());
+    let activator: Arc<dyn WindowActivator<MockRuntime>> = Arc::clone(activator) as _;
+    let clock: Arc<dyn ClockPort> = Arc::new(ManualClock::new());
+    app.manage(Activator::new(activator, clock));
+    app
+}
+
 /// An app with its main window open, over `activator` and `clock`.
 pub(super) fn app_on(activator: &Arc<FakeActivator>, clock: &Arc<ManualClock>) -> App<MockRuntime> {
     let app = mock_builder().build(mock_context(noop_assets())).expect("app");

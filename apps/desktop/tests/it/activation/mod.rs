@@ -8,5 +8,6 @@ mod fakes;
 mod hand_over;
 mod line;
 mod open_with;
+mod open_with_bounds;
 mod raise;
 mod start;
