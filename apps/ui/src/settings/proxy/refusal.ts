@@ -13,6 +13,8 @@ export type ProxyField = "mode" | "type" | "host" | "port" | "remoteDns" | "bypa
 
 export interface ProxyRefusal extends Refusal {
   field: ProxyField;
+  /** Every row the refused change was made in, each of which shows the reason (P-165). */
+  rows: ProxyField[];
 }
 
 /** A refusal worded for its row, before it is typed by what failed. */
@@ -70,7 +72,18 @@ const hostRefusal = (): Worded => ({ field: "host", text: message("settings-prox
 /** Why the engine refused `changes`, worded for the row it is about, and typed by what failed. */
 export function proxyRefusal(error: unknown, changes: SettingsPatchParams): ProxyRefusal {
   const worded = wordedRefusal(error, changes);
-  return { field: worded.field, ...refusalOf(error, worded.text) };
+  return { field: worded.field, rows: rowsOf(worded.field, changes), ...refusalOf(error, worded.text) };
+}
+
+const HELD_ROWS: readonly ProxyField[] = ["type", "remoteDns"];
+
+/** A Type and a Resolve DNS held together go out as one change, and each row shows why it was refused. */
+function rowsOf(field: ProxyField, changes: SettingsPatchParams): ProxyField[] {
+  if (!HELD_ROWS.includes(field)) {
+    return [field];
+  }
+  const held = Object.keys(changes).map((key) => FIELD_OF[key]);
+  return HELD_ROWS.filter((row) => held.includes(row));
 }
 
 function wordedRefusal(error: unknown, changes: SettingsPatchParams): Worded {
