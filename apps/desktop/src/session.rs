@@ -12,7 +12,7 @@ use tokio::sync::Mutex;
 use crate::call_failure::{CallFailure, Rejection};
 use crate::link::{self, EngineInfo, Failure, Folders};
 use crate::tray;
-use crate::update;
+use crate::update::{self, Kept, KeptPackage};
 use crate::{crash_reports, notify, settings_file};
 
 mod calls;
@@ -113,26 +113,36 @@ pub async fn engine_connect<R: Runtime>(
     app: AppHandle<R>,
     state: State<'_, Connection>,
 ) -> Result<SessionInfo, NotOpen> {
-    let mut session = state.session.lock().await;
-    if let Some(open) = session.as_ref() {
-        return Ok(session_info(&state, open));
-    }
-    if let Some(failed) = state.current.failed() {
-        return Err(NotOpen::Failed(failed));
-    }
-    let started = start(&app, &state, &mut session).await;
-    started.map_err(|failure| start_refused(&app, &state, failure))
+    connect_from(&app, &state, &KeptPackage).await
 }
 
-async fn start<R: Runtime>(
+/// As [`engine_connect`], opening the session after installing the update
+/// `kept` keeps.
+pub async fn connect_from<R: Runtime>(
     app: &AppHandle<R>,
     connection: &Connection,
-    session: &mut Held<'_, Session>,
-) -> Result<SessionInfo, Failure> {
-    // Before anything uses the engine it would replace. A failure shows as
-    // the update's status; this version still works.
-    drop(update::install_kept(app, &connection.folders()?.data).await);
-    open(app, session).await
+    kept: &impl Kept<R>,
+) -> Result<SessionInfo, NotOpen> {
+    let mut session = connection.session.lock().await;
+    if let Some(open) = session.as_ref() {
+        return Ok(session_info(connection, open));
+    }
+    if let Some(failed) = connection.current.failed() {
+        return Err(NotOpen::Failed(failed));
+    }
+    install_kept(app, connection, kept).await;
+    let started = open(app, &mut session).await;
+    started.map_err(|failure| start_refused(app, connection, failure))
+}
+
+/// Installs the update `kept` keeps, before anything uses the engine it
+/// would replace. A failure shows as the update's status; this version
+/// still works.
+async fn install_kept<R: Runtime>(app: &AppHandle<R>, connection: &Connection, kept: &impl Kept<R>) {
+    // Without its folders the engine does not open either, and says why.
+    if let Ok(folders) = connection.folders() {
+        drop(update::install_kept(app, &folders.data, kept).await);
+    }
 }
 
 /// What a window is told of a start that failed; Start failed is told to

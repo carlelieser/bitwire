@@ -99,7 +99,7 @@ mod planted {
         fs::set_permissions(data.path(), fs::Permissions::from_mode(0o777)).expect("open it");
         let app = app(serde_json::json!({ "endpoints": [], "pubkey": "" }));
 
-        let installed = update::install_kept(app.handle(), data.path()).await;
+        let installed = update::install_kept(app.handle(), data.path(), &update::KeptPackage).await;
 
         assert_eq!(installed, Ok(()));
         assert_eq!(

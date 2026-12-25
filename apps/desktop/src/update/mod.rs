@@ -6,7 +6,7 @@ mod kept;
 pub mod progress;
 pub mod release;
 
-pub use kept::{Installation, Kept, KeptPackage, Taken, install_kept, install_taken, take_checked, take_kept};
+pub use kept::{Installation, Kept, KeptPackage, Taken, install_kept, install_taken, take_checked};
 
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -59,6 +59,16 @@ pub struct Updates {
     last: Mutex<Option<Check>>,
     /// Held by the one check or install that may run.
     turn: tokio::sync::Mutex<()>,
+}
+
+/// The updates turn, held until it is dropped.
+pub type Turn<'a> = tokio::sync::MutexGuard<'a, ()>;
+
+impl Updates {
+    /// The turn, unless a check or an install holds it.
+    pub fn try_turn(&self) -> Option<Turn<'_>> {
+        self.turn.try_lock().ok()
+    }
 }
 
 /// A finished check.
@@ -156,7 +166,7 @@ pub fn failed<R: Runtime>(app: &AppHandle<R>, cause: String) -> String {
 async fn check(app: &AppHandle, channel: UpdateChannel) {
     let updates = app.state::<Updates>();
     // Another check or an install has the answer soon.
-    let Ok(_turn) = updates.turn.try_lock() else {
+    let Some(_turn) = updates.try_turn() else {
         return;
     };
     set(app, Status::Checking);

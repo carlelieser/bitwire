@@ -69,33 +69,28 @@ impl<R: Runtime> Kept<R> for KeptPackage {
     }
 }
 
-/// Installs the update kept from an earlier check beside the engine's data
-/// in `data_dir`, then starts the app again. Returns when there was none,
-/// or it failed. The engine must have no session with this app.
-pub async fn install_kept<R: Runtime>(app: &AppHandle<R>, data_dir: &Path) -> Result<(), String> {
-    match take_kept(app, data_dir)? {
-        Some(package) => {
+/// Installs the update `kept` keeps beside the engine's data in `data_dir`,
+/// then starts the app again. Returns when there was none, or it was
+/// damaged, or it failed. The engine must have no session with this app.
+pub async fn install_kept<R: Runtime>(
+    app: &AppHandle<R>,
+    data_dir: &Path,
+    kept: &impl Kept<R>,
+) -> Result<(), String> {
+    match kept.take(app, data_dir)? {
+        Taken::Package(package) => {
             link::stop(data_dir).await.map_err(|cause| failed(app, cause))?;
-            install_taken(app, package).await
+            kept.install(app, package).await
         }
-        None => Ok(()),
+        Taken::Nothing | Taken::Damaged => Ok(()),
     }
 }
 
 /// Takes the update kept from an earlier check beside the engine's data in
-/// `data_dir` out of its folder; `None` when there is none, or it is
-/// damaged, or it is no newer than this app. Nothing is stopped. In a data
-/// folder that is not there yet, or does not pass the shell's own check,
-/// nothing is read or removed (A-160 S-1).
-pub fn take_kept<R: Runtime>(app: &AppHandle<R>, data_dir: &Path) -> Result<Option<Package>, String> {
-    Ok(match take_checked(app, data_dir)? {
-        Taken::Package(package) => Some(package),
-        Taken::Nothing | Taken::Damaged => None,
-    })
-}
-
-/// As [`take_kept`], telling an update that was kept and failed its check
-/// from none kept.
+/// `data_dir` out of its folder, telling an update that was kept and failed
+/// its check from none kept. Nothing is stopped. In a data folder that is
+/// not there yet, or does not pass the shell's own check, nothing is read
+/// or removed (A-160 S-1).
 pub fn take_checked<R: Runtime>(app: &AppHandle<R>, data_dir: &Path) -> Result<Taken<Package>, String> {
     let Ok(data) = CheckedFolder::open(data_dir) else {
         return Ok(Taken::Nothing);
