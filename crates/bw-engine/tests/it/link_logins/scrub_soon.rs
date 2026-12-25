@@ -149,7 +149,7 @@ async fn a_commit_whose_checkpoint_fails_on_disk_is_stored_and_logged_once() {
     opened.engine.stop().await;
 }
 
-/// A full disk, as the store names `SQLITE_FULL` (#634).
+/// A full disk, as the store names `SQLITE_FULL`.
 #[tokio::test]
 async fn a_commit_whose_checkpoint_finds_the_disk_full_is_logged_as_no_space() {
     let (_folders, opened) = Folders::opened().await;

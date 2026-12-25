@@ -1,9 +1,7 @@
 //! Another program reading the database holds every checkpoint back. The
 //! engine does not wait for it: each checkpoint answers busy at once, the
 //! start goes on with the scrub owed, and the next checkpoint interval
-//! after the reader goes settles it (#651). A move whose checkpoint is
-//! held back is still stored (K7), and a start with no scrub owed whose
-//! checkpoints are held back owes and warns of nothing (K6, #570).
+//! after the reader goes settles it (#651).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -82,8 +80,6 @@ async fn a_start_while_another_program_reads_the_database_goes_on_at_once_with_t
     opened.engine.stop().await;
 }
 
-/// K7: the move is stored and counted as moved, though its checkpoint
-/// never empties the log.
 #[tokio::test]
 async fn a_link_login_move_whose_checkpoint_another_program_holds_back_is_stored() {
     let (_server, link) = protected().await;
@@ -107,9 +103,8 @@ async fn a_link_login_move_whose_checkpoint_another_program_holds_back_is_stored
     opened.engine.stop().await;
 }
 
-/// K6: the store's own checkpoint at open is held back, so the log keeps
-/// its frames, yet with no mark it holds no erased secret: nothing is
-/// owed and nothing is warned of.
+/// With no mark the log holds no erased secret, so frames left in it owe
+/// nothing.
 #[tokio::test]
 async fn a_start_whose_checkpoints_another_program_holds_back_with_no_scrub_owed_warns_of_nothing() {
     let (server, _) = protected().await;
