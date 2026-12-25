@@ -67,7 +67,10 @@ fn a_window_is_told_the_generation_a_failed_call_was_sent_on_beside_the_failure(
 #[test]
 fn a_window_is_told_the_outcome_is_unknown_only_of_a_call_whose_connection_closed() {
     let outcome = |failure: CallFailure| {
-        let rejection = Rejection { failure, generation: 1 };
+        let rejection = Rejection {
+            failure,
+            generation: 1,
+        };
         serde_json::to_value(&rejection).expect("JSON")["outcome"].clone()
     };
     let refused = RpcError {
@@ -76,10 +79,21 @@ fn a_window_is_told_the_outcome_is_unknown_only_of_a_call_whose_connection_close
         data: serde_json::Value::Null,
     };
 
-    assert_eq!(outcome(CallFailure::Closed { cause: "reset".to_owned() }), json!("unknown"));
-    assert_eq!(outcome(CallFailure::Engine { error: refused }), serde_json::Value::Null);
+    assert_eq!(
+        outcome(CallFailure::Closed {
+            cause: "reset".to_owned()
+        }),
+        json!("unknown")
+    );
+    assert_eq!(
+        outcome(CallFailure::Engine { error: refused }),
+        serde_json::Value::Null
+    );
     assert_eq!(outcome(CallFailure::NotConnected), serde_json::Value::Null);
-    assert_eq!(outcome(CallFailure::TooLarge { bytes: 2, limit: 1 }), serde_json::Value::Null);
+    assert_eq!(
+        outcome(CallFailure::TooLarge { bytes: 2, limit: 1 }),
+        serde_json::Value::Null
+    );
 }
 
 /// The window words these the same way: apps/ui/src/engine/errors.test.ts.

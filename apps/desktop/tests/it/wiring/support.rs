@@ -100,7 +100,11 @@ pub fn app(desk: &Arc<FakeDesk>, data_dir: &Path) -> App<MockRuntime> {
 }
 
 /// As [`app`], with the engine stopped by `stopper`.
-pub fn app_stopped_by(desk: &Arc<FakeDesk>, data_dir: &Path, stopper: Box<dyn StopEngine>) -> App<MockRuntime> {
+pub fn app_stopped_by(
+    desk: &Arc<FakeDesk>,
+    data_dir: &Path,
+    stopper: Box<dyn StopEngine>,
+) -> App<MockRuntime> {
     let app = mock_builder().build(mock_context(noop_assets())).expect("app");
     let folders = Some(Folders::in_data(data_dir.to_owned()));
     app.manage(Connection::stopped_by(folders, stopper));

@@ -44,7 +44,10 @@ impl Fake {
 
 impl EventsLink for Fake {
     fn deliver(&self, notification: Request) {
-        self.delivered.lock().expect("delivered").push(notification.method);
+        self.delivered
+            .lock()
+            .expect("delivered")
+            .push(notification.method);
     }
 
     fn reopen(&self) -> impl Future<Output = Result<Client, String>> + Send {
@@ -87,9 +90,17 @@ async fn an_events_stream_that_ends_alone_is_opened_again_and_resynced_while_a_c
             let asked = request(&mut call_engine).await;
             drop(events_engine);
             tokio::time::sleep(LONG).await;
-            send(&mut again_engine, &json!({ "jsonrpc": "2.0", "method": "job.state", "params": {} })).await;
+            send(
+                &mut again_engine,
+                &json!({ "jsonrpc": "2.0", "method": "job.state", "params": {} }),
+            )
+            .await;
             tokio::time::sleep(LONG).await;
-            send(&mut call_engine, &json!({ "jsonrpc": "2.0", "id": asked["id"], "result": "probed" })).await;
+            send(
+                &mut call_engine,
+                &json!({ "jsonrpc": "2.0", "id": asked["id"], "result": "probed" }),
+            )
+            .await;
         };
         tokio::join!(calls.call("job.probe", json!({})), engine_side).0
     };
@@ -131,6 +142,9 @@ async fn an_events_stream_that_ends_with_the_call_connection_ends_the_session_un
 
     let ended = tokio::time::timeout(LONG, follow(&fake, events, &calls)).await;
 
-    assert!(ended.is_ok(), "the session went on with its call connection closed");
+    assert!(
+        ended.is_ok(),
+        "the session went on with its call connection closed"
+    );
     assert_eq!(fake.tried.load(Ordering::SeqCst), 0);
 }

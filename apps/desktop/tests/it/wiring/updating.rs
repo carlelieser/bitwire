@@ -140,9 +140,15 @@ impl StopEngine for FailingStop {
 
 /// Runs `act` while a probe is out on a session whose engine fails to stop:
 /// whether `act` failed, the probe's reply, and the generation after.
-async fn with_a_stop_that_fails(act: impl AsyncFnOnce(&App<MockRuntime>) -> bool) -> (bool, Result<Value, Rejection>, u64) {
+async fn with_a_stop_that_fails(
+    act: impl AsyncFnOnce(&App<MockRuntime>) -> bool,
+) -> (bool, Result<Value, Rejection>, u64) {
     let running = engine().await;
-    let app = app_stopped_by(&Arc::new(FakeDesk::default()), &running.data_dir, Box::new(FailingStop));
+    let app = app_stopped_by(
+        &Arc::new(FakeDesk::default()),
+        &running.data_dir,
+        Box::new(FailingStop),
+    );
     connect(&app).await;
     let held = held_server().await;
     let mut probed = probe(&app, &held.input);
@@ -158,7 +164,8 @@ async fn with_a_stop_that_fails(act: impl AsyncFnOnce(&App<MockRuntime>) -> bool
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_restart_whose_stop_fails_keeps_the_session_and_a_call_out_its_real_reply() {
-    let (failed, reply, after) = with_a_stop_that_fails(async |app| session::restart(app.handle()).await.is_err()).await;
+    let (failed, reply, after) =
+        with_a_stop_that_fails(async |app| session::restart(app.handle()).await.is_err()).await;
 
     assert!(failed, "the restart was not reported as failed");
     assert!(reply.is_ok(), "the probe failed: {reply:?}");
@@ -167,7 +174,8 @@ async fn a_restart_whose_stop_fails_keeps_the_session_and_a_call_out_its_real_re
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stop_that_fails_keeps_the_session_and_a_call_out_its_real_reply() {
-    let (failed, reply, after) = with_a_stop_that_fails(async |app| session::stop(app.handle()).await.is_err()).await;
+    let (failed, reply, after) =
+        with_a_stop_that_fails(async |app| session::stop(app.handle()).await.is_err()).await;
 
     assert!(failed, "the stop was not reported as failed");
     assert!(reply.is_ok(), "the probe failed: {reply:?}");

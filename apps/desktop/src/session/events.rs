@@ -22,7 +22,11 @@ const ENGINE_EVENT: &str = "engine-event";
 
 /// The waits before each try after the first, which is made at once: those
 /// of a window's reconnect.
-pub const REOPEN_AFTER: [Duration; 3] = [Duration::from_secs(1), Duration::from_secs(2), Duration::from_secs(4)];
+pub const REOPEN_AFTER: [Duration; 3] = [
+    Duration::from_secs(1),
+    Duration::from_secs(2),
+    Duration::from_secs(4),
+];
 
 /// What following the events needs of the session.
 pub trait EventsLink: Sync {

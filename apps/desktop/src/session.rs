@@ -27,8 +27,8 @@ pub use change::SessionInfo;
 use change::{Change, announce};
 pub use learning::settings_learned;
 pub use slot::{Held, OnClient, Slot};
-pub use stopping::{LinkStop, StopEngine, Stopping};
 use stopping::stop_engine;
+pub use stopping::{LinkStop, StopEngine, Stopping};
 
 use learning::learn_settings;
 
@@ -195,7 +195,9 @@ pub async fn update<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     let Some(package) = update::take_kept(app, &data_dir)? else {
         return Ok(());
     };
-    stop_engine(app).await.map_err(|cause| update::failed(app, cause))?;
+    stop_engine(app)
+        .await
+        .map_err(|cause| update::failed(app, cause))?;
     announce(app, Change::Restarting);
     drop(session.take());
     let installed = update::install_taken(app, package).await;
