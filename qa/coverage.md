@@ -25,7 +25,7 @@ Finer coverage (each acceptance criterion and each message table row) is added a
 | FEATURES §F-1.1 | Add from URL | MVP | current (MVP) | QA-ADD-01, QA-ADD-02, QA-ADD-03 | — | — | PASS | — |
 | FEATURES §F-1.2 | Clipboard monitor | MVP | current (MVP) | UNTESTED | — | — | — | — |
 | FEATURES §F-1.3 | Drag and drop | MVP | current (MVP) | UNTESTED | — | — | — | — |
-| FEATURES §F-1.4 | Browser capture | MVP | NOT BUILT (status clause, #231) | QA-EXT (to be written with the extension, P-44) | — | — | NOT BUILT | — |
+| FEATURES §F-1.4 | Browser capture | MVP | NOT BUILT (status clause, #231) | QA-EXT-01 to QA-EXT-09 ([browser-capture.md](scenarios/browser-capture.md); written 2026-12-25 from FEATURES ahead of the capture slices, none run) | — | — | NOT BUILT | — |
 | FEATURES §F-1.5 | Batch and pattern add | v0.2 | pending (later tier) | — | NOT BUILT | NOT BUILT | NOT BUILT | — |
 | FEATURES §F-1.6 | Link resolvers | v0.2 | pending (later tier) | — | NOT BUILT | NOT BUILT | NOT BUILT | — |
 | FEATURES §F-1.7 | Feeds and watch folders | Later | pending (later tier) | — | — | — | — | — |
