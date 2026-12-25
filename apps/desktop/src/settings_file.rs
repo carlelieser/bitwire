@@ -95,7 +95,11 @@ pub fn set_aside(config_dir: &Path, data_dir: &Path, date: &str) -> Result<SetAs
     }
     let saved = free_name(&place, date);
     place.rename(paths::CONFIG_FILE, &saved).map_err(cannot)?;
-    Ok(SetAside { original, saved, place })
+    Ok(SetAside {
+        original,
+        saved,
+        place,
+    })
 }
 
 fn free_name(place: &Place, date: &str) -> String {

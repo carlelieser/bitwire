@@ -67,7 +67,10 @@ fn fatal_reports_wait_in_memory_under_their_own_cap() {
 
     for second in 0..=at_most {
         let at = Timestamp(i64::try_from(second).expect("a few seconds"));
-        assert!(reports.keep(&report_of(Process::Engine), at).is_err(), "written before the folder is there");
+        assert!(
+            reports.keep(&report_of(Process::Engine), at).is_err(),
+            "written before the folder is there"
+        );
     }
 
     assert_eq!(reports.warning().as_deref(), Some("1 more not written"));

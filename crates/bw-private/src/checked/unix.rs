@@ -74,7 +74,10 @@ impl Handle {
 
     pub(super) fn open_file(&self, name: &str) -> io::Result<File> {
         let flags = OFlags::RDONLY | AS_ITSELF;
-        own_file(openat(&self.folder, name, flags, Mode::empty())?, &self.path.join(name))
+        own_file(
+            openat(&self.folder, name, flags, Mode::empty())?,
+            &self.path.join(name),
+        )
     }
 
     pub(super) fn exists(&self, name: &str) -> io::Result<bool> {
@@ -159,10 +162,7 @@ fn is_users(is_kind: bool, owner: u32, user: u32) -> bool {
 fn not_own(path: &Path) -> io::Error {
     io::Error::new(
         io::ErrorKind::PermissionDenied,
-        format!(
-            "{} is not a file or folder of this user's alone",
-            path.display()
-        ),
+        format!("{} is not a file or folder of this user's alone", path.display()),
     )
 }
 
@@ -196,7 +196,12 @@ mod tests {
         let adopted = handle.adopt("crashes", true);
 
         let error = adopted.expect_err("a link is refused");
-        assert!(error.to_string().contains(&data.path().join("crashes").display().to_string()), "{error}");
+        assert!(
+            error
+                .to_string()
+                .contains(&data.path().join("crashes").display().to_string()),
+            "{error}"
+        );
         let after = std::fs::metadata(elsewhere.path()).expect("elsewhere").mode();
         assert_eq!(after, before, "changed through the link");
     }

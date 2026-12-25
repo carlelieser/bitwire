@@ -183,7 +183,8 @@ async fn fetch(app: &AppHandle, channel: UpdateChannel) -> Result<Option<String>
     let data_dir = link::data_dir().ok_or("Bitwire can't find a folder for its data.")?;
     // Nothing is read or removed in a data folder that does not pass the
     // shell's own check (A-160 S-1).
-    let data = CheckedFolder::open(&data_dir).map_err(|refusal| cannot_keep(&std::io::Error::from(refusal)))?;
+    let data =
+        CheckedFolder::open(&data_dir).map_err(|refusal| cannot_keep(&std::io::Error::from(refusal)))?;
     let Some(update) = release::find(app, channel).await? else {
         // A kept one was withdrawn, or is from the other channel.
         release::discard(&data).map_err(|error| cannot_keep(&error))?;

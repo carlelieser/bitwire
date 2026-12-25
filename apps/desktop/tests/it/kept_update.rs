@@ -5,7 +5,10 @@
 
 use std::path::Path;
 
-use bitwire_desktop::update::{self, release::{self, Package}};
+use bitwire_desktop::update::{
+    self,
+    release::{self, Package},
+};
 use bw_private::CheckedFolder;
 use tauri::App;
 use tauri::test::MockRuntime;
@@ -18,7 +21,11 @@ async fn kept_in(data: &Path) -> (UpdateServer, App<MockRuntime>) {
     let server = UpdateServer::start().await;
     server.publish("stable", &signed("1.1.0"));
     let app = app(server.config());
-    downloaded(&app).await.expect("download").save(data).expect("save");
+    downloaded(&app)
+        .await
+        .expect("download")
+        .save(data)
+        .expect("save");
     (server, app)
 }
 
@@ -95,7 +102,13 @@ mod planted {
         let installed = update::install_kept(app.handle(), data.path()).await;
 
         assert_eq!(installed, Ok(()));
-        assert_eq!(fs::read_to_string(updates.join("release.json")).expect("left"), "{}");
-        assert_eq!(fs::read_to_string(updates.join("package")).expect("left"), "bytes");
+        assert_eq!(
+            fs::read_to_string(updates.join("release.json")).expect("left"),
+            "{}"
+        );
+        assert_eq!(
+            fs::read_to_string(updates.join("package")).expect("left"),
+            "bytes"
+        );
     }
 }

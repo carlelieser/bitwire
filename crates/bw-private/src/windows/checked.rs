@@ -181,10 +181,7 @@ fn own(opened: &File, is_folder: bool, path: &Path) -> io::Result<()> {
     if !(is_plain && is_own) || others_write {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
-            format!(
-                "{} is not a file or folder of this user's alone",
-                path.display()
-            ),
+            format!("{} is not a file or folder of this user's alone", path.display()),
         ));
     }
     Ok(())

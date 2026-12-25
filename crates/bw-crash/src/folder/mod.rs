@@ -81,7 +81,8 @@ impl Reports {
             waiting.map_or(start, |since| since.min(start)),
         );
         let file = lock::hold(&crashes, &lock)?;
-        run.held.push(Held::new(self.folder.clone(), Hold { crashes, lock, file }));
+        run.held
+            .push(Held::new(self.folder.clone(), Hold { crashes, lock, file }));
         self.write_waiting(&mut run);
         Ok(())
     }
