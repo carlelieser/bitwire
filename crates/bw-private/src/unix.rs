@@ -64,6 +64,11 @@ impl Maker for Native {
         })
     }
 
+    fn is_own_made(&self, path: &Path) -> io::Result<bool> {
+        let metadata = fs::symlink_metadata(path)?;
+        Ok(metadata.is_dir() && metadata.uid() == effective_uid())
+    }
+
     fn link_owner(&self, path: &Path) -> io::Result<Option<Owner>> {
         let metadata = fs::symlink_metadata(path)?;
         Ok(metadata.file_type().is_symlink().then(|| owner(metadata.uid())))

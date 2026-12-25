@@ -5,7 +5,7 @@
 //! name followed. On Unix the handle is opened `O_DIRECTORY | O_NOFOLLOW`,
 //! files are made `O_CREAT | O_EXCL | O_NOFOLLOW`, renamed with
 //! `renameat`, and removed with `unlinkat` only when `lstat` shows the
-//! user's own regular file. On Windows each name is opened with
+//! user's own regular file. On Windows each name is opened by its path with
 //! `FILE_FLAG_OPEN_REPARSE_POINT`, and a reparse point is refused.
 
 #[cfg(unix)]
@@ -20,10 +20,7 @@ use crate::windows::checked::Handle;
 #[cfg(unix)]
 use unix::Handle;
 
-use crate::{
-    Maker, Native, Object, Refusal, Verdict, decide, is_safe_from, refuse_foreign_link,
-    refuse_foreign_links_above,
-};
+use crate::{Maker, Native, Object, Refusal, Verdict, walk_after};
 
 /// A folder this process checked, held open; see the module.
 #[derive(Debug)]
@@ -48,6 +45,13 @@ impl CheckedFolder {
     /// write in it.
     pub fn folder(&self, name: &str) -> io::Result<Self> {
         let handle = self.handle.folder(one(name)?)?;
+        Ok(Self { handle })
+    }
+
+    /// The folder `name` in this one, never made; refused as
+    /// [`Self::folder`] refuses.
+    pub fn open_folder(&self, name: &str) -> io::Result<Self> {
+        let handle = self.handle.open_folder(one(name)?)?;
         Ok(Self { handle })
     }
 
@@ -92,6 +96,12 @@ impl CheckedFolder {
         self.handle.remove_file(one(name)?)
     }
 
+    /// Removes the empty folder `name`; refused, and left, when it is not a
+    /// folder of the user's: a link, a file, or another user's.
+    pub fn remove_dir(&self, name: &str) -> io::Result<()> {
+        self.handle.remove_dir(one(name)?)
+    }
+
     /// The names of what the folder holds that are text.
     pub fn names(&self) -> io::Result<Vec<String>> {
         self.handle.names()
@@ -111,19 +121,13 @@ fn one(name: &str) -> io::Result<&str> {
     Ok(name)
 }
 
-/// The engine's start's walk, with nothing made or repaired: the resolved
-/// path of a folder that passes.
+/// The engine's start's walk over a folder that is there, with nothing
+/// made or repaired: the resolved path of a folder that passes.
 pub(crate) fn check_dir_with(maker: &impl Maker, path: &Path) -> Result<PathBuf, Refusal> {
     let protection = maker.protection(Object::Folder).map_err(Refusal::NotMade)?;
     let path = std::path::absolute(path).map_err(Refusal::NotMade)?;
-    refuse_foreign_links_above(maker, &path)?;
-    refuse_foreign_link(maker, &path)?;
-    let path = std::fs::canonicalize(path).map_err(Refusal::NotPrivate)?;
-    if let Some(above) = path.parent() {
-        is_safe_from(maker, above)?;
-    }
-    let found = maker.folder(&path, &protection).map_err(Refusal::NotPrivate)?;
-    match decide(found) {
+    let (path, verdict) = walk_after(maker, &path, &protection)?;
+    match verdict {
         Verdict::Leave | Verdict::Repair => Ok(path),
         Verdict::Refuse => Err(Refusal::ForeignOwner),
         Verdict::Unkept => Err(Refusal::NotKept),
@@ -135,9 +139,12 @@ impl From<Refusal> for io::Error {
     fn from(refusal: Refusal) -> Self {
         let reason = match refusal {
             Refusal::NotMade(error) | Refusal::NotPrivate(error) => return error,
-            Refusal::ForeignOwner => "it, or a link on its path, is another user's",
-            Refusal::NotKept => "its drive cannot keep it private",
-            Refusal::OthersCanChange => "other users could change it",
+            Refusal::ForeignOwner => "it, or the link its path ends in, is another user's".to_owned(),
+            Refusal::ForeignLinkAbove(link) => {
+                format!("{}, on the way to it, is another user's link", link.display())
+            }
+            Refusal::NotKept => "its drive cannot keep it private".to_owned(),
+            Refusal::OthersCanChange => "other users could change it".to_owned(),
         };
         Self::new(io::ErrorKind::PermissionDenied, reason)
     }

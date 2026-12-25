@@ -153,6 +153,16 @@ impl Maker for Native {
         })
     }
 
+    /// No reparse point (std calls one a link), and owned by the user.
+    fn is_own_made(&self, path: &Path) -> io::Result<bool> {
+        if !std::fs::symlink_metadata(path)?.is_dir() {
+            return Ok(false);
+        }
+        let owner = read::link_owner(&verbatim_wide(path)?)?;
+        let user = current_user_sid()?;
+        Ok(owner.is_some_and(|sid| sid == user))
+    }
+
     fn link_owner(&self, path: &Path) -> io::Result<Option<Owner>> {
         // std calls a junction a link too (a name-surrogate reparse point).
         if !std::fs::symlink_metadata(path)?.file_type().is_symlink() {

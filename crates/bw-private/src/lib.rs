@@ -61,9 +61,12 @@ pub struct Ensured {
 pub enum Refusal {
     /// It could not be made, or its protection could not be had.
     NotMade(io::Error),
-    /// It, or a link on its path, belongs to another user: never used,
-    /// never changed.
+    /// It, or the link its path ends in, belongs to another user: never
+    /// used, never changed.
     ForeignOwner,
+    /// The link at this path, on the way to it and above it, belongs to
+    /// another user, who could re-point it (P-134).
+    ForeignLinkAbove(PathBuf),
     /// It could not be read, or repaired.
     NotPrivate(io::Error),
     /// It, or the link its path ends in, has no owner, or read back after
@@ -119,6 +122,9 @@ trait Maker {
     /// Makes one folder missing above the data folder; false when it reads
     /// back open to others' writes.
     fn make_above(&self, path: &Path) -> io::Result<bool>;
+    /// Whether what is at `path`, read without a link followed, is a folder
+    /// of the user's: what a folder just made must still be.
+    fn is_own_made(&self, path: &Path) -> io::Result<bool>;
     fn make_file(&self, path: &Path, protection: &Self::Protection) -> io::Result<File>;
     /// The folder at `path`, a path with no link in it.
     fn folder(&self, path: &Path, protection: &Self::Protection) -> io::Result<Found>;
@@ -195,12 +201,12 @@ pub(crate) fn walk_after<M: Maker>(
     Ok((path, decide(found)))
 }
 
-/// Refused as another user's when a link on `path`, above its last part,
+/// Refused, naming the link, when a link on `path`, above its last part,
 /// is neither the user's nor the system's: its owner could re-point it.
 fn refuse_foreign_links_above(maker: &impl Maker, path: &Path) -> Result<(), Refusal> {
     for above in path.ancestors().skip(1) {
         if !maker.is_trusted_link(above).map_err(Refusal::NotPrivate)? {
-            return Err(Refusal::ForeignOwner);
+            return Err(Refusal::ForeignLinkAbove(above.to_path_buf()));
         }
     }
     Ok(())
@@ -245,12 +251,27 @@ fn make_new_dir<M: Maker>(maker: &M, path: &Path, protection: &M::Protection) ->
             // Made, and read back open: its volume keeps no modes.
             return Err(Refusal::NotKept);
         }
+        is_still_own(maker, above)?;
     }
     if !is_made(maker.make_dir(path, protection), path).map_err(Refusal::NotMade)? {
         return Ok(false);
     }
+    is_still_own(maker, path)?;
     maker.set_made(path, protection).map_err(Refusal::NotMade)?;
     Ok(true)
+}
+
+/// Refused as another user's unless the folder just made at `path` is
+/// still a folder of the user's, no link swapped in for it, and the folder
+/// above it still passes; checked before anything is written (A-160 Q5).
+fn is_still_own(maker: &impl Maker, path: &Path) -> Result<(), Refusal> {
+    if !maker.is_own_made(path).map_err(Refusal::NotPrivate)? {
+        return Err(Refusal::ForeignOwner);
+    }
+    match path.parent() {
+        Some(above) => is_safe_from(maker, above),
+        None => Ok(()),
+    }
 }
 
 /// Whether a call made the folder at `path`; false when one was there.

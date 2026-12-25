@@ -35,6 +35,10 @@ impl Maker for Unprotectable {
         Err(io::Error::other("not reached"))
     }
 
+    fn is_own_made(&self, _: &Path) -> io::Result<bool> {
+        Err(io::Error::other("not reached"))
+    }
+
     fn make_file(&self, path: &Path, (): &()) -> io::Result<File> {
         File::create_new(path)
     }
@@ -80,6 +84,10 @@ struct Fake {
     /// A folder missing above is made by another process as this one
     /// makes it.
     made_meanwhile: bool,
+    /// Another user swaps a link in for each folder as soon as it is made.
+    swapped: bool,
+    /// How often a folder just made was given its full protection.
+    given: Cell<u32>,
     repair_fails: bool,
     repairs: Cell<u32>,
     /// The read of the folder that fails, counted from 1; none never.
@@ -98,6 +106,8 @@ impl Fake {
             mode: Cell::new(mode),
             keeps: true,
             made_meanwhile: false,
+            swapped: false,
+            given: Cell::new(0),
             repair_fails: false,
             repairs: Cell::new(0),
             failing_read: None,
@@ -124,6 +134,7 @@ impl Maker for Fake {
     }
 
     fn set_made(&self, _: &Path, _: &u32) -> io::Result<()> {
+        self.given.set(self.given.get() + 1);
         Ok(())
     }
 
@@ -134,6 +145,10 @@ impl Maker for Fake {
             return Err(io::Error::from(io::ErrorKind::AlreadyExists));
         }
         Ok(self.keeps)
+    }
+
+    fn is_own_made(&self, _: &Path) -> io::Result<bool> {
+        Ok(!self.swapped)
     }
 
     fn make_file(&self, path: &Path, _: &u32) -> io::Result<File> {

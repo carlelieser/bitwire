@@ -157,6 +157,10 @@ impl Maker for Unreadable {
         Err(io::Error::other("not reached"))
     }
 
+    fn is_own_made(&self, _: &Path) -> io::Result<bool> {
+        Err(io::Error::other("not reached"))
+    }
+
     fn make_file(&self, path: &Path, (): &()) -> io::Result<File> {
         File::create_new(path)
     }

@@ -5,7 +5,7 @@ use std::fs::{File, Permissions};
 use std::io;
 use std::os::fd::OwnedFd;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use rustix::fs::{AtFlags, CWD, Dir, FileType, Mode, OFlags, mkdirat, openat, renameat, statat, unlinkat};
 use rustix::io::Errno;
@@ -26,11 +26,13 @@ const AS_ITSELF: OFlags = OFlags::NOFOLLOW.union(OFlags::NONBLOCK).union(OFlags:
 #[derive(Debug)]
 pub(super) struct Handle {
     folder: File,
+    /// The path it was checked by, which errors name in full (P-73).
+    path: PathBuf,
 }
 
 impl Handle {
     pub(super) fn open(path: &Path) -> io::Result<Self> {
-        own_folder(openat(CWD, path, OPEN_FOLDER, Mode::empty())?)
+        own_folder(openat(CWD, path, OPEN_FOLDER, Mode::empty())?, path.to_owned())
     }
 
     pub(super) fn folder(&self, name: &str) -> io::Result<Self> {
@@ -39,9 +41,22 @@ impl Handle {
             Err(Errno::EXIST) => false,
             Err(error) => return Err(error.into()),
         };
-        let handle = own_folder(openat(&self.folder, name, OPEN_FOLDER, Mode::empty())?)?;
+        self.adopt(name, is_made)
+    }
+
+    pub(super) fn open_folder(&self, name: &str) -> io::Result<Self> {
+        self.adopt(name, false)
+    }
+
+    /// The folder `name`, once it reads, without a link followed, as a
+    /// folder of the user's, and this folder still passes; given back what
+    /// the umask took from its owner when this call made it (A-160 Q5).
+    fn adopt(&self, name: &str, is_made: bool) -> io::Result<Self> {
+        self.refuse_unless(name, FileType::Directory)?;
+        is_own_folder(&self.folder, &self.path)?;
+        let opened = openat(&self.folder, name, OPEN_FOLDER, Mode::empty())?;
+        let handle = own_folder(opened, self.path.join(name))?;
         if is_made {
-            // What the umask took from the owner.
             handle.folder.set_permissions(Permissions::from_mode(0o700))?;
         }
         Ok(handle)
@@ -54,16 +69,12 @@ impl Handle {
 
     pub(super) fn open_or_create(&self, name: &str) -> io::Result<File> {
         let flags = OFlags::RDWR | OFlags::CREATE | AS_ITSELF;
-        own_file(openat(&self.folder, name, flags, FILE)?)
+        own_file(openat(&self.folder, name, flags, FILE)?, &self.path.join(name))
     }
 
     pub(super) fn open_file(&self, name: &str) -> io::Result<File> {
-        own_file(openat(
-            &self.folder,
-            name,
-            OFlags::RDONLY | AS_ITSELF,
-            Mode::empty(),
-        )?)
+        let flags = OFlags::RDONLY | AS_ITSELF;
+        own_file(openat(&self.folder, name, flags, Mode::empty())?, &self.path.join(name))
     }
 
     pub(super) fn exists(&self, name: &str) -> io::Result<bool> {
@@ -79,12 +90,25 @@ impl Handle {
     }
 
     pub(super) fn remove_file(&self, name: &str) -> io::Result<()> {
-        let stat = statat(&self.folder, name, AtFlags::SYMLINK_NOFOLLOW)?;
-        let is_file = FileType::from_raw_mode(stat.st_mode) == FileType::RegularFile;
-        if !is_file || stat.st_uid != effective_uid() {
-            return Err(not_own(name));
-        }
+        self.refuse_unless(name, FileType::RegularFile)?;
         Ok(unlinkat(&self.folder, name, AtFlags::empty())?)
+    }
+
+    pub(super) fn remove_dir(&self, name: &str) -> io::Result<()> {
+        self.refuse_unless(name, FileType::Directory)?;
+        Ok(unlinkat(&self.folder, name, AtFlags::REMOVEDIR)?)
+    }
+
+    /// Refused unless `name`, read without a link followed, is a `kind` of
+    /// the user's.
+    fn refuse_unless(&self, name: &str, kind: FileType) -> io::Result<()> {
+        let stat = statat(&self.folder, name, AtFlags::SYMLINK_NOFOLLOW)?;
+        let is_kind = FileType::from_raw_mode(stat.st_mode) == kind;
+        if is_users(is_kind, stat.st_uid, effective_uid()) {
+            Ok(())
+        } else {
+            Err(not_own(&self.path.join(name)))
+        }
     }
 
     pub(super) fn names(&self) -> io::Result<Vec<String>> {
@@ -97,32 +121,83 @@ impl Handle {
     }
 }
 
-/// The folder `opened`, when it is the user's and nobody else may write in
-/// it.
-fn own_folder(opened: OwnedFd) -> io::Result<Handle> {
+/// The folder `opened`, at `path`, when it passes [`is_own_folder`].
+fn own_folder(opened: OwnedFd, path: PathBuf) -> io::Result<Handle> {
     let folder = File::from(opened);
+    is_own_folder(&folder, &path)?;
+    Ok(Handle { folder, path })
+}
+
+/// Refused unless `folder` is a folder of the user's that nobody else may
+/// write in.
+fn is_own_folder(folder: &File, path: &Path) -> io::Result<()> {
     let metadata = folder.metadata()?;
     let is_own = metadata.is_dir() && metadata.uid() == effective_uid();
     if !is_own || lets_others_write_unix(unix_folder(&metadata), effective_uid(), &Native) {
-        return Err(not_own("the folder"));
+        return Err(not_own(path));
     }
-    Ok(Handle { folder })
+    Ok(())
 }
 
 /// The file `opened`, when it is a file of the user's.
-fn own_file(opened: OwnedFd) -> io::Result<File> {
+fn own_file(opened: OwnedFd, path: &Path) -> io::Result<File> {
     let file = File::from(opened);
     let metadata = file.metadata()?;
-    if metadata.is_file() && metadata.uid() == effective_uid() {
+    if is_users(metadata.is_file(), metadata.uid(), effective_uid()) {
         Ok(file)
     } else {
-        Err(not_own("the file"))
+        Err(not_own(path))
     }
 }
 
-fn not_own(what: &str) -> io::Error {
+/// Whether a thing of the kind asked for (`is_kind`), owned by `owner`, is
+/// `user`'s: a pipe, a device, a link or another user's file is not.
+fn is_users(is_kind: bool, owner: u32, user: u32) -> bool {
+    is_kind && owner == user
+}
+
+fn not_own(path: &Path) -> io::Error {
     io::Error::new(
         io::ErrorKind::PermissionDenied,
-        format!("{what} is not a file or folder of this user's alone"),
+        format!(
+            "{} is not a file or folder of this user's alone",
+            path.display()
+        ),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::symlink;
+
+    use super::*;
+
+    /// Another user's file can be had only as root; the rule is the same
+    /// for every kind of thing asked for (K1).
+    #[test]
+    fn only_the_users_own_thing_of_the_kind_asked_for_is_theirs() {
+        assert!(is_users(true, 501, 501));
+        assert!(!is_users(true, 0, 501), "another user's file");
+        assert!(!is_users(false, 501, 501), "a pipe, a device or a link");
+    }
+
+    /// The step between the walk and the first write, reached after a
+    /// link was swapped in for the folder `mkdirat` just made (A-160 Q5).
+    #[test]
+    fn a_link_swapped_in_for_a_folder_just_made_is_refused_before_any_write() {
+        let data = tempfile::tempdir().expect("data folder");
+        let elsewhere = tempfile::tempdir().expect("elsewhere");
+        let before = std::fs::metadata(elsewhere.path()).expect("elsewhere").mode();
+        let handle = Handle::open(data.path()).expect("an owner-only folder");
+        mkdirat(&handle.folder, "crashes", FOLDER).expect("made");
+        std::fs::remove_dir(data.path().join("crashes")).expect("taken away");
+        symlink(elsewhere.path(), data.path().join("crashes")).expect("a link swapped in");
+
+        let adopted = handle.adopt("crashes", true);
+
+        let error = adopted.expect_err("a link is refused");
+        assert!(error.to_string().contains(&data.path().join("crashes").display().to_string()), "{error}");
+        let after = std::fs::metadata(elsewhere.path()).expect("elsewhere").mode();
+        assert_eq!(after, before, "changed through the link");
+    }
 }

@@ -137,6 +137,83 @@ fn a_name_that_leaves_the_folder_is_refused() {
 }
 
 #[test]
+fn a_folder_in_it_others_may_write_in_is_refused_by_its_path_in_full() {
+    use std::os::unix::fs::PermissionsExt;
+    let (data, checked, _elsewhere) = planted();
+    let crashes = data.path().join("crashes");
+    fs::create_dir(&crashes).expect("a folder");
+    fs::set_permissions(&crashes, fs::Permissions::from_mode(0o777)).expect("open it");
+
+    let opened = checked.folder("crashes");
+
+    let error = opened.expect_err("refused");
+    assert!(
+        error.to_string().contains(&crashes.display().to_string()),
+        "{error}"
+    );
+}
+
+/// The mode given to `mkdirat` passes through the umask; one that takes
+/// the owner's write bit is given back.
+#[test]
+fn a_folder_made_in_it_is_the_owners_whatever_the_umask() {
+    let umask = usual_umask();
+    let (data, checked, _elsewhere) = planted();
+    umask.set(0o277);
+
+    let made = checked.folder("crashes").map(drop);
+
+    assert!(made.is_ok(), "{made:?}");
+    assert_eq!(mode(&data.path().join("crashes")), 0o700);
+}
+
+#[test]
+fn a_folder_in_it_is_opened_but_never_made_and_removed_only_when_the_users() {
+    let (data, checked, elsewhere) = planted();
+    fs::create_dir(data.path().join("updates")).expect("a folder");
+    symlink(elsewhere.path(), data.path().join("linked")).expect("a link");
+
+    let missing = checked.open_folder("gone").map(drop);
+    let opened = checked.open_folder("updates").map(drop);
+    let link = checked.remove_dir("linked");
+    let removed = checked.remove_dir("updates");
+
+    assert!(missing.is_err() && !data.path().join("gone").exists());
+    assert!(opened.is_ok() && link.is_err(), "{opened:?} {link:?}");
+    assert!(removed.is_ok() && !data.path().join("updates").exists());
+    assert!(elsewhere.path().is_dir(), "removed through the link");
+}
+
+/// A pipe at a name is never opened to wait on: it is refused at once.
+#[test]
+fn a_pipe_at_a_name_is_refused_without_waiting_on_it() {
+    let (data, checked, _elsewhere) = planted();
+    let pipe = data.path().join("release.json");
+    let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+    assert!(made.expect("mkfifo runs").success(), "a pipe made");
+
+    let read = checked.read("release.json");
+
+    assert!(read.is_err(), "{read:?}");
+}
+
+/// Only root can give a file in the folder to another user, so this runs
+/// with `--ignored` as root; the rule itself is the crate's
+/// `only_the_users_own_thing_of_the_kind_asked_for_is_theirs`.
+#[test]
+#[ignore = "needs root, to give a file to another user"]
+fn another_users_file_is_refused_and_not_read_as_root() {
+    let (data, checked, _elsewhere) = planted();
+    let file = data.path().join("release.json");
+    fs::write(&file, "theirs").expect("a file");
+    std::os::unix::fs::chown(&file, Some(65_534), Some(65_534)).expect("give it to nobody");
+
+    let read = checked.read("release.json");
+
+    assert!(read.is_err(), "{read:?}");
+}
+
+#[test]
 fn what_a_checked_folder_makes_is_the_owners_alone() {
     let _umask = usual_umask();
     let (data, checked, _elsewhere) = planted();

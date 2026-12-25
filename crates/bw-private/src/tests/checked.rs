@@ -17,13 +17,19 @@ fn a_link_of_another_users_above_the_folder_is_refused_and_nothing_is_made() {
 
     let made = ensure_dir_with(&fake, &path);
 
-    assert!(matches!(made, Err(Refusal::ForeignOwner)), "{made:?}");
+    let link = dir.path();
+    assert!(
+        matches!(&made, Err(Refusal::ForeignLinkAbove(at)) if at == link),
+        "{made:?}"
+    );
     assert!(!path.exists(), "made under another user's link");
 }
 
+/// The link above is named (P-134); the folder itself, or the link its
+/// path ends in, is not (P-83), below.
 #[test]
-fn the_check_refuses_a_link_of_another_users_above_the_folder() {
-    let (_dir, path) = existing();
+fn the_check_refuses_a_link_of_another_users_above_the_folder_naming_it() {
+    let (dir, path) = existing();
     let fake = Fake {
         is_foreign_above: true,
         ..Fake::with(0o700)
@@ -31,7 +37,33 @@ fn the_check_refuses_a_link_of_another_users_above_the_folder() {
 
     let checked = check_dir_with(&fake, &path);
 
-    assert!(matches!(checked, Err(Refusal::ForeignOwner)), "{checked:?}");
+    let link = dir.path();
+    assert!(
+        matches!(&checked, Err(Refusal::ForeignLinkAbove(at)) if at == link),
+        "{checked:?}"
+    );
+}
+
+/// After each folder is made it is read again, as itself: a link swapped
+/// in for it is refused before the folder is given anything or anything is
+/// made in it (A-160 Q5).
+#[test]
+fn a_link_swapped_in_for_a_folder_just_made_is_refused_before_any_write() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("data");
+    let deeper = dir.path().join("above").join("data");
+    let fake = Fake {
+        swapped: true,
+        ..Fake::with(0o700)
+    };
+
+    let itself = ensure_dir_with(&fake, &path);
+    let above = ensure_dir_with(&fake, &deeper);
+
+    assert!(matches!(itself, Err(Refusal::ForeignOwner)), "{itself:?}");
+    assert!(matches!(above, Err(Refusal::ForeignOwner)), "{above:?}");
+    assert_eq!(fake.given.get(), 0, "gave its protection through the link");
+    assert!(!deeper.exists(), "made in what was swapped in");
 }
 
 #[test]

@@ -75,6 +75,44 @@ fn another_users_link_is_refused_and_neither_it_nor_what_it_names_changes() {
     assert_eq!(fs::metadata(&link).expect("what it names").mode(), before);
 }
 
+/// A link of the user's own on the way to the data folder is theirs to
+/// re-point, so it is followed.
+#[test]
+fn the_users_own_link_above_the_folder_is_followed() {
+    let _umask = usual_umask();
+    let dir = tempfile::tempdir().expect("temp dir");
+    let real = dir.path().join("real");
+    fs::create_dir(&real).expect("the folder it names");
+    let link = dir.path().join("linked");
+    symlink(&real, &link).expect("a link of the user's");
+
+    let ensured = state_of(&link.join("data"));
+
+    assert!(matches!(ensured, Ok(Folder::Made)), "{ensured:?}");
+    assert!(real.join("data").is_dir(), "made in the folder it names");
+}
+
+/// Only root can give a link to another user, so this runs with
+/// `--ignored` as root; without root, a link above is root's (`/tmp` on
+/// macOS), which is trusted, and the fake's
+/// `the_check_refuses_a_link_of_another_users_above_the_folder_naming_it`
+/// holds the rule.
+#[test]
+#[ignore = "needs root, to give a link to another user"]
+fn another_users_link_above_the_folder_is_refused_naming_it_as_root() {
+    assert!(is_root(), "run as root: no other user's link can be had");
+    let _umask = usual_umask();
+    let dir = tempfile::tempdir().expect("temp dir");
+    let link = foreign_link(dir.path());
+
+    let ensured = state_of(&link.join("data"));
+
+    assert!(
+        matches!(&ensured, Err(Refusal::ForeignLinkAbove(at)) if *at == link),
+        "{ensured:?}"
+    );
+}
+
 /// Anyone may write in these, whatever their group: whether a group is the
 /// user's own private one depends on the account, so the group's case is
 /// `modes`'s, pure.
