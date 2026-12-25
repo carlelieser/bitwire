@@ -37,6 +37,7 @@ toml = "1"
 
 [dev-dependencies]
 async-trait = "0.1"
+bw-adapter-http = { workspace = true, features = ["test-support"] }
 bw-engine = { path = ".", features = ["test-support"] }
 bw-testkit.workspace = true
 bytes = "1"
