@@ -26,7 +26,7 @@ import type { View } from "./sidebar/views";
 import { type ClientSettingsStore, ROW_HEIGHTS } from "./settings/client";
 import type { Shell } from "./shell";
 import { UpdateNotice } from "./update/UpdateNotice";
-import { afterFlow, followFlowEnd, followLanding, replayEarlyRequests } from "./welcome/beforeWindow";
+import { afterFlow, followFlowEnd, followLanding, replayEarlyRequests, reportSetupState } from "./welcome/beforeWindow";
 import { createWelcomeGate, type WelcomeGate, type WelcomeGateStore } from "./welcome/gate";
 import { createWindowMemory, type WindowMemory } from "./welcome/windowMemory";
 import { BUILT_STEPS } from "./welcome/steps";
@@ -49,6 +49,7 @@ export function App(props: AppProps) {
   const settings = createEngineSettings(new EngineApi(props.transport), props.transport, engine.isConnected);
   const welcome = createWelcomeGate(settings, engine.connection);
   createSettingsShortcut(props.shell, welcome.gate);
+  reportSetupState(props.shell, welcome.gate);
   const stopRunSetup = props.shell.onRunSetup?.(() => welcome.runAgain() && props.shell.refuseSetup?.());
   onCleanup(() => stopRunSetup?.());
   /** Made here, as the gate is, so the window starts again from it after the flow run again. */

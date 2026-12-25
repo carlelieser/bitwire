@@ -102,6 +102,7 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
       setupListeners.add(listener);
       return () => (deps.channel.removeEventListener("message", hear), void setupListeners.delete(listener));
     },
+    setupState: (open) => record(`setupState ${open}`),
     refuseSetup: () => deps.channel.postMessage(SETUP_REFUSED),
     onSetupRefused: (listener) => {
       const hear = (event: Event) => (event as MessageEvent).data === SETUP_REFUSED && listener();
