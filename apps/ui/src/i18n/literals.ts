@@ -32,15 +32,21 @@ export interface Scan {
 
 /** The literals in each file, by path. */
 export function findLiterals(files: Readonly<Record<string, string>>): Scan {
+  const read = readSources(files, literalsIn);
+  return { parsed: Object.keys(read), literals: read };
+}
+
+/** Parses each file as the kind its extension names and gives `read` the parsed file, while the parser is open; the result by path. */
+export function readSources<T>(files: Readonly<Record<string, string>>, read: (file: SourceFile) => T): Record<string, T> {
   const paths = Object.keys(files);
   const api = new API({ cwd: ROOT, fs: createVirtualFileSystem(Object.fromEntries(paths.map((path) => [ROOT + path, files[path] ?? ""]))) });
   try {
     const snapshot = api.updateSnapshot({ openFiles: paths.map((path) => ROOT + path) });
     const sources = paths.flatMap((path) => {
       const file = snapshot.getDefaultProjectForFile(ROOT + path)?.program.getSourceFile(ROOT + path);
-      return file === undefined ? [] : [[path, checkedKind(file, path)] as const];
+      return file === undefined ? [] : [[path, read(checkedKind(file, path))] as const];
     });
-    return { parsed: sources.map(([path]) => path), literals: Object.fromEntries(sources.map(([path, file]) => [path, literalsIn(file)])) };
+    return Object.fromEntries(sources);
   } finally {
     api.close();
   }

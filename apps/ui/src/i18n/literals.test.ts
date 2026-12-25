@@ -6,9 +6,9 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { type Allowlist, checkAllowlist } from "./allowlist";
 import ALLOWED from "./literals.allowlist.json";
-import { FAILING, IGNORED } from "./literals.fixtures";
+import { FAILING, FAILING_BESIDE_COMPARED, IGNORED } from "./literals.fixtures";
 import { checkKind, findLiterals, type Literal, type Scan } from "./literals";
-import { isScannedJson, isScannedSource, jsonWordingLines, SUPPORT } from "./literalSources";
+import { isScannedJson, isScannedSource, jsonWordingLines } from "./literalSources";
 
 /** Every file the check reads, by path under the app. */
 const SOURCES = import.meta.glob<string>(["../**/*.ts", "../**/*.tsx", "../**/*.json"], { query: "?raw", import: "default", eager: true });
@@ -43,7 +43,8 @@ let scan: Scan = { parsed: [], literals: {} };
 beforeAll(() => {
   const found = Object.entries(FAILING).map(([name, { source }]): [string, string] => [fixture(name), source]);
   const ignored = Object.entries(IGNORED).map(([name, source]): [string, string] => [fixture(name, "tsx"), source]);
-  scan = findLiterals({ ...Object.fromEntries([...found, ...ignored]), "fixtures/canary.tsx": canary("tsx"), "fixtures/canary.ts": canary("ts"), ...sources });
+  const beside = Object.entries(FAILING_BESIDE_COMPARED).map(([name, { source }]): [string, string] => [fixture(name, "ts"), source]);
+  scan = findLiterals({ ...Object.fromEntries([...found, ...ignored, ...beside]), "fixtures/canary.tsx": canary("tsx"), "fixtures/canary.ts": canary("ts"), ...sources });
 });
 
 const lines = (found: Readonly<Record<string, readonly Literal[]>>) => Object.fromEntries(Object.entries(found).map(([file, literals]) => [file, literals.map((literal) => literal.line)]));
@@ -54,6 +55,10 @@ const counted = () => ({ ...lines(Object.fromEntries(Object.keys(sources).map((p
 describe("the strings the code writes outside the catalogue", () => {
   it.each(Object.entries(FAILING))("are found in %s", (name, { text }) => {
     expect(scan.literals[fixture(name)]?.map((literal) => literal.text)).toEqual([text]);
+  });
+
+  it.each(Object.entries(FAILING_BESIDE_COMPARED))("are found beside a compared string only, in %s", (name, { texts }) => {
+    expect(scan.literals[fixture(name, "ts")]?.map((literal) => literal.text)).toEqual(texts);
   });
 
   it.each(Object.keys(IGNORED))("leave alone %s", (name) => {
@@ -82,7 +87,14 @@ describe("the strings the code writes outside the catalogue", () => {
     const skipped = onDisk.filter((path) => /\.tsx?$/.test(path) && !isScannedSource(path));
     const isTestFile = (path: string) => /\.test\.tsx?$|^src\/testing\/|^src\/preview\//.test(path);
 
-    expect(skipped.filter((path) => !isTestFile(path)).sort()).toEqual([...SUPPORT].sort());
+    expect(skipped.filter((path) => !isTestFile(path)).sort()).toEqual([
+      "src/add/pluginHarness.tsx",
+      "src/i18n/allowlist.ts",
+      "src/i18n/literalRules.ts",
+      "src/i18n/literalSources.ts",
+      "src/i18n/literals.fixtures.ts",
+      "src/i18n/literals.ts",
+    ]);
     expect(isScannedSource("src/add/other.tsx")).toBe(true);
     expect(isScannedSource("src/anywhere/other.fixtures.ts")).toBe(true);
     expect(isScannedSource("src/i18n/literals.fixtures.ts")).toBe(false);

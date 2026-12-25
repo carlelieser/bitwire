@@ -69,6 +69,12 @@ export const FAILING: Readonly<Record<string, Failing>> = {
   toastArgument: { source: 'export function a(deps: Deps): void {\n  deps.toast("nothing");\n}', text: "nothing", ext: "ts" },
 };
 
+/** Files that hold a compared string, which is left alone, and strings beside it that are found. */
+export const FAILING_BESIDE_COMPARED: Readonly<Record<string, { source: string; texts: string[] }>> = {
+  comparedThenShown: { source: 'export const a = (x: string): string => (x === "Paused" ? "Paused" : "Running");', texts: ["Paused", "Running"] },
+  caseThenShown: { source: 'export function a(x: string): string {\n  switch (x) {\n    case "Paused":\n      return "Paused";\n    default:\n      return "idle";\n  }\n}', texts: ["Paused"] },
+};
+
 /** Files with nothing the check reports. */
 export const IGNORED: Readonly<Record<string, string>> = {
   classNames: 'export const A = () => <p class="start-failed" classList={{ busy: true }} />;',

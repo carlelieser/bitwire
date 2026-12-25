@@ -36,8 +36,7 @@ import { failFirstReads } from "./failedReads";
 import { refused } from "./refusals";
 import type { Scenario } from "./scenario";
 import { Simulation } from "./simulation";
-
-export { PREVIEW_ONLY_MARKER } from "./marker";
+import { PREVIEW_ONLY_MARKER } from "./marker";
 
 export type EngineMethods = { [Name in keyof EngineApi]: EngineApi[Name] };
 
@@ -46,6 +45,8 @@ const VERSION = "0.1.0-preview";
 const VOLUME = "Macintosh HD";
 
 export class FakeEngine implements EngineMethods {
+  /** Carried by every fake engine, so a release build that bundles one holds the marker and fails (`vite.config.ts`). */
+  readonly origin = PREVIEW_ONLY_MARKER;
   readonly bus = new EventBus();
   private readonly jobs: FakeJobs;
   private readonly signIns = new FakeSignIns();

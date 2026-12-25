@@ -149,7 +149,8 @@ function isNamedByString(parent: Node): parent is Node & { name: Node } {
 /** The module a statement names, or a type or computed name: written for the compiler. */
 function isSpecifier(parent: Node): boolean {
   const isModuleName = isImportDeclaration(parent) || isExportDeclaration(parent) || isExternalModuleReference(parent);
-  return isModuleName || isImportAttribute(parent) || isLiteralTypeNode(parent) || isComputedPropertyName(parent);
+  const isTypeOrName = isImportAttribute(parent) || isLiteralTypeNode(parent) || isComputedPropertyName(parent);
+  return isModuleName || isTypeOrName;
 }
 
 /** `require("x")` and `import("x")`. */

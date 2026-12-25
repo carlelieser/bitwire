@@ -212,19 +212,19 @@ shows the message's id.
 
 - In every non-test `.ts` and `.tsx` file under `src`, inside JSX and outside
   it, three things are counted. Left out are tests (`*.test.ts(x)`),
-  `src/testing/`, `src/preview/` (dev-only: the release build holds nothing from
-  it: `vite.config.ts` fails a release build whose output holds the marker
-  `src/preview/marker.ts` exports, and `ui-build` runs that), and by exact path the check
+  `src/testing/`, `src/preview/` (dev-only; two guards keep it out of the release. The real gate is
+  `src/testing/previewImports.test.ts`: no non-test file outside `src/preview/`,
+  `src/testing/` and `src/request/fakeApi.ts` imports from it, by `import`,
+  `export ... from`, `import()` or `require`. The build guard is a backstop:
+  `vite.config.ts` fails a release build whose output holds the marker that
+  every `FakeEngine` carries, so it catches a bundled fake engine, not a bundled
+  `fakeSettings.ts` alone), and by exact path the check
   itself (`src/i18n/literals.ts`, `literalRules.ts`, `literalSources.ts`,
   `literals.fixtures.ts`, `allowlist.ts`) and `src/add/pluginHarness.tsx`
-  (test support). Of the 1335, 171 are JSX text (64 files), 455 come from the
-  position rule (115 files) and 687 from the prose rule (127 files); 762 are in
-  108 `.ts` files and 551 in 91 `.tsx` files; the 22 JSON entries below are
-  counted apart. The split is each finding's `rule` field (`jsx`: a JSX text
-  node; `position`: the string sits in a position below; `prose`: any other
-  string that reads as words), summed by that field and by file extension over
-  the files the test reads; the sums of the three rules plus the JSON entries
-  equal the total.
+  (test support). Of the 1335, 762 are in 108 `.ts` files and 551 in 91 `.tsx`
+  files (the sums of the allowlist's entries by extension), and 22 are the JSON
+  entries below, counted apart. Which rule found each string is not asserted
+  anywhere: a count by rule would change with every extraction.
   - JSX text with a letter, and a string or plain template between braces among
     an element's children (also as a branch of `?:`, `&&`, `||` or `??`).
   - By position (`src/i18n/literalRules.ts`): a string or template that is the
