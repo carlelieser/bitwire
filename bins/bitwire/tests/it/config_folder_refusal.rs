@@ -13,8 +13,10 @@ use crate::support::settings_fake::{run_against, this_build_settings};
 
 const KEY: &str = "storage.default_dir";
 
-const NOT_FULL: &str = "Enter a full folder path.";
-const NOT_USABLE: &str = "Choose a folder that exists and that Bitwire can save to.";
+const NOT_FULL: &str = "give the folder's full path.";
+const NOT_FOUND: &str = "create the folder first, or give one that exists.";
+const NOT_A_FOLDER: &str = "that is a file; give a folder.";
+const NOT_WRITABLE: &str = "give a folder bitwire can save to.";
 
 /// Runs `bitwire config set storage.default_dir folder` against an engine
 /// that refuses the change as breaking `rule`, in words of its own.
@@ -49,15 +51,15 @@ async fn a_folder_that_is_not_a_full_path_asks_for_one() {
 
 #[tokio::test]
 async fn a_folder_that_is_not_found_asks_for_one_that_exists() {
-    assert_hint(&refused_as(FolderRule::NotFound).await, NOT_USABLE);
+    assert_hint(&refused_as(FolderRule::NotFound).await, NOT_FOUND);
 }
 
 #[tokio::test]
-async fn a_file_given_as_the_folder_asks_for_one_that_exists() {
-    assert_hint(&refused_as(FolderRule::NotADirectory).await, NOT_USABLE);
+async fn a_file_given_as_the_folder_asks_for_a_folder() {
+    assert_hint(&refused_as(FolderRule::NotADirectory).await, NOT_A_FOLDER);
 }
 
 #[tokio::test]
 async fn a_folder_that_cannot_be_written_asks_for_one_that_can() {
-    assert_hint(&refused_as(FolderRule::NotWritable).await, NOT_USABLE);
+    assert_hint(&refused_as(FolderRule::NotWritable).await, NOT_WRITABLE);
 }
