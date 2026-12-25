@@ -9,7 +9,7 @@ use bw_core::ports::{Ageing, HistoryCut, HistoryEntry};
 use bw_core::time::Timestamp;
 use rusqlite::{Connection, Row, params};
 
-use crate::codec::{from_sql_int, parsed};
+use crate::codec::{Column, from_sql_int, parsed};
 
 /// The rows of each cut: a list and its count read the same ones.
 macro_rules! aged_before {
@@ -114,7 +114,7 @@ pub(crate) fn start_ageing(connection: &Connection, ageing: Ageing, limit: u32) 
 
 fn entry(row: &Row<'_>) -> rusqlite::Result<HistoryEntry> {
     Ok(HistoryEntry {
-        job: parsed(row, 0, "job id", |text| text.parse().ok())?,
+        job: parsed(row, Column::new("jobs", "id", 0), |text| text.parse().ok())?,
         completion: from_sql_int(row.get(1)?),
         ages_from: row.get::<_, Option<i64>>(2)?.map(Timestamp),
     })

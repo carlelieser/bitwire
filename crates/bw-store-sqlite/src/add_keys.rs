@@ -7,7 +7,7 @@ use bw_core::add_key::{AddKey, Fingerprint, HeldKey};
 use bw_core::ids::JobId;
 use rusqlite::{Connection, Row, Transaction, params};
 
-use crate::codec::corrupt;
+use crate::codec::{Column, corrupt};
 
 pub fn put(
     transaction: &Transaction<'_>,
@@ -44,11 +44,23 @@ pub fn held(connection: &Connection, keys: &[AddKey]) -> rusqlite::Result<Vec<He
 
 fn decode(row: &Row<'_>) -> rusqlite::Result<HeldKey> {
     let (key, job, fingerprint): (String, String, Vec<u8>) = (row.get(0)?, row.get(1)?, row.get(2)?);
-    let key = AddKey::parse(&key).ok_or_else(|| corrupt(0, "add key", &key))?;
-    let job = job.parse().map_err(|_| corrupt(1, "job id", &job))?;
-    let fingerprint = fingerprint
-        .try_into()
-        .map_err(|bytes: Vec<u8>| corrupt(2, "add fingerprint", &format!("{bytes:02x?}")))?;
+    let job: JobId = job
+        .parse()
+        .map_err(|_| corrupt(Column::new("jobs", "id", 1), None, "it is not a job id"))?;
+    let key = AddKey::parse(&key).ok_or_else(|| {
+        corrupt(
+            Column::new("jobs", "add_key", 0),
+            Some(job),
+            "it is not an add key",
+        )
+    })?;
+    let fingerprint = fingerprint.try_into().map_err(|_: Vec<u8>| {
+        corrupt(
+            Column::new("jobs", "add_fingerprint", 2),
+            Some(job),
+            "it is not a fingerprint",
+        )
+    })?;
     Ok(HeldKey {
         key,
         job,

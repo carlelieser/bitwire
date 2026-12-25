@@ -82,7 +82,7 @@ describe("insecure hosts", () => {
   });
 
   it("keeps the typed host and shows the engine's reason when it refuses", async () => {
-    const message = 'tls.insecure_hosts "999.1.1.1" is not a host name or IP address';
+    const message = "tls.insecure_hosts entry 1 is not a host name or IP address";
     const { editor } = subject([], () => Promise.reject(new EngineError({ code: 1104, message, data: { kind: "invalid_input" } })));
     editor.setText("999.1.1.1");
 

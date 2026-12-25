@@ -68,6 +68,13 @@ pub fn config_in(dir: &Path) -> EngineConfig {
     config
 }
 
+/// As [`config_in`], with `config.toml` read from `dir/config`.
+pub fn config_apart(dir: &Path) -> EngineConfig {
+    let mut config = EngineConfig::for_folders(dir.join("data"), dir.join("config"));
+    config.download_dir = dir.join("downloads");
+    config
+}
+
 /// `bitwired` for `config`, once it listens.
 pub fn spawn(config: &EngineConfig) -> Daemon {
     Daemon::start(&mut command(config))
@@ -94,11 +101,11 @@ pub fn command(config: &EngineConfig) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_bitwired"));
     command
         .arg("--data-dir")
-        .arg(&config.data_dir)
+        .arg(config.data_dir())
         .arg("--download-dir")
         .arg(&config.download_dir)
         .args(["--config-dir"])
-        .arg(&config.config_dir)
+        .arg(config.config_dir())
         .stderr(Stdio::piped());
     command
 }
@@ -121,8 +128,8 @@ pub fn client_info() -> ClientInfo {
 
 /// Connects to an engine that listens, so its token is written.
 pub async fn connect(config: &EngineConfig) -> (Client, String) {
-    let token = read_token(&config.data_dir).expect("token");
-    let endpoint = bw_rpc_client::location::endpoint(&config.data_dir);
+    let token = read_token(config.data_dir()).expect("token");
+    let endpoint = bw_rpc_client::location::endpoint(config.data_dir());
     let client = Client::connect(&endpoint).await.expect("connect");
     (client, token)
 }

@@ -8,7 +8,7 @@ use bw_core::ids::JobId;
 use bw_core::torrent::{FilePriority, PieceSet, StoredMetainfo, TorrentProgress, TorrentRecord};
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
-use crate::codec::{corrupt, from_sql_int, to_sql_int};
+use crate::codec::{Column, corrupt, from_sql_int, to_sql_int};
 
 const TORRENT: &str = "torrent";
 const INFO: &str = "info";
@@ -74,11 +74,17 @@ fn torrent_from_row(row: &Row<'_>) -> rusqlite::Result<TorrentRecord> {
         (Some(TORRENT), Some(bytes)) => Some(StoredMetainfo::Torrent(Arc::new(bytes))),
         (Some(INFO), Some(bytes)) => Some(StoredMetainfo::Info(Arc::new(bytes))),
         (None, None) => None,
-        (kind, _) => return Err(corrupt(0, "torrent kind", kind.unwrap_or_default())),
+        _ => {
+            return Err(corrupt(
+                Column::new("torrents", "kind", 0),
+                None,
+                "it names no metainfo kind",
+            ));
+        }
     };
     let placed: Vec<u8> = row.get(3)?;
-    let placed =
-        String::from_utf8(placed).map_err(|_| corrupt(3, "placed paths", "bytes that are not text"))?;
+    let placed = String::from_utf8(placed)
+        .map_err(|_| corrupt(Column::new("torrents", "placed", 3), None, "it is not text"))?;
     Ok(TorrentRecord {
         metainfo,
         magnet: row.get(2)?,
@@ -122,8 +128,13 @@ pub fn get_progress(connection: &Connection, job: JobId) -> rusqlite::Result<Opt
 
 fn progress_from_row(row: &Row<'_>) -> rusqlite::Result<TorrentProgress> {
     let (pieces, bitfield): (u32, Vec<u8>) = (row.get(0)?, row.get(1)?);
-    let have = PieceSet::from_bitfield(&bitfield, pieces)
-        .ok_or_else(|| corrupt(1, "piece bitfield", &format!("{} bytes", bitfield.len())))?;
+    let have = PieceSet::from_bitfield(&bitfield, pieces).ok_or_else(|| {
+        corrupt(
+            Column::new("torrent_progress", "have", 1),
+            None,
+            "it does not hold its pieces",
+        )
+    })?;
     Ok(TorrentProgress {
         have,
         uploaded: from_sql_int(row.get(2)?),
@@ -135,7 +146,13 @@ fn progress_from_row(row: &Row<'_>) -> rusqlite::Result<TorrentProgress> {
 fn priorities(row: &Row<'_>, column: usize) -> rusqlite::Result<Vec<FilePriority>> {
     let ranks: Vec<u8> = row.get(column)?;
     let priorities: Option<Vec<FilePriority>> = ranks.iter().map(|&byte| priority(byte)).collect();
-    priorities.ok_or_else(|| corrupt(column, "file priorities", "a byte past high"))
+    priorities.ok_or_else(|| {
+        corrupt(
+            Column::new("torrents", "priorities", column),
+            None,
+            "it holds a byte past high",
+        )
+    })
 }
 
 fn ranks(priorities: &[FilePriority]) -> Vec<u8> {

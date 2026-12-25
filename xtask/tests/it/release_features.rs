@@ -1,44 +1,13 @@
 //! The check that no release build turns on a QA-only feature.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use xtask::release_features::{Finding, QA_FEATURES, QaFeature, check};
 
-const MANIFEST: &str = "[package]
-name = \"bitwire-desktop\"
-version = \"0.1.0\"
+use self::fixture::{MANIFEST, SUPPORTED, release_tree, support_manifest, write};
 
-[features]
-qa-webdriver = [\"dep:tauri-plugin-wdio-webdriver\"]
-";
-
-/// A tree with the shell's manifest, its Tauri configs and a release
-/// workflow, none of which turns the feature on.
-fn release_tree() -> tempfile::TempDir {
-    let root = tempfile::tempdir().expect("a folder");
-    let files = [
-        ("apps/desktop/Cargo.toml", MANIFEST),
-        ("apps/desktop/tauri.conf.json", "{\n  \"build\": {}\n}\n"),
-        ("apps/desktop/tauri.release.conf.json", "{}\n"),
-        (
-            ".github/workflows/release.yml",
-            "jobs:\n  package:\n    steps:\n      - run: pnpm tauri build\n",
-        ),
-        ("package.json", "{\n  \"scripts\": { \"tauri\": \"tauri\" }\n}\n"),
-        (".cargo/config.toml", "[alias]\nxtask = \"run -p xtask --\"\n"),
-    ];
-    for (relative, text) in files {
-        write(root.path(), relative, text);
-    }
-    root
-}
-
-fn write(root: &Path, relative: &str, text: &str) {
-    let path = root.join(relative);
-    fs::create_dir_all(path.parent().expect("a folder")).expect("create the folder");
-    fs::write(path, text).expect("write the file");
-}
+mod dependents;
+mod fixture;
 
 fn named(path: &str, line: usize, pattern: &'static str) -> Finding {
     Finding::Named {
@@ -205,6 +174,33 @@ fn default_features_that_reach_the_feature_are_found() {
     let manifest = PathBuf::from("apps/desktop/Cargo.toml");
     let feature = "qa-webdriver";
     assert_eq!(found(&root), [Finding::Default { manifest, feature }]);
+}
+
+#[test]
+fn a_release_that_names_test_support_is_found_once() {
+    let root = release_tree();
+    let workflow = "jobs:\n  package:\n    steps:\n      - run: cargo build --release --features bw-engine/test-support\n";
+    write(root.path(), ".github/workflows/release.yml", workflow);
+
+    assert_eq!(
+        found(&root),
+        [named(".github/workflows/release.yml", 4, "test-support")]
+    );
+}
+
+#[test]
+fn every_test_support_its_default_features_reach_is_found() {
+    let root = release_tree();
+    for supported in SUPPORTED {
+        let manifest = format!("{}default = [\"test-support\"]\n", support_manifest(supported));
+        write(root.path(), supported, &manifest);
+    }
+
+    let default = |manifest: &str| Finding::Default {
+        manifest: PathBuf::from(manifest),
+        feature: "test-support",
+    };
+    assert_eq!(found(&root), SUPPORTED.map(default));
 }
 
 #[test]

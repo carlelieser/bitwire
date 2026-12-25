@@ -8,7 +8,7 @@ use bw_core::ports::JobRecord;
 use bw_core::time::Timestamp;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
-use crate::codec::{corrupt, from_sql_int, to_sql_int};
+use crate::codec::{Column, corrupt, from_sql_int, to_sql_int};
 use crate::jobs;
 
 /// The `event_counts` scope that counts every row.
@@ -157,7 +157,8 @@ pub fn of_job(connection: &Connection, job: JobId, after: Option<u64>) -> rusqli
 
 fn logged(row: &Row<'_>) -> rusqlite::Result<LoggedEntry> {
     let data: String = row.get(2)?;
-    let event: LogEvent = serde_json::from_str(&data).map_err(|_| corrupt(2, "log event", &data))?;
+    let event: LogEvent = serde_json::from_str(&data)
+        .map_err(|_| corrupt(Column::new("events", "data", 2), None, "it is not a log event"))?;
     Ok(LoggedEntry {
         seq: from_sql_int(row.get(0)?),
         entry: LogEntry {

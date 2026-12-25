@@ -22,12 +22,24 @@ pub fn surroundings() -> Surroundings {
         runtime_dir: std::env::var_os("XDG_RUNTIME_DIR")
             .filter(|dir| !dir.is_empty())
             .map(PathBuf::from),
+        config_dir: None,
+        listening: None,
     }
 }
 
 /// The engine of this user, or of `explicit` when a `--data-dir` names one.
 pub fn this_user(explicit: Option<&Path>) -> Option<Location> {
     location::locate(&surroundings(), explicit)
+}
+
+/// The engine `bitwired`'s flags name: `--data-dir` as [`this_user`]
+/// reads it, and `config` from `--config-dir` over the rest.
+pub fn flagged(explicit: Option<&Path>, config: Option<PathBuf>) -> Option<Location> {
+    let surroundings = Surroundings {
+        config_dir: config,
+        ..surroundings()
+    };
+    location::locate(&surroundings, explicit)
 }
 
 /// Where the engine of `data_dir` may listen, in the order a client tries

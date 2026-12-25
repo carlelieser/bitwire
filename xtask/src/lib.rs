@@ -9,6 +9,7 @@ mod layers;
 mod library_time;
 mod metadata;
 pub mod msi;
+pub mod own_paths;
 pub mod paused_sockets;
 pub mod release_features;
 pub mod release_git;

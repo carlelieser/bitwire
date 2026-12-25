@@ -3323,12 +3323,15 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 
 ### 12.2 Observability
 
-- `tracing` spans per job and per connection; logs rotated in `<data_dir>/logs`
-  (default 5 × 10 MB). Secrets and cookies are redacted by type, not by regex.
-  The engine log may quote an engine mark's stored text and the times
-  beside it, as none is a secret; stored text is cut to its first 64
-  bytes and escaped. The RPC error-text rule (§9.3) is for RPC errors,
-  not the log.
+- The log file is not built yet. When it is: `tracing` spans per job and
+  per connection, and logs rotated in `<data_dir>/logs` (default
+  5 × 10 MB); secrets and cookies redacted by type, not by regex; a mark
+  named by its key, never its text. It takes the log form of the engine's
+  lines (their `Display`, with the home folder as `~`, and the endpoint
+  named by its `rpc.endpoint` record) and `Engine::warnings()`, never the
+  `terminal()` form or the refusal's line stderr shows; the desktop's
+  lines reach it where `logged::write_to` sends them now. The RPC
+  error-text rule (§9.3) is for RPC errors, not the log.
 - `engine.diagnostics` RPC returns a redacted bundle for bug reports.
 - Prometheus endpoint (`/metrics`) in remote mode.
 - Engine and library code never prints: its stderr may be a pipe whose
@@ -3484,17 +3487,31 @@ is the empty list.
 `bw_core::exit` status, and the first line it writes on stderr is the
 marked one, `bitwired: refused: {"kind": …, "reason": …}`: the kind
 (`already_running`, `newer_database`, `invalid_settings`,
-`invalid_policy`, or none) and the reason only, such as the file or
-variable and the rule it breaks. Its own `bitwired: <reason>` line and
-its notices, such as a `config.toml` it does not read, come after. The
-line is JSON, so a line break in the reason is escaped and the reason
-never starts a line of its own; a reason longer than 1,024 characters is
-cut there and ends with `…`, so the line stays within the 8 KiB of
-stderr a client keeps. A client that started the engine reads the
-refusal from the first line only, and only when it is the marked one,
-and words it itself; no other line is ever taken for the refusal (the CLI
-shows them with `-v`). A kind a client does not know is read as an
-unknown refusal, with its reason kept.
+`invalid_config_file`, `invalid_policy`, or none) and the reason only,
+such as the file or variable and the rule it breaks.
+`invalid_config_file` is a `config.toml` that holds the value refused or
+is not TOML, so setting it aside lets the engine start; it ends with
+`invalid_settings`' status. A file that is not TOML is named by its line
+and column and the parser's message, never its text; a value it holds
+that is refused is named by its key, the line and column of the key, and
+the rule, never the value, which is the person's (a list's entry by its
+place in the list). Its own `bitwired: <reason>` line and its notices,
+such as a `config.toml` it does not read, come after. Both the marked
+line and its own write each path in full, as a message to the person
+names the file it is about; the log's copy of the refusal writes the
+home folder as `~` (FEATURES F-7.3). The engine's standard error is a
+terminal only when a person starts `bitwired` themselves. When the app
+or the CLI starts the engine, the starting process reads it, keeping its
+first 8 KiB to explain a failed start, and discards the rest. A client
+tells the refusal by its kind and never reads a path out of the reason.
+The line is JSON, so a line break in the reason is escaped and the
+reason never starts a line of its own; a reason longer than 1,024
+characters is cut there and ends with `…`, so the line stays within the
+8 KiB of stderr a client keeps. A client that started the engine reads
+the refusal from the first line only, and only when it is the marked
+one, and words it itself; no other line is ever taken for the refusal
+(the CLI shows them with `-v`). A kind a client does not know is read as
+an unknown refusal, with its reason kept.
 
 #### Managed policy
 

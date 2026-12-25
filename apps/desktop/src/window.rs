@@ -154,8 +154,8 @@ pub async fn has_tray() -> bool {
 }
 
 fn with_main<R: Runtime>(app: &AppHandle<R>, change: impl FnOnce(&WebviewWindow<R>) -> tauri::Result<()>) {
-    if let Some(Err(error)) = main(app).map(|window| change(&window)) {
-        eprintln!("bitwire: can't change the main window: {error}");
+    if let Some(Err(_)) = main(app).map(|window| change(&window)) {
+        crate::logged::said("can't change the main window");
     }
 }
 

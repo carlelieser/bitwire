@@ -24,6 +24,21 @@ pub enum StateErrorKind {
     Io,
 }
 
+impl StateErrorKind {
+    /// The kind as text a person reads.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::MissingParent => "missing_parent",
+            Self::NewerSchema => "newer_schema",
+            Self::SchemaGap => "schema_gap",
+            Self::Corrupt => "corrupt",
+            Self::InvalidQuery => "invalid_query",
+            Self::Taken => "taken",
+            Self::Io => "io",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StateError {
     pub kind: StateErrorKind,
@@ -41,7 +56,12 @@ impl StateError {
 
 impl fmt::Display for StateError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "state store error ({:?}): {}", self.kind, self.message)
+        write!(
+            formatter,
+            "state store error ({}): {}",
+            self.kind.name(),
+            self.message
+        )
     }
 }
 
