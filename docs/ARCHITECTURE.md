@@ -2226,6 +2226,12 @@ Conventions:
   `reason` `no_such_setting` (a policy key this version has no setting
   for) or `conflicts_with_policy` ([§12.4](#124-configuration)). `policy` is
   absent on a machine with none.
+- `settings.get` and `settings.changed` carry the engine's typed start
+  warnings in `startWarnings[]`, each once, absent when there are none:
+  what the start left out of the settings, for the client to word
+  ([§12.4](#124-configuration)). The one kind is
+  `{ kind: "settings_pair_refused", keys[] }`: stored values of keys
+  checked together that disagreed as a whole, none of which is in effect.
 - `job.add` takes `inputs[]`, shared `options`, and `onDuplicate`
   (`error` default, `add`, `skip`, `replace`). An input is a string, or
   `{ input, name?, checksum?, options?, key? }` for the options only its own job
@@ -4195,8 +4201,20 @@ for it at start, and lists it in `settings.get` under `policy.ignoredKeys`
 so an administrator can see what did not apply.
 
 Keys that must agree (`retry.base` not longer than `retry.cap`,
-`connections.stall_after` shorter than `connections.read_timeout`) are
-checked on the values in effect. When a value of a layer below the policy
+`connections.stall_after` shorter than `connections.read_timeout`,
+`proxy.mode` `manual` only with `proxy.manual.host` and `.port`, and no
+name in `categories.user` that gives a category of `categories.builtin`'s
+folder) are checked as a whole, on the values in effect after every
+layer. At start every stored key is read first, each checked alone, and
+only then each rule. A rule the stored values break is not in effect: the
+stored values of all its keys are left out, so each key takes another
+layer's value or its default, the engine starts, and `settings.get`
+lists `settings_pair_refused` with the rule's keys once in
+`startWarnings`. Stored values are never deleted for this. A change
+(`settings.patch`, `settings.reset`) is checked on the merged result and
+refused only when it takes a rule from holding to broken, with the
+rule's existing refusal naming its keys; a rule a layer no change writes
+already breaks refuses no change. When a value of a layer below the policy
 disagrees with a key the policy fixes, the policy wins and the engine starts:
 that value is left out, the topmost layer's first, and listed in
 `policy.ignoredKeys` with its layer and the reason `conflicts_with_policy`
