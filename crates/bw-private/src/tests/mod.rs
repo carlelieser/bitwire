@@ -11,6 +11,7 @@ use super::*;
 mod checked;
 mod made;
 mod refused;
+mod trusted;
 
 /// A system that cannot build the protection, but would make the thing
 /// with the access it inherits if asked.
@@ -66,6 +67,10 @@ impl Maker for Unprotectable {
     fn repair(&self, _: &Path, (): &()) -> io::Result<()> {
         Err(io::Error::other("not reached"))
     }
+
+    fn strip_extended(&self, _: &Path) -> io::Result<()> {
+        Err(io::Error::other("not reached"))
+    }
 }
 
 /// One folder's owner and mode, kept here; the folder itself is real, so
@@ -90,6 +95,9 @@ struct Fake {
     given: Cell<u32>,
     repair_fails: bool,
     repairs: Cell<u32>,
+    /// It has an extended access list, which makes it open to others.
+    has_extended: Cell<bool>,
+    strip_fails: bool,
     /// The read of the folder that fails, counted from 1; none never.
     failing_read: Option<u32>,
     reads: Cell<u32>,
@@ -110,6 +118,8 @@ impl Fake {
             given: Cell::new(0),
             repair_fails: false,
             repairs: Cell::new(0),
+            has_extended: Cell::new(false),
+            strip_fails: false,
             failing_read: None,
             reads: Cell::new(0),
         }
@@ -162,7 +172,7 @@ impl Maker for Fake {
         }
         Ok(Found {
             owner: self.owner,
-            is_private: is_owner_only_mode(self.mode.get(), *mode),
+            is_private: !self.has_extended.get() && is_owner_only_mode(self.mode.get(), *mode),
             others_can_write: self.mode.get() & 0o022 != 0,
         })
     }
@@ -191,6 +201,14 @@ impl Maker for Fake {
         if self.keeps {
             self.mode.set(self.mode.get() & mode);
         }
+        Ok(())
+    }
+
+    fn strip_extended(&self, _: &Path) -> io::Result<()> {
+        if self.strip_fails && self.has_extended.get() {
+            return Err(io::Error::from(io::ErrorKind::PermissionDenied));
+        }
+        self.has_extended.set(false);
         Ok(())
     }
 }

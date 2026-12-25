@@ -36,8 +36,13 @@ pub const DATA_FOLDER_NOT_PRIVATE: u8 = 81;
 /// its path ends in has no owner.
 pub const DATA_FOLDER_UNKEPT: u8 = 82;
 /// Others could change the data folder: they could write in it when it was
-/// found, or a folder above it lets them replace it.
+/// found, or a folder above it lets them replace it. Also `config.toml` or
+/// Bitwire's own folder for it, marked with [`Target::Config`] (A-167).
 pub const OTHERS_CAN_CHANGE: u8 = 83;
+
+mod others;
+
+pub use others::{Part, Target};
 
 /// A refused start, told by its exit status alone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -132,6 +137,13 @@ impl Refusal {
 pub struct Refused {
     /// None for a refusal no exit status tells apart.
     pub kind: Option<Refusal>,
+    /// What others could change, for a refusal that is not of the data
+    /// folder; it carries no path (A-140).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<Target>,
+    /// Which part of the target.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<Part>,
     /// The reason only, such as the setting and the rule it breaks.
     pub reason: String,
     /// Where the link at fault is, for [`Refusal::ForeignLinkAbove`]: how
@@ -144,14 +156,24 @@ pub struct Refused {
 }
 
 impl Refused {
+    /// A refusal of `kind` for `reason`, of the data folder when it is one.
+    pub fn new(kind: Option<Refusal>, reason: impl Into<String>) -> Self {
+        Self {
+            kind,
+            target: None,
+            part: None,
+            reason: reason.into(),
+            depth: None,
+        }
+    }
+
     /// The marked line, without its line break: one line whatever the
     /// reason holds, as the encoding escapes its line breaks, with the
     /// reason cut to [`REASON_CAP`].
     pub fn line(&self) -> String {
         let capped = Self {
-            kind: self.kind,
             reason: capped(&self.reason),
-            depth: self.depth,
+            ..*self
         };
         let fields = serde_json::to_string(&capped).expect("a refusal always encodes");
         format!("{MARK}{fields}")

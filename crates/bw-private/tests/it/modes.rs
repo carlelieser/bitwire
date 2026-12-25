@@ -46,7 +46,31 @@ fn group(name: &str, members: &[&str]) -> Group {
 }
 
 fn folder(uid: u32, gid: u32, mode: u32) -> UnixFolder {
-    UnixFolder { uid, gid, mode }
+    UnixFolder {
+        uid,
+        gid,
+        mode,
+        has_extended_acl: false,
+    }
+}
+
+/// A named user's POSIX entry sets the group bits through the mask, so
+/// the group that seems the user's own may stand for another user (A-167).
+#[test]
+fn a_private_group_with_an_extended_access_list_is_not_accepted_as_private() {
+    let listed = UnixFolder {
+        has_extended_acl: true,
+        ..folder(ME, MY_GROUP, GROUP_WRITABLE)
+    };
+
+    assert!(!is_private_group(listed, ME, &private()));
+    assert!(lets_others_write_unix(listed, ME, &private()));
+    assert!(!is_safe_above(listed, ME, &private()));
+    assert!(is_safe_above(
+        folder(ME, MY_GROUP, GROUP_WRITABLE),
+        ME,
+        &private()
+    ));
 }
 
 /// Mine, of my group, which may write: `~/.local` made under umask `002`.

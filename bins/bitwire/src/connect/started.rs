@@ -66,7 +66,11 @@ impl Failure {
             Some(refused) => refused.kind,
             None => exited.code.and_then(Refusal::of_status),
         };
-        let sentence = refusal.and_then(|refusal| refusal.data_folder_sentence(data, marked.as_ref()));
+        let settings = at.config().join(bw_core::paths::CONFIG_FILE);
+        let sentence = match marked.as_ref().filter(|refused| refused.kind.is_some()) {
+            Some(refused) => refused.sentence(data, &settings),
+            None => refusal.and_then(|refusal| refusal.data_folder_sentence(data, marked.as_ref())),
+        };
         if let Some(sentence) = sentence {
             return Self::unreachable(sentence);
         }

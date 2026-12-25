@@ -1955,9 +1955,19 @@ before the engine, so a refused start makes no folder under one others could
 change. A group may write without making the
 folder others' only when it is the user's own private group, as a umask of
 `002` expects: the folder is the user's, its group is the user's primary
-group, that group is named as the user is, and it lists no member but the user
+group, that group is named as the user is, it lists no member but the user
 (read with `getpwuid_r` and `getgrgid_r`; a lookup that fails counts as
-another group). Then the folder itself:
+another group), and the folder has no extended access list, which could name
+anyone (A-167, amending A-140). An access list above the data folder is read
+too: on macOS (`acl_get_file` with `ACL_TYPE_EXTENDED`, as `acl_to_text`
+writes it) an allowing entry for anyone but the user or root with any right
+to change the folder or what it holds (`write`, `append`, `delete`,
+`delete_child`, `writeattr`, `writesecurity`, `chown`, and any right or line
+it cannot read) refuses the start with 83, an inherited entry too; entries
+that only read, list or search, and denying ones, are left. On Linux a POSIX
+access list (`system.posix_acl_access`) is read by its base entries: the
+group's bits are the owning group's entry, not the mask, so a named entry
+never hides behind them. Then the folder itself:
 
 - Another user's: the engine does not start, and changes nothing. On Unix the
   owner is read even from a folder the user may not open. On Windows reading
@@ -1976,10 +1986,12 @@ another group). Then the folder itself:
   `LA`, is the user too.
 - The user's, and others could only read it: it is made owner-only, keeping
   its owner and taking nothing from the user: on Unix the group's and others'
-  bits are dropped, on Windows the owner-only access list above is set on it
-  (`SetNamedSecurityInfoW`, protected). The engine's log gets one line, with no
+  bits are dropped, and an extended access list (macOS) or a named and default
+  one (Linux) is removed; on Windows the owner-only access list above is set on
+  it (`SetNamedSecurityInfoW`, protected). A folder the engine makes has an
+  inherited list removed the same way. The engine's log gets one line, with no
   path. If the folder cannot be read, or the repair fails, the engine does not
-  start.
+  start; a list that cannot be removed gets the drive refusal (82).
 - Owner-only already, or tighter: left as it is, and nothing is logged.
 
 What is made or repaired is then read back, the mode on Unix and the owner and
@@ -1991,7 +2003,44 @@ next start refuses it again.
 A refused data folder ends `bitwired` with a status of its own
 (`bw_core::exit`): 80 `data_folder_foreign` (or `foreign_link_above`, a link
 anywhere above it), 81 `data_folder_not_private`, 82
-`data_folder_unkept`, 83 `others_can_change`, marked as any refused start.
+`data_folder_unkept`, 83 `others_can_change`, marked as any refused start. A
+`config.toml` others could change ends it with 83 too, its mark adding
+`"target": "config"` and `"part": "file"` or `"folder"`, and no path (§12.4).
+
+**What a client trusts (A-167).** The CLI and the app read nothing from the
+data folder before it passes the engine's own walk, run by the client as a
+checked folder (`bw_private::CheckedFolder::open`, #489): a link of another
+user's above it, the folders above it, the link at its end, its owner, and
+whether others could change it, refused as the engine refuses them, with the
+same status and sentence; it changes nothing and makes nothing, so a folder
+others may only read is read, and the engine started then repairs it, and a
+folder not there is read as no engine. Each file the engine left there,
+`rpc.token` and `rpc.endpoint`, is opened through the checked folder's
+handle, never through a link (`O_NOFOLLOW`, and `O_NONBLOCK` so a FIFO cannot
+hold the open; on Windows `FILE_FLAG_OPEN_REPARSE_POINT`), and read only when
+what was opened is a regular file, the user's, and owner-only (`0600`, or the
+owner-only access list; `bw_private::read_private`); else it is refused as
+`data_folder_not_private`, its reason naming the file. Before a client writes anything to the endpoint, it asks whose the
+program answering there is: on Unix the socket's peer credentials
+(`getpeereid`, `SO_PEERCRED`), on Windows the pipe server's process
+(`GetNamedPipeServerProcessId`) and its token's user; another user's, or one
+whose process this user may not open, is `engine_not_yours`, told by the
+client (P-136): the token is not sent, and the CLI ends with 3.
+
+| Kind | Said by | Sentence |
+| --- | --- | --- |
+| `engine_not_yours` | the app | "Bitwire didn't connect to its engine because the program answering at {address} belongs to another user of this computer, so Bitwire sent it nothing. If another user is running Bitwire, ask them to quit it; otherwise, ask whoever manages this computer." |
+| `engine_not_yours` | the CLI | `error: the program answering at {address} belongs to another user of this computer, so bitwire sent it nothing` / `hint: if another user is running Bitwire, ask them to quit it; otherwise, ask whoever manages this computer.` |
+
+**No relative folder (#519).** The engine refuses a data or config folder
+that is not an absolute path before it touches anything (78,
+`invalid_settings`, "{role} is not an absolute path"), and a download folder
+so by its key, `storage.default_dir`, as any relative folder setting;
+`bitwired` passes its flags as given, and a client reads a
+relative `--data-dir` or `BITWIRE_DATA_DIR` against its own working folder
+before it starts the engine. An engine a client starts on Windows works in
+the system's Windows folder (`GetSystemWindowsDirectoryW`), never the
+temporary folder that `TMP` names; on Unix it works in `/`.
 
 No line `bitwired` writes on a stderr that is no terminal names a path, as a
 service manager or a client may keep it as a log: each folder of its own is
@@ -2040,6 +2089,12 @@ Known limits:
 - A user's own private group is told by its name and members. Another account
   whose primary group it is, and which so belongs to it without being listed,
   is not seen: that needs every account read, which is not done.
+- On Linux the folders above the data folder are told by their base mode
+  bits; a named entry of a POSIX access list on one of them is not read.
+- A client's walk and its opens are by path: a folder its own owner replaces
+  between the walk and the open is not caught (handle-relative opens, as
+  above). On Windows the peer check, the client's file check and the working
+  folder have not run (#285).
 - The managed policy's location, a fixed system path that names no account
   (`/etc/bitwire/policy.toml`, the managed preferences, the `HKLM` key), is
   still named off a terminal in a policy refusal and in the policy's notices
@@ -4403,6 +4458,26 @@ settings stored in DB (`settings.patch`, `bitwire config set`) → environment
 is inspectable via `bitwire config show --effective`. A variable or `--set`
 writes a list as comma-separated text (`a.example, b.example`); empty text
 is the empty list.
+
+**`config.toml` is checked before it is read (A-167, #399).** It may send
+traffic elsewhere, so a file others could change (on Unix others' or a
+foreign group's write bit, or an access list as §9.1 reads it; on Windows an
+allowing entry with a right to change it) refuses the start with 83, marked
+`target: config`, `part: file`, and is left as it is. Bitwire's own folder for
+it, the platform's `<config dir>/Bitwire` (`bitwire` on Linux) when that is
+not the data folder, is checked by the same rule, `part: folder`, and made
+owner-only when others may only read it; any other folder, one
+`--config-dir` names or a shared one such as `/etc`, is never changed. A file
+others may only read is made owner-only; if that fails it is still read, and
+`bitwired` writes the typed warning `config_not_private`, which has no words
+yet. With no file nothing is checked, so **Start with default settings**,
+which sets the file aside, answers both refusals. The app and the CLI give
+the Product owner's sentence (P-136), naming the file, or for `part: folder`
+its folder, as they asked for it: "Bitwire didn't start because other people
+on this computer can change its settings file, {path}. Have its permissions
+set so only your account can change it, or start with default settings.", or
+"… the folder of its settings file, {path}. …". Bitwire makes neither the
+folder nor the file, so there is nothing it creates to make owner-only.
 
 | Key                            | Default       | Meaning                                              |
 | ------------------------------ | ------------- | ---------------------------------------------------- |

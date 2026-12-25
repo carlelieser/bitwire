@@ -39,6 +39,7 @@ use windows_sys::Win32::System::Threading::{
 use super::Launcher;
 use super::breakaway::{Job, out_of_job_where_allowed};
 use super::quote::command_line;
+use super::system_folder::windows_folder;
 
 /// Said once on stderr when the client's job keeps the engine.
 const KEPT_IN_JOB: &str =
@@ -103,10 +104,7 @@ fn create(
     let arguments = arguments.each_ref().map(Vec::as_slice);
     let mut line = command_line(&wide(program.as_os_str()), &arguments)?;
     line.push(0);
-    let (application, directory) = (
-        nul_ended(program.as_os_str())?,
-        nul_ended(std::env::temp_dir().as_os_str())?,
-    );
+    let (application, directory) = (nul_ended(program.as_os_str())?, windows_folder()?);
     let flags = creation_flags(job);
     let mut created = PROCESS_INFORMATION::default();
     // SAFETY: every string is NUL-ended and outlives the call, the command
