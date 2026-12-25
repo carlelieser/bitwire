@@ -219,8 +219,9 @@ async fn open<R: Runtime>(
     session: &mut Held<'_, Session>,
 ) -> Result<SessionInfo, Failure> {
     let connection = app.state::<Connection>();
-    let folders = connection.folders()?;
+    // Numbered before anything can fail: a start with no folders is an attempt too (#652).
     session.attempt();
+    let folders = connection.folders()?;
     let data_dir = folders.data.clone();
     let (client, info, engine) = connection.starter.start(&folders).await?;
     let mut kept = connection.engine.lock().await;

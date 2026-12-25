@@ -4201,7 +4201,10 @@ deltas rather than full snapshots:
 - Start failed is the shell's (#433). The shell keeps what it last told
   every window in `engine-state`, and it alone says `failed`, with the
   cause, its `reason`, and the generation of its start attempt (0
-  before the first). A first start that fails, or a restart's, is Start
+  before the first). Every start attempt gets its own number, whether or
+  not an engine was spawned: a start that fails before spawning, for no
+  folders, still puts a failure on screen that a window can see and a
+  later failure can replace (#652). A first start that fails, or a restart's, is Start
   failed at once; once a session has ended, while the windows reconnect
   after 1, 2 and 4 s, the third failure in a row is (#604). A failure is a
   start that fails, or a session that ends by itself (its connection
