@@ -7,6 +7,7 @@ use bw_core::proxy::ProxyField;
 use serde_json::{Map, Value};
 
 use super::layers::Resolved;
+use super::pairs::{Broken, PAIRS};
 use crate::error::ConfigRefusal;
 use crate::{AppError, Settings};
 
@@ -36,23 +37,13 @@ impl Conflict {
 
 /// The first pair of keys in `settings` that disagree.
 pub(super) fn find(settings: &Settings) -> Option<Conflict> {
-    if settings.retry_base > settings.retry_cap {
-        return Some(Conflict {
-            first: "retry.base",
-            second: "retry.cap",
-            reason: "is longer than",
-            field: None,
-        });
-    }
-    if settings.stall_after >= settings.read_timeout {
-        return Some(Conflict {
-            first: "connections.stall_after",
-            second: "connections.read_timeout",
-            reason: "is not shorter than",
-            field: None,
-        });
-    }
-    super::proxy::conflict(settings)
+    PAIRS
+        .iter()
+        .filter_map(|pair| (pair.broken)(settings))
+        .find_map(|broken| match broken {
+            Broken::Conflict(conflict) => Some(conflict),
+            Broken::Category(_) => None,
+        })
 }
 
 impl Resolved {

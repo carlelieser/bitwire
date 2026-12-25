@@ -9,6 +9,7 @@ mod conflicts;
 mod entries;
 mod keys;
 mod layers;
+mod pairs;
 mod parse;
 mod policy;
 mod proxy;
