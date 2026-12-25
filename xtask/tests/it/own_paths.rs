@@ -37,7 +37,11 @@ impl fmt::Debug for Roots {
     }
 }
 
-#[derive(Clone, PartialEq, Eq)]
+#[derive(
+    Clone,
+    PartialEq,
+    Eq,
+)]
 pub struct OwnPath {
     path: PathBuf,
 }
@@ -45,6 +49,10 @@ pub struct OwnPath {
 impl OwnPath {
     pub fn join(&self, name: &'static str) -> Self {
         Self { path: self.path.join(name) }
+    }
+
+    fn touch(&mut self) {
+        self.path.push(\"x\");
     }
 
     pub fn full(&self) -> &Path {
@@ -83,6 +91,8 @@ pub fn locate(surroundings: &Surroundings, explicit: Option<&Path>) -> Option<Lo
 ";
 
 const OWN_PATH_FILE: &str = "crates/bw-core/src/own_path.rs";
+const LOCATION_FILE: &str = "crates/bw-core/src/location.rs";
+const STYLE_FILE: &str = "crates/bw-core/src/own_path/style.rs";
 
 /// A tree whose closed types are closed.
 fn closed_tree() -> tempfile::TempDir {
@@ -197,4 +207,60 @@ fn a_derived_constructor_is_refused() {
             "{derive}"
         );
     }
+}
+
+#[test]
+fn a_path_qualified_impl_in_a_child_module_is_refused() {
+    let cases = [
+        ("impl From<PathBuf> for super::OwnPath {\n}\n", 1),
+        (
+            "impl super::OwnPath {\n    pub fn of(path: PathBuf) -> Self {\n        todo!()\n    }\n}\n",
+            2,
+        ),
+    ];
+
+    let (found, expected): (Vec<_>, Vec<_>) = cases
+        .into_iter()
+        .map(|(style, line)| {
+            let tree = closed_tree();
+            write(tree.path(), STYLE_FILE, style);
+            (found(tree.path()), vec![(PathBuf::from(STYLE_FILE), line)])
+        })
+        .unzip();
+
+    assert_eq!(found, expected);
+}
+
+#[test]
+fn a_public_mutator_is_refused() {
+    let added = "\nimpl OwnPath {\n    pub fn set_path(&mut self, path: PathBuf) {\n        self.path = path;\n    }\n}\n";
+
+    assert_eq!(found_with(added), [line_of_added(3)]);
+}
+
+#[test]
+fn a_derive_over_several_lines_or_under_cfg_attr_is_refused() {
+    let cases = [
+        ("#[derive(\n    Clone,\n    Default,\n)]\n", 1),
+        ("#[cfg_attr(test, derive(Default))]\n", 1),
+        (
+            "#[derive(Clone)]\n#[cfg_attr(\n    feature = \"serde\",\n    derive(serde::Deserialize)\n)]\n",
+            2,
+        ),
+    ];
+
+    let (found, expected): (Vec<_>, Vec<_>) = cases
+        .into_iter()
+        .map(|(attributes, line)| {
+            let tree = closed_tree();
+            let derived = LOCATION.replace(
+                "pub struct Location {",
+                &format!("{attributes}pub struct Location {{"),
+            );
+            write(tree.path(), LOCATION_FILE, &derived);
+            (found(tree.path()), vec![(PathBuf::from(LOCATION_FILE), line)])
+        })
+        .unzip();
+
+    assert_eq!(found, expected);
 }
