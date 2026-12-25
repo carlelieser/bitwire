@@ -9,7 +9,7 @@ Milestones (ROADMAP): the Tier column is the milestone a row belongs to. `MVP` i
 | --- | --- | --- | --- | --- | --- |
 | v0.1 | macOS | 36 | 0 | 0 | 0 |
 | v0.1 | Windows | 36 | 0 | 0 | 0 |
-| v0.1 | Linux | 36 | 28 | 21 | 6 |
+| v0.1 | Linux | 36 | 29 | 21 | 7 |
 | v0.2 | macOS | 8 | 8 | 0 | 0 |
 | v0.2 | Windows | 8 | 8 | 0 | 0 |
 | v0.2 | Linux | 8 | 8 | 0 | 0 |
@@ -42,7 +42,7 @@ Finer coverage (each acceptance criterion and each message table row) is added a
 | FEATURES §F-2.11 | HLS / DASH | v0.3 | pending (later tier) | — | NOT BUILT | NOT BUILT | NOT BUILT | — |
 | FEATURES §F-2.12 | Network awareness | v1 | pending (later tier) | — | — | — | — | — |
 | FEATURES §F-2.13 | TLS client certificates | v1 | pending (later tier) | — | — | — | — | — |
-| FEATURES §F-3.1 | Queues | MVP | current (MVP) | UNTESTED | — | — | — | — |
+| FEATURES §F-3.1 | Queues | MVP | current (MVP); a download following its queue's folder, lowering below the number running, a deleted paused queue's downloads as waiting, and the paused look not built (FEATURES, Sidebar) | QA-QUE-01 ([queues.md](scenarios/queues.md): new queue sheet, Edit, the Accept line with 5 downloads at 2 at once, queue pause and resume, Move to queue, delete): [T0640](reports/2026-12-25T0640-linux-8ebf371d.md) on main 8ebf371d, PARTIAL 12/13, paused look NOT BUILT | — | — | PARTIAL (QA-D7, #487: the name-clash refusal repeats the typed name, P-127); the Accept line PASS | — |
 | FEATURES §F-3.2 | Job controls | MVP | current (MVP) | QA-CTL-01, QA-RTY-01, QA-REM-01, QA-REM-02, QA-CAN-01 (pause/resume, retry, remove, cancel only) | — | — | PASS | — |
 | FEATURES §F-3.3 | Categories | MVP | current (MVP) | QA-LST-01 (categories by extension, as the sidebar counts them); QA-SET-01, QA-SET-02, QA-SET-03 by QA B on main 216b7b73 (a person's category, the folder rule with sorting on, remove and restore; QA-SET-03 check 3.1 held for QA-QB5); QA-SET-46 by QA B on main 8d9be821, [T0425](reports/2026-12-25T0425-linux-8d9be821.md), 6/7 (#424: the Remove and Restore questions stay open while the engine is asked, and a refusal shows in the question; the one fail is the focus after a refusal, on Remove where P-101 says Keep, known as #428; the row verdict is not changed by it) | — | — | PASS | — |
 | FEATURES §F-3.4 | History and search | MVP | current (MVP) | QA-LST-01 (search by name in the job list only); QA-SET-44 by QA B on main bba7aaed, run 2026-12-24T1433 (keep history by item count and its confirmation; retention by days not covered) | — | — | PASS | — |

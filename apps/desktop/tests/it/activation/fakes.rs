@@ -4,7 +4,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use bitwire_desktop::Dock;
-use bitwire_desktop::activation::{ARGUMENT, Activator, Observed, UrgencyHint, WindowActivator, ask_anew};
+use bitwire_desktop::activation::{
+    ARGUMENT, Activator, Line, Observed, UrgencyHint, WindowActivator, ask_anew,
+};
 use bitwire_desktop::add::Pending;
 use bitwire_desktop::refusals::Refusals;
 use bitwire_desktop::tray::Tray;
@@ -86,11 +88,11 @@ impl WindowActivator<MockRuntime> for FakeActivator {
         self.observed.clone().unwrap_or(Observed::Unknown)
     }
 
-    fn report(&self, line: &str) {
+    fn report(&self, line: &Line) {
         self.lines
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .push(line.to_owned());
+            .push(line.to_string());
     }
 }
 
