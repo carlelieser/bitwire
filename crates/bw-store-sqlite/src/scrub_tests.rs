@@ -175,3 +175,37 @@ fn a_missing_copy_fails_its_scrub_and_is_not_created() {
     assert!(scrubbed.is_err(), "an absent copy was scrubbed");
     assert!(!copy.exists(), "the scrub made the copy");
 }
+
+/// A database whose second table's first page is overwritten, so a copy
+/// reads the first table and fails part way on the second.
+fn damaged_part_way(path: &Path) -> Connection {
+    let connection = Connection::open(path).expect("open");
+    connection
+        .execute_batch(
+            "CREATE TABLE first (x BLOB); INSERT INTO first VALUES (zeroblob(100000));
+             CREATE TABLE second (x BLOB); INSERT INTO second VALUES (zeroblob(100000));",
+        )
+        .expect("fill");
+    let query = "SELECT rootpage, (SELECT page_size FROM pragma_page_size) FROM sqlite_schema WHERE name = 'second'";
+    let (page, size): (i64, i64) = connection.query_row(query, [], |row| Ok((row.get(0)?, row.get(1)?))).expect("page");
+    drop(connection);
+    let mut bytes = std::fs::read(path).expect("read");
+    let start = usize::try_from((page - 1) * size).expect("offset");
+    let end = start + usize::try_from(size).expect("size");
+    bytes[start..end].fill(0xff);
+    std::fs::write(path, bytes).expect("damage");
+    Connection::open(path).expect("reopen")
+}
+
+#[test]
+fn a_copy_that_fails_part_way_leaves_no_partial_file() {
+    let dir = tempfile::tempdir().expect("dir");
+    let path = dir.path().join("bitwire.db");
+    let connection = damaged_part_way(&path);
+    let copy = scrub::copy_path(&path, latest_schema());
+
+    let written = scrub::write_copy(&connection, &copy);
+
+    assert!(written.is_err(), "a damaged database was copied");
+    assert!(!copy.exists(), "the partial copy was kept");
+}
