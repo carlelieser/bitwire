@@ -68,3 +68,52 @@ async fn a_link_added_again_with_its_duplicate_skipped_says_so() {
     );
     server.stop().await;
 }
+
+/// The name each `Added` line prints, in order.
+fn names(out: &str) -> Vec<&str> {
+    out.lines()
+        .filter_map(|line| line.strip_prefix("Added ")?.split_whitespace().nth(1))
+        .collect()
+}
+
+#[tokio::test]
+async fn a_call_that_adds_more_than_the_engine_lists_prints_every_id_in_the_order_of_its_links() {
+    let server = engine().await;
+    let links: Vec<String> = (0..1_203)
+        .map(|n| format!("https://example.com/f{n:04}.iso"))
+        .collect();
+    let args: Vec<&str> = ["add", "--queue", "night"]
+        .into_iter()
+        .chain(links.iter().map(String::as_str))
+        .collect();
+
+    let added = server.bitwire(&args).await;
+
+    assert_eq!((added.code, added.err.as_str()), (0, ""));
+    let expected: Vec<String> = (0..1_203).map(|n| format!("f{n:04}.iso")).collect();
+    assert_eq!(names(&added.out), expected);
+    let ids = ids(&added.out);
+    let last = server.bitwire(&["show", &ids[1_202]]).await;
+    assert!(last.out.contains(&links[1_202]), "{}", last.out);
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn links_so_long_that_the_engine_lists_fewer_than_a_thousand_print_every_id() {
+    let server = engine().await;
+    let padding = "x".repeat(60_000);
+    let links: Vec<String> = (0..150)
+        .map(|n| format!("https://example.com/{padding}/f{n:03}.iso"))
+        .collect();
+    let args: Vec<&str> = ["add", "--queue", "night"]
+        .into_iter()
+        .chain(links.iter().map(String::as_str))
+        .collect();
+
+    let added = server.bitwire(&args).await;
+
+    assert_eq!((added.code, added.err.as_str()), (0, ""));
+    let expected: Vec<String> = (0..150).map(|n| format!("f{n:03}.iso")).collect();
+    assert_eq!(names(&added.out), expected);
+    server.stop().await;
+}

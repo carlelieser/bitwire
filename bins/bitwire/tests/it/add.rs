@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 
 use crate::support::adding::{DOWNLOADS, added_id};
 use crate::support::changing::jobs;
+use crate::support::changing::{FAILED, PAUSED, QUEUED};
 use crate::support::library::{Held, Override, job, night_queue, sized};
 use crate::support::schema::violations_of_result;
 
@@ -45,6 +46,11 @@ async fn a_link_is_added_with_its_own_key_and_printed() {
     assert_eq!(
         (ran.code, ran.out.as_str(), ran.err.as_str()),
         (0, format!("Added 01KAAAAA  big.iso → {DOWNLOADS}\n").as_str(), "")
+    );
+    assert_eq!(
+        held.seen.params_of("job.add").len(),
+        1,
+        "one job.add on the happy path"
     );
     let sent = held.seen.params_of("job.add").remove(0);
     let key = key_of(&sent["inputs"][0]);
@@ -267,4 +273,105 @@ async fn a_key_source_that_fails_exits_1_before_anything_is_sent() {
         "error: Bitwire can't make the add's keys: no random source\n"
     );
     assert!(held.seen.params_of("job.add").is_empty());
+}
+
+const MAGNET: &str = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567";
+const GATE: &str = "torrents are not available in this build";
+
+#[tokio::test]
+async fn torrents_the_gate_refuses_fail_alone_and_the_other_links_are_added() {
+    let held = held();
+    let file = "https://example.com/a.torrent";
+
+    let ran = held.bitwire(&["add", MAGNET, LINK, file]).await;
+
+    assert_eq!(ran.code, 1, "{}", ran.err);
+    assert_eq!(ran.out, format!("Added 01KAAAAA  big.iso → {DOWNLOADS}\n"));
+    assert_eq!(
+        ran.err,
+        format!("error: {MAGNET}: {GATE}\nerror: {file}: {GATE}\nAdded 1 of 3.\n")
+    );
+    let calls = rows(&held);
+    assert_eq!(calls.len(), 2);
+    assert_eq!(calls[1], json!([calls[0][1]]));
+}
+
+#[tokio::test]
+async fn a_torrent_alone_is_refused_with_its_reason_and_exit_2() {
+    let held = held();
+
+    let ran = held.bitwire(&["add", MAGNET]).await;
+
+    assert_eq!(
+        (ran.code, ran.out.as_str(), ran.err.as_str()),
+        (2, "", format!("error: {GATE}\n").as_str())
+    );
+}
+
+#[tokio::test]
+async fn the_summary_counts_what_was_added_and_what_was_already_in_downloads_apart() {
+    let held = held();
+    let refused = "ftp://example.com/a.iso";
+    let (four, five) = ("https://example.com/four.iso", "https://example.com/five.iso");
+
+    let one = held.bitwire(&["add", refused, four, LINK]).await;
+    let two = held.bitwire(&["add", refused, four, five]).await;
+
+    assert_eq!(
+        one.err,
+        format!("error: {refused}: no protocol takes this link\nAdded 1 of 3 (1 already in downloads).\n")
+    );
+    assert_eq!(
+        two.err,
+        format!("error: {refused}: no protocol takes this link\nAdded 0 of 3 (2 already in downloads).\n")
+    );
+    assert_eq!((one.code, two.code), (1, 1));
+}
+
+#[tokio::test]
+async fn a_row_found_again_is_printed_where_its_link_was_given() {
+    let answer: Override = Arc::new(|request: &Request| {
+        let listed = |id: &str, name: &str| sized(job(id, name, State::Queued), 0, Some(10));
+        let result = json!({
+            "jobs": [listed(PAUSED, "two.iso")], "addedCount": 1, "ids": [PAUSED], "skippedCount": 0,
+            "sameAdd": [{ "index": 0, "id": QUEUED }, { "index": 2, "id": FAILED }],
+        });
+        (request.method == "job.add").then_some(Ok(result))
+    });
+    let held = Held::answering(jobs(), 100, answer);
+    let links = [
+        "https://example.com/one.iso",
+        "https://example.com/two.iso",
+        "https://example.com/three.iso",
+    ];
+
+    let ran = held.bitwire(&["add", links[0], links[1], links[2]]).await;
+
+    let names: Vec<&str> = ran
+        .out
+        .lines()
+        .filter_map(|line| line.split_whitespace().nth(2))
+        .collect();
+    assert_eq!(names, ["one.iso", "two.iso", "three.iso"], "{}", ran.out);
+}
+
+#[tokio::test]
+async fn a_folder_in_a_windows_home_folder_is_printed_with_a_tilde() {
+    let answer: Override = Arc::new(|request: &Request| {
+        let mut view = job(&added_id(0), "big.iso", State::Queued);
+        view.directory = Some(r"C:\Users\Ana\iso".to_owned());
+        let result = json!({ "jobs": [view], "addedCount": 1, "ids": [added_id(0)], "skippedCount": 0 });
+        (request.method == "job.add").then_some(Ok(result))
+    });
+    let held = Held::answering(jobs(), 100, answer);
+    let home = bitwire::Home::at(r"C:\Users\Ana", bw_core::own_path::Style::Windows);
+
+    let ran = held.bitwire_with_home(&["add", LINK], home).await;
+
+    assert_eq!(
+        (ran.code, ran.out.as_str()),
+        (0, "Added 01KAAAAA  big.iso → ~\\iso\n"),
+        "{}",
+        ran.err
+    );
 }
