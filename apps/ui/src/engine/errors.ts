@@ -88,6 +88,11 @@ export function isOutcomeUnknown(error: unknown): boolean {
   return error instanceof LinkError && error.isOutcomeUnknown;
 }
 
+/** Whether `error` is a call lost with an older connection than the newest the window has heard of: it says nothing of the one the window has now (#373). */
+export function isStale(error: unknown): boolean {
+  return error instanceof LinkError && error.isStale;
+}
+
 function field(value: unknown, key: string): unknown {
   return typeof value === "object" && value !== null ? Reflect.get(value, key) : undefined;
 }
