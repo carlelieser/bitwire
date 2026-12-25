@@ -60,6 +60,18 @@ describe("FakeTransport", () => {
     await expect(paused).rejects.toMatchObject({ isOutcomeUnknown: true, generation: 1 });
   });
 
+  it("holds a queue deletion too, so the Delete question can be seen waiting and lost", async () => {
+    const { timers, fire } = manualTimers();
+    const transport = transportFor("unknown-outcome", timers);
+    await transport.connect();
+    const api = new EngineApi(transport);
+
+    const removed = api.queueRemove({ id: "q-work" });
+    fire();
+
+    await expect(removed).rejects.toMatchObject({ isOutcomeUnknown: true, generation: 1 });
+  });
+
   it("rejects as the shell does when the engine is not connected", async () => {
     await expect(transportFor("all").call("job.list")).rejects.toEqual(new LinkError({ kind: "notConnected" }));
   });

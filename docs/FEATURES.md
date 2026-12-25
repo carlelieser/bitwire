@@ -1785,7 +1785,14 @@ position, text, and action for each message.
     hearing back, so {step}'s choices may or may not have been saved. Check
     them once Bitwire reconnects." {step} is the step's name; the alert keeps
     **Try again** and never says the settings haven't changed.
-  - Anything else, Reset all settings and Restore defaults among them:
+  - Queue Delete, in the question, as a warning: "Bitwire lost its
+    connection to the engine before hearing back, so the queue {name} may or
+    may not have been deleted. Check it once Bitwire reconnects."
+  - Restore defaults, in the question, as a warning: "Bitwire lost its
+    connection to the engine before hearing back, so the defaults for
+    {section} may or may not have been restored. Check them once Bitwire
+    reconnects."
+  - Anything else, Reset all settings among them:
     "Bitwire lost its connection to the engine before hearing back, so it
     can't tell whether that worked. Check once it reconnects."
 - A call the shell never sent, because the connection had already closed or
@@ -3458,7 +3465,7 @@ is deleted.
 | Uninstall a plugin (PLUGINS §7.5) | "Uninstall {plugin}?" | "{plugin} and the data it keeps are removed from this device." | "Keep saved credentials" (off) | **Keep plugin** / **Uninstall** |
 | Change "When a file already exists" to Overwrite | "Overwrite existing files?" | "Overwrite moves an existing file with the same name to the Trash when a download completes. This applies to every download you add, including suggested names, quick add, and clipboard adds." | — | **Keep current setting** (the value stays as it was) / **Use Overwrite** |
 
-In Settings → Categories, **Remove** and **Restore** hold the question open while the engine is asked: **Keep** is off and `Esc` does nothing, since closing would not stop the change. A refusal that comes back is shown in the question, with the focus on **Keep**, which works again. The pressed button keeps the focus and reads "Removing…" or "Restoring…". Every section's **Restore defaults** question holds the same way, its button reading "Restoring…".
+In Settings → Categories, **Remove** and **Restore** hold the question open while the engine is asked: **Keep** is off and `Esc` does nothing, since closing would not stop the change. A refusal that comes back is shown in the question, with the focus on **Keep**, which works again. The pressed button keeps the focus and reads "Removing…" or "Restoring…". Every section's **Restore defaults** question holds the same way, its button reading "Restoring…". The other held buttons read "Overwriting…", "Skipping…", "Deleting…", "Re-downloading…", and, on the cancel-only question, "Canceling…".
 
 A finished download whose file another download replaced (`fileReplaced`) has
 no file of its own to trash: the engine leaves the new file alone. When every
