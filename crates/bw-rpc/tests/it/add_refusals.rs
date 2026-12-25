@@ -140,16 +140,6 @@ fn engine_cases() -> Vec<Case> {
             unsupported_at("inputs[0]"),
         ),
         Case::new(
-            "an unspecified address, which names no host",
-            json!({ "inputs": [URL, "http://0.0.0.0/file.bin"] }),
-            json!({
-                "kind": "unsupported_locator",
-                "path": "inputs[1]",
-                "rule": { "name": "unspecifiedAddress" },
-            }),
-        )
-        .saying("0.0.0.0"),
-        Case::new(
             "the input before a queue that is gone",
             json!({ "inputs": [UNSUPPORTED], "options": { "queue": GONE_QUEUE } }),
             unsupported_at("inputs[0]"),
@@ -157,11 +147,29 @@ fn engine_cases() -> Vec<Case> {
     ]
 }
 
+/// A link a protocol would take but whose host names none.
+fn unspecified_case() -> Case {
+    Case::new(
+        "an unspecified address, which names no host",
+        json!({ "inputs": [URL, "http://0.0.0.0/file.bin"] }),
+        json!({
+            "kind": "unsupported_locator",
+            "path": "inputs[1]",
+            "rule": { "name": "unspecifiedAddress" },
+        }),
+    )
+    .saying("0.0.0.0")
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_batch_with_several_faults_is_refused_for_the_first_in_the_order_of_checks() {
     let mut peer = Peer::ready().await;
 
-    for case in option_cases().into_iter().chain(engine_cases()) {
+    for case in option_cases()
+        .into_iter()
+        .chain(engine_cases())
+        .chain([unspecified_case()])
+    {
         let error = peer
             .call("job.add", case.params.clone())
             .await
