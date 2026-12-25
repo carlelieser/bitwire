@@ -25,6 +25,7 @@ mod invisible_names;
 mod job_category_wire;
 mod job_state_ranks;
 mod job_wire;
+mod last_error_wire;
 mod listing;
 mod locators_and_ids;
 mod logged_kind_names;

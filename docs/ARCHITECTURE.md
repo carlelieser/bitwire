@@ -434,6 +434,15 @@ cannot open or seal; it then changes nothing.
   job is idle on a timer. A connection's failure ends the attempt only
   when no other connection runs and no range a connection gave back to
   wait out a quiet period ([§7.6](#76-verification)) is still in line.
+- A job that waits to retry after a failed attempt keeps that failure
+  (kind, message, detail, challenge), and its view shows it as `lastError`
+  while it is `Waiting` with a `retryAt` (#680). The failure stays through
+  the retried attempt (`Starting` to `PostProcessing`, a host's quiet
+  period included) and through the restart that requeues an interrupted
+  job; the attempt's outcome replaces it (`Failed`, or a new wait) or
+  clears it (`Complete`). `Paused`, any other move to `Queued`, a wait for
+  the network, and `job.restore` clear it. `job.retry` and `job.resume`
+  stay refused on `Waiting` and leave it.
 - `Paused` carries one reason: `user` (`job.pause`), `all`
   (`engine.pauseAll`), `queue` (`queue.pause`), `disk_full`,
   `adapter_disabled`, or `input_required` (a plugin returned `needs-input`;
@@ -3510,18 +3519,22 @@ deltas rather than full snapshots:
   effect, in bytes per second (absent is unlimited), sent only when it
   changes: by `engine.setLimits`, `settings.patch` or `settings.reset`, and
   by auto mode once it exists (v1.0).
-- `job.state` `{ seq, id, name, previous, current, error?, job? }`: one
+- `job.state` `{ seq, id, name, previous, current, error?, lastError?, job? }`: one
   change of a job's state. `previous` and `current` are the states the
   change left and entered, `name` is the job's display name at the change,
   and `error` (kind, detail, message) is what the change recorded about the
-  failure, present exactly when `current` is `failed`; all are taken from
+  failure, present exactly when `current` is `failed`; `lastError`, of the
+  same shape, is the failure the job waits to retry, present exactly when
+  `current` is `waiting` with a retry time after a failed attempt
+  ([§5.1](#51-job-state-machine)); all are taken from
   the change itself, never from the job at send time. Each change is told
   once, in the order it happened, and each `previous` is the `current` of
   the change before it, so a subscriber that is slow to be told is told
   every change, none twice. `job` is the latest view of the job, as it is
   when the event is sent and not as it was at the change (it may show a
   later state, a retry for example); it is absent when the job is gone by
-  then. A client acts on `name`, `previous`, `current` and `error`, never
+  then. A client acts on `name`, `previous`, `current`, `error` and
+  `lastError`, never
   on the state of `job`, and never reads a failure from it, so the shell
   alerts a completion or failure even when the job is gone. A subscriber
   that falls too far behind gets `events.resync`, so it never infers a gap

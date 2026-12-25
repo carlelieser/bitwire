@@ -48,7 +48,7 @@ fn theirs_kept(fixture: &Fixture) -> bool {
 /// The job once it failed, with the policy that stopped it.
 async fn stopped(fixture: &Fixture, job: &JobRecord) -> (State, Option<FailureDetail>) {
     let done = fixture.wait_for(job.id, |job| job.state.is_terminal()).await;
-    (done.state, done.error_detail)
+    (done.state, done.failure_detail())
 }
 
 fn file_exists(detail: FailureDetail) -> (State, Option<FailureDetail>) {

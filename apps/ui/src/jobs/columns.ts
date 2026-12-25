@@ -29,10 +29,10 @@ interface ColumnSpec {
 const SPECS: Record<ColumnKey, ColumnSpec> = {
   name: { label: "Name", width: 200, min: 112, isEnd: false },
   size: { label: "Size", width: 76, min: 72, isEnd: true },
-  progress: { label: "Progress", width: 120, min: 64, isEnd: false },
+  progress: { label: "Progress", width: 120, min: 48, isEnd: false },
   speed: { label: "Speed", width: 84, min: 80, isEnd: true },
   eta: { label: "ETA", width: 64, min: 56, isEnd: true },
-  state: { label: "State", width: 216, min: 124, isEnd: false },
+  state: { label: "State", width: 216, min: 140, isEnd: false },
   added: { label: "Added", width: 88, min: 80, isEnd: false },
   connections: { label: "Connections", width: 104, min: 96, isEnd: true, isHiddenByDefault: true },
   checksum: { label: "Checksum", width: 112, min: 104, isEnd: false, isHiddenByDefault: true },
@@ -42,6 +42,13 @@ export const MAX_WIDTH = 640;
 
 /** Shown only while the list is wide enough; the first goes first. Checksum and Connections are last: they are shown only because the person asked for them. */
 const DROP_ORDER: readonly ColumnKey[] = ["added", "eta", "size", "speed", "checksum", "connections"];
+
+/** State narrows last, so its icon and label are never cut. */
+const NARROW_ORDER: readonly ColumnKey[] = ["name", "progress", "state"];
+
+export const PROGRESS_ROOM_FOR_PERCENT = 104;
+
+export const STATE_ROOM_FOR_ACTION = 168;
 
 const KEYS = Object.keys(SPECS) as ColumnKey[];
 
@@ -133,13 +140,20 @@ function totalWidth(layout: ColumnLayout): number {
 }
 
 function narrow(layout: ColumnLayout, available: number): ColumnLayout {
-  const slack = layout.reduce((sum, column) => sum + column.width - SPECS[column.key].min, 0);
-  const deficit = totalWidth(layout) - available;
-  if (deficit <= 0 || slack <= 0) {
+  let deficit = totalWidth(layout) - available;
+  if (deficit <= 0) {
     return layout;
   }
-  const share = Math.min(1, deficit / slack);
-  return layout.map((column) => ({ key: column.key, width: Math.round(column.width - (column.width - SPECS[column.key].min) * share) }));
+  const widths = new Map(layout.map((column) => [column.key, column.width]));
+  for (const key of NARROW_ORDER) {
+    const width = widths.get(key);
+    if (width !== undefined && deficit > 0) {
+      const given = Math.min(deficit, Math.max(0, width - SPECS[key].min));
+      widths.set(key, width - given);
+      deficit -= given;
+    }
+  }
+  return layout.map((column) => ({ key: column.key, width: widths.get(column.key) ?? column.width }));
 }
 
 /** The grid tracks for `shown`, with a last one that takes what is left. */

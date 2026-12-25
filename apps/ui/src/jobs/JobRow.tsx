@@ -19,7 +19,7 @@ import {
 import { isAvailable, type JobAction } from "./actions";
 import { rowAction } from "./rowAction";
 import { checksumStatusLabel, listChecksumStatus } from "./checksumStatus";
-import type { ColumnKey } from "./columns";
+import { type ColumnKey, PROGRESS_ROOM_FOR_PERCENT, STATE_ROOM_FOR_ACTION } from "./columns";
 import { FileIcon, StateIcon } from "./icons";
 import { shownProgress } from "./progress";
 import { createStateLine } from "./stateLine";
@@ -37,6 +37,8 @@ export interface JobRowProps {
   row: Row;
   /** The columns shown, in order. */
   columns: readonly ColumnKey[];
+  /** Infinity before the list is measured. */
+  widthOf: (key: ColumnKey) => number;
   index: number;
   /** Pixels, from the density setting. */
   height: number;
@@ -58,7 +60,7 @@ export interface JobRowProps {
   onActivate: () => void;
 }
 
-type CellProps = Pick<JobRowProps, "row" | "now" | "sizeBase" | "isDimmed" | "onAction" | "onDragStart">;
+type CellProps = Pick<JobRowProps, "row" | "now" | "sizeBase" | "isDimmed" | "onAction" | "onDragStart" | "widthOf">;
 
 const CELLS: Record<ColumnKey, Component<CellProps>> = {
   name: (props) => <NameCell name={props.row.job.name} onDragStart={props.onDragStart} />,
@@ -67,7 +69,7 @@ const CELLS: Record<ColumnKey, Component<CellProps>> = {
       {formatSize(props.row.job.totalBytes, props.sizeBase)}
     </div>
   ),
-  progress: (props) => <ProgressCell row={props.row} sizeBase={props.sizeBase} />,
+  progress: (props) => <ProgressCell row={props.row} sizeBase={props.sizeBase} hasRoomForPercent={props.widthOf("progress") >= PROGRESS_ROOM_FOR_PERCENT} />,
   speed: (props) => (
     <div class="cell numeric end" role="gridcell">
       {isDownloading(props.row) && props.row.speed > 0 ? formatSpeed(props.row.speed, props.sizeBase) : ""}
@@ -108,15 +110,24 @@ function ChecksumCell(props: { checksums: readonly ChecksumView[] | undefined })
 
 function StateCell(props: CellProps) {
   const state = createStateLine(() => props.row.job);
+  const parts = () => splitStateLine(state().label);
   return (
     <div class={`cell state tone-${state().tone}`} role="gridcell">
       <StateIcon state={viewState(props.row.job.state)} />
       <span class="label" title={state().label}>
-        {state().label}
+        <span class="state-word">{parts().word}</span>
+        <Show when={parts().detail}>{(detail) => <span class="state-detail">{`\u00a0· ${detail()}`}</span>}</Show>
       </span>
-      <ActionButton row={props.row} isDisabled={props.isDimmed} onAction={props.onAction} />
+      <Show when={props.widthOf("state") >= STATE_ROOM_FOR_ACTION}>
+        <ActionButton row={props.row} isDisabled={props.isDimmed} onAction={props.onAction} />
+      </Show>
     </div>
   );
+}
+
+function splitStateLine(line: string): { word: string; detail: string | undefined } {
+  const at = line.indexOf(" · ");
+  return at < 0 ? { word: line, detail: undefined } : { word: line.slice(0, at), detail: line.slice(at + 3) };
 }
 
 export function JobRow(props: JobRowProps) {
@@ -135,7 +146,7 @@ export function JobRow(props: JobRowProps) {
       onContextMenu={(event) => props.onContextMenu(event)}
     >
       <For each={props.columns}>
-        {(key) => <Dynamic component={CELLS[key]} row={props.row} now={props.now} sizeBase={props.sizeBase} isDimmed={props.isDimmed} onAction={props.onAction} onDragStart={props.onDragStart} />}
+        {(key) => <Dynamic component={CELLS[key]} row={props.row} now={props.now} sizeBase={props.sizeBase} isDimmed={props.isDimmed} onAction={props.onAction} onDragStart={props.onDragStart} widthOf={props.widthOf} />}
       </For>
     </div>
   );
@@ -163,12 +174,14 @@ function NameCell(props: { name: string; onDragStart: ((event: PointerEvent) => 
 }
 
 /** Without a known size the bar is indeterminate and the label shows bytes so far. */
-function ProgressCell(props: { row: Row; sizeBase: SizeBase }) {
+function ProgressCell(props: { row: Row; sizeBase: SizeBase; hasRoomForPercent: boolean }) {
   const shown = () => shownProgress(props.row, props.sizeBase);
   return (
     <div class="cell progress" role="gridcell">
       <ProgressBar label={`${props.row.job.name} progress`} value={shown().value} />
-      <span class="numeric">{shown().label}</span>
+      <Show when={props.hasRoomForPercent}>
+        <span class="numeric">{shown().label}</span>
+      </Show>
     </div>
   );
 }

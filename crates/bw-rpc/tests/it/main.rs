@@ -63,3 +63,4 @@ mod text_bounds;
 mod torrent_folders;
 mod torrent_gate;
 mod undo;
+mod waiting_events;

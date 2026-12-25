@@ -275,7 +275,7 @@ async fn a_lost_key_fails_the_job_as_unreadable_before_any_request() {
         panic!("the job did not fail: {job:?}");
     };
     assert_eq!(failure.kind, JobErrorKind::Storage);
-    assert_eq!(job.error_detail, Some(FailureDetail::CredentialsUnreadable));
+    assert_eq!(job.failure_detail(), Some(FailureDetail::CredentialsUnreadable));
     assert_eq!(requests, Vec::new(), "nothing was sent without the context");
 }
 

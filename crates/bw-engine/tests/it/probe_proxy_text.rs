@@ -106,7 +106,7 @@ async fn job_reason(engine: &Engine, input: Locator) -> String {
     until(|| async { engine.job(id).await.expect("job").state.is_terminal() }).await;
     let job = engine.job(id).await.expect("job");
     assert!(matches!(job.state, State::Failed(_)), "{:?}", job.state);
-    job.error_message.as_deref().unwrap_or_default().to_owned()
+    job.failure_message().map(ToString::to_string).unwrap_or_default()
 }
 
 fn assert_no_system_text(reason: &str) {

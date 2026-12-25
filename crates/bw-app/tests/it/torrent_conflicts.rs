@@ -46,7 +46,7 @@ async fn skip_fails_before_fetching_when_a_selected_file_is_there() {
         failed_step: None,
     };
     assert_eq!(failed.state, State::Failed(kind));
-    assert_eq!(failed.error_detail, Some(FailureDetail::ConflictSkip));
+    assert_eq!(failed.failure_detail(), Some(FailureDetail::ConflictSkip));
     assert_eq!(
         fixture.swarm.told(job.id).joins,
         0,

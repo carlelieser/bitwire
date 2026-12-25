@@ -112,7 +112,7 @@ async fn a_torrent_whose_every_numbered_root_is_taken_fails_with_no_free_name() 
     let is_file_exists =
         matches!(&done.state, State::Failed(failed) if failed.kind == JobErrorKind::FileExists);
     assert!(is_file_exists, "{:?}", done.state);
-    assert_eq!(done.error_detail, Some(FailureDetail::NamesExhausted));
+    assert_eq!(done.failure_detail(), Some(FailureDetail::NamesExhausted));
     assert!(fixture.storage.file(&placed("album (10000)/a.bin")).is_none());
 }
 

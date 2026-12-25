@@ -2025,7 +2025,9 @@ the code and data.
   can change at once; `Esc` or **Reset columns** closes it.
 - When the list is too narrow for every shown column, Added goes first, then
   ETA, Size, Speed, Checksum, and Connections; Name, Progress, and State
-  always stay.
+  always stay: as the list narrows further, Name is cut first, then Progress
+  shows its bar alone, then State's detail is cut; the state's icon and
+  label are always shown in full.
 - Connections counts the connections open now, from `job.progress`, so it
   follows the 4 Hz refresh; those waiting out a retry backoff are not open.
 - Row height: 36 pt comfortable, 28 pt compact.
@@ -2110,6 +2112,10 @@ visible while the row is hovered, focused, or selected:
 | Failed | Retry |
 | Completed | Reveal |
 
+When the State column is too narrow for the button beside the state's icon
+and label, the button isn't shown; its action stays in the context menu, on
+`Space`, and in the detail pane.
+
 **Context menu** (right-click, `Shift+F10`, Menu key), in groups:
 
 1. Pause, Resume, Retry, Re-download
@@ -2184,7 +2190,11 @@ are not updated until scrolled into view.
 **Overview**, top to bottom:
 
 1. **Problem alert**: inline alert, error, shown for `Failed` jobs and
-   `Paused` jobs with a reason:
+   `Paused` jobs with a reason, and for a `Waiting` job whose retry follows
+   a failure for want of the manual proxy's host or port (`lastError` with
+   `detail: proxy_not_set`), which shows the same alert and **Open proxy
+   settings** as a failed one; a job waiting after any other
+   failure shows only its "Waiting · retry in {time}" state:
 
    | Error | Text | Action |
    | --- | --- | --- |

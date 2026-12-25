@@ -57,9 +57,9 @@ pub(crate) fn transition(event: Event, previous: State, job: &JobRecord) -> Opti
         (Event::Fatal(_), _) => None,
         (_, State::Failed(failure)) if !previous.is_terminal() => Some(LogEvent::Failed {
             error: failure.kind,
-            message: job.error_message.clone().map(LoggedMessage),
+            message: job.failure_message().cloned().map(LoggedMessage),
             storage: None,
-            detail: job.error_detail,
+            detail: job.failure_detail(),
         }),
         (Event::Pause(_), State::Paused { reason, .. }) if previous != job.state => {
             Some(LogEvent::Paused { reason })

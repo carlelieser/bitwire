@@ -15,7 +15,9 @@ import {
   moveColumn,
   neighbour,
   parseLayout,
+  PROGRESS_ROOM_FOR_PERCENT,
   resizeColumn,
+  STATE_ROOM_FOR_ACTION,
   serializeLayout,
   trackTemplate,
 } from "./columns";
@@ -115,6 +117,35 @@ describe("fitColumns", () => {
 
   it("never drops name, progress, or state", () => {
     expect(keys(fitColumns(defaultLayout(), 10))).toEqual(["name", "progress", "state"]);
+  });
+
+  it("narrows Name first, down to its minimum, before Progress or State", () => {
+    const widths = fitColumns(defaultLayout(), 200 + 120 + 216 - 50).map((column) => column.width);
+
+    expect(widths).toEqual([150, 120, 216]);
+  });
+
+  it("then narrows Progress toward its bar alone, still before State", () => {
+    const widths = fitColumns(defaultLayout(), minWidth("name") + 120 + 216 - 40).map((column) => column.width);
+
+    expect(widths).toEqual([minWidth("name"), 80, 216]);
+  });
+
+  it("narrows State last, cutting only its detail", () => {
+    const widths = fitColumns(defaultLayout(), minWidth("name") + minWidth("progress") + 216 - 30).map((column) => column.width);
+
+    expect(widths).toEqual([minWidth("name"), minWidth("progress"), 186]);
+  });
+
+  it("holds a name, a bar, and the state's icon and longest label in the 300 px the list has at 800 px with the detail pane open", () => {
+    const paddingIconAndGap = 40;
+    const longestLabelOnAnyFont = 100;
+    const narrowest = fitColumns(defaultLayout(), 300);
+
+    expect(narrowest.map((column) => column.width)).toEqual([112, 48, 140]);
+    expect(minWidth("state")).toBeGreaterThanOrEqual(paddingIconAndGap + longestLabelOnAnyFont);
+    expect(minWidth("progress")).toBeLessThan(PROGRESS_ROOM_FOR_PERCENT);
+    expect(minWidth("state")).toBeLessThan(STATE_ROOM_FOR_ACTION);
   });
 
   it("narrows the columns it keeps toward their minimums, never below", () => {

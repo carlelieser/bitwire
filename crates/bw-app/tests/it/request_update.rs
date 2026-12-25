@@ -166,7 +166,10 @@ async fn a_sealed_row_opens_only_under_its_own_job() {
         unreachable!("waited for a failure");
     };
     assert_eq!(failure.kind, JobErrorKind::Storage);
-    assert_eq!(failed.error_detail, Some(FailureDetail::CredentialsUnreadable));
+    assert_eq!(
+        failed.failure_detail(),
+        Some(FailureDetail::CredentialsUnreadable)
+    );
     let opened = fixture.engine.request_context(first).await.expect("opens");
     assert_eq!(opened.cookies, Some(Secret::new("session=first")));
 }
