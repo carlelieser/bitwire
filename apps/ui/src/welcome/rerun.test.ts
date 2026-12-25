@@ -9,18 +9,15 @@ const FAILED: Connection = { kind: "failed", cause: "no engine" };
 
 describe("a request for the flow held while the main window is reading", () => {
   it("is dropped when Start failed shows, so it does not open after the engine restarts", () => {
-    createRoot((dispose) => {
-      const [connection, setConnection] = createSignal<Connection>(CONNECTED);
-      const rerun = createRerun(connection);
-      rerun.request("unread");
+    const [connection, setConnection] = createSignal<Connection>(CONNECTED);
+    const rerun = createRoot(() => createRerun(connection));
+    rerun.request("unread");
 
-      setConnection(FAILED);
-      setConnection(CONNECTED);
-      rerun.settle("window", true);
+    setConnection(FAILED);
+    setConnection(CONNECTED);
+    rerun.settle("window", true);
 
-      expect(rerun.isOpen()).toBe(false);
-      dispose();
-    });
+    expect(rerun.isOpen()).toBe(false);
   });
 
   it("opens once the settings were read", () => {
