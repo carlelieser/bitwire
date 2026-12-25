@@ -13,7 +13,7 @@ use bw_app::LoginWarning;
 use bw_testkit::fakes::MemoryCredentials;
 use tempfile::TempDir;
 
-use super::fixture::{INTERVAL, JOB, Opened, Setup, assert_not_stored, protected, stored_before};
+use super::fixture::{INTERVAL, JOB, Opened, PATH, Setup, assert_not_stored, protected, stored_before};
 
 /// The waits before each retry of the checkpoint.
 const RETRIES: [Duration; 3] = [
@@ -203,6 +203,33 @@ async fn an_exit_forced_by_a_signal_leaves_the_scrub_owed_for_the_next_start() {
     assert_eq!(again.mark().await, None);
     assert_settled(&again);
     again.engine.stop().await;
+}
+
+/// K6: with no mark, the log holds no erased secret, so a checkpoint that
+/// cannot finish owes nothing and warns of nothing (#570).
+#[tokio::test]
+async fn a_start_whose_checkpoints_fail_with_no_scrub_owed_warns_of_nothing() {
+    let (server, _) = protected().await;
+    let data = tempfile::tempdir().expect("data");
+    stored_before(&data.path().join("bitwire.db"), &server.url(PATH), "paused:user");
+    let folders = Folders {
+        data,
+        folder: tempfile::tempdir().expect("folder"),
+        credentials: Arc::new(MemoryCredentials::default()),
+    };
+    let setup = folders.setup();
+    setup.store.fail_checkpoints(usize::MAX);
+
+    let opened = setup.open().await;
+
+    assert_eq!(opened.mark().await, None);
+    assert_settled(&opened);
+    let lines = opened.lines();
+    let is_warned = lines
+        .iter()
+        .any(|line| line.starts_with("credentials_scrub_owed"));
+    assert!(!is_warned, "{lines:?}");
+    opened.engine.stop().await;
 }
 
 #[tokio::test]
