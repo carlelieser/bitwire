@@ -3,6 +3,7 @@
 //! stored per key as its JSON value, in the layer between `config.toml` and
 //! the `BITWIRE_*` variables; it applies to transfers that start after it.
 
+mod bounds;
 mod categories;
 mod conflicts;
 mod entries;
@@ -25,11 +26,11 @@ use tokio::sync::{Mutex, watch};
 use crate::category;
 use crate::jobs::Jobs;
 use crate::{AppError, Engine, Settings};
+pub(crate) use bounds::PER_JOB;
 use keys::{KEYS, key};
 use layers::Resolved;
 pub use layers::{ConfigFile, Layers};
 pub(crate) use parse::allowed_reason;
-pub(crate) use table::PER_JOB;
 use values::{invalid, refused_value, usable_folder};
 use view::view;
 
