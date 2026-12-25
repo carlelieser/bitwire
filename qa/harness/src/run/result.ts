@@ -22,6 +22,8 @@ export type ScenarioResult = {
   checks: CheckResult[];
   isGoalReached: boolean;
   environmentFault?: string;
+  /** How many of the scenario's launches showed the welcome flow and left it by **Skip setup**; absent when none did. */
+  welcomeSkips?: number;
 };
 
 export type ScoredRun = {

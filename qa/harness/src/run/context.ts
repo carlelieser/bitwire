@@ -31,6 +31,8 @@ export type Scenario = {
   title: string;
   /** Every check the scenario can record, so a failed step blocks the rest by name. */
   checks: CheckSpec[];
+  /** True for a scenario about the welcome flow: its launches leave the flow as the app shows it. Every other scenario's launch leaves the flow by **Skip setup**. */
+  keepsWelcome?: boolean;
   /** Runs the steps; returns whether the scenario's goal was reached. */
   run(context: ScenarioContext): Promise<boolean>;
 };

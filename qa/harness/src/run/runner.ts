@@ -10,6 +10,7 @@ import type { Scenario } from "./context.ts";
 import { Evidence } from "./evidence.ts";
 import { prepareGuest } from "./prepare.ts";
 import { Recorder } from "./recorder.ts";
+import { skipWelcome } from "../app/welcome.ts";
 import type { ScenarioResult } from "./result.ts";
 
 export const STOP_BOUND_MS = 120_000;
@@ -29,7 +30,7 @@ export async function runScenario(setup: RunSetup, scenario: Scenario): Promise<
   const evidence = await Evidence.open(setup.runDir, scenario.id, hypervisor);
   const record = new Recorder();
   setup.fixtures.reset();
-  const apps = new AppHolder(config, guest);
+  const apps = new AppHolder(config, guest, scenario.keepsWelcome === true);
   const result: ScenarioResult = { id: scenario.id, title: scenario.title, checks: record.checks, isGoalReached: false };
   try {
     await prepareGuest(config, { hypervisor, guest }, setup.buildDir);
@@ -59,6 +60,7 @@ export async function runScenario(setup: RunSetup, scenario: Scenario): Promise<
     await evidence.note("failure.txt", `${reason}\n${(error as Error).stack ?? ""}`);
   }
   await finish({ setup, guest, evidence, apps });
+  if (apps.welcomeSkips > 0) result.welcomeSkips = apps.welcomeSkips;
   return result;
 }
 
@@ -81,18 +83,26 @@ async function finish(parts: { setup: RunSetup; guest: Guest; evidence: Evidence
 
 /** Holds the scenario's one app session at a time. */
 export class AppHolder {
+  /** How many of this scenario's launches showed the welcome flow and left it by **Skip setup**. */
+  welcomeSkips = 0;
   private session: AppSession | undefined;
   private readonly config: HarnessConfig;
   private readonly guest: Guest;
+  private readonly keepsWelcome: boolean;
 
-  constructor(config: HarnessConfig, guest: Guest) {
+  constructor(config: HarnessConfig, guest: Guest, keepsWelcome = false) {
     this.config = config;
     this.guest = guest;
+    this.keepsWelcome = keepsWelcome;
   }
 
+  /** The app's session, launched when there is none; a launch that shows the welcome flow leaves it, unless the scenario keeps it. */
   async current(): Promise<AppSession> {
-    this.session ??= await AppSession.launch(this.config, this.guest);
-    return this.session;
+    if (this.session) return this.session;
+    const session = await AppSession.launch(this.config, this.guest);
+    this.session = session;
+    if (!this.keepsWelcome && (await skipWelcome(session))) this.welcomeSkips += 1;
+    return session;
   }
 
   async close(): Promise<string> {
