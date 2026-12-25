@@ -45,10 +45,10 @@ arm64 builds are exercised.
 | QA-REM-01 | Remove a finished download and keep its file | C1 |
 | QA-REM-02 | Remove a finished download and send its file to the Trash | C1 |
 | QA-CAN-01 | Cancel an unfinished download | C1 |
-| QA-WEL-10 | Walk every step and keep the defaults | C1 |
-| QA-WEL-11 | Choose something on every step | C1 |
-| QA-WEL-12 | Skip setup part-way through | C2 |
-| QA-WEL-13 | Run setup again from Settings | C2 |
+| QA-WEL-10 | Walk every built step and keep the defaults | C1 |
+| QA-WEL-11 | Choose a folder and sorting in the flow, and folders it refuses | C1 |
+| QA-WEL-12 | Back and Skip setup part-way through | C2 |
+| QA-WEL-13 | Run setup again from Settings, and where the main window returns | C2 |
 | QA-WEL-14 | A data folder that was already in use | C1 |
 | QA-WEL-15 | The browser step | C2 |
 | QA-WEL-16 | What counts as a data folder already set up (the engine's rule, through the CLI) | C2 |
@@ -66,6 +66,7 @@ arm64 builds are exercised.
 | QA-SET-01 | Add a category of my own and have downloads sorted into it | C2 |
 | QA-SET-02 | What the category sheet refuses | C2 |
 | QA-SET-03 | Edit a built-in category, remove my own, restore | C2 |
+| QA-SET-46 | Categories: the Remove and Restore questions while the engine is asked, and a refusal shown in the question (Linux) | C2 |
 | QA-SET-10 | Download through a manual proxy | C2 |
 | QA-SET-20 | Browser integration section | C2 |
 | QA-SET-30 | Plugins section | C2 |

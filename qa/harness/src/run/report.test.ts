@@ -33,3 +33,21 @@ describe("a report never carries the host's folders", () => {
     expect(renderReport(IDENTITY, [])).not.toContain("Earlier build");
   });
 });
+
+describe("the welcome flow skipped at launch", () => {
+  const result = (id: string, welcomeSkips?: number) => ({ id, title: "a scenario", checks: [], isGoalReached: true, ...(welcomeSkips === undefined ? {} : { welcomeSkips }) });
+
+  it("is named in the header, per scenario that skipped it", () => {
+    const report = renderReport(IDENTITY, [result("QA-ADD-01", 1), result("QA-WEL-01"), result("QA-RES-01", 2)]);
+    expect(report).toContain("- Welcome flow skipped at launch (**Skip setup**, by the harness): QA-ADD-01, QA-RES-01\n");
+  });
+
+  it("names a scenario whose launch never showed which screen it was", () => {
+    const report = renderReport(IDENTITY, [{ ...result("QA-APP-22"), undecidedLaunches: 1 }, result("QA-ADD-01", 1)]);
+    expect(report).toContain("within 30 s, and the scenario went on: QA-APP-22\n");
+  });
+
+  it("is not mentioned when no launch showed the flow", () => {
+    expect(renderReport(IDENTITY, [result("QA-ADD-01")])).not.toMatch(/Welcome flow|went on/);
+  });
+});

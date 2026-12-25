@@ -77,5 +77,5 @@ async function runWel01(context: ScenarioContext): Promise<boolean> {
 }
 
 export const WELCOME_SCENARIOS: Scenario[] = [
-  { id: "QA-WEL-01", title: "First launch with Skip setup", checks: Object.values(WEL), run: runWel01 },
+  { id: "QA-WEL-01", title: "First launch with Skip setup", checks: Object.values(WEL), isAboutWelcome: true, run: runWel01 },
 ];

@@ -56,14 +56,14 @@ async fn the_proxy_follows_the_system_by_default_with_remote_dns_on() {
 
     let view = fixture.engine.settings();
 
-    assert_eq!(view.proxy_mode, ProxyMode::System);
-    assert_eq!(view.proxy_type, ProxyKind::Http);
+    assert_eq!(view.proxy.mode, ProxyMode::System);
+    assert_eq!(view.proxy.kind, ProxyKind::Http);
     assert_eq!(
-        (view.proxy_host, view.proxy_port, view.proxy_sign_in.user),
+        (view.proxy.host, view.proxy.port, view.proxy.user),
         (None, None, None)
     );
-    assert!(view.proxy_remote_dns);
-    assert!(view.proxy_bypass.is_empty());
+    assert!(view.proxy.remote_dns);
+    assert!(view.proxy.bypass.is_empty());
     assert_eq!(view.sources["proxy.mode"].layer, SettingLayer::Default);
 }
 
@@ -79,8 +79,8 @@ async fn a_manual_proxy_reaches_every_request() {
     add(&fixture).await;
     let requests = fixture.protocol.requested(2).await;
 
-    assert_eq!(view.proxy_host.as_deref(), Some("10.0.0.1"));
-    assert_eq!(view.proxy_bypass, ["*.internal.example", "10.0.0.0/8"]);
+    assert_eq!(view.proxy.host.as_deref(), Some("10.0.0.1"));
+    assert_eq!(view.proxy.bypass, ["*.internal.example", "10.0.0.0/8"]);
     assert_eq!(used(&requests), [manual_proxy(), manual_proxy()]);
 }
 
@@ -153,7 +153,7 @@ async fn manual_mode_without_a_host_and_port_is_refused_and_changes_nothing() {
         "{}",
         refusals[1]
     );
-    assert_eq!(fixture.engine.settings().proxy_mode, ProxyMode::System);
+    assert_eq!(fixture.engine.settings().proxy.mode, ProxyMode::System);
 }
 
 #[tokio::test(start_paused = true)]
