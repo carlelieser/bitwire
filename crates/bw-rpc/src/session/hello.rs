@@ -1,5 +1,6 @@
 use bw_core::api::{ErrorKind, HelloParams, HelloResult, Id, RpcError, Scope, select_version};
 use serde_json::Value;
+use subtle::ConstantTimeEq;
 
 use super::Session;
 use crate::{Outcome, ServerConfig, catalog, parse, reply};
@@ -76,7 +77,6 @@ pub(super) fn matched(is_capture: bool, is_session: bool) -> Option<&'static Gra
 
 /// Compares without stopping at the first difference, so timing does not
 /// reveal how much of a guessed token was right.
-fn same_secret(given: &[u8], expected: &[u8]) -> bool {
-    let differences = given.iter().zip(expected).fold(0, |acc, (a, b)| acc | (a ^ b));
-    given.len() == expected.len() && differences == 0
+pub(super) fn same_secret(given: &[u8], expected: &[u8]) -> bool {
+    bool::from(given.ct_eq(expected))
 }
