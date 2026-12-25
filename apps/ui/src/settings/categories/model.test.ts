@@ -29,7 +29,7 @@ describe("a draft", () => {
     const found = draftProblems({ name: "video", extensions: [], folder: "relative" }, others);
 
     expect(plain(found.name ?? "")).toBe("A category named Video already exists.");
-    expect(found.folder).toBeUndefined();
+    expect(Object.keys(found)).toEqual(["name"]);
     expect(draftProblems({ name: "Clips", extensions: [], folder: "C:\\x" }, others)).toEqual({});
   });
 });
