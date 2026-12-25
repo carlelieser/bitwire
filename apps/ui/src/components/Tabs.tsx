@@ -9,7 +9,6 @@ export interface TabsProps<Value extends string> {
   label: Words;
   value: Value;
   onChange: (value: Value) => void;
-  /** Each tab's label is drawn with any value in it in a direction run of its own. */
   tabs: { value: Value; label: Words; content: () => JSX.Element }[];
 }
 

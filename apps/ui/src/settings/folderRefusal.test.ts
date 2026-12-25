@@ -5,7 +5,6 @@ import type { ErrorData } from "../engine/rpc.gen";
 import { plain } from "../i18n";
 import { folderRefusal as refusedWords, folderUnusable, folderWords as wordsOf, isFolderRefusal } from "./folderRefusal";
 
-/** The words as plain text, which the cases below are about. */
 const folderWords = (error: unknown) => (wordsOf(error) === undefined ? undefined : plain(wordsOf(error) ?? ""));
 const folderRefusal = (error: unknown) => (refusedWords(error) === undefined ? undefined : plain(refusedWords(error) ?? ""));
 

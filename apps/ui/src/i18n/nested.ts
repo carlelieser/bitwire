@@ -1,14 +1,11 @@
-// A catalogue sentence with sentences among its values: the message is built
-// by `sentence()` as every other is, and each place that took a `Words` is
-// then filled with that `Words`' own parts, so what a plugin declared inside
-// it keeps a direction run of its own (P-125, #632).
+// A catalogue sentence whose values may be `Words`: their parts replace the
+// stand-ins, so what a plugin declared inside keeps its own direction run.
 
 import { sentence } from "./locale";
 import { Sentence, type SentencePart, type Words } from "./sentence";
 
 const PARTS = (words: Words): readonly SentencePart[] => (typeof words === "string" ? [{ text: words, isValue: false }] : words.parts);
 
-/** A stand-in for a `Words` value that no text in the arguments contains. */
 function standIn(key: string, others: readonly string[]): string {
   let token = `\uE000${key}\uE001`;
   while (others.some((text) => text.includes(token))) {
@@ -17,7 +14,6 @@ function standIn(key: string, others: readonly string[]): string {
   return token;
 }
 
-/** `sentence(id, args)` where an argument may itself be `Words`: its parts replace the place it takes. */
 export function sentenceWith(id: string, args: Readonly<Record<string, string | Words>>): Sentence {
   const texts = Object.values(args).map((value) => (typeof value === "string" ? value : value.text));
   const nested = new Map<string, Words>();

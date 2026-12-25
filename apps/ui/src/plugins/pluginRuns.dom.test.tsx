@@ -1,8 +1,5 @@
-// #632 item 3: text a plugin supplies is untrusted display text. Standing
-// alone it is set in a direction run of its own; inside one of the app's
-// sentences it is a value of that sentence. Either way copying it gives the
-// text and none of the app's marks, and no direction control the plugin
-// wrote reaches the page.
+// Plugin text gets a direction run of its own, alone or inside our sentences,
+// and copies without marks.
 
 import { cleanup, render } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it } from "vitest";
@@ -20,7 +17,6 @@ const MARKS = /[\u200E\u200F\u2066-\u2069]/u;
 const BIDI = /[\u202A-\u202E\u2066-\u2069]/u;
 const ARABIC = "اسم الخادم";
 
-/** What a person gets by selecting everything in `element` and copying. */
 function copiedFrom(element: Element | null): string {
   if (element === null) {
     throw new Error("The element is not on the page.");

@@ -102,7 +102,6 @@ export interface Refusal {
 /** What says why something was not done: a plain failure in words, or a typed refusal. */
 export type Problem = Words | Refusal;
 
-/** Whether a problem is a typed refusal, not words alone. */
 function isRefusal(problem: Problem): problem is Refusal {
   return typeof problem === "object" && !(problem instanceof Sentence);
 }

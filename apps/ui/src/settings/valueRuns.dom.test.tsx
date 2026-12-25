@@ -1,7 +1,5 @@
-// #632 item 1: the settings sentences that place a value (a label, a reason, a
-// value in force, a line number) set each value in its own direction run, in a
-// right-to-left window as in a left-to-right one, and copy with no direction
-// mark.
+// Settings sentences with a value put it in its own direction run, and copy
+// without marks.
 
 import { cleanup, render, screen, within } from "@solidjs/testing-library";
 import { createRoot } from "solid-js";
@@ -27,14 +25,12 @@ afterEach(cleanup);
 const MARKS = /[\u200E\u200F\u2066-\u2069]/u;
 const ARABIC = "تقرير";
 
-/** What a person gets by selecting everything in `element` and copying. */
 function copiedFrom(element: Element): string {
   const selection = window.getSelection();
   selection?.selectAllChildren(element);
   return selection?.toString() ?? "";
 }
 
-/** The values the page sets in their own direction runs, and what copying the element gives. */
 function runsAndCopy(element: Element | null): { runs: string[]; copied: string } {
   if (element === null) {
     throw new Error("The element is not on the page.");
@@ -42,7 +38,6 @@ function runsAndCopy(element: Element | null): { runs: string[]; copied: string 
   return { runs: [...element.querySelectorAll("bdi")].map((run) => run.textContent ?? ""), copied: copiedFrom(element) };
 }
 
-/** `words` as a line of a right-to-left window. */
 function inRightToLeft(words: Words | undefined) {
   const { container } = render(() => (
     <p dir="rtl">

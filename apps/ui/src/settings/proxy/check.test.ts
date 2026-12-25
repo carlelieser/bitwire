@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { plain } from "../../i18n";
 import { bypassEntries as checkedEntries, proxyHost, proxyPort } from "./check";
 
-/** The check's answer with its problem as plain text, which the cases below are about. */
 function bypassEntries(text: string) {
   const checked = checkedEntries(text);
   return "problem" in checked ? { problem: plain(checked.problem) } : checked;

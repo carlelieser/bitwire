@@ -1,7 +1,5 @@
-// #632 (the Architect's ruling on attributes): what a plugin declares inside
-// a capability phrase is a value of the app's sentence; a label a component
-// draws sits in a run of its own while its aria-label is plain text; and an
-// app sentence with a plugin value in an attribute is `sentence()`'s text.
+// What a plugin declares in a capability phrase gets its own run; drawn labels
+// get a run while aria-labels stay plain.
 
 import { cleanup, render, screen, within } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it } from "vitest";
