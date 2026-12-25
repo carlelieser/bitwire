@@ -7,11 +7,14 @@ use std::path::Path;
 use std::process::Command;
 
 use bw_private::{
-    CheckedFolder, ConfigFolder, ConfigPart, ConfigState, FileRefusal, Folder, Refusal,
-    ensure_config_private, read_private,
+    CheckedFolder, ConfigFolder, ConfigPart, ConfigState, FileRefusal, ensure_config_private, read_private,
 };
+#[cfg(target_os = "macos")]
+use bw_private::{Folder, Refusal};
 
-use super::{folder_with, mode, state_of};
+#[cfg(target_os = "macos")]
+use super::state_of;
+use super::{folder_with, mode};
 
 fn file_with(folder: &Path, name: &str, mode: u32) -> std::path::PathBuf {
     let path = folder.join(name);
