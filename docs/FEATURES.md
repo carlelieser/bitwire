@@ -3513,7 +3513,7 @@ file to the Trash.", "Canceled 1 download."
 | Form | Floating panel over a dimmed main window, 560 pt wide, its top at one third of the window height; search field and up to 8 visible result rows |
 | Placeholder | "Type a command or search downloads" |
 | Row | Icon, label, shortcut hint right-aligned |
-| Keyboard | `↑/↓` move, `Enter` runs and closes, `Esc` closes |
+| Keyboard | `↑/↓` move, `Enter` runs and closes, `Esc` closes. After each change of the query the first row that can be chosen is highlighted, also when a group arrives later and is placed above; once the person moves the highlight, results that arrive keep it on their row. |
 | Focus | Closing it, by `Esc` or by running an item, returns focus to the control that had it when it opened; the item runs after that, so a sheet it opens returns focus to the same control |
 | Accessibility | ARIA combobox with listbox; result count announced |
 | Matching | Commands (Selection, Go to, Commands, Plugin actions): fuzzy over labels and aliases ("speed" finds "Set speed limit"). The **Downloads** group is the exception: the engine's search (F-3.4), by the words of a job's name, URL, and host, each word of the query matching the start of a word, and the newest five matches first |
