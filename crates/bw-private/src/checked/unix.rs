@@ -1,7 +1,7 @@
 //! Unix: every entry is reached from the folder's own descriptor with the
 //! `*at` calls, and no link at a name is followed.
 
-use std::fs::{File, Permissions};
+use std::fs::{File, Metadata, Permissions};
 use std::io;
 use std::os::fd::OwnedFd;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
@@ -10,9 +10,8 @@ use std::path::{Path, PathBuf};
 use rustix::fs::{AtFlags, CWD, Dir, FileType, Mode, OFlags, mkdirat, openat, renameat, statat, unlinkat};
 use rustix::io::Errno;
 
-use crate::Native;
-use crate::lets_others_write_unix;
-use crate::unix::{effective_uid, unix_folder};
+use crate::unix::{base_folder, effective_uid, unix_folder};
+use crate::{Native, lets_others_write_own, lets_others_write_unix};
 
 const FOLDER: Mode = Mode::RWXU;
 const FILE: Mode = Mode::from_raw_mode(0o600);
@@ -28,11 +27,24 @@ pub(super) struct Handle {
     folder: File,
     /// The path it was checked by, which errors name in full (P-73).
     path: PathBuf,
+    scope: Scope,
+}
+
+/// What a handle's folder is checked as.
+#[derive(Clone, Copy, Debug)]
+enum Scope {
+    /// The data folder itself, by the rule of the engine's start, which
+    /// removes its lists (A-167, #594).
+    DataFolder,
+    /// A folder in it, by its mode as the system shows it: with a list, its
+    /// group never passes as the user's private group.
+    Inside,
 }
 
 impl Handle {
     pub(super) fn open(path: &Path) -> io::Result<Self> {
-        own_folder(openat(CWD, path, OPEN_FOLDER, Mode::empty())?, path.to_owned())
+        let opened = openat(CWD, path, OPEN_FOLDER, Mode::empty())?;
+        own_folder(opened, path.to_owned(), Scope::DataFolder)
     }
 
     pub(super) fn folder(&self, name: &str) -> io::Result<Self> {
@@ -53,9 +65,9 @@ impl Handle {
     /// the umask took from its owner when this call made it (A-160 Q5).
     fn adopt(&self, name: &str, is_made: bool) -> io::Result<Self> {
         self.refuse_unless(name, FileType::Directory)?;
-        is_own_folder(&self.folder, &self.path)?;
+        is_own_folder(&self.folder, &self.path, self.scope)?;
         let opened = openat(&self.folder, name, OPEN_FOLDER, Mode::empty())?;
-        let handle = own_folder(opened, self.path.join(name))?;
+        let handle = own_folder(opened, self.path.join(name), Scope::Inside)?;
         if is_made {
             handle.folder.set_permissions(Permissions::from_mode(0o700))?;
         }
@@ -124,22 +136,31 @@ impl Handle {
     }
 }
 
-/// The folder `opened`, at `path`, when it passes [`is_own_folder`].
-fn own_folder(opened: OwnedFd, path: PathBuf) -> io::Result<Handle> {
+/// The folder `opened`, at `path`, when it passes [`is_own_folder`] as
+/// `scope`.
+fn own_folder(opened: OwnedFd, path: PathBuf, scope: Scope) -> io::Result<Handle> {
     let folder = File::from(opened);
-    is_own_folder(&folder, &path)?;
-    Ok(Handle { folder, path })
+    is_own_folder(&folder, &path, scope)?;
+    Ok(Handle { folder, path, scope })
 }
 
 /// Refused unless `folder` is a folder of the user's that nobody else may
-/// write in.
-fn is_own_folder(folder: &File, path: &Path) -> io::Result<()> {
+/// write in, as `scope` reads it.
+fn is_own_folder(folder: &File, path: &Path, scope: Scope) -> io::Result<()> {
     let metadata = folder.metadata()?;
     let is_own = metadata.is_dir() && metadata.uid() == effective_uid();
-    if !is_own || lets_others_write_unix(unix_folder(path, &metadata)?, effective_uid(), &Native) {
+    if !is_own || lets_others_write(path, &metadata, scope)? {
         return Err(not_own(path));
     }
     Ok(())
+}
+
+fn lets_others_write(path: &Path, metadata: &Metadata, scope: Scope) -> io::Result<bool> {
+    let user = effective_uid();
+    Ok(match scope {
+        Scope::DataFolder => lets_others_write_own(base_folder(path, metadata)?, user, &Native),
+        Scope::Inside => lets_others_write_unix(unix_folder(path, metadata)?, user, &Native),
+    })
 }
 
 /// The file `opened`, when it is a file of the user's.

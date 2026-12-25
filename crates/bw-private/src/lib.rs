@@ -120,7 +120,9 @@ pub enum Refusal {
 /// made `0755` and the folder itself `0700`, whatever the umask, and each
 /// is read back: one that reads back open is refused as on a volume that
 /// keeps nothing ([`Refusal::NotKept`]). A group that may write counts as
-/// others unless it is the user's own private group ([`is_private_group`]).
+/// others unless it is the user's own private group ([`is_private_group`]);
+/// on the folder itself a list never makes it others', as it is removed
+/// ([`lets_others_write_own`]), and any repair goes to `0700` with no list.
 /// On Windows the folders above are not checked, and those missing are
 /// made as the system makes folders. Only the engine calls this: it is the
 /// one that makes the data folder.
