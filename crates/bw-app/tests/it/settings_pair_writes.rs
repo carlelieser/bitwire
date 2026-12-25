@@ -25,7 +25,6 @@ fn object(values: Value) -> Map<String, Value> {
     values
 }
 
-/// A store that holds `values`, each key's value as its JSON text.
 async fn store_of(values: Value) -> Arc<MemoryState> {
     let state = Arc::new(MemoryState::default());
     let writes = object(values)
@@ -48,7 +47,6 @@ async fn started_on(state: Arc<MemoryState>, layers: Layers) -> Fixture {
     Fixture::start_with(setup, GatedProtocol::open()).await
 }
 
-/// An engine that started on a store whose base is past its cap.
 async fn started_refusing_retry() -> Fixture {
     started_on(
         store_of(json!({ BASE: "20m", CAP: "10m" })).await,

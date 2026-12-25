@@ -27,8 +27,6 @@ pub(super) struct Conflict {
     pub reason: &'static str,
     /// The proxy key a refusal names in its data, if any.
     pub field: Option<ProxyField>,
-    /// The two values as `settings.get` shows them, for the pairs whose
-    /// refusal quotes the other key's.
     pub values: Option<[String; 2]>,
 }
 

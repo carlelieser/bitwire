@@ -56,7 +56,6 @@ struct Effective {
     start_warnings: Vec<StartWarning>,
 }
 
-/// What a change puts in effect.
 struct Next {
     settings: Settings,
     sources: SettingSources,
@@ -92,7 +91,6 @@ pub(crate) struct LiveSettings {
     stored: Mutex<Stored>,
     /// `telemetry.crash_reports` in effect, told to each change.
     crash_reports: watch::Sender<bool>,
-    /// `config.toml` read though others may read it, said with each view.
     config_warning: Option<StartWarning>,
 }
 
