@@ -17,6 +17,7 @@ mod left_over;
 mod link;
 mod link_pace;
 mod link_start;
+mod login_item;
 mod notify;
 mod opened;
 mod opened_devices;

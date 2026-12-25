@@ -145,8 +145,15 @@ Dependency rule: arrows point **down to `bw-core`** only. Adapters depend on
 `bw-core` and receives adapters as trait objects at startup. `bw-rpc` depends
 on `bw-app`. The composition root (`bw-engine`) is the only library crate that
 depends on every adapter; the `bitwired` binary, the CLI's `--standalone`
-mode, and the mobile shells embed it. `cargo-deny` and a
-`cargo xtask check-layers` lint enforce this.
+mode, and the mobile shells embed it. One adapter is an executable's own:
+`bw-integrate`, Bitwire's place in the OS outside its folders (the login
+item), which the desktop shell alone may depend on, directly or through
+another crate: `bitwired`, the CLI and the composition root may not, as
+they have no login item (A-150). `check-layers` names each executable
+allowed an adapter with that adapter, so a new one is named by the change
+that needs it, and refuses every other crate's edge to that adapter; as
+nothing may depend on an executable, none reaches it through another.
+`cargo-deny` and a `cargo xtask check-layers` lint enforce this.
 
 ## 4. Repository layout
 
@@ -170,6 +177,7 @@ bitwire/
 │   ├── bw-adapter-fs/        StoragePort: preallocation, sparse, rename; DrivesPort
 │   ├── bw-adapter-digest/    VerifyPort: MD5, SHA-1, SHA-256, SHA-512, BLAKE3
 │   ├── bw-adapter-os/        CredentialPort, NotifyPort, PowerPort, NetEnvPort per OS
+│   ├── bw-integrate/         the OS login item per system, for the desktop shell
 │   ├── bw-plugin-host/       Wasmtime host, WIT bindings, capability broker (v0.2)
 │   └── bw-testkit/           fake ports, fault-injecting HTTP server, fixtures
 ├── bins/
@@ -3152,6 +3160,115 @@ deltas rather than full snapshots:
   link or file, and the start shows the window or opens its links and files
   as any second start does, on the main thread. Its files on another host
   are told to the main window while the first showing is still to come.
+- Launch at login (FEATURES F-5.1 *Startup*): the system's own login item,
+  with no setting and no copy, so a change made in the system's settings
+  shows. The port's `status()` reads it each time it is asked: `off`, `on`,
+  or `needsApproval`. The shell's `system_view` command answers the Settings
+  view's `system` part, `{ launchAtLogin: { state } }`, read afresh each
+  time the view is built, with the typed refusal in place of `{ state }`
+  when the item cannot be read. `set_launch_at_login { isOn }` changes it
+  and answers the state read back, and `open_login_items` opens the
+  system's Login Items settings, which only macOS has (`unavailable`
+  elsewhere). Not yet: no window calls them; the Settings row and the
+  welcome flow's step come with W5 (FEATURES F-5.1).
+  `bw-integrate` builds each system's item over a small port (the autostart
+  files, the registry values, the service), so its rules are tested on
+  every system; the system calls under the ports are thin. A refusal writes
+  nothing and is typed: `{ kind }` with `appImageUnknown`,
+  `unwritablePath`, `unavailable`, `keptOff`, or `failed` with its
+  `operation` (`read`, `write`, `remove`, `findProgram`) and the system's
+  `reason`, which names no path. The window words it.
+  - A debug build has its own item, so it never takes over the installed
+    app's: `Bitwire (dev)` where a name shows and as the `Run` value,
+    `bitwire-dev.desktop`, and on macOS the bundle id with `.dev`. The
+    shell's `names` makes that choice on every system, and is tested.
+  - At start, an item that is on is rewritten only when the program it
+    names no longer exists (an AppImage moved, an update installed
+    elsewhere): `fs::exists` answers `Ok(false)`. A stat error is not
+    "gone", and keeps it. One naming another copy that exists is left
+    alone, so a stray copy started once does not take over the person's
+    item; the shell writes `bitwire: info login_item.refresh
+    outcome=rewritten` or `outcome=other_copy`, and on a failure `bitwire:
+    warn login_item.refresh outcome=failed kind=<kind>` (`kept_off`,
+    `failed`, …), each naming no path and no reason: a fixed text written
+    through `logged` (F-7.3). An item whose program
+    cannot be read back (not quoted as Bitwire writes it) is left alone, and
+    a start with no item writes none.
+  - The program the item names is the running one. After a package
+    upgrade Linux gives it as `<path> (deleted)`. A path that ends so is
+    first taken as given, since a real file can bear that name; only when
+    nothing is at it is the suffix taken off, naming the upgraded program
+    in the same place. Whichever path is named must be a program this user
+    may run (a regular file, not a link, executable, owned by the user or
+    root); otherwise turning it on is refused, `failed` with `findProgram`
+    (A-150).
+  - Linux: an XDG autostart entry, `bitwire.desktop` in
+    `$XDG_CONFIG_HOME/autostart` (`~/.config/autostart` when that is unset,
+    empty, or relative; no item with no absolute `$HOME` either), written
+    under a hidden name, synced, and renamed over the old one. Whatever is
+    at the hidden name goes first, and the file there is made new, so a
+    link planted at it is never followed. Its `Exec`
+    is the program, quoted as one argument by the Desktop Entry rules, then
+    `--hidden`. Run from an AppImage (the package type the bundler marks in
+    the program, or a program under `<temp>/.mount_*`), it names
+    `$APPIMAGE`, never the program in the mount, which is gone once it is
+    unmounted. With `$APPIMAGE` unset, empty, relative, or inside the
+    mount, turning it on is refused with `appImageUnknown`. `$APPIMAGE`
+    alone makes no AppImage, since a program an AppImage starts inherits
+    it; `bw-integrate` decides
+    that, from what the shell gathers. An entry a desktop turned off
+    (`Hidden=true`, `X-GNOME-Autostart-enabled=false`) reads `off`. deb and
+    rpm leave the entry on removal: one naming a missing program does
+    nothing. Flatpak and Snap are out of scope: inside either sandbox the
+    entry would land in the app's private config and never run.
+  - Windows: the value named for the product (`Bitwire`) under
+    `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, holding
+    `"<program>" --hidden`. Only `HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND)`
+    means no such key or value; every other error is an error, never `off`.
+    Task Manager's Startup apps page turns an item off with a value of the
+    same name under `…\Explorer\StartupApproved\Run` whose first byte is
+    odd (from third-party descriptions, not Microsoft's documentation;
+    unverified, TODO); that reads `off`, and is the person's own choice.
+    Turning the item on here writes the `Run` value and removes that mark,
+    when there is one. When Windows refuses the removal (a policy, say) and
+    the item then reads `off`, the answer is `keptOff`: the `Run` value
+    stays, so Task Manager lists the item for the person to turn on there.
+    A refused removal of a mark that runs the item is no failure. Turning
+    it off removes the value, then the mark, when there is one; with the
+    value gone the item is off, so a mark Windows keeps changes nothing.
+    The status has three states, not a fourth `blocked` (P-110). The mark
+    itself is read, and reads `off`; what a read cannot prove is whether
+    removing it would be refused, and nothing here probes by writing. Two
+    reads that write nothing could suggest it, a write-access open of
+    `StartupApproved\Run` and the `DisableCurrentUserRun` policy, but
+    neither is used, and neither has run on Windows. So a refusal shows
+    only as `keptOff` right after the attempt, and a later read gives plain
+    `off`. The NSIS uninstaller removes the
+    `Run` value unless it runs for an update, and the MSI removes it on
+    removal but not in an upgrade (`windows/login_item.wxs`, a deferred
+    `reg.exe delete` run as the user, with a component of its own so the
+    fragment is linked through `componentRefs`, as `notifications.wxs` is).
+  - macOS: a launch agent bundled with the app,
+    `Contents/Library/LaunchAgents/<bundle id>.login.plist`, registered
+    through `SMAppService.agent(plistName:)` (macOS 13 and later, NFR-C1).
+    Its `BundleProgram` names the app's executable inside the bundle, with
+    `ProgramArguments` [that executable, `--hidden`], `RunAtLoad` true,
+    `KeepAlive` false, and `AssociatedBundleIdentifiers` [the bundle id],
+    so a login start keeps the window hidden (A-73). System Settings lists
+    it under General → Login Items → Allow in the Background. The status
+    maps `enabled` to `on`, `requiresApproval` (also what turning it off in
+    Login Items gives) to `needsApproval`, and `notRegistered` and
+    `notFound` to `off`. Turning it on registers whatever the status, so a
+    person who turned it off in Login Items is asked again. Registering an
+    item already registered, or removing one that is not, is no failure.
+    The service's error carries the `NSError`'s domain and code only, never
+    a description, which could name the bundle's path (A-150). A
+    moved app leaves nothing to rewrite, as `BundleProgram` is relative to
+    the bundle. Not yet: these rules are built against a fake, but the
+    binding, the plist and its two lock entries come in the change stacked
+    on this one; until then the shell answers `unavailable`. The bundle
+    sets no `minimumSystemVersion` yet, so that change also gives macOS
+    below 13 its `unavailable`, or raises the bundle's minimum to 13.
 - Bringing an open window forward (FEATURES F-5.1 *Settings*): the main,
   settings, and standalone add windows go through one activator. A request
   from inside the app, which holds focus (`⌘,` / `Ctrl+,`, the command
@@ -3986,6 +4103,7 @@ and where each value comes from.
 | Serialization  | `serde`, `schemars`                  | API schema generation                        |
 | Unicode properties | `icu_properties` 2.4 with its compiled data (Unicode 18.0.0) | General_Category, Canonical_Combining_Class, Joining_Type, Extended_Pictographic, and Grapheme_Cluster_Break for the rule for invisible characters (§12.3), from the Unicode Consortium's ICU4X, already built in through `idna`; `api/text-rule.json` carries each of them to the front end, which uses none of its JavaScript engine's own `\p{…}` classes for the rule, so both read one Unicode version |
 | OS notifications | `objc2-user-notifications` 0.3 (macOS), `windows` 0.62 with `windows-registry` 0.6 (Windows), `zbus` 5 on `org.freedesktop.Notifications` (Linux) | Posted by the shell, which outlives a hidden window. Buttons and click activation: on macOS from the banner and Notification Center; on Linux wherever the notification server shows actions; on Windows from the toast and the Action Center. Windows hands an activation from the Action Center only to a registered COM activator ("Activating toast notifications from desktop apps", Microsoft Learn), so at each start the shell registers for the current user, as the Windows App SDK does for unpackaged apps: an AppUserModelID of its own (the bundle identifier with `.notifications`, `.notifications.debug` for debug builds) whose `CustomActivator` names a class whose `LocalServer32` is the running executable, and it registers that class with `CoRegisterClassObject`. Nothing depends on the installers' Start menu shortcut, so a build that was never installed notifies the same. macOS and Windows (`ToastNotifier.Setting`) report whether notifications are on; Linux cannot. `tauri-plugin-notification` has actions on mobile only |
+| Login item     | An XDG autostart entry (Linux), `windows-registry` 0.6 (Windows), a bundled launch agent through `SMAppService.agent` (macOS; its binding not yet built) | Each system's own item, written by Bitwire with no plugin: `tauri-plugin-autostart`'s macOS mechanisms are a LaunchAgent it writes to `~/Library/LaunchAgents` or AppleScript, not a bundled agent that Service Management registers, and its Linux fallback names the program inside an AppImage's mount |
 | Clipboard      | `objc2-app-kit` (macOS), `windows-sys` (Windows), `x11rb` with XFixes, `wl-clipboard-rs` on data-control, and GTK (Linux) | A change signal from the system on each: the change counts of macOS and Windows, XFixes selection events, data-control `selection` events, and GTK's owner-change while focused where the compositor has no data-control; the `NSPasteboard` detect methods before a macOS read |
 
 **OS notifications after Bitwire quits.** A notification stays in the

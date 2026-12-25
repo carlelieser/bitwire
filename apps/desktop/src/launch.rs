@@ -12,9 +12,9 @@ use crate::activation::{self, Activation};
 use crate::add::{self, Destination, Offer, Pending};
 use crate::{logged, opened, refusals, window};
 
-/// Starts the app with no window, to the tray, as a login item does; the
-/// tree's one spelling of it.
-pub const HIDDEN: &str = "--hidden";
+/// Starts the app with no window, to the tray, as a login item does: the
+/// tree's one spelling of it, the login item's own argument.
+pub use bw_integrate::login_item::HIDDEN;
 
 /// Ends the shell's own flags: what follows is never one.
 const END_OF_FLAGS: &str = "--";
