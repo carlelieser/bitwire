@@ -1,5 +1,6 @@
 // Toast state (FEATURES §5.1 "Feedback components"): at most three stacked,
-// each lasting five seconds unless hovered or focused.
+// each lasting five seconds unless hovered or focused; one without an action
+// never pushes out one with an action (Undo, Download).
 
 export const TOAST_MS = 5000;
 export const MAX_TOASTS = 3;
@@ -26,6 +27,8 @@ interface Countdown {
 
 export class ToastQueue {
   private visible: Toast[] = [];
+  /** Toasts without an action, held while three with one show. */
+  private waiting: Toast[] = [];
   private countdowns = new Map<number, Countdown>();
   private listeners = new Set<() => void>();
   private nextId = 1;
@@ -39,15 +42,22 @@ export class ToastQueue {
     return () => this.listeners.delete(listener);
   }
 
-  /** The oldest toast makes room when three are already showing. */
+  /**
+   * When three are already showing, the oldest without an action makes
+   * room, else the oldest. One without an action never pushes out one with
+   * an action: it waits, and shows once one goes.
+   */
   show(spec: ToastSpec): number {
     const toast = { ...spec, id: this.nextId++ };
-    for (const oldest of this.visible.slice(0, this.visible.length - MAX_TOASTS + 1)) {
-      this.remove(oldest.id);
+    if (this.visible.length >= MAX_TOASTS) {
+      const room = this.visible.find((shown) => shown.action === undefined) ?? (spec.action === undefined ? undefined : this.visible[0]);
+      if (room === undefined) {
+        this.waiting = [...this.waiting, toast];
+        return toast.id;
+      }
+      this.remove(room.id);
     }
-    this.visible = [...this.visible, toast];
-    this.countdowns.set(toast.id, { remaining: TOAST_MS, startedAt: null, handle: null, holds: new Set() });
-    this.run(toast.id);
+    this.add(toast);
     this.notify();
     return toast.id;
   }
@@ -65,6 +75,12 @@ export class ToastQueue {
 
   dismiss(id: number): void {
     this.remove(id);
+    this.waiting = this.waiting.filter((toast) => toast.id !== id);
+    const [next, ...rest] = this.waiting;
+    if (next !== undefined && this.visible.length < MAX_TOASTS) {
+      this.waiting = rest;
+      this.add(next);
+    }
     this.notify();
   }
 
@@ -86,6 +102,12 @@ export class ToastQueue {
     if (countdown.holds.size === 0 && countdown.handle === null) {
       this.run(id);
     }
+  }
+
+  private add(toast: Toast): void {
+    this.visible = [...this.visible, toast];
+    this.countdowns.set(toast.id, { remaining: TOAST_MS, startedAt: null, handle: null, holds: new Set() });
+    this.run(toast.id);
   }
 
   private run(id: number): void {
