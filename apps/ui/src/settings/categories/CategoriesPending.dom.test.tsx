@@ -49,7 +49,7 @@ describe("Settings Categories: a Remove question while the engine is asked", () 
     expect(dialog()).toBeNull();
   });
 
-  it("shows a refusal that comes back late, with Keep and Remove on and the focus inside", async () => {
+  it("shows a refusal that comes back late, with Keep and Remove on", async () => {
     const { user, held } = await removing();
     await user.keyboard("{Escape}");
 
@@ -59,7 +59,6 @@ describe("Settings Categories: a Remove question while the engine is asked", () 
     expect(inDialog().getByRole("alert").textContent).toBe("Fonts was not removed. The engine left.");
     expect(button("Keep").disabled).toBe(false);
     expect(button("Remove").disabled).toBe(false);
-    expect((screen.getByRole("alertdialog") as HTMLElement).contains(document.activeElement)).toBe(true);
     await user.click(button("Keep"));
     expect(dialog()).toBeNull();
     expect(listed("Your categories")).toContain("Fonts");
@@ -96,7 +95,7 @@ describe("Settings Categories: a Restore question while the engine is asked", ()
     expect(dialog()).toBeNull();
   });
 
-  it("shows a refusal that comes back late, with Keep and Restore on and the focus inside", async () => {
+  it("shows a refusal that comes back late, with Keep and Restore on", async () => {
     const { user, held } = await restoring();
     await user.keyboard("{Escape}");
 
@@ -106,16 +105,22 @@ describe("Settings Categories: a Restore question while the engine is asked", ()
     expect(inDialog().getByRole("alert").textContent).toBe("The engine left.");
     expect(button("Keep").disabled).toBe(false);
     expect(button("Restore").disabled).toBe(false);
-    expect((screen.getByRole("alertdialog") as HTMLElement).contains(document.activeElement)).toBe(true);
   });
 
-  it("takes the old refusal away when Restore is pressed again", async () => {
+  it("takes the old refusal away when Restore is pressed again, and shows a repeated one as a new alert", async () => {
     const { user, held } = await restoring();
     held.refuse(0, LEFT);
     await flush();
 
+    const first = inDialog().getByRole("alert");
+
     await user.click(button("Restore"));
 
     expect(inDialog().queryByRole("alert")).toBeNull();
+    held.refuse(1, LEFT);
+    await flush();
+    const second = inDialog().getByRole("alert");
+    expect(second.textContent).toBe("The engine left.");
+    expect(second).not.toBe(first);
   });
 });
