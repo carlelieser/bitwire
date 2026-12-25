@@ -2,10 +2,10 @@
 // `EngineMethods` is the generated client's own shape, so a method or a
 // parameter the schema adds or changes fails the type check here.
 
-import type { EngineApi, EngineStatus, FreeSpaceResult, HelloResult, JobErrorView, JobListParams, JobsResult, JobView, PreviewInput, QueueView, SettingsView } from "../engine/rpc.gen";
+import type { EngineApi, EngineStatus, HelloResult, JobErrorView, JobListParams, JobsResult, JobView, PreviewInput, QueueView, SettingsView } from "../engine/rpc.gen";
 import { itemsOf } from "../categories/list";
 import { categoryFolder } from "../category/match";
-import { categoryFields } from "./categories";
+import { categoryFields, regainCategories } from "./categories";
 import { EventBus } from "./events";
 import { checkPluginValues, probePlugins } from "./fakeAddPlugins";
 import { removeResult, skippedAmong, skipsOf } from "./fakeBulk";
@@ -32,8 +32,8 @@ import { FakePlugins } from "./fakePlugins";
 import { MAIN_PLUGIN_METHODS } from "./pluginMethods";
 import { type Placed, sortedOrKept } from "./fakePaths";
 import { probeWaitMs } from "./probes";
+import { freeSpace } from "./fakeSpace";
 import { failFirstReads } from "./failedReads";
-import { refused } from "./refusals";
 import type { Scenario } from "./scenario";
 import { Simulation } from "./simulation";
 import { PREVIEW_ONLY_MARKER } from "./marker";
@@ -41,8 +41,6 @@ import { PREVIEW_ONLY_MARKER } from "./marker";
 export type EngineMethods = { [Name in keyof EngineApi]: EngineApi[Name] };
 
 const VERSION = "0.1.0-preview";
-
-const VOLUME = "Macintosh HD";
 
 export class FakeEngine implements EngineMethods {
   /** Carried by every fake engine, so a release build that bundles one holds the marker and fails (`vite.config.ts`). */
@@ -255,7 +253,7 @@ export class FakeEngine implements EngineMethods {
     return (id) => ids.has(id);
   }
 
-  fsFreeSpace: EngineApi["fsFreeSpace"] = async () => this.freeSpace();
+  fsFreeSpace: EngineApi["fsFreeSpace"] = async () => freeSpace(this.space);
 
   queueList = async () => ({ queues: this.queues.list() });
   queueCreate: EngineApi["queueCreate"] = async (params) => this.queues.create(params);
@@ -266,23 +264,13 @@ export class FakeEngine implements EngineMethods {
   queueMove: EngineApi["queueMove"] = async (params) => ({ queues: this.queues.move(params) });
 
   settingsGet = async (): Promise<SettingsView> => this.settings.get();
-  settingsPatch: EngineApi["settingsPatch"] = async (params = {}) => this.regainCategories(this.settings.patch(params));
-  settingsReset: EngineApi["settingsReset"] = async (params = {}) => this.regainCategories(this.settings.reset(params.keys));
+  settingsPatch: EngineApi["settingsPatch"] = async (params = {}) => regainCategories(this.jobs, this.settings.patch(params));
+  settingsReset: EngineApi["settingsReset"] = async (params = {}) => regainCategories(this.jobs, this.settings.reset(params.keys));
 
   historyCountExpired: EngineApi["historyCountExpired"] = async ({ retention }) => countExpired(this.jobs.all(), retention, this.now, this.clockWatch);
 
   eventsSubscribe: EngineApi["eventsSubscribe"] = async () => ({ subscription: 1 });
   eventsUnsubscribe: EngineApi["eventsUnsubscribe"] = async () => null;
-
-  /** Hands each job whose category is gone back to the rules, as the engine does when a category is removed; answers `view`. */
-  private regainCategories(view: SettingsView): SettingsView {
-    const categories = this.jobs.categories();
-    const isGone = (entry: JobView) => !categories.some((category) => category.id === entry.category);
-    for (const entry of this.jobs.all().filter(isGone)) {
-      this.jobs.change(entry.id, categoryFields(undefined, entry, categories));
-    }
-    return view;
-  }
 
   /** Where a previewed row goes, as an add would place it: by its category, from its own, else its name and the type its probe found. */
   private previewPlace(queue: string, row: PreviewInput): Placed {
@@ -299,12 +287,5 @@ export class FakeEngine implements EngineMethods {
       return undefined;
     }
     return categoryFolder(category, itemsOf(view["categories.builtin"], view["categories.user"]), view["storage.default_dir"]);
-  }
-
-  private freeSpace(): FreeSpaceResult {
-    if (this.space.kind === "unreadable") {
-      throw refused({ kind: "storage", storage: "other" }, "free_space failed: the volume could not be read");
-    }
-    return { freeBytes: this.space.freeBytes, volume: VOLUME };
   }
 }
