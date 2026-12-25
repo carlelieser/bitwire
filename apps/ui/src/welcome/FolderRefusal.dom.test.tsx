@@ -100,4 +100,19 @@ describe("the field's refusal", () => {
     expect(alerts[0]?.closest(".welcome-refused")).not.toBeNull();
     expect(folderField().getAttribute("aria-describedby")).toBeNull();
   });
+
+  it("goes as soon as another write starts, not when its answer comes", async () => {
+    const { engine, press } = await openFlow();
+    await press("Get started");
+    await chooseFolder();
+    refuse(engine, { kind: "invalid_input" }, "not a folder");
+    await press("Done");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    engine.settingsPatch = () => new Promise(() => undefined);
+
+    await press("Skip setup");
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(folderField().getAttribute("aria-describedby")).toBeNull();
+  });
 });
