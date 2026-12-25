@@ -30,6 +30,7 @@ const NAMED: &[(&str, Layer)] = &[
     ("bw-testkit", Layer::TestSupport),
     ("bw-engine", Layer::Composition),
     ("bw-plugin-host", Layer::Adapter),
+    ("bw-integrate", Layer::Adapter),
     ("xtask", Layer::Tooling),
 ];
 
@@ -37,6 +38,14 @@ const PREFIXED: &[(&str, Layer)] = &[("bw-adapter-", Layer::Adapter), ("bw-store
 
 /// Folders whose crates are executables: `bins/` and the app shells in `apps/`.
 const BINARY_DIRS: &[&str] = &["bins", "apps"];
+
+/// Each executable that may use an adapter itself, not through the
+/// composition root, with that adapter: the desktop shell writes Bitwire's
+/// place in the OS, its login item (A-102 A9, A-150). The adapter is that
+/// executable's alone: no other crate may depend on it, the composition
+/// root included, so none reaches it through another crate either (nothing
+/// may depend on an executable).
+const BINARY_ADAPTERS: &[(&str, &str)] = &[("bitwire-desktop", "bw-integrate")];
 
 const ALLOWED: &[(Layer, &[Layer])] = &[
     (Layer::Core, &[]),
@@ -160,7 +169,10 @@ fn check_package(package: &Package, layers: &Layers<'_>) -> Vec<Violation> {
 
 fn check_dependency(origin: &Origin<'_>, dependency: &Dependency, layers: &Layers<'_>) -> Option<Violation> {
     match layers.get(dependency.name.as_str()) {
-        Some(&target) if !is_allowed(origin.layer, target, dependency.is_dev()) => {
+        Some(_) if is_binary_adapter(origin, &dependency.name) => None,
+        Some(&target)
+            if is_reserved(&dependency.name) || !is_allowed(origin.layer, target, dependency.is_dev()) =>
+        {
             Some(Violation::ForbiddenEdge {
                 from: origin.name.to_owned(),
                 from_layer: origin.layer,
@@ -180,6 +192,15 @@ fn check_dependency(origin: &Origin<'_>, dependency: &Dependency, layers: &Layer
 fn is_allowed(from: Layer, to: Layer, is_dev: bool) -> bool {
     let is_test_support = is_dev && to == Layer::TestSupport;
     is_test_support || lookup(ALLOWED, from).is_some_and(|allowed| allowed.contains(&to))
+}
+
+fn is_binary_adapter(origin: &Origin<'_>, dependency: &str) -> bool {
+    origin.layer == Layer::Binary && BINARY_ADAPTERS.contains(&(origin.name, dependency))
+}
+
+/// An adapter only its own executable may use.
+fn is_reserved(dependency: &str) -> bool {
+    BINARY_ADAPTERS.iter().any(|(_, adapter)| *adapter == dependency)
 }
 
 fn is_forbidden_external(layer: Layer, dependency: &str) -> bool {

@@ -1,0 +1,27 @@
+[package]
+name = "bw-integrate"
+description = "Bitwire's place in the OS: the login item on Linux, Windows, and macOS."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+# No doc examples to run (CONTRIBUTING.md, Tests).
+doctest = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-registry = "0.6"
+windows-result = "0.4"
+
+[dev-dependencies]
+serde_json = "1"
+tempfile = "3"
+
+[lints]
+workspace = true
