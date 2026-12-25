@@ -18,7 +18,10 @@ async function typeOver(session: Session, text: string) {
   await session.user.type(field(NAME), text);
 }
 
-const heading = () => within(asked() as HTMLElement).getByRole("heading").textContent;
+const heading = () => {
+  expect(asked()).not.toBeNull();
+  return within(asked() as HTMLElement).getByRole("heading").textContent;
+};
 
 describe("a + or − press after a number was typed", () => {
   it("commits the typed number on + without stepping it, and asks about it", async () => {
