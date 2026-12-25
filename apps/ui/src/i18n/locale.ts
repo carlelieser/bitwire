@@ -5,6 +5,7 @@ import sources, { isStrict } from "virtual:bitwire-catalogue";
 
 import { type Catalogue, type CatalogueChoice, createCatalogue, SOURCE_LOCALE } from "./catalogue";
 import type { MessageArgs } from "./formats";
+import type { Sentence } from "./sentence";
 
 /** Locales whose text reads right to left; the window mirrors for them. */
 const RIGHT_TO_LEFT: ReadonlySet<string> = new Set(["ar-XB"]);
@@ -37,7 +38,12 @@ export function startLocale(choice: CatalogueChoice, root: HTMLElement): void {
   root.dir = directionOf(choice.locale);
 }
 
-/** The message `id` in the window's language, with `args` placed in it. */
+/** The message `id` in the window's language, with `args` placed in it; the text holds no direction marks (P-125). */
 export function message(id: string, args?: MessageArgs): string {
   return active.format(id, args);
+}
+
+/** As `message`, with each value placed in it kept apart, for the page to show in its own direction run (P-125). */
+export function sentence(id: string, args?: MessageArgs): Sentence {
+  return active.sentence(id, args);
 }

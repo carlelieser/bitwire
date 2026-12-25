@@ -93,7 +93,22 @@ async fn an_input_given_twice_in_one_call_counts_once() {
     assert_eq!(once.expect("add").jobs.len(), 1);
 
     let both = fixture.engine.add_all(twice(), OnDuplicate::Add).await;
-    assert_eq!(both.expect("add").jobs.len(), 2);
+    assert_eq!(both.expect("add").jobs.len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn add_again_on_both_rows_of_a_link_that_is_a_job_makes_one_more() {
+    let (fixture, _) = with_one_job().await;
+    let twice = vec![download(URL), download(URL)];
+
+    let added = fixture
+        .engine
+        .add_all(twice, OnDuplicate::Add)
+        .await
+        .expect("add");
+
+    assert_eq!(added.jobs.len(), 1);
+    assert_eq!(inputs(&fixture).await, [URL, URL]);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 8)]

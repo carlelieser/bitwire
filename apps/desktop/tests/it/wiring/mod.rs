@@ -7,10 +7,20 @@
 //! assertion instead of leaving the test waiting.
 
 mod added;
+mod count;
+mod defaults_guard;
+mod engine_exit;
+mod installing;
+mod kept_turn;
 mod limits;
+mod limits_paused;
 mod logged_lines;
 mod plugins;
+mod restarting;
+mod resynced;
 mod support;
+mod unknown_setup;
+mod updating;
 
 use std::sync::Arc;
 

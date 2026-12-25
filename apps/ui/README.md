@@ -35,6 +35,9 @@ with these query parameters:
 | `add` | `1` opens the add dialog | off |
 | `skip` | `1` starts with *Skip the add dialog* on | off |
 | `text` | What the add window starts with, as the Dock icon or the tray would send it | empty |
+| `empty`, `elsewhere` | A list a start was given, by file name, that has no link (`empty`) or whose every link is on another host (`elsewhere`): the main window shows one toast for each. Repeat for more | none |
+| `not-unicode` | For one start, how many of its files had a path that isn't valid text: the main window shows one toast for it. Repeat it for more starts (`&not-unicode=1&not-unicode=2`) | none |
+| `pick` | `not-unicode`: every folder pick and **Install from file…** answers that the chosen path isn't valid text | off |
 | `locale` | `en-US`, or a test locale: `en-XA` (accented, 40% longer, bracketed) or `ar-XB` (right to left) | `en-US` |
 
 Example: `/preview.html?window=main&scenario=low-space&theme=dark&view=state:waiting&add=1`.
@@ -43,11 +46,13 @@ Every load starts from empty browser storage, so an address always shows the sam
 thing. The add dialog is probed with fake links: a link containing `big` is
 4.7 GB, `huge` 40 GB, `small` 3 MB, `unknown-size` has no size; `broken`
 answers 404, `unresolvable` has a host that does not resolve, `untrusted` has a
-certificate that is not trusted, `needs-cookie` answers 403 until the probe sends a cookie, `needs-sign-in` answers 401 until it sends a sign-in, `host-busy` is answered `connections_in_use` for the host's limit and `all-busy` for the global limit, each after the engine's 5 s wait, as a probe is while those connections stay in use, `host-quiet` is answered `host_busy` at once with a `retryAt` 30 s ahead, as one is while the host is quiet, `unsupported` is refused when added, `keychain-locked` is refused as an engine whose keychain is locked refuses an add with cookies, and `keychain-unreadable` as one whose keychain holds the key in a form it can't read; a checksum no algorithm recognizes is refused as `invalid_input`. The fake engine refuses as the real one
+certificate that is not trusted, `needs-cookie` answers 403 until the probe sends a cookie, `needs-sign-in` answers 401 until it sends a sign-in, `host-busy` is answered `connections_in_use` for the host's limit and `all-busy` for the global limit, each after the engine's 5 s wait, as a probe is while those connections stay in use, `host-quiet` is answered `host_busy` at once with a `retryAt` 30 s ahead, as one is while the host is quiet, `unsupported` is refused when added, a link that starts with two slashes in either direction (a file on a share) is refused before it is probed, and `fs.freeSpace` gives no figure for a folder that starts so, `keychain-locked` is refused as an engine whose keychain is locked refuses an add with cookies, and `keychain-unreadable` as one whose keychain holds the key in a form it can't read; a checksum no algorithm recognizes is refused as `invalid_input`. The fake engine refuses as the real one
 does, with the same codes, data, and wording: renaming a download to another's
-name, moving one to a folder with `read-only` in its path or renaming
-`paused-all.bin`, which sits in such a folder, and setting the download folder
-to a path with `missing` or `read-only` in it. `job.previewNames` treats a finished download as a file of its name in its folder, an unfinished one as holding its name, and `Documents` as a folder, so a name typed in the add dialog shows each outcome. Request options given to `job.add`, `job.probe`, and
+name, moving one to a folder with `missing`, `a-file` or `read-only` in its
+path (refused by the folder's rule), renaming `paused-all.bin`, which sits in
+a `read-only` folder, adding into a folder with `inside-torrent` in its path
+(a torrent's folder, naming the first download), and setting the download
+folder to a path with `missing` or `read-only` in it. `job.previewNames` treats a finished download as a file of its name in its folder, an unfinished one as holding its name, and `Documents` as a folder, so a name typed in the add dialog shows each outcome. Request options given to `job.add`, `job.probe`, and
 `job.update` (shared, or an entry's own) are checked by the engine's rules
 and refused with its words, `data.field`, and `data.path`; shared cookies,
 headers, referrer, or sign-in that links of two sites would take are refused,
@@ -77,13 +82,22 @@ Scenarios (`src/preview/scenario.ts`):
 | `search-filter` | The Filter popover over the busy variant: four downloads flip between running and paused ten times a second, so a state filter lists and drops them at each flip and reads nothing (`bitwirePreview.engine.queryReads`), and three running downloads have no known size, which a size filter leaves out. Queued reports are in the Work queue |
 | `search-reconnects` | The `search` scenario with the engine going away after 10 s and answering the first reconnect |
 | `file-conflicts` | Name clashes: four failed downloads, one for each way a name stops a job (`report.pdf` skipped, `budget.xlsx` stopped by Fail, `appeared-while-fetching.zip` whose file has gone since, `folder-in-the-way.zip` held by a folder); the finished `report.pdf` and `budget.xlsx` still hold their names, so **Retry** fails them again until one is renamed; `photo.png`, whose file another download replaced (no Reveal, no Open). `annual-report.pdf`, running with Overwrite (its Detail pane says it replaces a file). The setting is Skip, so an add dialog row named `report.pdf` is left out with a toast, and with **Overwrite** it replaces it |
+| `proxies` | Settings → Proxies (`window=settings&section=proxies`) at its defaults: Mode is System, which the engine does not read yet, so its line says downloads connect directly. The fake engine refuses as the real one does: Manual with no host or port (the section holds the choice and says what is missing), a host that is not one, a port outside 1 to 65535, a blocked port such as 6000 or 25, a bypass line that is none of the four forms, and more than 256 bypass entries |
+| `proxies-manual` | Settings → Proxies with a SOCKS5 proxy set in the window: Type, Host, Port, Resolve DNS through proxy, and a Bypass list of a host, a *.domain, and a range |
+| `proxies-policy` | Settings → Proxies with the managed policy fixing the mode, the proxy, and the bypass list: every control is disabled and says the organization's policy sets it |
+| `proxies-variable` | Settings → Proxies with a variable setting the mode to None: the other rows are hidden, and Mode says which variable sets it |
+| `proxies-variable-manual` | Settings → Proxies with a variable setting the mode to Manual while no host or port is set: Mode is disabled, Host and Port are editable, and the section saves the two together once both are valid |
 | `conflict-setting-stored` | Settings → Downloads with **When a file already exists** on Overwrite, set in the window |
 | `conflict-setting-variable` | The same setting fixed to Skip by a variable, so the window cannot change it; `policy-locked` fixes it to Fail |
 | `conflict-setting-overwrite-variable` | The same setting fixed to Overwrite by a variable: the note shows, and no question is asked |
 | `history-retention` | Settings → Downloads with **Keep history** on Forever over 12 finished downloads (1 to 400 days old): 30 days removes 7 and asks first, 5 items removes 7, 500 items removes none and is set at once; `0`, `1.5`, and `36501` days are refused |
 | `history-retention-stored` | The same with **Keep history** at 400 days: 399 days removes 1 and asks, 500 days removes none |
+| `settings-held` | The `history-retention` scenario with an engine that takes 6 s to answer every settings change, removal, re-download and queue deletion, so a confirmation that waits on it (**Keep history**, any section's **Restore defaults**, **Reset all settings**, **Clear completed**, an overwrite, a skipped certificate check, a category's **Remove**, a download's **Remove** or **Re-download**, a queue's **Delete**) can be seen waiting |
 | `history-retention-clock` | The engine still watching the computer's clock: 30 days asks with 7 removed now and 3 more later, 401 days with none now and 3 later |
 | `history-retention-variable` | **Keep history** fixed to 30 days by a variable, so the window cannot change it; `policy-locked` fixes it to 90 days |
+| `proxy-not-set` | Manual proxy mode with no host or port, set in the window: `proxy-not-set.iso` failed on it (row "Failed · proxy not set", the alert with **Open proxy settings**), and `proxy-not-set-retrying.iso` waits to retry |
+| `proxy-refusal` | A manual HTTP proxy set in the window: `refused-403-http.iso` failed with a 403 on an `http` link and its alert adds "Your proxy may be the one refusing."; `refused-403-https.iso` and `gone-410-http.iso` do not; Settings → Proxies at System or None takes the sentence away at once |
+| `proxy-not-set-policy` | The same with the mode set by the managed policy: the alert says the organization's settings turned it on |
 | `empty` | No downloads, none ever added |
 | `welcome` | First run: the welcome flow over a data folder nobody has set up, every setting at its default; step 2 refuses a folder with `missing` or `read-only` in its path; finishing lands on All with its first-run empty state |
 | `welcome-engine-stops` | First run, and the engine stops 3 s in and does not come back: the flow stays, with the engine-stopped banner and **Restart engine** over it, until Start failed replaces it about 7 s later |
@@ -105,6 +119,7 @@ Scenarios (`src/preview/scenario.ts`):
 | `load-retry` | The first reads of what the list loads fail: the downloads once, the queues and the categories twice, the download history three times, the counts four times. The banner names one failure at a time, and each goes when a read of what it names answers (retries at 1, 2 and 4 s). A failure count is used up by any call of the same engine method, such as the Settings window's `settings.get`, so it holds for the main window opened alone |
 | `insecure-hosts-none`, `insecure-hosts-file`, `insecure-hosts-variable` | Settings > Advanced with no host skipping certificate checks, hosts from `config.toml`, and hosts a variable fixes |
 | `start-failed`, `start-failed-config`, `start-failed-newer`, `start-failed-policy` | The engine does not start; the second adds the default-settings action; the third says the data is newer, offers only **Check for updates**, and the check finds an update; the fourth says the organization's managed policy cannot be applied and to contact an administrator, with only **Restart engine** |
+| `start-failed-config-elsewhere` | As `start-failed-config`, but another window starts the engine just before **Start with default settings** is pressed: the settings are kept, the window joins the engine, and a toast says so (#462) |
 | `limit-custom` | The engine's download limit is 3 MB/s, which is no preset: the status bar says so and the speed limit window starts from it |
 | `limit-fixed` | A variable fixes the download limit at 2 MB/s, so every change is refused: the speed limit window, the status bar popover, and the palette say the variable sets it |
 | `limit-policy` | The managed policy fixes the download limit at 2 MB/s, so every change is refused: the speed limit window, the status bar popover, and the palette say "Set by your organization's policy." |
@@ -197,8 +212,12 @@ the repository root, one `.ftl` file per folder of `src` (`engine.ftl` for
 `message(id, args)` from `src/i18n`; never at a module's top level, since the
 window's language is set just before the first render. A value put on screen
 on its own (a name, path, host, or the engine's reason) goes through `Value`
-from the component layer; a value placed in a sentence is an argument, which
-Fluent sets apart as its own direction run. Numbers and dates passed as
+from the component layer; a value placed in a sentence is an argument. `message(id, args)` is
+plain text with no direction mark; a screen that shows a sentence with a value
+in it calls `sentence(id, args)` and renders it through `Prose`, which sets each
+value in its own direction run with an isolating element (`<bdi>`), so copied
+text carries no mark. A sentence a screen still shows through `message` alone is clean but its
+values share the sentence's direction run; moving it to `sentence` is the fix. Numbers and dates passed as
 arguments format in the system's region; counts use the message's plural
 forms. Dates show in the runtime's time zone: `DATETIME()` ignores `timeZone`,
 as Fluent's does, and no message uses it today. In development and tests a

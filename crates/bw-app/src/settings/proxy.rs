@@ -85,7 +85,9 @@ pub(super) const BYPASS: Key = Key {
     },
 };
 
-/// Manual mode needs the proxy's host and port.
+/// Manual mode needs the proxy's host and port. A change into this state
+/// is refused; a layer no change writes can set it, and the proxy fails
+/// closed.
 pub(super) fn conflict(settings: &Settings) -> Option<Conflict> {
     let keys = &settings.proxy;
     if keys.mode != ProxyMode::Manual {

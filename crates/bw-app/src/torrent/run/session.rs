@@ -63,7 +63,7 @@ impl Attempt<'_> {
         let job = swarm_job(self.id, tally, parts);
         // The record and the store were checked before the parts opened,
         // so a job that does not fit can only be a bug (A-89).
-        debug_assert!(job.check().is_ok(), "{job:?} does not fit its torrent");
+        debug_assert!(job.check().is_ok(), "job {} does not fit its torrent", self.id);
         let storage = std::sync::Arc::clone(&self.shared.storage);
         let session = joining.swarm.join(job, storage).await.map_err(protocol_failure)?;
         tally.rejoined();

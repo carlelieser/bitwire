@@ -4,6 +4,7 @@
 
 import { createEffect, createSignal, on } from "solid-js";
 
+import type { Problem } from "../engine/errors";
 import type { SettingSource } from "../engine/rpc.gen";
 import type { EngineSettingsStore } from "./engine";
 import type { Checked } from "./values";
@@ -47,7 +48,7 @@ export function fromFile(source: SettingSource | undefined): string | undefined 
 /** The list in effect, what is typed, and the host waiting for confirmation. */
 export function createHostEditor(engine: EngineSettingsStore) {
   const [text, setText] = createSignal("");
-  const [problem, setProblem] = createSignal<string>();
+  const [problem, setProblem] = createSignal<Problem>();
   const [asking, setAsking] = createSignal<string>();
   const hosts = () => engine.view()?.[INSECURE_HOSTS] ?? [];
   const clear = () => (setText(""), setProblem(undefined));
@@ -70,7 +71,14 @@ export function createHostEditor(engine: EngineSettingsStore) {
       setAsking("value" in checked ? checked.value : undefined);
     },
     cancel: () => setAsking(undefined),
-    add: async (host: string) => (await save([...hosts(), host])) && clear(),
+    /** Adds `host`; the refusal is the question's to show, so the row shows none. */
+    add: async (host: string) => {
+      const refusal = await engine.patch({ [INSECURE_HOSTS]: [...hosts(), host] });
+      if (refusal === undefined) {
+        clear();
+      }
+      return refusal;
+    },
     remove: (host: string) => void save(hosts().filter((listed) => listed !== host)),
   };
 }

@@ -5,7 +5,8 @@
 import { type Component, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
 
-import { FieldMessage } from "../components";
+import { FieldMessage, PluginText } from "../components";
+import type { FolderPicker } from "../shell";
 import { ChoiceControl, MultiChoiceControl } from "./ChoiceControls";
 import { ListControl, MapControl } from "./ListControls";
 import type { OptionsState } from "./options";
@@ -34,7 +35,7 @@ export interface ControlProps {
   onChange: (value: FieldValue) => void;
   onRetry: () => void;
   onPress: () => void;
-  chooseFolder: ((current: string) => Promise<string | null>) | undefined;
+  chooseFolder: FolderPicker | undefined;
 }
 
 const CONTROLS: Readonly<Record<FieldType, Component<ControlProps>>> = {
@@ -72,16 +73,20 @@ export function PluginField(props: PluginFieldProps) {
   return (
     <div class="bw-field plugin-field" data-type={props.field.type}>
       <Show when={!SELF_LABELLED.has(props.field.type)}>
-        <label for={props.inputId}>{props.field.label}</label>
+        <label for={props.inputId}>
+          <PluginText text={props.field.label} />
+        </label>
       </Show>
       <Show when={props.field.type === "info"}>
-        <p class="plugin-info">{props.field.label}</p>
+        <p class="plugin-info">
+          <PluginText text={props.field.label} />
+        </p>
       </Show>
       <Dynamic component={CONTROLS[props.field.type]} {...props} describedBy={describedBy()} isInvalid={props.message !== undefined} />
       <Show when={props.field.description}>
         {(text) => (
           <p id={hintId()} class="bw-field-message plugin-hint">
-            {text()}
+            <PluginText text={text()} />
           </p>
         )}
       </Show>

@@ -22,8 +22,12 @@ pub async fn run(app: &AppHandle, effect: &Effect) {
         }
         Effect::OpenJob { id } => with_file(app, id, job_file::open).await,
         Effect::RevealJob { id } => with_file(app, id, job_file::reveal).await,
-        Effect::Add { text } => add::window::open_in_main(app, text, Trigger::Notification)
-            .map_err(|error| format!("Bitwire can't open the add dialog: {error}.")),
+        Effect::Add { text } => add::window::open_in_main(
+            app,
+            &add::Offer::by_person(text),
+            &Activation::by(Trigger::Notification),
+        )
+        .map_err(|error| format!("Bitwire can't open the add dialog: {error}.")),
     };
     if let Err(cause) = done {
         complaint::show(app, &cause, Trigger::Notification);

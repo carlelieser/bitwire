@@ -65,6 +65,21 @@ The engine runs as a per-user background process and holds an exclusive lock
   unit or image sets (`--set engine.idle_exit=never` or
   `BITWIRE_ENGINE_IDLE_EXIT=never`).
 
+**Detached start.** An engine a client starts, the desktop app or the CLI,
+outlives the terminal the client was run from. On Unix its process calls
+`setsid()` between fork and exec, so it leads a session and a process group
+of its own with no controlling terminal, and its stdin is `/dev/null`; a
+failed `setsid` fails the start with its errno. `bitwired` keeps the default
+SIGHUP action, so one a person runs in a terminal still ends with it. On
+Windows it starts with `DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP` and
+`CREATE_BREAKAWAY_FROM_JOB`; a job object that does not allow breakaway
+refuses that start, and the client starts it again without breakaway,
+saying once on stderr that the engine ends when the job does. Stated
+limits: the engine does not leave the client's systemd scope or cgroup, so
+stopping that scope, or a logout policy that ends the user's processes,
+still stops it; and on Windows, inside a job that forbids breakaway,
+closing the job ends it.
+
 **Idle exit.** The engine is idle while no client is connected and it has
 no work. Work is a job that holds a queue slot (`Starting` through
 `PostProcessing`, `Waiting` for a retry or for the network included), a
@@ -90,8 +105,9 @@ not work. Seeding and scheduler windows (F-3.5) are work once built.
 - A connection counts as a client from the moment it is accepted, before
   `api.hello`, until it closes; a call in progress, such as `job.add`,
   keeps its connection open, so its work is stored before its client
-  stops counting. So any process of the same user that holds a connection
-  open keeps the engine running, whether or not it ever says hello.
+  stops counting. The engine closes a connection that has not completed
+  `api.hello` within 10 s (§9.2), so any process of the same user that
+  holds a connection open after its hello keeps the engine running.
 - The server decides between accepts and reads the client count last, so
   no connection is accepted once it has decided. A client still connecting
   then is refused: the endpoint is gone, or the connection the engine had
@@ -145,14 +161,35 @@ Dependency rule: arrows point **down to `bw-core`** only. Adapters depend on
 `bw-core` and receives adapters as trait objects at startup. `bw-rpc` depends
 on `bw-app`. The composition root (`bw-engine`) is the only library crate that
 depends on every adapter; the `bitwired` binary, the CLI's `--standalone`
-mode, and the mobile shells embed it. `cargo-deny` and a
-`cargo xtask check-layers` lint enforce this.
+mode, and the mobile shells embed it. One adapter is an executable's own:
+`bw-integrate`, Bitwire's place in the OS outside its folders (the login
+item), which the desktop shell alone may depend on, directly or through
+another crate: `bitwired`, the CLI and the composition root may not, as
+they have no login item (A-150). `check-layers` names each executable
+allowed an adapter with that adapter, so a new one is named by the change
+that needs it, and refuses every other crate's edge to that adapter; as
+nothing may depend on an executable, none reaches it through another.
+`cargo-deny` and a `cargo xtask check-layers` lint enforce this.
+
+Platform layer: `bw-private` makes folders, files and pipes owner-only, checks
+and repairs a folder already there, and reads each back; nothing else. It sits
+below Core, for operating-system primitives: it depends on no workspace crate,
+only std, `windows-sys` on Windows and `nix` (its `user` feature) on Unix;
+Core, the adapters, `bw-rpc`, the client layer, the composition root and the
+executables may depend on it (an executable may, as no edge to a crate that
+depends on nothing reaches past a layer), and `bw-engine`, `bw-crash` and the
+desktop shell do, for the data folder each checks itself (§9.1). What is
+owner-only, what
+becomes of a folder already there, and the Windows long-path prefix are pure
+functions in it, tested on every system. The `bw-core` domain crate itself
+stays free of I/O and does not use it.
 
 ## 4. Repository layout
 
 ```text
 bitwire/
 ├── crates/
+│   ├── bw-private/           Platform layer: owner-only folders, files and pipes, checked and read back
 │   ├── bw-core/              domain types, ports, state machines (no tokio, no I/O)
 │   ├── bw-app/               use cases: AddJob, Pause, Reorder, Verify, ...
 │   ├── bw-runtime/           async runtime glue, clocks, disk writer
@@ -167,9 +204,10 @@ bitwire/
 │   ├── bw-adapter-stream/    ResolverPort + PostProcessPort: HLS, DASH (v0.3)
 │   ├── bw-adapter-resolve/   ResolverPort: direct, metalink (v0.2)
 │   ├── bw-adapter-post/      PostProcessPort: move, extract, exec, scan (v0.2)
-│   ├── bw-adapter-fs/        StoragePort: preallocation, sparse, rename
+│   ├── bw-adapter-fs/        StoragePort: preallocation, sparse, rename; DrivesPort
 │   ├── bw-adapter-digest/    VerifyPort: MD5, SHA-1, SHA-256, SHA-512, BLAKE3
 │   ├── bw-adapter-os/        CredentialPort, NotifyPort, PowerPort, NetEnvPort per OS
+│   ├── bw-integrate/         the OS login item per system, for the desktop shell
 │   ├── bw-plugin-host/       Wasmtime host, WIT bindings, capability broker (v0.2)
 │   └── bw-testkit/           fake ports, fault-injecting HTTP server, fixtures
 ├── bins/
@@ -293,7 +331,21 @@ engines make one key at once. When the key the setting names is not in
 the keychain, or there is no setting, sealing makes a key under a fresh id
 and points the setting at it; the keychain call creates only, failing
 when an entry of that name exists, so no key ever replaces another, and a
-keychain that wrongly reports no key costs only a second key. Opening a
+keychain that wrongly reports no key costs only a second key. Every
+keychain call has 10 s on the engine clock to answer; one that does not
+fails as the store being unavailable (`credentials_unavailable`) and is
+never retried by itself (#554). A new key's id is first committed as the
+engine mark `contexts.key_pending`; the create runs under that deadline,
+and only once it answers Ok does one commit point `contexts.key_id` at the
+id and clear the mark, so a create that fails or times out leaves no row
+naming its key. A key it may still have stored is deleted, by its exact
+name under the service `Bitwire` and never by pattern, at the next start
+(inside the start pass's 10 s credential deadline, before any create) and
+before any later create in the same run. A delete that succeeds clears the
+mark; one that fails keeps it, warns of nothing, and is tried again then,
+and while it is kept no new key is created, so the mark never loses an
+id. A mark that names the key `contexts.key_id` names is cleared and its
+key never deleted. Opening a
 context never makes a key; a row whose key is missing fails alone.
 An engine reaches the keychain as it starts only to delete a proxy
 password its stored mark says is no longer trusted
@@ -305,6 +357,15 @@ none is made holding the settings lock.
 Keychain calls run one at a time on a thread of their own, and fetches of
 a key already being fetched share that call's result, so a keychain that
 hangs on a system prompt parks that one thread, never the runtime's.
+A call's wait in that queue counts inside its own 10 s deadline, so no
+caller waits longer than 10 s in all, even behind a call still hung on
+the keychain. A queued call whose caller has gone, at its deadline or
+otherwise, does nothing when its turn comes, and a shared fetch does
+nothing once every caller waiting on it has gone, so calls abandoned
+behind a hung one never pile up and never run once the keychain answers
+(#687): a skipped create leaves no entry, which the pending mark's delete
+then finds missing and counts as done, and a skipped delete keeps the
+mark.
 The engine overwrites a context's secrets, its JSON before sealing and after
 opening, and the key when it drops them, but not the copies others make:
 the HTTP client's request buffers, the keychain's, buffers the allocator
@@ -413,6 +474,7 @@ allocation is negligible at chunk granularity (≥ 16 KiB).
 | `PostProcessPort` | Run a step on a finalized resource, a whole job, or a batch     | `move`, `extract`, `exec`, `notify`, `scan`, `merge` |
 | `NotifyPort`      | User notifications                                              | `os`, `none`                           |
 | `TrackerPort`     | Announce a torrent to an HTTP(S) or UDP tracker on the public internet; the engine hands the peers to the swarm (ADR-0007) | `http` (it shares that adapter's TLS stack, as adapters do not depend on one another; its network, `TrackerNetwork`, is injected so tests reach a loopback tracker as a public one, and every address it gives is checked against `bw_core::special_addresses`; name lookups run four at a time for every torrent together, each bounded by its announce's deadline on the clock, though a lookup the system has not answered keeps its place until the call returns, so the engine gives each torrent a fair share of the announces in flight) |
+| `DrivesPort`      | Whether a drive letter is local, on another machine (a mapped network drive), or not known, so a file on another machine is never opened as a link (`GetDriveTypeW` on Windows; no drive letters elsewhere) | `fs`, `fake` (tests) |
 | `NetEnvPort`      | Whether the machine is online; proxy resolution (incl. PAC), network change, metered state | `os`                  |
 | `PowerPort`       | Inhibit sleep during transfers; battery state; completion actions | `os`                                 |
 | `ClockPort`       | Monotonic and wall time, timers; time since boot that counts through sleep (`CLOCK_BOOTTIME`, `mach_continuous_time`, the Windows interrupt time) | `tokio`, `fake` (tests) |
@@ -1130,17 +1192,72 @@ link to a site they were not given for; reading them needs the credential
 store, whose failure is the error returned.
 
 A job stored before a link's user name and password moved into its
-credentials still holds them in its link. As the engine opens, a pass
-apart from its start moves each into the job's sealed context, unless it
-has credentials of its own, strips the link, bumps the context revision,
-in one commit, and then purges the store's files; it stops at the first
-job the credential store does not answer for. An attempt moves its own
+credentials still holds them in its link. Before `Engine::start` returns,
+the engine moves each into the job's sealed context, unless it has
+credentials of its own: it strips the link and bumps the context revision
+in one commit, which also writes the engine mark `credentials.scrub_owed`
+([§8.1](#81-engine-state-sqlite)). The mark is set in that erasing
+transaction, so a move whose checkpoint is busy is still stored and
+counted as moved, never as `link_logins_not_moved`. The pass's credential work shares one
+10 s deadline on the engine clock (A-105). It stops at the first job the
+credential store does not answer for, or at the deadline. The logins left
+stay in their links, are counted in the typed warning
+`link_logins_not_moved {count}`, and are moved at the next start. Jobs
+without a stored login are served as usual. An attempt moves its own
 job's login before it plans a request, and fails with
 `credentials_unavailable` while the store does not answer, sending
-nothing; the login then stays only in the stored link, and every view,
-event, and message shows the link without it. A login no job could send
-is dropped with it. The pre-migration copy of the database is left as it
-was.
+nothing; the login then stays only in the stored link. Every view, event,
+message, and `Debug` format shows the link without it: `Debug` shows the
+user as `Some(<redacted>)` or `None` and the password as `<redacted>`. A
+login no job could send is dropped with it.
+
+After a move commits, the engine settles the store's files in this order:
+1. A checked `wal_checkpoint(TRUNCATE)`, retried after 100 ms, 400 ms and
+   1.6 s on the engine clock.
+2. The purge.
+3. A scrub of each pre-migration copy `bitwire.db.pre-<N>`. The moved jobs'
+   links there are stripped, and their sealed context and revision are
+   replaced with the live ones, so a restored copy still signs in. A
+   replaced sign-in is scrubbed like a moved one: no backup keeps a
+   credential the live store no longer holds in that form, so the backup
+   scrub copies the live sealed row and its revision into that job's row
+   in each backup, exactly as for moved logins. The copied row carries the
+   live key id, so a restore opens it with the current key, which is the
+   key the keychain holds. A restored backup gets the current sign-in for
+   that job, not the one it held when it was taken. That is intended: old
+   credentials aren't kept. Copying the revision with the row keeps the
+   context-revision check consistent. A copy that holds no row for the job
+   gains none. A sealed context the live store has no row for, as a
+   removed job's or a cleared sign-in's, is deleted from the copy. Then
+   the copy gets a checked TRUNCATE and a VACUUM. The copy is never
+   deleted.
+
+The mark is cleared only when all three succeed, by the scrub's own
+commit; the store never clears it. The same scrub settles the mark a
+commit that erases a sealed context sets, soon after that commit
+([§8.1](#81-engine-state-sqlite)). Otherwise the start goes
+on and the scrub is owed, with the typed warning
+`credentials_scrub_owed`. It is tried again at each checkpoint interval,
+at the next start, and soon after the next commit that sets the mark. A
+clean exit runs a pending scrub. "Owed" means the durable mark is set,
+not only that a scrub has already failed: the exit reads the mark, so a
+clean exit within 1 s of a commit that set it runs the scrub too, within
+the same bounded retries (100/400/1600 ms, at most 2.1 s), and clears
+the mark only when it succeeds. An exit forced by a signal or by the
+system skips it, and the mark stays owed for the next start, which runs
+it. Once the engine begins to stop, by either exit, no other scrub starts
+or tries again: the scrub soon after a commit and the one at each
+checkpoint interval read the stop under the lock the exit's scrub holds
+for its whole run, so none starts after it. One already under way ends
+the attempt it is in, waits for no further retry and stays owed; the
+exit's scrub then runs its own full retries, which are the last, so a
+clean exit waits out at most that one attempt and its own sequence
+(#676).
+A start whose own checkpoint is busy or leaves frames behind still opens
+the store, and the scrub stays owed (§8.1). A copy written before schema 13
+has no context revision, so a restore of it opens with the job's context
+unreadable. The freed blocks of the file system and the drive stay out of
+reach ([§8.1](#81-engine-state-sqlite)).
 
 ### 7.4 Bandwidth control
 
@@ -1581,8 +1698,52 @@ implementations where available.
   `wal_checkpoint(TRUNCATE)`, and so does every open, for a commit a crash
   cut off before its checkpoint. The old context then leaves the database
   file and the WAL before the commit returns; a commit that only adds a
-  row leaves the WAL to the idle checkpoint. Backups written before the
-  delete still hold it, sealed. `secure_delete` costs nothing measurable
+  row leaves the WAL to the idle checkpoint. A checkpoint that cannot
+  finish, because it is busy or leaves frames behind, is never ignored.
+  At open it does not refuse the open: the store opens, a scrub owed
+  stays owed with its warning `credentials_scrub_owed`, and it is retried
+  on its schedule. A checkpoint that fails with an I/O or corruption
+  error, rather than busy, still refuses the open, as any other open
+  error does. A commit that erases a sealed context sets
+  `credentials.scrub_owed` inside the same transaction, so the mark is
+  durable before the checkpoint runs, and a crash between the two leaves
+  it set for the next start's scrub. The commit returns the transaction's
+  result: a checkpoint after it that is busy, doesn't truncate, or fails
+  with an I/O or corruption error is not an error for the caller, and the
+  mark stays owed. `commit` stays Ok for the caller's writes. It also
+  reports what happened to its checkpoint:
+  `Checkpoint::{NotNeeded, Done, Busy, Failed(kind)}`, as a field of the
+  commit's success value. The store's `rusqlite` error kind is mapped to a
+  `StorageErrorKind`, with no path and no SQL: `io` for SQLite's
+  `SQLITE_IOERR*` and `SQLITE_FULL`, as a failing disk is a distinct case
+  worth telling apart, `permission_denied` for a refused or read-only
+  file, and `other` for anything else, corruption included. A commit
+  that erases nothing reports `NotNeeded`, sets no mark and runs no
+  checkpoint. The engine logs `Failed` once, as
+  `store_checkpoint_failed {kind}`, so a SQLite I/O error logs
+  `store_checkpoint_failed {kind: io}`. `Busy` is not logged; it is normal and
+  the retry handles it. The store never clears the mark. Only the engine's
+  scrub does: a truncate after a deletion empties the WAL, but the
+  `bitwire.db.pre-<N>` backups still hold the deleted sealed row until the
+  engine's backup scrub deletes it there. The engine's scrub runs the
+  TRUNCATE checkpoint and then the backup scrub. When both succeed, it
+  clears the mark in its own commit. That is the one place it clears
+  ([§7.3](#73-resume-and-validation)). The engine runs its scrub at the
+  next idle moment after a commit that set the mark (any outcome but
+  `NotNeeded`), within 5 s, off the request path: once 1 s has passed on
+  the engine clock with no other commit that set it, and never later than
+  5 s after the first. This raises no warning; `credentials_scrub_owed` is
+  still raised only when a scrub fails. No other commit gains a
+  checkpoint. An open whose checkpoint is busy with no mark set does not
+  set it: the WAL then holds no erased secret, and no warning is raised.
+  Backups written before the
+  delete still hold it, sealed, until the engine's scrub deletes it there
+  ([§7.3](#73-resume-and-validation)). These overwrite the pages SQLite frees,
+  not the blocks the file system or the drive frees. A copy-on-write file
+  system (APFS, Btrfs), local snapshots, an SSD's wear levelling and the
+  file system's journal may keep an old block, a moved login's included,
+  until it is reused. Only full-disk encryption covers those (A-104).
+  `secure_delete` costs nothing measurable
   on the checkpoint benchmark; the checkpoint adds about 0.6 ms to
   removing a job with a context (0.83–0.93 ms against 0.21–0.24 ms
   without, release build, macOS, 200 removals) and about 0.2 ms to a
@@ -1591,6 +1752,8 @@ implementations where available.
 - Migrations embedded and versioned (`refinery`), forward-only, run in a
   transaction at startup. Before migrating, the engine writes
   `bitwire.db.pre-<schema>` with `VACUUM INTO` and keeps the two newest.
+  A link login's move scrubs them in place and never deletes one
+  ([§7.3](#73-resume-and-validation)).
 - Migrations are numbered 1, 2, 3, … without a gap. A new migration takes
   main's highest number plus one at the time it merges, renumbered if main
   gained one meanwhile; numbers are never reserved for work in flight. The
@@ -1644,7 +1807,7 @@ implementations where available.
 | `plugins`       | Installed plugins (PLUGINS §8) from schema v20: the manifest and `.bwx` package as installed, its digest, whether its signature was verified, why it is disabled (`user`, `faults`, `failed`; none while enabled), granted capabilities, settings (JSON), and, from schema v21, `kv_bytes`, the running total of its `plugin_kv` rows. Listing plugins never reads the package column. Schema v1's placeholder, which no engine wrote, is replaced |
 | `plugin_kv`     | Per-plugin key-value store (PLUGINS §3.2, §6 `kv`): bytes per key, with an optional expiry; deleted with its plugin. An expired key reads as absent and counts for nothing; a write drops the plugin's expired keys and checks its quota (key bytes, value bytes and 64 bytes per row of its live keys) against `plugins.kv_bytes`, which it keeps, in one transaction, and a refused write still drops them, so instances writing at once cannot overrun it and no write reads the plugin's other rows; expired keys are found through `plugin_kv_by_expiry` |
 | `tokens`        | Remote access tokens (SHA-256 hashes, scope, label)   |
-| `settings`      | Key/value settings with schema version; also the engine's own marks (`queues.default`, `contexts.key_id`, `history.started`, `history.seen`, `history.highest`, `history.pending`, `history.read`, `history.ageing`, `history.completions`, `capture.connected`), which the store lists as `ENGINE_MARKS`; a test that drives a first start, a download with a request context, a browser connection and a stop fails when the engine writes a key that is neither a setting nor listed there, and another when a listed key is a setting; `capture.connected` holds a JSON map from each browser whose extension has connected to this engine (`chrome`, `edge`, `brave`, `vivaldi`, `opera`, `chromium`, `firefox`, or `other` for any it does not name) to `{ lastAt, extensionId }`: the wall time of its last connection, and the extension id the browser gave (a Chromium extension's 32 letters `a` to `p`, or a Firefox add-on's id as Firefox takes one: a GUID in braces, or `name@domain` of letters, digits, `-`, `.`, and `_`, at most 80 characters; any other is refused and not quoted back); it keeps at most 16 entries, dropping the one with the oldest `lastAt`, for the welcome flow's browser step (FEATURES F-5.1), and one the store cannot read counts as none, which the engine log reports at each read, until the next connection rewrites it; schema v26 gives a data folder that already holds a job, a setting row whose key is none of the marks the engine writes whatever the person does (`queues.default`, `history.seen`, `history.highest`, `history.pending`, `history.read`, `history.ageing`, `history.completions`; so `history.started`, `contexts.key_id` and `capture.connected`, which mark a download once added, a request context sealed for one and a browser's extension connected, count as use), a queue other than the default one `queues.default` names, or an installed plugin `welcome.version` 1, so no one who used Bitwire before sees the welcome flow, and a new data folder keeps the key absent; that list of marks is frozen with the migration (`ENGINE_MARKS_AT_V26`), and a later mark grows `ENGINE_MARKS` only; a start that cannot read `history.read` counts as one behind the last reading (FEATURES F-3.4); a start that cannot read `history.highest` rebuilds it from the latest of `history.seen`, the time `history.ageing` holds, and the latest `ageing_at` of a complete job, writes it back, and reports it in the engine log, so the floor is never lowered past what the store still shows was believed |
+| `settings`      | Key/value settings with schema version; also the engine's own marks (`queues.default`, `contexts.key_id`, `contexts.key_pending`, `history.started`, `history.seen`, `history.highest`, `history.pending`, `history.read`, `history.ageing`, `history.completions`, `capture.connected`, `credentials.scrub_owed`), which the store lists as `ENGINE_MARKS`; `credentials.scrub_owed` is written in the transaction of every commit that erases a sealed request context, a link login's move included, and cleared only by the engine's scrub, in a commit of its own, once the store's files and its backups are scrubbed (§7.3, §8.1), so it needs no migration; a test that drives a first start, a download with a request context, a browser connection and a stop fails when the engine writes a key that is neither a setting nor listed there, and another when a listed key is a setting; `capture.connected` holds a JSON map from each browser whose extension has connected to this engine (`chrome`, `edge`, `brave`, `vivaldi`, `opera`, `chromium`, `firefox`, or `other` for any it does not name) to `{ lastAt, extensionId }`: the wall time of its last connection, and the extension id the browser gave (a Chromium extension's 32 letters `a` to `p`, or a Firefox add-on's id as Firefox takes one: a GUID in braces, or `name@domain` of letters, digits, `-`, `.`, and `_`, at most 80 characters; any other is refused and not quoted back); it keeps at most 16 entries, dropping the one with the oldest `lastAt`, for the welcome flow's browser step (FEATURES F-5.1), and one the store cannot read counts as none, which the engine log reports at each read, until the next connection rewrites it; schema v26 gives a data folder that already holds a job, a setting row whose key is none of the marks the engine writes whatever the person does (`queues.default`, `history.seen`, `history.highest`, `history.pending`, `history.read`, `history.ageing`, `history.completions`; so `history.started`, `contexts.key_id` and `capture.connected`, which mark a download once added, a request context sealed for one and a browser's extension connected, count as use), a queue other than the default one `queues.default` names, or an installed plugin `welcome.version` 1, so no one who used Bitwire before sees the welcome flow, and a new data folder keeps the key absent; that list of marks is frozen with the migration (`ENGINE_MARKS_AT_V26`), and a later mark grows `ENGINE_MARKS` only; a start that cannot read `history.read` counts as one behind the last reading (FEATURES F-3.4); a start that cannot read `history.highest` rebuilds it from the latest of `history.seen`, the time `history.ageing` holds, and the latest `ageing_at` of a complete job, writes it back, and reports it in the engine log, so the floor is never lowered past what the store still shows was believed |
 | `events`        | Bounded audit log (ring, default 10k rows)            |
 
 **Job log.** Every entry in `events` today belongs to a job and makes up
@@ -1742,9 +1905,11 @@ folder), `BITWIRE_DATA_DIR` (data and config both in it), then the
 platform's per-user folders above. A relative
 `--data-dir` or `BITWIRE_DATA_DIR` is read against the working folder of
 the program that reads it. A client starts the engine with both folders
-as flags and with the data folder, which it creates, as the engine's
-working folder, so a detached engine never holds the folder the client
-was run from, such as one on a removable drive. The engine inherits
+as flags and makes no folder: the engine makes the data folder (§9.1). The
+engine's working folder is one that is always there and never the client's,
+the root folder on Unix and the user's temporary folder on Windows, so a
+detached engine never holds the folder the client was run from, such as one
+on a removable drive. The engine inherits
 only its three standard streams, null input and output and a stderr pipe
 the client reads, so a pipe given to the client, such as a shell's or a
 fourth one from Node, ends when the client does. On Windows the client
@@ -1791,8 +1956,344 @@ the file where it is.
 | WebSocket over TLS (opt-in, v0.4)      | Remote clients, web UI      | Bearer token (scoped), optional mTLS   |
 
 The session token is written to `<data_dir>/rpc.token` (owner-only) and rotated
-on engine start. Local clients have `admin` scope, except `bitwire-nmhost`, which
-connects with the `capture` scope.
+on engine start. Each start replaces whatever is at `rpc.token` and `rpc.endpoint`:
+it unlinks the name, a link or a FIFO itself and never what a link points to, and
+then makes a new owner-only file. On stop, after it stops accepting and before it
+releases `engine.lock`, the engine removes both by name in the same way. A file it
+can't remove is logged as `client_file_left <name>` and doesn't fail the stop.
+Only the engine removes either file. A shell whose read of one is refused treats
+it as a leftover only once no process holds `engine.lock`; then Restart engine (or
+an automatic restart) starts the engine, whose start replaces it. While the lock
+is held, the refusal stands (#565).
+
+Local clients have `admin` scope, except `bitwire-nmhost`, which connects with
+the `capture` scope.
+
+The data folder, `rpc.token` and `rpc.endpoint` are set owner-only at creation,
+repaired at start, never loosened (`bw-private`). On Unix the folder is made
+with mode `0700` and each file with `0600`, given to the call that makes it, so
+the umask can only take bits away; the folder is then set to `0700` exactly,
+whatever the umask took, and read back. On Windows each is made with a security
+descriptor, given to `CreateDirectoryW` or `CreateFileW`, whose owner is the
+user (`O:<user SID>`), so an elevated run, whose objects may otherwise be
+owned by the Administrators group, still makes them the user's; and whose
+access list is protected: the user and SYSTEM have full access, and nothing is
+inherited from the folder above; files and folders later made in the data
+folder inherit those two entries. Paths given to those calls are made
+absolute, their separators, `.` and `..` resolved, then prefixed `\\?\` (a
+drive) or `\\?\UNC\` (a share), so a data folder deeper than 260 characters is
+made the same way. Both files are made anew at every engine start, an earlier
+one removed first, never opened in place. On Unix a folder missing above the
+data folder is made `0755`, whatever the umask (so under a umask of `077` too,
+where clients before made it `0700`), and read back, so a umask of `002` does
+not leave it open to the group; one that reads back open is refused as on a
+drive that keeps nothing (82). On Windows it gets the system's defaults. Only
+the engine makes the data folder and the folders missing above it, and only
+after the folders already above have passed the check below: the CLI and the
+desktop app make neither, not even to start the engine, and the app keeps its
+own files in the data folder only once it is there. `bitwired` installs its
+panic hook only once the engine has checked the folder, over its resolved path;
+no report is lost by that, as `telemetry.crash_reports` is only read by a
+started engine.
+
+No process writes in the data folder before it has checked the folder itself
+(A-160, #489). A client process (the CLI, the shell, and each one's panic
+hook) runs the walk below with nothing made or repaired
+(`bw_private::CheckedFolder`): a missing folder is left to the engine, and so
+is one others may only read, which the engine's next start repairs; any other
+refusal leaves the folder untouched. A client reads a folder others may only
+read, but makes, changes or removes nothing in it: it writes only in a folder
+the engine's start keeps as it is, by the same rule `bitwired` runs
+(`bw_private::accept`, #553), and never repairs one. A crash in a folder not
+yet accepted waits in memory as before the check passes; it is written nowhere
+else, as `bw_crash` writes to one root, the data folder. The CLI's and the shell's hooks are
+installed at once and check as they are, and again once the engine is reached;
+until a check passes, a report waits in memory, under the run's cap (§12.2),
+and a clean exit drops it. The shell's unseen-failures file and its kept update
+are written only once the shell's check passes, checked again at each write
+until it does. The kept update is read and removed the same way, at the start
+and at each check for updates: in a folder that fails the check nothing is
+read or removed; else its two files are read only when each is the user's own
+regular file (a link, a pipe or a device is refused without waiting on it),
+removed with `unlinkat`, and `updates` itself with `unlinkat(AT_REMOVEDIR)`,
+never a removal by path. `config.toml` is set aside, and given its name back,
+with `renameat` through the checked handle when the config folder is the data
+folder (macOS, and any `--data-dir`); a config folder of its own is not the
+data folder, and is renamed in by its path. Every write after the check goes
+through a handle on the folder:
+on Unix the folder is opened `O_DIRECTORY | O_NOFOLLOW`, a file is made
+`O_CREAT | O_EXCL | O_NOFOLLOW` and owner-only, or opened `O_NOFOLLOW` and used
+only when it is the user's own regular file; a name is given with `renameat`;
+and `unlinkat` removes only what `lstat` shows to be the user's own regular
+file. A folder in it, such as `crashes`, is made `0700` or opened
+`O_NOFOLLOW`, and used only when it is the user's and nobody else can write in
+it: once made, it is read again with `lstat`, and must be a folder of the
+user's, no link swapped in for it, and the folder it is in is checked again,
+before anything is written in it (A-160 Q5). On Windows each name is opened by
+its path with `FILE_FLAG_OPEN_REPARSE_POINT` and refused when it is a reparse
+point or not the user's; the folder's own handle is held without
+`FILE_SHARE_DELETE`, so it is not renamed or removed while it is held. So a
+link planted at a name in the data folder is never followed or removed; one at
+the name of the
+unseen-failures file, or of `config.toml` set aside, is replaced by the file
+renamed there, never written through.
+
+At every start the engine checks a data folder that is already there. A path
+that ends in a link (or, on Windows, a junction) owned by another user is
+refused, whatever it names; one with no owner gets the drive refusal. So is a
+path with such a link anywhere above the folder, as its owner could re-point it
+(A-160 Q5): there a link must be the user's or root's on Unix, and the user's,
+SYSTEM's or the Administrators group's on Windows, as the system's own links
+are (`/var` on macOS). Both are refused with exit status 80; a link above the
+folder is marked `foreign_link_above`, with its `depth`: how many parts of the
+data folder's absolute path, as given and before any link is resolved, lie
+between the folder and the link. The client rebuilds the link's path from the
+folder it asked for, to name it (P-134). Each folder the engine makes,
+above the data folder or the folder itself, is read again with `lstat` once
+made: a link swapped in for it, or one not the user's, is refused as another
+user's (80) before it is given its mode or anything is made in it, and the
+folder above it is checked again (A-160 Q5). Any other
+link is resolved once, and the folder it names is the one checked; the engine
+uses that resolved path from then on, for the data folder and for the config
+folder when that is the data folder (every `--data-dir`, and macOS by default),
+so a link re-pointed after the check is not followed; `config.toml` there is
+read by that path too. On Unix every folder above it, up to the root, must be
+the user's or root's and closed to the group's and others' writes unless it is
+sticky (as `/tmp`), so nobody else can rename the data folder or put another
+in its place while the engine runs; otherwise the start is refused. The folders
+already above it are checked before anything is made, and no client makes one
+before the engine, so a refused start makes no folder under one others could
+change. A group may write without making the
+folder others' only when it is the user's own private group, as a umask of
+`002` expects: the folder is the user's, its group is the user's primary
+group, that group is named as the user is, it lists no member but the user
+(read with `getpwuid_r` and `getgrgid_r`; a lookup that fails counts as
+another group), and the folder has no extended access list, which could name
+anyone (A-167, amending A-140). On a folder above the data folder that list
+is read only when this rule is what lets the folder pass: its group may write
+and is the user's private group. A folder whose group may not write needs no
+read, as the mask caps every named entry. On Linux the private-group
+acceptance also requires that the folder has no `system.posix_acl_access`
+entry beyond the base three (`user::`, `group::`, `other::`). A volume that
+keeps no lists (`ENOTSUP`) has none; any other failure to read it refuses the
+start with 83, others can change, in the engine and in every client alike
+(#566). On macOS the rule holds for any entry of its extended list. The
+folder's mode is read as the system shows it: on Linux the group bits of a
+folder with a POSIX list are its mask, so a named entry that may write shows
+as the group's write. An access list above the data folder is read too: on
+macOS (`acl_get_file` with `ACL_TYPE_EXTENDED`, as `acl_to_text`
+writes it) an allowing entry for anyone but the user or root with any right
+to change the folder or what it holds (`write`, `append`, `delete`,
+`delete_child`, `writeattr`, `writesecurity`, `chown`, and any right or line
+it cannot read) refuses the start with 83, an inherited entry too; entries
+that only read, list or search, and denying ones, are left. On the data
+folder itself a Linux POSIX access list is read by its base entries: the
+group's bits are the owning group's entry, not the mask, so a named entry
+never hides behind them. Then the folder itself:
+
+- Another user's: the engine does not start, and changes nothing. On Unix the
+  owner is read even from a folder the user may not open. On Windows reading
+  the owner needs the same right as reading the access list, so a foreign
+  folder the user cannot read gets the repair refusal, with the system's
+  reason.
+- No owner at all (on Windows, likely FAT32 or exFAT): the drive refusal below.
+- The user's, and others could WRITE in it (Unix: others' write bit, or the
+  group's unless it is the user's own private group, above, where a list on
+  the data folder itself never counts: lists on the data folder are always
+  Bitwire's to remove, so the private-group rule decides whether its mode is
+  acceptable and never turns a list it carries into a refusal (#594); Windows: no access
+  list at all (`NO_ACCESS_CONTROL`), or an allowing entry with any right to
+  change it or what it will hold, for anyone but the user, SYSTEM,
+  Administrators and the owner and creator-owner entries; rights it cannot read
+  count as write): refused, and left as it is, never repaired, as what it holds
+  may be theirs. The user is told by the SIDs of the list the engine built, as
+  the system renders it, so the built-in Administrator, which it writes as
+  `LA`, is the user too.
+- The user's, and others could only read it: it is made owner-only, keeping
+  its owner and taking nothing from the user: on Unix the group's and others'
+  bits are dropped, and its extended access list is removed: on macOS the
+  whole extended list, on Linux both its access list
+  (`system.posix_acl_access`) and its default list
+  (`system.posix_acl_default`), so nothing made in it inherits an entry
+  (#586); on Windows the owner-only access list above is set on it
+  (`SetNamedSecurityInfoW`, protected). On Unix any repair goes to the
+  canonical form: `0700`, with no access list and no default list, so the
+  folder does not stay `0770` because of the private-group rule; the lists
+  are removed first, then the mode is set, then the folder is checked again,
+  and the start is refused only if it still fails (#594). A folder the engine makes has an
+  inherited list removed the same way. A level made above keeps any inherited
+  entries, but its mask is `r-x`, so they grant no write. The engine's log
+  gets one line, with no path. If the folder cannot be read, or the repair
+  fails, the engine does not start; a list that cannot be removed, the
+  default one as the access one, gets the drive refusal (82), and a volume
+  that keeps no lists (`ENOTSUP`) has none to remove.
+- Owner-only already, or tighter: left as it is, and nothing is logged.
+
+What is made or repaired is then read back, the mode on Unix and the owner and
+access list on Windows, and anything still open to others, or not the user's,
+stops the start. A file that reads back so, or cannot be read back, is
+removed; a new folder that reads back so is left where it is, empty, and the
+next start refuses it again.
+
+A refused data folder ends `bitwired` with a status of its own
+(`bw_core::exit`): 80 `data_folder_foreign` (or `foreign_link_above`, a link
+anywhere above it), 81 `data_folder_not_private`, 82
+`data_folder_unkept`, 83 `others_can_change`, 84 `data_folder_path_not_unicode`
+(its path, or a folder on the way to it, is not valid Unicode: refused first,
+before anything is made, and it names no path; #450), marked as any refused start. A
+`config.toml` others could change ends it with 83 too, its mark adding
+`"target": "config"` and `"part": "file"` or `"folder"`, and no path (§12.4).
+
+**What a client trusts (A-167).** The CLI and the app read nothing from the
+data folder before it passes the engine's own walk, run by the client as a
+checked folder (`bw_private::CheckedFolder::open`, #489): a link of another
+user's above it, the folders above it, the link at its end, its owner, and
+whether others could change it, refused as the engine refuses them, with the
+same status and sentence (a list on the data folder is not counted against it,
+there or when its handle is checked again, since the engine's start removes
+it; #594); it changes nothing and makes nothing, so a folder
+others may only read is read, and the engine started then repairs it, and a
+folder not there is read as no engine. Each file the engine left there,
+`rpc.token` and `rpc.endpoint`, is opened through the checked folder's
+handle, never through a link (`O_NOFOLLOW`, and `O_NONBLOCK` so a FIFO cannot
+hold the open; on Windows `FILE_FLAG_OPEN_REPARSE_POINT`), and read only when
+what was opened is a regular file, the user's, and owner-only (`0600`, or the
+owner-only access list; `bw_private::read_private`); else it is refused as
+`data_folder_not_private`, its reason naming the file. Before a client writes anything to the endpoint, it asks whose the
+program answering there is: on Unix the socket's peer credentials
+(`getpeereid`, `SO_PEERCRED`), on Windows the pipe server's process
+(`GetNamedPipeServerProcessId`) and its token's user; another user's, or one
+whose process this user may not open, is `engine_not_yours`, told by the
+client (P-136): the token is not sent, and the CLI ends with 3.
+
+| Kind | Said by | Sentence |
+| --- | --- | --- |
+| `engine_not_yours` | the app | "Bitwire didn't connect to its engine because the program answering at {address} belongs to another user of this computer, so Bitwire sent it nothing. If another user is running Bitwire, ask them to quit it; otherwise, ask whoever manages this computer." |
+| `engine_not_yours` | the CLI | `error: the program answering at {address} belongs to another user of this computer, so bitwire sent it nothing` / `hint: if another user is running Bitwire, ask them to quit it; otherwise, ask whoever manages this computer.` |
+
+**No relative folder (#519).** The engine refuses a data or config folder
+that is not an absolute path before it touches anything (78,
+`invalid_settings`, "{role} is not an absolute path"), and a download folder
+so by its key, `storage.default_dir`, as any relative folder setting;
+`bitwired` passes its flags as given, and a client reads a
+relative `--data-dir` or `BITWIRE_DATA_DIR` against its own working folder
+before it starts the engine. An engine a client starts on Windows works in
+the system's Windows folder (`GetSystemWindowsDirectoryW`), never the
+temporary folder that `TMP` names; on Unix it works in `/`.
+
+No line `bitwired` writes on a stderr that is no terminal names a path, as a
+service manager or a client may keep it as a log: each folder of its own is
+named by its role, with the names joined on it ("the data folder",
+"`bitwire.db` in the data folder", "`config.toml` in the config folder", "the
+endpoint `rpc.endpoint` in the data folder records"). That holds for every
+refusal, the old-config notice and the `listening on` line; the marked line's
+reason is always so, and a link above the data folder is told by its depth,
+never its path (P-134). Only when stderr is a terminal, a person who started
+`bitwired` themselves, are paths written in full, `config.toml` by the path it
+was read by; a terminal the person records is their own choice. The app and
+the CLI name the folders they asked for in the roles' place
+(`own_path::in_full`), so their message still names the full path of what it
+is about. For a refused data folder they show the Product owner's sentence
+(P-83, P-114), naming the data folder they asked for, also when it was a
+folder above it that others could change:
+
+| Code | Sentence |
+| --- | --- |
+| `data_folder_foreign` | "Bitwire can't use its data folder, {path}, because it belongs to another user of this computer." (the folder itself, or the link its path ends in) |
+| `foreign_link_above` | "Bitwire can't use its data folder, {path}, because {link}, on the way to it, is a link another user of this computer controls. Choose a folder inside your home folder, or have that link removed." (P-134; exit status 80; {link} rebuilt from {path} by the marked depth) |
+| `data_folder_not_private` | "Bitwire didn't start because it couldn't make its data folder, {path}, private to your account: {reason}." |
+| `data_folder_unkept` | "Bitwire didn't start because its data folder, {path}, is on a drive that can't keep it private to your account. Choose a folder on another drive." |
+| `others_can_change` | "Bitwire didn't start because other people on this computer can change its data folder, {path}. Choose a folder inside your home folder, or have its permissions set so only your account can change it." |
+| `data_folder_path_not_unicode` | "Bitwire didn't start because the name of its data folder, or of a folder on the way to it, has characters Bitwire can't read. Rename that folder, or choose another data folder." (P-144; exit status 84; no {path}, as a lossy copy would name a folder that does not exist) |
+
+On macOS, and on Linux without a runtime folder, the socket sits in the data
+folder; elsewhere in `$XDG_RUNTIME_DIR/bitwire`. The listener
+(`bw-rpc/src/listener.rs`) makes or checks the socket's folder through
+`bw-private` before it binds (#310): a new folder is `0700` from the call
+that makes it, one of the user's that others could only read is narrowed,
+and one of another user's, or one others could write in, is refused. The
+socket is bound inside that folder, which nobody else can reach, and set to
+`0600` after.
+
+Known limits:
+
+- FAT32 and exFAT keep no access list or mode, which the read-back catches:
+  only a `--data-dir` on such a drive meets it, and the engine refuses it.
+- A volume that reports owners and modes but does not enforce them (macOS
+  "Ignore ownership on this volume", Linux CIFS `noperm`) reads back
+  owner-only, and the folder is kept although others can read it. It is not
+  detected.
+- A repair makes the folder private, not what is in it: a file another user
+  only reading it held open stays open to them.
+- The folders above the data folder are not checked on Windows. A folder above
+  it re-pointed or replaced by its own owner is not caught on either system:
+  that needs handle-relative opens, which v0.1 does not take.
+- The endpoint, and the downloads folder when it falls back to the data
+  folder's `Downloads`, are used by their configured paths.
+- A user's own private group is told by its name and members. Another account
+  whose primary group it is, and which so belongs to it without being listed,
+  is not seen: that needs every account read, which is not done.
+- A client's walk and its opens are by path: a folder its own owner replaces
+  between the walk and the open is not caught (handle-relative opens, as
+  above). On Windows the peer check, the client's file check and the working
+  folder have not run (#285).
+- The managed policy's location, a fixed system path that names no account
+  (`/etc/bitwire/policy.toml`, the managed preferences, the `HKLM` key), is
+  still named off a terminal in a policy refusal and in the policy's notices
+  ("managed policy {location}: …"); and the engine's warnings, free text, are
+  its log's (A-123).
+- On Unix a client's check and its handle are two steps: the handle is opened
+  by the resolved path the check passed, which nobody else can change while
+  the folders above it pass. On Windows every name in the checked folder is
+  still opened by its path, so a folder above it renamed between the check and
+  an open is not caught (the folders above are not checked there either); the
+  folder's own handle is held without `FILE_SHARE_DELETE`, so the checked
+  folder itself cannot be renamed or removed while it is held. Opens relative
+  to the handle are #520.
+- On a volume that keeps no modes, the data folder reads `0755` and the
+  engine refuses it (82) once it fails to repair it. A client writes nothing
+  there (#553), but an empty `crashes` folder and run lock an older build's
+  hook left there are left as they are.
+- A data folder an earlier elevated run left owned by the Administrators group
+  is refused as another's. Files are opened with `GENERIC_WRITE` alone, which
+  some network shares do not honour as expected.
+- On Windows nothing here has run (#285). The unverified facts, the same list
+  as #308's description:
+  - W-1: the owner of objects an elevated admin token makes, and that `O:<user
+    SID>` in a creation descriptor is accepted without a privilege.
+  - W-2: that a descriptor with no owner reads back as a NULL owner with
+    `ERROR_SUCCESS`.
+  - W-3: that `SetNamedSecurityInfoW` on the folder reaches what is already in
+    it.
+  - W-4: what the owner and access list read as on FAT32 and exFAT.
+  - W-5: that the security calls take `\\?\` paths and follow a junction to
+    the folder it names.
+  - W-6: that `CREATE_NEW` fails on a link or reparse point at the final name
+    instead of following it.
+  - W-7: that the read-back is rendered with exactly `P` or `PAI` and the
+    given entries, after `CreateDirectoryW` and after `SetNamedSecurityInfoW`.
+  - W-8: that the rendering writes aliases such as `LA` for the built-in
+    accounts, alike in the list built and the list read back.
+  - That a folder with no access list at all reads back as
+    `D:NO_ACCESS_CONTROL`.
+  - That a link opened with `FILE_FLAG_OPEN_REPARSE_POINT |
+    FILE_FLAG_BACKUP_SEMANTICS` and `READ_CONTROL` gives the link's own owner,
+    and that std's `symlink_metadata` reports a junction as a link.
+  - That `std::fs::canonicalize` resolves a junction to its target, in `\\?\`
+    form.
+  - That the engine opens its database and its lock by that `\\?\` path
+    (N3-7).
+  - The rights an access list is rendered with (two-letter rights or a hex
+    mask), on which "others could write" rests; and so that a folder others
+    may write in, such as one under `C:\` or `D:\`, is refused with 83.
+  - The `SECURITY_ATTRIBUTES` use, taken from the "Creating a DACL" sample.
+  - That `GetTokenInformation`'s size probe fails with
+    `ERROR_INSUFFICIENT_BUFFER`.
+  - That `TokenUser` is the same SID in the elevated and filtered tokens.
+  - That `DeleteFileW` uses POSIX delete semantics on recent NTFS.
+  - That `GetNamedSecurityInfoW`'s descriptor is freed with `LocalFree`, and
+    that `GetSecurityInfo` works on a pipe handle with `SE_KERNEL_OBJECT`.
+  - That `D:\` grants Authenticated Users Modify by default.
 
 | Scope     | Allows                                                             |
 | --------- | ------------------------------------------------------------------ |
@@ -1808,6 +2309,9 @@ JSON-RPC 2.0. Local IPC frames each message with a 4-byte big-endian length
 a connection **MUST** be `api.hello { token, client, versions }`; the engine
 answers with the selected API version (currently `1`), its own version, the
 connection's scope, and `methods`, or fails with `version_unsupported`.
+The engine closes a connection on which no `api.hello` has succeeded
+within 10 s of its accept, on every platform; a refused hello does not
+stop that wait.
 `methods` is the sorted names of every method the engine serves on this
 connection's scope, taken from the router's own table (generated, so it
 cannot drift). At most 256 entries.
@@ -1869,7 +2373,7 @@ shown, or sent to a site; a resolver reads only the answers keyed by it.
 | `plugin`   | `plugin.inspect` (read a package for the install review; installs nothing), `plugin.install`, `plugin.uninstall`, `plugin.update`, `plugin.enable`, `plugin.disable`, `plugin.grant`, `plugin.revoke`, `plugin.setSettings` | `admin` | v0.2 |
 | `registry` | `registry.search` (`read`), `registry.refresh` (`admin`)                                     | —         | v0.3  |
 | `token`    | `token.create`, `token.list`, `token.revoke`                                                 | `admin`   | v0.4  |
-| `fs`       | `fs.freeSpace` (free space and volume name for the folder a download would use)             | `admin`   | v0.1  |
+| `fs`       | `fs.freeSpace` (free space and volume name for the folder a download would use; `freeBytes` null with `reason` `networkPath`, and no volume, for a folder on another machine, which it never opens) | `admin`   | v0.1  |
 | `fs`       | `fs.listDirs` (directory names under a path, for folder autocomplete in remote clients)     | `admin`   | v0.4  |
 | `data`     | `data.export`, `data.import`                                                                 | `admin`   | v1.0  |
 
@@ -2042,6 +2546,14 @@ Conventions:
   `reason` `no_such_setting` (a policy key this version has no setting
   for) or `conflicts_with_policy` ([§12.4](#124-configuration)). `policy` is
   absent on a machine with none.
+- `settings.get` and `settings.changed` carry the engine's typed start
+  warnings in `startWarnings[]`, each once, absent when there are none:
+  what the start left out of the settings, for the client to word
+  ([§12.4](#124-configuration)). The kinds are
+  `{ kind: "settings_pair_refused", keys[] }`: stored values of keys
+  checked together that disagreed as a whole, none of which is in effect;
+  and `{ kind: "config_not_private", path, reason? }`: `config.toml`, read
+  though others may read it, as it could not be made private.
 - `job.add` takes `inputs[]`, shared `options`, and `onDuplicate`
   (`error` default, `add`, `skip`, `replace`). An input is a string, or
   `{ input, name?, checksum?, options?, key? }` for the options only its own job
@@ -2223,6 +2735,23 @@ Conventions:
   input, rising. A link that serves a torrent is only known after its
   probe, so it downloads as a plain file. The store-contract PR removes
   the gate.
+- A folder whose path is not valid Unicode (`Path::to_str` gives none,
+  which covers a Windows unpaired surrogate) is refused wherever it enters,
+  since no text of it names the same folder (#598): `job.add`'s, a queue's
+  or `job.update`'s folder is `invalid_input` with `data.detail`
+  `folder_not_unicode` and `data.field` `directory`; an add with no folder
+  of its own or its queue's while the download folder is such a folder is
+  the same with `data.field` `storage.default_dir`. Neither names a path.
+  Every setting, `config.toml` and the policy hold folders as text, which
+  is Unicode already (a `config.toml` that is not UTF-8 is refused at
+  start, #457), so only the system's own download folder, the built-in
+  default, can be one: the engine then starts, `storage.default_dir` reads
+  empty and the settings view carries `defaultDirUnusable: true` (absent
+  otherwise), and nothing falls back to another folder. The store refuses
+  a write holding a path that is not valid Unicode as `path_not_unicode`
+  and writes nothing of the commit, so no row holds a lossy copy that
+  names another file; a name read back from disk that is not valid
+  Unicode is left as it was, never converted.
 - `job.add` takes at most 10,000 inputs (`MAX_ADD_ROWS`); more is
   `invalid_params` with `data.maxRows` `10000`, refused before anything
   else, so nothing is added. The whole call is one message, at most 16
@@ -2836,7 +3365,8 @@ Conventions:
   with `onDuplicate` `skip`, `replace`, or `error` (`Engine::settle_duplicates`),
   asked before the add: links compare as the engine stores them, without
   the login either holds, and only the first row of a link is kept; with
-  `add` every row is added whatever this says. An input the add refuses
+  `add` the rows jobs have are added, and a repeat is left out all the same
+  (P-98: one add makes one download of a link). An input the add refuses
   (`unsupported_locator`, or a login that could not be sent, with
   `data.path` `inputs[N]`) refuses the whole call as the add does. The
   scope is `read`: it says only which jobs exist, as `job.list` does. The
@@ -2926,9 +3456,9 @@ the frame limit (§9.2).
 | 1101 | `not_found`           | Unknown job, queue, plugin, token, or open undo      |
 | 1102 | `invalid_state`       | Transition not allowed from the current state        |
 | 1103 | `duplicate`           | Input matches an existing job (`data.jobId`)         |
-| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`, or a sign-in's, with `data.error.challenge`, as on a failed job); a refused request option, connection limit, or conflict policy (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `credentials`, `maxConnections`, `conflict`, for `job.add` also `answers` and `stepOptions` (a plugin's values, [PLUGINS §7.5](PLUGINS.md#75-client-contract)), and for `job.refreshSource` also `answers`; `data.path`, where it is in the params, or the saved option's name); a setting a variable, a flag, or the managed policy fixes (`data.locked`: `{ key, layer }`, the layer being `environment`, `flag`, or `policy`); a refused speed limit (`data.field`: `download`, `downloadLimit` (a queue's or a job's; a job's also has `data.path`), `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`); a refused `history.retention` (`data.field`: `history.retention`; `data.rule`: `{ name: "notARetention" }`, `{ name: "notACount" }`, or `{ name: "tooLarge" }` / `{ name: "tooSmall" }` with `range: { unit, min, max }`, `unit` being `days` or `items`); a refused category (`data.field`: `category`, `categories.builtin`, `categories.user`; `data.path`, where it is: `options.category`, `inputs[1].category`, `category`, `filter.category`, `categories.user[2].name`); a refused value of any other setting whose rule is a choice or a range (`data.path`: the key, such as `connections.per_job`; `data.allowed`: `{ name: "oneOf", values }`, `{ name: "wholeNumber", min, max }`, `{ name: "size", min, max }` in bytes, or `{ name: "duration", min, max }` in milliseconds); a link or folder longer than a job's may be, or a link whose host is longer than any name can be (`data.field`: `input`, `directory`, or `host`; `data.path`, where it is: `inputs[3]`, `inputs[3].input`, `options.directory`, `input`, `directory`; `data.size`: `{ bytes, maxBytes }`; §9.2); a folder inside a torrent's tree (`data.field`: `directory`, with `data.jobId` naming the torrent; `data.path`: `options.directory`, or `inputs[1]` for a row whose category chose its folder, as for a folder too long) |
-| 1201 | `unsupported_locator` | No adapter handles the input; or its host is an unspecified address (`0.0.0.0`, `::`, `::ffff:0.0.0.0`), which names no host (`data.rule` `{ "name": "unspecifiedAddress" }`, §12.3) |
-| 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `is_folder`, `unknown_part`, `other`); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the store holds the key in a form it cannot hand back, such as two matching entries or one that is not text, or the key is malformed); a database that fails while the key is looked up is `internal` |
+| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`, or a sign-in's, with `data.error.challenge`, as on a failed job); a refused request option, connection limit, or conflict policy (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `credentials`, `maxConnections`, `conflict`, for `job.add` also `answers` and `stepOptions` (a plugin's values, [PLUGINS §7.5](PLUGINS.md#75-client-contract)), and for `job.refreshSource` also `answers`; `data.path`, where it is in the params, or the saved option's name); a setting a variable, a flag, or the managed policy fixes (`data.locked`: `{ key, layer }`, the layer being `environment`, `flag`, or `policy`); a refused speed limit (`data.field`: `download`, `downloadLimit` (a queue's or a job's; a job's also has `data.path`), `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`); a refused `history.retention` (`data.field`: `history.retention`; `data.rule`: `{ name: "notARetention" }`, `{ name: "notACount" }`, or `{ name: "tooLarge" }` / `{ name: "tooSmall" }` with `range: { unit, min, max }`, `unit` being `days` or `items`); a refused category (`data.field`: `category`, `categories.builtin`, `categories.user`; `data.path`, where it is: `options.category`, `inputs[1].category`, `category`, `filter.category`, `categories.user[2].name`); a refused value of any other setting whose rule is a choice or a range (`data.path`: the key, such as `connections.per_job`; `data.allowed`: `{ name: "oneOf", values }`, `{ name: "wholeNumber", min, max }`, `{ name: "size", min, max }` in bytes, or `{ name: "duration", min, max }` in milliseconds); a link or folder longer than a job's may be, or a link whose host is longer than any name can be (`data.field`: `input`, `directory`, or `host`; `data.path`, where it is: `inputs[3]`, `inputs[3].input`, `options.directory`, `input`, `directory`; `data.size`: `{ bytes, maxBytes }`; §9.2); a refused folder, from the engine's own check on the system it runs on (`data.field`: `directory` for the add's, a queue's, or a job's folder, `storage.default_dir` for the download folder, `categories.builtin` or `categories.user` for a category's, with `data.path` as for any category; `data.rule`: `{ name: "notAbsolute" }`, `{ name: "notFound" }`, `{ name: "notADirectory" }`, or `{ name: "notWritable" }`; a client words it from the rule alone, never from the message; a folder too long stays `data.size`; `backupDisk` and `notPrivateCapable` join the rules when the engine refuses for them); a folder inside a torrent's tree (`data.field`: `directory`, with `data.jobId` naming the torrent; `data.path`: `options.directory`, or `inputs[1]` for a row whose category chose its folder, as for a folder too long) |
+| 1201 | `unsupported_locator` | No adapter handles the input; or its host is an unspecified address (`0.0.0.0`, `::`, `::ffff:0.0.0.0`), which names no host (`data.rule` `{ "name": "unspecifiedAddress" }`, §12.3); or it names, or could reach, a file on another machine: a UNC path in either slash, any device or NT object path other than a verbatim one on a local drive's root, `\\?\X:\` with backslashes and no `.` or `..` segment (so `\\.\`, `//?/`, `\??\`, `\\?\UNC\` and `\\?\GLOBALROOT\` are refused), a `file:` URL with a host other than `localhost` or one the URL parser refuses (a port or a login), or a path on a drive the system does not call local, a mapped network drive or one it cannot place (`data.rule` `{ "name": "networkPath" }`, `data.path` the link's place in the params; refused by every call that takes a link before anything opens it, #464); or a download folder on another machine, by the same check, named by a connection other than `admin` (`job.add` and `job.previewNames` at `options.directory`, `job.update`, `queue.create` and `queue.update` at `directory`, rule `networkPath`). Only an `admin` connection, the app's own window or the CLI, may choose such a folder, and settings and queues keep theirs; a folder a file or page supplies reaches the engine only through such a call, and a plugin names none (its `add-job` is refused), #511. `fs.freeSpace` never measures such a folder: it answers `{ "freeBytes": null, "reason": "networkPath" }` without opening anything. A saved job whose link the check refuses, as a row stored before #464 can hold, fails as the engine starts, and again whenever it runs, as `no_source` / `network_path`, never opened (#511) |
+| 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `is_folder`, `not_a_directory`, `unknown_part`, `other`); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the store holds the key in a form it cannot hand back, such as two matching entries or one that is not text, or the key is malformed); a database that fails while the key is looked up is `internal` |
 | 1401 | `plugin`              | Plugin fault, rejected package, or a refusal of the plugin's own (`on-settings-changed`, `on-action`, or `ui.options` returning an error; the plugin's words are `message`, `data.pluginId` names it) |
 | 1402 | `capability_denied`   | Plugin lacks a required capability                   |
 | 1501 | `busy`                | Engine is shutting down or migrating                 |
@@ -2948,12 +3478,16 @@ retried, and never what a plugin reports).
 `detail` says what the failure was beyond its kind, when the engine could
 tell: `unresolved_host`, `proxy_unreachable` (for `network`: the job's
 proxy could not be reached, or sent nothing for `connections.read_timeout`),
+`proxy_not_set` (for `network`: the manual proxy has no host or port, so
+nothing that would use it connects),
 `proxy_refused` (for `network`: the proxy would not connect to the target,
 or answered with something other than its protocol or past its 16 KiB
 header bound; on plain `http` its own `403` or `5xx` reads as the
 target's, §12.3), `proxy` (for `tls`: TLS failed with the `https` proxy,
 not with the target),
-`untrusted_certificate`, for `file_exists` the
+`untrusted_certificate`, `network_path` (for `no_source`: the saved link
+names a file on another machine, which the job never opens, #511), for
+`file_exists` the
 policy that kept the file (`conflict_skip`, `conflict_fail`) or a folder
 with the name (`folder_in_the_way`), and for `storage`,
 `credentials_unavailable` (the credential store was locked, refused, or
@@ -3034,9 +3568,24 @@ deltas rather than full snapshots:
   yet; ADR-0013).
   - One actor per view subscribes to domain events before it reads its
     snapshot. It reads the snapshot in rounds of 4,000 index entries,
-    yielding the store between rounds. It applies an event about a job by
-    reading the job as it is now and testing it against the query, so
-    applying one twice changes nothing.
+    yielding the store between rounds (whole rows for now, each round's
+    kept as keys as it is read, until #467 measures; A-108 addendum (2)).
+    A job a later round meets again keeps that later read; one whose key
+    moved behind the cursor comes by its event. Four views at most read
+    whole at once, on turns the engine alone makes and every view shares;
+    the rest wait their turn. A view waiting its turn takes the events
+    that come and drops them, a loss among them too, since the read that
+    follows covers them; it takes events in, and counts a loss, from the
+    read's first round on, and reads the selected jobs it does not match
+    again after it. So a view reads whole once per turn, however long it
+    waits. It applies an event about a job by reading the job as it is now
+    and testing it against the query, so applying one twice changes
+    nothing; it names the store at most 500 jobs at a time (#471), its own
+    ids too, and past 10,000 jobs touched at once it reads the view whole
+    and sends `view.reset` instead.
+  - A sort by speed or connections reads the engine's latest measure of
+    each job; a job not measured yet (all of them until #466) sorts after
+    every measured one, in either direction.
   - It writes its replies and its notifications to the connection in one
     sequence. A reply carries the version it reflects, each `view.changed`
     has `version` = `base` + 1, and a client applies one only when `base`
@@ -3047,11 +3596,43 @@ deltas rather than full snapshots:
     that entered the window, and those in it before and after that
     changed, moved or not (each job once); a change that moved nothing but
     changed rows in the window is sent with no `ops`, and a change that
-    touched nothing shown is not sent.
-  - Changes are sent at most every 100 ms on the engine clock. More than
+    touched nothing shown is not sent, except a change to the selection's
+    totals, which is sent with no rows, at most once a second when only
+    bytes changed (A-118).
+  - Changes are sent at most every 100 ms on the engine clock, and a flood
+    of events holds none back: the actor takes in at most 256 in a row
+    before it sends what is due. A request waits for the events before it,
+    so a steady flood holds it up to the event channel's 1,024. More than
     1,000 ops, a full outbound queue that would need more, or the actor's
     own lag on the event channel sends `view.reset` instead, so no change
     is lost without a reset.
+  - While the connection's queue is full, the actor goes on applying
+    events and holds what it could not send; requests wait, up to 16 a
+    view (one more is `busy`), and are answered in order once it has room.
+    A read of the store that fails while applying events counts as that
+    lag, tried again after 100 ms, then a wait that doubles up to 30 s,
+    cut by up to half at random; the engine logs a run of failures once
+    as it begins and once as it ends. A request during such a run is
+    answered on the view as it is, and does not try sooner. A request
+    whose read fails is answered with the store's error; a `view.window`
+    whose jobs cannot be read is then sent as a `view.reset` over the new
+    window. A reset lands its window as `view.window` does, ending at the
+    last row.
+  - A request is answered after the events that arrived before it are
+    applied, and after the change they made is sent, so its reply carries
+    the version it describes. A change it closes (`view.window`) or causes
+    (`view.update`) is sent before its reply too. A row the client already
+    holds as it is, such as one only a job's speed changed, is not sent
+    again. A select whose reads lose more than 10,000 touched jobs twice
+    is answered with the second pass's totals, which the next change, at
+    most 100 ms on, makes exact.
+  - The view ends when its connection does, or its handle is closed. The
+    close comes before anything else, even while the connection's queue
+    is full or the view waits its turn to read whole, which it then gives
+    up: nothing is sent after it, the requests still queued are not
+    served, and what it held is dropped. An actor that panics ends its
+    view, so a later request is told it ended, and the engine logs one
+    line that names nothing of the view.
 - Subscribers declare filters (queue, job ids, event kinds). A slow
   subscriber's buffer is bounded (1,024 events); on overflow it receives
   `events.resync` and must re-fetch with `job.list`; a view is kept current by its own
@@ -3112,6 +3693,179 @@ deltas rather than full snapshots:
   screen by window label. The shell's own file-drop handler is off, so links
   and text dropped on a window reach the page as ordinary drops; files and
   links dropped on the macOS Dock icon arrive as the app's `Opened` event.
+- Start: the main window is created hidden (`visible: false` in
+  `tauri.conf.json`), and one shell function first shows it. On a start
+  that is not `--hidden`, that first showing waits for the page to load, so
+  the window shows its page rather than a blank one, unless the page takes
+  over 10 s (it then shows anyway) or something asks for the window first.
+  A request that comes earlier (a second start, the tray, the Dock icon, a
+  notification) shows the window at once, and the first showing then does
+  nothing. One that comes before the window exists asks the first showing
+  for the window, which shows it once the page has loaded, on a `--hidden`
+  start too. The first showing shows and focuses the window, with the
+  activation token the start took from its environment on Linux, and asks
+  for no attention. It runs on the main thread, in one step with the end of
+  the first showing, as a second start's showing does, and while it is due
+  the main window counts as open for the macOS Dock icon, so a normal start
+  never hides it. A start with `--hidden` hides the Dock icon at setup and
+  keeps the window hidden in the tray; its page load plays no part.
+  A window hidden in the tray, by a `--hidden` start or by the person
+  closing it, never stays so with no tray host to bring it back. The shell
+  follows the tray host for as long as it runs: whenever the window is
+  hidden there and no host is there, or the host goes, the window shows
+  10 s later unless a host is there by then, and once shown, nothing the
+  host does hides it. A `--hidden` start asks the host at setup within
+  those 10 s, so a host that does not answer counts as none, and a login
+  start whose desktop's tray host is not up yet waits for it. On Linux a
+  host is there only while the session bus's `org.kde.StatusNotifierWatcher`
+  answers that `IsStatusNotifierHostRegistered` is true: the shell asks
+  again whenever the watcher's name changes owner and whenever the watcher
+  signals `StatusNotifierHostRegistered`, `StatusNotifierHostUnregistered`
+  or a `PropertiesChanged` of its own, and listens for no other signal; the
+  answer decides, never the signal. The watcher losing its owner, a
+  question not answered within 5 s, and the shell's watch of the bus
+  ending, however it ends, each count as no host; the watch does not start
+  again. Elsewhere the system tray or menu bar is always there, and never
+  counts as gone. On every system, a tray icon that can't be built at
+  setup (on Linux, with no session bus) makes the whole run one with no
+  host, whatever the host answers: the shell writes one line, asks the
+  host nothing, and the start goes on. The window coming back is the
+  start's first showing while it has not shown since a `--hidden` start,
+  and otherwise writes
+  `trigger=tray_lost`; either way it asks for no attention. The shell
+  decides that the wait is over and brings the window back in one step on
+  the main thread, so a show or hide by the person cannot come between the
+  two. On macOS, with *Always show in Dock* on, a `--hidden` start hides
+  the Dock icon at setup and the page shows it again when it applies its
+  settings, since the shell cannot read a client setting before the page
+  loads. A
+  link or file opened before the first showing (on macOS, one the start
+  was opened with) waits for it and opens in the main window's add dialog.
+  One opened while a `--hidden` start keeps the window hidden makes the
+  window first show, then its add dialog: at once once the page has
+  loaded, else when it loads, within 10 s. The tray's **Add…**, with no
+  text, does the same; when the page was already listening it hears that
+  request twice, which opens the dialog it already shows. Once the window
+  has shown, a link, a file or **Add…** while it is hidden in the tray
+  opens the add dialog in a window of its own. `--hidden` counts only
+  exactly, after the program and before a `--` argument, and a first start
+  whose arguments also give a link or file to open shows the window
+  (`launch::is_hidden_first_start`). One whose only files are on another
+  host opens nothing, so it stays hidden, and the window takes their names
+  once it is first shown. A second start ignores `--hidden`: the running
+  instance takes it out, as it does the token, so it is never taken as a
+  link or file, and the start shows the window or opens its links and files
+  as any second start does, on the main thread. Its files on another host
+  are told to the main window while the first showing is still to come.
+- Launch at login (FEATURES F-5.1 *Startup*): the system's own login item,
+  with no setting and no copy, so a change made in the system's settings
+  shows. The port's `status()` reads it each time it is asked: `off`, `on`,
+  or `needsApproval`. The shell's `system_view` command answers the Settings
+  view's `system` part, `{ launchAtLogin: { state } }`, read afresh each
+  time the view is built, with the typed refusal in place of `{ state }`
+  when the item cannot be read. `set_launch_at_login { isOn }` changes it
+  and answers the state read back, and `open_login_items` opens the
+  system's Login Items settings, which only macOS has (`unavailable`
+  elsewhere). Not yet: no window calls them; the Settings row and the
+  welcome flow's step come with W5 (FEATURES F-5.1).
+  `bw-integrate` builds each system's item over a small port (the autostart
+  files, the registry values, the service), so its rules are tested on
+  every system; the system calls under the ports are thin. A refusal writes
+  nothing and is typed: `{ kind }` with `appImageUnknown`,
+  `unwritablePath`, `unavailable`, `keptOff`, or `failed` with its
+  `operation` (`read`, `write`, `remove`, `findProgram`) and the system's
+  `reason`, which names no path. The window words it.
+  - A debug build has its own item, so it never takes over the installed
+    app's: `Bitwire (dev)` where a name shows and as the `Run` value,
+    `bitwire-dev.desktop`, and on macOS the bundle id with `.dev`. The
+    shell's `names` makes that choice on every system, and is tested.
+  - At start, an item that is on is rewritten only when the program it
+    names no longer exists (an AppImage moved, an update installed
+    elsewhere): `fs::exists` answers `Ok(false)`. A stat error is not
+    "gone", and keeps it. One naming another copy that exists is left
+    alone, so a stray copy started once does not take over the person's
+    item; the shell writes `bitwire: info login_item.refresh
+    outcome=rewritten` or `outcome=other_copy`, and on a failure `bitwire:
+    warn login_item.refresh outcome=failed kind=<kind>` (`kept_off`,
+    `failed`, …), each naming no path and no reason: a fixed text written
+    through `logged` (F-7.3). An item whose program
+    cannot be read back (not quoted as Bitwire writes it) is left alone, and
+    a start with no item writes none.
+  - The program the item names is the running one. After a package
+    upgrade Linux gives it as `<path> (deleted)`. A path that ends so is
+    first taken as given, since a real file can bear that name; only when
+    nothing is at it is the suffix taken off, naming the upgraded program
+    in the same place. Whichever path is named must be a program this user
+    may run (a regular file, not a link, executable, owned by the user or
+    root); otherwise turning it on is refused, `failed` with `findProgram`
+    (A-150).
+  - Linux: an XDG autostart entry, `bitwire.desktop` in
+    `$XDG_CONFIG_HOME/autostart` (`~/.config/autostart` when that is unset,
+    empty, or relative; no item with no absolute `$HOME` either), written
+    under a hidden name, synced, and renamed over the old one. Whatever is
+    at the hidden name goes first, and the file there is made new, so a
+    link planted at it is never followed. Its `Exec`
+    is the program, quoted as one argument by the Desktop Entry rules, then
+    `--hidden`. Run from an AppImage (the package type the bundler marks in
+    the program, or a program under `<temp>/.mount_*`), it names
+    `$APPIMAGE`, never the program in the mount, which is gone once it is
+    unmounted. With `$APPIMAGE` unset, empty, relative, or inside the
+    mount, turning it on is refused with `appImageUnknown`. `$APPIMAGE`
+    alone makes no AppImage, since a program an AppImage starts inherits
+    it; `bw-integrate` decides
+    that, from what the shell gathers. An entry a desktop turned off
+    (`Hidden=true`, `X-GNOME-Autostart-enabled=false`) reads `off`. deb and
+    rpm leave the entry on removal: one naming a missing program does
+    nothing. Flatpak and Snap are out of scope: inside either sandbox the
+    entry would land in the app's private config and never run.
+  - Windows: the value named for the product (`Bitwire`) under
+    `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, holding
+    `"<program>" --hidden`. Only `HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND)`
+    means no such key or value; every other error is an error, never `off`.
+    Task Manager's Startup apps page turns an item off with a value of the
+    same name under `…\Explorer\StartupApproved\Run` whose first byte is
+    odd (from third-party descriptions, not Microsoft's documentation;
+    unverified, TODO); that reads `off`, and is the person's own choice.
+    Turning the item on here writes the `Run` value and removes that mark,
+    when there is one. When Windows refuses the removal (a policy, say) and
+    the item then reads `off`, the answer is `keptOff`: the `Run` value
+    stays, so Task Manager lists the item for the person to turn on there.
+    A refused removal of a mark that runs the item is no failure. Turning
+    it off removes the value, then the mark, when there is one; with the
+    value gone the item is off, so a mark Windows keeps changes nothing.
+    The status has three states, not a fourth `blocked` (P-110). The mark
+    itself is read, and reads `off`; what a read cannot prove is whether
+    removing it would be refused, and nothing here probes by writing. Two
+    reads that write nothing could suggest it, a write-access open of
+    `StartupApproved\Run` and the `DisableCurrentUserRun` policy, but
+    neither is used, and neither has run on Windows. So a refusal shows
+    only as `keptOff` right after the attempt, and a later read gives plain
+    `off`. The NSIS uninstaller removes the
+    `Run` value unless it runs for an update, and the MSI removes it on
+    removal but not in an upgrade (`windows/login_item.wxs`, a deferred
+    `reg.exe delete` run as the user, with a component of its own so the
+    fragment is linked through `componentRefs`, as `notifications.wxs` is).
+  - macOS: a launch agent bundled with the app,
+    `Contents/Library/LaunchAgents/<bundle id>.login.plist`, registered
+    through `SMAppService.agent(plistName:)` (macOS 13 and later, NFR-C1).
+    Its `BundleProgram` names the app's executable inside the bundle, with
+    `ProgramArguments` [that executable, `--hidden`], `RunAtLoad` true,
+    `KeepAlive` false, and `AssociatedBundleIdentifiers` [the bundle id],
+    so a login start keeps the window hidden (A-73). System Settings lists
+    it under General → Login Items → Allow in the Background. The status
+    maps `enabled` to `on`, `requiresApproval` (also what turning it off in
+    Login Items gives) to `needsApproval`, and `notRegistered` and
+    `notFound` to `off`. Turning it on registers whatever the status, so a
+    person who turned it off in Login Items is asked again. Registering an
+    item already registered, or removing one that is not, is no failure.
+    The service's error carries the `NSError`'s domain and code only, never
+    a description, which could name the bundle's path (A-150). A
+    moved app leaves nothing to rewrite, as `BundleProgram` is relative to
+    the bundle. Not yet: these rules are built against a fake, but the
+    binding, the plist and its two lock entries come in the change stacked
+    on this one; until then the shell answers `unavailable`. The bundle
+    sets no `minimumSystemVersion` yet, so that change also gives macOS
+    below 13 its `unavailable`, or raises the bundle's minimum to 13.
 - Bringing an open window forward (FEATURES F-5.1 *Settings*): the main,
   settings, and standalone add windows go through one activator. A request
   from inside the app, which holds focus (`⌘,` / `Ctrl+,`, the command
@@ -3177,8 +3931,10 @@ deltas rather than full snapshots:
   one, and a value that starts with `--` is a token like any other. Every
   other argument passes on unchanged and in order. A request from outside
   the app with no token (the tray, whose StatusNotifierItem calls reach the
-  shell through `tray-icon` without one; a notification; a start without
-  one, or with a refused one) also asks for attention. Each time it checks
+  shell through `tray-icon` without one; a notification; a second start
+  without one, or with a refused one) also asks for attention; the start's
+  own first showing of the main window, and the window coming back from the
+  tray with no tray host, ask for none. Each time it checks
   focus, clears the window's urgency hint and sets it again, as one step on
   the main thread, and asks for nothing if the window already has focus.
   On X11 it sets the hint again; whether the window manager announces it
@@ -3194,8 +3950,11 @@ deltas rather than full snapshots:
   line says `has_urgency_hint=false`. Each attempt writes one line
   to the shell's stderr, `bitwire: debug window.raise` followed by:
   - `window` (its label);
-  - `trigger` (`second_instance`, `tray`, `menu` for an in-app command: a menu
-    item or a button in Bitwire's own windows, `shortcut`, `notification`, or `dock`);
+  - `trigger` (`start` for this start's own first showing of the main
+    window, `second_instance`, `tray`, `menu` for an in-app command: a menu
+    item or a button in Bitwire's own windows, `shortcut`, `notification`,
+    `dock`, or `tray_lost` for the window coming back from the tray with no
+    tray host);
   - `token` (`true` when one came; `rejected` when the arguments carried
     one that this process refused; `false` when none came or it was empty,
     including when a second start refused its own and handed nothing over;
@@ -3210,6 +3969,152 @@ deltas rather than full snapshots:
   `bitwire: info window.attention window=<label> trigger=<trigger>
   reason=no_focus_after_500ms` to the same stderr; it writes nothing when
   the window is active by then. No line names a path, a link, or a token.
+- A start's arguments (FEATURES F-1.3): Linux and Windows hand the links and
+  files a person opens with Bitwire (**Open with**, a double-click) to the
+  app as arguments, as `bitwire-desktop <link-or-path>...`, with no flag;
+  macOS sends them as the `Opened` event instead, the same event as a drop
+  on the Dock icon, so there they follow *Skip the add dialog* as a drop
+  does. No deep-link plugin is in the tree, so the shell reads them itself
+  (`opened::arguments`, a pure function tested on every system), on a first
+  start and on a second start that the single-instance plugin, or the
+  hand-over above, passes on. The program's own path, first, is skipped. Up
+  to a bare `--`, every argument that starts with `--` is the shell's own
+  (`--activation-token=`, `--qa-webdriver-port`, and any flag added later)
+  and is never a link or a path; the bare `--` goes, and what follows it is
+  taken by the rules below. An argument over 32 KiB, or holding U+FFFD (a
+  name that was not Unicode), is ignored. No text of a path that isn't
+  valid text is ever made (#617): the shell reads its own arguments with
+  `OsString::into_string`, and one that isn't valid text stands as
+  `opened::NOT_UNICODE`, U+FFFD alone. The single-instance plugin (2.5.5)
+  rewrites a second start's arguments and working folder lossily on every
+  system, so there U+FFFD is the only sign left; one rule
+  (`opened::unreadable_count`) counts each given argument holding it, the
+  shell's own flags aside, and a genuine U+FFFD in a name counts too. When
+  the working folder holds U+FFFD, each relative argument stands as the
+  marker (`opened::against_folder`), as it would name a file below that
+  folder; absolute paths and links go on. A `file:` link whose path decodes
+  to bytes that aren't UTF-8 (a drop, or a link argument; on Unix, since
+  Windows refuses the URL) counts the same. Each start or drop with any
+  pushes its count to the `Refusals` store, emits `start-not-unicode` to
+  the window the person sees, and that window takes the counts with
+  `take_start_not_unicode` while it is shown: one P-151 toast per count;
+  with nothing else to open, no add dialog opens. The folder and file
+  pickers (`choose_folder`, `choose_plugin_package`) answer `{kind:
+  "chosen", path}` or `{kind: "not_unicode"}` (`picked::Picked`), never a
+  rewritten path; logs may still use `display()`. A network location is refused in
+  every spelling (`opened::is_network_location`, which asks the engine's
+  own rule, `bw_core::locator::check_local`), so no argument, and no
+  line of a list one names, makes the shell reach another host:
+  `\\server\share`, `\\?\UNC\`, a device or volume path, a `file:` URL
+  naming a host other than `localhost`, and a drive the system reports as
+  remote or whose type it can't tell (`GetDriveTypeW`, behind a seam the
+  tests fake). On Windows, a name it reads as a device in any folder (`CON`,
+  `PRN`, `AUX`, `NUL`, `COM0`–`COM9`, `LPT0`–`LPT9`, the superscript digits,
+  `CONIN$`, `CONOUT$`; any case, any extension, trailing dots and spaces),
+  and a name with a colon anywhere (a stream, or `NUL:.txt`), is refused
+  before anything opens it (`opened::is_windows_refused_name`, whose tests
+  run on every system); on Linux and macOS those are ordinary names, so
+  `aux.torrent` opens. An absolute path becomes its `file:` URL,
+  anything else with a scheme of two letters or more stays as it is (`C:foo`
+  is a drive-relative name), and anything else (a relative path, `~`, a
+  pattern, a variable) is left out: nothing is expanded, resolved against
+  the working folder, or run. The URLs then go through `opened::start_text`,
+  which reads them as a drop on the Dock icon does: a list (`.txt`, `.text`,
+  `.list`, `.urls`) is read up to 1 MiB, opened without waiting and without
+  becoming the shell's terminal (`O_NONBLOCK | O_NOCTTY` on Unix), and read
+  only if the open file is a regular one (on Windows, also a disk file by
+  `GetFileType`, failing closed), so a pipe or a device goes in as its path;
+  any other file goes in as its path. A list's lines are read as the dialog
+  reads them, through one `list_lines` that gives both the lines the rule
+  judges and the rows the dialog gets: a leading byte-order mark goes, and
+  each line is trimmed of what the dialog's `trim` removes, U+FEFF
+  included. Those on another host are dropped by the same rule, each drive
+  letter asked about once per start; the engine refuses such a path from
+  any source as well (#497: `unsupported_locator`, rule `networkPath`),
+  so one typed into the dialog fails its row. One start gives at most 1
+  MiB in all: the argument that would pass it is read and dropped, and
+  every one after is left out unread. One line gives how many arguments
+  were left out, and another how many links of the lists read were left out
+  as not on this computer's own drives ("left out of an opened list: {n}
+  links to files not on this computer's own drives", "a dropped list" for a
+  drop; P-160), each a count and nothing else. A file on another host given as an argument opens
+  nothing; its own last component (never the host, the share or a folder)
+  waits in `refusals::Refusals`, and the shell tells the window the person
+  sees with the `start-refused` event: the add dialog's own window when the
+  dialog opens there, else the main window. A window takes the names
+  (`take_start_refusals`) only while it is shown: as it starts, when told,
+  and each time it is shown, so one hidden, minimized or not made yet leaves
+  them waiting. The main window takes them once its frame shows (after the
+  engine's settings answer, or on Start failed), before the job list,
+  but not during the welcome flow. Each name gives one info toast,
+  cleaned by the rule for invisible characters and cut at 255 characters
+  with `…`; a toast without an action never pushes out one with an
+  action, and waits for room instead. No log line names it.
+  The text waits in `add::Pending` marked as a start's (`take_add_text`
+  returns `{ text, isFromStart }`), and the window always opens the dialog
+  with it, even with *Skip the add dialog* on, since another program chose
+  it; a drop on the Dock icon still follows that setting. A second start
+  with something to open opens the add dialog with it where F-5.1 says, and
+  brings that window, a new standalone one included, forward with the
+  start's activation token; with nothing, it only brings the main window
+  forward and opens no dialog. A first start leaves the text waiting for the
+  main window's dialog, which takes it as its page starts, and asks for
+  nothing, since the window shows by itself. A list read with no link in it
+  (`opened::has_link`: every line blank or led by `#`, judged before the
+  lines on another host are dropped) is left out of the text and its file
+  name waits in `refusals::Refusals` beside the names of files on another
+  host; the shell tells the window with the `start-empty` event, and the
+  window takes the names (`take_start_empty`) as it takes the others. Each
+  gives one info toast, `add-list-has-no-links`, cleaned and cut as the
+  others are. A list that holds a link but none left once the comment lines
+  and the lines on another host are dropped (a drop on the Dock icon
+  applies the same line rule as a start) has its file name in
+  `Refusals` too, told by the `start-elsewhere` event and taken with
+  `take_start_elsewhere`; it gives one info toast, `add-list-all-elsewhere`
+  (P-149), and is counted as an empty list is in whether a dialog opens. The
+  links dropped on a drop are counted in one log line, as a start's are.
+  When every list given was empty and nothing else gave text,
+  the start or the drop on the Dock icon (`launch::on_dropped`, the same
+  path as a second start) opens no dialog and brings the main window
+  forward; with other text, the dialog opens with it and tells them. No
+  line names an argument. The packages' desktop entry has
+  `Exec={{exec}} %U`, since the Tauri 2.13 bundler fills `{{exec_arg}}` only
+  with a deep-link scheme (` %U`) or a Linux file association (` %F`), as
+  its `desktopTemplate` documentation says, and this app has neither. It has
+  no `MimeType` line yet, so a file manager does not list Bitwire under
+  **Open with** for a type, and Windows registers none (#430); macOS lists
+  it for `.txt` with rank `Alternate` (`tauri.macos.conf.json`).
+- The welcome flow and the shell (#401, FEATURES F-5.1): the window tells the
+  shell with `setup_state { open }` when the flow shows (`true`) and when it
+  ends (`false`: Done, Skip setup, or the mark set from elsewhere). The shell
+  holds that state in `setup_state::SetupState`, unknown at its start (#596).
+  While it is open or unknown the shell keeps the tray's **Settings…**, the macOS
+  app menu's **Settings…**, an add dialog that would open in a window of its
+  own (the main window hidden, minimized, or gone), and 'show job' and 'show
+  view', and brings the main window forward for each. Both holds share one
+  queue, with one rule (#596). Requests that only choose a view collapse to
+  the latest (Settings…, a view, a download to show): when a new one
+  arrives, any earlier view-only request still held is dropped. When the
+  hold ends, the page goes straight to where the person last asked, without
+  flashing through each view in between. Requests that carry something are
+  never dropped and stay in order: an add with its text or links keeps its
+  place relative to the others. On release, the held requests run in
+  arrival order with the superseded view requests removed, and the latest
+  view request runs at its own place in that order: Settings opens its
+  window, an add opens as the main window's sheet, and a job or view is
+  told to the main window. A start of the main window's page (a reload or a crash)
+  resets the state to unknown and carries out nothing; the window sends
+  `open` again if the flow shows again. The state is unknown from launch
+  and from each such start, until the page's first `setup_state`: `open:
+  false` carries out what waited at once, and `open: true` keeps it waiting
+  until the flow closes, as above. Only what opens a view waits while the
+  state is unknown; Quit, Pause all, Resume all, showing or hiding the
+  window, and **Open Bitwire** act at once, whatever the state. When the
+  page's load has finished (`PageLoadEvent::Finished`, not the launch) and
+  10 s have passed on the shell's clock with no `setup_state`, the shell
+  counts the state as closed, carries out what waited, and writes the log
+  line `setup_state_timeout` with no other detail, so a page that never
+  answers does not leave Settings out of reach.
 - Front end (`apps/ui`): TypeScript + SolidJS (fine-grained reactivity keeps
   10k-row updates cheap), virtualized list, Fluent i18n.
 - Strings and direction (DESIGN §2 *Language, formats, and direction*): the
@@ -3220,13 +4125,19 @@ deltas rather than full snapshots:
   a test, and a release build falls back to en-US. The text's language is
   en-US in v0.1; the format locale is separate: numbers and dates format
   through `Intl` in the system's regional setting, which the shell is to pass
-  at start (until it does, the web view's own). Fluent's isolation stays on,
-  so a value placed in a sentence is its own direction run; a value shown on
+  at start (until it does, the web view's own). Fluent's isolation
+  characters never reach the text: `message` returns the sentence with no
+  direction mark (U+2066 to U+2069, U+200E, U+200F; a value's own are dropped
+  too), and `sentence` returns it in parts, so that the `Prose` component sets
+  each placed value in its own direction run with an isolating element
+  (`<bdi>`), and text copied from the page, copied by a Copy action, written to
+  a log, or sent to the CLI never carries a mark (P-125); a value shown on
   its own goes through the `Value` component (`dir="auto"`, or `dir="ltr"` for
   hosts and links). `<html lang>` is `en` for en-US (P-80) and the test
   locale's own tag otherwise, `dir` follows the locale, and stylesheets use
   logical sides. The test locales en-XA (accented, 40% longer, bracketed) and
-  ar-XB (English under right-to-left marks) are generated from en-US by the
+  ar-XB (English under a right-to-left override, with no mark of the kind
+  copied text must not carry) are generated from en-US by the
   build, never committed, served by the dev server and to the tests only, and
   chosen with `?locale=`; a release build that holds one fails. Two UI tests
   hold new work to this, each beyond a per-file count that may only fall: one
@@ -3263,6 +4174,158 @@ deltas rather than full snapshots:
   duration.
 - The shell connects to the engine with `bw-rpc-client`; the web view talks
   only to the shell through Tauri commands, never directly to the socket.
+- Connection generations (#373, #656). The shell numbers each start
+  attempt, whether it fails or opens a connection: 1 for the first in each
+  run of the shell and one more for each after it, so a number never
+  repeats or goes back, and one counter does it. A connection keeps its
+  attempt's number, and a start that fails carries the number of its
+  attempt, so two failures with no connection between them never share
+  one. `engine_connect`, `engine_restart`, and
+  each `connected` change give it beside the engine's hello, as
+  `generation`. Every failed `engine_call` carries the generation of the
+  connection it was sent on, taken when the call took the session's
+  client, never when it failed. A call made while no session is open fails
+  `notConnected` at once, as before, with the generation of the last
+  start attempt (0 before the first); one made while a session opens
+  waits for it and is sent on it. A generation ends, and its pending calls
+  are rejected, only when its connection has actually closed; a live
+  connection's calls are never cancelled. So the shell gives a session up
+  only once its engine was seen to stop:
+  - Restart engine, Restart to update with an update to install, and Stop
+    engine stop the engine first (it exits, or the data folder's lock is
+    released) and only then end the session. A restart, or an update, tells
+    the windows `restarting` before the stop. A stop that fails keeps the
+    session, its generation, and the calls out on it; a restart or an
+    update then tells the windows `connected` again with the same session
+    and generation, and is refused with the reason `notStopped`, so a
+    window stays as it was and says the engine still runs. A press during
+    a restart depends on whose restart it is (#652). If the restart under
+    way is the person's own, from any window, the press does nothing but
+    answer with the session it leaves. If it is the shell's automatic
+    restart (a window's reconnect that starts the engine), the press
+    resets the count to 0 and joins the restart under way. It starts no
+    second one. A press that waits for the session while such a restart
+    begins joins it the same way.
+  - Restart to update with nothing to install (no update kept, a damaged
+    one, or one no newer than the app) stops nothing and keeps the session.
+  - The events stream ending alone ends nothing: the shell opens it again on
+    the same session, at once and then after 1, 2 and 4 s, as a window
+    reconnects, then sends the windows `events.resync` with `seq: 0`
+    (A-130), so nothing missed stays missed and the new stream's numbers,
+    which start again at 1, are taken; the generation is unchanged. The
+    shell's own followers of the settings (crash reports, the clipboard
+    watch) read them again on it, and the tray follows
+    again whenever its stream ends. The waits carry over from one reopen to
+    the next and start again only once a stream has stayed open 30 s, so a
+    stream that keeps ending is not reopened at once each time; the log
+    says so once each such streak. The session, and its generation, end
+    only when the stream cannot be opened again or the call connection has
+    closed too; calls still out on it are then rejected when the next
+    connection opens, as any older connection's are.
+  - Otherwise a generation ends when the call connection closes: the engine
+    stopped, or the connection broke.
+
+  A new connection is announced only once every call sent on an older one
+  has failed: one whose connection broke with that connection's `closed`
+  cause, and one still waiting for its reply as `closed` with the cause
+  `connection aborted`, though the engine may have carried it out. Every
+  `closed` rejection of a call that was sent carries `outcome: "unknown"`,
+  so a window never says such a call failed (FEATURES §5.1 "Feedback
+  components"). A refusal carries none, and neither does a call never sent,
+  because the client had already closed or its write failed
+  (`ClientError::NotSent`): that one was certainly not done.
+  The UI may see a reconnection before a failure of a call sent on the old
+  connection; both carry the connection's generation.
+  Each window's transport keeps the newest generation it has been told of,
+  by an answer or a change, never an older one after it, and a `LinkError`
+  of a call sent on an older one is stale (`isStale`): lost with that
+  connection, never a failure of the one the window has now. A consumer
+  that keeps calls in flight keys them by item and generation: the add
+  dialog's duplicate check asks again, on the engine's return, every row an
+  older connection asked about, answered or not, unless a newer ask for
+  that row is out, and an ask on an older connection settles neither the
+  alert nor its retry; the job list loads again at once, showing no failure, when a load
+  fails stale; and the Settings window, which a reconnection does not
+  remount, shows no failure of a settings load that fails stale. Nor do
+  the main window's reads of the download history (`engine.status`) and
+  the queues, whichever of a stale failure and the new read's answer comes
+  first, and neither reads again for it: the reconnection's
+  `events.resync` reads both again (#438). The detail pane shows no stale
+  failure of its read of the selected job, which it reads again at its
+  next beat while the job runs, or when the job's state changes.
+- A reconnection builds no window again (#441). The main window's list and
+  the add window mount on the first connection and are never remounted, so
+  the person's own state, which lives in components and stores and is
+  never derived from the engine, stays: what was typed or chosen in a
+  dialog, the list's scroll, sort, filter, search and selection, an open
+  detail pane and its tab, an open sheet, question or palette. What the
+  engine owns is read again for each generation, keyed on it and never on
+  a component: each session the shell opens is told to every window as
+  `connected`, which brings the `events.resync` of A-130, and on it the job
+  list loads a full `job.list` and reconciles it by job id (a row that
+  survives keeps its identity, a removed one leaves the selection and the
+  detail pane, and a sort by a live value orders again), and the queues,
+  categories, settings view, speed limit and download history read again;
+  a search in force starts a new answer once the engine is back, listing
+  nothing until its first page (FEATURES §5 "Search");
+  the window's `generation` signal, the number of the last connection it
+  joined, makes the plugins provider read its list again; the add dialog
+  probes its rows again, each showing its checking state until it answers,
+  except a row whose refusal stands under its field or that can never be
+  added. A reply of an older generation is dropped (`isStale`, and each
+  reader's own ordering). A change sent before the drop and never answered
+  is not sent again: it shows its failure or P-122's unknown outcome, the
+  dialog keeps its text, and the duplicate check asked again finds a job
+  it made. The one case that takes the views down is Start failed, the
+  path of an engine the shell cannot use, such as one that speaks none of
+  the API versions the shell's hello offers.
+- Start failed is the shell's (#433). The shell keeps what it last told
+  every window in `engine-state`, and it alone says `failed`, with the
+  cause, its `reason`, and the generation of its start attempt (0
+  before the first). Every start attempt gets its own number, whether or
+  not an engine was spawned: a start that fails before spawning, for no
+  folders, still puts a failure on screen that a window can see and a
+  later failure can replace (#652). A first start that fails, or a restart's, is Start
+  failed at once; once a session has ended, while the windows reconnect
+  after 1, 2 and 4 s, the third failure in a row is (#604). A failure is a
+  start that fails, or a session that ends by itself (its connection
+  breaks) less than 60 s after it was told connected; a session connected
+  for 60 s starts the count again. The 60 s is measured on the shell's
+  monotonic clock, and failed starts have no time window, so a start that
+  is slow to fail still counts as one. A stop that was asked for (Quit,
+  **Restart engine**, an update) neither counts nor starts the count
+  again; nor does Start failed itself, so a session after it that ends as
+  soon is Start failed again. A person's own action starts the count again
+  (#652): pressing **Restart engine**, on Start failed or in a banner,
+  from any window, and **Start with default settings** that starts the
+  engine (`started`) each set the count to 0 before the start it begins,
+  so that start gets the full sequence again (restarts after 1, 2 and 4 s,
+  and Start failed after 3 failures in a row), and a single early end after
+  the press is not Start failed at once. A press that is skipped or
+  refused leaves the count as it was. The shell's own automatic restarts
+  never reset it, but a **Restart engine** press during one does, and
+  joins it rather than starting a second. When the third failure is a session's end,
+  Start failed takes its cause from it: `reason: "engineKeepsStopping"`,
+  no cause text, `endedBy` (`{ kind: "exit", code }`, `{ kind: "signal",
+  signal }` with the system's name such as `SIGSEGV`, or `{ kind:
+  "unknown" }` when the shell did not start that engine or it did not exit
+  within 5 s) from the shell's own wait on the process (on Windows, which
+  has no signals, every end is an exit code, a crash's included), and
+  `hasCrashReport`, whether that process saved a crash report in the data
+  folder's `crashes`. Otherwise the cause is the failed start's. The
+  session's slot stays held until that is told, so no start is tried
+  meanwhile. With no session open, `engine_connect` answers with that
+  state, and tries no start while it is Start failed: `{ kind: "failed",
+  cause, reason, generation }`, or `{ kind: "stopped", generation }` while
+  a session has ended and fewer than three failures in a row have come
+  since. So a window opened during Start failed starts in it, and every
+  window leaves it when told `connected`.
+  No window sets `failed` from its own reconnect or restart: a reconnect
+  that gives up waits for the shell's word, a refused restart only says so
+  when its stop failed (`notStopped`), and a window takes `failed` or
+  `stopped` from `engine_connect`'s answer only when it tells of no older
+  connection than the newest the window has heard of. **Restart engine**
+  on the Start failed screen is `engine_restart`, as everywhere else.
 - The front end reaches the engine through an `EngineTransport` interface
   with two implementations: Tauri commands (desktop, mobile) and WebSocket
   (web UI). No other code differs between the builds (ADR-0008).
@@ -3280,7 +4343,8 @@ deltas rather than full snapshots:
     tested and mutated. Usage errors and the CLI's own checks of what it
     was given exit 2 directly. The wording comes from the error's typed
     data, never its text.
-    - invalid params, a validation refusal, or an unknown reference → 2;
+    - invalid params, a validation refusal (`unsupported_locator`
+      included), or an unknown reference → 2;
     - a connection lost or not answered mid-command, a hello failure, or
       a call timeout (F-5.2's 30 s) → 3;
     - a checksum mismatch at completion (`get` only) → 4;
@@ -3293,8 +4357,20 @@ deltas rather than full snapshots:
     get`/`set`, `rm`, `limit`) are versioned with the CLI under the same
     rule, each with a JSON Schema in `api/cli/` that the tests validate
     against.
-  - NDJSON for streaming commands, `add`'s and `get`'s add key, `get`
-    with Ctrl-C, `watch`, and `completions` come with those commands.
+  - `add`'s add key: each row's `key` is 128 bits from the system's
+    random source (`getrandom::fill`), made before anything is sent;
+    a source that fails ends the command, exit 1, and no weaker key
+    stands in. A `job.add` whose connection dropped before any reply
+    is sent once more on a new connection with the same rows and keys,
+    so the engine answers it as the same add (`sameAdd`); one that
+    timed out is not sent again, and exits 3. Rows over `MAX_ADD_ROWS`
+    or one message go in several calls, each with its own keys and
+    resend. The lines read every added id by `job.list` with `ids`,
+    past the views the result lists, and a read after the add that
+    fails leaves the command done (exit 0) with a line on stderr.
+    A torrent gate refusal (`data.inputs`) fails those links alone.
+  - NDJSON for streaming commands, `get`'s add key, `get` with Ctrl-C,
+    `watch`, and `completions` come with those commands.
 - `bitwire config` reads and changes settings through `settings.get`,
   `settings.patch`, and `settings.reset`. The CLI turns a value's text into
   JSON by the key's kind, the same rule as a variable or `--set` (`bw-core`
@@ -3372,9 +4448,11 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
   named by its key, never its text. It takes the log form of the engine's
   lines (their `Display`, with the home folder as `~`, and the endpoint
   named by its `rpc.endpoint` record) and `Engine::warnings()`, never the
-  `terminal()` form or the refusal's line stderr shows; the desktop's
-  lines reach it where `logged::write_to` sends them now. The RPC
-  error-text rule (§9.3) is for RPC errors, not the log.
+  `on_stderr()` form or the refusal's line stderr shows; the desktop's
+  lines reach it where `logged::write_to` sends them now. The home
+  folder is told both as the platform gives it and by the path it
+  resolves to, as the engine names its data folder by its resolved path
+  (§9.1). The RPC error-text rule (§9.3) is for RPC errors, not the log.
 - `engine.diagnostics` RPC returns a redacted bundle for bug reports.
 - Crash reports (FEATURES F-7.3) are written on this machine and sent
   nowhere. `bitwired`, the desktop shell, and the CLI each install the
@@ -3428,12 +4506,24 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
     threads of a process write one at a time.
   - Each process that installs the hook holds `run-<pid>-<start>.lock` in
     the `crashes` folder, `<start>` the second it started (UTC), with std's
-    `File::try_lock`, for as long as it runs; folder and lock are made as
-    the hook is installed, whether the setting is on or off, and the lock
-    holds nothing (A-125). A held lock, not whether a process of that id
-    runs, tells a running process, as an id is used again once its process
-    is gone. A process that cannot make or hold its lock, such as an engine
-    started before its data folder exists, writes no report in that run.
+    `File::try_lock`, for as long as it runs; folder and lock are made
+    once the process has checked the data folder itself (§9.1), as the hook
+    is installed and, for the CLI and the shell, again once the engine is
+    reached, whether the setting is on or off, and the lock holds nothing
+    (A-125). A held lock, not whether a process of that id runs, tells a
+    running process, as an id is used again once its process is gone.
+    Until a process holds its lock, its reports wait in memory by the same
+    rules as its writing: at most 10 not known to be fatal, one a second,
+    the rest counted in its warning, and fatal ones up to 20 in all. They
+    are written once the lock is held, and the lock is named by the oldest
+    of their seconds when that is earlier than the start; a process that
+    never holds it, such as one whose data folder others can write in,
+    writes none, and a fatal crash before the first passing check loses
+    what waited, as memory is all it was kept in. Every file in the folder
+    is made, renamed and removed through the folder's checked handle
+    (§9.1), and the saved reports are listed and read through it too:
+    a report's name that is not the user's own file, a link included, is
+    not listed, and its text is refused (#553).
   - The folder is pruned as each process starts, once it holds its lock
     and whatever the setting; after each write; and as it exits cleanly,
     once it has given its lock back (`bw_crash::end_runs`). Pruning ranks
@@ -3552,9 +4642,21 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
   lints deny `clippy::print_stdout`, `clippy::print_stderr`, and
   `clippy::dbg_macro` in every crate, binaries included, outside test
   functions and `#[cfg(test)]` code (`clippy.toml`); the binaries write
-  through handles they own. Three crates allow them in their crate root:
-  `bw-testkit`, which runs only in tests and benchmarks; `xtask`; and the
-  desktop app, whose own stderr takes what its window cannot show.
+  through handles they own. Two crates allow them in their crate root:
+  `bw-testkit`, which runs only in tests and benchmarks, and `xtask`. The
+  desktop app's own stderr takes what its window cannot show, written
+  only by its `logged` module, the one place the lint is allowed. Its
+  lines are fixed words, a failure's kind, fixed words with a count
+  (`counted`), or a window's line the activation code builds from the
+  shell's window and trigger names; no function there takes other text. `cargo xtask check-layers` fails on a
+  direct write anywhere else in `apps/desktop/src`, on every system's
+  code: a structural guard on the shell's output paths outside
+  `logged.rs`, not a pattern over free strings, so it fits A-141 (d).
+  It is not a proof: it does not see a renamed import, `io::stderr` used
+  as a value, a raw descriptor write, a panic's message through the
+  default hook (#301), or a child process that inherits stdio; it knows
+  test code by file name; and it counts braces in literals and after
+  `//`, so a test module holding a lone `'{'` fails it loudly.
 
 ### 12.3 Security
 
@@ -3654,7 +4756,11 @@ and is treated as the target's (`Proxy-Status` is not read in v0.1,
 the proxy's. A request in absolute form never holds a user name or
 password (RFC 9110 §4.2.4). The route is decided on the target's name or
 address before any lookup, so a bypass entry that names an address does
-not match a name that resolves to it. `localhost` and the names under
+not match a name that resolves to it. Manual mode without a host or port
+fails closed: a target the proxy would carry fails as `network` /
+`proxy_not_set` (transient, so retried) before any connection or lookup,
+never direct; a loopback or bypassed target goes direct as in every mode
+([§12.4](#124-configuration)). `localhost` and the names under
 it, a target's or the proxy's own, are this machine (RFC 6761) in every
 proxy mode: they are never looked up, so a hosts-file entry for one is
 ignored, and connect to `127.0.0.1`, then `::1`, so no resolver can send
@@ -3722,6 +4828,35 @@ is inspectable via `bitwire config show --effective`. A variable or `--set`
 writes a list as comma-separated text (`a.example, b.example`); empty text
 is the empty list.
 
+**`config.toml` is checked before it is read (A-167, #399).** It may send
+traffic elsewhere, so a file others could change (on Unix others' or a
+foreign group's write bit, or an access list that lets someone not trusted
+change it: on Linux a named user's or group's entry with `w`, whatever the
+mask, for anyone but the user, root or the user's own private group; on
+macOS an allowing entry with a right that changes it, as §9.1 reads a folder
+above; a list that cannot be read counts as one; on Windows an allowing
+entry with a right to change it) refuses the start with 83, marked
+`target: config`, `part: file`, and is left as it is. Bitwire's own folder for
+it, the platform's `<config dir>/Bitwire` (`bitwire` on Linux) when that is
+not the data folder, is checked by the same rule, `part: folder`, and made
+owner-only when others may only read it. A list whose entries only read, and
+a default list, are removed with the repair; one that lets others change the
+file is never removed, unlike the data folder's (#648); any other folder, one
+`--config-dir` names or a shared one such as `/etc`, is never changed. A file
+others may only read is made owner-only; if that fails it is still read, and
+the engine gives the typed start warning `{ kind: "config_not_private", path,
+reason? }` in `settings.get`'s `startWarnings`: the file's path in full and
+the system's reason, when it gave one (none when what it read back was
+still open). The clients word it (P-139), and `bitwired` writes it with the
+file by its role off a terminal. With no file nothing is checked, so **Start with default settings**,
+which sets the file aside, answers both refusals. The app and the CLI give
+the Product owner's sentence (P-136), naming the file, or for `part: folder`
+its folder, as they asked for it: "Bitwire didn't start because other people
+on this computer can change its settings file, {path}. Have its permissions
+set so only your account can change it, or start with default settings.", or
+"… the folder of its settings file, {path}. …". Bitwire makes neither the
+folder nor the file, so there is nothing it creates to make owner-only.
+
 | Key                            | Default       | Meaning                                              |
 | ------------------------------ | ------------- | ---------------------------------------------------- |
 | `connections.per_job`          | `8`           | Max concurrent range requests per job                |
@@ -3750,7 +4885,7 @@ is the empty list.
 | `capture.site_rules`           | `[]`          | Per-site `always` or `never` capture                 |
 | `clipboard.enabled`            | `false`       | Clipboard monitor                                    |
 | `clipboard.extensions`         | `["iso", "zip", "dmg", "exe", "msi", "7z", "rar"]` | Extensions the clipboard monitor offers: at most 64, each 1 to 16 letters or digits, read without a dot and in lowercase, repeats dropped; an empty list offers nothing. Variables and `--set` list them between commas |
-| `proxy.mode`                   | `"system"`    | `system`, `manual`, `none`; `manual` takes effect only with `proxy.manual.host` and `.port` set, and is refused without them. `system` is not built yet (F-2.5): it connects directly |
+| `proxy.mode`                   | `"system"`    | `system`, `manual`, `none`; `manual` takes effect only with `proxy.manual.host` and `.port` set. A change that takes `manual` from having them to lacking one is refused (one that leaves it as it was is accepted); set without them by a layer no change writes (the file, a variable, a flag, the policy) or stored values that no longer load, it fails closed: every connection the proxy would carry fails as `network` / `proxy_not_set` without connecting, never through the system proxy and never direct, while loopback and bypassed targets go direct; the engine starts, with the typed start warning "A manual proxy is on without a host or port, so downloads that would use it can't connect." logged once (the diagnostics file is not built yet, so it reaches the log alone). `system` is not built yet (F-2.5): it connects directly |
 | `proxy.manual.type`            | `"http"`      | `http` (requests in absolute form, CONNECT for `https` targets), `https` (the same over TLS to the proxy, its certificate always checked), `socks5` |
 | `proxy.manual.host`, `.port`   | unset         | The manual proxy: a host name of at most 253 bytes (IDNA, lower case) or an IP address; a port from 1 to 65535 that is not on the Fetch standard's blocked-port list; `null` unsets either |
 | `proxy.remote_dns`             | `true`        | A SOCKS5 proxy is sent the target's name, which Bitwire never looks up; an HTTP proxy is always sent the target's name |
@@ -3777,7 +4912,8 @@ is the empty list.
 `bw_core::exit` status, and the first line it writes on stderr is the
 marked one, `bitwired: refused: {"kind": …, "reason": …}`: the kind
 (`already_running`, `newer_database`, `invalid_settings`,
-`invalid_config_file`, `invalid_policy`, or none) and the reason only,
+`invalid_config_file`, `invalid_policy`, the three `data_folder_*` and
+`others_can_change` of §9.1, or none) and the reason only,
 such as the file or variable and the rule it breaks.
 `invalid_config_file` is a `config.toml` that holds the value refused or
 is not TOML, so setting it aside lets the engine start; it ends with
@@ -3786,10 +4922,12 @@ and column and the parser's message, never its text; a value it holds
 that is refused is named by its key, the line and column of the key, and
 the rule, never the value, which is the person's (a list's entry by its
 place in the list). Its own `bitwired: <reason>` line and its notices,
-such as a `config.toml` it does not read, come after. Both the marked
-line and its own write each path in full, as a message to the person
-names the file it is about; the log's copy of the refusal writes the
-home folder as `~` (FEATURES F-7.3). The engine's standard error is a
+such as a `config.toml` it does not read, come after. The marked line
+names each own path by its folder's role, and so do its own line and
+its notices unless stderr is a terminal (§9.1); a client that started
+the engine names the folders it asked for in the roles' place, as a
+message to the person names the file it is about; the log's copy of the
+refusal writes the home folder as `~` (FEATURES F-7.3). The engine's standard error is a
 terminal only when a person starts `bitwired` themselves. When the app
 or the CLI starts the engine, the starting process reads it, keeping its
 first 8 KiB to explain a failed start, and discards the rest. A client
@@ -3803,6 +4941,24 @@ one, and words it itself; no other line is ever taken for the refusal
 (the CLI shows them with `-v`). A kind a client does not know is read as
 an unknown refusal, with its reason kept.
 
+**Start with default settings acts only on the failed start it was pressed
+against (#462).** The window sends `seenGeneration`, the generation of the
+Start failed it shows (§10.1). The shell decides under the start lock, the
+one that serialises starts and restarts, before it touches `config.toml`:
+
+| State under the lock | What the shell does | Reply to the window that pressed it |
+| --- | --- | --- |
+| A session is connected, of any generation (another window started the engine) | Nothing: `config.toml` is untouched and no call is cut; the window joins the running engine as on a reconnect | `skipped: connected` |
+| Still the Start failed of `seenGeneration` | Sets `config.toml` aside and starts with defaults; the new generation begins | `started` |
+| A newer state than that Start failed: a newer refusal, which every window was told, or a session that opened and ended since | Nothing: the window shows the current state, and a refusal that still offers the action can be pressed again | `skipped: newer_refusal` |
+| A start or restart in progress | The press waits for the lock, then applies the rows above to what that start left | as above |
+
+Only the window that pressed it is told the outcome; a skip is told to no
+other window. A skip writes `start_with_defaults_skipped {reason: connected}`
+or `start_with_defaults_skipped {reason: newer_refusal}` to the shell's log,
+with no path. On the wire the reply is `{kind: "started", info, savedAs}` or
+`{kind: "skipped", reason: "connected" | "newerRefusal"}`.
+
 #### Managed policy
 
 An administrator sets keys for the whole machine in one place per system,
@@ -3813,7 +4969,7 @@ read as the engine starts, whatever its data folder:
 | Linux           | `/etc/bitwire/policy.toml`                                             | TOML as in `config.toml`: tables or dotted keys |
 | FreeBSD         | `/usr/local/etc/bitwire/policy.toml`, where FreeBSD keeps the configuration of software it does not ship | The same TOML |
 | macOS           | `/Library/Managed Preferences/io.github.carlelieser.bitwire.plist`, the file a device-scope configuration profile for the app's bundle identifier writes; a profile installed for one user writes under that user's folder and is not read | A property list of dictionaries or dotted keys; strings, numbers, booleans, and arrays only |
-| Windows         | Values under `HKEY_LOCAL_MACHINE\Software\Policies\Bitwire`          | One value per key, named by the dotted key: `REG_DWORD` for a number, or 0 or 1 for a switch; `REG_SZ` for text, or for a number or list written as a variable writes it (`3`, `a, b`); `REG_MULTI_SZ` for a list. Value names are read without regard to case, as the registry does. `REG_EXPAND_SZ` is refused: the engine expands no variables, so the value must be `REG_SZ`; any other type, and a subkey, is refused too |
+| Windows         | Values under `HKEY_LOCAL_MACHINE\Software\Policies\Bitwire`          | One value per key, named by the dotted key: `REG_DWORD` for a number, or 0 or 1 for a switch; `REG_SZ` for text, or for a number or list written as a variable writes it (`3`, `a, b`); `REG_MULTI_SZ` for a list. Value names are read without regard to case, as the registry does. `REG_EXPAND_SZ` is refused: the engine expands no variables, so the value must be `REG_SZ`; any other type, and a subkey, is refused too. Text, a list's items, and value and subkey names are read strictly: one that is not Unicode (a lone surrogate) refuses the policy, never read as a replacement character |
 
 No file or key is no policy. A key the policy names is locked: its value
 is the policy's, `settings.get` reports its source as `policy` with the
@@ -3831,7 +4987,13 @@ another type), or that names a value its key refuses, refuses the start
 with the reason naming the file or key, and the exit status 79, which the
 shell tells apart from an invalid setting (78) to say that an administrator
 must act; the engine never runs without a policy that is there, since that
-would lift what it locks.
+would lift what it locks. No error ever quotes a line of a settings-bearing
+file, the managed policy included: an administrator's file can hold proxy
+credentials or hosts. The refusal of a policy file that is not TOML names
+the file's path, line, column and the kind of parse error, and nothing more:
+the parser's message, which quotes none of it, or `not UTF-8` at the first
+byte that is not. A property list that cannot be read is named by its path,
+the reader's kind of fault and its byte offset.
 
 A policy key this version has no setting for does not refuse the start: a
 fleet policy may be written for a newer version, and may name keys of the
@@ -3840,15 +5002,36 @@ for it at start, and lists it in `settings.get` under `policy.ignoredKeys`
 so an administrator can see what did not apply.
 
 Keys that must agree (`retry.base` not longer than `retry.cap`,
-`connections.stall_after` shorter than `connections.read_timeout`) are
-checked on the values in effect. When a value of a layer below the policy
+`connections.stall_after` shorter than `connections.read_timeout`, and no
+name in `categories.user` that gives a category of `categories.builtin`'s
+folder) are checked as a whole, on the values in effect after every
+layer. At start every stored key is read first, each checked alone, and
+only then each rule. A rule the stored values break is not in effect: the
+stored values of all its keys are left out, so each key takes another
+layer's value or its default, the engine starts, and `settings.get`
+lists `settings_pair_refused` with the rule's keys once in
+`startWarnings`. Stored values are never deleted for this. A change
+(`settings.patch`, `settings.reset`) is checked on the merged result and
+refused only when it takes a rule from holding to broken, with the
+rule's existing refusal naming its keys; a rule a layer no change writes
+already breaks refuses no change. When a value of a layer below the policy
 disagrees with a key the policy fixes, the policy wins and the engine starts:
 that value is left out, the topmost layer's first, and listed in
 `policy.ignoredKeys` with its layer and the reason `conflicts_with_policy`
 (and in the start warning). Two keys the policy fixes that disagree refuse
 the start, naming the policy and both keys. Any other disagreement, between
 layers below the policy or in a change, is `invalid_input` naming both keys
-and where each value comes from.
+and where each value comes from. A disagreement a variable, a flag or
+the policy made never refuses a change to another key. `proxy.mode`
+`manual` without `proxy.manual.host` or `.port` is a rule between those
+three keys alone, checked on a change only, never at the start, and
+failing closed (the table above): like every rule, a change, a patch or
+a reset, is refused for it only when it brings the proxy into that
+disagreement, the values in effect before it agreeing and those after it
+not; one that leaves the proxy as it was, in disagreement or not, is
+accepted. So under a fixed manual mode the host alone, then the port
+alone, is accepted, and resetting every key is refused only when it would
+forget a stored host and port the proxy uses.
 
 ## 13. Key dependencies
 
@@ -3871,6 +5054,7 @@ and where each value comes from.
 | Serialization  | `serde`, `schemars`                  | API schema generation                        |
 | Unicode properties | `icu_properties` 2.4 with its compiled data (Unicode 18.0.0) | General_Category, Canonical_Combining_Class, Joining_Type, Extended_Pictographic, and Grapheme_Cluster_Break for the rule for invisible characters (§12.3), from the Unicode Consortium's ICU4X, already built in through `idna`; `api/text-rule.json` carries each of them to the front end, which uses none of its JavaScript engine's own `\p{…}` classes for the rule, so both read one Unicode version |
 | OS notifications | `objc2-user-notifications` 0.3 (macOS), `windows` 0.62 with `windows-registry` 0.6 (Windows), `zbus` 5 on `org.freedesktop.Notifications` (Linux) | Posted by the shell, which outlives a hidden window. Buttons and click activation: on macOS from the banner and Notification Center; on Linux wherever the notification server shows actions; on Windows from the toast and the Action Center. Windows hands an activation from the Action Center only to a registered COM activator ("Activating toast notifications from desktop apps", Microsoft Learn), so at each start the shell registers for the current user, as the Windows App SDK does for unpackaged apps: an AppUserModelID of its own (the bundle identifier with `.notifications`, `.notifications.debug` for debug builds) whose `CustomActivator` names a class whose `LocalServer32` is the running executable, and it registers that class with `CoRegisterClassObject`. Nothing depends on the installers' Start menu shortcut, so a build that was never installed notifies the same. macOS and Windows (`ToastNotifier.Setting`) report whether notifications are on; Linux cannot. `tauri-plugin-notification` has actions on mobile only |
+| Login item     | An XDG autostart entry (Linux), `windows-registry` 0.6 (Windows), a bundled launch agent through `SMAppService.agent` (macOS; its binding not yet built) | Each system's own item, written by Bitwire with no plugin: `tauri-plugin-autostart`'s macOS mechanisms are a LaunchAgent it writes to `~/Library/LaunchAgents` or AppleScript, not a bundled agent that Service Management registers, and its Linux fallback names the program inside an AppImage's mount |
 | Clipboard      | `objc2-app-kit` (macOS), `windows-sys` (Windows), `x11rb` with XFixes, `wl-clipboard-rs` on data-control, and GTK (Linux) | A change signal from the system on each: the change counts of macOS and Windows, XFixes selection events, data-control `selection` events, and GTK's owner-change while focused where the compositor has no data-control; the `NSPasteboard` detect methods before a macOS read |
 
 **OS notifications after Bitwire quits.** A notification stays in the
@@ -4001,7 +5185,11 @@ signed with the project's Ed25519 (minisign-format) key and unsigned or
 mis-signed updates are refused. An update is applied on the next app start or
 after the user confirms: the shell calls `engine.shutdown`, the engine
 checkpoints and exits, files are replaced, and jobs resume from their
-checkpoints. Headless installs update through their package manager or image
+checkpoints. One check or install runs at a time, holding the shell's updates
+turn; whoever also takes the session lock takes the turn first. Connecting
+installs a kept update only when it gets the turn at once: while a check is
+saving a package or an install runs, it leaves the kept update alone and
+connects without waiting (#461). Headless installs update through their package manager or image
 tag. Clients of a different version keep working through `api.hello`
 negotiation.
 

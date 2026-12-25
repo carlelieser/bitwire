@@ -12,7 +12,7 @@ use std::path::Path;
 use bw_core::instance::InstanceId;
 use bw_core::paths;
 
-use crate::token::open_private;
+use crate::token::replace_private;
 
 pub fn read_or_create(data_dir: &Path) -> io::Result<InstanceId> {
     let path = paths::instance(data_dir);
@@ -28,7 +28,7 @@ pub fn read_or_create(data_dir: &Path) -> io::Result<InstanceId> {
     let mut bytes = [0; 16];
     getrandom::fill(&mut bytes).map_err(io::Error::other)?;
     let id = InstanceId::from_bytes(bytes);
-    let mut file = open_private(&path)?;
+    let mut file = replace_private(&path)?;
     file.write_all(id.to_string().as_bytes())?;
     file.sync_all()?;
     Ok(id)

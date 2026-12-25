@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use bw_adapter_digest::DigestVerifier;
-use bw_adapter_fs::FsStorage;
+use bw_adapter_fs::{FsStorage, SystemDrives};
 use bw_adapter_http::{HttpProtocol, TrackerClient};
 use bw_adapter_os::{Keychain, OsNetEnv};
 use bw_app::{AppError, Ports, Settings};
@@ -42,7 +42,7 @@ pub async fn app(
     read: layers::Read,
 ) -> Result<(bw_app::Engine, Subscribe, Option<Arc<Lifecycle>>), StartError> {
     let Data { store, instance } = data;
-    let layers::Read { layers, file } = read;
+    let layers::Read { layers, file, .. } = read;
     let clock: Arc<dyn ClockPort> = Arc::new(TokioClock);
     let http = HttpProtocol::new(Arc::clone(&clock)).map_err(|error| StartError::Setup(error.to_string()))?;
     let trackers =
@@ -71,6 +71,7 @@ pub async fn app(
         random: Arc::new(bw_app::SystemRandom),
         plugins,
         trackers: Arc::new(trackers),
+        drives: Arc::new(SystemDrives),
         instance,
     };
     let engine = bw_app::Engine::start(ports, Settings::new(download_dir), layers)
@@ -92,11 +93,11 @@ fn keychain(variable: Option<OsString>) -> Keychain {
 fn refused(error: AppError, file: OwnPath) -> StartError {
     match error {
         AppError::InvalidInput(reason) => StartError::Settings(reason),
-        AppError::InvalidConfigFile(refusal) => StartError::ConfigFile(ConfigFileRefusal {
+        AppError::InvalidConfigFile(refusal) => StartError::ConfigFile(Box::new(ConfigFileRefusal {
             file,
             at: refusal.at,
             message: refusal.message,
-        }),
+        })),
         AppError::InvalidPolicy(reason) => StartError::Policy(reason),
         error => StartError::Setup(error.logged().to_string()),
     }

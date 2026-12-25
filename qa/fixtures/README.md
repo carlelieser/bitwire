@@ -17,6 +17,7 @@ in `qa/harness/`.
 | FX-503 | `/busy/small.bin` | 1,500,000 B | seed 1 | as FX-SMALL until the harness arms it (after the add dialog's probe); then its next request answers `503` with `Retry-After: 30`, once |
 | FX-BADDIGEST | `/digest/bad.bin` | 1,000,000 B | seed 4 | `Repr-Digest: sha-256=:<digest of other bytes>:` |
 | FX-SIDECAR | `/sums/file.iso` + `/sums/file.iso.sha256` | 8,000,000 B | seed 5 | sidecar holds the file's SHA-256 |
+| FX-AUTH | `/auth/basic.bin` | 1,000,000 B | seed 6 | as FX-SMALL, but answers `401` with `WWW-Authenticate: Basic realm="QA files"` to any request without the Basic sign-in `qa-user` / `qa-seed-6` (test values, made from the seed) |
 
 Expected SHA-256 of every file is written by the generator into
 `qa-runs/<run>/fixtures.sha256` at the start of each run and compared with the

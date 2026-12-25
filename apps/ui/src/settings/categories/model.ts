@@ -3,7 +3,8 @@
 
 import type { CategoryItem } from "../../categories/list";
 import type { CategorySetting } from "../../engine/rpc.gen";
-import { folderProblem, MAX_USER_CATEGORIES, nameProblem } from "./rules";
+import type { Words } from "../../i18n";
+import { MAX_USER_CATEGORIES, nameProblem } from "./rules";
 
 /** What the sheet holds while a category is added or edited. */
 export interface CategoryDraft {
@@ -20,15 +21,13 @@ export function draftOf(item: CategoryItem | undefined): CategoryDraft {
 }
 
 export interface DraftProblems {
-  name?: string;
-  folder?: string;
+  name?: Words;
 }
 
-/** What is wrong with the draft among the categories it must differ from. */
-export function draftProblems(draft: CategoryDraft, others: readonly CategoryItem[], platform: string): DraftProblems {
+/** What is wrong with the draft among the categories it must differ from. The folder is the engine's to judge, by its own system's rules, and its refusal shows under the field. */
+export function draftProblems(draft: CategoryDraft, others: readonly CategoryItem[]): DraftProblems {
   const name = nameProblem(draft.name, others);
-  const folder = folderProblem(draft.folder, platform);
-  return { ...(name === undefined ? {} : { name }), ...(folder === undefined ? {} : { folder }) };
+  return name === undefined ? {} : { name };
 }
 
 /** The category as the setting holds it. */

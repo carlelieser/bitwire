@@ -8,13 +8,14 @@ import { countOf } from "./counts";
 import type { QueueControls } from "./queueControls";
 import { QueueDeleteDialog } from "./QueueDeleteDialog";
 import { type QueueAction, queueActions, queueMenuItems } from "./queueMenu";
+import type { FolderPicker } from "../shell";
 import { QueueSheet } from "./QueueSheet";
 import type { SidebarState } from "./state";
 
 export interface QueueDialogsProps {
   state: SidebarState;
   controls: QueueControls;
-  chooseFolder: (current: string) => Promise<string | null>;
+  chooseFolder: FolderPicker;
 }
 
 /** Gives focus back to the queue's item, or to **+** after a new queue, once a dialog has closed. */
@@ -29,9 +30,11 @@ export function QueueDialogs(props: QueueDialogsProps) {
     controls.setEditing(null);
     returnFocus(queueId);
   };
+  /** The queue the engine deleted: the focus goes to the default queue, which took its jobs, as its own item is gone. */
+  let deleted: string | undefined;
   const closeQuestion = (queueId: string) => {
     controls.setDeleting(null);
-    returnFocus(queueId);
+    returnFocus(deleted === queueId ? defaultQueue()?.id : queueId);
   };
   const queues = () => state.queues() ?? [];
   const opened = () => controls.menu();
@@ -51,9 +54,10 @@ export function QueueDialogs(props: QueueDialogsProps) {
     return counts === null ? 0 : countOf(counts, { kind: "queue", id });
   };
   const defaultQueue = () => queues().find((queue) => queue.isDefault);
-  const confirmDelete = (queue: QueueView) => {
-    controls.remove(queue);
-    returnFocus(defaultQueue()?.id);
+  const confirmDelete = async (queue: QueueView) => {
+    const refusal = await controls.remove(queue);
+    deleted = refusal === undefined ? queue.id : undefined;
+    return refusal;
   };
   return (
     <>

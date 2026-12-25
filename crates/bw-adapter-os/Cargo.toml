@@ -29,6 +29,7 @@ apple-native-keyring-store = { version = "1", features = ["keychain"] }
 windows-native-keyring-store = { version = "1", default-features = false }
 windows-registry = "0.6"
 windows-result = "0.4"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Registry"] }
 
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 zbus-secret-service-keyring-store = { version = "1", features = ["rt-async-io-crypto-rust"] }
@@ -36,7 +37,7 @@ zbus-secret-service-keyring-store = { version = "1", features = ["rt-async-io-cr
 [dev-dependencies]
 bw-testkit.workspace = true
 tempfile = "3"
-tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "test-util", "time"] }
 
 [lints]
 workspace = true

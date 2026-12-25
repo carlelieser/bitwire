@@ -1,6 +1,9 @@
 import { Puzzle } from "lucide-solid";
 import { type JSX, Show } from "solid-js";
 
+import { sentence } from "../i18n";
+import { Prose } from "./Prose";
+
 /**
  * The app's own line naming the plugin a sheet or dialog comes from, drawn
  * first in its title so a screen reader reads it first (PLUGINS §7.5
@@ -10,7 +13,9 @@ export function PluginSource(props: { plugin: string }) {
   return (
     <span class="bw-sheet-source">
       <Puzzle size={12} aria-hidden="true" />
-      <span>From {props.plugin}</span>
+      <span>
+        <Prose text={sentence("plugins-from", { plugin: props.plugin })} />
+      </span>
     </span>
   );
 }

@@ -93,7 +93,7 @@ impl Report {
         let untold = self.failures.into_iter().skip(self.told);
         Ok(Printed {
             out,
-            errors: untold.map(|failure| failure.message).collect(),
+            errors: untold.collect(),
             notice: Some(format!("{} {} of {}.", self.verb.done, self.changed, self.total)),
             code: exit::FAILURE,
             ended: None,

@@ -49,25 +49,26 @@ function mountWindow(window: PreviewWindow, element: HTMLElement): void {
   const calls: ShellCalls = [];
   const channel = new BroadcastChannel("bitwire-preview");
   const plugins = scenario.hasPlugins === true ? new FakePlugins() : undefined;
-  const { shell, showAdd, sendToAdd, desktop, tray } = createFakeShell({ desktop: scenario.desktop, leftOver: scenario.leftOver, channel, addText: query.text || (scenario.addText?.() ?? ""), updateResult: scenario.updateResult, onOpenWebLink: (url) => plugins?.browserOpened(url), openSettings: (section) => void globalThis.open(previewHref(query, "settings") + (section === undefined ? "" : `&section=${section}`), "_blank") }, calls);
+  const { shell, showAdd, sendToAdd, desktop, tray } = createFakeShell({ desktop: scenario.desktop, leftOver: scenario.leftOver, channel, addText: query.text || (scenario.addText?.() ?? ""), refusedNames: query.refused, emptyNames: query.empty, elsewhereNames: query.elsewhere,notUnicodeCounts: query.notUnicode, isPickNotUnicode: query.isPickNotUnicode, updateResult: scenario.updateResult, onOpenWebLink: (url) => plugins?.browserOpened(url), startWithDefaultSettings: (seen) => transport.startWithDefaultSettings(seen), openSettings: (section) => void globalThis.open(previewHref(query, "settings") + (section === undefined ? "" : `&section=${section}`), "_blank") }, calls);
   transport.listen(desktop.hearEngine);
   setInterval(() => engine.tick(Math.floor(Date.now() / 1000)), scenario.progressEveryMs);
   Object.assign(globalThis, { bitwirePreview: { shellCalls: calls, engine, transport, sendToAdd, desktop, tray, measureScroll, plugins, nearlyTooLong: NEARLY_TOO_LONG } });
+  const pluginsFor = scenario.hasEnginePlugins === true ? (methods: readonly string[]) => engineGateway(transport, methods) : undefined;
   render(() => {
     const client = createClientSettingsFor(shell);
     if (window === "settings") {
-      return <SettingsWindow transport={transport} shell={shell} client={client} plugins={plugins} pluginsFor={scenario.hasEnginePlugins === true ? (methods) => engineGateway(transport, methods) : undefined} />;
+      return <SettingsWindow transport={transport} shell={shell} client={client} plugins={plugins} pluginsFor={pluginsFor} />;
     }
     if (window === "limit") {
       return <LimitWindow transport={transport} shell={shell} />;
     }
     if (window === "add") {
-      return <AddWindow transport={transport} shell={shell} plugins={plugins} />;
+      return <AddWindow transport={transport} shell={shell} plugins={plugins} pluginsFor={pluginsFor} />;
     }
     if (query.isAddOpen) {
       setTimeout(showAdd, 500);
     }
-    return <App transport={transport} shell={shell} client={client} plugins={plugins} />;
+    return <App transport={transport} shell={shell} client={client} plugins={plugins} pluginsFor={pluginsFor} />;
   }, element);
 }
 

@@ -6,7 +6,8 @@ export type Behaviour =
   | { kind: "failWhenSwitched" }
   | { kind: "busyOnce"; retryAfterSeconds: number }
   | { kind: "wrongDigest"; wrongSeed: number }
-  | { kind: "disposition"; filename: string };
+  | { kind: "disposition"; filename: string }
+  | { kind: "basicAuth"; realm: string; userName: string; password: string };
 
 export type Fixture = {
   id: string;
@@ -52,6 +53,14 @@ export const FIXTURES: readonly Fixture[] = [
     behaviour: { kind: "wrongDigest", wrongSeed: 40 },
   },
   { id: "FX-SIDECAR", path: "/sums/file.iso", seed: 5, size: 8_000_000, behaviour: { kind: "file" } },
+  {
+    id: "FX-AUTH",
+    path: "/auth/basic.bin",
+    seed: 6,
+    size: 1_000_000,
+    // A test sign-in, made from the seed: the fixture server is host-only and guards nothing.
+    behaviour: { kind: "basicAuth", realm: "QA files", userName: "qa-user", password: `qa-seed-${6}` },
+  },
 ];
 
 export function fixtureById(id: string): Fixture {

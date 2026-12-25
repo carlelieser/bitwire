@@ -27,6 +27,8 @@ Bitwire is a download manager people leave running for hours. The interface is a
 - Name things by what people see, not engine terms: "Downloading", not `Active`; "Turned off after repeated errors", not "fault threshold".
 - Buttons are verbs that say the outcome: **Download**, **Keep**, **Remove**, **Restart engine**. A destructive confirmation never uses OK/Cancel.
 - In a confirmation of a change that removes or replaces something, the safe button says what stays (**Keep**, **Keep current setting**), never **Cancel**, and the title names what would be removed, never starting with the safe button's verb. **Cancel** is for a dialog, sheet, or form whose closing changes nothing.
+- A confirmation takes no key but `Esc` in its first 250 ms, so a key typed ahead never moves off or presses its safe button.
+- A confirmation whose change the engine must accept stays open until it answers: the pressed button reads its verb with "…" and can't be pressed again, and a refusal shows in the dialog.
 - Numbers: sizes and speeds with one decimal ("4.4 GB", "24.3 MB/s"), ETAs coarse ("3 min", "1 h 12 min", "<1 min"). Use "—" for unknown, never "0" or "N/A".
 - A message with a count takes the form that count needs in the system's language, by that language's plural rules: in English, the singular for exactly 1 and the plural for any other number ("1 download", "0 downloads", "3 downloads"), never "download(s)". When a table gives only a `{n}` form, its singular follows this rule, and each count in a message takes its own form.
 - Every message's component, placement, and wording is specified per screen in FEATURES §5 (F-5.1 *Feedback components*). Use those strings verbatim.
@@ -36,6 +38,7 @@ Bitwire is a download manager people leave running for hours. The interface is a
 - Every string the person reads is a message in the app's catalogue (English in v0.1); counts use the catalogue's plural forms.
 - Numbers, sizes, speeds, percentages, dates, times, and durations use the system's regional format; unit symbols (KB/s, MB, GB) stay as they are.
 - File names, links, hosts, paths, setting keys, command and key names, checksums, versions, ids, and log lines are never translated or reformatted, and each value put into a sentence is its own direction run, so text in another script never reorders the sentence.
+- A value inside a sentence is shown in its own direction run, but text copied from Bitwire never carries direction marks.
 - In a right-to-left language the window mirrors: sidebar on the right, detail pane on the left, columns and text from the right, direction icons reversed, dialog buttons in the system's RTL order, progress and the segment map filling from the right, shortcut hints on the left. Values keep their own direction; icons that show a thing, not a direction, don't mirror.
 - Labels, buttons, headings, and messages hold text 40% longer than English without clipping; only names, paths, links, and hosts are cut, in the middle, with the whole value in a tooltip.
 - Two development-only test locales, a 40%-longer bracketed pseudo-locale and a right-to-left one, verify NFR-C4 by screenshots of the main window, the add dialog, Settings, the palette, the detail pane, and a confirmation: no English left, nothing clipped.
@@ -64,7 +67,7 @@ Bitwire is a download manager people leave running for hours. The interface is a
 
 - Spacing is a 4px scale, `space-1` to `space-6`. Pane and sheet padding is `space-4`; form fields stack at `space-3`; sections at `space-5`.
 - Two densities change only row height: `row-comfortable` (36px) and `row-compact` (28px). Controls stay `control-height` in both.
-- Default layout: sidebar `sidebar-width`, job list fills, detail pane `detail-pane-width`, status bar `status-bar-height`. Panes are divided by a `border` hairline, never by shadow. The sidebar keeps `sidebar-width`: it neither resizes nor collapses.
+- Default layout: sidebar `sidebar-width`, job list fills, detail pane `detail-pane-width`, status bar `status-bar-height`. Panes are divided by a `border` hairline, never by shadow. The sidebar keeps `sidebar-width`: it neither resizes nor collapses. When the window can't fit the sidebar, a 300 px list and the pane's width, the pane narrows to fit; nothing is ever cut off.
 
 #### Shape and elevation
 
@@ -74,7 +77,7 @@ Bitwire is a download manager people leave running for hours. The interface is a
 #### States
 
 - Hover: `surface-2` behind rows and ghost buttons; primary buttons darken to `accent-hover`.
-- Focus: a 2px solid `focus-ring` at 2px offset on every focusable element, shown for keyboard focus (`:focus-visible`). It holds at least 3:1 on every surface in both themes.
+- Focus: a 2px solid `focus-ring` at 2px offset on every focusable element, shown for keyboard focus (`:focus-visible`). It holds at least 3:1 on every surface in both themes. When an element that has the focus goes away, the focus moves to the element the person was last on outside it, if that is still there, else to the main region of the window, or to a small window's first field: never to the page.
 - Input methods: a key pressed while an input method composes, including the `Enter` that commits it (Safari delivers it with key code 229), belongs to the method. No field acts on it: not to add, apply, send, or step.
 - Disabled: `ink-disabled` text, no hover, `border` instead of `border-control`. Prefer hiding actions that do not apply (F-5.1 context menu rule) over disabling them.
 - Selected rows: `surface-selected`, text stays `ink`.
@@ -187,7 +190,7 @@ the app; the web UI serves the same files.
 | `control-height` | `28px` | Buttons, fields, selects at both densities. |
 | `icon` | `16px` | Icons in rows, buttons, menus. |
 | `sidebar-width` | `220px` | Sidebar default width. |
-| `detail-pane-width` | `360px` | Detail pane default width (300–560). |
+| `detail-pane-width` | `360px` | Detail pane default width (300–560; narrower only when the window leaves less, down to what the 800 px minimum window leaves). |
 | `status-bar-height` | `24px` | Status bar height. |
 
 ## 4. Component guidelines

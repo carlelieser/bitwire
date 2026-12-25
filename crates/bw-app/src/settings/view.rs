@@ -38,6 +38,8 @@ pub(crate) fn view(settings: &Settings, sources: SettingSources, password: Passw
         welcome: welcome(settings),
         sources,
         policy: None,
+        start_warnings: Vec::new(),
+        default_dir_unusable: settings.default_dir.to_str().is_none(),
     }
 }
 
@@ -71,7 +73,7 @@ fn storage(settings: &Settings) -> StorageSettings {
     StorageSettings {
         preallocate: settings.preallocate,
         conflict: settings.conflict,
-        default_dir: settings.default_dir.display().to_string(),
+        default_dir: settings.default_dir.to_str().unwrap_or_default().to_owned(),
         sort_by_category: settings.sort_by_category,
     }
 }

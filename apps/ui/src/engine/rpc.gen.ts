@@ -534,7 +534,7 @@ export interface DiskFullView {
 
 /**
  * What `job.add` with `onDuplicate` `skip`, `replace`, or `error` makes of
- * one row. With `add` every row is added.
+ * one row. With `add` a row a job has is added, and a repeat is still left out.
  */
 export type DuplicateRow = {
   kind: "fresh";
@@ -686,8 +686,8 @@ export interface ErrorData {
    */
   retryAt?: number;
   /**
-   * `invalid_input`: the rule the refused speed limit or
-   * `history.retention` broke.
+   * `invalid_input`: the rule the refused speed limit,
+   * `history.retention`, or folder broke.
    */
   rule?: RefusedRule;
   /**
@@ -711,7 +711,7 @@ export interface ErrorData {
  * gave it. Each value is named on its own, so fields of other methods and
  * settings join the list as they are, whatever their spelling.
  */
-export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "history.retention" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "conflict" | "credentials" | "answers" | "query" | "category" | "categories.builtin" | "categories.user" | "cursor" | "ids" | "idPrefix" | "input" | "key" | "directory" | "host" | "proxy.manual.host" | "proxy.manual.port" | "proxy.manual.user" | "password";
+export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "history.retention" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "conflict" | "credentials" | "answers" | "query" | "category" | "categories.builtin" | "categories.user" | "cursor" | "ids" | "idPrefix" | "input" | "key" | "directory" | "storage.default_dir" | "host" | "proxy.manual.host" | "proxy.manual.port" | "proxy.manual.user" | "password";
 
 /**
  * Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
@@ -737,7 +737,7 @@ export interface ExtensionView {
  * What went wrong, beyond the kind, for a client to word the failure
  * itself (FEATURES §5 "Engine errors").
  */
-export type FailureDetail = "unresolved_host" | "untrusted_certificate" | "credentials_unavailable" | "credentials_unreadable" | "conflict_skip" | "conflict_fail" | "folder_in_the_way" | "file_in_the_way" | "names_exhausted" | "sign_in_needed" | "sign_in_not_sent" | "sign_in_rejected" | "proxy_sign_in_needed" | "proxy_unreachable" | "proxy_refused" | "proxy";
+export type FailureDetail = "unresolved_host" | "untrusted_certificate" | "credentials_unavailable" | "credentials_unreadable" | "conflict_skip" | "conflict_fail" | "folder_in_the_way" | "file_in_the_way" | "names_exhausted" | "sign_in_needed" | "sign_in_not_sent" | "sign_in_rejected" | "proxy_sign_in_needed" | "proxy_unreachable" | "proxy_not_set" | "proxy_refused" | "proxy" | "network_path";
 
 /**
  * A field's value, as the add dialog sends it: `string`, `text`, `url`,
@@ -763,12 +763,34 @@ export interface FolderKept {
  */
 export type FolderKeptReason = "tooLong";
 
+/**
+ * The rule a refused folder broke, told apart by its `name`. A folder
+ * that is too long is `data.size`, not a rule.
+ */
+export type FolderRule = {
+  name: "notAbsolute";
+} | {
+  name: "notFound";
+} | {
+  name: "notADirectory";
+} | {
+  name: "notWritable";
+};
+
+/**
+ * The room on the folder's volume; `freeBytes` is `null`, with no volume,
+ * when `reason` says why it was not measured.
+ */
 export interface FreeSpaceResult {
-  freeBytes: number;
+  /**
+   * Always sent: `null` when the folder was not measured.
+   */
+  freeBytes: number | null;
+  reason?: Unmeasured;
   /**
    * The volume's label, else its mount point or drive.
    */
-  volume: string;
+  volume?: string;
 }
 
 export interface GroupCount {
@@ -1219,6 +1241,8 @@ export interface ListSort {
  */
 export type LocatorRule = {
   name: "unspecifiedAddress";
+} | {
+  name: "networkPath";
 };
 
 /**
@@ -1330,7 +1354,7 @@ export type NotAddedReason = "file_exists";
 
 /**
  * What `job.add` does with an input an existing job already has. An input
- * given twice in one call counts once, except with `add`.
+ * given twice in one call counts once under every rule.
  */
 export type OnDuplicate = "error" | "add" | "skip" | "replace";
 
@@ -1743,7 +1767,7 @@ export interface QueueView {
 /**
  * Which `invalid_input` refusal it is, beyond the code.
  */
-export type RefusalDetail = "torrents_unavailable" | "read_only" | "password_empty" | "password_too_long" | "user_not_set";
+export type RefusalDetail = "torrents_unavailable" | "folder_not_unicode" | "read_only" | "password_empty" | "password_too_long" | "user_not_set";
 
 /**
  * What refused the batch of a `failed` job.
@@ -1753,7 +1777,7 @@ export type RefusedBy = "store" | "disk" | "engine";
 /**
  * The rule a refused value broke (`data.rule`), told apart by its `name`.
  */
-export type RefusedRule = LimitRule | RetentionRule | LocatorRule;
+export type RefusedRule = LimitRule | RetentionRule | LocatorRule | FolderRule;
 
 /**
  * What to do when the stored bytes cannot be confirmed against the source
@@ -2157,6 +2181,13 @@ export interface SettingsView {
   "connections.read_timeout": string;
   "connections.stall_after": string;
   /**
+   * Whether no download folder is set because the system's own is a
+   * folder whose name is not valid Unicode; `storage.default_dir` is
+   * then empty, and an add with no folder is refused (#598). Absent
+   * when false.
+   */
+  defaultDirUnusable?: boolean;
+  /**
    * How long the engine runs with no client and no work before it
    * exits, such as `"10m"`, or `"never"`.
    */
@@ -2230,6 +2261,10 @@ export interface SettingsView {
    */
   sources: Record<string, SettingSource>;
   /**
+   * What the engine's start left out, each once; absent when nothing.
+   */
+  startWarnings?: StartWarning[];
+  /**
    * What a job does when a file already has its name.
    */
   "storage.conflict": ConflictPolicy;
@@ -2290,6 +2325,19 @@ export type SortDirection = "ascending" | "descending";
  */
 export type SortField = "added" | "name" | "size" | "state" | "checksum" | "position";
 
+/**
+ * What the engine's start left out of the settings, as typed data for a
+ * client to word (ARCHITECTURE §12.4).
+ */
+export type StartWarning = {
+  keys: string[];
+  kind: "settings_pair_refused";
+} | {
+  kind: "config_not_private";
+  path: string;
+  reason?: string;
+};
+
 export interface StateCount {
   count: number;
   state: JobState;
@@ -2300,7 +2348,7 @@ export type StateGroup = "finished" | "unfinished";
 /**
  * What went wrong on disk; `NoSpace` pauses jobs with `disk_full`.
  */
-export type StorageErrorKind = "no_space" | "permission_denied" | "not_found" | "unknown_part" | "other" | "already_exists" | "is_folder" | "part_linked" | "not_empty";
+export type StorageErrorKind = "no_space" | "permission_denied" | "not_found" | "unknown_part" | "other" | "already_exists" | "is_folder" | "part_linked" | "not_empty" | "not_a_directory" | "io";
 
 /**
  * A failure on disk as a client is told it: what went wrong, and the
@@ -2314,6 +2362,11 @@ export interface StorageFault {
 export interface SubscribeResult {
   subscription: number;
 }
+
+/**
+ * Why `fs.freeSpace` did not measure a folder.
+ */
+export type Unmeasured = "networkPath";
 
 /**
  * Which releases the desktop app offers (`update.channel`).

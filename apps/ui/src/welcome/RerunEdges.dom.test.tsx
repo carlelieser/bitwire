@@ -170,7 +170,10 @@ describe("Run setup again with the main window showing Start failed", () => {
     const { shell: made } = createFakeShell({ desktop: RERUN.desktop, leftOver: null, channel: settingsSide, addText: "", updateResult: RERUN.updateResult, openSettings: () => undefined }, []);
     /** The other window's settings announcements are not this test's business, and the fake channel would echo them for ever. */
     const shell = { ...made, onClientSettings: () => () => undefined };
-    const settings = render(() => <SettingsWindow transport={new FakeTransport(engine, RERUN.connection)} shell={shell} client={createClientSettingsFor(shell)} />);
+    const settings = render(() => {
+      const client = createClientSettingsFor(shell);
+      return <SettingsWindow transport={new FakeTransport(engine, RERUN.connection)} shell={shell} client={client} />;
+    });
     await settleReads();
     const line = () => within(settings.container).queryByText("Restart the engine first, then run setup again.");
     expect(line()).toBeNull();

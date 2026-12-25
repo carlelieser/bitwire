@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import type { CategoryItem } from "../../categories/list";
-import { applyTags, folderProblem, nameProblem, newCategoryId, normalizeExtension, sharedExtensions } from "./rules";
+import { plain, type Sentence } from "../../i18n";
+import { applyTags, nameProblem, newCategoryId, normalizeExtension, sharedExtensions } from "./rules";
 
 const item = (name: string, extensions: string[] = []): CategoryItem => ({ id: name.toLowerCase(), name, extensions, isBuiltin: false });
 
@@ -55,31 +56,19 @@ describe("a name", () => {
   it("is refused when another category has it, ignoring case and compared in NFC", () => {
     const others = [item("Café")];
 
-    expect(nameProblem("CAFE\u0301", others)).toBe("Another category has this name.");
+    expect(plain(nameProblem("CAFE\u0301", others) ?? "")).toBe("A category named Café already exists.");
     expect(nameProblem("Cafes", others)).toBeUndefined();
   });
-});
 
-describe("a folder", () => {
-  it("may be blank or a full path", () => {
-    expect(folderProblem("", "MacIntel")).toBeUndefined();
-    expect(folderProblem("  ", "Win32")).toBeUndefined();
-    expect(folderProblem("/Volumes/Media", "MacIntel")).toBeUndefined();
-    expect(folderProblem("/mnt/media", "Linux x86_64")).toBeUndefined();
-    expect(folderProblem("C:\\Media", "Win32")).toBeUndefined();
-    expect(folderProblem("D:/Media", "Win32")).toBeUndefined();
-    expect(folderProblem("\\\\nas\\media", "Win32")).toBeUndefined();
+  it("puts the other category's name through the catalogue as a value, marks and all", () => {
+    const found = nameProblem("clips", [item("\u202EClips\u202C")]);
+
+    expect(typeof found).toBe("object");
+    expect((found as Sentence).parts.filter((part) => part.isValue).map((part) => part.text)).toEqual(["\u202EClips\u202C"]);
   });
 
-  it("is refused when it is not a full path, in words that do not say it is missing", () => {
-    expect(folderProblem("Media/Anime", "MacIntel")).toBe("Enter a full path.");
-    expect(folderProblem("Media\\Anime", "Win32")).toBe("Enter a full path.");
-  });
-
-  it("follows the platform: a drive path is no full path off Windows, and a root path is none on Windows", () => {
-    expect(folderProblem("C:\\Media", "MacIntel")).toBe("Enter a full path.");
-    expect(folderProblem("C:\\Media", "Linux x86_64")).toBe("Enter a full path.");
-    expect(folderProblem("/Volumes/Media", "Win32")).toBe("Enter a full path.");
+  it("names the exact-case clash the same way", () => {
+    expect(plain(nameProblem("Video", [item("Video")]) ?? "")).toBe("A category named Video already exists.");
   });
 });
 

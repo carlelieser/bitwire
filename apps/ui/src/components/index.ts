@@ -24,4 +24,6 @@ export { Switch, type SwitchProps } from "./Switch";
 export { Toast, type ToastProps } from "./Toast";
 export { ToastHost } from "./ToastHost";
 export { toasts, ToastQueue, type ToastSpec } from "./toasts";
+export { PluginText } from "./PluginText";
+export { Prose } from "./Prose";
 export { Value, type ValueProps } from "./Value";

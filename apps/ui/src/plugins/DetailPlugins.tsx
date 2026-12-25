@@ -5,18 +5,19 @@
 
 import { createMemo, For, type JSX, Show } from "solid-js";
 
-import { InlineAlert } from "../components";
+import { InlineAlert, PluginText, Prose } from "../components";
 import type { JobView } from "../engine/rpc.gen";
+import { plain, sentence, type Words } from "../i18n";
 import type { SizeBase } from "../jobs/format";
 import { useAvailablePlugins } from "./context";
 import { formatMeta } from "./metaFormat";
 import { contributors, panelsFor, type PanelRowValue, type PluginPause, pluginPause } from "./surfaces";
 
 /** Each fix's words, its button, and how loud its alert is: a sign-in failure is a failure. */
-const PAUSES: Readonly<Record<PluginPause["kind"], { text: (plugin: string) => string; label: (plugin: string) => string; severity: "warning" | "danger" }>> = {
-  answer: { text: (plugin) => `${plugin} needs more information.`, label: () => "Answer…", severity: "warning" },
-  turnOn: { text: (plugin) => `Paused because ${plugin} is turned off.`, label: (plugin) => `Turn on ${plugin}`, severity: "warning" },
-  signIn: { text: (plugin) => `${plugin} needs you to sign in.`, label: (plugin) => `Sign in to ${plugin}`, severity: "danger" },
+const PAUSES: Readonly<Record<PluginPause["kind"], { text: (plugin: string) => Words; label: (plugin: string) => Words; severity: "warning" | "danger" }>> = {
+  answer: { text: (plugin) => sentence("plugins-pause-answer", { plugin }), label: () => "Answer…", severity: "warning" },
+  turnOn: { text: (plugin) => sentence("plugins-pause-turn-on", { plugin }), label: (plugin) => sentence("plugins-pause-turn-on-action", { plugin }), severity: "warning" },
+  signIn: { text: (plugin) => sentence("plugins-pause-sign-in", { plugin }), label: (plugin) => sentence("plugins-pause-sign-in-action", { plugin }), severity: "danger" },
 };
 
 export interface PluginPauseAlertProps {
@@ -37,14 +38,14 @@ export function PluginPauseAlert(props: PluginPauseAlertProps) {
     } else if (shown.kind === "turnOn") {
       void plugins?.runner.turnOn(plugin);
     } else {
-      void plugins?.runner.run({ pluginId: plugin.id, pluginName: plugin.name, actionId: shown.actionId, label: PAUSES.signIn.label(plugin.name), jobIds: [jobId], isFromFailedJob: true });
+      void plugins?.runner.run({ pluginId: plugin.id, pluginName: plugin.name, actionId: shown.actionId, label: plain(PAUSES.signIn.label(plugin.name)), jobIds: [jobId], isFromFailedJob: true });
     }
   };
   return (
     <Show when={pause()} fallback={props.fallback}>
       {(shown) => (
         <InlineAlert severity={PAUSES[shown().kind].severity} action={{ label: PAUSES[shown().kind].label(shown().pluginName), onClick: () => act(shown()), isDisabled: props.isDisabled }}>
-          {PAUSES[shown().kind].text(shown().pluginName)}
+          <Prose text={PAUSES[shown().kind].text(shown().pluginName)} />
         </InlineAlert>
       )}
     </Show>
@@ -55,10 +56,10 @@ function RowValue(props: { row: PanelRowValue; pluginName: string; sizeBase: Siz
   const plugins = useAvailablePlugins();
   const text = () => formatMeta(props.row.value, props.row.format, props.sizeBase);
   return (
-    <Show when={props.row.link} fallback={text()}>
+    <Show when={props.row.link} fallback={<PluginText text={text()} />}>
       {(link) => (
         <>
-          {text()}{" "}
+          <PluginText text={text()} />{" "}
           <button type="button" class="bw-link-button" onClick={() => plugins?.runner.openLink(link(), props.pluginName)}>
             Open
           </button>
@@ -76,12 +77,16 @@ export function PluginPanels(props: { job: JobView; sizeBase: SizeBase }) {
     <For each={panels()}>
       {(panel) => (
         <section class="plugin-panel" aria-label={`${panel.panel.label}, from ${panel.pluginName}`}>
-          <h3 class="plugin-panel-title">{panel.panel.label}</h3>
+          <h3 class="plugin-panel-title">
+            <PluginText text={panel.panel.label} />
+          </h3>
           <dl class="detail-list">
             <For each={panel.rows}>
               {(row) => (
                 <>
-                  <dt>{row.label}</dt>
+                  <dt>
+                    <PluginText text={row.label} />
+                  </dt>
                   <dd>
                     <RowValue row={row} pluginName={panel.pluginName} sizeBase={props.sizeBase} />
                   </dd>

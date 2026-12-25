@@ -22,25 +22,39 @@ pub struct MemoryCredentials {
     is_unavailable: AtomicBool,
     is_unreadable: AtomicBool,
     is_held: watch::Sender<bool>,
+    are_creates_held: watch::Sender<bool>,
+    are_changes_held: watch::Sender<bool>,
+    are_deletes_refused: AtomicBool,
     calls: AtomicUsize,
 }
 
 impl MemoryCredentials {
-    /// Makes every later call wait until released, or releases them.
+    /// Makes every later fetch wait until released, or releases them.
     pub fn set_held(&self, is_held: bool) {
         self.is_held.send_replace(is_held);
+    }
+
+    /// Makes every later create wait until released, or releases them. A
+    /// create dropped while it waits stores nothing.
+    pub fn set_creates_held(&self, are_held: bool) {
+        self.are_creates_held.send_replace(are_held);
+    }
+
+    /// Makes every later replace and delete wait until released, or
+    /// releases them. One dropped while it waits changes nothing.
+    pub fn set_changes_held(&self, are_held: bool) {
+        self.are_changes_held.send_replace(are_held);
+    }
+
+    /// Makes every later delete fail, as a keychain that refuses to remove
+    /// an entry does, or work again.
+    pub fn set_deletes_refused(&self, are_refused: bool) {
+        self.are_deletes_refused.store(are_refused, Ordering::SeqCst);
     }
 
     /// How many calls reached the keychain, of any kind.
     pub fn calls(&self) -> usize {
         self.calls.load(Ordering::SeqCst)
-    }
-
-    /// Counts a call, then waits while the keychain is held.
-    async fn reach(&self) {
-        self.calls.fetch_add(1, Ordering::SeqCst);
-        let mut is_held = self.is_held.subscribe();
-        let _ = is_held.wait_for(|is_held| !is_held).await;
     }
 
     /// Makes every later call fail, or work again.
@@ -76,6 +90,13 @@ impl MemoryCredentials {
         self.lock().insert(reference.to_owned(), Secret::new(secret));
     }
 
+    /// Counts a call, then waits while `hold` is set.
+    async fn reach(&self, hold: &watch::Sender<bool>) {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        let mut is_held = hold.subscribe();
+        let _ = is_held.wait_for(|is_held| !is_held).await;
+    }
+
     fn check(&self, reference: &CredentialRef) -> Result<(), CredentialError> {
         if self.is_unavailable.load(Ordering::SeqCst) {
             return Err(CredentialError::new(reference, "the keychain is locked"));
@@ -91,7 +112,7 @@ impl MemoryCredentials {
 #[async_trait]
 impl CredentialPort for MemoryCredentials {
     async fn fetch(&self, reference: &CredentialRef) -> Result<Option<Secret>, CredentialError> {
-        self.reach().await;
+        self.reach(&self.is_held).await;
         self.check(reference)?;
         if self.is_unreadable.load(Ordering::SeqCst) {
             return Err(CredentialError::unreadable(reference, "two entries match"));
@@ -100,7 +121,7 @@ impl CredentialPort for MemoryCredentials {
     }
 
     async fn create(&self, reference: &CredentialRef, secret: &Secret) -> Result<(), CredentialError> {
-        self.reach().await;
+        self.reach(&self.are_creates_held).await;
         self.check(reference)?;
         match self.lock().entry(reference.0.clone()) {
             Entry::Occupied(_) => Err(CredentialError::exists(reference)),
@@ -112,15 +133,21 @@ impl CredentialPort for MemoryCredentials {
     }
 
     async fn replace(&self, reference: &CredentialRef, secret: &Secret) -> Result<(), CredentialError> {
-        self.reach().await;
+        self.reach(&self.are_changes_held).await;
         self.check(reference)?;
         self.lock().insert(reference.0.clone(), secret.clone());
         Ok(())
     }
 
     async fn delete(&self, reference: &CredentialRef) -> Result<(), CredentialError> {
-        self.reach().await;
+        self.reach(&self.are_changes_held).await;
         self.check(reference)?;
+        if self.are_deletes_refused.load(Ordering::SeqCst) {
+            return Err(CredentialError::new(
+                reference,
+                "the keychain refused the removal",
+            ));
+        }
         self.lock().remove(&reference.0);
         Ok(())
     }

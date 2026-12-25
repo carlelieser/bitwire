@@ -6,7 +6,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::{CategorySetting, PolicyView, RemoteChange, SettingSources, UpdateChannel};
+use super::{CategorySetting, PolicyView, RemoteChange, SettingSources, StartWarning, UpdateChannel};
 use crate::path::ConflictPolicy;
 use crate::ports::Preallocate;
 use crate::proxy::{PasswordRemoved, ProxyKind, ProxyMode};
@@ -54,6 +54,19 @@ pub struct SettingsView {
     /// The managed policy, when the machine has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub policy: Option<PolicyView>,
+    /// What the engine's start left out, each once; absent when nothing.
+    #[serde(rename = "startWarnings", default, skip_serializing_if = "Vec::is_empty")]
+    pub start_warnings: Vec<StartWarning>,
+    /// Whether no download folder is set because the system's own is a
+    /// folder whose name is not valid Unicode; `storage.default_dir` is
+    /// then empty, and an add with no folder is refused (#598). Absent
+    /// when false.
+    #[serde(
+        rename = "defaultDirUnusable",
+        default,
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub default_dir_unusable: bool,
 }
 
 // `connections.*`.

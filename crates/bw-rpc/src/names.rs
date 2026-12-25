@@ -46,7 +46,7 @@ fn rows(engine: &Engine, params: &PreviewNamesParams) -> Result<Vec<PreviewRow>,
         let conflict = input.conflict.or(params.options.conflict);
         check_overwrite(input, conflict, index)?;
         let path = format!("inputs[{index}].input");
-        let link = locator_at(&input.input, &path)?;
+        let link = locator_at(engine, &input.input, &path)?;
         supported(engine, &link, &path)?;
         rows.push(PreviewRow {
             job: NewJob {

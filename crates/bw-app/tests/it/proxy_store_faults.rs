@@ -53,7 +53,7 @@ async fn mark(fixture: &Fixture) -> Value {
 #[tokio::test(start_paused = true)]
 async fn a_store_that_hangs_never_holds_a_settings_write() {
     let fixture = saved().await;
-    fixture.credentials.set_held(true);
+    fixture.credentials.set_changes_held(true);
     let began = Instant::now();
 
     let moved = fixture.engine.patch_settings(&host("other.example")).await;
@@ -83,7 +83,7 @@ async fn a_store_that_hangs_never_holds_a_settings_write() {
 #[tokio::test(start_paused = true)]
 async fn a_store_call_that_hangs_ends_at_the_deadline_as_unavailable() {
     let fixture = saved().await;
-    fixture.credentials.set_held(true);
+    fixture.credentials.set_changes_held(true);
     let began = Instant::now();
 
     let cleared = fixture.engine.clear_proxy_password().await;

@@ -16,30 +16,38 @@ mod events;
 mod inbox;
 pub mod location;
 mod methods;
+mod peer;
 pub mod start;
+mod trust;
+mod welcome;
 
 pub use events::Event;
+pub use peer::{Connection, PeerCheck, ThisUser};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt, WriteHalf};
 use tokio::sync::{Mutex, mpsc};
 use tokio::task::JoinHandle;
+pub use trust::Distrust;
 
 use inbox::Inbox;
 
 #[derive(Debug)]
 pub enum ClientError {
+    /// The connection failed once the call was sent: the engine may have
+    /// done it.
     Io(io::Error),
+    /// The connection had closed, or failed as the call was written: the
+    /// call never reached the engine, which did not do it.
+    NotSent(io::Error),
     /// The engine answered with an error.
     Rpc(RpcError),
     /// The engine's reply was not valid for the request.
     Protocol(String),
     /// The call is larger than one message holds: it was not sent, and the
     /// connection stays.
-    TooLarge {
-        len: usize,
-    },
+    TooLarge { len: usize },
 }
 
 /// A refusal reads as the engine's message alone; its code and data stay in
@@ -47,7 +55,7 @@ pub enum ClientError {
 impl fmt::Display for ClientError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Io(error) => write!(formatter, "connection failed: {error}"),
+            Self::Io(error) | Self::NotSent(error) => write!(formatter, "connection failed: {error}"),
             Self::Rpc(error) => formatter.write_str(&error.message),
             Self::Protocol(message) => write!(formatter, "bad reply from engine: {message}"),
             Self::TooLarge { len } => write!(
@@ -59,6 +67,16 @@ impl fmt::Display for ClientError {
 }
 
 impl std::error::Error for ClientError {}
+
+impl ClientError {
+    /// As this error, for a call that never reached the engine.
+    fn unsent(self) -> Self {
+        match self {
+            Self::Io(error) => Self::NotSent(error),
+            other => other,
+        }
+    }
+}
 
 impl From<io::Error> for ClientError {
     fn from(error: io::Error) -> Self {
@@ -90,14 +108,38 @@ impl Drop for Client {
     }
 }
 
-/// Reads the session token the engine wrote to its data folder.
+/// Reads the session token the engine wrote to its data folder, once the
+/// folder and the file pass a client's check ([`Distrust`]).
 pub fn read_token(data_dir: &Path) -> io::Result<String> {
-    Ok(std::fs::read_to_string(paths::token(data_dir))?.trim().to_owned())
+    Ok(trust::read(data_dir, paths::TOKEN)?.trim().to_owned())
 }
 
 impl Client {
+    /// A connection to the engine at `endpoint`, refused with
+    /// [`Distrust::EngineNotYours`] when the program answering there runs
+    /// as another user: then nothing is sent.
     pub async fn connect(endpoint: &Endpoint) -> io::Result<Self> {
-        Ok(Self::over(transport::connect(endpoint).await?))
+        Self::connect_checked(endpoint, &ThisUser).await
+    }
+
+    /// As [`Client::connect`], asking `peers` whose the program answering
+    /// is, before anything is written to it.
+    pub async fn connect_checked(endpoint: &Endpoint, peers: &impl PeerCheck) -> io::Result<Self> {
+        let connection = transport::connect(endpoint).await?;
+        if !peers.is_this_users(&connection)? {
+            return Err(Distrust::EngineNotYours {
+                endpoint: endpoint.clone(),
+            }
+            .into());
+        }
+        Ok(Self::over(connection))
+    }
+
+    /// Whether the connection has closed: its reader has ended, for any
+    /// reason, and every call on it fails. True by the time a call is told
+    /// why it closed.
+    pub fn is_closed(&self) -> bool {
+        self.inbox.is_closed()
     }
 
     /// A client on an already-open connection, such as an in-memory pipe.
@@ -118,14 +160,16 @@ impl Client {
         }
     }
 
-    /// Opens the session; required before any other call.
+    /// Opens the session; required before any other call. An engine of an
+    /// earlier build may answer without `methods`: it lists none then.
     pub async fn hello(&mut self, token: &str, client: ClientInfo) -> Result<HelloResult, ClientError> {
         let params = HelloParams {
             token: token.to_owned(),
             client,
             versions: vec![API_VERSION],
         };
-        self.request("api.hello", &params).await
+        let welcome: welcome::Welcome = self.request("api.hello", &params).await?;
+        Ok(welcome.into())
     }
 
     /// One call with typed params and result.
@@ -142,10 +186,10 @@ impl Client {
 
     pub async fn call(&self, method: &str, params: Value) -> Result<Value, ClientError> {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed) + 1;
-        let reply = self.inbox.expect(id)?;
+        let reply = self.inbox.expect(id).map_err(ClientError::unsent)?;
         if let Err(error) = self.send(Request::new(Id::Number(id), method, params)).await {
             self.inbox.forget(id);
-            return Err(error);
+            return Err(error.unsent());
         }
         let response = reply.await.map_err(|_| inbox::gone())??;
         match (response.result, response.error) {
@@ -179,16 +223,14 @@ mod transport {
     use bw_core::paths::Endpoint;
     use tokio::net::UnixStream;
 
-    use super::Stream;
-
-    pub async fn connect(endpoint: &Endpoint) -> io::Result<Box<dyn Stream>> {
+    pub async fn connect(endpoint: &Endpoint) -> io::Result<UnixStream> {
         let Endpoint::Socket(path) = endpoint else {
             return Err(io::Error::new(
                 io::ErrorKind::Unsupported,
                 "named pipes exist only on Windows",
             ));
         };
-        Ok(Box::new(UnixStream::connect(path).await?))
+        UnixStream::connect(path).await
     }
 }
 
@@ -198,14 +240,12 @@ mod transport {
     use std::time::Duration;
 
     use bw_core::paths::Endpoint;
-    use tokio::net::windows::named_pipe::ClientOptions;
-
-    use super::Stream;
+    use tokio::net::windows::named_pipe::{ClientOptions, NamedPipeClient};
 
     /// `ERROR_PIPE_BUSY`: every pipe instance is taken; one frees up soon.
     const PIPE_BUSY: i32 = 231;
 
-    pub async fn connect(endpoint: &Endpoint) -> io::Result<Box<dyn Stream>> {
+    pub async fn connect(endpoint: &Endpoint) -> io::Result<NamedPipeClient> {
         let Endpoint::Pipe(name) = endpoint else {
             return Err(io::Error::new(
                 io::ErrorKind::Unsupported,
@@ -214,7 +254,7 @@ mod transport {
         };
         for _ in 0..50 {
             match ClientOptions::new().open(name) {
-                Ok(client) => return Ok(Box::new(client)),
+                Ok(client) => return Ok(client),
                 Err(error) if error.raw_os_error() == Some(PIPE_BUSY) => {
                     tokio::time::sleep(Duration::from_millis(20)).await
                 }

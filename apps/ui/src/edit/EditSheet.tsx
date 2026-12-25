@@ -7,9 +7,10 @@ import { createFreeSpace } from "../add/space";
 import { CategoryField } from "../category/CategoryField";
 import { assignCategory } from "../category/match";
 import { ChecksumField } from "../checksum/ChecksumField";
-import { Button, Disclosure, FieldMessage, InlineAlert, Select, Sheet } from "../components";
+import { Button, Disclosure, FieldMessage, InlineAlert, Prose, Select, Sheet } from "../components";
 import { isComposingKey } from "../components/composition";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
+import { plain, type Words } from "../i18n";
 import type { SizeBase } from "../jobs/format";
 import { AdvancedFields, ConnectionsField, movedHint } from "../request/AdvancedFields";
 import { createDefaultConnections } from "../request/defaults";
@@ -17,6 +18,7 @@ import { DownloadLimitField } from "../request/DownloadLimitField";
 import { isOptionField, type RequestRefusals } from "../request/refusal";
 import { revealOnChange } from "../request/reveal";
 import { createEditForm, type EditForm } from "./form";
+import type { FolderPicker } from "../shell";
 import { fieldsFor, isMixed, remainingBytes, spaceWarning } from "./model";
 import "./edit.css";
 
@@ -28,7 +30,7 @@ export interface EditSheetProps {
   /** Queue names by id, in the engine's order. */
   queues: ReadonlyMap<string, string>;
   sizeBase: SizeBase;
-  chooseFolder: (current: string) => Promise<string | null>;
+  chooseFolder: FolderPicker;
   /** The field focused on opening: Name, or Checksum for **Add checksum…**. */
   focus?: "name" | "checksum";
   onClose: () => void;
@@ -70,7 +72,7 @@ export function EditSheet(props: EditSheetProps) {
         <Show when={isRemoved()}>
           <InlineAlert severity="warning">{removedText(props.removed?.length ?? 0, props.jobs.length)}</InlineAlert>
         </Show>
-        <Show when={form.refused()?.field === "sheet" ? form.refused() : undefined}>{(refused) => <InlineAlert severity="danger">{refused().text}</InlineAlert>}</Show>
+        <Show when={form.refused()?.field === "sheet" ? form.refused() : undefined}>{(refused) => <InlineAlert severity="danger"><Prose text={refused().text} /></InlineAlert>}</Show>
         <Show when={fields().includes("name")}>
           <NameField form={form} isFocused={!isChecksumFocused} />
         </Show>
@@ -84,7 +86,7 @@ export function EditSheet(props: EditSheetProps) {
         <Show when={fields().includes("checksum")}>
           <LimitOption form={form} />
           <ConnectionsOption form={form} fallback={fallback()} />
-          <ChecksumField value={form.value("checksum")} hint={movedText(form.moved("checksum"))} refusal={form.refused()?.field === "checksum" ? form.refused()?.text : undefined} onInput={(text) => form.set("checksum", text)} autofocus={isChecksumFocused} />
+          <ChecksumField value={form.value("checksum")} hint={movedText(form.moved("checksum"))} refusal={form.refused()?.field === "checksum" ? plain(form.refused()?.text ?? "") : undefined} onInput={(text) => form.set("checksum", text)} autofocus={isChecksumFocused} />
         </Show>
         <Show when={fields().includes("checksum")}>
           <AdvancedSection form={form} job={props.jobs[0]} />
@@ -114,7 +116,7 @@ function Footer(props: { form: EditForm; canSave: boolean; onCancel: () => void 
   );
 }
 
-function message(form: EditForm, field: "name" | "folder"): string | undefined {
+function message(form: EditForm, field: "name" | "folder"): Words | undefined {
   const refused = form.refused();
   return form.problems()[field] ?? (refused?.field === field ? refused.text : undefined);
 }
@@ -175,7 +177,7 @@ function CategoryOption(props: { form: EditForm; job: JobView | undefined }) {
       failure={form.categories().failure}
       value={form.value("category")}
       automatic={automatic()}
-      refusal={form.refused()?.field === "category" ? form.refused()?.text : undefined}
+      refusal={form.refused()?.field === "category" ? plain(form.refused()?.text ?? "") : undefined}
       onChange={(category) => form.set("category", category)}
     />
   );
@@ -206,7 +208,7 @@ function refusalsOf(form: EditForm): RequestRefusals {
   if (refused === undefined || refused.field === "sheet" || !isOptionField(refused.field)) {
     return {};
   }
-  return { [refused.field]: { text: refused.text, ...(refused.header === undefined ? {} : { header: refused.header }), ...(refused.signIn === undefined ? {} : { signIn: refused.signIn }) } };
+  return { [refused.field]: { text: plain(refused.text), ...(refused.header === undefined ? {} : { header: refused.header }), ...(refused.signIn === undefined ? {} : { signIn: refused.signIn }) } };
 }
 
 function fieldProps(form: EditForm, input?: string) {

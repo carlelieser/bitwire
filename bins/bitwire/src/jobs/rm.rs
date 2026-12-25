@@ -32,7 +32,11 @@ pub async fn run(
         .find(|job| !is_finished(job))
         .filter(|_| !args.cancel)
     {
-        return Err(unfinished(job));
+        let unmatched = Printed {
+            errors: named.failures,
+            ..Printed::default()
+        };
+        return Ok(unmatched.ended_by(unfinished(job)));
     }
     let is_asked = !(args.yes || named.jobs.is_empty());
     if is_asked && !ask(console, &named, args.trash)? {
@@ -64,7 +68,7 @@ fn unfinished(job: &JobView) -> Failure {
 /// they did name.
 fn ask(console: &mut Console<'_>, named: &Named, is_trash: bool) -> Result<bool, Failure> {
     for failure in &named.failures {
-        console.error(&failure.message);
+        console.failure(failure);
     }
     confirm::proceed(console, false, &question(named, is_trash))
 }

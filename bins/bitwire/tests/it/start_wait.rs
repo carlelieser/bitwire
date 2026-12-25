@@ -33,7 +33,7 @@ async fn an_engine_that_never_listens_is_tried_exactly_the_given_times() {
         "four polls a second apart"
     );
     assert_eq!((ran.code, ran.out.as_str()), (3, ""));
-    let endpoint = bw_rpc_client::location::endpoint(&data);
+    let endpoint = bw_rpc_client::location::endpoint(&data).expect("the record read");
     let shown = match endpoint {
         bw_core::paths::Endpoint::Socket(path) => path.display().to_string(),
         bw_core::paths::Endpoint::Pipe(name) => name,
@@ -64,6 +64,39 @@ mod over_the_wire {
         let ran = get_paused(&data, start(Scripted::Nothing, 3)).await;
 
         assert_eq!((ran.code, ran.err.as_str()), (1, "error: the call after hello\n"));
+    }
+
+    // The fake refuses every token, so only the tries running out can end the wait.
+    #[tokio::test(start_paused = true)]
+    async fn a_token_the_engine_always_refuses_ends_the_wait_with_exit_3() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let data = dir.path().join("data");
+        let (heard, methods) = std::sync::mpsc::channel();
+        let refusing = Arc::new(move |request: &bw_core::api::Request, _: &std::path::Path| {
+            heard.send(request.method.clone()).expect("the test is listening");
+            let refused = bw_core::api::RpcError::new(
+                bw_core::api::ErrorKind::Unauthorized,
+                "the token is not this engine's",
+            );
+            Some(bw_core::api::Response::failure(request.id.clone(), refused))
+        });
+        let socket = serve(&data, "t", refusing);
+
+        let ran = get_paused(&data, start(Scripted::Nothing, 3)).await;
+
+        let expected = format!(
+            "error: the engine at {} refused the access token\n",
+            socket.display()
+        );
+        assert_eq!((ran.code, ran.out.as_str(), ran.err), (3, "", expected));
+        let after_hello: Vec<String> = methods
+            .try_iter()
+            .filter(|method| method != "api.hello")
+            .collect();
+        assert!(
+            after_hello.is_empty(),
+            "calls after a refused hello: {after_hello:?}"
+        );
     }
 
     // Nothing ever answers, so only the deadline can end the wait.
@@ -122,10 +155,10 @@ fn shown(endpoint: bw_core::paths::Endpoint) -> String {
 /// `/x/config.toml`: the marked line, then the refusal and a notice about
 /// a file it does not read for a person.
 fn refused_settings() -> String {
-    let refused = bw_core::exit::Refused {
-        kind: Some(bw_core::exit::Refusal::InvalidSettings),
-        reason: "/x/config.toml: connections.per_job must be from 1 to 32".into(),
-    };
+    let refused = bw_core::exit::Refused::new(
+        Some(bw_core::exit::Refusal::InvalidSettings),
+        "/x/config.toml: connections.per_job must be from 1 to 32",
+    );
     format!(
         "{}\nbitwired: invalid settings: /x/config.toml: connections.per_job must be from 1 to 32\n\
          bitwired: notice: /d/config.toml is not read; settings come from /x/config.toml\n",
@@ -198,7 +231,7 @@ async fn an_engine_that_holds_the_folder_but_never_listens_is_named() {
         Duration::from_secs(3),
         "another engine may yet listen"
     );
-    let endpoint = shown(bw_rpc_client::location::endpoint(&data));
+    let endpoint = shown(bw_rpc_client::location::endpoint(&data).expect("the record read"));
     let held = format!(
         "error: an engine holds {} but does not listen at {endpoint}\n",
         data.display()

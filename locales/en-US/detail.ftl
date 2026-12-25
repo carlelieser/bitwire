@@ -8,3 +8,33 @@ detail-names-exhausted = { $kind ->
 }
 # A file, or a link, at the name of a torrent's own folder.
 detail-file-in-the-way = A file in the download's folder has this torrent's folder name, and a download never replaces a file it didn't place. Move or rename that file, then retry.
+# Manual proxy mode with no host or port, so nothing that would use the proxy connects (P-130).
+detail-proxy-not-set = The manual proxy has no host or port, so Bitwire won't connect. Set both in Settings → Proxies.
+# The same, when the managed policy turned manual mode on.
+detail-proxy-not-set-by-policy = Your organization's settings turned on a manual proxy with no host or port, so Bitwire won't connect. Set both in Settings → Proxies, or ask whoever manages this computer.
+# Added after a 403 on an http link while the proxy mode is manual (P-107, #418).
+detail-proxy-may-refuse = Your proxy may be the one refusing.
+# The alert's action: opens Settings at Proxies.
+detail-open-proxy-settings = Open proxy settings
+
+## The detail pane's action bar and the Overview's details list (FEATURES §5 "Detail pane").
+
+# The action bar's accessible name.
+detail-actions = Actions
+# The button that holds the actions that do not fit the bar, and its menu's name.
+detail-more = More
+detail-more-actions = More actions
+detail-url = URL
+detail-queue = Queue
+detail-category = Category
+detail-added = Added
+detail-completed = Completed
+detail-type = Type
+detail-resumable = Resumable
+detail-folder = Folder
+# The Folder row's button: shows the file in the file manager.
+detail-reveal = Reveal
+# Describes the Folder row's Reveal while it is off: the file isn't finished, or the job has no folder yet (P-113, P-137).
+detail-reveal-off = Available once the download has finished.
+# The URL row's button: copies the link.
+detail-copy = Copy

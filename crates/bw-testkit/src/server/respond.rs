@@ -7,15 +7,16 @@ use http_body_util::BodyExt;
 use hyper::body::Incoming;
 
 use super::body::{Body, Sending, empty};
-use super::serve::serve;
+use super::serve::{serve, serve_generated};
 use super::wire::{Flushes, Wire};
-use super::{ConnectionId, Fault, Open, Recorded, Redirect, Resource, State};
+use super::{ConnectionId, Fault, Generated, Open, Recorded, Redirect, Resource, State};
 
 pub(super) async fn respond(state: State, request: Request<Incoming>) -> Result<Response<Body>, Infallible> {
     let open = Open::response(&state);
     let Taken {
         fault,
         resource,
+        generated,
         redirect,
         is_digest_wrong,
         challenge,
@@ -31,24 +32,33 @@ pub(super) async fn respond(state: State, request: Request<Incoming>) -> Result<
     }
     let wire = wire_of(&state, &request);
     let rate = state.lock().expect("fault server lock").rate;
-    let response = match (fault, resource) {
-        (_, None) => empty(StatusCode::NOT_FOUND),
-        (Some(Fault::Status(code)), _) => empty(StatusCode::from_u16(code).expect("valid injected status")),
-        (
-            Some(Fault::TooManyRequests { retry_after } | Fault::HeldTooManyRequests { retry_after, .. }),
-            _,
-        ) => too_many(retry_after.as_secs()),
-        (fault, Some(resource)) => {
-            let sending = Sending {
-                fault,
-                rate,
-                is_digest_wrong,
-                wire,
-            };
-            serve(&resource, &request, sending)
+    let sending = Sending {
+        fault,
+        rate,
+        is_digest_wrong,
+        wire,
+    };
+    let response = match (resource, generated) {
+        (None, None) => empty(StatusCode::NOT_FOUND),
+        (Some(resource), _) => {
+            refused(sending.fault.as_ref()).unwrap_or_else(|| serve(&resource, &request, sending))
+        }
+        (None, Some(content)) => {
+            refused(sending.fault.as_ref()).unwrap_or_else(|| serve_generated(&content, &request, sending))
         }
     };
     Ok(response.map(|body| hold_until_sent(body, open)))
+}
+
+/// The answer a fault gives in place of the body.
+fn refused(fault: Option<&Fault>) -> Option<Response<Body>> {
+    match fault? {
+        Fault::Status(code) => Some(empty(StatusCode::from_u16(*code).expect("valid injected status"))),
+        Fault::TooManyRequests { retry_after } | Fault::HeldTooManyRequests { retry_after, .. } => {
+            Some(too_many(retry_after.as_secs()))
+        }
+        _ => None,
+    }
 }
 
 /// Keeps the response counted as in flight until its body is gone.
@@ -62,7 +72,7 @@ fn hold_until_sent(body: Body, open: Open) -> Body {
 
 /// The clock the server was given, and the flushes of the request's connection.
 fn wire_of(state: &State, request: &Request<Incoming>) -> Wire {
-    let clock = Arc::clone(&state.lock().expect("fault server lock").timing.0);
+    let clock = Arc::clone(&state.lock().expect("fault server lock").timing.clock);
     let flushes = request
         .extensions()
         .get::<Flushes>()
@@ -72,6 +82,7 @@ fn wire_of(state: &State, request: &Request<Incoming>) -> Wire {
         clock,
         flushes,
         state: Arc::clone(state),
+        path: request.uri().path().to_owned(),
     }
 }
 
@@ -79,6 +90,7 @@ fn wire_of(state: &State, request: &Request<Incoming>) -> Wire {
 struct Taken {
     fault: Option<Fault>,
     resource: Option<Resource>,
+    generated: Option<Generated>,
     redirect: Option<Redirect>,
     is_digest_wrong: bool,
     /// The challenges to answer with when the path asks for a sign-in
@@ -92,6 +104,9 @@ fn take(state: &State, request: &Request<Incoming>) -> Taken {
     let path = request.uri().path().to_owned();
     let mut shared = state.lock().expect("fault server lock");
     shared.requests.push(recorded(request));
+    let since_start = shared.timing.since_start();
+    let source = shared.sources.entry(path.clone()).or_default();
+    source.attempts.push(since_start);
     let target = request
         .uri()
         .path_and_query()
@@ -102,6 +117,7 @@ fn take(state: &State, request: &Request<Incoming>) -> Taken {
         return Taken {
             fault: None,
             resource: None,
+            generated: None,
             redirect: None,
             is_digest_wrong: false,
             challenge: Some(lines),
@@ -120,6 +136,7 @@ fn take(state: &State, request: &Request<Incoming>) -> Taken {
     Taken {
         fault,
         resource: shared.resources.get(&path).cloned(),
+        generated: shared.generated.get(&path).copied(),
         redirect: shared.redirects.get(&path).cloned(),
         is_digest_wrong,
         challenge: None,

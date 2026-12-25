@@ -11,7 +11,7 @@ use bw_core::job::JobErrorKind;
 use bw_core::ports::{AdapterFailure, FailureDetail, Retry};
 use bw_core::text_bounds::MAX_HOST_BYTES;
 use bw_core::units::format_duration;
-use rustls::CertificateError;
+use rustls::{CertificateError, OtherError};
 
 use crate::proxy::{self, ProxyFailure};
 use crate::resolver::Unresolved;
@@ -58,7 +58,13 @@ fn retry_after(headers: &HeaderMap) -> Retry {
 pub(crate) fn from_transport(url: &Url, error: &(dyn Error + 'static)) -> AdapterFailure {
     if let Some(proxy) = find::<ProxyFailure>(error) {
         let message = format!("request to {} failed: {}", host(url), chain(proxy));
-        return proxy::as_failure(proxy, message);
+        let failure = proxy::as_failure(proxy, message);
+        return match proxy {
+            ProxyFailure::Unreachable(_) => {
+                failure.with_reply_message(format!("request to {} failed: {proxy}", host(url)))
+            }
+            _ => failure,
+        };
     }
     if let Some(tls) = find::<rustls::Error>(error) {
         let failure = AdapterFailure::new(
@@ -66,12 +72,10 @@ pub(crate) fn from_transport(url: &Url, error: &(dyn Error + 'static)) -> Adapte
             Retry::Fatal,
             format!("TLS with {} failed: {}", host(url), chain(error)),
         );
-        return match tls {
-            rustls::Error::InvalidCertificate(CertificateError::UnknownIssuer) => {
-                failure.with_detail(FailureDetail::UntrustedCertificate)
-            }
-            _ => failure,
-        };
+        if is_untrusted(tls) {
+            return failure.with_detail(FailureDetail::UntrustedCertificate);
+        }
+        return failure;
     }
     let failure = AdapterFailure::new(
         JobErrorKind::Network,
@@ -82,6 +86,34 @@ pub(crate) fn from_transport(url: &Url, error: &(dyn Error + 'static)) -> Adapte
         Some(_) => failure.with_detail(FailureDetail::UnresolvedHost),
         None => failure,
     }
+}
+
+/// Apple's `errSecNotTrusted`, which the platform verifier (0.6.2,
+/// `verification/apple.rs`) leaves unmapped and only prints after the
+/// description, so a self-signed certificate arrives as `Other`.
+const APPLE_NOT_TRUSTED: &str = ": -67843";
+
+/// Whether the system's trust store, or the roots given, do not vouch for
+/// the certificate. Windows (`CERT_E_UNTRUSTEDROOT`) reports that as
+/// `UnknownIssuer`; macOS as `errSecCreateChainFailed` (`UnknownIssuer`)
+/// or `errSecNotTrusted`; Linux (webpki) as `UnknownIssuer`, or, for a
+/// self-signed certificate marked CA:TRUE as `openssl req -x509` makes it,
+/// `CaUsedAsEndEntity`, which no trust store can overcome.
+fn is_untrusted(error: &rustls::Error) -> bool {
+    match error {
+        rustls::Error::InvalidCertificate(CertificateError::UnknownIssuer) => true,
+        rustls::Error::InvalidCertificate(CertificateError::Other(other)) => {
+            is_ca_as_end_entity(other) || other.to_string().ends_with(APPLE_NOT_TRUSTED)
+        }
+        _ => false,
+    }
+}
+
+fn is_ca_as_end_entity(other: &OtherError) -> bool {
+    matches!(
+        other.0.downcast_ref::<webpki::Error>(),
+        Some(webpki::Error::CaUsedAsEndEntity)
+    )
 }
 
 /// `url` sent nothing for `timeout` while a response or body bytes were due.
@@ -176,3 +208,6 @@ fn chain(error: &(dyn Error + 'static)) -> String {
         .collect::<Vec<_>>()
         .join(": ")
 }
+
+#[cfg(test)]
+mod tests;

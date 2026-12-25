@@ -6,6 +6,7 @@ import { render, screen } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { toasts } from "../components";
+import { plain } from "../i18n";
 import { EngineError } from "../engine/errors";
 import { createFakeShell } from "../preview/shell";
 import { SCENARIOS } from "../preview/scenario";
@@ -84,7 +85,7 @@ describe("the tray's Plugins submenu", () => {
     window.plugins.take("invoke").refuse(new EngineError({ code: 1401, message: "GitHub Releases is turned off", data: { kind: "plugin", pluginId: "gh" } as never }));
     await settleReads();
     settle();
-    expect(toasts.items.map((toast) => toast.message)).toEqual(["GitHub Releases couldn't run Open releases: GitHub Releases is turned off."]);
+    expect(toasts.items.map((toast) => plain(toast.message))).toEqual(["GitHub Releases couldn't run Open releases: GitHub Releases is turned off."]);
   });
 
   it("sends the shell nothing when the engine has no plugins", () => {

@@ -2,7 +2,9 @@ import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import { Check, ChevronRight } from "lucide-solid";
 import { Index, Show } from "solid-js";
 
+import { closeUnderCover, useCover } from "./cover";
 import { initialFocus } from "./menuFocus";
+import { PluginText } from "./PluginText";
 import "./menu.css";
 
 /** Where the menu opens: a point (a right-click) or a control's box. */
@@ -30,6 +32,8 @@ export interface MenuItemSpec {
   describedBy?: string;
   /** A line of text that is no item: it cannot be chosen or focused. */
   isNote?: boolean;
+  /** The label is a plugin's own text, set in a direction run of its own. */
+  isFromPlugin?: boolean;
 }
 
 export interface MenuProps {
@@ -49,8 +53,14 @@ export function Menu(props: MenuProps) {
   let content: HTMLDivElement | undefined;
   /** The item the keyboard asked for, focused once the menu's own list has taken focus. */
   let wanted: string | undefined;
+  const cover = useCover();
+  closeUnderCover(
+    () => props.anchor !== null,
+    () => props.onClose(),
+    () => opener,
+  );
   return (
-    <DropdownMenu open={props.anchor !== null} onOpenChange={(isOpen) => !isOpen && props.onClose()} getAnchorRect={() => props.anchor ?? undefined} placement="bottom-start" gutter={0}>
+    <DropdownMenu open={props.anchor !== null && !cover.isOn()} onOpenChange={(isOpen) => !isOpen && props.onClose()} getAnchorRect={() => props.anchor ?? undefined} placement="bottom-start" gutter={0}>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
           class="bw-menu"
@@ -134,7 +144,7 @@ function Leaf(props: { item: MenuItemSpec; onSelect: (id: string) => void }) {
       when={props.item.isChecked !== undefined}
       fallback={
         <DropdownMenu.Item class="bw-menu-item" data-menu-item={props.item.id} disabled={props.item.isDisabled} title={props.item.hint} onSelect={() => props.onSelect(props.item.id)}>
-          {props.item.label}
+          {props.item.isFromPlugin === true ? <PluginText text={props.item.label} /> : props.item.label}
         </DropdownMenu.Item>
       }
     >

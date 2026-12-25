@@ -6,6 +6,7 @@ import { render, screen } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { toasts } from "../components";
+import { plain } from "../i18n";
 import { Overview } from "../detail/Overview";
 import { EngineError } from "../engine/errors";
 import type { JobView } from "../engine/rpc.gen";
@@ -51,7 +52,7 @@ function Palette() {
 }
 
 function showOverview(entry: JobView, window = pluginWindow()) {
-  render(() => window.wrap(() => <Overview api={recordingEngine().api} row={rowOf(entry)} detail={undefined} queueName={undefined} sizeBase={1000} isDisabled={false} onCommand={() => undefined} />));
+  render(() => window.wrap(() => <Overview api={recordingEngine().api} row={rowOf(entry)} detail={undefined} queueName={undefined} onReveal={() => undefined} sizeBase={1000} isDisabled={false} onCommand={() => undefined} />));
   return window;
 }
 
@@ -106,7 +107,7 @@ describe("a hostile plugin name on every main-window surface", () => {
     await person().keyboard("releases{Enter}");
     window.plugins.take("invoke").refuse(new EngineError({ code: 1401, message: "offline", data: { kind: "plugin" } }));
     await settleReads();
-    expect(toasts.items.map((toast) => toast.message)).toContain(`${SHOWN_NAME} couldn't run Check for new releases: offline.`);
+    expect(toasts.items.map((toast) => plain(toast.message))).toContain(`${SHOWN_NAME} couldn't run Check for new releases: offline.`);
   });
 });
 

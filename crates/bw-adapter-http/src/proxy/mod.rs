@@ -1,7 +1,9 @@
 //! Where each connection goes (FEATURES F-2.5): straight to its target,
 //! or through the manual proxy, decided on the target's name or address
-//! before any lookup; `localhost` and the names under it, a target's or
-//! the proxy's own, are this machine and never looked up. Through an
+//! before any lookup, or, in manual mode without a host or port, nowhere:
+//! a target the proxy would carry fails without connecting, and loopback
+//! and bypassed ones still go direct; `localhost` and the names under it, a
+//! target's or the proxy's own, are this machine and never looked up. Through an
 //! HTTP or HTTPS proxy, a plain-http target's requests go in absolute
 //! form and an `https` target gets a `CONNECT` tunnel; SOCKS5 tunnels
 //! both. A direct target's unspecified addresses are dropped from its
@@ -100,6 +102,7 @@ impl Connector {
                 Ok(Link::Direct(stream.into_inner()))
             }
             Route::Through(proxy) => self.within(self.through(&proxy, &target)).await,
+            Route::Unusable => Err(ProxyFailure::Unset.into()),
         }
     }
 

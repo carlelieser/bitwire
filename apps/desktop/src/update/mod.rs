@@ -2,14 +2,17 @@
 //! downloaded ahead, and installed when the user asks or on the next start
 //! (ARCHITECTURE §15 "Updates").
 
+mod kept;
 pub mod progress;
 pub mod release;
 
-use std::path::{Path, PathBuf};
+pub use kept::{Installation, Kept, KeptPackage, Taken, install_kept, install_taken, take_checked};
+
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use bw_core::api::settings::UpdateChannel;
+use bw_private::CheckedFolder;
 use progress::Progress;
 use release::Package;
 use serde::Serialize;
@@ -23,6 +26,8 @@ const UPDATE_STATUS: &str = "update-status";
 const TICK: Duration = Duration::from_secs(60);
 const CHECK_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 const RETRY_AFTER: Duration = Duration::from_secs(60 * 60);
+/// What a kept update that failed its check is called.
+const DAMAGED: &str = "The downloaded update was damaged. Check again.";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -52,8 +57,20 @@ pub enum Status {
 pub struct Updates {
     status: Mutex<Status>,
     last: Mutex<Option<Check>>,
-    /// Held by the one check or install that may run.
+    /// Held by the one check or install that may run. Whoever takes both
+    /// takes this first and the session lock second, so neither waits for
+    /// the other while holding it (#461).
     turn: tokio::sync::Mutex<()>,
+}
+
+/// The updates turn, held until it is dropped.
+pub type Turn<'a> = tokio::sync::MutexGuard<'a, ()>;
+
+impl Updates {
+    /// The turn, unless a check or an install holds it.
+    pub fn try_turn(&self) -> Option<Turn<'_>> {
+        self.turn.try_lock().ok()
+    }
 }
 
 /// A finished check.
@@ -115,44 +132,46 @@ pub async fn update_check(app: AppHandle) -> Result<(), String> {
 /// **Restart to update**. Comes back only when the update failed.
 #[tauri::command]
 pub async fn update_install(app: AppHandle) -> Result<(), String> {
+    install(&app, &KeptPackage).await
+}
+
+/// **Restart to update** with the update `kept` keeps.
+pub async fn install<R: Runtime>(app: &AppHandle<R>, kept: &impl Kept<R>) -> Result<(), String> {
     let updates = app.state::<Updates>();
+    // The updates turn, then the session in `update_from` (`Updates::turn`).
     let _turn = updates.turn.lock().await;
-    session::update(&app).await?;
-    set(&app, Status::Idle);
-    Err("The downloaded update was damaged. Check again.".into())
-}
-
-/// Installs the update kept from an earlier check beside the engine's data
-/// in `data_dir`, then starts the app again. Returns when there was none,
-/// or it failed. The engine must have no session with this app; it is
-/// stopped first, so its files can change and its jobs resume from their
-/// checkpoints.
-pub async fn install_kept<R: Runtime>(app: &AppHandle<R>, data_dir: &Path) -> Result<(), String> {
-    let folder = folder_in(data_dir);
-    let package = Package::restore(app, &folder);
-    // One try only: a package that fails must not do so on every start.
-    release::discard(&folder).map_err(|error| cannot_keep(&error))?;
-    let Some(package) = package else { return Ok(()) };
-    let installed = install(package, data_dir).await;
-    if let Err(cause) = installed {
-        set(app, Status::Failed { cause: cause.clone() });
-        return Err(cause);
+    match session::update_from(app, kept).await {
+        Installation::Installed => Ok(()),
+        Installation::NothingKept | Installation::NotNewer => {
+            forget_ready(app);
+            Ok(())
+        }
+        Installation::Damaged => Err(failed(app, DAMAGED.into())),
+        Installation::Failed(cause) => Err(failed(app, cause)),
     }
-    app.restart()
 }
 
-async fn install(package: Package, data_dir: &Path) -> Result<(), String> {
-    link::stop(data_dir).await?;
-    // It unpacks, and may wait for the user to allow it.
-    tauri::async_runtime::spawn_blocking(move || package.install())
-        .await
-        .map_err(|error| format!("The update failed: {error}."))?
+/// Nothing is ready when nothing, or nothing newer, was kept, so **Restart
+/// to update** gives way to **Check now**; any other status is still true
+/// and stays, Failed above all (P-147, P-154).
+fn forget_ready<R: Runtime>(app: &AppHandle<R>) {
+    let is_ready = matches!(*lock(&app.state::<Updates>().status), Status::Ready { .. });
+    if is_ready {
+        set(app, Status::Idle);
+    }
+}
+
+/// Shows that the install failed for `cause`, and gives `cause` back.
+pub fn failed<R: Runtime>(app: &AppHandle<R>, cause: String) -> String {
+    set(app, Status::Failed { cause: cause.clone() });
+    cause
 }
 
 async fn check(app: &AppHandle, channel: UpdateChannel) {
     let updates = app.state::<Updates>();
-    // Another check or an install has the answer soon.
-    let Ok(_turn) = updates.turn.try_lock() else {
+    // The updates turn alone, never the session (`Updates::turn`). Another
+    // check or an install has the answer soon.
+    let Some(_turn) = updates.try_turn() else {
         return;
     };
     set(app, Status::Checking);
@@ -175,16 +194,21 @@ async fn check(app: &AppHandle, channel: UpdateChannel) {
 /// Leaves the channel's newer release, if it has one, ready to install, and
 /// returns its version.
 async fn fetch(app: &AppHandle, channel: UpdateChannel) -> Result<Option<String>, String> {
-    let folder = folder().ok_or("Bitwire can't find a folder for its data.")?;
+    let data_dir = link::data_dir().ok_or("Bitwire can't find a folder for its data.")?;
+    // Nothing is read or removed in a data folder that does not pass the
+    // shell's own check (A-160 S-1).
+    let data =
+        CheckedFolder::open(&data_dir).map_err(|refusal| cannot_keep(&std::io::Error::from(refusal)))?;
     let Some(update) = release::find(app, channel).await? else {
         // A kept one was withdrawn, or is from the other channel.
-        release::discard(&folder).map_err(|error| cannot_keep(&error))?;
+        release::discard(&data).map_err(|error| cannot_keep(&error))?;
         return Ok(None);
     };
     let version = update.version.clone();
-    if Package::restore(app, &folder).is_some_and(|kept| kept.version() == version) {
+    if Package::restore(app, &data).is_ok_and(|kept| kept.version() == version) {
         return Ok(Some(version));
     }
+    drop(data);
     downloading(
         app,
         &version,
@@ -194,7 +218,7 @@ async fn fetch(app: &AppHandle, channel: UpdateChannel) -> Result<Option<String>
         },
     );
     let package = release::download(update, |progress| downloading(app, &version, progress)).await?;
-    package.save(&folder).map_err(|error| cannot_keep(&error))?;
+    package.save(&data_dir).map_err(|error| cannot_keep(&error))?;
     Ok(Some(version))
 }
 
@@ -211,19 +235,12 @@ fn downloading(app: &AppHandle, version: &str, progress: Progress) {
     );
 }
 
-fn folder() -> Option<PathBuf> {
-    link::data_dir().map(|data| folder_in(&data))
-}
-
-fn folder_in(data_dir: &Path) -> PathBuf {
-    data_dir.join("updates")
-}
-
 fn cannot_keep(error: &std::io::Error) -> String {
     format!("Bitwire can't store the update: {error}.")
 }
 
-fn set<R: Runtime>(app: &AppHandle<R>, status: Status) {
+/// Shows `status` in every window, and keeps it for those that open later.
+pub fn set<R: Runtime>(app: &AppHandle<R>, status: Status) {
     lock(&app.state::<Updates>().status).clone_from(&status);
     // An emit fails only when no window is left to hear it.
     drop(app.emit(UPDATE_STATUS, status));

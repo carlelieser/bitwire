@@ -6,9 +6,11 @@
 
 import { render, screen, within } from "@solidjs/testing-library";
 import { createSignal, Show } from "solid-js";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { toasts } from "../components";
+import { plain } from "../i18n";
+import { wholeText } from "../testing/wholeText";
 import { DetailPane } from "../detail/DetailPane";
 import { createLayout } from "../detail/layout";
 import type { JobView } from "../engine/rpc.gen";
@@ -29,7 +31,17 @@ const FAILED_BY: Readonly<Record<string, string>> = { j1: "gh", j3: "gh", j4: "o
 
 const MEMORY = { getItem: () => null, setItem: () => undefined };
 
-afterEach(() => toasts.items.forEach((toast) => toasts.dismiss(toast.id)));
+/** jsdom has no layout, so nothing resizes. */
+class StillObserver {
+  observe(): void {}
+  disconnect(): void {}
+}
+
+beforeEach(() => vi.stubGlobal("ResizeObserver", StillObserver));
+afterEach(() => {
+  vi.unstubAllGlobals();
+  toasts.items.forEach((toast) => toasts.dismiss(toast.id));
+});
 
 /** The pane over `rows`, mounted while `isShown`, whose **Retry** retries as the window's does; the engine's jobs are `jobs()` whenever it is asked. */
 async function showPane(jobs: () => readonly JobView[], retryRefusal?: unknown) {
@@ -103,7 +115,7 @@ describe("the downloads a plugin's sign-in retries", () => {
     await openSignIn(pane);
     pane.plugins.emit(done());
     await settleReads();
-    expect(toasts.items.map((toast) => toast.message)).toEqual(["Signed in to GitHub Releases, but Bitwire couldn't retry its downloads: the engine is busy."]);
+    expect(toasts.items.map((toast) => plain(toast.message))).toEqual(["Signed in to GitHub Releases, but Bitwire couldn't retry its downloads: the engine is busy."]);
   });
 
   it.each([
@@ -112,11 +124,11 @@ describe("the downloads a plugin's sign-in retries", () => {
   ] as const)("closes the open sign-in of a plugin %s, says so, and retries nothing", async (change, words) => {
     const pane = await showPane(() => [CLICKED]);
     await openSignIn(pane);
-    expect(screen.getByText("Finish signing in to GitHub Releases in your browser.")).toBeTruthy();
+    expect(screen.getByText(wholeText("Finish signing in to GitHub Releases in your browser."))).toBeTruthy();
     pane.plugins.emit({ seq: 1, id: "gh", change });
     await settleReads();
-    expect(screen.queryByText("Finish signing in to GitHub Releases in your browser.")).toBeNull();
-    expect(toasts.items.map((toast) => toast.message)).toEqual([words]);
+    expect(screen.queryByText(wholeText("Finish signing in to GitHub Releases in your browser."))).toBeNull();
+    expect(toasts.items.map((toast) => plain(toast.message))).toEqual([words]);
     pane.plugins.emit(done());
     await settleReads();
     expect(pane.retried).toEqual([]);
@@ -131,6 +143,6 @@ describe("the downloads a plugin's sign-in retries", () => {
     await settleReads();
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(pane.opened).toEqual([]);
-    expect(toasts.items.map((toast) => toast.message)).toEqual(["Signing in to GitHub Releases stopped: it was turned off."]);
+    expect(toasts.items.map((toast) => plain(toast.message))).toEqual(["Signing in to GitHub Releases stopped: it was turned off."]);
   });
 });

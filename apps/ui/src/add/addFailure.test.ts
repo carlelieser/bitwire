@@ -18,10 +18,21 @@ describe("addFailure", () => {
     );
   });
 
-  it("shows any other refusal as the engine sent it", () => {
-    const folder = new EngineError({ code: 1104, message: "storage.default_dir is not an existing folder", data: { kind: "invalid_input" } });
+  it.each([
+    ["notAbsolute", "Enter a full folder path."],
+    ["notFound", "Choose a folder that exists and that Bitwire can save to."],
+    ["notADirectory", "Choose a folder that exists and that Bitwire can save to."],
+    ["notWritable", "Choose a folder that exists and that Bitwire can save to."],
+  ] as const)("words a refused folder by its rule %s, whatever the message says", (name, words) => {
+    const data = { kind: "invalid_input", field: "directory", path: "options.directory", rule: { name } } as const;
 
-    expect(addFailure(folder)).toBe("storage.default_dir is not an existing folder");
+    expect(addFailure(new EngineError({ code: 1104, message: "directory must be an absolute path", data }))).toBe(words);
+  });
+
+  it("shows any other refusal as the engine sent it", () => {
+    const folder = new EngineError({ code: 1104, message: "options.priority is odd", data: { kind: "invalid_input" } });
+
+    expect(addFailure(folder)).toBe("options.priority is odd");
     expect(addFailure(new LinkError({ kind: "notConnected" }))).toBe("Bitwire isn't connected to the engine.");
   });
 });

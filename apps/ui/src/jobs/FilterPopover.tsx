@@ -45,10 +45,12 @@ export function FilterPopover(props: FilterPopoverProps) {
       onOpenChange={setOpen}
       placement="bottom-end"
       triggerClass={props.resolved.count === 0 ? "bw-button filter-button" : "bw-button filter-button filter-active"}
+      triggerName={filterLabel(props.resolved.count)}
       trigger={
         <>
           <ListFilter size={16} stroke-width={1.75} aria-hidden={true} />
-          {filterLabel(props.resolved.count)}
+          <span class="collapsible">{props.resolved.count === 0 ? "Filter" : "Filter · "}</span>
+          {props.resolved.count === 0 ? null : <span class="filter-count numeric">{props.resolved.count}</span>}
         </>
       }
     >

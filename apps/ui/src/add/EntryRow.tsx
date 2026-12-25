@@ -4,7 +4,8 @@
 import { RotateCw } from "lucide-solid";
 import { Match, Show, Switch } from "solid-js";
 
-import { SegmentedControl } from "../components";
+import { Prose, SegmentedControl } from "../components";
+import { sentence } from "../i18n";
 import { formatSize, type SizeBase, VIEW_LABELS, viewState } from "../jobs/format";
 import { FileIcon } from "../jobs/icons";
 import type { AddForm } from "./form";
@@ -157,7 +158,9 @@ function EntryStatus(props: { entry: Entry; plugin: PluginBlocker | undefined; i
           {(blocker) => (
             <span class="failed">
               {blocker().text}
-              <span class="failed-reason">{`See ${blocker().plugin}`}</span>
+              <span class="failed-reason">
+                <Prose text={sentence("plugins-see", { plugin: blocker().plugin })} />
+              </span>
             </span>
           )}
         </Match>

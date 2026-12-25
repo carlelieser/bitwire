@@ -134,7 +134,8 @@ impl Attempt<'_> {
         let final_name = placed
             .as_path()
             .file_name()
-            .map(|name| name.to_string_lossy().into_owned());
+            .and_then(|name| name.to_str())
+            .map(str::to_owned);
         if let Some(final_name) = final_name {
             jobs.update(self.id, |job| job.name = final_name, Vec::new())
                 .await

@@ -199,3 +199,18 @@ async fn mv_without_a_place_or_with_two_exits_2() {
     );
     assert!(held.seen.params_of("job.move").is_empty());
 }
+
+#[tokio::test]
+async fn each_failed_input_of_several_keeps_its_hint() {
+    let held = held();
+
+    let ran = held.bitwire(&["pause", "01J3", "ILOU"]).await;
+
+    assert_eq!((ran.code, ran.out.as_str()), (1, "Paused 01J30000 five.iso\n"));
+    assert_eq!(
+        ran.err,
+        "error: 'ILOU' is not a download's id\n\
+         hint: give 4 to 26 characters of its id, as 'bitwire ls' prints it.\n\
+         Paused 1 of 2.\n"
+    );
+}

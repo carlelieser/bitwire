@@ -13,7 +13,10 @@ mod body;
 mod connection;
 mod digest;
 mod fault;
+mod generated;
+mod link;
 mod proxy;
+mod records;
 mod redirect;
 mod respond;
 mod serve;
@@ -21,7 +24,7 @@ mod sign_in;
 mod tls;
 mod wire;
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 
@@ -36,12 +39,16 @@ use url::Url;
 
 pub use digest::DigestField;
 pub use fault::{Fault, Gate};
+pub use generated::Generated;
+pub use link::Link;
 pub use proxy::{Asked, FakeProxy, ProxyAnswer, ProxyProtocol};
+pub use records::{Connections, Recorded, SourceCount};
 pub use redirect::Redirect;
 pub use sign_in::{Scheme, SignIn};
 pub use tls::Handshake;
 
 use self::connection::{Open, accept_loop};
+use self::records::ConnectionId;
 use self::wire::Timing;
 use crate::fakes::Changes;
 
@@ -65,53 +72,12 @@ impl Resource {
     }
 }
 
-/// A request as the server received it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Recorded {
-    pub method: String,
-    pub version: http::Version,
-    pub path: String,
-    /// The query after `?`, as sent; `None` without one.
-    pub query: Option<String>,
-    pub range: Option<String>,
-    pub if_range: Option<String>,
-    /// Every request header as received, names in lower case.
-    pub headers: Vec<(String, String)>,
-    /// The connection it came over: 1 for the first the server accepted.
-    pub connection: u64,
-}
-
-#[derive(Clone, Copy, Debug)]
-struct ConnectionId(u64);
-
-impl Recorded {
-    /// The value of the request header `name`, matched without regard to case.
-    pub fn header(&self, name: &str) -> Option<&str> {
-        self.headers
-            .iter()
-            .find(|(key, _)| key.eq_ignore_ascii_case(name))
-            .map(|(_, value)| value.as_str())
-    }
-}
-
-/// What the server has had open, now and at most at once.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Connections {
-    pub accepted: u64,
-    pub open: u64,
-    pub peak_open: u64,
-    /// Responses still sending; over HTTP/2 several share one connection.
-    pub in_flight: u64,
-    pub peak_in_flight: u64,
-    /// Responses waiting on the rate cap's clock before their next frame.
-    pub pacing: u64,
-    /// Body bytes of every response, handed to their connections so far.
-    pub body_bytes: u64,
-}
-
 #[derive(Debug, Default)]
 struct Shared {
     resources: HashMap<String, Resource>,
+    generated: HashMap<String, Generated>,
+    link: Option<Link>,
+    sources: BTreeMap<String, SourceCount>,
     faults: HashMap<String, VecDeque<Fault>>,
     redirects: HashMap<String, Redirect>,
     sign_ins: HashMap<String, sign_in::Guard>,
@@ -159,7 +125,7 @@ impl FaultServer {
     /// [`start`]: FaultServer::start
     pub async fn start_on(clock: Arc<dyn ClockPort>) -> Self {
         let server = Self::listen(None).await;
-        server.lock().timing = Timing(clock);
+        server.lock().timing = Timing::new(clock);
         server
     }
 
@@ -178,6 +144,27 @@ impl FaultServer {
     /// `127.0.0.1`, which a client checking certificates refuses.
     pub async fn start_self_signed() -> Self {
         Self::listen_tls(tls::self_signed()).await
+    }
+
+    /// Serves HTTPS with a certificate that has expired, signed by a CA
+    /// that [`FaultServer::root_certificate`] gives.
+    pub async fn start_expired() -> Self {
+        Self::listen_tls(tls::expired()).await
+    }
+
+    /// Serves HTTPS with a certificate that names neither `localhost` nor
+    /// `127.0.0.1`, signed by a CA that [`FaultServer::root_certificate`]
+    /// gives.
+    pub async fn start_wrong_name() -> Self {
+        Self::listen_tls(tls::wrong_name()).await
+    }
+
+    /// A benchmark's server: HTTPS with TLS 1.3 alone, offering HTTP/2 only
+    /// when `offers_h2`, with the link and timed faults waiting on `clock`.
+    pub async fn start_bench(clock: Arc<dyn ClockPort>, offers_h2: bool) -> Self {
+        let server = Self::listen_tls(tls::bench(offers_h2)).await;
+        server.lock().timing = Timing::new(clock);
+        server
     }
 
     async fn listen_tls(tls: tls::Tls) -> Self {
@@ -263,6 +250,22 @@ impl FaultServer {
     /// limits each connection does; `None` removes the cap.
     pub fn limit_rate(&self, bytes_per_second: Option<u64>) {
         self.lock().rate = bytes_per_second;
+    }
+
+    /// Serves `content` at `path`, made as it is sent, with ranges.
+    pub fn serve_generated(&self, path: &str, content: Generated) {
+        self.lock().generated.insert(path.to_owned(), content);
+    }
+
+    /// Sends every response body through `link`, as a server behind one
+    /// link does; `None` removes it.
+    pub fn shape_link(&self, link: Option<Link>) {
+        self.lock().link = link;
+    }
+
+    /// What was sent for each path asked for, by path.
+    pub fn sources(&self) -> BTreeMap<String, SourceCount> {
+        self.lock().sources.clone()
     }
 
     pub fn connections(&self) -> Connections {

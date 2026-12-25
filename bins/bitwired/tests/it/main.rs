@@ -3,6 +3,8 @@
 
 mod boot;
 mod config_dir;
+mod config_open;
+mod crash_folder;
 mod download;
 mod endpoint_record;
 mod keychain_seam;

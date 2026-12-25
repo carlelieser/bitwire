@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use bw_core::api::{
     API_VERSION, ErrorKind, HelloParams, HelloResult, Request, Response, RpcError, Scope, frame_header,
@@ -60,13 +61,55 @@ pub fn serve_dropping(data_dir: &Path) -> PathBuf {
     socket
 }
 
+/// `serve`, closing the connection of the first call of `method` once
+/// `answer` has answered it, instead of sending the answer.
+pub fn serve_dropping_reply(data_dir: &Path, method: &'static str, answer: Arc<Answer>) {
+    let socket = record(data_dir, "t");
+    let listener = UnixListener::bind(&socket).expect("bind");
+    let data_dir = data_dir.to_owned();
+    let is_dropped = Arc::new(AtomicBool::new(false));
+    tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            let (answer, data_dir, is_dropped) =
+                (Arc::clone(&answer), data_dir.clone(), Arc::clone(&is_dropped));
+            tokio::spawn(async move {
+                while let Some(request) = request_on(&mut stream).await {
+                    let response = answer(&request, &data_dir).expect("an answer");
+                    let is_first = request.method == method && !is_dropped.swap(true, Ordering::SeqCst);
+                    if is_first {
+                        return;
+                    }
+                    reply_on(&mut stream, &response).await;
+                }
+            });
+        }
+    });
+}
+
 fn record(data_dir: &Path, token: &str) -> PathBuf {
     std::fs::create_dir_all(data_dir).expect("create data dir");
-    std::fs::write(paths::token(data_dir), token).expect("write token");
+    write_private(&paths::token(data_dir), token);
     let socket = data_dir.join("fake.sock");
     let record = Endpoint::Socket(socket.clone()).record().expect("a record");
-    std::fs::write(paths::endpoint_record(data_dir), record).expect("write record");
+    write_private(&paths::endpoint_record(data_dir), &record);
     socket
+}
+
+/// Writes `text` to `path` as the engine writes its files, private to
+/// this user, as a client reads none other (A-167). A file that exists
+/// keeps its mode.
+pub fn write_private(path: &Path, text: &str) {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(path)
+        .expect("open the file");
+    file.write_all(text.as_bytes()).expect("write the file");
 }
 
 async fn answer_on(mut stream: UnixStream, data_dir: PathBuf, answer: Arc<Answer>) {
@@ -118,7 +161,7 @@ pub fn rotating_to(current: &'static str, then: Arc<Answer>) -> Arc<Answer> {
         if params.token == current {
             return Some(welcome(request));
         }
-        std::fs::write(paths::token(data_dir), current).expect("rotate token");
+        write_private(&paths::token(data_dir), current);
         let refused = RpcError::new(ErrorKind::Unauthorized, "the token is not this engine's");
         Some(Response::failure(request.id.clone(), refused))
     })

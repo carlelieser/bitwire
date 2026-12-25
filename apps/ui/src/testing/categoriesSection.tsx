@@ -16,6 +16,7 @@ import { RestoreDefaults } from "../settings/RestoreDefaults";
 import { CategoriesRows } from "../settings/categories/CategoriesSection";
 import { createEngineSettings } from "../settings/engine";
 import { EngineSwitchSetting } from "../settings/EngineFields";
+import type { Picked } from "../shell";
 import { LiveCategoriesWindow } from "./liveCategories";
 import { person } from "./user";
 
@@ -47,7 +48,7 @@ export async function openCategories(scenario: ScenarioName | Scenario = "catego
     throw new Error("The settings catalog has no Categories section.");
   }
   const client = createRoot(() => createClientSettings({ storage: localStorage, announce: () => undefined }));
-  const chooseFolder = vi.fn(async (_current: string): Promise<string | null> => null);
+  const chooseFolder = vi.fn(async (_current: string): Promise<Picked | null> => null);
   await flush();
   render(() => (
     <LiveCategoriesWindow api={api} transport={transport}>
@@ -77,7 +78,7 @@ export function isSheetOpen(): boolean {
 }
 
 /** The engine answers each call of `method` only when told, in the order they came: `answer(0)` lets the first one through, `refuse(0, reason)` refuses it. */
-export function holdCalls(engine: FakeEngine, method: "settingsPatch" | "settingsReset") {
+export function holdCalls(engine: FakeEngine, method: "settingsPatch" | "settingsReset" | "jobRemove" | "jobRetry" | "queueRemove") {
   const real = (engine[method] as (params: never) => Promise<unknown>).bind(engine);
   const asked: unknown[] = [];
   const settles: { answer: () => void; refuse: (reason: Error) => void }[] = [];

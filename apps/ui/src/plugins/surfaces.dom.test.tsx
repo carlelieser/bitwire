@@ -7,6 +7,8 @@ import { render, screen, within } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { toasts } from "../components";
+import { plain } from "../i18n";
+import { wholeText } from "../testing/wholeText";
 import { Overview } from "../detail/Overview";
 import type { JobView } from "../engine/rpc.gen";
 import { JobMenu } from "../jobs/JobMenu";
@@ -16,7 +18,7 @@ import { DEFAULTS } from "../settings/client";
 import { job } from "../sidebar/fixtures";
 import { answerReads, type FakePlugin, pluginWindow } from "../testing/pluginWindow";
 import { recordingEngine, rowOf } from "../testing/signIn";
-import { person, settle, settleReads } from "../testing/user";
+import { afterTypedAhead, person, settle, settleReads } from "../testing/user";
 import { PluginsProvider } from "./context";
 
 const ANCHOR = { x: 10, y: 10, width: 0, height: 0 };
@@ -139,7 +141,7 @@ describe("the command palette", () => {
 });
 
 function showOverview(entry: JobView, window = pluginWindow()) {
-  render(() => window.wrap(() => <Overview api={recordingEngine().api} row={rowOf(entry)} detail={undefined} queueName={undefined} sizeBase={1000} isDisabled={false} onCommand={() => undefined} />));
+  render(() => window.wrap(() => <Overview api={recordingEngine().api} row={rowOf(entry)} detail={undefined} queueName={undefined} onReveal={() => undefined} sizeBase={1000} isDisabled={false} onCommand={() => undefined} />));
   return window;
 }
 
@@ -147,7 +149,7 @@ const QUESTION = { title: "Choose a mirror", submit: "Use this mirror", fields: 
 
 describe("the detail pane", () => {
   it("keeps its own words for a plugin's pause without plugins", () => {
-    render(() => <Overview api={recordingEngine().api} row={rowOf(job("j1", { state: "paused", pausedReason: "input_required" }))} detail={undefined} queueName={undefined} sizeBase={1000} isDisabled={false} onCommand={() => undefined} />);
+    render(() => <Overview api={recordingEngine().api} row={rowOf(job("j1", { state: "paused", pausedReason: "input_required" }))} detail={undefined} queueName={undefined} onReveal={() => undefined} sizeBase={1000} isDisabled={false} onCommand={() => undefined} />);
     expect(screen.getByText("The download needs more information.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Answer…" })).toBeNull();
   });
@@ -157,7 +159,7 @@ describe("the detail pane", () => {
     window.plugins.fields = () => ({ plugin: { id: "m", name: "Mirror Finder" }, inputForm: QUESTION });
     showOverview(job("j1", { state: "paused", pausedReason: "input_required" }), window);
     await answerReads(window.plugins, []);
-    expect(screen.getByText("Mirror Finder needs more information.")).toBeTruthy();
+    expect(screen.getByText(wholeText("Mirror Finder needs more information."))).toBeTruthy();
     const user = person();
     await user.click(screen.getByRole("button", { name: "Answer…" }));
     settle();
@@ -207,11 +209,12 @@ describe("the sheets plugin actions open", () => {
     await answerReads(window.plugins, [GITHUB]);
     await person().click(screen.getByRole("button", { name: "Open" }));
     const question = screen.getByRole("alertdialog", { name: "From GitHub Releases Open a link from GitHub Releases?" });
-    expect(within(question).getByText("GitHub Releases wants to open xn--bcher-kva.example:8443 in your browser.")).toBeTruthy();
+    expect(within(question).getByText(wholeText("GitHub Releases wants to open xn--bcher-kva.example:8443 in your browser."))).toBeTruthy();
     expect(document.activeElement?.textContent).toBe("Cancel");
+    await afterTypedAhead();
     await person().keyboard("{Enter}");
     expect(screen.queryByRole("alertdialog")).toBeNull();
-    await person().click(screen.getByRole("button", { name: "Open" }));
+    await person().click(screen.getByRole("button", { name: "Open", hidden: true }));
     await person().keyboard("{Escape}");
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(window.opened).toEqual([]);
@@ -225,6 +228,7 @@ describe("the sheets plugin actions open", () => {
     await person().click(screen.getByRole("button", { name: "Open" }));
     const open = within(screen.getByRole("alertdialog")).getByRole("button", { name: "Open" });
     expect(open.getAttribute("data-variant")).toBe("primary");
+    await afterTypedAhead();
     await person().tab();
     expect(document.activeElement).toBe(open);
     await person().keyboard("{Enter}");
@@ -241,11 +245,11 @@ describe("the sheets plugin actions open", () => {
     await settleReads();
     expect(window.opened).toEqual([]);
     await person().click(screen.getByRole("button", { name: "Open" }));
-    expect(screen.getByText("Finish signing in to GitHub Releases in your browser.")).toBeTruthy();
+    expect(screen.getByText(wholeText("Finish signing in to GitHub Releases in your browser."))).toBeTruthy();
     expect(window.opened).toEqual(["https://github.com/login"]);
     window.plugins.emit({ seq: 1, id: "gh", change: "signIn", signIn: { signInId: "s1", outcome: "done", effects: [{ kind: "showToast", message: "Signed in as ada." }] } });
     await settleReads();
-    expect(screen.queryByText("Finish signing in to GitHub Releases in your browser.")).toBeNull();
-    expect(toasts.items.map((toast) => toast.message)).toContain("Signed in as ada.");
+    expect(screen.queryByText(wholeText("Finish signing in to GitHub Releases in your browser."))).toBeNull();
+    expect(toasts.items.map((toast) => plain(toast.message))).toContain("Signed in as ada.");
   });
 });

@@ -1,10 +1,13 @@
 import type { JSX } from "solid-js";
 
+import type { Words } from "../i18n";
+import { Prose } from "./Prose";
+
 export interface InlineAlertProps {
   severity: "info" | "warning" | "danger";
   children: JSX.Element;
   /** At most one (DESIGN §4.3). */
-  action?: { label: string; onClick: () => void; isDisabled?: boolean; /** Its work is under way: it says so and takes no second press, and keeps the focus. */ isBusy?: boolean };
+  action?: { label: Words; onClick: () => void; isDisabled?: boolean; /** Its work is under way: it says so and takes no second press, and keeps the focus. */ isBusy?: boolean };
 }
 
 /** A message about the surface it sits in; errors interrupt, others wait. */
@@ -26,7 +29,7 @@ export function InlineAlert(props: InlineAlertProps) {
           aria-disabled={props.action.isBusy}
           onClick={press}
         >
-          {props.action.label}
+          <Prose text={props.action.label} />
         </button>
       )}
     </div>

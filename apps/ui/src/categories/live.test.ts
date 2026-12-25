@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RETRY_FIRST_MS } from "../detail/retry";
 
 import { EngineApi, type SettingsView } from "../engine/rpc.gen";
-import type { EngineNotification, EngineTransport } from "../engine/transport";
+import { type EngineChange, type EngineInfo, type EngineNotification, type EngineTransport, resyncOnReconnect } from "../engine/transport";
 import { DEFAULT_BUILTIN } from "./list";
 import { createLiveCategories } from "./live";
 
@@ -96,6 +96,50 @@ describe("the live category list", () => {
     await flush();
 
     live.send("settings.changed", { seq: 4, settings: settings(["After"]) });
+
+    expect(live.names().slice(8)).toEqual(["After"]);
+  });
+
+  it("applies the first change after the shell reopened its events stream, which counts from 1 again (A-1)", async () => {
+    const live = open();
+    live.send("settings.changed", { seq: 5, settings: settings(["Before"]) });
+    // As the shell sends it once the stream is open again (`session/events.rs`).
+    live.send("events.resync", { seq: 0 });
+    live.answers[1]?.succeed(settings(["Read"]));
+    await flush();
+
+    live.send("settings.changed", { seq: 1, settings: settings(["After"]) });
+
+    expect(live.names().slice(8)).toEqual(["After"]);
+  });
+
+  it("hears a change after the window reconnects, from the resync its transport makes up (#437)", async () => {
+    const fake = stubEngine();
+    const watchers = new Set<(change: EngineChange) => void>();
+    const watch = (listener: (change: EngineChange) => void) => (watchers.add(listener), () => void watchers.delete(listener));
+    const transport = {
+      listen: (listener: (notification: EngineNotification) => void) => {
+        const stops = [fake.transport.listen(listener), resyncOnReconnect(watch, listener)];
+        return () => stops.forEach((stop) => stop());
+      },
+    } as EngineTransport;
+    const categories = createRoot(() => createLiveCategories(fake.api, transport));
+    fake.answers[0]?.succeed(settings(["Before"]));
+    await flush();
+
+    watchers.forEach((listener) => listener({ kind: "connected", info: {} as EngineInfo }));
+    fake.send("settings.changed", { seq: 10, settings: settings(["After"]) });
+
+    expect(categories().items.map((item) => item.name).slice(8)).toEqual(["After"]);
+  });
+
+  it("takes a resync that gives no number as one that starts from 0", async () => {
+    const live = open();
+    live.send("settings.changed", { seq: 5, settings: settings(["Before"]) });
+    live.send("events.resync", {});
+    await flush();
+
+    live.send("settings.changed", { seq: 1, settings: settings(["After"]) });
 
     expect(live.names().slice(8)).toEqual(["After"]);
   });

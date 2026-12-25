@@ -9,9 +9,9 @@ use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::locator::Locator;
 use bw_core::log::JobLog;
 use bw_core::ports::{
-    Ageing, FoundJobs, HistoryCut, HistoryEntry, HostProfile, JobBelongings, JobCounts, JobCursor, JobMatch,
-    JobPage, JobQuery, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind,
-    StatePort, StateWrite,
+    Ageing, Committed, FoundJobs, HistoryCut, HistoryEntry, HostProfile, JobBelongings, JobCounts, JobCursor,
+    JobMatch, JobPage, JobQuery, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError,
+    StateErrorKind, StatePort, StateWrite,
 };
 use bw_core::response::ProbeResponse;
 use bw_core::time::Timestamp;
@@ -21,7 +21,7 @@ use super::GatedState;
 
 #[async_trait]
 impl StatePort for GatedState {
-    async fn commit(&self, writes: Vec<StateWrite>) -> Result<(), StateError> {
+    async fn commit(&self, writes: Vec<StateWrite>) -> Result<Committed, StateError> {
         if self.is_refused(&writes) {
             return Err(StateError::new(StateErrorKind::Io, crate::support::LEAKY_IO));
         }
@@ -60,6 +60,7 @@ impl StatePort for GatedState {
 
     async fn jobs_by_ids(&self, ids: &[JobId]) -> Result<Vec<JobRecord>, StateError> {
         self.count_read();
+        self.view_read()?;
         let read = self.inner.jobs_by_ids(ids).await;
         let is_held = self
             .holding_job
@@ -156,10 +157,12 @@ impl StatePort for GatedState {
     }
 
     async fn list_jobs(&self, query: &JobQuery) -> Result<JobPage<JobRecord>, StateError> {
+        self.member_read().await?;
         self.inner.list_jobs(query).await
     }
 
     async fn list_job_ids(&self, query: &JobQuery) -> Result<JobPage<JobCursor>, StateError> {
+        self.match_read().await?;
         self.inner.list_job_ids(query).await
     }
 

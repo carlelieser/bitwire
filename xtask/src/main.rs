@@ -6,22 +6,26 @@ use std::process::ExitCode;
 
 use xtask::vendor::{self, Origin, Outcome};
 use xtask::{
-    bridge_symbols, bundled_binaries, feed, msi, own_paths, release_features, release_git, test_time, version,
+    bridge_symbols, bundled_binaries, feed, fuzz_lock, msi, own_paths, release_features, release_git,
+    shell_lines, test_time, version,
 };
 
 mod benching;
 mod fuzzing;
+mod scenarios;
 
 const USAGE: &str = "usage:
   cargo xtask check-layers [--manifest-path <path>]
   cargo xtask check-test-time
   cargo xtask check-release-features
   cargo xtask check-bundled-binaries
+  cargo xtask check-fuzz-lock
   cargo xtask check-bridge-symbols [<profile folder>]
   cargo xtask check-version
   cargo xtask release-check [--tag <tag>]
   cargo xtask wix-config
   cargo xtask bench [--record <machine>] [--compare <machine>]
+  cargo xtask bench <p1|p3|idle|p9>   (Unix only; see cargo xtask bench --help)
   cargo xtask fuzz [<target>] [--seconds <n>]
   cargo xtask update-feed <packages> <output> [--url <base>]
   cargo xtask vendor-torrent [--from <folder>]";
@@ -33,6 +37,7 @@ fn main() -> ExitCode {
         Some((task, [])) if task == "check-test-time" => run_check_test_time(),
         Some((task, [])) if task == "check-release-features" => run_check_release_features(),
         Some((task, [])) if task == "check-bundled-binaries" => run_check_bundled_binaries(),
+        Some((task, [])) if task == "check-fuzz-lock" => run_check_fuzz_lock(),
         Some((task, rest)) if task == "check-bridge-symbols" => run_check_bridge_symbols(rest),
         Some((task, [])) if task == "check-version" => run_check_version(),
         Some((task, rest)) if task == "release-check" => run_release_check(rest),
@@ -86,7 +91,11 @@ fn run_check_layers(args: &[String]) -> Result<(), Failure> {
     for finding in &opened {
         eprintln!("check-layers: {finding}");
     }
-    let count = violations.len() + opened.len();
+    let written = shell_lines::check(&root).map_err(|error| format!("check-layers: {error}"))?;
+    for direct in &written {
+        eprintln!("check-layers: {direct}");
+    }
+    let count = violations.len() + opened.len() + written.len();
     if count > 0 {
         return Err(format!("check-layers: {count} violation(s)").into());
     }
@@ -115,6 +124,12 @@ fn run_check_release_features() -> Result<(), Failure> {
 /// Fails when the release bundle leaves out a binary ARCHITECTURE §15 lists.
 fn run_check_bundled_binaries() -> Result<(), Failure> {
     report("check-bundled-binaries", bundled_binaries::check(&repo_root()))
+}
+
+/// Fails when the fuzz lock holds a shared crate at a version the
+/// workspace lock does not (#423).
+fn run_check_fuzz_lock() -> Result<(), Failure> {
+    report("check-fuzz-lock", fuzz_lock::check(&repo_root()))
 }
 
 /// Prints each finding of a check and fails when there is one.

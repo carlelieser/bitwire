@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import failures from "../../../desktop/tests/fixtures/call_failures.json";
-import { callError, endSentence, EngineError, engineData, LinkError, reasonOf, withoutStop } from "./errors";
+import { callError, endSentence, EngineError, engineData, isOutcomeUnknown, LinkError, reasonOf, withoutStop } from "./errors";
 
 describe("callError", () => {
   it("keeps the engine's code, message, and data as sent", () => {
@@ -19,6 +19,17 @@ describe("callError", () => {
     expect(reasonOf(callError({ kind: "closed", cause: "broken pipe (os error 32)" }))).toBe("The engine connection closed: broken pipe (os error 32).");
     expect(reasonOf(callError({ kind: "badReply", cause: "missing field `jobs`" }))).toBe("The engine's reply made no sense: missing field `jobs`.");
     expect(callError({ kind: "notConnected" })).toBeInstanceOf(LinkError);
+  });
+
+  it("knows a call lost with its connection may have been done, as the shell says (P-122)", () => {
+    const lost = callError({ kind: "closed", cause: "reset", generation: 2, outcome: "unknown" }, 2);
+    const refused = callError({ kind: "engine", error: { code: 1104, message: "No job has that id." }, generation: 2 }, 2);
+
+    expect(isOutcomeUnknown(lost)).toBe(true);
+    expect(isOutcomeUnknown(callError({ kind: "closed", cause: "reset", generation: 2 }, 2))).toBe(false);
+    expect(isOutcomeUnknown(callError({ kind: "notConnected", generation: 0 }, 2))).toBe(false);
+    expect(isOutcomeUnknown(refused)).toBe(false);
+    expect(isOutcomeUnknown(new Error("unknown"))).toBe(false);
   });
 
   it("takes a malformed or unknown failure for a reply that made no sense", () => {

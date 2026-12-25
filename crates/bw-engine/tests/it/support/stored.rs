@@ -84,6 +84,7 @@ impl Stored {
             credentials: credentials.clone(),
             random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
             trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
+            drives: Arc::new(bw_testkit::fakes::FakeDrives::default()),
             instance: bw_testkit::fakes::TEST_INSTANCE,
         };
         let settings = Settings::new(folder.path().to_owned());

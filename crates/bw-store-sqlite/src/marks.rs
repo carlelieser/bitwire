@@ -6,6 +6,7 @@
 pub const ENGINE_MARKS: &[&str] = &[
     "queues.default",
     "contexts.key_id",
+    "contexts.key_pending",
     "history.started",
     "history.seen",
     "history.highest",
@@ -14,6 +15,7 @@ pub const ENGINE_MARKS: &[&str] = &[
     "history.ageing",
     "history.completions",
     "capture.connected",
+    crate::scrub_mark::KEY,
 ];
 
 /// The engine marks schema v26 reads as no sign of use, which its SQL

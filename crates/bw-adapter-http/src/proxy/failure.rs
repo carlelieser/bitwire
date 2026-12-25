@@ -14,6 +14,8 @@ type BoxError = Box<dyn Error + Send + Sync>;
 pub(crate) enum ProxyFailure {
     /// Refused, not found, or lost before its tunnel was open.
     Unreachable(BoxError),
+    /// Manual mode has no host or port, so nothing is reached.
+    Unset,
     /// Sent nothing for the read timeout while its tunnel was being made.
     Silent(Duration),
     /// TLS with an `https` proxy failed.
@@ -46,6 +48,7 @@ impl fmt::Display for ProxyFailure {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Unreachable(_) => formatter.write_str("the proxy could not be reached"),
+            Self::Unset => formatter.write_str("the manual proxy has no host or port"),
             Self::Silent(timeout) => write!(
                 formatter,
                 "the proxy sent nothing for {}",
@@ -79,6 +82,11 @@ pub(crate) fn as_failure(proxy: &ProxyFailure, message: String) -> AdapterFailur
             JobErrorKind::Network,
             Retry::Transient,
             FailureDetail::ProxyUnreachable,
+        ),
+        ProxyFailure::Unset => (
+            JobErrorKind::Network,
+            Retry::Transient,
+            FailureDetail::ProxyNotSet,
         ),
         ProxyFailure::Tls(_) => (JobErrorKind::Tls, Retry::Fatal, FailureDetail::Proxy),
         ProxyFailure::SignInNeeded => (

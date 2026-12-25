@@ -1,5 +1,6 @@
 use std::io;
 use std::mem;
+use std::ops::Range;
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
@@ -11,12 +12,49 @@ use http_body_util::{BodyExt, Empty, StreamBody};
 use hyper::body::Frame;
 
 use super::wire::{Flushes, Wire};
-use super::{Fault, Gate};
+use super::{Fault, Gate, Generated};
 
 pub(super) type Body = UnsyncBoxBody<Bytes, io::Error>;
 
-/// Bytes per body frame, so drops and stalls land mid-body.
+/// Bytes per frame of a held body, so drops and stalls land mid-body.
 const FRAME_LEN: usize = 1024;
+/// Bytes per frame of a generated body: a full TLS record.
+const GENERATED_FRAME_LEN: usize = 16 * 1024;
+
+/// The bytes a response body sends: held, or made from a seed as sent.
+pub(super) enum Source {
+    Stored(Bytes),
+    Generated {
+        content: Generated,
+        start: u64,
+        len: usize,
+    },
+}
+
+impl Source {
+    fn len(&self) -> usize {
+        match self {
+            Self::Stored(bytes) => bytes.len(),
+            Self::Generated { len, .. } => *len,
+        }
+    }
+
+    fn slice(&self, range: Range<usize>) -> Bytes {
+        match self {
+            Self::Stored(bytes) => bytes.slice(range),
+            Self::Generated { content, start, .. } => {
+                content.read(start + range.start as u64..start + range.end as u64)
+            }
+        }
+    }
+
+    fn frame_len(&self) -> usize {
+        match self {
+            Self::Stored(_) => FRAME_LEN,
+            Self::Generated { .. } => GENERATED_FRAME_LEN,
+        }
+    }
+}
 
 /// How one response body goes out: its fault, and the rate cap.
 pub(super) struct Sending {
@@ -31,7 +69,7 @@ type Item = Result<Frame<Bytes>, io::Error>;
 
 /// A body that produces each frame when the connection asks for it, so
 /// everything it waits for is an event on the clock, a gate, or a flush.
-pub(super) fn stream(body: Bytes, sending: Sending) -> Body {
+pub(super) fn stream(body: Source, sending: Sending) -> Body {
     let cut = match &sending.fault {
         Some(
             Fault::DropAfter(bytes) | Fault::StallAfter { bytes, .. } | Fault::Held { after: bytes, .. },
@@ -53,7 +91,7 @@ pub(super) fn stream(body: Bytes, sending: Sending) -> Body {
 }
 
 struct Frames {
-    body: Bytes,
+    body: Source,
     at: usize,
     cut: Option<usize>,
     /// The fault at the cut has been applied.
@@ -82,6 +120,9 @@ impl Frames {
         }
         self.wait_at_gate().await;
         let frame = self.take_frame();
+        self.wire.shape(self.owed).await;
+        // Counted once the link has released it, not when it is made.
+        self.wire.sent(self.owed);
         Some((Ok(frame), self))
     }
 
@@ -118,10 +159,9 @@ impl Frames {
             Some(cut) if self.at < cut => cut,
             _ => self.body.len(),
         };
-        let end = (self.at + FRAME_LEN).min(limit);
+        let end = (self.at + self.body.frame_len()).min(limit);
         let frame = self.body.slice(self.at..end);
         self.owed = frame.len();
-        self.wire.sent(frame.len());
         self.at = end;
         Frame::data(frame)
     }

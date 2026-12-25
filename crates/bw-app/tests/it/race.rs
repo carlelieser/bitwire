@@ -66,6 +66,7 @@ async fn start() -> Race {
         credentials: Arc::new(bw_testkit::fakes::MemoryCredentials::default()),
         random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
         trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
+        drives: Arc::new(bw_testkit::fakes::FakeDrives::default()),
         instance: bw_testkit::fakes::TEST_INSTANCE,
     };
     let settings = Settings {

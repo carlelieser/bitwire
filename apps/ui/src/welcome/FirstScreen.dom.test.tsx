@@ -11,7 +11,7 @@ import { person, settleReads } from "../testing/user";
 import { MISSING_MARK_WARNING } from "./gate";
 
 const welcome = () => screen.queryByRole("heading", { name: "Welcome to Bitwire" });
-const isWindowShown = () => document.querySelector(".window:not([aria-busy])") !== null;
+const isWindowShown = () => document.querySelector(".app-kept:not([hidden]) .window:not([aria-busy])") !== null;
 
 afterEach(() => {
   vi.restoreAllMocks();

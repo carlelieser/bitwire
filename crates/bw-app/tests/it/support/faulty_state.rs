@@ -13,9 +13,9 @@ use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::locator::Locator;
 use bw_core::log::{JobLog, LogEvent};
 use bw_core::ports::{
-    Ageing, FoundJobs, HistoryCut, HistoryEntry, HostProfile, JobBelongings, JobCounts, JobCursor, JobMatch,
-    JobPage, JobQuery, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind,
-    StatePort, StateWrite,
+    Ageing, Committed, FoundJobs, HistoryCut, HistoryEntry, HostProfile, JobBelongings, JobCounts, JobCursor,
+    JobMatch, JobPage, JobQuery, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError,
+    StateErrorKind, StatePort, StateWrite,
 };
 use bw_core::response::ProbeResponse;
 use bw_core::time::Timestamp;
@@ -135,7 +135,7 @@ fn only_clears(writes: &[StateWrite]) -> bool {
 
 #[async_trait]
 impl StatePort for FaultyState {
-    async fn commit(&self, writes: Vec<StateWrite>) -> Result<(), StateError> {
+    async fn commit(&self, writes: Vec<StateWrite>) -> Result<Committed, StateError> {
         let is_refused =
             writes.iter().any(logs_a_connection_failure) && self.is_refusing.load(Ordering::SeqCst);
         let is_clear_refused = only_clears(&writes) && self.is_refusing_clear.swap(false, Ordering::SeqCst);

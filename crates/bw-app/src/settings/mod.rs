@@ -9,6 +9,7 @@ mod conflicts;
 mod entries;
 mod keys;
 mod layers;
+mod pairs;
 mod parse;
 mod password;
 mod policy;
@@ -19,7 +20,7 @@ mod view;
 
 use std::sync::{Arc, RwLock};
 
-use bw_core::api::settings::{SettingSources, SettingsPatch, SettingsView};
+use bw_core::api::settings::{SettingSources, SettingsPatch, SettingsView, StartWarning};
 use bw_core::ports::{DomainEvent, StateWrite};
 use serde_json::{Map, Value};
 use tokio::sync::{Mutex, watch};
@@ -31,9 +32,10 @@ use crate::{AppError, Engine, Settings};
 pub(crate) use bounds::PER_JOB;
 use keys::{KEYS, key};
 use layers::Resolved;
-pub use layers::{ConfigFile, Layers};
+pub use layers::{ConfigFile, Layers, NotPrivate};
 pub(crate) use parse::allowed_reason;
 pub(crate) use password::{PasswordFacts, ProxyPassword, settle_at_start};
+pub(crate) use values::{folder_problem, folder_reason};
 use values::{invalid, refused_value, usable_folder};
 use view::view;
 
@@ -71,32 +73,25 @@ pub(crate) struct LiveSettings {
     stored: Mutex<Map<String, Value>>,
     /// `telemetry.crash_reports` in effect, told to each change.
     crash_reports: watch::Sender<bool>,
+    /// What the load left out, for `settings.get`.
+    start_warnings: Vec<StartWarning>,
 }
 
 impl LiveSettings {
     /// `defaults` with `layers` and the stored values over them. Refuses a
-    /// layer value this build does not accept, and a policy that disagrees
-    /// with itself; a stored value it does not accept, or one that
-    /// disagrees with the policy, is left out instead.
+    /// layer value this build does not accept, and keys checked together
+    /// that the layers alone make disagree; a stored value it does not
+    /// accept is left out instead, and so are the stored values of keys
+    /// that disagree once every stored value is read.
     pub async fn load(jobs: &Jobs, defaults: Settings, layers: Layers) -> Result<Self, AppError> {
+        let config_warning = layers.file.as_ref().and_then(ConfigFile::start_warning);
         let mut layers = Resolved::new(defaults, layers)?;
-        layers.effective(&Map::new())?;
-        let mut stored = Map::new();
-        for key in KEYS {
-            let Some(text) = jobs.state.setting(key.name).await? else {
-                continue;
-            };
-            let Ok(value) = serde_json::from_str::<Value>(&text) else {
-                continue;
-            };
-            let mut with_key = stored.clone();
-            with_key.insert(key.name.to_owned(), value);
-            if layers.effective(&with_key).is_ok() {
-                stored = with_key;
-            } else {
-                layers.note_overridden(key.name, &with_key);
-            }
-        }
+        layers.build(&Map::new())?;
+        let mut stored = read_stored(jobs, &layers).await?;
+        let start_warnings = config_warning
+            .into_iter()
+            .chain(layers.settle(&mut stored)?)
+            .collect();
         let settings = Arc::new(layers.effective(&stored)?);
         let sources = layers.sources(&stored);
         let crash_reports = watch::Sender::new(settings.crash_reports);
@@ -105,6 +100,7 @@ impl LiveSettings {
             layers,
             stored: Mutex::new(stored),
             crash_reports,
+            start_warnings,
         })
     }
 
@@ -121,6 +117,7 @@ impl LiveSettings {
         let current = self.current.read().expect("settings lock");
         SettingsView {
             policy: self.layers.policy(),
+            start_warnings: self.start_warnings.clone(),
             ..view(&current.settings, current.sources.clone(), password)
         }
     }
@@ -135,7 +132,7 @@ impl LiveSettings {
         }
         let mut next_stored = stored.clone();
         next_stored.extend(changes.clone());
-        let next = self.layers.effective(&next_stored)?;
+        let next = self.layers.change(&self.get(), &next_stored)?;
         let storage = shared.storage.as_ref();
         if patch.default_dir.is_some() {
             usable_folder(storage, &next.default_dir).await?;
@@ -165,7 +162,7 @@ impl LiveSettings {
             }
             next_stored.remove(name);
         }
-        let next = self.layers.effective(&next_stored)?;
+        let next = self.layers.change(&self.get(), &next_stored)?;
         let writes = keys.into_iter().map(StateWrite::DeleteSetting).collect();
         self.apply(shared, (next, self.layers.sources(&next_stored)), writes)
             .await?;
@@ -219,6 +216,26 @@ impl Engine {
     pub fn crash_reports(&self) -> watch::Receiver<bool> {
         self.core.shared.settings.crash_reports.subscribe()
     }
+}
+
+/// Each stored value its key's own rule takes, read one key at a time;
+/// the rules between keys are checked once all are read.
+async fn read_stored(jobs: &Jobs, layers: &Resolved) -> Result<Map<String, Value>, AppError> {
+    let mut stored = Map::new();
+    for key in KEYS {
+        let Some(text) = jobs.state.setting(key.name).await? else {
+            continue;
+        };
+        let Ok(value) = serde_json::from_str::<Value>(&text) else {
+            continue;
+        };
+        let mut with_key = stored.clone();
+        with_key.insert(key.name.to_owned(), value);
+        if layers.build(&with_key).is_ok() {
+            stored = with_key;
+        }
+    }
+    Ok(stored)
 }
 
 /// Every key a reset that names none clears: all but those it leaves.

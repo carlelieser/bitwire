@@ -13,8 +13,12 @@ use bw_core::ports::{FailureDetail, JobRecord, StoragePort};
 const THEIRS: &[u8] = b"someone else's file";
 
 fn download(name: Option<&str>) -> NewJob {
+    download_of(URL, name)
+}
+
+fn download_of(url: &str, name: Option<&str>) -> NewJob {
     let add = AddJob {
-        input: Locator::parse(URL).expect("URL"),
+        input: Locator::parse(url).expect("URL"),
         directory: None,
         queue: None,
     };
@@ -58,7 +62,8 @@ fn file_exists(detail: FailureDetail) -> (State, Option<FailureDetail>) {
 #[tokio::test(start_paused = true)]
 async fn skip_with_a_chosen_name_a_file_has_adds_no_job() {
     let fixture = under(ConflictPolicy::Skip, GatedProtocol::open()).await;
-    let adds = vec![download(Some("other.bin")), download(Some("file.bin"))];
+    let other = format!("{URL}?row=1");
+    let adds = vec![download(Some("other.bin")), download_of(&other, Some("file.bin"))];
 
     let added = fixture.engine.add_all(adds, OnDuplicate::Add).await.expect("add");
     let alone = fixture.engine.add(download(Some("file.bin"))).await;

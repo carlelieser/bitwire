@@ -149,27 +149,21 @@ mod refused_by_the_system {
 
     use super::*;
 
+    /// Only the engine makes the data folder, once it has checked the
+    /// folders above (ARCHITECTURE §9.1): the CLI that starts it makes
+    /// neither it nor any folder above it, even for an engine that never
+    /// makes it, as this one, which ends at once.
     #[tokio::test]
-    async fn a_data_folder_that_cannot_be_created_is_named_with_its_own_hint() {
+    async fn a_client_start_makes_no_folder() {
         let dir = tempfile::tempdir().expect("temp dir");
-        let closed = dir.path().join("closed");
-        std::fs::create_dir(&closed).expect("create folder");
-        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o500)).expect("chmod");
         let program = dir.path().join("bitwired");
         bw_testkit::executable::write_executable(&program, "#!/bin/sh\nexit 0\n");
-        let data = closed.join("data");
+        let above = dir.path().join("above");
 
-        let (error, hint) = not_started(&data, program).await;
+        let ran = get(&above.join("data"), start_now(bitwire::Process::new(program), 3)).await;
 
-        let expected = format!(
-            "error: Bitwire can't create the engine's data folder {}: ",
-            data.display()
-        );
-        assert!(
-            error.starts_with(&expected),
-            "a user that may write anywhere runs this test: {error}"
-        );
-        assert_eq!(hint, "hint: pass --data-dir with a folder you may write to.\n");
+        assert_eq!(ran.code, 3, "{}", ran.err);
+        assert!(!above.exists(), "the client made a folder for the engine");
     }
 
     #[tokio::test]

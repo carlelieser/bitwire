@@ -1,7 +1,7 @@
 // The desktop shell for the preview: every call resolves, and the ones that
 // would open something outside the page are recorded instead.
 
-import type { SettingsTrigger, Shell } from "../shell";
+import type { DefaultStart, Picked, SettingsTrigger, Shell } from "../shell";
 import { createFakeDesktop, type DesktopPlan, type FakeDesktop } from "./fakeDesktop";
 import { PACKAGE_PATHS } from "./pluginPackages";
 import type { TrayGroup } from "../plugins/tray";
@@ -22,8 +22,20 @@ export interface ShellDeps {
   desktop: DesktopPlan;
   /** Waiting for the add dialog when the window starts, as when the Dock icon received a drop. */
   addText: string;
+  /** Files on another host a start of the app was given, by name, waiting when the window starts; none when absent. */
+  refusedNames?: readonly string[];
+  /** Lists with no link a start of the app was given, by name, waiting when the window starts; none when absent. */
+  emptyNames?: readonly string[];
+  /** Lists whose every link is on another host a start of the app was given, by name, waiting when the window starts; none when absent. */
+  elsewhereNames?: readonly string[];
+  /** For each start, how many of its files had a path that isn't valid text, waiting when the window starts; none when absent. */
+  notUnicodeCounts?: readonly number[];
+  /** Every folder and file pick answers that the chosen path isn't valid text, as a pick of such a path does. */
+  isPickNotUnicode?: boolean;
   /** A link the window asked the browser to open, as a sign-in's. */
   onOpenWebLink?: (url: string) => void;
+  /** Start with default settings as the shell decides it, over the windows' shared transport; started at once when absent. */
+  startWithDefaultSettings?: (seenGeneration: number) => Promise<DefaultStart>;
 }
 
 const CLIENT_SETTINGS = "client-settings";
@@ -70,6 +82,11 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
   const jobListeners = new Set<(id: string) => void>();
   const setupListeners = new Set<() => void>();
   let waiting = deps.addText;
+  const refused = [...(deps.refusedNames ?? [])];
+  const empty = [...(deps.emptyNames ?? [])];
+  const elsewhere = [...(deps.elsewhereNames ?? [])];
+  const notUnicode = [...(deps.notUnicodeCounts ?? [])];
+  const picked = (path: string): Picked => (deps.isPickNotUnicode === true ? { kind: "not_unicode" } : { kind: "chosen", path });
   const updateListeners = new Set<(status: UpdateStatus) => void>();
   const announce = (status: UpdateStatus) => updateListeners.forEach((listener) => listener(status));
   const record = (call: string) => void calls.push(call);
@@ -99,14 +116,15 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
       setupListeners.add(listener);
       return () => (deps.channel.removeEventListener("message", hear), void setupListeners.delete(listener));
     },
+    setupState: (open) => record(`setupState ${open}`),
     refuseSetup: () => deps.channel.postMessage(SETUP_REFUSED),
     onSetupRefused: (listener) => {
       const hear = (event: Event) => (event as MessageEvent).data === SETUP_REFUSED && listener();
       deps.channel.addEventListener("message", hear);
       return () => deps.channel.removeEventListener("message", hear);
     },
-    chooseFolder: async (current) => (record(`chooseFolder ${current}`), FOLDER),
-    choosePluginPackage: async () => (record("choosePluginPackage"), nextPackage()),
+    chooseFolder: async (current) => (record(`chooseFolder ${current}`), picked(FOLDER)),
+    choosePluginPackage: async () => (record("choosePluginPackage"), picked(nextPackage())),
     announceClientSettings: () => deps.channel.postMessage(CLIENT_SETTINGS),
     onClientSettings: (listener) => {
       deps.channel.addEventListener("message", listener);
@@ -121,9 +139,30 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
     takeAddText: async () => {
       const text = waiting;
       waiting = "";
-      return text;
+      return { text, isFromStart: false };
     },
     closeAddWindow: async () => record("closeAddWindow"),
+    /** Each name is handed out once, to the first window that asks, as the shell's are. */
+    onStartRefused: (listener) => {
+      const names = refused.splice(0);
+      names.length > 0 && listener(names);
+      return () => undefined;
+    },
+    onStartEmpty: (listener) => {
+      const names = empty.splice(0);
+      names.length > 0 && listener(names);
+      return () => undefined;
+    },
+    onStartElsewhere: (listener) => {
+      const names = elsewhere.splice(0);
+      names.length > 0 && listener(names);
+      return () => undefined;
+    },
+    onStartNotUnicode: (listener) => {
+      const counts = notUnicode.splice(0);
+      counts.length > 0 && listener(counts);
+      return () => undefined;
+    },
     closeLimitWindow: async () => record("closeLimitWindow"),
     onShowJob: (listener) => (jobListeners.add(listener), () => void jobListeners.delete(listener)),
     onShowView: (listener) => (viewListeners.add(listener), () => void viewListeners.delete(listener)),
@@ -136,7 +175,10 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
     },
     installUpdate: async () => record("installUpdate"),
     revealDataFolder: async () => record("revealDataFolder"),
-    startWithDefaultSettings: async () => (record("startWithDefaultSettings"), SET_ASIDE),
+    startWithDefaultSettings: async (seenGeneration) => {
+      record(`startWithDefaultSettings ${seenGeneration}`);
+      return deps.startWithDefaultSettings?.(seenGeneration) ?? { kind: "started", savedAs: SET_ASIDE };
+    },
     revealSetAsideSettings: async (name) => record(`revealSetAsideSettings ${name}`),
     viewShown: (key) => record(`viewShown ${key}`),
     setTrayPlugins: async (groups) => {

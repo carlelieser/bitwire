@@ -17,7 +17,7 @@ fn saved_reports(reports: &Reports) -> Vec<Report> {
 
 #[test]
 fn a_panic_while_another_reads_symbols_still_writes_its_frames_unresolved() {
-    let dir = tempfile::tempdir().expect("temp dir");
+    let dir = crate::support::data_folder();
     let (reports, switch, clock) = installed(dir.path());
     switch.set(true);
     let first = bw_crash::symbol_turn().expect("nothing else reads symbols");
@@ -47,7 +47,7 @@ fn a_panic_while_another_reads_symbols_still_writes_its_frames_unresolved() {
 #[cfg(windows)]
 #[test]
 fn on_windows_a_report_names_each_frames_module_and_no_symbol() {
-    let dir = tempfile::tempdir().expect("temp dir");
+    let dir = crate::support::data_folder();
     let (reports, switch, _) = installed(dir.path());
     switch.set(true);
 

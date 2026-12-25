@@ -2,13 +2,14 @@ import { render, screen } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";
 
 import { fakeApi } from "../request/fakeApi";
+import type { FolderPicker } from "../shell";
 import { LiveCategoriesWindow } from "../testing/liveCategories";
 import { person, settleReads } from "../testing/user";
 import { AddDialog } from "./AddDialog";
 
 const LINK = "https://files.example/quarterly";
 
-async function open(chooseFolder: () => Promise<string | null> = async () => null) {
+async function open(chooseFolder: FolderPicker = async () => null) {
   const { api, calls, transport } = await fakeApi("category-field");
   render(() => (
     <LiveCategoriesWindow api={api} transport={transport}>
@@ -75,7 +76,7 @@ describe("Overwrite and the folder a row is saved to", () => {
   });
 
   it("lets go of Overwrite when a folder is chosen with the picker", async () => {
-    const { user } = await open(async () => "/Volumes/Other");
+    const { user } = await open(async () => ({ kind: "chosen", path: "/Volumes/Other" }));
 
     await user.click(screen.getByRole("button", { name: "Choose…" }));
     await settleReads();

@@ -10,6 +10,7 @@ const record = (range: string | null, bytesSent: number) => ({
   range,
   status: 206,
   bytesSent,
+  headers: {},
 });
 
 describe("scenario file arithmetic", () => {

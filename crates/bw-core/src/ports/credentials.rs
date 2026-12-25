@@ -19,7 +19,8 @@ pub trait CredentialPort: Send + Sync {
     /// Stores `secret` under `reference`, in place of any entry there.
     async fn replace(&self, reference: &CredentialRef, secret: &Secret) -> Result<(), CredentialError>;
 
-    /// Removes the entry under `reference`; none there is no failure.
+    /// Removes the entry stored under exactly `reference`, never one that
+    /// only looks like it; `Ok` when there is none.
     async fn delete(&self, reference: &CredentialRef) -> Result<(), CredentialError>;
 }
 

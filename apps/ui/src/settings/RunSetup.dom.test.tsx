@@ -11,17 +11,21 @@ import { createFakeShell } from "../preview/shell";
 import { FakeTransport } from "../preview/transport";
 import type { Shell } from "../shell";
 import { person, settleReads } from "../testing/user";
+import { wholeText } from "../testing/wholeText";
 import { createClientSettingsFor } from "./apply";
 import { SettingsWindow } from "./SettingsWindow";
 
 const CHANNEL = { postMessage: () => undefined, addEventListener: () => undefined, removeEventListener: () => undefined };
 
-async function open(change: (shell: Shell) => Shell = (shell) => shell, scenario: Scenario = SCENARIOS.all) {
+async function open(change: (shell: Shell) => Shell = (shell) => shell, scenario: Scenario = SCENARIOS.all, channel: typeof CHANNEL = CHANNEL) {
   const transport = new FakeTransport(new FakeEngine(scenario, 1_800_000_000), scenario.connection);
   const calls: string[] = [];
-  const made = createFakeShell({ desktop: scenario.desktop, leftOver: null, channel: CHANNEL, addText: "", updateResult: scenario.updateResult, openSettings: () => undefined }, calls);
+  const made = createFakeShell({ desktop: scenario.desktop, leftOver: null, channel, addText: "", updateResult: scenario.updateResult, openSettings: () => undefined }, calls);
   const shell = change(made.shell);
-  render(() => <SettingsWindow transport={transport} shell={shell} client={createClientSettingsFor(shell)} />);
+  render(() => {
+    const client = createClientSettingsFor(shell);
+    return <SettingsWindow transport={transport} shell={shell} client={client} />;
+  });
   await settleReads();
   return calls;
 }
@@ -59,7 +63,7 @@ describe("Settings → General's Run setup again", () => {
     await person().click(screen.getByRole("button", { name: "Run setup again" }));
     await settleReads();
 
-    expect(screen.getByText(/^Bitwire couldn't open setup: \u2068no window\u2069\.$/)).toBeTruthy();
+    expect(screen.getByText(wholeText("Bitwire couldn't open setup: no window."))).toBeTruthy();
   });
 
   it("keeps an earlier refusal from hiding the line that Start failed brings", async () => {
@@ -67,12 +71,12 @@ describe("Settings → General's Run setup again", () => {
     await open((shell) => ({ ...shell, runSetupAgain: () => Promise.reject(new Error("no window.")) }), { ...SCENARIOS.all, connection });
     await person().click(screen.getByRole("button", { name: "Run setup again" }));
     await settleReads();
-    expect(screen.queryByText(/Bitwire couldn't open setup/)).toBeTruthy();
+    expect(screen.queryByText(wholeText(/Bitwire couldn't open setup/))).toBeTruthy();
 
     await vi.advanceTimersByTimeAsync(1_100 + RECONNECT_DELAYS_MS.reduce((sum, delay) => sum + delay, 0));
 
     expect(screen.getByText("Restart the engine first, then run setup again.")).toBeTruthy();
-    expect(screen.queryByText(/Bitwire couldn't open setup/)).toBeNull();
+    expect(screen.queryByText(wholeText(/Bitwire couldn't open setup/))).toBeNull();
   });
 
   it("says to restart the engine first while Start failed shows, and goes when the engine answers", async () => {
@@ -88,6 +92,23 @@ describe("Settings → General's Run setup again", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Restart engine" })[0] as HTMLElement);
     await settleReads();
 
+    expect(say()).toBeNull();
+  });
+
+  it("clears the line the main window's refusal brought once the engine returns (#433)", async () => {
+    const heard: ((event: Event) => void)[] = [];
+    const channel = { ...CHANNEL, addEventListener: (_type: string, listener: (event: Event) => void) => void heard.push(listener) };
+    const connection = { kind: "drops", afterMs: 1_000, recoversOn: 1 } as const;
+    await open((shell) => shell, { ...SCENARIOS.all, connection }, channel as typeof CHANNEL);
+    const say = () => screen.queryByText("Restart the engine first, then run setup again.");
+    heard.forEach((listener) => listener(new MessageEvent("message", { data: "setup-refused" })));
+    await settleReads();
+    expect(say()).toBeTruthy();
+
+    await vi.advanceTimersByTimeAsync(1_000 + (RECONNECT_DELAYS_MS[0] ?? 0));
+    await settleReads();
+
+    expect(screen.getByRole("button", { name: "Run setup again" })).toBeTruthy();
     expect(say()).toBeNull();
   });
 });

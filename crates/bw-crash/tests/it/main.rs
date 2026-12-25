@@ -6,6 +6,7 @@
 
 mod cap;
 mod channel;
+mod checked;
 mod fatal;
 mod hook;
 mod location;
@@ -14,3 +15,5 @@ mod saved;
 mod starts;
 mod support;
 mod symbols;
+#[cfg(unix)]
+mod unkept;

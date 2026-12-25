@@ -11,12 +11,12 @@ use crate::option_keys as key;
 
 /// `{"directory": "...", "maxConnections": 4, "downloadLimit": 500000,
 /// "conflict": "...", "fileReplaced": true, "folderKept": {...},
-/// "cut": ["mime"]}`, all but `conflict` only when set. Directories arrive
-/// as JSON strings over RPC, so they are UTF-8.
-pub fn encode_options(job: &JobRecord) -> String {
+/// "cut": ["mime"]}`, all but `conflict` only when set; a directory that
+/// is not valid Unicode is refused.
+pub fn encode_options(job: &JobRecord) -> rusqlite::Result<String> {
     let mut options = serde_json::Map::new();
     if let Some(directory) = &job.directory {
-        let text = directory.to_string_lossy().into_owned();
+        let text = super::path_text(directory)?.to_owned();
         options.insert(key::DIRECTORY.to_owned(), serde_json::Value::String(text));
     }
     if let Some(count) = job.max_connections {
@@ -39,7 +39,7 @@ pub fn encode_options(job: &JobRecord) -> String {
         options.insert(key::CUT.to_owned(), cut);
     }
     crate::swarm_options::encode(&mut options, job);
-    serde_json::Value::Object(options).to_string()
+    Ok(serde_json::Value::Object(options).to_string())
 }
 
 /// Whether another job's download replaced the job's file; `None` when the

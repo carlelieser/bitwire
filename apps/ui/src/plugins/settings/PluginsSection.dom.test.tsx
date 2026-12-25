@@ -5,9 +5,11 @@ import { render, screen, within } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { toasts } from "../../components";
+import { plain } from "../../i18n";
+import { wholeText } from "../../testing/wholeText";
 import { EngineError } from "../../engine/errors";
 import { answerReads, type FakePlugin, pluginWindow } from "../../testing/pluginWindow";
-import { person, settle, settleReads } from "../../testing/user";
+import { afterTypedAhead, person, settle, settleReads } from "../../testing/user";
 import type { CapabilityView } from "../wire";
 import { PluginsSection } from "./PluginsSection";
 
@@ -37,7 +39,7 @@ afterEach(() => toasts.items.forEach((toast) => toasts.dismiss(toast.id)));
 async function showSection(list: FakePlugin[], canSideload = true) {
   const window = pluginWindow();
   const chosen: string[] = [];
-  const choosePackage = async () => (chosen.push("asked"), PACKAGE);
+  const choosePackage = async () => (chosen.push("asked"), { kind: "chosen", path: PACKAGE } as const);
   render(() => window.wrap(() => <PluginsSection choosePackage={choosePackage} />));
   await answerReads(window.plugins, list, canSideload);
   return { ...window, chosen };
@@ -60,7 +62,7 @@ describe("the plugin list", () => {
     await user.keyboard(" ");
     plugins.take("enable").refuse(new EngineError({ code: 1401, message: "it faulted again", data: { kind: "plugin" } }));
     await settleReads();
-    expect(toasts.items.map((toast) => toast.message)).toEqual(["Couldn't turn on Torrent Bridge: it faulted again."]);
+    expect(toasts.items.map((toast) => plain(toast.message))).toEqual(["Couldn't turn on Torrent Bridge: it faulted again."]);
   });
 
   it("offers no install where sideloading is off", async () => {
@@ -108,12 +110,13 @@ describe("a plugin's page", () => {
     await user.click(screen.getByRole("tab", { name: "Permissions" }));
     await user.click(screen.getByRole("button", { name: "Allow Run programs" }));
     const question = screen.getByRole("alertdialog", { name: "From ntfy Allow ntfy to run programs on this computer: ffprobe?" });
-    expect(within(question).getByText("High risk: ntfy can then run programs on this computer: ffprobe.")).toBeTruthy();
+    expect(within(question).getByText(wholeText("High risk: ntfy can then run programs on this computer: ffprobe."))).toBeTruthy();
     const allow = within(question).getByRole("button", { name: "Allow" });
     expect(allow.getAttribute("data-variant")).toBe("primary");
     expect((allow as HTMLButtonElement).disabled).toBe(true);
     await user.click(allow);
     expect(plugins.waiting("grant")).toEqual([]);
+    await afterTypedAhead();
     within(question).getByRole("checkbox", { name: "I understand this plugin can run programs on this computer: ffprobe" }).focus();
     await user.keyboard(" ");
     expect((allow as HTMLButtonElement).disabled).toBe(false);
@@ -142,7 +145,7 @@ describe("a plugin's page", () => {
     await user.clear(server);
     await user.type(server, "https://push.example.org");
     await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(screen.getByText("Allow ntfy to connect to push.example.org?")).toBeTruthy();
+    expect(screen.getByText(wholeText("Allow ntfy to connect to push.example.org?"))).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(plugins.waiting("setSettings")).toEqual([]);
     await user.click(screen.getByRole("button", { name: "Save" }));
@@ -174,7 +177,7 @@ describe("a plugin's page", () => {
     await user.type(screen.getByRole("textbox", { name: "Name" }), "home");
     await user.click(screen.getByRole("button", { name: "Save" }));
     const question = screen.getByRole("alertdialog", { name: "From Bridge Allow Bridge to connect to nas.local:9092?" });
-    expect(within(question).getByText("Bridge can then reach nas.local:9092. You can revoke this in Permissions.")).toBeTruthy();
+    expect(within(question).getByText(wholeText("Bridge can then reach nas.local:9092. You can revoke this in Permissions."))).toBeTruthy();
     expect(within(question).getByRole("button", { name: "Allow" }).getAttribute("data-variant")).toBe("primary");
     expect(plugins.waiting("setSettings")).toEqual([]);
     await user.click(within(question).getByRole("button", { name: "Allow" }));
@@ -280,13 +283,13 @@ describe("a hostile plugin", () => {
   it("draws its words as text, bounds them, opens no script link, and shows no oversized form", async () => {
     await showSection([HOSTILE, BLOCKED]);
     expect(document.querySelector("img, script")).toBeNull();
-    expect(screen.getByText("Removed by Bitwire: <script>alert(1)</script>")).toBeTruthy();
+    expect(screen.getByText(wholeText("Removed by Bitwire: <script>alert(1)</script>"))).toBeTruthy();
     expect((screen.getByRole("switch", { name: "Turn on Blocked" }) as HTMLButtonElement).disabled).toBe(true);
     await openPage("<img src=x onerror=alert(1)>");
     expect(screen.queryByRole("button", { name: "Homepage" })).toBeNull();
-    expect(screen.getByText("<img src=x onerror=alert(1)> sent settings Bitwire can't show.")).toBeTruthy();
+    expect(screen.getByText(wholeText("<img src=x onerror=alert(1)> sent settings Bitwire can't show."))).toBeTruthy();
     await person().click(screen.getByRole("tab", { name: "Permissions" }));
-    expect((screen.getByText(/High risk/).textContent ?? "").length).toBeLessThan(400);
+    expect((screen.getByText(wholeText(/High risk/)).textContent ?? "").length).toBeLessThan(400);
     await person().click(screen.getByRole("tab", { name: "About" }));
     expect((document.querySelector(".plugin-readme")?.textContent ?? "").length).toBeLessThanOrEqual(4_000);
   });

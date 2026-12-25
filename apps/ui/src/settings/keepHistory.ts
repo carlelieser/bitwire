@@ -4,7 +4,7 @@
 
 import { createEffect, createMemo, createSignal, on } from "solid-js";
 
-import { reasonOf } from "../engine/errors";
+import { type Problem, reasonOf, refusalOf } from "../engine/errors";
 import type { EngineApi } from "../engine/rpc.gen";
 import type { Scheduler } from "../engine/scheduler";
 import type { EngineSettingsStore, Outcome } from "./engine";
@@ -20,15 +20,16 @@ export interface Asked {
 export function createKeepHistory(engine: EngineSettingsStore, api: Pick<EngineApi, "historyCountExpired">, scheduler: Scheduler) {
   const [picked, setPicked] = createSignal<KeepUnit>();
   const [typed, setTyped] = createSignal<string>();
-  const [problem, setProblem] = createSignal<string>();
+  const [problem, setProblem] = createSignal<Problem>();
   const [asked, setAsked] = createSignal<Asked>();
-  const [askedProblem, setAskedProblem] = createSignal<string>();
-  const [isConfirming, setConfirming] = createSignal(false);
   let isBusy = false;
   let isAsking = false;
   const value = createMemo(() => engine.view()?.[RETENTION_KEY] ?? "forever");
   const kept = () => keptOf(value());
+  /** The number the engine refused; it is not sent again until it is edited. */
+  let refusedText: string | undefined;
   const clear = () => {
+    refusedText = undefined;
     setPicked(undefined);
     setTyped(undefined);
     setProblem(undefined);
@@ -56,12 +57,11 @@ export function createKeepHistory(engine: EngineSettingsStore, api: Pick<EngineA
       scheduler.after(0, () => {
         isAsking = false;
         isBusy = false;
-        setAskedProblem(undefined);
         setAsked({ value: next, removal });
       });
       return undefined;
     } catch (error) {
-      return retentionRefusal(error) ?? reasonOf(error);
+      return refusalOf(error, retentionRefusal(error) ?? reasonOf(error));
     }
   };
   const request = async (next: string) => {
@@ -72,6 +72,7 @@ export function createKeepHistory(engine: EngineSettingsStore, api: Pick<EngineA
     const refusal = await decide(next);
     // A question still to open keeps the guard, so a blur before it opens cannot ask a second time.
     isBusy = isAsking;
+    refusedText = refusal === undefined || refusal.canRetry ? undefined : typed();
     setProblem(refusal);
   };
   return {
@@ -79,16 +80,18 @@ export function createKeepHistory(engine: EngineSettingsStore, api: Pick<EngineA
     text: () => typed() ?? kept().count,
     problem,
     asked,
-    /** Why the answered question's change was not made, shown in its dialog. */
-    askedProblem,
-    isConfirming,
-    edit: setTyped,
+    edit: (text: string) => {
+      refusedText = undefined;
+      setProblem(undefined);
+      setTyped(text);
+    },
     /** A number committed: sent when it is a change and not just left as it stands. */
     commit: (text: string) => {
       const unit = picked() ?? kept().unit;
       const next = keptValue(unit, text);
       // The field is left for the open question, which is not a new value to settle.
-      if (unit === "forever" || text.trim() === "" || asked() !== undefined) {
+      const isHeld = asked() !== undefined || text === refusedText;
+      if (unit === "forever" || text.trim() === "" || isHeld) {
         return;
       }
       setTyped(text);
@@ -105,21 +108,10 @@ export function createKeepHistory(engine: EngineSettingsStore, api: Pick<EngineA
       setTyped("");
       return true;
     },
-    /** The safe button, Esc, or any other way of closing the question; it does nothing while a confirmed change is under way, which closing would not stop. */
-    keep: () => {
-      if (!isConfirming()) {
-        clear();
-      }
-    },
-    /** Sent while the question stays open: it closes when the engine has taken the value, and shows the refusal when not. */
-    confirm: async (next: string) => {
-      // Cleared as the retry starts, so the old refusal is not shown while it runs and a repeated one is a new alert.
-      setAskedProblem(undefined);
-      setConfirming(true);
-      const refusal = await apply(next);
-      setConfirming(false);
-      setAskedProblem(refusal);
-    },
+    /** The safe button, Esc, or any other way of closing the question: the saved number comes back. The dialog does not offer it while a confirmed change is under way. */
+    keep: clear,
+    /** Sent while the question stays open: the dialog closes when the engine has taken the value, and shows the refusal when not. */
+    confirm: (next: string): Outcome => apply(next),
   };
 }
 

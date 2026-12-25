@@ -4,8 +4,10 @@
 import { isAbsoluteFolder } from "../add/model";
 import { endSentence, engineData, reasonOf } from "../engine/errors";
 import type { QueueCreateParams, QueueUpdateParams, QueueView } from "../engine/rpc.gen";
+import { plain, sentence, type Words } from "../i18n";
 import { limitRefusal } from "../limits/refusal";
 import { checkRate, type RateDraft, rateDraftOf } from "../limits/rateDraft";
+import { folderWords } from "../settings/folderRefusal";
 import { wholeNumber } from "../settings/values";
 
 export const MAX_NAME_CHARS = 64;
@@ -23,7 +25,7 @@ export interface QueueDraft {
 }
 
 export interface DraftProblems {
-  name?: string;
+  name?: Words;
   concurrency?: string;
   folder?: string;
   limit?: string;
@@ -37,7 +39,7 @@ export function draftOf(queue: QueueView | undefined): QueueDraft {
   return { name: queue.name, concurrency: String(queue.maxActive), folder: queue.directory ?? "", limit: rateDraftOf(queue.downloadLimit) };
 }
 
-function nameProblem(name: string, others: readonly QueueView[]): string | undefined {
+function nameProblem(name: string, others: readonly QueueView[]): Words | undefined {
   const trimmed = name.trim();
   if (trimmed === "") {
     return "Enter a name.";
@@ -45,8 +47,8 @@ function nameProblem(name: string, others: readonly QueueView[]): string | undef
   if ([...trimmed].length > MAX_NAME_CHARS) {
     return `Use at most ${MAX_NAME_CHARS} characters.`;
   }
-  const isTaken = others.some((queue) => queue.name.toLowerCase() === trimmed.toLowerCase());
-  return isTaken ? `A queue named ${trimmed} already exists.` : undefined;
+  const existing = others.find((queue) => queue.name.toLowerCase() === trimmed.toLowerCase());
+  return existing === undefined ? undefined : sentence("sidebar-queue-name-taken", { name: existing.name });
 }
 
 /** Why each field can't be saved; `others` are the queues besides the one edited. */
@@ -55,7 +57,7 @@ export function draftProblems(draft: QueueDraft, others: readonly QueueView[]): 
   const isFolderValid = draft.folder.trim() === "" || isAbsoluteFolder(draft.folder);
   return {
     name: nameProblem(draft.name, others),
-    concurrency: "problem" in concurrency ? concurrency.problem : undefined,
+    concurrency: "problem" in concurrency ? plain(concurrency.problem) : undefined,
     folder: isFolderValid ? undefined : "Enter a full folder path.",
     limit: limitProblem(draft.limit),
   };
@@ -105,8 +107,12 @@ export function updateParams(queue: QueueView, draft: QueueDraft): QueueUpdatePa
   };
 }
 
-/** Where a refused save is shown: the limit field for a refused queue limit, the sheet otherwise. */
-export function saveRefusal(error: unknown): { field: "limit" | "sheet"; text: string } {
+/** Where a refused save is shown: the limit field for a refused queue limit, the folder field for a refused folder, in the words of its rule, the sheet otherwise. */
+export function saveRefusal(error: unknown): { field: "limit" | "folder" | "sheet"; text: Words } {
+  const folder = folderWords(error);
+  if (folder !== undefined) {
+    return { field: "folder", text: folder };
+  }
   const text = limitRefusal(error);
   if (text !== undefined && engineData(error)?.field === "downloadLimit") {
     return { field: "limit", text };

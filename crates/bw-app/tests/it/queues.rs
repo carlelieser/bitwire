@@ -2,7 +2,7 @@ use crate::support;
 
 use std::path::PathBuf;
 
-use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, URL, folder};
+use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, URL, folder, idle};
 use bw_app::{AddJob, AppError, NewQueue, Placement, QueueChange, Settings, Skip, Skipped};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{PauseReason, State};
@@ -123,7 +123,7 @@ async fn queues_list_default_first_and_refuse_bad_values() {
     for queue in refused {
         let result = fixture.engine.create_queue(queue.clone()).await;
         assert!(
-            matches!(result, Err(AppError::InvalidInput(_))),
+            matches!(result, Err(AppError::InvalidInput(_) | AppError::Folder(_))),
             "{queue:?} gave {result:?}"
         );
     }
@@ -166,6 +166,49 @@ async fn pausing_a_queue_pauses_its_jobs_and_resuming_restarts_only_those() {
             ..
         }
     ));
+}
+
+fn is_paused_by(job: &JobRecord, expected: PauseReason) -> bool {
+    matches!(job.state, State::Paused { reason, .. } if reason == expected)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_job_the_user_pauses_in_a_paused_queue_stays_paused_when_the_queue_resumes() {
+    let fixture = start(GatedProtocol::gated_at(BLOCK)).await;
+    let queue = fixture
+        .engine
+        .create_queue(new_queue("Held", 1))
+        .await
+        .expect("create");
+    let job = add(&fixture, queue.id, 0).await;
+    fixture.engine.pause_queue(queue.id).await.expect("pause queue");
+    fixture.wait_for(job.id, is_held_by_queue).await;
+
+    fixture.engine.pause(job.id).await.expect("pause");
+    fixture.engine.resume_queue(queue.id).await.expect("resume queue");
+    idle().await;
+
+    let state = fixture.engine.job(job.id).await.expect("job");
+    assert!(is_paused_by(&state, PauseReason::User), "{:?}", state.state);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_queue_pause_leaves_a_job_the_user_paused_paused_when_the_queue_resumes() {
+    let fixture = start(GatedProtocol::gated_at(BLOCK)).await;
+    let queue = fixture
+        .engine
+        .create_queue(new_queue("Held", 1))
+        .await
+        .expect("create");
+    let job = add(&fixture, queue.id, 0).await;
+    fixture.engine.pause(job.id).await.expect("pause");
+
+    fixture.engine.pause_queue(queue.id).await.expect("pause queue");
+    fixture.engine.resume_queue(queue.id).await.expect("resume queue");
+    idle().await;
+
+    let state = fixture.engine.job(job.id).await.expect("job");
+    assert!(is_paused_by(&state, PauseReason::User), "{:?}", state.state);
 }
 
 #[tokio::test(start_paused = true)]

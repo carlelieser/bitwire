@@ -1,3 +1,4 @@
+import { Prose } from "./Prose";
 import { type ToastSpec, type HoldReason } from "./toasts";
 
 export interface ToastProps extends ToastSpec {
@@ -11,13 +12,14 @@ export function Toast(props: ToastProps) {
   return (
     <div
       class="bw-toast"
+      data-severity={props.severity}
       role="status"
       onPointerEnter={() => props.onHold("pointer")}
       onPointerLeave={() => props.onRelease("pointer")}
       onFocusIn={() => props.onHold("focus")}
       onFocusOut={() => props.onRelease("focus")}
     >
-      <span class="bw-toast-message">{props.message}</span>
+      <span class="bw-toast-message"><Prose text={props.message} /></span>
       {props.action === undefined ? null : (
         <button
           type="button"

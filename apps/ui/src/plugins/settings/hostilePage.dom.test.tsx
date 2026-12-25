@@ -8,8 +8,10 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { toasts } from "../../components";
 import { EngineError } from "../../engine/errors";
+import { plain } from "../../i18n";
 import { answerReads, type FakePlugin, pluginWindow } from "../../testing/pluginWindow";
 import { person, settle, settleReads } from "../../testing/user";
+import { wholeText } from "../../testing/wholeText";
 import { PluginsSection } from "./PluginsSection";
 
 const BIDI = /[\u202A-\u202E\u2066-\u2069]/u;
@@ -47,7 +49,7 @@ describe("a hostile plugin's words in Settings → Plugins", () => {
     await person().keyboard(" ");
     plugins.take("disable").refuse(new EngineError({ code: 1401, message: `\u202Eno${"r".repeat(10_000)}`, data: { kind: "plugin" } }));
     await settleReads();
-    const [message] = toasts.items.map((toast) => toast.message);
+    const [message] = toasts.items.map((toast) => plain(toast.message));
     expect(message?.startsWith(`Couldn't turn off ${SHOWN}: no`)).toBe(true);
     expect(message ?? "").not.toMatch(BIDI);
   });
@@ -59,12 +61,12 @@ describe("a hostile plugin's words in Settings → Plugins", () => {
     expect(screen.getByRole("heading", { name: SHOWN })).toBeTruthy();
     expect(screen.getByRole("tablist", { name: `${SHOWN} tabs` })).toBeTruthy();
     await person().click(screen.getByRole("tab", { name: "About" }));
-    expect([...(screen.getByText(/^License: /).textContent ?? "")]).toHaveLength("License: ".length + 200);
+    expect([...(screen.getByText(wholeText(/^License: /)).textContent ?? "")]).toHaveLength("License: ".length + 200);
     await person().click(screen.getByRole("tab", { name: "Permissions" }));
     await person().click(screen.getByRole("button", { name: "Allow Run programs" }));
     const question = screen.getByRole("alertdialog");
     expect(question.querySelector(".bw-sheet-source")?.textContent).toBe(`From ${SHOWN}`);
-    expect(within(question).getByText(`High risk: ${SHOWN} can then run programs on this computer: sh.`)).toBeTruthy();
+    expect(within(question).getByText(wholeText(`High risk: ${SHOWN} can then run programs on this computer: sh.`))).toBeTruthy();
     await person().keyboard("{Escape}");
     await person().click(screen.getByRole("button", { name: "Uninstall…" }));
     expect(screen.getByRole("alertdialog", { name: `Uninstall ${SHOWN}?` })).toBeTruthy();
