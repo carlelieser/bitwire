@@ -9,7 +9,7 @@ use bw_app::{ConfigFile, Layers};
 use bw_core::exit::Part;
 use bw_core::own_path::OwnPath;
 use bw_core::ports::ManagedPolicy;
-use bw_core::text_position::line_and_column;
+use bw_core::text_position::{NOT_UTF8, line_and_column, utf8_or_position};
 use bw_core::{dotted, paths};
 use bw_private::{ConfigFolder, ConfigPart, ConfigState};
 use toml::de::{DeTable, DeValue};
@@ -73,8 +73,8 @@ fn read_policy(config: &EngineConfig) -> Result<Option<ManagedPolicy>, StartErro
 /// No file is no layer; a file that is not TOML refuses the start.
 fn read_file(own: &OwnPath) -> Result<Option<ConfigFile>, StartError> {
     let path = own.full();
-    let text = match std::fs::read_to_string(path) {
-        Ok(text) => text,
+    let bytes = match std::fs::read(path) {
+        Ok(bytes) => bytes,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(source) => {
             return Err(StartError::Io {
@@ -84,14 +84,21 @@ fn read_file(own: &OwnPath) -> Result<Option<ConfigFile>, StartError> {
             });
         }
     };
+    let text = utf8_or_position(&bytes).map_err(|at| {
+        StartError::ConfigFile(Box::new(ConfigFileRefusal {
+            file: own.clone(),
+            at: Some(at),
+            message: NOT_UTF8.to_owned(),
+        }))
+    })?;
     let table = text
         .parse::<toml::Table>()
-        .map_err(|error| StartError::ConfigFile(Box::new(not_toml(own, &text, &error))))?;
+        .map_err(|error| StartError::ConfigFile(Box::new(not_toml(own, text, &error))))?;
     let json = serde_json::to_value(table).expect("a TOML table converts to JSON");
     Ok(Some(ConfigFile {
         path: path.to_owned(),
         values: dotted::flatten(json),
-        positions: positions(&text),
+        positions: positions(text),
     }))
 }
 

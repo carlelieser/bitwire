@@ -116,6 +116,7 @@ fn meaning(refusal: Option<Refusal>) -> &'static str {
             | Refusal::ForeignLinkAbove
             | Refusal::DataFolderNotPrivate
             | Refusal::DataFolderUnkept
+            | Refusal::DataFolderPathNotUnicode
             | Refusal::OthersCanChange,
         ) => "it refused its data folder",
         Some(Refusal::Unknown) => "it refused to start",
@@ -135,6 +136,7 @@ fn fix(refusal: Option<Refusal>) -> Option<&'static str> {
         | Refusal::ForeignLinkAbove
         | Refusal::DataFolderNotPrivate
         | Refusal::DataFolderUnkept
+        | Refusal::DataFolderPathNotUnicode
         | Refusal::OthersCanChange
         | Refusal::Unknown => None,
     }

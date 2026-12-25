@@ -8,7 +8,8 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    DATA_FOLDER_FOREIGN, DATA_FOLDER_NOT_PRIVATE, DATA_FOLDER_UNKEPT, OTHERS_CAN_CHANGE, Refusal, Refused,
+    DATA_FOLDER_FOREIGN, DATA_FOLDER_NOT_PRIVATE, DATA_FOLDER_PATH_NOT_UNICODE, DATA_FOLDER_UNKEPT,
+    OTHERS_CAN_CHANGE, Refusal, Refused,
 };
 
 /// What a refusal others could change is of, when it is not the data
@@ -36,6 +37,7 @@ impl Refusal {
             Self::DataFolderNotPrivate => Some(DATA_FOLDER_NOT_PRIVATE),
             Self::DataFolderUnkept => Some(DATA_FOLDER_UNKEPT),
             Self::OthersCanChange => Some(OTHERS_CAN_CHANGE),
+            Self::DataFolderPathNotUnicode => Some(DATA_FOLDER_PATH_NOT_UNICODE),
             Self::AlreadyRunning
             | Self::NewerDatabase
             | Self::InvalidSettings
@@ -144,6 +146,7 @@ mod tests {
         assert_eq!(Refusal::DataFolderNotPrivate.data_folder_status(), Some(81));
         assert_eq!(Refusal::DataFolderUnkept.data_folder_status(), Some(82));
         assert_eq!(Refusal::OthersCanChange.data_folder_status(), Some(83));
+        assert_eq!(Refusal::DataFolderPathNotUnicode.data_folder_status(), Some(84));
         assert_eq!(Refusal::InvalidSettings.data_folder_status(), None);
     }
 }
