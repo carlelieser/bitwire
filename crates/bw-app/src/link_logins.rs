@@ -13,7 +13,7 @@
 //! send, such as a user name with a colon, leaves the link and is dropped.
 
 use std::sync::atomic::Ordering;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use bw_core::ids::JobId;
 use bw_core::ports::{DomainEvent, JobRecord, StateWrite};
@@ -58,10 +58,14 @@ pub(crate) fn adopt(context: &mut RequestContext, login: Option<Credentials>) {
     }
 }
 
-/// The start's pass: moves every stored link's login, warns of those left,
-/// and settles any scrub this pass or an earlier run owes.
+/// The start's pass: deletes a key an earlier run's create may have left,
+/// moves every stored link's login, warns of those left, and settles any
+/// scrub this pass or an earlier run owes. Its credential work shares
+/// [`DEADLINE`].
 pub(crate) async fn at_start(shared: &Shared) -> Result<(), AppError> {
-    let left = move_all(shared).await?;
+    let ends = shared.jobs.clock.now() + DEADLINE;
+    shared.contexts.settle_pending().await?;
+    let left = move_all(shared, ends).await?;
     shared.logins.not_moved.store(left, Ordering::SeqCst);
     if left > 0 {
         let warning = LoginWarning::LinkLoginsNotMoved { count: left };
@@ -76,13 +80,12 @@ pub(crate) async fn at_start(shared: &Shared) -> Result<(), AppError> {
 /// Moves the login of every job whose stored link holds one, until the
 /// credential store fails, the deadline passes, or a move cannot be
 /// stored; says how many links still hold one.
-async fn move_all(shared: &Shared) -> Result<usize, AppError> {
+async fn move_all(shared: &Shared, ends: Instant) -> Result<usize, AppError> {
     let held = holding(shared).await?;
     if held.is_empty() {
         return Ok(0);
     }
     let clock = &shared.jobs.clock;
-    let ends = clock.now() + DEADLINE;
     for id in held {
         let left = ends.saturating_duration_since(clock.now());
         if !moved_within(shared, id, left).await {

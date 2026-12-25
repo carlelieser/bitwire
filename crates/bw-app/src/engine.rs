@@ -115,7 +115,7 @@ impl Engine {
         limits::configure(&jobs, &settings).await?;
         let shared = Shared {
             caps: ConnectionCaps::new(&settings.get(), Arc::clone(&jobs.clock)),
-            contexts: Contexts::new(ports.credentials, Arc::clone(&jobs.state)),
+            contexts: Contexts::new(ports.credentials, &jobs),
             jobs,
             storage: ports.storage,
             protocols: ports.protocols.into_iter().map(Gateway::new).collect(),
