@@ -1,0 +1,117 @@
+// The welcome flow's frame (FEATURES F-5.1): progress, the step, and the
+// buttons. It knows no step by name.
+
+import { onMount, Show } from "solid-js";
+
+import { Button, InlineAlert } from "../components";
+import type { Connection } from "../engine/connection";
+import { ConnectionBanner } from "../engine/ConnectionBanner";
+import { withoutStop } from "../engine/errors";
+import { message } from "../i18n";
+import type { EngineSettingsStore } from "../settings/engine";
+import type { Shell } from "../shell";
+import { createWelcome, type Welcome } from "./createWelcome";
+import type { WelcomeStepSpec } from "./step";
+import "../settings/settings.css";
+import "./welcome.css";
+
+export interface WelcomeFlowProps {
+  steps: readonly WelcomeStepSpec[];
+  engine: EngineSettingsStore;
+  shell: Shell;
+  connection: Connection;
+  onRestartEngine: () => void;
+  /** The mark is fixed by a variable, a flag or the policy, so the flow never writes it. */
+  isMarkFixed: () => boolean;
+  /** Called once the flow has ended and its writes are done. */
+  onFinish: () => void;
+  /** Called with `true` as a write that ends the flow starts, and with `false` if it is refused. */
+  onEnding: (isEnding: boolean) => void;
+  /** **Open Bitwire anyway**: the main window, with nothing written. */
+  onLeave: () => void;
+}
+
+export function WelcomeFlow(props: WelcomeFlowProps) {
+  const flow = createWelcome({ stepCount: () => props.steps.length, engine: props.engine, isMarkFixed: props.isMarkFixed, onFinish: props.onFinish, onEnding: props.onEnding, onLeave: props.onLeave });
+  return (
+    <div class="welcome">
+      <ConnectionBanner connection={props.connection} onRestart={props.onRestartEngine} />
+      <div class="welcome-body">
+        <Show when={props.steps[flow.index()]} keyed>
+          {(step) => <StepView step={step} flow={flow} shell={props.shell} />}
+        </Show>
+      </div>
+    </div>
+  );
+}
+
+/** A step is a new element, so focus starts on its title and a screen reader hears it with the progress. */
+function StepView(props: { step: WelcomeStepSpec; flow: Welcome; shell: Shell }) {
+  let title: HTMLHeadingElement | undefined;
+  onMount(() => title?.focus());
+  return (
+    <section class="welcome-step" aria-labelledby="welcome-title">
+      <h1 id="welcome-title" class="welcome-title" tabindex="-1" aria-describedby="welcome-progress" ref={title}>
+        {props.step.title()}
+      </h1>
+      <p id="welcome-progress" class="welcome-progress numeric">
+        {message("welcome-progress", { n: props.flow.index() + 1, total: props.flow.total() })}
+      </p>
+      <props.step.Content settings={props.flow.settings} shell={props.shell} reportProblem={props.flow.reportProblem} unstage={props.flow.unstage} fieldRefusal={props.flow.fieldRefusal} clearFieldRefusal={props.flow.clearFieldRefusal} />
+      <Show when={props.flow.error() !== undefined}>
+        <Refused flow={props.flow} />
+      </Show>
+      <Buttons step={props.step} flow={props.flow} />
+    </section>
+  );
+}
+
+/** The engine refused a write that is not about a field: why, and the two ways on. It stays while the write is tried again, so focus stays on **Try again**, and each refusal is a new alert, which is announced. */
+function Refused(props: { flow: Welcome }) {
+  return (
+    <div class="welcome-refused">
+      <Show when={props.flow.error()} keyed>
+        {(refusal) => (
+          <InlineAlert severity="danger">
+            <p>{message("welcome-save-refused", { reason: withoutStop(refusal.text) })}</p>
+            <p>{message("welcome-setup-returns")}</p>
+          </InlineAlert>
+        )}
+      </Show>
+      <div class="welcome-actions-end">
+        <Button isBusy={props.flow.isBusy()} onClick={() => void props.flow.tryAgain()}>
+          {message("welcome-try-again")}
+        </Button>
+        <Button disabled={props.flow.isBusy()} onClick={props.flow.openAnyway}>
+          {message("welcome-open-anyway")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function Buttons(props: { step: WelcomeStepSpec; flow: Welcome }) {
+  const forward = () => (props.flow.isLast() ? message("welcome-done") : (props.step.forwardLabel?.() ?? message("welcome-continue")));
+  return (
+    <div class="welcome-actions">
+      <Show when={!props.flow.isFirst()}>
+        <Button disabled={props.flow.isBusy()} onClick={props.flow.back}>
+          {message("welcome-back")}
+        </Button>
+      </Show>
+      <div class="welcome-actions-end">
+        <Button disabled={props.flow.isBusy()} onClick={() => void props.flow.skipSetup()}>
+          {message("welcome-skip-setup")}
+        </Button>
+        <Show when={props.step.hasSkip}>
+          <Button disabled={props.flow.isBusy()} onClick={() => void props.flow.skip()}>
+            {message("welcome-skip")}
+          </Button>
+        </Show>
+        <Button variant="primary" disabled={props.flow.isHeld()} isBusy={props.flow.isBusy()} onClick={() => void props.flow.next()}>
+          {forward()}
+        </Button>
+      </div>
+    </div>
+  );
+}

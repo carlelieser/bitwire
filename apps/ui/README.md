@@ -84,7 +84,11 @@ Scenarios (`src/preview/scenario.ts`):
 | `history-retention-stored` | The same with **Keep history** at 400 days: 399 days removes 1 and asks, 500 days removes none |
 | `history-retention-clock` | The engine still watching the computer's clock: 30 days asks with 7 removed now and 3 more later, 401 days with none now and 3 later |
 | `history-retention-variable` | **Keep history** fixed to 30 days by a variable, so the window cannot change it; `policy-locked` fixes it to 90 days |
-| `empty` | First run: no downloads, none ever added |
+| `empty` | No downloads, none ever added |
+| `welcome` | First run: the welcome flow over a data folder nobody has set up, every setting at its default; step 2 refuses a folder with `missing` or `read-only` in its path; finishing lands on All with its first-run empty state |
+| `welcome-engine-stops` | First run, and the engine stops 3 s in and does not come back: the flow stays, with the engine-stopped banner and **Restart engine** over it, until Start failed replaces it about 7 s later |
+| `welcome-policy` | First run with the managed policy fixing the download folder and sorting by category, so step 2's controls are disabled with the policy's note |
+| `welcome-fixed` | First run with the managed policy fixing the welcome mark at 0: Done, Skip and Skip setup close the flow for the run without writing it |
 | `empty-cleared` | No downloads left after a cleared history |
 | `many-jobs` | 10,000 jobs, 100 of them downloading and reporting progress four times a second, for measuring scrolling |
 | `many-links` | The add dialog (`window=add`, or `window=main&add=1`) starts with 10,000 links of each size the fake knows, some failing; the engine takes 5 ms to answer each probe, so rows are seen checked two at a time. For the list's window, its keys, and its long tasks |
