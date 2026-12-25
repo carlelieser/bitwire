@@ -34,7 +34,7 @@ mod embedded {
 
 /// The schema before private downloads, so the open migrates and writes a
 /// backup the scan must read too.
-const BEFORE_PRIVATE: i32 = 29;
+const BEFORE_PRIVATE: i32 = 30;
 const LINK: &str = "https://hostsentinel.example/pathsentinel.bin?querysentinel=1";
 const NAME: &str = "namesentinel.bin";
 const SENTINELS: [&str; 6] = [

@@ -22,7 +22,7 @@ mod embedded {
 }
 
 /// The schema before private downloads.
-const BEFORE_PRIVATE: i32 = 29;
+const BEFORE_PRIVATE: i32 = 30;
 const SCRUB_OWED: &str = "credentials.scrub_owed";
 /// One word each, as the search index holds the words of a name and link,
 /// each starting with a letter of its own: the index stores a word after
