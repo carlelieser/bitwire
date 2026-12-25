@@ -88,6 +88,9 @@ pub enum ErrorField {
     /// A job's or a queue's folder.
     #[serde(rename = "directory")]
     Directory,
+    /// The setting `storage.default_dir`.
+    #[serde(rename = "storage.default_dir")]
+    StorageDefaultDir,
     /// The host of a job's link: past 253 bytes no name lookup resolves it.
     #[serde(rename = "host")]
     Host,

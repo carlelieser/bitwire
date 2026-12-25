@@ -81,6 +81,12 @@ fn refused_value(error: &AppError, data: &mut ErrorData) {
         AppError::Category(refusal) => {
             data.field = Some(refusal.field.into());
             data.path = Some(refusal.path.clone());
+            data.rule = refusal.folder.map(Into::into);
+        }
+        AppError::Folder(refusal) => {
+            data.field = Some(refusal.field);
+            data.path.clone_from(&refusal.path);
+            data.rule = Some(refusal.rule.into());
         }
         AppError::Limit(refusal) => {
             data.field = Some(refusal.field.into());

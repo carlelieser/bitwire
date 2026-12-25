@@ -275,7 +275,10 @@ async fn bad_changes_are_refused() {
     ];
     for change in cases {
         let refused = fixture.engine.update_job(id, change).await;
-        assert!(matches!(refused, Err(AppError::InvalidInput(_))), "{refused:?}");
+        assert!(
+            matches!(refused, Err(AppError::InvalidInput(_) | AppError::Folder(_))),
+            "{refused:?}"
+        );
     }
     let nowhere = JobChange {
         queue: Some(QueueId::from_parts(1, 1)),

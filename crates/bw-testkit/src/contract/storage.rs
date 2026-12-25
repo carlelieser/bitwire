@@ -217,6 +217,19 @@ async fn only_an_existing_folder_passes_the_check(storage: &dyn StoragePort, roo
         Err(StorageErrorKind::NotFound),
         "a missing folder passed"
     );
+
+    let file = target(root, "not-a-folder.iso");
+    let part = part_with(storage, &file, b"data").await;
+    storage
+        .finalize(part, ConflictPolicy::Fail)
+        .await
+        .expect("finalize");
+    let at_file = storage.check_folder(file.as_path()).await;
+    assert_eq!(
+        at_file.map_err(|error| error.kind),
+        Err(StorageErrorKind::NotADirectory),
+        "a file passed as a folder, or was told apart from a missing folder"
+    );
 }
 
 async fn a_folder_reports_the_space_its_volume_has_left(storage: &dyn StoragePort, root: &Path) {

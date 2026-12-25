@@ -20,8 +20,11 @@ use bw_core::time::Timestamp;
 
 use crate::torrent::TorrentRefusal;
 
+mod folder;
 mod kind;
 mod unsupported;
+
+pub use folder::FolderRefusal;
 
 /// Why a use case was refused or could not run. `Display` is the reason
 /// alone, for people: the kind travels as the variant, and on the wire as
@@ -40,6 +43,9 @@ pub enum AppError {
     },
     /// The input or folder cannot be downloaded, with the reason.
     InvalidInput(String),
+    /// A folder that is not a full path, is missing, is a file, or cannot
+    /// be written to, with the rule it breaks.
+    Folder(FolderRefusal),
     /// A request option the job could not send.
     RequestOption(RequestRefusal),
     /// A link or folder longer than a job's may be.
@@ -178,7 +184,7 @@ impl fmt::Display for AppError {
             Self::Limit(refusal) => write!(formatter, "{refusal}"),
             Self::Retention(rule) => write!(formatter, "history.retention {rule}"),
             Self::Setting(refusal) => write_setting(formatter, refusal),
-            Self::NameTaken(_) | Self::NamesExhausted(_) | Self::FolderClaimed { .. } => {
+            Self::NameTaken(_) | Self::NamesExhausted(_) | Self::FolderClaimed { .. } | Self::Folder(_) => {
                 self.name_reason(formatter)
             }
             Self::Duplicate(job) => write!(formatter, "job {job} already downloads this"),
@@ -215,6 +221,7 @@ impl AppError {
                     "this folder is inside the folder of torrent job {torrent}"
                 )
             }
+            Self::Folder(refusal) => write!(formatter, "{refusal}"),
             _ => Ok(()),
         }
     }

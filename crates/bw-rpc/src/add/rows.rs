@@ -8,6 +8,7 @@ use bw_app::{AppError, Engine};
 use bw_core::add_key::AddKey;
 use bw_core::api::add::AddInput;
 use bw_core::api::{ErrorData, ErrorField, ErrorKind, RpcError};
+use bw_core::folder_rule::FolderRule;
 use bw_core::locator::Locator;
 use bw_core::request_rules;
 use bw_core::text_bounds::{self, JobText};
@@ -107,12 +108,18 @@ pub(crate) fn directory(folder: Option<&str>) -> Result<Option<PathBuf>, RpcErro
     }
     let directory = folder.map(PathBuf::from);
     if directory.as_deref().is_some_and(|folder| !folder.is_absolute()) {
-        return Err(RpcError::new(
-            ErrorKind::InvalidInput,
-            "directory must be an absolute path",
-        ));
+        return Err(not_absolute(&format!("{OPTIONS}.directory")));
     }
     Ok(directory)
+}
+
+/// A folder that is not a full path by the engine's own rules, at `path`.
+fn not_absolute(path: &str) -> RpcError {
+    let mut data = ErrorData::of(ErrorKind::InvalidInput);
+    data.field = Some(ErrorField::Directory);
+    data.path = Some(path.to_owned());
+    data.rule = Some(FolderRule::NotAbsolute.into());
+    RpcError::with_data(data, "directory must be an absolute path")
 }
 
 /// Refuses a category that is not one, naming where it was given: the

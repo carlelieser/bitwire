@@ -6,12 +6,13 @@ use std::collections::HashSet;
 use bw_core::api::settings::{CategorySetting, SettingsPatch};
 use bw_core::category::{Categories, Category, CategoryField, CategoryRefusal, builtin_ids, is_builtin};
 use bw_core::filename::sanitize;
+use bw_core::folder_rule::FolderRule;
 use bw_core::path::NameFolding;
 use bw_core::ports::StoragePort;
 use serde_json::Value;
 
 use super::parse::{Refusal, extensions, folder};
-use super::values::folder_problem;
+use super::values::{folder_problem, folder_reason};
 use crate::AppError;
 
 const MAX_NAME_CHARS: usize = 64;
@@ -44,6 +45,15 @@ impl List {
             field: self.field,
             path: format!("{}{place}", self.key),
             reason: reason.into(),
+            folder: None,
+        }
+    }
+
+    /// A refused `folder` of the category at `place`, with its rule.
+    fn folder_refusal(self, place: &str, rule: FolderRule) -> CategoryRefusal {
+        CategoryRefusal {
+            folder: Some(rule),
+            ..self.refusal(place, folder_reason(rule))
         }
     }
 }
@@ -81,10 +91,9 @@ pub(super) async fn usable_folders(
         let folders = categories.iter().map(|category| category.folder.as_deref());
         for (index, folder) in folders.enumerate().filter(|_| is_patched) {
             let Some(folder) = folder else { continue };
-            if let Some(reason) = folder_problem(storage, folder).await? {
-                return Err(AppError::Category(
-                    list.refusal(&format!("[{index}].folder"), reason),
-                ));
+            if let Some(rule) = folder_problem(storage, folder).await? {
+                let refusal = list.folder_refusal(&format!("[{index}].folder"), rule);
+                return Err(AppError::Category(refusal));
             }
         }
     }
@@ -161,13 +170,22 @@ fn entry(list: List, index: usize, setting: CategorySetting) -> Result<Category,
         .folder
         .map(|text| folder(&Value::from(text)))
         .transpose()
-        .map_err(|reason| list.refused(&at("folder"), reason))?;
+        .map_err(|refusal| folder_refused(list, &at("folder"), refusal))?;
     Ok(Category {
         id: setting.id,
         name,
         extensions,
         folder,
     })
+}
+
+/// A category's refused `folder`: with its rule when it is not a full
+/// path, else with the reason.
+fn folder_refused(list: List, place: &str, refusal: Refusal) -> Refusal {
+    match refusal {
+        Refusal::Folder(rule, _) => Refusal::Category(list.folder_refusal(place, rule)),
+        other => list.refused(place, other.to_string()),
+    }
 }
 
 fn is_user_id(id: &str) -> bool {

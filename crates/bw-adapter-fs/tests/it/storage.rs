@@ -163,7 +163,7 @@ async fn a_file_is_not_a_download_folder() {
 
     assert_eq!(
         checked.map_err(|error| error.kind),
-        Err(StorageErrorKind::NotFound)
+        Err(StorageErrorKind::NotADirectory)
     );
 }
 

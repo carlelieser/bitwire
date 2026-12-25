@@ -227,6 +227,8 @@ pub enum StorageErrorKind {
     PartLinked,
     /// A folder still holds something, so it was not removed (A-113).
     NotEmpty,
+    /// A file, not a folder, is where a folder was asked for.
+    NotADirectory,
     Other,
 }
 
@@ -242,6 +244,7 @@ impl StorageErrorKind {
             Self::UnknownPart => "unknown_part",
             Self::PartLinked => "part_linked",
             Self::NotEmpty => "not_empty",
+            Self::NotADirectory => "not_a_directory",
             Self::Other => "other",
         }
     }

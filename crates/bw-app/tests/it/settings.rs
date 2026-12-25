@@ -3,8 +3,9 @@ use crate::support;
 use std::sync::Arc;
 
 use crate::support::{BLOCK, Fixture, GatedProtocol, Setup, URL, folder};
-use bw_app::{AddJob, AppError, Settings};
+use bw_app::{AddJob, AppError, FolderRefusal, Settings};
 use bw_core::api::settings::{RemoteChange, SettingsPatch, UpdateChannel};
+use bw_core::folder_rule::FolderRule;
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::ports::{DomainEvent, Preallocate, StatePort, StateWrite};
@@ -163,7 +164,10 @@ async fn one_invalid_value_leaves_every_setting_as_it_was() {
     for change in refused {
         let result = fixture.engine.patch_settings(&change).await;
         assert!(
-            matches!(result, Err(AppError::InvalidInput(_) | AppError::Setting(_))),
+            matches!(
+                result,
+                Err(AppError::InvalidInput(_) | AppError::Setting(_) | AppError::Folder(_))
+            ),
             "{change:?} gave {result:?}"
         );
     }
@@ -261,7 +265,7 @@ async fn a_new_default_folder_leaves_jobs_already_added_where_they_are() {
     assert!(fixture.storage.file(&elsewhere.join("file.bin")).is_none());
 }
 
-async fn refused_folder(storage: MemoryStorage, name: &str) -> (Fixture, String) {
+async fn refused_folder(storage: MemoryStorage, name: &str) -> (Fixture, FolderRefusal) {
     let setup = Setup {
         storage: Arc::new(storage),
         ..Setup::default()
@@ -274,18 +278,20 @@ async fn refused_folder(storage: MemoryStorage, name: &str) -> (Fixture, String)
 
     let result = fixture.engine.patch_settings(&change).await;
 
-    let Err(AppError::InvalidInput(reason)) = result else {
+    let Err(AppError::Folder(refusal)) = result else {
         panic!("{name} gave {result:?}");
     };
-    (fixture, reason)
+    (fixture, refusal)
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_download_folder_that_does_not_exist_is_refused() {
     let storage = MemoryStorage::default().with_folder(folder());
 
-    let (fixture, reason) = refused_folder(storage, "missing").await;
+    let (fixture, refusal) = refused_folder(storage, "missing").await;
 
+    let reason = refusal.reason;
+    assert_eq!(refusal.rule, FolderRule::NotFound);
     assert!(reason.contains("storage.default_dir"), "{reason}");
     assert!(reason.contains("existing folder"), "{reason}");
     assert_eq!(
@@ -300,8 +306,10 @@ async fn a_download_folder_that_cannot_be_written_is_refused() {
         .with_folder(folder())
         .with_read_only_folder(folder().join("locked"));
 
-    let (fixture, reason) = refused_folder(storage, "locked").await;
+    let (fixture, refusal) = refused_folder(storage, "locked").await;
 
+    let reason = refusal.reason;
+    assert_eq!(refusal.rule, FolderRule::NotWritable);
     assert!(reason.contains("not writable"), "{reason}");
     assert!(!fixture.events.events().contains(&DomainEvent::SettingsChanged));
 }

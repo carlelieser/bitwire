@@ -9,6 +9,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use crate::filename::sanitize;
+use crate::folder_rule::FolderRule;
 use builtin::BUILTINS;
 pub use kept::{FolderKept, FolderKeptReason};
 
@@ -149,6 +150,9 @@ pub struct CategoryRefusal {
     pub field: CategoryField,
     pub path: String,
     pub reason: String,
+    /// The rule a refused folder broke, when the refusal is about a
+    /// category's `folder`.
+    pub folder: Option<FolderRule>,
 }
 
 impl CategoryRefusal {
@@ -158,6 +162,7 @@ impl CategoryRefusal {
             field: CategoryField::Category,
             path: "category".to_owned(),
             reason: "is not a category".to_owned(),
+            folder: None,
         }
     }
 
