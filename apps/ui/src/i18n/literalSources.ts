@@ -2,7 +2,7 @@
 // source a person's screen can come from, `.ts` and `.tsx` alike, and the
 // JSON that holds person-facing wording. Tests, their support, the check
 // itself and the dev-only preview (`src/preview/`, which the release build
-// never holds: `src/releaseBundle.test.ts`) are left out; nothing else is.
+// never holds: `src/preview/guard.ts`, run by the release build) are left out; nothing else is.
 
 /** Files that are test support or the check itself, though they are not named like tests; each by its exact path. */
 export const SUPPORT = [

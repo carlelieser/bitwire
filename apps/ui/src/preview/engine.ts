@@ -37,8 +37,7 @@ import { refused } from "./refusals";
 import type { Scenario } from "./scenario";
 import { Simulation } from "./simulation";
 
-/** Text only the preview bundles: the release build must never hold it (`src/releaseBundle.test.ts`). */
-export const PREVIEW_ONLY_MARKER = "bitwire-preview-only-marker-7c1e";
+export { PREVIEW_ONLY_MARKER } from "./marker";
 
 export type EngineMethods = { [Name in keyof EngineApi]: EngineApi[Name] };
 

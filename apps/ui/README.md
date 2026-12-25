@@ -213,8 +213,8 @@ shows the message's id.
 - In every non-test `.ts` and `.tsx` file under `src`, inside JSX and outside
   it, three things are counted. Left out are tests (`*.test.ts(x)`),
   `src/testing/`, `src/preview/` (dev-only: the release build holds nothing from
-  it, which `src/releaseBundle.test.ts` checks by building in memory and
-  looking for a marker exported from the preview), and by exact path the check
+  it: `vite.config.ts` fails a release build whose output holds the marker
+  `src/preview/marker.ts` exports, and `ui-build` runs that), and by exact path the check
   itself (`src/i18n/literals.ts`, `literalRules.ts`, `literalSources.ts`,
   `literals.fixtures.ts`, `allowlist.ts`) and `src/add/pluginHarness.tsx`
   (test support). Of the 1335, 171 are JSX text (64 files), 455 come from the
