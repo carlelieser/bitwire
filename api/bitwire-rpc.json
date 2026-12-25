@@ -191,6 +191,10 @@
               "null"
             ]
           },
+          "private": {
+            "description": "Each job is a private download (FEATURES F-7.3); `false` when absent.",
+            "type": "boolean"
+          },
           "queue": {
             "description": "Queue id; defaults to the default queue.",
             "type": [
@@ -2408,6 +2412,10 @@
             "description": "The person set the category; otherwise the job's name and media\ntype give it.",
             "type": "boolean"
           },
+          "isPrivate": {
+            "description": "A private download (FEATURES F-7.3), as chosen when it was added.\nAbsent when false.",
+            "type": "boolean"
+          },
           "log": {
             "anyOf": [
               {
@@ -3274,6 +3282,13 @@
               "null"
             ],
             "x-clearable": true
+          },
+          "private": {
+            "description": "In a `job.add` entry, whether its job is a private download, in\nplace of the shared `private`. Chosen at the add alone: no\n`job.update` changes it.",
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "referrer": {
             "anyOf": [

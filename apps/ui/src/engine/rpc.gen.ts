@@ -118,6 +118,10 @@ export interface AddOptions {
    */
   maxConnections?: number;
   /**
+   * Each job is a private download (FEATURES F-7.3); `false` when absent.
+   */
+  private?: boolean;
+  /**
    * Queue id; defaults to the default queue.
    */
   queue?: string;
@@ -1054,6 +1058,11 @@ export interface JobView {
    */
   isCategoryChosen: boolean;
   /**
+   * A private download (FEATURES F-7.3), as chosen when it was added.
+   * Absent when false.
+   */
+  isPrivate?: boolean;
+  /**
    * Only from `job.get` with `include: ["log"]`.
    */
   log?: JobLogView;
@@ -1351,6 +1360,12 @@ export interface OptionsChange {
    * 1 to 32 concurrent range requests, or `null` for `connections.per_job`.
    */
   maxConnections?: number | null;
+  /**
+   * In a `job.add` entry, whether its job is a private download, in
+   * place of the shared `private`. Chosen at the add alone: no
+   * `job.update` changes it.
+   */
+  private?: boolean;
   /**
    * Replaces the shared referrer, or `null` to send none.
    */
