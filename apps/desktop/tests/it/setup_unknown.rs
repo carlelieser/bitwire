@@ -70,7 +70,7 @@ impl Page {
         setup_state::set_open(self.app.handle(), is_open);
     }
 
-    async fn press(&self, id: &str) -> Result<(), String> {
+    async fn press(&self, id: &str) -> Result<tray::Chosen, String> {
         tray::choose(self.app.handle(), id).await
     }
 

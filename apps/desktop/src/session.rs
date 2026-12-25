@@ -50,7 +50,7 @@ pub struct Connection {
     session: Slot<Session>,
     /// The engine process this shell started, kept past its session so its
     /// exit is collected once it stops.
-    engine: Mutex<Option<link::Started>>,
+    engine: Mutex<Option<Box<dyn link::Process>>>,
     starter: Box<dyn StartEngine>,
     stopper: Box<dyn StopEngine>,
     restarts: Restarts,
@@ -88,6 +88,13 @@ impl Connection {
             current: Current::default(),
             clock: Arc::new(link::TokioClock),
         }
+    }
+
+    /// As it is, timed by `clock`: how long a session stayed connected, and
+    /// the wait on an engine's exit.
+    #[must_use]
+    pub fn timed_by(self, clock: Arc<dyn ClockPort>) -> Self {
+        Self { clock, ..self }
     }
 
     fn folders(&self) -> Result<Folders, String> {
