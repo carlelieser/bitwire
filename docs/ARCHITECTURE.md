@@ -4148,7 +4148,10 @@ and is treated as the target's (`Proxy-Status` is not read in v0.1,
 the proxy's. A request in absolute form never holds a user name or
 password (RFC 9110 §4.2.4). The route is decided on the target's name or
 address before any lookup, so a bypass entry that names an address does
-not match a name that resolves to it. `localhost` and the names under
+not match a name that resolves to it. Manual mode without a host or port
+routes nowhere: every request fails as `network` / `proxy_unreachable`
+before any connection or lookup, a bypassed or loopback target's included
+([§12.4](#124-configuration)). `localhost` and the names under
 it, a target's or the proxy's own, are this machine (RFC 6761) in every
 proxy mode: they are never looked up, so a hosts-file entry for one is
 ignored, and connect to `127.0.0.1`, then `::1`, so no resolver can send
@@ -4224,7 +4227,7 @@ is the empty list.
 | `capture.site_rules`           | `[]`          | Per-site `always` or `never` capture                 |
 | `clipboard.enabled`            | `false`       | Clipboard monitor                                    |
 | `clipboard.extensions`         | `["iso", "zip", "dmg", "exe", "msi", "7z", "rar"]` | Extensions the clipboard monitor offers: at most 64, each 1 to 16 letters or digits, read without a dot and in lowercase, repeats dropped; an empty list offers nothing. Variables and `--set` list them between commas |
-| `proxy.mode`                   | `"system"`    | `system`, `manual`, `none`; `manual` takes effect only with `proxy.manual.host` and `.port` set, and is refused without them. `system` is not built yet (F-2.5): it connects directly |
+| `proxy.mode`                   | `"system"`    | `system`, `manual`, `none`; `manual` takes effect only with `proxy.manual.host` and `.port` set. A change of the mode, the host or the port that leaves `manual` without them is refused; set without them by a layer no change writes (the file, a variable, a flag, the policy), it fails closed: every connection fails as `network` / `proxy_unreachable` without connecting, never through the system proxy and never direct. `system` is not built yet (F-2.5): it connects directly |
 | `proxy.manual.type`            | `"http"`      | `http` (requests in absolute form, CONNECT for `https` targets), `https` (the same over TLS to the proxy, its certificate always checked), `socks5` |
 | `proxy.manual.host`, `.port`   | unset         | The manual proxy: a host name of at most 253 bytes (IDNA, lower case) or an IP address; a port from 1 to 65535 that is not on the Fetch standard's blocked-port list; `null` unsets either |
 | `proxy.remote_dns`             | `true`        | A SOCKS5 proxy is sent the target's name, which Bitwire never looks up; an HTTP proxy is always sent the target's name |
@@ -4329,7 +4332,13 @@ that value is left out, the topmost layer's first, and listed in
 (and in the start warning). Two keys the policy fixes that disagree refuse
 the start, naming the policy and both keys. Any other disagreement, between
 layers below the policy or in a change, is `invalid_input` naming both keys
-and where each value comes from.
+and where each value comes from. A change is refused for a disagreement
+only if it changes a key that takes part in it: one a variable, a flag or
+the policy made never refuses a change to another key. `proxy.mode`
+`manual` without `proxy.manual.host` or `.port` is such a rule for those
+three keys alone (`proxy.manual.type` and `proxy.remote_dns` take no part
+in it), checked on a change only, never at the start, and fails closed
+(the table above).
 
 ## 13. Key dependencies
 

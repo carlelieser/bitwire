@@ -34,7 +34,8 @@ impl Conflict {
     }
 }
 
-/// The first pair of keys in `settings` that disagree.
+/// The first pair of keys in `settings` that disagree, but for the
+/// proxy's, which only a change is refused for.
 pub(super) fn find(settings: &Settings) -> Option<Conflict> {
     if settings.retry_base > settings.retry_cap {
         return Some(Conflict {
@@ -52,10 +53,28 @@ pub(super) fn find(settings: &Settings) -> Option<Conflict> {
             field: None,
         });
     }
-    super::proxy::conflict(settings)
+    None
 }
 
 impl Resolved {
+    /// Refuses a change of the `changed` keys that leaves manual mode
+    /// without the proxy's host or port, when one of them takes part in
+    /// that; a change of any other key stands, and the proxy fails closed.
+    pub(super) fn check_proxy_change<'a>(
+        &self,
+        next: &Settings,
+        stored: &Map<String, Value>,
+        mut changed: impl Iterator<Item = &'a str>,
+    ) -> Result<(), AppError> {
+        let Some(conflict) = super::proxy::conflict(next) else {
+            return Ok(());
+        };
+        if changed.any(super::proxy::takes_part) {
+            return Err(self.conflict_error(&conflict, stored));
+        }
+        Ok(())
+    }
+
     /// Drops the values of lower layers that disagree with a key the policy
     /// fixes, topmost layer first, and lists them: the policy wins and the
     /// engine starts. Two keys the policy fixes that disagree, or two
