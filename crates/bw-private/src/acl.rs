@@ -188,6 +188,43 @@ pub fn is_decided_by_access_list(folder: UnixFolder, user: u32, accounts: &impl 
     is_safe_above(unlisted, user, accounts) && !is_safe_above(listed, user, accounts)
 }
 
+/// One of the two POSIX lists a Linux thing may have.
+#[cfg(any(test, target_os = "linux"))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PosixList {
+    /// `system.posix_acl_access`: who may use the thing itself.
+    Access,
+    /// `system.posix_acl_default`: what a folder passes to what is made in
+    /// it.
+    Default,
+}
+
+/// How removing one POSIX list went.
+#[cfg(any(test, target_os = "linux"))]
+#[derive(Debug)]
+pub(crate) enum Removal {
+    /// Removed, or the thing had none (`ENODATA`).
+    Removed,
+    /// Its volume keeps no lists (`ENOTSUP`).
+    Unkept,
+    /// Any other failure.
+    Failed(std::io::Error),
+}
+
+/// Removes both POSIX lists of a thing, each with `remove`, so nothing made
+/// in it inherits an entry (A-167, #586). A volume that keeps no lists
+/// passes; any other failure stops the removal and is returned, so the
+/// repair fails closed.
+#[cfg(any(test, target_os = "linux"))]
+pub(crate) fn remove_posix_lists(mut remove: impl FnMut(PosixList) -> Removal) -> std::io::Result<()> {
+    for list in [PosixList::Access, PosixList::Default] {
+        if let Removal::Failed(error) = remove(list) {
+            return Err(error);
+        }
+    }
+    Ok(())
+}
+
 /// `mode` with its group bits as the group's own entry of the POSIX list
 /// `bytes` gives them, not the mask a list shows there; `mode` as it is
 /// when the list cannot be read or has no such entry.

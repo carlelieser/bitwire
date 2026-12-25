@@ -35,7 +35,7 @@ fn a_data_folder_with_an_extended_access_list_has_it_removed_and_starts() {
 fn an_extended_access_list_that_cannot_be_removed_is_refused_as_unkept() {
     let (_dir, path) = existing();
     let fake = Fake {
-        strip_fails: true,
+        failing_list: Some(PosixList::Access),
         ..listed(0o700)
     };
 

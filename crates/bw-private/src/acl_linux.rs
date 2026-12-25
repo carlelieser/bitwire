@@ -12,7 +12,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 use std::ptr::null_mut;
 
-use crate::acl::{AccessList, is_extended_posix, posix_base_mode};
+use crate::acl::{AccessList, PosixList, Removal, is_extended_posix, posix_base_mode, remove_posix_lists};
 
 const ACCESS: &CStr = c"system.posix_acl_access";
 /// What a folder passes to what is made in it.
@@ -75,15 +75,36 @@ pub(crate) fn base_mode(path: &Path, mode: u32) -> io::Result<u32> {
     Ok(value(path, ACCESS)?.map_or(mode, |bytes| posix_base_mode(mode, &bytes)))
 }
 
-/// Removes both lists, leaving the mode's three entries.
+/// Removes both lists, leaving the mode's three entries
+/// ([`remove_posix_lists`]).
 pub(crate) fn remove(path: &Path) -> io::Result<()> {
     let path = CString::new(path.as_os_str().as_bytes())?;
-    for name in [ACCESS, DEFAULT] {
+    remove_posix_lists(|list| {
         // SAFETY: both strings are NUL-ended and outlive the call.
-        let status = unsafe { libc::removexattr(path.as_ptr(), name.as_ptr()) };
-        if status != 0 {
-            absent::<()>(io::Error::last_os_error())?;
-        }
+        let status = unsafe { libc::removexattr(path.as_ptr(), attribute(list).as_ptr()) };
+        removal(if status == 0 {
+            Ok(())
+        } else {
+            Err(io::Error::last_os_error())
+        })
+    })
+}
+
+fn attribute(list: PosixList) -> &'static CStr {
+    match list {
+        PosixList::Access => ACCESS,
+        PosixList::Default => DEFAULT,
     }
-    Ok(())
+}
+
+/// How one `removexattr` went: a list the thing did not have is gone too.
+fn removal(removed: io::Result<()>) -> Removal {
+    let Err(error) = removed else {
+        return Removal::Removed;
+    };
+    match error.raw_os_error() {
+        Some(libc::ENODATA) => Removal::Removed,
+        Some(libc::ENOTSUP) => Removal::Unkept,
+        _ => Removal::Failed(error),
+    }
 }
