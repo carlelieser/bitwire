@@ -13,7 +13,7 @@ use tauri::Url;
 
 mod arguments;
 
-pub use arguments::{ARGUMENT_LIMIT, arguments};
+pub use arguments::{ARGUMENT_LIMIT, arguments, arguments_on, is_network_location};
 
 /// A list longer than this is not a list of links.
 const LIST_LIMIT: u64 = 1024 * 1024;

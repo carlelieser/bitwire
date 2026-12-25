@@ -112,8 +112,10 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_Memory",
     "Win32_System_Ole",
     "Win32_Security",
+    "Win32_Storage_FileSystem",
     "Win32_System_RestartManager",
     "Win32_System_Threading",
+    "Win32_System_WindowsProgramming",
 ] }
 
 [dev-dependencies]
