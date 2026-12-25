@@ -10,6 +10,7 @@ import { formatSize, type SizeBase } from "../jobs/format";
 import { failureWords } from "../request/credentials";
 import type { HeaderRow } from "../request/model";
 import { type FieldRefusal, type OptionField, placeOf, refusalAt, type SignInPart } from "../request/refusal";
+import { folderWords } from "../settings/folderRefusal";
 
 export type Field = "name" | "folder" | "queue" | "category" | "checksum";
 
@@ -178,6 +179,10 @@ export function saveRefusal(draft: Draft, error: unknown, rows: readonly HeaderR
 }
 
 export function refusal(draft: Draft, error: unknown): Refusal {
+  const folder = folderWords(error);
+  if (folder !== undefined) {
+    return { field: draft.folder === undefined ? "sheet" : "folder", text: folder };
+  }
   const fields = fileFields(draft).filter((field) => field !== "queue");
   const only = fields.length === 1 ? fields[0] : undefined;
   const check = checkRefusal(error);

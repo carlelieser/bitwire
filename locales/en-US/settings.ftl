@@ -55,6 +55,12 @@ settings-proxy-bypass-too-many = There can be at most 256 bypass entries.
 # $reason (the engine's reason, without its key) Without its closing period: the message ends the sentence.
 settings-save-refused = Bitwire couldn't save { $setting }: { $reason }.
 
+# $reason (the engine's reason, without its key) For a setting that Settings has no row for.
+settings-save-refused-unlabelled = Bitwire couldn't save a setting: { $reason }.
+
+# Stands for a setting that Settings has no row for, where a reason names it.
+settings-another-setting = another setting
+
 ## A confirmation that waits on the engine: the pressed button's verb while it waits (FEATURES §5 "Confirmations").
 
 settings-removing = Removing…

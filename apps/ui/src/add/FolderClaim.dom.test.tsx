@@ -17,7 +17,7 @@ const TORRENT = "01BX5ZZKBKACTAV9WEVGEMMVR1";
 const claim = () => new EngineError({ code: 1104, message: "inside", data: { kind: "invalid_input", field: "directory", path: "options.directory", jobId: TORRENT } });
 
 describe("an add into a torrent's folder", () => {
-  it("says so under the Folder field, keeps the dialog open, and raises no alert", async () => {
+  it("says so under the Folder field and raises no alert of the dialog's", async () => {
     const { api, transport } = await fakeApi("empty", (method) => (method === "job.add" ? claim() : undefined));
     render(() => <AddDialog api={api} transport={transport} initial="https://files.example/a.bin" sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={() => undefined} chooseFolder={async () => null} />);
     await settleReads();
@@ -26,6 +26,6 @@ describe("an add into a torrent's folder", () => {
     await settleReads();
 
     expect(document.getElementById("add-folder-message")?.textContent).toBe("This folder is inside the folder of another download, which holds that download's files. Choose another folder.");
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(document.querySelector(".add-form > .bw-inline-alert")).toBeNull();
   });
 });

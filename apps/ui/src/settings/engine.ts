@@ -3,7 +3,7 @@
 
 import { type Accessor, createEffect, createSignal, getOwner, on, onCleanup, runWithOwner } from "solid-js";
 
-import { endSentence, engineData, isOutcomeUnknown, isStale, reasonOf, unknownOutcome } from "../engine/errors";
+import { engineData, isOutcomeUnknown, isStale, reasonOf, unknownOutcome } from "../engine/errors";
 import { lockedNote } from "../engine/locked";
 import { message } from "../i18n";
 import { limitRefusal } from "../limits/refusal";
@@ -39,7 +39,7 @@ function saveRefused(error: unknown, changes: SettingsPatchParams): string {
   const reason = reasonWithoutKey(error);
   const key = refusedKey(error, changes, reasonOf(error));
   const setting = key === undefined ? undefined : settingLabel(key);
-  return setting === undefined ? endSentence(reason) : message("settings-save-refused", { setting, reason });
+  return setting === undefined ? message("settings-save-refused-unlabelled", { reason }) : message("settings-save-refused", { setting, reason });
 }
 
 /** A refused change in words, with the folder's wording when the change included the download folder. */
