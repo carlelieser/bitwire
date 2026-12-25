@@ -143,15 +143,15 @@ fn a_starts_refresh_writes_a_line_naming_no_path() {
     assert_eq!(refresh_line(&Ok(Refreshed::Kept)), None);
     assert_eq!(refresh_line(&Err(LoginItemError::Unavailable)), None);
     assert_eq!(
-        refresh_line(&Ok(Refreshed::Rewritten)).as_deref(),
+        refresh_line(&Ok(Refreshed::Rewritten)),
         Some("info login_item.refresh outcome=rewritten")
     );
     assert_eq!(
-        refresh_line(&Ok(Refreshed::OtherCopy)).as_deref(),
+        refresh_line(&Ok(Refreshed::OtherCopy)),
         Some("info login_item.refresh outcome=other_copy")
     );
     assert_eq!(
-        refresh_line(&Err(failed)).as_deref(),
+        refresh_line(&Err(failed)),
         Some("warn login_item.refresh outcome=failed kind=failed")
     );
 }
