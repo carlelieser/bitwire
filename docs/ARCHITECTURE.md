@@ -1790,16 +1790,21 @@ from an earlier start is refused: the session token, `<data_dir>/rpc.token`,
 which allows every scope, and the capture token, `<data_dir>/rpc.capture.token`,
 a different secret that allows `capture` alone. `api.hello` compares the token
 it is given with both, in full each time, and refuses any other token with the
-same `unauthorized` "invalid token"; it grants the lower of the scope it is
-asked for and the scope the token allows. Local clients read `rpc.token` and
-have `admin` scope, except `bitwire-nmhost`, which reads only
-`rpc.capture.token`, asks for `capture`, and reads the file again before each
-new connection, as a restarted engine has a new token. The host is not built
-yet: the engine hands out the capture scope, and no client asks for it.
+same `unauthorized` "invalid token". Scopes are not ordered: each token
+carries the set of scopes it may be granted and a default for a hello that
+asks for none. The session token may be granted `admin`, `read` or
+`capture`, by default `admin`; the capture token `capture` alone. A hello
+asking for a scope outside its token's set is refused `forbidden`. Local
+clients read `rpc.token` and have `admin` scope, except `bitwire-nmhost`,
+which reads only `rpc.capture.token`, refusing it on Unix unless it is mode
+0600 and owned by the user, asks for `capture`, and reads the file again
+before each new connection, as a restarted engine has a new token. The host
+is not built yet: the engine hands out the capture scope, and no client asks
+for it.
 
 | Scope     | Allows                                                             |
 | --------- | ------------------------------------------------------------------ |
-| `capture` | `api.hello`, `engine.status`, `job.probe`, `job.add`, `job.refreshSource`, `capture.*` |
+| `capture` | `api.hello`, `engine.status`, `job.add`, `capture.*`              |
 | `read`    | All read methods and `events.*`                                    |
 | `control` | `read` + job, queue, and limit mutations                           |
 | `admin`   | Everything                                                         |
@@ -1811,9 +1816,10 @@ JSON-RPC 2.0. Local IPC frames each message with a 4-byte big-endian length
 a connection **MUST** be `api.hello { token, client, versions, scope? }`; the
 engine answers with the selected API version (currently `1`), its own version,
 the connection's scope, and `methods`, or fails with `version_unsupported`.
-`scope` is the scope asked for; the connection's is the lower of it and the
-scope the token allows (§9.1), and without it the scope the token allows. A
-`scope` that is none of the four is `invalid_params`.
+`scope` is the scope asked for: the engine grants it if it is in the token's
+set (§9.1) and refuses the hello `forbidden` if not; without it, or with
+`null`, it grants the token's default. A `scope` that is none of the four is
+`invalid_params`. A refused hello opens no session.
 `methods` is the sorted names of every method the engine serves on this
 connection's scope, taken from the router's own table (generated, so it
 cannot drift). At most 256 entries.
@@ -3554,7 +3560,7 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 | Malicious filename (`../../.bashrc`)    | Sanitizer: the invisible characters of the text rule below, then separators, are stripped; the name is NFC-normalized; reserved names (`CON`, `NUL`, `COM0`–`COM9`, `COM¹`–`COM³`, `CONIN$`…, with any extension) and 8.3 short-name forms (`REPORT~1.PDF`: one to six characters of any script, `~` and digits, an extension of at most three) are tested on that form, a reserved name getting a `_` before it and a short-name form a `_` for its `~`, so it never opens the long-named file that short name stands for; trailing dots and spaces go; it is cut to 255 bytes at a character edge; and the rule runs again on its result until nothing changes, at most 8 times, past which the name is `download` |
 | Other local user controls engine        | Socket/pipe ACL + peer credential check + token                            |
 | Web page drives engine                  | No HTTP listener by default; remote mode requires TLS, token, and `Origin`/`Host` allowlist; deep links only prefill the add dialog |
-| Compromised browser extension           | `bitwire-nmhost` holds only the `capture` scope, through `rpc.capture.token`, which allows no other scope whatever `api.hello` asks for, and accepts only the published extension IDs; the host is not built yet, while the engine's capture token and scope are. Processes of the same user are not isolated from one another: one can read `rpc.token` as well, so the scope limits what a compromised extension reaches through the host, not what a hostile local process can do |
+| Compromised browser extension           | `bitwire-nmhost` holds only the `capture` scope, through `rpc.capture.token`, which may be granted no other scope (a hello asking for another is refused), and accepts only the published extension IDs; the host is not built yet, while the engine's capture token and scope are. Until the capture filter on `job.add` (A-102 A4, slice C3) is built, `job.add` under `capture` takes every field, any folder and overwrite included; the host (C7) ships after it. Processes of the same user are not isolated from one another: one can read `rpc.token` as well, so the scope limits what a compromised extension reaches through the host, not what a hostile local process can do |
 | Hostile plugin                          | WASM sandbox, capability grants, resource limits, signed packages          |
 | Plugin reaching the LAN or localhost    | Private, loopback, and link-local addresses refused unless granted `local` or typed by the user; checked on each resolved connection address (defeats DNS rebinding) |
 | Torrent peer or tracker on a non-public address | One table in bw-core (`special_addresses`) holds every block of IANA's IPv4 and IPv6 Special-Purpose Address Registries whose Globally Reachable is False, as of the dates in its doc comment and rechecked at each release ([RELEASING](RELEASING.md)), plus the deprecated 6to4 `2002::/16` (RFC 7526), IPv4-compatible `::/96` (RFC 4291) and site-local `fec0::/10` (RFC 3879) blocks, and multicast; an IPv4 address in `::ffff:0:0/96` or `64:ff9b::/96` is judged as IPv4; the peer filter and the tracker address check read that table, never a list of their own; the session's `ip_filter` is built from its exported ranges across the bridge, and tests read it back from libtorrent through accessors that only the adapter's `test-support` feature compiles, which `xtask check-bridge-symbols` confirms a release build lacks |
