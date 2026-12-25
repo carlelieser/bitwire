@@ -9,6 +9,7 @@ mod feed;
 mod msi;
 mod own_paths;
 mod release_features;
+mod shell_lines;
 mod support;
 mod vendor_fetch;
 mod vendor_torrent;

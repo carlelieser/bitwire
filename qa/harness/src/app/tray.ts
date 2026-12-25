@@ -7,7 +7,8 @@ const SESSION_BUS = "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus";
 /** Where GNOME's top bar shows the first app indicator, left of the system icons (1440 × 900 framebuffer). */
 export const TRAY_ICON = { x: 1318, y: 16 };
 
-export type TrayItem = { id: number; label: string; isEnabled: boolean };
+/** One labelled menu item; `isChecked` is dbusmenu's `toggle-state` 1 (a check or a chosen radio). */
+export type TrayItem = { id: number; label: string; isEnabled: boolean; isChecked: boolean };
 
 /** Right-clicks Bitwire's tray icon with the real pointer, as a person opens its menu (FEATURES §F-5.1 Tray). */
 export async function rightClickTrayIcon(hypervisor: Hypervisor): Promise<void> {
@@ -28,7 +29,7 @@ type LayoutNode = [number, Record<string, { type: string; data: unknown }>, { ty
 function flatten(node: LayoutNode, into: TrayItem[]): TrayItem[] {
   const [id, properties, children] = node;
   const label = properties.label?.data;
-  if (typeof label === "string") into.push({ id, label, isEnabled: properties.enabled?.data !== false });
+  if (typeof label === "string") into.push({ id, label, isEnabled: properties.enabled?.data !== false, isChecked: properties["toggle-state"]?.data === 1 });
   for (const child of children) flatten(child.data, into);
   return into;
 }

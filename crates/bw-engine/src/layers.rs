@@ -8,6 +8,7 @@ use std::io;
 use bw_app::{ConfigFile, Layers};
 use bw_core::own_path::OwnPath;
 use bw_core::ports::ManagedPolicy;
+use bw_core::text_position::line_and_column;
 use bw_core::{dotted, paths};
 use toml::de::{DeTable, DeValue};
 
@@ -115,15 +116,6 @@ fn not_toml(own: &OwnPath, text: &str, error: &toml::de::Error) -> ConfigFileRef
         at: error.span().map(|span| line_and_column(text, span.start)),
         message: error.message().to_owned(),
     }
-}
-
-/// The line and column, from 1, of the byte `at` of `text`; the column
-/// counts characters.
-fn line_and_column(text: &str, at: usize) -> (usize, usize) {
-    let before = text.get(..at).unwrap_or(text);
-    let line_start = before.rfind('\n').map_or(0, |newline| newline + 1);
-    let line = before.matches('\n').count() + 1;
-    (line, before[line_start..].chars().count() + 1)
 }
 
 /// The variables the settings layer reads: those named `BITWIRE_*`.
