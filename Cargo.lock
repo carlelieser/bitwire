@@ -881,6 +881,7 @@ version = "0.1.0-dev"
 dependencies = [
  "backtrace",
  "bw-core",
+ "bw-private",
  "plist",
  "serde",
  "serde_json",
