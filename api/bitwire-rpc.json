@@ -2833,6 +2833,19 @@
               "name"
             ],
             "type": "object"
+          },
+          {
+            "description": "It names a file on another machine, which opening would send the\nperson's sign-in to (#464).",
+            "properties": {
+              "name": {
+                "const": "networkPath",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
           }
         ]
       },

@@ -93,7 +93,7 @@ fn create(
     line.push(0);
     let (application, directory) = (
         nul_ended(program.as_os_str())?,
-        nul_ended(launcher.data.as_os_str())?,
+        nul_ended(std::env::temp_dir().as_os_str())?,
     );
     let startup = startup(handles, list);
     let flags = EXTENDED_STARTUPINFO_PRESENT | detached(launcher.parent);

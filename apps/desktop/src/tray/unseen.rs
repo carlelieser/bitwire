@@ -1,5 +1,7 @@
 //! The failures the person has not seen, kept across restarts as job ids
-//! only, in the shell's own file in the data folder.
+//! only, in the shell's own file in the data folder. The engine makes that
+//! folder, owner-only (ARCHITECTURE §9.1); the shell never does, so until
+//! it is there nothing is written.
 
 use std::collections::{BTreeSet, HashSet};
 use std::fs;
@@ -61,10 +63,13 @@ impl Store {
         }
     }
 
-    /// Writes `ids` when they differ from what was last written or read.
-    /// A failed write is not repeated until the set changes again.
+    /// Writes `ids` when they differ from what was last written or read,
+    /// and the data folder is there: until the engine has made it they are
+    /// kept to write later. A failed write is not repeated until the set
+    /// changes again.
     pub fn save_if_changed(&mut self, ids: &HashSet<String>) -> io::Result<bool> {
-        if *ids == self.saved {
+        let is_folder_made = self.path.parent().is_some_and(Path::is_dir);
+        if *ids == self.saved || !is_folder_made {
             return Ok(false);
         }
         self.saved.clone_from(ids);
@@ -91,9 +96,6 @@ fn write(path: &Path, ids: &HashSet<String>) -> io::Result<()> {
         job_ids: ids.iter().cloned().collect(),
     };
     let text = serde_json::to_vec(&contents).map_err(io::Error::other)?;
-    if let Some(folder) = path.parent() {
-        fs::create_dir_all(folder)?;
-    }
     let temporary = path.with_extension("json.tmp");
     let mut file = fs::File::create(&temporary)?;
     file.write_all(&text)?;
