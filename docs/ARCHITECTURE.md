@@ -1815,13 +1815,15 @@ gets the system's defaults.
 
 At every start the engine checks a data folder that is already there. A path
 that ends in a link (or, on Windows, a junction) owned by another user is
-refused, whatever it names. Any other link is resolved once, and the folder it
-names is the one checked; the engine uses that resolved path from then on, so
-a link re-pointed after the check is not followed. A folder ABOVE the data
-folder re-pointed between the check and a later step is not caught: closing
-that needs handle-relative opens, which v0.1 does not take. The endpoint is
-used as configured; on macOS, and on Linux without a runtime folder, it sits
-in the data folder by the configured path.
+refused, whatever it names; one with no owner gets the drive refusal. Any other
+link is resolved once, and the folder it names is the one checked; the engine
+uses that resolved path from then on, for the data folder and for the config
+folder when that is the data folder (every `--data-dir`, and macOS by default),
+so a link re-pointed after the check is not followed. On Unix every folder
+above it, up to the root, must be the user's or root's and closed to the
+group's and others' writes unless it is sticky (as `/tmp`), so nobody else can
+rename the data folder or put another in its place while the engine runs;
+otherwise the start is refused. Then the folder itself:
 
 - Another user's: the engine does not start, and changes nothing. On Unix the
   owner is read even from a folder the user may not open. On Windows reading
@@ -1829,9 +1831,14 @@ in the data folder by the configured path.
   folder the user cannot read gets the repair refusal, with the system's
   reason.
 - No owner at all (on Windows, likely FAT32 or exFAT): the drive refusal below.
-- The user's, and open to others: it is made owner-only, keeping its owner and
-  taking nothing from the user: on Unix the group's and others' bits are
-  dropped, on Windows the owner-only access list above is set on it
+- The user's, and others could WRITE in it (Unix: the group's or others' write
+  bit; Windows: an allowing entry with any right to change it or what it will
+  hold, for anyone but the user, SYSTEM, Administrators and the owner and
+  creator-owner entries; rights it cannot read count as write): refused, and
+  left as it is, never repaired, as what it holds may be theirs.
+- The user's, and others could only read it: it is made owner-only, keeping
+  its owner and taking nothing from the user: on Unix the group's and others'
+  bits are dropped, on Windows the owner-only access list above is set on it
   (`SetNamedSecurityInfoW`, protected). The engine's log gets one line, with no
   path. If the folder cannot be read, or the repair fails, the engine does not
   start.
@@ -1839,39 +1846,63 @@ in the data folder by the configured path.
 
 What is made or repaired is then read back, the mode on Unix and the owner and
 access list on Windows, and anything still open to others, or not the user's,
-stops the start; a file that reads back so, or cannot be read back, is
-removed.
+stops the start. A file that reads back so, or cannot be read back, is
+removed; a new folder that reads back so is left where it is, empty, and the
+next start refuses it again.
 
 A refused data folder ends `bitwired` with a status of its own
-(`bw_core::exit`): 80 `data_folder_foreign`, 81 `data_folder_not_private`,
-82 `data_folder_unkept`, marked as any refused start. Its stderr names the
-folder by its role and the code, with no path, as a service manager may keep
-it as a log; only when stderr is a terminal, a person who started `bitwired`
-themselves, does it add the path. The app and the CLI show the person the
-Product owner's sentence (P-83), naming the data folder they asked for:
+(`bw_core::exit`): 80 `data_folder_foreign`, 81 `data_folder_not_private`, 82
+`data_folder_unkept`, 83 `others_can_change`, marked as any refused start. Its
+stderr names the folder by its role and the code, with no path, as a service
+manager may keep it as a log; so do "could not create the data folder" and
+"another engine is already running with the data folder". Only when stderr is
+a terminal, a person who started `bitwired` themselves, does it add the path;
+a terminal the person records is their own choice. The app and the CLI show
+the person the Product owner's sentence (P-83, P-114), naming the data folder
+they asked for, also when it was a folder above it that others could change:
 
 | Code | Sentence |
 | --- | --- |
 | `data_folder_foreign` | "Bitwire can't use its data folder, {path}, because it belongs to another user of this computer." |
 | `data_folder_not_private` | "Bitwire didn't start because it couldn't make its data folder, {path}, private to your account: {reason}." |
 | `data_folder_unkept` | "Bitwire didn't start because its data folder, {path}, is on a drive that can't keep it private to your account. Choose a folder on another drive." |
+| `others_can_change` | "Bitwire didn't start because other people on this computer can change its data folder, {path}. Choose a folder inside your home folder, or have its permissions set so only your account can change it." |
 
 On macOS, and on Linux without a runtime folder, the socket sits in the data
 folder, and the listener also sets that folder to `0700` when it binds
 (`bw-rpc/src/listener.rs`), after the folder is made, which #310 moves to
 `bw-private`.
 
-Known limits. FAT32 and exFAT keep no access list or mode, which the read-back
-catches: only a `--data-dir` on such a drive meets it, and the engine refuses
-it. A data folder an earlier elevated run left owned by the Administrators
-group is refused as another's. Files are opened with `GENERIC_WRITE` alone,
-which some network shares do not honour as expected. On Windows, these are
-unverified on a real system (#285): that an elevated run's objects may be
-owned by Administrators, and that `O:<user SID>` is accepted at creation
-without a privilege; that a repair's access list reaches files and folders
-already in the data folder; what a folder on FAT32 or exFAT reads back as;
-that the security calls accept `\\?\` paths; and that std sees a junction as a
-link, which the owner check of a link and the one-time resolution rest on.
+Known limits:
+
+- FAT32 and exFAT keep no access list or mode, which the read-back catches:
+  only a `--data-dir` on such a drive meets it, and the engine refuses it.
+- A volume that reports owners and modes but does not enforce them (macOS
+  "Ignore ownership on this volume", Linux CIFS `noperm`) reads back
+  owner-only, and the folder is kept although others can read it. It is not
+  detected.
+- A repair makes the folder private, not what is in it: a file another user
+  only reading it held open stays open to them.
+- The folders above the data folder are not checked on Windows. A folder above
+  it re-pointed or replaced by its own owner is not caught on either system:
+  that needs handle-relative opens, which v0.1 does not take.
+- The endpoint, and the downloads folder when it falls back to the data
+  folder's `Downloads`, are used by their configured paths.
+- On Linux with a group per user and umask `002`, a folder above made `0775`
+  is refused, though its group is the user's alone: the rule does not read
+  the group's members.
+- A data folder an earlier elevated run left owned by the Administrators group
+  is refused as another's. Files are opened with `GENERIC_WRITE` alone, which
+  some network shares do not honour as expected.
+- On Windows nothing here has run (#285); the unverified facts are the list in
+  #308's description and #285: W-1 to W-8 (the elevated owner and `O:<user
+  SID>` accepted without a privilege; a NULL owner; a repair reaching what is
+  already in the folder; FAT32 and exFAT; `\\?\` paths in the security calls;
+  `CREATE_NEW` on a link; the `P`/`PAI` rendering; `whoami` and the built-in
+  accounts), the owner of a link opened as a reparse point, std seeing a
+  junction as a link and `canonicalize` resolving it, the engine opening the
+  database and the lock by `canonicalize`'s `\\?\` path, and the rights an
+  access list is rendered with, on which "others could write" rests.
 
 | Scope     | Allows                                                             |
 | --------- | ------------------------------------------------------------------ |

@@ -1695,7 +1695,7 @@ The Start failed screen adds one action for the cause the engine reports:
 | Migration failed or database corrupt | **Restore backup** (`bitwired --restore-backup`); shown only when a `bitwire.db.pre-<schema>` backup exists |
 | Database newer than this engine | Message "This version is older than your data. Update Bitwire." with **Check for updates**; no restart offered |
 | Managed policy cannot be applied (exit status 79) | Message "Your organization's policy for Bitwire can't be applied: {reason}. Contact your administrator.", the reason naming the policy file or registry key and the value; **Restart engine** reads the policy again once an administrator has fixed it |
-| Data folder another user's, or not private (exit status 80 to 82) | The Product owner's sentence for the cause, naming the data folder ([ARCHITECTURE §9.1](ARCHITECTURE.md#91-transport)) |
+| Data folder another user's, not private, or one others can change (exit status 80 to 83) | The sentence for the cause from F-7.3's list, naming the data folder ([ARCHITECTURE §9.1](ARCHITECTURE.md#91-transport)) |
 | Data folder not writable | **Reveal data folder** |
 | Engine binary missing or corrupt | **Reinstall Bitwire** (opens the download page) |
 
@@ -4285,7 +4285,11 @@ binary. Credentials use the file vault; no browser integration is registered.
 - "Forget job" removes its history row, request context, and audit events.
   The engine's and the app's log files identify a job by its id and host only, never its link's path, its name, or a file's name; a job's own log, shown in its Log tab, is the job's and is removed with it.
 - Private jobs (`--private`): no history entry after completion, no host profile, no origin URL in the file marker. A filename template's `{counter}` still advances for a private download, which records that a file was named, never which. This is not built yet: until it is, `--private` is not an option, and every job keeps its history.
-- Bitwire's data folder, which holds your downloads list, settings, sign-in token, logs, and crash reports, can be opened only by your own account on this computer: Bitwire makes it so when it starts, and doesn't start if it can't.
+- Bitwire's data folder, which holds your downloads list, settings, sign-in token, logs, and crash reports, can be opened only by your own account on this computer: Bitwire makes it so when it starts, and doesn't start if it can't. When it doesn't start for its data folder, it says why, naming the folder, as the app's Start failed screen and the CLI's `error:` line:
+  - "Bitwire can't use its data folder, {path}, because it belongs to another user of this computer."
+  - "Bitwire didn't start because it couldn't make its data folder, {path}, private to your account: {reason}."
+  - "Bitwire didn't start because its data folder, {path}, is on a drive that can't keep it private to your account. Choose a folder on another drive."
+  - "Bitwire didn't start because other people on this computer can change its data folder, {path}. Choose a folder inside your home folder, or have its permissions set so only your account can change it."
 - **Accept:** after forgetting a job, its URL and filename appear nowhere in the database or logs; NFR-S7 verification passes.
 
 ---
