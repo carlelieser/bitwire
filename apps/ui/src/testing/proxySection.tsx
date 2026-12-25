@@ -21,6 +21,7 @@ export const SYSTEM_LINE = "Bitwire doesn't use this computer's proxy settings y
 export const APPLY_LINE = "Changes apply to new connections at once, including those of downloads already running.";
 export const UPDATES_LINE = "Update checks use this computer's proxy settings, not these, for now.";
 export const PENDING_LINE = "Enter the proxy's host and port to use it.";
+export const UNSET_LINE = "Downloads can't connect until both a host and a port are set. Bitwire won't connect directly instead.";
 export const HOST_PROBLEM = "Enter a host name or address, such as proxy.example.com.";
 export const PORT_PROBLEM = "Enter a port from 1 to 65535.";
 export const PORT_BLOCKED = "That port can't be used for a proxy. Enter another port.";

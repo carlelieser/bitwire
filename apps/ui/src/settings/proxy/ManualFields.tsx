@@ -82,14 +82,15 @@ function ManualField<Value extends string | number>(props: ManualFieldProps<Valu
   const problem = () => draft.problem() ?? props.state.problemOf(props.field);
   const messageId = `${props.setting}-message`;
   const fixedBy = () => props.engine.fixedBy(props.setting);
+  const note = () => (props.field === "port" && props.state.isUnset() ? message("settings-proxy-manual-unset") : undefined);
   return (
-    <Row label={props.label} messageId={messageId} problem={problem()} fixedBy={fixedBy()}>
+    <Row label={props.label} messageId={messageId} problem={problem()} note={note()} fixedBy={fixedBy()}>
       <TextField
         label={props.label}
         messageId={messageId}
         text={draft.text()}
         problem={problem()}
-        isDescribed={problem() !== undefined || fixedBy() !== undefined}
+        isDescribed={problem() !== undefined || note() !== undefined || fixedBy() !== undefined}
         isDisabled={!props.engine.isEditable(props.setting)}
         inputMode={props.inputMode}
         onEdit={(text) => (props.state.edited(props.field), draft.edit(text))}

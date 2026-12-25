@@ -51,6 +51,33 @@ async function saveManualChange(context: ActionContext, save: Save, typed: Typed
   } else {
     hold.restore(send);
   }
+  const next = sendLeft(context, save);
+  if (next !== undefined) {
+    await next;
+  }
+}
+
+/** Sends the Type or Resolve DNS chosen while a send was out, once the saved proxy has a host and a port (P-155); a refusal drops them. `undefined` when there is nothing to send. */
+function sendLeft({ hold, keys }: ActionContext, save: Save): Promise<void> | undefined {
+  const { kind, isRemoteDns } = hold.typed();
+  const left: TypedProxy = { kind, isRemoteDns };
+  if ((kind === undefined && isRemoteDns === undefined) || !isComplete({}, keys())) {
+    return undefined;
+  }
+  return sendHeld(hold, save, left, manualChange(left, {}, keys()));
+}
+
+async function sendHeld(hold: ProxyHold, save: Save, left: TypedProxy, change: SettingsPatchParams | undefined): Promise<void> {
+  if (change === undefined) {
+    return;
+  }
+  const send = hold.begin(left, change);
+  if (await save(change)) {
+    hold.settle(send);
+  } else {
+    hold.end(send);
+    hold.drop(left);
+  }
 }
 
 async function chooseMode({ hold, refusals, keys, mode }: ActionContext, save: Save, next: ProxyMode): Promise<void> {
