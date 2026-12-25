@@ -5,10 +5,16 @@
 
 use std::time::Duration;
 
+use crate::support::Ran;
 use crate::support::launcher::{Scripted, get, get_verbose, start};
 
 /// Far past every deadline and poll here; in paused time it costs nothing.
 const BOUND: Duration = Duration::from_secs(3_600);
+
+async fn get_paused<L: bitwire::Launch>(data_dir: &std::path::Path, start: bitwire::Start<L>) -> Ran {
+    let ran = tokio::time::timeout(BOUND, get(data_dir, start)).await;
+    ran.expect("the run ends by its own deadlines")
+}
 
 fn ended(code: i32, said: &str) -> Scripted {
     Scripted::Ends(bitwire::Exited {
@@ -75,4 +81,20 @@ async fn a_data_folder_not_made_is_named_by_the_folder_this_run_asked_for() {
             data.display()
         )
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_refused_data_folder_is_the_product_owners_sentence_naming_the_folder() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let data = dir.path().join("data");
+    let said = "bitwired: refused: {\"kind\":\"data_folder_not_private\",\"reason\":\"Permission denied (os error 13)\"}\n\
+                bitwired: the data folder is refused (data_folder_not_private): Permission denied (os error 13)\n";
+
+    let ran = get_paused(&data, start(ended(81, said), 10)).await;
+
+    let sentence = format!(
+        "error: Bitwire didn't start because it couldn't make its data folder, {}, private to your account: Permission denied (os error 13).\n",
+        data.display()
+    );
+    assert_eq!((ran.code, ran.err), (3, sentence));
 }
