@@ -9,9 +9,7 @@ use bw_core::api::settings::{SettingsPatch, SettingsView};
 use bw_core::checksum::Algorithm;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Event, PauseReason, ResumeScope};
-use bw_core::locator::{Handles, Locator};
-use bw_core::path::TargetPath;
-use bw_core::ports::{JobRecord, NetEnvPort, RandomPort, StoragePort, VerifyPort};
+use bw_core::ports::JobRecord;
 use tokio::sync::{broadcast, mpsc, watch};
 use tokio::task::JoinHandle;
 
@@ -21,7 +19,7 @@ use crate::checkpoint::{self, Checkpointer};
 use crate::contexts::Contexts;
 use crate::gateway::Gateway;
 use crate::jobs::Jobs;
-use crate::owed_work::{OwedAtStart, finish_owed_work};
+use crate::owed_work::finish_owed_work;
 use crate::removals::Removals;
 use crate::settings::{Layers, LiveSettings};
 use crate::startup::{default_queue, regain_unknown, requeue_interrupted};
@@ -32,61 +30,10 @@ use crate::{limits, link_logins, retention, schedule};
 
 pub(crate) use self::defaults::absolute;
 use self::defaults::check_defaults;
+pub(crate) use self::shared::Shared;
 
 mod defaults;
-
-/// What the job actors share.
-pub(crate) struct Shared {
-    pub jobs: Arc<Jobs>,
-    pub storage: Arc<dyn StoragePort>,
-    pub protocols: Vec<Gateway>,
-    pub settings: LiveSettings,
-    pub checkpointer: Checkpointer,
-    pub caps: ConnectionCaps,
-    pub net_env: Arc<dyn NetEnvPort>,
-    pub random: Arc<dyn RandomPort>,
-    pub verifiers: Vec<Arc<dyn VerifyPort>>,
-    pub contexts: Contexts,
-    pub plugins: Arc<dyn bw_core::ports::PluginsPort>,
-    /// Held from picking a job's file name to storing it, so no two jobs
-    /// pick one name: by `job.add`, by `job.update`, and by an attempt's
-    /// plan. Taken after `adding`, never before it. Held only across state
-    /// reads and writes and local file checks, never a probe or a halt.
-    pub naming: tokio::sync::Mutex<()>,
-    /// Held from reading a queue record to storing it, so a reorder, an
-    /// edit, and a removal never undo each other.
-    pub queues: tokio::sync::Mutex<()>,
-    /// Held from judging a verified job's checksums to storing the verdict,
-    /// and while `job.update` changes a checksum, so a file is never placed
-    /// against checksums older than the job's.
-    pub placing: tokio::sync::Mutex<()>,
-    pub removals: Removals,
-    pub announcing: Arc<Announcing>,
-    /// What this start did with the file work removals still owed.
-    pub owed_at_start: OwedAtStart,
-}
-
-impl Shared {
-    /// The adapter with the strongest claim on the job's input.
-    pub fn protocol_for(&self, job: &JobRecord) -> Option<Gateway> {
-        self.protocol_for_input(&job.input)
-    }
-
-    pub fn protocol_for_input(&self, input: &Locator) -> Option<Gateway> {
-        let claims = self
-            .protocols
-            .iter()
-            .map(|protocol| (protocol.handles(input), protocol));
-        let (claim, protocol) = claims.max_by_key(|(claim, _)| *claim)?;
-        (claim != Handles::No).then(|| protocol.clone())
-    }
-
-    pub fn target(&self, job: &JobRecord, file_name: &str) -> Result<TargetPath, AppError> {
-        let settings = self.settings.get();
-        let folder = job.directory.as_ref().unwrap_or(&settings.default_dir);
-        TargetPath::new(folder.join(file_name)).map_err(AppError::from)
-    }
-}
+mod shared;
 
 pub(crate) struct Running {
     pub stop: watch::Sender<Option<Stop>>,
