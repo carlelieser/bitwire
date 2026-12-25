@@ -1,8 +1,10 @@
 //! No release build turns on a QA-only feature (ADR-0014): not through
-//! its crate's default features, and not named in a file that names a
-//! release's features (the shell's configs, any workflow, the scripts
-//! `pnpm tauri build` runs, Cargo's config, or a file one of those passes
-//! with `--config`).
+//! its crate's default features; not through a workspace manifest that
+//! depends on its crate (a non-dev dependency's `features`, the shared
+//! `[workspace.dependencies]`, or a `crate/feature` in `[features]`); and
+//! not named in a file that names a release's features (the shell's
+//! configs, any workflow, the scripts `pnpm tauri build` runs, Cargo's
+//! config, or a file one of those passes with `--config`).
 
 use std::fmt;
 use std::fs;
@@ -11,6 +13,7 @@ use std::path::{Path, PathBuf};
 pub use self::features::{QA_FEATURES, QaFeature};
 
 mod features;
+mod manifests;
 
 /// Turns on every feature, the QA-only ones with them.
 const EVERY_FEATURE: &str = "all-features";
@@ -100,6 +103,13 @@ pub enum Finding {
         line: usize,
         pattern: &'static str,
     },
+    /// Another crate's manifest turns it on, at `place`: a dependency's
+    /// `features`, or a `crate/feature` in its own `[features]`.
+    TurnedOn {
+        manifest: PathBuf,
+        place: String,
+        enabled: String,
+    },
 }
 
 impl fmt::Display for Finding {
@@ -115,12 +125,21 @@ impl fmt::Display for Finding {
                 "{}:{line}: names `{pattern}`; no release build may turn on a QA feature",
                 path.display()
             ),
+            Self::TurnedOn {
+                manifest,
+                place,
+                enabled,
+            } => write!(
+                formatter,
+                "{}: {place} turns on {enabled}; no release build may turn on a QA feature",
+                manifest.display()
+            ),
         }
     }
 }
 
 /// Every place under `root` that would turn on one of `features` in a
-/// release; a line that names a pattern several features share is found
+/// release, the manifests of the crates that depend on it included; a line that names a pattern several features share is found
 /// once.
 pub fn check(root: &Path, features: &[QaFeature]) -> Result<Vec<Finding>, String> {
     let mut findings = Vec::new();
@@ -132,6 +151,7 @@ pub fn check(root: &Path, features: &[QaFeature]) -> Result<Vec<Finding>, String
             });
         }
     }
+    findings.extend(manifests::turned_on_by_dependents(root, features)?);
     let mut patterns: Vec<&'static str> = Vec::new();
     let named = features
         .iter()

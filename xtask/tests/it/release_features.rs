@@ -4,8 +4,9 @@ use std::path::{Path, PathBuf};
 
 use xtask::release_features::{Finding, QA_FEATURES, QaFeature, check};
 
-use self::fixture::{MANIFEST, SUPPORT_MANIFEST, SUPPORTED, release_tree, write};
+use self::fixture::{MANIFEST, SUPPORTED, release_tree, support_manifest, write};
 
+mod dependents;
 mod fixture;
 
 fn named(path: &str, line: usize, pattern: &'static str) -> Finding {
@@ -190,8 +191,8 @@ fn a_release_that_names_test_support_is_found_once() {
 #[test]
 fn every_test_support_its_default_features_reach_is_found() {
     let root = release_tree();
-    let manifest = format!("{SUPPORT_MANIFEST}default = [\"test-support\"]\n");
     for supported in SUPPORTED {
+        let manifest = format!("{}default = [\"test-support\"]\n", support_manifest(supported));
         write(root.path(), supported, &manifest);
     }
 

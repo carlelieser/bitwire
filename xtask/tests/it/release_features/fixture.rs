@@ -11,14 +11,21 @@ version = \"0.1.0\"
 qa-webdriver = [\"dep:tauri-plugin-wdio-webdriver\"]
 ";
 
-/// A crate's manifest that defines `test-support`, off.
-pub const SUPPORT_MANIFEST: &str = "[package]
-name = \"bw-engine\"
-version = \"0.1.0\"
+/// The workspace's manifest: its members, and the dependencies they share,
+/// none with a feature on.
+pub const ROOT_MANIFEST: &str = "[workspace]
+members = [\"crates/*\", \"bins/*\", \"apps/desktop\"]
 
-[features]
-test-support = []
+[workspace.dependencies]
+bw-engine = { path = \"crates/bw-engine\" }
 ";
+
+/// The manifest at `manifest`, one of [`SUPPORTED`], that defines
+/// `test-support`, off; its crate is named by its folder.
+pub fn support_manifest(manifest: &str) -> String {
+    let name = manifest.split('/').nth(1).expect("crates/<name>/Cargo.toml");
+    format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\n\n[features]\ntest-support = []\n")
+}
 
 /// The crates whose `test-support` no release may turn on, in the table's
 /// order.
@@ -33,6 +40,7 @@ pub const SUPPORTED: [&str; 3] = [
 pub fn release_tree() -> tempfile::TempDir {
     let root = tempfile::tempdir().expect("a folder");
     let files = [
+        ("Cargo.toml", ROOT_MANIFEST),
         ("apps/desktop/Cargo.toml", MANIFEST),
         ("apps/desktop/tauri.conf.json", "{\n  \"build\": {}\n}\n"),
         ("apps/desktop/tauri.release.conf.json", "{}\n"),
@@ -47,7 +55,7 @@ pub fn release_tree() -> tempfile::TempDir {
         write(root.path(), relative, text);
     }
     for manifest in SUPPORTED {
-        write(root.path(), manifest, SUPPORT_MANIFEST);
+        write(root.path(), manifest, &support_manifest(manifest));
     }
     root
 }
