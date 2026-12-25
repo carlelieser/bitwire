@@ -3,7 +3,7 @@
 //! bytes. Pure, so it is tested on every system; each system's module only
 //! reads and removes them (A-167).
 
-use crate::{Accounts, UnixFolder, is_safe_above};
+use crate::{Accounts, ROOT, UnixFolder, is_private_group, is_safe_above, is_trusted_owner};
 
 /// Who a macOS entry is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -104,14 +104,21 @@ const POSIX_GROUP_OBJ: u16 = 0x04;
 /// The tags of the mode's own three POSIX entries: the owner, the group,
 /// others.
 const POSIX_BASE: [u16; 3] = [0x01, POSIX_GROUP_OBJ, 0x20];
+/// The tags of a named user's and a named group's POSIX entries, and of
+/// the mask.
+const POSIX_USER: u16 = 0x02;
+const POSIX_GROUP: u16 = 0x08;
+const POSIX_MASK: u16 = 0x10;
+/// The one POSIX right that changes a thing.
+const POSIX_WRITE: u16 = 0o2;
 
 /// `system.posix_acl_access`'s version, the only one Linux writes.
 const POSIX_VERSION: u32 = 2;
 
-/// The tag and rights of each entry of a `system.posix_acl_access` value:
-/// a 4-byte version, then 8 bytes an entry (tag, rights, id,
+/// The tag, rights and id of each entry of a `system.posix_acl_access`
+/// value: a 4-byte version, then 8 bytes an entry (tag, rights, id,
 /// little-endian). None for a value it cannot read.
-fn posix_entries(bytes: &[u8]) -> Option<Vec<(u16, u16)>> {
+fn posix_entries(bytes: &[u8]) -> Option<Vec<(u16, u16, u32)>> {
     let (version, body) = bytes.split_first_chunk::<4>()?;
     let is_known = u32::from_le_bytes(*version) == POSIX_VERSION;
     if !is_known || !body.len().is_multiple_of(8) {
@@ -121,6 +128,7 @@ fn posix_entries(bytes: &[u8]) -> Option<Vec<(u16, u16)>> {
         (
             u16::from_le_bytes([entry[0], entry[1]]),
             u16::from_le_bytes([entry[2], entry[3]]),
+            u32::from_le_bytes([entry[4], entry[5], entry[6], entry[7]]),
         )
     });
     Some(entries.collect())
@@ -130,7 +138,7 @@ fn posix_entries(bytes: &[u8]) -> Option<Vec<(u16, u16)>> {
 /// three, such as a named user's, which shows in the group bits through the
 /// mask; one it cannot read is taken as holding one.
 pub fn is_extended_posix(bytes: &[u8]) -> bool {
-    posix_entries(bytes).is_none_or(|entries| entries.iter().any(|(tag, _)| !POSIX_BASE.contains(tag)))
+    posix_entries(bytes).is_none_or(|entries| entries.iter().any(|(tag, _, _)| !POSIX_BASE.contains(tag)))
 }
 
 /// A folder's access list as reading it went: Linux's
@@ -157,6 +165,43 @@ impl AccessList {
             Self::Extended(entries) => !entries.is_empty(),
             Self::Unread => true,
         }
+    }
+}
+
+/// The access list `list` lets someone not trusted change the thing: a
+/// named POSIX entry that may write, for anyone but the user (`user`, a
+/// uid), root or the user's own private group, whatever the mask, which the
+/// owner may widen again; or a macOS entry [`acl_lets_others_change`]
+/// finds. A list not read, or a value or tag it cannot read, lets others
+/// write, so a check of it fails closed (A-167, #648).
+pub fn list_lets_others_write(list: &AccessList, user: u32, accounts: &impl Accounts) -> bool {
+    match list {
+        AccessList::Absent => false,
+        AccessList::Posix(bytes) => posix_entries(bytes).is_none_or(|entries| {
+            entries
+                .into_iter()
+                .any(|(tag, perm, id)| perm & POSIX_WRITE != 0 && !is_trusted_posix(tag, id, user, accounts))
+        }),
+        AccessList::Extended(entries) => acl_lets_others_change(entries, &[user, ROOT]),
+        AccessList::Unread => true,
+    }
+}
+
+/// A POSIX entry's write is the user's own: the mode's own entries, which
+/// the mode decides, the mask, a named user who is the user or root, and a
+/// named group that is the user's own private group.
+fn is_trusted_posix(tag: u16, id: u32, user: u32, accounts: &impl Accounts) -> bool {
+    let named_group = UnixFolder {
+        uid: user,
+        gid: id,
+        mode: 0,
+        has_extended_acl: false,
+    };
+    match tag {
+        POSIX_USER => is_trusted_owner(id, user),
+        POSIX_GROUP => is_private_group(named_group, user, accounts),
+        POSIX_MASK => true,
+        _ => POSIX_BASE.contains(&tag),
     }
 }
 
@@ -229,10 +274,10 @@ pub(crate) fn remove_posix_lists(mut remove: impl FnMut(PosixList) -> Removal) -
 /// `bytes` gives them, not the mask a list shows there; `mode` as it is
 /// when the list cannot be read or has no such entry.
 pub fn posix_base_mode(mode: u32, bytes: &[u8]) -> u32 {
-    let group =
-        posix_entries(bytes).and_then(|entries| entries.into_iter().find(|(tag, _)| *tag == POSIX_GROUP_OBJ));
+    let group = posix_entries(bytes)
+        .and_then(|entries| entries.into_iter().find(|(tag, _, _)| *tag == POSIX_GROUP_OBJ));
     match group {
-        Some((_, perm)) => (mode & !0o070) | ((u32::from(perm) & 0o7) << 3),
+        Some((_, perm, _)) => (mode & !0o070) | ((u32::from(perm) & 0o7) << 3),
         None => mode,
     }
 }

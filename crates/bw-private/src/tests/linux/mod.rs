@@ -18,6 +18,8 @@ use crate::{
     ensure_dir_with,
 };
 
+mod config;
+
 /// The system, in every call, with an account book in which the folder's
 /// group, `gid`, is the user's own private group.
 struct PrivateGroup {
