@@ -1,5 +1,3 @@
-// The job view's timers and window-wide input.
-
 import { createSignal, onCleanup } from "solid-js";
 
 import type { EngineApi, JobView } from "../engine/rpc.gen";
@@ -22,7 +20,6 @@ import type { NameOf } from "./unknownOutcome";
 /** Visible rows refresh at 4 Hz (FEATURES §5 "Live updates"). */
 const REFRESH_MS = 250;
 
-/** A revision that bumps at most every REFRESH_MS, when something changed. */
 export function createRefresh() {
   const [revision, setRevision] = createSignal(0);
   let isDirty = false;
@@ -36,7 +33,6 @@ export function createRefresh() {
   return { revision, markDirty: () => (isDirty = true), now: () => setRevision((value) => value + 1) };
 }
 
-/** Unix seconds, updated often enough for "12 min ago". */
 export function createClock() {
   const [now, setNow] = createSignal(Date.now() / 1000);
   const timer = setInterval(() => setNow(Date.now() / 1000), 30_000);
@@ -44,7 +40,6 @@ export function createClock() {
   return now;
 }
 
-/** What the window does itself for an action: ask first, or work on the rows it holds. */
 export interface Handlers {
   remove: (ids: string[]) => void;
   redownload: (ids: string[]) => void;
@@ -53,13 +48,12 @@ export interface Handlers {
   copy: (ids: string[]) => void;
   /** Opens or reveals the files. */
   files: (action: FileAction, ids: string[]) => void;
-  /** A listed job's name, for an action whose outcome is unknown (P-122). */
+  /** A listed job's name, for an action whose outcome is unknown. */
   nameOf?: NameOf;
 }
 
 const MOVES: ReadonlySet<JobAction> = new Set(["moveTop", "moveBottom", "moveToQueue"]);
 
-/** Sends each action where it is done: the engine, the shell for files, or `handlers` for the questions and the clipboard. */
 export function actionRunner(api: EngineApi, handlers: Handlers) {
   const command = commandRunner(api, toasts, handlers.nameOf);
   const move = moveRunner(api, { nameOf: handlers.nameOf });
@@ -96,7 +90,6 @@ export function whileConnected(isDimmed: () => boolean, run: (action: JobAction,
   };
 }
 
-/** The removal question: the jobs it is about while it is open, and what confirming does. */
 export function createRemoval(api: EngineApi, table: JobTable) {
   const [plan, setPlan] = createSignal<RemovalPlan | null>(null);
   const remove = removalRunner(api);
@@ -109,7 +102,6 @@ export function createRemoval(api: EngineApi, table: JobTable) {
   };
 }
 
-/** Reads the jobs by id and puts their URLs on the clipboard, one per line. */
 export function urlCopier(reader: Pick<JobReader, "jobs">, copy: ReturnType<typeof copier> = copier(), queue: ToastQueue = toasts) {
   return async (ids: string[]) => {
     try {
@@ -126,7 +118,6 @@ export function urlCopier(reader: Pick<JobReader, "jobs">, copy: ReturnType<type
   };
 }
 
-/** What the dialogs and the actions that read jobs need of the window. */
 export interface DialogDeps {
   api: EngineApi;
   transport: Pick<EngineTransport, "listen">;
@@ -135,7 +126,6 @@ export interface DialogDeps {
   isDimmed: () => boolean;
 }
 
-/** The questions and the clipboard copy the actions lead to, and what hands each its jobs. */
 export function createDialogs(window: DialogDeps) {
   const { api, transport, table } = window;
   const reader = createJobReader(api, table, window.isDimmed);
@@ -146,7 +136,6 @@ export function createDialogs(window: DialogDeps) {
   return { removal, redownload, edit, handlers };
 }
 
-/** The re-download question: the jobs it is about while it is open, read by id when it is asked, and what confirming does. */
 export function createRedownload(api: EngineApi, queue: ToastQueue = toasts) {
   const [jobs, setJobs] = createSignal<readonly JobView[] | null>(null);
   const command = heldCommandRunner(api, queue);

@@ -55,7 +55,7 @@ describe("a refused category setting", () => {
     expect(problemOf(error, lists, "user")).toEqual({ list: "user", text: "Set by your organization's policy." });
   });
 
-  it("is typed unknown, with P-122's words, when the connection closed before the engine answered", () => {
+  it("is typed unknown, with the unknown-outcome words, when the connection closed before the engine answered", () => {
     const lost = new LinkError({ kind: "closed", cause: "reset", outcome: "unknown" });
 
     expect(problemOf(lost, lists, "user")).toEqual({ list: "user", text: unknownOutcome(), isUnknown: true });

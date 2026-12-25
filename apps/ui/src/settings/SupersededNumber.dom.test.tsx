@@ -1,6 +1,6 @@
-// A Settings number whose change a newer one replaced (P-161): the field keeps
-// what was typed with an information message, Enter sends the typed value,
-// Esc takes the value in force, and leaving the field sends nothing.
+// A Settings number whose change a newer one replaced: the field keeps what was
+// typed with an information message, Enter sends the typed value, Esc takes the
+// value in force, and leaving the field sends nothing.
 
 import { screen } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";

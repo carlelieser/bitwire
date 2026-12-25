@@ -1,5 +1,3 @@
-// What a view with no jobs says and offers (FEATURES §5 "Empty states").
-
 import type { View } from "../sidebar/views";
 
 export type EmptyAction = "add" | "addToQueue" | "resumeAll";
@@ -49,7 +47,6 @@ export function pasteHint(isMac: boolean): string {
   return `Or paste a URL anywhere with ${isMac ? "⌘V" : "Ctrl+V"}.`;
 }
 
-/** The new-download shortcut, shown on the button. */
 export function addKey(isMac: boolean): string {
   return isMac ? "⌘N" : "Ctrl+N";
 }

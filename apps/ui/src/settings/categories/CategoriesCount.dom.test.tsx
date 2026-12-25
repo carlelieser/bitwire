@@ -6,7 +6,6 @@ import { flush, openCategories } from "../../testing/categoriesSection";
 
 type Opened = Awaited<ReturnType<typeof openCategories>>;
 
-/** The engine answers a read of the downloads only when told. */
 function holdCount(engine: Opened["engine"]) {
   const calls: Parameters<Opened["engine"]["jobList"]>[0][] = [];
   let answer: ((result: ListResult) => void) | undefined;

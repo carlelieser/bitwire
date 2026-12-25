@@ -3,7 +3,6 @@
 
 import type { MenuItemSpec } from "../components";
 
-/** A button of the pane and the menu group it comes from. */
 export interface PaneAction {
   item: MenuItemSpec;
   group: number;
@@ -11,20 +10,15 @@ export interface PaneAction {
 
 export interface PaneParts {
   actions: PaneAction[];
-  /** The line that says why the disabled ones are, shown under the actions. */
   note: MenuItemSpec | undefined;
 }
 
-/** The menu's items in order, each with its group; the note that is no item is set apart. */
 export function paneParts(groups: readonly (readonly MenuItemSpec[])[]): PaneParts {
   const items = groups.flatMap((group, index) => group.map((item) => ({ item, group: index })));
   return { actions: items.filter((entry) => entry.item.isNote !== true), note: items.find((entry) => entry.item.isNote === true)?.item };
 }
 
-/**
- * How many leading buttons fit in `available` pixels, with a More button of
- * `moreWidth` after them unless all fit.
- */
+/** A More button of `moreWidth` follows the buttons unless all fit. */
 export function fitCount(widths: readonly number[], available: number, moreWidth: number, gap: number): number {
   const widthOf = (count: number) => widths.slice(0, count).reduce((sum, width) => sum + width, 0) + gap * Math.max(0, count - 1);
   if (widthOf(widths.length) <= available) {
@@ -37,7 +31,7 @@ export function fitCount(widths: readonly number[], available: number, moreWidth
   return count;
 }
 
-/** The actions after the first `count`, in the groups they came in; when any is unavailable, the menu ends with `note`, which they are described by. */
+/** When any action is unavailable, the menu ends with `note`, which describes them. */
 export function overflowGroups(actions: readonly PaneAction[], count: number, note?: MenuItemSpec): MenuItemSpec[][] {
   const groups: MenuItemSpec[][] = [];
   let last: number | undefined;

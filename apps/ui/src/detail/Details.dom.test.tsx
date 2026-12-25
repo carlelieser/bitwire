@@ -1,5 +1,5 @@
 // The Overview tab's Details list: its rows in the spec's order, the Category
-// row, and the Folder row's Reveal (FEATURES §5 "Detail pane", Overview item 5).
+// row, and the Folder row's Reveal (FEATURES §5 "Detail pane").
 
 import { render, screen } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";

@@ -10,7 +10,6 @@ function job(id: string, state: JobView["state"] = "queued"): JobView {
   return { id, queue: "q", name: `${id}.iso`, input: "https://example.com", state, completedBytes: 0, createdAt: Number(id.slice(1)), position: 0, category: "disk_images", isCategoryChosen: false, conflict: "rename" };
 }
 
-/** An engine whose `job.list` answers when the test says so. */
 class FakeEngine implements EngineTransport {
   listener: (notification: EngineNotification) => void = () => undefined;
   watcher: (change: EngineChange) => void = () => undefined;
@@ -213,7 +212,6 @@ describe("JobSync after stop", () => {
   });
 });
 
-/** Lets every promise already settled run its callbacks. */
 function settle(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }

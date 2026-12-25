@@ -25,12 +25,10 @@ function machine(label: string, text: string, note?: string): RequestRow {
   return { label, text, isMonospace: true, ...(note === undefined ? {} : { note }) };
 }
 
-/** The job's own limit as the app writes a speed it only shows: "5 MB/s", "100 GB/s", or "None" when it has none. */
 function limitText(bytesPerSecond: number | undefined): string {
   return bytesPerSecond === undefined ? "None" : formatRate(bytesPerSecond);
 }
 
-/** The tab's rows for a job and what `job.get` reported of its options. */
 export function requestRows(job: Pick<JobView, "input" | "maxConnections" | "downloadLimit">, view: RequestView): RequestRow[] {
   const saved = savedOf(job, view);
   return [
@@ -45,12 +43,10 @@ export function requestRows(job: Pick<JobView, "input" | "maxConnections" | "dow
   ];
 }
 
-/** What Copy request puts on the clipboard: a line a row, with no value of a header or cookie. */
 export function requestText(rows: readonly RequestRow[]): string {
   return rows.map((row) => `${row.label}: ${row.text}`).join("\n");
 }
 
-/** A line of the last response: the header's name, then its value. */
 export interface ResponseLine {
   name: string;
   text: string;
@@ -58,12 +54,11 @@ export interface ResponseLine {
 
 export const CUT = "(cut)";
 
-/** "(sent 3 times)" for a name the server repeated; nothing for one line. */
 function repeats(header: ResponseHeader): string {
   return header.count === undefined ? "" : ` (sent ${header.count} times)`;
 }
 
-/** The headers whose value the engine kept, in its order; one that may hold a secret is in [withheldText]. */
+/** A header that may hold a secret has no value here; see [withheldText]. */
 export function responseLines(response: ProbeResponse): ResponseLine[] {
   return response.headers
     .filter((header) => header.value !== undefined)
@@ -73,7 +68,6 @@ export function responseLines(response: ProbeResponse): ResponseLine[] {
     }));
 }
 
-/** One line for every header whose value is not shown: "2 headers hold values that are not shown: a, b (sent 70 times)." */
 export function withheldText(response: ProbeResponse): string | undefined {
   const withheld = response.headers.filter((header) => header.value === undefined);
   if (withheld.length === 0) {
@@ -84,7 +78,6 @@ export function withheldText(response: ProbeResponse): string | undefined {
   return `${subject}: ${names}.`;
 }
 
-/** "3 more headers are not listed."; nothing when every header is. */
 export function omittedText(response: ProbeResponse): string | undefined {
   const count = response.omittedHeaders ?? 0;
   return count === 0 ? undefined : `${count} more ${count === 1 ? "header is" : "headers are"} not listed.`;

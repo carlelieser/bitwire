@@ -1,6 +1,3 @@
-// What sits above the job list: the title with its search field, the banners,
-// and what an empty list says.
-
 import { Show } from "solid-js";
 
 import { Banner } from "../components";

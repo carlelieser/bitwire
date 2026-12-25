@@ -1,6 +1,5 @@
-// The job Remove and Re-download questions (P-101 a, P-125 item 2, #577
-// item 1): each stays open while the engine is asked, closes when it accepts,
-// and shows a refusal inside with the focus on Keep.
+// The job Remove and Re-download questions: each stays open while the engine
+// is asked, closes when it accepts, and shows a refusal inside with the focus on Keep.
 
 import { render, screen, within } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";

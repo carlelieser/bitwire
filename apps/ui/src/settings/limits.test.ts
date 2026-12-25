@@ -14,7 +14,6 @@ import { createPresetEditor, presetEntry, withoutPreset, withPreset } from "./pr
 
 const NOW = 1_800_000_000;
 
-/** The settings store over a fake engine that has started `scenario`, with the calls it received. */
 async function subject(scenario: ScenarioName = "all") {
   const engine = new FakeEngine(SCENARIOS[scenario], NOW);
   const transport = new FakeTransport(engine, { kind: "up" });

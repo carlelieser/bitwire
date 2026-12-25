@@ -1,7 +1,5 @@
-// What the proxy fields accept before they are sent, by the engine's own rules
-// (`bw-core` `proxy/mod.rs` and `proxy/bypass.rs`), so the window never shows
-// "Line n" for what the engine accepts and sends what it refuses only where
-// the rule cannot be read here. The engine has the last word.
+// Mirrors the engine's rules (`bw-core` `proxy/mod.rs` and `proxy/bypass.rs`) so
+// the window never rejects what the engine accepts. The engine has the last word.
 
 import { message, sentence } from "../../i18n";
 import type { Checked } from "../values";
@@ -13,7 +11,7 @@ const HIGHEST_PORT = 65_535;
 
 /** Characters that make the text more than a host: a scheme, port, path, query, user, or a space. */
 const NOT_IN_A_HOST = /[:/?#@\\\s]/;
-/** What the engine's address parser reads: four numbers, none with a leading zero. */
+/** Four numbers, none with a leading zero, as the engine's address parser reads them. */
 const IPV4 = /^(0|[1-9]\d{0,2})(\.(0|[1-9]\d{0,2})){3}$/;
 const PLAIN_LABEL = /^[a-z0-9_-]+$/i;
 
@@ -26,7 +24,6 @@ export function isIpv6(text: string): boolean {
 
 const isAddress = (text: string): boolean => isIpv4(text) || isIpv6(text);
 
-/** What the URL host parser makes of `text`: a lower-case ASCII name, an address as it normalizes, or `undefined`. A bracketed text must be a whole IPv6 address. */
 function parsedHost(text: string): string | undefined {
   if (text.startsWith("[")) {
     const isWhole = text.endsWith("]") && isIpv6(text.slice(1, -1));
@@ -38,7 +35,7 @@ function parsedHost(text: string): string | undefined {
   return new URL(`http://${text}/`).hostname;
 }
 
-/** A name the engine keeps: dot-separated labels of ASCII letters, digits, `-` and `_` after IDNA, none empty, and not read as an address (`01.2.3.4` and `0x1` are addresses to the parser). */
+/** `01.2.3.4` and `0x1` are addresses to the parser, so they are not names. */
 function plainName(text: string): string | undefined {
   const host = parsedHost(text);
   if (host === undefined || host.startsWith("[") || isIpv4(host)) {
@@ -47,7 +44,6 @@ function plainName(text: string): string | undefined {
   return host.split(".").every((label) => PLAIN_LABEL.test(label)) ? host : undefined;
 }
 
-/** A host the proxy can be at: an address, with or without the brackets of an IPv6 one, or a name, in at most 253 bytes. */
 function isProxyHost(text: string): boolean {
   if (isAddress(text)) {
     return true;
@@ -60,13 +56,11 @@ function isProxyHost(text: string): boolean {
   return isAddressForm || plainName(text) !== undefined;
 }
 
-/** The proxy's host as typed, or why the text is not one. */
 export function proxyHost(text: string): Checked<string> {
   const host = text.trim();
   return isProxyHost(host) ? { value: host } : { problem: message("settings-proxy-host-invalid") };
 }
 
-/** The proxy's port, or why the text is not one. */
 export function proxyPort(text: string): Checked<number> {
   const trimmed = text.trim();
   const port = Number(trimmed);
@@ -86,7 +80,6 @@ function isBareAddress(text: string): boolean {
   return isAddress(unbracketed);
 }
 
-/** One bypass line: a host, `*.domain` or `.domain`, an address, or an address range. */
 export function isBypassEntry(text: string): boolean {
   if (text.includes("/")) {
     return isRange(text);
@@ -98,7 +91,6 @@ export function isBypassEntry(text: string): boolean {
   return plainName(rest.endsWith(".") ? rest.slice(0, -1) : rest) !== undefined;
 }
 
-/** The entries of the text, one per line, without blank lines; or the first line that is none of the four forms, counted from 1, or that there are too many. */
 export function bypassEntries(text: string): Checked<string[]> {
   const lines = text.split(/\r?\n/).map((line) => line.trim());
   const bad = lines.findIndex((line) => line !== "" && !isBypassEntry(line));

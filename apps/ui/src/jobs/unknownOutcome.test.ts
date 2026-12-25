@@ -1,6 +1,5 @@
-// P-122: a job action whose connection closed before the engine answered
-// is a warning that it may or may not have been done, with no retry; a real
-// failure keeps today's words.
+// A job action whose connection closed before the engine answered is a
+// warning, with no retry; a real failure keeps its own words.
 
 import { describe, expect, it } from "vitest";
 
@@ -22,7 +21,6 @@ function engineThat(error: unknown): EngineApi {
 
 const NAMES: Record<string, string> = { a: "a.zip", b: "b.iso" };
 const nameOf = (id: string) => NAMES[id];
-/** Lets the runners' promise chains finish, with no timer. */
 const settled = async () => {
   for (let turn = 0; turn < 10; turn += 1) {
     await Promise.resolve();
@@ -59,7 +57,7 @@ describe("a job action whose outcome is unknown", () => {
     ]);
   });
 
-  it("says a re-download may or may not have been done (P2)", async () => {
+  it("says a re-download may or may not have been done", async () => {
     const queue = new ToastQueue();
     commandRunner(engineThat(lost()), queue, nameOf)("restart", ["a"]);
     commandRunner(engineThat(lost()), queue, nameOf)("restart", ["a", "b"]);

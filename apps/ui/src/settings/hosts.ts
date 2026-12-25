@@ -1,5 +1,4 @@
-// What the "Skip certificate checks for" list accepts before it asks to add
-// a host. The engine checks every entry again and has the last word
+// The engine checks every entry again and has the last word
 // (ARCHITECTURE §12.3 "Insecure hosts").
 
 import { createEffect, createSignal, on } from "solid-js";
@@ -12,7 +11,6 @@ import type { Checked } from "./values";
 
 export const INSECURE_HOSTS = "tls.insecure_hosts";
 
-/** The warning over the list, in the spec's words. */
 export const RISK = "Downloads from these hosts aren't protected against tampering.";
 
 /** Characters that make the text more than a host: a scheme, port, path, or user. */
@@ -20,7 +18,6 @@ const NOT_IN_A_HOST = /[:/?#@\s]/;
 /** Letters (any script, for international names), digits, `.`, `-`, `_`; or an IPv6 address in brackets. */
 const HOST = /^([\p{L}\p{N}_-]+(\.[\p{L}\p{N}_-]+)*|\[[0-9a-f:.]+\])$/u;
 
-/** The host to add, lower-cased, or why the text is not one. */
 export function hostEntry(text: string, listed: readonly string[]): Checked<string> {
   const host = text.trim().toLowerCase();
   if (host === "") {
@@ -46,12 +43,10 @@ export function skipChecksBody(host: string, platform: string): string {
   return message(/linux/i.test(platform) ? "settings-skip-checks-body-linux" : "settings-skip-checks-body", { host });
 }
 
-/** Where a list that `config.toml` sets comes from, in words. */
 export function fromFile(source: SettingSource | undefined): string | undefined {
   return source?.layer === "file" ? `Set in ${source.origin}.` : undefined;
 }
 
-/** The list in effect, what is typed, and the host waiting for confirmation. */
 export function createHostEditor(engine: EngineSettingsStore) {
   const [text, setText] = createSignal("");
   const [problem, setProblem] = createSignal<Problem>();

@@ -18,7 +18,6 @@ export type KeyIntent =
   | { type: "remove" }
   | { type: "menu" };
 
-/** `undefined` for keys the list leaves alone. */
 export function keyIntent(input: KeyInput, isMac: boolean): KeyIntent | undefined {
   const hasToggleKey = isMac ? input.metaKey : input.ctrlKey;
   switch (input.key) {

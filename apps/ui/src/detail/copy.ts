@@ -8,7 +8,6 @@ export type WriteText = (text: string) => Promise<void>;
 
 const systemWrite: WriteText = (text) => navigator.clipboard.writeText(text);
 
-/** Copies the text, which never carries a direction mark (P-125); a toast says what was copied, or what could not be. */
 export function copier(write: WriteText = systemWrite, queue: ToastQueue = toasts) {
   return async (text: string, what: string): Promise<void> => {
     try {

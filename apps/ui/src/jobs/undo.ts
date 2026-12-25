@@ -7,13 +7,11 @@ import type { EngineApi } from "../engine/rpc.gen";
 import { EngineError, reasonOf } from "../engine/errors";
 import { UNDO } from "../components/undoKey";
 
-/** "Bitwire couldn't bring back 1 file from the Trash.", and so on for more. */
 export function notBroughtBack(count: number): string {
   const files = count === 1 ? "1 file" : `${count} files`;
   return `Bitwire couldn't bring back ${files} from the Trash.`;
 }
 
-/** Brings back what one removal took; a toast tells what could not be done. */
 export async function undoRemoval(api: EngineApi, undo: string, queue: ToastQueue = toasts): Promise<void> {
   try {
     const { filesNotRestored, filesNotRestoredCount, remainingCount, error } = await api.jobRestore({ undo });
@@ -31,7 +29,6 @@ export async function undoRemoval(api: EngineApi, undo: string, queue: ToastQueu
   }
 }
 
-/** The toast confirming a removal, with **Undo** when the engine can take it back. */
 export function removedToast(api: EngineApi, message: string, undo: string | undefined, queue: ToastQueue = toasts): ToastSpec {
   if (undo === undefined) {
     return { message };

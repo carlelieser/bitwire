@@ -8,7 +8,6 @@ import { createJobsData } from "./data";
 
 type Engine = ReturnType<typeof heldEngine>;
 
-/** How the window reads one thing again: after a failed read, and as the engine's events ask. */
 interface Kind {
   name: string;
   method: string;

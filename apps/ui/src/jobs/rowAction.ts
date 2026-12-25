@@ -1,10 +1,7 @@
-// The row's action button, apart from the row that draws it.
-
 import type { JobAction } from "./actions";
 import { viewState } from "./format";
 import type { Row } from "./table";
 
-/** The row's one action button (FEATURES §5 "Row action button"). */
 export function rowAction(row: Row): { action: JobAction; label: string } | undefined {
   switch (viewState(row.job.state)) {
     case "downloading":

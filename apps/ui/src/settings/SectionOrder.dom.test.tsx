@@ -9,7 +9,7 @@ import { createClientSettingsFor } from "./apply";
 import { sectionsFor } from "./catalog";
 import { SettingsWindow } from "./SettingsWindow";
 
-// FEATURES F-5.1 "Settings": General, Appearance, Notifications, Downloads, Connections, Limits, Proxies, Browser integration, Categories, Privacy, Plugins, Remote access, Advanced; the sections built so far.
+// The spec's order, limited to the sections built so far.
 const BUILT_ORDER = ["General", "Appearance", "Notifications", "Downloads", "Connections", "Limits", "Proxies", "Categories", "Advanced"];
 
 const channels: BroadcastChannel[] = [];
@@ -30,7 +30,7 @@ async function open() {
 }
 
 describe("the Settings window's section list", () => {
-  it("follows the order of FEATURES F-5.1, with only the sections that are built", async () => {
+  it("follows the spec's order, with only the sections that are built", async () => {
     const nav = await open();
 
     expect(nav.getAllByRole("button").map((button) => button.textContent)).toEqual(BUILT_ORDER);
@@ -42,7 +42,7 @@ describe("the Settings window's section list", () => {
     expect(labels).toEqual(["General", "Appearance", "Notifications", "Downloads", "Connections", "Limits", "Proxies", "Categories", "Plugins", "Advanced"]);
   });
 
-  it("puts Proxies between Limits and Categories, where F-5.1 does", () => {
+  it("puts Proxies between Limits and Categories", () => {
     const labels = sectionsFor("macOS").map((section) => section.label);
 
     expect(labels.slice(labels.indexOf("Limits"), labels.indexOf("Categories") + 1)).toEqual(["Limits", "Proxies", "Categories"]);

@@ -46,7 +46,6 @@ interface ListAndDetailsProps {
   children: JSX.Element;
 }
 
-/** What the list and the pane share: the selection, the menu, and where Enter goes. */
 function createListState(props: ListAndDetailsProps) {
   const { selection, setSelection, selected } = props.chosen;
   const [menu, setMenu] = createSignal<MenuAnchor | null>(null);
@@ -58,9 +57,8 @@ function createListState(props: ListAndDetailsProps) {
     }
     return sizeLimit("open", selected().length).isDisabled ? showOverCap() : props.onAction("open", ids);
   };
-  /** A new view starts with nothing selected; the spec is silent on carrying a selection across. */
   createComputed(on(() => viewKey(props.view()), () => setSelection(EMPTY), { defer: true }));
-  /** Results of a new search replace the list, and selected jobs outside them would stay listed; clearing the search keeps the selection. */
+  /** Selected jobs outside new search results would stay listed; clearing the search keeps the selection. */
   createComputed(on(props.searchKey, (query) => query !== "" && setSelection(EMPTY), { defer: true }));
   /** Selected jobs that leave the view stay listed until deselected (FEATURES §5 "Sorting and order"). */
   createEffect(() => props.table.keep(selection().selected) && props.refresh.now());
@@ -76,7 +74,6 @@ function createListState(props: ListAndDetailsProps) {
 
 type ListState = ReturnType<typeof createListState>;
 
-/** The list, with the selected jobs' details beside it; Enter and Esc move between the two. */
 export function ListAndDetails(props: ListAndDetailsProps) {
   const state = createListState(props);
   const layout = createLayout(localStorage);

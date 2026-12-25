@@ -1,18 +1,14 @@
-// What header clicks and Space do in the job list (FEATURES §5 "Job list").
-
 import type { EngineApi, JobsResult } from "../engine/rpc.gen";
 import { type Sent, sendChunked } from "./chunked";
 import type { Row, Sort, SortKey } from "./table";
 
 export type Command = "pause" | "resume" | "retry" | "restart";
 
-/** A command and the jobs it acts on. */
 export interface Action {
   command: Command;
   ids: string[];
 }
 
-/** One engine call of `command` on `ids`. */
 function call(api: EngineApi, command: Command, ids: string[]): Promise<JobsResult> {
   switch (command) {
     case "pause":
@@ -33,7 +29,6 @@ export function send(api: EngineApi, action: Action): Promise<Sent<JobsResult>> 
 
 const PAUSABLE = new Set(["queued", "waiting", "starting", "resolving", "active", "verifying", "post_processing"]);
 
-/** Ascending, then descending, then back to the default order. */
 export function nextSort(current: Sort | null, key: SortKey): Sort | null {
   if (current?.key !== key) {
     return { key, direction: "ascending" };
@@ -41,7 +36,6 @@ export function nextSort(current: Sort | null, key: SortKey): Sort | null {
   return current.direction === "ascending" ? { key, direction: "descending" } : null;
 }
 
-/** Commands in context-menu order, each with the jobs it applies to. */
 export function applicable(rows: readonly Row[]): Action[] {
   const idsIn = (isIn: (row: Row) => boolean) => rows.filter(isIn).map((row) => row.job.id);
   const failed = idsIn((row) => row.job.state === "failed");

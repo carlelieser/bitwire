@@ -12,7 +12,6 @@ beforeEach(() => toasts.items.forEach((toast) => toasts.dismiss(toast.id)));
 
 const messages = () => toasts.items.map((toast) => toast.message);
 
-/** The window with more than 1,000 downloads selected, as ⌘/Ctrl+A makes it. */
 async function selectedAll(prepare?: () => void) {
   await mountMainWindow(SCENARIOS["many-jobs"], prepare);
   const user = person();

@@ -1,5 +1,4 @@
-// The stored manual proxy a held value was made against (#533): the four
-// fields a held value can contradict.
+// The stored manual proxy a held value was made against (#533).
 
 import type { SettingsPatchParams } from "../../engine/rpc.gen";
 import type { ProxyKeys } from "./keys";
@@ -17,7 +16,6 @@ export function isSameSnapshot(first: Snapshot | undefined, second: Snapshot | u
   return first.host === second.host && first.port === second.port && first.kind === second.kind && first.isRemoteDns === second.isRemoteDns;
 }
 
-/** What the stored proxy reads once `changes` is saved over `snapshot`. */
 export function afterChange(snapshot: Snapshot | undefined, changes: SettingsPatchParams): Snapshot | undefined {
   if (snapshot === undefined) {
     return undefined;

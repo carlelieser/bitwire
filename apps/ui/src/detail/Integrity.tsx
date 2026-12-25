@@ -11,9 +11,7 @@ import { copier } from "./copy";
 
 export interface IntegrityProps {
   row: Row;
-  /** The engine is away. */
   isDisabled: boolean;
-  /** Opens the editor on the checksum. */
   onAdd: () => void;
 }
 
@@ -94,7 +92,6 @@ function ChecksumRow(props: { row: IntegrityRow }) {
   );
 }
 
-/** A digest drawn shortened, with the whole value in its tooltip and for screen readers. */
 function Digest(props: { hex: string; class?: string }) {
   return (
     <code class={props.class} title={props.hex}>

@@ -1,7 +1,3 @@
-// The list's column layout as the window uses it: kept per view in storage,
-// with its columns shown, hidden, or reset, fitted to the room the list has,
-// and previewed while a column is dragged.
-
 import { type Accessor, createComputed, createMemo, createSignal, on } from "solid-js";
 
 import {
@@ -23,7 +19,7 @@ function sameKeys(left: readonly ColumnKey[], right: readonly ColumnKey[]): bool
   return left.length === right.length && left.every((key, index) => key === right[index]);
 }
 
-/** `view` names the sidebar view (`viewKey`); each keeps its own layout, read again when the view changes. */
+/** Each view (`viewKey`) keeps its own layout. */
 export function createColumnState(storage: Pick<Storage, "getItem" | "setItem">, view: Accessor<string>) {
   const storageKey = () => KEY_PREFIX + view();
   const read = () => parseLayout(storage.getItem(storageKey())) ?? defaultLayout();

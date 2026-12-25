@@ -41,12 +41,10 @@ export function click(selection: Selection, id: string, modifiers: Modifiers, id
   return { selected: new Set([id]), anchor: id, focus: id };
 }
 
-/** A right-click keeps a selection that holds the row and otherwise selects just that row. */
 export function contextTarget(selection: Selection, id: string): Selection {
   return selection.selected.has(id) ? { ...selection, focus: id } : { selected: new Set([id]), anchor: id, focus: id };
 }
 
-/** ↑/↓ move the selection; with Shift they extend it from the anchor. */
 export function move(selection: Selection, step: -1 | 1, extend: boolean, ids: readonly string[]): Selection {
   if (ids.length === 0) {
     return selection;
@@ -64,7 +62,6 @@ export function selectAll(selection: Selection, ids: readonly string[]): Selecti
   return { selected: new Set(ids), anchor: selection.anchor, focus: selection.focus ?? ids[0] ?? null };
 }
 
-/** Drops ids that left the table. */
 export function prune(selection: Selection, isPresent: (id: string) => boolean): Selection {
   const selected = new Set([...selection.selected].filter(isPresent));
   const keep = (id: string | null) => (id !== null && isPresent(id) ? id : null);

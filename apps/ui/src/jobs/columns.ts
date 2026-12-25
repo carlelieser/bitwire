@@ -1,6 +1,3 @@
-// The job list's columns: their order and widths, kept per view
-// (FEATURES §5 "Job list": headers drag to reorder and resize; the layout persists).
-
 import type { SortKey } from "./table";
 
 export type ColumnKey = SortKey;
@@ -13,7 +10,6 @@ export interface ColumnWidth {
   isHidden?: boolean;
 }
 
-/** Every column, once, in display order. */
 export type ColumnLayout = readonly ColumnWidth[];
 
 interface ColumnSpec {
@@ -73,7 +69,6 @@ export function isHideable(key: ColumnKey): boolean {
   return key !== "name";
 }
 
-/** In every column's default order, which the header menu lists. */
 export function columnKeys(): readonly ColumnKey[] {
   return KEYS;
 }
@@ -82,12 +77,10 @@ export function isShown(layout: ColumnLayout, key: ColumnKey): boolean {
   return layout.find((column) => column.key === key)?.isHidden !== true;
 }
 
-/** The columns drawn, in layout order. */
 export function shownColumns(layout: ColumnLayout): ColumnLayout {
   return layout.filter((column) => column.isHidden !== true);
 }
 
-/** Shows a hidden column where it was, or hides a shown one; Name stays. */
 export function toggleColumn(layout: ColumnLayout, key: ColumnKey): ColumnLayout {
   if (!isHideable(key)) {
     return layout;
@@ -95,7 +88,6 @@ export function toggleColumn(layout: ColumnLayout, key: ColumnKey): ColumnLayout
   return layout.map((column) => (column.key === key ? { key, width: column.width, ...(column.isHidden === true ? {} : { isHidden: true }) } : column));
 }
 
-/** Within the column's limits; the default when `wanted` is not a number. */
 export function clampWidth(key: ColumnKey, wanted: number): number {
   if (!Number.isFinite(wanted)) {
     return SPECS[key].width;
@@ -107,7 +99,6 @@ export function resizeColumn(layout: ColumnLayout, key: ColumnKey, wanted: numbe
   return layout.map((column) => (column.key === key ? { ...column, width: clampWidth(key, wanted) } : column));
 }
 
-/** `key` takes the place of `target`; the columns between shift over. */
 export function moveColumn(layout: ColumnLayout, key: ColumnKey, target: ColumnKey): ColumnLayout {
   const moving = layout.find((column) => column.key === key);
   const to = layout.findIndex((column) => column.key === target);
@@ -118,12 +109,10 @@ export function moveColumn(layout: ColumnLayout, key: ColumnKey, target: ColumnK
   return [...rest.slice(0, to), moving, ...rest.slice(to)];
 }
 
-/** The key `step` places from `key` among `keys`; `undefined` past either end. */
 export function neighbour(keys: readonly ColumnKey[], key: ColumnKey, step: -1 | 1): ColumnKey | undefined {
   return keys[keys.indexOf(key) + step];
 }
 
-/** The shown columns that fit in `available` pixels, in layout order, narrowed toward their minimums if they still do not. */
 export function fitColumns(layout: ColumnLayout, available: number): ColumnLayout {
   let shown = shownColumns(layout);
   for (const dropped of DROP_ORDER) {
@@ -156,7 +145,6 @@ function narrow(layout: ColumnLayout, available: number): ColumnLayout {
   return layout.map((column) => ({ key: column.key, width: widths.get(column.key) ?? column.width }));
 }
 
-/** The grid tracks for `shown`, with a last one that takes what is left. */
 export function trackTemplate(shown: ColumnLayout): string {
   return `${shown.map((column) => `${column.width}px`).join(" ")} minmax(0, 1fr)`;
 }
@@ -165,7 +153,7 @@ export function serializeLayout(layout: ColumnLayout): string {
   return JSON.stringify({ version: 1, columns: layout });
 }
 
-/** `null` for text this version did not write: not JSON, another version, or a column twice or unknown. A column added since it was stored takes its default place at the end. */
+/** `null` for stored text this version did not write; a column added since takes its default place at the end. */
 export function parseLayout(text: string | null): ColumnLayout | null {
   if (text === null) {
     return null;

@@ -1,6 +1,5 @@
-// The confirmations of Settings that the engine must accept (P-101 a, P-125
-// item 2, #577 item 1): each stays open while the engine is asked, and shows a
-// refusal inside with the focus on the safe button.
+// Each Settings confirmation the engine must accept stays open while the engine
+// is asked, and shows a refusal inside with the focus on the safe button.
 
 import { screen, within } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";

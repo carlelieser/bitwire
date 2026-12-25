@@ -1,5 +1,4 @@
-// What the Categories section checks before it sends a list, which is what
-// the engine checks again and has the last word on (FEATURES F-3.3).
+// The engine checks these again and has the last word.
 
 import { sanitizeName } from "../../category/filename";
 import { folderKey } from "../../category/folderKey";
@@ -15,7 +14,6 @@ const MAX_ID_CHARS = 64;
 
 const EXTENSION = /^[a-z0-9]+$/;
 
-/** The extension a typed word stands for: without dots in front, in lower case; `undefined` when it is none. */
 export function normalizeExtension(word: string): string | undefined {
   const extension = word.trim().replace(/^\.+/, "").toLowerCase();
   const isShort = extension.length >= 1 && extension.length <= MAX_EXTENSION_LENGTH;
@@ -28,7 +26,6 @@ export interface Tags {
   problem?: string;
 }
 
-/** The extensions after a tag list changed: each word normalized, the invalid ones left out and named, repeats and anything past the most dropped. */
 export function applyTags(next: readonly string[]): Tags {
   const extensions: string[] = [];
   let problem: string | undefined;
@@ -47,7 +44,6 @@ export function applyTags(next: readonly string[]): Tags {
   return problem === undefined ? { extensions } : { extensions, problem };
 }
 
-/** Why `name`, as typed, cannot name a category among `others`; `undefined` when it can. */
 export function nameProblem(name: string, others: readonly Pick<CategoryItem, "name">[]): Words | undefined {
   const trimmed = name.trim().normalize("NFC");
   const length = Array.from(trimmed).length;
@@ -63,7 +59,6 @@ export function nameProblem(name: string, others: readonly Pick<CategoryItem, "n
   return existing === undefined ? undefined : sentence("settings-category-name-taken", { name: existing.name });
 }
 
-/** The id for a new category of the person's: its name's letters and digits, made unique among `taken`. */
 export function newCategoryId(name: string, taken: ReadonlySet<string>): string {
   const slug = name
     .normalize("NFKD")
@@ -80,7 +75,7 @@ export function newCategoryId(name: string, taken: ReadonlySet<string>): string 
   return id;
 }
 
-/** Every other category that lists one of `extensions`, with which; the engine allows this, and the first one in the match order takes the download. */
+/** The engine allows an extension in two categories: the first in match order takes the download. */
 export function sharedExtensions(extensions: readonly string[], others: readonly CategoryItem[]): { name: string; extensions: string[] }[] {
   return others.flatMap((other) => {
     const shared = extensions.filter((extension) => other.extensions.includes(extension));

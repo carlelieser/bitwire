@@ -8,7 +8,6 @@ import type { JobMoveParams } from "../engine/rpc.gen";
 import { DRAG_THRESHOLD, trackPointer } from "./columnPointer";
 import { draggedIds, dropMove, slotAt } from "./rowOrder";
 
-/** What the list needs to let rows be moved: whether they can be now, and how. */
 export interface RowMoves {
   isAllowed: () => boolean;
   move: (params: JobMoveParams) => void;
@@ -22,7 +21,6 @@ export interface RowDragSource {
   onMove: (params: JobMoveParams) => void;
 }
 
-/** Scrolls the list while the pointer is within a row of its top or bottom edge. */
 function scrollNearEdge(viewport: HTMLElement, pointerY: number, rowHeight: number) {
   const box = viewport.getBoundingClientRect();
   if (pointerY < box.top + rowHeight) {
@@ -37,7 +35,6 @@ interface DragState {
   setMoving: (ids: readonly string[]) => void;
 }
 
-/** The press on a row's handle, and the box every row is placed in. */
 interface DragStart {
   event: PointerEvent;
   id: string;

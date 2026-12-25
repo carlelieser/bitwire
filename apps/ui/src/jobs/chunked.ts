@@ -1,6 +1,4 @@
-// Commands on more jobs than one engine call takes (ARCHITECTURE §9.2):
-// the ids go in calls of at most `MAX_COMMAND_IDS`, one after another, and
-// the results add up to one, so the person sees one toast and one Undo.
+// Splits a command over more ids than one engine call takes into runs whose results merge into one (ARCHITECTURE §9.2).
 
 import { isOutcomeUnknown } from "../engine/errors";
 import type { EngineApi, JobRemoveParams, JobsResult, RemoveResult, SkippedJob } from "../engine/rpc.gen";
@@ -9,16 +7,13 @@ import type { Skips } from "./skipped";
 /** The most ids one engine call takes: `bw_core::api::select::MAX_COMMAND_IDS`, which the schema states only in prose (ARCHITECTURE §9.2). */
 export const MAX_COMMAND_IDS = 250_000;
 
-/** The most entries a result lists of each kind, and the most ids beside them; counts say how many in all. */
 const LISTED = 1_000;
 const LISTED_IDS = 100_000;
 
-/** The first ids of two results, in order. */
 function mergedIds(left: { ids?: string[] }, right: { ids?: string[] }): string[] {
   return [...(left.ids ?? []), ...(right.ids ?? [])].slice(0, LISTED_IDS);
 }
 
-/** `ids` in runs of at most `size`, in order. */
 export function chunks<T>(ids: readonly T[], size: number = MAX_COMMAND_IDS): T[][] {
   const runs: T[][] = [];
   for (let start = 0; start < ids.length; start += size) {
@@ -27,7 +22,6 @@ export function chunks<T>(ids: readonly T[], size: number = MAX_COMMAND_IDS): T[
   return runs;
 }
 
-/** The skips of two results as one. */
 function mergedSkips(left: Skips, right: Skips): Skips {
   const skipped = [...(left.skipped ?? []), ...(right.skipped ?? [])].slice(0, LISTED);
   return { skippedCount: (left.skippedCount ?? 0) + (right.skippedCount ?? 0), ...(skipped.length === 0 ? {} : { skipped }) };
@@ -44,14 +38,13 @@ function mergedJobs(left: JobsResult, right: JobsResult): JobsResult {
   return { jobs: [...left.jobs, ...right.jobs].slice(0, LISTED), changedCount, ids: mergedIds(left, right), ...mergedSkips(left, right) };
 }
 
-/** The run of a long action whose connection closed before the engine answered (P-122): its outcome is unknown, and the runs after it were never sent. */
+/** The run of a long action whose connection closed before the engine answered: its outcome is unknown, and the runs after it were never sent. */
 export interface Lost {
   error: unknown;
   ids: readonly string[];
   unsent: number;
 }
 
-/** A long action whose first run was lost: nothing was done for certain. */
 export class LostRun extends Error {
   readonly lost: Lost;
 
@@ -63,7 +56,6 @@ export class LostRun extends Error {
   }
 }
 
-/** The results of the runs that were answered, and the run lost after them, if one was. */
 export type Sent<Result> = Result & { lost?: Lost };
 
 /** The first run's failure is the action's: a lost one as a [`LostRun`] when runs came after it. */
@@ -75,7 +67,6 @@ async function first<Result>(runs: readonly string[][], call: (ids: string[]) =>
   }
 }
 
-/** After a later run failed: a lost one is told as lost, its ids not counted; another leaves its ids and the rest skipped. */
 function stopped<Result extends Skips>(result: Result, runs: readonly string[][], index: number, error: unknown): Sent<Result> {
   if (isOutcomeUnknown(error)) {
     return { ...result, lost: { error, ids: runs[index] ?? [], unsent: runs.slice(index + 1).flat().length } };
@@ -83,12 +74,10 @@ function stopped<Result extends Skips>(result: Result, runs: readonly string[][]
   return { ...result, ...mergedSkips(result, unreached(runs.slice(index).flat())) };
 }
 
-/** Sends `call` for each run of `ids`. The first call's failure is the command's; a later one's leaves its ids and the rest skipped. */
 export function sendChunked(ids: readonly string[], call: (ids: string[]) => Promise<JobsResult>): Promise<Sent<JobsResult>> {
   return sendRuns(chunks(ids), call);
 }
 
-/** Sends `call` for each of `runs`, in order, as `sendChunked` does. */
 export async function sendRuns(runs: readonly string[][], call: (ids: string[]) => Promise<JobsResult>): Promise<Sent<JobsResult>> {
   let result = await first(runs, call);
   for (const [index, run] of runs.entries()) {
@@ -119,7 +108,7 @@ function mergedRemovals(left: RemoveResult, right: RemoveResult): RemoveResult {
   };
 }
 
-/** `job.remove` in runs of ids, each run joining the Undo of the ones before, so one Undo brings back every job removed. */
+/** Each run joins the Undo of the ones before, so one Undo restores every removed job. */
 export async function removeChunked(api: EngineApi, params: JobRemoveParams): Promise<Sent<RemoveResult>> {
   if (params.ids === undefined) {
     return api.jobRemove(params);

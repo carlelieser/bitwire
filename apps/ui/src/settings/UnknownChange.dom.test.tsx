@@ -1,6 +1,6 @@
-// P-122 in Settings: a change whose connection closed before the engine
-// answered may or may not have been saved, so its row says so, by its label,
-// as a warning; a real refusal keeps today's problem.
+// A change whose connection closed before the engine answered may or may not
+// have been saved, so its row says so, by its label, as a warning; a real
+// refusal stays a problem.
 
 import { cleanup, render } from "@solidjs/testing-library";
 import { createRoot } from "solid-js";
@@ -16,7 +16,6 @@ afterEach(cleanup);
 
 const lost = () => new LinkError({ kind: "closed", cause: "reset", outcome: "unknown" }, { generation: 1, isStale: false });
 
-/** What the row shows after a change the engine answered with `error`. */
 async function changed(error: Error) {
   const api = { settingsPatch: () => Promise.reject(error) } as unknown as EngineApi;
   const transport = { listen: () => () => undefined } as unknown as EngineTransport;

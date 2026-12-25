@@ -7,20 +7,15 @@ import { formatSize, type SizeBase, type ViewState, viewState } from "../jobs/fo
 import type { Row } from "../jobs/table";
 import { askedKinds, askOf, isSignInRequest } from "../signin/ask";
 
-/** What the alert's action does: an engine command, a sheet of the pane's, or Settings → Proxies. */
 export type Fix = Command | "updateLink" | "signIn" | "proxySettings";
 
-/** The alert at the top of Overview, and the one thing that may fix it. */
 export interface Problem {
   text: Words;
   action?: { label: string; does: Fix };
 }
 
-/** What the alert needs to know beyond the job. */
 export interface ProblemFacts {
-  /** The managed policy sets `proxy.mode`. */
   isProxyModeByPolicy?: boolean;
-  /** `proxy.mode` is manual now. */
   isProxyManual?: boolean | undefined;
 }
 
@@ -41,10 +36,8 @@ const NOT_SENT: Problem = { text: "Another site asked for a sign-in. This downlo
 const NAME_HELD = "A file in the folder already has this name";
 const FIX_NAME = "Move that file or rename this download with Edit…, then retry.";
 
-/** The conflict failures (FEATURES F-4.2): a name a file or a folder has, which **Retry** checks again. */
 const NAME_CLASH: Problem = { text: `${NAME_HELD}, so the download stopped. ${FIX_NAME}`, action: RETRY };
 
-/** Failures with words and a fix of their own; any other shows the engine's message. */
 const FAILED: Partial<Record<string, Problem>> = {
   link_expired: { text: "The link no longer works.", action: UPDATE_LINK },
   no_source: { text: "The link no longer works.", action: UPDATE_LINK },
@@ -57,17 +50,13 @@ const FAILED: Partial<Record<string, Problem>> = {
   },
 };
 
-/** Every numbered name of the job's is taken (P-36); a torrent's leaves out renaming, which is not built for it yet. */
+/** A torrent's text leaves out renaming. */
 function namesExhausted(job: Partial<Pick<JobView, "name" | "input">>): Problem {
   const kind = /^magnet:/i.test(job.input ?? "") ? "torrent" : "other";
   return { text: sentence("detail-names-exhausted", { name: job.name ?? "", kind }), action: RETRY };
 }
 
-/**
- * Manual proxy mode with no host or port (P-130), in the policy's words when
- * the policy turned it on. **Retry** is the pane's own button, beside the
- * alert's one action (DESIGN §4.3).
- */
+/** **Retry** is the pane's own button, beside the alert's one action (DESIGN §4.3). */
 function proxyNotSet(facts: ProblemFacts): Problem {
   const text = message(facts.isProxyModeByPolicy === true ? "detail-proxy-not-set-by-policy" : "detail-proxy-not-set");
   return { text, action: { label: message("detail-open-proxy-settings"), does: "proxySettings" } };
@@ -88,7 +77,6 @@ function certificate(detail: FailureDetail | undefined, input: string | undefine
   return undefined;
 }
 
-/** Failures worded from their detail, whatever their kind. */
 const FAILED_DETAIL: Partial<Record<FailureDetail, Problem>> = {
   conflict_skip: { text: `${NAME_HELD}, so the download was skipped. ${FIX_NAME}`, action: RETRY },
   conflict_fail: NAME_CLASH,
@@ -99,11 +87,7 @@ const FAILED_DETAIL: Partial<Record<FailureDetail, Problem>> = {
   proxy_sign_in_needed: { text: "The proxy needs a sign-in." },
 };
 
-/**
- * A server's request for a sign-in: **Sign in…** when the sheet can answer it
- * and the link's credentials would be sent to the site that asked; for another
- * site, the words of `sign_in_not_sent`, since nothing typed would reach it.
- */
+/** For another site, `sign_in_not_sent`'s words: nothing typed would reach it. */
 function signIn(error: JobErrorView, link: string): Problem {
   const text = error.detail === "sign_in_rejected" ? "The server refused the sign-in." : "The server needs a sign-in.";
   if (askOf(error, link) !== undefined) {
@@ -112,7 +96,6 @@ function signIn(error: JobErrorView, link: string): Problem {
   return askedKinds(error).length === 0 ? { text: "The server asked for a sign-in that Bitwire can't answer." } : NOT_SENT;
 }
 
-/** What to say about the other failures when the engine gave no message. */
 const UNEXPLAINED: Partial<Record<string, string>> = {
   network: "The connection to the server failed.",
   http_status: "The server answered with an error.",
@@ -120,18 +103,14 @@ const UNEXPLAINED: Partial<Record<string, string>> = {
   storage: "Bitwire couldn't write the file.",
 };
 
-/** What a finished download says when another download replaced its file: the file is no longer its own. */
 export const FILE_REPLACED = "Another download replaced this file. Open and Reveal are off for this one, and removing it with its file leaves the new file alone.";
 
-/** What a download not yet finished says when it replaces a file of its name. */
 export const REPLACES = "Replaces an existing file with the same name.";
 
-/** Whether the job, still to finish, was added with Overwrite. */
 export function isReplacing(job: Pick<JobView, "conflict" | "state">): boolean {
   return job.conflict === "overwrite" && job.state !== "complete" && job.state !== "failed";
 }
 
-/** The volume, and the room it lacks, when the engine knew them (FEATURES §5 "Overview"). */
 function diskFull(job: Pick<JobView, "diskFull">, base: SizeBase): Problem {
   const action = { label: "Resume", does: "resume" } as const;
   const full = job.diskFull;
@@ -148,13 +127,12 @@ function diskFull(job: Pick<JobView, "diskFull">, base: SizeBase): Problem {
   return { text: `${full.volume} is full. Needs ${formatSize(full.neededBytes, base)} more.`, action };
 }
 
-/** A 403 on an `http` link while the proxy mode is manual (P-107): Bitwire can't yet tell the proxy's refusal from the site's (#390). The engine's message names the status. */
+/** A 403 on an `http` link under a manual proxy: the proxy's refusal can't yet be told from the site's (#390). */
 function isProxyRefusalLikely(job: Pick<JobView, "error"> & Partial<Pick<JobView, "input">>, facts: ProblemFacts): boolean {
   const isForbidden = job.error?.kind === "link_expired" && /\banswered 403\b/.test(job.error.message ?? "");
   return facts.isProxyManual === true && isForbidden && /^http:/i.test(job.input ?? "");
 }
 
-/** Failed jobs, paused jobs that wait on something other than the user's own pause, and a job waiting to retry after a manual proxy with no host or port. */
 export function problem(job: Pick<JobView, "state" | "pausedReason" | "diskFull" | "error"> & Partial<Pick<JobView, "input" | "name" | "lastError">>, base: SizeBase, facts: ProblemFacts = {}): Problem | undefined {
   if (job.state === "paused") {
     return job.pausedReason === "disk_full" ? diskFull(job, base) : PAUSED[job.pausedReason ?? ""];
@@ -186,7 +164,6 @@ export function problem(job: Pick<JobView, "state" | "pausedReason" | "diskFull"
   return worded ?? { text: job.error?.message ?? UNEXPLAINED[kind] ?? "The download failed.", action: RETRY };
 }
 
-/** The Resumable row: "Yes" or "No" from range support, absent until the source answered. */
 export function resumable(job: Pick<JobView, "hasRanges">): string | undefined {
   if (job.hasRanges === undefined) {
     return undefined;
@@ -194,18 +171,17 @@ export function resumable(job: Pick<JobView, "hasRanges">): string | undefined {
   return job.hasRanges ? "Yes" : "No";
 }
 
-/** Seconds the job has run, with the run in progress counted up to `now` (Unix seconds). */
+/** `now` is in Unix seconds. */
 export function runSeconds(job: Pick<JobView, "elapsedSeconds" | "startedAt">, now: number): number {
   const current = job.startedAt === undefined ? 0 : Math.max(0, now - job.startedAt);
   return (job.elapsedSeconds ?? 0) + current;
 }
 
-/** Bytes per second over the time the job ran; times are whole seconds, so at least one. */
+/** Times are whole seconds, so the divisor is at least one. */
 export function averageSpeed(job: Pick<JobView, "completedBytes" | "elapsedSeconds">): number {
   return job.completedBytes / Math.max(1, job.elapsedSeconds ?? 0);
 }
 
-/** Several selected jobs taken together. */
 export interface Combined {
   completedBytes: number;
   /** Absent when any job's size is unknown. */
@@ -226,7 +202,7 @@ export function combine(rows: readonly Row[]): Combined {
   };
 }
 
-/** "6 of 8 connections · this host allows 8"; a count the engine did not report is left out. Ranges waiting out a retry backoff are not open. */
+/** Ranges waiting out a retry backoff are not counted as open. */
 export function connectionSummary(connections: readonly ConnectionView[], job: Pick<JobView, "targetConnections" | "hostConnectionLimit">): string {
   const open = connections.filter((connection) => connection.status !== "retrying").length;
   const of = job.targetConnections;
@@ -236,7 +212,6 @@ export function connectionSummary(connections: readonly ConnectionView[], job: P
   return limit === undefined ? counted : `${counted} · this host allows ${limit}`;
 }
 
-/** "120.0–184.0 MB" when both ends share a unit, else both units. */
 export function formatRange(start: number, end: number, base: SizeBase): string {
   const [from, to] = [formatSize(start, base), formatSize(end, base)];
   const [value, unit] = from.split(" ");
@@ -250,7 +225,6 @@ const CONNECTION_STATUS: Record<ConnectionView["status"], string> = {
   retrying: "Retrying",
 };
 
-/** The Status column, as the engine reports it; a downloading racer says what it races. */
 export function connectionStatus(connection: ConnectionView): string {
   const isRacing = connection.status === "downloading" && connection.isRacer;
   return isRacing ? "Racing a slow connection" : CONNECTION_STATUS[connection.status];

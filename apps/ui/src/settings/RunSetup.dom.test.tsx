@@ -1,5 +1,5 @@
-// Settings → General's Run setup again (FEATURES F-5.1): a button that asks
-// the shell to run the welcome flow again, where a shell can.
+// Settings → General's Run setup again: a button that asks the shell to run
+// the welcome flow again, where a shell can.
 
 import { fireEvent, render, screen } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";

@@ -1,5 +1,3 @@
-// The update channels, and **Check now** with its result.
-
 import { Show } from "solid-js";
 
 import { Button } from "../components";

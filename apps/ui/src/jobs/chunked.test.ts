@@ -23,7 +23,6 @@ interface Call {
   params: { ids?: string[]; undo?: string; to?: string };
 }
 
-/** A fake engine holding `count` jobs in `state`, and the calls the client makes of it. */
 function fakeWith(count: number, state: JobState) {
   const jobs = Array.from({ length: count }, (_, index) => job(`j${index + 1}`, { state, position: index }));
   const engine = new FakeEngine({ ...SCENARIOS.empty, jobs: () => ({ jobs, retrying: [], held: [] }), hasHadJobs: true }, NOW);
@@ -57,7 +56,7 @@ function losingCall(count: number, state: JobState, lost: number) {
 
 const OPENING = "Bitwire lost its connection to the engine before hearing back, so";
 
-describe("a long action whose connection closed before a run was answered (P-122, P4)", () => {
+describe("a long action whose connection closed before a run was answered", () => {
   it("counts the lost run only, and tells the runs never sent in the same toast", async () => {
     const { api, rows } = losingCall(MANY, "queued", 1);
     const queue = new ToastQueue();

@@ -12,7 +12,7 @@ const JOB = {
 const columns = () => within(screen.getByRole("table")).getAllByRole("columnheader");
 const row = () => within(screen.getByRole("table")).getAllByRole("row")[1] as HTMLElement;
 
-describe("the Connections table in a narrow pane (P-172)", () => {
+describe("the Connections table in a narrow pane", () => {
   it("marks Retries and the byte range as the columns that give way, Retries first, and never marks host, speed or status", () => {
     render(() => <Connections detail={JOB} sizeBase={1000} />);
 

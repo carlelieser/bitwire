@@ -1,4 +1,4 @@
-// A refused Host, Port, or Bypass (P-157, P-161): a busy engine is asked again
+// A refused Host, Port, or Bypass: a busy engine is asked again
 // with no edit; a change a newer one replaced keeps what was typed with an
 // information message and is sent on Enter (Host, Port) or ⌘Enter / Ctrl+Enter
 // (Bypass), never on leaving the field, and Esc takes the value in force.
@@ -25,7 +25,7 @@ async function refusedWith(row: (typeof ROWS)[number], error: Error) {
   return { ...session, inForce };
 }
 
-describe.each(ROWS)("a $name the engine was too busy to save (P-161)", (row) => {
+describe.each(ROWS)("a $name the engine was too busy to save", (row) => {
   it("keeps the text with the reason, and sends it again on Enter with no edit", async () => {
     const { user, patches } = await refusedWith(row, busy());
     expect(field(row.name).value).toBe(row.typed);
@@ -61,7 +61,6 @@ describe.each(ROWS)("a $name the engine was too busy to save (P-161)", (row) => 
   });
 });
 
-/** The person is typing in `row` when another client changes it, and the engine then answers theirs as replaced. */
 async function replacedWhileTyping(row: (typeof ROWS)[number]) {
   const session = await open("proxies-manual");
   await session.user.clear(field(row.name));
@@ -74,7 +73,7 @@ async function replacedWhileTyping(row: (typeof ROWS)[number]) {
   return session;
 }
 
-describe.each(ROWS)("a $name another client changed while it was being edited (P-161)", (row) => {
+describe.each(ROWS)("a $name another client changed while it was being edited", (row) => {
   it("keeps the typed text with an information message that names the value that arrived", async () => {
     await replacedWhileTyping(row);
 

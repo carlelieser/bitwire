@@ -10,7 +10,6 @@ import { createReorder, type Reorder } from "./columnReorder";
 import { nextSort } from "./commands";
 import type { JobTable, Sort } from "./table";
 
-/** Pixels a column changes by for each Alt+Shift+arrow press. */
 const KEY_STEP = 16;
 
 interface HeaderProps {
@@ -74,7 +73,6 @@ interface TitleProps {
   onMenu: (anchor: MenuAnchor) => void;
 }
 
-/** Click sorts and drag moves; Left and Right go between titles, Alt+arrows move the column, Alt+Shift+arrows resize it. */
 function ColumnTitle(props: TitleProps) {
   return (
     <button
@@ -115,7 +113,6 @@ function titleKey(event: KeyboardEvent, props: TitleProps) {
   }
 }
 
-/** The grab area on a column's right edge. */
 function ColumnEdge(props: { column: ColumnKey; columns: ColumnState }) {
   const onPointerDown = (event: PointerEvent) => {
     event.preventDefault();

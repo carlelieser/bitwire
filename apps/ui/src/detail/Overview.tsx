@@ -16,23 +16,18 @@ import { SignIn } from "../signin/SignIn";
 import { UpdateLink } from "./UpdateLink";
 
 const CLOCK_MS = 1000;
-/** The settings section an unset manual proxy is mended in, and the key that says who set its mode. */
 const PROXIES = "proxies";
 const PROXY_MODE = "proxy.mode";
 
 export interface OverviewProps {
   api: EngineApi;
   row: Row;
-  /** From `job.get`; absent until the first answer. */
   detail: JobView | undefined;
   queueName: string | undefined;
   sizeBase: SizeBase;
-  /** The engine is away. */
   isDisabled: boolean;
   onCommand: (command: Command) => void;
-  /** The Folder row's Reveal. */
   onReveal: () => void;
-  /** Opens the settings window at `section`. */
   onOpenSettings?: (section: string) => void;
   /** The engine's `proxy.mode` now; `undefined` until it is read. */
   proxyMode?: Accessor<ProxyMode | undefined> | undefined;
@@ -73,7 +68,7 @@ interface ProblemAlertProps {
   proxyMode?: Accessor<ProxyMode | undefined> | undefined;
 }
 
-/** Whether the policy sets `proxy.mode`, read for a job that would use a manual proxy with no host or port (P-130); a failed read is taken as no. */
+/** A failed read counts as "not set by policy". */
 function createProxyModeByPolicy(props: ProblemAlertProps) {
   const detail = () => props.job.error?.detail ?? props.job.lastError?.detail;
   const notSet = () => (detail() === "proxy_not_set" ? props.job.id : undefined);

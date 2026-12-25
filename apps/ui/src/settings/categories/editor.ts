@@ -1,6 +1,4 @@
-// The Categories section's state: the lists in effect, and what the last
-// change the engine refused was about. Every change replaces a whole list
-// through `settings.patch`, as the engine takes them.
+// Every change replaces a whole list through `settings.patch`, as the engine takes them.
 
 import { type Accessor, createMemo, createSignal } from "solid-js";
 
@@ -16,7 +14,7 @@ import { type Change, createSender } from "./sending";
 /** The most downloads one read of a category's downloads gives (`job.list` takes 1 to 1,000). */
 export const COUNT_LIMIT = 1000;
 
-/** How many downloads are in the category, which a removal hands back to the rules: what the first page holds, and whether there are more past it. The page is of ids, which the engine never ends early for their bytes, as it may a page of downloads (ARCHITECTURE §9.2). */
+/** The first page's count and whether more follow. A page of ids is never cut short for its bytes (ARCHITECTURE §9.2). */
 export interface Count {
   count: number;
   isMore: boolean;
@@ -27,7 +25,6 @@ export async function countInCategory(api: EngineApi, id: string): Promise<Count
   return { count: page.ids?.length ?? 0, isMore: page.nextCursor !== undefined };
 }
 
-/** What a sheet saves: a category of a list, which is new or already there. */
 export interface SaveTarget {
   list: ListKey;
   id: string;
@@ -36,30 +33,23 @@ export interface SaveTarget {
 
 export interface CategoryEditor {
   items: Accessor<readonly CategoryItem[]>;
-  /** Where downloads of a category without a folder go. */
   downloadFolder: Accessor<string>;
   problems: Accessor<readonly Problem[]>;
-  /** Whether the list can be changed now; a variable, a flag, or the policy may fix it. */
   isEditable: (list: ListKey) => boolean;
-  /** Whether a variable, a flag, or the policy fixes the list, so its categories can be read here and not changed. */
+  /** An environment variable, a flag, or the policy fixes the list: readable here, not changeable. */
   isLocked: (list: ListKey) => boolean;
-  /** Replaces the category of `target`, or adds it; `true` when the engine took it. A category removed elsewhere since the sheet opened is not added back, and says so. */
+  /** `true` when the engine took it. A category removed elsewhere since the sheet opened is not added back. */
   save: (target: SaveTarget, draft: CategoryDraft) => Promise<boolean>;
-  /** Why `item` was not removed, naming it; `undefined` when it was. */
   remove: (item: CategoryItem) => Promise<string | undefined>;
-  /** Why the built-in list was not restored; `undefined` when it was. */
   restoreBuiltin: () => Promise<Refusal | undefined>;
-  /** Drops what the engine last refused. */
   clearProblems: () => void;
-  /** Drops what the engine refused about the list as a whole and about the category `id`, which a sheet closed on, or about one that is not listed (a new one); a refusal about another category stays on its row. */
+  /** Refusals about another category stay on its row. */
   dropProblemsOf: (id: string | undefined) => void;
-  /** Says why a count of the category's downloads could not be had. */
   fail: (list: ListKey, id: string, error: unknown) => void;
 }
 
 const REMOVED_ELSEWHERE = "This category was removed elsewhere.";
 
-/** The change that saves `draft` as `target`, from the list in effect then. */
 function savingChange(target: SaveTarget, draft: CategoryDraft, takenIds: () => ReadonlySet<string>): Change {
   return (current) => {
     const isListed = current.some((entry) => entry.id === target.id);

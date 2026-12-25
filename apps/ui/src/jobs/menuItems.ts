@@ -5,7 +5,6 @@ import type { MenuItemSpec } from "../components";
 import { OVER_CAP_NOTE, OVER_CAP_TEXT } from "./byId";
 import { ACTION_LABELS, type JobAction, type MenuEntry } from "./actions";
 
-/** What choosing an item does. */
 export interface Choice {
   action: JobAction;
   ids: string[];
@@ -27,7 +26,6 @@ function queueItems(entry: MenuEntry, choices: Map<string, Choice>): MenuItemSpe
   });
 }
 
-/** The items that a selection too large leaves unavailable, together, then the one line that says why. */
 function unavailableGroup(entries: readonly MenuEntry[]): MenuItemSpec[] {
   const items = entries.map((entry): MenuItemSpec => ({ id: entry.action, label: ACTION_LABELS[entry.action], isUnavailable: true, describedBy: "bw-menu-cap-note", hint: entry.hint ?? OVER_CAP_TEXT }));
   return [...items, { id: "cap-note", label: OVER_CAP_NOTE, isNote: true }];

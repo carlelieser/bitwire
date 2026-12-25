@@ -1,5 +1,5 @@
 // The toast a job removal of unknown outcome gives, across a restart from Start
-// failed (P-163, P-122): one showing, or waiting for room, when Start failed
+// failed: one showing, or waiting for room, when Start failed
 // appeared shows again once, for its full five seconds, when the main view
 // returns; one whose five seconds had run out is not repeated.
 
@@ -20,7 +20,6 @@ const failedScreen = () => screen.queryByRole("heading", { level: 1, name: "Bitw
 /** The toast as the person sees it: the window under Start failed has its own copy of the stack, hidden. */
 const warning = () => screen.queryAllByText(/may or may not have been (removed|cancelled)/).find((toast) => toast.closest("[hidden]") === null) ?? null;
 
-/** A removal confirmed while the engine is asked and the connection drops: the warning toast shows at the drop. */
 async function removalLost() {
   await mountMainWindow({ ...SCENARIOS.all, connection: { kind: "drops", afterMs: DROPS_AFTER_MS, holdsChanges: true } });
   const user = person();

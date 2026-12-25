@@ -1,9 +1,7 @@
 // Fills a JobTable from `job.list` and keeps it current from events.
-// Events that arrive while the list loads wait, then apply on top of it,
-// so a change made during loading is never lost. A load that fails is
-// tried again after a growing delay, and at once when the engine
-// connection returns (FEATURES "Empty states"), or when it was lost with
-// an older connection than the window's (#373).
+// Events that arrive while the list loads wait, so a change made during
+// loading is never lost. A failed load is retried after a growing delay, and
+// at once when the engine connection returns.
 
 import { createBackoff } from "../detail/retry";
 import { LinkError } from "../engine/errors";
@@ -13,7 +11,6 @@ import type { Change, JobTable } from "./table";
 
 const PAGE = 1000;
 
-/** Every job that `filter` keeps, page after page. */
 export async function loadAll(api: EngineApi, filter: Pick<JobListParams, "states"> = {}): Promise<JobView[]> {
   const jobs: JobView[] = [];
   let cursor: string | undefined;

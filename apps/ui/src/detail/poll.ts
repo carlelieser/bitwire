@@ -13,7 +13,6 @@ export interface Listener {
   onFailure: (error: unknown) => void;
 }
 
-/** Returns a stop function; nothing is reported after it is called. */
 export function watchJob(api: EngineApi, watch: Watch, listener: Listener): () => void {
   let isStopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;

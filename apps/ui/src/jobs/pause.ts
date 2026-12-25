@@ -2,7 +2,6 @@
 // pause, and a steady run of keystrokes or events cannot hold the read off for
 // ever.
 
-/** The pause after the last keystroke or event before the engine is asked (FEATURES §5 "Job list"). */
 export const SEARCH_DEBOUNCE_MS = 150;
 
 /** The longest a read waits for that pause to hold, so a steady stream of events cannot starve it. */

@@ -1,6 +1,3 @@
-// What the category sheet holds while it is open: the draft, what is wrong
-// with it, and saving it.
-
 import { createMemo, createSignal } from "solid-js";
 
 import type { CategoryItem } from "../../categories/list";

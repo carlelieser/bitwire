@@ -88,7 +88,7 @@ describe("the download folder setting under an input method", () => {
     expect(screen.queryByText(/Your system's download folder/)).toBeNull();
   });
 
-  it("says under the field that a picked folder's path isn't valid text, keeps the folder in effect, and sends nothing (#617, P-146)", async () => {
+  it("says under the field that a picked folder's path isn't valid text, keeps the folder in effect, and sends nothing (#617)", async () => {
     const transport = new FakeTransport(new FakeEngine(SCENARIOS.all, 1_800_000_000), { kind: "up" });
     await transport.connect();
     const settings = settingsOf(transport);

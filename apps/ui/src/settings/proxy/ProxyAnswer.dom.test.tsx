@@ -1,4 +1,4 @@
-// What happens to a Type chosen while a send was in flight, once it answers (P-155, #660).
+// What happens to a Type chosen while a send was in flight, once it answers (#660).
 
 import { screen } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
@@ -8,14 +8,12 @@ import { PENDING_LINE, UNSET_LINE, field, flush, holdPatches, open, radio, type,
 
 const HELD = "held.example.com";
 const PORT_REFUSAL = () => refused({ kind: "invalid_input", field: "proxy.manual.port" }, "proxy.mode is manual without proxy.manual.port");
-/** The engine names no field for a Type, so the refusal lands on the row of the only key the send held. */
 const TYPE_REFUSAL = () => refused({ kind: "invalid_input" }, "the store is read-only.");
 const TYPE_REFUSED_TEXT = "Bitwire couldn't save Type: the store is read-only.";
 const TYPE_MESSAGE = "proxy.manual.type-message";
 
 type Opened = Awaited<ReturnType<typeof open>>;
 
-/** Chooses Manual and sends Host and Port, which the engine has not answered yet. */
 async function sendPair(user: Opened["user"], engine: Opened["engine"]) {
   const held = holdPatches(engine);
   await user.click(radio("Manual"));
@@ -77,7 +75,7 @@ describe("a Type chosen while the pair is out", () => {
     expect(typeSelect().textContent).toContain("HTTP");
   });
 
-  it("shows the engine's refusal under the Type row, as an error, until the Type is changed again (P-159)", async () => {
+  it("shows the engine's refusal under the Type row, as an error, until the Type is changed again", async () => {
     const { user, engine } = await open();
     const held = await sendPair(user, engine);
     await chooseSocks5(user);
@@ -140,7 +138,7 @@ describe("a Type chosen with the pair not complete", () => {
 });
 
 describe("the line under Host and Port", () => {
-  it("is P-130's when the saved mode is Manual and the host and port are unset", async () => {
+  it("is the pending-manual note when the saved mode is Manual and the host and port are unset", async () => {
     await open("proxies-variable-manual");
 
     expect(screen.getByText(UNSET_LINE)).toBeTruthy();
@@ -148,7 +146,7 @@ describe("the line under Host and Port", () => {
     expect(field("Port").getAttribute("aria-describedby")).toContain("proxy.manual.port-message");
   });
 
-  it("is P-130's when only the port is unset, and goes when it is saved", async () => {
+  it("is the pending-manual note when only the port is unset, and goes when it is saved", async () => {
     const { user } = await open("proxies-variable-host");
 
     expect(screen.getByText(UNSET_LINE)).toBeTruthy();

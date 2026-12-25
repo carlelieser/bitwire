@@ -1,5 +1,4 @@
-// What the Integrity tab says about a job's checksums (FEATURES §5 "Detail
-// pane", F-4.1).
+// What the Integrity tab says about a job's checksums (FEATURES §5 "Detail pane").
 
 import { algorithmLabel } from "../checksum/algorithm";
 import type { ChecksumOriginView, ChecksumView, JobView } from "../engine/rpc.gen";
@@ -13,31 +12,24 @@ const ORIGINS: Record<ChecksumOriginView, string> = {
   plugin: "Plugin",
 };
 
-/** Digests longer than this show their ends only. */
 const SHOWN_DIGITS = 13;
 const HEAD_DIGITS = 6;
 const TAIL_DIGITS = 6;
 
-/** A digest cut in the middle, so the start and the end stay readable. */
 export function shortDigest(hex: string): string {
   return hex.length <= SHOWN_DIGITS ? hex : `${hex.slice(0, HEAD_DIGITS)}…${hex.slice(-TAIL_DIGITS)}`;
 }
 
-/** One line of the table. */
 export interface IntegrityRow {
   algorithm: string;
   isWeak: boolean;
   expected: string;
   origin: string;
   status: string;
-  /** The absolute time of a verification, for the status's tooltip. */
   statusTitle?: string;
   isMismatch: boolean;
-  /** The digest the file had, shown under a mismatch. */
   computed?: string;
-  /** The bytes a piece checksum covers, under the algorithm. */
   bytes?: string;
-  /** Why the engine no longer checks it, under an ignored status. */
   reason?: string;
 }
 
@@ -49,21 +41,18 @@ function ignoredReason(checksum: ChecksumView): string {
   return checksum.actual === undefined ? OVERREACHING_REASON : IGNORED_REASON;
 }
 
-/** "Bytes {first}–{last}" of the end-exclusive `range`. */
 function bytesText([start, end]: number[]): string {
   return `Bytes ${(start ?? 0).toLocaleString()}–${Math.max((end ?? 0) - 1, 0).toLocaleString()}`;
 }
 
-/** How far verifying is, when the job is being verified. */
 export type Verifying = { isVerifying: false } | { isVerifying: true; percent: number | undefined };
 
-/** What the job is doing now, and the time, in Unix seconds. */
+/** `now` is in Unix seconds. */
 export interface Moment {
   verifying: Verifying;
   now: number;
 }
 
-/** "Verified {time}" writes the time as the Added column does. */
 function statusText(checksum: ChecksumView, moment: Moment): string {
   switch (checksum.status) {
     case "unsupported":

@@ -18,7 +18,6 @@ export function canReorder(input: ReorderInput): boolean {
   return isOrdered && !input.isDimmed && !input.isSearching;
 }
 
-/** The ids of `selected` in list order, or `id` alone when it is not selected. */
 export function draggedIds(ids: readonly string[], selected: ReadonlySet<string>, id: string): string[] {
   return selected.has(id) ? ids.filter((each) => selected.has(each)) : [id];
 }
@@ -41,7 +40,6 @@ export function dropMove(ids: readonly string[], moving: readonly string[], slot
   return before === undefined ? { ids: [...moving], to: "bottom" } : { ids: [...moving], before };
 }
 
-/** The selected rows one place up (-1) or down (1); `undefined` at the edge. */
 export function stepMove(ids: readonly string[], selected: ReadonlySet<string>, step: -1 | 1): JobMoveParams | undefined {
   const moving = ids.filter((id) => selected.has(id));
   const first = ids.indexOf(moving[0] ?? "");
@@ -52,14 +50,12 @@ export function stepMove(ids: readonly string[], selected: ReadonlySet<string>, 
   return dropMove(ids, moving, step < 0 ? first - 1 : last + 2);
 }
 
-/** The gap under the pointer, from its offset in the rows' box; rows are `rowHeight` tall. */
 export function slotAt(offsetY: number, rowHeight: number, count: number): number {
   return Math.min(count, Math.max(0, Math.round(offsetY / rowHeight)));
 }
 
 export type ReorderKey = -1 | 1;
 
-/** Alt+↑ and Alt+↓ move the selection; `undefined` for any other key. */
 export function reorderKey(input: Pick<KeyboardEvent, "key" | "altKey" | "shiftKey" | "metaKey" | "ctrlKey">): ReorderKey | undefined {
   const hasOtherModifier = input.shiftKey || input.metaKey || input.ctrlKey;
   if (!input.altKey || hasOtherModifier) {

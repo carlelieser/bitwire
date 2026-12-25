@@ -1,7 +1,3 @@
-// A search that lists nothing says why: it is still reading, it failed before
-// it had results, the engine would not run it, or nothing matched (FEATURES §5
-// "Empty states").
-
 import { Search, SearchX } from "lucide-solid";
 import { Show } from "solid-js";
 

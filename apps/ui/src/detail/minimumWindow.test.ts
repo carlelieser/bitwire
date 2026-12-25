@@ -21,14 +21,14 @@ function windowMinimum(): number {
   return config.app.windows[0]?.minWidth ?? 0;
 }
 
-/** What the window must hold with the pane drawn at no width at all: the sidebar, the list's minimum and the hairlines (P-169). */
+/** What the window must hold with the pane drawn at no width at all: the sidebar, the list's minimum and the hairlines. */
 function floorWithoutPane(): number {
   const sidebar = Number.parseInt(shared["sidebar-width"] ?? "0", 10);
   return sidebar + minWidthOf(".jobs-column") + HAIRLINE;
 }
 
-describe("the smallest window with the detail pane open (#715, P-169)", () => {
-  it("keeps the list at its 300 px minimum, which the rows need (P-167)", () => {
+describe("the smallest window with the detail pane open (#715)", () => {
+  it("keeps the list at its 300 px minimum, which the rows need", () => {
     expect(minWidthOf(".jobs-column")).toBe(LIST_MINIMUM);
   });
 

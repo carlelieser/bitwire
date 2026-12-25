@@ -18,7 +18,6 @@ export interface ManyJobsProps {
   onAction: (action: JobAction, ids: string[], queue?: string) => void;
 }
 
-/** Two or more selected jobs: what they add up to, and what can be done to them. */
 export function ManyJobs(props: ManyJobsProps) {
   const all = () => combine(props.rows);
   const amount = () => {

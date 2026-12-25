@@ -8,7 +8,6 @@ import { mountMainWindow, redrawn } from "../testing/mainWindow";
 const QUEUES_GONE = "Bitwire couldn't load your queues: the queues are gone";
 const banner = () => screen.queryByText(QUEUES_GONE)?.closest(".bw-banner") ?? null;
 
-/** The queues fail to read the first and third time, and answer the second. */
 function queuesFailAtFirstAndThird(engine: FakeEngine) {
   const answer = engine.queueList;
   let reads = 0;

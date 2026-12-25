@@ -1,7 +1,7 @@
-// A refused Settings number (P-157, #680): a refusal of the value is not sent
-// again until the field is edited; one that was not about the value (the
-// engine away, a lost connection with an unknown outcome, a store failure) is
-// sent again on Enter or on leaving the field, with no edit.
+// A refusal of a Settings number's value is not sent again until the field is
+// edited; one that was not about the value (the engine away, a lost connection
+// with an unknown outcome, a store failure) is sent again on Enter or on leaving
+// the field, with no edit.
 
 import { screen } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
@@ -30,10 +30,10 @@ async function refusedWith(error: Error) {
 }
 
 describe.each([
-  ["the engine is away (V2)", away, "danger", "Bitwire couldn't save Per download: Bitwire isn't connected to the engine."],
-  ["the outcome is unknown (V3)", lost, "warning", "Bitwire lost its connection to the engine before hearing back, so Per download may or may not have been saved. Check it once Bitwire reconnects."],
-  ["the store failed (V4)", storeFailed, "danger", "Bitwire couldn't save Per download: the settings file is read-only."],
-  ["the engine is busy (P-161)", busy, "danger", "Bitwire couldn't save Per download: the engine is busy."],
+  ["the engine is away", away, "danger", "Bitwire couldn't save Per download: Bitwire isn't connected to the engine."],
+  ["the outcome is unknown", lost, "warning", "Bitwire lost its connection to the engine before hearing back, so Per download may or may not have been saved. Check it once Bitwire reconnects."],
+  ["the store failed", storeFailed, "danger", "Bitwire couldn't save Per download: the settings file is read-only."],
+  ["the engine is busy", busy, "danger", "Bitwire couldn't save Per download: the engine is busy."],
 ] as const)("a number refused because %s", (_case, error, severity, text) => {
   it("keeps the number with the refusal, and sends it again on Enter with no edit", async () => {
     const { user, patch, field, shown } = await refusedWith(error());

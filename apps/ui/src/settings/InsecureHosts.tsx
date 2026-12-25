@@ -1,7 +1,3 @@
-// "Skip certificate checks for" (FEATURES §5 "Settings", Advanced): the
-// hosts under the warning, each with Remove, and a field that adds one
-// only after the person confirms (NFR-S1).
-
 import { For, Show } from "solid-js";
 
 import { Button, ConfirmDialog, InlineAlert } from "../components";

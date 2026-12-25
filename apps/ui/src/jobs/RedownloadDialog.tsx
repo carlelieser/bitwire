@@ -10,11 +10,10 @@ import type { JobView } from "../engine/rpc.gen";
 export interface RedownloadDialogProps {
   redownload: ReturnType<typeof createRedownload>;
   sizeBase: SizeBase;
-  /** Puts the focus on the list, for when what had it is gone (P-142). */
+  /** Puts the focus on the list, for when what had it is gone. */
   focusList: () => void;
 }
 
-/** Asks before discarding what was downloaded (FEATURES §5.1 "Confirmation dialogs"). */
 export function RedownloadDialog(props: RedownloadDialogProps) {
   return <Show when={props.redownload.jobs()}>{(jobs) => <Question jobs={jobs()} sizeBase={props.sizeBase} redownload={props.redownload} focusList={props.focusList} />}</Show>;
 }

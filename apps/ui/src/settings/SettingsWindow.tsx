@@ -1,6 +1,3 @@
-// The settings window (FEATURES §5 "Settings"): sections on the left, the
-// chosen one, or every match of the search, on the right.
-
 import { createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
 
 import { InlineAlert, ToastHost, toasts } from "../components";
@@ -22,13 +19,11 @@ export interface SettingsWindowProps {
   transport: EngineTransport;
   shell: Shell;
   client: ClientSettingsStore;
-  /** Plugins the window is given as they are. */
   plugins?: PluginGateway | undefined;
-  /** The gateway for the methods `api.hello` listed (A-103); without either, the window shows no plugins. */
+  /** The gateway for the methods `api.hello` listed; without either, the window shows no plugins. */
   pluginsFor?: PluginsFor | undefined;
 }
 
-/** The window inside the plugins it shows; its content is built again when the engine's method list changes, as the plugins are. */
 export function SettingsWindow(props: SettingsWindowProps) {
   const connection = createConnection(props.transport);
   return (

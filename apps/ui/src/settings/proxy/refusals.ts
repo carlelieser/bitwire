@@ -1,5 +1,3 @@
-// The refusal the last change of the section got, and which rows show it.
-
 import { createSignal } from "solid-js";
 
 import type { Refusal } from "../../engine/errors";
@@ -8,7 +6,6 @@ import { type ProxyField, type ProxyRefusal, proxyRefusal } from "./refusal";
 
 export function createRefusals(isShown: (field: ProxyField) => boolean) {
   const [refusal, setRefusal] = createSignal<ProxyRefusal>();
-  /** The rows still showing the refusal: each leaves it when the person changes that row. */
   const [rows, setRows] = createSignal<ProxyField[]>([]);
   const clear = () => (setRefusal(undefined), setRows([]));
   let edits = 0;
@@ -33,7 +30,7 @@ export function createRefusals(isShown: (field: ProxyField) => boolean) {
         setRows(Object.keys(next.texts) as ProxyField[]);
       }
     },
-    /** The refusal of `field` its own row answers: one that judged no value, or a change a newer one replaced (P-157, P-161). */
+    /** One that judged no value, or a change a newer one replaced. */
     unsentOf: (field: ProxyField): Refusal | undefined => {
       const current = refusal();
       return current?.field === field && (current.canRetry || current.isSuperseded === true) ? current : undefined;

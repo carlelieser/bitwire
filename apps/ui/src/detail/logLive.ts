@@ -10,9 +10,7 @@ import { EMPTY_LOG, type LogState } from "./logModel";
 /** Visible rows refresh at 4 Hz (FEATURES §5 "Detail pane"). */
 const LOG_MS = 250;
 
-/** What decides whether the log can be read now. */
 export interface LogEnvironment {
-  /** The window shows. */
   isVisible: Accessor<boolean>;
   /** The engine answers; the log is read again when it returns. */
   isConnected: Accessor<boolean>;
@@ -30,7 +28,6 @@ function isOnlyStopping(previous: Watched | undefined, current: Watched, every: 
   return isSameJobState && previous.isConnected === current.isConnected && every === null;
 }
 
-/** What the tab shows: the log, once read, and the entries the last read added. */
 export function createLog(api: EngineApi, job: Accessor<JobView>, environment: LogEnvironment) {
   const [log, setLog] = createSignal<LogState>();
   const [added, setAdded] = createSignal<readonly LogEntryView[]>([]);

@@ -35,7 +35,6 @@ export function createRetryClock(readSeconds: () => number, tickMs: number = TIC
 
 export const retryClock = createRetryClock(() => Date.now() / 1000);
 
-/** Watches the clock while `isWaiting()` holds, and stops when it ceases or the owner goes. */
 export function watchWhile(isWaiting: () => boolean, clock: RetryClock = retryClock): void {
   createEffect(() => {
     if (isWaiting()) {

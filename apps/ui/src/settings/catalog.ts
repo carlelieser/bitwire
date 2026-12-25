@@ -1,17 +1,12 @@
-// The sections of the settings window and the settings in each, which the
-// search field filters.
-
 import { message } from "../i18n";
 import { proxiesSection } from "./proxy/section";
 
 export type SectionId = "general" | "appearance" | "notifications" | "downloads" | "connections" | "limits" | "proxies" | "categories" | "plugins" | "advanced";
 
-/** The section a name stands for, or `undefined` when it names none. */
 export function parseSection(name: string | null): SectionId | undefined {
   return allSections().find((section) => section.id === name)?.id;
 }
 
-/** The label Settings gives a setting, so a place that shows the same setting uses the same words. */
 export function labelOf(section: SectionId, setting: string): string {
   const label = allSections().find((candidate) => candidate.id === section)?.settings[setting];
   if (label === undefined) {
@@ -23,17 +18,10 @@ export function labelOf(section: SectionId, setting: string): string {
 export interface Section {
   id: SectionId;
   label: string;
-  /** Setting labels by id, in order. */
   settings: Record<string, string>;
 }
 
-/**
- * The sections, in the order of FEATURES F-5.1 "Settings": General, Appearance,
- * Notifications, Downloads, Connections, Limits, Proxies, Browser integration,
- * Categories, Privacy, Plugins, Remote access, Advanced. This array holds the
- * sections whose labels are written here, and `sectionsFor` puts the ones built
- * from the string catalogue (Proxies) where that list has them.
- */
+/** Sections whose labels are written here; `sectionsFor` adds the ones built from the string catalogue (Proxies). */
 export const SECTIONS: readonly Section[] = [
   {
     id: "general",
@@ -95,38 +83,34 @@ export const SECTIONS: readonly Section[] = [
   },
 ];
 
-/** Settings for macOS's menu bar and Dock, which other systems lack. */
 const MAC_ONLY: ReadonlySet<string> = new Set(["showSpeed", "alwaysInDock"]);
 
-/** General's last row, which only a shell that can run the welcome flow again has; read when it is asked for, as the window's language is set before the first render. */
+/** Read when asked for, as the window's language is set before the first render. */
 function withRunSetup(section: Section): Section {
   return section.id === "general" ? { ...section, settings: { ...section.settings, runSetup: message("settings-run-setup-again") } } : section;
 }
 
-/** The sections with Proxies after Limits, where FEATURES F-5.1 puts it; its labels are read when it is asked for. */
+/** Proxies' labels are read when asked for, as the window's language is set before the first render. */
 function withProxies(sections: readonly Section[]): Section[] {
   const at = sections.findIndex((section) => section.id === "limits") + 1;
   return [...sections.slice(0, at), proxiesSection(), ...sections.slice(at)];
 }
 
-/** Every section there is, whatever the system: what `?section=` and `labelOf` name. */
 function allSections(): readonly Section[] {
   return sectionsFor("macOS", true, true);
 }
 
-/** The sections and settings this system has; Plugins only with an engine that has plugins, Run setup again only where the shell can run the flow again. */
 export function sectionsFor(platform: string, hasPlugins = false, canRunSetup = false): readonly Section[] {
   const sections = hasPlugins ? SECTIONS : SECTIONS.filter((section) => section.id !== "plugins");
   const here = /mac/i.test(platform) ? sections : sections.map((section) => ({ ...section, settings: Object.fromEntries(Object.entries(section.settings).filter(([id]) => !MAC_ONLY.has(id))) }));
   return withProxies(canRunSetup ? here.map(withRunSetup) : here);
 }
 
-/** "Proxies" as "proxy", so a search for the thing finds the section that holds it. */
+/** "Proxies" as "proxy", so a search for the singular finds the section. */
 function singular(label: string): string {
   return label.replace(/ies$/i, "y").replace(/s$/i, "");
 }
 
-/** The sections with a match, each with only its matching settings; a section's own name matches all of it. */
 export function search(sections: readonly Section[], query: string): Section[] {
   const wanted = query.trim().toLocaleLowerCase();
   const matches = (text: string) => text.toLocaleLowerCase().includes(wanted);

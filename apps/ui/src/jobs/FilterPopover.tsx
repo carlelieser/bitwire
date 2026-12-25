@@ -1,6 +1,3 @@
-// The Filter button and its popover (FEATURES §5 "Job list"): the F-3.4
-// filters, applied as they are set, with a count on the button.
-
 import { ListFilter } from "lucide-solid";
 import { createSignal } from "solid-js";
 
@@ -23,7 +20,6 @@ export interface FilterPopoverProps {
   onClear: () => void;
 }
 
-/** "Filter", or "Filter · 2" with two filters in force. */
 export function filterLabel(count: number): string {
   return count === 0 ? "Filter" : `Filter · ${count}`;
 }

@@ -20,7 +20,6 @@ export function createVisibility(): Accessor<boolean> {
   return isVisible;
 }
 
-/** Reads again on every state change, and every `period` while the job runs and the window shows. */
 export function createDetail(api: EngineApi, job: Accessor<JobView>, period: Accessor<number>) {
   const [detail, setDetail] = createSignal<JobView>();
   const [failure, setFailure] = createSignal<unknown>();
@@ -47,7 +46,7 @@ export function createDetail(api: EngineApi, job: Accessor<JobView>, period: Acc
   return { detail, failure };
 }
 
-/** The queues, the default first, read again whenever one changes or the engine asks for a fresh read, and after a failed read on the detail pane's backoff; `null` until the first read. */
+/** `null` until the first read. */
 export function createQueues(api: EngineApi, transport: EngineTransport, report: LoadReport) {
   const [queues, setQueues] = createSignal<readonly QueueView[] | null>(null);
   const order = new ReadOrder();

@@ -10,7 +10,6 @@ import { LEVEL_NAMES, LEVELS } from "./logModel";
 export interface LogToolbarProps {
   shown: ReadonlySet<LogLevel>;
   onToggle: (level: LogLevel) => void;
-  /** Nothing is shown to copy. */
   isCopyDisabled: boolean;
   onCopy: () => void;
 }

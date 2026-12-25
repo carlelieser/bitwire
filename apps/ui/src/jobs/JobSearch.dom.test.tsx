@@ -12,7 +12,6 @@ const rowNames = () => within(screen.queryByRole("grid") ?? document.createEleme
 const selectedRows = () => within(screen.queryByRole("grid") ?? document.createElement("div")).queryAllByRole("row", { selected: true });
 const title = () => document.querySelector(".job-list-title")?.textContent ?? "";
 
-/** The pause after the last keystroke passes, and the engine's answer arrives. */
 async function answered() {
   await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
   await settleReads();

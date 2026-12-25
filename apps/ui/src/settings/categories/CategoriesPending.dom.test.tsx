@@ -8,7 +8,6 @@ const inDialog = () => within(screen.getByRole("alertdialog"));
 const button = (name: string) => inDialog().getByRole("button", { name }) as HTMLButtonElement;
 const LEFT = new Error("The engine left.");
 
-/** The person's Audio renamed, so the built-in ones can be restored. */
 async function openRenamed() {
   const section = await openCategories();
   await section.engine.settingsPatch({ "categories.user": [{ id: "podcasts", name: "Podcasts", extensions: [] }] });
@@ -16,7 +15,6 @@ async function openRenamed() {
   return section;
 }
 
-/** Remove Fonts confirmed, the engine's answer held. */
 async function removing() {
   const section = await openCategories();
   const held = holdCalls(section.engine, "settingsPatch");
@@ -26,7 +24,6 @@ async function removing() {
   return { ...section, held };
 }
 
-/** Restore confirmed, the engine's answer held. */
 async function restoring() {
   const section = await openRenamed();
   const held = holdCalls(section.engine, "settingsReset");

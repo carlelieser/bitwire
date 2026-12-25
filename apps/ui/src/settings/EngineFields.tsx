@@ -1,5 +1,3 @@
-// The controls for settings the engine keeps.
-
 import { createEffect, createSignal, on, Show } from "solid-js";
 
 import { Button, Select, type SelectOption, Stepper, Switch } from "../components";
@@ -46,7 +44,6 @@ export function NumberSetting(props: { engine: EngineSettingsStore; setting: Key
   );
 }
 
-/** An engine setting that is on or off. */
 export function EngineSwitchSetting(props: {
   engine: EngineSettingsStore;
   setting: KeysOf<boolean>;
@@ -123,7 +120,6 @@ export function FolderSetting(props: FolderSettingProps) {
   const edit = (text: string) => (pick.clear(), props.onEdit?.(), draft.edit(text));
   const cancel = () => (pick.clear(), draft.clear());
   const problem = () => draft.problem() ?? pick.problem() ?? props.refusal;
-  /** No folder is set, and the system's own can't be used (P-146). */
   const unusable = () => (props.engine.view()?.defaultDirUnusable === true && draft.text() === "" ? message("settings-system-folder-not-unicode") : undefined);
   return (
     <Row label={props.label} messageId={FOLDER_MESSAGE_ID} problem={problem()} note={unusable()} fixedBy={props.engine.fixedBy("storage.default_dir")}>

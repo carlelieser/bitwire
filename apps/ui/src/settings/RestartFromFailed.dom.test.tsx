@@ -1,5 +1,5 @@
-// Text typed in Settings and not saved yet, across a restart from Start failed
-// (P-159): the window stays, with its alert, and keeps what was typed.
+// Text typed in Settings and not saved yet, across a restart from Start failed:
+// the window stays, with its alert, and keeps what was typed.
 
 import { fireEvent, render, screen } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";

@@ -14,7 +14,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** Two reads out at once, the second begun by the engine asking for a fresh read. */
 function twoReads() {
   vi.useFakeTimers();
   const reads: { resolve: (status: EngineStatus) => void; reject: (error: unknown) => void }[] = [];

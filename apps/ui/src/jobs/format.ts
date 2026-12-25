@@ -1,6 +1,3 @@
-// How the job list writes numbers, times, and states (DESIGN §2 "Content
-// fundamentals", FEATURES §5 "Job list").
-
 import type { JobState, JobView, PausedReason } from "../engine/rpc.gen";
 import { message } from "../i18n";
 import errorDetails from "./errorDetails.json";
@@ -33,7 +30,7 @@ export function formatSpeed(bytesPerSecond: number, base: SizeBase): string {
   return `${formatSize(bytesPerSecond, base)}/s`;
 }
 
-/** Whole percent, rounded down so 100% means finished. */
+/** Rounded down so 100% means finished. */
 export function percent(job: Pick<JobView, "completedBytes" | "totalBytes">): number | undefined {
   if (job.totalBytes === undefined || job.totalBytes === 0) {
     return undefined;
@@ -41,7 +38,6 @@ export function percent(job: Pick<JobView, "completedBytes" | "totalBytes">): nu
   return Math.min(100, Math.floor((job.completedBytes / job.totalBytes) * 100));
 }
 
-/** Seconds left at the current speed; `undefined` when it can't be told. */
 export function secondsLeft(job: Pick<JobView, "completedBytes" | "totalBytes">, bytesPerSecond: number): number | undefined {
   if (job.totalBytes === undefined || bytesPerSecond <= 0) {
     return undefined;
@@ -67,13 +63,11 @@ export function formatEta(seconds: number | undefined): string {
   return `${Math.floor(hours / 24)} d ${hours % 24} h`;
 }
 
-/** Under a minute in seconds, as the spec's "retry in 30 s"; longer waits use the ETA format. */
 export function formatRetryIn(seconds: number): string {
   const whole = Math.ceil(seconds);
   return whole < 60 ? `${whole} s` : formatEta(whole);
 }
 
-/** Relative within a day, then a localized date. Both times are Unix seconds. */
 export function formatAdded(addedAt: number, now: number, locale?: string): string {
   const elapsed = Math.max(0, now - addedAt);
   if (elapsed < 60) {
@@ -106,7 +100,6 @@ function dateFormat(locale: string | undefined, style: "date" | "dateTime"): Int
   return format;
 }
 
-/** The name split so the stem truncates and the extension stays visible. */
 export function splitName(name: string): { stem: string; extension: string } {
   const compound = /\.tar\.[a-z0-9]{1,4}$/i.exec(name);
   if (compound !== null && compound.index > 0) {
@@ -119,7 +112,7 @@ export function splitName(name: string): { stem: string; extension: string } {
   return { stem: name.slice(0, dot), extension: name.slice(dot) };
 }
 
-/** The sidebar states each job belongs to exactly one of (FEATURES §5 "Sidebar"). */
+/** Each job belongs to exactly one sidebar state (FEATURES §5 "Sidebar"). */
 export type ViewState = "downloading" | "queued" | "waiting" | "paused" | "completed" | "failed";
 
 export function viewState(state: JobState): ViewState {
@@ -155,20 +148,19 @@ const PAUSE_DETAILS: Partial<Record<PausedReason, string>> = {
   input_required: "needs input",
 };
 
-/** The detail of each job error kind, which the shell's notifications use too; any other kind reads as its words. */
+/** Shared with the shell's notifications. */
 const ERROR_DETAILS: Record<string, string> = errorDetails;
 
-/** The detail of a failure whose `error.detail` has words of its own, before its kind's; the shell's notifications use these too. */
+/** Shared with the shell's notifications; takes precedence over the kind's detail. */
 const FAILURE_DETAILS: Record<string, string> = failureDetails;
 
-/** Failure details the catalogue words, by message id, before the JSON the shell reads too (P-130). */
+/** Takes precedence over the JSON details the shell also reads. */
 const CATALOGUED_DETAILS: Partial<Record<string, string>> = {
   proxy_not_set: "jobs-failed-proxy-not-set",
   revoked_certificate: "jobs-failed-certificate-withdrawn",
   revocation_unknown: "jobs-failed-certificate-status-unknown",
 };
 
-/** What follows the Failed label: the detail's words, else the kind's, else the kind itself. */
 function failedDetail(error: JobView["error"]): string {
   const kind = error?.kind ?? "";
   const id = CATALOGUED_DETAILS[error?.detail ?? ""];
@@ -180,14 +172,12 @@ function failedDetail(error: JobView["error"]): string {
 
 export type Tone = "normal" | "warning" | "danger";
 
-/** The waiting label, with the countdown while the retry time is still ahead; `now` is Unix seconds. */
 function waitingLabel(retryAt: number | undefined, now: number | undefined): string {
   const label = VIEW_LABELS.waiting;
   const secondsToRetry = retryAt === undefined || now === undefined ? 0 : retryAt - now;
   return secondsToRetry > 0 ? `${label} · retry in ${formatRetryIn(secondsToRetry)}` : label;
 }
 
-/** The State column: label, optional detail, and its status color. Pass `now` (Unix seconds) to count down a waiting job. */
 export function stateText(job: Pick<JobView, "state" | "pausedReason" | "error" | "retryAt">, now?: number): { label: string; tone: Tone } {
   if (job.state === "waiting") {
     return { label: waitingLabel(job.retryAt, now), tone: "normal" };
@@ -207,7 +197,6 @@ export function stateText(job: Pick<JobView, "state" | "pausedReason" | "error" 
   return detail === undefined ? { label, tone: "normal" } : { label: `${label} · ${detail}`, tone: "warning" };
 }
 
-/** The open connections of a downloading job; blank when there are none. */
 export function formatConnections(count: number): string {
   return count > 0 ? String(count) : "";
 }

@@ -16,7 +16,6 @@ function isFindKey(event: KeyboardEvent, isMac: boolean): boolean {
   return event.code === "KeyF" && hasOnlyPlatformModifier(event, isMac);
 }
 
-/** ⌘/Ctrl+F, unless a dialog is open. */
 export function createFocusShortcut(isMac: boolean, focus: () => void) {
   const onKey = (event: KeyboardEvent) => {
     if (isFindKey(event, isMac) && !isDialogShowing()) {
@@ -33,7 +32,7 @@ export interface FieldKeyActions {
   leave: () => void;
 }
 
-/** Esc clears text, and leaves from an empty field; ↓ and Enter leave. The keys it takes go no further; those of an input method composing are its own. */
+/** Keys an input method is composing are left to it. */
 export function handleFieldKey(event: KeyboardEvent, value: string, actions: FieldKeyActions): void {
   if (isComposingKey(event)) {
     return;

@@ -37,7 +37,6 @@ function setup() {
   return { api: new EngineApi(transport), calls };
 }
 
-/** An engine whose reads wait to be answered. */
 function gated() {
   const reads: ((jobs: JobView[]) => void)[] = [];
   const transport = { call: () => new Promise((resolve) => reads.push((jobs) => resolve({ jobs }))) } as unknown as EngineTransport;

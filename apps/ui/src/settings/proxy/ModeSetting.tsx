@@ -1,6 +1,3 @@
-// Mode (FEATURES F-5.1, Proxies): System, Manual, or None, with the lines P-47
-// and P-118 rule under it.
-
 import { Show } from "solid-js";
 
 import { FieldMessage, SegmentedControl } from "../../components";
@@ -14,14 +11,13 @@ const MODE_ID = "proxy.mode";
 const HELP_ID = `${MODE_ID}-help`;
 const UPDATES_ID = `${MODE_ID}-updates`;
 
-/** The choices, read when the control is drawn. */
+/** Read when the control is drawn: the window's language is set just before the first render. */
 const modes = (): { value: ProxyMode; label: string }[] => [
   { value: "system", label: message("settings-proxy-mode-system") },
   { value: "manual", label: message("settings-proxy-mode-manual") },
   { value: "none", label: message("settings-proxy-mode-none") },
 ];
 
-/** What the line under Mode says about the mode chosen; none for None. */
 function modeNote(state: ProxyState): string | undefined {
   if (state.isMissing()) {
     return message("settings-proxy-manual-pending");

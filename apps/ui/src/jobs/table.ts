@@ -17,7 +17,6 @@ export type { Direction, Row, Sort, SortKey } from "./tableOrder";
  */
 export type Change = "none" | "rows" | "membership" | "identity" | "resync";
 
-/** Whether a job passes the filters. */
 export type JobFilter = (job: JobView) => boolean;
 
 /** The filter now in force, or `null`; asked again at each event, so what it reads from the clock or the zone is current. */
@@ -27,12 +26,10 @@ function isIdentityChanged(before: JobView, after: JobView): boolean {
   return before.name !== after.name || before.input !== after.input;
 }
 
-/** The row field for the bytes hashed, absent when unknown. */
 function verified(bytes: number | undefined): Pick<Row, "verifiedBytes"> {
   return bytes === undefined ? {} : { verifiedBytes: bytes };
 }
 
-/** A row's revision after an event for its job; a job the table did not have starts at 0. */
 function nextRevision(existing: Row | undefined): number {
   return existing === undefined ? 0 : existing.revision + 1;
 }

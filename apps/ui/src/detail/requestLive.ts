@@ -7,15 +7,12 @@ import type { EngineApi, RequestView } from "../engine/rpc.gen";
 import type { Row } from "../jobs/table";
 import { createRequestWatch } from "./requestReads";
 
-/** What decides whether the options can be read now. */
 export interface RequestEnvironment {
-  /** The window shows. */
   isVisible: Accessor<boolean>;
   /** The engine answers; the options are read again when it returns. */
   isConnected: Accessor<boolean>;
 }
 
-/** What a read was made for: a different one is a reason to read again. */
 interface Reason {
   id: string;
   /** The job's added, updated, and state events so far; its progress is not one (`Row.revision`). */
@@ -27,7 +24,6 @@ function isSameReason(first: Reason | undefined, second: Reason): boolean {
   return first?.id === second.id && first.revision === second.revision && first.attempt === second.attempt;
 }
 
-/** What reads have told so far: the options, or why the last read failed, and how a retry the person asked for went. */
 function createOutcome() {
   const [request, setRequest] = createSignal<RequestView>();
   const [failure, setFailure] = createSignal<unknown>();
@@ -65,7 +61,6 @@ function createOutcome() {
   };
 }
 
-/** What the tab shows: the options once read, and why the last read failed. */
 export function createRequest(api: EngineApi, row: Accessor<Row>, environment: RequestEnvironment) {
   const outcome = createOutcome();
   const [attempt, setAttempt] = createSignal(0);
@@ -108,11 +103,8 @@ export function createRequest(api: EngineApi, row: Accessor<Row>, environment: R
     request: outcome.request,
     isLoaded: () => outcome.request() !== undefined,
     failure: outcome.failure,
-    /** A retry the person asked for is waiting for its read. */
     isRetrying: outcome.isRetrying,
-    /** Counts the failures to announce. */
     failureRun: outcome.failureRun,
-    /** Counts the retries that ended a failure. */
     recoveries: outcome.recoveries,
     retry: () => setAttempt(attempt() + 1),
   };

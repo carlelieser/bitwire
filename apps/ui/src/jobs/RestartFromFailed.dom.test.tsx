@@ -1,5 +1,5 @@
-// What the main window keeps across a restart from Start failed (P-159, FEATURES
-// F-5.1 "Engine connection"): the window is covered while it shows and is not
+// What the main window keeps across a restart from Start failed (FEATURES
+// "Engine connection"): the window is covered while it shows and is not
 // taken down, so the add dialog and the list come back as they were. An open
 // question closes, and one held while the engine was asked says what may have
 // happened first.
@@ -24,14 +24,12 @@ const failedScreen = () => screen.queryByRole("heading", { level: 1, name: "Bitw
 
 const failing = (scenario: typeof SCENARIOS.all, holdsChanges = false) => ({ ...scenario, connection: { kind: "drops", afterMs: DROPS_AFTER_MS, holdsChanges } }) as const;
 
-/** The engine goes away and every reconnect fails. */
 async function toStartFailed() {
   await vi.advanceTimersByTimeAsync(DROPS_AFTER_MS + RECONNECT_DELAYS_MS.reduce((sum, delay) => sum + delay, 0) + 100);
   await settleReads();
   expect(failedScreen()).not.toBeNull();
 }
 
-/** Restart engine pressed on the Start failed screen, and the engine answers. */
 async function restarted() {
   fireEvent.click(screen.getByRole("button", { name: "Restart engine" }));
   await settleReads();

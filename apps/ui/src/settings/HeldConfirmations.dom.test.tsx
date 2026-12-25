@@ -1,6 +1,6 @@
-// A confirmation whose change waits on the engine (P-101 a, P-125 item 2):
-// it stays open, the pressed button keeps the focus and says it is busy, and a
-// refusal shows inside with the focus on the safe button.
+// A confirmation whose change waits on the engine stays open, the pressed button
+// keeps the focus and says it is busy, and a refusal shows inside with the focus
+// on the safe button.
 
 import { screen, within } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";
@@ -21,7 +21,6 @@ interface Held {
   busy: string;
 }
 
-/** Every confirmation of the Categories section that asks the engine. */
 const HELD: Record<string, Held> = {
   "Remove a category": {
     method: "settingsPatch",

@@ -1,6 +1,3 @@
-// The section's two rows: the built-in categories with **Restore built-in
-// categories**, and the person's with **Add category…**.
-
 import { Button } from "../../components";
 import type { Problem } from "../../engine/errors";
 import type { EngineSettingsStore } from "../engine";
@@ -23,7 +20,6 @@ function Items(props: RowsProps & { kind: ListKey }) {
   return <CategoryList label={props.label} items={props.state.itemsOf(props.kind)} problems={rowProblems()} isEditable={editor.isEditable(props.kind)} isLocked={editor.isLocked(props.kind)} counting={props.state.counting()} onEdit={(item) => props.state.openSheet({ item, isReadOnly: editor.isLocked(props.kind) })} onRemove={(item) => void props.state.askRemove(item)} />;
 }
 
-/** What the engine refused about the list as a whole: a change it may or may not have made is typed so, and a row words it by its label. */
 function wholeProblem(state: SectionState, list: ListKey): Problem | undefined {
   const found = state.editor.problems().find((problem) => problem.list === list && problem.id === undefined);
   return found?.isUnknown === true ? { text: found.text, isUnknown: true, canRetry: true } : found?.text;

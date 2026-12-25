@@ -4,7 +4,6 @@
 export const RETRY_FIRST_MS = 1_000;
 export const RETRY_LAST_MS = 30_000;
 
-/** The delay before each next try; every call returns the one after the last. */
 export function createBackoff(): () => number {
   let delay = RETRY_FIRST_MS;
   return () => {

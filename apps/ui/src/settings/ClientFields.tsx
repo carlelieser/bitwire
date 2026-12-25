@@ -1,5 +1,3 @@
-// The controls for settings this app keeps for itself.
-
 import { Show } from "solid-js";
 
 import { Row } from "./Row";

@@ -1,7 +1,7 @@
-// P-122 in Settings, for every kind of row (#543): a change whose connection
-// closed before the engine answered is a typed outcome, so its row warns that
-// it may or may not have been saved; a refusal that only reads the same is no
-// such outcome and stays a failure.
+// For every kind of Settings row (#543): a change whose connection closed before
+// the engine answered is a typed outcome, so its row warns that it may or may
+// not have been saved; a refusal that only reads the same is no such outcome
+// and stays a failure.
 
 import { render, screen } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
@@ -22,13 +22,11 @@ import { EngineSwitchSetting, FolderSetting } from "./EngineFields";
 const lost = () => new LinkError({ kind: "closed", cause: "reset", outcome: "unknown" }, { generation: 1, isStale: false });
 const saidFor = (label: string) => `Bitwire lost its connection to the engine before hearing back, so ${label} may or may not have been saved. Check it once Bitwire reconnects.`;
 
-/** The warning or failure a row shows, by what it says. */
 function shown(text: string) {
   const element = screen.getByText(wholeText(text)).closest("[data-severity]");
   return (element as HTMLElement | null)?.dataset.severity;
 }
 
-/** A settings store over the fake engine whose settings changes are lost with the connection. */
 async function lostStore() {
   const transport = new FakeTransport(new FakeEngine(SCENARIOS.all, 1_800_000_000), { kind: "up" });
   await transport.connect();

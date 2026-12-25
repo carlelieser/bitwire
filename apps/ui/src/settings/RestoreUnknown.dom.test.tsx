@@ -1,5 +1,5 @@
-// Restore defaults when the connection closed before the engine answered
-// (P-142, #577 item 2): the question stays open and says so, as a warning.
+// Restore defaults when the connection closed before the engine answered: the
+// question stays open and says so, as a warning.
 
 import { screen, within } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";

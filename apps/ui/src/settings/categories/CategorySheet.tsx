@@ -1,6 +1,5 @@
-// The sheet that adds or edits a category: name, extensions, folder (FEATURES
-// §5 "Settings", Categories). A refusal by the engine shows under the field it
-// is about, and stays until that field changes.
+// An engine refusal shows under the field it is about, and stays until that
+// field changes.
 
 import { Show } from "solid-js";
 

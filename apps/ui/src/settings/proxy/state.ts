@@ -1,7 +1,3 @@
-// What the Proxies section holds beyond the engine's settings: the Manual
-// mode the person chose before a host and port can be used, the valid host or
-// port typed so far, and the refusal the last change got (P-47 point 2).
-
 import { createEffect } from "solid-js";
 
 import type { ProxyMode, SettingsPatchParams, SettingsView } from "../../engine/rpc.gen";
@@ -26,7 +22,6 @@ function isFieldShown(field: ProxyField, mode: ProxyMode, keys: ProxyKeys | unde
   }
 }
 
-/** `view` with the Type and Resolve DNS the person chose while the proxy was incomplete laid over it. */
 function withHeld(view: SettingsView, held: TypedProxy): SettingsView {
   return {
     ...view,
@@ -35,7 +30,6 @@ function withHeld(view: SettingsView, held: TypedProxy): SettingsView {
   };
 }
 
-/** What a change of Type or Resolve DNS holds, by key. */
 function heldOf(changes: SettingsPatchParams): TypedProxy {
   const held: TypedProxy = {};
   if (changes["proxy.manual.type"] !== undefined) {
@@ -47,7 +41,6 @@ function heldOf(changes: SettingsPatchParams): TypedProxy {
   return held;
 }
 
-/** The store as Type and Resolve DNS see it: their change waits for host and port while either is missing. */
 function heldStoreOf(engine: EngineSettingsStore, hold: ProxyHold): EngineSettingsStore {
   return {
     ...engine,
@@ -67,10 +60,9 @@ function heldStoreOf(engine: EngineSettingsStore, hold: ProxyHold): EngineSettin
 }
 
 /**
- * The section's state. Choosing Manual while the host or the port is not saved
- * keeps the earlier mode in force and the choice; the host, port, Type, and
- * Resolve DNS set meanwhile are kept in the window and sent together, with the
- * mode, when host and port are both valid.
+ * Choosing Manual while the host or the port is not saved keeps the earlier mode
+ * in force; what is set meanwhile is held and sent together once host and port
+ * are both valid.
  */
 export function createProxyState(engine: EngineSettingsStore) {
   const hold = holdOf(engine);
@@ -92,7 +84,6 @@ export function createProxyState(engine: EngineSettingsStore) {
     shownMode,
     /** Manual is only chosen in the window, and the proxy has no host or no port saved yet. */
     isMissing: () => isHolding() && keys() !== undefined && !isSaved(),
-    /** Manual is saved, and the proxy has no host or no port (P-130). */
     isUnset: () => mode() === "manual" && keys() !== undefined && !isSaved(),
     hostText: () => hold.typed().host ?? keys()?.host ?? "",
     portText: () => String(hold.typed().port ?? keys()?.port ?? ""),

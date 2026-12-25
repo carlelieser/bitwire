@@ -1,5 +1,5 @@
-// One client settings store per window: a second one for the same shell is
-// what a JSX prop that makes it builds at every read.
+// A second client settings store for one shell is what a JSX prop that makes it
+// builds at every read.
 
 import { createRoot } from "solid-js";
 import { describe, expect, it } from "vitest";
