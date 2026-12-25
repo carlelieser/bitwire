@@ -35,25 +35,45 @@ class StillObserver {
 function asShellConnects(transport: FakeTransport): FakeTransport {
   return Object.assign(Object.create(transport) as FakeTransport, {
     connect: async () => ({ ...(await transport.connect()) }),
+    /** Counts its attempts on the transport itself, as the shell's restart does. */
+    restart: async () => ({ ...(await transport.restart()) }),
   });
 }
 
-/** `shellCalls` is what the fake shell was asked to do, such as `openJobFile {id}`. `prepare` runs on the engine and the cleared local storage before the window opens. */
-export async function mountMainWindow(scenario: Scenario = SCENARIOS.all, prepare: (engine: FakeEngine) => void = () => undefined) {
+interface Mounting {
+  scenario: Scenario;
+  prepare: (engine: FakeEngine) => void;
+  /** Leaves the connection pending for good. */
+  isConnecting: boolean;
+}
+
+/** `shellCalls` is what the fake shell was asked to do, such as `openJobFile {id}`; `settingsOpened` is each section and trigger it was asked to open the settings at. `prepare` runs on the engine and the cleared local storage before the window opens. */
+export function mountMainWindow(scenario: Scenario = SCENARIOS.all, prepare: (engine: FakeEngine) => void = () => undefined) {
+  return mount({ scenario, prepare, isConnecting: false });
+}
+
+/** The window over an engine that never answers `api.hello`. */
+export function mountMainWindowConnecting(scenario: Scenario = SCENARIOS.all) {
+  return mount({ scenario, prepare: () => undefined, isConnecting: true });
+}
+
+async function mount({ scenario, prepare, isConnecting }: Mounting) {
   vi.stubGlobal("ResizeObserver", StillObserver);
   localStorage.clear();
   const engine = new FakeEngine(scenario, NOW);
   prepare(engine);
   const link = new FakeTransport(engine, scenario.connection);
-  const transport = asShellConnects(link);
+  const connected = asShellConnects(link);
+  /** An engine that has not answered `api.hello` yet. */
+  const transport = isConnecting ? Object.assign(Object.create(connected) as FakeTransport, { connect: () => new Promise<never>(() => undefined) }) : connected;
   const shellCalls: string[] = [];
   const settingsOpened: [string | undefined, SettingsTrigger | undefined][] = [];
   const openSettings = (section?: string, trigger?: SettingsTrigger) => void settingsOpened.push([section, trigger]);
-  const { shell } = createFakeShell({ desktop: scenario.desktop, leftOver: scenario.leftOver, channel: CHANNEL, addText: "", updateResult: scenario.updateResult, openSettings }, shellCalls);
+  const { shell, showAdd, showView, showJob } = createFakeShell({ desktop: scenario.desktop, leftOver: scenario.leftOver, channel: CHANNEL, addText: "", updateResult: scenario.updateResult, openSettings }, shellCalls);
   render(() => <App transport={transport} shell={shell} client={createClientSettingsFor(shell)} />);
   await settleReads();
   await redrawn();
   /** The engine goes away and comes back: the window gets a new session, as after the shell's reconnect. */
   const reconnect = async () => void (await link.restart());
-  return { engine, transport, reconnect, shellCalls, settingsOpened };
+  return { engine, transport, reconnect, shellCalls, settingsOpened, showAdd, showView, showJob };
 }

@@ -11,6 +11,8 @@ use bw_core::ids::{JobId, RemovalId};
 use bw_core::path::TargetPath;
 use bw_core::ports::Trashed;
 
+use crate::AppError;
+use crate::claims::Claim;
 use crate::undo::Removed;
 
 #[derive(Debug, Default)]
@@ -160,12 +162,15 @@ impl Removals {
         close_by(&mut self.lock(), now);
     }
 
-    /// The names removed jobs keep while Undo can bring them back.
-    pub fn held_targets(&self, now: Instant) -> Vec<TargetPath> {
+    /// What each removed job holds while Undo can bring it back: a torrent
+    /// job's folder, part store and placed files too.
+    pub fn held_claims(&self, now: Instant) -> Result<Vec<(JobId, Vec<Claim>)>, AppError> {
         let mut open = self.lock();
         close_by(&mut open, now);
-        let jobs = open.values().flat_map(|held| &held.jobs);
-        jobs.map(|removed| removed.target.clone()).collect()
+        let removed = open.values().flat_map(|held| &held.jobs);
+        removed
+            .map(|removed| Ok((removed.job.id, removed.claims()?)))
+            .collect()
     }
 
     /// Keeps `ids` for the next removal's commit to clear.

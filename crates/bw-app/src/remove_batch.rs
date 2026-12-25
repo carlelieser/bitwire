@@ -13,7 +13,8 @@ use bw_core::ports::{DomainEvent, JobBelongings, JobRecord, StateWrite, StorageE
 
 use crate::bulk::{Bulk, Refused, Skip, Skipped};
 use crate::remove::{Data, Removal};
-use crate::remove_data::{TorrentWork, Work};
+use crate::remove_data::Work;
+use crate::remove_torrent::TorrentWork;
 use crate::undo::Removed;
 use crate::{AppError, Engine};
 

@@ -1,22 +1,31 @@
 //! An engine whose only protocol is the fake swarm, for torrent jobs.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use bw_app::{Engine, NewTorrent, Ports, TorrentSource};
+use bw_app::{AddJob, Engine, NewJob, NewTorrent, Ports, Settings, TorrentSource};
 use bw_core::api::add::OnDuplicate;
 use bw_core::ids::JobId;
 use bw_core::job::State;
-use bw_core::ports::{JobRecord, StoragePort};
+use bw_core::locator::Locator;
+use bw_core::ports::{JobRecord, ProtocolPort, StoragePort};
 use bw_testkit::fakes::{
     FakeSwarm, FakeTracker, FnvVerifier, MemoryState, MemoryStorage, RecordingSink, Script,
 };
 use bw_testkit::torrent::{TorrentBuilder, Version};
 
-use super::{Setup, Watch, folder, settings};
+use super::{GatedProtocol, Setup, URL, Watch, folder, settings};
 
 /// More changes than any torrent job in these tests makes on its way.
 const MOST_CHANGES: usize = 5_000;
+
+/// The swarm, the tracker and any other protocols an engine runs with.
+struct Protocols {
+    swarm: Option<Arc<FakeSwarm>>,
+    tracker: Arc<FakeTracker>,
+    others: Vec<Arc<dyn ProtocolPort>>,
+}
 
 pub struct SwarmFixture {
     pub engine: Engine,
@@ -40,6 +49,18 @@ impl SwarmFixture {
         Self::start_tracked(setup, swarm, tracker).await
     }
 
+    /// An engine on `setup` that also downloads [`super::URL`] over HTTP.
+    pub async fn beside_http(setup: Setup) -> Self {
+        let http: Arc<dyn ProtocolPort> = Arc::new(GatedProtocol::open());
+        let tracker = Arc::new(FakeTracker::on(setup.clock.clone()));
+        let protocols = Protocols {
+            swarm: None,
+            tracker,
+            others: vec![http],
+        };
+        Self::start_over(setup, protocols).await
+    }
+
     /// An engine on `setup` over `swarm`, or a swarm on its clock,
     /// announcing to `tracker`.
     pub async fn start_tracked(
@@ -47,13 +68,29 @@ impl SwarmFixture {
         swarm: Option<Arc<FakeSwarm>>,
         tracker: Arc<FakeTracker>,
     ) -> Self {
+        let protocols = Protocols {
+            swarm,
+            tracker,
+            others: Vec::new(),
+        };
+        Self::start_over(setup, protocols).await
+    }
+
+    async fn start_over(setup: Setup, protocols: Protocols) -> Self {
+        let Protocols {
+            swarm,
+            tracker,
+            others,
+        } = protocols;
         let swarm = swarm.unwrap_or_else(|| Arc::new(FakeSwarm::with_clock(setup.clock.clone())));
         let events = Arc::new(RecordingSink::default());
+        let mut protocols: Vec<Arc<dyn ProtocolPort>> = vec![swarm.clone()];
+        protocols.extend(others);
         let ports = Ports {
             plugins: Arc::new(bw_testkit::fakes::NoPlugins::default()),
             state: setup.state.clone(),
             storage: setup.storage.clone(),
-            protocols: vec![swarm.clone()],
+            protocols,
             clock: setup.clock,
             events: events.clone(),
             net_env: setup.net_env,
@@ -177,4 +214,29 @@ pub fn is_paused(state: State) -> bool {
 pub async fn part_of(storage: &MemoryStorage, path: &str) -> Option<u64> {
     let target = bw_core::path::TargetPath::new(placed(path)).expect("absolute");
     storage.part_size(&target).await.expect("part_size")
+}
+
+/// An engine setup with `settings`.
+pub fn under(settings: Settings) -> Setup {
+    Setup {
+        settings,
+        ..Setup::default()
+    }
+}
+
+/// A download of [`URL`] named `name` in `directory`.
+pub fn download(name: &str, directory: Option<PathBuf>) -> NewJob {
+    let mut new = NewJob::from(AddJob {
+        input: Locator::parse(URL).expect("URL"),
+        directory,
+        queue: None,
+    });
+    new.name = Some(name.to_owned());
+    new
+}
+
+pub async fn add_album(fixture: &SwarmFixture) -> JobRecord {
+    let (builder, contents) = two_files(Version::V1);
+    let bytes = fixture.seed(&builder, &contents, Script::default());
+    fixture.add(TorrentSource::File(bytes)).await
 }

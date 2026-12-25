@@ -1,0 +1,170 @@
+//! What a torrent job holds (ARCHITECTURE §6.3, §7.5): its folder with
+//! every path below it and its part store, as one claim no other job
+//! shares, whatever its state; and the finished files it replaces or
+//! that replace its own.
+
+use bw_app::{AppError, Data, Settings, TorrentSource};
+use bw_core::api::settings::SettingsPatch;
+use bw_core::job::State;
+use bw_core::path::ConflictPolicy;
+use bw_testkit::fakes::Script;
+use bw_testkit::torrent::Version;
+
+use crate::support::swarm::{SwarmFixture, add_album, download, placed, two_files, under};
+use crate::support::{folder, settings};
+
+async fn held() -> SwarmFixture {
+    let fixture = SwarmFixture::beside_http(under(settings())).await;
+    fixture.hold_queue().await;
+    fixture
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_download_named_as_a_torrents_part_store_is_numbered() {
+    let fixture = held().await;
+    add_album(&fixture).await;
+
+    let job = fixture
+        .engine
+        .add(download("album.parts", None))
+        .await
+        .expect("added");
+
+    assert_eq!(job.name, "album (1).parts");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_torrent_whose_part_store_a_download_holds_is_numbered() {
+    let fixture = held().await;
+    fixture
+        .engine
+        .add(download("album.parts", None))
+        .await
+        .expect("added");
+
+    let torrent = add_album(&fixture).await;
+
+    assert_eq!(torrent.name, "album (1)");
+}
+
+#[tokio::test(start_paused = true)]
+async fn no_download_is_added_inside_a_torrents_folder() {
+    let fixture = held().await;
+    let torrent = add_album(&fixture).await;
+
+    let refused = fixture
+        .engine
+        .add(download("a.bin", Some(folder().join("album"))))
+        .await;
+
+    assert_eq!(
+        refused,
+        Err(AppError::FolderClaimed {
+            torrent: torrent.id,
+            row: Some(0),
+            is_by_category: false,
+        })
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_torrent_around_a_downloads_file_is_numbered() {
+    let fixture = held().await;
+    let inside = download("a.bin", Some(folder().join("album")));
+    fixture.engine.add(inside).await.expect("added");
+
+    let torrent = add_album(&fixture).await;
+
+    assert_eq!(torrent.name, "album (1)");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_removed_torrent_keeps_its_folder_while_undo_can_bring_it_back() {
+    let fixture = held().await;
+    let torrent = add_album(&fixture).await;
+    let removed = fixture
+        .engine
+        .remove(torrent.id, Data::Keep)
+        .await
+        .expect("removed");
+    removed.expect("the removal can be undone");
+
+    let refused = fixture
+        .engine
+        .add(download("a.bin", Some(folder().join("album"))))
+        .await;
+
+    assert_eq!(
+        refused,
+        Err(AppError::FolderClaimed {
+            torrent: torrent.id,
+            row: Some(0),
+            is_by_category: false,
+        })
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_torrent_that_overwrites_a_finished_download_takes_its_file() {
+    let overwriting = Settings {
+        conflict: ConflictPolicy::Overwrite,
+        ..settings()
+    };
+    let fixture = SwarmFixture::beside_http(under(overwriting)).await;
+    let inside = download("a.bin", Some(folder().join("album")));
+    let http = fixture.engine.add(inside).await.expect("added");
+    fixture
+        .wait_for(http.id, |job| job.state == State::Complete)
+        .await;
+    let (builder, contents) = two_files(Version::V1);
+    let bytes = fixture.seed(&builder, &contents, Script::default());
+
+    let torrent = fixture.add(TorrentSource::File(bytes)).await;
+    fixture
+        .wait_for(torrent.id, |job| job.state == State::Complete)
+        .await;
+
+    let replaced = fixture.engine.job(http.id).await.expect("job");
+    assert!(replaced.is_file_replaced, "the download still owns the file");
+    fixture
+        .engine
+        .remove(http.id, Data::Delete)
+        .await
+        .expect("removed");
+    assert_eq!(
+        fixture.storage.file(&placed("album/a.bin")).as_deref(),
+        Some(&contents[0][..]),
+        "removing the download trashed the torrent's file"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_torrent_writes_where_its_category_folder_is_when_it_starts() {
+    let sorting = Settings {
+        sort_by_category: true,
+        ..settings()
+    };
+    let fixture = SwarmFixture::beside_http(under(sorting)).await;
+    fixture.hold_queue().await;
+    let torrent = add_album(&fixture).await;
+    let moved = SettingsPatch {
+        default_dir: Some(folder().join("elsewhere").display().to_string()),
+        ..SettingsPatch::default()
+    };
+    fixture.engine.patch_settings(&moved).await.expect("patched");
+    let queue = fixture.engine.default_queue();
+    fixture.engine.resume_queue(queue).await.expect("queue runs");
+
+    let done = fixture
+        .wait_for(torrent.id, |job| job.state == State::Complete)
+        .await;
+
+    let category = done.directory.clone().expect("a folder");
+    assert_eq!(category.parent(), Some(folder().join("elsewhere").as_path()));
+    assert!(
+        !done.is_folder_by_category,
+        "the folder still follows the category"
+    );
+    let file = category.join("album").join("a.bin");
+    assert!(fixture.storage.file(&file).is_some(), "not written at {file:?}");
+}

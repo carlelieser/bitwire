@@ -119,6 +119,11 @@ export function reasonOf(error: unknown): string {
   return text.length > 0 ? text : NO_REASON;
 }
 
+/** For a message that ends in "{ $reason }." itself, so a translator can move the period: the reason with one closing period taken off, so that the message's period is the only one. */
+export function withoutStop(text: string): string {
+  return text.endsWith(".") ? text.slice(0, -1) : text;
+}
+
 /** For a spec's "{reason}." that ends a sentence: a reason that already ends with a period gets no second one. */
 export function endSentence(text: string): string {
   return text.endsWith(".") ? text : `${text}.`;

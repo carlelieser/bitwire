@@ -116,7 +116,16 @@ impl State {
             self.failing = None;
             return Err(error(kind, operation, Some(path)));
         }
-        Ok(())
+        match &mut self.failing_after {
+            Some((failing, 0)) if *failing == operation => {
+                Err(error(StorageErrorKind::Other, operation, Some(path)))
+            }
+            Some((failing, passing)) if *failing == operation => {
+                *passing -= 1;
+                Ok(())
+            }
+            _ => Ok(()),
+        }
     }
 
     /// Takes `target`'s bytes off the disk; a handle still open on it
