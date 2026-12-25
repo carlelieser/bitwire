@@ -2315,6 +2315,10 @@ export type SortField = "added" | "name" | "size" | "state" | "checksum" | "posi
 export type StartWarning = {
   keys: string[];
   kind: "settings_pair_refused";
+} | {
+  kind: "config_not_private";
+  path: string;
+  reason?: string;
 };
 
 export interface StateCount {

@@ -9,6 +9,7 @@ import { logJobs } from "./logJobs";
 import { longPathJobs, withDeepCategory } from "./longPathJobs";
 import { manyJobs, manyLinks } from "./manyJobs";
 import { duplicateScenarios } from "./duplicateScenarios";
+import { folderTrustScenarios } from "./folderTrustScenarios";
 import { withUnusableSystemFolder } from "./fakeSystemFolder";
 import { proxyNotSetScenarios } from "./proxyNotSetScenarios";
 import { keepsStoppingScenarios } from "./keepsStoppingScenarios";
@@ -218,6 +219,7 @@ export const SCENARIOS = {
   ...proxyScenarios(EVERYTHING),
   ...proxyRefusalScenarios(EVERYTHING),
   ...startFailedScenarios(EVERYTHING),
+  ...folderTrustScenarios(EVERYTHING),
   "limit-custom": { ...EVERYTHING, description: "The engine's download limit is 3 MB/s, which is no preset: the status bar says so, and the custom value starts from it.", settings: withDownloadLimit("3MB", { layer: "stored" }) },
   "limit-fixed": {
     ...EVERYTHING,
