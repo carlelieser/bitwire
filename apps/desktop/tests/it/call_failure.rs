@@ -44,6 +44,7 @@ fn a_window_is_told_the_generation_a_failed_call_was_sent_on_beside_the_failure(
     let closed = Rejection {
         failure: CallFailure::Closed {
             cause: "broken pipe".to_owned(),
+            sent: true,
         },
         generation: 3,
     };
@@ -65,7 +66,7 @@ fn a_window_is_told_the_generation_a_failed_call_was_sent_on_beside_the_failure(
 /// P-122: the engine may have done a call whose connection closed, so the
 /// window says it can't tell; a refusal, or a call never sent, is known.
 #[test]
-fn a_window_is_told_the_outcome_is_unknown_only_of_a_call_whose_connection_closed() {
+fn a_window_is_told_the_outcome_is_unknown_only_of_a_sent_call_whose_connection_closed() {
     let outcome = |failure: CallFailure| {
         let rejection = Rejection {
             failure,
@@ -79,11 +80,15 @@ fn a_window_is_told_the_outcome_is_unknown_only_of_a_call_whose_connection_close
         data: serde_json::Value::Null,
     };
 
+    let reset = || std::io::Error::other("reset");
+
     assert_eq!(
-        outcome(CallFailure::Closed {
-            cause: "reset".to_owned()
-        }),
+        outcome(CallFailure::from(ClientError::Io(reset()))),
         json!("unknown")
+    );
+    assert_eq!(
+        outcome(CallFailure::from(ClientError::NotSent(reset()))),
+        serde_json::Value::Null
     );
     assert_eq!(
         outcome(CallFailure::Engine { error: refused }),
