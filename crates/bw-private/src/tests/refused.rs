@@ -120,6 +120,21 @@ fn a_folder_whose_folders_above_others_could_change_is_refused() {
     assert_eq!(fake.reads.get(), 0, "read a folder others could replace");
 }
 
+#[test]
+fn nothing_is_made_under_a_folder_others_could_change() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let above = dir.path().join("above");
+    let fake = Fake {
+        is_safe_above: false,
+        ..Fake::with(0)
+    };
+
+    let made = ensure_dir_with(&fake, &above.join("data"));
+
+    assert!(matches!(made, Err(Refusal::OthersCanChange)), "{made:?}");
+    assert!(!above.exists(), "made a folder under one others could change");
+}
+
 /// A file whose read-back fails, as on a volume with no access lists.
 struct Unreadable;
 
@@ -131,6 +146,14 @@ impl Maker for Unreadable {
     }
 
     fn make_dir(&self, _: &Path, (): &()) -> io::Result<()> {
+        Err(io::Error::other("not reached"))
+    }
+
+    fn set_made(&self, _: &Path, (): &()) -> io::Result<()> {
+        Err(io::Error::other("not reached"))
+    }
+
+    fn make_above(&self, _: &Path) -> io::Result<()> {
         Err(io::Error::other("not reached"))
     }
 
@@ -146,7 +169,7 @@ impl Maker for Unreadable {
         Err(io::Error::other("not reached"))
     }
 
-    fn is_safe_above(&self, _: &Path) -> io::Result<bool> {
+    fn is_safe_from(&self, _: &Path) -> io::Result<bool> {
         Err(io::Error::other("not reached"))
     }
 

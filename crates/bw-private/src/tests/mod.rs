@@ -26,6 +26,14 @@ impl Maker for Unprotectable {
         std::fs::create_dir(path)
     }
 
+    fn set_made(&self, _: &Path, (): &()) -> io::Result<()> {
+        Err(io::Error::other("not reached"))
+    }
+
+    fn make_above(&self, _: &Path) -> io::Result<()> {
+        Err(io::Error::other("not reached"))
+    }
+
     fn make_file(&self, path: &Path, (): &()) -> io::Result<File> {
         File::create_new(path)
     }
@@ -38,7 +46,7 @@ impl Maker for Unprotectable {
         Err(io::Error::other("not reached"))
     }
 
-    fn is_safe_above(&self, _: &Path) -> io::Result<bool> {
+    fn is_safe_from(&self, _: &Path) -> io::Result<bool> {
         Err(io::Error::other("not reached"))
     }
 
@@ -103,6 +111,14 @@ impl Maker for Fake {
         Ok(())
     }
 
+    fn set_made(&self, _: &Path, _: &u32) -> io::Result<()> {
+        Ok(())
+    }
+
+    fn make_above(&self, path: &Path) -> io::Result<()> {
+        std::fs::create_dir(path)
+    }
+
     fn make_file(&self, path: &Path, _: &u32) -> io::Result<File> {
         File::create_new(path)
     }
@@ -115,7 +131,7 @@ impl Maker for Fake {
         Ok(Found {
             owner: self.owner,
             is_private: is_owner_only_mode(self.mode.get(), *mode),
-            others_can_write: lets_others_write_mode(self.mode.get()),
+            others_can_write: self.mode.get() & 0o022 != 0,
         })
     }
 
@@ -123,7 +139,7 @@ impl Maker for Fake {
         Ok(self.link)
     }
 
-    fn is_safe_above(&self, _: &Path) -> io::Result<bool> {
+    fn is_safe_from(&self, _: &Path) -> io::Result<bool> {
         Ok(self.is_safe_above)
     }
 

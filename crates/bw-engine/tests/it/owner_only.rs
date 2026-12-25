@@ -184,10 +184,12 @@ async fn another_users_data_folder_stops_the_start_by_its_code() {
     assert_eq!(error.exit_code(), bw_core::exit::DATA_FOLDER_FOREIGN);
 }
 
+/// Anyone may write in it, whatever its group: whether a group is the
+/// account's own private one depends on the account (bw-private's `modes`).
 #[cfg(unix)]
 #[tokio::test]
 async fn a_data_folder_others_could_write_in_stops_the_start_and_is_left_as_it_is() {
-    let (_dir, data_dir) = data_folder_with(0o770);
+    let (_dir, data_dir) = data_folder_with(0o707);
 
     let started = Engine::start(config(&data_dir)).await;
 
@@ -195,5 +197,28 @@ async fn a_data_folder_others_could_write_in_stops_the_start_and_is_left_as_it_i
         panic!("started in a folder others could fill");
     };
     assert_eq!(error.exit_code(), bw_core::exit::OTHERS_CAN_CHANGE, "{error}");
-    assert_eq!(mode(&data_dir), 0o770);
+    assert_eq!(mode(&data_dir), 0o707);
+}
+
+/// A fresh account whose umask is `002`, as one with its own group
+/// commonly has (Fedora, Ubuntu): the folders missing above the data
+/// folder are made `0755`, not open to that group, so the start does not
+/// refuse them. The umask is this test's process's own (CONTRIBUTING).
+#[cfg(unix)]
+#[tokio::test]
+async fn a_fresh_account_under_umask_002_starts() {
+    use rustix::fs::Mode;
+    let dir = tempfile::tempdir().expect("temp dir");
+    let local = dir.path().join(".local");
+    let data_dir = local.join("share").join("bitwire");
+    let earlier = rustix::process::umask(Mode::from_raw_mode(0o002));
+
+    let started = Engine::start(config(&data_dir)).await;
+
+    rustix::process::umask(earlier);
+    let engine = started.expect("a fresh account starts");
+    engine.shutdown().await;
+    assert_eq!(mode(&local), 0o755);
+    assert_eq!(mode(&local.join("share")), 0o755);
+    assert_eq!(mode(&data_dir), 0o700);
 }

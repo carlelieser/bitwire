@@ -75,15 +75,18 @@ fn another_users_link_is_refused_and_neither_it_nor_what_it_names_changes() {
     assert_eq!(fs::metadata(&link).expect("what it names").mode(), before);
 }
 
+/// Anyone may write in these, whatever their group: whether a group is the
+/// user's own private one depends on the account, so the group's case is
+/// `modes`'s, pure.
 #[test]
 fn a_folder_others_could_write_in_is_refused_and_left_as_it_is() {
     let _umask = usual_umask();
-    let (_dir, path) = folder_with(0o770);
+    let (_dir, path) = folder_with(0o707);
 
     let ensured = state_of(&path);
 
     assert!(matches!(ensured, Err(Refusal::OthersCanChange)), "{ensured:?}");
-    assert_eq!(mode(&path), 0o770);
+    assert_eq!(mode(&path), 0o707);
 }
 
 /// The data folder, owner-only, in a folder of `mode`.
@@ -99,9 +102,9 @@ fn in_folder_of(mode: u32) -> (tempfile::TempDir, PathBuf) {
 }
 
 #[test]
-fn a_group_writable_folder_above_is_refused() {
+fn a_folder_above_anyone_may_write_in_is_refused() {
     let _umask = usual_umask();
-    let (_dir, path) = in_folder_of(0o770);
+    let (_dir, path) = in_folder_of(0o777);
 
     let ensured = state_of(&path);
 
@@ -120,7 +123,7 @@ fn a_sticky_folder_above_like_tmp_passes() {
 
 /// Only root can give a folder above ours to another user, so this runs
 /// with `--ignored` as root and counts as ignored otherwise; the rule
-/// itself is `check::a_folder_above_of_another_users_is_refused`.
+/// itself is `modes::a_folder_above_of_another_users_is_refused`.
 #[test]
 #[ignore = "needs root, to give the folder above to another user"]
 fn a_folder_above_of_another_users_is_refused_as_root() {

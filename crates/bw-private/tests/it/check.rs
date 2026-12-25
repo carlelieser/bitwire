@@ -2,8 +2,8 @@
 //! so on every system, Windows access lists included.
 
 use bw_private::{
-    Found, Owner, Verdict, decide, is_owner_only_list, is_owner_only_mode, is_safe_above,
-    lets_others_write_list, lets_others_write_mode,
+    Found, Owner, Verdict, decide, is_owner_only_list, is_owner_only_mode, lets_others_write_list,
+    trusted_sids,
 };
 
 #[test]
@@ -39,38 +39,6 @@ fn a_folder_is_left_repaired_or_refused_by_its_owner_and_access() {
 }
 
 #[test]
-fn a_mode_lets_others_write_when_the_group_or_others_may() {
-    assert!(lets_others_write_mode(0o770));
-    assert!(lets_others_write_mode(0o702));
-    assert!(lets_others_write_mode(0o41_777));
-    assert!(!lets_others_write_mode(0o755), "others who may only read");
-    assert!(!lets_others_write_mode(0o700));
-}
-
-#[test]
-fn a_group_writable_folder_above_is_refused() {
-    assert!(!is_safe_above(true, 0o40_775));
-    assert!(!is_safe_above(true, 0o40_757));
-}
-
-#[test]
-fn a_sticky_folder_above_like_tmp_passes() {
-    assert!(is_safe_above(true, 0o41_777));
-    assert!(is_safe_above(true, 0o40_755), "the user's or root's, closed");
-    assert!(is_safe_above(true, 0o40_700));
-}
-
-#[test]
-fn a_folder_above_of_another_users_is_refused() {
-    assert!(!is_safe_above(false, 0o40_755));
-    assert!(!is_safe_above(false, 0o40_700));
-    assert!(
-        !is_safe_above(false, 0o41_777),
-        "sticky, but its owner may still rename what it holds"
-    );
-}
-
-#[test]
 fn an_access_list_lets_others_write_by_any_entry_beside_the_trusted() {
     const ME: &str = "S-1-5-21-1004336348-1177238915-682003330-1001";
     let trusted = [ME, "SY", "BA", "OW", "CO"];
@@ -101,6 +69,29 @@ fn an_access_list_lets_others_write_by_any_entry_beside_the_trusted() {
     assert!(lets("D:(A;;ZZ;;;WD)"), "rights it cannot read");
     assert!(lets("D:(A;;FA;;;WD;extra)"), "an entry it cannot read");
     assert!(lets("not a list"), "a list it cannot read");
+    assert!(lets("D:NO_ACCESS_CONTROL"), "no list at all lets everyone in");
+}
+
+#[test]
+fn the_user_is_trusted_as_the_system_writes_them() {
+    const ADMINISTRATOR: &str = "S-1-5-21-1004336348-1177238915-682003330-500";
+    let built = "D:P(A;OICI;FA;;;LA)(A;OICI;FA;;;SY)";
+
+    let trusted = trusted_sids(ADMINISTRATOR, built);
+
+    assert!(
+        !lets_others_write_list(built, &trusted),
+        "the built-in Administrator's own entry, written `LA`"
+    );
+    assert!(lets_others_write_list("D:P(A;OICI;FA;;;LG)", &trusted), "the guest");
+    assert!(
+        !lets_others_write_list(&format!("D:P(A;OICI;FA;;;{ADMINISTRATOR})"), &trusted),
+        "the user by SID"
+    );
+    assert!(
+        !lets_others_write_list("D:AI(A;OICIID;FA;;;BA)(A;OICIIOID;GA;;;CO)", &trusted),
+        "the system's own accounts"
+    );
 }
 
 #[test]

@@ -32,13 +32,8 @@ pub use sid::current_user_sid;
 
 use crate::{
     Found, Maker, Object, Owner, UserSid, is_owner_only_list, lets_others_write_list, owner_only_entries,
-    verbatim,
+    trusted_sids, verbatim,
 };
-
-/// Who may write in a folder without making it others': the system, the
-/// Administrators group, which may take any folder's ownership anyway, and
-/// the owner and creator-owner entries, which are the user's.
-const TRUSTED: [&str; 4] = ["SY", "BA", "OW", "CO"];
 
 /// The attributes a pipe is made with to be owner-only: `CreateNamedPipeW`'s
 /// last argument, or tokio's `create_with_security_attributes_raw`.
@@ -113,6 +108,16 @@ impl Maker for Native {
         }
     }
 
+    /// The access list given as it was made is not narrowed.
+    fn set_made(&self, _: &Path, _: &SecurityAttributes) -> io::Result<()> {
+        Ok(())
+    }
+
+    /// As the system makes folders: with the access it inherits.
+    fn make_above(&self, path: &Path) -> io::Result<()> {
+        std::fs::create_dir(path)
+    }
+
     fn make_file(&self, path: &Path, protection: &SecurityAttributes) -> io::Result<File> {
         let path = verbatim_wide(path)?;
         let share = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
@@ -138,7 +143,7 @@ impl Maker for Native {
 
     fn folder(&self, path: &Path, protection: &SecurityAttributes) -> io::Result<Found> {
         let (owner, list) = read::folder(&verbatim_wide(path)?)?;
-        let trusted: Vec<&str> = TRUSTED.into_iter().chain([protection.user.as_str()]).collect();
+        let trusted = trusted_sids(protection.user.as_str(), &protection.expected);
         Ok(Found {
             owner: protection.owner(owner.as_ref()),
             is_private: is_owner_only_list(&list, &protection.expected),
@@ -161,7 +166,7 @@ impl Maker for Native {
     }
 
     /// The folders above are not checked on Windows (ARCHITECTURE §9.1).
-    fn is_safe_above(&self, _: &Path) -> io::Result<bool> {
+    fn is_safe_from(&self, _: &Path) -> io::Result<bool> {
         Ok(true)
     }
 

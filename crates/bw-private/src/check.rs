@@ -65,38 +65,118 @@ pub fn is_owner_only_mode(mode: u32, requested: u32) -> bool {
     mode & 0o777 & !requested == 0
 }
 
-/// A Unix folder above the data folder keeps it from others when the user
-/// or root owns it (`is_trusted_owner`) and nobody else may write in it,
-/// unless it is sticky, as `/tmp` is: there others may add their own
-/// entries but not rename or remove another's.
-pub fn is_safe_above(is_trusted_owner: bool, mode: u32) -> bool {
-    const OTHERS_WRITE: u32 = 0o022;
-    const STICKY: u32 = 0o1000;
-    is_trusted_owner && (mode & OTHERS_WRITE == 0 || mode & STICKY != 0)
+/// What Unix says of a folder: its owner, its group and its mode.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UnixFolder {
+    pub uid: u32,
+    pub gid: u32,
+    pub mode: u32,
 }
 
-/// A Unix mode lets the group or others write.
-pub fn lets_others_write_mode(mode: u32) -> bool {
-    mode & 0o022 != 0
+/// A user, as the system's account database has it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Account {
+    pub name: String,
+    /// The user's primary group.
+    pub gid: u32,
+}
+
+/// A group, as the system's account database has it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Group {
+    pub name: String,
+    /// Its members by name; an account whose primary group it is is not
+    /// listed.
+    pub members: Vec<String>,
+}
+
+/// The system's account database. A lookup that fails, or finds no one,
+/// answers none.
+pub trait Accounts {
+    fn user(&self, uid: u32) -> Option<Account>;
+    fn group(&self, gid: u32) -> Option<Group>;
+}
+
+/// Root's uid, on every Unix.
+pub const ROOT: u32 = 0;
+
+/// A Unix folder's group is the user's own private group, as a umask of
+/// `002` expects: the folder is the user's (`user`, a uid), its group is
+/// the user's primary group, that group is named as the user is, and it
+/// has no member but the user. A lookup that fails says it is not. Another
+/// account whose primary group it is cannot be seen without reading every
+/// account, which this does not do.
+pub fn is_private_group(folder: UnixFolder, user: u32, accounts: &impl Accounts) -> bool {
+    if folder.uid != user {
+        return false;
+    }
+    let Some(account) = accounts.user(user) else {
+        return false;
+    };
+    if folder.gid != account.gid {
+        return false;
+    }
+    let Some(group) = accounts.group(folder.gid) else {
+        return false;
+    };
+    group.name == account.name && group.members.iter().all(|member| *member == account.name)
+}
+
+/// A Unix folder lets others write in it: anyone may, or its group may and
+/// that group is not the user's own private group ([`is_private_group`]).
+pub fn lets_others_write_unix(folder: UnixFolder, user: u32, accounts: &impl Accounts) -> bool {
+    const GROUP_WRITE: u32 = 0o020;
+    const OTHERS_WRITE: u32 = 0o002;
+    folder.mode & OTHERS_WRITE != 0
+        || (folder.mode & GROUP_WRITE != 0 && !is_private_group(folder, user, accounts))
+}
+
+/// A Unix folder above the data folder keeps it from others when the user
+/// (`user`, a uid) or root owns it and nobody else may write in it
+/// ([`lets_others_write_unix`]), unless it is sticky, as `/tmp` is: there
+/// others may add their own entries but not rename or remove another's.
+pub fn is_safe_above(folder: UnixFolder, user: u32, accounts: &impl Accounts) -> bool {
+    const STICKY: u32 = 0o1000;
+    let is_trusted_owner = folder.uid == ROOT || folder.uid == user;
+    is_trusted_owner && (folder.mode & STICKY != 0 || !lets_others_write_unix(folder, user, accounts))
+}
+
+/// Who may write in a Windows folder without making it others': the
+/// system, the Administrators group, which may take any folder's ownership
+/// anyway, and the owner and creator-owner entries, which are the user's.
+const TRUSTED: [&str; 4] = ["SY", "BA", "OW", "CO"];
+
+/// The SIDs a Windows folder's access list may let write without making it
+/// others': [`TRUSTED`]'s, the user's (`user`, as `S-1-5-…`), and each SID
+/// of `expected`, the system's own rendering of the owner-only list Bitwire
+/// built. The system writes some SIDs by an alias, such as the built-in
+/// Administrator's as `LA`, so the user's entry read back may not be
+/// written as `user` is; it is written as in `expected`.
+pub fn trusted_sids<'a>(user: &'a str, expected: &'a str) -> Vec<&'a str> {
+    let built = split(expected).map(|(_, entries)| entries).unwrap_or_default();
+    let sids = built.into_iter().filter_map(|entry| entry.split(';').nth(5));
+    TRUSTED.into_iter().chain([user]).chain(sids).collect()
 }
 
 /// A Windows access list read back, as SDDL, lets someone write in the
-/// folder, or in what it holds, who is not one of `trusted` (the user's
-/// SID, and the system's own accounts such as `SY`): an allowing entry for
-/// another SID, inherited only by what is in it (`IO`) or not, whose rights
-/// hold any right to change it. Rights it cannot read are taken as a right
-/// to write, and so is a list it cannot read.
+/// folder, or in what it holds, who is not one of `trusted`
+/// ([`trusted_sids`]): an allowing entry for another SID, inherited only by
+/// what is in it (`IO`) or not, whose rights hold any right to change it.
+/// Rights it cannot read are taken as a right to write, and so is a list it
+/// cannot read, and no list at all (`NO_ACCESS_CONTROL`), which lets
+/// everyone in.
 pub fn lets_others_write_list(read: &str, trusted: &[&str]) -> bool {
-    let Some((_, entries)) = split(read) else {
+    let Some((flags, entries)) = split(read) else {
         return true;
     };
-    entries.iter().any(|entry| {
-        let fields: Vec<&str> = entry.split(';').collect();
-        let [kind, _, rights, _, _, sid] = *fields.as_slice() else {
-            return true;
-        };
-        kind != "D" && kind != "OD" && !trusted.contains(&sid) && rights_write(rights)
-    })
+    flags.contains("NO_ACCESS_CONTROL")
+        || entries.iter().any(|entry| {
+            let fields: Vec<&str> = entry.split(';').collect();
+            let [kind, _, rights, _, _, sid] = *fields.as_slice() else {
+                return true;
+            };
+            kind != "D" && kind != "OD" && !trusted.contains(&sid) && rights_write(rights)
+        })
 }
 
 /// SDDL rights, as hex or as two-letter tokens, hold a right to write:

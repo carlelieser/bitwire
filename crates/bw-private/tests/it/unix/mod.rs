@@ -76,7 +76,7 @@ fn a_new_folder_is_owner_only() {
 }
 
 #[test]
-fn a_new_folder_has_its_mode_from_the_moment_it_is_made() {
+fn a_new_folder_is_owner_only_whatever_the_umask() {
     let umask = usual_umask();
     let dir = tempfile::tempdir().expect("temp dir");
     umask.set(0o100);
@@ -84,19 +84,39 @@ fn a_new_folder_has_its_mode_from_the_moment_it_is_made() {
 
     create_dir_private(&path).expect("make the folder");
 
-    assert_eq!(mode(&path), 0o600, "the mode was set after the folder was made");
+    assert_eq!(mode(&path), 0o700, "the umask took the owner's own access");
 }
 
 #[test]
-fn folders_missing_above_it_are_made_as_the_system_makes_them() {
-    let _umask = usual_umask();
+fn folders_missing_above_it_are_made_0755_whatever_the_umask() {
+    let umask = usual_umask();
     let dir = tempfile::tempdir().expect("temp dir");
-    let path = dir.path().join("above").join("data");
+    umask.set(0o077);
+    let above = dir.path().join("above");
 
-    create_dir_private(&path).expect("make the folders");
+    create_dir_private(&above.join("data")).expect("make the folders");
 
+    assert_eq!(mode(&above), 0o755);
+    assert_eq!(mode(&above.join("data")), 0o700);
+}
+
+/// A user whose group is their own commonly has the umask `002` (Fedora,
+/// Ubuntu): a folder made as the system makes folders would let that group
+/// write, and the start would refuse it.
+#[test]
+fn a_new_folder_under_umask_002_is_made_and_its_folders_above_closed() {
+    let umask = usual_umask();
+    let dir = tempfile::tempdir().expect("temp dir");
+    umask.set(0o002);
+    let local = dir.path().join(".local");
+    let path = local.join("share").join("bitwire");
+
+    let ensured = state_of(&path);
+
+    assert!(matches!(ensured, Ok(Folder::Made)), "{ensured:?}");
+    assert_eq!(mode(&local), 0o755);
+    assert_eq!(mode(&local.join("share")), 0o755);
     assert_eq!(mode(&path), 0o700);
-    assert_eq!(mode(&dir.path().join("above")), 0o755);
 }
 
 #[test]

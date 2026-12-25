@@ -3,10 +3,11 @@
 //! On Unix a folder is made with mode `0700` and a file with `0600`; on
 //! Windows each is made with a protected access list giving the user and
 //! SYSTEM full access ([`owner_only_entries`]). Nothing this crate makes is
-//! made private afterwards. A folder that was already there is repaired
-//! when it is the user's and refused when it is another user's; nothing is
-//! ever loosened; and what is made or repaired is read back and refused
-//! when the system did not keep it private.
+//! made private afterwards; a Unix folder is only given back afterwards
+//! what the umask took from its owner. A folder that was already there is
+//! repaired when it is the user's and refused when it is another user's;
+//! nothing is ever loosened; and what is made or repaired is read back and
+//! refused when the system did not keep it private.
 
 mod check;
 mod entries;
@@ -21,8 +22,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 pub use check::{
-    Found, Owner, Verdict, decide, is_owner_only_list, is_owner_only_mode, is_safe_above,
-    lets_others_write_list, lets_others_write_mode,
+    Account, Accounts, Found, Group, Owner, ROOT, UnixFolder, Verdict, decide, is_owner_only_list,
+    is_owner_only_mode, is_private_group, is_safe_above, lets_others_write_list, lets_others_write_unix,
+    trusted_sids,
 };
 pub use entries::{Access, Entry, Object, OwnerOnly, Trustee, UserSid, owner_only_entries};
 pub use long_path::{NotAbsolute, verbatim};
@@ -72,8 +74,8 @@ pub enum Refusal {
 }
 
 /// Makes the folder `path` owner-only, and any folder missing above it as
-/// the system makes folders. A folder already at `path` is left as it is:
-/// [`ensure_dir_private`] is the check before one is used.
+/// [`ensure_dir_private`] does. A folder already at `path` is left as it
+/// is: [`ensure_dir_private`] is the check before one is used.
 pub fn create_dir_private(path: &Path) -> io::Result<()> {
     create_dir_with(&Native, path)
 }
@@ -86,8 +88,14 @@ pub fn create_dir_private(path: &Path) -> io::Result<()> {
 /// ends in a link of another user's is refused; any other link is resolved
 /// once, and the folder it names is the one checked and returned. On Unix
 /// every folder above it must be the user's or root's and closed to
-/// others' writes, unless sticky, so nobody else can replace it later; on
-/// Windows the folders above are not checked.
+/// others' writes, unless sticky, so nobody else can replace it later; the
+/// folders already above are checked before anything is made, so nothing
+/// is made under one others could change. A folder missing above it is
+/// made `0755` and the folder itself `0700`, whatever the umask, and each
+/// is read back. A group that may write counts as others unless it is the
+/// user's own private group ([`is_private_group`]). On Windows the folders
+/// above are not checked, and those missing are made as the system makes
+/// folders.
 pub fn ensure_dir_private(path: &Path) -> Result<Ensured, Refusal> {
     ensure_dir_with(&Native, path)
 }
@@ -107,14 +115,19 @@ trait Maker {
 
     fn protection(&self, object: Object) -> io::Result<Self::Protection>;
     fn make_dir(&self, path: &Path, protection: &Self::Protection) -> io::Result<()>;
+    /// Gives the folder just made at `path` its full protection, which the
+    /// system may have narrowed as it made it (the umask).
+    fn set_made(&self, path: &Path, protection: &Self::Protection) -> io::Result<()>;
+    /// Makes one folder missing above the data folder, read back.
+    fn make_above(&self, path: &Path) -> io::Result<()>;
     fn make_file(&self, path: &Path, protection: &Self::Protection) -> io::Result<File>;
     /// The folder at `path`, a path with no link in it.
     fn folder(&self, path: &Path, protection: &Self::Protection) -> io::Result<Found>;
     /// The owner of the link at `path` itself; none when it is no link.
     fn link_owner(&self, path: &Path) -> io::Result<Option<Owner>>;
-    /// No folder above `path`, a path with no link in it, lets another user
-    /// replace what it holds.
-    fn is_safe_above(&self, path: &Path) -> io::Result<bool>;
+    /// Neither the folder `path`, a path with no link in it, nor any folder
+    /// above it lets another user replace what it holds.
+    fn is_safe_from(&self, path: &Path) -> io::Result<bool>;
     fn is_private_file(&self, file: &File, protection: &Self::Protection) -> io::Result<bool>;
     /// Makes the user's folder owner-only, keeping its owner and taking
     /// nothing from the user.
@@ -128,15 +141,19 @@ fn create_dir_with(maker: &impl Maker, path: &Path) -> io::Result<()> {
 
 fn ensure_dir_with(maker: &impl Maker, path: &Path) -> Result<Ensured, Refusal> {
     let protection = maker.protection(Object::Folder).map_err(Refusal::NotMade)?;
-    let is_new = make_new_dir(maker, path, &protection).map_err(Refusal::NotMade)?;
-    match maker.link_owner(path).map_err(Refusal::NotPrivate)? {
+    let path = std::path::absolute(path).map_err(Refusal::NotMade)?;
+    if let Some(above) = path.ancestors().skip(1).find(|above| above.is_dir()) {
+        is_safe_from(maker, above)?;
+    }
+    let is_new = make_new_dir(maker, &path, &protection).map_err(Refusal::NotMade)?;
+    match maker.link_owner(&path).map_err(Refusal::NotPrivate)? {
         None | Some(Owner::User) => {}
         Some(Owner::Other) => return Err(Refusal::ForeignOwner),
         Some(Owner::Missing) => return Err(Refusal::NotKept),
     }
     let path = std::fs::canonicalize(path).map_err(Refusal::NotPrivate)?;
-    if !maker.is_safe_above(&path).map_err(Refusal::NotPrivate)? {
-        return Err(Refusal::OthersCanChange);
+    if let Some(above) = path.parent() {
+        is_safe_from(maker, above)?;
     }
     let found = maker.folder(&path, &protection).map_err(Refusal::NotPrivate)?;
     let folder = match (decide(found), is_new) {
@@ -161,12 +178,40 @@ fn repair_with<M: Maker>(maker: &M, path: &Path, protection: &M::Protection) -> 
     }
 }
 
-/// Makes the folder; false when one was already there.
-fn make_new_dir<M: Maker>(maker: &M, path: &Path, protection: &M::Protection) -> io::Result<bool> {
-    if let Some(above) = path.parent() {
-        std::fs::create_dir_all(above)?;
+/// Refused when `folder`, or a folder above it, lets others replace what
+/// it holds; `folder` is resolved first, as the folder is.
+fn is_safe_from(maker: &impl Maker, folder: &Path) -> Result<(), Refusal> {
+    let folder = std::fs::canonicalize(folder).map_err(Refusal::NotPrivate)?;
+    if maker.is_safe_from(&folder).map_err(Refusal::NotPrivate)? {
+        Ok(())
+    } else {
+        Err(Refusal::OthersCanChange)
     }
-    match maker.make_dir(path, protection) {
+}
+
+/// Makes the folder, and the folders missing above it; false when one was
+/// already there.
+fn make_new_dir<M: Maker>(maker: &M, path: &Path, protection: &M::Protection) -> io::Result<bool> {
+    let missing: Vec<&Path> = path
+        .ancestors()
+        .skip(1)
+        .take_while(|above| !above.as_os_str().is_empty() && !above.exists())
+        .collect();
+    for above in missing.into_iter().rev() {
+        // One made meanwhile, not by this call, is checked with the rest
+        // once the folder is made.
+        is_made(maker.make_above(above), above)?;
+    }
+    if !is_made(maker.make_dir(path, protection), path)? {
+        return Ok(false);
+    }
+    maker.set_made(path, protection)?;
+    Ok(true)
+}
+
+/// Whether a call made the folder at `path`; false when one was there.
+fn is_made(made: io::Result<()>, path: &Path) -> io::Result<bool> {
+    match made {
         Ok(()) => Ok(true),
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists && path.is_dir() => Ok(false),
         Err(error) => Err(error),
