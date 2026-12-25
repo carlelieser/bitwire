@@ -129,8 +129,7 @@ fn url_of(argument: &str, is_refused_drive: &dyn Fn(char) -> bool) -> Option<Url
 /// spaces, which Windows drops.
 pub fn is_device_name(path: &str) -> bool {
     let last = path.rsplit(['/', '\\']).next().unwrap_or(path);
-    let trimmed = last.trim_end_matches(['.', ' ']);
-    let stem = trimmed.split('.').next().unwrap_or(trimmed).trim_end_matches(' ');
+    let stem = last.split('.').next().unwrap_or(last).trim_end_matches(' ');
     let upper = stem.to_uppercase();
     DEVICE_NAMES.contains(&upper.as_str())
 }
