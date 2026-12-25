@@ -157,5 +157,13 @@ fn running_setup_again_raises_the_main_window_and_tells_it_to_run_the_flow() {
 
     run_setup_again(app.handle(), &Activation::by(Trigger::Menu)).expect("run setup again");
 
-    assert_eq!((activator.told(), heard.load(Ordering::SeqCst)), (vec![Told::Focused { window: "main".to_owned() }], true));
+    assert_eq!(
+        (activator.told(), heard.load(Ordering::SeqCst)),
+        (
+            vec![Told::Focused {
+                window: "main".to_owned()
+            }],
+            true
+        )
+    );
 }
