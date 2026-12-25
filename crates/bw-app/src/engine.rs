@@ -19,6 +19,7 @@ use crate::checkpoint::{self, Checkpointer};
 use crate::contexts::Contexts;
 use crate::gateway::Gateway;
 use crate::jobs::Jobs;
+use crate::link_logins::Logins;
 use crate::owed_work::finish_owed_work;
 use crate::removals::Removals;
 use crate::settings::{Layers, LiveSettings};
@@ -127,10 +128,12 @@ impl Engine {
             removals: Removals::default(),
             owed_at_start: started.owed,
             announcing: Arc::new(Announcing::new(ports.trackers)),
+            logins: Logins::new(),
         };
         let core = Arc::new(Core::new(shared, kick));
         let warnings = started.warnings.into_iter();
         warnings.for_each(|warning| drop(core.warnings.send(warning)));
+        link_logins::at_start(&core.shared).await?;
         run_beside(&core, kicks, default_queue);
         core.kick();
         Ok(Self { core, default_queue })
@@ -251,12 +254,12 @@ impl Core {
     }
 }
 
-/// Starts the tasks that run beside the engine's calls: linking logins,
-/// scheduling on each kick, checkpointing, and the retention pass.
+/// Starts the tasks that run beside the engine's calls: scheduling on each
+/// kick, the retention pass, checkpointing, and retrying an owed scrub.
 fn run_beside(core: &Arc<Core>, kicks: mpsc::UnboundedReceiver<()>, default_queue: QueueId) {
-    tokio::spawn(link_logins::on_open(Arc::downgrade(core)));
     tokio::spawn(schedule::on_kick(Arc::downgrade(core), kicks));
     tokio::spawn(retention::run(Arc::downgrade(core), default_queue));
     let interval = core.shared.settings.get().checkpoint_interval;
     tokio::spawn(checkpoint::run(Arc::downgrade(core), interval));
+    tokio::spawn(link_logins::scrub::run(Arc::downgrade(core), interval));
 }

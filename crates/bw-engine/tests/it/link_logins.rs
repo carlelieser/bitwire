@@ -1,13 +1,16 @@
 //! A job stored before a link's login moved into its credentials, read
 //! from a database the previous schema wrote: the engine moves the login
-//! into the job's sealed context as it opens, and the link loses it. While
-//! the credential store does not answer, the login stays only in the link
-//! where it was, no view or event shows it, and nothing is sent; once the
-//! store answers, a retry moves it and signs in. The clock never moves;
-//! each server sees one job's requests one after another, as a single
-//! connection sends them.
+//! into the job's sealed context before its start returns, and the link
+//! loses it, in the store's files and in the copy taken before the
+//! migration (A-164). While the credential store does not answer, the
+//! login stays only in the link where it was, no view or event shows it,
+//! and nothing is sent; once the store answers, a retry moves it and signs
+//! in. The clock moves only where a test moves it; each server sees one
+//! job's requests one after another, as a single connection sends them.
 
+mod at_start;
 mod fixture;
+mod scrub_owed;
 
 use std::sync::Arc;
 
@@ -30,9 +33,12 @@ async fn a_stored_link_login_moves_into_the_credentials_once_at_open() {
 
     let opened = Opened::start(data.path(), folder.path(), &credentials).await;
 
-    opened.moved().await;
+    let moved = opened.engine.job(JOB).await.expect("job");
+    assert!(!moved.input.has_login(), "moved before the start returns");
     assert!(server.requests().is_empty(), "moved at open, with no attempt");
     assert_not_stored(data.path());
+    assert_eq!(opened.mark().await, None, "no scrub is owed");
+    assert_eq!(opened.engine.login_warnings(), Vec::new());
     opened.engine.resume(JOB).await.expect("resume");
     assert_eq!(opened.ended().await, State::Complete);
     let job = opened.engine.job(JOB).await.expect("job");

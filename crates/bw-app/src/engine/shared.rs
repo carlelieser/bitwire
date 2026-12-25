@@ -12,6 +12,7 @@ use crate::checkpoint::Checkpointer;
 use crate::contexts::Contexts;
 use crate::gateway::Gateway;
 use crate::jobs::Jobs;
+use crate::link_logins::Logins;
 use crate::owed_work::OwedAtStart;
 use crate::removals::Removals;
 use crate::settings::LiveSettings;
@@ -47,6 +48,8 @@ pub(crate) struct Shared {
     pub announcing: Arc<Announcing>,
     /// What this start did with the file work removals still owed.
     pub owed_at_start: OwedAtStart,
+    /// The logins stored links held: those left, and the scrub owed.
+    pub logins: Logins,
 }
 
 impl Shared {

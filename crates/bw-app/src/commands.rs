@@ -13,7 +13,7 @@ use bw_core::torrent::PieceSet;
 
 use crate::bulk::{self, Bulk};
 use crate::jobs::{self, Change};
-use crate::{AppError, Engine};
+use crate::{AppError, Engine, link_logins};
 
 /// The command `refresh_source` serves, as its refusals name it.
 const COMMAND: &str = "job.refreshSource";
@@ -111,14 +111,16 @@ impl Engine {
                 .into_iter()
                 .map(|(_, write)| write)
                 .chain([StateWrite::DeleteLastResponse(id)])
+                .chain(had_login.then(link_logins::scrub::owed_mark))
                 .collect(),
             notes: Vec::new(),
         };
         let job = self.core.shared.jobs.apply_change(id, change).await?;
         if had_login {
-            // The old link with its login stays in the store's files until
-            // they are overwritten, as a forgotten job's does.
-            self.core.shared.jobs.state.purge().await?;
+            // The old link with its login stays in the store's files, and
+            // in the copies taken before migrations, until they are
+            // overwritten (A-164).
+            link_logins::scrub::settle_or_owe(&self.core.shared).await;
         }
         self.core.kick();
         Ok(job)
