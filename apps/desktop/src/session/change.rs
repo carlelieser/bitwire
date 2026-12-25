@@ -9,11 +9,20 @@ use crate::tray::{Tray, face::Link};
 /// A [`Change`] of the session, told to every window.
 const ENGINE_STATE: &str = "engine-state";
 
+/// What a window is told of the open session: the engine's hello, and the
+/// connection's generation (ARCHITECTURE §10.1).
+#[derive(Clone, Serialize)]
+pub struct SessionInfo {
+    #[serde(flatten)]
+    pub info: EngineInfo,
+    pub generation: u64,
+}
+
 #[derive(Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub(super) enum Change {
     Connected {
-        info: EngineInfo,
+        info: SessionInfo,
     },
     Restarting,
     Stopped,

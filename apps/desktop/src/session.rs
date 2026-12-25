@@ -7,9 +7,9 @@ use serde::Serialize;
 use serde_json::Value;
 use tauri::async_runtime::JoinHandle;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
-use tokio::sync::{Mutex, MutexGuard};
+use tokio::sync::Mutex;
 
-use crate::call_failure::CallFailure;
+use crate::call_failure::Rejection;
 use crate::link::{self, EngineInfo, Failure, Folders};
 use crate::tray::{self, Tray, face::Link};
 use crate::update;
@@ -20,8 +20,9 @@ mod change;
 mod slot;
 
 pub use calls::{call, request, settings};
+pub use change::SessionInfo;
 use change::{Change, announce};
-pub use slot::{OnClient, Slot};
+pub use slot::{Held, OnClient, Slot};
 
 /// Each engine notification, as `{ method, params }`.
 const ENGINE_EVENT: &str = "engine-event";
@@ -80,10 +81,13 @@ impl Drop for Session {
 pub async fn engine_connect<R: Runtime>(
     app: AppHandle<R>,
     state: State<'_, Connection>,
-) -> Result<EngineInfo, Failure> {
+) -> Result<SessionInfo, Failure> {
     let mut session = state.session.lock().await;
-    if let Some(session) = &*session {
-        return Ok(session.info.clone());
+    if let Some(open) = &*session {
+        return Ok(SessionInfo {
+            info: open.info.clone(),
+            generation: state.session.generation(),
+        });
     }
     // Before anything uses the engine it would replace. A failure shows as
     // the update's status; this version still works.
@@ -98,11 +102,11 @@ pub async fn engine_connect<R: Runtime>(
 
 /// Stops the engine, if one runs, and starts it again.
 #[tauri::command]
-pub async fn engine_restart<R: Runtime>(app: AppHandle<R>) -> Result<EngineInfo, Failure> {
+pub async fn engine_restart<R: Runtime>(app: AppHandle<R>) -> Result<SessionInfo, Failure> {
     restart(&app).await
 }
 
-pub async fn restart<R: Runtime>(app: &AppHandle<R>) -> Result<EngineInfo, Failure> {
+pub async fn restart<R: Runtime>(app: &AppHandle<R>) -> Result<SessionInfo, Failure> {
     let connection = app.state::<Connection>();
     let mut session = connection.session.lock().await;
     announce(app, Change::Restarting);
@@ -126,7 +130,7 @@ pub async fn restart<R: Runtime>(app: &AppHandle<R>) -> Result<EngineInfo, Failu
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DefaultStart {
-    info: EngineInfo,
+    info: SessionInfo,
     /// The name `config.toml` was given, in its own folder.
     saved_as: String,
 }
@@ -200,8 +204,8 @@ pub async fn engine_call<R: Runtime>(
     app: AppHandle<R>,
     method: String,
     params: Value,
-) -> Result<Value, CallFailure> {
-    request(&app, &method, params).await
+) -> Result<Value, Rejection> {
+    calls::window_request(&app, &method, params).await
 }
 
 pub fn folders() -> Result<Folders, String> {
@@ -214,23 +218,29 @@ pub fn data_dir() -> Result<std::path::PathBuf, String> {
 
 async fn open<R: Runtime>(
     app: &AppHandle<R>,
-    session: &mut MutexGuard<'_, Option<Session>>,
-) -> Result<EngineInfo, Failure> {
+    session: &mut Held<'_, Session>,
+) -> Result<SessionInfo, Failure> {
     let folders = app.state::<Connection>().folders()?;
     let data_dir = folders.data.clone();
     let (client, info, engine) = link::open_owned(&folders, &link::engine_binary()).await?;
     let events = link::open_events(&data_dir).await?;
     *app.state::<Connection>().engine.lock().await = engine;
-    **session = Some(Session {
+    let opened = Session {
         client: Arc::new(client),
         info: info.clone(),
         events: tauri::async_runtime::spawn(forward(app.clone(), events)),
         tray: tauri::async_runtime::spawn(tray::follow(app.clone(), data_dir)),
-    });
-    announce(app, Change::Connected { info: info.clone() });
+    };
+    let joined = session
+        .open(opened, |generation| {
+            let joined = SessionInfo { info, generation };
+            announce(app, Change::Connected { info: joined.clone() });
+            joined
+        })
+        .await;
     tauri::async_runtime::spawn(learn_settings(app.clone()));
     notify::on_engine_connected(app);
-    Ok(info)
+    Ok(joined)
 }
 
 /// The settings the shell itself follows; `settings.changed` keeps them current.
@@ -257,7 +267,7 @@ async fn forward<R: Runtime>(app: AppHandle<R>, events: Client) {
     close(&app, &mut app.state::<Connection>().session.lock().await);
 }
 
-fn close<R: Runtime>(app: &AppHandle<R>, session: &mut MutexGuard<'_, Option<Session>>) {
+fn close<R: Runtime>(app: &AppHandle<R>, session: &mut Held<'_, Session>) {
     if session.take().is_some() {
         announce(app, Change::Stopped);
     }

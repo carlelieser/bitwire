@@ -24,6 +24,15 @@ pub enum CallFailure {
     TooLarge { bytes: u64, limit: u64 },
 }
 
+/// What a window is told of its failed call: the failure, and the generation
+/// of the connection the call was sent on (ARCHITECTURE §10.1).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Rejection {
+    #[serde(flatten)]
+    pub failure: CallFailure,
+    pub generation: u64,
+}
+
 impl CallFailure {
     /// The engine has nothing under the id the call named, as a job removed since.
     pub fn is_not_found(&self) -> bool {
