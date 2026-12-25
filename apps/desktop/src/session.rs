@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use bw_core::ports::ClockPort;
 use bw_rpc_client::Client;
 use serde_json::Value;
 use tauri::async_runtime::JoinHandle;
@@ -24,6 +25,7 @@ mod restarting;
 mod slot;
 mod starting;
 mod stopping;
+mod stops;
 
 pub use calls::{call, request, settings};
 use change::{Change, announce};
@@ -35,6 +37,8 @@ pub use restarting::{restart, stop, update, update_from};
 pub use slot::{Held, OnClient, Slot};
 pub use starting::{LinkStart, StartEngine, Starting};
 pub use stopping::{LinkStop, StopEngine, Stopping};
+use stops::ended;
+pub use stops::{EndedBy, KeepsStopping};
 
 use learning::learn_settings;
 
@@ -52,6 +56,9 @@ pub struct Connection {
     restarts: Restarts,
     /// What every window was last told of the session.
     current: Current,
+    /// The shell's monotonic clock, which times how long a session stayed
+    /// connected (#604).
+    clock: Arc<dyn ClockPort>,
 }
 
 impl Connection {
@@ -79,6 +86,7 @@ impl Connection {
             stopper,
             restarts: Restarts::default(),
             current: Current::default(),
+            clock: Arc::new(link::TokioClock),
         }
     }
 
@@ -236,9 +244,12 @@ fn numbered(connection: &Connection, failure: Failure) -> StartFailed {
     StartFailed {
         failure,
         generation: connection.session.generation(),
+        stops: None,
     }
 }
 
+/// Ends the session for a stop that was asked for, which does not count
+/// toward Start failed.
 fn close<R: Runtime>(app: &AppHandle<R>, session: &mut Held<'_, Session>) {
     if session.take().is_some() {
         announce(app, Change::Stopped);

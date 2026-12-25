@@ -1,7 +1,13 @@
 // The engine connection states from FEATURES §5 "Engine connection".
 
 import { message } from "../i18n";
-import type { EngineInfo, EngineTransport, FailureReason } from "./transport";
+import type { EndedBy, EngineInfo, EngineTransport, FailureReason, KeepsStopping } from "./transport";
+
+/** Why the engine did not start: the shell's cause and reason, and for an engine that keeps stopping, how its last session ended. */
+export interface Failure extends KeepsStopping {
+  cause: string;
+  reason?: FailureReason;
+}
 
 export type Connection =
   | { kind: "connecting"; since: number }
@@ -10,7 +16,7 @@ export type Connection =
   | { kind: "stopped" }
   | { kind: "restarting" }
   /** `generation`: the shell's number for this Start failed, the last connection's it opened (#433); **Start with default settings** sends it back (#462). */
-  | { kind: "failed"; cause: string; reason?: FailureReason; generation?: number };
+  | ({ kind: "failed"; generation?: number } & Failure);
 
 /** Below this, connecting shows nothing beyond the window. */
 export const STARTING_AFTER_MS = 300;
@@ -67,8 +73,12 @@ function notOpen(error: unknown, newest: number): Connection {
   return isStopped ? { kind: "stopped" } : { kind: "failed", ...failureOf(error), generation: generationOf(error) ?? newest };
 }
 
-/** The shell answers a refused start with `{ cause, reason }`; anything else has only a cause. */
-export function failureOf(error: unknown): { cause: string; reason?: FailureReason } {
+/** The shell answers a refused start with `{ cause, reason }`, and an engine that keeps stopping with `{ reason, endedBy, hasCrashReport }` and no cause; anything else has only a cause. */
+export function failureOf(error: unknown): Failure {
+  if (typeof error === "object" && error !== null && Reflect.get(error, "reason") === "engineKeepsStopping") {
+    const endedBy = Reflect.get(error, "endedBy") as EndedBy | undefined;
+    return { cause: "", reason: "engineKeepsStopping", endedBy, hasCrashReport: Reflect.get(error, "hasCrashReport") === true };
+  }
   if (typeof error === "object" && error !== null && "cause" in error && typeof error.cause === "string" && error.cause.length > 0) {
     const reason = "reason" in error ? (error.reason as FailureReason) : undefined;
     return { cause: error.cause, reason };

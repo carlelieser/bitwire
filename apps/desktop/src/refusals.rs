@@ -1,9 +1,10 @@
 //! The files a start was given which Bitwire didn't open (FEATURES F-1.3):
-//! those on another host, and lists with no link in them. Their names wait
-//! for a window the person can see, which tells them about each: the add
-//! dialog's own window when the dialog opens there, else the main window. A
-//! name is the file's own last component, shown to the person only and
-//! never written to a log line.
+//! those on another host, lists with no link in them, and files whose path
+//! isn't valid text. They wait for a window the person can see, which tells
+//! them about each: the add dialog's own window when the dialog opens there,
+//! else the main window. A name is the file's own last component, shown to
+//! the person only and never written to a log line; a file whose path isn't
+//! valid text is only counted (P-151).
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -15,30 +16,41 @@ pub const START_REFUSED: &str = "start-refused";
 /// What the shell tells a window when names of empty lists wait.
 pub const START_EMPTY: &str = "start-empty";
 
-/// Names no window has taken yet.
-#[derive(Default)]
-struct Names(Mutex<Vec<String>>);
+/// What the shell tells a window when counts of files whose path isn't
+/// valid text wait.
+pub const START_NOT_UNICODE: &str = "start-not-unicode";
 
-impl Names {
-    fn names(&self) -> MutexGuard<'_, Vec<String>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
-    }
+/// What no window has taken yet.
+struct Held<T>(Mutex<Vec<T>>);
 
-    fn push(&self, names: Vec<String>) {
-        self.names().extend(names);
-    }
-
-    fn take(&self) -> Vec<String> {
-        std::mem::take(&mut *self.names())
+impl<T> Default for Held<T> {
+    fn default() -> Self {
+        Self(Mutex::default())
     }
 }
 
-/// The names no window has taken yet: of files on another host, and of
-/// lists with no link.
+impl<T> Held<T> {
+    fn held(&self) -> MutexGuard<'_, Vec<T>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn push(&self, items: impl IntoIterator<Item = T>) {
+        self.held().extend(items);
+    }
+
+    fn take(&self) -> Vec<T> {
+        std::mem::take(&mut *self.held())
+    }
+}
+
+/// What no window has taken yet: the names of files on another host and of
+/// lists with no link, and how many files of each start or drop had a path
+/// that isn't valid text.
 #[derive(Default)]
 pub struct Refusals {
-    other_host: Names,
-    empty: Names,
+    other_host: Held<String>,
+    empty: Held<String>,
+    not_unicode: Held<usize>,
 }
 
 impl Refusals {
@@ -58,6 +70,16 @@ impl Refusals {
     /// Every name of a list with no link waiting; none waits after.
     pub fn take_empty(&self) -> Vec<String> {
         self.empty.take()
+    }
+
+    /// One start's or drop's count, which the person is told in one toast.
+    pub fn push_not_unicode(&self, count: usize) {
+        self.not_unicode.push([count]);
+    }
+
+    /// Every count waiting, one per start or drop; none waits after.
+    pub fn take_not_unicode(&self) -> Vec<usize> {
+        self.not_unicode.take()
     }
 }
 
@@ -81,6 +103,16 @@ pub fn tell_empty<R: Runtime>(app: &AppHandle<R>, names: Vec<String>, window: &s
     app.emit_to(window, START_EMPTY, ())
 }
 
+/// [`tell`], for how many files of one start or drop had a path that isn't
+/// valid text.
+pub fn tell_not_unicode<R: Runtime>(app: &AppHandle<R>, count: usize, window: &str) -> tauri::Result<()> {
+    if count == 0 {
+        return Ok(());
+    }
+    app.state::<Refusals>().push_not_unicode(count);
+    app.emit_to(window, START_NOT_UNICODE, ())
+}
+
 /// The names waiting, for the window that shows them.
 #[tauri::command]
 pub fn take_start_refusals(app: AppHandle) -> Vec<String> {
@@ -91,4 +123,11 @@ pub fn take_start_refusals(app: AppHandle) -> Vec<String> {
 #[tauri::command]
 pub fn take_start_empty(app: AppHandle) -> Vec<String> {
     app.state::<Refusals>().take_empty()
+}
+
+/// The counts of files whose path isn't valid text waiting, one per start
+/// or drop, for the window that shows them.
+#[tauri::command]
+pub fn take_start_not_unicode(app: AppHandle) -> Vec<usize> {
+    app.state::<Refusals>().take_not_unicode()
 }

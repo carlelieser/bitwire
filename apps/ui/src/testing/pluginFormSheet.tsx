@@ -69,7 +69,7 @@ export function open(raw: Parameters<typeof formOf>[0] = EVERY_TYPE, pluginName 
     onEffects: () => undefined,
     onSent: () => void (closes += 1),
   });
-  render(() => <PluginFormSheet pluginName={pluginName} title={form.title} message={form.message} submitLabel={form.submit} session={session} idPrefix="t" chooseFolder={async () => "/Users/ada/Downloads"} onClose={() => void (closes += 1)} />);
+  render(() => <PluginFormSheet pluginName={pluginName} title={form.title} message={form.message} submitLabel={form.submit} session={session} idPrefix="t" chooseFolder={async () => ({ kind: "chosen", path: "/Users/ada/Downloads" })} onClose={() => void (closes += 1)} />);
   settle();
   return { plugins, scheduler, sends, session, closes: () => closes };
 }

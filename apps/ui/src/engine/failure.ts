@@ -3,8 +3,8 @@
 import type { ToastQueue } from "../components/toasts";
 import { message, sentence, type Sentence } from "../i18n";
 import type { DefaultStart, Shell } from "../shell";
-import { failureOf } from "./connection";
-import type { FailureReason } from "./transport";
+import { type Failure, failureOf } from "./connection";
+import type { EndedBy, FailureReason } from "./transport";
 
 export type StartAction = "restart" | "startWithDefaultSettings" | "checkForUpdates";
 
@@ -29,6 +29,26 @@ const OFFERED: Readonly<Partial<Record<FailureReason, readonly StartAction[]>>> 
 export function startActions(reason: FailureReason | undefined): StartActionSpec[] {
   const offered = (reason === undefined ? undefined : OFFERED[reason]) ?? ["restart"];
   return offered.map((id) => ({ id, label: LABELS[id]() }));
+}
+
+/** The cause in one sentence: the shell's, or the catalogue's for an engine that keeps stopping, which has none (P-152). */
+export function failureMessage(failure: Failure): string {
+  if (failure.reason !== "engineKeepsStopping") {
+    return failure.cause;
+  }
+  return message(failure.hasCrashReport === true ? "engine-keeps-stopping-crash-report" : "engine-keeps-stopping");
+}
+
+/** The detail line under an engine that keeps stopping: how its last session ended, for whoever the person asks for help; none when the shell could not tell (P-152). */
+export function lastStop(endedBy: EndedBy | undefined): Sentence | undefined {
+  if (endedBy?.kind === "exit") {
+    // A string, so the code shows as the system gives it, with no grouping.
+    return sentence("engine-last-stop-exit", { code: String(endedBy.code) });
+  }
+  if (endedBy?.kind === "signal") {
+    return sentence("engine-last-stop-signal", { signal: endedBy.signal });
+  }
+  return undefined;
 }
 
 export function defaultSettingsMessage(file: string): Sentence {

@@ -6,8 +6,10 @@ import "./pluginSettings.css";
 import { Puzzle } from "lucide-solid";
 import { createSignal, For, Match, Show, Switch as Branch } from "solid-js";
 
-import { Button, FieldMessage, InlineAlert, Switch } from "../../components";
+import { Button, FieldMessage, InlineAlert, Switch, toasts } from "../../components";
 import { endSentence } from "../../engine/errors";
+import { message } from "../../i18n";
+import type { Picked } from "../../shell";
 import type { Plugins } from "../context";
 import type { PluginEntry } from "../contributions";
 import { pluginReason } from "../pluginText";
@@ -18,7 +20,7 @@ import { statusRow } from "./rows";
 
 export interface PluginListProps {
   plugins: Plugins;
-  choosePackage: () => Promise<string | null>;
+  choosePackage: () => Promise<Picked | null>;
   onOpen: (pluginId: string) => void;
   toggle: ReturnType<typeof createToggle>;
 }
@@ -64,7 +66,7 @@ function Row(props: { plugins: Plugins; entry: PluginEntry; toggle: ReturnType<t
 }
 
 /** **Install from file…**: the chosen package is read with `plugin.inspect` and reviewed; nothing installs until **Install**. */
-function InstallButton(props: { plugins: Plugins; choosePackage: () => Promise<string | null> }) {
+function InstallButton(props: { plugins: Plugins; choosePackage: () => Promise<Picked | null> }) {
   const [isBusy, setBusy] = createSignal(false);
   const [problem, setProblem] = createSignal<string>();
   const [reviewing, setReviewing] = createSignal<{ path: string; review: PluginInspectResult }>();
@@ -83,10 +85,7 @@ function InstallButton(props: { plugins: Plugins; choosePackage: () => Promise<s
     setBusy(true);
     setProblem(undefined);
     try {
-      const path = await props.choosePackage();
-      if (path !== null) {
-        await inspect(path);
-      }
+      await readPicked(await props.choosePackage(), inspect);
     } finally {
       setBusy(false);
     }
@@ -102,6 +101,15 @@ function InstallButton(props: { plugins: Plugins; choosePackage: () => Promise<s
       </Show>
     </div>
   );
+}
+
+/** A chosen package is read; one whose path isn't valid text is told in a toast and never read (#617, P-151). */
+async function readPicked(picked: Picked | null, inspect: (path: string) => Promise<void>): Promise<void> {
+  if (picked?.kind === "chosen") {
+    await inspect(picked.path);
+  } else if (picked?.kind === "not_unicode") {
+    toasts.show({ message: message("plugins-package-not-unicode", { count: 1 }) });
+  }
 }
 
 export function PluginList(props: PluginListProps) {

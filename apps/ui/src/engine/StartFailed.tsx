@@ -5,7 +5,7 @@ import { message } from "../i18n";
 import type { Shell } from "../shell";
 import { canCheck, createUpdates, resultText } from "../update/status";
 import type { Connection } from "./connection";
-import { startActions, type StartAction, startWithDefaultSettings } from "./failure";
+import { failureMessage, lastStop, startActions, type StartAction, startWithDefaultSettings } from "./failure";
 
 export type FailedConnection = Extract<Connection, { kind: "failed" }>;
 
@@ -35,8 +35,15 @@ export function StartFailed(props: { failure: FailedConnection; shell: Shell; on
       <h1 class="title">{isNewerData() ? <Value>{props.failure.cause}</Value> : message("engine-start-failed-title")}</h1>
       <Show when={!isNewerData()}>
         <p>
-          <Value>{props.failure.cause}</Value>
+          <Cause failure={props.failure} />
         </p>
+      </Show>
+      <Show when={lastStop(props.failure.endedBy)}>
+        {(line) => (
+          <p>
+            <Prose text={line()} />
+          </p>
+        )}
       </Show>
       <Show when={refusal()}>
         {(why) => (
@@ -65,6 +72,15 @@ export function StartFailed(props: { failure: FailedConnection; shell: Shell; on
         </Show>
       </div>
     </div>
+  );
+}
+
+/** The shell's cause, as a value; for an engine that keeps stopping, which has none, the catalogue's sentence. */
+function Cause(props: { failure: FailedConnection }) {
+  return (
+    <Show when={props.failure.reason === "engineKeepsStopping"} fallback={<Value>{props.failure.cause}</Value>}>
+      {failureMessage(props.failure)}
+    </Show>
   );
 }
 

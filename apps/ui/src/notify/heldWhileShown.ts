@@ -4,15 +4,15 @@
 
 import { onWindowShown } from "./windowShown";
 
-interface Source {
+interface Source<Item> {
   /** The shell tells that something waits. */
   listen(listener: () => void): () => void;
   /** What waits; nothing waits afterwards. */
-  take(): Promise<string[]>;
+  take(): Promise<Item[]>;
 }
 
 /** Calls `show` with what waits: as the window starts, when the shell tells, and when the window is shown, each only while it is visible. */
-export function followHeldWhileShown(source: Source, show: (items: string[]) => void): () => void {
+export function followHeldWhileShown<Item>(source: Source<Item>, show: (items: Item[]) => void): () => void {
   const take = () => {
     if (document.visibilityState === "visible") {
       void source.take().then((items) => items.length > 0 && show(items));

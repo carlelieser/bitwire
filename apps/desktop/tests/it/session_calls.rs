@@ -28,6 +28,14 @@ impl OnClient for Open {
     }
 }
 
+/// What a call does with a session that ended: nothing.
+pub(crate) async fn dropped(_: Open) {}
+
+/// Marks that a call ended its session.
+pub(crate) async fn marked(ended: &std::cell::Cell<bool>) {
+    ended.set(true);
+}
+
 pub(crate) fn connection() -> (Arc<Client>, DuplexStream) {
     let (client, engine) = tokio::io::duplex(64 * 1024);
     (Arc::new(Client::over(client)), engine)
@@ -63,7 +71,7 @@ async fn a_call_waiting_for_its_reply_holds_up_no_later_call() {
     let slot = Slot::default();
     let (client, mut engine) = connection();
     opened(&slot, &client).await;
-    let mut slow = Box::pin(slot.call("job.previewNames", json!({}), drop));
+    let mut slow = Box::pin(slot.call("job.previewNames", json!({}), dropped));
     let not_yet = tokio::time::timeout(LONG, &mut slow).await;
     assert!(
         not_yet.is_err(),
@@ -71,7 +79,7 @@ async fn a_call_waiting_for_its_reply_holds_up_no_later_call() {
     );
     let slow_asked = request(&mut engine).await;
 
-    let fast = slot.call("job.pause", json!({}), drop);
+    let fast = slot.call("job.pause", json!({}), dropped);
     let engine_side = async {
         let fast_asked = request(&mut engine).await;
         answer(&mut engine, &fast_asked, json!("fast")).await;
@@ -91,7 +99,7 @@ async fn a_call_still_waiting_when_a_new_session_opens_fails_and_leaves_the_new_
     let (new, _new_engine) = connection();
     opened(&slot, &old).await;
     let ended = std::cell::Cell::new(false);
-    let mut waiting = Box::pin(slot.call("job.list", json!({}), |_| ended.set(true)));
+    let mut waiting = Box::pin(slot.call("job.list", json!({}), |_| marked(&ended)));
     let not_yet = tokio::time::timeout(LONG, &mut waiting).await;
     assert!(not_yet.is_err(), "the call ended before its connection did");
     request(&mut old_engine).await;
@@ -122,7 +130,7 @@ async fn a_call_made_while_a_session_opens_waits_for_it_and_is_sent_on_it() {
     let (new, mut new_engine) = connection();
     opened(&slot, &old).await;
     let mut held = slot.lock().await;
-    let mut calling = Box::pin(slot.call("job.pause", json!({}), drop));
+    let mut calling = Box::pin(slot.call("job.pause", json!({}), dropped));
     let not_yet = tokio::time::timeout(LONG, &mut calling).await;
     assert!(not_yet.is_err(), "the call went ahead of the opening session");
 
@@ -149,7 +157,7 @@ async fn a_call_whose_connection_breaks_ends_its_own_session() {
     let (client, mut engine) = connection();
     opened(&slot, &client).await;
     let ended = std::cell::Cell::new(false);
-    let calling = slot.call("job.list", json!({}), |_| ended.set(true));
+    let calling = slot.call("job.list", json!({}), |_| marked(&ended));
     let engine_side = async {
         request(&mut engine).await;
         drop(engine);
@@ -182,7 +190,7 @@ async fn sent_on_first(slot: &Arc<Slot<Open>>) -> (Returned, DuplexStream) {
     let (result, returned) = oneshot::channel();
     let calling = Arc::clone(slot);
     tokio::spawn(async move {
-        drop(result.send(calling.call("job.list", json!({}), drop).await));
+        drop(result.send(calling.call("job.list", json!({}), dropped).await));
     });
     request(&mut old_engine).await;
     (returned, old_engine)
@@ -249,12 +257,12 @@ async fn a_call_whose_connection_broke_during_a_restart_fails_before_the_new_ses
 #[tokio::test(start_paused = true)]
 async fn a_call_with_no_session_open_fails_with_the_last_generation_opened() {
     let slot = Slot::default();
-    let before = slot.call("job.list", json!({}), drop).await;
+    let before = slot.call("job.list", json!({}), dropped).await;
     let (client, _engine) = connection();
     opened(&slot, &client).await;
     drop(slot.lock().await.take());
 
-    let after = slot.call("job.list", json!({}), drop).await;
+    let after = slot.call("job.list", json!({}), dropped).await;
 
     let not_connected = |generation| {
         Err(Rejection {

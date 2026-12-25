@@ -173,10 +173,13 @@ impl<R: Runtime> EventsLink for Windows<R> {
     }
 }
 
-/// Follows the session's events, then ends the session. Aborted when the
-/// session ends first.
+/// Follows the session's events, then ends the session, which ended by
+/// itself. Aborted when the session ends first.
 pub(super) async fn forward<R: Runtime>(windows: Windows<R>, events: Client, calls: Arc<Client>) {
     follow(&windows, events, &calls).await;
     let connection = windows.app.state::<Connection>();
-    super::close(&windows.app, &mut connection.session.lock().await);
+    let mut session = connection.session.lock().await;
+    if let Some(broken) = session.take() {
+        super::ended(&windows.app, broken).await;
+    }
 }

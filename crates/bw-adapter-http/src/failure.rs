@@ -58,7 +58,13 @@ fn retry_after(headers: &HeaderMap) -> Retry {
 pub(crate) fn from_transport(url: &Url, error: &(dyn Error + 'static)) -> AdapterFailure {
     if let Some(proxy) = find::<ProxyFailure>(error) {
         let message = format!("request to {} failed: {}", host(url), chain(proxy));
-        return proxy::as_failure(proxy, message);
+        let failure = proxy::as_failure(proxy, message);
+        return match proxy {
+            ProxyFailure::Unreachable(_) => {
+                failure.with_reply_message(format!("request to {} failed: {proxy}", host(url)))
+            }
+            _ => failure,
+        };
     }
     if let Some(tls) = find::<rustls::Error>(error) {
         let failure = AdapterFailure::new(

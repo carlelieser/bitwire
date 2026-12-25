@@ -10,6 +10,8 @@ use super::*;
 use crate::acl::{PosixList, Removal, remove_posix_lists};
 
 mod checked;
+#[cfg(target_os = "linux")]
+mod linux;
 mod made;
 mod refused;
 mod trusted;
@@ -107,6 +109,31 @@ struct Fake {
     /// The read of the folder that fails, counted from 1; none never.
     failing_read: Option<u32>,
     reads: Cell<u32>,
+    /// Its group is the user's own private group, which may write.
+    is_private_group: bool,
+}
+
+/// The user the fake's folders are of, and their group.
+const ANA: u32 = 501;
+const ANAS_GROUP: u32 = 501;
+/// A group of many users, Ana's primary group when hers is not private.
+const STAFF: u32 = 20;
+
+impl Accounts for Fake {
+    fn user(&self, _: u32) -> Option<Account> {
+        let gid = if self.is_private_group { ANAS_GROUP } else { STAFF };
+        Some(Account {
+            name: "ana".to_owned(),
+            gid,
+        })
+    }
+
+    fn group(&self, _: u32) -> Option<Group> {
+        Some(Group {
+            name: "ana".to_owned(),
+            members: Vec::new(),
+        })
+    }
 }
 
 impl Fake {
@@ -130,6 +157,7 @@ impl Fake {
             removed: RefCell::new(Vec::new()),
             failing_read: None,
             reads: Cell::new(0),
+            is_private_group: false,
         }
     }
 }
@@ -178,10 +206,16 @@ impl Maker for Fake {
         if self.failing_read == Some(self.reads.get()) {
             return Err(io::Error::from(io::ErrorKind::PermissionDenied));
         }
+        let folder = UnixFolder {
+            uid: ANA,
+            gid: ANAS_GROUP,
+            mode: self.mode.get(),
+            has_extended_acl: self.has_extended.get(),
+        };
         Ok(Found {
             owner: self.owner,
-            is_private: !self.has_extended.get() && is_owner_only_mode(self.mode.get(), *mode),
-            others_can_write: self.mode.get() & 0o022 != 0,
+            is_private: !folder.has_extended_acl && is_owner_only_mode(folder.mode, *mode),
+            others_can_write: lets_others_write_own(folder, ANA, self),
         })
     }
 

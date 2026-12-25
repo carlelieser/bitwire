@@ -19,6 +19,12 @@ export type ShellSettings = Pick<ClientSettings, "showSpeed" | "alwaysInDock" | 
 /** What in a window asked for the settings: the app's own menu (the palette) or `⌘,` / `Ctrl+,`. */
 export type SettingsTrigger = "menu" | "shortcut";
 
+/** What a picker gave: the path, or that its name, or the name of a folder above it, isn't valid text, which the shell never rewrites to fit (#617, P-146). */
+export type Picked = { kind: "chosen"; path: string } | { kind: "not_unicode" };
+
+/** Asks for a folder, starting in `current`; `null` when cancelled. */
+export type FolderPicker = (current: string) => Promise<Picked | null>;
+
 /** Text waiting for the add dialog, one entry per line, and whether a start of the app gave any of it: another program chose that, so it always opens the dialog (FEATURES F-1.3). */
 export interface AddText {
   text: string;
@@ -60,10 +66,9 @@ export interface Shell {
   onSetupRefused?(listener: () => void): () => void;
   /** The main window shows the welcome flow (`true`) or no longer does. While it does, the shell keeps what the tray and the menu ask for, such as Settings or the add dialog, and carries it out when the flow ends (P-103). */
   setupState(open: boolean): void;
-  /** Asks for a folder, starting in `current`; `null` when cancelled. */
-  chooseFolder(current: string): Promise<string | null>;
+  chooseFolder: FolderPicker;
   /** Asks for a plugin package (`.bwx`) to install; `null` when cancelled. */
-  choosePluginPackage(): Promise<string | null>;
+  choosePluginPackage(): Promise<Picked | null>;
   /** Tells every window that client settings changed. */
   announceClientSettings(): void;
   onClientSettings(listener: () => void): () => void;
@@ -87,6 +92,8 @@ export interface Shell {
   onStartRefused(listener: (names: string[]) => void): () => void;
   /** Lists of links with no link in them, which a start or a drop on the Dock icon gave and Bitwire didn't open the add dialog for, by each file's own name, taken as `onStartRefused`'s are. */
   onStartEmpty(listener: (names: string[]) => void): () => void;
+  /** How many files of each start, second start or drop on the Dock icon had a path that isn't valid text, which Bitwire didn't open (P-151): one count per start or drop, never a path, taken as `onStartRefused`'s are. */
+  onStartNotUnicode(listener: (counts: number[]) => void): () => void;
   /** Closes the speed limit window, which the tray's **Custom…** opens. */
   closeLimitWindow(): Promise<void>;
   /** The tray menu asked to see a job. */
@@ -146,8 +153,8 @@ export const tauriShell: Shell = {
   setupState: (open) => void invoke("setup_state", { open }),
   refuseSetup: () => void emit("setup-refused"),
   onSetupRefused: (listener) => subscribe("setup-refused", listener),
-  chooseFolder: (current) => invoke<string | null>("choose_folder", { current }),
-  choosePluginPackage: () => invoke<string | null>("choose_plugin_package"),
+  chooseFolder: (current) => invoke<Picked | null>("choose_folder", { current }),
+  choosePluginPackage: () => invoke<Picked | null>("choose_plugin_package"),
   announceClientSettings: () => void emit(CLIENT_SETTINGS),
   onClientSettings: (listener) => subscribe(CLIENT_SETTINGS, listener),
   applySettings: (settings) => void invoke("apply_shell_settings", { settings: shellSettings(settings) }),
@@ -160,6 +167,7 @@ export const tauriShell: Shell = {
   closeAddWindow: () => invoke("close_add"),
   onStartRefused: (listener) => followHeldWhileShown({ listen: (heard) => subscribe("start-refused", heard), take: () => invoke<string[]>("take_start_refusals") }, listener),
   onStartEmpty: (listener) => followHeldWhileShown({ listen: (heard) => subscribe("start-empty", heard), take: () => invoke<string[]>("take_start_empty") }, listener),
+  onStartNotUnicode: (listener) => followHeldWhileShown({ listen: (heard) => subscribe("start-not-unicode", heard), take: () => invoke<number[]>("take_start_not_unicode") }, listener),
   closeLimitWindow: () => invoke("close_limit"),
   onShowJob: (listener) => subscribe("show-job", listener),
   onShowView: (listener) => subscribe("show-view", listener),

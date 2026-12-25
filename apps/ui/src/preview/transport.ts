@@ -154,7 +154,11 @@ export class FakeTransport implements EngineTransport {
 
   private refusal(): StartRefusal | undefined {
     const isStarting = this.plan.kind === "refused" && this.plan.startsOn !== undefined && this.starts + 1 >= this.plan.startsOn;
-    return this.plan.kind !== "refused" || isStarting ? undefined : { cause: this.plan.cause, reason: this.plan.reason };
+    if (this.plan.kind !== "refused" || isStarting) {
+      return undefined;
+    }
+    const { cause, reason, endedBy, hasCrashReport } = this.plan;
+    return { cause, reason, ...(endedBy === undefined ? {} : { endedBy, hasCrashReport }) };
   }
 
   private notRunning(): StartRefusal | undefined {

@@ -87,7 +87,7 @@ impl Engine {
         protocol.release(source.id);
         match probed {
             Ok(probe) => Ok(probe),
-            Err(ProtocolError::Failed(failure)) => Err(AppError::Adapter(failure)),
+            Err(ProtocolError::Failed(failure)) => Err(AppError::Adapter(failure.for_reply())),
             Err(ProtocolError::NeedsInput(_)) => {
                 Err(AppError::InvalidInput("the source asks for input".to_owned()))
             }

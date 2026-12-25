@@ -85,7 +85,7 @@ describe("chooseFolder", () => {
 
     await form.chooseFolder(async (current) => {
       asked.push(current);
-      return "/Users/me/Movies";
+      return { kind: "chosen", path: "/Users/me/Movies" };
     });
 
     expect(asked).toEqual(["/Users/me/Downloads"]);
@@ -116,7 +116,7 @@ describe("chooseFolder", () => {
     const form = openForm();
     await form.chooseFolder(() => Promise.reject(new Error("dialog unavailable")));
 
-    await form.chooseFolder(async () => "/Users/me/Movies");
+    await form.chooseFolder(async () => ({ kind: "chosen", path: "/Users/me/Movies" }));
 
     expect(form.folderFailure()).toBeUndefined();
     expect(form.folder()).toBe("/Users/me/Movies");

@@ -49,7 +49,7 @@ function mountWindow(window: PreviewWindow, element: HTMLElement): void {
   const calls: ShellCalls = [];
   const channel = new BroadcastChannel("bitwire-preview");
   const plugins = scenario.hasPlugins === true ? new FakePlugins() : undefined;
-  const { shell, showAdd, sendToAdd, desktop, tray } = createFakeShell({ desktop: scenario.desktop, leftOver: scenario.leftOver, channel, addText: query.text || (scenario.addText?.() ?? ""), refusedNames: query.refused, emptyNames: query.empty,updateResult: scenario.updateResult, onOpenWebLink: (url) => plugins?.browserOpened(url), startWithDefaultSettings: (seen) => transport.startWithDefaultSettings(seen), openSettings: (section) => void globalThis.open(previewHref(query, "settings") + (section === undefined ? "" : `&section=${section}`), "_blank") }, calls);
+  const { shell, showAdd, sendToAdd, desktop, tray } = createFakeShell({ desktop: scenario.desktop, leftOver: scenario.leftOver, channel, addText: query.text || (scenario.addText?.() ?? ""), refusedNames: query.refused, emptyNames: query.empty, notUnicodeCounts: query.notUnicode, isPickNotUnicode: query.isPickNotUnicode, updateResult: scenario.updateResult, onOpenWebLink: (url) => plugins?.browserOpened(url), startWithDefaultSettings: (seen) => transport.startWithDefaultSettings(seen), openSettings: (section) => void globalThis.open(previewHref(query, "settings") + (section === undefined ? "" : `&section=${section}`), "_blank") }, calls);
   transport.listen(desktop.hearEngine);
   setInterval(() => engine.tick(Math.floor(Date.now() / 1000)), scenario.progressEveryMs);
   Object.assign(globalThis, { bitwirePreview: { shellCalls: calls, engine, transport, sendToAdd, desktop, tray, measureScroll, plugins, nearlyTooLong: NEARLY_TOO_LONG } });

@@ -20,6 +20,7 @@ mod link_kept;
 mod link_pace;
 mod link_start;
 mod login_item;
+mod not_unicode;
 mod notify;
 mod opened;
 mod opened_devices;

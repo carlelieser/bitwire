@@ -17,6 +17,7 @@ use super::report::{Observed, Parent};
 use super::start::Given;
 use super::start::{bus_address, with_token};
 use crate::link::TokioClock;
+use crate::opened;
 
 /// The single-instance plugin's interface and method
 /// (tauri-plugin-single-instance 2.5.5, `platform_impl/linux.rs`).
@@ -102,14 +103,15 @@ pub fn hand_over(identifier: &str, given: &Given) -> bool {
     let Some(token) = given.token() else {
         return false;
     };
-    let argv: Vec<String> = std::env::args_os()
-        .map(|argument| argument.to_string_lossy().into_owned())
-        .collect();
-    let cwd = std::env::current_dir().unwrap_or_default();
+    let argv: Vec<String> = std::env::args_os().map(opened::argument_text).collect();
+    let cwd = std::env::current_dir().map_or_else(
+        |_| String::new(),
+        |cwd| opened::argument_text(cwd.into_os_string()),
+    );
     let handed = Handed {
         address: bus_address(identifier),
         argv: with_token(argv, Some(token)),
-        cwd: cwd.to_string_lossy().into_owned(),
+        cwd,
     };
     tauri::async_runtime::block_on(hand_over_within(&Session, &TokioClock, handed))
 }

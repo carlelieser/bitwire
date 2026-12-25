@@ -17,6 +17,7 @@ import { DownloadLimitField } from "../request/DownloadLimitField";
 import { isOptionField, type RequestRefusals } from "../request/refusal";
 import { revealOnChange } from "../request/reveal";
 import { createEditForm, type EditForm } from "./form";
+import type { FolderPicker } from "../shell";
 import { fieldsFor, isMixed, remainingBytes, spaceWarning } from "./model";
 import "./edit.css";
 
@@ -28,7 +29,7 @@ export interface EditSheetProps {
   /** Queue names by id, in the engine's order. */
   queues: ReadonlyMap<string, string>;
   sizeBase: SizeBase;
-  chooseFolder: (current: string) => Promise<string | null>;
+  chooseFolder: FolderPicker;
   /** The field focused on opening: Name, or Checksum for **Add checksum…**. */
   focus?: "name" | "checksum";
   onClose: () => void;

@@ -11,6 +11,7 @@ import { QueueDialogs } from "./QueueDialogs";
 import { QueueGroup } from "./QueueGroup";
 import { type QueueItemHandlers, SidebarItem } from "./SidebarItem";
 import type { SidebarState } from "./state";
+import type { FolderPicker } from "../shell";
 import { ALL, STATE_ORDER, type View, viewKey } from "./views";
 import "./sidebar.css";
 
@@ -47,7 +48,7 @@ export interface SidebarProps {
   /** The engine is away: queues can't be changed. */
   isDimmed: () => boolean;
   isMac: boolean;
-  chooseFolder: (current: string) => Promise<string | null>;
+  chooseFolder: FolderPicker;
 }
 
 export function Sidebar(props: SidebarProps) {

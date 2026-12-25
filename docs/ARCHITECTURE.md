@@ -2046,7 +2046,10 @@ never hides behind them. Then the folder itself:
   reason.
 - No owner at all (on Windows, likely FAT32 or exFAT): the drive refusal below.
 - The user's, and others could WRITE in it (Unix: others' write bit, or the
-  group's unless it is the user's own private group, above; Windows: no access
+  group's unless it is the user's own private group, above, where a list on
+  the data folder itself never counts: lists on the data folder are always
+  Bitwire's to remove, so the private-group rule decides whether its mode is
+  acceptable and never turns a list it carries into a refusal (#594); Windows: no access
   list at all (`NO_ACCESS_CONTROL`), or an allowing entry with any right to
   change it or what it will hold, for anyone but the user, SYSTEM,
   Administrators and the owner and creator-owner entries; rights it cannot read
@@ -2061,7 +2064,11 @@ never hides behind them. Then the folder itself:
   (`system.posix_acl_access`) and its default list
   (`system.posix_acl_default`), so nothing made in it inherits an entry
   (#586); on Windows the owner-only access list above is set on it
-  (`SetNamedSecurityInfoW`, protected). A folder the engine makes has an
+  (`SetNamedSecurityInfoW`, protected). On Unix any repair goes to the
+  canonical form: `0700`, with no access list and no default list, so the
+  folder does not stay `0770` because of the private-group rule; the lists
+  are removed first, then the mode is set, then the folder is checked again,
+  and the start is refused only if it still fails (#594). A folder the engine makes has an
   inherited list removed the same way. A level made above keeps any inherited
   entries, but its mask is `r-x`, so they grant no write. The engine's log
   gets one line, with no path. If the folder cannot be read, or the repair
@@ -2090,7 +2097,9 @@ data folder before it passes the engine's own walk, run by the client as a
 checked folder (`bw_private::CheckedFolder::open`, #489): a link of another
 user's above it, the folders above it, the link at its end, its owner, and
 whether others could change it, refused as the engine refuses them, with the
-same status and sentence; it changes nothing and makes nothing, so a folder
+same status and sentence (a list on the data folder is not counted against it,
+there or when its handle is checked again, since the engine's start removes
+it; #594); it changes nothing and makes nothing, so a folder
 others may only read is read, and the engine started then repairs it, and a
 folder not there is read as no engine. Each file the engine left there,
 `rpc.token` and `rpc.endpoint`, is opened through the checked folder's
@@ -3902,7 +3911,26 @@ deltas rather than full snapshots:
   (`--activation-token=`, `--qa-webdriver-port`, and any flag added later)
   and is never a link or a path; the bare `--` goes, and what follows it is
   taken by the rules below. An argument over 32 KiB, or holding U+FFFD (a
-  name that was not Unicode), is ignored. A network location is refused in
+  name that was not Unicode), is ignored. No text of a path that isn't
+  valid text is ever made (#617): the shell reads its own arguments with
+  `OsString::into_string`, and one that isn't valid text stands as
+  `opened::NOT_UNICODE`, U+FFFD alone. The single-instance plugin (2.5.5)
+  rewrites a second start's arguments and working folder lossily on every
+  system, so there U+FFFD is the only sign left; one rule
+  (`opened::unreadable_count`) counts each given argument holding it, the
+  shell's own flags aside, and a genuine U+FFFD in a name counts too. When
+  the working folder holds U+FFFD, each relative argument stands as the
+  marker (`opened::against_folder`), as it would name a file below that
+  folder; absolute paths and links go on. A `file:` link whose path decodes
+  to bytes that aren't UTF-8 (a drop, or a link argument; on Unix, since
+  Windows refuses the URL) counts the same. Each start or drop with any
+  pushes its count to the `Refusals` store, emits `start-not-unicode` to
+  the window the person sees, and that window takes the counts with
+  `take_start_not_unicode` while it is shown: one P-151 toast per count;
+  with nothing else to open, no add dialog opens. The folder and file
+  pickers (`choose_folder`, `choose_plugin_package`) answer `{kind:
+  "chosen", path}` or `{kind: "not_unicode"}` (`picked::Picked`), never a
+  rewritten path; logs may still use `display()`. A network location is refused in
   every spelling (`opened::is_network_location`, which asks the engine's
   own rule, `bw_core::locator::check_local`), so no argument, and no
   line of a list one names, makes the shell reach another host:
@@ -4148,12 +4176,29 @@ deltas rather than full snapshots:
   cause, its `reason`, and the generation of the last connection opened (0
   before the first). A first start that fails, or a restart's, is Start
   failed at once; once a session has ended, while the windows reconnect
-  after 1, 2 and 4 s, the third start in a row to fail is. With no session
-  open, `engine_connect` answers with that state, and tries no start while
-  it is Start failed: `{ kind: "failed", cause, reason, generation }`, or
-  `{ kind: "stopped", generation }` while a session has ended and fewer
-  than three starts have failed since. So a window opened during Start
-  failed starts in it, and every window leaves it when told `connected`.
+  after 1, 2 and 4 s, the third failure in a row is (#604). A failure is a
+  start that fails, or a session that ends by itself (its connection
+  breaks) less than 60 s after it was told connected; a session connected
+  for 60 s starts the count again. The 60 s is measured on the shell's
+  monotonic clock, and failed starts have no time window, so a start that
+  is slow to fail still counts as one. A stop that was asked for (Quit,
+  **Restart engine**, an update) neither counts nor starts the count
+  again; nor does Start failed itself, so a session after it that ends as
+  soon is Start failed again. When the third failure is a session's end,
+  Start failed takes its cause from it: `reason: "engineKeepsStopping"`,
+  no cause text, `endedBy` (`{ kind: "exit", code }`, `{ kind: "signal",
+  signal }` with the system's name such as `SIGSEGV`, or `{ kind:
+  "unknown" }` when the shell did not start that engine or it did not exit
+  within 5 s) from the shell's own wait on the process, and
+  `hasCrashReport`, whether that process saved a crash report in the data
+  folder's `crashes`. Otherwise the cause is the failed start's. The
+  session's slot stays held until that is told, so no start is tried
+  meanwhile. With no session open, `engine_connect` answers with that
+  state, and tries no start while it is Start failed: `{ kind: "failed",
+  cause, reason, generation }`, or `{ kind: "stopped", generation }` while
+  a session has ended and fewer than three failures in a row have come
+  since. So a window opened during Start failed starts in it, and every
+  window leaves it when told `connected`.
   No window sets `failed` from its own reconnect or restart: a reconnect
   that gives up waits for the shell's word, a refused restart only says so
   when its stop failed (`notStopped`), and a window takes `failed` or
