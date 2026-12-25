@@ -34,8 +34,11 @@ pub fn first_appear<R: Runtime>(app: &AppHandle<R>, has_tray: bool) {
 /// end of the first showing and the window showing.
 fn first_appear_on_main<R: Runtime>(app: AppHandle<R>, has_tray: bool) {
     let target = app.clone();
-    if let Err(error) = target.run_on_main_thread(move || first_appear(&app, has_tray)) {
-        eprintln!("bitwire: can't show the main window: {error}");
+    if target
+        .run_on_main_thread(move || first_appear(&app, has_tray))
+        .is_err()
+    {
+        crate::logged::said("can't show the main window");
     }
 }
 

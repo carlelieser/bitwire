@@ -115,8 +115,8 @@ pub fn take_text<R: Runtime>(app: &AppHandle<R>, label: &str) -> String {
     let pending = app.state::<Pending>();
     let text = pending.take(destination);
     let is_asked = destination == Destination::Sheet && pending.take_sheet_ask();
-    if is_asked && let Err(error) = app.emit_to(main_window::MAIN, ADD_DOWNLOAD, ()) {
-        eprintln!("bitwire: can't open the add dialog: {error}");
+    if is_asked && app.emit_to(main_window::MAIN, ADD_DOWNLOAD, ()).is_err() {
+        crate::logged::said("can't open the add dialog");
     }
     text
 }
