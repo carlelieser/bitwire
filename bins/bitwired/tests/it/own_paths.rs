@@ -1,7 +1,8 @@
-//! How `bitwired` names its own folders on stderr: in full, as stderr is
-//! the person's own terminal (A-123). The log's copy, with the home folder
-//! as `~`, is tested in bw-engine's `start_lines`. The home folder is a
-//! temporary one, given as `HOME`.
+//! How `bitwired` names its own folders on stderr: in full when stderr
+//! is the person's own terminal (A-123), and by their roles, with no path
+//! at all, when it is no terminal (A-140), as here. The log's copy, with
+//! the home folder as `~`, is tested in bw-engine's `start_lines`. The
+//! home folder is a temporary one, given as `HOME`.
 
 #![cfg(unix)]
 
@@ -22,7 +23,7 @@ fn in_home(home: &Path) -> (EngineConfig, Command) {
 }
 
 #[test]
-fn the_startup_lines_write_each_own_folder_in_full() {
+fn the_startup_lines_name_no_folder_on_a_stderr_that_is_no_terminal() {
     let home = tempfile::tempdir().expect("temp dir");
     let (config, mut command) = in_home(home.path());
     std::fs::create_dir_all(config.data_dir()).expect("data folder");
@@ -35,21 +36,17 @@ fn the_startup_lines_write_each_own_folder_in_full() {
     let mut stderr = daemon.child.stderr.take().expect("stderr");
     stderr.read_to_string(&mut said).expect("read stderr");
 
-    let old = config.data_dir().join("config.toml");
-    let current = config.config_dir().join("config.toml");
-    let notice = format!(
-        "notice: {} is not read; settings come from {}",
-        old.display(),
-        current.display()
-    );
-    assert!(said.contains(&notice), "{said}");
-    let listening = format!("listening on {}", config.data_dir().display());
-    assert!(said.contains(&listening), "{said}");
+    let notice = "notice: config.toml in the data folder is not read; \
+                  settings come from config.toml in the config folder";
+    assert!(said.contains(notice), "{said}");
+    let listening = "listening on the endpoint rpc.endpoint in the data folder records";
+    assert!(said.contains(listening), "{said}");
+    assert!(!said.contains(&home.path().display().to_string()), "{said}");
     assert!(!said.contains("~"), "{said}");
 }
 
 #[test]
-fn a_refused_start_writes_the_data_folder_in_full() {
+fn a_held_data_folder_is_named_by_its_role_on_a_stderr_that_is_no_terminal() {
     let home = tempfile::tempdir().expect("temp dir");
     let (config, mut first) = in_home(home.path());
     let _daemon = Daemon::start(&mut first);
@@ -59,8 +56,9 @@ fn a_refused_start_writes_the_data_folder_in_full() {
     let (status, said) = exit(&mut child);
 
     assert_eq!(status, Some(3));
-    let full = format!("already running with {}", config.data_dir().display());
+    let by_role = "already running with the data folder";
     let (refused, besides) = said.split_once('\n').expect("the refusal and the line after it");
-    assert!(refused.contains(&full), "{said}");
-    assert!(besides.contains(&full), "{said}");
+    assert!(refused.contains(by_role), "{said}");
+    assert!(besides.contains(by_role), "{said}");
+    assert!(!said.contains(&config.data_dir().display().to_string()), "{said}");
 }

@@ -7,6 +7,7 @@ use crate::metadata::{Dependency, Package, Workspace};
 /// Architectural layer of a workspace crate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Layer {
+    Platform,
     Core,
     Runtime,
     Adapter,
@@ -20,6 +21,7 @@ pub enum Layer {
 }
 
 const NAMED: &[(&str, Layer)] = &[
+    ("bw-private", Layer::Platform),
     ("bw-core", Layer::Core),
     ("bw-runtime", Layer::Runtime),
     ("bw-app", Layer::App),
@@ -48,16 +50,18 @@ const BINARY_DIRS: &[&str] = &["bins", "apps"];
 const BINARY_ADAPTERS: &[(&str, &str)] = &[("bitwire-desktop", "bw-integrate")];
 
 const ALLOWED: &[(Layer, &[Layer])] = &[
-    (Layer::Core, &[]),
+    (Layer::Platform, &[]),
+    (Layer::Core, &[Layer::Platform]),
     (Layer::Runtime, &[Layer::Core]),
-    (Layer::Adapter, &[Layer::Core, Layer::Runtime]),
+    (Layer::Adapter, &[Layer::Platform, Layer::Core, Layer::Runtime]),
     (Layer::App, &[Layer::Core]),
-    (Layer::Api, &[Layer::Core, Layer::App]),
-    (Layer::Client, &[Layer::Core]),
+    (Layer::Api, &[Layer::Platform, Layer::Core, Layer::App]),
+    (Layer::Client, &[Layer::Platform, Layer::Core]),
     (Layer::TestSupport, &[Layer::Core, Layer::Runtime]),
     (
         Layer::Composition,
         &[
+            Layer::Platform,
             Layer::Core,
             Layer::Runtime,
             Layer::Adapter,
