@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use rustls::client::WebPkiServerVerifier;
 use rustls::crypto::CryptoProvider;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName};
 use rustls::{ClientConfig, ClientConnection, RootCertStore, ServerConfig, ServerConnection};
@@ -23,6 +24,15 @@ pub(super) fn trusting(roots: RootCertStore) -> ClientConfig {
         .with_safe_default_protocol_versions()
         .expect("versions")
         .with_root_certificates(roots)
+        .with_no_client_auth()
+}
+
+/// A client that checks certificates with `verifier`.
+pub(super) fn verifying(verifier: Arc<WebPkiServerVerifier>) -> ClientConfig {
+    ClientConfig::builder_with_provider(provider())
+        .with_safe_default_protocol_versions()
+        .expect("versions")
+        .with_webpki_verifier(verifier)
         .with_no_client_auth()
 }
 

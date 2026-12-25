@@ -8,6 +8,8 @@ use super::*;
 use handshake::Served;
 
 mod handshake;
+mod platform;
+mod revocation;
 
 fn detail_of(error: rustls::Error) -> Option<FailureDetail> {
     let url = Url::parse("https://localhost/").expect("url");

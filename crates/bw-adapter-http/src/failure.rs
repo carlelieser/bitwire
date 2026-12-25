@@ -88,14 +88,16 @@ pub(crate) fn from_transport(url: &Url, error: &(dyn Error + 'static)) -> Adapte
     }
 }
 
-/// Apple's `errSecNotTrusted`, which the platform verifier (0.6.2,
-/// `verification/apple.rs`) leaves unmapped and only prints after the
-/// description, so a self-signed certificate arrives as `Other`.
-const APPLE_NOT_TRUSTED: &str = ": -67843";
+/// The endings of the refusals the platform verifier (0.6.2) leaves
+/// untyped, which say the certificate is not vouched for: Apple's
+/// `errSecNotTrusted` after its description (`verification/apple.rs:237`),
+/// and Windows's `CERT_E_CHAINING` as an OS error (`verification/windows.rs:655-657`).
+const PLATFORM_NOT_TRUSTED: [&str; 2] = [": -67843", " (os error -2146762486)"];
 
 /// Whether the system's trust store, or the roots given, do not vouch for
 /// the certificate. Windows (`CERT_E_UNTRUSTEDROOT`) reports that as
-/// `UnknownIssuer`; macOS as `errSecCreateChainFailed` (`UnknownIssuer`)
+/// `UnknownIssuer`, or, for a chain it can't build, `CERT_E_CHAINING`;
+/// macOS as `errSecCreateChainFailed` (`UnknownIssuer`)
 /// or `errSecNotTrusted`; Linux (webpki) as `UnknownIssuer`, or, for a
 /// self-signed certificate marked CA:TRUE as `openssl req -x509` makes it,
 /// `CaUsedAsEndEntity`, which no trust store can overcome.
@@ -103,10 +105,15 @@ fn is_untrusted(error: &rustls::Error) -> bool {
     match error {
         rustls::Error::InvalidCertificate(CertificateError::UnknownIssuer) => true,
         rustls::Error::InvalidCertificate(CertificateError::Other(other)) => {
-            is_ca_as_end_entity(other) || other.to_string().ends_with(APPLE_NOT_TRUSTED)
+            is_ca_as_end_entity(other) || is_platform_not_trusted(other)
         }
         _ => false,
     }
+}
+
+fn is_platform_not_trusted(other: &OtherError) -> bool {
+    let text = other.to_string();
+    PLATFORM_NOT_TRUSTED.iter().any(|ending| text.ends_with(ending))
 }
 
 fn is_ca_as_end_entity(other: &OtherError) -> bool {
