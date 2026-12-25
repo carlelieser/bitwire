@@ -18,7 +18,16 @@ pub fn read_list(path: &Path) -> Option<String> {
     }
     let mut text = String::new();
     file.take(LIST_LIMIT).read_to_string(&mut text).ok()?;
-    Some(text)
+    Some(without_byte_order_mark(text))
+}
+
+/// Notepad and PowerShell 5 start a UTF-8 file with a byte-order mark, which
+/// is no part of its first line.
+fn without_byte_order_mark(text: String) -> String {
+    match text.strip_prefix(super::BYTE_ORDER_MARK) {
+        Some(rest) => rest.to_owned(),
+        None => text,
+    }
 }
 
 /// A pipe with no writer would hold an ordinary open until one comes, and a

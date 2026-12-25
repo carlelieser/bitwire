@@ -1,5 +1,6 @@
-//! The names Windows reads as devices in any folder, and the names of files
-//! on another host the person is told about: both rules run on every system.
+//! The names Windows reads as devices in any folder, which only Windows
+//! refuses, and the names of files on another host the person is told
+//! about: both rules' tests run on every system.
 
 use bitwire_desktop::opened;
 
@@ -41,22 +42,74 @@ fn a_devices_name_is_one_in_any_case_with_any_extension_and_trailing_dots_or_spa
     }
 }
 
-/// Refused before anything opens it, as a path or as a `file:` link. The
-/// paths are this system's own form.
-#[cfg(unix)]
+/// Windows refuses a device's name, and a colon anywhere in the name, which
+/// names a stream or a device (`NUL:.txt`).
 #[test]
-fn an_argument_with_a_devices_name_is_not_opened() {
+fn windows_refuses_a_devices_name_and_a_colon_anywhere_in_the_name() {
+    for path in [
+        r"C:\Users\p\COM1.txt",
+        "file:///C:/Users/p/aux.torrent",
+        r"C:\Users\p\NUL:.txt",
+        r"C:\Users\p\COM1:.txt",
+        r"C:\Users\p\links.txt:hidden",
+        "/C:/Users/p/a:b.txt",
+    ] {
+        assert!(opened::is_windows_refused_name(path), "{path}");
+    }
+    for path in [
+        r"C:\Users\p\links.txt",
+        "/C:/Users/p/aux-links.txt",
+        r"C:\NUL\a.txt",
+    ] {
+        assert!(!opened::is_windows_refused_name(path), "{path}");
+    }
+}
+
+/// On Linux and macOS these are ordinary names, so they open. The paths
+/// are this system's own form.
+#[cfg(not(windows))]
+#[test]
+fn a_file_with_a_windows_device_name_opens_off_windows() {
     let given = start(&[
+        "/home/p/aux.torrent",
         "/home/p/Downloads/COM1.txt",
-        "file:///C:/Users/p/aux.txt",
-        "/home/p/links.txt",
+        "file:///home/p/con.metalink",
+        "/home/p/a:b.txt",
     ]);
 
     let opened = opened::arguments_on(&given, &is_refused_drive);
 
     assert_eq!(
         opened.iter().map(|url| url.as_str()).collect::<Vec<_>>(),
-        ["file:///home/p/links.txt"]
+        [
+            "file:///home/p/aux.torrent",
+            "file:///home/p/Downloads/COM1.txt",
+            "file:///home/p/con.metalink",
+            "file:///home/p/a:b.txt"
+        ]
+    );
+}
+
+/// Each drive letter is asked about once however many lines name it, since
+/// on Windows each answer is a call to the system. The lists' paths are
+/// this system's own form.
+#[cfg(not(windows))]
+#[test]
+fn a_starts_lists_ask_about_each_drive_once() {
+    let asked = std::cell::Cell::new(0);
+    let is_refused = |letter: char| {
+        asked.set(asked.get() + 1);
+        is_refused_drive(letter)
+    };
+    let lists = [r"Z:\a.iso", r"z:\b.iso", r"C:\c.iso", r"C:\d.iso"].join("\n");
+    let urls: [tauri::Url; 2] =
+        ["file:///home/p/one.txt", "file:///home/p/two.txt"].map(|url| url.parse().expect("url"));
+
+    let read = opened::start_text_on(&urls, |_| Some(lists.clone()), &is_refused);
+
+    assert_eq!(
+        (read.text.as_str(), read.network_lines, asked.get()),
+        ("C:\\c.iso\nC:\\d.iso\nC:\\c.iso\nC:\\d.iso", 4, 2)
     );
 }
 

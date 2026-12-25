@@ -3,7 +3,8 @@
 //! links, a list of links is read, and any other file goes in as its path
 //! for the engine to accept or refuse.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::path::Path;
 
 use tauri::Url;
@@ -13,7 +14,8 @@ mod list;
 mod network;
 
 pub use arguments::{
-    ARGUMENT_LIMIT, arguments, arguments_on, is_device_name, refused_names, refused_names_on,
+    ARGUMENT_LIMIT, arguments, arguments_on, is_device_name, is_windows_refused_name, refused_names,
+    refused_names_on,
 };
 pub use list::read_list;
 pub use network::{is_network_location, network_file_name};
@@ -21,6 +23,7 @@ pub use network::{is_network_location, network_file_name};
 /// The most text one start's arguments give, in bytes.
 pub const START_LIMIT: usize = 1024 * 1024;
 const LIST_EXTENSIONS: [&str; 4] = ["txt", "text", "list", "urls"];
+const BYTE_ORDER_MARK: char = '\u{feff}';
 
 /// One entry per line. `read` gives a file's text, or `None` when it is
 /// unreadable or is not text.
@@ -46,8 +49,20 @@ pub struct StartText {
 /// after, is ignored. A list's lines on another host are dropped, by the
 /// rule its arguments are held to.
 pub fn start_text(urls: &[Url], read: impl Fn(&Path) -> Option<String>) -> StartText {
+    start_text_on(urls, read, &network::is_refused_drive)
+}
+
+/// [`start_text`], with `is_refused_drive` as for [`arguments_on`], asked
+/// once per drive letter.
+pub fn start_text_on(
+    urls: &[Url],
+    read: impl Fn(&Path) -> Option<String>,
+    is_refused_drive: &dyn Fn(char) -> bool,
+) -> StartText {
     let network_lines = Cell::new(0);
-    let read_local = |path: &Path| read(path).map(|text| local_lines(&text, &network_lines));
+    let is_refused_drive = remembered(is_refused_drive);
+    let read_local =
+        |path: &Path| read(path).map(|text| local_lines(&text, &is_refused_drive, &network_lines));
     let mut entries: Vec<String> = Vec::new();
     let (mut size, mut ignored) = (0, 0);
     for url in urls {
@@ -73,14 +88,41 @@ pub fn start_text(urls: &[Url], read: impl Fn(&Path) -> Option<String>) -> Start
     }
 }
 
-/// `text`'s lines, without those on another host, counted in `dropped`.
-fn local_lines(text: &str, dropped: &Cell<usize>) -> String {
-    let is_refused_drive = network::is_refused_drive;
-    let (network, local): (Vec<&str>, Vec<&str>) = text
-        .lines()
-        .partition(|line| is_network_location(line.trim(), &is_refused_drive));
+/// `text`'s lines, without those on another host, counted in `dropped`:
+/// the lines the rule judges are the rows the dialog gets.
+fn local_lines(text: &str, is_refused_drive: &dyn Fn(char) -> bool, dropped: &Cell<usize>) -> String {
+    let (network, local): (Vec<&str>, Vec<&str>) =
+        list_lines(text).partition(|line| is_network_location(line, is_refused_drive));
     dropped.set(dropped.get() + network.len());
     local.join("\n")
+}
+
+/// A list's lines as the add dialog reads them: each trimmed of what the
+/// dialog trims, a byte-order mark included, and blank ones left out.
+fn list_lines(text: &str) -> impl Iterator<Item = &str> {
+    text.lines()
+        .map(|line| line.trim_matches(is_trimmed))
+        .filter(|line| !line.is_empty())
+}
+
+/// JavaScript's `trim` removes U+FEFF, which Rust's does not; U+0085,
+/// which only Rust's removes, may go too, as the dialog trims nothing
+/// after this.
+fn is_trimmed(character: char) -> bool {
+    character.is_whitespace() || character == BYTE_ORDER_MARK
+}
+
+/// `is_refused_drive`, asked once per drive letter however many lines name
+/// it: on Windows each answer is a call to the system.
+fn remembered(is_refused_drive: &dyn Fn(char) -> bool) -> impl Fn(char) -> bool + '_ {
+    let known: RefCell<HashMap<char, bool>> = RefCell::default();
+    move |letter| {
+        let letter = letter.to_ascii_uppercase();
+        *known
+            .borrow_mut()
+            .entry(letter)
+            .or_insert_with(|| is_refused_drive(letter))
+    }
 }
 
 fn entry(url: &Url, read: &impl Fn(&Path) -> Option<String>) -> Option<String> {
