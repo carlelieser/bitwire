@@ -24,6 +24,7 @@ mod config_earlier_engine;
 mod config_folder_refusal;
 #[cfg(unix)]
 mod config_not_private;
+mod config_pairs;
 mod config_round_trip;
 mod config_show;
 mod console;

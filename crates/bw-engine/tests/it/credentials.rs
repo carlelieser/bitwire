@@ -57,15 +57,15 @@ async fn a_missing_sign_in_fails_the_job_with_how_the_server_asked() {
         Some(JobErrorKind::AuthRequired)
     );
     let job = setup.engine.job(id).await.expect("job");
-    assert_eq!(job.error_detail, Some(FailureDetail::SignInNeeded));
-    let challenge = job.error_challenge.expect("the challenge");
+    assert_eq!(job.failure_detail(), Some(FailureDetail::SignInNeeded));
+    let challenge = job.failure_challenge().cloned().expect("the challenge");
     assert_eq!(challenge.origin, server.url("/").origin().ascii_serialization());
     assert_eq!(challenge.schemes, [AuthScheme::Basic]);
     assert_eq!(challenge.realm.as_deref(), Some("files@example.test"));
     setup.engine.stop().await;
     let reopened = setup.store.job(id).await.expect("read");
     assert_eq!(
-        reopened.expect("stored").error_challenge,
+        reopened.expect("stored").failure_challenge().cloned(),
         Some(challenge),
         "kept in the database"
     );
@@ -92,7 +92,7 @@ async fn a_refused_sign_in_resumes_from_its_part_with_new_credentials() {
         Some(JobErrorKind::AuthRequired)
     );
     let job = setup.engine.job(id).await.expect("job");
-    assert_eq!(job.error_detail, Some(FailureDetail::SignInRejected));
+    assert_eq!(job.failure_detail(), Some(FailureDetail::SignInRejected));
     let kept = job.completed_bytes;
     assert!(kept > 0, "the part is kept");
     setup.sign_in_again(id, NEW_PASSWORD).await;

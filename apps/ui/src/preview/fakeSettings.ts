@@ -6,6 +6,7 @@ import { checkDistinctNames, patchedCategories } from "./fakeCategories";
 import type { EventBus } from "./events";
 import { checkDataFolder } from "./fakeFull";
 import { checkedRetention } from "./fakeHistory";
+import { checkPair, type Held, heldBy, releasePair } from "./fakePairs";
 import { checkedPresets, parsedRate, rateText } from "./fakeLimits";
 import { checkProxyPatch } from "./fakeProxy";
 import { folderBroken, refused, settingLocked, settingRefused } from "./refusals";
@@ -64,11 +65,13 @@ export class FakeSettings {
   private view: SettingsView;
   private readonly baseline: SettingsView;
   private readonly bus: EventBus;
+  private held: Held;
 
   constructor(initial: SettingsView, bus: EventBus) {
     this.view = initial;
     this.baseline = initial;
     this.bus = bus;
+    this.held = heldBy(initial);
   }
 
   get(): SettingsView {
@@ -82,7 +85,9 @@ export class FakeSettings {
     refuseFolder(params["storage.default_dir"]);
     checkDataFolder(Object.values(params));
     checkProxyPatch(params, this.view);
-    const sources = { ...this.view.sources };
+    checkPair(params, this.view, this.held);
+    const released = releasePair(this.view, keys, this.held);
+    const sources = { ...released.view.sources };
     for (const key of keys) {
       sources[key] = { layer: "stored" };
     }
@@ -100,7 +105,8 @@ export class FakeSettings {
       ...(extensions === undefined ? {} : { "clipboard.extensions": normalizeExtensions(extensions) }),
       ...(hosts === undefined ? {} : { "tls.insecure_hosts": canonicalHosts(hosts) }),
     };
-    return this.publish({ ...this.view, ...normalized, sources });
+    this.held = released.held;
+    return this.publish({ ...released.view, ...normalized, sources });
   }
 
   /** Every setting but the categories and `welcome.version` when no keys are given; one a variable, a flag, or the policy fixes is left as it is, and a named one the policy locks is refused. */
@@ -108,15 +114,17 @@ export class FakeSettings {
     const named = keys?.filter((key) => key in SETTING_DEFAULTS) as SettingsKey[] | undefined;
     named?.filter((key) => this.view.sources[key]?.layer === "policy").forEach((key) => this.refuseIfFixed(key));
     const targets = (named ?? PREFERENCES).filter((key) => !this.isFixed(key));
-    const sources = { ...this.view.sources };
+    const released = releasePair(this.view, targets, this.held);
+    const sources = { ...released.view.sources };
     const values: Record<string, unknown> = {};
     for (const key of targets) {
       const isFromFile = this.baseline.sources[key]?.layer === "file";
       values[key] = isFromFile ? this.baseline[key] : SETTING_DEFAULTS[key];
       sources[key] = isFromFile ? (this.baseline.sources[key] ?? DEFAULT_SOURCE) : DEFAULT_SOURCE;
     }
-    const next = { ...this.view, ...values, sources } as SettingsView;
+    const next = { ...released.view, ...values, sources } as SettingsView;
     checkDistinctNames(next["categories.builtin"], next["categories.user"]);
+    this.held = released.held;
     return this.publish(next);
   }
 

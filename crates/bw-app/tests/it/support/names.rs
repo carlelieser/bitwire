@@ -158,7 +158,7 @@ pub async fn done_to(fixture: &Fixture, added: &Added, row: (usize, &str), files
     let is_trashed = files
         .iter()
         .any(|file| fixture.storage.trashed(&folder().join(file)).is_some());
-    match (end.state, end.error_detail) {
+    match (end.state, end.failure_detail()) {
         (State::Complete, _) if is_trashed => replace(name),
         (State::Complete, _) => save(name),
         (_, Some(FailureDetail::ConflictSkip)) => will_fail(ConflictPolicy::Skip),

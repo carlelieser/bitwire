@@ -10,6 +10,7 @@ import { message, plain, sentence, type Words } from "../i18n";
 import { limitRefusal } from "../limits/refusal";
 import { allowedRefusal } from "./allowed";
 import { folderRefusal, folderWords, isFolderRefusal, reasonWithoutKey } from "./folderRefusal";
+import { pairRefusal } from "./pairs";
 import { retentionRefusal } from "./retention";
 import { refusedKey, settingLabel } from "./settingKeys";
 import { resetRefusal } from "./categories/restore";
@@ -26,8 +27,9 @@ export function fixedBy(source: SettingSource | undefined): string | undefined {
 /** Why the engine refused, or `undefined` when it did as asked. */
 export type Outcome = Promise<Refusal | undefined>;
 
-/** The refusal of a field's value in that field's own words (#402): a speed limit's, a retention's, what a setting allows, or a folder's; `undefined` for a refusal that is of no field the window words. */
-const fieldRefusal = (error: unknown): Words | undefined => limitRefusal(error) ?? retentionRefusal(error) ?? allowedRefusal(error) ?? folderWords(error);
+/** The refusal of a field's value in that field's own words (#402): a speed limit's, a retention's, what a setting allows, what its pair allows, or a folder's; `undefined` for a refusal that is of no field the window words. */
+const fieldRefusal = (error: unknown, changes: SettingsPatchParams): Words | undefined =>
+  limitRefusal(error) ?? retentionRefusal(error) ?? allowedRefusal(error) ?? pairRefusal(error, changes) ?? folderWords(error);
 
 /** Any other refusal of a setting: "Bitwire couldn't save {setting}: {reason}.", the setting by its row's label and the reason as the engine says it, with no settings key (P-109), or as the window words a lost connection (P-157); any other failure says as it is. */
 function saveRefused(error: unknown, changes: SettingsPatchParams): Words {
@@ -58,7 +60,7 @@ function fullRefused(error: unknown, changes: SettingsPatchParams): string | und
 /** A refused change in words, with the folder's wording when the change included the download folder. */
 export function describeRefusal(error: unknown, changes: SettingsPatchParams): Words {
   const folder = "storage.default_dir" in changes ? folderRefusal(error) : undefined;
-  return fullRefused(error, changes) ?? folder ?? fieldRefusal(error) ?? saveRefused(error, changes);
+  return fullRefused(error, changes) ?? folder ?? fieldRefusal(error, changes) ?? saveRefused(error, changes);
 }
 
 /** A refused write of the welcome flow: only the folder's refusal, by its rule, is shown under the folder's field; every other refusal, with the engine's reason and no key, is for the alert. */
@@ -68,7 +70,7 @@ export function describeSetupRefusal(error: unknown, changes: SettingsPatchParam
     return { text: plain(folder), isFolder: true };
   }
   const isEngine = engineData(error) !== undefined;
-  const field = fieldRefusal(error);
+  const field = fieldRefusal(error, changes);
   return { text: field === undefined ? (isEngine ? reasonWithoutKey(error) : reasonOf(error)) : plain(field), isFolder: false };
 }
 

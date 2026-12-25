@@ -668,6 +668,11 @@ export interface ErrorData {
    */
   maxRows?: number;
   /**
+   * `invalid_input` of a write that leaves two settings checked
+   * together disagreeing: the other one, and where its value comes from.
+   */
+  pair?: PairRefusal;
+  /**
    * `invalid_input` with a request option's or a category's `field`, a
    * job's `downloadLimit`, or `data.allowed`, and `invalid_params` with
    * `field` `key`: where in the params the refused value is, such as
@@ -946,8 +951,8 @@ export type JobState = "queued" | "starting" | "resolving" | "active" | "waiting
 /**
  * `job.state`: one change of a job's state. Each change is told once, in
  * the order it happened, and each `previous` is the `current` of the
- * change before it; a client acts on `name`, `previous`, `current` and
- * `error`, never on the state of `job`.
+ * change before it; a client acts on `name`, `previous`, `current`,
+ * `error` and `lastError`, never on the state of `job`.
  */
 export interface JobStateEvent {
   /**
@@ -967,6 +972,12 @@ export interface JobStateEvent {
    * once the job is gone.
    */
   job?: JobView;
+  /**
+   * What the change recorded about the failure the job waits to retry:
+   * present exactly when `current` is `waiting` for a retry after a
+   * failure, as the job's `lastError` is. Never read it from `job`.
+   */
+  lastError?: JobErrorView;
   /**
    * The job's display name at the change, so a client can tell of it
    * even when the job is gone by the time it is told.
@@ -1098,6 +1109,12 @@ export interface JobView {
    * type give it.
    */
   isCategoryChosen: boolean;
+  /**
+   * The failure the job waits to retry: set exactly while `state` is
+   * `waiting` with `retryAt` set after a failed attempt. Absent for a
+   * wait for the network, and for a job stored before it was kept.
+   */
+  lastError?: JobErrorView;
   /**
    * Only from `job.get` with `include: ["log"]`.
    */
@@ -1414,6 +1431,26 @@ export interface OptionsChange {
    * Replaces the shared user agent, or `null` for Bitwire's own.
    */
   userAgent?: string | null;
+}
+
+/**
+ * One key of a pair, with its value as `settings.get` shows it.
+ */
+export interface PairMember {
+  key: string;
+  source: SettingSource;
+  value: string;
+}
+
+/**
+ * The member of a pair of keys that a refused write was checked against,
+ * and where its value comes from (`data.pair` of an `invalid_input`
+ * error). `keys` are the pair in the order its rule reads them: the
+ * first must not be longer than, or as long as, the second.
+ */
+export interface PairRefusal {
+  keys: string[];
+  other: PairMember;
 }
 
 /**
@@ -2328,6 +2365,9 @@ export type SortField = "added" | "name" | "size" | "state" | "checksum" | "posi
 export type StartWarning = {
   keys: string[];
   kind: "settings_pair_refused";
+} | {
+  kind: "builtin_category_set_aside";
+  names: string[];
 } | {
   kind: "config_not_private";
   path: string;

@@ -159,7 +159,10 @@ async fn a_fatal_failure_fails_the_job_with_its_kind() {
         failed_step: None,
     });
     assert_eq!(failed.state, expected);
-    assert_eq!(failed.error_message.as_deref(), Some("403"));
+    assert_eq!(
+        failed.failure_message().map(|message| message.as_str()),
+        Some("403")
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -176,7 +179,7 @@ async fn retrying_a_failed_job_drops_its_message() {
 
     let retried = fixture.engine.retry(job.id, false).await.expect("retry");
 
-    assert_eq!(retried.error_message, None);
+    assert_eq!(retried.failure, None);
 }
 
 #[tokio::test(start_paused = true)]

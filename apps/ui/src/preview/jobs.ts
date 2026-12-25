@@ -81,11 +81,13 @@ function runningSeeds(now: number): Seed[] {
   ];
 }
 
+const TIMED_OUT: JobErrorView = { kind: "network", message: "request to downloads.example.com failed: the connection timed out" };
+
 function waitingSeeds(now: number): Seed[] {
   const waiting = (name: string, retryAt?: number): Seed => ({ name, state: "waiting", totalBytes: GB, completedBytes: 300 * MB, ...(retryAt === undefined ? {} : { retryAt }) });
   return [
-    waiting(RETRYING_NAMES[0] ?? "", now + 8),
-    waiting(RETRYING_NAMES[1] ?? "", now + 30),
+    { ...waiting(RETRYING_NAMES[0] ?? "", now + 8), lastError: TIMED_OUT },
+    { ...waiting(RETRYING_NAMES[1] ?? "", now + 30), lastError: TIMED_OUT },
     waiting("waiting-retry-in-2-min.iso", now + 95),
     waiting("waiting-retry-in-1-h-7-min.iso", now + 4_000),
     waiting("waiting-host-quiet-longest-text.iso", now + 85_000),

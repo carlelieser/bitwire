@@ -153,7 +153,10 @@ async fn a_lost_key_fails_only_the_rows_it_sealed() {
         })
     );
     assert!(is_storage, "{failed:?}");
-    assert_eq!(failed.error_detail, Some(FailureDetail::CredentialsUnreadable));
+    assert_eq!(
+        failed.failure_detail(),
+        Some(FailureDetail::CredentialsUnreadable)
+    );
     fixture.wait_for_state(added, State::Active).await;
     assert_eq!(fixture.credentials.names().len(), 1, "opening made no key");
 }
@@ -171,7 +174,10 @@ async fn a_key_the_keychain_cannot_hand_back_fails_the_job_as_unreadable() {
     let failed = fixture
         .wait_for(id, |job| matches!(job.state, State::Failed(_)))
         .await;
-    assert_eq!(failed.error_detail, Some(FailureDetail::CredentialsUnreadable));
+    assert_eq!(
+        failed.failure_detail(),
+        Some(FailureDetail::CredentialsUnreadable)
+    );
 }
 
 #[tokio::test(start_paused = true)]

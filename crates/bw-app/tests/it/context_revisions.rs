@@ -107,7 +107,10 @@ async fn a_row_from_before_an_update_does_not_open() {
         .wait_for(id, |job| matches!(job.state, State::Failed(_)))
         .await;
     assert!(matches!(failed.state, State::Failed(failure) if failure.kind == JobErrorKind::Storage));
-    assert_eq!(failed.error_detail, Some(FailureDetail::CredentialsUnreadable));
+    assert_eq!(
+        failed.failure_detail(),
+        Some(FailureDetail::CredentialsUnreadable)
+    );
     assert_eq!(fixture.protocol.opens(), Vec::new(), "nothing was fetched");
 
     put_back(&fixture, id, second).await;
@@ -132,7 +135,7 @@ async fn the_attempt_after_an_update_opens_the_new_revision() {
     let running = fixture
         .wait_for(id, |job| matches!(job.state, State::Active | State::Failed(_)))
         .await;
-    assert_eq!(running.state, State::Active, "{:?}", running.error_detail);
+    assert_eq!(running.state, State::Active, "{:?}", running.failure_detail());
     assert_eq!(running.context_revision, 1, "read back after the restart");
 }
 

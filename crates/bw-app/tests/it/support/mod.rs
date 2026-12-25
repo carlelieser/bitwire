@@ -21,6 +21,7 @@ pub mod names;
 pub mod owed;
 pub mod quiet_host;
 mod records;
+pub mod retry_cause;
 pub mod served;
 mod served_ends;
 mod served_faults;

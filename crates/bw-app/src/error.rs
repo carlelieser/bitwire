@@ -2,7 +2,7 @@ use std::fmt;
 
 use bw_core::add_key::KeyRefusal;
 use bw_core::api::job::JobState;
-use bw_core::api::settings::SettingLayer;
+use bw_core::api::settings::{PairRefusal, SettingLayer};
 use bw_core::api::{ConnectionLimit, ErrorField};
 use bw_core::bounded::Label;
 use bw_core::category::CategoryRefusal;
@@ -88,6 +88,12 @@ pub enum AppError {
     Proxy {
         field: ProxyField,
         reason: String,
+    },
+    /// A write that leaves two settings checked together disagreeing, with
+    /// the other one and where its value comes from.
+    Pair {
+        reason: String,
+        refusal: Box<PairRefusal>,
     },
     /// A file of this name is already in the folder.
     NameTaken(String),
@@ -176,9 +182,10 @@ impl fmt::Display for AppError {
             Self::UnknownQueue(queue) => write!(formatter, "no queue {queue}"),
             Self::UnknownRemoval(_) => formatter.write_str("that removal is final now"),
             Self::NotAllowed { job, state, command } => not_allowed(formatter, *job, *state, command),
-            Self::InvalidInput(reason) | Self::InvalidPolicy(reason) | Self::Proxy { reason, .. } => {
-                formatter.write_str(reason)
-            }
+            Self::InvalidInput(reason)
+            | Self::InvalidPolicy(reason)
+            | Self::Proxy { reason, .. }
+            | Self::Pair { reason, .. } => formatter.write_str(reason),
             Self::InvalidConfigFile(refusal) => write!(formatter, "{refusal}"),
             Self::RequestOption(refusal) => write!(formatter, "{refusal}"),
             Self::AddKey { refusal, .. } => write!(formatter, "{refusal}"),
@@ -186,9 +193,7 @@ impl fmt::Display for AppError {
                 write!(formatter, "{refusal}")
             }
             Self::Category(refusal) => write!(formatter, "{refusal}"),
-            Self::Locked { key, origin, .. } => {
-                write!(formatter, "{key} is set by {origin}, which takes precedence")
-            }
+            Self::Locked { key, origin, .. } => locked(formatter, key, origin),
             Self::Limit(refusal) => write!(formatter, "{refusal}"),
             Self::Retention(rule) => write!(formatter, "history.retention {rule}"),
             Self::Setting(refusal) => write_setting(formatter, refusal),
@@ -255,6 +260,10 @@ fn not_allowed(formatter: &mut fmt::Formatter<'_>, job: JobId, state: State, com
 fn write_setting(formatter: &mut fmt::Formatter<'_>, refusal: &SettingRefusal) -> fmt::Result {
     let reason = crate::settings::allowed_reason(&refusal.allowed);
     write!(formatter, "{} {reason}", refusal.key)
+}
+
+fn locked(formatter: &mut fmt::Formatter<'_>, key: &str, origin: &str) -> fmt::Result {
+    write!(formatter, "{key} is set by {origin}, which takes precedence")
 }
 
 /// Why a probe found no connection free under `limit`.

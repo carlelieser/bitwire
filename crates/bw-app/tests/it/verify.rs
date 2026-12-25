@@ -101,7 +101,7 @@ async fn a_wrong_digest_downloads_again_once_then_fails_and_keeps_the_part() {
         "a file at the final path"
     );
     assert_eq!(failed.checksums[0].actual, Some(fnv(&body).await));
-    let message = failed.error_message.unwrap_or_default();
+    let message = failed.failure_message().cloned().unwrap_or_default();
     assert!(
         message.contains(&fnv(&body).await.to_hex()),
         "message {message:?}"
@@ -270,7 +270,7 @@ async fn a_verifier_that_makes_no_hasher_fails_the_job_instead_of_skipping_the_c
         None,
         "the file was placed unchecked"
     );
-    let message = failed.error_message.unwrap_or_default();
+    let message = failed.failure_message().cloned().unwrap_or_default();
     assert!(message.contains("fnv1a64"), "message {message:?}");
 }
 

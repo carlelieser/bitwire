@@ -4,7 +4,7 @@
 
 use bw_core::bounded::{Label, Message};
 use bw_core::ids::{JobId, QueueId};
-use bw_core::ports::{JobRecord, StatePort};
+use bw_core::ports::{JobRecord, RecordedFailure, StatePort};
 use bw_core::text_bounds::{JobText, MAX_MESSAGE_BYTES};
 use bw_store_sqlite::SqliteStore;
 use rusqlite::Connection;
@@ -28,7 +28,9 @@ async fn a_cut_text_is_read_back_cut_and_a_name_this_version_does_not_know_left_
     let path = dir.path().join("bitwire.db");
     let store = SqliteStore::open(&path).expect("open");
     let cut = JobRecord {
-        error_message: Some(Message::cut("m".repeat(MAX_MESSAGE_BYTES + 1))),
+        failure: Some(RecordedFailure::said(Message::cut(
+            "m".repeat(MAX_MESSAGE_BYTES + 1),
+        ))),
         mime: Some(Label::cut("application/zip")),
         ..support::job(JOB, QUEUE)
     };
@@ -40,7 +42,7 @@ async fn a_cut_text_is_read_back_cut_and_a_name_this_version_does_not_know_left_
 
     assert_eq!(read.cut_texts().names(), [JobText::ErrorMessage]);
     assert_eq!(
-        read.error_message.as_deref().map(str::len),
+        read.failure_message().map(|message| message.len()),
         Some(MAX_MESSAGE_BYTES)
     );
     assert_eq!(known.cut_texts().names(), [JobText::Mime]);
@@ -52,7 +54,7 @@ async fn a_reason_stored_before_the_bounds_is_cut_as_it_is_read() {
     let path = dir.path().join("bitwire.db");
     let store = SqliteStore::open(&path).expect("open");
     let reason = JobRecord {
-        error_message: Some(Message::cut("reset")),
+        failure: Some(RecordedFailure::said(Message::cut("reset"))),
         ..support::job(JOB, QUEUE)
     };
     support::filled(&store, &[QUEUE], &[reason]).await;
@@ -61,6 +63,6 @@ async fn a_reason_stored_before_the_bounds_is_cut_as_it_is_read() {
 
     let read = store.job(JOB).await.expect("readable").expect("present");
 
-    let message = read.error_message.expect("a reason");
+    let message = read.failure.expect("a reason").message;
     assert_eq!((message.len(), message.is_cut()), (MAX_MESSAGE_BYTES, true));
 }

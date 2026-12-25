@@ -2025,7 +2025,9 @@ the code and data.
   can change at once; `Esc` or **Reset columns** closes it.
 - When the list is too narrow for every shown column, Added goes first, then
   ETA, Size, Speed, Checksum, and Connections; Name, Progress, and State
-  always stay.
+  always stay: as the list narrows further, Name is cut first, then Progress
+  shows its bar alone, then State's detail is cut; the state's icon and
+  label are always shown in full.
 - Connections counts the connections open now, from `job.progress`, so it
   follows the 4 Hz refresh; those waiting out a retry backoff are not open.
 - Row height: 36 pt comfortable, 28 pt compact.
@@ -2110,6 +2112,10 @@ visible while the row is hovered, focused, or selected:
 | Failed | Retry |
 | Completed | Reveal |
 
+When the State column is too narrow for the button beside the state's icon
+and label, the button isn't shown; its action stays in the context menu, on
+`Space`, and in the detail pane.
+
 **Context menu** (right-click, `Shift+F10`, Menu key), in groups:
 
 1. Pause, Resume, Retry, Re-download
@@ -2184,7 +2190,11 @@ are not updated until scrolled into view.
 **Overview**, top to bottom:
 
 1. **Problem alert**: inline alert, error, shown for `Failed` jobs and
-   `Paused` jobs with a reason:
+   `Paused` jobs with a reason, and for a `Waiting` job whose retry follows
+   a failure for want of the manual proxy's host or port (`lastError` with
+   `detail: proxy_not_set`), which shows the same alert and **Open proxy
+   settings** as a failed one; a job waiting after any other
+   failure shows only its "Waiting · retry in {time}" state:
 
    | Error | Text | Action |
    | --- | --- | --- |
@@ -2658,6 +2668,10 @@ Linux shows neither; no standard interface covers them.
 In the browser preview, where no desktop shell runs the flow, the row is left out.
 
 A refused folder is worded from the refusal's `data.rule` alone, under the field and never with the setting's key: `notFound`, `notADirectory`, and `notWritable` read "Choose a folder that exists and that Bitwire can save to."; `notAbsolute` reads "Enter a full folder path."; any other refusal of the folder reads "Bitwire couldn't use that folder: {reason}." The window makes no check of its own for a full path, only for an empty field, since what is a full path depends on the system the engine runs on. The add dialog, a category's sheet, and the queue sheet use the same words. A refusal of a setting's value reads as that field's own message (for a number, "Enter a whole number from {min} to {max}."); any other refusal of a setting reads "Bitwire couldn't save {setting}: {reason}.", {setting} being the row's label and {reason} the engine's text with the setting's key left out. A reason that names another setting says it by that row's label. A setting the Settings window has no label for is never shown by its key: as the subject it reads "a setting" ("Bitwire couldn't save a setting: {reason}."), and named inside another setting's reason it reads "another setting". The edit sheet words a job's refused folder the same way, under its Folder field. No refusal shows a settings key.
+
+A write refused because of the other setting of its pair (`data.pair`) reads under the field: "This can't be more than {other label}, which is {value} in your settings." (or "…which is {value} by default.", "…which config.toml sets to {value}.", "…which your organization's settings set to {value}.", "…which Bitwire was started with set to {value}." for a variable or flag); a setting with no row reads "another setting" for its label. When the start left saved settings out because they don't fit together, an inline alert (warning) tops the Settings section that holds the pair: "Your saved {label 1} and {label 2} don't fit together, so Bitwire isn't using them. Change one of them so they fit." Each field shows the value in force, no toast shows, and the alert goes once a write makes the pair valid. When one of the person's categories has the name of a built-in category, an inline alert tops Settings → Categories: "One of your categories is named {name}, like a built-in category, so Bitwire isn't using the built-in {name}. Rename yours to use both." (several: "Some of your categories have the names of built-in categories ({names}), so Bitwire isn't using those built-ins. Rename yours to use both."). In the CLI, once per command on stderr, hidden by `-q`: "warning: your saved {key 1} and {key 2} don't fit together, so bitwire isn't using them" then "hint: set one of them so they fit, for example with 'bitwire config set {key 1} <value>'."; for a category, one pair of lines per name: "warning: one of your categories is named {name}, like a built-in category, so bitwire isn't using the built-in {name}" then "hint: rename yours to use both." A refused write reads "error: retry.base must not exceed retry.cap (10m from your settings)".
+
+When the start left out only one saved setting of such a pair, because the other one's value comes from the default, `config.toml`, the organization's settings, or a variable or flag, the warning names that other setting and its value. In Settings: "Your saved {label} doesn't fit with {other label} ({value}), so Bitwire isn't using it. Change it so they fit." (a setting with no row reads "another setting", with no value). In the CLI: "warning: your saved {key} doesn't fit with {other key} ({value} from {source}), so bitwire isn't using it" then "hint: set it so it fits, for example with 'bitwire config set {key} <value>'.", {source} being "the default", "config.toml", "your organization's settings", or the variable or flag.
 
 Updates: checks run a minute after the start and then daily, only while the
 switch is on. A newer release downloads by itself; then the status bar says

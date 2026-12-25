@@ -16,7 +16,7 @@ use bw_core::checksum::{
 use bw_core::filename::MAX_NAME_BYTES;
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State};
 use bw_core::locator::Locator;
-use bw_core::ports::{AuthChallenge, AuthScheme, DiskFull, JobRecord};
+use bw_core::ports::{AuthChallenge, AuthScheme, DiskFull, JobRecord, RecordedFailure};
 use bw_core::text_bounds::{
     MAX_DIRECTORY_BYTES, MAX_INPUT_BYTES, MAX_LABEL_BYTES, MAX_MESSAGE_BYTES, MAX_VIEW_BYTES,
 };
@@ -50,7 +50,9 @@ fn each_text_past_its_bound_is_cut_to_it_and_named() {
     let job = JobRecord {
         input: Locator::parse(&link).expect("a URL"),
         directory: Some(root().join("d".repeat(2 * MAX_DIRECTORY_BYTES))),
-        error_message: Some(Message::cut("m".repeat(2 * MAX_MESSAGE_BYTES))),
+        failure: Some(RecordedFailure::said(Message::cut(
+            "m".repeat(2 * MAX_MESSAGE_BYTES),
+        ))),
         mime: Some(Label::cut("t".repeat(2 * MAX_LABEL_BYTES))),
         ..record(failed())
     };
@@ -116,11 +118,13 @@ fn largest() -> JobRecord {
         input: Locator::from_path(&root().join(control(MAX_INPUT_BYTES - root().as_os_str().len())))
             .expect("a path"),
         directory: Some(root().join(control(MAX_DIRECTORY_BYTES - root().as_os_str().len()))),
-        error_message: Some(Message::cut(control(MAX_MESSAGE_BYTES))),
-        error_challenge: Some(AuthChallenge {
-            origin: OriginText::cut(format!("https://{}.example", "h".repeat(240))),
-            schemes: vec![AuthScheme::Basic, AuthScheme::Digest, AuthScheme::Bearer],
-            realm: Some("\u{10ffff}".repeat(AuthChallenge::MAX_REALM_CHARS)),
+        failure: Some(RecordedFailure {
+            challenge: Some(AuthChallenge {
+                origin: OriginText::cut(format!("https://{}.example", "h".repeat(240))),
+                schemes: vec![AuthScheme::Basic, AuthScheme::Digest, AuthScheme::Bearer],
+                realm: Some("\u{10ffff}".repeat(AuthChallenge::MAX_REALM_CHARS)),
+            }),
+            ..RecordedFailure::said(Message::cut(control(MAX_MESSAGE_BYTES)))
         }),
         mime: Some(Label::cut(control(MAX_LABEL_BYTES))),
         ..record(failed())

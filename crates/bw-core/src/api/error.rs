@@ -180,6 +180,10 @@ pub struct ErrorData {
     /// every magnet or `.torrent` input in the call, rising.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inputs: Option<Vec<u64>>,
+    /// `invalid_input` of a write that leaves two settings checked
+    /// together disagreeing: the other one, and where its value comes from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pair: Option<crate::api::settings::PairRefusal>,
 }
 
 /// Which `invalid_input` refusal it is, beyond the code.
@@ -256,6 +260,7 @@ impl ErrorData {
             capability: None,
             detail: None,
             inputs: None,
+            pair: None,
         }
     }
 }
