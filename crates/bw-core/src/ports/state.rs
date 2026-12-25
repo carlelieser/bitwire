@@ -4,7 +4,9 @@ use super::records::{
     Ageing, HistoryCut, HistoryEntry, HostProfile, JobBelongings, JobRecord, QueueRecord, ResourceRecord,
     SealedContext,
 };
-use super::{FoundJobs, JobCounts, JobCursor, JobMatch, JobPage, JobQuery, RemovalWork, StateError};
+use super::{
+    FileState, FoundJobs, JobCounts, JobCursor, JobMatch, JobPage, JobQuery, RemovalWork, StateError,
+};
 use crate::add_key::{AddKey, Fingerprint, HeldKey};
 use crate::checksum::Checksum;
 use crate::ids::{JobId, QueueId, ResourceId};
@@ -191,7 +193,14 @@ pub enum StateWrite {
     },
     /// Inserts or replaces the file work a removal owes a job.
     PutRemovalWork(RemovalWork),
-    /// Removes the file work owed a job, if any is.
+    /// Records how far the work on file `ordinal` of a torrent's owed
+    /// work got, if the job owes it (A-113).
+    SetRemovalFile {
+        job: JobId,
+        ordinal: u32,
+        state: FileState,
+    },
+    /// Removes the file work owed a job, if any is, its files' rows too.
     DeleteRemovalWork(JobId),
     /// Counts one more refusal of the file work owed a job, if any is, so
     /// it is read after rows refused fewer times.

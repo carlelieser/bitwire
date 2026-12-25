@@ -11,6 +11,7 @@ use bw_core::log::LoggedEntry;
 use bw_core::path::TargetPath;
 use bw_core::ports::{JobBelongings, JobRecord, ResourceRecord, StateWrite, Trashed};
 
+use crate::claims::{Claim, claims_at, file_claims};
 use crate::{AppError, Engine, fresh};
 
 /// A removed job as Undo brings it back.
@@ -67,6 +68,21 @@ impl Removed {
             files: Vec::new(),
             is_settled: false,
         }
+    }
+}
+
+impl Removed {
+    /// What it holds while Undo can bring it back: its name, and a torrent
+    /// job's placed files, wherever they went.
+    pub(crate) fn claims(&self) -> Result<Vec<Claim>, AppError> {
+        let mut claims = claims_at(&self.target, &self.job)?;
+        let folder = self.target.as_path().parent().unwrap_or(self.target.as_path());
+        for write in &self.stored {
+            if let StateWrite::PutTorrent { torrent, .. } = write {
+                claims.extend(file_claims(folder, torrent)?);
+            }
+        }
+        Ok(claims)
     }
 }
 
