@@ -1,6 +1,3 @@
-// Where the Rust worker's completions come back: each is posted to the
-// network thread, which hands it to the handler libtorrent gave.
-
 #include "bw-adapter-torrent/cpp/state.h"
 
 #include <algorithm>

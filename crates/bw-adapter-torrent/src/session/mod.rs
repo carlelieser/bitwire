@@ -1,7 +1,3 @@
-//! One libtorrent session, over the bridge. Calls that wait for libtorrent's
-//! network thread run on the blocking pool, so none holds up the engine's
-//! runtime; ending a session waits for that thread to end.
-
 mod adding;
 mod alert;
 mod fetched;
@@ -32,7 +28,6 @@ use crate::ffi;
 use crate::host::{Host, HostState, StorageKey, TorrentDisk};
 use alert::alert;
 
-/// A torrent's id in its session.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct TorrentId(pub(super) u32);
 
@@ -45,10 +40,9 @@ pub(super) struct Core {
 }
 
 impl Drop for Core {
-    /// Stops the session, and joins its network thread on a thread of its
-    /// own: libtorrent's shutdown waits for every disk job, whose workers
-    /// run on the runtime, and a runtime that is ending runs no new
-    /// blocking task (tokio drops one spawned after its shutdown began).
+    /// Joins the network thread on a thread of its own: libtorrent's shutdown
+    /// waits for disk jobs on the runtime, and an ending runtime runs no new
+    /// blocking task.
     fn drop(&mut self) {
         let session = std::mem::replace(&mut self.session, UniquePtr::null());
         let ended = Arc::clone(&self.ended);
@@ -68,10 +62,8 @@ impl Drop for Core {
     }
 }
 
-/// Each torrent's disk, and the key libtorrent opens its storage by.
 pub(super) type Disks = HashMap<TorrentId, (StorageKey, Arc<TorrentDisk>)>;
 
-/// A started libtorrent session.
 pub struct Session {
     core: Option<Arc<Core>>,
     host: Arc<HostState>,
@@ -90,8 +82,6 @@ pub(super) fn blocking_error(error: &tokio::task::JoinError) -> SessionError {
 }
 
 impl Session {
-    /// Starts a session and binds its listen sockets; `clock` paces each
-    /// torrent's `Stats`.
     pub async fn start(settings: &Settings, clock: Arc<dyn ClockPort>) -> Result<Self, SessionError> {
         let runtime = Handle::current();
         let wake = Arc::new(Notify::new());
@@ -128,8 +118,6 @@ impl Session {
         })
     }
 
-    /// Becomes `true` once libtorrent's network thread has ended, whether
-    /// the session was shut down or dropped.
     pub fn ended(&self) -> watch::Receiver<bool> {
         self.ended.subscribe()
     }
@@ -151,7 +139,6 @@ impl Session {
             .map_err(|error| blocking_error(&error))
     }
 
-    /// Where the session listens, once bound.
     pub async fn listen_port(&self) -> Result<u16, SessionError> {
         self.blocking(ffi::Session::listen_port).await
     }
@@ -164,17 +151,12 @@ impl Session {
         self.lock_disks().get(&id).map(|(_, disk)| Arc::clone(disk))
     }
 
-    /// The first write or read through `id`'s storage that failed.
     pub fn storage_failure(&self, id: TorrentId) -> Option<StorageError> {
         self.disk(id).and_then(|disk| disk.failure())
     }
 
-    /// The alerts waiting, once there is one; every torrent's `Stats` once
-    /// a second on the clock; and a `Tick` whenever one is due. A torrent
-    /// added by its info hashes is paused when its metadata arrives, and
-    /// reported once, even if libtorrent's alert was lost. Cancel-safe: a
-    /// wake-up that comes while nobody waits is kept for the next call,
-    /// and so is a tick.
+    /// Cancel-safe: a wake-up or tick that comes while nobody waits is kept
+    /// for the next call.
     pub async fn alerts(&self) -> Vec<Alert> {
         loop {
             let mut alerts: Vec<Alert> = self
@@ -202,8 +184,6 @@ impl Session {
         }
     }
 
-    /// Keeps libtorrent's `Stats` as each torrent's last totals, and once a
-    /// second adds every torrent's, asking libtorrent for the next.
     fn stats_round(&self, alerts: &mut Vec<Alert>) {
         let ids: Vec<TorrentId> = {
             let disks = self.lock_disks();
@@ -216,28 +196,21 @@ impl Session {
         }
     }
 
-    /// Whether a storage failure came in; alerts and failures share the
-    /// wake-up `alerts` waits on.
+    /// Alerts and storage failures share the wake-up `alerts` waits on.
     pub async fn woken(&self) {
         self.wake.notified().await;
     }
 
-    /// The pieces libtorrent holds, as a BEP 3 bitfield.
     pub async fn have_pieces(&self, id: TorrentId) -> Result<Vec<u8>, SessionError> {
         self.blocking(move |session| session.have_pieces(id.0).into_iter().collect())
             .await
     }
 
-    /// The info dictionary, once known.
     pub async fn metadata(&self, id: TorrentId) -> Result<Vec<u8>, SessionError> {
         self.blocking(move |session| session.metadata(id.0).into_iter().collect())
             .await
     }
 
-    /// Ends the session: each torrent is left as by `remove`, its jobs
-    /// done and its parts flushed, then every peer is disconnected; this
-    /// returns once libtorrent's network thread has ended, with each flush
-    /// that failed.
     pub async fn shutdown(mut self) -> Vec<(TorrentId, StorageError)> {
         let ids: Vec<_> = self.lock_disks().keys().copied().collect();
         let mut failures = Vec::new();
@@ -255,9 +228,7 @@ impl Session {
 }
 
 impl Drop for Session {
-    /// A session dropped without `shutdown` still stops, and waits for
-    /// nothing: every disk job fails at once, libtorrent is told to stop,
-    /// and its network thread is joined on a thread of its own.
+    /// Waits for nothing: every disk job fails at once.
     fn drop(&mut self) {
         for (_, (key, disk)) in self.lock_disks().drain() {
             self.host.forget(&key, &disk);

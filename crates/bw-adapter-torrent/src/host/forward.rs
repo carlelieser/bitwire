@@ -1,5 +1,3 @@
-//! A worker's results, handed back to libtorrent.
-
 use bw_core::ports::{StorageError, StorageErrorKind};
 use cxx::SharedPtr;
 
@@ -7,8 +5,6 @@ use super::TorrentDisk;
 use crate::disk::{Completions, DiskDone, DiskJob};
 use crate::ffi::{DiskCore, DiskErrorCode, HashDone, ReadDone, WriteDone};
 
-/// Hands a worker's results back to libtorrent, and keeps the first
-/// storage failure for the session to report as the core's own error.
 pub(super) struct Forward {
     pub(super) core: SharedPtr<DiskCore>,
     pub(super) disk: std::sync::Weak<TorrentDisk>,
@@ -30,8 +26,6 @@ impl Forward {
         }
     }
 
-    /// A job never run completes as libtorrent's own aborted jobs do, and
-    /// is no storage failure.
     fn stopped(&self, job: DiskJob) {
         let error = DiskErrorCode::Stopped;
         let (v1, v2, data) = (Vec::new(), Vec::new(), Vec::new());

@@ -1,5 +1,3 @@
-//! The core's view of a torrent, in the forms libtorrent takes.
-
 use std::net::SocketAddr;
 
 use bw_core::path::PartHandle;
@@ -31,8 +29,7 @@ pub(super) fn targets(metainfo: &Metainfo, parts: &[Option<PartHandle>]) -> Vec<
         .collect()
 }
 
-/// libtorrent's priority of each file that is not padding, in order. A
-/// file without a part is never fetched.
+/// A file without a part is never fetched.
 pub(super) fn priorities(metainfo: &Metainfo, list: &[FilePriority]) -> Vec<u8> {
     metainfo
         .files()
@@ -50,7 +47,6 @@ pub(super) fn priorities(metainfo: &Metainfo, list: &[FilePriority]) -> Vec<u8> 
         .collect()
 }
 
-/// The core's reading of `metainfo`, for libtorrent to match.
 pub(super) fn shape(metainfo: &Metainfo) -> ffi::TorrentShape {
     let files = metainfo
         .files()

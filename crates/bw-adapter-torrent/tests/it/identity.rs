@@ -1,7 +1,3 @@
-//! What Bitwire calls itself (FEATURES F-2.10 "Peer identity"): the peer
-//! id prefix bw-core gives a version, and, with libtorrent, what a peer
-//! that connects reads in the handshake.
-
 use bw_adapter_torrent::identity::{client_name, client_prefix, user_agent};
 use bw_core::client::{ComponentTooLarge, client_version, prefix_for};
 
@@ -56,8 +52,6 @@ mod wire {
     /// The reserved bit of BEP 10's extension protocol.
     const EXTENSIONS: [u8; 8] = [0, 0, 0, 0, 0, 0x10, 0, 0];
 
-    /// What a session sends a peer that connects to it: its peer id, and
-    /// its extension handshake.
     struct Greeting {
         peer_id: Vec<u8>,
         extensions: Vec<u8>,
@@ -86,7 +80,6 @@ mod wire {
         }
     }
 
-    /// Connects to a session that seeds `metainfo`, and reads its greeting.
     async fn greet(metainfo: Metainfo) -> Greeting {
         let info_hash = metainfo.info_hashes().v1().expect("a v1 hash");
         let seeding = Side::new(metainfo, "/seed", true).await;

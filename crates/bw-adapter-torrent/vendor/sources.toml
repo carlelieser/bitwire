@@ -1,12 +1,7 @@
-# The C++ sources the `libtorrent` feature compiles (ADR-0007 addendum).
-# The xtask `vendor-torrent` fetches each archive from `url`, checks
-# `bytes` and `sha256` on a private copy, unpacks only `keep` from its
-# `root` folder into `.vendor/torrent/<name>`, and records the tree's
-# manifest (`xtask/src/vendor/tree.rs`) beside it. `tree_sha256` is that
-# manifest's SHA-256: the build script lists and hashes the tree each time
-# it runs and compiles nothing unless the result is this sum. `license`
-# lists every license in what is compiled (RELEASING, "Third-party
-# notices").
+# The xtask `vendor-torrent` fetches each archive, checks `bytes` and
+# `sha256`, and unpacks only `keep` from `root` into `.vendor/torrent/<name>`.
+# The build compiles nothing unless the tree's manifest hashes to
+# `tree_sha256`. `license` lists every license in what is compiled.
 
 [[source]]
 name = "libtorrent"

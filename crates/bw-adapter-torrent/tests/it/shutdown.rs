@@ -1,8 +1,3 @@
-//! A runtime that ends while its tasks hold sessions mid-transfer, one
-//! write waiting on the storage: the runtime's drop returns, and each
-//! session's network thread ends and lets go of the storage, though no
-//! task is left to shut it down and the write never finishes.
-
 use std::sync::Arc;
 
 use bw_testkit::fakes::MemoryStorage;
@@ -11,14 +6,11 @@ use tokio::sync::{oneshot, watch};
 
 use crate::support::session::{Transfer, within_ticks};
 
-/// What the test keeps of a transfer its task holds.
 struct Kept {
     ended: [watch::Receiver<bool>; 2],
     storages: [Arc<MemoryStorage>; 2],
 }
 
-/// Starts a transfer in a task that holds it forever, and hands back what
-/// the test keeps once a piece has moved.
 async fn hold_a_transfer() -> Kept {
     let (sender, kept) = oneshot::channel();
     tokio::spawn(async move {

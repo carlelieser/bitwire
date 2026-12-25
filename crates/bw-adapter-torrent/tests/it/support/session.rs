@@ -1,6 +1,5 @@
-//! Libtorrent sessions on 127.0.0.1 with no discovery, the torrents they
-//! move, and waits bounded by the sessions' own ticks: a broken session
-//! fails a test instead of hanging it.
+//! Waits are bounded by the sessions' own ticks, so a broken session fails a
+//! test instead of hanging it.
 
 use std::future::Future;
 use std::net::SocketAddr;
@@ -17,8 +16,7 @@ use bw_testkit::torrent::{TorrentBuilder, Version};
 use bytes::Bytes;
 
 pub const PIECE: u64 = 16 * 1024;
-/// The ticks a wait may last before the test fails: a minute at the
-/// loopback settings' tick.
+/// A minute at the loopback settings' tick.
 pub const MAX_TICKS: u32 = 600;
 
 pub fn contents() -> [Vec<u8>; 2] {
@@ -37,7 +35,6 @@ pub fn torrent(version: Version) -> Metainfo {
     Metainfo::parse(&bytes).expect("the test torrent parses")
 }
 
-/// A torrent of one file in `pieces` pieces, and the file's bytes.
 pub fn large_torrent(pieces: u64) -> (Metainfo, Vec<u8>) {
     let data: Vec<u8> = (0..pieces * PIECE).map(|index| (index % 241) as u8).collect();
     let bytes = TorrentBuilder::new("large", Version::V1)
@@ -47,24 +44,19 @@ pub fn large_torrent(pieces: u64) -> (Metainfo, Vec<u8>) {
     (Metainfo::parse(&bytes).expect("the test torrent parses"), data)
 }
 
-/// A clock that stands still: no torrent's `Stats` comes from a session
-/// on it.
 pub fn clock() -> Arc<dyn ClockPort> {
     manual_clock()
 }
 
-/// A clock the test moves.
 pub fn manual_clock() -> Arc<ManualClock> {
     Arc::new(ManualClock::new(Timestamp(0)))
 }
 
-/// Counts a tick of a wait for `what`; past [`MAX_TICKS`] the test fails.
 pub fn tick(ticks: &mut u32, what: &str) {
     *ticks += 1;
     assert!(*ticks < MAX_TICKS, "no {what} after {MAX_TICKS} ticks");
 }
 
-/// The first alert of `session` that `found` picks, within the bound.
 pub async fn until<T>(session: &Session, what: &str, mut found: impl FnMut(&Alert) -> Option<T>) -> T {
     let mut ticks = 0;
     loop {
@@ -78,8 +70,7 @@ pub async fn until<T>(session: &Session, what: &str, mut found: impl FnMut(&Aler
     }
 }
 
-/// Waits for `event`, within [`MAX_TICKS`] ticks of a session of its own:
-/// for what no session under test can count, such as its own end.
+/// For what no session under test can count, such as its own end.
 pub async fn within_ticks<T>(what: &str, event: impl Future<Output = T>) -> T {
     let ticker = Session::start(&Settings::loopback(), clock())
         .await
@@ -98,29 +89,21 @@ pub async fn within_ticks<T>(what: &str, event: impl Future<Output = T>) -> T {
     }
 }
 
-/// One session's copy of the torrent: its storage, a part for every
-/// written file, and the pieces it holds.
 pub struct Side {
     pub torrent: Metainfo,
     pub storage: Arc<MemoryStorage>,
-    /// What the session is given: `storage`, watched.
     pub watched: Arc<WatchedStorage>,
     pub parts: Vec<Option<PartHandle>>,
     pub have: PieceSet,
     pub priorities: Vec<FilePriority>,
-    /// Whether DHT, PEX and LSD may be used from the start.
     pub is_discovery_allowed: bool,
 }
 
 impl Side {
-    /// Parts under `folder` for the test torrent, holding every byte when
-    /// `is_full`.
     pub async fn new(torrent: Metainfo, folder: &str, is_full: bool) -> Self {
         Self::holding(torrent, folder, is_full.then(|| contents().to_vec())).await
     }
 
-    /// Parts under `folder`, holding `contents`, one per written file, if
-    /// given.
     pub async fn holding(torrent: Metainfo, folder: &str, contents: Option<Vec<Vec<u8>>>) -> Self {
         let storage = Arc::new(MemoryStorage::default().with_folder(folder));
         let is_full = contents.is_some();
@@ -162,8 +145,6 @@ impl Side {
         self.have.len()
     }
 
-    /// What adding the torrent with `peers` asks, every file at normal
-    /// priority.
     pub fn request<'a>(&'a self, peers: &'a [SocketAddr]) -> AddTorrent<'a> {
         let storage: Arc<dyn StoragePort> = self.watched.clone();
         AddTorrent {
@@ -177,29 +158,23 @@ impl Side {
         }
     }
 
-    /// Adds the torrent to `session`.
     pub async fn add(&self, session: &Session, peers: &[SocketAddr]) -> TorrentId {
         let added = session.add(self.request(peers)).await;
         added.expect("the torrent is added")
     }
 }
 
-/// A full seeder and an empty leecher that was given the seeder's address.
 pub struct Transfer {
     pub seeder: Session,
     pub leecher: Session,
     pub seeding: Side,
     pub leeching: Side,
-    /// The torrent in the leecher.
     pub id: TorrentId,
-    /// The torrent in the seeder.
     pub seeded: TorrentId,
-    /// Both sessions' clock, which stands until the test moves it.
     pub clock: Arc<ManualClock>,
 }
 
 impl Transfer {
-    /// Starts it; `prepare` sees the leecher's side before it joins.
     pub async fn start(version: Version, prepare: impl FnOnce(&Side)) -> Self {
         let seeding = Side::new(torrent(version), "/seed", true).await;
         let leeching = Side::new(torrent(version), "/leech", false).await;
@@ -207,8 +182,6 @@ impl Transfer {
         Self::join(seeding, leeching, &Settings::loopback()).await
     }
 
-    /// Starts `seeding` in a seeder and `leeching` in a leecher with
-    /// `settings`, given the seeder's address.
     pub async fn join(seeding: Side, leeching: Side, settings: &Settings) -> Self {
         let clock = manual_clock();
         let seeder = Session::start(&Settings::loopback(), clock.clone())
@@ -231,7 +204,6 @@ impl Transfer {
         }
     }
 
-    /// Waits for the leecher's first finished piece.
     pub async fn first_piece(&self) {
         let id = self.id;
         until(&self.leecher, "finished piece", |alert| match alert {
@@ -241,7 +213,6 @@ impl Transfer {
         .await;
     }
 
-    /// Holds the leecher's writes, and waits until one is waiting.
     pub async fn hold_a_write(&self) {
         let watched = &self.leeching.watched;
         watched.hold();
@@ -255,9 +226,6 @@ impl Transfer {
         }
     }
 
-    /// Waits until every piece has finished in the leecher; a piece that
-    /// hashes wrong, a torrent that stops on either side, or a transfer
-    /// that stalls fails the test.
     pub async fn finish(&self) {
         let mut finished = PieceSet::empty(self.leeching.pieces());
         let mut ticks = 0;
@@ -280,7 +248,6 @@ impl Transfer {
         }
     }
 
-    /// Ends both sessions, returning each side's storage.
     pub async fn end(self) -> (Side, Side) {
         self.leecher.shutdown().await;
         self.seeder.shutdown().await;

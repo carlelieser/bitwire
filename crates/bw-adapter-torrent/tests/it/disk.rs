@@ -1,8 +1,3 @@
-//! libtorrent's disk jobs go through the core's storage: written into the
-//! parts at the torrent's file offsets, read back, and hashed as v1 and v2
-//! check pieces; padding is zeros, a file without a part is refused, and a
-//! full disk is the storage's own error.
-
 use bw_adapter_torrent::disk::{DiskDone, DiskJob, Target};
 use bw_core::ports::{StorageErrorKind, StoragePort as _};
 use bw_core::torrent::merkle;

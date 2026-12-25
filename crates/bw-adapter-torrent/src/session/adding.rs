@@ -1,6 +1,5 @@
-//! Adding a torrent so that it is the caller's or no one's: a torrent the
-//! caller stopped waiting for is removed again, whichever finished first,
-//! libtorrent's add or the caller's wait.
+//! A torrent the caller stopped waiting for is removed again, whichever
+//! finished first.
 
 use std::sync::{Arc, Mutex};
 
@@ -8,7 +7,6 @@ use super::{Core, Disks, SessionError, TorrentId, lock};
 use crate::ffi;
 use crate::host::{HostState, StorageKey, TorrentDisk};
 
-/// One add: its torrent and what holds it.
 pub(super) struct Adding {
     pub(super) key: StorageKey,
     pub(super) disk: Arc<TorrentDisk>,
@@ -17,7 +15,6 @@ pub(super) struct Adding {
     pub(super) disks: Arc<Mutex<Disks>>,
 }
 
-/// Where an add stands, shared by its wait and its blocking call.
 #[derive(Default)]
 struct Outcome {
     is_abandoned: bool,
@@ -26,8 +23,6 @@ struct Outcome {
 }
 
 impl Adding {
-    /// Adds `request`; dropping the future before it returns removes the
-    /// torrent, if libtorrent added it.
     pub(super) async fn run(self, request: ffi::AddTorrent) -> Result<TorrentId, SessionError> {
         if !self.host.expect(self.key, Arc::clone(&self.disk)) {
             return Err(SessionError("the torrent is added already".to_owned()));
@@ -45,8 +40,6 @@ impl Adding {
         added
     }
 
-    /// The blocking call: adds the torrent, and keeps it unless its caller
-    /// has gone.
     fn add(&self, request: &ffi::AddTorrent, outcome: &Mutex<Outcome>) -> Result<TorrentId, SessionError> {
         let added = self.core.session.add_torrent(request);
         if !added.error.is_empty() {
@@ -72,7 +65,6 @@ impl Adding {
     }
 }
 
-/// Removes the torrent of an add whose caller stopped waiting.
 struct Abandon {
     adding: Arc<Adding>,
     outcome: Arc<Mutex<Outcome>>,

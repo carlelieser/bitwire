@@ -1,6 +1,3 @@
-//! How a session is set up: where it listens, what it may reach, and
-//! what it tells peers it is.
-
 use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
 
@@ -10,45 +7,31 @@ use bw_core::torrent::limits::{DECODE, MAX_METAINFO_BYTES, MAX_PIECES};
 use crate::ffi;
 use crate::identity::{client_name, client_prefix, user_agent};
 
-/// How a session reaches peers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
-    /// Where it listens; port 0 lets the system pick.
     pub listen: Vec<SocketAddr>,
-    /// The interface outgoing connections are bound to (F-2.10 "Binding");
-    /// `None` is any. Kept for the binding feature, which no caller sets yet.
+    /// Kept for the binding feature, which no caller sets yet.
     pub outgoing_interface: Option<String>,
     pub is_dht: bool,
-    /// Local Service Discovery; it finds only local peers, so it runs only
-    /// with `is_local_peers`.
+    /// LSD finds only local peers, so it runs only with `is_local_peers`.
     pub is_lsd: bool,
-    /// Whether peers at loopback, link-local, and private-network addresses
-    /// are dialled and accepted (F-2.10 "Peer addresses"); a torrent may
-    /// allow them for itself (`AddTorrent::is_local_peers`).
     pub is_local_peers: bool,
     pub is_utp: bool,
     pub is_tcp: bool,
     pub connections_limit: u32,
-    /// Alerts libtorrent holds before it drops some; the session then
-    /// derives what it lost from libtorrent's state.
+    /// Past it the session derives what it lost from libtorrent's state.
     pub alert_queue_size: u32,
-    /// Bytes written but not yet on disk, above which peers wait.
     pub max_queued_disk_bytes: u32,
-    /// How often `alerts` reports a tick, whether or not libtorrent posted
-    /// anything: the pace of stats, and what bounds every wait.
+    /// Paces stats and bounds every wait, whether or not libtorrent posted.
     pub tick: Duration,
-    /// Reads a torrent holds while its uploading is off; past it, the
-    /// oldest is refused. Each held read keeps its peer's connection in
-    /// memory, closed or not, so this bounds what a stopped upload costs.
+    /// Each held read keeps its peer's connection in memory, so this bounds
+    /// what a stopped upload costs.
     pub max_held_reads: usize,
 }
 
-/// The DHT's bootstrap nodes (F-2.10 "DHT").
 pub const DHT_BOOTSTRAP: &str = "router.bittorrent.com:6881,dht.transmissionbt.com:6881,router.utorrent.com:6881,dht.libtorrent.org:25401";
 
 impl Settings {
-    /// A swarm on the internet (F-2.10): every interface at `port` (0
-    /// lets the system pick), the DHT, and public peers only.
     pub fn public(port: u16) -> Self {
         Self {
             listen: vec![
@@ -61,8 +44,6 @@ impl Settings {
         }
     }
 
-    /// One address of this machine, no discovery: peers come only from
-    /// the caller.
     pub fn loopback() -> Self {
         Self {
             listen: vec![SocketAddr::from(([127, 0, 0, 1], 0))],
@@ -124,7 +105,6 @@ fn span(range: &AddressRange) -> ffi::AddressSpan {
     }
 }
 
-/// An address laid out as `ffi::Endpoint` holds one.
 fn bytes(address: IpAddr) -> [u8; 16] {
     let mut out = [0; 16];
     match address {

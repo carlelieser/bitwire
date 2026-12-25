@@ -1,7 +1,3 @@
-//! The address filter of a session that allows only public peers, read
-//! back from libtorrent (A-79): built from bw-core's table of addresses
-//! that are not globally reachable, with no list of its own.
-
 use std::net::IpAddr;
 
 use bw_adapter_torrent::session::{Session, Settings};
@@ -11,10 +7,8 @@ use bw_core::special_addresses::{
 
 use crate::support::session::clock;
 
-/// Each address and whether the filter must refuse it.
 type Cases = Vec<(IpAddr, bool)>;
 
-/// Checks every case against one session's filter, naming each wrong one.
 async fn assert_filtered(cases: Cases) {
     let settings = Settings {
         is_local_peers: false,
@@ -52,7 +46,6 @@ fn bits(address: IpAddr) -> u128 {
     }
 }
 
-/// The address just before or just after `address`, in its own family.
 fn beside(address: IpAddr, is_after: bool) -> Option<IpAddr> {
     let value = bits(address);
     let next = if is_after {

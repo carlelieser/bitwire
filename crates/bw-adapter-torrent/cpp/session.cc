@@ -1,6 +1,3 @@
-// A session's life: its settings, start and shutdown, and what it tells
-// the engine through alerts.
-
 #include "bw-adapter-torrent/cpp/state.h"
 
 #include <algorithm>
@@ -38,7 +35,7 @@ lt::settings_pack settings_of(SessionConfig const& c) {
   pack.set_bool(sp::enable_natpmp, false);
   pack.set_str(sp::dht_bootstrap_nodes, c.is_dht ? std::string(c.dht_bootstrap_nodes) : std::string());
   // A DHT node for strangers' torrents' peers, but no store for their
-  // data: one BEP 44 item of each kind at most (F-2.10 "DHT").
+  // data: one BEP 44 item of each kind at most.
   pack.set_int(sp::dht_max_dht_items, 1);
   // No peer on a privileged port, wherever its address came from.
   pack.set_bool(sp::no_connect_privileged_ports, true);

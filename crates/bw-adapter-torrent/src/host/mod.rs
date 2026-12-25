@@ -1,7 +1,5 @@
-//! What libtorrent's network thread calls in Rust: the disk jobs of each
-//! torrent, forwarded to its worker (`disk::worker`), and the alert wake-up.
-//! Every method only queues work and returns, and none panics, since a
-//! panic here would abort the process.
+//! Runs on libtorrent's network thread, where a panic would abort the
+//! process.
 
 mod disk;
 mod forward;
@@ -20,33 +18,26 @@ use crate::disk::{DiskJob, worker};
 use crate::ffi::{DiskCore, DiskRequest};
 use forward::Forward;
 
-/// The 20 bytes libtorrent names a torrent's storage by: its v2 hash cut
-/// to 20 bytes, or its v1 hash when it has no v2.
 pub type StorageKey = [u8; 20];
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    // A panic while holding one of these locks leaves no half-done change,
-    // so the data is still sound.
+    // A panic under these locks leaves no half-done change.
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// A storage that opened for a torrent added by its info hashes.
 pub struct Fetched {
     pub key: StorageKey,
     pub disk: Arc<TorrentDisk>,
 }
 
-/// Shared by the session's `Host` and the adapter.
 pub struct HostState {
     runtime: Handle,
     wake: Arc<Notify>,
     core: Mutex<Option<SharedPtr<DiskCore>>>,
     expected: Mutex<HashMap<StorageKey, Arc<TorrentDisk>>>,
     attached: Mutex<HashMap<u32, Arc<TorrentDisk>>>,
-    /// The disks of torrents added by info hashes whose storage opened:
-    /// libtorrent does so once their metadata arrived, whether or not its
-    /// alert was kept. By disk, not key, so that a signal still waiting
-    /// when its torrent is removed never names a later add of that hash.
+    /// By disk, not key, so a signal still waiting when its torrent is
+    /// removed never names a later add of that hash.
     fetched: Mutex<Vec<Fetched>>,
 }
 
@@ -62,9 +53,6 @@ impl HostState {
         })
     }
 
-    /// The storage libtorrent will open as `key` is `disk`.
-    /// `false`, and nothing changes, when `key` is expected already: one
-    /// torrent is added once.
     pub fn expect(&self, key: StorageKey, disk: Arc<TorrentDisk>) -> bool {
         let mut expected = lock(&self.expected);
         if expected.contains_key(&key) {
@@ -74,7 +62,6 @@ impl HostState {
         true
     }
 
-    /// Forgets `key`, if it is still `disk`'s.
     pub fn forget(&self, key: &StorageKey, disk: &Arc<TorrentDisk>) {
         let mut expected = lock(&self.expected);
         if expected.get(key).is_some_and(|known| Arc::ptr_eq(known, disk)) {
@@ -82,20 +69,16 @@ impl HostState {
         }
     }
 
-    /// The torrents whose metadata arrived since the last call.
     pub fn take_fetched(&self) -> Vec<Fetched> {
         std::mem::take(&mut *lock(&self.fetched))
     }
 
-    /// Whether `fetched`'s disk is still the one expected for its key: its
-    /// add has not returned yet, or it is added.
     pub fn is_expected(&self, fetched: &Fetched) -> bool {
         let expected = lock(&self.expected);
         let known = expected.get(&fetched.key);
         known.is_some_and(|known| Arc::ptr_eq(known, &fetched.disk))
     }
 
-    /// Keeps `fetched` for the next [`HostState::take_fetched`].
     pub fn keep_fetched(&self, fetched: Fetched) {
         lock(&self.fetched).push(fetched);
     }
@@ -105,7 +88,6 @@ impl HostState {
     }
 }
 
-/// What the C++ side holds: the network thread's way into Rust.
 pub struct Host(pub Arc<HostState>);
 
 impl Host {

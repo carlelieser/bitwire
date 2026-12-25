@@ -1,24 +1,17 @@
-//! What a session reports, copied out of libtorrent's alerts.
-
 use super::TorrentId;
 use crate::ffi;
 
-/// What a session reports.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Alert {
     Metadata(TorrentId),
     PieceFinished(TorrentId, u32),
     HashFailed(TorrentId, u32),
     Stats(TorrentId, Stats),
-    /// libtorrent stopped the torrent; a storage failure is told by
-    /// `Session::storage_failure` with the core's own error.
+    /// A storage failure is told by `Session::storage_failure` instead.
     Error(TorrentId, String),
-    /// A peer was refused: at a local address the torrent may not reach, or
-    /// on a privileged port (F-2.10 "Peer addresses").
     PeerBlocked(TorrentId),
-    /// Alerts were lost: what they said must be read from the state.
+    /// What the lost alerts said must be read from the state.
     Dropped,
-    /// A tick of the session's own clock (`Settings::tick`).
     Tick,
 }
 

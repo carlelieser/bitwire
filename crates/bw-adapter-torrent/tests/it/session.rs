@@ -1,11 +1,3 @@
-//! Two libtorrent sessions on 127.0.0.1, with no discovery: the seeder's
-//! pieces reach the leecher's parts through each one's core storage, for
-//! v1, v2, and hybrid torrents; a full disk stops a torrent with the
-//! storage's own error; a flush that fails when a torrent is left or the
-//! session ends is the torrent's storage failure; a torrent removed for
-//! its parts to be deleted writes nothing after; and a session that ends,
-//! even mid-transfer, leaves no thread or worker behind.
-
 use std::future::poll_fn;
 use std::sync::Arc;
 use std::task::Poll;
@@ -28,8 +20,8 @@ async fn moves_between_two_sessions(version: Version) {
         assert_eq!(got.expect("read").as_ref(), expected.as_slice());
     }
     let (seeding, leeching) = transfer.end().await;
-    // Only the test holds the storages: libtorrent's thread, which owned the
-    // sessions' hosts, and every disk worker have ended.
+    // Only the test holds the storages: the network thread and every disk
+    // worker have ended.
     assert_eq!(Arc::strong_count(&seeding.watched), 1);
     assert_eq!(Arc::strong_count(&leeching.watched), 1);
 }
@@ -86,7 +78,6 @@ async fn a_full_disk_stops_the_torrent_with_the_storages_error() {
 async fn a_failed_flush_is_the_torrents_storage_failure() {
     let transfer = Transfer::start(Version::V1, |side| side.watched.fail_flushes()).await;
 
-    // A finished torrent flushes its parts and lets go of them.
     transfer.finish().await;
     let mut ticks = 0;
     let failure = loop {
@@ -150,8 +141,7 @@ async fn a_flush_that_fails_at_shutdown_is_the_torrents_storage_failure() {
     seeder.shutdown().await;
 }
 
-/// Ticks a removed torrent's storage is watched for a late write; one
-/// still queued lands within the first few.
+/// A write still queued lands within the first few ticks.
 const WATCHED_TICKS: u32 = 30;
 
 #[tokio::test]
@@ -165,7 +155,7 @@ async fn a_torrent_removed_for_deletion_writes_nothing_after_its_removal() {
         let removing = transfer.leecher.remove_for_deletion(transfer.id);
         tokio::pin!(removing);
         // Polled once: a removal that does not wait for the held write is
-        // done at once, and the write lands after it.
+        // done at once.
         let is_done = poll_fn(|context| Poll::Ready(removing.as_mut().poll(context).is_ready())).await;
         if !is_done {
             watched.release();

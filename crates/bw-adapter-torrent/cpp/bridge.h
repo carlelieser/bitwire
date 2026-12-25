@@ -30,7 +30,6 @@ struct DiskState;
 
 rust::String libtorrent_version() noexcept;
 
-// A libtorrent session with Bitwire's disk interface.
 class Session {
  public:
   explicit Session(std::unique_ptr<SessionState> state) noexcept;

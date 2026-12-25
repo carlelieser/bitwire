@@ -1,7 +1,3 @@
-//! Adding a torrent: a second add of one torrent is refused and leaves the
-//! first as it was, and an add its caller stopped waiting for leaves no
-//! torrent behind to fetch or seed for no one.
-
 use std::future::poll_fn;
 use std::net::SocketAddr;
 use std::task::Poll;

@@ -1,9 +1,3 @@
-//! Which peers a session reaches (FEATURES F-2.10 "Peer addresses"): one
-//! that allows only public peers refuses a peer on loopback, written as
-//! IPv4 or as IPv4-mapped IPv6, until the torrent allows local peers, and
-//! one at an address for documentation, benchmarking, or local use; no
-//! session dials a privileged port.
-
 use std::net::SocketAddr;
 
 use bw_adapter_torrent::session::{Alert, Session, Settings, TorrentId};
@@ -11,7 +5,7 @@ use bw_testkit::torrent::Version;
 
 use crate::support::session::{Side, Transfer, clock, manual_clock, torrent, until};
 
-/// Public peers only, on loopback so the test stays on this machine.
+/// On loopback so the test stays on this machine.
 fn public_only() -> Settings {
     Settings {
         is_local_peers: false,
@@ -19,7 +13,6 @@ fn public_only() -> Settings {
     }
 }
 
-/// Waits for `id`'s next refused peer, failing on a finished piece first.
 async fn blocked(session: &Session, id: TorrentId) {
     until(session, "blocked peer", |alert| match alert {
         Alert::PeerBlocked(torrent) if *torrent == id => Some(()),
@@ -29,8 +22,6 @@ async fn blocked(session: &Session, id: TorrentId) {
     .await;
 }
 
-/// A seeder, and a leecher started with `settings` that has the torrent
-/// with no peer yet; the seeder's address.
 async fn swarm(settings: &Settings) -> (Transfer, SocketAddr) {
     let seeding = Side::new(torrent(Version::V1), "/seed", true).await;
     let leeching = Side::new(torrent(Version::V1), "/leech", false).await;
@@ -101,7 +92,6 @@ async fn no_session_dials_a_privileged_port() {
     transfer.end().await;
 }
 
-/// A session that allows only public peers refuses a peer at `address`.
 async fn refuses(address: &str) {
     let leeching = Side::new(torrent(Version::V1), "/leech", false).await;
     let session = Session::start(&public_only(), clock()).await.expect("starts");

@@ -1,6 +1,3 @@
-// libtorrent's disk interface: every job goes to the Rust worker of its
-// storage, in the order it came. Network thread only.
-
 #include "bw-adapter-torrent/cpp/state.h"
 
 #include <algorithm>

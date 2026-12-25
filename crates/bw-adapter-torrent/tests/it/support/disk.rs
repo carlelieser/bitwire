@@ -1,6 +1,3 @@
-//! A torrent's disk worker over the testkit's memory storage, fed jobs
-//! the way libtorrent sends them, and what its pieces should hold.
-
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -49,7 +46,6 @@ pub struct Disk {
     next_id: u64,
 }
 
-/// A part for every written file, unless `skipped` names it.
 pub async fn disk(version: Version, skipped: Option<usize>) -> Disk {
     let torrent = torrent(version);
     let folder = PathBuf::from("/swarm");
@@ -122,7 +118,6 @@ impl Disk {
     }
 }
 
-/// The torrent's v1 piece space: the files back to back, padding as zeros.
 pub fn v1_space(torrent: &Metainfo) -> Vec<u8> {
     let mut space = Vec::new();
     let mut data = contents().into_iter();
@@ -135,8 +130,6 @@ pub fn v1_space(torrent: &Metainfo) -> Vec<u8> {
     space
 }
 
-/// The writes of `write_all`: each written file's bytes, cut at every
-/// 16 KiB block edge of the piece space.
 fn writes(torrent: &Metainfo) -> Vec<(u32, u32, Bytes)> {
     let written = torrent.files().iter().filter(|file| file.is_written());
     let mut writes = Vec::new();
@@ -155,7 +148,6 @@ fn writes(torrent: &Metainfo) -> Vec<(u32, u32, Bytes)> {
     writes
 }
 
-/// How many writes `write_all` makes on `torrent`.
 pub fn disk_writes(torrent: &Metainfo) -> u64 {
     writes(torrent).len() as u64
 }

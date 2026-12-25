@@ -10,16 +10,13 @@ publish.workspace = true
 build = "build/main.rs"
 
 [lib]
-# No doc examples to run (CONTRIBUTING.md, Tests).
+# No doc examples to run.
 doctest = false
 
 [features]
-# Compiles the vendored libtorrent and the C++ bridge. Without it the crate
-# is pure Rust and compiles no C++ (ADR-0007 addendum, "Feature-gated twice").
+# Without it the crate is pure Rust and compiles no C++.
 libtorrent = ["dep:cxx", "dep:cc", "dep:cxx-build", "dep:serde", "dep:sha2", "dep:toml"]
-# Test-only reads of libtorrent's own state, on both sides of the bridge
-# (A-79); with `libtorrent` only. The crate's own tests turn it on; no
-# release build has it.
+# Test-only reads of libtorrent's own state; no release build has it.
 test-support = []
 
 [dependencies]

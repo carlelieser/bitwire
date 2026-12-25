@@ -1,9 +1,3 @@
-//! Joining a swarm by its info hashes: the torrent fetches the info
-//! dictionary from a peer, byte for byte as the info hashes name it, and
-//! no piece. The torrent's metadata is reported once even when
-//! libtorrent's alert for it was lost, and the torrent is then paused; a
-//! torrent added again by the same hashes is not.
-
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -17,7 +11,6 @@ use tokio::net::TcpStream;
 
 use crate::support::session::{Side, Transfer, clock, manual_clock, tick, torrent, until, within_ticks};
 
-/// Joins `info_hashes` with `peers`, discovery allowed.
 fn magnet<'a>(
     info_hashes: InfoHashes,
     peers: &'a [SocketAddr],
@@ -31,7 +24,6 @@ fn magnet<'a>(
     }
 }
 
-/// Ticks a reported torrent is watched for a second report.
 const WATCHED_TICKS: u32 = 30;
 
 async fn fetches_the_info(version: Version) {
@@ -88,8 +80,6 @@ async fn a_hybrid_magnet_fetches_the_info_dictionary() {
     fetches_the_info(Version::Hybrid).await;
 }
 
-/// Waits, reading no alert of `session`, until it has `id`'s info
-/// dictionary; ticks of a session of its own bound the wait.
 async fn metadata_unread(session: &Session, id: TorrentId) -> Vec<u8> {
     let ticker = Session::start(&Settings::loopback(), clock())
         .await
@@ -151,8 +141,6 @@ async fn a_magnet_whose_alert_was_lost_still_reports_its_metadata_once() {
     within_ticks("seeder end", seeder.shutdown()).await;
 }
 
-/// Whether a peer that connects to `port` for `info_hash` is answered
-/// with a handshake, rather than let go.
 async fn is_answered(port: u16, info_hash: [u8; 20]) -> bool {
     let address = SocketAddr::from(([127, 0, 0, 1], port));
     let mut stream = TcpStream::connect(address).await.expect("connects");

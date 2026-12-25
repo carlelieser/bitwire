@@ -1,6 +1,3 @@
-//! What a session does with each torrent: adding and removing it, and the
-//! core's changes to it while it runs.
-
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -15,14 +12,11 @@ use crate::disk::Layout;
 use crate::ffi;
 use crate::host::{StorageKey, TorrentDisk};
 
-/// What to add. libtorrent is given the torrent's info dictionary and v2
-/// piece layers alone, so no tracker or web seed reaches it.
+/// libtorrent gets the info dictionary and v2 piece layers alone, so no
+/// tracker or web seed reaches it.
 pub struct AddTorrent<'a> {
     pub metainfo: &'a Metainfo,
-    /// Whether DHT, PEX and LSD may be used from the start (A-42); a private
-    /// torrent never uses them.
     pub is_discovery_allowed: bool,
-    /// The part of each file, in the torrent's order, as `SwarmJob::parts`.
     pub parts: &'a [Option<PartHandle>],
     pub priorities: &'a [FilePriority],
     pub have: &'a PieceSet,
@@ -30,18 +24,14 @@ pub struct AddTorrent<'a> {
     pub storage: Arc<dyn StoragePort>,
 }
 
-/// What to join for metadata.
 pub struct AddMagnet<'a> {
     pub info_hashes: InfoHashes,
     pub peers: &'a [SocketAddr],
     pub storage: Arc<dyn StoragePort>,
-    /// As [`AddTorrent::is_discovery_allowed`].
     pub is_discovery_allowed: bool,
 }
 
 impl Session {
-    /// Adds a torrent whose metadata is known; every byte goes through
-    /// `torrent.storage`, in `torrent.parts`.
     pub async fn add(&self, torrent: AddTorrent<'_>) -> Result<TorrentId, SessionError> {
         let metainfo = torrent.metainfo;
         let targets = targets(metainfo, torrent.parts);
@@ -64,9 +54,6 @@ impl Session {
             .await
     }
 
-    /// Joins the swarm of `magnet.info_hashes` for its metadata only: no
-    /// piece is fetched, and the torrent pauses once it has it
-    /// (`Alert::Metadata`), whatever its privacy.
     pub async fn add_magnet(&self, magnet: AddMagnet<'_>) -> Result<TorrentId, SessionError> {
         let AddMagnet {
             info_hashes,
@@ -109,9 +96,6 @@ impl Session {
         adding.run(request).await
     }
 
-    /// Leaves a torrent: removes it, waits until its disk jobs are done,
-    /// and flushes its parts. A flush that fails is the torrent's storage
-    /// failure, and the outcome.
     pub async fn remove(&self, id: TorrentId) -> Result<(), StorageError> {
         match self.detach(id) {
             Some(disk) => disk.close().await,
@@ -119,17 +103,14 @@ impl Session {
         }
     }
 
-    /// Removes a torrent whose parts the core deletes next: waits until no
-    /// job of it can reach its storage any more, so no write still queued
-    /// lands after a part is deleted, and flushes nothing.
+    /// Waits until no queued write can land after the core deletes a part,
+    /// and flushes nothing.
     pub async fn remove_for_deletion(&self, id: TorrentId) {
         if let Some(disk) = self.detach(id) {
             disk.drain().await;
         }
     }
 
-    /// Takes the torrent out of the session and libtorrent; its disk, if it
-    /// was added.
     fn detach(&self, id: TorrentId) -> Option<Arc<TorrentDisk>> {
         let removed = self.lock_disks().remove(&id);
         super::lock(&self.reported).forget(id);
@@ -140,8 +121,7 @@ impl Session {
         Some(disk)
     }
 
-    /// Rates in bytes per second; `None` is unlimited and `Some(0)` stops
-    /// that direction altogether, which libtorrent's own limits cannot.
+    /// `Some(0)` stops that direction, which libtorrent's own limits cannot.
     pub fn set_rates(&self, id: TorrentId, down: Option<u64>, up: Option<u64>) {
         let limit = |rate: Option<u64>| match rate {
             None | Some(0) => -1,
@@ -164,19 +144,14 @@ impl Session {
             .set_priorities(id.0, &priorities(metainfo, list));
     }
 
-    /// Reads waiting for this torrent's uploading to resume.
     pub fn held_reads(&self, id: TorrentId) -> usize {
         self.disk(id).map_or(0, |disk| disk.held_reads())
     }
 
-    /// Whether this torrent may reach peers at local addresses (F-2.10
-    /// "Peer addresses"), whatever the session's settings say.
     pub fn set_local_peers(&self, id: TorrentId, is_allowed: bool) {
         self.core().session.set_local_peers(id.0, is_allowed);
     }
 
-    /// Lets a torrent that is not private use DHT, PEX and LSD from now on
-    /// (A-42); nothing takes it back.
     pub fn allow_discovery(&self, id: TorrentId) -> Result<(), SessionError> {
         match self.core().session.allow_discovery(id.0) {
             true => Ok(()),
@@ -184,7 +159,6 @@ impl Session {
         }
     }
 
-    /// Connects to peers the engine found (bounded by the caller).
     pub fn add_peers(&self, id: TorrentId, peers: &[SocketAddr]) {
         self.core().session.connect_peers(id.0, &endpoints(peers));
     }

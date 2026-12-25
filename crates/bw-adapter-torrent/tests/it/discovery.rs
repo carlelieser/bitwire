@@ -1,6 +1,3 @@
-//! Discovery (A-42): a torrent not allowed DHT, PEX and LSD joins with
-//! libtorrent's flags for them off, and dials no peer that a peer exchange
-//! names, until the core allows them; a private torrent never has them.
 //! The absence of a dial is watched only once the torrent has dialled a
 //! peer it was given.
 
@@ -16,9 +13,7 @@ use tokio::net::{TcpListener, TcpStream};
 
 use crate::support::session::{PIECE, Side, clock, contents, tick, torrent, within_ticks};
 
-/// Ticks a peer named by exchange is watched for a dial.
 const WATCHED_TICKS: u32 = 30;
-/// BEP 10's extended message, and its handshake.
 const EXTENDED: u8 = 20;
 const OFF: Discovery = Discovery {
     is_dht: false,
@@ -31,10 +26,8 @@ const ON: Discovery = Discovery {
     is_lsd: true,
 };
 
-/// A raw peer of a session's torrent that speaks BEP 11 peer exchange.
 struct Exchanger {
     stream: TcpStream,
-    /// The id the session gave `ut_pex`.
     pex: u8,
 }
 
@@ -55,7 +48,6 @@ impl Exchanger {
         exchanger
     }
 
-    /// The `ut_pex` id in the session's extension handshake.
     async fn pex_id(&mut self) -> u8 {
         loop {
             let mut length = [0; 4];
@@ -84,7 +76,6 @@ impl Exchanger {
         self.stream.write_all(&message).await.expect("sends");
     }
 
-    /// Names `peer` in a peer exchange.
     async fn name(&mut self, peer: SocketAddr) {
         let SocketAddr::V4(peer) = peer else {
             panic!("an IPv4 peer")
@@ -97,7 +88,6 @@ impl Exchanger {
     }
 }
 
-/// Watches `session` for [`WATCHED_TICKS`]; fails if `named` is dialled.
 async fn not_dialled(session: &Session, named: &TcpListener) {
     let mut ticks = 0;
     while ticks < WATCHED_TICKS {
@@ -123,7 +113,6 @@ async fn a_torrent_takes_peers_from_an_exchange_only_once_allowed() {
     let id: TorrentId = leeching
         .add(&session, &[given.local_addr().expect("bound")])
         .await;
-    // The torrent dials the peer it was given: it is connecting peers.
     within_ticks("dial of the given peer", given.accept())
         .await
         .expect("dialled");
@@ -143,7 +132,6 @@ async fn a_torrent_takes_peers_from_an_exchange_only_once_allowed() {
     session.shutdown().await;
 }
 
-/// `metainfo`'s torrent, added to a new session not allowed discovery.
 async fn joined(metainfo: Metainfo) -> (Session, TorrentId) {
     let mut leeching = Side::new(metainfo, "/leech", false).await;
     leeching.is_discovery_allowed = false;
