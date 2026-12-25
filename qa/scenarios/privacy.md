@@ -6,11 +6,16 @@ Platforms macOS, Windows, Linux; Network host-only; Preconditions as in
 to `qa-base`. Every scenario here checks privacy, so each carries the
 capture of every connection the run made ([criteria §6](../criteria.md#6-evidence-a-run-must-carry)).
 
-Not built: on main FEATURES §F-7.3 says of crash reports "This is not built
-yet: until it is, Bitwire saves no crash report." and of private jobs "This is
-not built yet: until it is, `--private` is not an option, and every job keeps
-its history."; `docs/TODO.md` lists both. While those sentences stand, the
-checks below are NOT BUILT except the ones marked *scored now*.
+Built in part: crash reports are written since #245 (main 8ebf371d), turned
+on only with `bitwire config set telemetry.crash_reports true`; FEATURES
+§F-7.3 says "no screen yet shows, saves or removes a report", and `docs/TODO.md`
+lists the **Keep crash reports** switch, the next-launch preview and the QA
+crash trigger as not built. Until the trigger exists a crash cannot be caused
+by hand (a signal leaves no report, issue #479), so QA-CRH-01 to QA-CRH-03
+stay NOT BUILT except their checks marked *scored now*, and QA-CRH-04 covers
+what can be reached. Of private jobs FEATURES says "This is not built yet:
+until it is, `--private` is not an option, and every job keeps its history.";
+those checks are NOT BUILT.
 
 Documentation quoted by several scenarios:
 
@@ -103,6 +108,34 @@ feature. "Cause a crash of the engine" below means starting it with
   3. Crash reports on; end the engine with `SIGKILL`, then with `SIGSEGV`; start the app again each time — wait: main window and connected, bound 30 s.
      - Check 3.1 [P1; A-100 Q2]: no report is written and none is offered; the engine starts and the list is as before.
 - Goal: never more than ten, and nothing for a crash the hook cannot see.
+
+## QA-CRH-04: Crash reports: off by default, turned on from the CLI, and what a process ended by a signal leaves
+
+- Platform: Linux. Criticality C1. Added 2026-12-25 by QA B for #245.
+- Documentation:
+  - D1 `FEATURES.md` §F-7.3: "**Crash reports** are an opt-in, off by default (`telemetry.crash_reports`)."
+  - D2 same: "With it on, a crash of the engine or of the desktop app once it has reached the engine, or an error one of them caught, saves a report in the data folder's `crashes` folder, the newest 10 kept and older ones removed the next time Bitwire starts"
+  - D3 same: "holding Bitwire's version, the system, and where in Bitwire it failed, and never a message, a path, a link, a file name, or anything about a download"
+  - D4 same: "for now the setting is turned on only with `bitwire config set telemetry.crash_reports true`"
+  - D5 same: "Nothing is sent anywhere."
+  - D6 `ARCHITECTURE.md` §12.2: each of `bitwired`, the desktop shell and the CLI installs the panic hook of `bw-crash`; only a panic writes a report.
+- Preconditions: a firewall counter in the guest (`nft`) counts every new connection the person's user opens to anything but this machine and the fixture server, from before the app starts.
+- Steps:
+  1. Start the app. `bitwire config get telemetry.crash_reports`; list `~/.local/share/bitwire/crashes`; open Settings and record its sections.
+     - Check 1.1 [D1]: the key reads false and the folder holds no report (`.json`); a run's lock file there is not a report.
+  2. Add FX-SMALL and let it complete, so a link and a file name exist. End the running engine with `kill -ABRT`; wait 5 s.
+     - Check 2.1 [D1]: no report.
+  3. `bitwire config set telemetry.crash_reports true`.
+     - Check 3.1 [D4]: exit 0, prints `true`, and `settings.get` reads true.
+  4. End the running engine with `kill -ABRT` and the running desktop app with `kill -SEGV`, 5 s after each list the folder and read every report.
+     - Check 4.1 [D2, D3, D6]: at most 10 reports; none holds `/home/`, `small.bin`, the fixture server's address, `http://` or `https://`. How many reports the two signals left is recorded, not judged (issue #479).
+  5. `bitwire config set telemetry.crash_reports false`; end the engine with `kill -ABRT`.
+     - Check 5.1 [D1]: no report was added.
+  6. Read the firewall counter.
+     - Check 6.1 [D5]: 0 new connections.
+- Goal: nothing is kept until the person asks, the setting works from the CLI, and nothing leaves the computer.
+- A process is ended only by its live pid: an engine that ended can stay listed as a dead process (issue #443).
+- Not reachable by hand until the QA crash trigger: a report's text, the cap of 10 across runs, and a running process's reports not being removed by another process.
 
 ## QA-PRV-01: A private download leaves no history
 

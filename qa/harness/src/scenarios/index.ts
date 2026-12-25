@@ -10,6 +10,7 @@ import { CATEGORY_EDIT_SCENARIOS } from "./categoryEdits.ts";
 import { CATEGORY_WAIT_SCENARIOS } from "./categoryWaits.ts";
 import { CATEGORY_REFUSAL_SCENARIOS } from "./categoryRefusals.ts";
 import { CLI_SCENARIOS } from "./cli.ts";
+import { CRASH_REPORT_SCENARIOS } from "./crashReports.ts";
 import { LAUNCHER_START_SCENARIOS } from "./launcherStart.ts";
 import { LIST_SCENARIOS } from "./list.ts";
 import { LIST_COUNT_SCENARIOS } from "./listCounts.ts";
@@ -38,6 +39,7 @@ import { WELCOME_AGAIN_SCENARIOS } from "./welcomeAgain.ts";
 import { WELCOME_RULE_SCENARIOS } from "./welcomeRule.ts";
 import { WELCOME_STEP_SCENARIOS } from "./welcomeSteps.ts";
 import { WINDOW_RAISE_SCENARIOS } from "./windowRaise.ts";
+import { LIMIT_SCENARIOS } from "./limits.ts";
 
 /** The catalogue in qa/scenarios/, in run order; QA-WEL-01 first, as every other scenario assumes its first launch. */
 export const SCENARIOS: readonly Scenario[] = [
@@ -52,6 +54,7 @@ export const SCENARIOS: readonly Scenario[] = [
   ...INTEGRITY_SCENARIOS,
   ...REMOVE_SCENARIOS,
   ...CLI_SCENARIOS,
+  ...CRASH_REPORT_SCENARIOS,
   ...LIST_SCENARIOS,
   ...LIST_COUNT_SCENARIOS,
   ...SETTINGS_SCENARIOS,
@@ -80,4 +83,5 @@ export const SCENARIOS: readonly Scenario[] = [
   ...ADD_NOTHING_SCENARIOS,
   ...PLUGINS_EMPTY_SCENARIOS,
   ...LOAD_BANNER_SCENARIOS,
+  ...LIMIT_SCENARIOS,
 ];
