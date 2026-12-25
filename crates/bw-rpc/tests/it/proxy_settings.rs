@@ -73,5 +73,5 @@ async fn a_blocked_port_names_the_port_key() {
         data,
         json!({ "kind": "invalid_input", "field": "proxy.manual.port" })
     );
-    assert_eq!(message, "proxy.manual.port 25 is on the blocked-port list");
+    assert_eq!(message, "proxy.manual.port is on the blocked-port list");
 }
