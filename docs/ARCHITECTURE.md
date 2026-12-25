@@ -3705,8 +3705,12 @@ deltas rather than full snapshots:
   question not answered within 5 s, and the shell's watch of the bus
   ending, however it ends, each count as no host; the watch does not start
   again. Elsewhere the system tray or menu bar is always there, and never
-  counts as gone. The window coming back is the start's first showing
-  while it has not shown since a `--hidden` start, and otherwise writes
+  counts as gone. On every system, a tray icon that can't be built at
+  setup (on Linux, with no session bus) makes the whole run one with no
+  host, whatever the host answers: the shell writes one line, asks the
+  host nothing, and the start goes on. The window coming back is the
+  start's first showing while it has not shown since a `--hidden` start,
+  and otherwise writes
   `trigger=tray_lost`; either way it asks for no attention. The shell
   decides that the wait is over and brings the window back in one step on
   the main thread, so a show or hide by the person cannot come between the
