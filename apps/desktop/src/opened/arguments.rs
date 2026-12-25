@@ -5,10 +5,11 @@
 
 use std::path::Path;
 
+use bw_core::ports::DrivesPort;
 use percent_encoding::percent_decode_str;
 use tauri::Url;
 
-use super::network::{is_network_location, is_refused_drive, network_file_name};
+use super::network::{SystemDrives, is_network_location, network_file_name};
 
 /// An argument longer than this, in bytes, is neither a link nor a path.
 pub const ARGUMENT_LIMIT: usize = 32 * 1024;
@@ -60,35 +61,35 @@ const DEVICE_NAMES: [&str; 32] = [
 /// What a start's arguments, the program first as the system gives them,
 /// ask the app to open, with the system saying which drives are refused.
 pub fn arguments(argv: &[String]) -> Vec<Url> {
-    arguments_on(argv, &is_refused_drive)
+    arguments_on(argv, &SystemDrives)
 }
 
-/// What a start's arguments ask the app to open, with `is_refused_drive`
-/// saying whether a drive letter is a network drive or one the system can't
-/// tell: an absolute path as its `file:` URL, and anything else with a
+/// What a start's arguments ask the app to open, with `drives` saying
+/// where a drive letter's files are, a network drive or one the system can't
+/// tell being refused: an absolute path as its `file:` URL, and anything else with a
 /// scheme of more than one letter as it is. Left out: the program; the
 /// shell's own flags, up to a bare `--`, which goes too; an argument over
 /// [`ARGUMENT_LIMIT`], or whose name was not Unicode; a network location; on
 /// Windows, a device's name or a name with a colon; and anything else (a
 /// relative path, `C:foo`, `~`, a pattern, a variable). Nothing is expanded
 /// or run.
-pub fn arguments_on(argv: &[String], is_refused_drive: &dyn Fn(char) -> bool) -> Vec<Url> {
+pub fn arguments_on(argv: &[String], drives: &dyn DrivesPort) -> Vec<Url> {
     given(argv)
-        .filter_map(|argument| url_of(argument, is_refused_drive))
+        .filter_map(|argument| url_of(argument, drives))
         .collect()
 }
 
 /// The names of the files on another host a start's arguments gave, one per
 /// file, for the person to be told why each didn't open.
 pub fn refused_names(argv: &[String]) -> Vec<String> {
-    refused_names_on(argv, &is_refused_drive)
+    refused_names_on(argv, &SystemDrives)
 }
 
-/// [`refused_names`], with `is_refused_drive` as for [`arguments_on`].
-pub fn refused_names_on(argv: &[String], is_refused_drive: &dyn Fn(char) -> bool) -> Vec<String> {
+/// [`refused_names`], with `drives` as for [`arguments_on`].
+pub fn refused_names_on(argv: &[String], drives: &dyn DrivesPort) -> Vec<String> {
     given(argv)
         .filter(|argument| argument.len() <= ARGUMENT_LIMIT)
-        .filter_map(|argument| network_file_name(argument, is_refused_drive))
+        .filter_map(|argument| network_file_name(argument, drives))
         .collect()
 }
 
@@ -109,9 +110,9 @@ fn given(argv: &[String]) -> impl Iterator<Item = &String> {
 
 /// The system replaces what is not Unicode with U+FFFD, so a name holding
 /// it is not the file's.
-fn url_of(argument: &str, is_refused_drive: &dyn Fn(char) -> bool) -> Option<Url> {
+fn url_of(argument: &str, drives: &dyn DrivesPort) -> Option<Url> {
     let is_unusable = argument.len() > ARGUMENT_LIMIT || argument.contains(char::REPLACEMENT_CHARACTER);
-    if is_unusable || is_network_location(argument, is_refused_drive) {
+    if is_unusable || is_network_location(argument, drives) {
         return None;
     }
     let path = Path::new(argument);

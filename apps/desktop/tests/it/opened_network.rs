@@ -3,15 +3,17 @@
 //! so the Windows rules run on every system.
 
 use bitwire_desktop::opened;
+use bw_core::ports::DriveKind;
+use bw_testkit::fakes::FakeDrives;
 
 /// Drive `Z:` is a network drive; the others are this machine's.
-fn is_remote_drive(letter: char) -> bool {
-    letter.eq_ignore_ascii_case(&'z')
+fn drives() -> FakeDrives {
+    FakeDrives::default().with('Z', DriveKind::Remote)
 }
 
 fn opened_by(argument: &str) -> Vec<String> {
     let given = ["/usr/bin/bitwire-desktop", argument].map(str::to_owned);
-    opened::arguments_on(&given, &is_remote_drive)
+    opened::arguments_on(&given, &drives())
         .iter()
         .map(|url| url.as_str().to_owned())
         .collect()
@@ -52,10 +54,7 @@ fn each_spelling_of_another_host_is_a_network_location_and_this_machines_is_not(
         "file://server/share/links.txt",
         "file:///Z:/links.txt",
     ] {
-        assert!(
-            opened::is_network_location(argument, &is_remote_drive),
-            "{argument}"
-        );
+        assert!(opened::is_network_location(argument, &drives()), "{argument}");
     }
     for argument in [
         r"C:\links.txt",
@@ -64,11 +63,36 @@ fn each_spelling_of_another_host_is_a_network_location_and_this_machines_is_not(
         "file:///C:/links.txt",
         "https://server/links.txt",
     ] {
-        assert!(
-            !opened::is_network_location(argument, &is_remote_drive),
-            "{argument}"
-        );
+        assert!(!opened::is_network_location(argument, &drives()), "{argument}");
     }
+}
+
+/// The engine's own cases (`check_local`, #497), through the shell's path:
+/// the same inputs as arguments, and as the lines of a list, as the first
+/// of them led by a byte-order mark.
+#[test]
+fn the_engines_network_cases_are_left_out_as_arguments_and_as_list_lines() {
+    let refused = [
+        r"\\?\GLOBALROOT\Device\Mup\server\share\a.torrent",
+        r"\\.\UNC\server\share\a.torrent",
+        "FILE://Server/share/a.torrent",
+        "file:///%5C%5Cserver%5Cshare%5Ca.torrent",
+        r"\\.\C:\..\UNC\evil\share\a.torrent",
+        r"\\?\C:a.torrent",
+        "file:///z|/a.torrent",
+    ];
+    for input in refused {
+        assert_eq!(opened_by(input), Vec::<String>::new(), "{input}");
+    }
+    let list = format!("\u{feff}{}\nhttps://a.example/one.iso", refused.join("\n"));
+    let url: tauri::Url = "file:///home/p/links.txt".parse().expect("url");
+
+    let read = opened::start_text_on(&[url], |_| Some(list.clone()), &drives());
+
+    assert_eq!(
+        (read.text.as_str(), read.network_lines),
+        ("https://a.example/one.iso", refused.len())
+    );
 }
 
 /// The URL standard reads the extra slashes away: what is left names no

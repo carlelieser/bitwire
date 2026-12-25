@@ -72,6 +72,31 @@ fn refused_files_are_told_in_the_main_window_when_it_shows_the_dialog_or_nothing
     }
 }
 
+/// A running instance tells a file on another host whatever its type or its
+/// depth under the host, and opens nothing for it (#541).
+#[test]
+fn a_second_start_tells_each_kind_of_file_on_another_host_and_opens_nothing() {
+    for (given, name) in [
+        ("file://otherhost/x.torrent", "x.torrent"),
+        ("file://otherhost/a/b/links.txt", "links.txt"),
+    ] {
+        let activator = Arc::new(FakeActivator::default());
+        let app = app(&activator);
+        let main = app.get_webview_window("main").expect("main window");
+        let heard = heard_by(&main);
+
+        on_second_start(app.handle(), arguments(&[START, given]));
+
+        assert_eq!(heard.load(Ordering::SeqCst), 1, "{given}");
+        assert_eq!(app.state::<Refusals>().take(), [name], "{given}");
+        assert_eq!(
+            app.state::<Pending>().take(Destination::Sheet).text,
+            "",
+            "{given}"
+        );
+    }
+}
+
 /// A start before any window is made keeps the names for the first one.
 #[test]
 fn a_first_starts_names_wait_for_a_window_not_made_yet() {
