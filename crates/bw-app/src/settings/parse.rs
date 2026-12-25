@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use bw_core::category::CategoryRefusal;
+use bw_core::folder_rule::FolderRule;
 use bw_core::insecure_hosts::InsecureHosts;
 use bw_core::limit_rules::{LimitField, LimitRefusal, LimitRule, MAX_PRESETS, checked_rate};
 use bw_core::proxy::ProxyField;
@@ -29,6 +30,8 @@ pub(crate) enum Refusal {
     Retention(RetentionRule),
     /// A proxy key's value, refused with that key named in its data.
     Proxy(ProxyField, Reason),
+    /// A folder, refused with the rule it breaks.
+    Folder(FolderRule, Reason),
 }
 
 impl From<RetentionRule> for Refusal {
@@ -57,7 +60,7 @@ impl std::fmt::Display for Refusal {
             Self::Limit(refusal) => write!(formatter, "{refusal}"),
             Self::Category(refusal) => write!(formatter, "{refusal}"),
             Self::Retention(rule) => write!(formatter, "{rule}"),
-            Self::Proxy(_, reason) => formatter.write_str(reason),
+            Self::Proxy(_, reason) | Self::Folder(_, reason) => formatter.write_str(reason),
         }
     }
 }
@@ -192,7 +195,8 @@ pub(super) fn hosts(value: &Value) -> Result<InsecureHosts, Reason> {
     InsecureHosts::parse(names).map_err(|invalid| invalid.to_string())
 }
 
-pub(super) fn folder(value: &Value) -> Result<PathBuf, Reason> {
+/// A full path by the rules of the system the engine runs on.
+pub(super) fn folder(value: &Value) -> Result<PathBuf, Refusal> {
     let text = value.as_str().ok_or("must be text")?;
     text_bounds::check(JobText::Directory, text)
         .map_err(|refusal| format!("may hold at most {} KiB", refusal.max_bytes() / 1024))?;
@@ -200,7 +204,10 @@ pub(super) fn folder(value: &Value) -> Result<PathBuf, Reason> {
     if folder.is_absolute() {
         return Ok(folder);
     }
-    Err("is not an absolute path".to_owned())
+    Err(Refusal::Folder(
+        FolderRule::NotAbsolute,
+        "is not an absolute path".to_owned(),
+    ))
 }
 
 const MAX_EXTENSIONS: usize = 64;

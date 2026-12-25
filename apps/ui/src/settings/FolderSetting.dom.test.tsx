@@ -25,7 +25,8 @@ describe("the download folder setting under an input method", () => {
     expect(screen.queryByText(/Enter a full folder path/)).toBeNull();
 
     fireEvent.keyDown(field, { key: "Enter" });
-    expect(screen.getByText(/Enter a full folder path/)).toBeTruthy();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(screen.getByText("Enter a full folder path.")).toBeTruthy();
   });
 
   it("words a folder the engine refuses without the setting's key", async () => {

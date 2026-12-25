@@ -1,7 +1,6 @@
 // What the Categories section checks before it sends a list, which is what
 // the engine checks again and has the last word on (FEATURES F-3.3).
 
-import { isAbsoluteFolder } from "../../add/model";
 import { sanitizeName } from "../../category/filename";
 import { folderKey } from "../../category/folderKey";
 import { sentence, type Words } from "../../i18n";
@@ -62,19 +61,6 @@ export function nameProblem(name: string, others: readonly Pick<CategoryItem, "n
   const key = folderKey(trimmed);
   const existing = others.find((other) => folderKey(other.name) === key);
   return existing === undefined ? undefined : sentence("settings-category-name-taken", { name: existing.name });
-}
-
-const POSIX_ROOT = /^\//;
-
-/** Whether `folder` is a full path where the engine runs, which is where this window does: a drive or `\\` on Windows, the root everywhere else. */
-export function isFullPath(folder: string, platform: string): boolean {
-  const text = folder.trim();
-  return /^win/i.test(platform) ? isAbsoluteFolder(text) && !POSIX_ROOT.test(text) : POSIX_ROOT.test(text);
-}
-
-/** Why `folder`, as typed, is no folder to use on `platform`; a blank one is none, which is allowed. */
-export function folderProblem(folder: string, platform: string): string | undefined {
-  return folder.trim() === "" || isFullPath(folder, platform) ? undefined : "Enter a full path.";
 }
 
 /** The id for a new category of the person's: its name's letters and digits, made unique among `taken`. */

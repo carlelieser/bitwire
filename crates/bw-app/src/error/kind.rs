@@ -39,6 +39,7 @@ impl AppError {
             Self::AddKey { .. } => ErrorKind::InvalidParams,
             Self::NotAllowed { .. } => ErrorKind::InvalidState,
             Self::InvalidInput(_)
+            | Self::Folder(_)
             | Self::TooLong(_)
             | Self::FolderNotUnicode(_)
             | Self::PathTooLong { .. }

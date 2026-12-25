@@ -45,7 +45,7 @@ export function ExtensionsField(props: { state: SheetState }) {
 }
 
 export function FolderField(props: { state: SheetState; downloadFolder: string; onChoose: () => void }) {
-  const problem = () => props.state.engineProblem("folder") ?? props.state.pickProblem() ?? props.state.shown("folder");
+  const problem = () => props.state.engineProblem("folder") ?? props.state.pickProblem();
   const hint = () => {
     const name = props.state.draft().name.trim();
     return `Blank puts downloads in a folder${name === "" ? "" : ` named ${name}`} inside ${props.downloadFolder === "" ? "the download folder" : props.downloadFolder}.`;

@@ -7,6 +7,7 @@
 import { engineData, reasonOf } from "../../engine/errors";
 import { lockedRefusal } from "../../engine/locked";
 import type { CategorySetting } from "../../engine/rpc.gen";
+import { folderUnusable, folderWords } from "../folderRefusal";
 import { MAX_EXTENSIONS, MAX_NAME_CHARS, MAX_USER_CATEGORIES } from "./rules";
 
 export type ListKey = "builtin" | "user";
@@ -31,11 +32,15 @@ export const LIST_KEYS = { builtin: "categories.builtin", user: "categories.user
 const FIELD_LISTS: Record<string, ListKey> = { "categories.builtin": "builtin", "categories.user": "user" };
 const PATH = /^categories\.(?:builtin|user)(?:\[(\d+)\](?:\.(\w+))?)?$/;
 
-const LEAF_TEXT: Record<Leaf, string> = {
+const LEAF_TEXT: Record<Exclude<Leaf, "folder">, string> = {
   name: `The engine didn't accept this name. Use 1 to ${MAX_NAME_CHARS} characters that can name a folder, and no name another category has.`,
   extensions: `The engine didn't accept these extensions. Use letters and digits, up to 16 each, and at most ${MAX_EXTENSIONS}.`,
-  folder: "This folder doesn't exist, or Bitwire can't write to it.",
 };
+
+/** The words under a category's field, which the engine refused: a folder's from its rule (P-102), the others' as the window words them. */
+function leafText(leaf: Leaf, error: unknown): string {
+  return leaf === "folder" ? (folderWords(error) ?? folderUnusable()) : LEAF_TEXT[leaf];
+}
 
 /** What is wrong with a category, for a message about one the person is not editing, which names it. */
 const LEAF_ABOUT: Record<Leaf, (name: string) => string> = {
@@ -72,7 +77,7 @@ export function problemOf(error: unknown, lists: Lists, change: ListKey): Proble
   }
   const leaf = found?.[2];
   const name = lists[list][Number(index)]?.name;
-  return isLeaf(leaf) ? { list, id, name, leaf, text: LEAF_TEXT[leaf] } : { list, id, name, text: reasonOf(error) };
+  return isLeaf(leaf) ? { list, id, name, leaf, text: leafText(leaf, error) } : { list, id, name, text: reasonOf(error) };
 }
 
 /** What `problem` says when it is about a category other than the one being worked on: it names the category. */

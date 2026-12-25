@@ -20,8 +20,11 @@ use bw_core::time::Timestamp;
 
 use crate::torrent::TorrentRefusal;
 
+mod folder;
 mod kind;
 mod unsupported;
+
+pub use folder::FolderRefusal;
 
 /// Why a use case was refused or could not run. `Display` is the reason
 /// alone, for people: the kind travels as the variant, and on the wire as
@@ -40,6 +43,9 @@ pub enum AppError {
     },
     /// The input or folder cannot be downloaded, with the reason.
     InvalidInput(String),
+    /// A folder that is not a full path, is missing, is a file, or cannot
+    /// be written to, with the rule it breaks.
+    Folder(FolderRefusal),
     /// A request option the job could not send.
     RequestOption(RequestRefusal),
     /// A link or folder longer than a job's may be.
@@ -179,7 +185,8 @@ impl fmt::Display for AppError {
             Self::NameTaken(_)
             | Self::NamesExhausted(_)
             | Self::FolderClaimed { .. }
-            | Self::FolderNotUnicode(_) => self.name_reason(formatter),
+            | Self::FolderNotUnicode(_)
+            | Self::Folder(_) => self.name_reason(formatter),
             Self::Duplicate(job) => write!(formatter, "job {job} already downloads this"),
             Self::Torrent(refusal) => write!(formatter, "{refusal}"),
             Self::Unsupported { input, rule, .. } => unsupported::write(formatter, input, *rule),
@@ -214,6 +221,7 @@ impl AppError {
                     "this folder is inside the folder of torrent job {torrent}"
                 )
             }
+            Self::Folder(refusal) => write!(formatter, "{refusal}"),
             Self::FolderNotUnicode(ErrorField::StorageDefaultDir) => {
                 formatter.write_str("storage.default_dir is a folder whose name is not valid Unicode")
             }

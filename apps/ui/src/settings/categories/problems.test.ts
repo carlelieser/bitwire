@@ -16,7 +16,7 @@ describe("a refused category setting", () => {
   it.each([
     ["name", /^The engine didn't accept this name/],
     ["extensions", /^The engine didn't accept these extensions/],
-    ["folder", /^This folder doesn't exist/],
+    ["folder", /^Choose a folder that exists/],
   ] as const)("lands on the %s of the category at the index in the path, worded from the field", (leaf, words) => {
     const problem = problemOf(refusal({ kind: "invalid_input", field: "categories.user", path: `categories.user[1].${leaf}` }), lists, "user");
 

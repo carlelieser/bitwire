@@ -32,33 +32,40 @@ describe("Settings Categories: Enter in the sheet", () => {
   });
 });
 
-function runOn(platform: string): void {
-  const spy = vi.spyOn(navigator, "platform", "get").mockReturnValue(platform);
-  onTestFinished(() => spy.mockRestore());
-}
-
-describe("Settings Categories: a folder that is no full path where the engine runs", () => {
-  it("is refused on the field as that, before anything is sent, when it is a drive path on macOS", async () => {
-    runOn("MacIntel");
+describe("Settings Categories: a folder that is no full path is the engine's to say, by its rule", () => {
+  it("is sent as typed, and refused under the field in the words of the rule", async () => {
     const { user, engine } = await openCategories();
     const patch = vi.spyOn(engine, "settingsPatch");
     await user.click(screen.getByRole("button", { name: "Edit Fonts" }));
-    await user.type(screen.getByLabelText("Folder"), "C:\\Media");
+    await user.type(screen.getByLabelText("Folder"), "Media/Anime");
 
-    expect(screen.getByText("Enter a full path.")).toBeTruthy();
-    expect(screen.queryByText(/doesn't exist/)).toBeNull();
+    expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(false);
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await flush();
+
+    expect(patch).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Enter a full folder path.")).toBeTruthy();
     expect(screen.getByLabelText("Folder").getAttribute("aria-invalid")).toBe("true");
-    expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
-    expect(patch).not.toHaveBeenCalled();
   });
 
-  it("is taken on Windows, which the engine there reads as a full path", async () => {
-    runOn("Win32");
+  it("does not hold a drive path back on a system where it is no full path: the engine there decides", async () => {
+    const spy = vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+    onTestFinished(() => spy.mockRestore());
     const { user } = await openCategories();
     await user.click(screen.getByRole("button", { name: "Edit Fonts" }));
     await user.type(screen.getByLabelText("Folder"), "C:\\Media");
 
-    expect(screen.queryByText("Enter a full path.")).toBeNull();
+    expect(screen.queryByText("Enter a full folder path.")).toBeNull();
     expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("reads a folder that is a file as the folder that does not exist does", async () => {
+    const { user } = await openCategories();
+    await user.click(screen.getByRole("button", { name: "Edit Fonts" }));
+    await user.type(screen.getByLabelText("Folder"), "/Volumes/a-file");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await flush();
+
+    expect(screen.getByText("Choose a folder that exists and that Bitwire can save to.")).toBeTruthy();
   });
 });

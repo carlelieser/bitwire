@@ -2,7 +2,6 @@
 
 import { createEffect, createSignal, on, Show } from "solid-js";
 
-import { isAbsoluteFolder } from "../add/model";
 import { Button, Select, type SelectOption, Stepper, Switch } from "../components";
 import { isComposingKey } from "../components/composition";
 import type { SettingsView } from "../engine/rpc.gen";
@@ -93,7 +92,7 @@ export interface FolderSettingProps {
 export function FolderSetting(props: FolderSettingProps) {
   const draft = createDraft({
     current: () => props.engine.view()?.["storage.default_dir"] ?? "",
-    check: (text) => (isAbsoluteFolder(text) ? { value: text.trim() } : { problem: message("settings-folder-not-full") }),
+    check: (text) => (text.trim() === "" ? { problem: message("settings-folder-not-full") } : { value: text.trim() }),
     send: (folder) => props.engine.patch({ "storage.default_dir": folder }),
   });
   createEffect(on(props.engine.resets, draft.clear, { defer: true }));

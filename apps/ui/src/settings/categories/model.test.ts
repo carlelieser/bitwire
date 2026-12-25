@@ -23,14 +23,14 @@ describe("the category the sheet sends", () => {
 });
 
 describe("a draft", () => {
-  it("has a problem for each field the engine would refuse", () => {
+  it("has a problem for the name the engine would refuse, and none for a folder, which is the engine's to judge", () => {
     const others: CategoryItem[] = [{ id: "video", name: "Video", extensions: [], isBuiltin: true }];
 
-    const found = draftProblems({ name: "video", extensions: [], folder: "relative" }, others, "MacIntel");
+    const found = draftProblems({ name: "video", extensions: [], folder: "relative" }, others);
 
     expect(plain(found.name ?? "")).toBe("A category named Video already exists.");
-    expect(found.folder).toBe("Enter a full path.");
-    expect(draftProblems({ name: "Clips", extensions: [], folder: "" }, others, "MacIntel")).toEqual({});
+    expect(found.folder).toBeUndefined();
+    expect(draftProblems({ name: "Clips", extensions: [], folder: "C:\\x" }, others)).toEqual({});
   });
 });
 

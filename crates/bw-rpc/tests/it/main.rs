@@ -21,6 +21,7 @@ mod credentials;
 mod duplicates;
 mod entry_options;
 mod event_burst;
+mod folder_rules;
 mod fs;
 mod handshake;
 mod hello_deadline;
