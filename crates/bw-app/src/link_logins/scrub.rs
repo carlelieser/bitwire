@@ -5,9 +5,10 @@
 //! the backups scrubbed, and only then does the scrub clear the mark, in a
 //! commit of its own. The store never clears it. After a commit that
 //! marked it, the scrub runs once the store is quiet ([`soon`]). While it
-//! is owed the scrub is tried again at each checkpoint interval, at a
-//! clean exit and at the next start; the engine goes on meanwhile, as the
-//! login is no more exposed than it was before the move.
+//! is owed the scrub is tried again at each checkpoint interval and at the
+//! next start; the engine goes on meanwhile, as the login is no more
+//! exposed than it was before the move. A clean exit runs it whenever the
+//! mark is set ([`at_exit`]).
 
 use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Weak};
@@ -112,6 +113,15 @@ pub(crate) async fn settle_or_owe(shared: &Shared) {
 /// Tries an owed scrub again; one that fails again stays owed.
 pub(crate) async fn retry(shared: &Shared) {
     if *shared.logins.owed.borrow() {
+        settle_or_owe(shared).await;
+    }
+}
+
+/// Runs the scrub a clean exit owes: whenever the store holds the mark,
+/// whether or not a scrub has failed yet, and before the one that follows
+/// a commit has run (#622).
+pub(crate) async fn at_exit(shared: &Shared) {
+    if is_marked(&shared.jobs).await {
         settle_or_owe(shared).await;
     }
 }
