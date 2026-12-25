@@ -1,4 +1,4 @@
-//! U1, U3, U6: what the folder and file pickers hand the windows.
+//! What the folder and file pickers hand the windows.
 
 use std::path::PathBuf;
 

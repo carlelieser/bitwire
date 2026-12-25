@@ -6,7 +6,6 @@ use tauri::{AppHandle, Wry};
 use super::face::{Action, COMPLETED_VIEW, DOWNLOADING_VIEW, Entry, FAILED_VIEW};
 use super::plugins::is_token;
 
-/// A drawn menu, whose texts can change while it is open.
 pub struct Drawn {
     entries: Vec<Entry>,
     menu: Menu<Wry>,
@@ -38,8 +37,7 @@ impl Drawn {
         self.menu.clone()
     }
 
-    /// Writes the new texts in place. Returns whether it could: a menu with
-    /// other items must be drawn anew.
+    /// `false` when the items differ: the menu must be drawn anew.
     pub fn rewrite(&mut self, entries: &[Entry]) -> tauri::Result<bool> {
         if !is_same_shape(&self.entries, entries) {
             return Ok(false);
@@ -136,7 +134,6 @@ fn rewrite(items: &[Item], old: &[Entry], new: &[Entry]) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Whether two menus differ in their texts at most.
 fn is_same_shape(left: &[Entry], right: &[Entry]) -> bool {
     left.len() == right.len()
         && left.iter().zip(right).all(|pair| match pair {
@@ -155,7 +152,6 @@ fn literal(text: &str) -> String {
     text.replace('&', "&&")
 }
 
-/// The menu item id for `action`; [`parse`] reads it back.
 fn name(action: &Action) -> String {
     match action {
         Action::Show => "show".into(),
@@ -179,7 +175,6 @@ fn name(action: &Action) -> String {
 
 const VIEWS: [&str; 3] = [DOWNLOADING_VIEW, COMPLETED_VIEW, FAILED_VIEW];
 
-/// `None` for items that are not this app's, such as the Edit menu's.
 pub fn parse(name: &str) -> Option<Action> {
     if let Some((kind, id)) = name.split_once(':') {
         let id = id.to_owned();

@@ -1,8 +1,6 @@
-//! Windows toasts, shown and answered through the `windows` crate. The
-//! shell registers its own AppUserModelID and COM activator for the current
-//! user at every start (`registration`), so the buttons and the click work
-//! from the screen and from the Action Center, installed or not, and a
-//! job's toast after Bitwire quit too (ARCHITECTURE §13).
+//! Windows toasts through the `windows` crate. The app registers its own
+//! AppUserModelID and COM activator at every start (`registration`), so toasts
+//! work installed or not (ARCHITECTURE §13).
 
 use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -24,10 +22,8 @@ use super::registration::{self, App, Identity, Reach};
 use super::toast::{self, Dismissal, Sweep};
 use super::{Permission, activation, activator, answer, elevation};
 
-/// What the toasts show as the app's icon, written beside its data.
 const ICON: &[u8] = include_bytes!("../../icons/128x128.png");
 
-/// What the shell registered, and so where its toasts can be answered.
 struct Registered {
     identity: Identity,
     reach: Reach,
@@ -35,7 +31,7 @@ struct Registered {
 
 static REGISTERED: OnceLock<Result<Registered, String>> = OnceLock::new();
 
-/// Registers the app for toasts; whether that worked is what Settings shows.
+/// Whether registering worked is what Settings shows.
 pub fn start(app: &AppHandle) {
     let registered = register(app);
     if let Ok(registered) = &registered {
@@ -44,15 +40,13 @@ pub fn start(app: &AppHandle) {
     drop(REGISTERED.set(registered));
 }
 
-/// Bitwire quits: the toasts no later run can answer leave the Action Center.
 pub fn stop(_app: &AppHandle) {
     if let Ok(registered) = registered() {
         sweep(registered);
     }
 }
 
-/// Removes the toasts that no later run can answer, left by this run or,
-/// when it is starting, by one that did not quit cleanly. A failure leaves
+/// Also clears toasts left by a run that did not quit cleanly. A failure leaves
 /// them there, where activating one does nothing.
 fn sweep(registered: &Registered) {
     let app_id = HSTRING::from(&registered.identity.app_id);
@@ -88,7 +82,7 @@ fn register(app: &AppHandle) -> Result<Registered, String> {
     Ok(Registered { identity, reach })
 }
 
-/// Removes a value of the current user's; one already gone is no failure.
+/// One already gone is no failure.
 fn remove_value(key: &str, name: &str) -> windows::core::Result<()> {
     let removed = CURRENT_USER.create(key).and_then(|key| key.remove_value(name));
     match removed {
@@ -181,7 +175,7 @@ fn show_now(app: &AppHandle, notification: &Notification, app_id: &str) -> windo
     ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(app_id))?.Show(&toast)
 }
 
-/// The toast's activation while it is on the screen; the activator hears it too, and the notifier answers once.
+/// The activator hears it too; the notifier answers once.
 fn activate(app: &AppHandle, arguments: &str) {
     if let Some(heard) = activation::activation_of(arguments) {
         answer(app, &heard);
@@ -202,7 +196,6 @@ fn dismissal_of(reason: ToastDismissalReason) -> Option<Dismissal> {
     }
 }
 
-/// When the Action Center is to drop the toast: once it can no longer be answered.
 fn expiration() -> windows::core::Result<IReference<DateTime>> {
     let since_epoch = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
     let ticks = toast::windows_ticks(since_epoch + ANSWERABLE);

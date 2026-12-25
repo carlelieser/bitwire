@@ -18,17 +18,11 @@ use clock::ManualClock;
 
 const LOCK: &str = "BITWIRE_TEST_LOCK";
 const MODE: &str = "BITWIRE_TEST_MODE";
-/// Holds the lock until its input closes.
 const HOLD: &str = "hold";
-/// As `HOLD`, and ignores SIGTERM; Unix only.
 const DEAF: &str = "deaf";
-/// Lets go of the lock once its input closes, then exits.
 const BRIEF: &str = "brief";
-/// Opens the lock file without locking it, until its input closes.
 const OPEN: &str = "open";
-/// What the stand-in says, on stderr, once it holds or has opened the lock.
 const READY: &str = "stand-in: ready";
-/// What a `BRIEF` stand-in says once it let go.
 const RELEASED: &str = "stand-in: released";
 
 /// The steps FEATURES "Engine connection" names, counted from asking.
@@ -99,8 +93,6 @@ fn launcher(mode: &str) -> Command {
     Command::new(this_binary())
 }
 
-/// Returns once the stand-in holds or has opened the lock. It keeps it
-/// until its input closes, at the latest when the returned value drops.
 fn stand_in_for(data_dir: &Path, mode: &str) -> StandIn {
     fs::create_dir_all(data_dir).expect("data dir");
     let mut process = launcher(mode)
@@ -140,8 +132,6 @@ fn assert_ended_by(status: ExitStatus, _signal: i32) {
     assert_eq!(status.code(), Some(1), "{status}");
 }
 
-/// Stops a holder that ends only when signalled, which it must be at
-/// `signalled_at` and not before. Returns how it ended.
 async fn stop_signalled(mode: &str, signalled_at: Duration) -> (ExitStatus, Duration) {
     let dir = tempfile::tempdir().expect("temp dir");
     let data_dir = dir.path().join("data");

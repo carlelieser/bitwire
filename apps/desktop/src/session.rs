@@ -46,7 +46,6 @@ use learning::learn_settings;
 const NO_FOLDERS: &str = "Bitwire can't find its folders.";
 
 pub struct Connection {
-    /// Where the engine keeps its data and settings.
     folders: Option<Folders>,
     session: Slot<Session>,
     /// The engine process this shell started, kept past its session so its
@@ -55,25 +54,20 @@ pub struct Connection {
     starter: Box<dyn StartEngine>,
     stopper: Box<dyn StopEngine>,
     restarts: Restarts,
-    /// What every window was last told of the session.
     current: Current,
-    /// The shell's monotonic clock, which times how long a session stayed
-    /// connected (#604).
+    /// Monotonic, to time how long a session stayed connected (#604).
     clock: Arc<dyn ClockPort>,
 }
 
 impl Connection {
-    /// The engine of `folders`; none when the system gives the person no such folders.
     pub fn new(folders: Option<Folders>) -> Self {
         Self::stopped_by(folders, Box::new(LinkStop))
     }
 
-    /// As [`Connection::new`], with the engine stopped by `stopper`.
     pub fn stopped_by(folders: Option<Folders>, stopper: Box<dyn StopEngine>) -> Self {
         Self::with_engine(folders, Box::new(LinkStart), stopper)
     }
 
-    /// As [`Connection::new`], with the engine started by `starter` and stopped by `stopper`.
     pub fn with_engine(
         folders: Option<Folders>,
         starter: Box<dyn StartEngine>,
@@ -91,8 +85,6 @@ impl Connection {
         }
     }
 
-    /// As it is, timed by `clock`: how long a session stayed connected, and
-    /// the wait on an engine's exit.
     #[must_use]
     pub fn timed_by(self, clock: Arc<dyn ClockPort>) -> Self {
         Self { clock, ..self }
@@ -108,12 +100,8 @@ struct Session {
     /// they wait for their replies.
     client: Arc<Client>,
     info: EngineInfo,
-    /// Forwards engine notifications to the windows as `engine-event`.
     events: JoinHandle<()>,
-    /// Keeps the tray current.
     tray: JoinHandle<()>,
-    /// The settings read connecting started, until [`settings_learned`]
-    /// takes it.
     learning: Option<JoinHandle<()>>,
 }
 
@@ -133,10 +121,7 @@ impl Drop for Session {
     }
 }
 
-/// Joins the session, opening it for the first window that asks. With none
-/// open, a window is told the shell's state: while that is Start failed, no
-/// start is tried, and a start that fails is told to every window once it
-/// is Start failed (#433).
+/// While the shell's state is Start failed, no start is tried (#433).
 #[tauri::command]
 pub async fn engine_connect<R: Runtime>(
     app: AppHandle<R>,
@@ -145,16 +130,12 @@ pub async fn engine_connect<R: Runtime>(
     connect_from(&app, &state, &KeptPackage).await
 }
 
-/// As [`engine_connect`], opening the session after installing the update
-/// `kept` keeps.
 pub async fn connect_from<R: Runtime>(
     app: &AppHandle<R>,
     connection: &Connection,
     kept: &impl Kept<R>,
 ) -> Result<SessionInfo, NotOpen> {
-    // The updates turn, then the session (`Updates::turn`). A check saving
-    // a package or an install holds it: the kept update is theirs, and
-    // connecting never waits on a download.
+    // Updates turn before the session lock; connecting never waits on a download.
     let updates = app.state::<Updates>();
     let turn = updates.try_turn();
     let mut session = connection.session.lock().await;
@@ -173,9 +154,7 @@ pub async fn connect_from<R: Runtime>(
     started.map_err(|failure| start_refused(app, connection, failure))
 }
 
-/// Installs the update `kept` keeps, before anything uses the engine it
-/// would replace. A failure shows as the update's status; this version
-/// still works.
+/// Runs before anything uses the engine the update would replace.
 async fn install_kept<R: Runtime>(app: &AppHandle<R>, connection: &Connection, kept: &impl Kept<R>) {
     // Without its folders the engine does not open either, and says why.
     if let Ok(folders) = connection.folders() {
@@ -183,8 +162,6 @@ async fn install_kept<R: Runtime>(app: &AppHandle<R>, connection: &Connection, k
     }
 }
 
-/// What a window is told of a start that failed; Start failed is told to
-/// every window.
 fn start_refused<R: Runtime>(app: &AppHandle<R>, connection: &Connection, failure: Failure) -> NotOpen {
     let told = connection.current.start_failed(numbered(connection, failure));
     if let NotOpen::Failed(failed) = &told {
@@ -193,7 +170,6 @@ fn start_refused<R: Runtime>(app: &AppHandle<R>, connection: &Connection, failur
     told
 }
 
-/// Stops the engine, if one runs, and starts it again.
 #[tauri::command]
 pub async fn engine_restart<R: Runtime>(app: AppHandle<R>) -> Result<SessionInfo, Failure> {
     restart(&app).await
@@ -239,7 +215,6 @@ async fn open<R: Runtime>(
         info: info.clone(),
         events: tauri::async_runtime::spawn(events::forward(windows, events, client)),
         tray: tauri::async_runtime::spawn(tray::follow(app.clone(), data_dir)),
-        // It asks once this session is in its slot.
         learning: Some(tauri::async_runtime::spawn(learn_settings(app.clone()))),
     };
     let joined = session
@@ -253,7 +228,6 @@ async fn open<R: Runtime>(
     Ok(joined)
 }
 
-/// The open session as a window joining is told of it.
 fn joined(connection: &Connection, session: &Held<'_, Session>) -> Result<SessionInfo, Failure> {
     let open = session
         .as_ref()
@@ -268,7 +242,6 @@ fn session_info(connection: &Connection, open: &Session) -> SessionInfo {
     }
 }
 
-/// Start failed for `failure`, with the generation of the last start attempt.
 fn numbered(connection: &Connection, failure: Failure) -> StartFailed {
     StartFailed {
         failure,
@@ -277,8 +250,7 @@ fn numbered(connection: &Connection, failure: Failure) -> StartFailed {
     }
 }
 
-/// Ends the session for a stop that was asked for, which does not count
-/// toward Start failed.
+/// A requested stop does not count toward Start failed.
 fn close<R: Runtime>(app: &AppHandle<R>, session: &mut Held<'_, Session>) {
     if session.take().is_some() {
         announce(app, Change::Stopped);

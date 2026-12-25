@@ -1,25 +1,16 @@
-//! Places on another host, which a start's arguments and the lines of a
-//! list they name never reach: on Windows, opening one could hand the host
-//! the person's credentials. The rule fails closed.
+//! Network locations are never opened from start arguments or list lines, as
+//! on Windows opening one could hand the host the person's credentials.
 
 use bw_core::locator::check_local;
 use bw_core::ports::{DriveKind, DriveLetter, DrivesPort};
 use percent_encoding::percent_decode_str;
 use tauri::Url;
 
-/// Whether `text` names a place the engine's own rule (`check_local`)
-/// refuses: on another host, or a device or volume path, with `drives`
-/// saying where a drive letter's files are.
 pub fn is_network_location(text: &str, drives: &dyn DrivesPort) -> bool {
     check_local(text, drives).is_err()
 }
 
-/// The last component of a file on another host, as the person gave it:
-/// never a folder; the host only for a `file:` link with no path segment.
-/// `None` when `text` is no network location, is a device, or names no file
-/// (`\\server\share`). A name that doesn't decode cleanly is shown never:
-/// the name is then empty, and the window says "A file passed to Bitwire"
-/// in its place (P-159).
+/// A name that doesn't decode cleanly comes back empty so it is never shown.
 pub fn network_file_name(text: &str, drives: &dyn DrivesPort) -> Option<String> {
     let name = last_component(text, drives)?;
     Some(if name.contains(char::REPLACEMENT_CHARACTER) {
@@ -42,7 +33,6 @@ fn last_component(text: &str, drives: &dyn DrivesPort) -> Option<String> {
     }
 }
 
-/// The host of a `file:` link with no path segment, which names it instead.
 fn other_host(url: &Url) -> Option<String> {
     is_other_host(url)
         .then(|| url.host_str().map(str::to_owned))
@@ -54,8 +44,7 @@ fn is_other_host(url: &Url) -> bool {
         .is_some_and(|host| !host.is_empty() && !host.eq_ignore_ascii_case("localhost"))
 }
 
-/// The components of a `file:` URL below its host, or below its path's own
-/// root. A file directly under the host has a name: `file://host/x.torrent`.
+/// A file directly under the host has a name: `file://host/x.torrent`.
 fn below_url_root(url: &Url) -> Option<Vec<String>> {
     if is_other_host(url) {
         let segments = url
@@ -73,8 +62,6 @@ fn below_url_root(url: &Url) -> Option<Vec<String>> {
     below_path_root(on_drive.unwrap_or(&path))
 }
 
-/// The components of a path below `\\server\share`, `\\?\UNC\server\share`
-/// or a drive; `None` for a device or volume path, or any other.
 fn below_path_root(text: &str) -> Option<Vec<String>> {
     let text = text.replace('/', "\\");
     let (rest, root) = if let Some(rest) = strip_prefix_ignoring_case(&text, "\\\\?\\UNC\\") {
@@ -102,15 +89,13 @@ fn strip_prefix_ignoring_case<'a>(text: &'a str, prefix: &str) -> Option<&'a str
         .flatten()
 }
 
-/// The drive letter a path starts with, as `C:`.
 pub(super) fn drive_of(text: &str) -> Option<char> {
     let mut characters = text.chars();
     let letter = characters.next().filter(char::is_ascii_alphabetic)?;
     (characters.next() == Some(':')).then_some(letter)
 }
 
-/// The system's own drives: a network drive, or one whose type it can't
-/// tell (no root, or unknown), is `Unknown`, so the rule fails closed.
+/// Network drives and drives of unknown type are `Unknown`, so the rule fails closed.
 pub(super) struct SystemDrives;
 
 impl DrivesPort for SystemDrives {
@@ -123,8 +108,6 @@ impl DrivesPort for SystemDrives {
     }
 }
 
-/// A network drive, or one whose type the system can't tell (no root, or
-/// unknown): refused, so the rule fails closed.
 #[cfg(windows)]
 #[allow(unsafe_code, reason = "the system's drive type, read through its C interface")]
 fn is_refused_drive(letter: char) -> bool {
@@ -139,7 +122,6 @@ fn is_refused_drive(letter: char) -> bool {
     ![DRIVE_FIXED, DRIVE_REMOVABLE, DRIVE_CDROM, DRIVE_RAMDISK].contains(&kind)
 }
 
-/// Only Windows has drive letters.
 #[cfg(not(windows))]
 fn is_refused_drive(_letter: char) -> bool {
     false

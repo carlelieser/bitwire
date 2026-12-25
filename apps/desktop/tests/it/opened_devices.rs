@@ -8,12 +8,10 @@ use bitwire_desktop::opened;
 use bw_core::ports::{DriveKind, DriveLetter, DrivesPort};
 use bw_testkit::fakes::FakeDrives;
 
-/// Drive `Z:` is a network drive; the others are this machine's.
 fn drives() -> FakeDrives {
     FakeDrives::default().with('Z', DriveKind::Remote)
 }
 
-/// `Z:` as [`drives`] has it, counting each time it is asked.
 #[derive(Default)]
 struct CountedDrives(AtomicUsize);
 
@@ -57,8 +55,7 @@ fn a_devices_name_is_one_in_any_case_with_any_extension_and_trailing_dots_or_spa
     }
 }
 
-/// Windows refuses a device's name, and a colon anywhere in the name, which
-/// names a stream or a device (`NUL:.txt`).
+/// A colon names a stream or a device (`NUL:.txt`).
 #[test]
 fn windows_refuses_a_devices_name_and_a_colon_anywhere_in_the_name() {
     for path in [
@@ -80,8 +77,7 @@ fn windows_refuses_a_devices_name_and_a_colon_anywhere_in_the_name() {
     }
 }
 
-/// On Linux and macOS these are ordinary names, so they open. The paths
-/// are this system's own form.
+/// On Linux and macOS these are ordinary names.
 #[cfg(not(windows))]
 #[test]
 fn a_file_with_a_windows_device_name_opens_off_windows() {
@@ -105,9 +101,7 @@ fn a_file_with_a_windows_device_name_opens_off_windows() {
     );
 }
 
-/// Each drive letter is asked about once however many lines name it, since
-/// on Windows each answer is a call to the system. The lists' paths are
-/// this system's own form.
+/// On Windows each answer is a call to the system.
 #[cfg(not(windows))]
 #[test]
 fn a_starts_lists_ask_about_each_drive_once() {
@@ -150,8 +144,6 @@ fn a_file_on_another_host_is_named_by_its_last_component_only() {
     }
 }
 
-/// P-140: the last path segment, a file or a share; with no segment at all,
-/// the host.
 #[test]
 fn a_file_link_names_its_last_segment_or_else_its_host() {
     for (argument, name) in [
@@ -168,8 +160,7 @@ fn a_file_link_names_its_last_segment_or_else_its_host() {
     }
 }
 
-/// P-159: a name that doesn't decode cleanly is never shown, with U+FFFD or
-/// otherwise: the file has no name to give, which is the empty one.
+/// Never shown, with U+FFFD or otherwise: the empty name is given.
 #[test]
 fn a_file_link_whose_name_does_not_decode_cleanly_gives_no_name() {
     for argument in [
@@ -186,7 +177,6 @@ fn a_file_link_whose_name_does_not_decode_cleanly_gives_no_name() {
     }
 }
 
-/// P-159: a bad byte in a folder above the file doesn't touch its own name.
 #[test]
 fn a_file_link_whose_name_decodes_cleanly_keeps_it_under_a_folder_that_does_not() {
     assert_eq!(
@@ -195,7 +185,7 @@ fn a_file_link_whose_name_decodes_cleanly_keeps_it_under_a_folder_that_does_not(
     );
 }
 
-/// P-159: the start's toast takes the empty name as "a file passed to Bitwire".
+/// The start's toast takes the empty name as "a file passed to Bitwire".
 #[test]
 fn a_starts_names_give_the_empty_one_for_a_name_that_does_not_decode_cleanly() {
     let given = start(&["file://host/a%FF.txt", r"\\server\share\one.txt"]);
@@ -218,7 +208,6 @@ fn a_share_a_device_or_a_local_file_names_no_file_on_another_host() {
     }
 }
 
-/// One name per file on another host, after the shell's flags.
 #[test]
 fn a_starts_names_are_its_files_on_another_host() {
     let given = start(&[

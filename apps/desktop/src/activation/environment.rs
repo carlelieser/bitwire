@@ -12,14 +12,9 @@ use super::start::{Given, taken};
 
 /// Reads this start's activation token and removes both variables, so
 /// nothing started later (the engine, a browser, a viewer) inherits a spent
-/// token. `DESKTOP_STARTUP_ID` is still set here: GTK 3.24 copies it in the
-/// constructor `stash_startup_id` (gdk/gdk.c) before `main`, and unsets it
-/// only in `gdk_get_desktop_startup_id`, which
-/// `gdk_wayland_display_make_default` and `gdk_x11_display_make_default`
-/// call when GTK opens its display. Built with constructors, GTK then keeps
-/// the copy, and uses it when the window is focused or presented; a GTK
-/// built without them is out of scope. GTK 3.24 never reads
-/// `XDG_ACTIVATION_TOKEN`. `tests/start_environment.rs` holds this.
+/// token. Removing `DESKTOP_STARTUP_ID` is safe for GTK 3.24, which copies it
+/// in a constructor before `main` and keeps the copy. `tests/start_environment.rs`
+/// holds this.
 ///
 /// # Safety
 ///
@@ -41,12 +36,10 @@ pub unsafe fn take_activation_token() -> Given {
     taken.given
 }
 
-/// How many threads this process has now.
 fn threads() -> usize {
     std::fs::read_dir("/proc/self/task").map_or(0, Iterator::count)
 }
 
-/// The names of this process's threads, for the assertion's message.
 fn thread_names() -> String {
     let Ok(tasks) = std::fs::read_dir("/proc/self/task") else {
         return "unknown".to_owned();

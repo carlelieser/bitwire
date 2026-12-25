@@ -1,10 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Removes the login item the shell writes when the person turns it on
-  (ARCHITECTURE §10.1): the current user's Run value, named for the product.
-  An upgrade removes the old version first and keeps it. The key and name
-  must match bw-integrate's RUN_KEY and productName, which
-  tests/it/login_item.rs checks.
+  Login item (ARCHITECTURE §10.1); an upgrade keeps it. The key and name must
+  match bw-integrate's RUN_KEY and productName, which tests/it/login_item.rs checks.
 -->
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
   <Fragment>

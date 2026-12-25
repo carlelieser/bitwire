@@ -27,9 +27,8 @@ fn heard_by(window: &WebviewWindow<MockRuntime>) -> Arc<AtomicUsize> {
     count
 }
 
-/// The dialog opens in its own window, so that window tells the person. The
-/// mock runtime reports every window shown, so the main window is gone here,
-/// which sends the dialog to its own window as a hidden one does.
+/// The mock runtime reports every window shown, so the main window is gone
+/// here, which sends the dialog to its own window as a hidden one does.
 #[test]
 fn refused_files_with_something_to_open_are_told_in_the_add_dialogs_window() {
     let activator = Arc::new(FakeActivator::default());
@@ -46,8 +45,6 @@ fn refused_files_with_something_to_open_are_told_in_the_add_dialogs_window() {
     assert_eq!(app.state::<Pending>().take(Destination::Standalone).text, LINK);
 }
 
-/// With the dialog on the main window, or nothing else to open, the main
-/// window comes forward and tells them; the add window hears nothing.
 #[test]
 fn refused_files_are_told_in_the_main_window_when_it_shows_the_dialog_or_nothing() {
     for given in [[START, LINK, REFUSED].as_slice(), &[START, REFUSED]] {
@@ -72,8 +69,7 @@ fn refused_files_are_told_in_the_main_window_when_it_shows_the_dialog_or_nothing
     }
 }
 
-/// A running instance tells a file on another host whatever its type or its
-/// depth under the host, and opens nothing for it (#541).
+/// Whatever the file's type or depth under the host (#541).
 #[test]
 fn a_second_start_tells_each_kind_of_file_on_another_host_and_opens_nothing() {
     for (given, name) in [
@@ -97,7 +93,6 @@ fn a_second_start_tells_each_kind_of_file_on_another_host_and_opens_nothing() {
     }
 }
 
-/// A start before any window is made keeps the names for the first one.
 #[test]
 fn a_first_starts_names_wait_for_a_window_not_made_yet() {
     let activator = Arc::new(FakeActivator::default());

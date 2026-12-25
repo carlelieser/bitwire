@@ -1,4 +1,4 @@
-//! The **Speed limit** submenu (FEATURES §5 "Tray and menu bar"): the limit in
+//! The **Speed limit** submenu: the limit in
 //! effect and the presets. The limit follows `engine.limits`, which the engine
 //! sends on every change of the limit in effect, in bytes; the presets follow
 //! `settings.changed`. `settings.get` gives both before the first event.
@@ -11,12 +11,9 @@ use bw_core::units::parse_size;
 use super::face::{Action, Entry};
 use super::rate;
 
-/// What `limits.download` and `limits.presets` come to, in bytes per second.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Limits {
-    /// `None` is unlimited.
     pub current: Option<u64>,
-    /// Slowest first, as the engine keeps them.
     pub presets: Vec<u64>,
 }
 
@@ -33,7 +30,6 @@ impl Limits {
         }
     }
 
-    /// Takes in what a notification says of the limits; whether it changed any.
     pub fn apply(&mut self, event: &Request) -> bool {
         let before = self.clone();
         match event.method.as_str() {
@@ -57,7 +53,6 @@ impl Limits {
     }
 }
 
-/// **Speed limit ▸**, its items chosen only while `is_connected`.
 pub fn submenu(limits: &Limits, is_connected: bool) -> Entry {
     let choice = |text: &str, limit: Option<u64>| Entry::Check {
         text: text.to_owned(),

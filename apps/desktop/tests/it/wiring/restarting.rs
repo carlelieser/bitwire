@@ -1,7 +1,5 @@
-//! What every window is told of a restart, and of Restart to update with
-//! an update kept, when the stop fails or is slow (A-5, A-6): it restarts
-//! before the stop; a stop that fails keeps the session, told again with
-//! its generation; a restart pressed during a slow stop does nothing.
+//! What windows are told of a restart, or Restart to update, when the stop
+//! fails or is slow: a failed stop keeps the session; a press during a slow stop does nothing.
 
 use std::future::ready;
 use std::path::Path;
@@ -19,7 +17,6 @@ use tokio::sync::Notify;
 use super::support::{FakeDesk, app_stopped_by, connect, engine};
 use super::updating::{generation, with_a_stop_that_fails};
 
-/// Each `engine-state` every window is told, as `{ kind, … }`.
 pub(super) fn engine_states(app: &App<MockRuntime>) -> Arc<Mutex<Vec<Value>>> {
     let told: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::default());
     let heard = Arc::clone(&told);
@@ -60,7 +57,6 @@ async fn a_restart_whose_stop_fails_is_told_restarting_then_connected_again_on_t
     assert_eq!(told, expected);
 }
 
-/// An update kept, which installs nothing: what is asked of it.
 #[derive(Default)]
 pub(super) struct FakeKept {
     installed: AtomicUsize,
@@ -100,8 +96,6 @@ async fn restart_to_update_with_an_update_kept_and_a_stop_that_fails_leaves_a_ca
     assert_eq!(after, 1, "the session was given up though its engine still ran");
 }
 
-/// A stop whose first try waits for `go`, and that stops nothing: the
-/// engine runs on, and the restart joins it again.
 #[derive(Default)]
 struct SlowStop {
     stops: AtomicUsize,
@@ -156,7 +150,6 @@ async fn a_restart_pressed_again_during_a_slow_stop_does_nothing() {
     running.engine.shutdown().await;
 }
 
-/// The stop the test keeps a hold of.
 struct Shared(Arc<SlowStop>);
 
 impl StopEngine for Shared {

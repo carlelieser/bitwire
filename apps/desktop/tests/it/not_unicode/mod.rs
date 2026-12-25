@@ -8,14 +8,11 @@ mod picked;
 
 use std::ffi::OsString;
 
-/// A full path, in the system's form, to a file `name` that isn't there.
 pub(crate) fn absolute(name: &str) -> String {
     std::env::temp_dir().join(name).display().to_string()
 }
 
-/// A full path whose last name isn't valid text: on Unix a byte that is no
-/// UTF-8, on Windows an unpaired surrogate. The Windows form was not run on
-/// Windows.
+/// On Unix a byte that is no UTF-8, on Windows an unpaired surrogate.
 #[cfg(unix)]
 pub(crate) fn not_text() -> OsString {
     use std::os::unix::ffi::OsStringExt as _;

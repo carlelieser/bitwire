@@ -6,7 +6,6 @@ use bitwire_desktop::opened;
 use bw_core::ports::DriveKind;
 use bw_testkit::fakes::FakeDrives;
 
-/// Drive `Z:` is a network drive; the others are this machine's.
 fn drives() -> FakeDrives {
     FakeDrives::default().with('Z', DriveKind::Remote)
 }
@@ -40,8 +39,7 @@ fn a_network_location_is_not_opened_in_any_spelling() {
     }
 }
 
-/// On Windows each of these is an absolute path, which no other system
-/// parses, so the rule itself is checked here, on every system.
+/// On Windows each of these is an absolute path, which no other system parses.
 #[test]
 fn each_spelling_of_another_host_is_a_network_location_and_this_machines_is_not() {
     for argument in [
@@ -67,9 +65,7 @@ fn each_spelling_of_another_host_is_a_network_location_and_this_machines_is_not(
     }
 }
 
-/// The engine's own cases (`check_local`, #497), through the shell's path:
-/// the same inputs as arguments, and as the lines of a list, as the first
-/// of them led by a byte-order mark.
+/// The engine's own cases (`check_local`, #497), the first led by a byte-order mark.
 #[test]
 fn the_engines_network_cases_are_left_out_as_arguments_and_as_list_lines() {
     let refused = [
@@ -114,7 +110,6 @@ fn a_file_link_on_this_machine_is_opened() {
     );
 }
 
-/// `C:foo` is a file relative to a drive's own folder, not a link.
 #[test]
 fn a_drive_relative_name_is_not_a_link() {
     for argument in ["C:foo", "c:notes.txt"] {

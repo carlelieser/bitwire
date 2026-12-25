@@ -1,4 +1,3 @@
-//! Whether this process runs elevated, as administrator.
 #![allow(
     unsafe_code,
     reason = "reading the process token has no safe wrapper in windows-sys"

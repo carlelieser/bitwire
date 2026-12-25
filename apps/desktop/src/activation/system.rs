@@ -6,7 +6,6 @@ use super::{Line, Observed, WindowActivator};
 
 pub struct System;
 
-/// GTK's own calls, on the main thread.
 #[cfg(target_os = "linux")]
 impl WindowActivator<tauri::Wry> for System {
     fn focus(&self, window: &WebviewWindow) -> tauri::Result<()> {
@@ -34,7 +33,7 @@ impl WindowActivator<tauri::Wry> for System {
     }
 }
 
-/// Focus is not guarded here: the window takes it, and asks for nothing.
+/// Focus is not guarded off Linux: the window takes it, and asks for nothing.
 #[cfg(not(target_os = "linux"))]
 impl WindowActivator<tauri::Wry> for System {
     fn focus(&self, window: &WebviewWindow) -> tauri::Result<()> {
@@ -45,7 +44,6 @@ impl WindowActivator<tauri::Wry> for System {
         window.set_focus()
     }
 
-    /// Nothing is asked here, so the line says `has_urgency_hint=false`.
     fn ask_for_attention(&self, _window: &WebviewWindow) -> tauri::Result<bool> {
         Ok(false)
     }
@@ -72,7 +70,6 @@ mod tests {
     use super::{System, WindowActivator};
     use crate::activation::Trigger;
 
-    /// What the shell's sink was given.
     #[derive(Clone, Default)]
     struct Captured(Arc<Mutex<Vec<u8>>>);
 
@@ -88,8 +85,6 @@ mod tests {
         }
     }
 
-    /// The system's window lines go where every other line of the shell
-    /// goes, whole (#296).
     #[test]
     fn a_window_line_of_the_system_reaches_the_shells_sink_whole() {
         let captured = Captured::default();

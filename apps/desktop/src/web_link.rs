@@ -9,7 +9,6 @@ use url::Url;
 /// Longer than any address a browser keeps whole.
 const MAX_LINK_BYTES: usize = 8 * 1024;
 
-/// Opens `url` in the default browser when it is a web address.
 #[tauri::command]
 pub fn open_web_link(app: AppHandle, url: String) -> Result<(), String> {
     let link = web_link(&url)?;
@@ -108,7 +107,6 @@ mod tests {
         links: Vec<LinkCase>,
     }
 
-    /// Where the confirmation says a link goes: the host, and its port when the address gives one.
     fn place_of(link: &Url) -> String {
         let host = link.host_str().unwrap_or_default();
         link.port()

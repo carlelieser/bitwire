@@ -5,9 +5,7 @@ use tauri::{AppHandle, Manager, Runtime};
 use super::{Connection, settings};
 use crate::{clipboard, crash_reports, logged};
 
-/// Waits for the settings read connecting started, which no event tells
-/// the end of; false when the open session started none, or it was
-/// waited for already.
+/// No event tells the end of the read, so callers wait on it here.
 pub async fn settings_learned<R: Runtime>(app: &AppHandle<R>) -> bool {
     let connection = app.state::<Connection>();
     let learning = {
@@ -20,8 +18,6 @@ pub async fn settings_learned<R: Runtime>(app: &AppHandle<R>) -> bool {
     }
 }
 
-/// The settings the shell itself follows, read once it connects;
-/// `settings.changed` keeps them current.
 pub(super) async fn learn_settings<R: Runtime>(app: AppHandle<R>) {
     let asked_after = app.state::<clipboard::Watching>().changes();
     let crash_asked_after = app.state::<crash_reports::Keeping>().changes();

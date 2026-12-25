@@ -23,7 +23,6 @@ fn shown(kind: Kind, content: Content) -> Notification {
     }
 }
 
-/// A job as the engine names it.
 fn engine_job(name: &str, state: &str) -> JobView {
     JobView {
         id: JOB.to_owned(),

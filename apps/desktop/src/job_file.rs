@@ -9,8 +9,7 @@ use tauri_plugin_opener::OpenerExt;
 
 use crate::{session, tray::jobs};
 
-/// The file of a finished job, if it is still there and still the job's:
-/// another job's download may have replaced it.
+/// Another job's download may have replaced the file.
 pub fn existing(job: &JobView) -> Result<PathBuf, String> {
     let is_owned = job.state == JobState::Complete && !job.file_replaced;
     let file = jobs::file_of(job).filter(|file| is_owned && file.exists());
@@ -44,7 +43,7 @@ fn file_of_view(id: &str, view: serde_json::Value) -> Result<PathBuf, String> {
     existing(&job)
 }
 
-/// The file of the finished job with this id; none when the engine has no such job any more.
+/// None when the engine has no such job any more.
 pub async fn file_if_job(app: &AppHandle, id: &str) -> Result<Option<PathBuf>, String> {
     match session::request(app, "job.get", json!({ "id": id })).await {
         Ok(view) => file_of_view(id, view).map(Some),
@@ -53,13 +52,11 @@ pub async fn file_if_job(app: &AppHandle, id: &str) -> Result<Option<PathBuf>, S
     }
 }
 
-/// Opens the file of the finished job with this id.
 #[tauri::command]
 pub async fn open_job_file(app: AppHandle, id: String) -> Result<(), String> {
     open(&app, file_of_job(&app, &id).await?)
 }
 
-/// Shows the file of the finished job with this id in the file manager.
 #[tauri::command]
 pub async fn reveal_job_file(app: AppHandle, id: String) -> Result<(), String> {
     reveal(&app, file_of_job(&app, &id).await?)

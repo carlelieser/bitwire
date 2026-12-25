@@ -7,8 +7,7 @@ use tauri_plugin_opener::OpenerExt;
 
 use crate::session;
 
-/// Reveals the data folder, which the shell resolves itself so the page
-/// cannot ask for any other path.
+/// The shell resolves the folder itself, so the page cannot ask for any other path.
 #[tauri::command]
 pub fn reveal_data_folder(app: AppHandle) -> Result<(), String> {
     let folder = existing_folder(session::data_dir()?)?;

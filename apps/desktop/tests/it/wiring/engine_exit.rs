@@ -1,9 +1,5 @@
-//! How the engine the shell started ended, as Start failed tells it when
-//! the engine keeps stopping (#604, #652): from the shell's own wait on the
-//! process, capped at 5 s. Each start joins a real engine that exits as a
-//! process does, and hands the shell a fake process whose end the test
-//! decides, which the shell waits on through its port as it does a real
-//! one; the shell's clock moves only where the test moves it.
+//! How the engine ended, as Start failed tells it when the engine keeps
+//! stopping (#604, #652): from the shell's wait on the process, capped at 5 s.
 
 use std::io;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -23,11 +19,9 @@ use super::support::{FakeDesk, app_over, join_running};
 use super::updating::{Exiting, engine_that_exits};
 use crate::clock::ManualClock;
 
-/// Windows' code for a process that ended on an access violation.
 const ACCESS_VIOLATION: u32 = 0xC000_0005;
 const FIRST_PID: u32 = 4120;
 
-/// An engine process that ends when the test sends how; never before.
 struct FakeProcess {
     id: u32,
     ends: Receiver<Exit>,
@@ -58,8 +52,6 @@ impl Process for FakeProcess {
     fn reap(self: Box<Self>) {}
 }
 
-/// The shell's starts: each joins the engine that runs and gives the shell
-/// a fake process, numbered from [`FIRST_PID`].
 #[derive(Default)]
 struct FakeStart {
     started: AtomicU32,
@@ -67,13 +59,11 @@ struct FakeStart {
 }
 
 impl FakeStart {
-    /// Ends the process of start `index`, from 0, as `exit`.
     fn end(&self, index: usize, exit: Exit) {
         let ends = self.ends.lock().unwrap_or_else(PoisonError::into_inner);
         ends[index].send(exit).expect("the process waits");
     }
 
-    /// Lets every wait on a process that never ended return.
     fn end_all(&self) {
         self.ends.lock().unwrap_or_else(PoisonError::into_inner).clear();
     }
@@ -126,7 +116,6 @@ impl Shell {
         }
     }
 
-    /// A window connects, which starts a new engine, and the engine is up.
     async fn connect(&self) -> Exiting {
         let (started, running) = oneshot::channel();
         let engine = engine_that_exits(self.dir.path().to_owned(), started);
@@ -136,7 +125,6 @@ impl Shell {
         engine
     }
 
-    /// The engine exits, and a call finds its connection closed.
     async fn end(&self, engine: Exiting) {
         engine.exit.send(()).expect("the engine waits");
         engine.thread.join().expect("exited");
@@ -144,7 +132,6 @@ impl Shell {
         assert!(called.is_err(), "a call to an engine that exited was answered");
     }
 
-    /// Two sessions that end soon after connecting, and a third that has connected.
     async fn third_session(&self) -> Exiting {
         for _ in 0..2 {
             let engine = self.connect().await;
@@ -153,7 +140,6 @@ impl Shell {
         self.connect().await
     }
 
-    /// The last state every window was told.
     fn told(&self) -> Value {
         let states = self.states.lock().unwrap_or_else(PoisonError::into_inner);
         states.last().cloned().expect("a state")
@@ -171,7 +157,6 @@ fn keeps_stopping(ended_by: &Value, has_crash_report: bool) -> Value {
     })
 }
 
-/// An end with this exit code, as any system gives it.
 fn exit_code(code: i32) -> Exit {
     Exit {
         code: Some(code),
@@ -206,8 +191,6 @@ async fn an_engine_that_crashed_on_windows_tells_its_exit_code_and_no_signal() {
     assert_eq!(shell.told(), keeps_stopping(&ended_by, false));
 }
 
-/// The process never ends while the test runs, so the wait can only end at
-/// the cap, which is the one sleep on the shell's clock.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_engine_that_has_not_exited_5_s_after_its_session_ended_is_told_as_unknown() {
     let shell = Shell::new();

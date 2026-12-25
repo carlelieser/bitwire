@@ -1,6 +1,5 @@
-//! The shell's own lines on stderr (FEATURES F-7.3): what failed, and why
-//! by kind only. An error's text can name a job, a file, or a folder, and
-//! a notification's is a job's name, so neither ever goes here.
+//! The shell's own lines on stderr: what failed, and why by kind only. An
+//! error's text can name a job, a file, or a folder, so it never goes here.
 
 use std::io::{self, Write};
 use std::sync::{Mutex, PoisonError};
@@ -10,17 +9,13 @@ use bw_core::api::ErrorKind;
 use crate::activation::Line;
 use crate::call_failure::CallFailure;
 
-/// Why something failed, as a log line gives it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Why {
-    /// The engine refused, by its error's kind; none for a code it does not know.
+    /// None for a code the shell does not know.
     Engine(Option<ErrorKind>),
-    /// The disk or the connection failed, by the error's kind.
     Io(io::ErrorKind),
-    /// The system answered with this code, as its documentation writes it.
     #[cfg(windows)]
     Code(u32),
-    /// The shell's own words for it.
     Said(&'static str),
 }
 
@@ -42,41 +37,32 @@ impl From<&io::Error> for Why {
     }
 }
 
-/// Where the lines go instead of stderr, once a test asks.
 static WRITTEN_TO: Mutex<Option<Box<dyn Write + Send>>> = Mutex::new(None);
 
-/// Sends every later line to `writer` instead of stderr, so a test reads
-/// what the shell's own sites write. The log file sink's writer takes this
-/// place when it is built.
+/// Sends every later line to `writer` instead of stderr.
 pub fn write_to(writer: Box<dyn Write + Send>) {
     *WRITTEN_TO.lock().unwrap_or_else(PoisonError::into_inner) = Some(writer);
 }
 
-/// Writes that `what` failed, and why.
 pub fn failed(what: &'static str, why: Why) {
     write(&line(what, Some(why)));
 }
 
-/// Writes `what`, which needs no why.
 pub fn said(what: &'static str) {
     write(&line(what, None));
 }
 
-/// Writes `what` with a count, the only value it carries.
 pub fn counted(what: &'static str, count: usize) {
     write(&format!("bitwire: {what}: {count}"));
 }
 
-/// Writes how many links of `list` name files not on this computer's own
-/// drives and were left out (P-160): the count only, never a name or a path.
+/// The count only, never a name or a path.
 pub fn left_out_links(list: &'static str, count: usize) {
     write(&format!(
         "bitwire: left out of {list}: {count} links to files not on this computer's own drives"
     ));
 }
 
-/// Writes a line about a window, which only the activation code builds,
-/// from the shell's own window names, trigger names, and fixed words.
 pub fn window_line(line: &Line) {
     write(&format!("bitwire: {line}"));
 }
@@ -87,7 +73,6 @@ pub fn window_line(line: &Line) {
 fn write(line: &str) {
     let mut written_to = WRITTEN_TO.lock().unwrap_or_else(PoisonError::into_inner);
     match written_to.as_mut() {
-        // A line that cannot be written has nowhere else to go.
         Some(writer) => drop(writeln!(writer, "{line}")),
         None => eprintln!("{line}"),
     }

@@ -1,8 +1,6 @@
-//! What **Restart to update** leaves in the update status, whatever the
-//! update session finds (P-147, #459): an install that works leaves the
-//! status alone; a kept update that fails its check, or an install that
-//! fails, leaves Failed with its reason; a press with nothing kept says
-//! nothing and never puts Idle over Failed.
+//! What **Restart to update** leaves in the update status (#459): a failed
+//! check or install leaves Failed with its reason; a press with nothing
+//! kept never puts Idle over Failed.
 
 use std::future::{Future, ready as resolved};
 use std::path::Path;
@@ -19,7 +17,6 @@ use super::support::{FakeDesk, Running, app_stopped_by, connect, engine};
 const DAMAGED: &str = "The downloaded update was damaged. Check again.";
 const NO_INSTALL: &str = "The update failed: a test installs nothing.";
 
-/// An engine that stops at once, and stays where it is.
 struct Stops;
 
 impl StopEngine for Stops {
@@ -28,7 +25,6 @@ impl StopEngine for Stops {
     }
 }
 
-/// An engine that does not stop.
 struct StaysUp;
 
 impl StopEngine for StaysUp {
@@ -37,7 +33,6 @@ impl StopEngine for StaysUp {
     }
 }
 
-/// An update kept (or none), whose install ends as `install` says.
 struct FakeKept {
     is_kept: bool,
     install: Result<(), String>,
@@ -77,7 +72,6 @@ fn status(app: &App<MockRuntime>) -> Status {
     update::update_status(app.state::<Updates>())
 }
 
-/// The app of an engine that `stopper` stops, showing `before`.
 async fn showing(stopper: Box<dyn StopEngine>, before: Status) -> (App<MockRuntime>, Running) {
     let running = engine().await;
     let app = app_stopped_by(&Arc::new(FakeDesk::default()), &running.data_dir, stopper);
@@ -98,7 +92,6 @@ fn failed(cause: &str) -> Status {
     }
 }
 
-/// N1: an install that works is as it was before.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_install_that_works_leaves_the_status_and_says_nothing() {
     let (app, running) = showing(Box::new(Stops), ready()).await;
@@ -110,7 +103,6 @@ async fn an_install_that_works_leaves_the_status_and_says_nothing() {
     running.engine.shutdown().await;
 }
 
-/// N2: the kept update fails its check.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_kept_update_that_fails_its_check_says_damaged_and_leaves_failed_with_that() {
     let (app, running) = showing(Box::new(Stops), ready()).await;
@@ -127,7 +119,6 @@ async fn a_kept_update_that_fails_its_check_says_damaged_and_leaves_failed_with_
     running.engine.shutdown().await;
 }
 
-/// N3: an install that fails for another reason keeps its own reason.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_install_that_fails_leaves_failed_with_its_own_reason() {
     let (app, running) = showing(Box::new(Stops), ready()).await;
@@ -139,7 +130,6 @@ async fn an_install_that_fails_leaves_failed_with_its_own_reason() {
     running.engine.shutdown().await;
 }
 
-/// N3: so does one whose engine did not stop.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_install_whose_engine_does_not_stop_leaves_failed_with_that_reason() {
     let (app, running) = showing(Box::new(StaysUp), ready()).await;
@@ -152,7 +142,6 @@ async fn an_install_whose_engine_does_not_stop_leaves_failed_with_that_reason() 
     running.engine.shutdown().await;
 }
 
-/// N4: a press after a failure finds nothing kept.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_press_with_nothing_kept_says_nothing_and_keeps_failed() {
     let (app, running) = showing(Box::new(Stops), failed(NO_INSTALL)).await;
@@ -164,8 +153,6 @@ async fn a_press_with_nothing_kept_says_nothing_and_keeps_failed() {
     running.engine.shutdown().await;
 }
 
-/// N4: a press that raced a removal of the kept update: nothing is ready
-/// any more, so the button gives way to **Check now**.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_press_with_nothing_kept_while_ready_says_nothing_and_stops_offering_the_restart() {
     let (app, running) = showing(Box::new(Stops), ready()).await;

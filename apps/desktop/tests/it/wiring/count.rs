@@ -1,10 +1,6 @@
-//! The failures in a row that make Start failed, and the generation every
-//! start attempt is given (#652, #656). The person's own Restart engine, or
-//! a Start with default settings that starts the engine, starts the count
-//! again; the shell's own reconnects, an update, a skipped press and Start
-//! failed itself do not. A session that ends early is a real engine that
-//! exits as a process does, so the shell's own wait on the connection ends
-//! the session, and what the windows are told is read from `engine-state`.
+//! The failures in a row that make Start failed, and the generation of each
+//! start attempt (#652, #656). Only the person's own Restart engine or Start
+//! with default settings resets the count.
 
 use std::future::ready;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -33,7 +29,6 @@ fn told(states: &Mutex<Vec<Value>>) -> Vec<Value> {
     states.lock().unwrap_or_else(PoisonError::into_inner).clone()
 }
 
-/// A shell whose engines are real and each end as a process ends.
 struct Shell {
     app: App<MockRuntime>,
     start: Arc<ScriptedStart>,
@@ -65,8 +60,6 @@ impl Shell {
         running.await.expect("started");
     }
 
-    /// The engine exits, and a call finds its connection closed; the kind
-    /// of the last state every window was told.
     async fn end_engine(&mut self) -> String {
         let engine = self.engine.take().expect("an engine runs");
         engine.exit.send(()).expect("the engine waits");
@@ -80,7 +73,6 @@ impl Shell {
             .to_owned()
     }
 
-    /// A window reconnects to a new engine, which exits at once.
     async fn early_end(&mut self) -> String {
         self.engine_up().await;
         drop(session::engine_connect(self.app.handle().clone(), self.app.state::<Connection>()).await);
@@ -135,9 +127,6 @@ async fn a_restart_engine_press_gives_the_start_the_full_sequence_again() {
     assert_eq!(ends, ["stopped", "stopped", "failed"]);
 }
 
-/// During a window's reconnect, which the start holds until the test lets
-/// it go, the press has run up to its wait for the session when the start
-/// goes on: the press is polled once before.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_restart_engine_press_during_an_automatic_restart_joins_it_and_starts_the_count_again() {
     let mut script = joins(2);
@@ -208,7 +197,6 @@ async fn a_press_that_is_skipped_and_an_update_leave_the_count_as_it_was() {
     assert_eq!(ended, "failed");
 }
 
-/// The generation of each Start failed the windows were told.
 fn failed_generations(states: &Mutex<Vec<Value>>) -> Vec<u64> {
     let failed = |state: &&Value| state["kind"] == "failed";
     let all = told(states);

@@ -1,11 +1,5 @@
 //! A start with or without `--hidden` (ARCHITECTURE §10.1), on Tauri's mock
-//! runtime with a fake activator, a fake tray host and a manual clock: a
-//! normal start shows the main window once its page has loaded, or after
-//! 10 s without that; a hidden start keeps it hidden in the tray; a window
-//! hidden there comes back 10 s after no tray host is there, unless one is
-//! by then; the first showing carries the start's token and asks for no
-//! attention; a request before it shows the window once; and a second
-//! start ignores `--hidden`.
+//! runtime with a fake activator, a fake tray host and a manual clock.
 
 mod arguments;
 mod early;
@@ -38,10 +32,8 @@ use tauri::{App, Manager};
 use crate::activation::fakes::{FakeActivator, START, app_on, arguments};
 use crate::clock::ManualClock;
 
-/// The runtime this test process's async work runs on: one thread, so a
-/// task the clock wakes runs before the clock moves again, and nothing runs
-/// beside the test. Set once per process (nextest runs each test in a
-/// process of its own), before anything spawns.
+/// One thread, so a task the clock wakes runs before the clock moves again;
+/// set once per process (nextest runs each test in its own).
 fn one_thread() -> &'static tokio::runtime::Runtime {
     static RUNTIME: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
     RUNTIME.get_or_init(|| {
@@ -53,26 +45,19 @@ fn one_thread() -> &'static tokio::runtime::Runtime {
     })
 }
 
-/// Runs `work` to its end on [`one_thread`].
 pub(super) fn block_on<F: Future>(work: F) -> F::Output {
     one_thread().block_on(work)
 }
 
-/// Further than any wait of a start: the clock moving there means something
-/// waited that should not have.
+/// Further than any wait of a start: the clock moving there means a wait that should not exist.
 const NEVER: Duration = Duration::from_secs(3_600);
 
-/// How many turns of the runtime a step may take with the clock standing
-/// still before the test counts it as stuck.
 const STILL_TURNS: usize = 64;
 
-/// A tray host a test drives, which knows when it has told all it will.
 pub(super) trait TestHost: TrayHost {
     fn has_told_all(&self) -> bool;
 }
 
-/// A tray host that answers as told: each answer, there or not, at its time
-/// on the start's clock, then nothing more.
 pub(super) struct FakeHost {
     answers: Vec<(Duration, bool)>,
     told: AtomicUsize,
@@ -98,7 +83,6 @@ impl TrayHost for FakeHost {
     }
 }
 
-/// An app this start runs, with its main window created and not yet shown.
 pub(super) struct Started {
     pub(super) activator: Arc<FakeActivator>,
     pub(super) clock: Arc<ManualClock>,
@@ -111,13 +95,10 @@ impl Started {
         self.app.state::<FirstAppearance>()
     }
 
-    /// Setup, with a tray host that answers `answers`: whether one is
-    /// there, each at its time in seconds.
     pub(super) fn set_up(&self, answers: &[(u64, bool)]) {
         self.set_up_on(self.host_answering(answers));
     }
 
-    /// The setup's tray step after the tray icon was `built`, or not.
     pub(super) fn set_up_after_tray(
         &self,
         built: tauri::Result<()>,
@@ -143,37 +124,28 @@ impl Started {
         })
     }
 
-    /// Setup, with `host` as the desktop's tray host.
     pub(super) fn set_up_on<H: TestHost + 'static>(&self, host: Arc<H>) {
         before_first_appearance(self.app.handle(), Arc::clone(&host) as Arc<dyn TrayHost>);
         *self.host.lock().unwrap_or_else(PoisonError::into_inner) = Some(host as Arc<dyn TestHost>);
     }
 
-    /// Setup on a desktop with a tray host.
     pub(super) fn set_up_with_tray(&self) {
         self.set_up(&[(0, true)]);
     }
 
-    /// Setup on a desktop with no tray host.
     pub(super) fn set_up_without_tray(&self) {
         self.set_up(&[(0, false)]);
     }
 
-    /// When the window would show anyway, if a wait for its page was armed.
     pub(super) fn deadline(&self) -> Option<Instant> {
         self.first().deadline()
     }
 
-    /// When the window comes back from the tray, if a wait for a tray host
-    /// is on.
     pub(super) fn tray_deadline(&self) -> Option<Instant> {
         self.app.state::<TrayWatch>().deadline()
     }
 
-    /// Runs the start's clock until the tray host has answered all it has,
-    /// and no wait is on; the times it moved to. It fails, never hangs, if
-    /// a wait goes on past any the start has, or nothing the clock can end
-    /// is left to wait for.
+    /// Fails rather than hangs if a wait outlasts any the start has.
     pub(super) fn run_out(&self) -> Vec<Duration> {
         let mut waits = Vec::new();
         let settled = self.clock.run(self.settled(), |wake| {
@@ -184,8 +156,6 @@ impl Started {
         waits
     }
 
-    /// Once the host has answered all it has, and then once neither the
-    /// page's wait nor the tray's is on.
     async fn settled(&self) {
         let host = self.host.lock().unwrap_or_else(PoisonError::into_inner).clone();
         self.until(|_| host.as_ref().is_none_or(|host| host.has_told_all()))
@@ -199,9 +169,7 @@ impl Started {
             .await;
     }
 
-    /// Polls the condition `is_done` names and ends once it holds, turning
-    /// the runtime between polls; it fails if that takes [`STILL_TURNS`]
-    /// turns while the clock stands still, so a test never waits for ever.
+    /// Fails after [`STILL_TURNS`] turns with the clock still, so a test never hangs.
     async fn until(&self, mut is_done: impl FnMut(&mut Context<'_>) -> bool) {
         loop {
             let at = self.clock.elapsed();
@@ -248,7 +216,6 @@ fn started(app: App<MockRuntime>, activator: Arc<FakeActivator>, clock: Arc<Manu
     }
 }
 
-/// A start, `--hidden` or not, given `given`.
 pub(super) fn start(is_hidden: bool, given: Given) -> Started {
     one_thread();
     let (activator, clock) = (Arc::new(FakeActivator::default()), Arc::new(ManualClock::new()));
@@ -257,8 +224,6 @@ pub(super) fn start(is_hidden: bool, given: Given) -> Started {
     started(app, activator, clock)
 }
 
-/// A start, `--hidden` or not, whose windows the app has not created yet,
-/// as between building the app and its `Ready`.
 pub(super) fn start_before_its_windows(is_hidden: bool) -> Started {
     one_thread();
     let (activator, clock) = (Arc::new(FakeActivator::default()), Arc::new(ManualClock::new()));

@@ -97,8 +97,6 @@ impl WindowActivator<MockRuntime> for FakeActivator {
     }
 }
 
-/// The fake's window as the toolkit holds it: its focus, and each change
-/// of its urgency hint told.
 struct Hint<'a> {
     fake: &'a FakeActivator,
     window: &'a str,
@@ -114,7 +112,6 @@ impl UrgencyHint for Hint<'_> {
     }
 }
 
-/// An app with its main window open, over `activator` and `clock`.
 pub(crate) fn app_on(activator: &Arc<FakeActivator>, clock: &Arc<ManualClock>) -> App<MockRuntime> {
     let app = app_without_windows(activator, clock);
     WebviewWindowBuilder::new(&app, "main", WebviewUrl::default())
@@ -123,7 +120,6 @@ pub(crate) fn app_on(activator: &Arc<FakeActivator>, clock: &Arc<ManualClock>) -
     app
 }
 
-/// An app that has not opened a window yet.
 pub(crate) fn app_without_windows(
     activator: &Arc<FakeActivator>,
     clock: &Arc<ManualClock>,
@@ -140,8 +136,6 @@ pub(crate) fn app_without_windows(
     app
 }
 
-/// The flow's state once the page has said it is not open, which is how
-/// most tests find it; a test of the state before that reloads the page.
 pub(crate) fn page_told_closed(clock: &Arc<dyn ClockPort>) -> SetupState {
     let state = SetupState::new(Arc::clone(clock));
     drop(state.set_open(false));
@@ -166,7 +160,6 @@ pub(crate) fn attention(window: &str, is_wanted: bool) -> Told {
     }
 }
 
-/// The desktop announcing a window again: the hint cleared, then set.
 pub(crate) fn asked_anew(window: &str) -> [Told; 2] {
     [attention(window, false), attention(window, true)]
 }

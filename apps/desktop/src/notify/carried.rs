@@ -1,6 +1,5 @@
-//! What the activation of a job's notification carries, so that a run that
-//! did not show it can act on it (ARCHITECTURE §13): the effect, as a verb
-//! and the job's id.
+//! The effect of a job's notification as a verb and the job's id, so a run
+//! that did not show it can act on it (ARCHITECTURE §13).
 
 use std::str::FromStr;
 
@@ -12,7 +11,6 @@ const OPEN: &str = "open";
 const REVEAL: &str = "reveal";
 const SHOW: &str = "show";
 
-/// The verb and the job of an effect on one job; none for any other effect.
 pub fn words_of(effect: &Effect) -> Option<(&'static str, &str)> {
     match effect {
         Effect::OpenJob { id } => Some((OPEN, id)),
@@ -25,8 +23,6 @@ pub fn words_of(effect: &Effect) -> Option<(&'static str, &str)> {
     }
 }
 
-/// The effect `verb` names on `job`; none unless the verb is one of
-/// Bitwire's and the job a job id as the engine writes it.
 pub fn effect_of(verb: &str, job: &str) -> Option<Effect> {
     let parsed = JobId::from_str(job).ok()?;
     if parsed.to_string() != job {

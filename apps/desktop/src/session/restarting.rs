@@ -1,7 +1,5 @@
-//! Ending a session to start its engine again, to install an update, or for
-//! good. Each stops the engine first, so a session ends only once its
-//! engine was seen to stop; a stop that fails keeps the session, its
-//! generation, and the calls out on it (ARCHITECTURE §10.1).
+//! A session ends only once its engine was seen to stop; a failed stop keeps
+//! the session and its calls (ARCHITECTURE §10.1).
 
 use tauri::{AppHandle, Manager, Runtime};
 
@@ -13,12 +11,7 @@ use super::{Connection, Session, close, joined, numbered, open};
 use crate::link::{Failure, Reason};
 use crate::update::{Installation, Kept, KeptPackage, Taken};
 
-/// Stops the engine and starts it again. Every window is told it restarts
-/// first. A stop that fails comes back as [`Reason::NotStopped`], the
-/// session kept and told again with its generation (A-5). A restart pressed
-/// while the person's own is under way does nothing but hear the session
-/// that one leaves; one pressed during the shell's automatic restart starts
-/// the count again and joins it (#652).
+/// A press during another restart only joins it (#652).
 pub async fn restart<R: Runtime>(app: &AppHandle<R>) -> Result<SessionInfo, Failure> {
     let connection = app.state::<Connection>();
     let Press::Restart(turn) = connection.restarts.press(&connection.current) else {
@@ -46,16 +39,11 @@ pub async fn restart<R: Runtime>(app: &AppHandle<R>) -> Result<SessionInfo, Fail
     restarted
 }
 
-/// Installs the update that is ready and starts the app again. Comes back
-/// only when that failed, with the engine running again, or when there was
-/// no update to install or it was damaged or no newer than this app. With
-/// nothing to install the
-/// session stays; a stop that fails keeps it as a restart's does.
+/// Returns only when the install failed or there was nothing to install.
 pub async fn update<R: Runtime>(app: &AppHandle<R>) -> Installation {
     update_from(app, &KeptPackage).await
 }
 
-/// As [`update`], with the update `kept` keeps.
 pub async fn update_from<R: Runtime>(app: &AppHandle<R>, kept: &impl Kept<R>) -> Installation {
     let connection = app.state::<Connection>();
     let mut session = connection.session.lock().await;
@@ -76,7 +64,6 @@ pub async fn update_from<R: Runtime>(app: &AppHandle<R>, kept: &impl Kept<R>) ->
     installed.map_or_else(Installation::Failed, |()| Installation::Installed)
 }
 
-/// The kept update, or how the press ended without one.
 fn taken<R: Runtime, K: Kept<R>>(
     app: &AppHandle<R>,
     connection: &Connection,
@@ -91,8 +78,6 @@ fn taken<R: Runtime, K: Kept<R>>(
     }
 }
 
-/// Stops the engine, which saves its work first, then ends its session; a
-/// failed stop keeps the session.
 pub async fn stop<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     let connection = app.state::<Connection>();
     let mut session = connection.session.lock().await;
@@ -101,8 +86,7 @@ pub async fn stop<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     Ok(())
 }
 
-/// Tells every window again of the session a failed stop kept, so each is
-/// as it was before it was told of the restart; or that none is open.
+/// Undoes the Restarting announcement for windows after a failed stop.
 fn announce_kept<R: Runtime>(app: &AppHandle<R>, connection: &Connection, session: &Held<'_, Session>) {
     match joined(connection, session) {
         Ok(info) => announce(app, Change::Connected { info }),

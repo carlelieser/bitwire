@@ -1,6 +1,5 @@
-//! The main window, which hides instead of closing while the tray icon
-//! stands in for it (FEATURES §5 "Tray and menu bar"); its first showing is
-//! in [`crate::first_showing`] (ARCHITECTURE §10.1).
+//! The main window, which hides instead of closing while the tray icon stands
+//! in for it. Its first showing is in [`crate::first_showing`].
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -17,13 +16,11 @@ use crate::tray_watch;
 
 pub const MAIN: &str = "main";
 
-/// Asks the main window to run the welcome flow again.
 const SHOW_WELCOME: &str = "show-welcome";
 
-/// *Always show in Dock*; off means only while the main window is open.
 pub struct Dock {
     is_always_shown: AtomicBool,
-    /// Whether the Dock icon was last asked to show; macOS alone has one.
+    /// macOS alone has a Dock icon.
     is_shown: AtomicBool,
 }
 
@@ -50,7 +47,6 @@ pub fn is_main_focused<R: Runtime>(app: &AppHandle<R>) -> bool {
     main(app).is_some_and(|window| window.is_focused().unwrap_or(false))
 }
 
-/// Whether the person is looking at the main window: shown, not minimized, and focused.
 pub fn is_main_attended<R: Runtime>(app: &AppHandle<R>) -> bool {
     main(app).is_some_and(|window| {
         let is_shown = window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(true);
@@ -58,10 +54,7 @@ pub fn is_main_attended<R: Runtime>(app: &AppHandle<R>) -> bool {
     })
 }
 
-/// Opens the main window, or brings it forward. Whatever shows it first
-/// ends this start's own first showing of it. Before the window exists it
-/// asks that first showing for the window instead, so a hidden start shows
-/// it too.
+/// Whatever shows the window first ends the start's first showing.
 pub fn show<R: Runtime>(app: &AppHandle<R>, activation: &Activation) {
     let first = app.try_state::<FirstAppearance>();
     if main(app).is_none() {
@@ -82,17 +75,12 @@ pub fn show<R: Runtime>(app: &AppHandle<R>, activation: &Activation) {
     });
 }
 
-/// Brings the main window forward for the welcome flow run again from
-/// Settings → General (FEATURES F-5.1), and tells it so. Raising the window
-/// logs its own failure, as every other raise does, and does not fail the
-/// request; a missing main window or an event that cannot be sent does.
 pub fn run_setup_again<R: Runtime>(app: &AppHandle<R>, activation: &Activation) -> tauri::Result<()> {
     main(app).ok_or(tauri::Error::WindowNotFound)?;
     show(app, activation);
     app.emit_to(MAIN, SHOW_WELCOME, ())
 }
 
-/// **Run setup again**, from the settings window.
 #[tauri::command]
 pub fn show_welcome(app: AppHandle) -> Result<(), String> {
     run_setup_again(&app, &Activation::by(Trigger::Menu)).map_err(|error| error.to_string())
@@ -117,9 +105,7 @@ fn hide<R: Runtime>(app: &AppHandle<R>) {
     });
 }
 
-/// A window that gains focus stops asking for attention. Keeps the main
-/// window when the user closes it: hidden, or minimized where no tray icon
-/// could bring it back.
+/// Closing the main window hides it, or minimizes it where no tray icon could bring it back.
 pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
     if let WindowEvent::Focused(true) = event {
         stop_asking_for_attention(window);
@@ -151,7 +137,6 @@ fn stop_asking_for_attention<R: Runtime>(window: &Window<R>) {
     activation::on_focused(&window);
 }
 
-/// Every window applies the client settings it loads or changes.
 #[tauri::command]
 pub fn apply_shell_settings(app: AppHandle, settings: ShellSettings) {
     app.state::<Tray>().show_speed(settings.show_speed);
@@ -164,13 +149,11 @@ pub fn apply_shell_settings(app: AppHandle, settings: ShellSettings) {
     });
 }
 
-/// The main window shows the sidebar view with this stored key.
 #[tauri::command]
 pub fn view_shown(app: AppHandle, key: String) {
     app.state::<Tray>().set_shown_view(key);
 }
 
-/// Whether this desktop shows tray icons.
 #[tauri::command]
 pub async fn has_tray(app: AppHandle) -> bool {
     shows_tray(&app).await
@@ -196,8 +179,6 @@ pub(crate) fn with_main<R: Runtime>(
     }
 }
 
-/// Shows the Dock icon while the main window is open or *Always show in
-/// Dock* is on, and hides it otherwise.
 pub(crate) fn set_dock<R: Runtime>(app: &AppHandle<R>, is_window_open: bool) -> tauri::Result<()> {
     let dock = app.state::<Dock>();
     let is_shown = is_window_open || dock.is_always_shown.load(Ordering::Relaxed);

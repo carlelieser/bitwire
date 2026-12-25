@@ -13,7 +13,6 @@ use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
 const ENDS: &str = "#!/bin/sh\nexit 0\n";
 const RUNS: &str = "#!/bin/sh\nexec sleep 600\n";
 
-/// A stand-in engine, killed by its pid when the test ends.
 struct StandIn {
     pid: u32,
 }
@@ -41,8 +40,7 @@ fn start(dir: &Path, name: &str, script: &str) -> (Box<dyn Process>, StandIn) {
     (Box::new(started), StandIn { pid })
 }
 
-/// The process's `ps` state, such as `Z` for one ended and not collected;
-/// `None` once it is gone.
+/// `Z` is one ended and not collected.
 fn state(pid: u32) -> Option<String> {
     let listed = std::process::Command::new("ps")
         .args(["-o", "stat=", "-p", &pid.to_string()])
@@ -56,7 +54,6 @@ fn is_uncollected(state: Option<&String>) -> bool {
     state.is_some_and(|state| state.starts_with('Z'))
 }
 
-/// Blocks until the stand-in has ended, leaving its exit to be collected.
 fn ended(stand_in: &StandIn) {
     let pid = Pid::from_raw(i32::try_from(stand_in.pid).expect("a pid")).expect("a process");
     let exited = WaitIdOptions::EXITED | WaitIdOptions::NOWAIT;

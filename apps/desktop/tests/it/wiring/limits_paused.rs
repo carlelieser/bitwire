@@ -1,5 +1,5 @@
 //! The tray menu's checks after a click, in paused time: a native check item
-//! checks itself, so the tray sets every check anew within 100 ms (P-123).
+//! checks itself, so the tray sets every check anew within 100 ms.
 
 use std::sync::Arc;
 use std::time::Duration;

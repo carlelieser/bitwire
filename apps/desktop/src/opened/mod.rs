@@ -1,7 +1,6 @@
-//! What the system hands the app to open, as text for the add dialog
-//! (F-1.3), from a drop on the Dock icon or a start's arguments: links stay
-//! links, a list of links is read, and any other file goes in as its path
-//! for the engine to accept or refuse.
+//! Turns what the system hands the app (a Dock drop or a start's arguments)
+//! into text for the add dialog: links stay links, lists are read, and other
+//! files go in as paths for the engine to judge.
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -22,41 +21,28 @@ pub use arguments::{
 pub use list::read_list;
 pub use network::{is_network_location, network_file_name};
 
-/// The most text one start's arguments give, in bytes.
 pub const START_LIMIT: usize = 1024 * 1024;
 const LIST_EXTENSIONS: [&str; 4] = ["txt", "text", "list", "urls"];
 const BYTE_ORDER_MARK: char = '\u{feff}';
-/// A list's line that starts with it is a comment, as in `text/uri-list`.
+/// Comment marker, as in `text/uri-list`.
 const COMMENT: char = '#';
 
-/// One entry per line. `read` gives a file's text, or `None` when it is
-/// unreadable or is not text.
 pub fn text(urls: &[Url], read: impl Fn(&Path) -> Option<String>) -> String {
     dropped(urls, read).text
 }
 
-/// Names of the lists read whose every link is on another host, as found.
 type Elsewhere = Vec<String>;
 
-/// What a drop on the Dock icon gives the dialog.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Dropped {
-    /// One entry per line, as [`text`].
     pub text: String,
-    /// The names of the lists read that hold no link, each left out of
-    /// `text`: the person is told about each, never given an empty dialog.
     pub empty_lists: Vec<String>,
-    /// The names of the lists read whose every link is on another host,
-    /// each left out of `text` (P-149).
     pub elsewhere_lists: Elsewhere,
-    /// How many lines of the lists read were on another host.
     pub network_lines: usize,
-    /// How many files dropped have a path that isn't valid text: none is in
-    /// `text`, and nothing of their paths goes on (#617).
+    /// #617
     pub not_unicode: usize,
 }
 
-/// [`text`], with the names of the lists that held nothing to add.
 pub fn dropped(urls: &[Url], read: impl Fn(&Path) -> Option<String>) -> Dropped {
     let network_lines = Cell::new(0);
     let drives = Remembered::new(&network::SystemDrives);
@@ -82,37 +68,20 @@ pub fn dropped(urls: &[Url], read: impl Fn(&Path) -> Option<String>) -> Dropped 
     dropped
 }
 
-/// What a start's arguments give the dialog.
 #[derive(Debug, PartialEq, Eq)]
 pub struct StartText {
-    /// One entry per line, [`START_LIMIT`] bytes at most.
     pub text: String,
-    /// How many arguments were left out once that was reached; the first is
-    /// read and dropped, and none after it is read.
     pub ignored: usize,
-    /// How many lines of the lists read named a place on another host.
     pub network_lines: usize,
-    /// The names of the lists read that hold no link, none of them in
-    /// `text`.
     pub empty_lists: Vec<String>,
-    /// The names of the lists read whose every link is on another host,
-    /// none of them in `text` (P-149).
     pub elsewhere_lists: Elsewhere,
-    /// How many `file:` links name a path that isn't valid text, as
-    /// [`Dropped`]'s.
     pub not_unicode: usize,
 }
 
-/// The text a start's arguments give, as [`text`] reads it, up to
-/// [`START_LIMIT`] in all: the entry that would pass it, and every one
-/// after, is ignored. A list's lines on another host are dropped, by the
-/// rule its arguments are held to.
 pub fn start_text(urls: &[Url], read: impl Fn(&Path) -> Option<String>) -> StartText {
     start_text_on(urls, read, &network::SystemDrives)
 }
 
-/// [`start_text`], with `drives` as for [`arguments_on`], asked once per
-/// drive letter.
 pub fn start_text_on(
     urls: &[Url],
     read: impl Fn(&Path) -> Option<String>,
@@ -138,7 +107,6 @@ pub fn start_text_on(
     gathered.start_text(network_lines.get())
 }
 
-/// A start's entries as they are read, up to [`START_LIMIT`].
 #[derive(Default)]
 struct Gathered {
     entries: Vec<String>,
@@ -150,8 +118,6 @@ struct Gathered {
 }
 
 impl Gathered {
-    /// Keeps `entry`, unless it would pass the limit: then it is ignored, as
-    /// is every one after it.
     fn push(&mut self, entry: String) {
         let grown = self.size + entry.len() + usize::from(!self.entries.is_empty());
         if grown > START_LIMIT {
@@ -174,8 +140,6 @@ impl Gathered {
     }
 }
 
-/// `text`'s lines, without comments and those on another host, counted in
-/// `dropped`: the lines the rule judges are the rows the dialog gets.
 fn local_lines(text: &str, drives: &dyn DrivesPort, dropped: &Cell<usize>) -> String {
     let links = list_lines(text).filter(|line| !line.starts_with(COMMENT));
     let (network, local): (Vec<&str>, Vec<&str>) = links.partition(|line| is_network_location(line, drives));
@@ -183,23 +147,18 @@ fn local_lines(text: &str, drives: &dyn DrivesPort, dropped: &Cell<usize>) -> St
     local.join("\n")
 }
 
-/// A list's lines as the add dialog reads them: each trimmed of what the
-/// dialog trims, a byte-order mark included, and blank ones left out.
 fn list_lines(text: &str) -> impl Iterator<Item = &str> {
     text.lines()
         .map(|line| line.trim_matches(is_trimmed))
         .filter(|line| !line.is_empty())
 }
 
-/// JavaScript's `trim` removes U+FEFF, which Rust's does not; U+0085,
-/// which only Rust's removes, may go too, as the dialog trims nothing
-/// after this.
+/// Matches the dialog's JavaScript `trim`, which removes U+FEFF and Rust's does not.
 fn is_trimmed(character: char) -> bool {
     character.is_whitespace() || character == BYTE_ORDER_MARK
 }
 
-/// `drives`, asked once per drive letter however many lines name it: on
-/// Windows each answer is a call to the system.
+/// Asks `drives` once per drive letter, as each answer is a system call on Windows.
 struct Remembered<'a> {
     drives: &'a dyn DrivesPort,
     known: Mutex<HashMap<DriveLetter, DriveKind>>,
@@ -221,18 +180,13 @@ impl DrivesPort for Remembered<'_> {
     }
 }
 
-/// What one URL gives the dialog.
 enum Entry {
     Text(String),
-    /// A list with no link in it, by its file's name.
     EmptyList(String),
-    /// A list whose every link is on another host, by its file's name.
     ElsewhereList(String),
-    /// A `file:` link whose path isn't valid text: counted, never shown.
     NotUnicode,
 }
 
-/// A list's own text goes through `refine` once it is known to hold a link.
 fn entry(
     url: &Url,
     read: &impl Fn(&Path) -> Option<String>,
@@ -254,18 +208,15 @@ fn entry(
                 None => Entry::Text(shown.to_owned()),
             })
         }
-        // The app's own address, for the deep links.
         "bitwire" => None,
         _ => Some(Entry::Text(url.as_str().to_owned())),
     }
 }
 
-/// Whether a list has a line that is not blank and not a `#` comment.
 fn has_link(text: &str) -> bool {
     list_lines(text).any(|line| !line.starts_with(COMMENT))
 }
 
-/// Asked only of a path that is valid text, whose name is too.
 fn file_name(path: &Path) -> String {
     path.file_name()
         .and_then(|name| name.to_str())

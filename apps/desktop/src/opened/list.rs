@@ -1,16 +1,12 @@
-//! Reading a list of links named by a drop or a start: only a regular file
-//! on a disk, judged on the open file and never by its name first, which
-//! another program could swap.
+//! Reads a list of links named by a drop or a start. Only a regular disk file
+//! is read, judged on the open file because its name could be swapped.
 
 use std::fs::File;
 use std::io::Read;
 use std::path::Path;
 
-/// A list longer than this is not a list of links.
 const LIST_LIMIT: u64 = 1024 * 1024;
 
-/// A file's text; `None` when it can't be read, is not UTF-8, or is not a
-/// regular file: a pipe, a device or a folder is refused once it is open.
 pub fn read_list(path: &Path) -> Option<String> {
     let file = open_without_waiting(path).ok()?;
     if !is_regular(&file) {
@@ -21,8 +17,7 @@ pub fn read_list(path: &Path) -> Option<String> {
     Some(without_byte_order_mark(text))
 }
 
-/// Notepad and PowerShell 5 start a UTF-8 file with a byte-order mark, which
-/// is no part of its first line.
+/// Notepad and PowerShell 5 start UTF-8 files with a byte-order mark.
 fn without_byte_order_mark(text: String) -> String {
     match text.strip_prefix(super::BYTE_ORDER_MARK) {
         Some(rest) => rest.to_owned(),
@@ -42,8 +37,7 @@ fn open_without_waiting(path: &Path) -> std::io::Result<File> {
         .open(path)
 }
 
-/// Windows has no open that refuses a device; the arguments refuse device
-/// names and paths before this, and [`is_regular`] checks the open file.
+/// Windows has no open that refuses a device; [`is_regular`] checks instead.
 #[cfg(not(unix))]
 fn open_without_waiting(path: &Path) -> std::io::Result<File> {
     File::open(path)
@@ -54,8 +48,7 @@ fn is_regular(file: &File) -> bool {
     file.metadata().is_ok_and(|metadata| metadata.is_file())
 }
 
-/// Windows' `is_file` means only "not a folder or a link", so the open
-/// handle must also be a disk file; anything else, or no answer, is refused.
+/// Windows' `is_file` only means "not a folder or a link", so also require a disk file.
 #[cfg(windows)]
 #[allow(
     unsafe_code,

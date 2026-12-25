@@ -1,5 +1,5 @@
 //! Which links the jobs have, as the tray hears of them, so the clipboard
-//! monitor leaves those out (FEATURES F-1.2).
+//! monitor leaves those out.
 
 use bitwire_desktop::tray::jobs::Jobs;
 use bw_core::api::Request;

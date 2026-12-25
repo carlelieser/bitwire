@@ -96,8 +96,7 @@ fn a_missing_file_starts_empty_without_a_problem() {
     assert_eq!(opened.problem, None);
 }
 
-/// A file that can be neither read nor written anew says both (A-123,
-/// review minor 18): before, the failed rewrite was dropped unsaid.
+/// A file that can be neither read nor written anew says both.
 #[test]
 fn a_file_that_cannot_be_written_anew_says_so() {
     let folder = crate::support::data_folder();
@@ -205,8 +204,7 @@ mod unchecked {
         assert_eq!(fs::read_dir(&data_dir).unwrap().count(), 1);
     }
 
-    /// The engine's start makes such a folder owner-only; until it has,
-    /// the shell writes nothing there, and writes once it has (#553).
+    // #553
     #[test]
     fn a_data_folder_others_may_read_is_written_only_once_the_engine_made_it_private() {
         let data = crate::support::data_folder();

@@ -1,8 +1,5 @@
-//! Bringing an open window to the front (FEATURES F-5.1 *Settings*), on
-//! Tauri's mock runtime with a fake activator: a second start's activation
-//! token reaches the window, without one the window asks for attention anew
-//! each time until it is focused, a token raise not answered with focus asks
-//! after 500 ms, and each attempt writes one `window.raise` line.
+//! Bringing an open window to the front, on Tauri's mock runtime with a fake
+//! activator; each attempt writes one `window.raise` line.
 
 pub(crate) mod fakes;
 mod hand_over;

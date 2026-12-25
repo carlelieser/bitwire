@@ -1,4 +1,4 @@
-//! The shell's own lines, as its shipped sites write them (FEATURES F-7.3):
+//! The shell's own lines, as its shipped sites write them:
 //! what failed and why by kind, never a notification's text, which names a
 //! job, nor the system's cause, which can quote it.
 
@@ -14,8 +14,6 @@ use super::support::{FakeDesk, app};
 
 const SENTINEL: &str = "S3NT1NEL";
 
-/// The lines the shell writes, once `logged` writes here, and a signal
-/// each write gives.
 #[derive(Clone, Default)]
 pub(super) struct Captured(Arc<Mutex<Vec<u8>>>, Arc<Notify>);
 
@@ -34,7 +32,6 @@ impl Captured {
             .collect()
     }
 
-    /// Once a whole line is written.
     async fn line_written(&self) {
         while !self
             .0

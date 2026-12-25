@@ -1,7 +1,6 @@
-//! The X11 clipboard: the XFixes extension tells of each new owner of the
-//! `CLIPBOARD` selection, with no content. A read asks the owner for its
-//! formats first and for its text only when none marks it private, and takes
-//! no more of the text than the monitor allows.
+//! The X11 clipboard: XFixes tells of each new owner of `CLIPBOARD`, with no
+//! content. A read asks for the formats first, and for the text only when none
+//! marks it private.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -22,13 +21,12 @@ use crate::clipboard::changes::Changes;
 use crate::clipboard::guard::{self, Copied, Skip};
 use crate::clipboard::selection::Asked;
 
-/// How long the app that owns the selection has to answer, in steps on the clock.
+/// The owner's time to answer, in clock steps.
 const STEP: Duration = Duration::from_millis(10);
 const STEPS: u32 = 100;
 /// A property is read in 32-bit units: one more than the limit shows a longer text.
 const LIMIT_UNITS: u32 = (guard::MAX_BYTES / 4 + 1) as u32;
 
-/// Follows the owner on a thread of its own until dropped.
 pub struct Watch {
     changes: Arc<Changes<()>>,
     is_stopped: Arc<AtomicBool>,
@@ -179,8 +177,7 @@ impl Reader {
         Ok(guard::admit_utf8(text.value))
     }
 
-    /// Asks the owner for the selection as `target`; `None` when it has none.
-    /// What is still queued from earlier requests is dropped first.
+    /// Events still queued from earlier requests are dropped first.
     async fn convert(&self, target: u32, clock: &dyn ClockPort) -> Result<Option<GetPropertyReply>, String> {
         while self.connection.poll_for_event().map_err(failed)?.is_some() {}
         let atoms = &self.atoms;
@@ -206,7 +203,7 @@ impl Reader {
         Err("The app that copied didn't hand over the clipboard.".to_owned())
     }
 
-    /// The property the owner's answer names, once it came; `NONE` when it refused.
+    /// `NONE` when the owner refused.
     fn answer(&self, asked: Asked) -> Result<Option<u32>, String> {
         while let Some(event) = self.connection.poll_for_event().map_err(failed)? {
             if let Event::SelectionNotify(notify) = event

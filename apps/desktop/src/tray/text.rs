@@ -35,7 +35,6 @@ pub fn percent(completed: u64, total: u64) -> Option<u64> {
     (total > 0).then(|| u64::try_from(percent).unwrap_or(100).min(100))
 }
 
-/// "42% · 3 min", with what is known of it.
 pub fn progress(job: &JobView, bytes_per_second: u64, base: u64) -> String {
     let Some(total) = job.total_bytes.filter(|total| *total > 0) else {
         return size(job.completed_bytes, base);
@@ -60,7 +59,6 @@ fn time_left(seconds: u64) -> String {
     }
 }
 
-/// "12 min ago". Both times are Unix seconds.
 pub fn ago(at: i64, now: i64) -> String {
     match now.saturating_sub(at) {
         ..60 => "Just now".into(),
@@ -70,7 +68,7 @@ pub fn ago(at: i64, now: i64) -> String {
     }
 }
 
-/// A long name with its middle left out, so the extension stays visible.
+/// Leaves out the middle so the extension stays visible.
 pub fn short_name(name: &str) -> String {
     let letters: Vec<char> = name.chars().collect();
     if letters.len() <= NAME_WIDTH {

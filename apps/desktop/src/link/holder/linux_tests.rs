@@ -13,7 +13,6 @@ const POSIX: &str = "pos:\t0\nflags:\t02100002\nmnt_id:\t31\nino:\t131\n\
                      lock:\t1: POSIX  ADVISORY  WRITE 4242 08:02:131 0 EOF\n";
 const UNLOCKED: &str = "pos:\t0\nflags:\t02100002\nmnt_id:\t31\nino:\t131\n";
 
-/// A `/proc` made of plain folders, whose descriptors link to real files.
 struct Proc {
     root: TempDir,
     lock: PathBuf,
@@ -34,7 +33,6 @@ impl Proc {
         self.root.path().join("proc")
     }
 
-    /// Process `pid` with descriptor 3 open on `target`, described by `info`.
     fn process(&self, pid: &str, target: &Path, info: Option<&str>) -> &Self {
         let process = self.path().join(pid);
         fs::create_dir_all(process.join("fd")).expect("fd");

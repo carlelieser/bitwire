@@ -20,7 +20,6 @@ use tokio::sync::mpsc;
 
 use crate::clock::ManualClock;
 
-/// What the shell asked of the system.
 #[derive(Default)]
 pub struct Told {
     pub shown: Vec<Notification>,
@@ -39,7 +38,6 @@ impl FakeDesk {
         self.told.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// From now on the system refuses every notification, with `cause`.
     pub fn refuse_with(&self, cause: &str) {
         *self.refusal.lock().unwrap_or_else(PoisonError::into_inner) = Some(cause.to_owned());
     }
@@ -94,12 +92,10 @@ impl WindowActivator<MockRuntime> for StillWindows {
     fn report(&self, _line: &Line) {}
 }
 
-/// The app's state as `run` manages it, over `desk`, for the engine in `data_dir`.
 pub fn app(desk: &Arc<FakeDesk>, data_dir: &Path) -> App<MockRuntime> {
     app_stopped_by(desk, data_dir, Box::new(LinkStop))
 }
 
-/// As [`app`], with the engine stopped by `stopper`.
 pub fn app_stopped_by(
     desk: &Arc<FakeDesk>,
     data_dir: &Path,
@@ -109,7 +105,6 @@ pub fn app_stopped_by(
     app_over(desk, Connection::stopped_by(folders, stopper))
 }
 
-/// As [`app`], with `connection` the engine connection.
 pub fn app_over(desk: &Arc<FakeDesk>, connection: Connection) -> App<MockRuntime> {
     let app = mock_builder().build(mock_context(noop_assets())).expect("app");
     app.manage(connection);
@@ -137,7 +132,6 @@ pub async fn engine() -> Running {
     engine_with(&[]).await
 }
 
-/// An engine started with `flags`, its `--set <key>=<value>` layer.
 pub async fn engine_with(flags: &[(&str, &str)]) -> Running {
     let dir = tempfile::tempdir().expect("temp dir");
     Running {
@@ -147,8 +141,6 @@ pub async fn engine_with(flags: &[(&str, &str)]) -> Running {
     }
 }
 
-/// A real engine for the data in `dir`'s `data` folder, downloading to its
-/// `downloads` folder, started with `flags`, its `--set <key>=<value>` layer.
 pub async fn engine_at(dir: &Path, flags: &[(&str, &str)]) -> Engine {
     let mut config = EngineConfig::for_data_dir(dir.join("data")).with_policy(Arc::new(NoPolicy));
     config.download_dir = dir.join("downloads");
@@ -159,7 +151,6 @@ pub async fn engine_at(dir: &Path, flags: &[(&str, &str)]) -> Engine {
     Engine::start(config).await.expect("engine")
 }
 
-/// A start that joins the engine already running and starts none.
 pub fn join_running(folders: &Folders) -> Starting<'_> {
     Box::pin(async move {
         let (client, info, _) = link::open_owned(folders, Path::new("no-engine")).await?;
@@ -174,7 +165,6 @@ pub async fn connect(app: &App<MockRuntime>) {
         .expect("connected");
 }
 
-/// Each `engine-event` the windows are told, as `{ method, params }`.
 pub fn engine_events(app: &App<MockRuntime>) -> mpsc::UnboundedReceiver<Value> {
     let (sender, events) = mpsc::unbounded_channel();
     app.listen_any("engine-event", move |event| {
@@ -184,7 +174,6 @@ pub fn engine_events(app: &App<MockRuntime>) -> mpsc::UnboundedReceiver<Value> {
     events
 }
 
-/// Waits for the windows to be told an engine event that `matches`.
 pub async fn told_of(events: &mut mpsc::UnboundedReceiver<Value>, matches: impl Fn(&Value) -> bool) {
     while let Some(event) = events.recv().await {
         if matches(&event) {

@@ -142,9 +142,8 @@ fn an_empty_token_argument_is_none_given() {
     assert!(lines[0].contains(" token=false "), "{lines:?}");
 }
 
-/// A-114: only the process that refused a token says `rejected`. A second
-/// start writes it from its own environment check, hands nothing over, and
-/// the running instance's raise line says `false`.
+/// Only the process that refused a token says `rejected`; the running
+/// instance's raise line says `false`.
 #[test]
 fn a_second_start_that_refuses_its_token_says_so_itself_and_the_raise_says_false() {
     for refused in [&b"tab\tbetween"[..], b"delete\x7fafter", b"not\xffutf-8"] {

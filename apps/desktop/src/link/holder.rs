@@ -22,8 +22,7 @@ pub enum Signal {
     Kill,
 }
 
-/// Every process that holds `lock`, this one included. On Windows, only
-/// those running a program named as `engine` is.
+/// This process is included. On Windows, only those running `engine` count.
 pub fn find(lock: &Path, engine: &Path) -> io::Result<Vec<Holder>> {
     match std::fs::metadata(lock) {
         Ok(_) => platform::find(lock, engine),

@@ -17,7 +17,6 @@ pub struct Clipboard {
     pub watched: Vec<bool>,
 }
 
-/// A clipboard the test copies to, counting how often the monitor looks and reads.
 pub struct FakeBoard {
     pub access: Mutex<Result<Access, String>>,
     clipboard: Mutex<Clipboard>,
@@ -72,7 +71,6 @@ impl Board for FakeBoard {
     }
 }
 
-/// The rest of the app as the test sets it, and what reached the person.
 pub struct FakeDesk {
     pub is_on: bool,
     pub is_focused: bool,

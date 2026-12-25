@@ -3,7 +3,6 @@
 
 use bitwire_desktop::notify::unwind::contained;
 
-/// Runs `body` as a completion handler does, then answers the system.
 fn is_answered_after(body: impl FnOnce()) -> bool {
     contained("a callback", body);
     true

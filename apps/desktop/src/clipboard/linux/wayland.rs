@@ -1,7 +1,5 @@
-//! The Wayland clipboard through `ext-data-control-v1`, or `wlr-data-control`
-//! where the compositor has only that (wl-clipboard-rs picks). The
-//! compositor sends each new selection with its formats and no content; the
-//! text is asked for only while the monitor is on.
+//! The Wayland clipboard through `ext-data-control-v1` or `wlr-data-control`.
+//! The compositor sends each selection with its formats and no content.
 
 use std::sync::Arc;
 
@@ -12,15 +10,13 @@ use wl_clipboard_rs::watch::{CancelHandle, ClipboardEvent, ClipboardType as Watc
 use crate::clipboard::changes::{Changes, Pending, pending_of};
 use crate::clipboard::guard::Skip;
 
-/// What starting the watcher came to.
 pub enum Started {
     Watching(Watch),
-    /// The compositor has neither protocol, so only a focused window sees the clipboard.
+    /// Only a focused window sees the clipboard.
     NoDataControl,
     Failed(String),
 }
 
-/// Follows the selection on a thread of its own until dropped.
 pub struct Watch {
     changes: Arc<Changes<PipeReader>>,
     cancel: CancelHandle,
@@ -60,8 +56,8 @@ fn failed(error: &Error) -> String {
     format!("The clipboard can't be watched: {error}.")
 }
 
-/// Records each change until cancelled. The watcher's first event is the
-/// selection from before the monitor went on: neither counted nor asked for.
+/// The first event is the selection from before the monitor went on: neither
+/// counted nor asked for.
 fn follow(mut watcher: Watcher, changes: &Changes<PipeReader>) {
     match watcher.next_event() {
         Ok(Some(_)) => {}

@@ -10,7 +10,6 @@ fn cases() -> Value {
     serde_json::from_str(include_str!("../../../../../api/plugin-ui-cases.json")).expect("the shared cases")
 }
 
-/// The label the menu shows for `raw`; empty when the item is not listed.
 fn shown(raw: &str) -> String {
     one(raw).get(1).cloned().unwrap_or_default()
 }

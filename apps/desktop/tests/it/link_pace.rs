@@ -11,8 +11,7 @@ use bitwire_desktop::link::{self, Folders};
 use bw_rpc_client::start::Launcher;
 use bw_testkit::executable::write_executable;
 
-/// Starts a stand-in that ends with 3, as an engine does that finds
-/// another holding the data folder, and returns once it has ended.
+/// Ends with 3, as an engine does that finds another holding the data folder.
 struct HeldElsewhere {
     program: PathBuf,
     launches: AtomicUsize,
@@ -32,9 +31,7 @@ impl link::Spawn for HeldElsewhere {
     }
 }
 
-// Each try follows the engine before it connects, as the CLI's does, so
-// each end is seen at the poll after the start, then the pause is 5 polls:
-// a start every 6 polls, as the CLI's test finds.
+// A start every 6 polls, as the CLI's test finds.
 #[tokio::test(start_paused = true)]
 async fn an_engine_held_elsewhere_is_started_again_after_each_pause_for_30_s() {
     let dir = tempfile::tempdir().expect("temp dir");

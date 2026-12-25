@@ -1,9 +1,6 @@
-//! On Linux GTK turns a window's startup id into an `xdg-activation` request
-//! on Wayland and into startup notification on X11, and the urgency hint into
-//! the window manager's hint on X11 (GTK 3.24's Wayland backend ignores it;
-//! mutter announces a refused activation itself). A second start hands its
-//! token to the running instance over the single-instance plugin's own call
-//! on the session bus.
+//! GTK turns a window's startup id into an `xdg-activation` request on
+//! Wayland and startup notification on X11. GTK 3.24's Wayland backend
+//! ignores the urgency hint; mutter announces a refused activation itself.
 
 use async_trait::async_trait;
 use gtk::glib::object::Cast as _;
@@ -23,7 +20,6 @@ use crate::opened;
 /// (tauri-plugin-single-instance 2.5.5, `platform_impl/linux.rs`).
 const INTERFACE: &str = "org.SingleInstance.DBus";
 const METHOD: &str = "ExecuteCallback";
-/// A transient parent that is none of the app's labelled windows.
 const OTHER: &str = "other";
 
 pub fn present(window: &WebviewWindow, token: Option<&str>) -> tauri::Result<()> {
@@ -38,7 +34,7 @@ pub fn present(window: &WebviewWindow, token: Option<&str>) -> tauri::Result<()>
     })
 }
 
-/// The focus check and the hint in one step on the main thread.
+/// One step on the main thread, so focus cannot come between the check and the hint.
 pub fn ask_for_attention(window: &WebviewWindow) -> tauri::Result<bool> {
     on_main(window, |window| Ok(ask_anew(&window.gtk_window()?)))
 }
@@ -83,8 +79,7 @@ fn label_of(window: &WebviewWindow, parent: &gtk::Window) -> String {
         .unwrap_or_else(|| OTHER.to_owned())
 }
 
-/// Runs `act` on the main thread, where GTK lives, and waits for it; on the
-/// main thread itself Tauri runs it at once.
+/// GTK lives on the main thread.
 fn on_main<T: Send + 'static>(
     window: &WebviewWindow,
     act: impl FnOnce(&WebviewWindow) -> tauri::Result<T> + Send + 'static,
@@ -95,10 +90,8 @@ fn on_main<T: Send + 'static>(
     done.recv().map_err(|_| tauri::Error::FailedToReceiveMessage)?
 }
 
-/// Hands this start's arguments and activation token to the running
-/// instance of the app with this identifier. `false` when there is no token
-/// (none given, or one refused) or none took them in time: the plugin's own
-/// call follows, without it.
+/// `false` when there is no token or none took the arguments in time: the
+/// plugin's own call follows, without it.
 pub fn hand_over(identifier: &str, given: &Given) -> bool {
     let Some(token) = given.token() else {
         return false;
@@ -116,7 +109,6 @@ pub fn hand_over(identifier: &str, given: &Given) -> bool {
     tauri::async_runtime::block_on(hand_over_within(&Session, &TokioClock, handed))
 }
 
-/// The user's session bus.
 struct Session;
 
 #[async_trait]

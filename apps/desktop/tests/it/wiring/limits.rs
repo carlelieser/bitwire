@@ -1,6 +1,4 @@
-//! The tray's speed limit menu against a real engine. Each wait is for an
-//! event the engine sends whatever the code under test does, and the
-//! assertion follows it, so a handler that does nothing fails the assertion.
+//! The tray's speed limit menu against a real engine.
 
 use std::sync::Arc;
 

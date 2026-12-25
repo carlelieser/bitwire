@@ -20,13 +20,10 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
 use crate::{link, session};
 
-/// The [`Status`], told to every window when it changes.
 const UPDATE_STATUS: &str = "update-status";
-/// How often to see whether a check is due.
 const TICK: Duration = Duration::from_secs(60);
 const CHECK_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 const RETRY_AFTER: Duration = Duration::from_secs(60 * 60);
-/// What a kept update that failed its check is called.
 const DAMAGED: &str = "The downloaded update was damaged. Check again.";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
@@ -44,7 +41,6 @@ pub enum Status {
         /// Unknown when the server did not say.
         total: Option<u64>,
     },
-    /// Downloaded; installs when asked, or on the next start.
     Ready {
         version: String,
     },
@@ -57,23 +53,18 @@ pub enum Status {
 pub struct Updates {
     status: Mutex<Status>,
     last: Mutex<Option<Check>>,
-    /// Held by the one check or install that may run. Whoever takes both
-    /// takes this first and the session lock second, so neither waits for
-    /// the other while holding it (#461).
+    /// Taken before the session lock, so neither waits on the other (#461).
     turn: tokio::sync::Mutex<()>,
 }
 
-/// The updates turn, held until it is dropped.
 pub type Turn<'a> = tokio::sync::MutexGuard<'a, ()>;
 
 impl Updates {
-    /// The turn, unless a check or an install holds it.
     pub fn try_turn(&self) -> Option<Turn<'_>> {
         self.turn.try_lock().ok()
     }
 }
 
-/// A finished check.
 #[derive(Clone, Copy, Debug)]
 pub struct Check {
     pub at: Instant,
@@ -81,7 +72,6 @@ pub struct Check {
     pub has_failed: bool,
 }
 
-/// Whether to look again: never looked, looked elsewhere, or long ago.
 pub fn is_due(last: Option<Check>, channel: UpdateChannel, now: Instant) -> bool {
     last.is_none_or(|last| {
         let wait = if last.has_failed { RETRY_AFTER } else { CHECK_EVERY };
@@ -89,7 +79,6 @@ pub fn is_due(last: Option<Check>, channel: UpdateChannel, now: Instant) -> bool
     })
 }
 
-/// Checks by itself while `update.check` is on, until the app ends.
 pub fn start(app: &AppHandle) {
     if !release::is_configured(app) {
         set(app, Status::Unavailable);
@@ -99,8 +88,7 @@ pub fn start(app: &AppHandle) {
     tauri::async_runtime::spawn(async move {
         loop {
             tokio::time::sleep(TICK).await;
-            // Without an engine there are no settings to go by; the next
-            // tick asks again.
+            // Without an engine there are no settings; the next tick asks again.
             let Ok(settings) = session::settings(&app).await else {
                 continue;
             };
@@ -117,7 +105,6 @@ pub fn update_status(updates: State<'_, Updates>) -> Status {
     lock(&updates.status).clone()
 }
 
-/// **Check now**; what it finds shows in the status.
 #[tauri::command]
 pub async fn update_check(app: AppHandle) -> Result<(), String> {
     if release::is_configured(&app) {
@@ -129,16 +116,15 @@ pub async fn update_check(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// **Restart to update**. Comes back only when the update failed.
+/// Comes back only when the update failed.
 #[tauri::command]
 pub async fn update_install(app: AppHandle) -> Result<(), String> {
     install(&app, &KeptPackage).await
 }
 
-/// **Restart to update** with the update `kept` keeps.
 pub async fn install<R: Runtime>(app: &AppHandle<R>, kept: &impl Kept<R>) -> Result<(), String> {
     let updates = app.state::<Updates>();
-    // The updates turn, then the session in `update_from` (`Updates::turn`).
+    // Turn first, then the session in `update_from`.
     let _turn = updates.turn.lock().await;
     match session::update_from(app, kept).await {
         Installation::Installed => Ok(()),
@@ -151,9 +137,7 @@ pub async fn install<R: Runtime>(app: &AppHandle<R>, kept: &impl Kept<R>) -> Res
     }
 }
 
-/// Nothing is ready when nothing, or nothing newer, was kept, so **Restart
-/// to update** gives way to **Check now**; any other status is still true
-/// and stays, Failed above all (P-147, P-154).
+/// Only Ready is dropped; any other status is still true, Failed above all.
 fn forget_ready<R: Runtime>(app: &AppHandle<R>) {
     let is_ready = matches!(*lock(&app.state::<Updates>().status), Status::Ready { .. });
     if is_ready {
@@ -161,7 +145,6 @@ fn forget_ready<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
-/// Shows that the install failed for `cause`, and gives `cause` back.
 pub fn failed<R: Runtime>(app: &AppHandle<R>, cause: String) -> String {
     set(app, Status::Failed { cause: cause.clone() });
     cause
@@ -169,8 +152,7 @@ pub fn failed<R: Runtime>(app: &AppHandle<R>, cause: String) -> String {
 
 async fn check(app: &AppHandle, channel: UpdateChannel) {
     let updates = app.state::<Updates>();
-    // The updates turn alone, never the session (`Updates::turn`). Another
-    // check or an install has the answer soon.
+    // Never the session lock here; another check or install has the answer soon.
     let Some(_turn) = updates.try_turn() else {
         return;
     };
@@ -191,12 +173,10 @@ async fn check(app: &AppHandle, channel: UpdateChannel) {
     );
 }
 
-/// Leaves the channel's newer release, if it has one, ready to install, and
-/// returns its version.
 async fn fetch(app: &AppHandle, channel: UpdateChannel) -> Result<Option<String>, String> {
     let data_dir = link::data_dir().ok_or("Bitwire can't find a folder for its data.")?;
     // Nothing is read or removed in a data folder that does not pass the
-    // shell's own check (A-160 S-1).
+    // shell's own check.
     let data =
         CheckedFolder::open(&data_dir).map_err(|refusal| cannot_keep(&std::io::Error::from(refusal)))?;
     let Some(update) = release::find(app, channel).await? else {
@@ -239,7 +219,6 @@ fn cannot_keep(error: &std::io::Error) -> String {
     format!("Bitwire can't store the update: {error}.")
 }
 
-/// Shows `status` in every window, and keeps it for those that open later.
 pub fn set<R: Runtime>(app: &AppHandle<R>, status: Status) {
     lock(&app.state::<Updates>().status).clone_from(&status);
     // An emit fails only when no window is left to hear it.

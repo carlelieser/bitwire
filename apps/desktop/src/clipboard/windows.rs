@@ -1,4 +1,3 @@
-//! The Windows clipboard: its sequence number, and its Unicode text.
 #![allow(
     unsafe_code,
     reason = "the clipboard of Win32 has no safe wrapper in windows-sys"
@@ -19,8 +18,7 @@ use super::board::{Access, Board};
 use super::busy::{self, Busy};
 use super::guard::{self, Copied, Skip};
 
-/// The formats apps register to keep what they copy from clipboard monitors
-/// and the clipboard history.
+/// Formats apps register to keep what they copy from monitors and the history.
 const EXCLUDE: &str = "ExcludeClipboardContentFromMonitorProcessing";
 const HISTORY: &str = "CanIncludeInClipboardHistory";
 
@@ -54,7 +52,6 @@ impl Board for Clipboard {
     }
 }
 
-/// Reads with the clipboard open, all in one go on this thread.
 fn read_open() -> Result<Copied, Busy> {
     let _open = Open::new()?;
     if is_private() {
@@ -63,7 +60,7 @@ fn read_open() -> Result<Copied, Busy> {
     Ok(unicode_text())
 }
 
-/// Keeps the clipboard open for as short as one read, and closes it however that ends.
+/// Closes the clipboard on drop, however the read ends.
 struct Open;
 
 impl Open {
@@ -89,7 +86,6 @@ fn format(name: &str) -> u32 {
     unsafe { RegisterClipboardFormatW(wide.as_ptr()) }
 }
 
-/// Whether the copying app asked monitors and the history to leave it alone.
 fn is_private() -> bool {
     // SAFETY: only asks about a format.
     let is_excluded = unsafe { IsClipboardFormatAvailable(format(EXCLUDE)) } != 0;
@@ -108,8 +104,7 @@ fn unicode_text() -> Copied {
     copied
 }
 
-/// Lends the bytes of the clipboard's data in `format`, bounded by the size
-/// of its memory, while it is locked. The clipboard must be open.
+/// The clipboard must be open.
 fn with_data(format: u32, lend: impl FnOnce(&[u8])) {
     // SAFETY: the clipboard is open; the handle is the system's, and the lock
     // keeps it valid and its `GlobalSize` bytes readable until unlocked.

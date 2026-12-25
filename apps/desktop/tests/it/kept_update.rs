@@ -1,7 +1,6 @@
 //! The update kept for the next start is read and removed only through the
-//! data folder the shell checked itself (A-160 S-1): no link is followed,
-//! no pipe or device is read, and in a folder that fails the check nothing
-//! is read or removed (K1–K3).
+//! data folder the shell checked itself: no link is followed, no pipe or
+//! device is read, and in a folder that fails the check nothing is touched.
 
 use std::path::Path;
 
@@ -16,7 +15,6 @@ use tauri::test::MockRuntime;
 use crate::support::UpdateServer;
 use crate::update::{app, downloaded, signed};
 
-/// An app, and a good package it kept in `data`.
 async fn kept_in(data: &Path) -> (UpdateServer, App<MockRuntime>) {
     let server = UpdateServer::start().await;
     server.publish("stable", &signed("1.1.0"));
@@ -79,9 +77,7 @@ mod planted {
         assert!(fs::symlink_metadata(&kept).is_ok() && moved.is_file());
     }
 
-    /// Read, a pipe would wait for a writer that never comes. The restore
-    /// runs on a thread of its own: one still waiting once the bound passes
-    /// fails the test rather than hanging it.
+    /// A pipe would wait for a writer forever; a thread bounds the wait.
     #[tokio::test]
     async fn a_pipe_at_the_kept_release_is_never_read() {
         let data = crate::support::data_folder();
@@ -104,8 +100,7 @@ mod planted {
         assert!(is_refused);
     }
 
-    /// The engine's start would still make it owner-only: until then the
-    /// shell reads and removes nothing there (#553).
+    // #553
     #[tokio::test]
     async fn in_a_data_folder_others_may_read_nothing_is_read_or_removed() {
         let data = crate::support::data_folder();

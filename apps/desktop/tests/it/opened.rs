@@ -59,7 +59,6 @@ fn the_app_s_own_links_are_left_to_the_deep_link_handler() {
     assert_eq!(opened::text(&[url("bitwire://add?url=x")], |_| None), "");
 }
 
-/// A start's arguments as the system gives them, the program first.
 fn start(given: &[&str]) -> Vec<String> {
     std::iter::once("/usr/bin/bitwire-desktop")
         .chain(given.iter().copied())
@@ -114,8 +113,6 @@ fn an_argument_longer_than_the_limit_is_not_opened() {
     assert_eq!(opened_by(&start(&[&at_limit, &over])), [at_limit]);
 }
 
-/// A bare `--` ends the shell's flags: it goes, and what follows is opened
-/// by the same rules.
 #[test]
 fn what_follows_a_bare_double_dash_is_opened_by_the_same_rules() {
     let (path, url) = file("qa-notes.bin");

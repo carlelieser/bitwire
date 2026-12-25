@@ -11,8 +11,6 @@ use tauri::test::MockRuntime;
 use super::{Started, block_on, hidden, normal, start};
 use crate::activation::fakes::{Told, presented};
 
-/// What the main window was told once its first showing ran, on a desktop
-/// with a tray or without.
 fn told_on_first_showing(started: &Started, has_tray: bool) -> Vec<Told> {
     first_appear(started.app.handle(), has_tray);
     started.activator.told()

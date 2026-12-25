@@ -1,6 +1,5 @@
-//! What a start's arguments never do: open the dialog with nothing to put
-//! in it, wait on a pipe, read a device, read past 1 MiB in all, or leave a
-//! new add window without the start's token.
+//! Limits on a start's arguments: no empty dialog, no waiting on a pipe, no
+//! device reads, no more than 1 MiB read in all.
 
 use std::io::{self, Write};
 use std::sync::Arc;
@@ -28,7 +27,6 @@ fn a_start_with_nothing_to_open_opens_no_dialog() {
     assert_eq!(times(&requests), 1);
 }
 
-/// The main window is gone, so the dialog gets a window of its own.
 #[test]
 fn a_new_add_window_comes_forward_with_the_starts_token() {
     let activator = Arc::new(FakeActivator::default());
@@ -87,8 +85,6 @@ fn a_list_name_that_is_a_pipe_goes_in_as_its_path_without_waiting() {
     assert_eq!(waiting.text, path(&list));
 }
 
-/// Two lists of 600 KiB pass 1 MiB: the second and the link after it are
-/// left out, and one line counts them without naming them.
 #[test]
 fn a_start_reads_1_mib_in_all_and_counts_what_it_leaves_out() {
     let captured = Captured::start();

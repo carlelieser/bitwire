@@ -10,8 +10,6 @@ use std::time::Duration;
 use bitwire_desktop::tray_host::{ANSWER_PATIENCE, answered_in_time};
 use tokio::time::{Instant, sleep};
 
-/// A fake bus: answers `answer` after `delay`, counting the connections it
-/// has open (a guard held while the question lives).
 async fn watcher(delay: Duration, answer: bool, open: Arc<AtomicUsize>) -> bool {
     struct Connection(Arc<AtomicUsize>);
     impl Drop for Connection {

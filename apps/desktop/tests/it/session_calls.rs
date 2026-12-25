@@ -28,10 +28,8 @@ impl OnClient for Open {
     }
 }
 
-/// What a call does with a session that ended: nothing.
 pub(crate) async fn dropped(_: Open) {}
 
-/// Marks that a call ended its session.
 pub(crate) async fn marked(ended: &std::cell::Cell<bool>) {
     ended.set(true);
 }
@@ -182,8 +180,6 @@ async fn a_call_whose_connection_breaks_ends_its_own_session() {
 
 type Returned = oneshot::Receiver<Result<Value, Rejection>>;
 
-/// A call on the slot's first session, run as a task of its own, its
-/// result sent once it returns; the engine side has read its request.
 async fn sent_on_first(slot: &Arc<Slot<Open>>) -> (Returned, DuplexStream) {
     let (old, mut old_engine) = connection();
     opened(slot, &old).await;
@@ -196,8 +192,6 @@ async fn sent_on_first(slot: &Arc<Slot<Open>>) -> (Returned, DuplexStream) {
     (returned, old_engine)
 }
 
-/// Opens a second session in the slot `held` and says what the call had
-/// returned when it was announced, and the generation announced.
 async fn reopened(
     mut held: Held<'_, Open>,
     mut returned: Returned,

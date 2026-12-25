@@ -1,13 +1,6 @@
 //! A generation ends, and its pending calls are rejected, only when its
 //! connection has actually closed (ARCHITECTURE §10.1, #373): Restart to
-//! update with nothing to install leaves the running engine's session and the
-//! calls out on it alone; an engine that really stops still fails them, with
-//! the generation they were sent on.
-//!
-//! The call held out is a probe of a server that answers only when told, so
-//! it is still waiting at the engine whatever the timing; an add answers at
-//! once. Each wait ends whatever the code under test does: the engine sends
-//! the probe, and the probe is answered or fails.
+//! update with nothing to install leaves the session and its calls alone.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -28,8 +21,6 @@ use tokio::task::JoinHandle;
 
 use super::support::{FakeDesk, Running, app, app_stopped_by, connect, engine, engine_at};
 
-/// A server that tells `asked` when a request came, and answers it only once
-/// `answer` is sent.
 pub(super) struct Held {
     pub(super) input: String,
     pub(super) asked: oneshot::Receiver<()>,
@@ -55,7 +46,6 @@ pub(super) async fn held_server() -> Held {
     Held { input, asked, answer }
 }
 
-/// Probes `input` as a window does, in the background.
 pub(super) fn probe(app: &App<MockRuntime>, input: &str) -> JoinHandle<Result<Value, Rejection>> {
     let params = json!({ "input": input });
     tokio::spawn(session::engine_call(
@@ -65,8 +55,6 @@ pub(super) fn probe(app: &App<MockRuntime>, input: &str) -> JoinHandle<Result<Va
     ))
 }
 
-/// Waits until the engine has asked the server; a probe that ended before
-/// that fails the test at once.
 pub(super) async fn asked(asked: oneshot::Receiver<()>, probed: &mut JoinHandle<Result<Value, Rejection>>) {
     tokio::select! {
         told = asked => told.expect("asked"),
@@ -74,15 +62,11 @@ pub(super) async fn asked(asked: oneshot::Receiver<()>, probed: &mut JoinHandle<
     }
 }
 
-/// The generation a window joining now is told.
 pub(super) async fn generation(app: &App<MockRuntime>) -> u64 {
     let joined = session::engine_connect(app.handle().clone(), app.state::<Connection>()).await;
     joined.expect("joined").generation
 }
 
-/// Restart to update, with the kept-update folder as `keep` leaves it, while
-/// a probe is out: the probe's reply, the update's outcome, and the
-/// generation after.
 async fn update_during_a_probe(keep: impl FnOnce(&Path)) -> (Result<Value, Rejection>, Installation, u64) {
     let running = engine().await;
     let app = app(&Arc::new(FakeDesk::default()), &running.data_dir);
@@ -127,8 +111,6 @@ async fn restart_to_update_with_a_damaged_update_kept_leaves_a_call_out_its_real
     assert_eq!(after, 1, "a new generation began on the same running engine");
 }
 
-/// A stop that fails before the engine took its shutdown, as one whose ask
-/// went unanswered and whose signal could not be sent.
 struct FailingStop;
 
 impl StopEngine for FailingStop {
@@ -137,8 +119,6 @@ impl StopEngine for FailingStop {
     }
 }
 
-/// Runs `act` while a probe is out on a session whose engine fails to stop:
-/// whether `act` failed, the probe's reply, and the generation after.
 pub(super) async fn with_a_stop_that_fails(
     act: impl AsyncFnOnce(&App<MockRuntime>) -> bool,
 ) -> (bool, Result<Value, Rejection>, u64) {
@@ -181,9 +161,6 @@ async fn a_stop_that_fails_keeps_the_session_and_a_call_out_its_real_reply() {
     assert_eq!(after, 1, "the session was given up though its engine still ran");
 }
 
-/// An engine for `dir` on a runtime of its own, which ends as a process
-/// does when `exit` is sent: every connection closes at once, mid-call or
-/// not.
 pub(super) struct Exiting {
     pub(super) exit: oneshot::Sender<()>,
     pub(super) thread: std::thread::JoinHandle<()>,

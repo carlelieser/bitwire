@@ -2,7 +2,7 @@
 //! it is opened again on the same session, the windows are resynced, and a
 //! call out on the call connection gets its real reply; the session ends
 //! only when the stream cannot be opened again or the call connection has
-//! closed too (ARCHITECTURE §10.1, A-130).
+//! closed too (ARCHITECTURE §10.1).
 //!
 //! The waits between tries are on a clock that moves only when the test
 //! moves it; the scripts' own waits are on paused Tokio time.
@@ -26,13 +26,10 @@ use crate::clock::ManualClock;
 
 const LONG: Duration = Duration::from_secs(3600);
 
-/// The session as `follow` sees it: what was delivered, and the streams a
-/// reopen gives, last first.
 struct Fake {
     delivered: Mutex<Vec<Request>>,
     reopens: Mutex<Vec<Client>>,
     tried: AtomicUsize,
-    /// Told of each try.
     trying: Notify,
     clock: ManualClock,
 }
@@ -77,7 +74,6 @@ impl EventsLink for Fake {
     }
 }
 
-/// The lines the shell writes, once `logged` writes here.
 #[derive(Clone, Default)]
 struct Captured(Arc<Mutex<Vec<u8>>>);
 
@@ -114,7 +110,6 @@ fn connection() -> (Client, DuplexStream) {
     (Client::over(client), engine)
 }
 
-/// A stream the engine has closed already: it ends as soon as it is read.
 fn ended() -> Client {
     connection().0
 }
@@ -169,7 +164,7 @@ async fn an_events_stream_that_ends_alone_is_opened_again_and_resynced_while_a_c
 }
 
 /// The new stream counts its events from 1, so the windows are told the
-/// last one seen is 0, and its first change is newer than that (A-1).
+/// last one seen is 0, and its first change is newer than that.
 #[tokio::test(start_paused = true)]
 async fn the_resync_after_a_reopen_tells_the_windows_the_new_stream_counts_from_the_start() {
     let (calls, _call_engine) = connection();
@@ -209,9 +204,7 @@ async fn an_events_stream_that_cannot_be_opened_again_ends_the_session() {
     assert_eq!(fake.delivered(), Vec::<String>::new());
 }
 
-/// A stream that ends as soon as it opens is opened again on the waits
-/// that go on from the last, then the session ends; one that stayed open
-/// [`STAYED_UP`] starts them again. Each run of reopens is logged once (A-3).
+/// One that stayed open [`STAYED_UP`] starts the waits again.
 #[tokio::test(start_paused = true)]
 async fn the_waits_between_reopens_go_on_until_a_stream_stays_open() {
     let captured = Captured::start();

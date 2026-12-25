@@ -1,9 +1,6 @@
 //! The main window never stays hidden in the tray with no tray host to bring
-//! it back (ARCHITECTURE §10.1, A-73). Whenever it is hidden there, by a
-//! hidden start or by the person, and no host is there, or the host goes,
-//! the window comes back [`SHOWING_PATIENCE`](crate::SHOWING_PATIENCE)
-//! later unless a host is there by then. The tray host is followed for as
-//! long as the app runs; the rule is [`Watch`].
+//! it back (ARCHITECTURE §10.1): with none, it comes back after
+//! [`SHOWING_PATIENCE`](crate::SHOWING_PATIENCE). The rule is [`Watch`].
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -21,11 +18,9 @@ mod watch;
 
 pub use watch::Watch;
 
-/// Managed as app state: the rule's state, on the shell's clock.
 pub struct TrayWatch {
     watch: Mutex<Watch>,
     clock: Arc<dyn ClockPort>,
-    /// The wait's deadline, told at each change.
     deadline: tokio::sync::watch::Sender<Option<Instant>>,
 }
 
@@ -42,12 +37,10 @@ impl TrayWatch {
         self.watch.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// When the window comes back unless a host is there first.
     pub fn deadline(&self) -> Option<Instant> {
         self.watch().deadline()
     }
 
-    /// Ends once nothing waits.
     pub async fn settled(&self) {
         drop(self.deadline.subscribe().wait_for(Option::is_none).await);
     }
@@ -66,21 +59,18 @@ impl TrayWatch {
     }
 }
 
-/// The main window was hidden in the tray.
 pub(crate) fn hidden<R: Runtime>(app: &AppHandle<R>) {
     if let Some(tray) = app.try_state::<TrayWatch>() {
         tray.change(Watch::hidden);
     }
 }
 
-/// The main window shows.
 pub(crate) fn shown<R: Runtime>(app: &AppHandle<R>) {
     if let Some(tray) = app.try_state::<TrayWatch>() {
         tray.change(|watch, _| watch.shown());
     }
 }
 
-/// Follows `host` and the wait, for as long as the app runs.
 pub(crate) fn follow<R: Runtime>(app: &AppHandle<R>, host: Arc<dyn TrayHost>) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move { keep_watch(&app, host.as_ref()).await });
@@ -109,7 +99,6 @@ async fn keep_watch<R: Runtime>(app: &AppHandle<R>, host: &dyn TrayHost) {
     }
 }
 
-/// Ends `left` from now on `clock`; never when nothing waits.
 async fn until(clock: &dyn ClockPort, left: Option<Duration>) {
     match left {
         Some(left) => clock.sleep(left).await,
@@ -117,10 +106,8 @@ async fn until(clock: &dyn ClockPort, left: Option<Duration>) {
     }
 }
 
-/// Ends the wait if it is over and brings the window back, as one step on
-/// the main thread, so no show or hide by the person comes between the two;
-/// returns once that step has run. `false` once the app's event loop has
-/// gone, and with it any window to bring back.
+/// One step on the main thread, so no show or hide by the person comes between
+/// ending the wait and bringing the window back. `false` once the event loop is gone.
 async fn end_wait_on_main<R: Runtime>(app: &AppHandle<R>) -> bool {
     let (ran, has_run) = tokio::sync::oneshot::channel();
     let target = app.clone();
@@ -144,9 +131,6 @@ fn end_wait<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
-/// The window comes back: as its first showing while it has not shown
-/// since this start, with the start's token; else raised for the tray's
-/// going.
 fn bring_back<R: Runtime>(app: &AppHandle<R>) {
     let is_first = app
         .try_state::<FirstAppearance>()

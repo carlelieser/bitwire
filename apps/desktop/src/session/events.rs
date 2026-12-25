@@ -1,8 +1,5 @@
-//! The session's events stream. When it ends alone, with the call
-//! connection still open, it is opened again on the same session and the
-//! windows are sent `events.resync`, so nothing missed stays missed and the
-//! generation goes on; the session ends only when it cannot be opened again
-//! or the call connection has closed too (ARCHITECTURE §10.1, A-130).
+//! The events stream: reopened with `events.resync` when it ends alone, so
+//! the session ends only if it can't be (ARCHITECTURE §10.1).
 
 use std::future::Future;
 use std::path::PathBuf;
@@ -21,13 +18,9 @@ use super::learning::learn_settings;
 use crate::link::TokioClock;
 use crate::{clipboard, crash_reports, link, logged, notify};
 
-/// Each engine notification, as `{ method, params }`.
 const ENGINE_EVENT: &str = "engine-event";
 
-/// The waits before each try to open the stream again, the first at once:
-/// those of a window's reconnect. They go on from one reopen to the next,
-/// so a stream that ends as soon as it opens is not opened again and again
-/// (A-3).
+/// Carried across reopens, so a stream that ends as soon as it opens backs off.
 const WAITS: [Duration; 4] = [
     Duration::ZERO,
     Duration::from_secs(1),
@@ -35,26 +28,18 @@ const WAITS: [Duration; 4] = [
     Duration::from_secs(4),
 ];
 
-/// A stream open this long has ended for a reason of its own: the waits
-/// start again from the first.
+/// A stream open this long resets the waits.
 pub const STAYED_UP: Duration = Duration::from_secs(30);
 
-/// Logged once for each run of reopens, whose waits go on.
 const REOPENING: &str = "the engine's events stream ended; opening it again";
 const GAVE_UP: &str = "the engine's events stream can't be opened again; the session ends";
 
-/// What following the events needs of the session.
 pub trait EventsLink: Sync {
-    /// Passes on a notification, the synthetic `events.resync` included.
     fn deliver(&self, notification: Request);
-    /// Opens the events stream again, on the same engine.
     fn reopen(&self) -> impl Future<Output = Result<Client, String>> + Send;
-    /// What the waits between tries, and a stream's time open, are told by.
     fn clock(&self) -> &dyn ClockPort;
 }
 
-/// Passes on the notifications of `events` until the stream cannot be
-/// opened again, or `calls`, the session's call connection, has closed too.
 pub async fn follow(session: &impl EventsLink, mut events: Client, calls: &Client) {
     let mut tried = 0;
     loop {
@@ -71,8 +56,6 @@ pub async fn follow(session: &impl EventsLink, mut events: Client, calls: &Clien
     }
 }
 
-/// The events stream opened again, tried after each wait from the `tried`
-/// one, until the call connection has closed too.
 async fn reopened(session: &impl EventsLink, calls: &Client, tried: &mut usize) -> Option<Client> {
     while let Some(&wait) = WAITS.get(*tried) {
         session.clock().sleep(wait).await;
@@ -91,9 +74,7 @@ async fn reopened(session: &impl EventsLink, calls: &Client, tried: &mut usize) 
     None
 }
 
-/// What the windows are told once the stream is open again: events may
-/// have been missed while it was not (A-130). The new stream counts its
-/// events from 1, so the last one seen is 0 (A-1).
+/// Events may have been missed meanwhile; the new stream counts from 1, so seq is 0.
 fn resync() -> Request {
     Request {
         jsonrpc: "2.0".into(),
@@ -103,11 +84,9 @@ fn resync() -> Request {
     }
 }
 
-/// The windows and the shell's own followers, as the events reach them.
 pub struct Windows<R: Runtime> {
     app: AppHandle<R>,
     data_dir: PathBuf,
-    /// The settings read the last `events.resync` started, if one did.
     rereading: Mutex<Option<JoinHandle<()>>>,
 }
 
@@ -120,8 +99,6 @@ impl<R: Runtime> Windows<R> {
         }
     }
 
-    /// Waits for the settings read the last `events.resync` started; false
-    /// when none did, or it was waited for already.
     pub async fn reread(&self) -> bool {
         let rereading = self.rereading().take();
         match rereading {
@@ -130,9 +107,7 @@ impl<R: Runtime> Windows<R> {
         }
     }
 
-    /// The shell's own followers learned the settings when the session
-    /// opened, and hear their changes as events; any they missed, they read
-    /// again (A-2). A newer read takes the place of one still out.
+    /// Settings changes missed while the stream was down are read again.
     fn read_settings_again(&self) {
         let reading = tauri::async_runtime::spawn(learn_settings(self.app.clone()));
         if let Some(older) = self.rereading().replace(reading) {
@@ -173,8 +148,7 @@ impl<R: Runtime> EventsLink for Windows<R> {
     }
 }
 
-/// Follows the session's events, then ends the session, which ended by
-/// itself. Aborted when the session ends first.
+/// Aborted when the session ends first.
 pub(super) async fn forward<R: Runtime>(windows: Windows<R>, events: Client, calls: Arc<Client>) {
     follow(&windows, events, &calls).await;
     let connection = windows.app.state::<Connection>();

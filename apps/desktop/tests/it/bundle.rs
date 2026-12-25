@@ -4,7 +4,7 @@
 //! token, which it hands only to an entry with startup notification, and
 //! passes the links and files a person opens with Bitwire; the AppImage
 //! takes the deb's entry (tauri-bundler 2.13, `linuxdeploy.rs`). Bitwire is
-//! offered for a type, never imposed on it (FEATURES F-1.3).
+//! offered for a type, never imposed on it.
 
 use serde_json::Value;
 
@@ -27,7 +27,6 @@ fn the_main_window_is_created_hidden_for_the_shell_to_show() {
     assert_eq!(main["visible"], Value::Bool(false), "{main}");
 }
 
-/// The Linux packages' desktop entry, the same for the deb and the rpm.
 fn linux_entry() -> String {
     let config = config("tauri.conf.json");
     let linux = &config["bundle"]["linux"];
@@ -57,8 +56,6 @@ fn the_linux_packages_entry_passes_the_opened_links_and_files_to_the_app() {
     assert_eq!(execs, ["Exec={{exec}} %U"], "{entry}");
 }
 
-/// macOS lists Bitwire for a text file of links without taking `.txt` from
-/// the person's editor, and owns no type.
 #[test]
 fn macos_offers_bitwire_for_text_files_and_owns_no_type() {
     let config = config("tauri.macos.conf.json");

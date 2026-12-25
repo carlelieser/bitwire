@@ -79,7 +79,6 @@ fn content_with_no_text_or_whose_text_cannot_be_received_is_nothing() {
     assert!(!asked.get());
 }
 
-/// A pipe that gives these reads in turn, then the end; counts the bytes it gave.
 struct Pipe {
     reads: VecDeque<io::Result<Vec<u8>>>,
     given: usize,

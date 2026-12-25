@@ -1,6 +1,5 @@
 //! Setting `config.toml` aside, on every platform; in a data folder that is
-//! also the config folder, only through the folder the shell checked
-//! (A-160 Q3, C1).
+//! also the config folder, only through the folder the shell checked.
 
 use std::path::{Path, PathBuf};
 
@@ -69,7 +68,7 @@ fn without_a_file_there_is_nothing_to_set_aside() {
 }
 
 /// The data folder is checked before anything in it is renamed; one that
-/// fails keeps its `config.toml` (C1).
+/// fails keeps its `config.toml`.
 #[cfg(unix)]
 #[test]
 fn nothing_is_renamed_in_a_data_folder_that_fails_the_check() {

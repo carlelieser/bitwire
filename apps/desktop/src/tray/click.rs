@@ -1,4 +1,4 @@
-//! What a click on the icon does on each system (FEATURES §5.1, "Icon input").
+//! What a click on the icon does on each system.
 
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
 
@@ -10,7 +10,7 @@ pub enum System {
 }
 
 impl System {
-    /// The system this build runs on. Other Unix desktops use the Linux tray.
+    /// Other Unix desktops use the Linux tray.
     #[must_use]
     pub const fn current() -> Self {
         if cfg!(target_os = "macos") {
@@ -25,9 +25,7 @@ impl System {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Clicks {
-    /// A left click opens the menu.
     pub menu_on_left_click: bool,
-    /// A left click shows or hides the main window.
     pub toggles: bool,
 }
 
@@ -47,8 +45,6 @@ pub const fn clicks(system: System) -> Clicks {
     }
 }
 
-/// Whether `event` shows or hides the main window on `system`: a left click,
-/// once the button comes up, on Windows only.
 #[must_use]
 pub fn toggles(system: System, event: &TrayIconEvent) -> bool {
     let is_click = matches!(

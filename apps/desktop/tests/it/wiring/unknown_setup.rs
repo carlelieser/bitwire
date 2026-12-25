@@ -1,9 +1,5 @@
-//! Pause all and Resume all act at once while the page has not said
-//! whether the welcome flow shows (#596): they change no view, so the setup
-//! hold never takes them. The engine is real, with a download held at a
-//! server that answers only when told, so it is unfinished whatever the
-//! timing; each assertion follows a list the engine answered after the
-//! tray's call returned.
+//! Pause all and Resume all act at once while the page has not said whether
+//! the welcome flow shows (#596): they change no view, so the setup hold never takes them.
 
 use std::sync::Arc;
 
@@ -17,7 +13,6 @@ use super::support::{FakeDesk, app, connect, engine};
 use super::updating::held_server;
 use crate::clock::ManualClock;
 
-/// The state of the one download the engine lists.
 async fn state(app: &tauri::App<MockRuntime>) -> String {
     let listed = bitwire_desktop::session::request(app.handle(), "job.list", json!({})).await;
     let listed = listed.expect("listed");

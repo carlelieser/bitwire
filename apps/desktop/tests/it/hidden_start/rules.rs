@@ -1,6 +1,4 @@
-//! The tray watch's rules, with no window, bus or task: what a session-bus
-//! signal means, and when a window hidden in the tray comes back. They
-//! hold on every system, the Linux bus code only feeding them.
+//! The tray watch's rules, with no window, bus or task; the Linux bus code only feeds them.
 
 use std::time::{Duration, Instant};
 
@@ -43,12 +41,10 @@ fn the_watch_listens_for_the_watchers_name_its_hosts_and_its_properties_only() {
     assert_eq!(heard("StatusNotifierItemUnregistered", None), None);
 }
 
-/// A fixed time to count from: a manual clock's start.
 fn origin() -> Instant {
     ManualClock::new().now()
 }
 
-/// A window hidden in the tray at `at`, with a host there or not.
 fn hidden_at(at: Instant, is_host: Option<bool>) -> Watch {
     let mut watch = Watch::default();
     if let Some(is_host) = is_host {

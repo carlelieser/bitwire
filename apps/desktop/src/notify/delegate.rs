@@ -1,8 +1,6 @@
-//! The `UNUserNotificationCenter` delegate, which hears every response to
-//! Bitwire's notifications. macOS starts Bitwire to deliver a response that
-//! comes after it quit, and delivers it only to a delegate set before the
-//! app finished launching; `notify::start` sets it from the setup, which
-//! Tauri runs inside `applicationDidFinishLaunching:` (ARCHITECTURE §13).
+//! The `UNUserNotificationCenter` delegate. macOS delivers a response after
+//! a quit only to a delegate set before launch finishes, so `notify::start`
+//! sets it from Tauri's setup (ARCHITECTURE §13).
 #![allow(
     unsafe_code,
     reason = "a class the system calls back, and its completion handlers, have no safe form"
@@ -65,7 +63,7 @@ define_class!(
     }
 );
 
-/// Sets the delegate, for as long as the app runs; on the main thread, before the app finished launching.
+/// Call on the main thread, before the app finished launching.
 pub fn install(app: AppHandle) {
     let this = Delegate::alloc().set_ivars(app);
     // SAFETY: `NSObject`'s `init` is the designated initializer, and the ivars are set.

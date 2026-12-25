@@ -1,12 +1,11 @@
 //! The input of every job, so the clipboard monitor can leave out a link a
-//! job already has (FEATURES F-1.2).
+//! job already has.
 
 use std::collections::HashMap;
 
 #[derive(Default)]
 pub struct Inputs {
     by_job: HashMap<String, String>,
-    /// How many jobs have each input.
     counts: HashMap<String, usize>,
 }
 

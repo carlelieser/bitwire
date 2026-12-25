@@ -5,9 +5,8 @@ use std::process::ExitStatus;
 
 use super::{Owned, Started};
 
-/// How a process ended, as the system tells it: its exit code, or on Unix
-/// the number of the signal that ended it. Windows has no signals, so every
-/// end there is an exit code, a crash's included.
+/// Windows has no signals, so every end there is an exit code, a crash's
+/// included.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Exit {
     pub code: Option<i32>,
@@ -33,13 +32,9 @@ fn signal_of(_status: ExitStatus) -> Option<i32> {
     None
 }
 
-/// An engine process a start began, which the shell keeps past its session
-/// and waits on once it ends.
 pub trait Process: Owned {
     fn id(&self) -> u32;
-    /// Waits until it has ended.
     fn wait(&mut self) -> io::Result<Exit>;
-    /// Leaves it to end on its own, and collects its exit once it has.
     fn reap(self: Box<Self>);
 }
 
@@ -57,10 +52,9 @@ impl Process for Started {
     }
 }
 
-/// What the shell keeps of the engine it started, `kept`, once a connection
-/// opened and found `started`: none was started when the connection found
-/// an engine already running, which is `kept` while it runs. Whatever is
-/// not kept is collected once it ends ([`Process::reap`]), never ended.
+/// `started` is none when the connection found an engine already running,
+/// which stays `kept` while it runs. Whatever is not kept is collected once it
+/// ends ([`Process::reap`]), never ended.
 pub fn kept(kept: Option<Box<dyn Process>>, started: Option<Box<dyn Process>>) -> Option<Box<dyn Process>> {
     let Some(mut previous) = kept else {
         return started;

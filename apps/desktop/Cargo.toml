@@ -13,8 +13,7 @@ publish.workspace = true
 doctest = false
 
 [features]
-# The WebDriver server QA drives the macOS window through (ADR-0014). Never
-# in a release build: `xtask check-release-features` fails if one turns it on.
+# Never in a release build: `xtask check-release-features` fails if one turns it on (ADR-0014).
 qa-webdriver = ["dep:tauri-plugin-wdio-webdriver"]
 
 [dependencies]
@@ -22,7 +21,6 @@ async-trait = "0.1"
 bw-core.workspace = true
 bw-crash.workspace = true
 bw-integrate.workspace = true
-# The data folder as the shell checked it itself (A-160 Q2).
 bw-private.workspace = true
 bw-rpc-client.workspace = true
 getrandom = "0.4"
@@ -47,7 +45,7 @@ futures-lite = "2"
 # Signals the process holding `engine.lock` through a pidfd.
 rustix = { version = "1", features = ["process"] }
 # The clipboard: data-control on Wayland, XFixes on X11, and GTK's own
-# where the compositor shows it to a focused window only (FEATURES F-1.2).
+# where the compositor shows it to a focused window only.
 wl-clipboard-rs = "0.9"
 os_pipe = "1"
 x11rb = { version = "0.13", features = ["xfixes"] }
@@ -92,8 +90,8 @@ objc2-user-notifications = { version = "0.3", default-features = false, features
     "block2",
     "std",
 ] }
-# The embedded WebDriver serves macOS only; Windows and Linux use tauri-driver (A-48 Q2).
-# The `qa-webdriver` feature's server (ADR-0014), pinned exactly, as its source was read.
+# The embedded WebDriver serves macOS only; Windows and Linux use tauri-driver.
+# The `qa-webdriver` feature's server (ADR-0014), pinned exactly.
 tauri-plugin-wdio-webdriver = { version = "=2.0.0", optional = true }
 
 [target.'cfg(windows)'.dependencies]

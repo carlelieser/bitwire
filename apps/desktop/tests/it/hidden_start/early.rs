@@ -1,9 +1,5 @@
-//! Requests that come before the first showing: a second start or the tray
-//! shows the window at once once it exists, and the first showing then does
-//! nothing; one before the window exists asks the first showing for it; a
-//! link or file, or the tray's Add… with none, waits for it and opens as
-//! the main window's sheet, and one while a hidden start keeps the window
-//! hidden makes the window first show, at once once the page has loaded.
+//! Requests that come before the first showing: they show the window once it
+//! exists, and the first showing then does nothing.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -16,8 +12,6 @@ use tauri::{Listener, Manager, WebviewUrl, WebviewWindowBuilder};
 use super::{Started, block_on, hidden, normal, start_before_its_windows};
 use crate::activation::fakes::{LINK, START, Told, arguments, asked_anew, presented};
 
-/// A raise with no token from outside the app: shown, then the desktop
-/// asked for attention anew.
 fn raised_without_token() -> Vec<Told> {
     let [cleared, set] = asked_anew("main");
     vec![presented("main", None), cleared, set]
@@ -89,7 +83,6 @@ fn a_hidden_start_shown_by_a_later_start_stays_shown() {
     assert!(started.dock_is_shown());
 }
 
-/// What waits for the main window's add dialog and for one of its own.
 fn waiting(started: &Started) -> (String, String) {
     let pending = started.app.state::<Pending>();
     (
@@ -98,7 +91,6 @@ fn waiting(started: &Started) -> (String, String) {
     )
 }
 
-/// A link dropped on the Dock icon.
 fn drop_link(started: &Started) {
     let dock = Activation::by(Trigger::Dock);
     add::open(started.app.handle(), &Offer::by_person(LINK), &dock).expect("opened");

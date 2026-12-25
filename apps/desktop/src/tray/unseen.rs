@@ -18,8 +18,6 @@ pub const FILE_NAME: &str = "unseen-failures.json";
 /// Written whole, then renamed to [`FILE_NAME`].
 const TEMPORARY: &str = "unseen-failures.json.tmp";
 
-/// Failures count as seen only while they can be seen: the main window has
-/// focus and shows the Failed view. `shown_view` is the view's stored key.
 pub fn is_seen_now(is_main_focused: bool, shown_view: Option<&str>) -> bool {
     is_main_focused && shown_view == Some(FAILED_VIEW)
 }
@@ -32,31 +30,22 @@ struct Contents {
 
 pub struct Store {
     data_dir: PathBuf,
-    /// The data folder, once it passed the shell's check.
     folder: Option<CheckedFolder>,
     saved: HashSet<String>,
 }
 
-/// What opening the file found.
 pub struct Opened {
     pub store: Store,
     pub ids: HashSet<String>,
-    /// Why the file, which existed, could not be used; it was started anew.
     pub problem: Option<io::ErrorKind>,
-    /// Why the empty file that starts it anew could not be written; the
-    /// next start meets the unusable one again.
     pub unwritten: Option<io::ErrorKind>,
 }
 
-/// The ids read, why the file could not be used, and why it could not be
-/// written anew.
 type Found = (HashSet<String>, Option<io::ErrorKind>, Option<io::ErrorKind>);
 
 impl Store {
-    /// The store of `data_dir`. A data folder that does not pass the check
-    /// yet, or that the engine's start would still repair (#553), or a
-    /// missing file, starts empty; an unusable file starts empty and is
-    /// written again, so the next start does not meet it a second time.
+    /// A folder that fails the check (or the engine would still repair, #553)
+    /// or a missing or unusable file starts empty.
     pub fn open_in(data_dir: &Path) -> Opened {
         let folder = writable(data_dir);
         let (ids, problem, unwritten) = folder.as_ref().map_or_else(Found::default, found_in);
@@ -73,10 +62,8 @@ impl Store {
         }
     }
 
-    /// Writes `ids` when they differ from what was last written or read,
-    /// and the data folder passes the check: until the engine has made it,
-    /// or made it private, they are kept to write later. A failed write is not repeated until
-    /// the set changes again.
+    /// Until the engine has made the folder private, `ids` are kept to write
+    /// later. A failed write is not repeated until the set changes.
     pub fn save_if_changed(&mut self, ids: &HashSet<String>) -> io::Result<bool> {
         if *ids == self.saved {
             return Ok(false);
@@ -93,8 +80,6 @@ impl Store {
     }
 }
 
-/// The data folder, once it passes the check and the engine's start keeps
-/// it as it is: only then is anything written there.
 fn writable(data_dir: &Path) -> Option<CheckedFolder> {
     CheckedFolder::open(data_dir)
         .ok()
@@ -109,7 +94,6 @@ fn found_in(folder: &CheckedFolder) -> Found {
     }
 }
 
-/// Writes an empty file over the unusable one; returns why it could not.
 fn start_anew(folder: &CheckedFolder) -> Option<io::ErrorKind> {
     write(folder, &HashSet::new()).err().map(|error| error.kind())
 }
@@ -121,10 +105,8 @@ fn read(folder: &CheckedFolder) -> io::Result<HashSet<String>> {
     Ok(contents.job_ids.into_iter().collect())
 }
 
-/// Writes a new temporary file beside the target, then renames it over. A
-/// temporary file an earlier write left is removed first when it is the
-/// user's own file; anything else at its name, a link included, stops the
-/// write.
+/// Anything at the temporary name that is not the user's own file, a link
+/// included, stops the write.
 fn write(folder: &CheckedFolder, ids: &HashSet<String>) -> io::Result<()> {
     let contents = Contents {
         job_ids: ids.iter().cloned().collect(),

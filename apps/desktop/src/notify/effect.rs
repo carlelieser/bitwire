@@ -1,5 +1,3 @@
-//! What an activated notification does.
-
 use std::path::PathBuf;
 
 use tauri::{AppHandle, Emitter, Manager};
@@ -9,7 +7,6 @@ use super::content::Effect;
 use crate::activation::{Activation, Trigger};
 use crate::{add, complaint, job_file, window};
 
-/// Tells the main window that jobs wait for it to select them.
 const SHOW_JOBS: &str = "show-jobs";
 
 pub async fn run(app: &AppHandle, effect: &Effect) {
@@ -34,7 +31,7 @@ pub async fn run(app: &AppHandle, effect: &Effect) {
     }
 }
 
-/// Does `act` with the job's file; a job removed since only brings the main window forward.
+/// A job removed since only brings the main window forward.
 async fn with_file(
     app: &AppHandle,
     id: &str,

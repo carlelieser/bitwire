@@ -1,7 +1,6 @@
 //! How far a download has come, told once per whole percent: a window needs
 //! no more, and a package may arrive in thousands of chunks.
 
-/// Bytes received so far, and the package's size when the server said it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Progress {
     pub received: u64,
@@ -15,8 +14,7 @@ pub struct Meter {
 }
 
 impl Meter {
-    /// Takes in a chunk; returns the progress when its percentage is a new
-    /// one. Without a known size there is no percentage, so nothing to tell.
+    /// Without a known size there is no percentage, so nothing to tell.
     pub fn add(&mut self, chunk: usize, total: Option<u64>) -> Option<Progress> {
         self.received += chunk as u64;
         let total = total.filter(|total| *total > 0)?;

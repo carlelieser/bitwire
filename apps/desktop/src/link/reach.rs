@@ -11,15 +11,11 @@ use bw_rpc_client::{Client, location};
 
 use super::{Failure, Folders, Spawned, holder};
 
-/// Opens a connection to the engine of a data folder.
 pub trait Connect: Sync {
     fn connect(&self) -> impl Future<Output = io::Result<Client>> + Send;
 }
 
-/// Also starts the engine of a data folder.
 pub trait Launch: Connect {
-    /// A connection to an engine started for the folder, and its process
-    /// unless another engine answered.
     fn start(&self) -> impl Future<Output = Result<(Client, Option<super::Started>), Failure>> + Send;
 
     /// Whether a process holds the data folder's `engine.lock` now. Held
@@ -29,7 +25,6 @@ pub trait Launch: Connect {
     }
 }
 
-/// Starts one engine process for a data folder.
 pub trait Spawn: Sync {
     fn spawn(&self, folders: &Folders) -> Result<Spawned, String>;
 
@@ -40,7 +35,6 @@ pub trait Spawn: Sync {
     }
 }
 
-/// The engine binary at this path.
 impl Spawn for Path {
     fn spawn(&self, folders: &Folders) -> Result<Spawned, String> {
         super::spawn(folders, self)
@@ -57,7 +51,6 @@ impl Connect for Endpoint {
     }
 }
 
-/// The engine of a data folder, where it records it listens.
 pub struct Recorded<'a>(pub &'a Path);
 
 impl Connect for Recorded<'_> {
@@ -66,8 +59,6 @@ impl Connect for Recorded<'_> {
     }
 }
 
-/// The engine `engine` starts for `folders`, found where it records it
-/// listens, read again at each try.
 pub struct Installed<'a, S: ?Sized = Path> {
     pub folders: &'a Folders,
     pub engine: &'a S,

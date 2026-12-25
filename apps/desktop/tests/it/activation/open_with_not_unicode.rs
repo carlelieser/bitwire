@@ -1,6 +1,6 @@
-//! U4, U5, U6: a start's, a second start's or a drop's files whose path
+//! A start's, a second start's or a drop's files whose path
 //! isn't valid text are not opened, and the window the person looks at is
-//! told how many, once per start or drop (P-151); the other files go on as
+//! told how many, once per start or drop; the other files go on as
 //! usual (#617).
 
 use std::sync::Arc;
@@ -24,7 +24,6 @@ fn opened(app: &App<MockRuntime>) -> String {
     app.state::<Pending>().take(Destination::Sheet).text
 }
 
-/// 2 of 3 dropped: one toast's count, and the third opens the dialog.
 #[test]
 fn a_second_start_counts_its_files_that_arent_valid_text_and_opens_the_rest() {
     let app = app(&Arc::new(FakeActivator::default()));
@@ -47,7 +46,6 @@ fn a_second_start_with_one_such_file_counts_one_and_opens_nothing() {
     assert_eq!((told(&app), times(&requests)), (vec![1], 0));
 }
 
-/// Each start is its own toast.
 #[test]
 fn each_second_start_is_counted_on_its_own() {
     let app = app(&Arc::new(FakeActivator::default()));
@@ -70,7 +68,6 @@ fn a_first_starts_file_that_isnt_valid_text_is_counted_for_the_main_window() {
     assert_eq!(opened(&app), LINK);
 }
 
-/// U6: nothing is told when every file's path is valid text.
 #[test]
 fn a_start_whose_files_are_valid_text_tells_nothing() {
     let app = app(&Arc::new(FakeActivator::default()));
@@ -83,7 +80,7 @@ fn a_start_whose_files_are_valid_text_tells_nothing() {
     assert_eq!(opened(&app), file);
 }
 
-/// U5: a relative argument would be read against a folder that isn't valid
+/// A relative argument would be read against a folder that isn't valid
 /// text; an absolute one goes on.
 #[test]
 fn a_second_start_from_a_folder_that_isnt_valid_text_counts_its_relative_files() {
@@ -115,7 +112,6 @@ fn a_file_link_whose_path_isnt_valid_text_is_counted_not_opened() {
     assert_eq!(opened(&app), third);
 }
 
-/// A drop on the Dock icon is told as a start is.
 #[cfg(unix)]
 #[test]
 fn dropped_files_whose_path_isnt_valid_text_are_counted_not_opened() {
@@ -131,7 +127,6 @@ fn dropped_files_whose_path_isnt_valid_text_are_counted_not_opened() {
     assert_eq!(told(&app), [2]);
 }
 
-/// With nothing else to open, no empty dialog opens: the toast says why.
 #[cfg(unix)]
 #[test]
 fn a_drop_of_only_such_files_opens_no_dialog() {

@@ -12,7 +12,6 @@ use tokio::sync::watch;
 #[derive(Default)]
 struct State {
     elapsed: Duration,
-    /// When each sleep ends, counted from the start.
     sleepers: Vec<Duration>,
 }
 
@@ -28,7 +27,6 @@ pub struct ManualClock {
     state: watch::Sender<State>,
 }
 
-/// Unregisters a sleep that ended or was dropped.
 struct Sleeper<'a> {
     state: &'a watch::Sender<State>,
     wake: Duration,
@@ -56,11 +54,8 @@ impl ManualClock {
         self.state.borrow().elapsed
     }
 
-    /// Runs `work` to its end in this task. Whenever it is waiting while a
-    /// sleep on this clock is pending, `before` sees the time the earliest
-    /// one ends, and then the clock moves there. Nothing else moves it. After
-    /// each move this task yields, so on a runtime of one thread what the
-    /// move woke runs before the clock can move again.
+    /// Moves the clock to the earliest pending sleep whenever `work` waits,
+    /// yielding after each move so a one-thread runtime runs what it woke.
     pub async fn run<F: Future>(&self, work: F, mut before: impl FnMut(Duration)) -> F::Output {
         tokio::pin!(work);
         loop {

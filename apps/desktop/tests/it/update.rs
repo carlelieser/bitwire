@@ -168,8 +168,7 @@ async fn a_kept_package_is_there_after_a_restart_until_it_is_old() {
     assert!(Package::restore(updated.handle(), &kept).is_err());
 }
 
-/// The engine makes the data folder, owner-only; the shell never does
-/// (ARCHITECTURE §9.1).
+/// The shell never makes the data folder (ARCHITECTURE §9.1).
 #[tokio::test]
 async fn a_package_is_not_kept_before_the_data_folder_is_made_and_none_is_made() {
     let server = UpdateServer::start().await;
@@ -220,7 +219,7 @@ async fn a_kept_package_that_changed_on_disk_is_not_used() {
     assert!(Package::restore(app.handle(), &kept).is_err());
 }
 
-/// NFR-S7: no cookies and nothing that tells one install from another.
+/// No cookies and nothing that tells one install from another.
 #[tokio::test]
 async fn a_check_sends_nothing_that_identifies_the_user() {
     let server = UpdateServer::start().await;

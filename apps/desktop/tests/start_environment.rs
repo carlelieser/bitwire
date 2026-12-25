@@ -1,19 +1,11 @@
 //! A start takes its activation token while it has one thread, before GDK
-//! has opened a display, and nothing it starts inherits either variable
-//! (ARCHITECTURE §10.1). It holds what a reading cannot:
-//! - `take_activation_token`'s debug assertion of one thread, after GTK's
-//!   library constructors have run;
-//! - that GTK 3.24's constructor leaves `DESKTOP_STARTUP_ID` set for `run`
-//!   to read;
-//! - that every variable that is set is removed.
+//! opens a display, and nothing it starts inherits either variable
+//! (ARCHITECTURE §10.1).
 //!
-//! It runs without libtest, whose threads would break the take's contract.
-//! `main` re-runs this binary once per case, with the variables set, and each
-//! process takes the token as its first statement, as `run` does. The child
-//! spawns `env` to see what a child inherits.
-//!
-//! It answers nextest's `--list --format terse` and `<name> --exact`, and
-//! runs on Linux only: elsewhere it lists no test.
+//! It runs without libtest, whose threads would break the take's contract:
+//! `main` re-runs this binary once per case, and each process takes the token
+//! as its first statement. It answers nextest's `--list --format terse` and
+//! `<name> --exact`, and lists no test off Linux.
 
 #![allow(
     unsafe_code,
@@ -40,7 +32,6 @@ fn main() -> ExitCode {
     }
 }
 
-/// nextest's listing: this test on Linux, none ignored.
 fn list(arguments: &[&str]) -> ExitCode {
     if !cfg!(target_os = "linux") || arguments.contains(&"--ignored") {
         return ExitCode::SUCCESS;
@@ -80,8 +71,6 @@ mod linux {
     const WAYLAND: &str = "XDG_ACTIVATION_TOKEN";
     const X11: &str = "DESKTOP_STARTUP_ID";
 
-    /// A case: its name, the variables its process starts with, and what
-    /// the take gives.
     type Case = (
         &'static str,
         &'static [(&'static str, &'static str)],
@@ -104,7 +93,6 @@ mod linux {
         ("empty, still removed", &[(WAYLAND, "")], "false"),
     ];
 
-    /// Re-runs this binary for each case and checks what its child says.
     pub fn parent() -> ExitCode {
         let this = std::env::current_exe().expect("this test's own path");
         let failures: Vec<String> = CASES
@@ -139,8 +127,6 @@ mod linux {
         ExitCode::SUCCESS
     }
 
-    /// What this process took, whether GTK's library is loaded with no
-    /// display open yet, and which variable a child of it inherits.
     pub fn child(given: &Given) -> ExitCode {
         let token = match given {
             Given::Token(_) => "true",
@@ -160,21 +146,16 @@ mod linux {
         }
     }
 
-    /// Whether GDK, whose constructor copies `DESKTOP_STARTUP_ID`, was
-    /// loaded with this process, so its constructor ran before `main`.
     fn is_gdk_loaded() -> bool {
         std::fs::read_to_string("/proc/self/maps").is_ok_and(|maps| maps.contains("libgdk-3"))
     }
 
-    /// Whether GDK has a default display: none until GTK opens one, which is
-    /// when it unsets `DESKTOP_STARTUP_ID`.
     fn has_default_display() -> bool {
         // SAFETY: takes no argument and only reads GDK's display manager; it
         // needs no GTK initialisation and opens no display.
         !unsafe { gtk::gdk::ffi::gdk_display_get_default() }.is_null()
     }
 
-    /// The token variables a child of this process sees, or `none`.
     fn inherited() -> String {
         let Ok(output) = Command::new("env").output() else {
             return "unknown: env did not run".to_owned();

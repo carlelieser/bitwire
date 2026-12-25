@@ -6,7 +6,6 @@ use std::time::Instant;
 
 use crate::appearance::SHOWING_PATIENCE;
 
-/// What the shell knows of the main window and the tray host.
 #[derive(Debug, Default)]
 pub struct Watch {
     is_hidden: bool,
@@ -16,29 +15,21 @@ pub struct Watch {
 }
 
 impl Watch {
-    /// When the window comes back unless a host is there first; `None`
-    /// while nothing waits.
     pub fn deadline(&self) -> Option<Instant> {
         self.deadline
     }
 
-    /// The window was hidden in the tray at `now`: unless a host is known
-    /// to be there, it comes back [`SHOWING_PATIENCE`] later.
     pub fn hidden(&mut self, now: Instant) {
         self.is_hidden = true;
         self.arm(now);
     }
 
-    /// The window shows: nothing waits, and a host leaving now changes
-    /// nothing.
     pub fn shown(&mut self) {
         self.is_hidden = false;
         self.deadline = None;
     }
 
-    /// Whether a host is there, as told at `now`. One ends the wait. None,
-    /// while the window is hidden, starts it, unless it is on already: it
-    /// is counted from the first time none was there, never put off.
+    /// The wait is counted from the first time no host was there, never put off.
     pub fn told(&mut self, is_host: bool, now: Instant) {
         self.is_host = Some(is_host);
         if is_host {
@@ -48,8 +39,7 @@ impl Watch {
         }
     }
 
-    /// Ends the wait if it is over at `now`. It acts, though named as a
-    /// question: `true` once the window is to come back.
+    /// Acts though named as a question: `true` once the window is to come back.
     pub fn is_over(&mut self, now: Instant) -> bool {
         let is_over = self.deadline.is_some_and(|deadline| now >= deadline);
         if is_over {

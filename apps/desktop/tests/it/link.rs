@@ -108,9 +108,8 @@ async fn the_event_connection_receives_job_events() {
     engine.shutdown().await;
 }
 
-/// Reaches an engine on its way out: the first connection is closed before
-/// it is answered; starting connects to `started`, the engine that took
-/// over, and counts each start.
+/// An engine on its way out: the first connection is closed unanswered, and
+/// starting connects to `started`, the engine that took over.
 struct Leaving {
     started: Endpoint,
     starts: AtomicUsize,
@@ -179,7 +178,6 @@ async fn a_hello_the_engine_refuses_starts_no_engine() {
     engine.shutdown().await;
 }
 
-/// As [`Leaving`], but connecting reaches the engine that listens.
 struct Listening<'a>(&'a Leaving);
 
 impl Connect for Listening<'_> {
@@ -195,7 +193,7 @@ impl Launch for Listening<'_> {
 }
 
 /// The token is the engine's own, as a client reads no file but the
-/// user's private one (A-167).
+/// user's private one.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_event_connection_closed_unanswered_reads_as_unreachable() {
     let dir = tempfile::tempdir().expect("temp dir");
@@ -239,8 +237,7 @@ async fn stop_returns_once_the_engine_no_longer_listens() {
 
 const STALE_DATA_DIR: &str = "BITWIRE_TEST_STALE_RECORD_DATA_DIR";
 
-/// Run as a process of its own, so `XDG_RUNTIME_DIR` names a temporary
-/// folder and never the user's.
+/// A process of its own, so `XDG_RUNTIME_DIR` names a temporary folder.
 #[test]
 fn stop_asks_the_engine_where_it_listens_past_a_stale_record() {
     let dir = tempfile::tempdir().expect("temp dir");
@@ -272,8 +269,6 @@ fn stops_past_a_stale_record() {
     runtime.block_on(stop_past(PathBuf::from(data_dir)));
 }
 
-/// Stops the engine of `data_dir`, located as `bitwired` locates itself,
-/// past a record naming where nothing listens.
 async fn stop_past(data_dir: PathBuf) {
     let located = location::this_user(Some(&data_dir)).expect("a data folder is a location");
     let engine = Engine::start(EngineConfig::at(located).with_policy(Arc::new(NoPolicy)))

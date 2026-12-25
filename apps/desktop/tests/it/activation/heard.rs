@@ -10,7 +10,6 @@ use bitwire_desktop::logged;
 use tauri::test::MockRuntime;
 use tauri::{App, Listener};
 
-/// How many times the shell has sent `event` to any window.
 pub(super) fn heard(app: &App<MockRuntime>, event: &str) -> Arc<AtomicUsize> {
     let count = Arc::new(AtomicUsize::new(0));
     let counted = Arc::clone(&count);
@@ -28,7 +27,6 @@ pub(super) fn path(path: &Path) -> String {
     path.display().to_string()
 }
 
-/// The lines the shell writes, once `logged` writes here.
 #[derive(Clone, Default)]
 pub(super) struct Captured(Arc<Mutex<Vec<u8>>>);
 

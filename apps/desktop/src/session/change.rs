@@ -8,11 +8,9 @@ use super::stops::KeepsStopping;
 use crate::link::{EngineInfo, Failure};
 use crate::tray::{Tray, face::Link};
 
-/// A [`Change`] of the session, told to every window.
 const ENGINE_STATE: &str = "engine-state";
 
-/// What a window is told of the open session: the engine's hello, and the
-/// connection's generation (ARCHITECTURE §10.1).
+/// The engine's hello and the connection's generation (ARCHITECTURE §10.1).
 #[derive(Clone, Serialize)]
 pub struct SessionInfo {
     #[serde(flatten)]
@@ -20,9 +18,8 @@ pub struct SessionInfo {
     pub generation: u64,
 }
 
-/// Start failed, as every window is told it: why, and the generation of the
-/// last connection opened, 0 before the first (#433); and how the engine's
-/// last session ended, when it is the engine that keeps stopping (#604).
+/// `generation` is that of the last connection opened, 0 before the first (#433);
+/// `stops` says how the engine ended when it keeps stopping (#604).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct StartFailed {
     #[serde(flatten)]
@@ -32,13 +29,10 @@ pub struct StartFailed {
     pub stops: Option<KeepsStopping>,
 }
 
-/// What a window joining is told when no session opens: the shell's state,
-/// as every window was told it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum NotOpen {
-    /// A session ended and the engine is not back yet, so the windows go on
-    /// reconnecting; `generation` is the last connection's.
+    /// The windows go on reconnecting.
     Stopped {
         generation: u64,
     },
@@ -54,8 +48,6 @@ pub(super) enum Change {
     Failed(StartFailed),
 }
 
-/// Tells every window, and the tray, of `change`, which a window joining
-/// later starts from.
 pub(super) fn announce<R: Runtime>(app: &AppHandle<R>, change: Change) {
     let connection = app.state::<Connection>();
     connection.current.record(&change, connection.clock.now());

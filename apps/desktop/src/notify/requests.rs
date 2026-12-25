@@ -1,6 +1,4 @@
-//! What `UNUserNotificationCenter` is given (macOS): each notification's
-//! request, whose content holds under each part's id the arguments a Windows
-//! toast carries for that part (`activation`), and the categories of buttons.
+//! The requests and button categories handed to `UNUserNotificationCenter`.
 #![allow(
     unsafe_code,
     reason = "a content's user info is a property list with no typed setter"
@@ -26,7 +24,6 @@ pub fn request_of(notification: &Notification) -> Retained<UNNotificationRequest
     )
 }
 
-/// What the notification shows, in its buttons' category, with each part's arguments.
 pub fn content_of(notification: &Notification) -> Retained<UNMutableNotificationContent> {
     let shown = &notification.content;
     let content = UNMutableNotificationContent::new();
@@ -47,16 +44,12 @@ pub fn content_of(notification: &Notification) -> Retained<UNMutableNotification
     content
 }
 
-/// The arguments `content` holds for `part`; none unless they are a string.
 pub fn arguments_in(content: &UNNotificationContent, part: &str) -> Option<String> {
     let found = content.userInfo().objectForKey(&NSString::from_str(part))?;
     found.downcast::<NSString>().ok().map(|words| words.to_string())
 }
 
-/// One category for every set of buttons Bitwire's notifications have. A
-/// button brings Bitwire forward, as each one's effect does; no category
-/// asks to hear a dismissal, which would start Bitwire for nothing after it
-/// quit.
+/// No category asks to hear a dismissal, which would start Bitwire for nothing after it quit.
 pub fn categories() -> Vec<Retained<UNNotificationCategory>> {
     BUTTON_SETS
         .iter()

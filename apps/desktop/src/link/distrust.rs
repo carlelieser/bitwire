@@ -1,7 +1,6 @@
-//! What the window says when the link did not trust what it found
-//! (A-167): a data folder or a file in it the engine's own walk refuses,
-//! in the sentence the engine's start gives it; or another user's program
-//! answering at the engine's endpoint, which was sent nothing (P-136).
+//! What the window says when the link did not trust what it found: a data
+//! folder or file the engine's own walk refuses, or another user's program
+//! answering at the engine's endpoint, which is sent nothing.
 
 use std::io;
 use std::path::Path;
@@ -11,7 +10,6 @@ use bw_rpc_client::Distrust;
 
 use super::Failure;
 
-/// The failure `error` carries, or none when it is no distrust.
 pub fn distrusted(error: &io::Error, data_dir: &Path) -> Option<Failure> {
     let distrust = Distrust::of(error)?;
     let cause = match distrust {
@@ -23,9 +21,8 @@ pub fn distrusted(error: &io::Error, data_dir: &Path) -> Option<Failure> {
     Some(cause.into())
 }
 
-/// Whether `error` is a file the engine left that this shell refused, not
-/// the folder: a leftover once no engine holds the folder's lock, which
-/// the next engine's start replaces. The shell itself never removes one.
+/// A file the engine left, not the folder: a leftover once no engine holds the
+/// lock, which the next engine's start replaces. The shell never removes one.
 pub fn is_left_file(error: &io::Error) -> bool {
     matches!(Distrust::of(error), Some(Distrust::Folder { file: Some(_), .. }))
 }
@@ -85,9 +82,7 @@ mod tests {
         );
     }
 
-    /// T1336 condition 1 (#565): a client file the engine left that is
-    /// refused while the engine runs is the Start failed screen's cause,
-    /// with the screen's usual actions, so Restart engine is there.
+    /// A client file the engine left, refused while the engine runs (#565).
     #[test]
     fn a_refused_client_file_is_said_with_the_usual_actions_restart_engine_among_them() {
         let error = io::Error::from(Distrust::Folder {

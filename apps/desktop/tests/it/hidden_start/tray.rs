@@ -1,7 +1,5 @@
-//! The window hidden in the tray and the tray host (A-73): a hidden start
-//! asks the host within the 10 s; with one it stays hidden and nothing
-//! waits; with none, or once the host goes, while the window is hidden
-//! there, the window comes back 10 s later unless a host is there by then.
+//! A window hidden in the tray comes back 10 s after no tray host is there,
+//! unless a host is there by then.
 
 use std::time::Duration;
 

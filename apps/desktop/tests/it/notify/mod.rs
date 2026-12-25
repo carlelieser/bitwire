@@ -1,6 +1,5 @@
 //! Which events notify, what each notification says and does, and which
-//! notifications the shell remembers until they are answered (FEATURES
-//! F-1.2, §5 "Job list", "Add dialog" and "Settings").
+//! notifications the shell remembers until they are answered.
 
 mod activation;
 mod alerts;
@@ -23,7 +22,6 @@ use bitwire_desktop::notify::wording as words;
 use bw_core::api::job::JobView;
 use serde_json::json;
 
-/// A job named `name` in `state`, with the other fields a job always has.
 pub fn job(name: &str, state: &str) -> JobView {
     serde_json::from_value(json!({
         "id": format!("id-{name}"), "queue": "q1", "name": name, "input": format!("https://a.example/{name}"),
@@ -33,12 +31,10 @@ pub fn job(name: &str, state: &str) -> JobView {
     .expect("a job")
 }
 
-/// The notification for `job` finishing.
 pub fn finished(job: &JobView) -> Content {
     words::finished(&job.id, &job.name)
 }
 
-/// The notification for `job` failing, with the error it shows.
 pub fn failed(job: &JobView) -> Content {
     words::failed(&job.id, &job.name, job.error.as_ref())
 }

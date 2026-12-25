@@ -7,13 +7,10 @@ use tauri::{AppHandle, Manager, Runtime};
 use super::Connection;
 use crate::call_failure::{CallFailure, Rejection};
 
-/// Calls a method without parameters whose result does not matter.
 pub async fn call<R: Runtime>(app: &AppHandle<R>, method: &str) -> Result<(), String> {
     Ok(request(app, method, Value::Null).await.map(drop)?)
 }
 
-/// The engine's settings; a failure as the call met it, so a log line can
-/// name its kind and a window its sentence.
 pub async fn settings<R: Runtime>(app: &AppHandle<R>) -> Result<SettingsView, CallFailure> {
     let settings = request(app, "settings.get", Value::Null).await?;
     serde_json::from_value(settings).map_err(|error| CallFailure::BadReply {
@@ -21,8 +18,6 @@ pub async fn settings<R: Runtime>(app: &AppHandle<R>) -> Result<SettingsView, Ca
     })
 }
 
-/// One call on the shared session; a connection that broke during it ends
-/// the session, as one that ended by itself.
 pub async fn request<R: Runtime>(
     app: &AppHandle<R>,
     method: &str,
@@ -33,7 +28,6 @@ pub async fn request<R: Runtime>(
         .map_err(|rejection| rejection.failure)
 }
 
-/// As [`request`], its failure with the generation the call was sent on.
 pub async fn window_request<R: Runtime>(
     app: &AppHandle<R>,
     method: &str,

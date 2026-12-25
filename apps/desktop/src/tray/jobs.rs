@@ -16,29 +16,23 @@ const KEPT_FINISHED: usize = 50;
 #[derive(Clone, Debug)]
 pub struct Tracked {
     pub job: JobView,
-    /// 0 unless bytes are arriving.
     pub bytes_per_second: u64,
-    /// Counts up each time a job starts, so the latest starts are the highest.
     started: u64,
 }
 
 #[derive(Default)]
 pub struct Jobs {
     unfinished: HashMap<String, Tracked>,
-    /// Latest first.
     finished: Vec<JobView>,
-    /// Failed jobs the main window has not shown yet.
     unseen: HashSet<String>,
     starts: u64,
-    /// Of every job, failed ones too.
     inputs: Inputs,
 }
 
-/// What an event asks of the one who passed it on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Applied {
     Done,
-    /// Events were missed: load every job again.
+    /// Events were missed.
     Reload,
 }
 
@@ -50,14 +44,12 @@ pub fn is_downloading(job: &JobView) -> bool {
     )
 }
 
-/// Where a finished job's file is.
 pub fn file_of(job: &JobView) -> Option<PathBuf> {
     Some(PathBuf::from(job.directory.as_ref()?).join(&job.name))
 }
 
 impl Jobs {
-    /// Replaces every job. A job that was unfinished before and has failed
-    /// meanwhile counts as a new failure.
+    /// A job that was unfinished before and has failed meanwhile counts as a new failure.
     pub fn load(&mut self, jobs: Vec<JobView>) {
         let before = std::mem::take(self);
         self.starts = before.starts;
@@ -71,7 +63,6 @@ impl Jobs {
         }
     }
 
-    /// Applies one engine notification; others than job events change nothing.
     pub fn apply(&mut self, event: &Request) -> Applied {
         match event.method.as_str() {
             "events.resync" => return Applied::Reload,
@@ -100,7 +91,6 @@ impl Jobs {
         Applied::Done
     }
 
-    /// The downloading jobs, most recently started first.
     pub fn downloading(&self) -> Vec<&Tracked> {
         let mut jobs: Vec<_> = self
             .unfinished
@@ -111,19 +101,16 @@ impl Jobs {
         jobs
     }
 
-    /// Finished jobs, latest first.
     pub fn finished(&self) -> &[JobView] {
         &self.finished
     }
 
-    /// Whether **Pause all** would pause anything.
     pub fn can_pause(&self) -> bool {
         self.unfinished
             .values()
             .any(|it| it.job.state != JobState::Paused)
     }
 
-    /// Jobs that **Resume all** would resume.
     pub fn paused_by_all(&self) -> impl Iterator<Item = &JobView> {
         self.unfinished
             .values()
@@ -135,23 +122,19 @@ impl Jobs {
         self.unseen.len()
     }
 
-    /// The ids of the failures not seen yet.
     pub fn unseen_ids(&self) -> &HashSet<String> {
         &self.unseen
     }
 
-    /// Whether a job has `input`.
     pub fn has_input(&self, input: &str) -> bool {
         self.inputs.contains(input)
     }
 
-    /// Seeds the failures remembered from before the app quit. The first
-    /// [`Jobs::load`] drops those whose job is gone or no longer failed.
+    /// The first [`Jobs::load`] drops those whose job is gone or no longer failed.
     pub fn restore_unseen(&mut self, ids: HashSet<String>) {
         self.unseen = ids;
     }
 
-    /// The main window shows the failures.
     pub fn mark_seen(&mut self) {
         self.unseen.clear();
     }

@@ -1,4 +1,4 @@
-//! The clipboard monitor's decisions (FEATURES F-1.2), apart from each
+//! The clipboard monitor's decisions, apart from each
 //! system's clipboard: which text counts as links, which links are offered
 //! and how, what may leave the system code, and when the monitor reads.
 

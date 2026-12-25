@@ -1,7 +1,5 @@
-//! A start's activation token: what it takes from the environment, and
-//! what the running instance takes from the arguments a second start hands
-//! over. A token is opaque: 1 to 1,024 bytes of UTF-8 with no control
-//! character (A-114).
+//! A start's activation token, from the environment or a second start's
+//! arguments: opaque, 1 to 1,024 bytes of UTF-8 with no control character.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -11,7 +9,6 @@ use bitwire_desktop::on_second_start;
 
 use super::fakes::{FakeActivator, LINK, START, app, arguments, presented, token_argument};
 
-/// An environment holding these variables, looked up as bytes.
 fn environment(variables: &[(&str, &[u8])]) -> impl Fn(&str) -> Option<Vec<u8>> + use<> {
     let variables: HashMap<String, Vec<u8>> = variables
         .iter()
@@ -36,17 +33,16 @@ fn a_second_starts_activation_token_reaches_the_main_window() {
 }
 
 /// GNOME's token for a second start once it has matched the running window
-/// to a launcher entry named "Bitwire QU": 48 bytes, one of them a space
-/// (QA-APP-17).
+/// to a launcher entry named "Bitwire QU": 48 bytes, one of them a space.
 const MATCHED_TOKEN: &str = "gnome-shell/Bitwire QU/2817-0-qa-guest_TIME12345";
 /// The same from an entry whose name has a letter outside ASCII.
 const ACCENTED_TOKEN: &str = "gnome-shell/Bitwire Qé/2817-0-qa-guest_TIME1234";
 /// Its form before GNOME has matched the window, as for a running instance
-/// started from a shell: 36 bytes, all printable ASCII (QA-APP-18).
+/// started from a shell: 36 bytes, all printable ASCII.
 const UNMATCHED_TOKEN: &str = "6f1c2d3e-4b5a-4c6d-8e7f-90a1b2c3d4e5";
 
-/// The path QA-APP-17 failed on: the second start's own environment check,
-/// then the hand-over's argument, then the running instance's.
+/// Checked at the second start's environment, the hand-over's argument, then
+/// the running instance's.
 #[test]
 fn a_launcher_token_that_holds_the_entrys_name_reaches_the_main_window() {
     for token in [MATCHED_TOKEN, ACCENTED_TOKEN, UNMATCHED_TOKEN] {

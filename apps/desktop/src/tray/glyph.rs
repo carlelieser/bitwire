@@ -5,7 +5,6 @@ use super::face::Glyph;
 
 /// Pixels per side: twice the menu bar's 22 points.
 pub const SIZE: u32 = 44;
-/// The shapes are laid out on a grid this wide.
 const GRID: f32 = 24.0;
 const STROKE: f32 = 2.2;
 
@@ -31,13 +30,10 @@ const BARS: [Line; 2] = [((9.5, 8.5), (9.5, 15.5)), ((14.5, 8.5), (14.5, 15.5))]
 const SLASH: [Line; 1] = [((3.5, 3.5), (20.5, 20.5))];
 const DISC: (Point, f32) = ((12.0, 12.0), 10.0);
 const DOT: (Point, f32) = ((19.5, 4.5), 4.0);
-/// Clear space around the dot.
 const GAP: f32 = 1.8;
-/// How wide the slash clears the icon: enough to take the arrow's parallel
-/// side with it.
+/// Wide enough that the slash takes the arrow's parallel side with it.
 const CUT: f32 = 7.0;
 
-/// The icon as RGBA rows in one `color`, with a dot for failures.
 pub fn draw(glyph: Glyph, has_dot: bool, color: [u8; 3]) -> Vec<u8> {
     let mut pixels = Vec::with_capacity((SIZE * SIZE * 4) as usize);
     for y in 0..SIZE {
@@ -83,7 +79,6 @@ fn with_dot(ink: f32, at: Point) -> f32 {
     ink.min(1.0 - disc((center, radius + GAP), at)).max(disc(DOT, at))
 }
 
-/// 1 inside, 0 outside, and between them over one pixel at the edge.
 fn cover(distance_inside: f32) -> f32 {
     (distance_inside * SIZE as f32 / GRID + 0.5).clamp(0.0, 1.0)
 }

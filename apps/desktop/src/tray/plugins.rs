@@ -1,4 +1,4 @@
-//! The **Plugins** submenu (FEATURES §5 "Tray and menu bar"): the actions
+//! The **Plugins** submenu: the actions
 //! plugins place in the tray. The main window sends them; a native menu never
 //! trusts what a web view says, so every text is cleaned and cut here again.
 
@@ -12,20 +12,13 @@ use super::Tray;
 use super::face::{Action, Entry};
 use crate::window;
 
-/// Items listed in all, whatever the plugins send.
 pub const MAX_ITEMS: usize = 32;
-/// Characters of a label or a plugin's name, as the window keeps them.
 pub const MAX_TEXT: usize = 80;
-/// Bytes of the token an item carries back.
 const MAX_TOKEN: usize = 24;
-/// Bytes of the list the window sends, read before any of it is parsed. The
-/// window sends at most 32 actions, each a token (at most 24 bytes), a label
-/// of at most 80 characters (320 bytes), and the JSON around them (about 40),
-/// and a plugin's name of the same size above its actions: about 24,000 bytes,
-/// so this leaves more than twice that.
+/// Bytes of the list the window sends, checked before parsing; over twice
+/// the most the window can legitimately send.
 pub const MAX_BODY: usize = 64 * 1024;
 
-/// What the window sends for one plugin.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Group {
@@ -33,7 +26,6 @@ pub struct Group {
     pub items: Vec<Item>,
 }
 
-/// An action of a plugin; the token is echoed back when it is chosen.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Item {
@@ -41,7 +33,6 @@ pub struct Item {
     pub label: String,
 }
 
-/// The groups as the menu shows them: cleaned, cut, and within the bounds.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Listed(Vec<Group>);
 
@@ -50,9 +41,6 @@ impl Listed {
         Self(Vec::new())
     }
 
-    /// Keeps what can be shown: an item with an empty label or a token that is
-    /// not one, or a second with a token already listed, is dropped, and so is
-    /// a plugin left with no name or no item.
     pub fn clean(sent: Vec<Group>) -> Self {
         let mut tokens = Vec::new();
         Self(
@@ -66,14 +54,12 @@ impl Listed {
         self.0.is_empty()
     }
 
-    /// The tokens of the items listed, in the order they are listed.
     pub fn tokens(&self) -> Vec<String> {
         let items = self.0.iter().flat_map(|group| &group.items);
         items.map(|item| item.token.clone()).collect()
     }
 }
 
-/// The group as it can be shown, taking its items' tokens into `tokens`.
 fn keep(group: Group, tokens: &mut Vec<String>) -> Option<Group> {
     let name = plain(&group.name);
     let mut items = Vec::new();
@@ -95,8 +81,6 @@ fn keep(group: Group, tokens: &mut Vec<String>) -> Option<Group> {
     (!name.is_empty() && !items.is_empty()).then_some(Group { name, items })
 }
 
-/// **Plugins ▸**: a disabled line with each plugin's name, then its actions;
-/// shown only while the engine is connected and some plugin has one.
 pub fn submenu(listed: &Listed, is_connected: bool) -> Option<Entry> {
     if !is_connected || listed.is_empty() {
         return None;
@@ -121,8 +105,7 @@ pub fn submenu(listed: &Listed, is_connected: bool) -> Option<Entry> {
     })
 }
 
-/// Whether `text` can be the token of an item: what the window builds for
-/// one publish of the list, a generation and an index, as `3.0`.
+/// A token is a generation and an index, as `3.0`.
 pub fn is_token(text: &str) -> bool {
     let is_number = |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
     text.len() <= MAX_TOKEN
@@ -131,30 +114,21 @@ pub fn is_token(text: &str) -> bool {
             .is_some_and(|(generation, index)| is_number(generation) && is_number(index))
 }
 
-/// A label as the window shows it (`shownText` there; both read the cases of
-/// `texts` in api/plugin-ui-cases.json): the rule every client applies to
-/// text from someone else ([`text::shown`]), cut after the cleaning, at
-/// `MAX_TEXT` characters, with an ellipsis. A text is never more than the
-/// body it came in, which `MAX_BODY` bounds.
+/// A label as the window shows it (`shownText` there; both read the cases in
+/// api/plugin-ui-cases.json): cleaned, then cut at `MAX_TEXT` characters.
 fn plain(raw: &str) -> String {
     text::shown_within(raw, MAX_TEXT)
 }
 
-/// Why a list of actions was not taken.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Refused {
-    /// Only the main window lists the actions.
     NotMainWindow,
-    /// The list did not come as bytes.
     NotBytes,
-    /// The body is over `limit` bytes; none of it was read.
     TooLarge { limit: usize },
-    /// The body is not a list of plugins with actions.
     Malformed,
 }
 
-/// The groups in `body`, which is measured before it is parsed.
 pub fn read(body: &[u8]) -> Result<Vec<Group>, Refused> {
     if body.len() > MAX_BODY {
         return Err(Refused::TooLarge { limit: MAX_BODY });
@@ -163,8 +137,6 @@ pub fn read(body: &[u8]) -> Result<Vec<Group>, Refused> {
 }
 
 impl Tray {
-    /// The window sent the actions plugins place in the tray, as JSON; the
-    /// tokens of those the menu lists.
     pub fn set_plugins(&self, body: &[u8]) -> Result<Vec<String>, Refused> {
         let listed = Listed::clean(read(body)?);
         let tokens = listed.tokens();
@@ -172,30 +144,24 @@ impl Tray {
         Ok(tokens)
     }
 
-    /// The page that listed the actions is gone, and with it what its
-    /// tokens stood for.
     pub fn clear_plugins(&self) {
         self.change(|known| known.plugins = Listed::none());
     }
 }
 
-/// The command alone, for an app that serves no other: a command's own macro
-/// cannot be named from outside the crate.
+/// A command's own macro cannot be named from outside the crate.
 pub fn handler<R: Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static {
     tauri::generate_handler![set_tray_plugins]
 }
 
-/// A page of a web view loads: when it is the main window's, what the page
-/// before it listed leaves the menu, whether it was reloaded, crashed, or
-/// replaced; the new page lists its own.
+/// A new main-window page clears what the old one listed, however it ended.
 pub fn on_page_load<R: Runtime>(app: &AppHandle<R>, label: &str, event: PageLoadEvent) {
     if label == window::MAIN && event == PageLoadEvent::Started {
         app.state::<Tray>().clear_plugins();
     }
 }
 
-/// The main window lists the actions plugins place in the tray; none empties
-/// the submenu. The answer is the tokens the menu lists: the window runs no other.
+/// Answers the tokens the menu lists: the window runs no other.
 #[tauri::command]
 pub fn set_tray_plugins<R: Runtime>(
     app: AppHandle<R>,
