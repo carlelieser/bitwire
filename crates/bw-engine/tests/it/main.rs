@@ -15,6 +15,7 @@ mod idle_exit;
 mod insecure_hosts;
 mod link_logins;
 mod privacy_scan;
+mod proxy_unusable;
 mod refreshed_origin;
 mod request_changes;
 mod request_context;
