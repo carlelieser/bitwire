@@ -55,6 +55,7 @@ arm64 builds are exercised.
 | QA-CRH-01 | Crash reports are off until the person turns them on | C1 |
 | QA-CRH-02 | A crash with crash reports on | C1 |
 | QA-CRH-03 | At most ten reports are kept | C3 |
+| QA-CRH-04 | Crash reports: off by default, turned on from the CLI, and what a process ended by a signal leaves (Linux) | C1 |
 | QA-PRV-01 | A private download leaves no history | C1 |
 | QA-SET-00 | The sections the Settings window has | C2 |
 | QA-SET-40 | Every section shows the documented defaults | C2 |
