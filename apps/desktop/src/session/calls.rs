@@ -12,9 +12,13 @@ pub async fn call<R: Runtime>(app: &AppHandle<R>, method: &str) -> Result<(), St
     Ok(request(app, method, Value::Null).await.map(drop)?)
 }
 
-pub async fn settings<R: Runtime>(app: &AppHandle<R>) -> Result<SettingsView, String> {
+/// The engine's settings; a failure as the call met it, so a log line can
+/// name its kind and a window its sentence.
+pub async fn settings<R: Runtime>(app: &AppHandle<R>) -> Result<SettingsView, CallFailure> {
     let settings = request(app, "settings.get", Value::Null).await?;
-    serde_json::from_value(settings).map_err(|error| format!("The engine's settings make no sense: {error}."))
+    serde_json::from_value(settings).map_err(|error| CallFailure::BadReply {
+        cause: format!("the settings: {error}"),
+    })
 }
 
 /// One call on the shared session; a connection that broke during it ends

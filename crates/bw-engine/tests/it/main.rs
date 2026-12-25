@@ -2,6 +2,7 @@
 //! file (CONTRIBUTING.md, "Tests").
 
 mod cleared_context;
+mod closed_home;
 mod conflicts;
 mod content_digest;
 mod credentials;
@@ -9,9 +10,11 @@ mod deadline;
 mod engine_marks;
 mod environment;
 mod exit_code;
+mod forget_scan;
 mod idle_exit;
 mod insecure_hosts;
 mod link_logins;
+mod privacy_scan;
 mod refreshed_origin;
 mod request_changes;
 mod request_context;
@@ -19,6 +22,8 @@ mod sidecars;
 mod silent_server;
 mod speed;
 mod speed_held;
+mod start_failures;
+mod start_lines;
 mod support;
 mod unbound_origin;
 mod welcome_upgrade;

@@ -76,6 +76,7 @@ async fn the_policy_wins_over_every_other_layer_and_names_itself() {
         file: Some(ConfigFile {
             path: support::folder().join("config.toml"),
             values,
+            ..ConfigFile::default()
         }),
         environment: vec![("BITWIRE_CONNECTIONS_PER_JOB".into(), "4".into())],
         flags: vec![("connections.per_job".into(), "5".into())],

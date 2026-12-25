@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use bitwire_desktop::link::{self, Folders};
+use bw_core::location::{Surroundings, locate};
 use bw_core::paths::{self, Endpoint};
 use bw_engine::{Engine, EngineConfig, NoPolicy};
 use bw_rpc_client::start::{Launcher, Parent};
@@ -62,8 +63,12 @@ impl link::Spawn for Relisting {
 async fn a_stale_record_is_read_again_while_the_started_engine_comes_up() {
     let dir = tempfile::tempdir().expect("temp dir");
     let data_dir = dir.path().join("data");
-    let mut config = EngineConfig::for_data_dir(data_dir.clone()).with_policy(Arc::new(NoPolicy));
-    config.endpoint = Endpoint::Socket(dir.path().join("run.sock"));
+    let surroundings = Surroundings {
+        listening: Some(Endpoint::Socket(dir.path().join("run.sock"))),
+        ..Surroundings::default()
+    };
+    let location = locate(&surroundings, Some(&data_dir)).expect("a location");
+    let config = EngineConfig::at(location).with_policy(Arc::new(NoPolicy));
     let engine = Engine::start(config).await.expect("engine");
     let stale = Endpoint::Socket(data_dir.join("stale.sock"))
         .record()

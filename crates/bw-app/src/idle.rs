@@ -35,7 +35,10 @@ impl Streak {
     /// Counts `error`, and returns the warning to log for the first in a row.
     fn fail(&mut self, error: &AppError) -> Option<String> {
         self.failures = self.failures.saturating_add(1);
-        let warning = format!("can't read the engine's state to tell whether it is idle: {error}");
+        let warning = format!(
+            "can't read the engine's state to tell whether it is idle ({})",
+            error.logged()
+        );
         (self.failures == 1).then_some(warning)
     }
 

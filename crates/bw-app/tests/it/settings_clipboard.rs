@@ -80,6 +80,27 @@ async fn an_extension_that_is_not_one_changes_nothing() {
     assert_eq!(fixture.engine.settings(), before);
 }
 
+/// The value is the person's: the refusal names the key and the entry's
+/// place, never what it holds (A-123 R2).
+#[tokio::test(start_paused = true)]
+async fn a_refused_extension_is_named_by_its_place_never_quoted() {
+    let fixture = Fixture::start(GatedProtocol::open()).await;
+
+    let result = fixture
+        .engine
+        .patch_settings(&extensions(&["iso", "S3NT1NEL/S3NT1NEL"]))
+        .await;
+
+    let Err(AppError::InvalidInput(reason)) = result else {
+        panic!("{result:?}");
+    };
+    assert!(!reason.contains("S3NT1NEL"), "{reason}");
+    assert!(
+        reason.contains("has entry 2, which is not a file extension"),
+        "{reason}"
+    );
+}
+
 #[tokio::test(start_paused = true)]
 async fn an_empty_list_is_allowed_and_offers_nothing() {
     let fixture = Fixture::start(GatedProtocol::open()).await;
@@ -102,6 +123,7 @@ async fn a_variable_lists_extensions_between_commas_and_a_file_lists_them_as_an_
         Some(ConfigFile {
             path: folder().join("config.toml"),
             values,
+            ..ConfigFile::default()
         })
     };
     let from_file = Setup {

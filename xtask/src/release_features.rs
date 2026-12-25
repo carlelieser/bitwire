@@ -1,36 +1,19 @@
 //! No release build turns on a QA-only feature (ADR-0014): not through
-//! its crate's default features, and not named in a file that names a
-//! release's features (the shell's configs, any workflow, the scripts
-//! `pnpm tauri build` runs, Cargo's config, or a file one of those passes
-//! with `--config`).
+//! its crate's default features; not through a workspace manifest that
+//! depends on its crate (a non-dev dependency's `features`, the shared
+//! `[workspace.dependencies]`, or a `crate/feature` in `[features]`); and
+//! not named in a file that names a release's features (the shell's
+//! configs, any workflow, the scripts `pnpm tauri build` runs, Cargo's
+//! config, or a file one of those passes with `--config`).
 
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// A QA-only feature: the crate that defines it, what in a source file
-/// would turn it on, and what in a built binary would show it is in.
-#[derive(Clone, Copy, Debug)]
-pub struct QaFeature {
-    pub name: &'static str,
-    /// The manifest that defines it, from the root.
-    pub manifest: &'static str,
-    pub source_patterns: &'static [&'static str],
-    /// For the scan of a built release binary (A-119 Q2).
-    pub binary_markers: &'static [&'static str],
-}
+pub use self::features::{QA_FEATURES, QaFeature};
 
-/// Every QA-only feature.
-pub const QA_FEATURES: &[QaFeature] = &[QaFeature {
-    name: "qa-webdriver",
-    manifest: "apps/desktop/Cargo.toml",
-    source_patterns: &["qa-webdriver"],
-    binary_markers: &[
-        "tauri-plugin-wdio-webdriver",
-        "tauri-plugin-webdriver is ready",
-        "/wdio/eval",
-    ],
-}];
+mod features;
+mod manifests;
 
 /// Turns on every feature, the QA-only ones with them.
 const EVERY_FEATURE: &str = "all-features";
@@ -120,6 +103,13 @@ pub enum Finding {
         line: usize,
         pattern: &'static str,
     },
+    /// Another crate's manifest turns it on, at `place`: a dependency's
+    /// `features`, or a `crate/feature` in its own `[features]`.
+    TurnedOn {
+        manifest: PathBuf,
+        place: String,
+        enabled: String,
+    },
 }
 
 impl fmt::Display for Finding {
@@ -135,12 +125,22 @@ impl fmt::Display for Finding {
                 "{}:{line}: names `{pattern}`; no release build may turn on a QA feature",
                 path.display()
             ),
+            Self::TurnedOn {
+                manifest,
+                place,
+                enabled,
+            } => write!(
+                formatter,
+                "{}: {place} turns on {enabled}; no release build may turn on a QA feature",
+                manifest.display()
+            ),
         }
     }
 }
 
 /// Every place under `root` that would turn on one of `features` in a
-/// release.
+/// release, the manifests of the crates that depend on it included; a line that names a pattern several features share is found
+/// once.
 pub fn check(root: &Path, features: &[QaFeature]) -> Result<Vec<Finding>, String> {
     let mut findings = Vec::new();
     for feature in features {
@@ -151,11 +151,16 @@ pub fn check(root: &Path, features: &[QaFeature]) -> Result<Vec<Finding>, String
             });
         }
     }
-    let patterns: Vec<&'static str> = features
+    findings.extend(manifests::turned_on_by_dependents(root, features)?);
+    let mut patterns: Vec<&'static str> = Vec::new();
+    let named = features
         .iter()
-        .flat_map(|feature| feature.source_patterns.iter().copied())
-        .chain([EVERY_FEATURE])
-        .collect();
+        .flat_map(|feature| feature.source_patterns.iter().copied());
+    for pattern in named.chain([EVERY_FEATURE]) {
+        if !patterns.contains(&pattern) {
+            patterns.push(pattern);
+        }
+    }
     for path in release_files(root)? {
         let text = read(&path)?;
         let relative = path.strip_prefix(root).unwrap_or(&path).to_path_buf();

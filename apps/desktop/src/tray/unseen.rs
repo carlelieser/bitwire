@@ -33,24 +33,32 @@ pub struct Store {
 pub struct Opened {
     pub store: Store,
     pub ids: HashSet<String>,
-    /// Set when the file existed but could not be used; it was started anew.
-    pub problem: Option<String>,
+    /// Why the file, which existed, could not be used; it was started anew.
+    pub problem: Option<io::ErrorKind>,
+    /// Why the empty file that starts it anew could not be written; the
+    /// next start meets the unusable one again.
+    pub unwritten: Option<io::ErrorKind>,
 }
 
 impl Store {
     /// A missing file starts empty; an unusable one starts empty and is
     /// written again, so the next start does not meet it a second time.
     pub fn open(path: PathBuf) -> Opened {
-        let (ids, problem) = match read(&path) {
-            Ok(ids) => (ids, None),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => (HashSet::new(), None),
-            Err(error) => (HashSet::new(), Some(start_anew(&path, &error))),
+        let (ids, problem, unwritten) = match read(&path) {
+            Ok(ids) => (ids, None, None),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => (HashSet::new(), None, None),
+            Err(error) => (HashSet::new(), Some(error.kind()), start_anew(&path)),
         };
         let store = Self {
             path,
             saved: ids.clone(),
         };
-        Opened { store, ids, problem }
+        Opened {
+            store,
+            ids,
+            problem,
+            unwritten,
+        }
     }
 
     /// Writes `ids` when they differ from what was last written or read.
@@ -65,18 +73,15 @@ impl Store {
     }
 }
 
-/// Writes an empty file over the unusable one; says what happened.
-fn start_anew(path: &Path, unreadable: &io::Error) -> String {
-    let problem = format!("{} can't be read: {unreadable}", path.display());
-    match write(path, &HashSet::new()) {
-        Ok(()) => problem,
-        Err(error) => format!("{problem}; it could not be rewritten: {error}"),
-    }
+/// Writes an empty file over the unusable one; returns why it could not.
+fn start_anew(path: &Path) -> Option<io::ErrorKind> {
+    write(path, &HashSet::new()).err().map(|error| error.kind())
 }
 
 fn read(path: &Path) -> io::Result<HashSet<String>> {
     let text = fs::read_to_string(path)?;
-    let contents: Contents = serde_json::from_str(&text).map_err(io::Error::other)?;
+    let contents: Contents =
+        serde_json::from_str(&text).map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
     Ok(contents.job_ids.into_iter().collect())
 }
 

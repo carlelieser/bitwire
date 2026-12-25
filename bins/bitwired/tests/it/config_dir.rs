@@ -31,9 +31,8 @@ async fn run(config: &EngineConfig) -> (u16, String) {
 #[tokio::test]
 async fn the_file_in_the_config_folder_is_read() {
     let dir = tempfile::tempdir().expect("temp dir");
-    let mut config = support::config_in(dir.path());
-    config.config_dir = dir.path().join("config");
-    write_config(&config.config_dir, 3);
+    let config = support::config_apart(dir.path());
+    write_config(config.config_dir(), 3);
 
     let (per_job, said) = run(&config).await;
 
@@ -44,17 +43,16 @@ async fn the_file_in_the_config_folder_is_read() {
 #[tokio::test]
 async fn a_file_only_in_the_data_folder_is_not_read_and_is_left_where_it_is() {
     let dir = tempfile::tempdir().expect("temp dir");
-    let mut config = support::config_in(dir.path());
-    config.config_dir = dir.path().join("config");
-    write_config(&config.data_dir, 3);
+    let config = support::config_apart(dir.path());
+    write_config(config.data_dir(), 3);
 
     let (per_job, said) = run(&config).await;
 
     assert_eq!(per_job, 8, "the default");
-    let old = config.data_dir.join("config.toml");
+    let old = config.data_dir().join("config.toml");
     assert!(old.is_file(), "the file stays");
     assert!(said.contains(&format!("{} is not read", old.display())), "{said}");
-    let current = config.config_dir.join("config.toml");
+    let current = config.config_dir().join("config.toml");
     assert!(said.contains(&current.display().to_string()), "{said}");
 }
 
@@ -62,11 +60,11 @@ async fn a_file_only_in_the_data_folder_is_not_read_and_is_left_where_it_is() {
 async fn without_a_config_folder_flag_the_data_folder_holds_the_file() {
     let dir = tempfile::tempdir().expect("temp dir");
     let config = support::config_in(dir.path());
-    write_config(&config.data_dir, 3);
+    write_config(config.data_dir(), 3);
     let mut bitwired = std::process::Command::new(env!("CARGO_BIN_EXE_bitwired"));
     bitwired
         .arg("--data-dir")
-        .arg(&config.data_dir)
+        .arg(config.data_dir())
         .stderr(std::process::Stdio::piped());
     let _daemon = Daemon::start(&mut bitwired);
     let (mut client, token) = connect(&config).await;

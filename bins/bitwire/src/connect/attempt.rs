@@ -34,10 +34,10 @@ pub(super) enum Missed {
 
 pub(super) async fn attempt(at: &Location, deadlines: Deadlines) -> Result<Session, Missed> {
     let (mut client, endpoint) = connected(at, deadlines.connect).await?;
-    let token = match read_token(&at.data) {
+    let token = match read_token(at.data()) {
         Ok(token) => token,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Err(Missed::Refused(endpoint)),
-        Err(error) => return Err(Missed::Failed(unreadable_token(&at.data, &error))),
+        Err(error) => return Err(Missed::Failed(unreadable_token(at.data(), &error))),
     };
     let hello = tokio::time::timeout(deadlines.connect, client.hello(&token, me())).await;
     match hello {
@@ -61,7 +61,7 @@ fn me() -> ClientInfo {
 /// A connection on the first endpoint the engine may listen on where one
 /// does, read afresh each try, as a started engine rewrites the record.
 async fn connected(at: &Location, within: Duration) -> Result<(Client, Endpoint), Missed> {
-    for endpoint in location::endpoints(&at.data) {
+    for endpoint in location::endpoints(at.data()) {
         match tokio::time::timeout(within, Client::connect(&endpoint)).await {
             Ok(Ok(client)) => return Ok((client, endpoint)),
             Ok(Err(error)) if location::is_absent(&error) => {}

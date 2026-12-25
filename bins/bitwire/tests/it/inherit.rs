@@ -8,7 +8,7 @@
 use std::io::Read;
 
 use bitwire::Process;
-use bw_core::location::Location;
+use bw_core::location::{Surroundings, locate};
 use bw_testkit::executable::write_executable;
 use rustix::fs::{OFlags, fcntl_setfl};
 use rustix::io::{FdFlags, fcntl_setfd};
@@ -18,11 +18,14 @@ fn a_pipe_this_run_holds_ends_when_it_lets_go_while_the_engine_runs() {
     let dir = tempfile::tempdir().expect("temp dir");
     let program = dir.path().join("bitwired");
     write_executable(&program, "#!/bin/sh\nexec sleep 600\n");
-    let location = Location {
-        data: dir.path().join("data"),
-        config: dir.path().join("config"),
-        endpoint: bw_core::paths::endpoint(&dir.path().join("data"), None),
-    };
+    let location = locate(
+        &Surroundings {
+            config_dir: Some(dir.path().join("config")),
+            ..Surroundings::default()
+        },
+        Some(&dir.path().join("data")),
+    )
+    .expect("a location");
     let (mut reader, writer) = std::io::pipe().expect("a pipe");
     fcntl_setfd(&writer, FdFlags::empty()).expect("inheritable, as one a shell gives");
     fcntl_setfl(&reader, OFlags::NONBLOCK).expect("a reader that never waits");
