@@ -3,9 +3,10 @@
 
 use std::io;
 
+use bw_core::api::ErrorKind;
 use bw_rpc_client::ClientError;
 
-use crate::exit;
+use crate::exit::{self, Ended};
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Failure {
@@ -34,26 +35,58 @@ impl Failure {
         Self::new(exit::FAILURE, format!("Bitwire can't write its output: {error}"))
     }
 
+    /// The engine can't be reached, or ended the hello.
+    pub fn unreachable(message: impl Into<String>) -> Self {
+        Self::new(exit::status(Ended::Unreachable), message)
+    }
+
+    /// A value or reference the command can't take.
+    pub fn refused(message: impl Into<String>) -> Self {
+        Self::new(exit::status(Ended::Refused), message)
+    }
+
+    /// A hello the engine answered with an error or with no hello: the
+    /// engine is unavailable to this client, whatever the error's kind.
+    pub fn at_hello(error: &ClientError) -> Self {
+        Self::unreachable(error.to_string())
+    }
+
     /// No engine listens, and `--no-spawn` says not to start one.
     pub fn engine_unavailable() -> Self {
-        Self::new(exit::ENGINE_UNAVAILABLE, "Bitwire engine isn't running.")
+        Self::unreachable("Bitwire engine isn't running.")
             .hint("run the command without --no-spawn to start it.")
+    }
+
+    pub fn is_unreachable(&self) -> bool {
+        self.code == exit::status(Ended::Unreachable)
     }
 }
 
-/// A connection that failed or went silent leaves the engine unavailable;
-/// any other failure is the engine's to word.
+/// What a failed call ended the command as (`exit::status` gives its
+/// exit status): a connection that failed or went silent leaves the engine
+/// unavailable; a value or reference the engine refuses is the person's to
+/// change; any other failure is another typed error.
+fn ended(error: &ClientError) -> Ended {
+    match error {
+        ClientError::Io(_) => Ended::Unreachable,
+        ClientError::Rpc(rpc) => match rpc.kind() {
+            Some(ErrorKind::InvalidInput | ErrorKind::InvalidParams | ErrorKind::NotFound) => Ended::Refused,
+            _ => Ended::Other,
+        },
+        _ => Ended::Other,
+    }
+}
+
+/// The wording is the engine's reason; a connection says what failed.
 impl From<ClientError> for Failure {
     fn from(error: ClientError) -> Self {
-        match error {
-            ClientError::Io(error) if error.kind() == io::ErrorKind::TimedOut => {
-                Self::new(exit::ENGINE_UNAVAILABLE, error.to_string())
+        let message = match &error {
+            ClientError::Io(io) if io.kind() != io::ErrorKind::TimedOut => {
+                format!("the connection to the engine failed: {io}")
             }
-            ClientError::Io(error) => Self::new(
-                exit::ENGINE_UNAVAILABLE,
-                format!("the connection to the engine failed: {error}"),
-            ),
-            other => Self::new(exit::FAILURE, other.to_string()),
-        }
+            ClientError::Io(io) => io.to_string(),
+            other => other.to_string(),
+        };
+        Self::new(exit::status(ended(&error)), message)
     }
 }

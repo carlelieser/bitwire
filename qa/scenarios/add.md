@@ -66,9 +66,39 @@ folder; Teardown: revert the VM to `qa-base`.
   2. Open the add dialog and type the same URL — wait: the row shows a duplicate line, bound 5 s.
      - Check 2.1 [D2, P-32]: the row reads "Already in downloads (completed)" (the State column's name in lower case) with **Skip** selected.
   3. With every row on **Skip**, close the dialog with `Esc` (P-32: **Download** is disabled when nothing would be added) — wait: the dialog closes, bound 5 s.
-     - Check 3.2 [P-32]: before closing, **Download** is disabled and the line "Nothing to add: these links are already in downloads." is beside it.
+     - Check 3.2 [P-32; FEATURES §F-5.1 Add dialog, messages, Nothing to add; DESIGN Field message, P-113]: before closing, **Download** is unavailable (`disabled`, or `aria-disabled="true"` and still focusable, as DESIGN says an unavailable button is) and the line "Nothing to add: these links are already in downloads." is beside it.
      - Check 3.1 [D2]: the list still holds one job for the URL; no new file.
   4. Repeat step 2, choose **Add again**, press **Download** — wait: a second job Completed, bound 30 s.
      - Check 4.1 [D1]: two jobs exist; the second file is saved under a free name (see QA-FIN-01).
+  5. Open the add dialog, type the link twice, the second time with a login (`http://qa@…`), as two rows the engine takes for one link (the same text twice makes one row), choose **Add again** on every row that offers it, press **Download**, and wait 10 s for a second new download.
+     - Check 5.1 [FEATURES §F-5.1 Add dialog, duplicates: "until it is built, every row is asked about, checked or not, and a link given twice in one add shows no line; the add makes one download of it, from the first of its rows"; P-98, #372]: one new download, not two. The report names how many rows offered **Add again** (#372's open question).
 - Goal: the person is asked, and each choice does what it says.
 - Keyboard-alone variant: arrow keys in the segmented control.
+
+## QA-ADD-20: One link given twice in an add, and duplicate answers that come late
+
+- Platform: Linux. Criticality C2. Added 2026-12-25 by QA B for #248 (P-64) and the question in issue #372.
+- Documentation:
+  - D1 `FEATURES.md` §F-5.1 Add dialog: "until it is built, every row is asked about, checked or not, and a link given twice in one add shows no line; the add makes one download of it, from the first of its rows".
+  - D2 the same section, messages: "Already in downloads ({state})" with "Segmented control: **Skip** (default), **Add again**, **Replace**".
+  - D3 the same section: "The call is `read` scope, so the answer shows once the engine is reached; until then the row shows no status and the add decides, as it always does."
+- Fixtures: FX-SMALL, FX-TINY. The dialog keeps one row for a line typed twice, so the link is given twice as the dialog lists apart: once plain and once with a made-up login in it (`qa:made-up@`).
+- Steps:
+  1. Open the add dialog and type both lines — wait: every row probed, bound 15 s.
+     - Check 1.1 [D1]: two rows, no duplicate line on either.
+     - Press **Download** — wait: small.bin Completed, bound 60 s; then 5 s.
+     - Check 1.2 [D1]: one job and one file.
+  2. Open the dialog and type both lines again.
+     - Check 2.1 [D2]: the first row reads "Already in downloads (completed)" with **Skip** selected. What the second row shows is recorded (issue #372 asks whether it is offered a choice).
+     - Choose **Add again** on every row that offers it and press **Download**; 15 s later read the engine.
+     - Check 2.2 [D1]: two jobs in all: one more download, not two.
+  3. Open the dialog, hold the engine with `kill -STOP` in the guest, type FX-SMALL's link; 5 s later read the dialog.
+     - Check 3.1 [D3]: no duplicate line and no alert in the dialog. Whether **Download** is on is recorded.
+     - Let the engine run with `kill -CONT` — wait: the duplicate line, bound 15 s, the dialog left open.
+     - Check 3.2 [D3]: the row reads "Already in downloads (completed)".
+  4. Type another spelling of the link, hold the engine, press `Esc` after 1 s, let the engine run, and 5 s later open the dialog again.
+     - Check 4.1 [D3]: no row, no duplicate line, no alert.
+     - Type FX-TINY's link — wait: probed, bound 15 s.
+     - Check 4.2 [D2]: one row, no duplicate line.
+- Stated gaps: the alert after three refused retries of the check (the real engine cannot be made to refuse it); "Same link as an earlier row" and its options note, not built (D1); two rows of one link that both show a choice, which this run did not produce; **Replace**; macOS and Windows.
+

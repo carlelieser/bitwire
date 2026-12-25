@@ -9,6 +9,10 @@ this. If no scenario can show the change, extend the fake engine under
 `apps/ui/src/preview/`. [apps/ui/README.md](apps/ui/README.md) explains the
 scenarios.
 
+Text a person reads comes from the string catalogue, never from a screen's
+code; *Strings and the catalogue* in the same README says how to add a message
+and how to extract a screen.
+
 ## The browser extension
 
 `apps/extension` holds the browser extension, one TypeScript code base with a

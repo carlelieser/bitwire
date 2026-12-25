@@ -17,13 +17,18 @@ const LISTED: usize = 10;
 
 /// The id of the one job `text` names.
 pub async fn resolve(session: &mut Session, text: &str) -> Result<String, Failure> {
+    resolve_job(session, text).await.map(|job| job.id)
+}
+
+/// The one job `text` names, with the length its id prints at.
+pub async fn resolve_job(session: &mut Session, text: &str) -> Result<JobView, Failure> {
     IdPrefix::parse(text).map_err(|_| unreadable(text))?;
-    let params = json!({ "idPrefix": text, "limit": ASKED });
-    let page: ListResult = session.call_as("job.list", params).await?;
-    match page.jobs.as_slice() {
-        [] => Err(Failure::new(exit::FAILURE, format!("no download matches {text}"))),
-        [only] => Ok(only.id.clone()),
-        several => Err(ambiguous(session, text, several).await),
+    let params = json!({ "idPrefix": text, "limit": ASKED, "fields": "withPrefix" });
+    let mut page: ListResult = session.call_as("job.list", params).await?;
+    match page.jobs.len() {
+        0 => Err(Failure::refused(format!("no download matches {text}"))),
+        1 => Ok(page.jobs.remove(0)),
+        _ => Err(ambiguous(session, text, &page.jobs).await),
     }
 }
 

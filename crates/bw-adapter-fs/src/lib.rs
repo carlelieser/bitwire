@@ -6,6 +6,7 @@
 //! a part waits for its queue to drain first.
 
 mod allocate;
+mod beneath;
 mod claim;
 mod finalize;
 mod finished;
@@ -28,14 +29,12 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use bw_core::path::{ConflictPolicy, FinalPath, NameFolding, PartHandle, TargetPath};
-use bw_core::ports::{
-    FinishedFile, FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort, Trashed,
-};
+use bw_core::ports::{Beneath, FinishedFile, FreeSpace, Preallocate, StorageError, StoragePort, Trashed};
 use bytes::Bytes;
 
-use crate::io::storage_error;
+use crate::io::{blocking, storage_error};
 use crate::noreplace::Mover;
-use crate::part::{open_part, part_path, part_size, read_range};
+use crate::part::{already_open, open_part, part_path, part_size, read_range};
 use crate::parts::Parts;
 use crate::trash::Trash;
 use crate::writer::Pool;
@@ -98,22 +97,6 @@ impl FsStorage {
     }
 }
 
-/// Runs blocking file work off the async runtime.
-async fn blocking<T, Work>(operation: &'static str, work: Work) -> Result<T, StorageError>
-where
-    T: Send + 'static,
-    Work: FnOnce() -> Result<T, StorageError> + Send + 'static,
-{
-    tokio::task::spawn_blocking(work)
-        .await
-        .map_err(|error| StorageError {
-            kind: StorageErrorKind::Other,
-            operation,
-            path: None,
-            message: format!("file task did not finish: {error}"),
-        })?
-}
-
 #[async_trait]
 impl StoragePort for FsStorage {
     async fn prepare(
@@ -124,14 +107,35 @@ impl StoragePort for FsStorage {
     ) -> Result<PartHandle, StorageError> {
         let target = target.as_path().to_owned();
         if self.parts.is_open(&target) {
-            return Err(StorageError {
-                kind: StorageErrorKind::AlreadyExists,
-                operation: "prepare",
-                path: Some(part_path(&target)),
-                message: "another open part already writes to this target".to_owned(),
-            });
+            return Err(already_open("prepare", &target));
         }
         let part = blocking("prepare", move || open_part(&target, size, preallocate)).await?;
+        Ok(self.parts.insert(part))
+    }
+
+    async fn prepare_beneath(
+        &self,
+        file: &Beneath,
+        size: Option<u64>,
+        preallocate: Preallocate,
+    ) -> Result<PartHandle, StorageError> {
+        if self.parts.is_open(&beneath::target_of(file)) {
+            return Err(already_open("prepare_beneath", &beneath::target_of(file)));
+        }
+        let file = file.clone();
+        let opened = blocking("prepare_beneath", move || {
+            beneath::open_part_beneath(&file, size, preallocate)
+        });
+        Ok(self.parts.insert(opened.await?))
+    }
+
+    async fn create_part(&self, file: &Beneath, head: Bytes) -> Result<PartHandle, StorageError> {
+        let target = beneath::target_of(file);
+        if self.parts.is_open(&target) {
+            return Err(already_open("create_part", &target));
+        }
+        let file = file.clone();
+        let part = blocking("create_part", move || beneath::create_part_beneath(&file, &head)).await?;
         Ok(self.parts.insert(part))
     }
 
@@ -238,6 +242,11 @@ impl StoragePort for FsStorage {
             modified: opened.modified,
             identity: opened.identity,
         })
+    }
+
+    async fn remove_dir_if_empty(&self, folder: &Path) -> Result<(), StorageError> {
+        let folder = folder.to_owned();
+        blocking("remove_dir_if_empty", move || folder::remove_if_empty(&folder)).await
     }
 
     async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError> {

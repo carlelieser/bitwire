@@ -13,6 +13,7 @@ import { type SampleJobs, sampleJobs } from "./jobs";
 import { logJobs } from "./logJobs";
 import { longPathJobs, withDeepCategory } from "./longPathJobs";
 import { manyJobs, manyLinks } from "./manyJobs";
+import type { FailedReads } from "./failedReads";
 import { duplicateScenarios } from "./duplicateScenarios";
 import { retentionScenarios } from "./retentionScenarios";
 import { pluginJobs } from "./pluginJobs";
@@ -35,6 +36,7 @@ import {
   withSidecarDiscovery,
 } from "./settings";
 import type { DesktopPlan } from "./fakeDesktop";
+import { firstRunPolicyMarkSettings, firstRunPolicySettings, firstRunSettings } from "./welcomeSettings";
 import type { QueueView, SettingsView } from "../engine/rpc.gen";
 
 const GB = 1_000_000_000;
@@ -81,8 +83,8 @@ export interface Scenario {
   listing?: Listing;
   /** The engine watches a wall clock it does not believe yet, so what a count of days would remove is partly still to come. */
   clockWatch?: ClockWatch;
-  /** The first this many reads of `job.counts` fail, as an engine that is not ready does. */
-  failedCountReads?: number;
+  /** The first this many reads of each thing the main window loads fail, as an engine that is not ready does. */
+  failedReads?: FailedReads;
   /** How `job.checkDuplicates` goes wrong: refused (for the first `first` calls, or every call when absent), or as if the engine were away. */
   duplicateCheck?: { kind: "refused"; first?: number } | { kind: "away" };
 }
@@ -107,9 +109,37 @@ const EVERYTHING: Scenario = {
 /** The settings of the first scenario with the clipboard monitor on. */
 const watching = () => ({ ...sampleSettings(), "clipboard.enabled": true });
 
+/** The welcome flow over a data folder nobody has set up. */
+const FIRST_RUN: Scenario = {
+  ...EVERYTHING,
+  description: "First run: the welcome flow over a data folder nobody has set up, every setting at its default. Step 2 refuses a folder with `missing` or `read-only` in its path, as the engine does for one that is not there or not writable. Finishing lands on All with its first-run empty state.",
+  jobs: () => ({ jobs: [], retrying: [], held: [] }),
+  settings: firstRunSettings,
+  leftOver: null,
+  hasHadJobs: false,
+};
+
 export const SCENARIOS = {
   all: EVERYTHING,
-  empty: { ...EVERYTHING, description: "First run: no downloads, and none ever added.", jobs: () => ({ jobs: [], retrying: [], held: [] }), leftOver: null, hasHadJobs: false },
+  empty: { ...EVERYTHING, description: "No downloads, and none ever added.", jobs: () => ({ jobs: [], retrying: [], held: [] }), leftOver: null, hasHadJobs: false },
+  welcome: FIRST_RUN,
+  "welcome-engine-stops": { ...FIRST_RUN, description: "First run, and the engine stops 3 s in and does not come back: the welcome flow stays, with the engine-stopped banner and Restart engine over it, until Start failed replaces it after about 7 s more.", connection: { kind: "drops", afterMs: 3_000 } },
+  "welcome-policy": {
+    ...EVERYTHING,
+    description: "First run, and the managed policy fixes the download folder and sorting by category: step 2 shows both controls disabled with the policy's note.",
+    jobs: () => ({ jobs: [], retrying: [], held: [] }),
+    settings: firstRunPolicySettings,
+    leftOver: null,
+    hasHadJobs: false,
+  },
+  "welcome-fixed": {
+    ...EVERYTHING,
+    description: "First run, and the managed policy fixes the welcome mark at 0: the flow shows, and Done, Skip and Skip setup close it for the run without writing the mark, which the engine would refuse.",
+    jobs: () => ({ jobs: [], retrying: [], held: [] }),
+    settings: firstRunPolicyMarkSettings,
+    leftOver: null,
+    hasHadJobs: false,
+  },
   categories: { ...EVERYTHING, description: "The sidebar's Categories group: every built-in category has downloads, in states of their own; the built-in Audio is renamed Sounds, and the person's Audio and Fonts have downloads too (`bitwirePreview.engine.settingsPatch({ \"categories.user\": [] })` removes them).", jobs: categoryJobs, settings: withFonts },
   integrity: {
     ...EVERYTHING,
@@ -154,7 +184,8 @@ export const SCENARIOS = {
   "many-jobs": { ...EVERYTHING, description: "10,000 downloads, 100 of them running and reporting progress every 250 ms: for measuring scrolling (`bitwirePreview.measureScroll`).", jobs: manyJobs, progressEveryMs: 250 },
   "engine-stops": { ...EVERYTHING, description: "The engine goes away after 3 s and never comes back.", connection: { kind: "drops", afterMs: 3_000 } },
   "engine-reconnects": { ...EVERYTHING, description: "The engine goes away after 3 s and answers the second reconnect.", connection: { kind: "drops", afterMs: 3_000, recoversOn: 2 } },
-  "counts-retry": { ...EVERYTHING, description: "The first three reads of the sidebar's counts fail: the numbers are missing, then arrive at the third retry, 7 s in (retries at 1, 2 and 4 s).", failedCountReads: 3 },
+  "counts-retry": { ...EVERYTHING, description: "The first three reads of the sidebar's counts fail: the numbers are missing, then arrive at the third retry, 7 s in (retries at 1, 2 and 4 s).", failedReads: { counts: 3 } },
+  "load-retry": { ...EVERYTHING, description: "The first reads of what the list loads fail: the downloads once, the queues and the categories twice, the download history three times, the counts four times. The banner names one failure at a time, and each goes when a read of what it names answers (retries at 1, 2 and 4 s).", failedReads: { downloads: 1, queues: 2, categories: 2, history: 3, counts: 4 } },
   "start-failed": { ...EVERYTHING, description: "The engine does not start.", connection: { kind: "refused", cause: "Another engine holds the data folder." } },
   "connection-refused": {
     ...EVERYTHING,

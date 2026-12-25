@@ -17,6 +17,7 @@ pub async fn run(state: &dyn StatePort) {
     super::contexts::run(state).await;
     super::responses::run(state).await;
     super::torrents::run(state).await;
+    super::torrent_hashes::run(state).await;
     super::log::run(state).await;
     resources_read_back_exactly(state).await;
     failed_batches_change_nothing(state).await;
@@ -33,6 +34,7 @@ pub async fn run(state: &dyn StatePort) {
     super::removal_work::run(state).await;
     super::add_keys::run(state).await;
     super::private::run(state).await;
+    super::removal_files::run(state).await;
 }
 
 pub(super) const MAIN: QueueId = QueueId::from_parts(1, 1);

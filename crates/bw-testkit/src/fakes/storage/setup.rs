@@ -65,6 +65,11 @@ impl MemoryStorage {
         self.lock().put_file(path.into(), data.to_vec());
     }
 
+    /// Makes `path` an existing, writable folder, as another program would.
+    pub fn put_folder(&self, path: impl Into<PathBuf>) {
+        self.lock().folders.insert(path.into(), true);
+    }
+
     /// Makes every later write fail with `NoSpace`.
     pub fn fill_disk(&self) {
         self.lock().is_full = true;
@@ -112,9 +117,21 @@ impl MemoryStorage {
         self.lock().failing = Some((operation, kind));
     }
 
+    /// Lets the next `passing` calls of `operation` through, then fails
+    /// every later one with `Other`, as a disk that stops taking them does.
+    pub fn fail_after(&self, operation: &'static str, passing: usize) {
+        self.lock().failing_after = Some((operation, passing));
+    }
+
     /// Holds the next `trash` call until [`Self::release_trash`].
     pub fn hold_next_trash(&self) {
         self.trash_gate.set();
+    }
+
+    /// Lets the next `passing` `trash` calls through, then holds the one
+    /// after until [`Self::release_trash`].
+    pub fn hold_trash_after(&self, passing: usize) {
+        self.trash_gate.set_after(passing);
     }
 
     /// Once a `trash` call waits at the hold.

@@ -9,7 +9,7 @@ use crate::codec::{
     encode_validator, from_sql_int, parsed, to_sql_int,
 };
 use crate::wal::OwedTruncation;
-use crate::{checksums, jobs, log, responses, torrents};
+use crate::{checksums, jobs, log, responses, search_index, torrents};
 
 /// Applies `writes` in one transaction. One that erases what the WAL's
 /// older frames still hold owes `owed` the WAL's truncation: a sealed
@@ -31,39 +31,18 @@ pub fn commit(
             erased += delete_request_context(&transaction, *id)?;
         }
         private += match write {
-            StateWrite::DeleteJob(id) => delete_job(&transaction, id)?,
+            StateWrite::DeleteJob(id) => jobs::delete(&transaction, id)?,
             write => apply(&transaction, write).map(|()| 0)?,
         };
     }
     if private > 0 {
-        merge_search_index(&transaction)?;
+        search_index::merge(&transaction)?;
     }
     transaction.commit()?;
     if erased + private > 0 {
         owed.owe();
     }
     Ok(())
-}
-
-/// Merges the search index into one segment, which drops the words of the
-/// rows deleted from it: a contentless index (`contentless_delete`) only
-/// marks a deleted row, and FTS5's `secure-delete` leaves its words until
-/// such a merge.
-pub fn merge_search_index(connection: &Connection) -> rusqlite::Result<()> {
-    connection
-        .execute("INSERT INTO jobs_fts (jobs_fts) VALUES ('optimize')", [])
-        .map(drop)
-}
-
-/// Deletes the job and every row keyed by it; 1 when it was a private
-/// download.
-fn delete_job(transaction: &Transaction<'_>, id: JobId) -> rusqlite::Result<usize> {
-    let mut statement =
-        transaction.prepare_cached("DELETE FROM jobs WHERE id = ?1 RETURNING private_download")?;
-    let markers = statement.query_map([id.to_string()], |row| row.get::<_, i64>(0))?;
-    markers
-        .map(|marker| marker.map(|value| usize::from(value != 0)))
-        .sum()
 }
 
 /// Copies the WAL into the database and empties it.
@@ -74,7 +53,9 @@ pub fn truncate_wal(connection: &Connection) -> rusqlite::Result<()> {
 fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<()> {
     match write {
         StateWrite::PutQueue(queue) => put_queue(transaction, &queue),
-        StateWrite::DeleteQueue(id) => transaction.execute("DELETE FROM queues WHERE id = ?1", [id.to_string()]),
+        StateWrite::DeleteQueue(id) => {
+            transaction.execute("DELETE FROM queues WHERE id = ?1", [id.to_string()])
+        }
         StateWrite::PutJob(job) => jobs::put(transaction, &job),
         StateWrite::PutChecksums { job, checksums } => {
             checksums::put(transaction, job, &checksums).map(|()| checksums.len())
@@ -86,32 +67,57 @@ fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<(
         StateWrite::DeleteRequestContext(_) => Ok(0),
         StateWrite::PutLastResponse { job, response } => responses::put(transaction, job, &response),
         StateWrite::DeleteLastResponse(job) => responses::delete(transaction, job),
-        StateWrite::DeleteJob(id) => delete_job(transaction, id),
+        StateWrite::DeleteJob(id) => jobs::delete(transaction, id),
         StateWrite::AppendLog { job, entry } => log::append(transaction, job, &entry).map(|()| 1),
         StateWrite::PutLog { job, entries } => log::put(transaction, job, &entries).map(|()| entries.len()),
-        StateWrite::PutTorrent { job, torrent } => torrents::put(transaction, job, &torrent),
-        StateWrite::PutTorrentProgress { job, progress } => torrents::put_progress(transaction, job, &progress),
-        StateWrite::PutTorrentPriorities { job, priorities } => {
-            torrents::put_priorities(transaction, job, &priorities)
-        }
+        torrent @ (StateWrite::PutTorrent { .. }
+        | StateWrite::PutTorrentProgress { .. }
+        | StateWrite::PutTorrentPriorities { .. }) => apply_torrent(transaction, torrent),
         StateWrite::PutResource(resource) => put_resource(transaction, &resource),
-        StateWrite::PutSegmentMap { resource, map } => transaction.execute(
-            "INSERT INTO segment_maps (resource_id, map) VALUES (?1, ?2)
-             ON CONFLICT (resource_id) DO UPDATE SET map = excluded.map",
-            params![resource.to_string(), map],
-        ),
-        StateWrite::PutSetting { key, value } => transaction.execute(
-            "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-            params![key, value],
-        ),
-        StateWrite::DeleteSetting(key) => transaction.execute("DELETE FROM settings WHERE key = ?1", params![key]),
-        StateWrite::PutAddKey { job, key, fingerprint } => crate::add_keys::put(transaction, job, &key, fingerprint),
-        StateWrite::PutRemovalWork(row) => crate::removal_work::put(transaction, &row),
-        StateWrite::DeleteRemovalWork(job) => crate::removal_work::delete(transaction, job),
-        StateWrite::RefuseRemovalWork(job) => crate::removal_work::refuse(transaction, job),
+        StateWrite::PutSegmentMap { resource, map } => put_segment_map(transaction, resource, &map),
+        StateWrite::PutSetting { key, value } => put_setting(transaction, &key, &value),
+        StateWrite::DeleteSetting(key) => {
+            transaction.execute("DELETE FROM settings WHERE key = ?1", params![key])
+        }
+        StateWrite::PutAddKey {
+            job,
+            key,
+            fingerprint,
+        } => crate::add_keys::put(transaction, job, &key, fingerprint),
+        removal @ (StateWrite::PutRemovalWork(_)
+        | StateWrite::SetRemovalFile { .. }
+        | StateWrite::DeleteRemovalWork(_)
+        | StateWrite::RefuseRemovalWork(_)) => apply_removal(transaction, removal),
         StateWrite::PutHostProfile { host, profile } => put_host_profile(transaction, &host, &profile),
     }
     .map(|_| ())
+}
+
+/// A write of a torrent job's own rows.
+fn apply_torrent(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<usize> {
+    match write {
+        StateWrite::PutTorrent { job, torrent } => torrents::put(transaction, job, &torrent),
+        StateWrite::PutTorrentProgress { job, progress } => {
+            torrents::put_progress(transaction, job, &progress)
+        }
+        StateWrite::PutTorrentPriorities { job, priorities } => {
+            torrents::put_priorities(transaction, job, &priorities)
+        }
+        other => unreachable!("not a torrent write: {other:?}"),
+    }
+}
+
+/// A write of the file work removals owe.
+fn apply_removal(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<usize> {
+    match write {
+        StateWrite::PutRemovalWork(row) => crate::removal_work::put(transaction, &row),
+        StateWrite::SetRemovalFile { job, ordinal, state } => {
+            crate::removal_files::set(transaction, job, ordinal, &state)
+        }
+        StateWrite::DeleteRemovalWork(job) => crate::removal_work::delete(transaction, job),
+        StateWrite::RefuseRemovalWork(job) => crate::removal_work::refuse(transaction, job),
+        other => unreachable!("not a removal write: {other:?}"),
+    }
 }
 
 fn put_host_profile(
@@ -123,6 +129,25 @@ fn put_host_profile(
         "INSERT INTO host_profiles (host, profile, updated_at) VALUES (?1, ?2, ?3)
          ON CONFLICT (host) DO UPDATE SET profile = excluded.profile, updated_at = excluded.updated_at",
         params![host, encode_profile(profile), profile.updated_at.0],
+    )
+}
+
+fn put_segment_map(
+    transaction: &Transaction<'_>,
+    resource: ResourceId,
+    map: &[u8],
+) -> rusqlite::Result<usize> {
+    transaction.execute(
+        "INSERT INTO segment_maps (resource_id, map) VALUES (?1, ?2)
+         ON CONFLICT (resource_id) DO UPDATE SET map = excluded.map",
+        params![resource.to_string(), map],
+    )
+}
+
+fn put_setting(transaction: &Transaction<'_>, key: &str, value: &str) -> rusqlite::Result<usize> {
+    transaction.execute(
+        "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+        params![key, value],
     )
 }
 

@@ -34,9 +34,13 @@ has decided yet.
 | --- | --- | --- |
 | Demote the source of a chunk that fails its `Content-Digest` | Multi-source jobs (F-2.2) | Unscheduled |
 | Replace the `trash` crate: 5.4.2 (December 2026) is its last release, and an advisory for that would fail `cargo deny` | A maintained library, or our own code | Unscheduled |
+| Torrents on main: the adapter's part store meeting the store contract; until then `job.add` refuses torrent and magnet inputs | Store-contract PR after #188 | v0.3 |
+| A torrent's finished files are compared at join and rechecked before serving (A-93 f11) | The seeding PR | v0.3 |
+| No release enables torrent downloads until PR-2b (finalize, trash, discard, removal and journal replay relative to the folder handle, A-70) has merged. | PR-2b | Before torrent downloads ship |
+| A folder inside a torrent's folder marked at its rows (P-36 per-row marks): each row it applies to reads "Folder refused" with "See Folder", and a row whose own folder it is opens its Advanced section | Follow-up after #200 | v0.3 |
 | Private downloads: the finished row in memory, search and counts of it, Re-download; removal as a Forget with Undo from zero (A-106); until then a finished one leaves the list as it completes, and an unfinished one is removed as any job is | #315's second PR | MVP |
 | Private downloads: plugins never see or add a private job (A-104 Q5, A-106) | The plugin `engine` import | v0.2 |
-| Private downloads: a private torrent stops at data complete and does not seed (A-106 P-46.2) | Torrent runs (#188), or #315's second PR | With #188 |
+| Private downloads: a private torrent stops at data complete and does not seed (A-106 P-46.2) | `job.add` taking torrent and magnet inputs, or #315's second PR | With #188 |
 | Send tracker announces through the configured proxy (HTTP(S) announces as HTTP jobs do; UDP announces through SOCKS5 `UDP ASSOCIATE`, or skipped behind an HTTP proxy); until then they go direct | Proxies (F-2.5), its last slice | MVP |
 | Tell a metered connection from the system, so seeding pauses on one (F-2.10); until then `NetEnvPort::is_metered` is false on every system and seeding never pauses for it | Network awareness (F-2.12), which reads metered state on Windows, macOS, and NetworkManager | v1 |
 | Set libtorrent's `port_filter` from A-3's blocked-port table (`bw_core::net::BLOCKED_PORTS`) for DHT, PEX, LSD and magnet `x.pe` peers (A-93); only a tracker's peers are held to the table now | The torrent adapter's session, before the torrent gate (A-89) lifts | Before the torrent gate lifts |
@@ -66,7 +70,7 @@ Job data the API doesn't report, which the detail pane needs:
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| The CLI's commands other than `config`, `ls`, and `show` (F-5.2): `add`, `pause`, `resume`, `retry`, `rm`, `mv`, `limit`, `get`, `watch`, `queue`, `engine`, `integrate`, and `completions` | CLI, ROADMAP v0.1 phase 4 | MVP |
+| The CLI's commands other than `config`, `ls`, `show`, `pause`, `resume`, `retry`, `rm`, `mv`, and `limit` (F-5.2): `add`, `get`, `watch`, `queue`, `engine`, `integrate`, and `completions` | CLI, ROADMAP v0.1 phase 4 | MVP |
 | `--private` (F-7.3), with `[private]` in `add` and `ls`, "Private: yes" in `show` and `isPrivate` in JSON; and capture accepting `private` | The CLI's `add` (A-95 slice 3) | MVP |
 
 ## Settings
@@ -85,7 +89,9 @@ Running downloads keep the settings they started with, except speed limits, whic
 | --- | --- | --- |
 | The add dialog after a lost reply (FEATURES "Add dialog"): send each row's add key, and send the call's rows again with the same keys, so a resend never adds a job twice; until then the alert says the connection closed and Download may add the call's rows again | The dialog's follow-up; the engine takes add keys since #226 (A-37) | v0.1 |
 | The add dialog's name lines, "Path too long" and kept-folder notes past the first 500 rows (P-40): rows past one `job.previewNames` show none, and a path too long there is refused at Download on its row | `job.previewNames` asked page by page over a whole Download, with each page numbered after the rows before it | v0.1 |
-| Welcome flow (FEATURES F-5.1): not built; until it is, the first launch opens on the main window | MVP build | MVP |
+| Settings → General **Run setup again** and the re-run's finish (FEATURES F-5.1): not built; until they are, the flow cannot be run again and finishing never returns to the view the person was on | MVP build | MVP |
+| Welcome flow steps 4 and 5 (FEATURES F-5.1): not built; until they are, the flow shows without them | MVP build | MVP |
+| Welcome flow step 3, Browser integration (FEATURES F-5.1): not built; until it is, the flow shows without it | Browser extension | With the extension |
 | Crash reports (FEATURES F-7.3): not built; until they are, Bitwire saves none | MVP build | MVP |
 | Private downloads (FEATURES F-7.3) in the desktop app: the lock, the add dialog's **Private download** switch, the Edit sheet's line (P-46.7); until then only the engine's `job.add` asks for one | #315's fourth PR | MVP |
 | Private downloads' nameless notifications, never in Recent downloads or the tray's Recent (P-46.4); until then their notifications name them | `job.state` carrying `isPrivate` (#315's third PR) | MVP |
@@ -102,6 +108,14 @@ Running downloads keep the settings they started with, except speed limits, whic
 | Appearance: Language, shown once Bitwire has a second language | Translations | v1 |
 | Advanced: diagnostics, experimental flags | Their features | With each feature |
 | Sections for Proxies, Browser integration, Privacy, and Plugins | Their features | With each feature |
+
+### Bringing a window forward
+
+| Item | Waiting on | Target |
+| --- | --- | --- |
+| From inside the app on Linux (FEATURES F-5.1 *Settings*, the Window row): a menu item or shortcut asks for an `xdg-activation` token with its own input's serial, so an open window comes forward where focus is guarded; until it is, it may stay behind without asking for attention | #261 (slice 2 of A-114) | Unscheduled |
+| A notification click on Linux takes the notification server's `ActivationToken` and raises the window with it; until it does, it asks for attention, as the tray does | #259 | Unscheduled |
+| The `window.raise` line (ARCHITECTURE §10.1) becomes an info line of the log file; until it does, it goes to the shell's stderr, with no switch | #260 (the log file, feat/log-file) | Unscheduled |
 
 ### Tray and menu bar
 
@@ -149,6 +163,7 @@ Running downloads keep the settings they started with, except speed limits, whic
 - [ ] The Recycle Bin on a developer's Windows machine: a developer's own Recycle Bin cannot be redirected, so the test runs only on CI runners, where it shows a file leaves its folder, is listed by the Recycle Bin under the handle Bitwire keeps, and comes back to its name through Bitwire's restore folder; no run outside CI
 - [ ] Unseen failures after a restart: tests cover the stored set and the first job load, but the real tray and its "{n} failed downloads" entry were not checked after a real quit and start
 - [ ] The desktop app on Windows, including the tray, taskbar progress, and badges, and on Linux the taskbar progress and badges, and what the tray does when clicked: it was run on macOS; a QA run on one Linux guest (arm64) ran the app and read its tray menu
+- [ ] An open window brought to the front on Linux (ARCHITECTURE §10.1): the activation token's path from a second start, its removal from the arguments, which environment variables a start removes, the hand-over's 2 s limit, and the call for attention without one or after 500 ms without focus are tested on Tauri's mock runtime with a fake activator and a manual clock, and the removal itself by the Linux-only test target `start_environment`, which has not run yet; GTK's `set_startup_id` and `present` and the hand-over on the session bus were built and linted on Linux, and QA B ran the launcher, a shell start, the tray, and a notification click (it asks for attention and does not raise the window) on GNOME Wayland, but not a notification's action buttons, a click in GNOME's notification list after the banner has gone, or any KDE or X11 desktop; the start's `take_activation_token`, its `window.start` line, the `start_environment` test, and the focus check and urgency hint in one main-thread step were not yet built for Linux
 - [ ] The tray's **Plugins** submenu on every system: the menu is built and cleaned by code that every system runs in tests, and drawn through the same Tauri menu calls as the rest of the tray, but no system has shown it: not the macOS menu bar, a Windows tray, or a Linux StatusNotifierItem host, so how a disabled plugin-name line, a long label, or `&` in a label looks was not seen, nor was a click on an item brought to the main window
 - [ ] The clipboard monitor and OS notifications with their buttons on Windows and Linux: built, with their logic tested, but never run. On macOS the packaged debug app ran once: it started the engine, a localhost download finished while its window was not in front, and the shell asked for notification permission, whose prompt the system log shows was displayed and was left unanswered; so no Bitwire notification or its buttons, no clipboard read (the monitor stayed off), no paste alert, and none of the Settings notices were seen in the real app
 - [ ] Windows toasts answered from the Action Center (ARCHITECTURE §13): the per-user registration and its removal by both installers, the COM activator, the run Windows starts for a job's toast after Bitwire quit, the elevated run that registers no activator, and toasts built with the `windows` crate are written, with their XML, activation arguments, registry values, and uninstall steps tested on every OS; no toast was shown, timed out, or activated on Windows, and no installer with the uninstall steps was built or run
@@ -165,6 +180,8 @@ Running downloads keep the settings they started with, except speed limits, whic
 - [ ] A `link` + `unlink` finalize interrupted between the two on Windows: the name counts as taken there, since the standard library has no file index to tell it is the part's own; Windows finalizes with `MoveFileExW`, so only a forced link mover reaches it
 - [ ] Finalize by claim on network and FUSE mounts, and the `link` errors that select it on Linux and Windows volumes without hard links; it was run on exFAT (in CI and by hand) and FAT (by hand) disk images on macOS, and elsewhere only forced
 - [ ] The tray's **Speed limit** submenu and its **Custom…** window in the running desktop app on every OS: the menu's entries, checks, and actions are tested on the shell's types and its handler on Tauri's mock runtime against a real engine, and the window's page was rendered in the browser preview; QA read the real tray menu on one Linux guest (arm64), with its Speed limit entries, but no run clicked an entry, saw a check, saw the check move, or opened the Custom… window; on macOS the debug app started and ran, but its menu bar item could not be opened because screen control was not approved; so the native menu (a check that follows a click, the refresh while the menu is open) and the real window (size, place, focus, in front) were not seen on any system
+- [ ] The fs adapter's Windows link cases (junctions, file symlinks) have not run on Windows; QA verifies them on the Windows VM.
+- [ ] The fs adapter's Windows link count of a reopened part (`nNumberOfLinks` from `GetFileInformationByHandle`, A-70): written for Windows and never run there; QA verifies a hard-linked part is refused on the Windows VM
 - [ ] The `libtorrent` feature's C++ on Windows and Linux: libtorrent and the bridge were compiled, linked, and tested on macOS (arm64, Apple clang) only; the MSVC flags, the Windows definitions and system libraries, and a GCC or Clang build on Linux were written from libtorrent's CMake build and never compiled
 - [ ] The libtorrent session against other clients: transfers were tested only between two of its own sessions on 127.0.0.1; no Transmission or qBittorrent peer was run, as neither is installed where it was built
 - [ ] The libtorrent session in a real swarm: no public torrent, DHT, LSD, or peer behind NAT was used; every test joins a swarm of local sessions with discovery off

@@ -34,7 +34,6 @@ pub struct FaultyState {
     log_reads: Semaphore,
     is_response_corrupt: bool,
     is_refusing_clear: AtomicBool,
-    /// Set once a commit completes a job, refusing every later one.
     death: Option<AtomicBool>,
 }
 
@@ -56,14 +55,8 @@ impl FaultyState {
     /// Holds every log read until [`FaultyState::open_log_reads`].
     pub fn holding_log_reads(inner: Arc<MemoryState>) -> Self {
         Self {
-            inner,
-            refused_setting: None,
-            is_refusing: AtomicBool::new(false),
-            has_refused: AtomicBool::new(false),
             log_reads: Semaphore::new(0),
-            is_response_corrupt: false,
-            is_refusing_clear: AtomicBool::new(false),
-            death: None,
+            ..Self::refusing_setting(inner, "")
         }
     }
 
@@ -137,13 +130,14 @@ fn only_clears(writes: &[StateWrite]) -> bool {
 #[async_trait]
 impl StatePort for FaultyState {
     async fn commit(&self, writes: Vec<StateWrite>) -> Result<(), StateError> {
-        let has_died = self.death.as_ref().is_some_and(|died| died.load(Ordering::SeqCst));
-        if has_died {
-            return Err(StateError::new(StateErrorKind::Io, "disk I/O error"));
-        }
-        let is_completion = writes
+        let is_end = writes
             .iter()
             .any(|write| matches!(write, StateWrite::PutJob(job) if job.state == State::Complete));
+        // Set by the first commit that completes a job, refusing every later one.
+        let death = self.death.as_ref();
+        if death.is_some_and(|died| died.fetch_or(is_end, Ordering::SeqCst)) {
+            return Err(StateError::new(StateErrorKind::Io, "disk I/O error"));
+        }
         let is_refused =
             writes.iter().any(logs_a_connection_failure) && self.is_refusing.load(Ordering::SeqCst);
         let is_clear_refused = only_clears(&writes) && self.is_refusing_clear.swap(false, Ordering::SeqCst);
@@ -156,11 +150,7 @@ impl StatePort for FaultyState {
             self.has_refused.store(true, Ordering::SeqCst);
             return Err(StateError::new(StateErrorKind::Io, "disk I/O error"));
         }
-        self.inner.commit(writes).await?;
-        if let (Some(died), true) = (&self.death, is_completion) {
-            died.store(true, Ordering::SeqCst);
-        }
-        Ok(())
+        self.inner.commit(writes).await
     }
 
     async fn queues(&self) -> Result<Vec<QueueRecord>, StateError> {
@@ -250,6 +240,13 @@ impl StatePort for FaultyState {
 
     async fn jobs_with_inputs(&self, inputs: &[Locator]) -> Result<Vec<JobRecord>, StateError> {
         self.inner.jobs_with_inputs(inputs).await
+    }
+
+    async fn jobs_sharing_hashes(
+        &self,
+        hashes: &[bw_core::torrent::InfoHashes],
+    ) -> Result<Vec<JobRecord>, StateError> {
+        self.inner.jobs_sharing_hashes(hashes).await
     }
 
     async fn job_log(&self, job: JobId, after: Option<u64>) -> Result<JobLog, StateError> {

@@ -22,8 +22,18 @@ impl OwedTruncation {
         self.0.store(true, Ordering::SeqCst);
     }
 
+    /// `done`, after emptying the WAL if a commit owes it.
+    pub(crate) fn settled<T>(
+        &self,
+        done: rusqlite::Result<T>,
+        connection: &Connection,
+    ) -> rusqlite::Result<T> {
+        let done = done?;
+        self.settle(connection).map(|()| done)
+    }
+
     /// Empties the WAL if a commit owes it; one a reader holds stays owed.
-    pub(crate) fn settle(&self, connection: &Connection) -> rusqlite::Result<()> {
+    fn settle(&self, connection: &Connection) -> rusqlite::Result<()> {
         if !self.0.load(Ordering::SeqCst) {
             return Ok(());
         }

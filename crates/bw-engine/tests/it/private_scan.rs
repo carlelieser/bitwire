@@ -32,7 +32,7 @@ mod embedded {
 
 /// The schema before private downloads, so the open migrates and writes a
 /// backup the scan must read too.
-const BEFORE_PRIVATE: i32 = 26;
+const BEFORE_PRIVATE: i32 = 28;
 const LINK: &str = "https://hostsentinel.example/pathsentinel.bin?querysentinel=1";
 const NAME: &str = "namesentinel.bin";
 const SENTINELS: [&str; 6] = [
@@ -77,6 +77,7 @@ async fn started(data: &Path, folder: &Path, protocol: Arc<MemoryProtocol>) -> P
         verifiers: Vec::new(),
         credentials: Arc::new(MemoryCredentials::default()),
         random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
+        trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
     };
     let settings = Settings::new(folder.to_owned());
     let engine = Engine::start(ports, settings, Layers::default())

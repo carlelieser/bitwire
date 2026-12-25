@@ -96,8 +96,12 @@ fn checked_schemas(connection: &Connection) -> Result<(u32, u32), StateError> {
 }
 
 /// Brings the database at `path` to [`latest_schema`], refusing newer
-/// ones and histories with a gap.
+/// ones and histories with a gap, after deleting any copy a crash left
+/// unscrubbed.
 pub fn migrate(connection: &mut Connection, path: Option<&Path>) -> Result<(), StateError> {
+    if let Some(path) = path {
+        scrub::remove_leftovers(path)?;
+    }
     let (current, latest) = checked_schemas(connection)?;
     if current == latest {
         return Ok(());

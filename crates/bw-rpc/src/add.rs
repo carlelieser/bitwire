@@ -20,10 +20,12 @@ use crate::request::{limit_refused, refused, request_change, request_context, wi
 use crate::{Bounds, Outcome, parse};
 
 mod facts;
+mod gate;
 mod plugin;
 mod result;
 mod rows;
 
+use gate::check_torrents;
 use result::add_result;
 use rows::{add_refused, links, row_key};
 pub(crate) use rows::{check_categories, directory, key_path, supported};
@@ -36,12 +38,7 @@ pub(crate) const OVERWRITE_NEEDS_NAME: &str =
 pub async fn add(engine: &Engine, params: Value, bounds: &Bounds) -> Outcome {
     let params: AddParams = parse(params)?;
     check_shape(&params, bounds)?;
-    let own = params.inputs.iter().map(|input| match input {
-        AddInput::Entry(entry) => entry.category.as_ref(),
-        AddInput::Input(_) => None,
-    });
-    check_categories(engine, params.options.category.as_ref(), own)?;
-    let shared = Shared::new(&params.options).map_err(|error| error.within(OPTIONS))?;
+    let shared = shared_options(engine, &params)?;
     let directory = directory(params.options.directory.as_deref())?;
     let queue = params.options.queue.as_deref().map(queue_id).transpose()?;
     let inputs = links(&params.inputs)?;
@@ -62,6 +59,8 @@ pub async fn add(engine: &Engine, params: Value, bounds: &Bounds) -> Outcome {
         new.facts = facts::of(index, input)?;
         adds.push(new);
     }
+    let locators: Vec<_> = adds.iter().map(|add| add.job.input.clone()).collect();
+    check_torrents(&locators)?;
     let batch = Batch {
         on_duplicate: params.on_duplicate,
         start: params.options.start,
@@ -71,6 +70,17 @@ pub async fn add(engine: &Engine, params: Value, bounds: &Bounds) -> Outcome {
         .await
         .map_err(|error| add_refused(error, &params.inputs))?;
     add_result(engine, &added, bounds.listing)
+}
+
+/// The options every row shares, once the batch's category and each
+/// row's own are known to be categories.
+fn shared_options(engine: &Engine, params: &AddParams) -> Result<Shared, RpcError> {
+    let own = params.inputs.iter().map(|input| match input {
+        AddInput::Entry(entry) => entry.category.as_ref(),
+        AddInput::Input(_) => None,
+    });
+    check_categories(engine, params.options.category.as_ref(), own)?;
+    Shared::new(&params.options).map_err(|error| error.within(OPTIONS))
 }
 
 /// Refuses a call of no inputs or more than the bounds take, and plugin

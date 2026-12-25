@@ -21,7 +21,7 @@ mod embedded {
 }
 
 /// The schema before private downloads.
-const BEFORE_PRIVATE: i32 = 26;
+const BEFORE_PRIVATE: i32 = 28;
 /// One word each, as the search index holds the words of a name and link,
 /// each starting with a letter of its own: the index stores a word after
 /// the shared start of the word before it, which would hide it from a scan.

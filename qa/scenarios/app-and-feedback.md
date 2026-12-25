@@ -181,13 +181,53 @@ as in [add.md](add.md); Teardown: revert the VM to `qa-base`.
   - Check 1.1 (each): the line reads `trigger=second_instance token=true`.
 - Found on 6259e92e: once GNOME has matched the running window to the entry, a second start's token carries the entry's name; with a space in it (QA-APP-17) the app logs `token=false`.
 
-## QA-APP-20: A handed-over token's shape
+## QA-APP-20: A token's shape, and which process refuses it
 
-- Platform: Linux (GNOME on Wayland). Criticality C3. Added 2026-12-24 for #251 (A-114). Applies from the build that includes #251; on an earlier build its verdict is NOT BUILT, not FAIL.
-- Documentation: A-114 (`ARCHITECTURE.md` §10.1): an activation token is opaque, 1 to 1,024 bytes of UTF-8 with no control characters; a refused one logs `token=rejected`, and `token=false` only when none was given. A variable set but empty means none given: `token=false`, and the variable is still removed; the same for an empty `--activation-token=` argument.
-- Setup: the app running under WebDriver, Files in front. The tokens are made up by the harness, not issued by GNOME, so the window is not expected to come forward; only the line is judged.
-- Steps: start `bitwire-desktop` from a shell three times with `XDG_ACTIVATION_TOKEN` set to: a value holding a tab; a value holding a space and "é"; the empty string — wait: a new `window.raise` line, bound 10 s each.
-  - Check 1.1 (a tab): the line reads `token=rejected`.
-  - Check 1.2 (a space and "é"): `token=true`.
-  - Check 1.3 (empty): `token=false`.
+- Platform: Linux (GNOME on Wayland). Criticality C3. Added 2026-12-24 for #251 (A-114); checks 1.1 and 1.4 follow #251's fourth round, where a start reads its own variable. Applies from the build that includes #251; on an earlier build its verdict is NOT BUILT, not FAIL.
+- Documentation: A-114 (`ARCHITECTURE.md` §10.1): an activation token is opaque, 1 to 1,024 bytes of UTF-8 with no control characters. "Only the process that refused a token says `rejected`. A start whose own variable holds a refused token writes `bitwire: debug window.start token=rejected` to stderr before it hands over … It hands nothing over, so the running instance's line for it says `token=false`". The running instance's line says `rejected` "when the arguments carried one that this process refused". A variable set but empty means none given: `token=false`.
+- Setup: the app running under WebDriver, Files in front. The tokens are made up by the harness, not issued by GNOME, so the window is not expected to come forward; only the lines are judged. Each second start's own stderr is kept in a file of its own.
+- Steps: start `bitwire-desktop` from a shell four times: with `XDG_ACTIVATION_TOKEN` holding a tab; holding a space and "é"; set and empty; then with neither variable and a typed `--activation-token=` argument holding a tab — wait: a new `window.raise` line from the running app, bound 10 s each; then read the second start's stderr.
+  - Check 1.1 (a tab in the variable): the running app's line reads `token=false`, and the second start's stderr holds `bitwire: debug window.start token=rejected`.
+  - Check 1.2 (a space and "é"): `token=true`; the second start writes no `window.start` line.
+  - Check 1.3 (empty): `token=false`; no `window.start` line.
+  - Check 1.4 (a tab in a typed argument): the running app's line reads `token=rejected`; no `window.start` line.
 - Stated gaps: a token over 1,024 bytes; bytes that are not UTF-8.
+
+## QA-APP-21: A first start from the launcher comes in front and takes the keyboard
+
+- Platform: Linux (GNOME on Wayland). Criticality C3. Added 2026-12-24 for #251's fourth round, in which the start takes both token variables out of its environment before GTK starts. Not under WebDriver. Applies from the build that includes #251.
+- Documentation:
+  - D1: `ARCHITECTURE.md` §10.1: "On Linux the first statement of `run` … reads `XDG_ACTIVATION_TOKEN`, else `DESKTOP_STARTUP_ID`, and removes each that is set … GTK 3.24 … copies `DESKTOP_STARTUP_ID` in the library constructor … so the copy goes with the window's first map"; "Linux debug builds assert `/proc/self/task` has one entry".
+  - D2: `FEATURES.md` §F-5.1 *Settings*, Window: "brings it to the front with focus … The same holds for the main window".
+- Setup: a launcher entry "Bitwire QW" with `StartupNotify=true`, started through the start script of QA-APP-17, which notes whether each token variable is set (never its value) and keeps the process's stderr. No Bitwire process runs.
+- Steps:
+  1. Open a Files window; 5 s later start "Bitwire QW" from GNOME's launcher (Super, its name, Enter) — wait: the engine runs, bound 60 s; then 10 s.
+     - Check 1.1 [D1]: a `bitwire-desktop` process runs, and its stderr holds no panic and no `window.start` line. On a debug build this is the one-thread assertion passing in the real start.
+  2. With nothing clicked, press Ctrl+, once — wait: one more WebKit web process, bound 10 s.
+     - Check 1.2 [D2]: the key reaches Bitwire, which opens Settings: it has one more web process than before the press (one for each window; a launcher-started app is not under WebDriver, so the window is not read directly). The pictures show Bitwire in front of Files after step 1, and Settings after step 2.
+- Stated gaps: a start while the person types in another window (GNOME's focus-stealing guard); KDE; X11; a `.desktop` file installed by a package.
+
+## QA-APP-22: The Start failed screen for three causes, in English
+
+- Platform: Linux. Criticality C2. Added 2026-12-25 for #391, which moved the screen's text to the string catalogue. Under WebDriver, on the real engine: each cause is made in the data or config folder, never by a stand-in engine.
+- Documentation:
+  - D1: `FEATURES.md` §F-5.1 *Engine connection*: "Start failed | Full-window error: cause in one sentence …, **Restart engine**, **View log**, **Save diagnostics…** … and the cause's action below"; "until it is, the Start failed screen has neither **Save diagnostics…** nor **Report a problem**".
+  - D2: the same section: "Invalid configuration | **Start with default settings**: renames `config.toml` to `config.toml.broken-{date}` and starts; then a toast "Started with default settings. Your previous settings were saved as {file}." with **Reveal**".
+  - D3: the same section: "Database newer than this engine | Message "This version is older than your data. Update Bitwire." with **Check for updates**; no restart offered"; "the message is the heading … **Check for updates** shows its result under the message as **Check now** does".
+  - D4: #391 (Lead B): nothing a person sees differs in English, `<html lang>` is `en`, and a release build never shows a message id.
+- Setup: start the app once so the data folder exists, then end the window and the engine (`pkill -x bitwired` in the guest; the window leaves the engine running). Before each later step the same.
+- Steps:
+  1. Write `config.toml` in the config folder with `connections.per_job = 99`; start the app — wait: the Start failed screen, bound 60 s.
+     - Check 1.1 [D1, D2, D4]: the heading is "Bitwire couldn't start the engine.", the cause starts "Your settings are invalid:", the buttons are exactly **Restart engine** and **Start with default settings**, `<html lang>` is `en`, and no message id shows.
+     - Click **Start with default settings** — wait: a toast, bound 30 s; the main window connected, bound 30 s.
+     - Check 1.2 [D2]: the toast starts "Started with default settings. Your previous settings were saved as config.toml.broken-" and has **Reveal**; the config folder holds that file and no `config.toml`. The catalogue puts invisible direction marks (U+2068, U+2069) around the file name; they are counted in the report and left out of the comparison.
+  2. Add a row for one schema version more to the database's `refinery_schema_history`; start the app — wait: the screen, bound 60 s.
+     - Check 2.1 [D3, D4]: the heading is "This version is older than your data. Update Bitwire.", the only button is **Check for updates**, and no message id shows.
+     - Check 2.2 [D3]: **Check for updates** is off, or clicking it shows a result under the message within 8 s. On a build that gets no updates it is off, with "This build doesn't get updates.", as Settings → General's **Check now** is.
+     - Remove the row.
+  3. Set the database file's permissions to 000; start the app — wait: the screen, bound 60 s.
+     - Check 3.1 [D1, D4]: the heading is "Bitwire couldn't start the engine.", a cause is shown, the only button is **Restart engine**, and no message id shows.
+     - Set the permissions back to 600 and click **Restart engine** — wait: the main window connected, bound 30 s.
+     - Check 3.2 [D1]: it connects.
+- Stated gaps: **View log** (D1 names it; the screen has none and FEATURES does not say it is unbuilt: see the report); a found update and **Restart to update**; **Restore backup**, the managed policy, **Reveal data folder**, **Reinstall Bitwire**; three failed restarts in a row; the pseudo locales, which only a dev build has; macOS and Windows.
+

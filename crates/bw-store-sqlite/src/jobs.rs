@@ -62,7 +62,9 @@ pub fn put(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<u
     if updated > 0 {
         return Ok(updated);
     }
-    put_with(transaction, PUT_JOB, job)
+    let written = put_with(transaction, PUT_JOB, job)?;
+    crate::torrent_hashes::put(transaction, job)?;
+    Ok(written)
 }
 
 /// Runs `sql` with as many of `job`'s columns as it takes, numbered as in
@@ -118,6 +120,10 @@ pub fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
 
 /// The job a row holds, each text within its bound: a row stored before
 /// the bounds may hold one past them.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one line per field: the record has more fields than the limit has lines"
+)]
 fn stored_job(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
     Ok(JobRecord {
         id: parsed(row, 0, "job id", |text| text.parse().ok())?,
@@ -275,4 +281,15 @@ pub fn categorize_unsorted(connection: &mut Connection) -> rusqlite::Result<()> 
         }
     }
     transaction.commit()
+}
+
+/// Deletes the job and every row keyed by it; 1 when it was a private
+/// download.
+pub fn delete(transaction: &Transaction<'_>, id: JobId) -> rusqlite::Result<usize> {
+    let mut statement =
+        transaction.prepare_cached("DELETE FROM jobs WHERE id = ?1 RETURNING private_download")?;
+    let markers = statement.query_map([id.to_string()], |row| row.get::<_, i64>(0))?;
+    markers
+        .map(|marker| marker.map(|value| usize::from(value != 0)))
+        .sum()
 }

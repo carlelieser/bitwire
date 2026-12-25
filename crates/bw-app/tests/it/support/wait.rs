@@ -96,21 +96,34 @@ impl Watch {
 
     /// Looks with `look` now and after every change, until it finds
     /// something; `look` describes what it saw when it finds nothing.
-    pub async fn until<T>(&mut self, what: &str, mut look: impl AsyncFnMut() -> Result<T, String>) -> T {
+    pub async fn until<T>(&mut self, what: &str, look: impl AsyncFnMut() -> Result<T, String>) -> T {
+        self.until_within(what, usize::MAX, look).await
+    }
+
+    /// As [`Watch::until`], but gives up after `most` changes as well as
+    /// after [`PATIENCE`], so a wait that keeps seeing changes and never
+    /// what it waits for fails as soon as they run out.
+    pub async fn until_within<T>(
+        &mut self,
+        what: &str,
+        most: usize,
+        mut look: impl AsyncFnMut() -> Result<T, String>,
+    ) -> T {
         let mut seen = String::new();
         let search = async {
-            loop {
+            for _ in 0..=most {
                 self.mark_seen();
                 match look().await {
-                    Ok(found) => return found,
+                    Ok(found) => return Some(found),
                     Err(last) => seen = last,
                 }
                 self.changed().await;
             }
+            None
         };
-        match within(search).await {
+        match within(search).await.flatten() {
             Some(found) => found,
-            None => panic!("never saw {what}; last seen {seen}"),
+            None => panic!("never saw {what} within {most} changes; last seen {seen}"),
         }
     }
 

@@ -10,6 +10,10 @@ use crate::time::Timestamp;
 impl JobRecord {
     /// A queued job for `input` that has done nothing yet: no name, folder,
     /// options, or category, created at time zero, first in its queue.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one line per field: the record has more fields than the limit has lines"
+    )]
     pub fn queued(id: JobId, queue: QueueId, input: Locator) -> Self {
         Self {
             id,

@@ -43,6 +43,23 @@ pub fn serve_closing(data_dir: &Path) -> PathBuf {
     socket
 }
 
+/// Writes a token and a record of its socket in `data_dir`, welcomes each
+/// connection's hello, and closes the connection at the call after it.
+pub fn serve_dropping(data_dir: &Path) -> PathBuf {
+    let socket = record(data_dir, "t");
+    let listener = UnixListener::bind(&socket).expect("bind");
+    tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            let Some(hello) = request_on(&mut stream).await else {
+                continue;
+            };
+            reply_on(&mut stream, &welcome(&hello)).await;
+            drop(request_on(&mut stream).await);
+        }
+    });
+    socket
+}
+
 fn record(data_dir: &Path, token: &str) -> PathBuf {
     std::fs::create_dir_all(data_dir).expect("create data dir");
     std::fs::write(paths::token(data_dir), token).expect("write token");
@@ -53,25 +70,31 @@ fn record(data_dir: &Path, token: &str) -> PathBuf {
 }
 
 async fn answer_on(mut stream: UnixStream, data_dir: PathBuf, answer: Arc<Answer>) {
-    loop {
-        let mut header = [0; 4];
-        if stream.read_exact(&mut header).await.is_err() {
-            return;
-        }
-        let mut body = vec![0; frame_len(header).expect("a frame")];
-        stream.read_exact(&mut body).await.expect("a body");
-        let request: Request = serde_json::from_slice(&body).expect("a request");
+    while let Some(request) = request_on(&mut stream).await {
         let Some(response) = answer(&request, &data_dir) else {
             std::future::pending::<()>().await;
             return;
         };
-        let reply = serde_json::to_vec(&response).expect("a reply");
-        stream
-            .write_all(&frame_header(reply.len()).expect("a header"))
-            .await
-            .expect("write");
-        stream.write_all(&reply).await.expect("write");
+        reply_on(&mut stream, &response).await;
     }
+}
+
+/// The next request, or `None` once the client has closed the connection.
+async fn request_on(stream: &mut UnixStream) -> Option<Request> {
+    let mut header = [0; 4];
+    stream.read_exact(&mut header).await.ok()?;
+    let mut body = vec![0; frame_len(header).expect("a frame")];
+    stream.read_exact(&mut body).await.expect("a body");
+    Some(serde_json::from_slice(&body).expect("a request"))
+}
+
+async fn reply_on(stream: &mut UnixStream, response: &Response) {
+    let reply = serde_json::to_vec(response).expect("a reply");
+    stream
+        .write_all(&frame_header(reply.len()).expect("a header"))
+        .await
+        .expect("write");
+    stream.write_all(&reply).await.expect("write");
 }
 
 /// A hello the fake accepts.

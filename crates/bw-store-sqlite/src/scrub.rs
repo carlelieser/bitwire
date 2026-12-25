@@ -13,7 +13,7 @@ use bw_core::ports::{StateError, StateErrorKind};
 use rusqlite::Connection;
 
 use crate::codec::state_error;
-use crate::{kept_options, queries, search_index};
+use crate::{kept_options, search_index};
 
 /// The files SQLite may keep beside a database.
 const SIDE_FILES: [&str; 3] = ["-wal", "-shm", "-journal"];
@@ -92,7 +92,7 @@ fn delete_private(copy: &Path) -> rusqlite::Result<()> {
     if has_private_marker(&connection)? {
         // Every table keyed by job id goes with the row.
         connection.execute("DELETE FROM jobs WHERE private_download <> 0", [])?;
-        queries::merge_search_index(&connection)?;
+        search_index::merge(&connection)?;
         connection.execute_batch("VACUUM")?;
     }
     connection.close().map_err(|(_, error)| error)
@@ -163,3 +163,7 @@ fn io_error(operation: &str, path: &Path, error: io::Error) -> StateError {
     let message = format!("could not {operation} {}: {error}", path.display());
     StateError::new(StateErrorKind::Io, message)
 }
+
+#[cfg(test)]
+#[path = "scrub_tests.rs"]
+mod scrub_tests;

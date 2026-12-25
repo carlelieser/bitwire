@@ -153,6 +153,14 @@ contributors. APSL-2.0 is not accepted for a package yet (TODO, "Needs
 the maintainer"): no macOS package ships the feature until that is
 decided.
 
+The front end also bundles npm packages, which cargo-deny does not see. Only
+the package below is listed so far; the licences of the other bundled npm
+packages are not yet audited or listed (#392):
+
+| Component | License | Notice to carry | Packages |
+| --- | --- | --- | --- |
+| `@fluent/bundle` 0.19.1 (Mozilla) | Apache-2.0 | the Apache License 2.0 text; the package ships no `NOTICE` file | all |
+
 ## Still to do
 
 - Publishing the packages and feeds to GitHub releases from the workflow.

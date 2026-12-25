@@ -626,6 +626,11 @@ export interface ErrorData {
    */
   capability?: CapabilityName;
   /**
+   * `invalid_input`: which refusal it is, where the code alone does not
+   * say; front ends match it and word it themselves.
+   */
+  detail?: RefusalDetail;
+  /**
    * A probe that reached the source and failed.
    */
   error?: ErrorCause;
@@ -633,6 +638,11 @@ export interface ErrorData {
    * `invalid_input` and `invalid_params`: the parameter that was refused.
    */
   field?: ErrorField;
+  /**
+   * `invalid_input` with `detail` `torrents_unavailable`: the index of
+   * every magnet or `.torrent` input in the call, rising.
+   */
+  inputs?: number[];
   /**
    * `duplicate`: the job that already has the input.
    */
@@ -731,7 +741,7 @@ export interface ExtensionView {
  * What went wrong, beyond the kind, for a client to word the failure
  * itself (FEATURES §5 "Engine errors").
  */
-export type FailureDetail = "unresolved_host" | "untrusted_certificate" | "credentials_unavailable" | "credentials_unreadable" | "conflict_skip" | "conflict_fail" | "folder_in_the_way" | "sign_in_needed" | "sign_in_not_sent" | "sign_in_rejected" | "proxy_sign_in_needed";
+export type FailureDetail = "unresolved_host" | "untrusted_certificate" | "credentials_unavailable" | "credentials_unreadable" | "conflict_skip" | "conflict_fail" | "folder_in_the_way" | "file_in_the_way" | "names_exhausted" | "sign_in_needed" | "sign_in_not_sent" | "sign_in_rejected" | "proxy_sign_in_needed";
 
 /**
  * A field's value, as the add dialog sends it: `string`, `text`, `url`,
@@ -1722,6 +1732,11 @@ export interface QueueView {
 }
 
 /**
+ * Which `invalid_input` refusal it is, beyond the code.
+ */
+export type RefusalDetail = "torrents_unavailable";
+
+/**
  * What refused the batch of a `failed` job.
  */
 export type RefusedBy = "store" | "disk" | "engine";
@@ -2234,7 +2249,7 @@ export type StateGroup = "finished" | "unfinished";
 /**
  * What went wrong on disk; `NoSpace` pauses jobs with `disk_full`.
  */
-export type StorageErrorKind = "no_space" | "permission_denied" | "not_found" | "unknown_part" | "other" | "already_exists" | "is_folder";
+export type StorageErrorKind = "no_space" | "permission_denied" | "not_found" | "unknown_part" | "other" | "already_exists" | "is_folder" | "part_linked" | "not_empty";
 
 /**
  * A failure on disk as a client is told it: what went wrong, and the
