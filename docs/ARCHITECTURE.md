@@ -3220,6 +3220,31 @@ deltas rather than full snapshots:
   duration.
 - The shell connects to the engine with `bw-rpc-client`; the web view talks
   only to the shell through Tauri commands, never directly to the socket.
+- Connection generations (#373). The shell numbers each engine connection
+  it opens, its generation: 1 for the first in each run of the shell and
+  one more for each after it, so a number never repeats or goes back; a
+  start that fails numbers nothing. `engine_connect`, `engine_restart`, and
+  each `connected` change give it beside the engine's hello, as
+  `generation`. Every failed `engine_call` carries the generation of the
+  connection it was sent on, taken when the call took the session's
+  client, never when it failed. A call made while no session is open fails
+  `notConnected` at once, as before, with the generation of the last
+  connection opened (0 before the first); one made while a session opens
+  waits for it and is sent on it. A new connection is announced only once
+  every call sent on an older one has failed: one whose connection broke
+  with that connection's `closed` cause, and one still waiting for its
+  reply as `closed` with the cause `connection aborted`, though the engine
+  may have carried it out. The UI may see a reconnection before a failure of a call sent on the old connection; both carry the connection's generation.
+  Each window's transport keeps the newest generation it has been told of,
+  by an answer or a change, never an older one after it, and a `LinkError`
+  of a call sent on an older one is stale (`isStale`): lost with that
+  connection, never a failure of the one the window has now. A consumer
+  that keeps calls in flight keys them by item and generation: the add
+  dialog's duplicate check asks again, on the engine's return, a row whose
+  ask is out on an older connection, unless a newer ask for that row is
+  out, and an ask on an older connection settles neither the alert nor its
+  retry; the job list loads again at once, showing no failure, when a load
+  fails stale.
 - The front end reaches the engine through an `EngineTransport` interface
   with two implementations: Tauri commands (desktop, mobile) and WebSocket
   (web UI). No other code differs between the builds (ADR-0008).
