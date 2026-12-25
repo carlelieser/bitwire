@@ -252,13 +252,25 @@ impl Engine {
 
     /// Stops accepting connections, checkpoints and closes every running
     /// job, and releases the data folder.
-    pub async fn shutdown(self) {
+    pub async fn shutdown(mut self) {
+        self.stop_serving().await;
+        self.app.stop().await;
+    }
+
+    /// As [`Engine::shutdown`], for an exit forced by a signal or by the
+    /// system: an owed scrub is left to the next start (ARCHITECTURE §7.3).
+    pub async fn shutdown_forced(mut self) {
+        self.stop_serving().await;
+        self.app.stop_forced().await;
+    }
+
+    /// Stops the server and the plugins; the data folder stays held.
+    async fn stop_serving(&mut self) {
         self.shutdown.send_replace(true);
-        let _ = self.server.await;
-        if let Some(plugins) = self.plugins {
+        let _ = (&mut self.server).await;
+        if let Some(plugins) = self.plugins.take() {
             plugins.stop().await;
         }
-        self.app.stop().await;
     }
 }
 
