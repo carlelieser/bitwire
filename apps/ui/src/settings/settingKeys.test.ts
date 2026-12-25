@@ -24,9 +24,9 @@ describe("every setting the engine keeps", () => {
       expect(text, `${shape}`).not.toMatch(/\b[a-z]+\.[a-z_]+\b(?= )/);
       const label = settingLabel(key);
       if (key === "storage.default_dir" && shape === "field") {
-        expect(text).toBe("Bitwire couldn't use that folder: \u2068cannot be that\u2069.");
+        expect(text).toBe("Bitwire couldn't use that folder: cannot be that.");
       } else if (label !== undefined) {
-        expect(text).toBe(`Bitwire couldn't save \u2068${label}\u2069: \u2068cannot be that\u2069.`);
+        expect(text).toBe(`Bitwire couldn't save ${label}: cannot be that.`);
       } else {
         expect(text).toBe("cannot be that.");
       }

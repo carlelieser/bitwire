@@ -109,8 +109,9 @@ impl Engine {
     /// first one's bound and returns with it. A retention pass under way
     /// ends once the job it is removing is gone, and is awaited; then the
     /// wall clock is taken in, so the run's running time to its end counts
-    /// toward a reading watched (FEATURES F-3.4). An owed scrub is tried
-    /// again (ARCHITECTURE §7.3).
+    /// toward a reading watched (FEATURES F-3.4). A scrub the store's mark
+    /// says is owed runs, within its checkpoint's retries (ARCHITECTURE
+    /// §7.3).
     pub async fn stop(&self) {
         self.stop_as(Exit::Clean).await;
     }
@@ -145,7 +146,7 @@ impl Engine {
         self.note_the_time().await;
         drop(pass);
         if exit == Exit::Clean {
-            link_logins::scrub::retry(&self.core.shared).await;
+            link_logins::scrub::at_exit(&self.core.shared).await;
         }
         // A job that is not logged as stopped reads as interrupted at the
         // next start, which is what a crash leaves.

@@ -177,12 +177,12 @@ impl Run {
     }
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn a_policy_manual_mode_without_a_host_fails_a_download_without_connecting() {
     Run::closed_download(manual_by_policy(), Arc::default()).await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn a_policy_manual_mode_with_a_stored_host_alone_fails_a_download_without_connecting() {
     let state = Arc::new(MemoryState::default());
     let host = StateWrite::PutSetting {
@@ -194,7 +194,7 @@ async fn a_policy_manual_mode_with_a_stored_host_alone_fails_a_download_without_
     Run::closed_download(manual_by_policy(), state).await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn a_variable_manual_mode_without_a_host_fails_a_download_without_connecting() {
     let layers = Layers {
         environment: vec![("BITWIRE_PROXY_MODE".to_owned(), OsString::from("manual"))],
@@ -204,7 +204,7 @@ async fn a_variable_manual_mode_without_a_host_fails_a_download_without_connecti
     Run::closed_download(layers, Arc::default()).await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn once_a_host_and_port_are_set_the_next_attempt_goes_through_the_proxy() {
     let run = Run::start(manual_by_policy(), Arc::default(), 10).await;
     let upstream = run.server.url(PATH).socket_addrs(|| None).expect("an address")[0];

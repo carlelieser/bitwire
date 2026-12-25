@@ -19,11 +19,11 @@ describe("the words for a refused folder, from the rule alone", () => {
 
   it("any other rule reads with the engine's reason, key and closing period taken out", () => {
     const backup = refusal({ kind: "invalid_input", field: "directory", rule: { name: "backupDisk" } as never }, "storage.default_dir is a backup disk.");
-    expect(folderWords(backup)).toBe("Bitwire couldn't use that folder: \u2068is a backup disk\u2069.");
+    expect(folderWords(backup)).toBe("Bitwire couldn't use that folder: is a backup disk.");
   });
 
   it("a refusal of the download folder with no rule is worded with the reason, without the key", () => {
-    expect(folderWords(refusal({ kind: "invalid_input", field: "storage.default_dir" }, "storage.default_dir is odd"))).toBe("Bitwire couldn't use that folder: \u2068is odd\u2069.");
+    expect(folderWords(refusal({ kind: "invalid_input", field: "storage.default_dir" }, "storage.default_dir is odd"))).toBe("Bitwire couldn't use that folder: is odd.");
   });
 
   it("is nothing for a refusal that is no folder's, or one that is not the engine's", () => {
@@ -40,8 +40,8 @@ describe("the words for a refused change that held the download folder", () => {
   });
 
   it("gives the engine's reason, in words about the folder, for a refusal that is no rule's", () => {
-    expect(folderRefusal(refusal({ kind: "storage" }, "the disk is gone"))).toBe("Bitwire couldn't use that folder: \u2068the disk is gone\u2069.");
-    expect(folderRefusal(refusal({ kind: "storage" }, "the disk is gone."))).toBe("Bitwire couldn't use that folder: \u2068the disk is gone\u2069.");
+    expect(folderRefusal(refusal({ kind: "storage" }, "the disk is gone"))).toBe("Bitwire couldn't use that folder: the disk is gone.");
+    expect(folderRefusal(refusal({ kind: "storage" }, "the disk is gone."))).toBe("Bitwire couldn't use that folder: the disk is gone.");
   });
 
   it("leaves a locked setting and what is not the engine's to others", () => {

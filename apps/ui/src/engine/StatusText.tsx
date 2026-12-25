@@ -1,6 +1,7 @@
 import { Match, Switch } from "solid-js";
 
-import { message } from "../i18n";
+import { Prose } from "../components";
+import { message, sentence } from "../i18n";
 import type { Connection } from "./connection";
 
 /** The status bar's words for the connection. */
@@ -12,7 +13,7 @@ export function StatusText(props: { connection: Connection }) {
         {(connected) => {
           const info = () => (connected() as Extract<Connection, { kind: "connected" }>).info;
           return (
-            <span class="numeric">{message("engine-status-connected", { engine: info().engine, api: String(info().apiVersion) })}</span>
+            <span class="numeric">{<Prose text={sentence("engine-status-connected", { engine: info().engine, api: String(info().apiVersion) })} />}</span>
           );
         }}
       </Match>

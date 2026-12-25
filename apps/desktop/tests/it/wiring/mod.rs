@@ -7,6 +7,7 @@
 //! assertion instead of leaving the test waiting.
 
 mod added;
+mod installing;
 mod limits;
 mod limits_paused;
 mod logged_lines;

@@ -24,6 +24,6 @@ describe("a value on its own", () => {
     ));
 
     expect(container.querySelector("b, i")).toBeNull();
-    expect(container.textContent).toBe("<b>name</b> Started with default settings. Your previous settings were saved as \u2068<i>x</i>.toml\u2069.");
+    expect(container.textContent).toBe("<b>name</b> Started with default settings. Your previous settings were saved as <i>x</i>.toml.");
   });
 });

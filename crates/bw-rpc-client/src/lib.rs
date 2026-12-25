@@ -134,10 +134,11 @@ impl Client {
         Ok(Self::over(connection))
     }
 
-    /// Whether the connection has closed: its reader has ended, and every
-    /// call on it fails.
+    /// Whether the connection has closed: its reader has ended, for any
+    /// reason, and every call on it fails. True by the time a call is told
+    /// why it closed.
     pub fn is_closed(&self) -> bool {
-        self.reading.is_finished()
+        self.inbox.is_closed()
     }
 
     /// A client on an already-open connection, such as an in-memory pipe.

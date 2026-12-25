@@ -7,7 +7,7 @@ use bw_core::ports::{StateErrorKind, StorageErrorKind};
 /// Every storage kind; a new one fails to compile here until it is listed.
 fn every_storage_kind() -> Vec<StorageErrorKind> {
     use StorageErrorKind::{
-        AlreadyExists, IsFolder, NoSpace, NotADirectory, NotEmpty, NotFound, Other, PartLinked,
+        AlreadyExists, Io, IsFolder, NoSpace, NotADirectory, NotEmpty, NotFound, Other, PartLinked,
         PermissionDenied, UnknownPart,
     };
     let every = [
@@ -19,13 +19,14 @@ fn every_storage_kind() -> Vec<StorageErrorKind> {
         UnknownPart,
         PartLinked,
         NotEmpty,
+        Io,
         NotADirectory,
         Other,
     ];
     for kind in every {
         match kind {
             NoSpace | PermissionDenied | NotFound | AlreadyExists | IsFolder | UnknownPart | PartLinked
-            | NotEmpty | NotADirectory | Other => {}
+            | NotEmpty | Io | NotADirectory | Other => {}
         }
     }
     every.to_vec()

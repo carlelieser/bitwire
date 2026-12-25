@@ -1,7 +1,9 @@
 //! The real store, whose checkpoints, purges and backup scrubs a test can
 //! make fail, as another program reading the database or a full disk
-//! would. Everything else goes to the store as it is.
+//! would, and whose commits' checkpoints it can report as busy or failed.
+//! Everything else goes to the store as it is.
 
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use async_trait::async_trait;
@@ -10,9 +12,9 @@ use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::locator::Locator;
 use bw_core::log::JobLog;
 use bw_core::ports::{
-    Ageing, FoundJobs, HistoryCut, HistoryEntry, HostProfile, JobBelongings, JobCounts, JobCursor, JobMatch,
-    JobPage, JobQuery, JobRecord, QueueRecord, RemovalWork, ResourceRecord, SealedContext, StateError,
-    StateErrorKind, StatePort, StateWrite,
+    Ageing, Checkpoint, Committed, FoundJobs, HistoryCut, HistoryEntry, HostProfile, JobBelongings,
+    JobCounts, JobCursor, JobMatch, JobPage, JobQuery, JobRecord, QueueRecord, RemovalWork, ResourceRecord,
+    SealedContext, StateError, StateErrorKind, StatePort, StateWrite,
 };
 use bw_core::response::ProbeResponse;
 use bw_core::time::Timestamp;
@@ -24,6 +26,7 @@ pub struct FlakyStore {
     failing_checkpoints: AtomicUsize,
     is_purge_failing: AtomicBool,
     is_scrub_failing: AtomicBool,
+    reported_checkpoint: Mutex<Option<Checkpoint>>,
 }
 
 impl FlakyStore {
@@ -33,7 +36,15 @@ impl FlakyStore {
             failing_checkpoints: AtomicUsize::new(0),
             is_purge_failing: AtomicBool::new(false),
             is_scrub_failing: AtomicBool::new(false),
+            reported_checkpoint: Mutex::new(None),
         }
+    }
+
+    /// Reports `checkpoint` for each commit whose checkpoint ran, as a
+    /// reader holding the log or a failing disk would leave it; the
+    /// commit itself is stored as it is.
+    pub fn report_checkpoints(&self, checkpoint: Checkpoint) {
+        *self.reported_checkpoint.lock().expect("reported") = Some(checkpoint);
     }
 
     /// Fails the next `count` checkpoints; `usize::MAX`, every one.
@@ -84,8 +95,13 @@ impl StatePort for FlakyStore {
         self.inner.scrub_backups().await
     }
 
-    async fn commit(&self, writes: Vec<StateWrite>) -> Result<(), StateError> {
-        self.inner.commit(writes).await
+    async fn commit(&self, writes: Vec<StateWrite>) -> Result<Committed, StateError> {
+        let committed = self.inner.commit(writes).await?;
+        let reported = *self.reported_checkpoint.lock().expect("reported");
+        match reported {
+            Some(checkpoint) if committed.checkpoint != Checkpoint::NotNeeded => Ok(Committed { checkpoint }),
+            _ => Ok(committed),
+        }
     }
 
     async fn queues(&self) -> Result<Vec<QueueRecord>, StateError> {

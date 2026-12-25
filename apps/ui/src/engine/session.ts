@@ -4,7 +4,7 @@
 import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 
 import { toasts, type ToastQueue } from "../components/toasts";
-import { message } from "../i18n";
+import { sentence } from "../i18n";
 import { connect, failureOf, type Connection } from "./connection";
 import { withoutStop } from "./errors";
 import { startReconnecting } from "./reconnect";
@@ -19,7 +19,7 @@ import type { EngineTransport } from "./transport";
 function restartFailed(error: unknown, queue: ToastQueue): void {
   const failure = failureOf(error);
   if (failure.reason === "notStopped") {
-    queue.show({ message: message("engine-restart-not-stopped", { reason: withoutStop(failure.cause) }) });
+    queue.show({ message: sentence("engine-restart-not-stopped", { reason: withoutStop(failure.cause) }) });
   }
 }
 
@@ -33,8 +33,14 @@ export function createConnection(transport: EngineTransport, queue: ToastQueue =
       onCleanup(startReconnecting(transport, setConnection));
     }
   });
+  /** The number of the last connection this window joined, 0 before the first: what the engine owns is read again when it changes (#441). */
+  const generation = createMemo<number>((previous) => {
+    const current = connection();
+    return current.kind === "connected" ? current.info.generation : previous;
+  }, 0);
   return {
     connection,
+    generation,
     isConnected: () => connection().kind === "connected",
     /** The outcome arrives as a change, like one from another window. */
     restart: () => void transport.restart().catch((error: unknown) => restartFailed(error, queue)),

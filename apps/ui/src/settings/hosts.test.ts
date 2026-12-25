@@ -89,7 +89,7 @@ describe("insecure hosts", () => {
     const refusal = await editor.add("999.1.1.1");
 
     expect(editor.text()).toBe("999.1.1.1");
-    expect(refusal).toBe("Bitwire couldn't save \u2068Skip certificate checks for\u2069: \u2068entry 1 is not a host name or IP address\u2069.");
+    expect(refusal).toBe("Bitwire couldn't save Skip certificate checks for: entry 1 is not a host name or IP address.");
     expect(editor.problem()).toBeUndefined();
   });
 

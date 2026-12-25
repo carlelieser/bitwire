@@ -229,6 +229,9 @@ pub enum StorageErrorKind {
     NotEmpty,
     /// A file, not a folder, is where a folder was asked for.
     NotADirectory,
+    /// Reading or writing the disk failed, as a store's I/O error or full
+    /// disk does (SQLite's `SQLITE_IOERR*` and `SQLITE_FULL`).
+    Io,
     Other,
 }
 
@@ -245,6 +248,7 @@ impl StorageErrorKind {
             Self::PartLinked => "part_linked",
             Self::NotEmpty => "not_empty",
             Self::NotADirectory => "not_a_directory",
+            Self::Io => "io",
             Self::Other => "other",
         }
     }

@@ -4,7 +4,7 @@
 
 import type { ToastQueue, ToastSpec } from "../components/toasts";
 import { isOutcomeUnknown } from "../engine/errors";
-import { message } from "../i18n";
+import { joinWords, sentence, type Words } from "../i18n";
 import { type Lost, LostRun } from "./chunked";
 
 /** What the action would have done, one message each. */
@@ -24,20 +24,20 @@ export interface JobsAction {
 }
 
 /** What the toast says of the lost call; with no ids, or one whose name is gone, it says only that it can't tell. */
-function lostText(action: JobsAction): string {
+function lostText(action: JobsAction): Words {
   const only = action.ids.length === 1 ? action.ids[0] : undefined;
   const name = only === undefined ? undefined : action.nameOf?.(only);
   if (action.done === undefined || action.ids.length === 0 || (only !== undefined && name === undefined)) {
-    return message("engine-unknown-outcome");
+    return sentence("engine-unknown-outcome");
   }
-  return name === undefined ? message(`jobs-unknown-${action.done}`, { count: action.ids.length }) : message(`jobs-unknown-${action.done}-named`, { name });
+  return name === undefined ? sentence(`jobs-unknown-${action.done}`, { count: action.ids.length }) : sentence(`jobs-unknown-${action.done}-named`, { name });
 }
 
 /** The lost call's text, then the jobs never sent, which were certainly not done. */
-function text(action: JobsAction): string {
+function text(action: JobsAction): Words {
   const lost = lostText(action);
   const unsent = action.unsent ?? 0;
-  return action.done === undefined || unsent === 0 ? lost : `${lost} ${message(`jobs-unsent-${action.done}`, { count: unsent })}`;
+  return action.done === undefined || unsent === 0 ? lost : joinWords(lost, sentence(`jobs-unsent-${action.done}`, { count: unsent }));
 }
 
 /** The warning toast for an action whose outcome is unknown; `undefined` when `error` is any other failure. */

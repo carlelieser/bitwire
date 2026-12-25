@@ -3,7 +3,7 @@
 // actions. A window without a provider, and one whose gateway has no
 // plugins, shows nothing of them.
 
-import { createContext, createSignal, type JSX, onCleanup, Show, useContext } from "solid-js";
+import { type Accessor, createContext, createEffect, createSignal, type JSX, on, onCleanup, Show, useContext } from "solid-js";
 
 import { toasts } from "../components";
 import { BROWSER_SCHEDULER, type Scheduler } from "../engine/scheduler";
@@ -41,6 +41,8 @@ export interface PluginsOptions {
   ports?: WindowPorts;
   /** The window's jobs, which a sign-in from a failed download retries. */
   jobs?: SignInJobs;
+  /** The engine connection's number: each new one reads the list again, since plugins may have changed while it was down (#441). */
+  generation?: Accessor<number>;
 }
 
 /** Follows the gateway's list for as long as the owner lives. */
@@ -50,6 +52,10 @@ export function createPlugins(options: PluginsOptions): Plugins {
   onCleanup(contributions.subscribe(() => setView(contributions.view)));
   contributions.start();
   onCleanup(() => contributions.stop());
+  const generation = options.generation;
+  if (generation !== undefined && options.gateway.isAvailable) {
+    createEffect(on(generation, () => contributions.reload(), { defer: true }));
+  }
   const runner = new PluginRunner({
     gateway: options.gateway,
     contributions,
@@ -66,6 +72,7 @@ export interface PluginsProviderProps {
   scheduler?: Scheduler;
   ports?: WindowPorts;
   jobs?: SignInJobs;
+  generation?: Accessor<number>;
   children: JSX.Element;
 }
 
@@ -75,6 +82,7 @@ export function PluginsProvider(props: PluginsProviderProps) {
     ...(props.scheduler === undefined ? {} : { scheduler: props.scheduler }),
     ...(props.ports === undefined ? {} : { ports: props.ports }),
     ...(props.jobs === undefined ? {} : { jobs: props.jobs }),
+    ...(props.generation === undefined ? {} : { generation: props.generation }),
   });
   return (
     <PluginsContext.Provider value={plugins}>

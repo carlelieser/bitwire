@@ -3,12 +3,14 @@
 // never pushes out one with an action (Undo, Download): it waits, at most
 // three wait, and a fourth drops the oldest waiting one (P-135).
 
+import type { Words } from "../i18n";
+
 export const TOAST_MS = 5000;
 export const MAX_TOASTS = 3;
 
 export interface ToastSpec {
   /** The exact text from the screen's spec. */
-  message: string;
+  message: Words;
   /** At most one (DESIGN §4.3). */
   action?: { label: string; onClick: () => void };
   /** A warning, as an action the engine may or may not have done (P-122); plain otherwise. */

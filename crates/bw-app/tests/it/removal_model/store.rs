@@ -5,7 +5,7 @@
 use std::sync::{Arc, Mutex};
 
 use bw_core::ids::JobId;
-use bw_core::ports::{StateError, StateErrorKind, StatePort, StateWrite};
+use bw_core::ports::{Committed, StateError, StateErrorKind, StatePort, StateWrite};
 use bw_testkit::fakes::MemoryState;
 
 use super::fence::{Fence, Gate, Gates};
@@ -58,7 +58,7 @@ pub struct ModelStore {
 }
 
 impl ModelStore {
-    pub(super) async fn commit_now(&self, writes: Vec<StateWrite>) -> Result<(), StateError> {
+    pub(super) async fn commit_now(&self, writes: Vec<StateWrite>) -> Result<Committed, StateError> {
         let is_batch = writes
             .iter()
             .any(|write| matches!(write, StateWrite::DeleteJob(_) | StateWrite::PutLog { .. }));
@@ -78,7 +78,7 @@ impl ModelStore {
         let is_removal = writes
             .iter()
             .any(|write| matches!(write, StateWrite::DeleteJob(_)));
-        self.shared.inner.commit(writes.clone()).await?;
+        let committed = self.shared.inner.commit(writes.clone()).await?;
         self.shared.ledger.note(Entry::Tx {
             writes,
             is_refused: false,
@@ -89,7 +89,7 @@ impl ModelStore {
             self.shared.gates.pass(Gate::AfterRemoval, held).await;
         }
         self.fence.still().await;
-        Ok(())
+        Ok(committed)
     }
 
     /// A read of the jobs of `ids`, held when a gate waits for one of them.

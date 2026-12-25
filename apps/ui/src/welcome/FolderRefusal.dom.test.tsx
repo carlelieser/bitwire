@@ -15,7 +15,6 @@ import { BUILT_STEPS } from "./steps";
 const THREE_STEPS: readonly WelcomeStepSpec[] = [...BUILT_STEPS, { id: "later", title: () => "A later step", name: () => "A later step", Content: () => <p>later</p>, hasSkip: true }];
 const refuse = (engine: FakeEngine, data: ErrorData, text: string) => (engine.settingsPatch = () => Promise.reject(new EngineError({ code: 1104, message: text, data })));
 const FOLDER_DATA: ErrorData = { kind: "invalid_input", field: "storage.default_dir", path: "storage.default_dir", rule: { name: "notFound" } };
-const isolated =(text: string) => `\u2068${text}\u2069`;
 const folderField = () => screen.getByLabelText("Download folder");
 
 describe("a refusal of a write holding the folder that is not the folder's", () => {
@@ -32,7 +31,7 @@ describe("a refusal of a write holding the folder that is not the folder's", () 
     await press("Done");
 
     const alerts = screen.getAllByRole("alert");
-    expect(alerts.map((alert) => alert.textContent)).toEqual([`Bitwire couldn't save your setup: ${isolated(reason)}.Setup will show again the next time Bitwire starts.`]);
+    expect(alerts.map((alert) => alert.textContent)).toEqual([`Bitwire couldn't save your setup: ${reason}.Setup will show again the next time Bitwire starts.`]);
     expect(alerts[0]?.closest(".welcome-refused")).not.toBeNull();
     expect(folderField().getAttribute("aria-describedby")).toBeNull();
     expect(document.activeElement).not.toBe(folderField());
@@ -50,7 +49,7 @@ describe("a refusal of a write holding the folder that is not the folder's", () 
     await press("Done");
 
     expect(screen.getByRole("alert").closest(".welcome-refused")).not.toBeNull();
-    expect(screen.getByRole("alert").textContent).toContain(`${isolated("Enter a whole number from 1 to 32")}.Setup`);
+    expect(screen.getByRole("alert").textContent).toContain(`Enter a whole number from 1 to 32.Setup`);
     expect(folderField().getAttribute("aria-describedby")).toBeNull();
   });
 

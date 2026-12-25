@@ -51,3 +51,33 @@ async fn a_command_line_that_is_not_one_is_a_usage_error_and_help_succeeds() {
     assert!(help.out.contains("except the category lists"), "{}", help.out);
     assert!(help.out.contains("Examples:"), "{}", help.out);
 }
+
+/// P-125 item 3: text that leaves Bitwire as plain text, here the program's help, version and
+/// errors, never carries a direction mark (U+2066 to U+2069, U+200E, U+200F).
+#[test]
+fn the_programs_text_carries_no_direction_marks() {
+    let marks = |text: &str| {
+        text.chars()
+            .any(|c| matches!(c, '\u{2066}'..='\u{2069}' | '\u{200e}' | '\u{200f}'))
+    };
+    let runs: [&[&str]; 6] = [
+        &["--help"],
+        &["--version"],
+        &["add", "--help"],
+        &["config", "reset", "--help"],
+        &["ls", "--help"],
+        &["config", "get", "connections.per_jobs", "--no-spawn"],
+    ];
+
+    for args in runs {
+        let output = bitwire().args(args).output().expect("run bitwire");
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+
+        assert!(!text.is_empty(), "{args:?} printed nothing");
+        assert!(!marks(&text), "{args:?} printed a direction mark: {text}");
+    }
+}

@@ -23,6 +23,7 @@ mod plugin_migration;
 mod plugins;
 mod purge;
 mod schema_history;
+mod scrub_mark;
 mod search_agreement;
 mod search_index;
 mod search_migration;
