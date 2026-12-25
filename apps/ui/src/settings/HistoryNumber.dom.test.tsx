@@ -1,5 +1,5 @@
 import { screen, within } from "@solidjs/testing-library";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { asked, field, flush, kept, open, pick, trigger } from "../testing/keepHistorySession";
 
@@ -103,17 +103,21 @@ describe("the Keep history number field", () => {
     expect(screen.queryByRole("spinbutton")).toBeNull();
   });
 
-  it("saves an unsaved edit as the field is left for a + button, which then steps the text beyond it", async () => {
+  it("steps five times from the number shown on five clicks of −, then asks once about the shown number on Enter", async () => {
     const session = await open("history-retention-stored");
-    await session.user.clear(field("Days to keep"));
-    await session.user.type(field("Days to keep"), "399");
 
-    await session.user.click(screen.getByRole("button", { name: "Increase Days to keep" }));
+    for (let click = 0; click < 5; click++) {
+      await session.user.click(screen.getByRole("button", { name: "Decrease Days to keep" }));
+    }
     await flush();
 
+    expect(field("Days to keep").value).toBe("395");
+    expect(session.count).not.toHaveBeenCalled();
+    await session.user.keyboard("{Enter}");
+    await flush();
+    vi.advanceTimersByTime(250);
     expect(session.count).toHaveBeenCalledTimes(1);
-    expect(session.count).toHaveBeenCalledWith({ retention: "399d" });
-    expect(within(asked() as HTMLElement).getByRole("heading").textContent).toBe("Remove downloads older than 399 days from history?");
-    expect(field("Days to keep").value).toBe("400");
+    expect(session.count).toHaveBeenCalledWith({ retention: "395d" });
+    expect(within(asked() as HTMLElement).getByRole("heading").textContent).toBe("Remove downloads older than 395 days from history?");
   });
 });

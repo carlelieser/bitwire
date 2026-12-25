@@ -45,14 +45,22 @@ to `qa-base`.
     and closes the window"; "**Custom…** is the one checked while the
     limit in effect is none of the presets."
   - D9 §F-5.1 Status bar: "is disabled while the engine is away"
+  - D10 §F-5.2: "`bitwire limit 10M              # global`"
+  - D11 §5 Settings: "The scheduler is not built yet"
+  - D12 PM, for PR #513: QA drives the real app on screen; a step the real
+    tray menu could not be opened for is scored not verified on screen
 - Preconditions: `qa-base`; a new data folder; the app launched.
 - Fixtures: FX-LARGE.
 - Method: clicks on the window's elements go through WebDriver; typing,
-  Enter, Esc and the arrow keys are the hypervisor's real keyboard. The
-  tray menu is read over D-Bus (`com.canonical.dbusmenu` `GetLayout`) and
-  an item is chosen with the `Event` "clicked" message the desktop sends
-  for a click, because the guest's top bar does not open Bitwire's menu
-  for the hypervisor's pointer (QA-RES-01's screenshots). A rate is the
+  Enter, Esc and the arrow keys are the hypervisor's real keyboard. Each
+  tray step first opens the real menu with one right click on Bitwire's
+  icon and the Speed limit submenu with a click on its row, and clicks
+  the real row; GNOME is known to have opened it when it sends the app
+  `AboutToShow` or an "opened" event within 2 s. When it does not, the
+  step chooses the item with the `Event` "clicked" message a click sends
+  and says it is not verified on screen (check 3.6). Whether or not it
+  opened, the menu is read over D-Bus (`com.canonical.dbusmenu`
+  `GetLayout`) for the timing, about every 85–100 ms. A rate is the
   difference of two engine readings of the job's bytes, each timed at the
   middle of its call, over the window named.
 - Steps:
@@ -88,25 +96,39 @@ to `qa-base`.
      10 s.
      - Check 2.3 [D6, D3]: the control reads `Speed limit: 1 MB/s` within
        1 s; the rate is 0.97–1.03 MB/s.
-  9. Read the tray menu; choose 10 MB/s in it; read it again.
+  9. Open the tray menu and its Speed limit submenu; picture it; choose
+     10 MB/s; reopen and picture it.
      - Check 3.1 [D7]: the Speed limit submenu lists Unlimited, 1 MB/s,
        5 MB/s, 10 MB/s, Custom…; only 1 MB/s is checked.
      - Check 3.2 [D7, D3]: the status bar reads `Speed limit: 10 MB/s`
-       within 1 s of the event being sent; the tray menu, read from the
-       moment the status bar changed and for 2 s after, has only 10 MB/s
-       checked in its first reading, begun within 100 ms, and never two
-       limits checked (P-123). Every reading is reported with its time.
+       within 1 s of the click; the tray menu, read from the click for
+       2 s, has only 10 MB/s checked within 100 ms of it and never two
+       checked after that; two before it are accepted (P-123 as P-133
+       amends it). When the first reading already has only 10 MB/s but
+       ends after 100 ms and none shows two, the check is UNCLEAR: one
+       read takes about 85 ms, so a settle inside 100 ms cannot be told.
   10. Choose Custom… in the tray; in its window type `2.5`, press Enter;
-      read the tray menu.
+      reopen and picture the menu.
       - Check 3.3 [D8]: a window opens whose page is 360 × 230, holding
         `10` and MB/s; Enter closes it; the status bar reads
-        `Speed limit: 2.5 MB/s` within 1 s; the tray menu, read as in 3.2,
-        has only Custom… checked within 100 ms and never two checked.
+        `Speed limit: 2.5 MB/s` within 1 s; the tray menu, read from the
+        status bar's change for 2 s, has only Custom… checked within
+        100 ms and never two checked (a change from elsewhere, P-133).
+        GNOME closes the menu at any click or key outside it, so it is
+        pictured after, not during.
+  10a. Open the submenu and picture it; run `bitwire limit 5M`; picture
+       the open menu at once and again; close it.
+      - Check 3.4 [D7, D10]: the status bar reads `Speed limit: 5 MB/s`
+        within 1 s of the command's return; the menu, read from then for
+        2 s, has only 5 MB/s checked within 100 ms and never two checked.
+      - Check 3.5 [D11]: a limit changed by a schedule never shows two
+        checked. NOT BUILT while the scheduler is not built.
+      - Check 3.6 [D7, D12]: at 3.1 to 3.4 the real menu opened with one
+        right click, and the pictures show the checked item.
   11. Kill the engine (`kill -KILL`); read the control while the
       engine-stopped banner shows, bound 2 s.
       - Check 4.1 [D9]: the control is disabled.
 - Goal: every check passes.
-- Not covered: the native menu drawn by the shell (the check following a
-  click, the refresh while it is open); the Custom… window's place and
+- Not covered: the Custom… window's place and
   whether it is in front; the 10 MB/s figure itself on a guest whose link
   is slower than that; per-queue and per-job limits; upload limits.

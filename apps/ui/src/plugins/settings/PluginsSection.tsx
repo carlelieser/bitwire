@@ -4,16 +4,18 @@
 import { createMemo, createSignal, Show } from "solid-js";
 
 import { toasts } from "../../components";
+import type { Words } from "../../i18n";
 import { usePlugins } from "../context";
+import type { FolderPicker, Picked } from "../../shell";
 import { createToggle, PluginList } from "./PluginList";
 import { PluginPage } from "./PluginPage";
 
 export interface PluginsSectionProps {
-  choosePackage: () => Promise<string | null>;
-  chooseFolder?: (current: string) => Promise<string | null>;
+  choosePackage: () => Promise<Picked | null>;
+  chooseFolder?: FolderPicker;
 }
 
-const toast = (message: string) => void toasts.show({ message });
+const toast = (message: Words) => void toasts.show({ message });
 
 export function PluginsSection(props: PluginsSectionProps) {
   const plugins = usePlugins();

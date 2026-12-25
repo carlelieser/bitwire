@@ -1,9 +1,9 @@
 use std::fmt;
 
 use bw_core::add_key::KeyRefusal;
-use bw_core::api::ConnectionLimit;
 use bw_core::api::job::JobState;
 use bw_core::api::settings::SettingLayer;
+use bw_core::api::{ConnectionLimit, ErrorField};
 use bw_core::category::CategoryRefusal;
 use bw_core::ids::{JobId, QueueId, RemovalId};
 use bw_core::job::State;
@@ -20,8 +20,11 @@ use bw_core::time::Timestamp;
 
 use crate::torrent::TorrentRefusal;
 
+mod folder;
 mod kind;
 mod unsupported;
+
+pub use folder::FolderRefusal;
 
 /// Why a use case was refused or could not run. `Display` is the reason
 /// alone, for people: the kind travels as the variant, and on the wire as
@@ -40,10 +43,15 @@ pub enum AppError {
     },
     /// The input or folder cannot be downloaded, with the reason.
     InvalidInput(String),
+    /// A folder that is not a full path, is missing, is a file, or cannot
+    /// be written to, with the rule it breaks.
+    Folder(FolderRefusal),
     /// A request option the job could not send.
     RequestOption(RequestRefusal),
     /// A link or folder longer than a job's may be.
     TooLong(TooLong),
+    /// The folder `field` names is not valid Unicode (#598).
+    FolderNotUnicode(ErrorField),
     /// A new job's file path, its folder and name together, is longer than
     /// a job's folder may be; `row` is the job's place in an add of several.
     PathTooLong {
@@ -157,11 +165,7 @@ impl fmt::Display for AppError {
             Self::UnknownJob(job) => write!(formatter, "no job {job}"),
             Self::UnknownQueue(queue) => write!(formatter, "no queue {queue}"),
             Self::UnknownRemoval(_) => formatter.write_str("that removal is final now"),
-            Self::NotAllowed { job, state, command } => write!(
-                formatter,
-                "{command} does not apply to job {job} while it is {}",
-                JobState::from(*state).name()
-            ),
+            Self::NotAllowed { job, state, command } => not_allowed(formatter, *job, *state, command),
             Self::InvalidInput(reason) | Self::InvalidPolicy(reason) | Self::Proxy { reason, .. } => {
                 formatter.write_str(reason)
             }
@@ -178,9 +182,11 @@ impl fmt::Display for AppError {
             Self::Limit(refusal) => write!(formatter, "{refusal}"),
             Self::Retention(rule) => write!(formatter, "history.retention {rule}"),
             Self::Setting(refusal) => write_setting(formatter, refusal),
-            Self::NameTaken(_) | Self::NamesExhausted(_) | Self::FolderClaimed { .. } => {
-                self.name_reason(formatter)
-            }
+            Self::NameTaken(_)
+            | Self::NamesExhausted(_)
+            | Self::FolderClaimed { .. }
+            | Self::FolderNotUnicode(_)
+            | Self::Folder(_) => self.name_reason(formatter),
             Self::Duplicate(job) => write!(formatter, "job {job} already downloads this"),
             Self::Torrent(refusal) => write!(formatter, "{refusal}"),
             Self::Unsupported { input, rule, .. } => unsupported::write(formatter, input, *rule),
@@ -197,7 +203,7 @@ impl fmt::Display for AppError {
 }
 
 impl AppError {
-    /// Why a name, or a folder, is not free.
+    /// Why a name, or a folder, is not free, or a folder not readable as text.
     fn name_reason(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NameTaken(name) => {
@@ -215,9 +221,23 @@ impl AppError {
                     "this folder is inside the folder of torrent job {torrent}"
                 )
             }
+            Self::Folder(refusal) => write!(formatter, "{refusal}"),
+            Self::FolderNotUnicode(ErrorField::StorageDefaultDir) => {
+                formatter.write_str("storage.default_dir is a folder whose name is not valid Unicode")
+            }
+            Self::FolderNotUnicode(_) => formatter.write_str("the folder's name is not valid Unicode"),
             _ => Ok(()),
         }
     }
+}
+
+/// A command that does not apply to `job` in `state`.
+fn not_allowed(formatter: &mut fmt::Formatter<'_>, job: JobId, state: State, command: &str) -> fmt::Result {
+    write!(
+        formatter,
+        "{command} does not apply to job {job} while it is {}",
+        JobState::from(state).name()
+    )
 }
 
 /// A setting refused, by its key and what it allows.

@@ -53,7 +53,7 @@ async fn a_reply_reaches_its_own_call_when_a_later_call_is_answered_first() {
 }
 
 #[tokio::test]
-async fn a_call_waiting_when_the_connection_ends_and_every_later_one_fail_as_closed() {
+async fn a_call_waiting_when_the_connection_ends_fails_as_closed_and_every_later_one_as_never_sent() {
     let (client, mut engine) = tokio::io::duplex(64 * 1024);
     let client = Client::over(client);
     let script = async {
@@ -65,5 +65,5 @@ async fn a_call_waiting_when_the_connection_ends_and_every_later_one_fail_as_clo
     let later = client.call("job.list", json!({})).await;
 
     assert!(matches!(waiting, Err(ClientError::Io(_))), "{waiting:?}");
-    assert!(matches!(later, Err(ClientError::Io(_))), "{later:?}");
+    assert!(matches!(later, Err(ClientError::NotSent(_))), "{later:?}");
 }

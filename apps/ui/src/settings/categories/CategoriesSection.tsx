@@ -10,6 +10,7 @@ import type { Section } from "../catalog";
 import type { EngineSettingsStore } from "../engine";
 import { BuiltinRow, UserRow } from "./CategoryRows";
 import { CategorySheet } from "./CategorySheet";
+import type { FolderPicker } from "../../shell";
 import { RemoveDialog, RestoreDialog } from "./Dialogs";
 import { createSectionState } from "./sectionState";
 
@@ -17,7 +18,7 @@ export interface CategoriesProps {
   engine: EngineSettingsStore;
   api: EngineApi;
   section: Section;
-  chooseFolder: (current: string) => Promise<string | null>;
+  chooseFolder: FolderPicker;
 }
 
 /** Who fixes the list `item` is in, when something does. */

@@ -203,7 +203,7 @@ async fn a_lower_case_b_is_refused_as_bits_with_the_speed_in_bytes() {
 async fn a_limit_of_0_is_refused_before_the_engine_is_asked() {
     let held = held();
 
-    for text in ["0", "0M", "0.0KiB"] {
+    for text in ["0", "0.0", "0M", "0.0KiB"] {
         let ran = held.bitwire(&["limit", text]).await;
 
         assert_eq!((ran.code, ran.out.as_str()), (2, ""), "{text}");
@@ -211,6 +211,30 @@ async fn a_limit_of_0_is_refused_before_the_engine_is_asked() {
             ran.err,
             "error: a limit of 0 would stop every download\n\
              hint: use 'bitwire limit off' to remove the limit, or 'bitwire pause' to stop downloads.\n"
+        );
+    }
+    assert!(held.seen.params_of("engine.setLimits").is_empty());
+}
+
+#[tokio::test]
+async fn a_speed_below_one_byte_per_second_is_refused_before_the_engine_is_asked() {
+    let held = held();
+
+    for text in [
+        "0.5B",
+        "0.000001K",
+        "0.0000001",
+        "0.0000000000001",
+        "0.00000000000001K",
+    ] {
+        let ran = held.bitwire(&["limit", text]).await;
+
+        assert_eq!((ran.code, ran.out.as_str()), (2, ""), "{text}");
+        assert_eq!(
+            ran.err,
+            format!(
+                "error: '{text}' is below 1 B/s\nhint: give at least 1 B/s, or off to remove the limit.\n"
+            )
         );
     }
     assert!(held.seen.params_of("engine.setLimits").is_empty());

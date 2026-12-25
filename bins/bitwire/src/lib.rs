@@ -1,6 +1,7 @@
 //! Bitwire command-line client (FEATURES F-5.2): parses a command line,
 //! connects to the engine, and prints what it answers.
 
+mod add;
 mod cli;
 mod clock;
 mod config;
@@ -9,7 +10,9 @@ mod connect;
 mod console;
 pub mod exit;
 mod failure;
+mod home;
 mod jobs;
+mod keys;
 mod limit;
 mod ls;
 mod output;
@@ -31,6 +34,8 @@ pub use connect::{
 };
 pub use console::{Console, Terminal, Terminals};
 pub use failure::Failure;
+pub use home::Home;
+pub use keys::KeySource;
 
 use cli::{Cli, Color, Command};
 use console::Printed;
@@ -76,8 +81,8 @@ fn show_printed(console: &mut Console<'_>, printed: &Printed, is_quiet: bool) ->
             .result(&printed.out)
             .map_err(|error| Failure::unwritten(&error))?;
     }
-    for message in &printed.errors {
-        console.error(message);
+    for failure in &printed.errors {
+        console.failure(failure);
     }
     if let Some(ended) = &printed.ended {
         console.failure(ended);
@@ -94,9 +99,8 @@ async fn execute(
     console: &mut Console<'_>,
 ) -> Result<Printed, Failure> {
     match &cli.command {
-        Command::Config { command } => config::run(command, cli.global.json, ctx.connector)
-            .await
-            .map(Printed::from),
+        Command::Add(args) => add::run(args, ctx, console).await,
+        Command::Config { command } => config::run(command, cli.global.json, ctx.connector).await,
         Command::Ls(args) => ls::run(args, ctx.output, ctx.connector).await,
         Command::Show(args) => show::run(args, ctx.output, ctx.connector).await,
         Command::Pause(args) => jobs::control::run(jobs::PAUSE, args, ctx).await,

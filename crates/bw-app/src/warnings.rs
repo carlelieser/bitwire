@@ -54,6 +54,10 @@ impl Warnings {
         first.unwrap_or_else(|| self.sender.subscribe())
     }
 
+    pub fn sender(&self) -> broadcast::Sender<String> {
+        self.sender.clone()
+    }
+
     /// The latest warnings, oldest first, as a diagnostics report writes
     /// them, and how many older ones were let go.
     pub fn recent(&self) -> (Vec<Bounded<MAX_WARNING_BYTES>>, u64) {

@@ -4,8 +4,8 @@ use bw_core::api::settings::SettingsView;
 use serde_json::Value;
 use tauri::{AppHandle, Manager, Runtime};
 
-use super::{Change, Connection, announce};
-use crate::call_failure::CallFailure;
+use super::Connection;
+use crate::call_failure::{CallFailure, Rejection};
 
 /// Calls a method without parameters whose result does not matter.
 pub async fn call<R: Runtime>(app: &AppHandle<R>, method: &str) -> Result<(), String> {
@@ -22,16 +22,24 @@ pub async fn settings<R: Runtime>(app: &AppHandle<R>) -> Result<SettingsView, Ca
 }
 
 /// One call on the shared session; a connection that broke during it ends
-/// the session.
+/// the session, as one that ended by itself.
 pub async fn request<R: Runtime>(
     app: &AppHandle<R>,
     method: &str,
     params: Value,
 ) -> Result<Value, CallFailure> {
+    window_request(app, method, params)
+        .await
+        .map_err(|rejection| rejection.failure)
+}
+
+/// As [`request`], its failure with the generation the call was sent on.
+pub async fn window_request<R: Runtime>(
+    app: &AppHandle<R>,
+    method: &str,
+    params: Value,
+) -> Result<Value, Rejection> {
     let connection = app.state::<Connection>();
-    let ended = |broken| {
-        drop(broken);
-        announce(app, Change::Stopped);
-    };
+    let ended = |broken| super::ended(app, broken);
     connection.session.call(method, params, ended).await
 }

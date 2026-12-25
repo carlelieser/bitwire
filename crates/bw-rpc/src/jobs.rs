@@ -18,6 +18,7 @@ use bw_core::scheduler::holds_slot;
 use bw_core::text_bounds::{self, JobText};
 use serde_json::Value;
 
+use crate::add::unsupported_at;
 use crate::errors::{app_error, invalid_params, too_long};
 use crate::listed::{count, jobs_result, removed_result, restore_result};
 use crate::request::{app_error_within, refused, request_context};
@@ -49,8 +50,8 @@ pub async fn probe(engine: &Engine, params: Value) -> Outcome {
     let within = |error| app_error_within(OPTIONS, error);
     let mut context =
         request_context(&params.options).map_err(|refusal| within(AppError::RequestOption(refusal)))?;
-    let (input, login) =
-        request_rules::take_login(locator(&params.input)?).map_err(|refusal| refused(refusal.at("input")))?;
+    let (input, login) = request_rules::take_login(locator(engine, &params.input)?)
+        .map_err(|refusal| refused(refusal.at("input")))?;
     if context.credentials.is_none() {
         context.credentials = login;
     }
@@ -155,15 +156,19 @@ pub fn job_id(text: &str) -> Result<JobId, RpcError> {
 }
 
 /// A URL, magnet link, `file:` URL, or absolute path, given as `input`.
-pub fn locator(input: &str) -> Result<Locator, RpcError> {
-    locator_at(input, "input")
+pub fn locator(engine: &Engine, input: &str) -> Result<Locator, RpcError> {
+    locator_at(engine, input, "input")
 }
 
 /// A URL, magnet link, `file:` URL, or absolute path, refused at `path`
 /// when it is longer than a job's link may be, as given or as a view
-/// would show it; that refusal never quotes it.
-pub fn locator_at(input: &str, path: &str) -> Result<Locator, RpcError> {
+/// would show it; that refusal never quotes it. A file on another
+/// machine is refused there too, for every source (#464).
+pub fn locator_at(engine: &Engine, input: &str, path: &str) -> Result<Locator, RpcError> {
     text_bounds::check(JobText::Input, input).map_err(|refusal| too_long(refusal, path))?;
+    engine
+        .check_local(input)
+        .map_err(|error| unsupported_at(error, path))?;
     let link = Locator::parse(input)
         .or_else(|error| Locator::from_path(Path::new(input.trim())).map_err(|_| error))
         .map_err(|error| RpcError::new(ErrorKind::InvalidInput, error.to_string()))?;

@@ -1,19 +1,21 @@
 // The engine's settings in the settings window: read once connected, kept
 // current from `settings.changed`, and changed one key at a time.
 
-import { type Accessor, createEffect, createSignal, on, onCleanup } from "solid-js";
+import { type Accessor, createEffect, createSignal, getOwner, on, onCleanup, runWithOwner } from "solid-js";
 
-import { reasonOf } from "../engine/errors";
+import { endSentence, engineData, isStale, LinkError, reasonOf, type Refusal, refusalOf, withoutStop } from "../engine/errors";
 import { lockedNote } from "../engine/locked";
+import { plain, sentence, type Words } from "../i18n";
 import { limitRefusal } from "../limits/refusal";
 import { allowedRefusal } from "./allowed";
-import { folderRefusal, folderUnusable, isFolderRefusal } from "./folderRefusal";
+import { folderRefusal, folderWords, isFolderRefusal, reasonWithoutKey } from "./folderRefusal";
 import { retentionRefusal } from "./retention";
+import { refusedKey, settingLabel } from "./settingKeys";
 import { resetRefusal } from "./categories/restore";
 import type { EngineApi, SettingSource, SettingsChangedEvent, SettingsPatchParams, SettingsView } from "../engine/rpc.gen";
 import type { EngineNotification, EngineTransport } from "../engine/transport";
 
-export type SettingsKey = Exclude<keyof SettingsView, "sources" | "policy">;
+export type SettingsKey = Exclude<keyof SettingsView, "sources" | "policy" | "startWarnings" | "defaultDirUnusable">;
 
 /** Where a value fixed by the environment, a flag, or the managed policy comes from, in words; `undefined` when a change can still take effect. */
 export function fixedBy(source: SettingSource | undefined): string | undefined {
@@ -21,31 +23,51 @@ export function fixedBy(source: SettingSource | undefined): string | undefined {
 }
 
 /** Why the engine refused, or `undefined` when it did as asked. */
-export type Outcome = Promise<string | undefined>;
+export type Outcome = Promise<Refusal | undefined>;
 
-/** A refusal in words other than the folder's. */
-const otherRefusal = (error: unknown): string => limitRefusal(error) ?? retentionRefusal(error) ?? allowedRefusal(error) ?? reasonOf(error);
+/** The refusal of a field's value in that field's own words (#402): a speed limit's, a retention's, what a setting allows, or a folder's; `undefined` for a refusal that is of no field the window words. */
+const fieldRefusal = (error: unknown): Words | undefined => limitRefusal(error) ?? retentionRefusal(error) ?? allowedRefusal(error) ?? folderWords(error);
 
-/** A refused change in words, with the folder's wording when the change included the download folder. */
-export function describeRefusal(error: unknown, changes: SettingsPatchParams): string {
-  return ("storage.default_dir" in changes ? folderRefusal(error) : undefined) ?? otherRefusal(error);
+/** Any other refusal of a setting: "Bitwire couldn't save {setting}: {reason}.", the setting by its row's label and the reason as the engine says it, with no settings key (P-109), or as the window words a lost connection (P-157); any other failure says as it is. */
+function saveRefused(error: unknown, changes: SettingsPatchParams): Words {
+  const isLink = error instanceof LinkError;
+  if (engineData(error) === undefined && !isLink) {
+    return reasonOf(error);
+  }
+  const reason = isLink ? withoutStop(reasonOf(error)) : reasonWithoutKey(error);
+  const key = refusedKey(error, changes, reasonOf(error));
+  const setting = key === undefined ? undefined : settingLabel(key);
+  if (setting !== undefined) {
+    return sentence("settings-save-refused", { setting, reason });
+  }
+  return isLink ? endSentence(reason) : sentence("settings-save-refused-unlabelled", { reason });
 }
 
-/** A refused write of the welcome flow: only the folder's refusal, a plain `invalid_input` on a patch that holds the folder, is shown under the folder's field; every other refusal, with the engine's own reason, is for the alert. */
+/** A refused change in words, with the folder's wording when the change included the download folder. */
+export function describeRefusal(error: unknown, changes: SettingsPatchParams): Words {
+  const folder = "storage.default_dir" in changes ? folderRefusal(error) : undefined;
+  return folder ?? fieldRefusal(error) ?? saveRefused(error, changes);
+}
+
+/** A refused write of the welcome flow: only the folder's refusal, by its rule, is shown under the folder's field; every other refusal, with the engine's reason and no key, is for the alert. */
 export function describeSetupRefusal(error: unknown, changes: SettingsPatchParams): { text: string; isFolder: boolean } {
-  if ("storage.default_dir" in changes && isFolderRefusal(error)) {
-    return { text: folderUnusable(), isFolder: true };
+  const folder = "storage.default_dir" in changes && isFolderRefusal(error) ? folderWords(error) : undefined;
+  if (folder !== undefined) {
+    return { text: plain(folder), isFolder: true };
   }
-  return { text: otherRefusal(error), isFolder: false };
+  const isEngine = engineData(error) !== undefined;
+  const field = fieldRefusal(error);
+  return { text: field === undefined ? (isEngine ? reasonWithoutKey(error) : reasonOf(error)) : plain(field), isFolder: false };
 }
 
 export function createEngineSettings(api: EngineApi, transport: EngineTransport, isConnected: Accessor<boolean>) {
+  const owner = getOwner();
   const [view, setView] = createSignal<SettingsView>();
   const [failure, setFailure] = createSignal<string>();
   const load = () => {
     api.settingsGet().then(
       (settings) => (setView(settings), setFailure(undefined)),
-      (error: unknown) => setFailure(reasonOf(error)),
+      (error: unknown) => isStale(error) || setFailure(reasonOf(error)),
     );
   };
   const receive = (notification: EngineNotification) => {
@@ -64,7 +86,7 @@ export function createEngineSettings(api: EngineApi, transport: EngineTransport,
       setResets((count) => count + 1);
       return undefined;
     }
-    return resetRefusal(error, view()) ?? limitRefusal(error) ?? allowedRefusal(error) ?? reasonOf(error);
+    return refusalOf(error, resetRefusal(error, view()) ?? limitRefusal(error) ?? allowedRefusal(error) ?? saveRefused(error, {}));
   };
   const attempt = async (call: Promise<SettingsView>): Promise<unknown> => {
     try {
@@ -76,12 +98,20 @@ export function createEngineSettings(api: EngineApi, transport: EngineTransport,
   };
   const change = async (call: Promise<SettingsView>, changes: SettingsPatchParams): Outcome => {
     const error = await attempt(call);
-    return error === undefined ? undefined : describeRefusal(error, changes);
+    return error === undefined ? undefined : refusalOf(error, describeRefusal(error, changes));
   };
   const isReady = () => isConnected() && view() !== undefined;
   return {
     view,
     failure,
+    /** Makes what a section keeps for the whole window: it is owned by this store, so it goes when the window does. */
+    own: <Made>(make: () => Made): Made => {
+      let made!: Made;
+      runWithOwner(owner, () => {
+        made = make();
+      });
+      return made;
+    },
     /** Whether the settings can be changed now. */
     isReady,
     /** Why `key` cannot be changed, when a variable, a flag, or the policy sets it. */

@@ -4,6 +4,7 @@
 
 import { engineData, reasonOf } from "../engine/errors";
 import type { FailureDetail } from "../engine/rpc.gen";
+import { message } from "../i18n";
 import { failureWords } from "../request/credentials";
 import type { Busy } from "./model";
 
@@ -48,6 +49,11 @@ const DETAILS: Readonly<Partial<Record<FailureDetail, string>>> = {
   untrusted_certificate: "Certificate not trusted",
 };
 
+const CATALOGUED_DETAILS: Readonly<Partial<Record<FailureDetail, string>>> = {
+  revoked_certificate: "add-probe-certificate-withdrawn",
+  revocation_unknown: "add-probe-certificate-status-unknown",
+};
+
 /** Whether the server asked the probe for a sign-in, which a sign-in typed for the row may answer. */
 export function isSignInNeeded(error: unknown): boolean {
   return engineData(error)?.error?.kind === "auth_required";
@@ -62,9 +68,25 @@ export function busyOf(error: unknown): Busy | undefined {
   return data?.kind === "host_busy" && data.retryAt !== undefined ? { kind: "quiet", retryAt: data.retryAt } : undefined;
 }
 
+/** Whether the engine refused the row's link as a file that isn't on one of this computer's own drives. */
+function isNetworkPath(error: unknown): boolean {
+  const data = engineData(error);
+  return data?.kind === "unsupported_locator" && data.rule?.name === "networkPath";
+}
+
 /** The second line of a failed row. */
 export function probeFailure(error: unknown): string {
+  if (isNetworkPath(error)) {
+    return message("add-probe-not-on-own-drives");
+  }
   const cause = engineData(error)?.error;
+  if (cause?.kind === "auth_required" && cause.detail === "sign_in_needed") {
+    return message("add-probe-sign-in-answer");
+  }
+  const id = cause?.detail === undefined ? undefined : CATALOGUED_DETAILS[cause.detail];
+  if (id !== undefined) {
+    return message(id);
+  }
   const worded = (cause?.detail === undefined ? undefined : DETAILS[cause.detail]) ?? failureWords(error);
   if (worded !== undefined) {
     return worded;

@@ -2,20 +2,22 @@
 
 import { createEffect, createSignal, on, Show } from "solid-js";
 
-import { isAbsoluteFolder } from "../add/model";
 import { Button, Select, type SelectOption, Stepper, Switch } from "../components";
 import { isComposingKey } from "../components/composition";
+import { type Problem, problemText } from "../engine/errors";
 import type { SettingsView } from "../engine/rpc.gen";
-import { message } from "../i18n";
+import { message, plain } from "../i18n";
+import { createFolderPick } from "../folderPick";
+import type { FolderPicker } from "../shell";
 import { createDraft } from "./draft";
 import type { EngineSettingsStore, SettingsKey } from "./engine";
 import { Row } from "./Row";
-import { wholeNumber } from "./values";
+import { countShown, wholeNumber } from "./values";
 
 type KeysOf<Value> = { [Key in SettingsKey]: SettingsView[Key] extends Value ? Key : never }[SettingsKey];
 
 export function NumberSetting(props: { engine: EngineSettingsStore; setting: KeysOf<number>; label: string; min: number; max: number }) {
-  const value = () => props.engine.view()?.[props.setting] ?? props.min;
+  const stored = () => props.engine.view()?.[props.setting] ?? props.min;
   const draft = createDraft({
     current: () => String(props.engine.view()?.[props.setting] ?? ""),
     check: (text) => wholeNumber(text, props.min, props.max),
@@ -28,25 +30,36 @@ export function NumberSetting(props: { engine: EngineSettingsStore; setting: Key
       <Stepper
         label={props.label}
         text={draft.text()}
-        value={value()}
+        value={countShown(draft.text(), stored(), props.min, props.max)}
         min={props.min}
         max={props.max}
         disabled={!props.engine.isEditable(props.setting)}
         isInvalid={draft.problem() !== undefined}
         describedBy={draft.problem() === undefined ? undefined : messageId}
+        isStepDeferred={true}
         onInput={draft.edit}
         onCommit={(text) => void draft.commit(text)}
+        onLeave={(text) => void draft.leave(text)}
+        onCancel={draft.clear}
       />
     </Row>
   );
 }
 
 /** An engine setting that is on or off. */
-export function EngineSwitchSetting(props: { engine: EngineSettingsStore; setting: KeysOf<boolean>; label: string }) {
-  const [problem, setProblem] = createSignal<string>();
-  const change = async (isOn: boolean) => setProblem(await props.engine.patch({ [props.setting]: isOn }));
+export function EngineSwitchSetting(props: {
+  engine: EngineSettingsStore;
+  setting: KeysOf<boolean>;
+  label: string;
+  /** Why the engine refused a change of this setting sent from elsewhere; shown under the switch while it has no refusal of its own. */
+  refusal?: Problem | undefined;
+  /** The person flipped the switch. */
+  onEdit?: () => void;
+}) {
+  const [problem, setProblem] = createSignal<Problem>();
+  const change = async (isOn: boolean) => (props.onEdit?.(), setProblem(await props.engine.patch({ [props.setting]: isOn })));
   return (
-    <Row label={props.label} messageId={`${props.setting}-message`} problem={problem()} fixedBy={props.engine.fixedBy(props.setting)}>
+    <Row label={props.label} messageId={`${props.setting}-message`} problem={problem() ?? props.refusal} fixedBy={props.engine.fixedBy(props.setting)}>
       <Switch label={props.label} isOn={props.engine.view()?.[props.setting] ?? false} disabled={!props.engine.isEditable(props.setting)} onChange={(isOn) => void change(isOn)} />
     </Row>
   );
@@ -57,14 +70,18 @@ export interface ChoiceSettingProps<Key extends KeysOf<string>> {
   setting: Key;
   label: string;
   options: (current: SettingsView[Key]) => SelectOption<SettingsView[Key]>[];
+  /** Why the engine refused a change of this setting sent from elsewhere; shown under the select while it has no refusal of its own. */
+  refusal?: Problem | undefined;
+  /** The person chose a value. */
+  onEdit?: () => void;
 }
 
 export function ChoiceSetting<Key extends KeysOf<string>>(props: ChoiceSettingProps<Key>) {
-  const [problem, setProblem] = createSignal<string>();
-  const change = async (value: string) => setProblem(await props.engine.patch({ [props.setting]: value }));
+  const [problem, setProblem] = createSignal<Problem>();
+  const change = async (value: string) => (props.onEdit?.(), setProblem(await props.engine.patch({ [props.setting]: value })));
   const current = () => props.engine.view()?.[props.setting];
   return (
-    <Row label={props.label} messageId={`${props.setting}-message`} problem={problem()} fixedBy={props.engine.fixedBy(props.setting)}>
+    <Row label={props.label} messageId={`${props.setting}-message`} problem={problem() ?? props.refusal} fixedBy={props.engine.fixedBy(props.setting)}>
       <Show when={current()} fallback="—">
         {(value) => <Select<SettingsView[Key]> label={props.label} value={value() as SettingsView[Key]} options={props.options(value() as SettingsView[Key])} disabled={!props.engine.isEditable(props.setting)} onChange={(next) => void change(next)} />}
       </Show>
@@ -75,7 +92,7 @@ export function ChoiceSetting<Key extends KeysOf<string>>(props: ChoiceSettingPr
 export interface FolderSettingProps {
   engine: EngineSettingsStore;
   label: string;
-  chooseFolder: (current: string) => Promise<string | null>;
+  chooseFolder: FolderPicker;
   /** Told the row's message whenever it changes, `undefined` when there is none. */
   onProblem?: (problem: string | undefined) => void;
   /** Called, instead of refusing, when the field is emptied; the row then shows the value in effect again. */
@@ -89,31 +106,29 @@ export interface FolderSettingProps {
 export function FolderSetting(props: FolderSettingProps) {
   const draft = createDraft({
     current: () => props.engine.view()?.["storage.default_dir"] ?? "",
-    check: (text) => (isAbsoluteFolder(text) ? { value: text.trim() } : { problem: message("settings-folder-not-full") }),
+    check: (text) => (text.trim() === "" ? { problem: message("settings-folder-not-full") } : { value: text.trim() }),
     send: (folder) => props.engine.patch({ "storage.default_dir": folder }),
   });
   createEffect(on(props.engine.resets, draft.clear, { defer: true }));
-  createEffect(() => props.onProblem?.(draft.problem()));
-  const commit = async (text: string) => {
-    if (props.onEmptied !== undefined && text.trim() === "") {
-      props.onEmptied();
-      draft.clear();
-      return;
-    }
-    await draft.commit(text);
+  createEffect(() => props.onProblem?.(textOf(draft.problem())));
+  const emptied = (text: string) => {
+    const isEmptied = props.onEmptied !== undefined && text.trim() === "";
+    isEmptied && (props.onEmptied?.(), draft.clear());
+    return isEmptied;
   };
-  const choose = async () => {
-    const folder = await props.chooseFolder(draft.text());
-    if (folder !== null) {
-      props.onEdit?.();
-      await commit(folder);
-    }
-  };
-  const problem = () => draft.problem() ?? props.refusal;
+  const commit = async (text: string) => emptied(text) || (await draft.commit(text));
+  const leave = async (text: string) => emptied(text) || (await draft.leave(text));
+  const pick = createFolderPick("settings-folder-not-unicode");
+  const choose = () => pick.choose(props.chooseFolder, draft.text(), (folder) => (props.onEdit?.(), commit(folder)));
+  const edit = (text: string) => (pick.clear(), props.onEdit?.(), draft.edit(text));
+  const cancel = () => (pick.clear(), draft.clear());
+  const problem = () => draft.problem() ?? pick.problem() ?? props.refusal;
+  /** No folder is set, and the system's own can't be used (P-146). */
+  const unusable = () => (props.engine.view()?.defaultDirUnusable === true && draft.text() === "" ? message("settings-system-folder-not-unicode") : undefined);
   return (
-    <Row label={props.label} messageId={FOLDER_MESSAGE_ID} problem={problem()} fixedBy={props.engine.fixedBy("storage.default_dir")}>
+    <Row label={props.label} messageId={FOLDER_MESSAGE_ID} problem={problem()} note={unusable()} fixedBy={props.engine.fixedBy("storage.default_dir")}>
       <div class="setting-folder">
-        <FolderInput label={props.label} text={draft.text()} problem={problem()} refusal={props.refusal} isDisabled={!props.engine.isEditable("storage.default_dir")} onEdit={(text) => (props.onEdit?.(), draft.edit(text))} onCommit={(text) => void commit(text)} />
+        <FolderInput label={props.label} text={draft.text()} problem={problem()} refusal={props.refusal} isDisabled={!props.engine.isEditable("storage.default_dir")} onEdit={edit} onCommit={(text) => void commit(text)} onLeave={(text) => void leave(text)} onCancel={cancel} />
         <Button disabled={!props.engine.isEditable("storage.default_dir")} onClick={() => void choose()}>
           Choose…
         </Button>
@@ -124,16 +139,21 @@ export function FolderSetting(props: FolderSettingProps) {
 
 const FOLDER_MESSAGE_ID = "storage.default_dir-message";
 
+const textOf = (problem: Problem | undefined): string | undefined => (problem === undefined ? undefined : plain(problemText(problem)));
+
 interface FolderInputProps {
   label: string;
   text: string;
   /** The message under the field, which the field points to. */
-  problem: string | undefined;
+  problem: Problem | undefined;
   /** A refusal of the folder held elsewhere: the field takes the focus when it appears. */
   refusal: string | undefined;
   isDisabled: boolean;
   onEdit: (text: string) => void;
   onCommit: (text: string) => void;
+  onLeave: (text: string) => void;
+  /** Esc: the saved folder comes back. */
+  onCancel: () => void;
 }
 
 function FolderInput(props: FolderInputProps) {
@@ -151,8 +171,17 @@ function FolderInput(props: FolderInputProps) {
       disabled={props.isDisabled}
       value={props.text}
       onInput={(event) => props.onEdit(event.currentTarget.value)}
-      onBlur={(event) => props.onCommit(event.currentTarget.value)}
-      onKeyDown={(event) => event.key === "Enter" && !isComposingKey(event) && props.onCommit(event.currentTarget.value)}
+      onBlur={(event) => props.onLeave(event.currentTarget.value)}
+      onKeyDown={(event) => {
+        if (isComposingKey(event)) {
+          return;
+        }
+        if (event.key === "Enter") {
+          props.onCommit(event.currentTarget.value);
+        } else if (event.key === "Escape") {
+          props.onCancel();
+        }
+      }}
     />
   );
 }

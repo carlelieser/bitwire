@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
 use bw_core::job::JobErrorKind;
 use bw_core::ports::{
     AdapterFailure, CredentialError, CredentialPort, FailureDetail, JobRecord, Retry, SealedContext,
-    StatePort, StateWrite,
+    StateWrite,
 };
 use bw_core::request::RequestContext;
 use chacha20poly1305::aead::{Aead, Generate, Payload};
@@ -26,6 +26,7 @@ use self::format::{Header, Unknown};
 use self::key::{KeyId, Keys};
 use self::plain::Plain;
 use crate::AppError;
+use crate::jobs::Jobs;
 
 /// The revision of a context as `job.add` stores it. `job.update` seals
 /// the next one and stores it with the job, which opens its row only under
@@ -42,9 +43,15 @@ pub(crate) struct Contexts {
 }
 
 impl Contexts {
-    pub fn new(credentials: Arc<dyn CredentialPort>, state: Arc<dyn StatePort>) -> Self {
+    /// Contexts sealed with keys `credentials` holds, under the rows and
+    /// on the clock of `jobs`.
+    pub fn new(credentials: Arc<dyn CredentialPort>, jobs: &Jobs) -> Self {
         Self {
-            keys: Keys { credentials, state },
+            keys: Keys {
+                credentials,
+                state: Arc::clone(&jobs.state),
+                clock: Arc::clone(&jobs.clock),
+            },
             sealing: OnceCell::new(),
             opening: Mutex::default(),
             editing: tokio::sync::Mutex::default(),
@@ -92,6 +99,16 @@ impl Contexts {
         let seal =
             |rest: &RequestContext, revision| Header::current(header.key, revision).seal(&cipher, job, rest);
         Ok(Opened::from_row(job, context, seal))
+    }
+
+    /// Deletes the key an earlier create may have left in the credential
+    /// store, unless the database names it; a delete that fails leaves it
+    /// for the next start, silently. A failing database is returned.
+    pub async fn settle_pending(&self) -> Result<(), AppError> {
+        match self.keys.settle_pending().await {
+            Err(AppError::Credentials(_)) => Ok(()),
+            settled => settled,
+        }
     }
 
     /// The key `id` names, kept once read.

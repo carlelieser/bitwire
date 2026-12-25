@@ -1,7 +1,8 @@
 import { createRoot } from "solid-js";
 import { describe, expect, it } from "vitest";
 
-import { EngineError } from "../engine/errors";
+import { EngineError, LinkError } from "../engine/errors";
+import { plain } from "../i18n";
 import { type AllowedValues, EngineApi } from "../engine/rpc.gen";
 import type { EngineNotification, EngineTransport } from "../engine/transport";
 import { createEngineSettings } from "./engine";
@@ -29,12 +30,15 @@ describe("engine settings", () => {
     expect(settings.view()?.["connections.per_job"]).toBe(4);
   });
 
-  it("keeps the value in effect and says why when refused", async () => {
-    const refusal = "connections.per_job must be from 1 to 32";
+  it("keeps the value in effect and says why when refused, by the row's label and without the key", async () => {
+    const refusal = "connections.per_job must not exceed connections.per_host";
     const { settings, send } = subject(() => Promise.reject(new EngineError({ code: 1104, message: refusal, data: { kind: "invalid_input" } })));
     send({ method: "settings.changed", params: { seq: 1, settings: { "connections.per_job": 8 } } });
 
-    expect(await settings.patch({ "connections.per_job": 99 })).toBe(refusal);
+    const said = await settings.patch({ "connections.per_job": 99 });
+    expect(plain(said?.text ?? "")).toMatch(/^Bitwire couldn't save .+: /);
+    expect(plain(said?.text ?? "")).not.toContain("connections.per_job");
+    expect(said).toMatchObject({ isUnknown: false, canRetry: false });
     expect(settings.view()?.["connections.per_job"]).toBe(8);
     await settings.reset();
     expect(settings.resets()).toBe(0);
@@ -44,7 +48,7 @@ describe("engine settings", () => {
     const data = { kind: "invalid_input", field: "limits.download", rule: { name: "outOfRange", min: 1_000, max: 100_000_000_000 } } as const;
     const { settings } = subject(() => Promise.reject(new EngineError({ code: 1104, message: "the engine's own words", data })));
 
-    expect(await settings.patch({ "limits.download": "101GB" })).toBe("Enter a speed from 1 KB/s to 100 GB/s.");
+    expect((await settings.patch({ "limits.download": "101GB" }))?.text).toBe("Enter a speed from 1 KB/s to 100 GB/s.");
   });
 
   it("words a refused value from what the setting allows, not from the engine's message", async () => {
@@ -53,10 +57,22 @@ describe("engine settings", () => {
       return subject(() => Promise.reject(new EngineError({ code: 1104, message: "the engine's own words", data }))).settings;
     };
 
-    expect(await refusal({ name: "wholeNumber", min: 1, max: 32 }).patch({ "connections.per_job": 99 })).toBe("Enter a whole number from 1 to 32.");
-    expect(await refusal({ name: "oneOf", values: ["restart", "fail", "trust"] }).patch({})).toBe("Choose one of restart, fail, trust.");
-    expect(await refusal({ name: "size", min: 262_144, max: 16_777_216 }).patch({})).toBe("Enter a size from 256 KiB to 16 MiB.");
-    expect(await refusal({ name: "duration", min: 100, max: 3_600_000 }).patch({})).toBe("Enter a time from 100 milliseconds to 1 hour.");
+    expect((await refusal({ name: "wholeNumber", min: 1, max: 32 }).patch({ "connections.per_job": 99 }))?.text).toBe("Enter a whole number from 1 to 32.");
+    expect((await refusal({ name: "oneOf", values: ["restart", "fail", "trust"] }).patch({}))?.text).toBe("Choose one of restart, fail, trust.");
+    expect((await refusal({ name: "size", min: 262_144, max: 16_777_216 }).patch({}))?.text).toBe("Enter a size from 256 KiB to 16 MiB.");
+    expect((await refusal({ name: "duration", min: 100, max: 3_600_000 }).patch({}))?.text).toBe("Enter a time from 100 milliseconds to 1 hour.");
+  });
+
+  it.each([
+    ["a lost connection with an unknown outcome", () => new LinkError({ kind: "closed", cause: "reset", outcome: "unknown" }), { isUnknown: true, canRetry: true }],
+    ["the engine away", () => new LinkError({ kind: "notConnected" }), { isUnknown: false, canRetry: true }],
+    ["a store failure", () => new EngineError({ code: 1301, message: "disk is read-only", data: { kind: "storage" } }), { isUnknown: false, canRetry: true }],
+    ["the engine's judgement of the value", () => new EngineError({ code: 1104, message: "too many", data: { kind: "invalid_input" } }), { isUnknown: false, canRetry: false }],
+  ])("types %s on the result, whatever its words", async (_case, error, typed) => {
+    const { settings } = subject(() => Promise.reject(error()));
+
+    expect(await settings.patch({ "connections.per_job": 4 })).toMatchObject(typed);
+    expect(await settings.reset()).toMatchObject(typed);
   });
 
   it("reads everything again after missed events", async () => {
@@ -71,6 +87,28 @@ describe("engine settings", () => {
 
     expect(settings.view()?.["retry.max_attempts"]).toBe(5);
     expect(settings.isReady()).toBe(true);
+  });
+
+  it("shows no failure of a load out on an older connection once the engine's return was read again (#373)", async () => {
+    const loads: { resolve: (settings: unknown) => void; reject: (error: unknown) => void }[] = [];
+    const { settings, send } = subject(() => new Promise((resolve, reject) => loads.push({ resolve, reject })));
+    await settle();
+    send({ method: "events.resync", params: {} });
+    loads[1]?.resolve({ "retry.max_attempts": 5 });
+    await settle();
+
+    loads[0]?.reject(new LinkError({ kind: "closed", cause: "early eof" }, { generation: 1, isStale: true }));
+    await settle();
+
+    expect(settings.failure()).toBeUndefined();
+    expect(settings.view()?.["retry.max_attempts"]).toBe(5);
+  });
+
+  it("shows the failure of a load out on the newest connection", async () => {
+    const { settings } = subject(() => Promise.reject(new LinkError({ kind: "closed", cause: "early eof" }, { generation: 2, isStale: false })));
+    await settle();
+
+    expect(settings.failure()).toBe("The engine connection closed: early eof.");
   });
 
   it("fixes a value that a variable or a flag sets and no other", async () => {

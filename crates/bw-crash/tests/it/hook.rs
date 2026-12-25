@@ -22,7 +22,7 @@ const FIELDS: [&str; 9] = [
 
 #[test]
 fn while_the_switch_is_off_a_panic_writes_nothing() {
-    let dir = tempfile::tempdir().expect("temp dir");
+    let dir = crate::support::data_folder();
     let (reports, _switch, _) = installed(dir.path());
 
     panic_with("off");
@@ -33,7 +33,7 @@ fn while_the_switch_is_off_a_panic_writes_nothing() {
 
 #[test]
 fn a_panic_writes_one_report_of_the_fixed_fields() {
-    let dir = tempfile::tempdir().expect("temp dir");
+    let dir = crate::support::data_folder();
     let (reports, switch, _) = installed(dir.path());
     switch.set(true);
 
@@ -71,7 +71,7 @@ fn a_panic_writes_one_report_of_the_fixed_fields() {
 
 #[test]
 fn nothing_of_the_person_is_written_neither_the_message_nor_a_folder() {
-    let dir = tempfile::tempdir().expect("temp dir");
+    let dir = crate::support::data_folder();
     let (reports, switch, _) = installed(dir.path());
     switch.set(true);
 
@@ -144,7 +144,7 @@ fn the_check_for_the_users_name_passes_a_name_inside_a_word() {
 
 #[test]
 fn a_report_that_cannot_be_written_leaves_the_panic_as_it_was() {
-    let dir = tempfile::tempdir().expect("temp dir");
+    let dir = crate::support::data_folder();
     std::fs::write(dir.path().join("crashes"), "a file in the folder's place").expect("write");
     let (reports, switch, _) = installed(dir.path());
     switch.set(true);

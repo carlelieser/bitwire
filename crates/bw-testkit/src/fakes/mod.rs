@@ -3,6 +3,7 @@
 mod changes;
 mod clock;
 mod credentials;
+mod drives;
 mod events;
 mod history;
 mod job_match;
@@ -25,6 +26,7 @@ mod watched_storage;
 pub use changes::Changes;
 pub use clock::FakeClock;
 pub use credentials::MemoryCredentials;
+pub use drives::FakeDrives;
 pub use events::RecordingSink;
 pub use job_match::matches;
 pub use manual_clock::{ManualClock, Sleeper};

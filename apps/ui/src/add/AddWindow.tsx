@@ -1,15 +1,16 @@
 // The add dialog in a window of its own, for when the main window is hidden
-// (FEATURES §5 "Add dialog"). The dialog is the one the main window shows.
+// (FEATURES §5 "Add dialog"). The dialog is the one the main window shows;
+// a start's files that aren't on this computer are told here too.
 
 import { createMemo, Show } from "solid-js";
 
 import { EngineApi } from "../engine/rpc.gen";
 import { ConnectionBanner } from "../engine/ConnectionBanner";
 import { createConnection } from "../engine/session";
-import type { EngineInfo, EngineTransport } from "../engine/transport";
+import type { EngineTransport } from "../engine/transport";
 import { sizeBase } from "../jobs/format";
 import type { PluginGateway } from "../plugins/gateway";
-import { PluginsProvider } from "../plugins/context";
+import { createListedMethods, EnginePlugins, type PluginsFor } from "../plugins/EnginePlugins";
 import type { Shell } from "../shell";
 import { ToastHost, toasts } from "../components";
 import { CategoriesProvider } from "../categories/context";
@@ -18,31 +19,33 @@ import { AddDialog } from "./AddDialog";
 import { createDropTarget } from "./drop";
 import { DropHint } from "./DropHint";
 import { receiveAddRequests } from "./incoming";
+import { showStartRefusals } from "./refused";
 import { createAddSession } from "./session";
 import { reportAdded } from "./standalone";
 
 export interface AddWindowProps {
   transport: EngineTransport;
   shell: Shell;
-  /** The engine's plugins; without, the engine's gateway, which has none yet. */
+  /** Plugins the window is given as they are. */
   plugins?: PluginGateway | undefined;
+  /** The gateway for the methods `api.hello` listed (A-103); without either, the window shows no plugins. */
+  pluginsFor?: PluginsFor | undefined;
 }
 
 export function AddWindow(props: AddWindowProps) {
   const engine = createConnection(props.transport);
-  /** The last session, so the dialog and what was typed stay while the engine is away. */
-  const session = createMemo<EngineInfo | undefined>((previous) => {
-    const current = engine.connection();
-    return current.kind === "connected" ? current.info : previous;
-  });
+  showStartRefusals(props.shell);
+  /** Whether the window has been connected once: the dialog mounts then and is never built again, so what was typed stays across a reconnect, and what the engine owns is read again for each connection (#441). */
+  const hasConnected = createMemo<boolean>((was) => was || engine.connection().kind === "connected", false);
+  const listed = createListedMethods(engine.connection);
   return (
     <>
       <ToastHost queue={toasts} />
-      <ConnectionBanner connection={engine.connection()} onRestart={engine.restart} />
-      <Show when={session()} keyed>
-        <PluginsProvider gateway={props.plugins} ports={props.shell}>
+      <ConnectionBanner connection={engine.connection()} onRestart={engine.restart} mainRegion={() => document.getElementById("add-inputs")} />
+      <Show when={hasConnected()}>
+        <EnginePlugins listed={listed} plugins={props.plugins} pluginsFor={props.pluginsFor} ports={props.shell} generation={engine.generation}>
           <StandaloneDialog {...props} />
-        </PluginsProvider>
+        </EnginePlugins>
       </Show>
     </>
   );

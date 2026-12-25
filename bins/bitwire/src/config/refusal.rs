@@ -3,17 +3,20 @@
 //! `data.allowed`, `data.path`, and `data.locked`. Only a refusal with none
 //! of them quotes the engine's own reason: of `storage.default_dir`,
 //! `tls.insecure_hosts`, `clipboard.extensions`, and `engine.idle_exit`.
+//! A refused key the engine's settings lack is one its build does not have.
 
 use std::time::Duration;
 
 use bw_core::api::settings::{KindRefusal, SettingLayer, SettingLocked};
 use bw_core::api::{ErrorData, ErrorKind, RefusedRule, RpcError};
+use bw_core::folder_rule::FolderRule;
 use bw_core::limit_rules::LimitRule;
 use bw_core::retention::{RetentionRule, RetentionUnit};
 use bw_core::setting_rules::AllowedValues;
 use bw_core::units::{format_duration, format_size};
 use bw_rpc_client::ClientError;
 
+use super::view::{Settings, missing};
 use crate::connect::Session;
 use crate::exit;
 use crate::failure::Failure;
@@ -49,20 +52,43 @@ pub async fn of_change(error: ClientError, (key, text): (&str, &str), client: &m
     if let Some(locked) = data.as_ref().and_then(|data| data.locked.as_ref()) {
         return locked_failure(locked, client).await;
     }
-    match data {
-        Some(data) if is_refused_value(&data) => invalid(key, text, &reason(&data, &rpc.message)),
-        _ => error.into(),
+    let Some(data) = data.filter(is_refused_value) else {
+        return error.into();
+    };
+    if let Some(lacking) = lacking(&[key], client).await {
+        return lacking;
     }
+    invalid(key, text, &reason(&data, &rpc.message))
 }
 
-pub async fn of_reset(error: ClientError, client: &mut Session) -> Failure {
-    let locked = match &error {
-        ClientError::Rpc(rpc) => data_of(rpc).and_then(|data| data.locked),
+pub async fn of_reset(error: ClientError, keys: &[String], client: &mut Session) -> Failure {
+    let data = match &error {
+        ClientError::Rpc(rpc) => data_of(rpc),
         _ => None,
     };
-    match locked {
-        Some(locked) => locked_failure(&locked, client).await,
-        None => error.into(),
+    if let Some(locked) = data.as_ref().and_then(|data| data.locked.as_ref()) {
+        return locked_failure(locked, client).await;
+    }
+    if !data.as_ref().is_some_and(is_refused_value) {
+        return error.into();
+    }
+    lacking(keys, client).await.unwrap_or_else(|| error.into())
+}
+
+/// The first of `keys`, refused, that the engine's settings do not hold:
+/// its build lacks it, whatever words that build refused it with.
+async fn lacking(keys: &[impl AsRef<str>], client: &mut Session) -> Option<Failure> {
+    let view = match client.settings_get().await {
+        Ok(view) => view,
+        Err(error) => return Some(error.into()),
+    };
+    match Settings::new(view) {
+        Ok(settings) => keys
+            .iter()
+            .map(AsRef::as_ref)
+            .find(|key| !settings.has(key))
+            .map(missing),
+        Err(failure) => Some(failure),
     }
 }
 
@@ -81,12 +107,24 @@ fn reason(data: &ErrorData, message: &str) -> String {
     match data.rule {
         Some(RefusedRule::Limit(rule)) => return limit_reason(rule),
         Some(RefusedRule::Retention(rule)) => return retention_reason(rule),
+        Some(RefusedRule::Folder(rule)) => return folder_reason(rule),
         Some(RefusedRule::Locator(_)) | None => {}
     }
     match (&data.allowed, &data.path) {
         (Some(allowed), _) => allowed_reason(allowed),
         (None, Some(path)) => format!("{path}: {message}"),
         (None, None) => message.to_owned(),
+    }
+}
+
+/// What a refused folder should be, in the CLI's own hint for its rule
+/// (P-162), one for each rule.
+fn folder_reason(rule: FolderRule) -> String {
+    match rule {
+        FolderRule::NotAbsolute => "give the folder's full path.".to_owned(),
+        FolderRule::NotFound => "create the folder first, or give one that exists.".to_owned(),
+        FolderRule::NotADirectory => "that is a file; give a folder.".to_owned(),
+        FolderRule::NotWritable => "give a folder bitwire can save to.".to_owned(),
     }
 }
 
@@ -163,11 +201,9 @@ async fn locked_failure(locked: &SettingLocked, client: &mut Session) -> Failure
         Ok(view) => view,
         Err(error) => return error.into(),
     };
-    let origin = view
-        .sources
-        .get(&locked.key)
-        .and_then(|source| source.origin.clone())
-        .unwrap_or_else(|| locked.key.clone());
+    let origin = view["sources"][&locked.key]["origin"]
+        .as_str()
+        .map_or_else(|| locked.key.clone(), str::to_owned);
     let (who, fix) = match locked.layer {
         SettingLayer::Policy => (
             format!("the managed policy {origin}"),

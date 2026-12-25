@@ -7,8 +7,17 @@ use bw_core::proxy::ProxyField;
 use serde_json::{Map, Value};
 
 use super::layers::Resolved;
+use super::pairs::{Broken, PAIRS};
 use crate::error::ConfigRefusal;
 use crate::{AppError, Settings};
+
+/// When a pair of keys is found broken: the engine starting, which can
+/// blame the file, or a write, which is the person's input.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Moment {
+    Start,
+    Write,
+}
 
 /// Two keys whose values are the wrong way round.
 pub(super) struct Conflict {
@@ -20,39 +29,17 @@ pub(super) struct Conflict {
     pub field: Option<ProxyField>,
 }
 
-impl Conflict {
-    fn involves(&self, name: &str) -> bool {
-        self.first == name || self.second == name
-    }
-
-    fn other(&self, name: &str) -> &'static str {
-        if self.first == name {
-            self.second
-        } else {
-            self.first
-        }
-    }
-}
-
-/// The first pair of keys in `settings` that disagree.
+/// The first pair of keys in `settings` that disagree, of the rules
+/// checked at start.
 pub(super) fn find(settings: &Settings) -> Option<Conflict> {
-    if settings.retry_base > settings.retry_cap {
-        return Some(Conflict {
-            first: "retry.base",
-            second: "retry.cap",
-            reason: "is longer than",
-            field: None,
-        });
-    }
-    if settings.stall_after >= settings.read_timeout {
-        return Some(Conflict {
-            first: "connections.stall_after",
-            second: "connections.read_timeout",
-            reason: "is not shorter than",
-            field: None,
-        });
-    }
-    super::proxy::conflict(settings)
+    PAIRS
+        .iter()
+        .filter(|pair| pair.is_checked_at_start)
+        .filter_map(|pair| (pair.broken)(settings))
+        .find_map(|broken| match broken {
+            Broken::Conflict(conflict) => Some(conflict),
+            Broken::Category(_) => None,
+        })
 }
 
 impl Resolved {
@@ -75,23 +62,30 @@ impl Resolved {
         }
     }
 
-    /// Lists a stored value `stored` holds for `name` that disagrees with a
-    /// key the policy fixes, so it is left out.
-    pub(super) fn note_overridden(&mut self, name: &str, stored: &Map<String, Value>) {
-        let Ok(settings) = self.build(stored) else {
-            return;
-        };
-        let is_overridden = find(&settings)
-            .filter(|conflict| conflict.involves(name))
-            .is_some_and(|conflict| self.is_fixed(conflict.other(name)));
-        if is_overridden {
+    /// Lists each value `stored` holds for one of `keys`, which are
+    /// checked together and left out, while the policy fixes another.
+    pub(super) fn note_overridden(&mut self, keys: &[&str], stored: &Map<String, Value>) {
+        let is_fixed_beside = |name: &str| keys.iter().any(|other| *other != name && self.is_fixed(other));
+        let overridden: Vec<&str> = keys
+            .iter()
+            .copied()
+            .filter(|name| stored.contains_key(*name) && is_fixed_beside(name))
+            .collect();
+        for name in overridden {
             self.policy.ignore(name, SettingLayer::Stored);
         }
     }
 
     /// The error for `conflict`, naming both keys and where each value
-    /// comes from.
-    pub(super) fn conflict_error(&self, conflict: &Conflict, stored: &Map<String, Value>) -> AppError {
+    /// comes from; one with a proxy field names it, wherever the values
+    /// come from, as only a change is refused for it. At start a value
+    /// from `config.toml` blames the file; a write never does.
+    pub(super) fn conflict_error(
+        &self,
+        conflict: &Conflict,
+        stored: &Map<String, Value>,
+        moment: Moment,
+    ) -> AppError {
         let (first, second) = (conflict.first, conflict.second);
         let reason = conflict.reason;
         let (a, b) = (self.source(first, stored), self.source(second, stored));
@@ -101,16 +95,17 @@ impl Resolved {
         }
         let (from_a, from_b) = (describe(&a), describe(&b));
         let message = format!("{first} {reason} {second} ({first} from {from_a}, {second} from {from_b})");
-        if a.layer == SettingLayer::File || b.layer == SettingLayer::File {
-            return AppError::InvalidConfigFile(ConfigRefusal { at: None, message });
-        }
-        match conflict.field {
-            Some(field) => AppError::Proxy {
+        if let Some(field) = conflict.field {
+            return AppError::Proxy {
                 field,
                 reason: message,
-            },
-            None => AppError::InvalidInput(message),
+            };
         }
+        let is_file_involved = a.layer == SettingLayer::File || b.layer == SettingLayer::File;
+        if moment == Moment::Start && is_file_involved {
+            return AppError::InvalidConfigFile(ConfigRefusal { at: None, message });
+        }
+        AppError::InvalidInput(message)
     }
 
     fn is_fixed(&self, name: &str) -> bool {

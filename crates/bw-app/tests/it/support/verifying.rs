@@ -138,6 +138,7 @@ impl Fixture {
             credentials: Arc::new(bw_testkit::fakes::MemoryCredentials::default()),
             random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
             trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
+            drives: Arc::new(bw_testkit::fakes::FakeDrives::default()),
         };
         let settings = settings(connections, piece, max_attempts);
         let engine = started(ports, settings, download_limit).await;

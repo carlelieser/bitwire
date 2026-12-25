@@ -4,8 +4,16 @@
 //! each time until it is focused, a token raise not answered with focus asks
 //! after 500 ms, and each attempt writes one `window.raise` line.
 
-mod fakes;
+pub(crate) mod fakes;
 mod hand_over;
+mod heard;
 mod line;
+mod open_with;
+mod open_with_bounds;
+mod open_with_elsewhere;
+mod open_with_empty;
+mod open_with_lists;
+mod open_with_not_unicode;
+mod open_with_refused;
 mod raise;
 mod start;

@@ -2,6 +2,7 @@
 // the ids go in calls of at most `MAX_COMMAND_IDS`, one after another, and
 // the results add up to one, so the person sees one toast and one Undo.
 
+import { isOutcomeUnknown } from "../engine/errors";
 import type { EngineApi, JobRemoveParams, JobsResult, RemoveResult, SkippedJob } from "../engine/rpc.gen";
 import type { Skips } from "./skipped";
 
@@ -43,22 +44,61 @@ function mergedJobs(left: JobsResult, right: JobsResult): JobsResult {
   return { jobs: [...left.jobs, ...right.jobs].slice(0, LISTED), changedCount, ids: mergedIds(left, right), ...mergedSkips(left, right) };
 }
 
+/** The run of a long action whose connection closed before the engine answered (P-122): its outcome is unknown, and the runs after it were never sent. */
+export interface Lost {
+  error: unknown;
+  ids: readonly string[];
+  unsent: number;
+}
+
+/** A long action whose first run was lost: nothing was done for certain. */
+export class LostRun extends Error {
+  readonly lost: Lost;
+
+  constructor(lost: Lost) {
+    // No message: it is never shown; `failedActionToast` words it.
+    super();
+    this.name = "LostRun";
+    this.lost = lost;
+  }
+}
+
+/** The results of the runs that were answered, and the run lost after them, if one was. */
+export type Sent<Result> = Result & { lost?: Lost };
+
+/** The first run's failure is the action's: a lost one as a [`LostRun`] when runs came after it. */
+async function first<Result>(runs: readonly string[][], call: (ids: string[]) => Promise<Result>): Promise<Result> {
+  try {
+    return await call(runs[0] ?? []);
+  } catch (error) {
+    throw runs.length > 1 && isOutcomeUnknown(error) ? new LostRun({ error, ids: runs[0] ?? [], unsent: runs.slice(1).flat().length }) : error;
+  }
+}
+
+/** After a later run failed: a lost one is told as lost, its ids not counted; another leaves its ids and the rest skipped. */
+function stopped<Result extends Skips>(result: Result, runs: readonly string[][], index: number, error: unknown): Sent<Result> {
+  if (isOutcomeUnknown(error)) {
+    return { ...result, lost: { error, ids: runs[index] ?? [], unsent: runs.slice(index + 1).flat().length } };
+  }
+  return { ...result, ...mergedSkips(result, unreached(runs.slice(index).flat())) };
+}
+
 /** Sends `call` for each run of `ids`. The first call's failure is the command's; a later one's leaves its ids and the rest skipped. */
-export function sendChunked(ids: readonly string[], call: (ids: string[]) => Promise<JobsResult>): Promise<JobsResult> {
+export function sendChunked(ids: readonly string[], call: (ids: string[]) => Promise<JobsResult>): Promise<Sent<JobsResult>> {
   return sendRuns(chunks(ids), call);
 }
 
 /** Sends `call` for each of `runs`, in order, as `sendChunked` does. */
-export async function sendRuns(runs: readonly string[][], call: (ids: string[]) => Promise<JobsResult>): Promise<JobsResult> {
-  let result = await call(runs[0] ?? []);
+export async function sendRuns(runs: readonly string[][], call: (ids: string[]) => Promise<JobsResult>): Promise<Sent<JobsResult>> {
+  let result = await first(runs, call);
   for (const [index, run] of runs.entries()) {
     if (index === 0) {
       continue;
     }
     try {
       result = mergedJobs(result, await call(run));
-    } catch {
-      return { ...result, ...mergedSkips(result, unreached(runs.slice(index).flat())) };
+    } catch (error) {
+      return stopped(result, runs, index, error);
     }
   }
   return result;
@@ -80,12 +120,12 @@ function mergedRemovals(left: RemoveResult, right: RemoveResult): RemoveResult {
 }
 
 /** `job.remove` in runs of ids, each run joining the Undo of the ones before, so one Undo brings back every job removed. */
-export async function removeChunked(api: EngineApi, params: JobRemoveParams): Promise<RemoveResult> {
+export async function removeChunked(api: EngineApi, params: JobRemoveParams): Promise<Sent<RemoveResult>> {
   if (params.ids === undefined) {
     return api.jobRemove(params);
   }
   const runs = chunks(params.ids);
-  let result = await api.jobRemove({ ...params, ids: runs[0] ?? [] });
+  let result = await first(runs, (ids) => api.jobRemove({ ...params, ids }));
   for (const [index, run] of runs.entries()) {
     if (index === 0) {
       continue;
@@ -93,8 +133,8 @@ export async function removeChunked(api: EngineApi, params: JobRemoveParams): Pr
     try {
       const next = await api.jobRemove({ ...params, ids: run, ...(result.undo === undefined ? {} : { undo: result.undo }) });
       result = mergedRemovals(result, next);
-    } catch {
-      return { ...result, ...mergedSkips(result, unreached(runs.slice(index).flat())) };
+    } catch (error) {
+      return stopped(result, runs, index, error);
     }
   }
   return result;

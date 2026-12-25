@@ -7,14 +7,14 @@ use std::ffi::OsString;
 use std::fmt;
 use std::path::PathBuf;
 
-use bw_core::api::settings::{PolicyView, SettingLayer, SettingSource, SettingSources};
+use bw_core::api::settings::{PolicyView, SettingLayer, SettingSource, SettingSources, StartWarning};
 use bw_core::ports::ManagedPolicy;
 use serde_json::{Map, Value};
 
-use super::categories::distinct_names;
-use super::conflicts::find;
+use super::conflicts::Moment;
 use super::entries::{from_environment, from_file, from_flags, refused_entry};
 use super::keys::{KEYS, Key, key};
+use super::pairs::first_broken;
 use super::policy::PolicyLayer;
 use super::values::{invalid, refused_value};
 use crate::{AppError, Settings};
@@ -30,6 +30,27 @@ pub struct ConfigFile {
     /// The line and column, from 1, of each dotted key; a refusal of its
     /// value names them, never the value.
     pub positions: BTreeMap<String, (usize, usize)>,
+    /// Others may read it and it could not be made private (A-167): the
+    /// system's reason, when it gave one. `settings.get` lists it once in
+    /// `startWarnings` (P-139).
+    pub not_private: Option<NotPrivate>,
+}
+
+/// Why `config.toml` was read though others may read it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct NotPrivate {
+    pub reason: Option<String>,
+}
+
+impl ConfigFile {
+    /// The start warning a file that others may read gives, naming it in full.
+    pub(super) fn start_warning(&self) -> Option<StartWarning> {
+        let not_private = self.not_private.as_ref()?;
+        Some(StartWarning::ConfigNotPrivate {
+            path: self.path.display().to_string(),
+            reason: not_private.reason.clone(),
+        })
+    }
 }
 
 /// What the composition root read for the layers over the defaults.
@@ -124,9 +145,8 @@ impl Resolved {
     /// variables.
     pub fn effective(&self, stored: &Map<String, Value>) -> Result<Settings, AppError> {
         let settings = self.build(stored)?;
-        distinct_names(&settings.categories).map_err(AppError::Category)?;
-        match find(&settings) {
-            Some(conflict) => Err(self.conflict_error(&conflict, stored)),
+        match first_broken(&settings) {
+            Some(broken) => Err(self.pair_error(broken, stored, Moment::Start)),
             None => Ok(settings),
         }
     }

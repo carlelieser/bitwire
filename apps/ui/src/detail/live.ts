@@ -3,6 +3,7 @@
 
 import { type Accessor, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 
+import { isStale } from "../engine/errors";
 import type { LoadReport } from "../engine/loadFailures";
 import { ReadOrder } from "../engine/readOrder";
 import type { EngineApi, JobView, QueueView } from "../engine/rpc.gen";
@@ -34,7 +35,13 @@ export function createDetail(api: EngineApi, job: Accessor<JobView>, period: Acc
         setDetail(next);
         setFailure(undefined);
       };
-      onCleanup(watchJob(api, { id: jobId, everyMs: every }, { onJob, onFailure: setFailure }));
+      /** One lost with an older connection says nothing of the current one (#438). */
+      const onFailure = (error: unknown) => {
+        if (!isStale(error)) {
+          setFailure(error);
+        }
+      };
+      onCleanup(watchJob(api, { id: jobId, everyMs: every }, { onJob, onFailure }));
     }),
   );
   return { detail, failure };
@@ -60,7 +67,8 @@ export function createQueues(api: EngineApi, transport: EngineTransport, report:
         }
       },
       (error: unknown) => {
-        if (!isStopped && order.fails(mine)) {
+        // One lost with an older connection: the reconnection's `events.resync` reads again (#438).
+        if (!isStopped && order.fails(mine) && !isStale(error)) {
           report.failed(error);
           clearTimeout(timer);
           timer = setTimeout(load, nextRetry());

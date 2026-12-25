@@ -13,7 +13,7 @@ use bw_core::scheduler::holds_slot;
 use crate::actor::Stop;
 use crate::bulk::{self, Bulk};
 use crate::jobs::{Change, Jobs};
-use crate::{AppError, Engine, log};
+use crate::{AppError, Engine, link_logins, log};
 
 impl Engine {
     /// Pauses the jobs of `ids` that can pause; skips the rest (§9.2).
@@ -109,8 +109,22 @@ impl Engine {
     /// first one's bound and returns with it. A retention pass under way
     /// ends once the job it is removing is gone, and is awaited; then the
     /// wall clock is taken in, so the run's running time to its end counts
-    /// toward a reading watched (FEATURES F-3.4).
+    /// toward a reading watched (FEATURES F-3.4). A scrub the store's mark
+    /// says is owed runs, within its checkpoint's retries; from the stop's
+    /// start no other scrub starts, and one under way ends its attempt,
+    /// waits for no retry, and is waited out first (ARCHITECTURE §7.3).
     pub async fn stop(&self) {
+        self.stop_as(Exit::Clean).await;
+    }
+
+    /// As [`Engine::stop`], for an exit forced by a signal or by the
+    /// system: an owed scrub is not tried again, so none of its retries is
+    /// waited on, and it stays owed for the next start (ARCHITECTURE §7.3).
+    pub async fn stop_forced(&self) {
+        self.stop_as(Exit::Forced).await;
+    }
+
+    async fn stop_as(&self, exit: Exit) {
         self.core.is_stopping.store(true, Ordering::SeqCst);
         self.core.retention.notify_one();
         let now = self.core.shared.jobs.clock.now();
@@ -132,10 +146,22 @@ impl Engine {
         let pass = self.core.retention_pass.lock().await;
         self.note_the_time().await;
         drop(pass);
+        if exit == Exit::Clean {
+            link_logins::scrub::at_exit(&self.core.shared).await;
+        }
         // A job that is not logged as stopped reads as interrupted at the
         // next start, which is what a crash leaves.
         drop(log_stopped(&self.core.shared.jobs).await);
     }
+}
+
+/// How the engine's process ends.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Exit {
+    /// Asked for: by a client, by the idle exit, or by the person.
+    Clean,
+    /// Forced by a signal or by the system.
+    Forced,
 }
 
 /// A change of state that edits nothing else.

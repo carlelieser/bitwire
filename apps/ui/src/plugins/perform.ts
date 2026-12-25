@@ -2,14 +2,15 @@
 // action that has no form: a context or global action, or a sign-in button.
 // What the client does is behind ports, so each surface gives its own.
 
-import { endSentence, reasonOf } from "../engine/errors";
+import { endSentence, reasonOf, withoutStop } from "../engine/errors";
+import { sentence, valueRun, type Words } from "../i18n";
 import { type Effect, effectsOf } from "./effects";
 import type { PluginGateway } from "./gateway";
 import { pluginReason } from "./pluginText";
 import type { FormDocument } from "./schema";
 
 export interface EffectPorts {
-  toast: (message: string) => void;
+  toast: (message: Words) => void;
   copy: (text: string) => Promise<void>;
   /** Opens an `http` or `https` address in the default browser. */
   openUrl: (url: string) => Promise<void>;
@@ -27,17 +28,17 @@ export interface EffectSource {
   actionId: string;
 }
 
-const REFUSED: Readonly<Record<Extract<Effect, { kind: "refused" }>["what"], (plugin: string) => string>> = {
-  openUrl: (plugin) => `Bitwire didn't open a link from ${plugin}: only web links open.`,
-  beginSignIn: (plugin) => `Bitwire didn't open the sign-in from ${plugin}: only web links open.`,
-  showForm: (plugin) => `${plugin} sent a form Bitwire can't show.`,
-  copyText: (plugin) => `${plugin} sent more text than Bitwire copies.`,
+const REFUSED: Readonly<Record<Extract<Effect, { kind: "refused" }>["what"], (plugin: string) => Words>> = {
+  openUrl: (plugin) => sentence("plugins-refused-open-url", { plugin }),
+  beginSignIn: (plugin) => sentence("plugins-refused-sign-in", { plugin }),
+  showForm: (plugin) => sentence("plugins-refused-form", { plugin }),
+  copyText: (plugin) => sentence("plugins-refused-copy", { plugin }),
 };
 
 async function perform(effect: Effect, ports: EffectPorts, source: EffectSource): Promise<void> {
   switch (effect.kind) {
     case "showToast":
-      return ports.toast(effect.message);
+      return ports.toast(valueRun(effect.message));
     case "copyText":
       return ports.copy(effect.text).catch((error: unknown) => ports.toast(`Couldn't copy the text: ${endSentence(reasonOf(error))}`));
     case "openUrl":
@@ -79,7 +80,7 @@ export async function runAction(gateway: Pick<PluginGateway, "invoke">, call: Ac
   try {
     raw = (await gateway.invoke({ id: call.pluginId, actionId: call.actionId, jobIds: [...call.jobIds], values: {} })).effects;
   } catch (error: unknown) {
-    ports.toast(`${call.pluginName} couldn't run ${call.label}: ${endSentence(pluginReason(error))}`);
+    ports.toast(sentence("plugins-action-failed", { plugin: call.pluginName, action: call.label, reason: withoutStop(pluginReason(error)) }));
     return;
   }
   await performAll(effectsOf(raw), ports, { pluginName: call.pluginName, actionId: call.actionId });

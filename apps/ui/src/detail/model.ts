@@ -1,16 +1,27 @@
 // What the detail pane says about the selected jobs (FEATURES §5 "Detail pane").
 
 import type { ConnectionView, FailureDetail, JobErrorView, JobView } from "../engine/rpc.gen";
-import { message } from "../i18n";
+import { message, sentence, type Words } from "../i18n";
 import type { Command } from "../jobs/commands";
 import { formatSize, type SizeBase, type ViewState, viewState } from "../jobs/format";
 import type { Row } from "../jobs/table";
 import { askedKinds, askOf, isSignInRequest } from "../signin/ask";
 
+/** What the alert's action does: an engine command, a sheet of the pane's, or Settings → Proxies. */
+export type Fix = Command | "updateLink" | "signIn" | "proxySettings";
+
 /** The alert at the top of Overview, and the one thing that may fix it. */
 export interface Problem {
-  text: string;
-  action?: { label: string; does: Command | "updateLink" | "signIn" };
+  text: Words;
+  action?: { label: string; does: Fix };
+}
+
+/** What the alert needs to know beyond the job. */
+export interface ProblemFacts {
+  /** The managed policy sets `proxy.mode`. */
+  isProxyModeByPolicy?: boolean;
+  /** `proxy.mode` is manual now. */
+  isProxyManual?: boolean | undefined;
 }
 
 const RETRY = { label: "Retry", does: "retry" } as const;
@@ -49,7 +60,32 @@ const FAILED: Partial<Record<string, Problem>> = {
 /** Every numbered name of the job's is taken (P-36); a torrent's leaves out renaming, which is not built for it yet. */
 function namesExhausted(job: Partial<Pick<JobView, "name" | "input">>): Problem {
   const kind = /^magnet:/i.test(job.input ?? "") ? "torrent" : "other";
-  return { text: message("detail-names-exhausted", { name: job.name ?? "", kind }), action: RETRY };
+  return { text: sentence("detail-names-exhausted", { name: job.name ?? "", kind }), action: RETRY };
+}
+
+/**
+ * Manual proxy mode with no host or port (P-130), in the policy's words when
+ * the policy turned it on. **Retry** is the pane's own button, beside the
+ * alert's one action (DESIGN §4.3).
+ */
+function proxyNotSet(facts: ProblemFacts): Problem {
+  const text = message(facts.isProxyModeByPolicy === true ? "detail-proxy-not-set-by-policy" : "detail-proxy-not-set");
+  return { text, action: { label: message("detail-open-proxy-settings"), does: "proxySettings" } };
+}
+
+function linkHost(input: string | undefined): string {
+  const link = input ?? "";
+  return URL.canParse(link) ? new URL(link).hostname : link;
+}
+
+function certificate(detail: FailureDetail | undefined, input: string | undefined): Problem | undefined {
+  if (detail === "revoked_certificate") {
+    return { text: sentence("detail-certificate-withdrawn", { host: linkHost(input) }) };
+  }
+  if (detail === "revocation_unknown") {
+    return { text: sentence("detail-certificate-status-unknown", { host: linkHost(input) }) };
+  }
+  return undefined;
 }
 
 /** Failures worded from their detail, whatever their kind. */
@@ -108,8 +144,14 @@ function diskFull(job: Pick<JobView, "diskFull">, base: SizeBase): Problem {
   return { text: `${full.volume} is full. Needs ${formatSize(full.neededBytes, base)} more.`, action };
 }
 
+/** A 403 on an `http` link while the proxy mode is manual (P-107): Bitwire can't yet tell the proxy's refusal from the site's (#390). The engine's message names the status. */
+function isProxyRefusalLikely(job: Pick<JobView, "error"> & Partial<Pick<JobView, "input">>, facts: ProblemFacts): boolean {
+  const isForbidden = job.error?.kind === "link_expired" && /\banswered 403\b/.test(job.error.message ?? "");
+  return facts.isProxyManual === true && isForbidden && /^http:/i.test(job.input ?? "");
+}
+
 /** Failed jobs, and paused jobs that wait on something other than the user's own pause. */
-export function problem(job: Pick<JobView, "state" | "pausedReason" | "diskFull" | "error"> & Partial<Pick<JobView, "input" | "name">>, base: SizeBase): Problem | undefined {
+export function problem(job: Pick<JobView, "state" | "pausedReason" | "diskFull" | "error"> & Partial<Pick<JobView, "input" | "name">>, base: SizeBase, facts: ProblemFacts = {}): Problem | undefined {
   if (job.state === "paused") {
     return job.pausedReason === "disk_full" ? diskFull(job, base) : PAUSED[job.pausedReason ?? ""];
   }
@@ -127,7 +169,13 @@ export function problem(job: Pick<JobView, "state" | "pausedReason" | "diskFull"
   if (detail === "file_in_the_way") {
     return { text: message("detail-file-in-the-way"), action: RETRY };
   }
-  const worded = (detail === undefined ? undefined : FAILED_DETAIL[detail]) ?? FAILED[kind];
+  if (detail === "proxy_not_set") {
+    return proxyNotSet(facts);
+  }
+  const worded = certificate(detail, job.input) ?? (detail === undefined ? undefined : FAILED_DETAIL[detail]) ?? FAILED[kind];
+  if (worded !== undefined && isProxyRefusalLikely(job, facts)) {
+    return { ...worded, text: `${worded.text} ${message("detail-proxy-may-refuse")}` };
+  }
   return worded ?? { text: job.error?.message ?? UNEXPLAINED[kind] ?? "The download failed.", action: RETRY };
 }
 

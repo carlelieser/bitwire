@@ -6,10 +6,9 @@ use std::collections::HashMap;
 
 use bw_core::ids::JobId;
 
-use super::View;
+use super::{Keys, View};
 use crate::views::key::{Entry, Member, ViewQuery};
 use crate::views::order::Order;
-use crate::views::selection::Facts;
 
 impl View {
     /// Whether `query` leaves the view as it is: the same query with a
@@ -25,10 +24,18 @@ impl View {
         if self.is_unchanged_by(&query) {
             return false;
         }
+        let keys = Keys::of(query.sort, members, |id| self.is_selected(id));
+        self.reload(query, keys);
+        true
+    }
+
+    /// Takes `query` and `keys`, those of the jobs it matches now, in
+    /// whole, whatever the view held, and makes the next change a reset.
+    pub(crate) fn reload(&mut self, query: ViewQuery, keys: Keys) {
         let shown = self.rows(0, usize::MAX);
         let selected_rows: Vec<JobId> = shown.into_iter().filter(|id| self.is_selected(*id)).collect();
         self.query = query;
-        self.take_in(members);
+        self.take_in(keys.entries);
         self.outside = Order::default();
         self.left = HashMap::new();
         self.leaving = None;
@@ -37,22 +44,18 @@ impl View {
             .filter(|id| !self.held.contains_key(id))
             .collect();
         unmatched.into_iter().for_each(|id| self.put_last_outside(id));
-        for member in members {
-            self.note_facts(member.job.id, Facts::of(member.job));
+        for (id, facts) in keys.facts {
+            self.note_facts(id, facts);
         }
         self.pending.reset();
-        true
     }
 
-    /// Makes `members` the view's members, at their keys now.
-    pub(super) fn take_in(&mut self, members: &[Member<'_>]) {
+    /// Makes the jobs of `held` the view's members, each at its key.
+    pub(super) fn take_in(&mut self, held: HashMap<JobId, Entry>) {
         let sort = self.query.sort;
-        let mut entries: Vec<Entry> = members.iter().map(|member| Entry::of(sort, *member)).collect();
-        self.held = entries
-            .iter()
-            .map(|entry| (entry.id(), entry.clone()))
-            .collect::<HashMap<_, _>>();
+        let mut entries: Vec<Entry> = held.values().cloned().collect();
         entries.sort_by(|left, right| sort.compare(left, right));
         self.members = Order::from_sorted(entries);
+        self.held = held;
     }
 }

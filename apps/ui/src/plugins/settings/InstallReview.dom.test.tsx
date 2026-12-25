@@ -6,12 +6,15 @@ import { render, screen, within } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";
 
 import { EngineError } from "../../engine/errors";
+import type { Picked } from "../../shell";
 import { answerReads, pluginWindow } from "../../testing/pluginWindow";
 import { person, settleReads } from "../../testing/user";
+import { wholeText } from "../../testing/wholeText";
 import type { CapabilityView, PluginInspectResult } from "../wire";
 import { PluginsSection } from "./PluginsSection";
 
 const PACKAGE = "/Users/someone/Downloads/feeds.bwx";
+const CHOSEN: Picked = { kind: "chosen", path: PACKAGE };
 const HASH = "9f".repeat(32);
 
 const asked = (name: CapabilityView["name"], scope: CapabilityView["scope"], risk: CapabilityView["risk"], isOptional = false): CapabilityView => ({ name, scope, risk, isOptional, state: "revoked" });
@@ -27,7 +30,7 @@ function inspected(over: Partial<PluginInspectResult["plugin"]>, verification: P
 
 async function review(answer: PluginInspectResult) {
   const window = pluginWindow();
-  render(() => window.wrap(() => <PluginsSection choosePackage={async () => PACKAGE} />));
+  render(() => window.wrap(() => <PluginsSection choosePackage={async () => CHOSEN} />));
   await answerReads(window.plugins, []);
   await person().click(screen.getByRole("button", { name: "Install from file…" }));
   const inspect = window.plugins.take("inspect");
@@ -73,7 +76,7 @@ describe("the install review", () => {
     expect(source.startsWith("From Bitwire needs your password")).toBe(true);
     expect([...source]).toHaveLength("From ".length + 80);
     expect(sheet.textContent ?? "").not.toMatch(/[\u202A-\u202E\u2066-\u2069]/u);
-    expect(within(sheet).getByText(/^High risk: .* can run programs on this computer: sh and open direct connections to 0\.0\.0\.0:7777, bypassing your proxy\.$/)).toBeTruthy();
+    expect(within(sheet).getByText(wholeText(/^High risk: .* can run programs on this computer: sh and open direct connections to 0\.0\.0\.0:7777, bypassing your proxy\.$/))).toBeTruthy();
     const install = within(sheet).getByRole("button", { name: "Install" }) as HTMLButtonElement;
     expect(install.disabled).toBe(true);
     within(sheet).getByRole("checkbox", { name: "I understand this plugin can run programs on this computer: sh and open direct connections to 0.0.0.0:7777, bypassing your proxy" }).focus();
@@ -86,20 +89,20 @@ describe("the install review", () => {
 
   it("says why a package couldn't be read under the button, and why an install was refused in the review", async () => {
     const window = pluginWindow();
-    render(() => window.wrap(() => <PluginsSection choosePackage={async () => PACKAGE} />));
+    render(() => window.wrap(() => <PluginsSection choosePackage={async () => CHOSEN} />));
     await answerReads(window.plugins, []);
     await person().click(screen.getByRole("button", { name: "Install from file…" }));
     window.plugins.take("inspect").refuse(new EngineError({ code: 1401, message: "\u202EThe package is not a Bitwire plugin", data: { kind: "plugin" } }));
     await settleReads();
     expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(screen.getByText("Couldn't install feeds.bwx: The package is not a Bitwire plugin.")).toBeTruthy();
+    expect(screen.getByText(wholeText("Couldn't install feeds.bwx: The package is not a Bitwire plugin."))).toBeTruthy();
     await person().click(screen.getByRole("button", { name: "Install from file…" }));
     window.plugins.take("inspect").answer(inspected({}, "unsigned"));
     await settleReads();
     await person().click(screen.getByRole("button", { name: "Install" }));
     window.plugins.take("install").refuse(new EngineError({ code: 1401, message: "The package changed after it was reviewed", data: { kind: "plugin" } }));
     await settleReads();
-    expect(within(screen.getByRole("alertdialog")).getByText("Couldn't install feeds.bwx: The package changed after it was reviewed.")).toBeTruthy();
+    expect(within(screen.getByRole("alertdialog")).getByText(wholeText("Couldn't install feeds.bwx: The package changed after it was reviewed."))).toBeTruthy();
   });
 
   it.each([
@@ -114,8 +117,8 @@ describe("the install review", () => {
 
   it("opens one picker however often Install from file… is pressed while it is open", async () => {
     const window = pluginWindow();
-    const asked: ((path: string | null) => void)[] = [];
-    const choosePackage = () => new Promise<string | null>((resolve) => asked.push(resolve));
+    const asked: ((picked: Picked | null) => void)[] = [];
+    const choosePackage = () => new Promise<Picked | null>((resolve) => asked.push(resolve));
     render(() => window.wrap(() => <PluginsSection choosePackage={choosePackage} />));
     await answerReads(window.plugins, []);
     const install = screen.getByRole("button", { name: "Install from file…" });

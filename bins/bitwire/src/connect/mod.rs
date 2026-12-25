@@ -70,6 +70,8 @@ pub struct LocalEngine<L = Process> {
     log: Option<Log>,
     /// The panic hook's, set from the settings the engine answers with.
     crash_reports: Option<Switch>,
+    /// The hook's folder, held once the engine is reached.
+    reports: Option<Reports>,
 }
 
 impl LocalEngine {
@@ -80,15 +82,20 @@ impl LocalEngine {
     /// The same engine, with this process's panic hook installed over its
     /// data folder: it writes a report once an answer of the engine's says
     /// `telemetry.crash_reports` is on (FEATURES F-7.3), which until the
-    /// next slice only a `bitwire config` run hears.
+    /// next slice only a `bitwire config` run hears. It writes there only
+    /// once this run checked the data folder itself (#489): as it is
+    /// installed, and again once the engine is reached; until then a
+    /// report waits in memory.
     #[must_use]
-    pub fn keeping_crash_reports(self) -> Self {
+    pub fn keeping_crash_reports(mut self) -> Self {
         let Ok(at) = self.location() else {
             return self;
         };
         let reports = Reports::in_data_dir(at.data());
         let wall = Arc::new(bw_crash::system_wall);
-        self.following(bw_crash::install(reports, bw_crash::Process::Cli, wall))
+        let switch = bw_crash::install(reports.clone(), bw_crash::Process::Cli, wall);
+        self.reports = Some(reports);
+        self.following(switch)
     }
 }
 
@@ -108,6 +115,7 @@ impl<L: Launch> LocalEngine<L> {
             start,
             log: global.verbose.then(Log::default),
             crash_reports: None,
+            reports: None,
         }
     }
 
@@ -150,8 +158,12 @@ impl<L: Launch> Connect for LocalEngine<L> {
     async fn connect(&self) -> Result<Session, Failure> {
         let at = self.location()?;
         let session = self.reach(&at).await?;
+        if let Some(reports) = &self.reports {
+            // A data folder that does not pass gets no report.
+            drop(reports.hold_run(bw_crash::system_wall()));
+        }
         if let Some(log) = &self.log {
-            let endpoint = attempt::shown(&location::endpoint(at.data()));
+            let endpoint = attempt::shown(&attempt::endpoint_of(&at)?);
             log.lock()
                 .expect("the log")
                 .push(format!("connected to {endpoint}"));

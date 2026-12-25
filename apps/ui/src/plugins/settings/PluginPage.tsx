@@ -5,8 +5,9 @@
 import { ChevronLeft, Puzzle } from "lucide-solid";
 import { createMemo, createSignal, type JSX, Show } from "solid-js";
 
-import { Button, ConfirmDialog, Switch, Tabs } from "../../components";
-import { endSentence } from "../../engine/errors";
+import { Button, ConfirmDialog, PluginText, Prose, Switch, Tabs } from "../../components";
+import { withoutStop } from "../../engine/errors";
+import { message, sentence, type Words } from "../../i18n";
 import type { Plugins } from "../context";
 import type { PluginEntry } from "../contributions";
 import { isOpenable } from "../effects";
@@ -15,6 +16,7 @@ import { AboutTab, ActivityTab, PermissionsTab } from "./InfoTabs";
 import type { createToggle } from "./PluginList";
 import { PublisherLine, trustOf } from "./PublisherBadge";
 import { statusRow } from "./rows";
+import type { FolderPicker } from "../../shell";
 import { SettingsTab } from "./SettingsTab";
 import { UpdateButton } from "./UpdateButton";
 
@@ -24,8 +26,8 @@ export interface PluginPageProps {
   plugins: Plugins;
   entry: PluginEntry;
   toggle: ReturnType<typeof createToggle>;
-  toast: (message: string) => void;
-  chooseFolder?: (current: string) => Promise<string | null>;
+  toast: (message: Words) => void;
+  chooseFolder?: FolderPicker;
   onBack: () => void;
 }
 
@@ -38,7 +40,9 @@ function Header(props: PluginPageProps) {
     <header class="plugin-page-header">
       <Puzzle size={32} stroke-width={1.5} aria-hidden={true} />
       <div class="plugin-list-text">
-        <h2 class="plugin-page-name">{plugin().name}</h2>
+        <h2 class="plugin-page-name">
+          <PluginText text={plugin().name} />
+        </h2>
         <span class="plugin-list-meta">
           {plugin().version}
           {plugin().publisher === undefined ? "" : " · "}
@@ -56,7 +60,7 @@ function Header(props: PluginPageProps) {
         {(actionId) => <Button onClick={() => void props.plugins.runner.run({ pluginId: plugin().id, pluginName: plugin().name, actionId: actionId(), label: "Sign in", jobIds: [] })}>Sign in</Button>}
       </Show>
       <Show when={props.plugins.gateway.has("toggle")}>
-        <Switch label={`Turn on ${plugin().name}`} isOn={status().isOn} disabled={status().isSwitchDisabled || props.toggle.isPending(plugin().id)} onChange={(isOn) => void props.toggle.toggle(props.entry, isOn)} />
+        <Switch label={sentence("plugins-turn-on-label", { plugin: plugin().name })} isOn={status().isOn} disabled={status().isSwitchDisabled || props.toggle.isPending(plugin().id)} onChange={(isOn) => void props.toggle.toggle(props.entry, isOn)} />
       </Show>
     </header>
   );
@@ -65,19 +69,13 @@ function Header(props: PluginPageProps) {
 /** **Uninstall…** asks first; "Keep saved credentials" starts off. */
 function UninstallButton(props: { plugins: Plugins; entry: PluginEntry; onDone: () => void }) {
   const [isAsking, setAsking] = createSignal(false);
-  const [isBusy, setBusy] = createSignal(false);
-  const [problem, setProblem] = createSignal<string>();
   const uninstall = async (checked: ReadonlySet<string>) => {
-    setBusy(true);
-    setProblem(undefined);
     try {
       await props.plugins.gateway.uninstall(props.entry.plugin.id, checked.has("keep"));
-      setAsking(false);
       props.onDone();
+      return undefined;
     } catch (error: unknown) {
-      setProblem(`Couldn't uninstall ${props.entry.plugin.name}: ${endSentence(pluginReason(error))}`);
-    } finally {
-      setBusy(false);
+      return sentence("plugins-uninstall-failed", { plugin: props.entry.plugin.name, reason: withoutStop(pluginReason(error)) });
     }
   };
   return (
@@ -87,16 +85,15 @@ function UninstallButton(props: { plugins: Plugins; entry: PluginEntry; onDone: 
       </Button>
       <Show when={isAsking()}>
         <ConfirmDialog
-          title={`Uninstall ${props.entry.plugin.name}?`}
-          body={`${props.entry.plugin.name} and the data it keeps are removed from this device.`}
+          title={sentence("plugins-uninstall-title", { plugin: props.entry.plugin.name })}
+          body={sentence("plugins-uninstall-body", { plugin: props.entry.plugin.name })}
           keep="Keep plugin"
           confirm="Uninstall"
           checks={[{ id: "keep", label: "Keep saved credentials", isOn: false }]}
+          busy={message("plugins-uninstalling")}
           isHeld={true}
-          isBusy={isBusy()}
-          problem={problem()}
           onClose={() => setAsking(false)}
-          onConfirm={(checked) => void uninstall(checked)}
+          onConfirm={uninstall}
         />
       </Show>
     </>
@@ -113,7 +110,7 @@ export function PluginPage(props: PluginPageProps) {
   const [chosen, setTab] = createSignal<TabId>("settings");
   const formKey = createMemo(() => props.entry.description !== undefined && savedSecrets(props.entry));
   const settings = (): JSX.Element => (
-    <Show when={formKey()} keyed fallback={<p class="settings-empty">{props.entry.problem === undefined ? `Turn on ${props.entry.plugin.name} to change its settings.` : `${props.entry.plugin.name} sent settings Bitwire can't show.`}</p>}>
+    <Show when={formKey()} keyed fallback={<p class="settings-empty"><Prose text={sentence(props.entry.problem === undefined ? "plugins-settings-off" : "plugins-form-refused", { plugin: props.entry.plugin.name })} /></p>}>
       {(_key) => <Show when={props.entry.description}>{(description) => <SettingsTab plugins={props.plugins} entry={props.entry} description={description()} onOpenPermissions={() => setTab("permissions")} {...(props.chooseFolder === undefined ? {} : { chooseFolder: props.chooseFolder })} />}</Show>}
     </Show>
   );
@@ -136,7 +133,7 @@ export function PluginPage(props: PluginPageProps) {
         Back
       </button>
       <Header {...props} />
-      <Tabs label={`${props.entry.plugin.name} tabs`} value={tab()} onChange={setTab} tabs={tabs()} />
+      <Tabs label={sentence("plugins-tabs-label", { plugin: props.entry.plugin.name })} value={tab()} onChange={setTab} tabs={tabs()} />
       <footer class="plugin-page-footer">
         <UpdateButton plugins={props.plugins} entry={props.entry} toast={props.toast} />
         <Show when={props.plugins.gateway.has("uninstall")}>

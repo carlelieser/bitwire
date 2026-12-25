@@ -7,7 +7,7 @@ import { Button, Panel, ToastHost, toasts } from "../components";
 import { ConnectionBanner } from "../engine/ConnectionBanner";
 import { EngineApi } from "../engine/rpc.gen";
 import { createConnection } from "../engine/session";
-import type { EngineInfo, EngineTransport } from "../engine/transport";
+import type { EngineTransport } from "../engine/transport";
 import type { Shell } from "../shell";
 import { createLimitForm } from "./createLimitForm";
 import { LimitFields } from "./LimitFields";
@@ -20,16 +20,13 @@ export interface LimitWindowProps {
 
 export function LimitWindow(props: LimitWindowProps) {
   const engine = createConnection(props.transport);
-  /** The last session, so what was typed stays while the engine is away. */
-  const session = createMemo<EngineInfo | undefined>((previous) => {
-    const current = engine.connection();
-    return current.kind === "connected" ? current.info : previous;
-  });
+  /** Whether the window has been connected once: the panel mounts then and is never built again, so what was typed stays across a reconnect, and the limit is read again for each connection (#441, #627). */
+  const hasConnected = createMemo<boolean>((was) => was || engine.connection().kind === "connected", false);
   return (
     <>
       <ToastHost queue={toasts} />
-      <ConnectionBanner connection={engine.connection()} onRestart={engine.restart} />
-      <Show when={session()} keyed>
+      <ConnectionBanner connection={engine.connection()} onRestart={engine.restart} mainRegion={() => document.getElementById("limit-window-amount")} />
+      <Show when={hasConnected()}>
         <LimitPanel {...props} isConnected={engine.isConnected} />
       </Show>
     </>

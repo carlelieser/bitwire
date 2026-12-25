@@ -89,10 +89,12 @@ fn a_failure_with_a_detail_reads_as_its_detail_rather_than_its_kind() {
         serde_json::from_str(include_str!("../../../../ui/src/jobs/failureDetails.json")).expect("a map");
     let mut job = job("a.iso", "failed");
 
-    assert_eq!(words.len(), 11);
+    assert_eq!(words.len(), 14);
     for (detail, words) in words {
         let kind = if detail.contains("sign_in") {
             "auth_required"
+        } else if detail.contains("revo") {
+            "tls"
         } else {
             "storage"
         };
@@ -100,6 +102,29 @@ fn a_failure_with_a_detail_reads_as_its_detail_rather_than_its_kind() {
         job.error = Some(serde_json::from_value::<JobErrorView>(error).expect("an error"));
         assert_eq!(failed(&job).body, format!("Failed · {words}"));
     }
+}
+
+#[test]
+fn a_withdrawn_certificate_reads_as_the_state_column_words_it() {
+    let mut job = job("a.iso", "failed");
+    let cases = [
+        ("revoked_certificate", "Failed · certificate withdrawn"),
+        ("revocation_unknown", "Failed · certificate status unknown"),
+    ];
+    for (detail, body) in cases {
+        let error = json!({ "kind": "tls", "detail": detail });
+        job.error = Some(serde_json::from_value::<JobErrorView>(error).expect("an error"));
+        assert_eq!(failed(&job).body, body);
+    }
+}
+
+#[test]
+fn a_proxy_that_is_not_set_reads_as_proxy_not_set() {
+    let mut job = job("a.iso", "failed");
+    let error = json!({ "kind": "network", "detail": "proxy_not_set" });
+    job.error = Some(serde_json::from_value::<JobErrorView>(error).expect("an error"));
+
+    assert_eq!(failed(&job).body, "Failed · proxy not set");
 }
 
 #[test]

@@ -20,6 +20,16 @@ export interface PreviewQuery {
   isSkippingAdd: boolean;
   /** What the standalone add window starts with. */
   text: string;
+  /** Files on another host a start was given, by name, for the main window's toasts. */
+  refused: readonly string[];
+  /** Lists with no link a start was given, by name, for the main window's toasts. */
+  empty: readonly string[];
+  /** Lists whose every link is on another host, by name, for the main window's toasts. */
+  elsewhere: readonly string[];
+  /** For each start, how many files had a path that isn't valid text, for the main window's toasts. */
+  notUnicode: readonly number[];
+  /** Every pick answers that the chosen path isn't valid text. */
+  isPickNotUnicode: boolean;
   /** The text's language: en-US, or a test locale. */
   locale: string;
 }
@@ -48,6 +58,11 @@ export function parseQuery(search: string): PreviewQuery {
     isAddOpen: params.get("add") === "1",
     isSkippingAdd: params.get("skip") === "1",
     text: params.get("text") ?? "",
+    refused: params.getAll("refused"),
+    empty: params.getAll("empty"),
+    elsewhere: params.getAll("elsewhere"),
+    notUnicode: params.getAll("not-unicode").map(Number).filter((count) => Number.isInteger(count) && count > 0),
+    isPickNotUnicode: params.get("pick") === "not-unicode",
     locale: choice(params, "locale", availableLocales(), "en-US"),
   };
 }

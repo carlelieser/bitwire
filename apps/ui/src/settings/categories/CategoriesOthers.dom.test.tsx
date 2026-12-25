@@ -34,7 +34,7 @@ describe("Settings Categories: a refusal about another category than the one in 
     await flush();
 
     const anime = screen.getByRole("button", { name: "Edit Anime" }).closest("li") as HTMLElement;
-    expect(within(anime).getByRole("alert").textContent).toBe("This folder doesn't exist, or Bitwire can't write to it.");
+    expect(within(anime).getByRole("alert").textContent).toBe("Choose a folder that exists and that Bitwire can save to.");
   });
 
   it("names nothing when the refusal is about the category being edited, which has its field", async () => {

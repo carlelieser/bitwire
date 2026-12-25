@@ -21,6 +21,9 @@ qa-webdriver = ["dep:tauri-plugin-wdio-webdriver"]
 async-trait = "0.1"
 bw-core.workspace = true
 bw-crash.workspace = true
+bw-integrate.workspace = true
+# The data folder as the shell checked it itself (A-160 Q2).
+bw-private.workspace = true
 bw-rpc-client.workspace = true
 getrandom = "0.4"
 percent-encoding = "2"
@@ -50,12 +53,16 @@ os_pipe = "1"
 x11rb = { version = "0.13", features = ["xfixes"] }
 gtk = "0.19"
 
-# Reads which process holds `engine.lock`, and signals it. The pasteboard and
-# the notification center are Apple's own APIs, the latter called directly so
-# its delegate is set before the app finishes launching (ARCHITECTURE §13).
+# Opens a list without waiting on a pipe (`O_NONBLOCK`); on macOS also
+# reads which process holds `engine.lock`, and signals it.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+# The pasteboard and the notification center are Apple's own APIs, the
+# latter called directly so its delegate is set before the app finishes
+# launching (ARCHITECTURE §13).
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6"
-libc = "0.2"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["NSPasteboard", "NSResponder", "block2", "std"] }
 objc2-foundation = { version = "0.3", default-features = false, features = [
@@ -109,8 +116,10 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_Memory",
     "Win32_System_Ole",
     "Win32_Security",
+    "Win32_Storage_FileSystem",
     "Win32_System_RestartManager",
     "Win32_System_Threading",
+    "Win32_System_WindowsProgramming",
 ] }
 
 [dev-dependencies]
@@ -121,6 +130,10 @@ minisign = "0.11"
 tauri = { version = "2.13", features = ["test"] }
 tempfile = "3"
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "test-util"] }
+
+# Waits for a stand-in engine to end without collecting it (`waitid`).
+[target.'cfg(unix)'.dev-dependencies]
+rustix = { version = "1", features = ["process"] }
 
 # The start's token, taken in a process of one thread as `run` takes it:
 # without libtest, whose threads would break the take's contract. It lists a

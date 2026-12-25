@@ -25,6 +25,7 @@ export function ToastHost(props: { queue: ToastQueue }) {
           <Toast
             message={toast.message}
             action={toast.action}
+            severity={toast.severity}
             onHold={(reason) => props.queue.hold(toast.id, reason)}
             onRelease={(reason) => props.queue.release(toast.id, reason)}
             onDone={() => props.queue.dismiss(toast.id)}

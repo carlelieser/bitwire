@@ -1,4 +1,5 @@
-//! StoragePort adapter for the local filesystem.
+//! StoragePort adapter for the local filesystem, and the DrivesPort one
+//! that tells which drive letters are on another machine.
 //!
 //! A part file lives beside its target as `<name>.bwpart`, so finalize is a
 //! same-filesystem move and a restarted engine reopens the same part.
@@ -8,6 +9,7 @@
 mod allocate;
 mod beneath;
 mod claim;
+mod drives;
 mod finalize;
 mod finished;
 mod folder;
@@ -38,6 +40,8 @@ use crate::part::{already_open, open_part, part_path, part_size, read_range};
 use crate::parts::Parts;
 use crate::trash::Trash;
 use crate::writer::Pool;
+
+pub use drives::SystemDrives;
 
 /// Part files on the local filesystem.
 #[derive(Debug)]

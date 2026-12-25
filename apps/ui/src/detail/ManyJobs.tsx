@@ -1,32 +1,35 @@
-import { For, Index, Show } from "solid-js";
+import { Index, Show } from "solid-js";
 
-import { Button, ProgressBar } from "../components";
-import { ACTION_LABELS, sizeLimit } from "../jobs/actions";
-import { OVER_CAP_NOTE } from "../jobs/byId";
-import { applicable, type Command } from "../jobs/commands";
+import { ProgressBar } from "../components";
+import type { JobAction, QueueChoice } from "../jobs/actions";
 import { formatSize, percent, type SizeBase, VIEW_LABELS } from "../jobs/format";
+import { createJobMenu } from "../jobs/menuActions";
 import type { Row } from "../jobs/table";
+import { ActionBar } from "./ActionBar";
 import { combine } from "./model";
 
-const NOTE_ID = "detail-many-note";
+const countFormat = new Intl.NumberFormat();
+
+export interface ManyJobsProps {
+  rows: readonly Row[];
+  queues: readonly QueueChoice[];
+  sizeBase: SizeBase;
+  isDisabled: boolean;
+  onAction: (action: JobAction, ids: string[], queue?: string) => void;
+}
 
 /** Two or more selected jobs: what they add up to, and what can be done to them. */
-export function ManyJobs(props: { rows: readonly Row[]; sizeBase: SizeBase; isDisabled: boolean; onCommand: (command: Command, ids: string[]) => void }) {
+export function ManyJobs(props: ManyJobsProps) {
   const all = () => combine(props.rows);
   const amount = () => {
     const { completedBytes, totalBytes } = all();
     const completed = formatSize(completedBytes, props.sizeBase);
     return totalBytes === undefined ? completed : `${completed} of ${formatSize(totalBytes, props.sizeBase)}`;
   };
-  /** Plain strings, so a refresh keeps the same buttons and their focus. */
-  const commands = () => applicable(props.rows).map((action) => action.command);
-  const run = (command: Command) => {
-    const ids = applicable(props.rows).find((action) => action.command === command)?.ids ?? [];
-    props.onCommand(command, ids);
-  };
+  const actions = createJobMenu({ rows: () => props.rows, queues: () => props.queues, isDimmed: () => props.isDisabled, onAction: (action, ids, queue) => props.onAction(action, ids, queue) });
   return (
     <div class="detail-many">
-      <h2>{props.rows.length} selected</h2>
+      <h2>{countFormat.format(props.rows.length)} selected</h2>
       <section aria-label="Combined progress">
         <Show when={all().totalBytes !== undefined}>
           <ProgressBar label="Combined progress" value={percent(all()) ?? 100} />
@@ -43,20 +46,7 @@ export function ManyJobs(props: { rows: readonly Row[]; sizeBase: SizeBase; isDi
           )}
         </Index>
       </dl>
-      <div class="actions">
-        <For each={commands()}>
-          {(command) => (
-            <Button disabled={props.isDisabled || sizeLimit(command, props.rows.length).isDisabled} hint={sizeLimit(command, props.rows.length).hint} describedBy={sizeLimit(command, props.rows.length).isDisabled ? NOTE_ID : undefined} onClick={() => run(command)}>
-              {ACTION_LABELS[command]}
-            </Button>
-          )}
-        </For>
-      </div>
-      <Show when={commands().some((command) => sizeLimit(command, props.rows.length).isDisabled)}>
-        <p class="detail-note" id={NOTE_ID}>
-          {OVER_CAP_NOTE}
-        </p>
-      </Show>
+      <ActionBar groups={actions.groups()} onSelect={actions.select} />
     </div>
   );
 }

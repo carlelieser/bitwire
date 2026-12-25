@@ -1,6 +1,6 @@
 use std::path::{MAIN_SEPARATOR, PathBuf};
 
-use super::{Form, Home, Roots, Style, in_home};
+use super::{Form, Home, Roots, Style, in_full, in_home};
 use crate::location::{Surroundings, locate};
 use crate::paths::{self, Endpoint};
 
@@ -181,4 +181,93 @@ fn without_a_home_every_path_is_written_as_it_is() {
     let roots = Roots::new(&location, Home::new(Some(PathBuf::from("relative"))));
 
     assert_eq!(roots.data().to_string(), data.display().to_string());
+}
+
+/// The engine names its data folder by its resolved path (ARCHITECTURE
+/// §9.1): a home given through a link is told by its resolved path too.
+#[test]
+fn a_folder_in_the_resolved_home_is_logged_from_the_home_mark() {
+    let given = std::env::temp_dir().join("h0me-of-al");
+    let resolved = std::env::temp_dir().join("real").join("h0me-of-al");
+    let location = locate(&Surroundings::default(), Some(&resolved.join("x"))).expect("a location");
+    let home = || Home::new(Some(given.clone()));
+
+    let unresolved = Roots::new(&location, home());
+    let told = Roots::new(&location, home().resolved_by(|_| Some(resolved.clone())));
+
+    assert_eq!(
+        unresolved.data().to_string(),
+        resolved.join("x").display().to_string()
+    );
+    assert_eq!(told.data().to_string(), format!("{}{MAIN_SEPARATOR}x", mark()));
+    let given_too = Roots::new(
+        &locate(&Surroundings::default(), Some(&given.join("x"))).expect("a location"),
+        home().resolved_by(|_| Some(resolved.clone())),
+    );
+    assert_eq!(
+        given_too.data().to_string(),
+        format!("{}{MAIN_SEPARATOR}x", mark())
+    );
+}
+
+/// Off a terminal stderr names no path at all (A-140): each own path by
+/// its folder's role, which the client that started the engine writes in
+/// full again with the folders it asked for.
+#[test]
+fn a_line_with_no_path_names_each_folder_by_its_role_and_a_client_fills_it_in() {
+    let home = std::env::temp_dir().join("h0me-of-al");
+    let (data, config) = (home.join("x"), home.join("settings"));
+    let surroundings = Surroundings {
+        config_dir: Some(config.clone()),
+        ..Surroundings::default()
+    };
+    let roots = Roots::new(
+        &locate(&surroundings, Some(&data)).expect("a location"),
+        Home::new(Some(home.clone())),
+    );
+    let unnamed = |path: &super::OwnPath| path.shown(Form::Unnamed).to_string();
+
+    let lines = [
+        unnamed(&roots.data()),
+        unnamed(&roots.data().join(paths::DATABASE)),
+        unnamed(&roots.config().join(paths::CONFIG_FILE)),
+        unnamed(&roots.endpoint()),
+    ];
+
+    assert_eq!(
+        lines,
+        [
+            "the data folder",
+            "bitwire.db in the data folder",
+            "config.toml in the config folder",
+            "the endpoint rpc.endpoint in the data folder records",
+        ]
+    );
+    let full = |line: &str| in_full(line, &data, &config);
+    assert_eq!(full(&lines[0]), data.display().to_string());
+    assert_eq!(full(&lines[1]), data.join("bitwire.db").display().to_string());
+    assert_eq!(
+        full(&format!("invalid settings: {}: line 2", lines[2])),
+        format!(
+            "invalid settings: {}: line 2",
+            config.join("config.toml").display()
+        )
+    );
+    assert_eq!(
+        full(&lines[3]),
+        format!("the endpoint {} records", data.join("rpc.endpoint").display())
+    );
+}
+
+#[test]
+fn a_config_folder_that_is_the_data_folder_is_named_as_the_data_folder() {
+    let (_home, roots) = in_temp_home();
+
+    let unnamed = roots
+        .config()
+        .join(paths::CONFIG_FILE)
+        .shown(Form::Unnamed)
+        .to_string();
+
+    assert_eq!(unnamed, "config.toml in the data folder");
 }

@@ -6,7 +6,7 @@ use std::fmt;
 use bw_core::api::settings::{SettingLayer, variable_of};
 use bw_core::api::{ErrorData, ErrorKind, MAX_FRAME_LEN, RpcError};
 use bw_rpc_client::ClientError;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -15,13 +15,49 @@ pub enum CallFailure {
     Engine { error: RpcError },
     /// No session is open.
     NotConnected,
-    /// The connection closed during the call.
-    Closed { cause: String },
+    /// The connection closed: during the call, once `sent`; before it
+    /// reached the engine, which did not do it, when not.
+    Closed {
+        cause: String,
+        #[serde(skip)]
+        sent: bool,
+    },
     /// The engine's reply was not valid for the call.
     BadReply { cause: String },
     /// The call is larger than one message holds; it was not sent, and the
     /// connection stays.
     TooLarge { bytes: u64, limit: u64 },
+}
+
+/// What a window is told of its failed call: the failure, and the generation
+/// of the connection the call was sent on (ARCHITECTURE §10.1). A call whose
+/// connection closed once it was sent is also told `outcome: "unknown"`: the
+/// engine may have done it before the connection went (P-122). One never
+/// sent is not (A-4).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Rejection {
+    pub failure: CallFailure,
+    pub generation: u64,
+}
+
+impl Serialize for Rejection {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        #[derive(Serialize)]
+        struct Wire<'a> {
+            #[serde(flatten)]
+            failure: &'a CallFailure,
+            generation: u64,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            outcome: Option<&'static str>,
+        }
+        let unknown = matches!(self.failure, CallFailure::Closed { sent: true, .. });
+        let wire = Wire {
+            failure: &self.failure,
+            generation: self.generation,
+            outcome: unknown.then_some("unknown"),
+        };
+        wire.serialize(serializer)
+    }
 }
 
 impl CallFailure {
@@ -37,6 +73,11 @@ impl From<ClientError> for CallFailure {
             ClientError::Rpc(error) => Self::Engine { error },
             ClientError::Io(error) => Self::Closed {
                 cause: error.to_string(),
+                sent: true,
+            },
+            ClientError::NotSent(error) => Self::Closed {
+                cause: error.to_string(),
+                sent: false,
             },
             ClientError::Protocol(cause) => Self::BadReply { cause },
             ClientError::TooLarge { len } => Self::TooLarge {
@@ -58,7 +99,7 @@ impl fmt::Display for CallFailure {
                 None => formatter.write_str(&error.message),
             },
             Self::NotConnected => write!(formatter, "Bitwire isn't connected to the engine."),
-            Self::Closed { cause } => write!(formatter, "The engine connection closed: {cause}."),
+            Self::Closed { cause, .. } => write!(formatter, "The engine connection closed: {cause}."),
             Self::BadReply { cause } => write!(formatter, "The engine's reply made no sense: {cause}."),
             Self::TooLarge { bytes, limit } => write!(
                 formatter,

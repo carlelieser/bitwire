@@ -1,9 +1,10 @@
 // What a settings field accepts before it is sent, and how values read.
 
 import type { SettingsView } from "../engine/rpc.gen";
+import type { Words } from "../i18n";
 
 /** A number to send, or why the text is not one. */
-export type Checked<Value> = { value: Value } | { problem: string };
+export type Checked<Value> = { value: Value } | { problem: Words };
 
 export function wholeNumber(text: string, min: number, max: number): Checked<number> {
   const trimmed = text.trim();
@@ -12,6 +13,12 @@ export function wholeNumber(text: string, min: number, max: number): Checked<num
     return { problem: `Enter a whole number from ${min} to ${max}.` };
   }
   return { value };
+}
+
+/** The number a stepper counts from: the one the field shows when it is a whole number, held within the bounds, else the one in effect. */
+export function countShown(text: string, fallback: number, min: number, max: number): number {
+  const trimmed = text.trim();
+  return /^\d+$/.test(trimmed) ? Math.min(max, Math.max(min, Number(trimmed))) : fallback;
 }
 
 export const PREALLOCATE: { value: SettingsView["storage.preallocate"]; label: string }[] = [

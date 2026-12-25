@@ -3,16 +3,18 @@
 // alert at the top.
 
 import { CATEGORY_REFUSED, categoryPlace } from "../category/refusal";
-import { LinkError } from "../engine/errors";
+import { isOutcomeUnknown, LinkError } from "../engine/errors";
+import { sentence, type Words } from "../i18n";
 import { typedHeaders } from "../request/model";
 import { placeOf, refusalAt, type RequestRefusals } from "../request/refusal";
 import { addFailure } from "./addFailure";
+import { displayName } from "./model";
 import { PATH_TOO_LONG_REASON, pathPlace } from "./pathRefusal";
 import { AddFailure } from "./submit";
 
 export interface AddRefusal {
   /** The alert's text, when the refusal belongs to no row. */
-  alert?: string;
+  alert?: Words;
   /** The row the refusal names, with what to show under its fields. */
   row?: { input: string; refusals: RequestRefusals };
   /** The row whose category the engine refused, which shows it under its Category field. */
@@ -21,6 +23,18 @@ export interface AddRefusal {
   tooLarge?: { input: string; text: string };
   /** The row whose folder and name together are too long, which shows it in its status and under the Folder field. */
   path?: { input: string };
+  /** The warning's text when the connection closed before the engine answered: the rows may or may not have been added (P-122). */
+  unknownOutcome?: Words;
+}
+
+/** P-122's words for an add the engine may or may not have made: the one row's name, or how many rows; it can't tell, when no row is known. */
+function unknownAdd(failure: AddFailure | undefined): Words {
+  const rows = failure?.failed ?? [];
+  const only = rows.length === 1 ? rows[0] : undefined;
+  if (rows.length === 0) {
+    return sentence("engine-unknown-outcome");
+  }
+  return only === undefined ? sentence("add-unknown-outcome", { count: rows.length }) : sentence("add-unknown-outcome-named", { name: displayName(only) });
 }
 
 /** A call too large to send that held one row is that row's; one of several rows goes in the alert. */
@@ -44,6 +58,9 @@ function pathRefusal(place: { entry?: number }, failure: AddFailure | undefined)
 export function addRefusal(error: unknown): AddRefusal {
   const failure = error instanceof AddFailure ? error : undefined;
   const cause = failure?.cause ?? error;
+  if (isOutcomeUnknown(cause)) {
+    return { unknownOutcome: unknownAdd(failure) };
+  }
   if (cause instanceof LinkError && cause.failure.kind === "tooLarge") {
     return sizeRefusal(failure, cause);
   }

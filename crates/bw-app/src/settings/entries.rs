@@ -42,6 +42,7 @@ pub(super) fn from_file(file: ConfigFile) -> Result<Vec<Entry>, AppError> {
         path,
         values,
         positions,
+        ..
     } = file;
     values
         .into_iter()

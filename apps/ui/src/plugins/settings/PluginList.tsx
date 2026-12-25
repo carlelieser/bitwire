@@ -6,8 +6,10 @@ import "./pluginSettings.css";
 import { Puzzle } from "lucide-solid";
 import { createSignal, For, Match, Show, Switch as Branch } from "solid-js";
 
-import { Button, FieldMessage, InlineAlert, Switch } from "../../components";
-import { endSentence } from "../../engine/errors";
+import { Button, FieldMessage, InlineAlert, PluginText, Prose, Switch, toasts } from "../../components";
+import { endSentence, withoutStop } from "../../engine/errors";
+import { message, sentence, type Words } from "../../i18n";
+import type { Picked } from "../../shell";
 import type { Plugins } from "../context";
 import type { PluginEntry } from "../contributions";
 import { pluginReason } from "../pluginText";
@@ -18,20 +20,20 @@ import { statusRow } from "./rows";
 
 export interface PluginListProps {
   plugins: Plugins;
-  choosePackage: () => Promise<string | null>;
+  choosePackage: () => Promise<Picked | null>;
   onOpen: (pluginId: string) => void;
   toggle: ReturnType<typeof createToggle>;
 }
 
 /** Turns a plugin on or off; a refusal says why in a toast. */
-export function createToggle(plugins: Plugins, toast: (message: string) => void) {
+export function createToggle(plugins: Plugins, toast: (message: Words) => void) {
   const [pending, setPending] = createSignal<ReadonlySet<string>>(new Set());
   const toggle = async (entry: PluginEntry, isOn: boolean) => {
     setPending((ids) => new Set([...ids, entry.plugin.id]));
     try {
       await (isOn ? plugins.gateway.enable(entry.plugin.id) : plugins.gateway.disable(entry.plugin.id));
     } catch (error: unknown) {
-      toast(`Couldn't turn ${isOn ? "on" : "off"} ${entry.plugin.name}: ${endSentence(pluginReason(error))}`);
+      toast(sentence(isOn ? "plugins-turn-on-failed" : "plugins-turn-off-failed", { plugin: entry.plugin.name, reason: withoutStop(pluginReason(error)) }));
     } finally {
       setPending((ids) => new Set([...ids].filter((id) => id !== entry.plugin.id)));
     }
@@ -47,7 +49,7 @@ function Row(props: { plugins: Plugins; entry: PluginEntry; toggle: ReturnType<t
       <Puzzle size={20} stroke-width={1.75} aria-hidden={true} />
       <div class="plugin-list-text">
         <button type="button" class="bw-link-button plugin-list-name" aria-describedby={status().note === undefined ? undefined : noteId()} onClick={() => props.onOpen()}>
-          {props.entry.plugin.name}
+          <PluginText text={props.entry.plugin.name} />
         </button>
         <span class="plugin-list-meta">
           {props.entry.plugin.version}
@@ -57,22 +59,22 @@ function Row(props: { plugins: Plugins; entry: PluginEntry; toggle: ReturnType<t
         <Show when={status().note}>{(note) => <FieldMessage id={noteId()} severity={note().severity} text={note().text} />}</Show>
       </div>
       <Show when={props.plugins.gateway.has("toggle")}>
-        <Switch label={`Turn on ${props.entry.plugin.name}`} isOn={status().isOn} disabled={status().isSwitchDisabled || props.toggle.isPending(props.entry.plugin.id)} onChange={(isOn) => void props.toggle.toggle(props.entry, isOn)} />
+        <Switch label={sentence("plugins-turn-on-label", { plugin: props.entry.plugin.name })} isOn={status().isOn} disabled={status().isSwitchDisabled || props.toggle.isPending(props.entry.plugin.id)} onChange={(isOn) => void props.toggle.toggle(props.entry, isOn)} />
       </Show>
     </li>
   );
 }
 
 /** **Install from file…**: the chosen package is read with `plugin.inspect` and reviewed; nothing installs until **Install**. */
-function InstallButton(props: { plugins: Plugins; choosePackage: () => Promise<string | null> }) {
+function InstallButton(props: { plugins: Plugins; choosePackage: () => Promise<Picked | null> }) {
   const [isBusy, setBusy] = createSignal(false);
-  const [problem, setProblem] = createSignal<string>();
+  const [problem, setProblem] = createSignal<Words>();
   const [reviewing, setReviewing] = createSignal<{ path: string; review: PluginInspectResult }>();
   const inspect = async (path: string) => {
     try {
       setReviewing({ path, review: reviewOf(await props.plugins.gateway.inspect(path)) });
     } catch (error: unknown) {
-      setProblem(`Couldn't install ${fileName(path)}: ${endSentence(pluginReason(error))}`);
+      setProblem(sentence("plugins-install-failed", { file: fileName(path), reason: withoutStop(pluginReason(error)) }));
     }
   };
   /** Busy from before the picker opens, so a second press while it is open opens no other. */
@@ -83,10 +85,7 @@ function InstallButton(props: { plugins: Plugins; choosePackage: () => Promise<s
     setBusy(true);
     setProblem(undefined);
     try {
-      const path = await props.choosePackage();
-      if (path !== null) {
-        await inspect(path);
-      }
+      await readPicked(await props.choosePackage(), inspect);
     } finally {
       setBusy(false);
     }
@@ -96,12 +95,21 @@ function InstallButton(props: { plugins: Plugins; choosePackage: () => Promise<s
       <Button isBusy={isBusy()} onClick={() => void choose()}>
         Install from file…
       </Button>
-      <Show when={problem()}>{(text) => <InlineAlert severity="danger">{text()}</InlineAlert>}</Show>
+      <Show when={problem()}>{(text) => <InlineAlert severity="danger"><Prose text={text()} /></InlineAlert>}</Show>
       <Show when={reviewing()} keyed>
         {(shown) => <InstallReview plugins={props.plugins} path={shown.path} review={shown.review} onClose={() => setReviewing(undefined)} />}
       </Show>
     </div>
   );
+}
+
+/** A chosen package is read; one whose path isn't valid text is told in a toast and never read (#617, P-151). */
+async function readPicked(picked: Picked | null, inspect: (path: string) => Promise<void>): Promise<void> {
+  if (picked?.kind === "chosen") {
+    await inspect(picked.path);
+  } else if (picked?.kind === "not_unicode") {
+    toasts.show({ message: message("plugins-package-not-unicode") });
+  }
 }
 
 export function PluginList(props: PluginListProps) {

@@ -1,5 +1,6 @@
 //! An input refused before any protocol takes it: one no adapter takes,
-//! or a link to an unspecified address (A-141).
+//! a link to an unspecified address (A-141), or a file on another
+//! machine (#464).
 
 use std::fmt;
 
@@ -14,6 +15,15 @@ impl AppError {
             input: input.to_string(),
             row: None,
             rule: None,
+        }
+    }
+
+    /// `input`, shown without its login, names a file on another machine.
+    pub(crate) fn network_path(input: String) -> Self {
+        Self::Unsupported {
+            input,
+            row: None,
+            rule: Some(LocatorRule::NetworkPath),
         }
     }
 
@@ -40,6 +50,9 @@ pub(super) fn write(
     match rule {
         Some(LocatorRule::UnspecifiedAddress) => {
             write!(formatter, "{input} names an unspecified address, not a host")
+        }
+        Some(LocatorRule::NetworkPath) => {
+            write!(formatter, "{input} isn't on one of this computer's own drives")
         }
         None => write!(formatter, "no adapter downloads {input}"),
     }

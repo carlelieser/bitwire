@@ -121,11 +121,12 @@ describe("removalRunner", () => {
     expect(queue.items.map((toast) => toast.message)).toEqual(["Canceled 2 downloads. The partial data of 2 downloads stayed in their folders."]);
   });
 
-  it("names the reason when the engine refuses", async () => {
+  it("answers the reason when the engine refuses, for the question to show, and shows no toast", async () => {
     const queue = new ToastQueue();
-    await removalRunner(engineThat(() => Promise.reject(new Error("no such job"))), queue)(planRemoval(rows("active", "paused")), new Set());
+    const refusal = await removalRunner(engineThat(() => Promise.reject(new Error("no such job"))), queue)(planRemoval(rows("active", "paused")), new Set());
 
-    expect(queue.items.map((toast) => toast.message)).toEqual(["Bitwire couldn't cancel 2 downloads: no such job"]);
+    expect(refusal).toBe("Bitwire couldn't cancel 2 downloads: no such job");
+    expect(queue.items).toEqual([]);
   });
 });
 
@@ -139,7 +140,7 @@ describe("sendMove", () => {
   it("sends job.move as given", async () => {
     const { api: engine, calls } = api(() => Promise.resolve({ jobs: [], changedCount: 2, skippedCount: 0 }));
     const queue = new ToastQueue();
-    await sendMove(engine, { ids: ["a", "b"], before: "c" }, queue);
+    await sendMove(engine, { ids: ["a", "b"], before: "c" }, { queue });
 
     expect(calls).toEqual([["job.move", { ids: ["a", "b"], before: "c" }]]);
     expect(queue.items).toEqual([]);
@@ -148,8 +149,8 @@ describe("sendMove", () => {
   it("says what could not be moved and why", async () => {
     const { api: engine } = api(() => Promise.reject(new Error("no job a")));
     const queue = new ToastQueue();
-    await sendMove(engine, { ids: ["a"], to: "bottom" }, queue);
-    await sendMove(engine, { ids: ["a", "b"], to: "bottom" }, queue);
+    await sendMove(engine, { ids: ["a"], to: "bottom" }, { queue });
+    await sendMove(engine, { ids: ["a", "b"], to: "bottom" }, { queue });
 
     expect(queue.items.map((toast) => toast.message)).toEqual(["Bitwire couldn't move the download: no job a", "Bitwire couldn't move 2 downloads: no job a"]);
   });

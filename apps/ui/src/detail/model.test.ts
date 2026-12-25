@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ConnectionView, JobView } from "../engine/rpc.gen";
+import { plain } from "../i18n";
 import { averageSpeed, combine, connectionStatus, connectionSummary, formatRange, problem, resumable, runSeconds } from "./model";
 
 const row = (overrides: Partial<JobView>) => ({
@@ -9,6 +10,9 @@ const row = (overrides: Partial<JobView>) => ({
   connections: 0,
   revision: 0,
 });
+
+/** The problem with its text as plain text. */
+const plainProblem = (found: ReturnType<typeof problem>) => (found === undefined ? undefined : { ...found, text: plain(found.text) });
 
 describe("problem", () => {
   it("offers what fixes each failure", () => {
@@ -49,6 +53,22 @@ describe("problem", () => {
     expect(failed("credentials_unreadable")).toEqual({ text: "This download's saved cookies and headers can't be read." });
   });
 
+  it("words a withdrawn certificate with its link's host and no fix, since Retry is the pane's own", () => {
+    const failed = problem({ state: "failed", input: "https://files.example.org/a.iso", error: { kind: "tls", message: "an engine message", detail: "revoked_certificate" } }, 1000);
+
+    expect(plainProblem(failed)).toEqual({
+      text: "The certificate of files.example.org was withdrawn by the authority that issued it, so Bitwire won't connect to it. Try again later, or ask the site's owner.",
+    });
+  });
+
+  it("words a certificate whose status is unknown with its link's host and no fix, since Retry is the pane's own", () => {
+    const failed = problem({ state: "failed", input: "https://files.example.org/a.iso", error: { kind: "tls", message: "an engine message", detail: "revocation_unknown" } }, 1000);
+
+    expect(plainProblem(failed)).toEqual({
+      text: "Bitwire couldn't check whether the certificate of files.example.org is still valid, so it didn't connect. Check your connection, then try again.",
+    });
+  });
+
   it("words each name clash from its detail, not from the message, and offers Retry, which checks the name again", () => {
     const failed = (detail?: "conflict_skip" | "conflict_fail" | "folder_in_the_way" | "file_in_the_way") =>
       problem({ state: "failed", error: { kind: "file_exists", message: "an engine message", ...(detail === undefined ? {} : { detail }) } }, 1000);
@@ -72,12 +92,12 @@ describe("problem", () => {
       problem({ state: "failed", name, input, error: { kind: "file_exists", message: "an engine message", detail: "names_exhausted" } }, 1000);
     const retry = { label: "Retry", does: "retry" };
 
-    expect(failed("a.iso", "https://example.com/a.iso")).toEqual({
-      text: "Every numbered name up to \u2068a.iso\u2069 (9999) is taken in this folder. Move or remove some of those files, or rename this download with Edit…, then retry.",
+    expect(plainProblem(failed("a.iso", "https://example.com/a.iso"))).toEqual({
+      text: "Every numbered name up to a.iso (9999) is taken in this folder. Move or remove some of those files, or rename this download with Edit…, then retry.",
       action: retry,
     });
-    expect(failed("album", "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567")).toEqual({
-      text: "Every numbered name up to \u2068album\u2069 (9999) is taken in this folder. Move or remove some of those files, then retry.",
+    expect(plainProblem(failed("album", "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"))).toEqual({
+      text: "Every numbered name up to album (9999) is taken in this folder. Move or remove some of those files, then retry.",
       action: retry,
     });
   });

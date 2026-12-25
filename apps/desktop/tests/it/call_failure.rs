@@ -1,6 +1,6 @@
 //! What a window receives when an engine call fails.
 
-use bitwire_desktop::call_failure::CallFailure;
+use bitwire_desktop::call_failure::{CallFailure, Rejection};
 use bw_core::api::{ErrorKind, RpcError};
 use bw_rpc_client::ClientError;
 use serde_json::json;
@@ -36,6 +36,68 @@ fn a_lost_connection_and_a_bad_reply_are_told_apart() {
     assert_eq!(
         serde_json::to_value(CallFailure::NotConnected).expect("JSON"),
         json!({ "kind": "notConnected" })
+    );
+}
+
+#[test]
+fn a_window_is_told_the_generation_a_failed_call_was_sent_on_beside_the_failure() {
+    let closed = Rejection {
+        failure: CallFailure::Closed {
+            cause: "broken pipe".to_owned(),
+            sent: true,
+        },
+        generation: 3,
+    };
+    let not_connected = Rejection {
+        failure: CallFailure::NotConnected,
+        generation: 0,
+    };
+
+    assert_eq!(
+        serde_json::to_value(&closed).expect("JSON"),
+        json!({ "kind": "closed", "cause": "broken pipe", "generation": 3, "outcome": "unknown" })
+    );
+    assert_eq!(
+        serde_json::to_value(&not_connected).expect("JSON"),
+        json!({ "kind": "notConnected", "generation": 0 })
+    );
+}
+
+/// P-122: the engine may have done a call whose connection closed, so the
+/// window says it can't tell; a refusal, or a call never sent, is known.
+#[test]
+fn a_window_is_told_the_outcome_is_unknown_only_of_a_sent_call_whose_connection_closed() {
+    let outcome = |failure: CallFailure| {
+        let rejection = Rejection {
+            failure,
+            generation: 1,
+        };
+        serde_json::to_value(&rejection).expect("JSON")["outcome"].clone()
+    };
+    let refused = RpcError {
+        code: ErrorKind::NotFound.code(),
+        message: "No job has that id.".to_owned(),
+        data: serde_json::Value::Null,
+    };
+
+    let reset = || std::io::Error::other("reset");
+
+    assert_eq!(
+        outcome(CallFailure::from(ClientError::Io(reset()))),
+        json!("unknown")
+    );
+    assert_eq!(
+        outcome(CallFailure::from(ClientError::NotSent(reset()))),
+        serde_json::Value::Null
+    );
+    assert_eq!(
+        outcome(CallFailure::Engine { error: refused }),
+        serde_json::Value::Null
+    );
+    assert_eq!(outcome(CallFailure::NotConnected), serde_json::Value::Null);
+    assert_eq!(
+        outcome(CallFailure::TooLarge { bytes: 2, limit: 1 }),
+        serde_json::Value::Null
     );
 }
 

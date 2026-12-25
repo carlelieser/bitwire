@@ -4,13 +4,19 @@ import { parseQuery, previewHref, seedStorage } from "./query";
 
 describe("parseQuery", () => {
   it("defaults to the full scenario in light theme with no window", () => {
-    expect(parseQuery("")).toEqual({ window: undefined, scenario: "all", theme: "light", density: "comfortable", view: undefined, isAddOpen: false, isSkippingAdd: false, text: "", locale: "en-US" });
+    expect(parseQuery("")).toEqual({ window: undefined, scenario: "all", theme: "light", density: "comfortable", view: undefined, isAddOpen: false, isSkippingAdd: false, text: "", refused: [], empty: [], elsewhere: [], notUnicode: [], isPickNotUnicode: false, locale: "en-US" });
+  });
+
+  it("reads the counts of starts' files that aren't valid text, and picks that give such a path", () => {
+    const query = parseQuery("?not-unicode=1&not-unicode=2&not-unicode=nope&pick=not-unicode");
+
+    expect([query.notUnicode, query.isPickNotUnicode]).toEqual([[1, 2], true]);
   });
 
   it("reads each choice", () => {
     const query = parseQuery("?window=settings&scenario=low-space&theme=dark&density=compact&view=state:waiting&add=1&locale=ar-XB");
 
-    expect(query).toEqual({ window: "settings", scenario: "low-space", theme: "dark", density: "compact", view: "state:waiting", isAddOpen: true, isSkippingAdd: false, text: "", locale: "ar-XB" });
+    expect(query).toEqual({ window: "settings", scenario: "low-space", theme: "dark", density: "compact", view: "state:waiting", isAddOpen: true, isSkippingAdd: false, text: "", refused: [], empty: [], elsewhere: [], notUnicode: [], isPickNotUnicode: false, locale: "ar-XB" });
   });
 
   it("names the choices when a scenario is unknown", () => {

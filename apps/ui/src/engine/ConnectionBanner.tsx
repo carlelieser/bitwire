@@ -1,20 +1,24 @@
-import { createSignal, Match, onCleanup, Switch } from "solid-js";
+import { createEffect, createSignal, Match, on, onCleanup, Switch } from "solid-js";
 
 import { Banner, Button, ProgressBar } from "../components";
+import { followBannerFocus } from "./bannerFocus";
 import { banner, type Connection } from "./connection";
+import { failureMessage } from "./failure";
 
-/** What the connection says over a window while the engine is starting, restarting, or away. */
-export function ConnectionBanner(props: { connection: Connection; onRestart: () => void }) {
+/** What the connection says over a window while the engine is starting, restarting, or away. `mainRegion` is where the focus goes when its place is gone. */
+export function ConnectionBanner(props: { connection: Connection; onRestart: () => void; mainRegion?: () => HTMLElement | null | undefined }) {
   const [now, setNow] = createSignal(Date.now());
   const ticker = setInterval(() => setNow(Date.now()), 100);
   onCleanup(() => clearInterval(ticker));
   const state = () => banner(props.connection, now());
+  const returnFocus = followBannerFocus(() => props.mainRegion?.());
+  createEffect(on(() => (props.connection.kind === "failed" ? "failed" : state()), returnFocus, { defer: true }));
   return (
     <Switch>
       <Match when={props.connection.kind === "failed" && props.connection}>
         {(failed) => (
           <Banner severity="danger" actions={<Button onClick={props.onRestart}>Restart engine</Button>}>
-            {(failed() as Extract<Connection, { kind: "failed" }>).cause}
+            {failureMessage(failed() as Extract<Connection, { kind: "failed" }>)}
           </Banner>
         )}
       </Match>

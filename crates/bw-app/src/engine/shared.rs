@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use bw_core::locator::{Handles, Locator};
 use bw_core::path::TargetPath;
-use bw_core::ports::{JobRecord, NetEnvPort, RandomPort, StoragePort, VerifyPort};
+use bw_core::ports::{DrivesPort, JobRecord, NetEnvPort, RandomPort, StoragePort, VerifyPort};
 
 use crate::AppError;
 use crate::caps::ConnectionCaps;
@@ -12,11 +12,13 @@ use crate::checkpoint::Checkpointer;
 use crate::contexts::Contexts;
 use crate::gateway::Gateway;
 use crate::jobs::Jobs;
+use crate::link_logins::Logins;
 use crate::owed_work::OwedAtStart;
 use crate::removals::Removals;
 use crate::settings::LiveSettings;
 use crate::torrent::Announcing;
 
+/// What the job actors share.
 pub(crate) struct Shared {
     pub jobs: Arc<Jobs>,
     pub storage: Arc<dyn StoragePort>,
@@ -25,6 +27,7 @@ pub(crate) struct Shared {
     pub checkpointer: Checkpointer,
     pub caps: ConnectionCaps,
     pub net_env: Arc<dyn NetEnvPort>,
+    pub drives: Arc<dyn DrivesPort>,
     pub random: Arc<dyn RandomPort>,
     pub verifiers: Vec<Arc<dyn VerifyPort>>,
     pub contexts: Contexts,
@@ -45,6 +48,8 @@ pub(crate) struct Shared {
     pub announcing: Arc<Announcing>,
     /// What this start did with the file work removals still owed.
     pub owed_at_start: OwedAtStart,
+    /// The logins stored links held: those left, and the scrub owed.
+    pub logins: Logins,
 }
 
 impl Shared {

@@ -7,7 +7,7 @@ use bw_core::ids::JobId;
 use bw_core::ports::{FileWork, RemovalWork};
 use rusqlite::{Connection, Row, Transaction, params};
 
-use crate::codec::{Column, corrupt, to_sql_int};
+use crate::codec::{Column, corrupt, path_text, to_sql_int};
 use crate::removal_files;
 
 pub fn put(transaction: &Transaction<'_>, row: &RemovalWork) -> rusqlite::Result<usize> {
@@ -22,7 +22,7 @@ pub fn put(transaction: &Transaction<'_>, row: &RemovalWork) -> rusqlite::Result
     transaction.execute(
         "INSERT INTO removal_work (job_id, kind, path) VALUES (?1, ?2, ?3)
          ON CONFLICT (job_id) DO UPDATE SET kind = excluded.kind, path = excluded.path, attempts = 0",
-        params![row.job.to_string(), kind, path.to_string_lossy()],
+        params![row.job.to_string(), kind, path_text(path)?],
     )
 }
 

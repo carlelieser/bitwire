@@ -1,6 +1,21 @@
 //! The integration tests: one test binary for the crate, one module per
 //! file (CONTRIBUTING.md, "Tests").
 
+#[cfg(unix)]
+mod bench_binaries;
+mod bench_criteria;
+#[cfg(unix)]
+mod bench_engine;
+#[cfg(unix)]
+mod bench_folder;
+#[cfg(unix)]
+mod bench_follow;
+#[cfg(unix)]
+mod bench_rpc;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod bench_sampler;
+#[cfg(unix)]
+mod bench_wire;
 mod bridge_symbols;
 mod bundled_binaries;
 mod check_layers;

@@ -177,7 +177,7 @@ impl Jobs {
         found
             .map(|job| Member {
                 job,
-                reading: self.reading(job.id),
+                reading: Some(self.reading(job.id)),
             })
             .collect()
     }

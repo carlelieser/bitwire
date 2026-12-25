@@ -242,7 +242,7 @@ async fn a_name_another_job_holds_is_refused_with_that_name() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_folder_that_cannot_be_written_is_refused_with_the_disk_problem() {
+async fn updating_a_job_to_a_folder_that_cannot_be_written_names_the_folder_rule() {
     let locked = support::folder().join("locked");
     let storage = MemoryStorage::default()
         .with_folder(support::folder())
@@ -254,14 +254,16 @@ async fn a_folder_that_cannot_be_written_is_refused_with_the_disk_problem() {
         .call("job.update", json!({ "id": id, "directory": locked }))
         .await;
 
-    assert_eq!(error_kind(&refused), Some(ErrorKind::Storage));
+    assert_eq!(error_kind(&refused), Some(ErrorKind::InvalidInput));
     let error = refused.error.expect("error");
     assert_eq!(
         error.data,
-        json!({ "kind": "storage", "storage": "permission_denied" })
+        json!({
+            "kind": "invalid_input",
+            "field": "directory",
+            "rule": { "name": "notWritable" }
+        })
     );
-    let reason = format!("check_folder failed for {}: PermissionDenied", locked.display());
-    assert_eq!(error.message, reason);
 }
 
 #[tokio::test(start_paused = true)]

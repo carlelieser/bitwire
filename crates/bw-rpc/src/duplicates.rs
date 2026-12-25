@@ -40,7 +40,7 @@ pub async fn check(engine: &Engine, params: Value) -> Outcome {
 /// login could not be sent, at its place in the params.
 fn link(engine: &Engine, index: usize, input: &str) -> Result<Locator, RpcError> {
     let path = format!("inputs[{index}]");
-    let link = locator_at(input, &path)?;
+    let link = locator_at(engine, input, &path)?;
     supported(engine, &link, &path)?;
     if let Err(refusal) = request_rules::take_login(link.clone()) {
         return Err(refused(refusal.at(&path)));

@@ -45,6 +45,8 @@ pub const FOCUS_PATIENCE: Duration = Duration::from_millis(500);
 /// What asked for the window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Trigger {
+    /// This start's own first showing of the main window.
+    Start,
     SecondInstance,
     Tray,
     /// An in-app command: a menu item or a button in Bitwire's own windows.
@@ -54,24 +56,36 @@ pub enum Trigger {
     Notification,
     /// The macOS Dock icon.
     Dock,
+    /// The main window, hidden in the tray, coming back because no tray
+    /// host was there to bring it back.
+    TrayLost,
 }
 
 impl Trigger {
     /// Its name in the `window.raise` line.
     pub fn name(self) -> &'static str {
         match self {
+            Self::Start => "start",
             Self::SecondInstance => "second_instance",
             Self::Tray => "tray",
             Self::Menu => "menu",
             Self::Shortcut => "shortcut",
             Self::Notification => "notification",
             Self::Dock => "dock",
+            Self::TrayLost => "tray_lost",
         }
     }
 
     /// Asked from inside the app, which holds focus.
     fn is_in_app(self) -> bool {
         matches!(self, Self::Menu | Self::Shortcut)
+    }
+
+    /// Every raise but the ones no one asked for, the start's own first
+    /// showing and the window coming back from the tray, may ask for
+    /// attention.
+    fn may_ask_for_attention(self) -> bool {
+        !matches!(self, Self::Start | Self::TrayLost)
     }
 }
 
@@ -96,13 +110,18 @@ impl Activation {
         Self::new(trigger, None)
     }
 
+    /// What asked.
+    pub fn trigger(&self) -> Trigger {
+        self.trigger
+    }
+
     fn token(&self) -> Option<&str> {
         self.given.token()
     }
 
     /// Outside the app and with no token, so it asks for attention too.
     fn is_unvouched(&self) -> bool {
-        self.token().is_none() && !self.trigger.is_in_app()
+        self.token().is_none() && !self.trigger.is_in_app() && self.trigger.may_ask_for_attention()
     }
 }
 
@@ -195,7 +214,7 @@ pub fn bring_forward<R: Runtime>(window: &WebviewWindow<R>, activation: &Activat
     system.report(&before.line(window.label(), activation, &after));
     raised?;
     asked?;
-    if activation.token().is_some() {
+    if activation.token().is_some() && activation.trigger.may_ask_for_attention() {
         activator.check_focus_later(window, activation.trigger);
     }
     Ok(())

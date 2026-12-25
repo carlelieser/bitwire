@@ -9,12 +9,14 @@ use serde::{Deserialize, Serialize};
 
 mod categories;
 mod diagnosed;
+mod not_private;
 mod patch;
 mod text;
 mod view;
 
 pub use categories::CategorySetting;
 pub use diagnosed::{Diagnosed, SETTING_DIAGNOSTICS, diagnosed};
+pub use not_private::{CONFIG_NOT_PRIVATE_HINT, config_not_private_warning};
 pub use view::{
     CategoriesSettings, ChecksumSettings, ClipboardSettings, ConnectionsSettings, EngineSettings,
     HistorySettings, LimitsSettings, PluginsSettings, ProxySettings, ResumeSettings, RetrySettings,
@@ -126,6 +128,25 @@ pub struct PolicyView {
     /// What the engine left out, so an administrator can see a key a
     /// policy names for another version.
     pub ignored_keys: Vec<IgnoredSetting>,
+}
+
+/// What the engine's start left out of the settings, as typed data for a
+/// client to word (ARCHITECTURE §12.4).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum StartWarning {
+    /// Keys checked together disagreed with their stored values in
+    /// effect, so none of those is: each of `keys` has its value from
+    /// another layer, or its default.
+    SettingsPairRefused { keys: Vec<String> },
+    /// `config.toml` was read though others may read it, as it could not
+    /// be made private (A-167, P-139): `path`, in full, and the system's
+    /// `reason` when it gave one.
+    ConfigNotPrivate {
+        path: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<String>,
+    },
 }
 
 /// Where each setting comes from, by its key.

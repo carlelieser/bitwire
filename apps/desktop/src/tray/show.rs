@@ -2,10 +2,11 @@
 //! progress. Only what changed is touched.
 
 use tauri::image::Image;
-use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
+use tauri::tray::{TrayIcon, TrayIconBuilder, TrayIconEvent};
 use tauri::window::{ProgressBarState, ProgressBarStatus};
 use tauri::{AppHandle, Theme, WebviewWindow};
 
+use super::click::{self, System};
 use super::face::{Entry, Face, Glyph, Mood, Progress};
 use super::{glyph, menu};
 use crate::window;
@@ -23,11 +24,13 @@ pub struct Shown {
 }
 
 impl Shown {
-    pub fn new(app: &AppHandle) -> tauri::Result<Self> {
-        let menu = menu::Drawn::new(app, &[Entry::Separator])?;
+    /// Starts with the rows of the first `entries` the tray shows: GNOME's
+    /// AppIndicator host doesn't fetch a later layout into a menu it can't open (#527).
+    pub fn new(app: &AppHandle, entries: &[Entry]) -> tauri::Result<Self> {
+        let menu = menu::Drawn::new(app, entries)?;
         let icon = TrayIconBuilder::new()
             .menu(&menu.menu())
-            .show_menu_on_left_click(cfg!(target_os = "macos"))
+            .show_menu_on_left_click(click::clicks(System::current()).menu_on_left_click)
             .on_tray_icon_event(|icon, event| on_click(icon.app_handle(), &event))
             .build(app)?;
         Ok(Self {
@@ -97,18 +100,10 @@ impl Shown {
     }
 }
 
-/// Windows and Linux: the icon shows and hides the main window. On macOS a
-/// click opens the menu.
+/// Windows: a left click on the icon shows and hides the main window. On
+/// macOS and Linux a click opens the menu.
 fn on_click(app: &AppHandle, event: &TrayIconEvent) {
-    let is_click = matches!(
-        event,
-        TrayIconEvent::Click {
-            button: MouseButton::Left,
-            button_state: MouseButtonState::Up,
-            ..
-        }
-    );
-    if is_click && !cfg!(target_os = "macos") {
+    if click::toggles(System::current(), event) {
         window::toggle(app);
     }
 }

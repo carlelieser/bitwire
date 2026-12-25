@@ -9,7 +9,7 @@ import { person, settle, settleReads } from "../testing/user";
 import { Overview } from "./Overview";
 
 function show(entry: JobView, api: EngineApi = recordingEngine().api, onCommand = vi.fn()) {
-  render(() => <Overview api={api} row={rowOf(entry)} detail={undefined} queueName={undefined} sizeBase={1000} isDisabled={false} onCommand={onCommand} />);
+  render(() => <Overview api={api} row={rowOf(entry)} detail={undefined} queueName={undefined} onReveal={() => undefined} sizeBase={1000} isDisabled={false} onCommand={onCommand} />);
   return onCommand;
 }
 
@@ -87,7 +87,7 @@ describe("Sign in… in the problem alert", () => {
   });
 
   it("is disabled while the engine is away", () => {
-    render(() => <Overview api={recordingEngine().api} row={rowOf(failedJob(signInError("sign_in_needed", asked(["basic"]))))} detail={undefined} queueName={undefined} sizeBase={1000} isDisabled onCommand={vi.fn()} />);
+    render(() => <Overview api={recordingEngine().api} row={rowOf(failedJob(signInError("sign_in_needed", asked(["basic"]))))} detail={undefined} queueName={undefined} onReveal={() => undefined} sizeBase={1000} isDisabled onCommand={vi.fn()} />);
 
     expect((screen.getByRole("button", { name: "Sign in…" }) as HTMLButtonElement).disabled).toBe(true);
   });
@@ -95,7 +95,7 @@ describe("Sign in… in the problem alert", () => {
   it("saves once and, when the server refuses what was given, says so and asks nothing again by itself", async () => {
     const engine = recordingEngine();
     const [entry, setEntry] = createSignal(failedJob(signInError("sign_in_needed", asked(["basic"]))));
-    render(() => <Overview api={engine.api} row={rowOf(entry())} detail={undefined} queueName={undefined} sizeBase={1000} isDisabled={false} onCommand={vi.fn()} />);
+    render(() => <Overview api={engine.api} row={rowOf(entry())} detail={undefined} queueName={undefined} onReveal={() => undefined} sizeBase={1000} isDisabled={false} onCommand={vi.fn()} />);
     await person().click(screen.getByRole("button", { name: "Sign in…" }));
     await settleReads();
     settle();
@@ -120,7 +120,7 @@ describe("Sign in… in the problem alert", () => {
   it("says the sign-in is saved, and offers Retry, when the sheet closes after saving it without restarting the download", async () => {
     const engine = recordingEngine({ "job.retry": new EngineError({ code: 1102, message: "the queue is stopping" }) });
     const onCommand = vi.fn();
-    render(() => <Overview api={engine.api} row={rowOf(failedJob(signInError("sign_in_needed")))} detail={undefined} queueName={undefined} sizeBase={1000} isDisabled={false} onCommand={onCommand} />);
+    render(() => <Overview api={engine.api} row={rowOf(failedJob(signInError("sign_in_needed")))} detail={undefined} queueName={undefined} onReveal={() => undefined} sizeBase={1000} isDisabled={false} onCommand={onCommand} />);
     await person().click(screen.getByRole("button", { name: "Sign in…" }));
     await settleReads();
     settle();
@@ -139,7 +139,7 @@ describe("Sign in… in the problem alert", () => {
 
   it("closes the sheet when the job moves on without it", async () => {
     const [entry, setEntry] = createSignal(failedJob(signInError("sign_in_needed", asked(["basic"]))));
-    render(() => <Overview api={recordingEngine().api} row={rowOf(entry())} detail={undefined} queueName={undefined} sizeBase={1000} isDisabled={false} onCommand={vi.fn()} />);
+    render(() => <Overview api={recordingEngine().api} row={rowOf(entry())} detail={undefined} queueName={undefined} onReveal={() => undefined} sizeBase={1000} isDisabled={false} onCommand={vi.fn()} />);
     await person().click(screen.getByRole("button", { name: "Sign in…" }));
     await settleReads();
     settle();

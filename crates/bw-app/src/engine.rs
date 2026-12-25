@@ -19,6 +19,7 @@ use crate::checkpoint::{self, Checkpointer};
 use crate::contexts::Contexts;
 use crate::gateway::Gateway;
 use crate::jobs::Jobs;
+use crate::link_logins::Logins;
 use crate::owed_work::finish_owed_work;
 use crate::removals::Removals;
 use crate::settings::{Layers, LiveSettings};
@@ -26,10 +27,10 @@ use crate::startup::{default_queue, regain_unknown, requeue_interrupted};
 use crate::torrent::Announcing;
 use crate::warnings::Warnings;
 use crate::{AppError, Ports, Settings};
-use crate::{limits, link_logins, retention, schedule};
+use crate::{limits, link_logins, network_input, retention, schedule};
 
-pub(crate) use self::defaults::absolute;
 use self::defaults::check_defaults;
+pub(crate) use self::defaults::{absolute, unicode};
 pub(crate) use self::shared::Shared;
 
 mod defaults;
@@ -69,6 +70,8 @@ pub(crate) struct Core {
     pub(crate) warnings: Arc<Warnings>,
     /// When the engine started, on its clock.
     pub(crate) started: std::time::Instant,
+    /// The turns every view takes to read whole.
+    pub(crate) rebuilds: crate::views::Rebuilds,
 }
 
 /// The running engine. Cloning shares it.
@@ -95,6 +98,7 @@ impl Core {
             retention: Arc::default(),
             retention_pass: tokio::sync::Mutex::default(),
             activity: watch::Sender::new(()),
+            rebuilds: crate::views::Rebuilds::new(),
         }
     }
 }
@@ -109,18 +113,20 @@ impl Engine {
         let default_queue = default_queue(&jobs).await?;
         let started = finish_owed_work(&jobs, &*ports.storage, &settings.get()).await?;
         requeue_interrupted(&jobs).await?;
+        network_input::fail_saved(&jobs, &*ports.drives).await?;
         regain_unknown(&jobs, &settings.get()).await?;
         let (kick, kicks) = mpsc::unbounded_channel();
         limits::configure(&jobs, &settings).await?;
         let shared = Shared {
             caps: ConnectionCaps::new(&settings.get(), Arc::clone(&jobs.clock)),
-            contexts: Contexts::new(ports.credentials, Arc::clone(&jobs.state)),
+            contexts: Contexts::new(ports.credentials, &jobs),
             jobs,
             storage: ports.storage,
             protocols: ports.protocols.into_iter().map(Gateway::new).collect(),
             settings,
             checkpointer: Checkpointer::default(),
             net_env: ports.net_env,
+            drives: ports.drives,
             random: ports.random,
             verifiers: ports.verifiers,
             plugins: ports.plugins,
@@ -130,10 +136,12 @@ impl Engine {
             removals: Removals::default(),
             owed_at_start: started.owed,
             announcing: Arc::new(Announcing::new(ports.trackers)),
+            logins: Logins::new(),
         };
         let core = Arc::new(Core::new(shared, kick));
-        let warnings = started.warnings.into_iter();
+        let warnings = crate::start_warning::lines(started.warnings, &core.shared.settings.get());
         warnings.for_each(|warning| core.warnings.send(warning));
+        link_logins::at_start(&core.shared).await?;
         run_beside(&core, kicks, default_queue);
         core.kick();
         Ok(Self { core, default_queue })
@@ -148,7 +156,7 @@ impl Engine {
     }
 
     /// Writes `warning` to the engine's log; with no writer listening, it is lost.
-    pub(crate) fn warn(&self, warning: String) {
+    pub fn warn(&self, warning: String) {
         self.core.warnings.send(warning);
     }
 
@@ -246,12 +254,15 @@ impl Core {
     }
 }
 
-/// Starts the tasks that run beside the engine's calls: linking logins,
-/// scheduling on each kick, checkpointing, and the retention pass.
+/// Starts the tasks that run beside the engine's calls: scheduling on each
+/// kick, the retention pass, checkpointing, retrying an owed scrub, and the
+/// scrub soon after a commit that marks it owed.
 fn run_beside(core: &Arc<Core>, kicks: mpsc::UnboundedReceiver<()>, default_queue: QueueId) {
-    tokio::spawn(link_logins::on_open(Arc::downgrade(core)));
     tokio::spawn(schedule::on_kick(Arc::downgrade(core), kicks));
     tokio::spawn(retention::run(Arc::downgrade(core), default_queue));
     let interval = core.shared.settings.get().checkpoint_interval;
     tokio::spawn(checkpoint::run(Arc::downgrade(core), interval));
+    tokio::spawn(link_logins::scrub::run(Arc::downgrade(core), interval));
+    let asked = core.shared.jobs.scrub_asked.subscribe();
+    tokio::spawn(link_logins::scrub::soon(Arc::downgrade(core), asked));
 }

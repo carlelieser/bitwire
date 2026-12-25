@@ -12,7 +12,7 @@ use bw_core::ports::{ClockPort, EventSink, JobRecord, StatePort, StateWrite};
 use bw_core::scheduler::holds_slot;
 use bw_core::time::Timestamp;
 use bw_core::trusted_time::{Reading, TrustedTime};
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, watch};
 
 use crate::AppError;
 use crate::bandwidth::{Bandwidth, Paced};
@@ -29,6 +29,7 @@ mod removing;
 mod running;
 mod staged;
 mod trust;
+mod write;
 
 pub(crate) use arrange::Edit;
 pub use arrange::Placement;
@@ -58,6 +59,9 @@ pub(crate) struct Jobs {
     loading: Mutex<()>,
     /// Lines for the engine's log, sent as they happen.
     pub warnings: Arc<Warnings>,
+    /// Changed by each commit that marked the scrub owed, for the scrub
+    /// that runs soon after it (ARCHITECTURE §8.1).
+    pub scrub_asked: watch::Sender<()>,
     lock: Mutex<()>,
     running: Running,
     removing: removing::Removing,
@@ -74,6 +78,7 @@ impl Jobs {
             belief: std::sync::Mutex::default(),
             loading: Mutex::new(()),
             warnings: Arc::new(Warnings::new()),
+            scrub_asked: watch::Sender::new(()),
             lock: Mutex::new(()),
             running: Running::default(),
             removing: removing::Removing::default(),
@@ -144,7 +149,7 @@ impl Jobs {
         let before = edited(&mut job, change);
         let mut writes = extra;
         writes.extend(stored(&job, &before));
-        self.state.commit(writes).await?;
+        self.write(writes).await?;
         self.bandwidth.follow(&job);
         Ok(job)
     }
@@ -167,7 +172,7 @@ impl Jobs {
             changed.push(job);
         }
         writes.extend(extra);
-        self.state.commit(writes).await?;
+        self.write(writes).await?;
         changed.iter().for_each(|job| self.bandwidth.follow(job));
         Ok(changed)
     }
@@ -202,7 +207,7 @@ impl Jobs {
             writes.extend(waiting.writes(progress.job));
             taken.push(waiting);
         }
-        let stored = self.state.commit(writes).await;
+        let stored = self.write(writes).await;
         if stored.is_err() {
             taken.into_iter().for_each(Waiting::restore);
         }

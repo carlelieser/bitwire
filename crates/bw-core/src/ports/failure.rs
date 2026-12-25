@@ -10,6 +10,10 @@ use crate::job::JobErrorKind;
 use crate::response::ProbeResponse;
 use crate::text::{self, invisible};
 
+mod detail;
+
+pub use detail::FailureDetail;
+
 /// How the core retries after an adapter error. Retry policy lives in the
 /// core, so adapters only classify (ARCHITECTURE §6.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,105 +26,6 @@ pub enum Retry {
     ChangeSource,
     /// Do not retry; the job fails.
     Fatal,
-}
-
-/// What went wrong, beyond the kind, for a client to word the failure
-/// itself (FEATURES §5 "Engine errors").
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum FailureDetail {
-    /// The host's name did not resolve to an address.
-    UnresolvedHost,
-    /// The server's certificate does not chain to a trusted root.
-    UntrustedCertificate,
-    /// The credential store is locked, refused access, or missing; the job
-    /// can run once it is available again.
-    CredentialsUnavailable,
-    /// The key that seals request contexts is missing or malformed, the
-    /// store holds it in a form it cannot hand back, or the job's saved
-    /// context does not open with it.
-    CredentialsUnreadable,
-    /// A file has the job's name, and the job's `skip` policy keeps it.
-    ConflictSkip,
-    /// A file has the job's name, and the job's `fail` policy keeps it.
-    ConflictFail,
-    /// A folder has the job's name, which no policy replaces.
-    FolderInTheWay,
-    /// A file or a link has the torrent's folder name, which no policy
-    /// replaces.
-    FileInTheWay,
-    /// Every numbered name of the job's, up to `(9999)`, is taken in its
-    /// folder.
-    NamesExhausted,
-    /// The server asked for a sign-in the job has no credentials for, or
-    /// none of a kind it offered.
-    SignInNeeded,
-    /// The server asked for a sign-in the job's credentials may not go
-    /// to: another origin than their link's, or `http` without
-    /// `allowUnencrypted`. New ones would not be sent either.
-    SignInNotSent,
-    /// The server refused the job's credentials.
-    SignInRejected,
-    /// A proxy asked for a sign-in (`407`); proxies sign in with their own
-    /// settings (F-2.5), never with the job's credentials.
-    ProxySignInNeeded,
-    /// The proxy could not be reached: refused, not found, or silent
-    /// (F-2.5).
-    ProxyUnreachable,
-    /// The proxy would not connect to the target, or answered with a
-    /// header that is not its protocol's or is past its bound (F-2.5).
-    ProxyRefused,
-    /// With `tls`: TLS with an `https` proxy failed, not with the target
-    /// (F-2.5).
-    Proxy,
-}
-
-impl FailureDetail {
-    pub const ALL: [Self; 16] = [
-        Self::UnresolvedHost,
-        Self::UntrustedCertificate,
-        Self::CredentialsUnavailable,
-        Self::CredentialsUnreadable,
-        Self::ConflictSkip,
-        Self::ConflictFail,
-        Self::FolderInTheWay,
-        Self::FileInTheWay,
-        Self::NamesExhausted,
-        Self::SignInNeeded,
-        Self::SignInNotSent,
-        Self::SignInRejected,
-        Self::ProxySignInNeeded,
-        Self::ProxyUnreachable,
-        Self::ProxyRefused,
-        Self::Proxy,
-    ];
-
-    /// The wire name used by the RPC API.
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::UnresolvedHost => "unresolved_host",
-            Self::UntrustedCertificate => "untrusted_certificate",
-            Self::CredentialsUnavailable => "credentials_unavailable",
-            Self::CredentialsUnreadable => "credentials_unreadable",
-            Self::ConflictSkip => "conflict_skip",
-            Self::ConflictFail => "conflict_fail",
-            Self::FolderInTheWay => "folder_in_the_way",
-            Self::FileInTheWay => "file_in_the_way",
-            Self::NamesExhausted => "names_exhausted",
-            Self::SignInNeeded => "sign_in_needed",
-            Self::SignInNotSent => "sign_in_not_sent",
-            Self::SignInRejected => "sign_in_rejected",
-            Self::ProxySignInNeeded => "proxy_sign_in_needed",
-            Self::ProxyUnreachable => "proxy_unreachable",
-            Self::ProxyRefused => "proxy_refused",
-            Self::Proxy => "proxy",
-        }
-    }
-
-    /// The detail with this wire name.
-    pub fn from_name(name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|detail| detail.name() == name)
-    }
 }
 
 /// A way of signing in to a server that Bitwire can answer (RFC 9110 §11).
@@ -165,6 +70,10 @@ impl AuthChallenge {
     }
 }
 
+/// A failure's message for a reply, boxed so the failure stays small.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReplyMessage(pub String);
+
 /// An adapter error: what the job fails with if retries run out, and how to retry.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AdapterFailure {
@@ -182,6 +91,10 @@ pub struct AdapterFailure {
     /// What the server answered, redacted, for a failure that has an answer
     /// to show; boxed, as most failures have none.
     pub response: Option<Box<ProbeResponse>>,
+    /// `message` without the operating system's own error text, for a
+    /// reply that is not a job's own log (#294); `None` when `message`
+    /// holds none.
+    pub reply_message: Option<Box<ReplyMessage>>,
 }
 
 impl AdapterFailure {
@@ -195,6 +108,30 @@ impl AdapterFailure {
             storage: None,
             challenge: None,
             response: None,
+            reply_message: None,
+        }
+    }
+
+    /// The failure with `reply` as the message a reply to a caller shows.
+    #[must_use]
+    pub fn with_reply_message(self, reply: String) -> Self {
+        Self {
+            reply_message: Some(Box::new(ReplyMessage(reply))),
+            ..self
+        }
+    }
+
+    /// The failure as a reply to a caller shows it: its message without
+    /// the operating system's text.
+    #[must_use]
+    pub fn for_reply(self) -> Self {
+        match self.reply_message {
+            Some(message) => Self {
+                message: message.0,
+                reply_message: None,
+                ..self
+            },
+            None => self,
         }
     }
 

@@ -2,9 +2,11 @@
 // Events that arrive while the list loads wait, then apply on top of it,
 // so a change made during loading is never lost. A load that fails is
 // tried again after a growing delay, and at once when the engine
-// connection returns (FEATURES "Empty states").
+// connection returns (FEATURES "Empty states"), or when it was lost with
+// an older connection than the window's (#373).
 
 import { createBackoff } from "../detail/retry";
+import { LinkError } from "../engine/errors";
 import type { EngineApi, JobListParams, JobView } from "../engine/rpc.gen";
 import type { EngineNotification, EngineTransport } from "../engine/transport";
 import type { Change, JobTable } from "./table";
@@ -90,7 +92,13 @@ export class JobSync {
         this.loaded(await loadAll(this.api));
         return;
       } catch (error: unknown) {
+        if (error instanceof LinkError && error.isStale) {
+          continue;
+        }
         this.report(error);
+      }
+      if (this.isStopped) {
+        return;
       }
       await this.pause(nextDelay());
     }

@@ -4,7 +4,9 @@
 //! never reaches the keychain. Calls run one at a time on a thread of
 //! their own, and fetches of a reference already being fetched share that
 //! call's result, so a keychain that hangs parks one thread and nothing
-//! piles up behind it on the runtime.
+//! piles up behind it on the runtime. A queued call whose every caller has
+//! gone never reaches the keychain, so calls abandoned behind a hung one
+//! do not pile up on that thread either (#687).
 
 mod worker;
 
@@ -19,6 +21,10 @@ use tokio::sync::oneshot;
 
 use self::worker::Worker;
 
+#[cfg(test)]
+mod abandoned;
+#[cfg(test)]
+mod counted;
 #[cfg(test)]
 mod failing;
 #[cfg(test)]
@@ -80,6 +86,9 @@ impl Keychain {
         let fetch = self.on_entry(reference, |entry| entry.get_password());
         let (fetching, name) = (Arc::clone(&self.fetching), reference.clone());
         let call = move || {
+            if is_abandoned(&fetching, &name) {
+                return;
+            }
             let fetched = match fetch() {
                 Ok(password) => Ok(Some(Secret::new(password))),
                 Err(Error::NoEntry) => Ok(None),
@@ -91,6 +100,32 @@ impl Keychain {
             hand_out(&self.fetching, reference, &Err(gone(reference)));
         }
     }
+}
+
+/// Whether no caller still waits on the fetch of `reference`; if none
+/// does, the fetch is dropped so the next caller starts a fresh one.
+fn is_abandoned(fetching: &Waiting, reference: &CredentialRef) -> bool {
+    let mut fetching = fetching.lock().expect("keychain lock");
+    let is_abandoned = fetching
+        .get(&reference.0)
+        .is_none_or(|waiting| waiting.iter().all(oneshot::Sender::is_closed));
+    if is_abandoned {
+        fetching.remove(&reference.0);
+    }
+    is_abandoned
+}
+
+/// `call`, run for a caller that still waits on `sender`, its answer sent
+/// there; nothing when the caller has gone.
+fn answering<T: Send + 'static>(
+    sender: oneshot::Sender<T>,
+    call: impl FnOnce() -> T + Send + 'static,
+) -> Box<dyn FnOnce() + Send> {
+    Box::new(move || {
+        if !sender.is_closed() {
+            let _ = sender.send(call());
+        }
+    })
 }
 
 fn hand_out(fetching: &Waiting, reference: &CredentialRef, fetched: &Fetched) {
@@ -142,10 +177,7 @@ impl CredentialPort for Keychain {
             Err(error) => Err(error),
         });
         let (sender, created) = oneshot::channel();
-        let call = move || {
-            let _ = sender.send(create());
-        };
-        if !self.worker.queue(Box::new(call)) {
+        if !self.worker.queue(answering(sender, create)) {
             return Err(gone(reference));
         }
         match created.await.map_err(|_| gone(reference))? {
@@ -153,6 +185,21 @@ impl CredentialPort for Keychain {
             Ok(false) => Err(CredentialError::exists(reference)),
             Err(error) => Err(failure(reference, &error)),
         }
+    }
+
+    /// Deletes the entry under this keychain's service with exactly this
+    /// name; an entry that is not there is no failure.
+    async fn delete(&self, reference: &CredentialRef) -> Result<(), CredentialError> {
+        let delete = self.on_entry(reference, |entry| match entry.delete_credential() {
+            Ok(()) | Err(Error::NoEntry) => Ok(()),
+            Err(error) => Err(error),
+        });
+        let (sender, deleted) = oneshot::channel();
+        if !self.worker.queue(answering(sender, delete)) {
+            return Err(gone(reference));
+        }
+        let deleted = deleted.await.map_err(|_| gone(reference))?;
+        deleted.map_err(|error| failure(reference, &error))
     }
 }
 

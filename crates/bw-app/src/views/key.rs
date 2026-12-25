@@ -47,11 +47,12 @@ pub struct Reading {
     pub connections: u32,
 }
 
-/// A job a view takes in whole, on opening or a new query.
+/// A job a view takes in whole, on opening or a new query, with its
+/// reading; none when the engine has not measured it.
 #[derive(Clone, Copy, Debug)]
 pub struct Member<'a> {
     pub job: &'a JobRecord,
-    pub reading: Reading,
+    pub reading: Option<Reading>,
 }
 
 /// Where a member sorts. Under a live sort the variants rank in the order
@@ -114,17 +115,18 @@ impl LiveBy {
     /// when it cannot be told.
     fn value(self, member: Member<'_>) -> Option<u64> {
         let job = member.job;
-        let speed = member.reading.bytes_per_second;
+        let reading = member.reading;
         match self {
             Self::Progress => progress(job),
-            Self::Speed => Some(speed),
+            Self::Speed => reading.map(|reading| reading.bytes_per_second),
             Self::Eta => {
+                let speed = reading?.bytes_per_second;
                 let size = job.total_bytes?;
                 let left = size - job.completed_bytes.min(size);
                 let has_left = left > 0;
                 (has_left && speed > 0).then(|| left / speed)
             }
-            Self::Connections => Some(u64::from(member.reading.connections)),
+            Self::Connections => reading.map(|reading| u64::from(reading.connections)),
         }
     }
 }

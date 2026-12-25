@@ -13,7 +13,11 @@ use crate::views::selection::Facts;
 impl View {
     pub fn refresh(&mut self, seen: Seen<'_>) {
         match seen {
-            Seen::Matched(job) => self.matched(job),
+            Seen::Matched(job) => {
+                self.pending.read(job.id);
+                self.matched(job);
+            }
+            Seen::Same(job) => self.matched(job),
             Seen::Unmatched(job) => self.unmatched(job),
             Seen::Gone(id) => self.forget(id),
         }
@@ -22,7 +26,6 @@ impl View {
     /// A member under a live sort keeps its key; under a stored sort it
     /// moves to its key now. An outside row rejoins the members.
     fn matched(&mut self, job: &JobRecord) {
-        self.pending.read(job.id);
         self.note_facts(job.id, Facts::of(job));
         if self.left.contains_key(&job.id) {
             return self.rejoin(job);

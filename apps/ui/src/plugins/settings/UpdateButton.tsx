@@ -4,8 +4,9 @@
 
 import { createSignal, Show } from "solid-js";
 
-import { Button, InlineAlert, Sheet } from "../../components";
-import { endSentence } from "../../engine/errors";
+import { Button, InlineAlert, Prose, Sheet } from "../../components";
+import { withoutStop } from "../../engine/errors";
+import { sentence, type Words } from "../../i18n";
 import type { Plugins } from "../context";
 import type { PluginEntry } from "../contributions";
 import { pluginReason } from "../pluginText";
@@ -43,12 +44,18 @@ function UpdateApproval(props: { plugin: PluginView; reviewed: Reviewed; onAppro
     </>
   );
   return (
-    <Sheet title={`Update ${name()} to ${props.reviewed.version}?`} fromPlugin={name()} isOpen={true} width={520} onClose={() => props.onKeep()} footer={footer}>
+    <Sheet title={sentence("plugins-update-title", { plugin: name(), version: props.reviewed.version })} fromPlugin={name()} isOpen={true} width={520} onClose={() => props.onKeep()} footer={footer}>
       <div class="plugin-sheet-body">
-        <p class="plugin-message">{`${name()} ${props.reviewed.version} asks for new permissions. Until you approve them, ${name()} ${props.plugin.version} keeps running.`}</p>
+        <p class="plugin-message">
+          <Prose text={sentence("plugins-update-needs-approval", { plugin: name(), offered: props.reviewed.version, running: props.plugin.version })} />
+        </p>
         <Show
           when={!props.reviewed.isMismatched}
-          fallback={<InlineAlert severity="danger">{`Bitwire can't tell which permissions ${name()} ${props.reviewed.version} asks for, so it can't update it.`}</InlineAlert>}
+          fallback={
+            <InlineAlert severity="danger">
+              <Prose text={sentence("plugins-update-unknown-permissions", { plugin: name(), version: props.reviewed.version })} />
+            </InlineAlert>
+          }
         >
           <CapabilityList label="New permissions" capabilities={props.reviewed.capabilities} />
           <HighRiskConsent pluginName={name()} capabilities={props.reviewed.capabilities} isUnderstood={isUnderstood()} onChange={setUnderstood} />
@@ -59,7 +66,7 @@ function UpdateApproval(props: { plugin: PluginView; reviewed: Reviewed; onAppro
 }
 
 /** **Update**: `plugin.update` names the version reviewed, so the engine refuses it once another is on offer. */
-export function UpdateButton(props: { plugins: Plugins; entry: PluginEntry; toast: (message: string) => void }) {
+export function UpdateButton(props: { plugins: Plugins; entry: PluginEntry; toast: (message: Words) => void }) {
   const [isBusy, setBusy] = createSignal(false);
   const [reviewing, setReviewing] = createSignal<Reviewed>();
   const update = (version: string) => {
@@ -67,7 +74,7 @@ export function UpdateButton(props: { plugins: Plugins; entry: PluginEntry; toas
     setBusy(true);
     props.plugins.gateway
       .update(props.entry.plugin.id, version)
-      .catch((error: unknown) => props.toast(`Couldn't update ${props.entry.plugin.name}: ${endSentence(pluginReason(error))}`))
+      .catch((error: unknown) => props.toast(sentence("plugins-update-failed", { plugin: props.entry.plugin.name, reason: withoutStop(pluginReason(error)) })))
       .finally(() => setBusy(false));
   };
   const start = (offer: Offer) => (needsReview(offer) ? setReviewing(reviewedOf(offer)) : update(offer.version));

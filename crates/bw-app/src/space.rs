@@ -5,30 +5,45 @@ use std::path::{Path, PathBuf};
 use bw_core::ids::QueueId;
 use bw_core::ports::{FreeSpace, StorageError, StorageErrorKind, StoragePort};
 
-use crate::engine::absolute;
+use bw_core::api::ErrorField;
+
+use crate::engine::{absolute, unicode};
 use crate::{AppError, Engine};
+
+/// The room a folder's volume has, as `fs.freeSpace` reports it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Room {
+    Free(FreeSpace),
+    /// The folder is on another machine, so nothing opened it to measure
+    /// it (#511).
+    NetworkPath,
+}
 
 impl Engine {
     /// The room on the volume of the folder `job.add` would pick for these
     /// options: `directory`, else the queue's folder, else `storage.default_dir`.
     /// A folder that does not exist yet is measured by the nearest folder
-    /// above it that does, the volume the download will land on.
+    /// above it that does, the volume the download will land on. A folder
+    /// on another machine is never measured.
     pub async fn free_space(
         &self,
         directory: Option<PathBuf>,
         queue: Option<QueueId>,
-    ) -> Result<FreeSpace, AppError> {
-        if let Some(directory) = &directory {
-            absolute(directory)?;
-        }
+    ) -> Result<Room, AppError> {
         let queue = self.queue(queue.unwrap_or(self.default_queue())).await?;
         let shared = &self.core.shared;
-        let folder = directory
-            .or(queue.directory)
-            .unwrap_or_else(|| shared.settings.get().default_dir.clone());
-        nearest(shared.storage.as_ref(), &folder)
-            .await
-            .map_err(AppError::Storage)
+        let given = directory.or(queue.directory);
+        let field = match given {
+            Some(_) => ErrorField::Directory,
+            None => ErrorField::StorageDefaultDir,
+        };
+        let folder = given.unwrap_or_else(|| shared.settings.get().default_dir.clone());
+        if self.check_local(unicode(&folder, field)?).is_err() {
+            return Ok(Room::NetworkPath);
+        }
+        absolute(&folder)?;
+        let space = nearest(shared.storage.as_ref(), &folder).await;
+        space.map(Room::Free).map_err(AppError::Storage)
     }
 }
 

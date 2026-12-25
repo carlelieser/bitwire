@@ -53,6 +53,7 @@ impl Setup {
             credentials: Arc::new(MemoryCredentials::default()),
             random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
             trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
+            drives: Arc::new(bw_testkit::fakes::FakeDrives::default()),
         };
         let settings = Settings::new(self.folder.path().to_owned());
         Engine::start(ports, settings, Layers::default())

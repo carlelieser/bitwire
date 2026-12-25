@@ -5,11 +5,12 @@ mod refusal;
 mod render;
 mod view;
 
-use bw_core::api::settings::{SettingsResetParams, SettingsView, kind_of};
+use bw_core::api::settings::{SettingsResetParams, kind_of};
 use serde_json::{Value, json};
 
 use crate::cli::ConfigCommand;
 use crate::connect::{Connect, Session};
+use crate::console::Printed;
 use crate::exit;
 use crate::failure::Failure;
 use view::Settings;
@@ -20,11 +21,13 @@ struct Reply {
     json: Value,
 }
 
+/// The reply, and on stderr, once, the warning of a settings file others
+/// may read that its settings answer carried (P-139).
 pub async fn run(
     command: &ConfigCommand,
     is_json: bool,
     connector: &impl Connect,
-) -> Result<String, Failure> {
+) -> Result<Printed, Failure> {
     for key in keys_of(command) {
         known(key)?;
     }
@@ -35,10 +38,14 @@ pub async fn run(
         ConfigCommand::Set { key, value } => set(&mut client, (key, value)).await?,
         ConfigCommand::Reset { keys } => reset(&mut client, keys).await?,
     };
-    Ok(if is_json {
+    let out = if is_json {
         reply.json.to_string()
     } else {
         reply.text
+    };
+    Ok(Printed {
+        notice: client.config_warning().map(str::to_owned),
+        ..Printed::from(out)
     })
 }
 
@@ -62,28 +69,23 @@ fn known(key: &str) -> Result<(), Failure> {
 /// policy included, so it validates against the OpenRPC result schema.
 async fn show(client: &mut Session, is_effective: bool) -> Result<Reply, Failure> {
     let view = client.settings_get().await?;
-    let json = as_document(&view);
-    let settings = Settings::new(view)?;
+    let settings = Settings::new(view.clone())?;
     Ok(Reply {
         text: render::show_text(&settings, is_effective),
-        json,
+        json: view,
     })
-}
-
-fn as_document(view: &SettingsView) -> Value {
-    serde_json::to_value(view).expect("settings are plain JSON")
 }
 
 async fn get(client: &mut Session, key: &str) -> Result<Reply, Failure> {
     let settings = Settings::new(client.settings_get().await?)?;
-    Ok(entry(&settings, key))
+    entry(&settings, key)
 }
 
-fn entry(settings: &Settings, key: &str) -> Reply {
-    Reply {
-        text: render::text_of(key, settings.value(key)),
+fn entry(settings: &Settings, key: &str) -> Result<Reply, Failure> {
+    Ok(Reply {
+        text: render::text_of(key, settings.held(key)?),
         json: render::entry_json(settings, key),
-    }
+    })
 }
 
 async fn set(client: &mut Session, (key, text): (&str, &str)) -> Result<Reply, Failure> {
@@ -92,12 +94,11 @@ async fn set(client: &mut Session, (key, text): (&str, &str)) -> Result<Reply, F
         .value_of(text)
         .map_err(|refused| refusal::invalid(key, text, refusal::of_kind(refused)))?;
     let view = match client.call("settings.patch", json!({ key: value })).await {
-        Ok(result) => serde_json::from_value::<SettingsView>(result)
-            .map_err(|error| Failure::new(exit::FAILURE, error.to_string()))?,
+        Ok(result) => result,
         Err(error) => return Err(refusal::of_change(error, (key, text), client).await),
     };
     client.heard(&view);
-    Ok(entry(&Settings::new(view)?, key))
+    entry(&Settings::new(view)?, key)
 }
 
 async fn reset(client: &mut Session, keys: &[String]) -> Result<Reply, Failure> {
@@ -105,13 +106,12 @@ async fn reset(client: &mut Session, keys: &[String]) -> Result<Reply, Failure> 
     let params = SettingsResetParams { keys: named };
     let view = match client.settings_reset(&params).await {
         Ok(view) => view,
-        Err(error) => return Err(refusal::of_reset(error, client).await),
+        Err(error) => return Err(refusal::of_reset(error, keys, client).await),
     };
-    let json = as_document(&view);
-    let settings = Settings::new(view)?;
+    let settings = Settings::new(view.clone())?;
     let text = match keys {
         [] => render::reset_all_text(&settings),
         keys => render::lines(&settings, keys, false),
     };
-    Ok(Reply { text, json })
+    Ok(Reply { text, json: view })
 }

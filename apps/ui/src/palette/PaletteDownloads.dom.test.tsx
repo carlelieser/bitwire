@@ -186,6 +186,64 @@ describe("the highlighted row", () => {
     expect(calls).toEqual(['patch:{"theme":"dark"}']);
   });
 
+  it("follows the first row that can be chosen when a Downloads group arrives above it, and Enter runs that row", async () => {
+    const { reads, findDownloads } = pendingReads();
+    const { calls } = mountPalette(findDownloads);
+    const user = await openPalette();
+    await user.keyboard("theme");
+    expect(selected()).toEqual(["Theme: Light"]);
+    await pause();
+
+    reads[0]?.answer([job("j1", "theme-song.mp3")]);
+    await settleReads();
+    expect(options()[0]).toBe("theme-song.mp3");
+    expect(selected()).toEqual(["theme-song.mp3"]);
+    await user.keyboard("{Enter}");
+    settle();
+
+    expect(calls).toEqual(["show:j1:theme-song.mp3"]);
+  });
+
+  it("keeps the highlight on the row the person moved it to, by identity, when a group arrives above", async () => {
+    const { reads, findDownloads } = pendingReads();
+    const { calls } = mountPalette(findDownloads);
+    const user = await openPalette();
+    await user.keyboard("theme");
+    await user.keyboard("{ArrowDown}{ArrowUp}{ArrowDown}");
+    const chosen = selected();
+    expect(chosen).toEqual(["Theme: Dark"]);
+    await pause();
+
+    reads[0]?.answer([job("j1", "theme-song.mp3"), job("j2", "theme-two.mp3")]);
+    await settleReads();
+    expect(selected()).toEqual(chosen);
+    await user.keyboard("{Enter}");
+    settle();
+
+    expect(calls).toEqual(['patch:{"theme":"dark"}']);
+  });
+
+  it("goes back to the first row that can be chosen with each new keystroke, after the person moved the highlight", async () => {
+    const { reads, findDownloads } = pendingReads();
+    mountPalette(findDownloads);
+    const user = await openPalette();
+    await user.keyboard("theme");
+    await user.keyboard("{ArrowDown}");
+    expect(selected()).toEqual(["Theme: Dark"]);
+    await pause();
+    reads[0]?.answer([job("j1", "theme-song.mp3")]);
+    await settleReads();
+    expect(selected()).toEqual(["Theme: Dark"]);
+
+    await user.keyboard("s");
+    await pause();
+    reads[1]?.answer([job("j2", "themes.zip")]);
+    await settleReads();
+
+    expect(options()[0]).toBe("themes.zip");
+    expect(selected()).toEqual(["themes.zip"]);
+  });
+
   it("moves to the first row when the highlighted row vanishes, and Enter does nothing until a key moves it", async () => {
     const { reads, findDownloads } = pendingReads();
     const { calls, setDimmed } = mountPalette(findDownloads);

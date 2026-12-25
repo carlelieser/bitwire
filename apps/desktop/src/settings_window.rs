@@ -3,6 +3,7 @@
 use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewUrl, WebviewWindowBuilder};
 
 use crate::activation::{self, Activation, Trigger};
+use crate::setup_state::{self, Request};
 
 /// The front end shows the settings in the window with this label.
 pub const LABEL: &str = "settings";
@@ -37,7 +38,11 @@ pub fn on_app_menu<R: Runtime>(app: &AppHandle<R>, id: &str) -> bool {
     if id != APP_MENU_ITEM {
         return false;
     }
-    if let Err(error) = open_at(app, None, &Activation::by(Trigger::Menu)) {
+    let activation = Activation::by(Trigger::Menu);
+    if setup_state::hold(app, Request::Settings, &activation) {
+        return true;
+    }
+    if let Err(error) = open_at(app, None, &activation) {
         let cause = format!("Bitwire can't open the settings: {error}.");
         crate::complaint::show(app, &cause, Trigger::Menu);
     }

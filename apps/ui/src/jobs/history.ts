@@ -4,7 +4,9 @@
 import { createEffect, createSignal, onCleanup } from "solid-js";
 
 import { createBackoff } from "../detail/retry";
+import { isStale } from "../engine/errors";
 import type { LoadReport } from "../engine/loadFailures";
+import { ReadOrder } from "../engine/readOrder";
 import type { EngineApi } from "../engine/rpc.gen";
 import type { EngineTransport } from "../engine/transport";
 
@@ -18,6 +20,7 @@ export function createHistory(engine: HistoryEngine, hasJobs: () => boolean, rep
   const [reported, setReported] = createSignal<boolean | undefined>(undefined);
   const [hasSeenJobs, setSeenJobs] = createSignal(false);
   const nextRetry = createBackoff();
+  const order = new ReadOrder();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let isStopped = false;
   createEffect(() => {
@@ -27,16 +30,18 @@ export function createHistory(engine: HistoryEngine, hasJobs: () => boolean, rep
   });
   const read = () => {
     clearTimeout(timer);
+    const mine = order.begin();
     engine.api.engineStatus().then(
       (status) => {
-        if (!isStopped) {
+        if (!isStopped && order.answers(mine)) {
           clearTimeout(timer);
           setReported(status.hasHadJobs);
           report.recovered();
         }
       },
       (error: unknown) => {
-        if (!isStopped) {
+        // One lost with an older connection: the reconnection's `events.resync` reads again (#438).
+        if (!isStopped && order.fails(mine) && !isStale(error)) {
           report.failed(error);
           clearTimeout(timer);
           timer = setTimeout(read, nextRetry());

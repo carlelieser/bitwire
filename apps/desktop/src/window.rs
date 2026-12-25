@@ -1,14 +1,19 @@
 //! The main window, which hides instead of closing while the tray icon
-//! stands in for it (FEATURES §5 "Tray and menu bar").
+//! stands in for it (FEATURES §5 "Tray and menu bar"); its first showing is
+//! in [`crate::first_showing`] (ARCHITECTURE §10.1).
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewWindow, Window, WindowEvent};
 
 use crate::activation::{self, Activation, Trigger};
+use crate::appearance::FirstAppearance;
+use crate::first_showing::is_main_open;
 use crate::notify;
 use crate::shell_settings::ShellSettings;
 use crate::tray::Tray;
+use crate::tray::built::NoTrayIcon;
+use crate::tray_watch;
 
 pub const MAIN: &str = "main";
 
@@ -16,9 +21,25 @@ pub const MAIN: &str = "main";
 const SHOW_WELCOME: &str = "show-welcome";
 
 /// *Always show in Dock*; off means only while the main window is open.
-#[derive(Default)]
 pub struct Dock {
     is_always_shown: AtomicBool,
+    /// Whether the Dock icon was last asked to show; macOS alone has one.
+    is_shown: AtomicBool,
+}
+
+impl Default for Dock {
+    fn default() -> Self {
+        Self {
+            is_always_shown: AtomicBool::new(false),
+            is_shown: AtomicBool::new(true),
+        }
+    }
+}
+
+impl Dock {
+    pub fn is_shown(&self) -> bool {
+        self.is_shown.load(Ordering::Relaxed)
+    }
 }
 
 pub fn main<R: Runtime>(app: &AppHandle<R>) -> Option<WebviewWindow<R>> {
@@ -37,9 +58,23 @@ pub fn is_main_attended<R: Runtime>(app: &AppHandle<R>) -> bool {
     })
 }
 
-/// Opens the main window, or brings it forward.
+/// Opens the main window, or brings it forward. Whatever shows it first
+/// ends this start's own first showing of it. Before the window exists it
+/// asks that first showing for the window instead, so a hidden start shows
+/// it too.
 pub fn show<R: Runtime>(app: &AppHandle<R>, activation: &Activation) {
+    let first = app.try_state::<FirstAppearance>();
+    if main(app).is_none() {
+        if let Some(first) = first {
+            let _ = first.ask_for_window();
+        }
+        return;
+    }
     with_main(app, |window| {
+        if let Some(first) = first {
+            drop(first.take());
+        }
+        tray_watch::shown(app);
         set_dock(app, true)?;
         window.unminimize()?;
         window.show()?;
@@ -63,13 +98,6 @@ pub fn show_welcome(app: AppHandle) -> Result<(), String> {
     run_setup_again(&app, &Activation::by(Trigger::Menu)).map_err(|error| error.to_string())
 }
 
-/// A second start of the app brings the main window forward, with the
-/// activation token it passed on; its other arguments are unused.
-pub fn on_second_start<R: Runtime>(app: &AppHandle<R>, argv: Vec<String>) {
-    let start = activation::second_start(argv);
-    show(app, &start.activation);
-}
-
 pub fn toggle<R: Runtime>(app: &AppHandle<R>) {
     let is_open = main(app).is_some_and(|window| {
         window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false)
@@ -84,6 +112,7 @@ pub fn toggle<R: Runtime>(app: &AppHandle<R>) {
 fn hide<R: Runtime>(app: &AppHandle<R>) {
     with_main(app, |window| {
         window.hide()?;
+        tray_watch::hidden(app);
         set_dock(app, false)
     });
 }
@@ -103,7 +132,7 @@ pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
         WindowEvent::CloseRequested { api, .. } => {
             api.prevent_close();
             tauri::async_runtime::spawn(async move {
-                if has_tray().await {
+                if shows_tray(&app).await {
                     hide(&app);
                 } else {
                     with_main(&app, WebviewWindow::minimize);
@@ -130,7 +159,9 @@ pub fn apply_shell_settings(app: AppHandle, settings: ShellSettings) {
         .is_always_shown
         .store(settings.always_in_dock, Ordering::Relaxed);
     notify::apply_switches(&app, settings.notifications);
-    with_main(&app, |window| set_dock(&app, window.is_visible()?));
+    with_main(&app, |window| {
+        set_dock(&app, is_main_open(&app, window.is_visible()?))
+    });
 }
 
 /// The main window shows the sidebar view with this stored key.
@@ -141,27 +172,37 @@ pub fn view_shown(app: AppHandle, key: String) {
 
 /// Whether this desktop shows tray icons.
 #[tauri::command]
-pub async fn has_tray() -> bool {
+pub async fn has_tray(app: AppHandle) -> bool {
+    shows_tray(&app).await
+}
+
+pub async fn shows_tray<R: Runtime>(app: &AppHandle<R>) -> bool {
+    app.try_state::<NoTrayIcon>().is_none() && desktop_has_tray().await
+}
+
+async fn desktop_has_tray() -> bool {
     #[cfg(target_os = "linux")]
     return crate::tray_host::is_present().await;
     #[cfg(not(target_os = "linux"))]
     true
 }
 
-fn with_main<R: Runtime>(app: &AppHandle<R>, change: impl FnOnce(&WebviewWindow<R>) -> tauri::Result<()>) {
+pub(crate) fn with_main<R: Runtime>(
+    app: &AppHandle<R>,
+    change: impl FnOnce(&WebviewWindow<R>) -> tauri::Result<()>,
+) {
     if let Some(Err(_)) = main(app).map(|window| change(&window)) {
         crate::logged::said("can't change the main window");
     }
 }
 
-#[cfg(target_os = "macos")]
-fn set_dock<R: Runtime>(app: &AppHandle<R>, is_window_open: bool) -> tauri::Result<()> {
-    let is_always_shown = app.state::<Dock>().is_always_shown.load(Ordering::Relaxed);
-    app.set_dock_visibility(is_window_open || is_always_shown)
-}
-
-#[cfg(not(target_os = "macos"))]
-#[allow(clippy::unnecessary_wraps)]
-fn set_dock<R: Runtime>(_app: &AppHandle<R>, _is_window_open: bool) -> tauri::Result<()> {
+/// Shows the Dock icon while the main window is open or *Always show in
+/// Dock* is on, and hides it otherwise.
+pub(crate) fn set_dock<R: Runtime>(app: &AppHandle<R>, is_window_open: bool) -> tauri::Result<()> {
+    let dock = app.state::<Dock>();
+    let is_shown = is_window_open || dock.is_always_shown.load(Ordering::Relaxed);
+    dock.is_shown.store(is_shown, Ordering::Relaxed);
+    #[cfg(target_os = "macos")]
+    app.set_dock_visibility(is_shown)?;
     Ok(())
 }

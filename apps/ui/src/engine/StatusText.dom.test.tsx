@@ -19,7 +19,7 @@ describe("the status bar's words for the connection", () => {
   it("gives the engine's version and API version when connected, with the values in the numeric face", () => {
     const { container } = render(() => <StatusText connection={{ kind: "connected", info: FIELDS as never }} />);
 
-    expect(container.textContent?.replace(/[\u2068\u2069]/g, "")).toBe("Connected · engine 0.4.2, API 7");
+    expect(container.textContent).toBe("Connected · engine 0.4.2, API 7");
     expect(container.querySelector(".numeric")).not.toBeNull();
   });
 });

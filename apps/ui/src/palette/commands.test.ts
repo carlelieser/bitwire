@@ -101,7 +101,7 @@ describe("go to", () => {
   it("lists every sidebar view, the queues, and the settings with each section", () => {
     const goTo = labels(buildSources(context([]).built).goTo);
 
-    expect(goTo).toEqual(expect.arrayContaining(["Go to All", "Go to Downloading", "Go to Failed", "Go to Default", "Go to Audio", "Go to Settings", "Go to Settings: Appearance"]));
+    expect(goTo).toEqual(expect.arrayContaining(["Go to All", "Go to Downloading", "Go to Failed", "Go to Default", "Go to Audio", "Go to Settings", "Go to Settings: Appearance", "Go to Settings: Proxies"]));
   });
 
   it("opens a view, and a settings section", () => {
