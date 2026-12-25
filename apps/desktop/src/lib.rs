@@ -27,7 +27,7 @@ mod tray_host;
 pub mod update;
 mod web_link;
 mod window;
-pub use window::{Dock, on_second_start, on_window_event};
+pub use window::{Dock, on_second_start, on_window_event, run_setup_again};
 
 use std::path::PathBuf;
 
@@ -106,6 +106,7 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         window::apply_shell_settings,
         window::has_tray,
         window::view_shown,
+        window::show_welcome,
         tray::plugins::set_tray_plugins,
         update::update_status,
         update::update_check,

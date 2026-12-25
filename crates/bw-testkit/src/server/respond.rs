@@ -23,14 +23,14 @@ pub(super) async fn respond(state: State, request: Request<Incoming>) -> Result<
     if let Some(lines) = challenge {
         return Ok(challenged(&lines));
     }
+    if let Some(Fault::HeldHeaders(gate) | Fault::HeldTooManyRequests { gate, .. }) = &fault {
+        gate.pass().await;
+    }
     if let Some(redirect) = redirect {
         return Ok(redirected(&redirect));
     }
     let wire = wire_of(&state, &request);
     let rate = state.lock().expect("fault server lock").rate;
-    if let Some(Fault::HeldHeaders(gate) | Fault::HeldTooManyRequests { gate, .. }) = &fault {
-        gate.pass().await;
-    }
     let response = match (fault, resource) {
         (_, None) => empty(StatusCode::NOT_FOUND),
         (Some(Fault::Status(code)), _) => empty(StatusCode::from_u16(code).expect("valid injected status")),

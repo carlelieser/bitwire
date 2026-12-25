@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::category::CategoryField;
 use crate::limit_rules::LimitField;
+use crate::proxy::ProxyField;
 use crate::request_rules::RequestField;
 use crate::text_bounds::JobText;
 
@@ -90,6 +91,23 @@ pub enum ErrorField {
     /// The host of a job's link: past 253 bytes no name lookup resolves it.
     #[serde(rename = "host")]
     Host,
+    /// The setting `proxy.manual.host`: missing while `proxy.mode` is
+    /// manual.
+    #[serde(rename = "proxy.manual.host")]
+    ProxyManualHost,
+    /// The setting `proxy.manual.port`: missing while `proxy.mode` is
+    /// manual, or on the blocked-port list.
+    #[serde(rename = "proxy.manual.port")]
+    ProxyManualPort,
+}
+
+impl From<ProxyField> for ErrorField {
+    fn from(field: ProxyField) -> Self {
+        match field {
+            ProxyField::Host => Self::ProxyManualHost,
+            ProxyField::Port => Self::ProxyManualPort,
+        }
+    }
 }
 
 impl ErrorField {
