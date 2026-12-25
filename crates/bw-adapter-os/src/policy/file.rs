@@ -153,6 +153,23 @@ mod tests {
         assert_named_never_quoted(&error, 4, &kind_of(&text));
     }
 
+    /// Older toml lines quoted a key in their messages; a secret typed where
+    /// a key goes is quoted by none of these refusals.
+    #[test]
+    fn a_secret_where_a_key_goes_is_never_quoted() {
+        for (text, line) in [
+            (format!("[proxy]\n{SECRET}\n"), 2),
+            (format!("[proxy]\n{SECRET} = 1\n{SECRET} = 2\n"), 3),
+            (format!("[proxy]\npass {SECRET} = 1\n"), 2),
+        ] {
+            let (_folder, policy) = policy_with(&text);
+
+            let error = policy.read().expect_err("refused");
+
+            assert_named_never_quoted(&error, line, &kind_of(&text));
+        }
+    }
+
     #[test]
     fn a_very_long_bad_line_is_named_never_quoted() {
         let text = format!("[proxy]\nurl = {}\n", SECRET.repeat(20_000));
