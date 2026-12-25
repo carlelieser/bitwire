@@ -49,7 +49,7 @@ impl link::Spawn for Relisting {
             program: &self.program,
             data: &folders.data,
             config: &folders.config,
-            };
+        };
         Ok(link::Spawned::new(launcher.spawn().expect("spawn the stand-in")))
     }
 }

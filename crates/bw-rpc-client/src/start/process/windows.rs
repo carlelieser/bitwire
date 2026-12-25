@@ -331,7 +331,11 @@ mod tests {
             let flags = creation_flags(job);
 
             assert_eq!(flags & DETACHED_PROCESS, DETACHED_PROCESS, "{job:?}");
-            assert_eq!(flags & CREATE_NEW_PROCESS_GROUP, CREATE_NEW_PROCESS_GROUP, "{job:?}");
+            assert_eq!(
+                flags & CREATE_NEW_PROCESS_GROUP,
+                CREATE_NEW_PROCESS_GROUP,
+                "{job:?}"
+            );
         }
     }
 

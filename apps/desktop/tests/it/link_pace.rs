@@ -25,7 +25,7 @@ impl link::Spawn for HeldElsewhere {
             program: &self.program,
             data: &folders.data,
             config: &folders.config,
-            };
+        };
         let mut started = launcher.spawn().expect("spawn the stand-in");
         started.wait().expect("the stand-in ends");
         Ok(link::Spawned::new(started))

@@ -93,7 +93,10 @@ fn the_started_engine_leads_a_session_and_a_group_of_its_own() {
     let pid = engine.pid;
     drop(engine);
 
-    assert_ne!(session, our_session, "it shares the session of the client's terminal");
+    assert_ne!(
+        session, our_session,
+        "it shares the session of the client's terminal"
+    );
     assert_ne!(group, our_group, "it shares the group the terminal signals");
     assert_eq!((session, group), (pid, pid), "it leads both");
 }
@@ -110,5 +113,9 @@ async fn a_hang_up_sent_to_the_clients_group_leaves_the_engine_running() {
     caught.expect("the hang-up reached this test").expect("a hang-up");
     let status = engine.kill();
 
-    assert_eq!(status.signal(), Some(SIGKILL), "it ended before it was killed: {status}");
+    assert_eq!(
+        status.signal(),
+        Some(SIGKILL),
+        "it ended before it was killed: {status}"
+    );
 }

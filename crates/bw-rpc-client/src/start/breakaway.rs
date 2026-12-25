@@ -22,7 +22,9 @@ pub(super) fn out_of_job_where_allowed<T>(
     mut start: impl FnMut(Job) -> io::Result<T>,
 ) -> io::Result<(T, Job)> {
     match start(Job::Left) {
-        Err(error) if error.raw_os_error() == Some(REFUSED) => start(Job::Kept).map(|started| (started, Job::Kept)),
+        Err(error) if error.raw_os_error() == Some(REFUSED) => {
+            start(Job::Kept).map(|started| (started, Job::Kept))
+        }
         started => started.map(|started| (started, Job::Left)),
     }
 }
