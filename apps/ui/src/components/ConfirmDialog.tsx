@@ -131,7 +131,11 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
   };
   const cover = useCover();
   // Back from Start failed, the question may no longer hold: it closes, unless it holds the engine's unknown outcome, which is read first (P-159).
-  createEffect(on(cover.restarts, () => !isBusy() && problem() !== unknownOutcome() && props.onClose(), { defer: true }));
+  const holdsUnknown = () => {
+    const shown = problem();
+    return shown !== undefined && isUnknownProblem(shown);
+  };
+  createEffect(on(cover.restarts, () => !isBusy() && !holdsUnknown() && props.onClose(), { defer: true }));
   return (
     <AlertDialog open={!cover.isOn()} onOpenChange={(isOpen) => !isOpen && close()} modal>
       <AlertDialog.Portal>
