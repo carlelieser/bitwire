@@ -13,6 +13,8 @@ use bitwire_desktop::{logged, on_second_start};
 use tauri::test::MockRuntime;
 use tauri::{App, Listener, Manager};
 
+use crate::clock::ManualClock;
+
 use super::fakes::{FakeActivator, LINK, START, app, app_without_windows, arguments, presented};
 
 /// How many times the shell has told a window to open the add dialog.
@@ -46,7 +48,7 @@ fn a_start_with_nothing_to_open_opens_no_dialog() {
 #[test]
 fn a_new_add_window_comes_forward_with_the_starts_token() {
     let activator = Arc::new(FakeActivator::default());
-    let app = app_without_windows(&activator);
+    let app = app_without_windows(&activator, &Arc::new(ManualClock::new()));
 
     on_second_start(
         app.handle(),
