@@ -1,2 +1,3 @@
 export type { MessageArgs } from "./formats";
-export { availableLocales, directionOf, localeFromAddress, message, startLocale } from "./locale";
+export { availableLocales, directionOf, localeFromAddress, message, sentence, startLocale } from "./locale";
+export { joinWords, plain, Sentence, type Words, withoutMarks } from "./sentence";

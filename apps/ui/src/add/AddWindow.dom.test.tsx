@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@solidjs/testing-library";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { toasts } from "../components/toasts";
+import { plain } from "../i18n";
 import type { PluginGateway } from "../plugins/gateway";
 import { FakeEngine } from "../preview/engine";
 import { SCENARIOS } from "../preview/scenario";
@@ -57,7 +58,7 @@ describe("the standalone add window", () => {
   it("tells a start's files that aren't on this computer where the person is looking", async () => {
     await open(KNOWN, ["links.txt"]);
 
-    expect(toasts.items.map((toast) => toast.message)).toEqual(["\u2068links.txt\u2069 isn't on one of this computer's own drives, so Bitwire didn't open it. Copy it to one, then open it."]);
+    expect(toasts.items.map((toast) => plain(toast.message))).toEqual(["links.txt isn't on one of this computer's own drives, so Bitwire didn't open it. Copy it to one, then open it."]);
     expect(screen.getByText(/isn't on one of this computer's own drives/)).toBeTruthy();
   });
 });

@@ -35,7 +35,7 @@ describe("a settings change whose outcome is unknown", () => {
   it("names the row in a warning, with no retry", async () => {
     expect(await changed(lost())).toEqual({
       severity: "warning",
-      text: "Bitwire lost its connection to the engine before hearing back, so \u2068Global speed limit\u2069 may or may not have been saved. Check it once Bitwire reconnects.",
+      text: "Bitwire lost its connection to the engine before hearing back, so Global speed limit may or may not have been saved. Check it once Bitwire reconnects.",
       buttons: 0,
     });
   });

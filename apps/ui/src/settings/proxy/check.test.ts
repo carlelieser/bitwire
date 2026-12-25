@@ -4,7 +4,6 @@ import { bypassEntries, proxyHost, proxyPort } from "./check";
 
 const HOST_PROBLEM = "Enter a host name or address, such as proxy.example.com.";
 const PORT_PROBLEM = "Enter a port from 1 to 65535.";
-const isolated = (text: string | number) => `\u2068${text}\u2069`;
 
 describe("the proxy host", () => {
   it("takes a name or an address, and trims it", () => {
@@ -51,7 +50,7 @@ describe("the bypass list", () => {
   });
 
   it("names the first line that is none of the four forms, counted from 1 with blank lines counted", () => {
-    const problem = (line: number) => ({ problem: `Line ${isolated(line)} isn't a host, a *.domain, an address, or an address range.` });
+    const problem = (line: number) => ({ problem: `Line ${line} isn't a host, a *.domain, an address, or an address range.` });
     expect(bypassEntries("a.example\nhttps://b.example")).toEqual(problem(2));
     expect(bypassEntries("a.example\n\n\nb.example:8080\nc!d")).toEqual(problem(4));
     for (const bad of ["a.example/24", "10.0.0.0/33", "fd00::/129", "10.0.0.0/", "*", "*.", "host name", "999.1.1.1", "10.0.0.0/8/8"]) {

@@ -13,6 +13,14 @@ describe("copier", () => {
     expect(messages(queue)).toEqual(["Copied URL"]);
   });
 
+  it("writes the text with no direction mark, whatever it holds (P-125)", async () => {
+    const written: string[] = [];
+
+    await copier((text) => Promise.resolve(void written.push(text)), new ToastQueue())("\u2068https://example.com/\u200Fa.iso\u2069\u2066", "URL");
+
+    expect(written).toEqual(["https://example.com/a.iso"]);
+  });
+
   it("says what could not be copied and why when the write fails", async () => {
     const queue = new ToastQueue();
     await copier(() => Promise.reject(new Error("the document is not focused")), queue)("https://example.com/a.iso", "URL");
