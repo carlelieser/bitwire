@@ -1,54 +1,14 @@
 //! The values and subkeys under a key as the registry holds them, names
 //! undecoded: the registry crate's own iterators decode names lossily
 //! (#619).
-#![allow(unsafe_code, reason = "the registry's enumeration has no strict safe wrapper")]
+#![allow(unsafe_code, reason = "no safe wrapper keeps registry names undecoded")]
 
-use std::ffi::c_void;
 use std::ptr::{null, null_mut};
 
 use windows_registry::Key;
 use windows_result::{Error, HRESULT, Result};
-
-/// `ERROR_NO_MORE_ITEMS`: the key changed since it was counted.
-const NO_MORE_ITEMS: u32 = 259;
-
-#[link(name = "advapi32")]
-unsafe extern "system" {
-    fn RegQueryInfoKeyW(
-        key: *mut c_void,
-        class: *mut u16,
-        class_len: *mut u32,
-        reserved: *const u32,
-        subkeys: *mut u32,
-        max_subkey_len: *mut u32,
-        max_class_len: *mut u32,
-        values: *mut u32,
-        max_value_name_len: *mut u32,
-        max_value_len: *mut u32,
-        security_descriptor_len: *mut u32,
-        last_write_time: *mut c_void,
-    ) -> u32;
-    fn RegEnumValueW(
-        key: *mut c_void,
-        index: u32,
-        name: *mut u16,
-        name_len: *mut u32,
-        reserved: *const u32,
-        kind: *mut u32,
-        data: *mut u8,
-        data_len: *mut u32,
-    ) -> u32;
-    fn RegEnumKeyExW(
-        key: *mut c_void,
-        index: u32,
-        name: *mut u16,
-        name_len: *mut u32,
-        reserved: *const u32,
-        class: *mut u16,
-        class_len: *mut u32,
-        last_write_time: *mut c_void,
-    ) -> u32;
-}
+use windows_sys::Win32::Foundation::{ERROR_NO_MORE_ITEMS, WIN32_ERROR};
+use windows_sys::Win32::System::Registry::{HKEY, RegEnumKeyExW, RegEnumValueW, RegQueryInfoKeyW};
 
 /// A value as stored: its name's wide units, its type, and its data.
 pub(super) struct RawValue {
@@ -68,7 +28,11 @@ struct Sizes {
     value_data: u32,
 }
 
-fn checked(code: u32) -> Result<()> {
+fn handle(key: &Key) -> HKEY {
+    key.as_raw()
+}
+
+fn checked(code: WIN32_ERROR) -> Result<()> {
     match code {
         0 => Ok(()),
         code => Err(Error::from_hresult(HRESULT::from_win32(code))),
@@ -81,7 +45,7 @@ fn sizes(key: &Key) -> Result<Sizes> {
     // writes one u32 to each; it reads nothing of ours.
     let code = unsafe {
         RegQueryInfoKeyW(
-            key.as_raw(),
+            handle(key),
             null_mut(),
             null_mut(),
             null(),
@@ -122,7 +86,7 @@ fn value_at(key: &Key, index: u32, sizes: &Sizes) -> Result<Option<RawValue>> {
     // to `kind`.
     let code = unsafe {
         RegEnumValueW(
-            key.as_raw(),
+            handle(key),
             index,
             name.as_mut_ptr(),
             &raw mut name_len,
@@ -132,7 +96,7 @@ fn value_at(key: &Key, index: u32, sizes: &Sizes) -> Result<Option<RawValue>> {
             &raw mut data_len,
         )
     };
-    if code == NO_MORE_ITEMS {
+    if code == ERROR_NO_MORE_ITEMS {
         return Ok(None);
     }
     checked(code)?;
@@ -161,7 +125,7 @@ fn subkey_at(key: &Key, index: u32, sizes: &Sizes) -> Result<Option<Vec<u16>>> {
     // than, and it writes one u32 to `name_len`; the rest are null.
     let code = unsafe {
         RegEnumKeyExW(
-            key.as_raw(),
+            handle(key),
             index,
             name.as_mut_ptr(),
             &raw mut name_len,
@@ -171,7 +135,7 @@ fn subkey_at(key: &Key, index: u32, sizes: &Sizes) -> Result<Option<Vec<u16>>> {
             null_mut(),
         )
     };
-    if code == NO_MORE_ITEMS {
+    if code == ERROR_NO_MORE_ITEMS {
         return Ok(None);
     }
     checked(code)?;
