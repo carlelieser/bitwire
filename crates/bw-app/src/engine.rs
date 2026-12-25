@@ -28,8 +28,8 @@ use crate::torrent::Announcing;
 use crate::{AppError, Ports, Settings};
 use crate::{limits, link_logins, network_input, retention, schedule};
 
-pub(crate) use self::defaults::absolute;
 use self::defaults::check_defaults;
+pub(crate) use self::defaults::{absolute, unicode};
 pub(crate) use self::shared::Shared;
 
 mod defaults;

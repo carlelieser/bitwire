@@ -42,4 +42,19 @@ describe("the download folder setting under an input method", () => {
     expect(screen.getByText("Choose a folder that exists and that Bitwire can save to.")).toBeTruthy();
     expect(screen.queryByText(/storage\.default_dir/)).toBeNull();
   });
+
+  it("says the system's folder can't be used while no folder is set, as an info message", async () => {
+    const transport = new FakeTransport(new FakeEngine(SCENARIOS["system-folder-unreadable"], 1_800_000_000), { kind: "up" });
+    await transport.connect();
+    const settings = settingsOf(transport);
+    await vi.advanceTimersByTimeAsync(0);
+    render(() => <FolderSetting engine={settings} label="Download folder" chooseFolder={async () => null} />);
+
+    const field = screen.getByLabelText("Download folder") as HTMLInputElement;
+    expect(field.value).toBe("");
+    expect(screen.getByText("Your system's download folder has characters in its name that Bitwire can't read. Choose a folder for this download, or set one in Settings → General.")).toBeTruthy();
+
+    await person().type(field, "/Users/preview/Elsewhere");
+    expect(screen.queryByText(/Your system's download folder/)).toBeNull();
+  });
 });

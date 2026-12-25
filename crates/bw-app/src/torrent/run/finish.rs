@@ -84,11 +84,11 @@ impl Attempt<'_> {
                 _ => storage_halt(error),
             })?;
         if let Ok(below) = finalized.as_path().strip_prefix(&job.folder) {
-            let components: Vec<String> = below
-                .components()
-                .map(|part| part.as_os_str().to_string_lossy().into_owned())
-                .collect();
-            job.torrent.placed[index] = components.join("/");
+            let components: Option<Vec<&str>> =
+                below.components().map(|part| part.as_os_str().to_str()).collect();
+            if let Some(components) = components {
+                job.torrent.placed[index] = components.join("/");
+            }
         }
         Ok(())
     }

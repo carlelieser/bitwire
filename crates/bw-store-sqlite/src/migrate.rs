@@ -111,11 +111,9 @@ pub fn migrate(connection: &mut Connection, path: Option<&Path>) -> Result<(), S
 }
 
 pub fn backup_path(path: &Path, schema: u32) -> PathBuf {
-    let name = path
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    path.with_file_name(format!("{name}.pre-{schema}"))
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(format!(".pre-{schema}"));
+    path.with_file_name(name)
 }
 
 /// `path` as the text SQL takes. A path that is not valid Unicode is
@@ -155,14 +153,14 @@ fn prune_backups(path: &Path) {
 
 /// The backups of the database at `path`, newest schema first.
 pub fn backups(path: &Path) -> std::io::Result<Vec<(u32, PathBuf)>> {
-    let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
+    let (Some(dir), Some(name)) = (path.parent(), path.file_name().and_then(|name| name.to_str())) else {
         return Ok(Vec::new());
     };
-    let prefix = format!("{}.pre-", name.to_string_lossy());
+    let prefix = format!("{name}.pre-");
     let mut backups: Vec<(u32, PathBuf)> = fs::read_dir(dir)?
         .filter_map(Result::ok)
         .filter_map(|entry| {
-            let file_name = entry.file_name().to_string_lossy().into_owned();
+            let file_name = entry.file_name().into_string().ok()?;
             let schema = file_name.strip_prefix(&prefix)?.parse().ok()?;
             Some((schema, entry.path()))
         })
