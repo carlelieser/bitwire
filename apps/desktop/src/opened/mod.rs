@@ -94,35 +94,50 @@ pub fn start_text_on(
     let network_lines = Cell::new(0);
     let drives = Remembered::new(drives);
     let local = |text: &str| local_lines(text, &drives, &network_lines);
-    let mut entries: Vec<String> = Vec::new();
-    let mut empty_lists = Vec::new();
-    let (mut size, mut ignored) = (0, 0);
+    let mut gathered = Gathered::default();
     for url in urls {
-        if ignored > 0 {
-            ignored += 1;
+        if gathered.ignored > 0 {
+            gathered.ignored += 1;
             continue;
         }
-        let entry = match entry(url, &read, &local) {
-            None => continue,
-            Some(Entry::EmptyList(name)) => {
-                empty_lists.push(name);
-                continue;
-            }
-            Some(Entry::Text(entry)) => entry,
-        };
-        let grown = size + entry.len() + usize::from(!entries.is_empty());
-        if grown > START_LIMIT {
-            ignored = 1;
-            continue;
+        match entry(url, &read, &local) {
+            None => {}
+            Some(Entry::EmptyList(name)) => gathered.empty_lists.push(name),
+            Some(Entry::Text(entry)) => gathered.push(entry),
         }
-        size = grown;
-        entries.push(entry);
     }
-    StartText {
-        text: entries.join("\n"),
-        ignored,
-        network_lines: network_lines.get(),
-        empty_lists,
+    gathered.start_text(network_lines.get())
+}
+
+/// A start's entries as they are read, up to [`START_LIMIT`].
+#[derive(Default)]
+struct Gathered {
+    entries: Vec<String>,
+    size: usize,
+    ignored: usize,
+    empty_lists: Vec<String>,
+}
+
+impl Gathered {
+    /// Keeps `entry`, unless it would pass the limit: then it is ignored, as
+    /// is every one after it.
+    fn push(&mut self, entry: String) {
+        let grown = self.size + entry.len() + usize::from(!self.entries.is_empty());
+        if grown > START_LIMIT {
+            self.ignored = 1;
+            return;
+        }
+        self.size = grown;
+        self.entries.push(entry);
+    }
+
+    fn start_text(self, network_lines: usize) -> StartText {
+        StartText {
+            text: self.entries.join("\n"),
+            ignored: self.ignored,
+            network_lines,
+            empty_lists: self.empty_lists,
+        }
     }
 }
 
