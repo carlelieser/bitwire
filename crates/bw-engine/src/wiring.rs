@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use bw_adapter_digest::DigestVerifier;
-use bw_adapter_fs::FsStorage;
+use bw_adapter_fs::{FsStorage, SystemDrives};
 use bw_adapter_http::{HttpProtocol, TrackerClient};
 use bw_adapter_os::{Keychain, OsNetEnv};
 use bw_app::{AppError, Ports, Settings};
@@ -56,6 +56,7 @@ pub async fn app(
         random: Arc::new(bw_app::SystemRandom),
         plugins,
         trackers: Arc::new(trackers),
+        drives: Arc::new(SystemDrives),
     };
     let engine = bw_app::Engine::start(ports, Settings::new(download_dir), layers)
         .await
