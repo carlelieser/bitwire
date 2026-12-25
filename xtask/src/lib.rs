@@ -6,6 +6,7 @@ pub mod bridge_symbols;
 pub mod bundled_binaries;
 pub mod feed;
 pub mod fuzz_lock;
+mod hang_guard;
 mod layers;
 mod library_time;
 pub mod measure;
