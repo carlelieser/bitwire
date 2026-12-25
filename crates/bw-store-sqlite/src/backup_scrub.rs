@@ -3,7 +3,9 @@
 //! the live connection; every job of the copy whose link holds a login
 //! while the live job's does not loses the user name and password from its
 //! link and takes the live job's request context and its revision, so a
-//! restored copy still signs in. The copy is written through its own log,
+//! restored copy still signs in. A sealed request context the live store
+//! no longer holds, as a removed job's or a cleared sign-in's, is deleted
+//! from the copy (#551, #607). The copy is written through its own log,
 //! which is then emptied, rebuilt without free pages, and emptied again;
 //! it is never deleted, being the way back.
 
@@ -40,6 +42,11 @@ fn scrub_attached(connection: &mut Connection) -> rusqlite::Result<()> {
     for (job, input) in moved(&transaction)? {
         rewrite(&transaction, &job, &input, has_revision)?;
     }
+    transaction.execute(
+        "DELETE FROM backup.request_ctx
+         WHERE job_id NOT IN (SELECT job_id FROM main.request_ctx)",
+        [],
+    )?;
     transaction.execute("INSERT INTO backup.jobs_fts (jobs_fts) VALUES ('optimize')", [])?;
     transaction.commit()?;
     wal::truncate_wal_of(connection, "backup")?;

@@ -204,12 +204,19 @@ pub fn assert_hidden(what: &str, text: &str) {
     }
 }
 
+/// The copy of the data folder's store taken before the migration.
+pub fn backup(data: &Path) -> PathBuf {
+    SqliteStore::backup_path(&data.join("bitwire.db"), BEFORE_CHALLENGES as u32)
+}
+
 /// No file of the data folder holds the login in plain text: the
 /// database, its `-wal` and `-shm`, and the copy taken before the
 /// migration, which is kept.
 pub fn assert_not_stored(data: &Path) {
-    let backup = SqliteStore::backup_path(&data.join("bitwire.db"), BEFORE_CHALLENGES as u32);
-    assert!(backup.exists(), "the copy taken before the migration is kept");
+    assert!(
+        backup(data).exists(),
+        "the copy taken before the migration is kept"
+    );
     let stored: Vec<u8> = std::fs::read_dir(data)
         .expect("data folder")
         .map(|entry| entry.expect("entry").path())

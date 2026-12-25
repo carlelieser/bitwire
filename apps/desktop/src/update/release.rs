@@ -110,6 +110,19 @@ fn write_new(folder: &CheckedFolder, name: &str, bytes: &[u8]) -> std::io::Resul
     folder.create_new(name)?.write_all(bytes)
 }
 
+/// Whether a package was kept in the data folder the shell checked, `data`,
+/// whatever its state: its feed entry is there, even a damaged one, or
+/// something else is in its place.
+pub fn is_kept(data: &CheckedFolder) -> bool {
+    let Ok(folder) = data.open_folder(FOLDER) else {
+        return false;
+    };
+    match folder.read(RELEASE_FILE) {
+        Err(error) => error.kind() != ErrorKind::NotFound,
+        Ok(_) => true,
+    }
+}
+
 /// Removes the package kept in the data folder the shell checked, `data`,
 /// if any, only through it: its two files, then [`FOLDER`] itself. Nothing
 /// but a file or folder of the user's is removed, and no link is followed;

@@ -9,6 +9,7 @@ import { BROWSER_SCHEDULER, type Scheduler } from "../engine/scheduler";
 import type { DuplicateTransport } from "./duplicates";
 import { addRefusal } from "./addRefusal";
 import { folderClaimOf, folderClaimWords } from "./folderClaim";
+import { folderNotUnicodeText } from "./folderNotUnicode";
 import { createEntries, createSelection } from "./entries";
 import { createFolderField } from "./folderField";
 import { blocksAdding, type Entry, canBeDownloaded, toAdd } from "./model";
@@ -49,6 +50,12 @@ function refuser({ plugins, paths, folder }: { plugins: AddPlugins; paths: PathR
     if (claim !== undefined) {
       setFailure(null);
       void folderClaimWords(folder.api, claim).then(folder.refuse);
+      return;
+    }
+    const unreadable = folderNotUnicodeText(error);
+    if (unreadable !== undefined) {
+      setFailure(null);
+      folder.refuse(unreadable);
       return;
     }
     const torrents = torrentRows(error);

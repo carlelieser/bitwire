@@ -6,8 +6,12 @@ mod add;
 #[cfg(unix)]
 mod add_batches;
 #[cfg(unix)]
+mod add_folder;
+#[cfg(unix)]
 mod add_follow;
 mod add_real;
+#[cfg(unix)]
+mod add_timeout;
 #[cfg(unix)]
 mod config_bad_reply;
 mod config_change;

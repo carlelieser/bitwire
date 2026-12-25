@@ -28,8 +28,8 @@ use crate::torrent::Announcing;
 use crate::{AppError, Ports, Settings};
 use crate::{limits, link_logins, network_input, retention, schedule};
 
-pub(crate) use self::defaults::absolute;
 use self::defaults::check_defaults;
+pub(crate) use self::defaults::{absolute, unicode};
 pub(crate) use self::shared::Shared;
 
 mod defaults;
@@ -259,11 +259,14 @@ impl Core {
 }
 
 /// Starts the tasks that run beside the engine's calls: scheduling on each
-/// kick, the retention pass, checkpointing, and retrying an owed scrub.
+/// kick, the retention pass, checkpointing, retrying an owed scrub, and the
+/// scrub soon after a commit that marks it owed.
 fn run_beside(core: &Arc<Core>, kicks: mpsc::UnboundedReceiver<()>, default_queue: QueueId) {
     tokio::spawn(schedule::on_kick(Arc::downgrade(core), kicks));
     tokio::spawn(retention::run(Arc::downgrade(core), default_queue));
     let interval = core.shared.settings.get().checkpoint_interval;
     tokio::spawn(checkpoint::run(Arc::downgrade(core), interval));
     tokio::spawn(link_logins::scrub::run(Arc::downgrade(core), interval));
+    let asked = core.shared.jobs.scrub_asked.subscribe();
+    tokio::spawn(link_logins::scrub::soon(Arc::downgrade(core), asked));
 }

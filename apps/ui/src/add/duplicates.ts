@@ -5,7 +5,9 @@
 // at once when the rows change or the engine returns, and otherwise after
 // 1 s, doubling up to 30 s; an engine that is away is not retried on a timer.
 // An ask out on an older connection than the window's was lost with it: the
-// engine's return asks its rows again, and it settles nothing (#373).
+// engine's return asks its rows again, and it settles nothing (#373). Rows an
+// older connection answered are asked again too, so a job that landed while
+// the connection was down is found (#441).
 
 import { createSignal, onCleanup, untrack } from "solid-js";
 
@@ -15,7 +17,7 @@ import type { Scheduler } from "../engine/scheduler";
 import type { EngineTransport } from "../engine/transport";
 import { askChunk, chunked } from "./duplicateAsk";
 import { createBackoff } from "./duplicateBackoff";
-import { isLinkTooLong, isTorrentInput } from "./model";
+import { type Entry, isLinkTooLong, isTorrentInput } from "./model";
 import type { RowStore } from "./rows";
 
 /** What the check hears the engine through; a transport that cannot say it went away leaves its alert to the next ask, and one that numbers no connections sends every ask on one. */
@@ -36,6 +38,15 @@ interface Ask {
   answered: Set<string>;
 }
 
+/** The row without a duplicate mark; one that has none is left as it is, so nothing that reads it is told. */
+function withoutDuplicate(entry: Entry): Entry {
+  if (entry.duplicate === undefined) {
+    return entry;
+  }
+  const { duplicate: _duplicate, ...rest } = entry;
+  return rest;
+}
+
 /** Whether the call never reached the engine, or its connection closed: nothing refused it. */
 function isAway(error: unknown): boolean {
   return error instanceof LinkError && (error.failure.kind === "notConnected" || error.failure.kind === "closed");
@@ -43,7 +54,7 @@ function isAway(error: unknown): boolean {
 
 /**
  * Asks about each link once, when its row appears; a link asked about is not
- * asked again while its row stays. New asks come only from a change of the
+ * asked again while its row and the connection stay. New asks come only from a change of the
  * rows, the engine's return, or the one retry timer, never from the end of
  * another ask; what the asks in flight found is settled once, when the last
  * of them finishes. After the dialog closes nothing is asked or settled, and
@@ -132,14 +143,14 @@ class DuplicateCheck {
     }
   }
 
-  /** The present rows that can be asked about and that no ask holds: new ones, those a refusal left without an answer, and those of an ask lost with an older connection. */
+  /** The present rows that can be asked about and that no ask holds: new ones, those a refusal left without an answer, and those an older connection asked about, answered or not, since the engine may have changed (#441). */
   private openRows(): string[] {
     return untrack(this.deps.rows.order).filter((input) => !this.isHeld(input) && !isLinkTooLong(input) && !isTorrentInput(input));
   }
 
   private isHeld(input: string): boolean {
     const asked = this.tickets.get(input);
-    return asked !== undefined && (asked.answered.has(input) || this.isCurrent(asked));
+    return asked !== undefined && this.isCurrent(asked);
   }
 
   /** The connection the window has now, as the transport numbers it. */
@@ -192,8 +203,13 @@ class DuplicateCheck {
     }
   }
 
+  /** An answer that names no other job takes back a mark an older connection's answer gave. */
   private show(input: string, asked: Ask, answer: DuplicateRow): void {
-    if (answer.kind !== "existing" || this.ownIds.has(answer.job) || this.tickets.get(input) !== asked) {
+    if (this.tickets.get(input) !== asked) {
+      return;
+    }
+    if (answer.kind !== "existing" || this.ownIds.has(answer.job)) {
+      this.deps.rows.update(input, withoutDuplicate);
       return;
     }
     const of = { id: answer.job, state: answer.state };

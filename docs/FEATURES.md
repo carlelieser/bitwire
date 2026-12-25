@@ -1678,6 +1678,8 @@ bar and, when blocking, as a banner above the job list:
 | Engine stopped mid-session      | Banner: "Engine stopped. Reconnecting…" with **Restart engine**; job list keeps its last data, dimmed; job actions disabled | Restart after 1 s, 2 s, 4 s; after 3 failures within 60 s, show **Start failed** |
 | Reconnected                     | Banner clears; status bar shows connected                                           | Jobs resume per F-2.2 |
 
+A reconnect to the engine keeps everything the person was doing: what they typed or chose in a dialog, window or Settings, the list's scroll, sort, filter, search and selection, and an open detail pane; what the engine said is asked again.
+
 **Restart engine** runs, in order: `engine.shutdown`; after 5 s, SIGTERM
 (Windows: `TerminateProcess`) to the process holding `engine.lock`; after 5
 more seconds, SIGKILL; then a fresh start and reconnect. Downloads resume
@@ -2637,6 +2639,13 @@ Updates: checks run a minute after the start and then daily, only while the
 switch is on. A newer release downloads by itself; then the status bar says
 "Bitwire {version} is ready." with **Restart to update**, which also replaces
 **Check now**. Left alone, it installs the next time Bitwire starts.
+**Restart to update** shows only while an update is ready. When an install
+fails, the kept update is gone: the status stays Failed with its own reason,
+and **Check now** returns in place of **Restart to update**. "The downloaded
+update was damaged. Check again." shows only when a kept update failed its
+check. A press that arrives with nothing kept (a second press, or a race)
+shows no sentence and keeps the status, never Idle over Failed; the button
+gives way to **Check now**.
 
 | Result under **Check now** | Text |
 | --- | --- |
@@ -4043,6 +4052,8 @@ by the name `/Volumes` lists.
 | A magnet line or a local `.torrent` file while torrents are not available, found by the dialog or listed in the engine's `data.inputs` (`detail: torrents_unavailable`) | Row status, error | Status column; "Torrents aren't available in this build yet." on the second line | "Not available" | — | The row is unchecked and can't be checked; Download is disabled when no other row is checked |
 | A given folder too long once the name is in it (`job.previewNames` row `error`, or `job.add` `invalid_input` naming the row) | Row status, error; field message, error, under the Folder field the folder came from | Status column, "The folder and name together are too long. Choose a shorter folder or name." on the second line | "Path too long" | — | Row stays checked; Download disabled until the folder or name is edited |
 | Folder inside a torrent's folder (`invalid_input`, `data.path` `options.directory` or `inputs[N]`, `data.jobId` the torrent) | Field message, error | Under the Folder field the path names: the shared one, or the row's own (its Advanced section opens) | "This folder is inside the folder of {torrent}, which holds that download's files. Choose another folder." ({torrent} the job's name, isolated; "another download" when it can't be read); each row it applies to reads "Folder refused", "See Folder" below | — | Disabled until the folder is edited |
+| Folder whose name is not valid text (`invalid_input`, `data.detail` `folder_not_unicode`, `data.field` `directory`) | Field message, error | Under the Folder field | "This folder's name, or the name of a folder above it, has characters Bitwire can't read. Choose another folder, or rename it." (P-146; no path) | — | The field keeps the choice; the dialog stays open |
+| No folder given while the system's download folder's name is not valid text (`folder_not_unicode`, `data.field` `storage.default_dir`) | Field message, error | Under the Folder field; Settings → General's download folder shows it as an info message while no folder is set (`defaultDirUnusable`) | "Your system's download folder has characters in its name that Bitwire can't read. Choose a folder for this download, or set one in Settings → General." (P-146) | — | The dialog stays open |
 | The engine refuses a row's category (`data.path` `inputs[N].category`) | Row status, error; field message, error, under that row's Category | Status column, with "See Category" on the second line | "Category refused"; "This category no longer exists. Choose another, or Automatic." | — | Row stays checked; Download disabled until the category is chosen again |
 | Folder not writable | Field message, error | Under the folder field | "Bitwire can't write to this folder." | — | Disabled |
 | Checksum recognized | Field message, info | Under the checksum field | Algorithm name, e.g. "SHA-256"; a bare 64-digit digest says "SHA-256 (for BLAKE3, write blake3: before it)" | — | — |
