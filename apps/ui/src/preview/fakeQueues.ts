@@ -68,7 +68,6 @@ export class FakeQueues {
     return null;
   }
 
-  /** Holds back the queue's jobs that are running or waiting their turn. */
   pause(id: string): QueueView {
     const queue = this.replace({ ...this.require(id), isPaused: true });
     for (const entry of this.jobs.select({ filter: { queue: id } })) {

@@ -24,7 +24,6 @@ const MANUAL: ProxyValues = {
   "proxy.bypass": ["files.example.com", "*.lan", "10.0.0.0/8"],
 };
 
-/** The scenarios built on `base`, a scenario with everything in it. */
 export function proxyScenarios(base: Scenario) {
   return {
     proxies: {

@@ -1,4 +1,4 @@
-// The long-paths scenario (P-40): a category of the person's whose folder is
+// The long-paths scenario: a category of the person's whose folder is
 // longer than a job's may be, a finished download that category sorting left
 // in the download folder for it, and a folder too long to type by hand.
 

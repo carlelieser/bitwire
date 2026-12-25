@@ -1,6 +1,3 @@
-// The sidebar (FEATURES §5 "Sidebar"): All, the states, then the queues,
-// then the categories, each with a live count. Tags are not built yet.
-
 import { createMemo, For, type JSX, Show } from "solid-js";
 
 import { VIEW_LABELS } from "../jobs/format";
@@ -29,7 +26,6 @@ function Group(props: { title: string; children: JSX.Element }) {
   );
 }
 
-/** ↑/↓, Home and End move focus between items. */
 function navigate(keys: () => readonly string[]) {
   return (event: KeyboardEvent) => {
     const item = (event.target as HTMLElement).closest<HTMLElement>("[data-view-key]");

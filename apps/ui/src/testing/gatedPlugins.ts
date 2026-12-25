@@ -71,7 +71,6 @@ export class GatedPlugins {
   }
 }
 
-/** Lets promise callbacks that are ready run. */
 export async function flush(): Promise<void> {
   for (let turn = 0; turn < 10; turn++) {
     await Promise.resolve();

@@ -1,8 +1,3 @@
-// The fake engine's `job.counts`: how many jobs there are in all, in each
-// state, queue, and category, as the engine counts them: an entry only for
-// a place with a job, states in a job's life order, queues and categories
-// by id.
-
 import type { CountsResult, GroupCount, JobState, JobView } from "../engine/rpc.gen";
 import { STATE_RANK } from "./fakeSort";
 

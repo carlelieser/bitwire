@@ -158,7 +158,7 @@ describe("queue sheet speed limit", () => {
   });
 });
 
-describe("queue sheet folder picker giving a folder whose path isn't valid text (#617, P-146)", () => {
+describe("queue sheet folder picker giving a folder whose path isn't valid text (#617)", () => {
   const SAID = "This folder's name, or the name of a folder above it, has characters Bitwire can't read. Choose another folder, or rename it.";
 
   it("says so under the Folder field, keeps the folder typed before, and keeps the sheet open until the field changes", async () => {

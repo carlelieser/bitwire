@@ -7,7 +7,6 @@ import { originOf } from "../request/signIn";
 import { maySendTo } from "../signin/origins";
 import { refused } from "./refusals";
 
-/** The credentials the fake server refuses. */
 export const REFUSED_SECRET = "wrong";
 
 /** A job with this in its name refuses its first retry once it has credentials, as a busy engine might. */
@@ -22,11 +21,9 @@ function verdictOf(credentials: CredentialsParams): Verdict {
 
 export class FakeSignIns {
   private readonly verdicts = new Map<string, Verdict>();
-  /** What a started retry fails with, until its job runs. */
   private readonly failures = new Map<string, JobErrorView>();
   private readonly refusedRetries = new Set<string>();
 
-  /** Refuses the retry of `entries` when one of them is a first retry to refuse. */
   checkRetry(entries: readonly JobView[]): void {
     const first = entries.find((entry) => entry.name.includes(REFUSES_RETRY) && this.verdicts.has(entry.id) && !this.refusedRetries.has(entry.id));
     if (first !== undefined) {
@@ -35,7 +32,6 @@ export class FakeSignIns {
     }
   }
 
-  /** `job.update`'s credentials: kept as a verdict, or removed with `null`. */
   keep(id: string, credentials: CredentialsParams | null | undefined): void {
     if (credentials === null) {
       this.verdicts.delete(id);
@@ -44,7 +40,6 @@ export class FakeSignIns {
     }
   }
 
-  /** A retry of a job that failed with `error`: how the server answers this time, or none when it lets the job run. */
   attempt(id: string, error: JobErrorView, link: string): void {
     const challenge = error.challenge;
     const answered = (detail: "sign_in_needed" | "sign_in_not_sent" | "sign_in_rejected"): JobErrorView => ({
@@ -63,7 +58,6 @@ export class FakeSignIns {
     }
   }
 
-  /** The failures retries end in, once each: the jobs the server lets in have none. */
   takeFailures(): [string, JobErrorView][] {
     const taken = [...this.failures];
     this.failures.clear();

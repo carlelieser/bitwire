@@ -9,7 +9,6 @@ const NOW = 1_800_000_000;
 
 const LINKS = Array.from({ length: 5 }, (_, index) => `https://example.com/files/${index}.bin`);
 
-/** A fake engine whose answers list at most two views and three ids. */
 function bounded(): FakeEngine {
   return new FakeEngine({ ...SCENARIOS.empty, listing: { ...LISTING, maxEntries: 2, maxIds: 3 } }, NOW);
 }

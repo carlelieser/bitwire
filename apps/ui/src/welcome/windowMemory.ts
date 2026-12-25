@@ -1,6 +1,4 @@
-// What the main window keeps while the welcome flow, run again, takes its
-// place: the search and the selected downloads (the view is kept by the
-// sidebar's own storage), so the window comes back as the person left it.
+// The view is kept by the sidebar's own storage, so only the search and selection are held here.
 
 import { createSignal } from "solid-js";
 

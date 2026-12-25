@@ -11,7 +11,6 @@ const NAV = () => within(screen.getByRole("navigation", { name: "Views" }));
 const title = () => document.querySelector(".job-list-title .count")?.textContent ?? "";
 const allEntry = () => NAV().getByRole("button", { name: /^All/ });
 
-/** The engine reports 4,321 jobs in all and 12 failed, whatever the list holds. */
 function reportsOwnNumbers(engine: { jobCounts: () => Promise<unknown> }) {
   engine.jobCounts = async () => ({ all: 4321, states: [{ state: "failed", count: 12 }], queues: [], categories: [] });
 }
@@ -76,7 +75,6 @@ describe("the count of all downloads while the list changes", () => {
   });
 });
 
-/** The engine goes away after 3 s and never comes back (the `engine-stops` scenario). */
 async function mountedThenAway() {
   const window = await mountMainWindow(SCENARIOS["engine-stops"]);
   const countReads = () => countCalls.length;

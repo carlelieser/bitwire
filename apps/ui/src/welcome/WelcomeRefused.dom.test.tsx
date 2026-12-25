@@ -289,7 +289,7 @@ describe("a mark the settings report as fixed", () => {
     expect(onFinish).toHaveBeenCalledOnce();
   });
 
-  it("still shows P-102's way out for a refused write that is not the mark", async () => {
+  it("still shows the way out for a refused write that is not the mark", async () => {
     const { engine, press } = await openFlow(BUILT_STEPS, SCENARIOS["welcome-fixed"]);
     await press("Get started");
     await chooseFolder();

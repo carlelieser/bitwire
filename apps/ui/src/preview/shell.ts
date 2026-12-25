@@ -13,7 +13,6 @@ export type ShellCalls = string[];
 
 export interface ShellDeps {
   leftOver: LeftOver | null;
-  /** Reaches the preview's other windows. */
   channel: Pick<BroadcastChannel, "postMessage" | "addEventListener" | "removeEventListener">;
   openSettings: (section?: string, trigger?: SettingsTrigger) => void;
   /** What a check for updates finds. */
@@ -47,7 +46,6 @@ const SET_ASIDE = "config.toml.bak";
 
 export interface FakeShell {
   shell: Shell;
-  /** The tray asked for the add dialog. */
   showAdd: () => void;
   /** The tray, or a notification, asked for a view of the sidebar, or for a job, to be shown. */
   showView: (key: string) => void;
@@ -56,7 +54,6 @@ export interface FakeShell {
   runSetup: () => void;
   /** Something outside the window sent text to the add dialog, as a drop on the Dock icon does. */
   sendToAdd: (text: string) => void;
-  /** The clipboard monitor and the notification center. */
   desktop: FakeDesktop;
   /** The tray, which the page cannot draw: the Plugins submenu as the window last sent it, and choosing an item of it. */
   tray: FakeTray;

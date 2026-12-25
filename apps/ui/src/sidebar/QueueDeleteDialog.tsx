@@ -14,7 +14,7 @@ export interface QueueDeleteDialogProps {
   onConfirm: (queue: QueueView) => Promise<Problem | undefined>;
 }
 
-/** Asks before deleting a queue (FEATURES §5.1 "Confirmation dialogs"), and stays open while the engine is asked; reads the queue once, as it goes from the list. */
+/** Reads the queue once, as it goes from the list. */
 export function QueueDeleteDialog(props: QueueDeleteDialogProps) {
   const asked = props.queue;
   const question = deleteQuestion(asked, props.count, props.defaultName);

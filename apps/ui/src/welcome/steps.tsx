@@ -1,6 +1,3 @@
-// The steps of the welcome flow that are built (FEATURES F-5.1). The frame
-// takes the list, so a step added here needs no change to it.
-
 import { message } from "../i18n";
 import { FolderStep } from "./FolderStep";
 import { IntroStep } from "./IntroStep";

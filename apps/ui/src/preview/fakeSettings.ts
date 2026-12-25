@@ -19,10 +19,8 @@ const KEPT_BY_RESET_ALL: ReadonlySet<string> = new Set(["categories.builtin", "c
 const PREFERENCES = ALL_KEYS.filter((key) => !KEPT_BY_RESET_ALL.has(key) && !READ_ONLY_KEYS.has(key));
 /** What a saved password is bound to: a change of any deletes it, as the engine does. */
 const PASSWORD_BOUND: readonly SettingsKey[] = ["proxy.manual.type", "proxy.manual.host", "proxy.manual.port", "proxy.manual.user"];
-/** The most bytes `proxy.setPassword` takes. */
 const MAX_PASSWORD_BYTES = 1024;
 
-/** A host name or a bracketed IPv6 address, as the engine keeps them. */
 const HOST = /^([a-z0-9_-]+(\.[a-z0-9_-]+)*|\[[0-9a-f:.]+\])$/;
 
 /** A name of numbers alone is an IPv4 address to the engine, refused when a part is over 255. */
@@ -31,7 +29,7 @@ function isBadAddress(host: string): boolean {
   return parts.every((part) => /^\d+$/.test(part)) && parts.some((part) => Number(part) > 255);
 }
 
-/** The list as the engine keeps it: lower case, sorted, each once; refuses what is not a host by its place, never quoting it. */
+/** Lower case, sorted, each once; a refusal names the entry's place, never quotes it. */
 function canonicalHosts(entries: readonly string[]): string[] {
   const hosts = entries.map((entry) => entry.toLowerCase());
   const invalid = hosts.findIndex((host) => !HOST.test(host) || isBadAddress(host));
@@ -41,10 +39,8 @@ function canonicalHosts(entries: readonly string[]): string[] {
   return [...new Set(hosts)].sort();
 }
 
-/** Layers a change cannot override. */
 const FIXED: ReadonlySet<string> = new Set(["environment", "flag", "policy"]);
 
-/** What the engine makes of a list of extensions: lower case, no dot, one letter or digit at least, none twice. */
 function normalizeExtensions(values: readonly string[]): string[] {
   const kept = new Set<string>();
   for (const [index, value] of values.entries()) {
@@ -57,7 +53,6 @@ function normalizeExtensions(values: readonly string[]): string[] {
   return [...kept];
 }
 
-/** `limits.download` as the engine keeps it: absent when unlimited. */
 function downloadLimit(limit: string | null): string | undefined {
   if (limit === null || limit === "unlimited") {
     return undefined;
@@ -113,7 +108,6 @@ export class FakeSettings {
     return this.publish({ ...released.view, ...normalized, sources });
   }
 
-  /** Every setting but the categories and `welcome.version` when no keys are given; one a variable, a flag, or the policy fixes is left as it is, and a named one the policy locks is refused. */
   reset(keys?: readonly string[]): SettingsView {
     const readOnly = keys?.find((key) => READ_ONLY_KEYS.has(key));
     if (readOnly !== undefined) {
@@ -136,7 +130,6 @@ export class FakeSettings {
     return this.publish(next);
   }
 
-  /** As `proxy.setPassword`: refused while no user is set, empty, or too long; the password itself is never kept. */
   savePassword(password: string): SettingsView {
     if (password === "") {
       throw refused({ kind: "invalid_input", field: "password", detail: "password_empty" }, "password is empty");
@@ -152,7 +145,6 @@ export class FakeSettings {
     return this.publish({ ...this.view, "proxy.manual.passwordSaved": true, "proxy.passwordRemoved": undefined });
   }
 
-  /** As `proxy.clearPassword`. */
   clearPassword(): SettingsView {
     return this.publish({ ...this.view, "proxy.manual.passwordSaved": false });
   }
@@ -181,7 +173,7 @@ export class FakeSettings {
   }
 }
 
-/** `after` with what the engine makes of the password: an unset user drops it and the fact of a delete; a change of what it is bound to deletes it. */
+/** An unset user drops the password; a change of what it is bound to deletes it. */
 function withPassword(before: SettingsView, after: SettingsView): SettingsView {
   if (after["proxy.manual.user"] === undefined) {
     return { ...after, "proxy.manual.passwordSaved": false, "proxy.passwordRemoved": undefined };

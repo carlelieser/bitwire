@@ -65,7 +65,6 @@ export class FakeTransport implements EngineTransport {
   private readonly watchers = new Set<(change: EngineChange) => void>();
   private isUp = false;
   private attempts = 0;
-  /** Starts tried, restarts included. */
   private starts = 0;
   /** What every window was last told, as the shell keeps it. */
   private told: Told = { kind: "starting" };
@@ -93,7 +92,7 @@ export class FakeTransport implements EngineTransport {
     const isReconnect = this.connections > 0;
     const info = this.start();
     if (isReconnect) {
-      // As the shell tells every window of each session it opens, so what they read is read again (A-130); the first is the asking window's own.
+      // As the shell tells every window of each session it opens, so what they read is read again; the first is the asking window's own.
       this.announce({ kind: "connected", info });
     }
     return info;
@@ -101,7 +100,7 @@ export class FakeTransport implements EngineTransport {
 
   async restart(): Promise<EngineInfo> {
     if (this.plan.kind === "up" && this.plan.stopFails === true) {
-      // As the shell does when the stop fails: the session is kept and told again (A-5).
+      // As the shell does when the stop fails: the session is kept and told again.
       this.announce({ kind: "restarting" });
       this.announce({ kind: "connected", info: this.info() });
       throw { cause: "The engine didn't stop in time.", reason: "notStopped" };
@@ -143,7 +142,6 @@ export class FakeTransport implements EngineTransport {
     return this.open();
   }
 
-  /** The engine made: the next connection opens. */
   private open(): EngineInfo {
     this.starts += 1;
     this.connections += 1;

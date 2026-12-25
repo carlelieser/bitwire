@@ -3,7 +3,6 @@
 
 import type { Scenario } from "./scenario";
 
-/** The scenarios built on `base`, a scenario with everything in it. */
 export function startedElsewhereScenarios(base: Scenario) {
   return {
     "start-failed-config-elsewhere": {

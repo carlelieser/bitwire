@@ -12,7 +12,6 @@ import type { Listing } from "./fakeListing";
 import type { UndoPlan } from "./fakeUndo";
 import type { SampleJobs } from "./jobs";
 
-/** How the engine connection behaves. */
 export type ConnectionPlan =
   /** `stopFails`: Restart engine's stop fails, so the engine and its session are kept. `restartRefused`: Restart engine's start is refused so, which is Start failed. */
   | { kind: "up"; stopFails?: boolean; restartRefused?: StartRefusal }
@@ -42,7 +41,6 @@ export interface Scenario {
   undo: UndoPlan;
   /** How often running downloads advance and report; the engine batches progress every 250 ms. */
   progressEveryMs: number;
-  /** What a check for updates comes to. */
   updateResult: UpdateStatus;
   /** What the system lets Bitwire do with the clipboard and with notifications. */
   desktop: DesktopPlan;

@@ -1,5 +1,4 @@
-// Whether the main window shows the welcome flow (FEATURES F-5.1): decided
-// from `welcome.version`, which the engine keeps per data folder (A-71).
+// Decided from `welcome.version`, which the engine keeps per data folder.
 
 import { type Accessor, createEffect, createMemo, createSignal } from "solid-js";
 
@@ -10,7 +9,6 @@ import { createRerun } from "./rerun";
 /** The version of the flow in this build; a data folder below it is shown the flow. */
 export const WELCOME_VERSION = 1;
 
-/** `unread`: the value is not known yet; `flow`: the flow shows; `window`: the main window shows. */
 export type WelcomeGate = "unread" | "flow" | "window";
 
 export const MISSING_MARK_WARNING = "settings view has no welcome.version; treated as set up";
@@ -32,11 +30,7 @@ export function gateFor(facts: GateFacts): WelcomeGate {
   return facts.hasReadFailed || facts.isStopped ? "window" : "unread";
 }
 
-/**
- * The gate once the window is up: once the main window shows it stays, a
- * later read or a reset of the mark never swaps it for the flow. A mark the
- * settings report as fixed is final: the flow never writes it (FEATURES F-5.1).
- */
+/** Once the main window shows it stays: a later read or a reset of the mark never swaps it for the flow. */
 export function createWelcomeGate(settings: EngineSettingsStore, connection: Accessor<Connection>) {
   const [isLeft, setIsLeft] = createSignal(false);
   const [isEnding, setIsEnding] = createSignal(false);

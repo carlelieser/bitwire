@@ -80,7 +80,6 @@ describe("job.list refusals in the fake engine", () => {
 });
 
 describe("the search scenario", () => {
-  /** One engine for the queries, which only read. */
   const search = new FakeEngine(SCENARIOS.search, NOW);
   const namesOf = async (query: string) => (await search.jobList({ query, limit: 1_000 })).jobs.map((entry) => entry.name);
 

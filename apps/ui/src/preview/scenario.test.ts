@@ -87,7 +87,7 @@ describe("the integrity scenario", () => {
 describe("the many-jobs scenario", () => {
   const jobs = SCENARIOS["many-jobs"].jobs(NOW).jobs;
 
-  it("has NFR-P7's ten thousand jobs, a hundred of them downloading", () => {
+  it("has ten thousand jobs, a hundred of them downloading", () => {
     expect(jobs).toHaveLength(MANY_JOBS);
     expect(jobs.filter((entry) => entry.state === "active")).toHaveLength(RUNNING_JOBS);
   });

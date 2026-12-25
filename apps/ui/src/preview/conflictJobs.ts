@@ -1,6 +1,3 @@
-// The downloads of the file-conflicts scenario: what each conflict policy
-// leaves on the list, and the finished files a clash can be made with.
-
 import type { JobErrorView } from "../engine/rpc.gen";
 import { build, type SampleJobs, type Seed } from "./jobs";
 

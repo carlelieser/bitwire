@@ -1,5 +1,4 @@
-// The window tells the shell while the welcome flow shows, so the tray and
-// menu requests made meanwhile wait for it (P-103, P-109; #401).
+// #401
 
 import { screen } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";

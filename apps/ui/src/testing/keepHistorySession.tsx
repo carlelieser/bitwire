@@ -21,7 +21,6 @@ const NOW = 1_800_000_000;
 const LABEL = "Keep history";
 let scheduler = new ManualScheduler();
 
-/** Lets pending promises and the timers due now run, the section's own delayed work included. */
 export async function flush(): Promise<void> {
   await vi.advanceTimersByTimeAsync(0);
   scheduler.advance(0);

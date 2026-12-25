@@ -13,7 +13,6 @@ function storage() {
   return { getItem: (key: string) => items.get(key) ?? null, setItem: (key: string, value: string) => void items.set(key, value) };
 }
 
-/** Controls over an engine that answers each call with `answer`, recording the calls. */
 function controls(answer: (method: string, params: unknown) => Promise<unknown>) {
   const calls: [string, unknown][] = [];
   const api = new EngineApi({ call: (method: string, params?: unknown) => (calls.push([method, params]), answer(method, params)) });

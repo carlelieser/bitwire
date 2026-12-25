@@ -1,10 +1,3 @@
-// The fake engine's `history.retention`: the value it keeps, as the engine
-// reads it back, the refusals of a value that is none of the forms, and
-// `history.countExpired`, the finished downloads a value would remove,
-// counted as the engine counts them: for a count, those beyond the newest;
-// for days, those older. A scenario may watch the clock, as the engine does
-// until it believes the wall clock, so a count of days also answers `pending`.
-
 import type { CountExpiredResult, CountRange, JobView, RetentionRule } from "../engine/rpc.gen";
 import { refused } from "./refusals";
 
@@ -42,7 +35,6 @@ function counted(range: CountRange, digits: string): Retention {
   return { kind: range.unit, count: inRange(range, Number(digits)) };
 }
 
-/** The value as a policy, or the refusal the engine gives it. */
 function parsed(retention: string): Retention {
   const text = retention.trim().toLowerCase();
   const days = /^(.*?)\s*d$/.exec(text)?.[1];
@@ -56,7 +48,6 @@ function parsed(retention: string): Retention {
   return counted(ITEMS, items ?? text);
 }
 
-/** The value as the engine reads it back: `forever`, `30d`, `500 items`, `1 item`. */
 export function checkedRetention(retention: string): string {
   const policy = parsed(retention);
   if (policy.kind === "forever") {
@@ -72,7 +63,6 @@ function completions(jobs: readonly JobView[]): number[] {
   return jobs.flatMap((job) => (job.state === "complete" && job.completedAt !== undefined ? [job.completedAt] : []));
 }
 
-/** What `retention` would remove from `jobs` at `now`, Unix seconds. */
 export function countExpired(jobs: readonly JobView[], retention: string, now: number, watch?: ClockWatch): CountExpiredResult {
   const policy = parsed(retention);
   const done = completions(jobs);

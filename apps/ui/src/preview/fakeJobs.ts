@@ -1,5 +1,3 @@
-// The fake engine's downloads: what each job method does to them.
-
 import type { AddEntry, AddResult, ConflictPolicy, JobAddParams, JobGetParams, JobListParams, JobMoveParams, JobProbeParams, JobView, ListResult, ProbeResult, RequestView } from "../engine/rpc.gen";
 import type { EventBus } from "./events";
 import { checkKeychain, RecoveringKeychain } from "./fakeKeychain";
@@ -29,7 +27,6 @@ export class FakeJobs {
   readonly defaultQueue: string;
   private nextId: number;
   private readonly firstNewId: number;
-  /** Jobs that start downloading on the next tick. */
   readonly starting = new Set<string>();
   /** The categories in effect; the engine points this at its settings. */
   categories: CategoryList = () => BUILTIN_CATEGORIES;
@@ -53,7 +50,6 @@ export class FakeJobs {
     }
   }
 
-  /** Whether a job was added through `job.add`, even if it is gone now. */
   hasAdded(): boolean {
     return this.nextId > this.firstNewId;
   }
@@ -163,7 +159,6 @@ export class FakeJobs {
     return taken;
   }
 
-  /** Puts taken jobs back in the places they had. */
   putBack(taken: readonly Taken[]): JobView[] {
     const staying = [...this.jobs.values()];
     const returning = [...taken].sort((left, right) => left.place - right.place);
@@ -252,7 +247,6 @@ export class FakeJobs {
     return probeOf(params.input, isDiscovering, params.options);
   }
 
-  /** Puts the job to work now; the next tick runs it. */
   start(id: string, changes: Partial<JobView> = {}): JobView {
     this.starting.add(id);
     return this.change(id, { state: "queued", pausedReason: undefined, error: undefined, diskFull: undefined, retryAt: undefined, ...changes });
@@ -266,7 +260,6 @@ export class FakeJobs {
     }
   }
 
-  /** A job `job.add` makes, announced at once. */
   create(given: AddEntry, placement: Placement, plan: Planned): JobView {
     const { input } = given;
     const { queue, checksums } = placement;

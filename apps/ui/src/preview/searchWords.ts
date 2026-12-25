@@ -1,4 +1,4 @@
-// The engine's search words (FEATURES F-3.4, bw_core::search) for the fake
+// The engine's search words (bw_core::search) for the fake
 // engine. Approximate: the browser's Unicode tables and case mapping are not
 // the engine's, and a punycode host stays in ASCII.
 

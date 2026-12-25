@@ -1,8 +1,7 @@
 // The page behind a modal dialog stays `aria-hidden` in jsdom after it closes
-// when the timers were advanced past the dialog's opening (#577 item 4):
-// Kobalte puts the attribute on and takes it off in a timeout and an animation
-// frame, so the take-off has not run when the dialog is gone. A test that
-// looks at the page after a close lets those run first.
+// when the timers were advanced past the dialog's opening: Kobalte clears the
+// attribute in a timeout and an animation frame, so a test lets those run
+// before looking at the page.
 
 import { render, screen } from "@solidjs/testing-library";
 import { createSignal, Show } from "solid-js";

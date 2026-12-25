@@ -1,5 +1,4 @@
-// Which refusals of a write that holds the folder are the folder's (P-109,
-// P-111): only one with a folder rule (#400); every other raises P-102's alert.
+// Only a refusal with a folder rule is the folder's (#400); every other raises the alert.
 
 import { screen } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";

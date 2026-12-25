@@ -1,15 +1,11 @@
-// The fake engine's job logs: what `job.get` returns with `include: ["log"]`.
-
 import type { JobLogView, JobView, LogEntryView, LogLevel, PausedReason } from "../engine/rpc.gen";
 import { SLOW_LOG_MS, type SampleJobs } from "./jobs";
 import { refused } from "./refusals";
 
 type ConnectionFailed = Extract<LogEntryView, { kind: "connection_failed" }>;
 
-/** The part of an entry that says what happened. */
 export type LogEvent = LogEntryView extends infer Entry ? (Entry extends unknown ? Omit<Entry, "seq" | "at" | "level"> : never) : never;
 
-/** A job's log as the scenario writes it. */
 export interface LogSeed {
   entries: LogEntryView[];
   hasEarlier: boolean;
@@ -18,7 +14,6 @@ export interface LogSeed {
 const QUIET_PAUSES: readonly PausedReason[] = ["user", "all", "queue"];
 const WARNINGS: ReadonlySet<string> = new Set(["connection_failed", "retrying", "offline", "host_busy", "checksum_mismatch", "interrupted"]);
 
-/** ARCHITECTURE §8.1: the level each kind has. */
 export function levelOf(event: LogEvent): LogLevel {
   if (event.kind === "failed") {
     return "error";
@@ -31,7 +26,6 @@ export function entryOf(seq: number, at: number, event: LogEvent): LogEntryView 
   return { seq, at, level: levelOf(event), ...event } as LogEntryView;
 }
 
-/** What a job with no written log has gone through, from where it is now. */
 function derived(job: JobView): LogEntryView[] {
   const events: LogEvent[] = [{ kind: "added" }];
   if (job.state !== "queued") {
@@ -49,7 +43,6 @@ function derived(job: JobView): LogEntryView[] {
   return events.map((event, index) => entryOf(index + 1, job.createdAt + index * 2, event));
 }
 
-/** What a job that is gaining entries adds, one a second, in turn. */
 const GROWTH: readonly LogEvent[] = [
   { kind: "connection_failed", error: "network", message: "cdn2.example.com reset the connection", count: 1, firstAt: 0 },
   { kind: "connection_failed", error: "network", message: "cdn2.example.com timed out", count: 1, firstAt: 0 },
@@ -81,7 +74,7 @@ export class FakeLogs {
     }
   }
 
-  /** Answers when the log can be read: refuses while it is unreadable, and the first time takes SLOW_LOG_MS when slow. */
+  /** The first read of a slow log takes SLOW_LOG_MS. */
   async ready(id: string): Promise<void> {
     if (this.unreadable.has(id)) {
       throw refused({ kind: "internal" }, "The log store could not be read");
@@ -91,18 +84,15 @@ export class FakeLogs {
     }
   }
 
-  /** The unreadable logs answer from now on. */
   repair(): void {
     this.unreadable.clear();
   }
 
-  /** The log, or only the entries after `after`. */
   get(job: JobView, after: number | undefined): JobLogView {
     const log = this.logs.get(job.id) ?? this.start(job);
     return { hasEarlier: log.hasEarlier, entries: log.entries.filter((entry) => after === undefined || entry.seq > after) };
   }
 
-  /** One second passes; `now` is Unix seconds. */
   tick(now: number): void {
     for (const id of this.growing) {
       const job = this.jobs(id);

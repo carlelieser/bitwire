@@ -1,5 +1,3 @@
-// The sheet that creates or edits a queue (FEATURES §5 "Sidebar").
-
 import { createMemo, createSignal, Show } from "solid-js";
 
 import { Button, FieldMessage, InlineAlert, Sheet, Stepper } from "../components";

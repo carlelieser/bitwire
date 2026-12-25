@@ -1,5 +1,3 @@
-// The live count beside each sidebar item.
-
 import type { CountsResult, GroupCount } from "../engine/rpc.gen";
 import { type ViewState, viewState } from "../jobs/format";
 import { STATE_ORDER, type View } from "./views";

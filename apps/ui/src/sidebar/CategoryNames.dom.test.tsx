@@ -16,7 +16,6 @@ async function openPalette(user: ReturnType<typeof person>) {
   settle();
 }
 
-/** What each of the four places that name a category shows for `name`: the sidebar row, the list's title, the filter's option, the palette's row. */
 async function namesShown(user: ReturnType<typeof person>, name: string) {
   await user.click(item(name));
   await redrawn();

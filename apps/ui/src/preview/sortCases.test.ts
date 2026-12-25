@@ -40,7 +40,6 @@ function names(ids: readonly string[] | undefined, jobs: readonly JobView[]): st
   return (ids ?? []).map((id) => jobs.find((entry) => entry.id === id)?.name ?? `no job ${id}`);
 }
 
-/** Every page of `params`, by name, each after the last one's cursor. */
 function pages(params: JobListParams): string[][] {
   const read: string[][] = [];
   let cursor: string | undefined;

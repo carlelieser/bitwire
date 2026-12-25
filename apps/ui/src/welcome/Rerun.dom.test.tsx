@@ -1,7 +1,3 @@
-// Running the welcome flow again from Settings → General (FEATURES F-5.1, P-75):
-// it starts from the current values, changes only what the person changes, and
-// ends on the view and selection the person had.
-
 import { screen, within } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
 
@@ -18,7 +14,6 @@ const press = async (name: string) => {
   await person().click(screen.getByRole("button", { name }));
   await settleReads();
 };
-/** The window's list is built again after the flow and shows what the engine says on its next beat. */
 const pressAndBack = async (name: string) => {
   await press(name);
   await redrawn();
@@ -27,7 +22,6 @@ const lastView = (calls: string[]) => calls.filter((call) => call.startsWith("vi
 const selectedRows = () => within(screen.getByRole("grid", { name: "Downloads" })).queryAllByRole("row").filter((row) => row.getAttribute("aria-selected") === "true");
 const PAUSED = () => localStorage.setItem("sidebar-view", "state:paused");
 
-/** The window on Paused with its first download selected, then the request from Settings. */
 async function runningAgainFromPaused() {
   const window = await mountMainWindow(RERUN, PAUSED);
   await person().click(within(screen.getByRole("grid", { name: "Downloads" })).getAllByRole("row")[1] as HTMLElement);

@@ -1,5 +1,3 @@
-// Step 2: Settings → General's own folder and sorting rows.
-
 import { labelOf } from "../settings/catalog";
 import { EngineSwitchSetting, FolderSetting } from "../settings/EngineFields";
 import type { StepProps } from "./step";

@@ -42,7 +42,6 @@ import { firstRunPolicyMarkSettings, firstRunPolicySettings } from "./welcomeSet
 
 export type { ConnectionPlan, Scenario, SpacePlan } from "./scenarioTypes";
 
-/** The settings of the first scenario with the clipboard monitor on. */
 const watching = () => ({ ...sampleSettings(), "clipboard.enabled": true });
 
 export const SCENARIOS = {

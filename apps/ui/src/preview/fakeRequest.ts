@@ -6,7 +6,6 @@ import type { AddEntry, AddInput, AddOptions, ConflictPolicy, ErrorField, Option
 import { SLOW_REQUEST_MS } from "./jobs";
 import { Refusal, type Values, check, checkCappedLimit, checkConnections, checkDownloadLimit, checkSentTo, referrerOf } from "./requestRules";
 
-/** What one job of a `job.add` takes: its request view, its own limits, and its conflict policy. */
 export interface Planned {
   request?: RequestView;
   maxConnections?: number;
@@ -14,10 +13,8 @@ export interface Planned {
   conflict?: ConflictPolicy;
 }
 
-/** A job's own limits. */
 type Limits = Pick<Planned, "maxConnections" | "downloadLimit">;
 
-/** Runs `step`, placing a refusal's path under `prefix`. */
 function within<T>(prefix: string | undefined, step: () => T): T {
   try {
     return step();
@@ -36,7 +33,7 @@ function valuesOf(params: RequestParams): Values {
   };
 }
 
-/** A field of `change`: kept when absent, removed when `null`. */
+/** Kept when absent from `change`, removed when `null`. */
 function replaced<T>(current: T | undefined, given: T | null | undefined): T | undefined {
   return given === undefined ? current : (given ?? undefined);
 }
@@ -53,7 +50,6 @@ function changed(values: Values, change: OptionsChange): Values {
   return Object.fromEntries(Object.entries(merged).filter(([, value]) => value !== undefined)) as unknown as Values;
 }
 
-/** The new values of `change` alone, checked before anything changes. */
 function checkChange(change: OptionsChange): void {
   check(changed({ headers: [] }, change));
   checkConnections(change.maxConnections);
@@ -72,7 +68,6 @@ function cookieNames(cookies: string): RequestView["cookies"] {
   return { count: pairs.length, names };
 }
 
-/** `job.get`'s view of `values`: names and counts, and the referrer's origin alone. */
 function viewOf(values: Values): RequestView | undefined {
   const view: RequestView = {
     ...(values.userAgent === undefined ? {} : { userAgent: values.userAgent }),
@@ -84,14 +79,12 @@ function viewOf(values: Values): RequestView | undefined {
   return Object.keys(view).length === 0 ? undefined : view;
 }
 
-/** The secrets a job's view shows it holds, in the order the engine names them. */
 const HELD: readonly (readonly [ErrorField, (view: RequestView) => boolean])[] = [
   ["cookies", (view) => view.cookies !== undefined],
   ["headers", (view) => view.headerNames !== undefined],
   ["credentials", (view) => view.credentials !== undefined],
 ];
 
-/** `job.probe`'s options for `input`, refused as the engine refuses them. */
 export function checkProbe(options: RequestParams | undefined, input: string): void {
   within("options", () => {
     const values = valuesOf(options ?? {});
@@ -101,7 +94,6 @@ export function checkProbe(options: RequestParams | undefined, input: string): v
   within("options", () => checkSentTo(valuesOf(options ?? {}).credentials, input));
 }
 
-/** Refuses a login `link` holds that the engine could not send, at `path`, the link's own place in the params. */
 function checkLinkLogin(link: string, path: string): void {
   const login = loginOf(link);
   if (login === undefined) {
@@ -114,7 +106,6 @@ function checkLinkLogin(link: string, path: string): void {
   }
 }
 
-/** The options bound to one origin, in the order the engine checks them. */
 const SECRETS: readonly (readonly [ErrorField, (options: AddOptions) => boolean, (own: OptionsChange) => boolean])[] = [
   ["cookies", (options) => options.cookies !== undefined, (own) => own.cookies !== undefined],
   ["headers", (options) => (options.headers?.length ?? 0) > 0, (own) => own.headers !== undefined],
@@ -124,13 +115,11 @@ const SECRETS: readonly (readonly [ErrorField, (options: AddOptions) => boolean,
 const ownOf = (input: AddInput): OptionsChange | undefined => (typeof input === "string" ? undefined : input.options);
 const inputOf = (input: AddInput): string => (typeof input === "string" ? input : input.input);
 
-/** A link's origin; anything without one is its own. */
 function originOf(input: string): string | symbol {
   const origin = URL.parse(input)?.origin;
   return origin === undefined || origin === "null" ? Symbol(input) : origin;
 }
 
-/** Refuses shared cookies, headers, or credentials that inputs of more than one origin would take. */
 function checkOrigins(inputs: readonly AddInput[], options: AddOptions): void {
   for (const [field, isShared, isReplaced] of SECRETS) {
     const inheriting = inputs.filter((input) => isShared(options) && !isReplaced(ownOf(input) ?? {}));
@@ -140,7 +129,6 @@ function checkOrigins(inputs: readonly AddInput[], options: AddOptions): void {
   }
 }
 
-/** Refuses `to` as a job's new link when it is on another origin than `from` while the job holds secrets, as `job.refreshSource` does. */
 export function checkMoved(view: RequestView | undefined, from: string, to: string): void {
   const held = HELD.find(([, isHeld]) => view !== undefined && isHeld(view))?.[0];
   if (held === undefined || originOf(from) === originOf(to)) {
@@ -149,7 +137,6 @@ export function checkMoved(view: RequestView | undefined, from: string, to: stri
   throw new Refusal(held, held, `the secrets saved as the job's ${held} reach only the site they were given for; clear them before giving a link on another site`).toError();
 }
 
-/** The user name and password a link holds, as credentials that may go over `http` only when the link is `http`. */
 function loginOf(input: string): Values["credentials"] {
   const url = URL.parse(input);
   if (url === null || url.username === "") {
@@ -159,7 +146,6 @@ function loginOf(input: string): Values["credentials"] {
   return { scheme: "password", userName: decode(url.username), password: decode(url.password), allowUnencrypted: url.protocol === "http:" };
 }
 
-/** `entry` without the user name and password its link holds, as the engine stores and reports it. */
 export function withoutLogin(entry: AddEntry): AddEntry {
   const url = URL.parse(entry.input);
   if (url === null || (url.username === "" && url.password === "")) {
@@ -178,7 +164,6 @@ function planned(values: Values, limits: Limits, conflict: ConflictPolicy | unde
 
 const nameOf = (input: AddInput): string | undefined => (typeof input === "string" ? undefined : input.name);
 
-/** Refuses `overwrite` for an input without its own name, where the `overwrite` is, as the engine does. */
 function checkOverwrite(input: AddInput, index: number, options: AddOptions): void {
   const own = ownOf(input)?.conflict;
   if ((own ?? options.conflict) !== "overwrite" || nameOf(input) !== undefined) {
@@ -188,7 +173,6 @@ function checkOverwrite(input: AddInput, index: number, options: AddOptions): vo
   throw new Refusal("conflict", "conflict", "overwrite needs the file's name, so the file it replaces is known").toError(where);
 }
 
-/** What each input of a `job.add` takes, or the refusal the engine would send for the first it refuses. */
 export function planAdd(inputs: readonly AddInput[], options: AddOptions = {}): Planned[] {
   const shared = within("options", () => {
     const values = valuesOf(options);
@@ -224,7 +208,6 @@ export function planAdd(inputs: readonly AddInput[], options: AddOptions = {}): 
   });
 }
 
-/** Refuses `job.update`'s request options and limits as the engine does, before anything changes; credentials for the job's `input` too. */
 export function checkUpdate(change: OptionsChange, input?: string): void {
   within(undefined, () => {
     checkChange(change);
@@ -234,7 +217,7 @@ export function checkUpdate(change: OptionsChange, input?: string): void {
   });
 }
 
-/** A job's view after `job.update`'s `change`; the fake keeps no values, so a kept option keeps its names. */
+/** The fake keeps no values, so a kept option keeps its names. */
 export function updatedView(current: RequestView | undefined, change: OptionsChange): RequestView | undefined {
   checkUpdate(change);
   const values = changed({ headers: [] }, change);
@@ -251,7 +234,6 @@ export function updatedView(current: RequestView | undefined, change: OptionsCha
   return Object.keys(shown).length === 0 ? undefined : shown;
 }
 
-/** Jobs whose reads of their request options answer late, as a keychain that takes a while does. */
 export class SlowRequestReads {
   private readonly slow: ReadonlySet<string>;
 
@@ -259,7 +241,6 @@ export class SlowRequestReads {
     this.slow = new Set(ids);
   }
 
-  /** Answers when the options can be read: `SLOW_REQUEST_MS` for a slow job, on each visit to it. */
   async ready(id: string): Promise<void> {
     if (this.slow.has(id)) {
       await new Promise((resolve) => setTimeout(resolve, SLOW_REQUEST_MS));

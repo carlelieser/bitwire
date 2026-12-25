@@ -1,20 +1,16 @@
-// The writes of the welcome flow: one call to the engine each, with whether it
-// is under way, why the engine refused it, and trying the write again.
-
 import { createSignal } from "solid-js";
 
 import { isOutcomeUnknown } from "../engine/errors";
 import type { SettingsPatchParams } from "../engine/rpc.gen";
 import { describeSetupRefusal, type EngineSettingsStore } from "../settings/engine";
 
-/** A refusal is an object of its own, so the same reason twice is two refusals, each announced. */
+/** An object of its own, so the same reason twice is two refusals, each announced. */
 export interface Refusal {
   text: string;
-  /** The connection closed before the engine answered: the write may or may not have been made (P-122, P3). */
+  /** The connection closed before the engine answered: the write may or may not have been made. */
   isOutcomeUnknown: boolean;
 }
 
-/** Why the engine refused the last write: in an alert, or, when it is the folder's, under the folder's field. */
 function createRefusals() {
   const [error, setError] = createSignal<Refusal>();
   const [fieldRefusal, setFieldRefusal] = createSignal<Refusal>();
@@ -36,7 +32,7 @@ function createRefusals() {
 
 type Refusals = ReturnType<typeof createRefusals>;
 
-/** One call, so a refusal leaves nothing half applied; `true` when the engine took the changes or there were none. */
+/** One call, so a refusal leaves nothing half applied. */
 async function write(engine: EngineSettingsStore, refusals: Refusals, setIsBusy: (isBusy: boolean) => void, changes: SettingsPatchParams): Promise<boolean> {
   refusals.clearFieldRefusal();
   const failure = Object.keys(changes).length === 0 ? undefined : await busyWhile(setIsBusy, () => engine.tryPatch(changes));

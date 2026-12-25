@@ -1,8 +1,3 @@
-// The preview engine's plugin answers for the add dialog: which running
-// plugin's resolver takes a link, the steps its rules plan, and the values
-// a `job.add` may send, checked as the client's model of the engine checks
-// them and no other way.
-
 import { describe, expect, it } from "vitest";
 
 import { EngineError } from "../engine/errors";

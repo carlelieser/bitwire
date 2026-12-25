@@ -53,7 +53,6 @@ function objectRefusal(schema: Schema, value: Record<string, unknown>, at: strin
   return undefined;
 }
 
-/** Where `value` breaks `schema`, if anywhere: the path to the first part it refuses. */
 export function refusal(raw: Schema, value: unknown, at = "params"): string | undefined {
   const schema = resolved(raw);
   const options = (schema["anyOf"] ?? schema["oneOf"]) as Schema[] | undefined;
@@ -76,7 +75,6 @@ export function refusal(raw: Schema, value: unknown, at = "params"): string | un
   return isObject(value) && (schema["properties"] !== undefined || schema["additionalProperties"] !== undefined) ? objectRefusal(schema, value, at) : undefined;
 }
 
-/** Where `params` break `method`'s params in the engine's schema, if anywhere. */
 export function paramsRefusal(method: string, params: unknown): string | undefined {
   const found = methods.find((each) => each.name === method);
   if (found === undefined || !isObject(params)) {

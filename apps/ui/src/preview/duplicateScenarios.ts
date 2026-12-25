@@ -1,8 +1,5 @@
-// The scenarios of the add dialog's duplicate check going wrong.
-
 import type { Scenario } from "./scenario";
 
-/** The scenarios built on `base`, a scenario with everything in it. */
 export function duplicateScenarios(base: Scenario) {
   return {
     "duplicate-check-refused": {

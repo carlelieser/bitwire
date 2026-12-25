@@ -1,4 +1,4 @@
-// Changes whose connection closes before the engine answers (P-122): every
+// Changes whose connection closes before the engine answers: every
 // change, a welcome step's write, and an action on more downloads than one
 // engine call takes (ARCHITECTURE §9.2), which says the runs never sent and
 // the run lost after others were answered.
@@ -11,7 +11,6 @@ import type { Scenario } from "./scenario";
 const TWO_RUNS = MAX_COMMAND_IDS + 1;
 const DROPS = { kind: "drops", afterMs: 30_000, recoversOn: 1, holdsChanges: true } as const;
 
-/** The scenarios built on `everything`, a scenario with everything in it, and `firstRun`, one that starts with the welcome flow. */
 export function unknownOutcomeScenarios(everything: Scenario, firstRun: Scenario) {
   const jobs = (now: number) => listOf(TWO_RUNS, now);
   return {

@@ -1,7 +1,3 @@
-// The fake engine's `job.list` pages: the jobs its query and filters keep,
-// in its order, from its cursor on, with their total on the first page of
-// a list without ids; with `fields: "ids"`, their ids alone.
-
 import type { JobListParams, JobView, ListResult } from "../engine/rpc.gen";
 import { isListed, queryWords } from "./fakeSearch";
 import { afterCursor, cursorOf, sortJobs } from "./fakeSort";

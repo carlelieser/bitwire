@@ -2,7 +2,6 @@
 
 import { afterEach, beforeEach, type MockInstance, vi } from "vitest";
 
-/** Makes `toLocaleString()` without arguments format as en-US during each test of the file. */
 export function formatNumbersInEnglish(): void {
   let spy: MockInstance | undefined;
   beforeEach(() => {

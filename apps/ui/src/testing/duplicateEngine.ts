@@ -27,16 +27,12 @@ export interface HeldAdd {
 export const existing = (job: string): DuplicateRow => ({ kind: "existing", job, state: "paused" });
 export const fresh: DuplicateRow = { kind: "fresh" };
 
-/** The engine refused the call for a reason of its own. */
 export const refusal = () => new EngineError({ code: -32603, message: "check broke", data: { kind: "internal" } });
 
-/** The engine refused the whole call for the link at `path`. */
 export const refusalAt = (path: string) => new EngineError({ code: 1104, message: "unsupported", data: { kind: "unsupported_locator", path } as never });
 
-/** The call never reached the engine. */
 export const away = () => new LinkError({ kind: "notConnected" });
 
-/** The connection the call was sent on closed; `isStale` once the window has heard of a newer one. */
 export const closedOn = (generation: number, isStale: boolean) => new LinkError({ kind: "closed", cause: "early eof" }, { generation, isStale });
 
 export function gatedEngine() {

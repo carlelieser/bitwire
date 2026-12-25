@@ -1,6 +1,3 @@
-// What the sidebar and the job list share: the selected view, kept across
-// launches, the queues, the categories, and the live counts.
-
 import { type Accessor, createMemo, createSignal } from "solid-js";
 
 import { FALLBACK_CATEGORIES, type LiveCategories } from "../categories/list";
@@ -12,7 +9,6 @@ const STORAGE_KEY = "sidebar-view";
 
 type ViewStorage = Pick<Storage, "getItem" | "setItem">;
 
-/** The last view used, or All on the first launch and when what was stored means nothing. */
 export function loadView(storage: ViewStorage): View {
   return parseViewKey(storage.getItem(STORAGE_KEY)) ?? ALL;
 }
@@ -35,14 +31,13 @@ export function createSidebarState(storage: ViewStorage) {
   return {
     view,
     queues,
-    /** The categories as the settings hold them; the built-in ones with Bitwire's wording until the settings have loaded. */
+    /** The built-in categories with Bitwire's wording until the settings have loaded. */
     categories,
     counts,
     setQueues,
     setCategories,
     setCounts,
     select,
-    /** Opens the view a stored key names; a key that names none changes nothing. */
     selectKey: (key: string) => {
       const named = parseViewKey(key);
       if (named !== undefined) {

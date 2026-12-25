@@ -26,7 +26,6 @@ export const EVERYTHING: Scenario = {
   desktop: { clipboardAccess: "allowed", permission: "granted" },
 };
 
-/** The welcome flow over a data folder nobody has set up. */
 export const FIRST_RUN: Scenario = {
   ...EVERYTHING,
   description: "First run: the welcome flow over a data folder nobody has set up, every setting at its default. Step 2 refuses a folder with `missing` or `read-only` in its path, as the engine does for one that is not there or not writable. Finishing lands on All with its first-run empty state.",

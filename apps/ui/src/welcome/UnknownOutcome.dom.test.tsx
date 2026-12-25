@@ -1,7 +1,5 @@
-// P-122 in the welcome flow (P3): a step's write whose connection closed
-// before the engine answered may or may not have been saved. It says so in a
-// warning that names the step; Try again stays, and it never says the
-// settings are unchanged or that it couldn't save.
+// A write whose connection closed before the engine answered may or may not have been saved,
+// so the warning says so and never claims the settings are unchanged.
 
 import { screen } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";

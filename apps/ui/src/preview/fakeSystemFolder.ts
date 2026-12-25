@@ -5,7 +5,6 @@
 import type { ErrorData, JobAddParams, QueueView, SettingsView } from "../engine/rpc.gen";
 import { refused } from "./refusals";
 
-/** Refuses an add that would go to the download folder while none can be used. */
 export function checkSystemFolder(params: JobAddParams, view: SettingsView, queues: readonly QueueView[]): void {
   const queue = params.options?.queue;
   const hasQueueFolder = queues.some((entry) => entry.id === queue && entry.directory !== undefined);
@@ -16,7 +15,6 @@ export function checkSystemFolder(params: JobAddParams, view: SettingsView, queu
   }
 }
 
-/** The sample settings on a system whose download folder can't be used. */
 export function withUnusableSystemFolder(settings: SettingsView): SettingsView {
   return { ...settings, "storage.default_dir": "", defaultDirUnusable: true };
 }

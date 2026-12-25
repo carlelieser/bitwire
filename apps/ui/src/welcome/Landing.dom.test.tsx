@@ -1,6 +1,3 @@
-// Every ending of the welcome flow lands the window on All; a view asked for
-// during the flow, which is carried out after it, decides otherwise (P-111).
-
 import { screen } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";
 
@@ -38,7 +35,6 @@ const ENDINGS: Ending[] = [
   },
 ];
 
-/** The window opened on another view than All the last time. */
 const lastViewWasFailed = (engine: FakeEngine, prepare: Ending["prepare"]) => {
   prepare?.(engine);
   localStorage.setItem("sidebar-view", "state:failed");

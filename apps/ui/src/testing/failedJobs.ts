@@ -1,10 +1,5 @@
-// An engine for the tests of what a plugin's sign-in retries: `job.list`
-// answers the jobs as they are when it is asked, at most `limit` a page
-// with a `nextCursor` while more follow, `job.get` the job asked for, and
-// `job.retry` queues the failed jobs it names and is recorded. A job named
-// that is gone or not failed is refused as main's engine refuses it
-// (`refuses`: an unknown id changes nothing, a job not failed stops the
-// call there) or skipped and counted as the bulk commands will (`skips`).
+// An engine for the tests of what a plugin's sign-in retries. `job.retry` on a
+// job that is gone or not failed is either refused (`refuses`) or skipped (`skips`).
 
 import { EngineError } from "../engine/errors";
 import { EngineApi, type ErrorKind, type JobListParams, type JobRetryParams, type JobView } from "../engine/rpc.gen";
@@ -20,7 +15,6 @@ export interface FailedJobsOptions {
 
 const refusal = (code: number, kind: ErrorKind, message: string) => new EngineError({ code, message, data: { kind } });
 
-/** The page of `jobs` a `job.list` with these params answers. */
 function pageOf(jobs: readonly JobView[], params: JobListParams) {
   const kept = jobs.filter((job) => params.states === undefined || params.states.includes(job.state));
   const start = Number(params.cursor ?? 0);

@@ -5,7 +5,6 @@ import { type Accessor, createEffect, createMemo, on } from "solid-js";
 
 import { type View, viewKey } from "./views";
 
-/** Calls `tell` with the view's stored key now and whenever another view is chosen. */
 export function reportShownView(view: Accessor<View>, tell: (key: string) => void): void {
   const key = createMemo(() => viewKey(view()));
   createEffect(on(key, tell));

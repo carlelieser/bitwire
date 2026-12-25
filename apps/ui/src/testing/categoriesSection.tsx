@@ -22,7 +22,6 @@ import { person } from "./user";
 
 const NOW = 1_800_000_000;
 
-/** Lets the fake engine's answers reach the screen. */
 export const flush = () => vi.advanceTimersByTimeAsync(0);
 
 function LiveNames() {
@@ -62,17 +61,14 @@ export async function openCategories(scenario: ScenarioName | Scenario = "catego
   return { user: person(), engine, settings, chooseFolder };
 }
 
-/** The names the section lists in a list, in order. */
 export function listed(label: "Built-in categories" | "Your categories"): string[] {
   return [...screen.getByRole("list", { name: label }).querySelectorAll(".category-name")].map((name) => name.textContent ?? "");
 }
 
-/** The names the rest of the window reads from the shared list. */
 export function live(): string[] {
   return [...screen.getByRole("list", { name: "Live categories" }).querySelectorAll("li")].map((name) => name.textContent ?? "");
 }
 
-/** Whether the sheet that adds or edits a category is on screen. */
 export function isSheetOpen(): boolean {
   return document.querySelector(".category-form") !== null;
 }

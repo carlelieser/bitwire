@@ -1,6 +1,4 @@
-// The settings a welcome step's controls change, held until Continue or Done
-// (P-75): the controls are Settings' own, and they only see a store whose
-// writes wait here.
+// The controls are Settings' own, so they get a store whose writes wait here until Continue or Done.
 
 import { createSignal } from "solid-js";
 

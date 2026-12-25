@@ -1,8 +1,4 @@
-// The fake engine's `job.checkDuplicates`: the rule `job.add` applies to a
-// link before it skips, replaces, or refuses a duplicate. A row's link
-// compares without its login, written as a URL is, with the link a job
-// stores as that is, login or none (api/duplicate-cases.json); only the first
-// row of a link is kept.
+// Cases shared with the engine: api/duplicate-cases.json.
 
 import type { CheckDuplicatesResult, DuplicateRow, JobCheckDuplicatesParams, JobView } from "../engine/rpc.gen";
 import { LinkError } from "../engine/errors";
@@ -10,7 +6,6 @@ import { linkWithoutLogin } from "../request/signIn";
 import { refused } from "./refusals";
 import type { Scenario } from "./scenario";
 
-/** As the add reads rows: 1 to 500 of them. */
 const MAX_ROWS = 500;
 
 function written(link: string): string {
@@ -45,7 +40,6 @@ export function checkDuplicates(jobs: readonly JobView[], params: JobCheckDuplic
   return { duplicates };
 }
 
-/** How a scenario makes the `call`th check go wrong, when it does: refused, or as if the engine were away. */
 export function failCheck(plan: Scenario["duplicateCheck"], call: number): void {
   if (plan?.kind === "away") {
     throw new LinkError({ kind: "notConnected" });

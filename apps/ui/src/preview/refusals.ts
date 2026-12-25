@@ -43,7 +43,6 @@ export const FOLDER_REFUSALS: readonly (readonly [string, FolderRule["name"], st
   ["read-only", "notWritable", "is not writable"],
 ];
 
-/** Whether `folder` is a full path on any system the fake engine stands in for. */
 export function isFullFolder(folder: string): boolean {
   return /^(\/|[A-Za-z]:[\\/])/.test(folder);
 }

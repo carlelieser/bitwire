@@ -6,7 +6,6 @@ const FAKE_ID = /^j(\d+)$/;
 /** 26 letters of Crockford's base32, in any case, as the engine reads a ULID. */
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/i;
 
-/** Whether `text` is a job id the engine, or the fake, would read. */
 export function isJobId(text: string): boolean {
   return ULID.test(text) || FAKE_ID.test(text);
 }
@@ -16,7 +15,6 @@ function fakeNumber(id: string): number | undefined {
   return number === undefined ? undefined : Number(number);
 }
 
-/** Ids in the engine's order: oldest first. */
 export function compareIds(left: string, right: string): number {
   const leftNumber = fakeNumber(left);
   const rightNumber = fakeNumber(right);

@@ -38,7 +38,6 @@ export class Simulation {
     this.flipping = new Set(sample.flipping);
   }
 
-  /** One second passes; `now` is Unix seconds. */
   tick(now: number): void {
     const progress: JobProgress[] = [];
     for (const entry of this.jobs.all()) {
