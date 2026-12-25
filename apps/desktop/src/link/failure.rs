@@ -28,6 +28,9 @@ pub enum Reason {
     InvalidPolicy,
     /// A restart's stop failed: the engine still runs, its session kept (A-5).
     NotStopped,
+    /// The engine's sessions kept ending soon after they connected (#604);
+    /// how the last one ended travels beside it, with no cause text.
+    EngineKeepsStopping,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

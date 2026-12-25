@@ -105,8 +105,9 @@ not work. Seeding and scheduler windows (F-3.5) are work once built.
 - A connection counts as a client from the moment it is accepted, before
   `api.hello`, until it closes; a call in progress, such as `job.add`,
   keeps its connection open, so its work is stored before its client
-  stops counting. So any process of the same user that holds a connection
-  open keeps the engine running, whether or not it ever says hello.
+  stops counting. The engine closes a connection that has not completed
+  `api.hello` within 10 s (§9.2), so any process of the same user that
+  holds a connection open after its hello keeps the engine running.
 - The server decides between accepts and reads the client count last, so
   no connection is accepted once it has decided. A client still connecting
   then is refused: the endpoint is gone, or the connection the engine had
@@ -2046,7 +2047,10 @@ never hides behind them. Then the folder itself:
   reason.
 - No owner at all (on Windows, likely FAT32 or exFAT): the drive refusal below.
 - The user's, and others could WRITE in it (Unix: others' write bit, or the
-  group's unless it is the user's own private group, above; Windows: no access
+  group's unless it is the user's own private group, above, where a list on
+  the data folder itself never counts: lists on the data folder are always
+  Bitwire's to remove, so the private-group rule decides whether its mode is
+  acceptable and never turns a list it carries into a refusal (#594); Windows: no access
   list at all (`NO_ACCESS_CONTROL`), or an allowing entry with any right to
   change it or what it will hold, for anyone but the user, SYSTEM,
   Administrators and the owner and creator-owner entries; rights it cannot read
@@ -2061,7 +2065,11 @@ never hides behind them. Then the folder itself:
   (`system.posix_acl_access`) and its default list
   (`system.posix_acl_default`), so nothing made in it inherits an entry
   (#586); on Windows the owner-only access list above is set on it
-  (`SetNamedSecurityInfoW`, protected). A folder the engine makes has an
+  (`SetNamedSecurityInfoW`, protected). On Unix any repair goes to the
+  canonical form: `0700`, with no access list and no default list, so the
+  folder does not stay `0770` because of the private-group rule; the lists
+  are removed first, then the mode is set, then the folder is checked again,
+  and the start is refused only if it still fails (#594). A folder the engine makes has an
   inherited list removed the same way. A level made above keeps any inherited
   entries, but its mask is `r-x`, so they grant no write. The engine's log
   gets one line, with no path. If the folder cannot be read, or the repair
@@ -2090,7 +2098,9 @@ data folder before it passes the engine's own walk, run by the client as a
 checked folder (`bw_private::CheckedFolder::open`, #489): a link of another
 user's above it, the folders above it, the link at its end, its owner, and
 whether others could change it, refused as the engine refuses them, with the
-same status and sentence; it changes nothing and makes nothing, so a folder
+same status and sentence (a list on the data folder is not counted against it,
+there or when its handle is checked again, since the engine's start removes
+it; #594); it changes nothing and makes nothing, so a folder
 others may only read is read, and the engine started then repairs it, and a
 folder not there is read as no engine. Each file the engine left there,
 `rpc.token` and `rpc.endpoint`, is opened through the checked folder's
@@ -2253,6 +2263,9 @@ JSON-RPC 2.0. Local IPC frames each message with a 4-byte big-endian length
 a connection **MUST** be `api.hello { token, client, versions }`; the engine
 answers with the selected API version (currently `1`), its own version, the
 connection's scope, and `methods`, or fails with `version_unsupported`.
+The engine closes a connection on which no `api.hello` has succeeded
+within 10 s of its accept, on every platform; a refused hello does not
+stop that wait.
 `methods` is the sorted names of every method the engine serves on this
 connection's scope, taken from the router's own table (generated, so it
 cannot drift). At most 256 entries.
@@ -3902,7 +3915,26 @@ deltas rather than full snapshots:
   (`--activation-token=`, `--qa-webdriver-port`, and any flag added later)
   and is never a link or a path; the bare `--` goes, and what follows it is
   taken by the rules below. An argument over 32 KiB, or holding U+FFFD (a
-  name that was not Unicode), is ignored. A network location is refused in
+  name that was not Unicode), is ignored. No text of a path that isn't
+  valid text is ever made (#617): the shell reads its own arguments with
+  `OsString::into_string`, and one that isn't valid text stands as
+  `opened::NOT_UNICODE`, U+FFFD alone. The single-instance plugin (2.5.5)
+  rewrites a second start's arguments and working folder lossily on every
+  system, so there U+FFFD is the only sign left; one rule
+  (`opened::unreadable_count`) counts each given argument holding it, the
+  shell's own flags aside, and a genuine U+FFFD in a name counts too. When
+  the working folder holds U+FFFD, each relative argument stands as the
+  marker (`opened::against_folder`), as it would name a file below that
+  folder; absolute paths and links go on. A `file:` link whose path decodes
+  to bytes that aren't UTF-8 (a drop, or a link argument; on Unix, since
+  Windows refuses the URL) counts the same. Each start or drop with any
+  pushes its count to the `Refusals` store, emits `start-not-unicode` to
+  the window the person sees, and that window takes the counts with
+  `take_start_not_unicode` while it is shown: one P-151 toast per count;
+  with nothing else to open, no add dialog opens. The folder and file
+  pickers (`choose_folder`, `choose_plugin_package`) answer `{kind:
+  "chosen", path}` or `{kind: "not_unicode"}` (`picked::Picked`), never a
+  rewritten path; logs may still use `display()`. A network location is refused in
   every spelling (`opened::is_network_location`, which asks the engine's
   own rule, `bw_core::locator::check_local`), so no argument, and no
   line of a list one names, makes the shell reach another host:
@@ -4148,12 +4180,29 @@ deltas rather than full snapshots:
   cause, its `reason`, and the generation of the last connection opened (0
   before the first). A first start that fails, or a restart's, is Start
   failed at once; once a session has ended, while the windows reconnect
-  after 1, 2 and 4 s, the third start in a row to fail is. With no session
-  open, `engine_connect` answers with that state, and tries no start while
-  it is Start failed: `{ kind: "failed", cause, reason, generation }`, or
-  `{ kind: "stopped", generation }` while a session has ended and fewer
-  than three starts have failed since. So a window opened during Start
-  failed starts in it, and every window leaves it when told `connected`.
+  after 1, 2 and 4 s, the third failure in a row is (#604). A failure is a
+  start that fails, or a session that ends by itself (its connection
+  breaks) less than 60 s after it was told connected; a session connected
+  for 60 s starts the count again. The 60 s is measured on the shell's
+  monotonic clock, and failed starts have no time window, so a start that
+  is slow to fail still counts as one. A stop that was asked for (Quit,
+  **Restart engine**, an update) neither counts nor starts the count
+  again; nor does Start failed itself, so a session after it that ends as
+  soon is Start failed again. When the third failure is a session's end,
+  Start failed takes its cause from it: `reason: "engineKeepsStopping"`,
+  no cause text, `endedBy` (`{ kind: "exit", code }`, `{ kind: "signal",
+  signal }` with the system's name such as `SIGSEGV`, or `{ kind:
+  "unknown" }` when the shell did not start that engine or it did not exit
+  within 5 s) from the shell's own wait on the process, and
+  `hasCrashReport`, whether that process saved a crash report in the data
+  folder's `crashes`. Otherwise the cause is the failed start's. The
+  session's slot stays held until that is told, so no start is tried
+  meanwhile. With no session open, `engine_connect` answers with that
+  state, and tries no start while it is Start failed: `{ kind: "failed",
+  cause, reason, generation }`, or `{ kind: "stopped", generation }` while
+  a session has ended and fewer than three failures in a row have come
+  since. So a window opened during Start failed starts in it, and every
+  window leaves it when told `connected`.
   No window sets `failed` from its own reconnect or restart: a reconnect
   that gives up waits for the shell's word, a refused restart only says so
   when its stop failed (`notStopped`), and a window takes `failed` or
@@ -4642,12 +4691,18 @@ is the empty list.
 
 **`config.toml` is checked before it is read (A-167, #399).** It may send
 traffic elsewhere, so a file others could change (on Unix others' or a
-foreign group's write bit, or an access list as §9.1 reads it; on Windows an
-allowing entry with a right to change it) refuses the start with 83, marked
+foreign group's write bit, or an access list that lets someone not trusted
+change it: on Linux a named user's or group's entry with `w`, whatever the
+mask, for anyone but the user, root or the user's own private group; on
+macOS an allowing entry with a right that changes it, as §9.1 reads a folder
+above; a list that cannot be read counts as one; on Windows an allowing
+entry with a right to change it) refuses the start with 83, marked
 `target: config`, `part: file`, and is left as it is. Bitwire's own folder for
 it, the platform's `<config dir>/Bitwire` (`bitwire` on Linux) when that is
 not the data folder, is checked by the same rule, `part: folder`, and made
-owner-only when others may only read it; any other folder, one
+owner-only when others may only read it. A list whose entries only read, and
+a default list, are removed with the repair; one that lets others change the
+file is never removed, unlike the data folder's (#648); any other folder, one
 `--config-dir` names or a shared one such as `/etc`, is never changed. A file
 others may only read is made owner-only; if that fails it is still read, and
 `bitwired` writes the typed warning `config_not_private`, which has no words
@@ -4741,6 +4796,24 @@ the refusal from the first line only, and only when it is the marked
 one, and words it itself; no other line is ever taken for the refusal
 (the CLI shows them with `-v`). A kind a client does not know is read as
 an unknown refusal, with its reason kept.
+
+**Start with default settings acts only on the failed start it was pressed
+against (#462).** The window sends `seenGeneration`, the generation of the
+Start failed it shows (§10.1). The shell decides under the start lock, the
+one that serialises starts and restarts, before it touches `config.toml`:
+
+| State under the lock | What the shell does | Reply to the window that pressed it |
+| --- | --- | --- |
+| A session is connected, of any generation (another window started the engine) | Nothing: `config.toml` is untouched and no call is cut; the window joins the running engine as on a reconnect | `skipped: connected` |
+| Still the Start failed of `seenGeneration` | Sets `config.toml` aside and starts with defaults; the new generation begins | `started` |
+| A newer state than that Start failed: a newer refusal, which every window was told, or a session that opened and ended since | Nothing: the window shows the current state, and a refusal that still offers the action can be pressed again | `skipped: newer_refusal` |
+| A start or restart in progress | The press waits for the lock, then applies the rows above to what that start left | as above |
+
+Only the window that pressed it is told the outcome; a skip is told to no
+other window. A skip writes `start_with_defaults_skipped {reason: connected}`
+or `start_with_defaults_skipped {reason: newer_refusal}` to the shell's log,
+with no path. On the wire the reply is `{kind: "started", info, savedAs}` or
+`{kind: "skipped", reason: "connected" | "newerRefusal"}`.
 
 #### Managed policy
 

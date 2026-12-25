@@ -44,6 +44,12 @@ export function createConnection(transport: EngineTransport, queue: ToastQueue =
     isConnected: () => connection().kind === "connected",
     /** The outcome arrives as a change, like one from another window. */
     restart: () => void transport.restart().catch((error: unknown) => restartFailed(error, queue)),
+    /** Joins the session another window opened, as a reconnect does, unless this window has already heard of it (#462). */
+    join: () => {
+      if (connection().kind === "failed") {
+        void connect(transport, Date.now, setConnection);
+      }
+    },
   };
 }
 

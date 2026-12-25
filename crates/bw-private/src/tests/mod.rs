@@ -10,6 +10,9 @@ use super::*;
 use crate::acl::{PosixList, Removal, remove_posix_lists};
 
 mod checked;
+mod config;
+#[cfg(target_os = "linux")]
+mod linux;
 mod made;
 mod refused;
 mod trusted;
@@ -98,6 +101,8 @@ struct Fake {
     repairs: Cell<u32>,
     /// It has an extended access list, which makes it open to others.
     has_extended: Cell<bool>,
+    /// The entries of that list, as the system reads them.
+    list: RefCell<AccessList>,
     /// The list whose removal fails while it has one.
     failing_list: Option<PosixList>,
     /// The volume keeps access lists.
@@ -107,6 +112,31 @@ struct Fake {
     /// The read of the folder that fails, counted from 1; none never.
     failing_read: Option<u32>,
     reads: Cell<u32>,
+    /// Its group is the user's own private group, which may write.
+    is_private_group: bool,
+}
+
+/// The user the fake's folders are of, and their group.
+const ANA: u32 = 501;
+const ANAS_GROUP: u32 = 501;
+/// A group of many users, Ana's primary group when hers is not private.
+const STAFF: u32 = 20;
+
+impl Accounts for Fake {
+    fn user(&self, _: u32) -> Option<Account> {
+        let gid = if self.is_private_group { ANAS_GROUP } else { STAFF };
+        Some(Account {
+            name: "ana".to_owned(),
+            gid,
+        })
+    }
+
+    fn group(&self, _: u32) -> Option<Group> {
+        Some(Group {
+            name: "ana".to_owned(),
+            members: Vec::new(),
+        })
+    }
 }
 
 impl Fake {
@@ -125,11 +155,13 @@ impl Fake {
             repair_fails: false,
             repairs: Cell::new(0),
             has_extended: Cell::new(false),
+            list: RefCell::new(AccessList::Absent),
             failing_list: None,
             keeps_lists: true,
             removed: RefCell::new(Vec::new()),
             failing_read: None,
             reads: Cell::new(0),
+            is_private_group: false,
         }
     }
 }
@@ -178,10 +210,16 @@ impl Maker for Fake {
         if self.failing_read == Some(self.reads.get()) {
             return Err(io::Error::from(io::ErrorKind::PermissionDenied));
         }
+        let folder = UnixFolder {
+            uid: ANA,
+            gid: ANAS_GROUP,
+            mode: self.mode.get(),
+            has_extended_acl: self.has_extended.get(),
+        };
         Ok(Found {
             owner: self.owner,
-            is_private: !self.has_extended.get() && is_owner_only_mode(self.mode.get(), *mode),
-            others_can_write: self.mode.get() & 0o022 != 0,
+            is_private: !folder.has_extended_acl && is_owner_only_mode(folder.mode, *mode),
+            others_can_write: lets_others_write_own(folder, ANA, self),
         })
     }
 
@@ -216,7 +254,14 @@ impl Maker for Fake {
     fn strip_extended(&self, _: &Path) -> io::Result<()> {
         remove_posix_lists(|list| self.remove_list(list))?;
         self.has_extended.set(false);
+        self.list.replace(AccessList::Absent);
         Ok(())
+    }
+}
+
+impl crate::config::ListedWriters for Fake {
+    fn lets_others_write_by_list(&self, _: &Path) -> bool {
+        list_lets_others_write(&self.list.borrow(), ANA, self)
     }
 }
 

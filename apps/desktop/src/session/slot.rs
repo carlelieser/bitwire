@@ -124,10 +124,15 @@ impl<S: OnClient> Slot<S> {
     /// Calls `method` on the open session's client, holding the session
     /// only to take the client, so a slow call holds up no other. When the
     /// connection broke, or its reader ended on a bad frame, `ended` is
-    /// given the session, under the lock,
-    /// unless another replaced it while the call waited. A call still
-    /// waiting when a newer session opens fails as its connection closed.
-    pub async fn call(&self, method: &str, params: Value, ended: impl FnOnce(S)) -> Result<Value, Rejection> {
+    /// given the session, and waited for under the lock, unless another
+    /// replaced it while the call waited. A call still waiting when a newer
+    /// session opens fails as its connection closed.
+    pub async fn call<E: Future<Output = ()>>(
+        &self,
+        method: &str,
+        params: Value,
+        ended: impl FnOnce(S) -> E,
+    ) -> Result<Value, Rejection> {
         let mut sent = self.send_with().await?;
         let called = sent.call(method, params).await;
         let has_closed = match &called {
@@ -162,7 +167,7 @@ impl<S: OnClient> Slot<S> {
 
     /// Ends the call's own session, unless a newer one opens first: that
     /// one's opening waits for this call, so this call must not wait for it.
-    async fn end(&self, sent: &mut Sent, ended: impl FnOnce(S)) {
+    async fn end<E: Future<Output = ()>>(&self, sent: &mut Sent, ended: impl FnOnce(S) -> E) {
         let Sent {
             client,
             generation,
@@ -172,7 +177,7 @@ impl<S: OnClient> Slot<S> {
             mut session = self.session.lock() => {
                 let is_same = session.as_ref().is_some_and(|open| Arc::ptr_eq(open.client(), client));
                 if let Some(broken) = session.take_if(|_| is_same) {
-                    ended(broken);
+                    ended(broken).await;
                 }
             }
             () = superseded(newer, *generation) => {}

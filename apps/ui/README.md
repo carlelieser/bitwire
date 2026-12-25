@@ -35,6 +35,8 @@ with these query parameters:
 | `add` | `1` opens the add dialog | off |
 | `skip` | `1` starts with *Skip the add dialog* on | off |
 | `text` | What the add window starts with, as the Dock icon or the tray would send it | empty |
+| `not-unicode` | For one start, how many of its files had a path that isn't valid text: the main window shows one toast for it. Repeat it for more starts (`&not-unicode=1&not-unicode=2`) | none |
+| `pick` | `not-unicode`: every folder pick and **Install from file…** answers that the chosen path isn't valid text | off |
 | `locale` | `en-US`, or a test locale: `en-XA` (accented, 40% longer, bracketed) or `ar-XB` (right to left) | `en-US` |
 
 Example: `/preview.html?window=main&scenario=low-space&theme=dark&view=state:waiting&add=1`.
@@ -114,6 +116,7 @@ Scenarios (`src/preview/scenario.ts`):
 | `load-retry` | The first reads of what the list loads fail: the downloads once, the queues and the categories twice, the download history three times, the counts four times. The banner names one failure at a time, and each goes when a read of what it names answers (retries at 1, 2 and 4 s). A failure count is used up by any call of the same engine method, such as the Settings window's `settings.get`, so it holds for the main window opened alone |
 | `insecure-hosts-none`, `insecure-hosts-file`, `insecure-hosts-variable` | Settings > Advanced with no host skipping certificate checks, hosts from `config.toml`, and hosts a variable fixes |
 | `start-failed`, `start-failed-config`, `start-failed-newer`, `start-failed-policy` | The engine does not start; the second adds the default-settings action; the third says the data is newer, offers only **Check for updates**, and the check finds an update; the fourth says the organization's managed policy cannot be applied and to contact an administrator, with only **Restart engine** |
+| `start-failed-config-elsewhere` | As `start-failed-config`, but another window starts the engine just before **Start with default settings** is pressed: the settings are kept, the window joins the engine, and a toast says so (#462) |
 | `limit-custom` | The engine's download limit is 3 MB/s, which is no preset: the status bar says so and the speed limit window starts from it |
 | `limit-fixed` | A variable fixes the download limit at 2 MB/s, so every change is refused: the speed limit window, the status bar popover, and the palette say the variable sets it |
 | `limit-policy` | The managed policy fixes the download limit at 2 MB/s, so every change is refused: the speed limit window, the status bar popover, and the palette say "Set by your organization's policy." |

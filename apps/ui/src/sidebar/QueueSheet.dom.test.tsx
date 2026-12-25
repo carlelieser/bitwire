@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { EngineError } from "../engine/errors";
 import type { ErrorData, QueueView } from "../engine/rpc.gen";
+import { describedBy } from "../testing/described";
 import { person, settle } from "../testing/user";
 import type { QueueDraft } from "./queueForm";
 import { QueueSheet } from "./QueueSheet";
@@ -154,5 +155,29 @@ describe("queue sheet speed limit", () => {
 
     expect(screen.getByRole("alert").textContent).toContain("Enter a speed from 1 KB/s to 100 GB/s.");
     expect(screen.getByLabelText("Speed limit, amount").getAttribute("aria-invalid")).toBe("false");
+  });
+});
+
+describe("queue sheet folder picker giving a folder whose path isn't valid text (#617, P-146)", () => {
+  const SAID = "This folder's name, or the name of a folder above it, has characters Bitwire can't read. Choose another folder, or rename it.";
+
+  it("says so under the Folder field, keeps the folder typed before, and keeps the sheet open until the field changes", async () => {
+    const user = person();
+    const closed: true[] = [];
+    render(() => <QueueSheet queue={QUEUE} queues={[QUEUE]} save={() => Promise.resolve(QUEUE)} chooseFolder={async () => ({ kind: "not_unicode" })} onClose={() => closed.push(true)} />);
+    settle();
+    const folder = screen.getByLabelText("Folder") as HTMLInputElement;
+    await user.type(folder, "/Users/ada/Work");
+
+    await user.click(screen.getByRole("button", { name: "Choose…" }));
+    settle();
+
+    expect(describedBy(folder)).toContain(SAID);
+    expect(folder.getAttribute("aria-invalid")).toBe("true");
+    expect(folder.value).toBe("/Users/ada/Work");
+    expect(closed).toEqual([]);
+
+    await user.type(folder, "/x");
+    expect(screen.queryByText(SAID)).toBeNull();
   });
 });

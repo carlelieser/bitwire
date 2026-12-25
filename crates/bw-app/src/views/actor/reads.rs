@@ -17,9 +17,6 @@ use crate::views::view::{Keys, Seen};
 /// How many jobs one round reads.
 const ROUND: usize = 4_000;
 
-/// The most ids one read names: the store binds a variable to each (#471).
-const IDS_MOST: usize = 500;
-
 /// Past this many jobs touched during a select's reads, all their facts
 /// are read again instead (A-121 Q3).
 const DIRTY_MOST: usize = 10_000;
@@ -56,9 +53,8 @@ impl Actor {
             return Ok(None);
         };
         let mut keys = Keys::new(query.sort);
-        for filter in named_apart(&query.filter) {
-            self.read_rounds(query.sort, filter, &mut keys).await?;
-        }
+        self.read_rounds(query.sort, query.filter.clone(), &mut keys)
+            .await?;
         Ok(Some(keys))
     }
 
@@ -94,15 +90,8 @@ impl Actor {
         }
     }
 
-    /// Applies each of `ids` as it is now, [`IDS_MOST`] at a time.
+    /// Applies each of `ids` as it is now.
     pub(super) async fn refresh(&mut self, ids: &[JobId]) -> Result<(), AppError> {
-        for part in ids.chunks(IDS_MOST) {
-            self.refresh_part(part).await?;
-        }
-        Ok(())
-    }
-
-    async fn refresh_part(&mut self, ids: &[JobId]) -> Result<(), AppError> {
         let matched = self.matched(ids).await?;
         let jobs = self.jobs(ids).await?;
         let found: HashMap<JobId, &JobRecord> = jobs.iter().map(|job| (job.id, job)).collect();
@@ -213,17 +202,4 @@ impl Actor {
 
 fn fact(job: &JobRecord) -> (JobId, Facts) {
     (job.id, Facts::of(job))
-}
-
-/// `filter` with the ids it names [`IDS_MOST`] at a time; whole when it
-/// names none.
-fn named_apart(filter: &JobMatch) -> Vec<JobMatch> {
-    if filter.ids.is_empty() {
-        return vec![filter.clone()];
-    }
-    let part = |ids: &[JobId]| JobMatch {
-        ids: ids.to_vec(),
-        ..filter.clone()
-    };
-    filter.ids.chunks(IDS_MOST).map(part).collect()
 }

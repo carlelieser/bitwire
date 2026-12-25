@@ -165,11 +165,7 @@ impl fmt::Display for AppError {
             Self::UnknownJob(job) => write!(formatter, "no job {job}"),
             Self::UnknownQueue(queue) => write!(formatter, "no queue {queue}"),
             Self::UnknownRemoval(_) => formatter.write_str("that removal is final now"),
-            Self::NotAllowed { job, state, command } => write!(
-                formatter,
-                "{command} does not apply to job {job} while it is {}",
-                JobState::from(*state).name()
-            ),
+            Self::NotAllowed { job, state, command } => not_allowed(formatter, *job, *state, command),
             Self::InvalidInput(reason) | Self::InvalidPolicy(reason) | Self::Proxy { reason, .. } => {
                 formatter.write_str(reason)
             }
@@ -233,6 +229,15 @@ impl AppError {
             _ => Ok(()),
         }
     }
+}
+
+/// A command that does not apply to `job` in `state`.
+fn not_allowed(formatter: &mut fmt::Formatter<'_>, job: JobId, state: State, command: &str) -> fmt::Result {
+    write!(
+        formatter,
+        "{command} does not apply to job {job} while it is {}",
+        JobState::from(state).name()
+    )
 }
 
 /// A setting refused, by its key and what it allows.

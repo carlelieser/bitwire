@@ -13,6 +13,17 @@ engine-restart-to-update = Restart to update
 # $file (file name) What the refused config.toml was renamed to.
 engine-started-with-default-settings = Started with default settings. Your previous settings were saved as { $file }.
 engine-reveal = Reveal
+engine-started-from-another-window = Bitwire's engine was started from another window, so your settings were kept.
+
+## The Start failed screen when the engine keeps stopping: three failures in a row, the last a session that ended soon after it connected (P-152).
+
+engine-keeps-stopping = Bitwire's engine stopped soon after it started, three times in a row, so Bitwire has stopped restarting it.
+# A crash report was saved for the engine's last run.
+engine-keeps-stopping-crash-report = Bitwire's engine stopped soon after it started, three times in a row, so Bitwire has stopped restarting it. A crash report was saved on this computer.
+# $code (number) The engine's exit code, as the system gives it.
+engine-last-stop-exit = Last stop: exit code { $code }
+# $signal (name) The signal that ended the engine, as the system names it, such as SIGSEGV.
+engine-last-stop-signal = Last stop: signal { $signal }
 
 ## The status bar's words for the connection.
 

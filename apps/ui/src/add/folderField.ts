@@ -3,7 +3,8 @@
 import { createSignal } from "solid-js";
 
 import { reasonOf } from "../engine/errors";
-import type { Words } from "../i18n";
+import { message, type Words } from "../i18n";
+import type { FolderPicker } from "../shell";
 import { isAbsoluteFolder } from "./model";
 
 /** `onMoved` runs when the folder changes to another one. */
@@ -25,13 +26,15 @@ export function createFolderField(onMoved: () => void) {
     setFolderFailure(undefined);
     moveTo(next);
   };
-  /** A cancelled pick leaves the folder as it was; a failed pick is shown under the folder field. */
-  const chooseFolder = async (pick: (current: string) => Promise<string | null>): Promise<void> => {
+  /** A cancelled pick leaves the folder as it was; a failed pick, or one whose path isn't valid text, is shown under the folder field and leaves it too (P-146). */
+  const chooseFolder = async (pick: FolderPicker): Promise<void> => {
     setFolderFailure(undefined);
     try {
       const picked = await pick(folder());
-      if (picked !== null) {
-        moveTo(picked);
+      if (picked?.kind === "chosen") {
+        moveTo(picked.path);
+      } else if (picked?.kind === "not_unicode") {
+        setFolderFailure(message("add-folder-not-unicode"));
       }
     } catch (error: unknown) {
       setFolderFailure(`Bitwire couldn't open the folder picker: ${reasonOf(error)}`);

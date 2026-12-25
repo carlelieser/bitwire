@@ -6,15 +6,17 @@ import { Button, Select, type SelectOption, Stepper, Switch } from "../component
 import { isComposingKey } from "../components/composition";
 import type { SettingsView } from "../engine/rpc.gen";
 import { message } from "../i18n";
+import { createFolderPick } from "../folderPick";
+import type { FolderPicker } from "../shell";
 import { createDraft } from "./draft";
 import type { EngineSettingsStore, SettingsKey } from "./engine";
 import { Row } from "./Row";
-import { wholeNumber } from "./values";
+import { countShown, wholeNumber } from "./values";
 
 type KeysOf<Value> = { [Key in SettingsKey]: SettingsView[Key] extends Value ? Key : never }[SettingsKey];
 
 export function NumberSetting(props: { engine: EngineSettingsStore; setting: KeysOf<number>; label: string; min: number; max: number }) {
-  const value = () => props.engine.view()?.[props.setting] ?? props.min;
+  const stored = () => props.engine.view()?.[props.setting] ?? props.min;
   const draft = createDraft({
     current: () => String(props.engine.view()?.[props.setting] ?? ""),
     check: (text) => wholeNumber(text, props.min, props.max),
@@ -27,14 +29,16 @@ export function NumberSetting(props: { engine: EngineSettingsStore; setting: Key
       <Stepper
         label={props.label}
         text={draft.text()}
-        value={value()}
+        value={countShown(draft.text(), stored(), props.min, props.max)}
         min={props.min}
         max={props.max}
         disabled={!props.engine.isEditable(props.setting)}
         isInvalid={draft.problem() !== undefined}
         describedBy={draft.problem() === undefined ? undefined : messageId}
+        isStepDeferred={true}
         onInput={draft.edit}
-        onCommit={(text) => void draft.commit(text)}
+        onCommit={draft.settle}
+        onCancel={draft.clear}
       />
     </Row>
   );
@@ -74,7 +78,7 @@ export function ChoiceSetting<Key extends KeysOf<string>>(props: ChoiceSettingPr
 export interface FolderSettingProps {
   engine: EngineSettingsStore;
   label: string;
-  chooseFolder: (current: string) => Promise<string | null>;
+  chooseFolder: FolderPicker;
   /** Told the row's message whenever it changes, `undefined` when there is none. */
   onProblem?: (problem: string | undefined) => void;
   /** Called, instead of refusing, when the field is emptied; the row then shows the value in effect again. */
@@ -101,20 +105,16 @@ export function FolderSetting(props: FolderSettingProps) {
     }
     await draft.commit(text);
   };
-  const choose = async () => {
-    const folder = await props.chooseFolder(draft.text());
-    if (folder !== null) {
-      props.onEdit?.();
-      await commit(folder);
-    }
-  };
-  const problem = () => draft.problem() ?? props.refusal;
+  const pick = createFolderPick("settings-folder-not-unicode");
+  const choose = () => pick.choose(props.chooseFolder, draft.text(), (folder) => (props.onEdit?.(), commit(folder)));
+  const edit = (text: string) => (pick.clear(), props.onEdit?.(), draft.edit(text));
+  const problem = () => draft.problem() ?? pick.problem() ?? props.refusal;
   /** No folder is set, and the system's own can't be used (P-146). */
   const unusable = () => (props.engine.view()?.defaultDirUnusable === true && draft.text() === "" ? message("settings-system-folder-not-unicode") : undefined);
   return (
     <Row label={props.label} messageId={FOLDER_MESSAGE_ID} problem={problem()} note={unusable()} fixedBy={props.engine.fixedBy("storage.default_dir")}>
       <div class="setting-folder">
-        <FolderInput label={props.label} text={draft.text()} problem={problem()} refusal={props.refusal} isDisabled={!props.engine.isEditable("storage.default_dir")} onEdit={(text) => (props.onEdit?.(), draft.edit(text))} onCommit={(text) => void commit(text)} />
+        <FolderInput label={props.label} text={draft.text()} problem={problem()} refusal={props.refusal} isDisabled={!props.engine.isEditable("storage.default_dir")} onEdit={edit} onCommit={(text) => void commit(text)} />
         <Button disabled={!props.engine.isEditable("storage.default_dir")} onClick={() => void choose()}>
           Choose…
         </Button>

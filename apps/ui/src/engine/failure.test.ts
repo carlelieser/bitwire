@@ -4,6 +4,7 @@ import { ToastQueue } from "../components/toasts";
 import { plain } from "../i18n";
 import { connect, failureOf } from "./connection";
 import { defaultSettingsMessage, startActions, startWithDefaultSettings } from "./failure";
+import type { DefaultStart } from "../shell";
 import type { EngineTransport } from "./transport";
 
 const CAUSE = "Your settings are invalid: /data/config.toml: connections.per_jobs is not a setting";
@@ -43,22 +44,39 @@ describe("failureOf", () => {
 
     await connect(refusing, () => 0, (connection) => seen.push(connection));
 
-    expect(seen.at(-1)).toEqual({ kind: "failed", cause: CAUSE, reason: "invalidConfiguration" });
+    expect(seen.at(-1)).toEqual({ kind: "failed", cause: CAUSE, reason: "invalidConfiguration", generation: 0 });
+  });
+
+  it("keeps the shell's number for the Start failed it was told, which the default-settings start sends back (#462)", async () => {
+    const refusing = { connect: () => Promise.reject({ kind: "failed", cause: CAUSE, reason: "invalidConfiguration", generation: 3 }), generation: () => 2 } as unknown as EngineTransport;
+    const seen: unknown[] = [];
+
+    await connect(refusing, () => 0, (connection) => seen.push(connection));
+
+    expect(seen.at(-1)).toMatchObject({ kind: "failed", generation: 3 });
   });
 });
+
+/** A shell whose default-settings start answers `answer`, and the generations it was sent. */
+function shellAnswering(answer: DefaultStart) {
+  const sent: number[] = [];
+  const revealed: string[] = [];
+  const shell = {
+    startWithDefaultSettings: (seenGeneration: number) => (sent.push(seenGeneration), Promise.resolve(answer)),
+    revealSetAsideSettings: (name: string) => Promise.resolve(void revealed.push(name)),
+  };
+  return { shell, sent, revealed };
+}
 
 describe("startWithDefaultSettings", () => {
   it("says where the previous settings went, with Reveal to show them", async () => {
     const queue = new ToastQueue();
-    const revealed: string[] = [];
-    const shell = {
-      startWithDefaultSettings: () => Promise.resolve("config.toml.broken-2026-12-21"),
-      revealSetAsideSettings: (name: string) => Promise.resolve(void revealed.push(name)),
-    };
+    const { shell, sent, revealed } = shellAnswering({ kind: "started", savedAs: "config.toml.broken-2026-12-21" });
 
-    const why = await startWithDefaultSettings(shell, queue);
+    const pressed = await startWithDefaultSettings(shell, queue, 4);
 
-    expect(why).toBeUndefined();
+    expect(pressed.kind).toBe("started");
+    expect(sent).toEqual([4]);
     expect(queue.items[0]?.message).toEqual(defaultSettingsMessage("config.toml.broken-2026-12-21"));
     expect(plain(queue.items[0]?.message ?? "")).toBe("Started with default settings. Your previous settings were saved as config.toml.broken-2026-12-21.");
     expect(queue.items[0]?.action?.label).toBe("Reveal");
@@ -73,7 +91,27 @@ describe("startWithDefaultSettings", () => {
       revealSetAsideSettings: () => Promise.resolve(),
     };
 
-    expect(await startWithDefaultSettings(shell, queue)).toBe("The engine stopped while starting.");
+    expect(await startWithDefaultSettings(shell, queue, 0)).toEqual({ kind: "refused", cause: "The engine stopped while starting." });
+    expect(queue.items).toHaveLength(0);
+  });
+
+  it("says the settings were kept, with no action, when another window had started the engine (P-148)", async () => {
+    const queue = new ToastQueue();
+    const { shell } = shellAnswering({ kind: "skipped", reason: "connected" });
+
+    const pressed = await startWithDefaultSettings(shell, queue, 0);
+
+    expect(pressed).toEqual({ kind: "skipped", reason: "connected" });
+    expect(queue.items.map((toast) => [toast.message, toast.action, toast.severity])).toEqual([["Bitwire's engine was started from another window, so your settings were kept.", undefined, undefined]]);
+  });
+
+  it("tells nothing of a newer refusal, which the screen shows in its place", async () => {
+    const queue = new ToastQueue();
+    const { shell } = shellAnswering({ kind: "skipped", reason: "newerRefusal" });
+
+    const pressed = await startWithDefaultSettings(shell, queue, 0);
+
+    expect(pressed).toEqual({ kind: "skipped", reason: "newerRefusal" });
     expect(queue.items).toHaveLength(0);
   });
 });

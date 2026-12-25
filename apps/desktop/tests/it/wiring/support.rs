@@ -105,9 +105,14 @@ pub fn app_stopped_by(
     data_dir: &Path,
     stopper: Box<dyn StopEngine>,
 ) -> App<MockRuntime> {
-    let app = mock_builder().build(mock_context(noop_assets())).expect("app");
     let folders = Some(Folders::in_data(data_dir.to_owned()));
-    app.manage(Connection::stopped_by(folders, stopper));
+    app_over(desk, Connection::stopped_by(folders, stopper))
+}
+
+/// As [`app`], with `connection` the engine connection.
+pub fn app_over(desk: &Arc<FakeDesk>, connection: Connection) -> App<MockRuntime> {
+    let app = mock_builder().build(mock_context(noop_assets())).expect("app");
+    app.manage(connection);
     app.manage(Tray::default());
     app.manage(Dock::default());
     app.manage(Activator::new(

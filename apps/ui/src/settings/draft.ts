@@ -22,21 +22,35 @@ export function createDraft<Value>(options: DraftOptions<Value>) {
     setDraft(undefined);
     setProblem(undefined);
   };
-  const commit = async (text: string) => {
-    if (text.trim() === options.current()) {
-      clear();
-      return;
-    }
-    const checked = options.check(text);
-    if ("problem" in checked) {
-      setDraft(text);
-      setProblem(checked.problem);
-      return;
-    }
-    setDraft(text);
-    const refusal = await options.send(checked.value);
+  let isSending = false;
+  const send = async (value: Value) => {
+    isSending = true;
+    const refusal = await options.send(value);
+    isSending = false;
     setDraft(undefined);
     setProblem(refusal);
   };
-  return { text: () => draft() ?? options.current(), problem, edit: setDraft, commit, clear };
+  /** Starts the change the text stands for, and answers its end; `undefined` when nothing was sent. */
+  const begin = (text: string): Promise<void> | undefined => {
+    if (isSending) {
+      return undefined;
+    }
+    if (text.trim() === options.current()) {
+      clear();
+      return undefined;
+    }
+    setDraft(text);
+    const checked = options.check(text);
+    if ("problem" in checked) {
+      setProblem(checked.problem);
+      return undefined;
+    }
+    return send(checked.value);
+  };
+  const commit = async (text: string) => {
+    await begin(text);
+  };
+  /** A number field's commit: `true` when the text was sent as a change, for the stepper to know a button press need not also step it. */
+  const settle = (text: string): boolean => begin(text) !== undefined;
+  return { text: () => draft() ?? options.current(), problem, edit: setDraft, commit, settle, clear };
 }

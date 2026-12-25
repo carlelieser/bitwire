@@ -28,6 +28,8 @@ mod control_report;
 mod crash_reports;
 mod detach;
 #[cfg(unix)]
+mod earlier_engine;
+#[cfg(unix)]
 mod exit_codes;
 mod exit_mapping;
 mod global_options;

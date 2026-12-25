@@ -8,13 +8,14 @@ import { countOf } from "./counts";
 import type { QueueControls } from "./queueControls";
 import { QueueDeleteDialog } from "./QueueDeleteDialog";
 import { type QueueAction, queueActions, queueMenuItems } from "./queueMenu";
+import type { FolderPicker } from "../shell";
 import { QueueSheet } from "./QueueSheet";
 import type { SidebarState } from "./state";
 
 export interface QueueDialogsProps {
   state: SidebarState;
   controls: QueueControls;
-  chooseFolder: (current: string) => Promise<string | null>;
+  chooseFolder: FolderPicker;
 }
 
 /** Gives focus back to the queue's item, or to **+** after a new queue, once a dialog has closed. */

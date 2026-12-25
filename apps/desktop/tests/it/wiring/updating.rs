@@ -30,13 +30,13 @@ use super::support::{FakeDesk, Running, app, app_stopped_by, connect, engine, en
 
 /// A server that tells `asked` when a request came, and answers it only once
 /// `answer` is sent.
-struct Held {
-    input: String,
-    asked: oneshot::Receiver<()>,
-    answer: oneshot::Sender<()>,
+pub(super) struct Held {
+    pub(super) input: String,
+    pub(super) asked: oneshot::Receiver<()>,
+    pub(super) answer: oneshot::Sender<()>,
 }
 
-async fn held_server() -> Held {
+pub(super) async fn held_server() -> Held {
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("listen");
     let input = format!("http://{}/held.iso", listener.local_addr().expect("address"));
     let (told, asked) = oneshot::channel();
@@ -56,7 +56,7 @@ async fn held_server() -> Held {
 }
 
 /// Probes `input` as a window does, in the background.
-fn probe(app: &App<MockRuntime>, input: &str) -> JoinHandle<Result<Value, Rejection>> {
+pub(super) fn probe(app: &App<MockRuntime>, input: &str) -> JoinHandle<Result<Value, Rejection>> {
     let params = json!({ "input": input });
     tokio::spawn(session::engine_call(
         app.handle().clone(),
@@ -67,7 +67,7 @@ fn probe(app: &App<MockRuntime>, input: &str) -> JoinHandle<Result<Value, Reject
 
 /// Waits until the engine has asked the server; a probe that ended before
 /// that fails the test at once.
-async fn asked(asked: oneshot::Receiver<()>, probed: &mut JoinHandle<Result<Value, Rejection>>) {
+pub(super) async fn asked(asked: oneshot::Receiver<()>, probed: &mut JoinHandle<Result<Value, Rejection>>) {
     tokio::select! {
         told = asked => told.expect("asked"),
         ended = probed => panic!("the probe ended before the engine fetched anything: {ended:?}"),

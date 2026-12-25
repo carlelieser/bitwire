@@ -24,6 +24,10 @@ export interface PreviewQuery {
   refused: readonly string[];
   /** Lists with no link a start was given, by name, for the main window's toasts. */
   empty: readonly string[];
+  /** For each start, how many files had a path that isn't valid text, for the main window's toasts. */
+  notUnicode: readonly number[];
+  /** Every pick answers that the chosen path isn't valid text. */
+  isPickNotUnicode: boolean;
   /** The text's language: en-US, or a test locale. */
   locale: string;
 }
@@ -54,6 +58,8 @@ export function parseQuery(search: string): PreviewQuery {
     text: params.get("text") ?? "",
     refused: params.getAll("refused"),
     empty: params.getAll("empty"),
+    notUnicode: params.getAll("not-unicode").map(Number).filter((count) => Number.isInteger(count) && count > 0),
+    isPickNotUnicode: params.get("pick") === "not-unicode",
     locale: choice(params, "locale", availableLocales(), "en-US"),
   };
 }

@@ -11,6 +11,14 @@ use super::pairs::{Broken, PAIRS};
 use crate::error::ConfigRefusal;
 use crate::{AppError, Settings};
 
+/// When a pair of keys is found broken: the engine starting, which can
+/// blame the file, or a write, which is the person's input.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Moment {
+    Start,
+    Write,
+}
+
 /// Two keys whose values are the wrong way round.
 pub(super) struct Conflict {
     pub first: &'static str,
@@ -70,8 +78,14 @@ impl Resolved {
 
     /// The error for `conflict`, naming both keys and where each value
     /// comes from; one with a proxy field names it, wherever the values
-    /// come from, as only a change is refused for it.
-    pub(super) fn conflict_error(&self, conflict: &Conflict, stored: &Map<String, Value>) -> AppError {
+    /// come from, as only a change is refused for it. At start a value
+    /// from `config.toml` blames the file; a write never does.
+    pub(super) fn conflict_error(
+        &self,
+        conflict: &Conflict,
+        stored: &Map<String, Value>,
+        moment: Moment,
+    ) -> AppError {
         let (first, second) = (conflict.first, conflict.second);
         let reason = conflict.reason;
         let (a, b) = (self.source(first, stored), self.source(second, stored));
@@ -87,7 +101,8 @@ impl Resolved {
                 reason: message,
             };
         }
-        if a.layer == SettingLayer::File || b.layer == SettingLayer::File {
+        let is_file_involved = a.layer == SettingLayer::File || b.layer == SettingLayer::File;
+        if moment == Moment::Start && is_file_involved {
             return AppError::InvalidConfigFile(ConfigRefusal { at: None, message });
         }
         AppError::InvalidInput(message)

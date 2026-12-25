@@ -64,13 +64,13 @@ describe("connect", () => {
   it("reports the shell's error message as the cause", async () => {
     const seen = await states(transport(() => Promise.reject("The data folder isn't writable.")));
 
-    expect(seen.at(-1)).toEqual({ kind: "failed", cause: "The data folder isn't writable." });
+    expect(seen.at(-1)).toEqual({ kind: "failed", cause: "The data folder isn't writable.", generation: 1 });
   });
 
   it("falls back to a generic cause", async () => {
     const seen = await states(transport(() => Promise.reject(new Error(""))));
 
-    expect(seen.at(-1)).toEqual({ kind: "failed", cause: "Bitwire couldn't start the engine." });
+    expect(seen.at(-1)).toEqual({ kind: "failed", cause: "Bitwire couldn't start the engine.", generation: 1 });
   });
 });
 

@@ -43,12 +43,12 @@ use std::path::{Path, PathBuf};
 
 pub use acl::{
     AccessList, AclEntry, Principal, acl_lets_others_change, is_decided_by_access_list, is_extended_posix,
-    parse_acl_text, posix_base_mode,
+    list_lets_others_write, parse_acl_text, posix_base_mode,
 };
 pub use check::{
     Account, Accounts, Found, Group, Owner, ROOT, UnixFolder, Verdict, decide, is_owner_only_list,
     is_owner_only_mode, is_private_group, is_safe_above, is_trusted_link_owner, is_trusted_owner,
-    lets_others_write_list, lets_others_write_unix, trusted_sids,
+    lets_others_write_list, lets_others_write_own, lets_others_write_unix, trusted_sids,
 };
 pub use checked::CheckedFolder;
 pub use client::{FileRefusal, FileStat, decide_file, read_private};
@@ -120,7 +120,9 @@ pub enum Refusal {
 /// made `0755` and the folder itself `0700`, whatever the umask, and each
 /// is read back: one that reads back open is refused as on a volume that
 /// keeps nothing ([`Refusal::NotKept`]). A group that may write counts as
-/// others unless it is the user's own private group ([`is_private_group`]).
+/// others unless it is the user's own private group ([`is_private_group`]);
+/// on the folder itself a list never makes it others', as it is removed
+/// ([`lets_others_write_own`]), and any repair goes to `0700` with no list.
 /// On Windows the folders above are not checked, and those missing are
 /// made as the system makes folders. Only the engine calls this: it is the
 /// one that makes the data folder.

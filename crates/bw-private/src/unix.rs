@@ -15,7 +15,7 @@ use nix::unistd::{Gid, Uid, User};
 use crate::above::above_folder;
 use crate::{
     Account, Accounts, Found, Group, Maker, Object, Owner, ROOT, UnixFolder, acl_native, is_owner_only_mode,
-    is_safe_above, is_trusted_owner, lets_others_write_unix,
+    is_safe_above, is_trusted_owner, lets_others_write_own,
 };
 
 /// The mode of a folder made above the data folder, whatever the umask:
@@ -56,19 +56,8 @@ impl Maker for Native {
             .open(path)
     }
 
-    /// An extended access list makes it open to others, to be repaired;
-    /// whether others may write in it is told by the mode's own entries.
     fn folder(&self, path: &Path, mode: &u32) -> io::Result<Found> {
-        let metadata = fs::metadata(path)?;
-        let folder = UnixFolder {
-            mode: acl_native::base_mode(path, metadata.mode())?,
-            ..unix_folder(path, &metadata)?
-        };
-        Ok(Found {
-            owner: owner(metadata.uid()),
-            is_private: !folder.has_extended_acl && is_owner_only_mode(folder.mode, *mode),
-            others_can_write: lets_others_write_unix(folder, effective_uid(), self),
-        })
+        read_folder(path, *mode, self)
     }
 
     fn is_own_made(&self, path: &Path) -> io::Result<bool> {
@@ -139,6 +128,30 @@ impl Accounts for Native {
             members: group.mem,
         })
     }
+}
+
+/// The data folder at `path`, or a thing Bitwire keeps in it, owner-only
+/// at `mode`, with `accounts` telling the user's private group. An
+/// extended access list makes it open to others, to be repaired; whether
+/// others may write in it is told by the mode's own entries
+/// ([`lets_others_write_own`]).
+pub(crate) fn read_folder(path: &Path, mode: u32, accounts: &impl Accounts) -> io::Result<Found> {
+    let metadata = fs::metadata(path)?;
+    let folder = base_folder(path, &metadata)?;
+    Ok(Found {
+        owner: owner(metadata.uid()),
+        is_private: !folder.has_extended_acl && is_owner_only_mode(folder.mode, mode),
+        others_can_write: lets_others_write_own(folder, effective_uid(), accounts),
+    })
+}
+
+/// The folder at `path`, as `metadata` reads it, with its group bits as the
+/// group's own entry gives them, not the mask a list shows there.
+pub(crate) fn base_folder(path: &Path, metadata: &fs::Metadata) -> io::Result<UnixFolder> {
+    Ok(UnixFolder {
+        mode: acl_native::base_mode(path, metadata.mode())?,
+        ..unix_folder(path, metadata)?
+    })
 }
 
 /// The folder at `path`, as `metadata` reads it, and whether it has an

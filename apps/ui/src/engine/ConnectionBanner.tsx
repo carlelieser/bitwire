@@ -3,6 +3,7 @@ import { createEffect, createSignal, Match, on, onCleanup, Switch } from "solid-
 import { Banner, Button, ProgressBar } from "../components";
 import { followBannerFocus } from "./bannerFocus";
 import { banner, type Connection } from "./connection";
+import { failureMessage } from "./failure";
 
 /** What the connection says over a window while the engine is starting, restarting, or away. `mainRegion` is where the focus goes when its place is gone. */
 export function ConnectionBanner(props: { connection: Connection; onRestart: () => void; mainRegion?: () => HTMLElement | null | undefined }) {
@@ -17,7 +18,7 @@ export function ConnectionBanner(props: { connection: Connection; onRestart: () 
       <Match when={props.connection.kind === "failed" && props.connection}>
         {(failed) => (
           <Banner severity="danger" actions={<Button onClick={props.onRestart}>Restart engine</Button>}>
-            {(failed() as Extract<Connection, { kind: "failed" }>).cause}
+            {failureMessage(failed() as Extract<Connection, { kind: "failed" }>)}
           </Banner>
         )}
       </Match>

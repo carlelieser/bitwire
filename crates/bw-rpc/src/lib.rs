@@ -56,6 +56,10 @@ pub const OUTBOUND_BUFFER: usize = 256;
 /// to take their answers.
 const DRAIN_TIMEOUT: Duration = Duration::from_secs(2);
 
+/// How long a connection has to complete `api.hello` before the server
+/// closes it, so idle connections from any source stay bounded (#288).
+const HELLO_DEADLINE: Duration = Duration::from_secs(10);
+
 /// What every connection is checked against.
 #[derive(Clone)]
 pub struct ServerConfig {
@@ -111,11 +115,14 @@ async fn read_requests<R: AsyncRead + Unpin>(
     outbound: &mpsc::Sender<Vec<u8>>,
 ) -> std::io::Result<()> {
     let mut shutdown = session.shutdown();
+    let hello_due = tokio::time::sleep(HELLO_DEADLINE);
+    tokio::pin!(hello_due);
     loop {
         let message = tokio::select! {
             biased;
             // The session holds the sender, so the wait ends only when set.
             _ = shutdown.wait_for(|is_set| *is_set) => return Ok(()),
+            () = &mut hello_due, if !session.is_authenticated() => return Err(hello_missed()),
             message = frame::read(reader) => message?,
         };
         let Some(message) = message else {
@@ -129,6 +136,13 @@ async fn read_requests<R: AsyncRead + Unpin>(
             return Ok(());
         }
     }
+}
+
+fn hello_missed() -> std::io::Error {
+    std::io::Error::new(
+        std::io::ErrorKind::TimedOut,
+        format!("the client did not complete api.hello within {HELLO_DEADLINE:?}"),
+    )
 }
 
 type Outcome = Result<Value, RpcError>;

@@ -1,15 +1,13 @@
 //! A view's actor reading its members in rounds while jobs change: a job
 //! met on both sides of the cursor is held once, one the rounds miss comes
-//! by its event, events lost between rounds send a reset, the store is
-//! named at most 500 ids at once, past 10,000 jobs touched the view is
-//! read whole once, and four views at most read whole at once
+//! by its event, events lost between rounds send a reset, past
+//! 10,000 jobs touched the view is read whole once, and four views at most read whole at once
 //! (ARCHITECTURE §9.4).
 
-use bw_app::views::{Op, SelectOp, Target, ViewOp, ViewOutbound, ViewQuery, ViewReply};
-use bw_core::ports::JobMatch;
+use bw_app::views::{Op, SelectOp, Target, ViewOp, ViewOutbound, ViewReply};
 
 use crate::support::view_actor::{FLUSH, Setup, Viewed, arrivals, progressed, reply_to, start};
-use crate::support::view_jobs::{by_name, id, lettered, numbered, span};
+use crate::support::view_jobs::{by_name, id, lettered, numbered};
 use crate::support::within;
 
 /// A view by name of jobs `000001` to `004100`, its second round held.
@@ -107,44 +105,6 @@ async fn events_lost_during_a_rebuilds_rounds_send_a_second_reset() {
     }
 }
 
-/// N-d: a view of 600 jobs named by id names them to the store at most
-/// 500 at once.
-#[tokio::test(start_paused = true)]
-async fn a_view_of_600_ids_names_them_500_at_once() {
-    let mut viewed = start(Setup::new(numbered(600).records().to_vec(), by_name(), (0, 3))).await;
-    viewed.opened().await;
-    viewed.state.refuse_ids_over(500);
-    let filter = JobMatch {
-        ids: span(1..=600),
-        ..JobMatch::default()
-    };
-    viewed
-        .ask(1, ViewOp::Update(ViewQuery { filter, ..by_name() }))
-        .await;
-    let ViewOutbound::Reset(reset) = viewed.recv().await else {
-        panic!("not a reset");
-    };
-    assert_eq!(reset.total, 600);
-}
-
-/// B2 (#471): with a store that binds at most 500 ids to a statement, 600
-/// jobs touched at once are read in parts, and sent as one change.
-#[tokio::test(start_paused = true)]
-async fn the_store_is_named_at_most_500_ids_at_once() {
-    let jobs = numbered(600).records().to_vec();
-    let mut viewed = start(Setup::new(jobs.clone(), by_name(), (0, 600))).await;
-    viewed.opened().await;
-    viewed.state.refuse_ids_over(500);
-    let (changed, events) = progressed(&jobs, 1);
-    viewed.put(changed).await;
-    events.into_iter().for_each(|event| viewed.tell(event));
-    viewed.tick(FLUSH).await;
-    let ViewOutbound::Changed(change) = viewed.recv().await else {
-        panic!("not a change");
-    };
-    assert_eq!((change.ops.len(), change.jobs.len()), (0, 600));
-}
-
 /// B2: 40,000 jobs touched at once read the view whole, once, and send a
 /// reset; the next change goes as before.
 #[tokio::test(start_paused = true)]
@@ -156,7 +116,6 @@ async fn past_10_000_touched_jobs_the_view_is_read_whole_once() {
     };
     let mut viewed = start(setup).await;
     viewed.opened().await;
-    viewed.state.refuse_ids_over(500);
     let (changed, events) = progressed(&jobs, 1);
     viewed.put(changed).await;
     events.into_iter().for_each(|event| viewed.tell(event));

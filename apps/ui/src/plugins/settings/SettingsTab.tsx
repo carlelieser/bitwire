@@ -12,6 +12,7 @@ import { type FormHandlers, FormFields } from "../FormFields";
 import { failureText } from "../PluginFormSheet";
 import type { Description } from "../schema";
 import type { InvokeFailure } from "../refusal";
+import type { FolderPicker } from "../../shell";
 import { newPlaces, type Place, shownPlace } from "../grants";
 import { FormSession, type FormView } from "../session";
 
@@ -19,7 +20,7 @@ export interface SettingsTabProps {
   plugins: Plugins;
   entry: PluginEntry;
   description: Description;
-  chooseFolder?: (current: string) => Promise<string | null>;
+  chooseFolder?: FolderPicker;
   onOpenPermissions: () => void;
 }
 

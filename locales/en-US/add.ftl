@@ -42,6 +42,15 @@ add-file-not-on-this-computer = { $name } isn't on one of this computer's own dr
 
 add-probe-not-on-own-drives = Bitwire only opens files on this computer's own drives. Copy it to one, then add it.
 
+## Files a start, a second start or a drop on the Dock icon gave Bitwire whose path isn't valid text, which it didn't open (P-151).
+
+# An info toast, one for each start or drop, naming no file.
+# $count (number) How many of its files Bitwire didn't open.
+add-files-not-unicode = { $count ->
+    [one] A file passed to Bitwire has characters Bitwire can't read in its name, or in a folder above it, so Bitwire didn't open it. Rename it, then open it again.
+   *[other] { $count } files passed to Bitwire have characters Bitwire can't read in their names, or in folders above them, so Bitwire didn't open them. Rename them, then open them again.
+}
+
 ## A list of links given to Bitwire that has no link in it, by a start or a drop on the Dock icon: no add dialog opens (FEATURES F-1.3, P-116).
 
 # An info toast, one for each such file.

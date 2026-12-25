@@ -6,12 +6,14 @@ import { render, screen, within } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";
 
 import { EngineError } from "../../engine/errors";
+import type { Picked } from "../../shell";
 import { answerReads, pluginWindow } from "../../testing/pluginWindow";
 import { person, settleReads } from "../../testing/user";
 import type { CapabilityView, PluginInspectResult } from "../wire";
 import { PluginsSection } from "./PluginsSection";
 
 const PACKAGE = "/Users/someone/Downloads/feeds.bwx";
+const CHOSEN: Picked = { kind: "chosen", path: PACKAGE };
 const HASH = "9f".repeat(32);
 
 const asked = (name: CapabilityView["name"], scope: CapabilityView["scope"], risk: CapabilityView["risk"], isOptional = false): CapabilityView => ({ name, scope, risk, isOptional, state: "revoked" });
@@ -27,7 +29,7 @@ function inspected(over: Partial<PluginInspectResult["plugin"]>, verification: P
 
 async function review(answer: PluginInspectResult) {
   const window = pluginWindow();
-  render(() => window.wrap(() => <PluginsSection choosePackage={async () => PACKAGE} />));
+  render(() => window.wrap(() => <PluginsSection choosePackage={async () => CHOSEN} />));
   await answerReads(window.plugins, []);
   await person().click(screen.getByRole("button", { name: "Install from file…" }));
   const inspect = window.plugins.take("inspect");
@@ -86,7 +88,7 @@ describe("the install review", () => {
 
   it("says why a package couldn't be read under the button, and why an install was refused in the review", async () => {
     const window = pluginWindow();
-    render(() => window.wrap(() => <PluginsSection choosePackage={async () => PACKAGE} />));
+    render(() => window.wrap(() => <PluginsSection choosePackage={async () => CHOSEN} />));
     await answerReads(window.plugins, []);
     await person().click(screen.getByRole("button", { name: "Install from file…" }));
     window.plugins.take("inspect").refuse(new EngineError({ code: 1401, message: "\u202EThe package is not a Bitwire plugin", data: { kind: "plugin" } }));
@@ -114,8 +116,8 @@ describe("the install review", () => {
 
   it("opens one picker however often Install from file… is pressed while it is open", async () => {
     const window = pluginWindow();
-    const asked: ((path: string | null) => void)[] = [];
-    const choosePackage = () => new Promise<string | null>((resolve) => asked.push(resolve));
+    const asked: ((picked: Picked | null) => void)[] = [];
+    const choosePackage = () => new Promise<Picked | null>((resolve) => asked.push(resolve));
     render(() => window.wrap(() => <PluginsSection choosePackage={choosePackage} />));
     await answerReads(window.plugins, []);
     const install = screen.getByRole("button", { name: "Install from file…" });

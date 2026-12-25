@@ -5,22 +5,29 @@ import { message } from "../i18n";
 import type { Shell } from "../shell";
 import { canCheck, createUpdates, resultText } from "../update/status";
 import type { Connection } from "./connection";
-import { startActions, type StartAction, startWithDefaultSettings } from "./failure";
+import { failureMessage, lastStop, startActions, type StartAction, startWithDefaultSettings } from "./failure";
 
 export type FailedConnection = Extract<Connection, { kind: "failed" }>;
 
-/** The full-window error when the engine did not start (FEATURES §5 "Engine connection"). */
-export function StartFailed(props: { failure: FailedConnection; shell: Shell; onRestart: () => void }) {
+/** The full-window error when the engine did not start (FEATURES §5 "Engine connection"). `onJoin` joins a session another window opened, as a reconnect does (#462). */
+export function StartFailed(props: { failure: FailedConnection; shell: Shell; onRestart: () => void; onJoin?: () => void }) {
   const [refusal, setRefusal] = createSignal<string>();
   const updates = createUpdates(props.shell);
   const isNewerData = () => props.failure.reason === "newerData";
+  const startWithDefaults = async () => {
+    const pressed = await startWithDefaultSettings(props.shell, toasts, props.failure.generation ?? 0);
+    setRefusal(pressed.kind === "refused" ? pressed.cause : undefined);
+    if (pressed.kind === "skipped" && pressed.reason === "connected") {
+      props.onJoin?.();
+    }
+  };
   const run = async (action: StartAction) => {
     if (action === "restart") {
       props.onRestart();
     } else if (action === "checkForUpdates") {
       await updates.check();
     } else {
-      setRefusal(await startWithDefaultSettings(props.shell, toasts));
+      await startWithDefaults();
     }
   };
   return (
@@ -28,8 +35,15 @@ export function StartFailed(props: { failure: FailedConnection; shell: Shell; on
       <h1 class="title">{isNewerData() ? <Value>{props.failure.cause}</Value> : message("engine-start-failed-title")}</h1>
       <Show when={!isNewerData()}>
         <p>
-          <Value>{props.failure.cause}</Value>
+          <Cause failure={props.failure} />
         </p>
+      </Show>
+      <Show when={lastStop(props.failure.endedBy)}>
+        {(line) => (
+          <p>
+            <Prose text={line()} />
+          </p>
+        )}
       </Show>
       <Show when={refusal()}>
         {(why) => (
@@ -58,6 +72,15 @@ export function StartFailed(props: { failure: FailedConnection; shell: Shell; on
         </Show>
       </div>
     </div>
+  );
+}
+
+/** The shell's cause, as a value; for an engine that keeps stopping, which has none, the catalogue's sentence. */
+function Cause(props: { failure: FailedConnection }) {
+  return (
+    <Show when={props.failure.reason === "engineKeepsStopping"} fallback={<Value>{props.failure.cause}</Value>}>
+      {failureMessage(props.failure)}
+    </Show>
   );
 }
 

@@ -24,6 +24,7 @@ mod event_burst;
 mod folder_rules;
 mod fs;
 mod handshake;
+mod hello_deadline;
 mod idle_exit;
 mod job_limits;
 mod jobs;
