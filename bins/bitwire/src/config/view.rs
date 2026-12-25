@@ -26,11 +26,15 @@ impl Settings {
             return Err(bad_reply("the settings are not an object"));
         };
         let sources = match values.remove("sources") {
-            Some(sources) => serde_json::from_value(sources).map_err(|error| bad_reply(&error.to_string()))?,
+            Some(sources) => {
+                serde_json::from_value(sources).map_err(|error| bad_reply(&error.to_string()))?
+            }
             None => SettingSources::new(),
         };
         let policy = match values.remove("policy") {
-            Some(policy) => Some(serde_json::from_value(policy).map_err(|error| bad_reply(&error.to_string()))?),
+            Some(policy) => {
+                Some(serde_json::from_value(policy).map_err(|error| bad_reply(&error.to_string()))?)
+            }
             None => None,
         };
         for key in KEYS_WITHOUT_DEFAULT {
@@ -55,9 +59,9 @@ impl Settings {
 
     /// `key`'s value; a key the engine's build lacks is a failure.
     pub fn held(&self, key: &str) -> Result<&Value, Failure> {
-        self.values.get(key).ok_or_else(|| {
-            Failure::new(exit::FAILURE, format!("the engine's settings have no {key}"))
-        })
+        self.values
+            .get(key)
+            .ok_or_else(|| Failure::new(exit::FAILURE, format!("the engine's settings have no {key}")))
     }
 
     pub fn value(&self, key: &str) -> &Value {

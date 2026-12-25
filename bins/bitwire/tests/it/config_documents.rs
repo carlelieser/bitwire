@@ -28,7 +28,11 @@ async fn get_documents_of_every_kind_hold_the_schema() {
         let ran = server.bitwire(&["config", "get", key, "--json"]).await;
 
         assert_eq!(ran.code, 0, "{key}: {}", ran.err);
-        assert_eq!(violations_of_cli(SCHEMA, &document(&ran.out)), Vec::<String>::new(), "{key}");
+        assert_eq!(
+            violations_of_cli(SCHEMA, &document(&ran.out)),
+            Vec::<String>::new(),
+            "{key}"
+        );
     }
 }
 
@@ -53,7 +57,10 @@ fn the_schema_finds_a_document_that_breaks_it() {
     let found = violations_of_cli(SCHEMA, &broken);
 
     assert!(found.iter().any(|found| found.starts_with("$.key")), "{found:?}");
-    assert!(found.iter().any(|found| found.starts_with("$.source.layer")), "{found:?}");
+    assert!(
+        found.iter().any(|found| found.starts_with("$.source.layer")),
+        "{found:?}"
+    );
     let missing = violations_of_cli(SCHEMA, &json!({ "key": "retry.cap" }));
     assert!(missing.contains(&"$: value is missing".to_owned()), "{missing:?}");
 }

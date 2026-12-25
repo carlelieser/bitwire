@@ -91,10 +91,7 @@ impl Session {
         self.settings_in(value)
     }
 
-    pub async fn settings_reset(
-        &mut self,
-        params: &SettingsResetParams,
-    ) -> Result<Value, ClientError> {
+    pub async fn settings_reset(&mut self, params: &SettingsResetParams) -> Result<Value, ClientError> {
         let params =
             serde_json::to_value(params).map_err(|error| ClientError::Protocol(error.to_string()))?;
         let value = self.call("settings.reset", params).await?;
