@@ -3,7 +3,7 @@
 // left out of the settings because they did not fit.
 
 import { engineData } from "../engine/errors";
-import type { SettingLayer, SettingsPatchParams, StartWarning } from "../engine/rpc.gen";
+import type { PairMember, SettingLayer, SettingsPatchParams, StartWarning } from "../engine/rpc.gen";
 import { message } from "../i18n";
 import type { SectionId } from "./catalog";
 import { sectionOf, settingLabel } from "./settingKeys";
@@ -41,15 +41,19 @@ function alertOf(warning: StartWarning, section: SectionId): string[] {
   if (warning.kind === "builtin_category_set_aside") {
     return section === "categories" ? [categoryClash(warning.names)] : [];
   }
-  return warning.keys.some((key) => sectionOf(key) === section) ? [pairLeftOut(warning.keys)] : [];
+  return warning.keys.some((key) => sectionOf(key) === section) ? [pairLeftOut(warning.keys, warning.other)] : [];
 }
 
-function pairLeftOut(keys: readonly string[]): string {
+function pairLeftOut(keys: readonly string[], other: PairMember | undefined): string {
   const [first = "", second] = keys;
-  if (second === undefined) {
-    return message("settings-pair-warning-alone", { setting: labelOrAnother(first) });
+  if (second !== undefined) {
+    return message("settings-pair-warning", { first: labelOrAnother(first), second: labelOrAnother(second) });
   }
-  return message("settings-pair-warning", { first: labelOrAnother(first), second: labelOrAnother(second) });
+  const label = other === undefined ? undefined : settingLabel(other.key);
+  if (other === undefined || label === undefined) {
+    return message("settings-pair-warning-alone-unlabelled", { setting: labelOrAnother(first) });
+  }
+  return message("settings-pair-warning-alone", { setting: labelOrAnother(first), other: label, value: other.value });
 }
 
 function categoryClash(names: readonly string[]): string {

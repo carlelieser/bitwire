@@ -2340,6 +2340,7 @@ export type SortField = "added" | "name" | "size" | "state" | "checksum" | "posi
 export type StartWarning = {
   keys: string[];
   kind: "settings_pair_refused";
+  other?: PairMember;
 } | {
   kind: "builtin_category_set_aside";
   names: string[];

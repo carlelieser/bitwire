@@ -2,7 +2,7 @@
 //! effect after every layer (ARCHITECTURE §12.4): at start once every
 //! stored key is read, and on each change; the proxy's on a change only.
 
-use bw_core::api::settings::StartWarning;
+use bw_core::api::settings::{PairMember, SettingSource, StartWarning};
 use bw_core::category::CategoryRefusal;
 use bw_core::units::format_duration;
 use serde_json::{Map, Value};
@@ -11,6 +11,7 @@ use super::categories::{distinct_names, set_aside};
 use super::conflicts::{Conflict, Moment};
 use super::layers::Resolved;
 use super::proxy::{HOST, MODE, PORT};
+use super::stored::Stored;
 use crate::{AppError, Settings};
 
 /// What a rule between keys finds wrong.
@@ -103,20 +104,59 @@ pub(super) fn first_broken(settings: &Settings) -> Option<Broken> {
 
 /// What a start or a change left out: each rule's stored keys `held` back,
 /// and the person's categories that a built-in one was set aside for.
-pub(super) fn warnings(held: &Map<String, Value>, aside: &[String]) -> Vec<StartWarning> {
+pub(super) fn warnings(stored: &Stored, effect: &Effect, layers: &Resolved) -> Vec<StartWarning> {
     let refused = PAIRS.iter().filter_map(|pair| {
         let keys: Vec<String> = pair
             .keys
             .iter()
-            .filter(|key| held.contains_key(**key))
+            .filter(|key| stored.held.contains_key(**key))
             .map(|key| (*key).to_owned())
             .collect();
-        (!keys.is_empty()).then_some(StartWarning::SettingsPairRefused { keys })
+        let other = beside(pair, &keys, effect, |key| layers.source(key, &stored.values));
+        (!keys.is_empty()).then_some(StartWarning::SettingsPairRefused { keys, other })
     });
-    let set_aside = (!aside.is_empty()).then(|| StartWarning::BuiltinCategorySetAside {
-        names: aside.to_vec(),
-    });
+    let aside = &effect.aside;
+    let set_aside =
+        (!aside.is_empty()).then(|| StartWarning::BuiltinCategorySetAside { names: aside.clone() });
     refused.chain(set_aside).collect()
+}
+
+/// The other key of a two-key rule when only one of its keys was left out:
+/// its value in effect and where that comes from.
+fn beside(
+    pair: &Pair,
+    left_out: &[String],
+    effect: &Effect,
+    source: impl Fn(&str) -> SettingSource,
+) -> Option<PairMember> {
+    let [first, second] = pair.keys else {
+        return None;
+    };
+    let key = match left_out {
+        [only] if only == first => second,
+        [only] if only == second => first,
+        _ => return None,
+    };
+    let key: &str = key;
+    let value = shown(&effect.settings, key)?;
+    Some(PairMember {
+        key: (*key).to_owned(),
+        value,
+        source: source(key),
+    })
+}
+
+/// A key's value in effect as `settings.get` shows it, for the keys of the
+/// rules that quote one.
+fn shown(settings: &Settings, key: &str) -> Option<String> {
+    let value = match key {
+        "retry.base" => settings.retry_base,
+        "retry.cap" => settings.retry_cap,
+        "connections.stall_after" => settings.stall_after,
+        "connections.read_timeout" => settings.read_timeout,
+        _ => return None,
+    };
+    Some(format_duration(value))
 }
 
 impl Resolved {

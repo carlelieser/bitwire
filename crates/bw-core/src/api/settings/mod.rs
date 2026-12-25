@@ -133,8 +133,14 @@ pub struct PolicyView {
 pub enum StartWarning {
     /// Keys checked together disagreed with their stored values in
     /// effect, so none of those is: each of `keys` has its value from
-    /// another layer, or its default.
-    SettingsPairRefused { keys: Vec<String> },
+    /// another layer, or its default. When only one key of the rule was
+    /// left out, `other` is the rule's other key as it is in effect, with
+    /// its value and where it comes from.
+    SettingsPairRefused {
+        keys: Vec<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        other: Option<PairMember>,
+    },
     /// A built-in category has the name of one of the person's, so it is
     /// not in use, nor listed, until the clash is gone; `names` are the
     /// person's category names that clash. Both lists stay stored.

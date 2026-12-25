@@ -5527,7 +5527,7 @@
         "description": "What the engine's start left out of the settings, as typed data for a\nclient to word (ARCHITECTURE §12.4).",
         "oneOf": [
           {
-            "description": "Keys checked together disagreed with their stored values in\neffect, so none of those is: each of `keys` has its value from\nanother layer, or its default.",
+            "description": "Keys checked together disagreed with their stored values in\neffect, so none of those is: each of `keys` has its value from\nanother layer, or its default. When only one key of the rule was\nleft out, `other` is the rule's other key as it is in effect, with\nits value and where it comes from.",
             "properties": {
               "keys": {
                 "items": {
@@ -5538,6 +5538,16 @@
               "kind": {
                 "const": "settings_pair_refused",
                 "type": "string"
+              },
+              "other": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/PairMember"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [

@@ -67,6 +67,7 @@ fn retry_base(text: &str) -> SettingsPatch {
 fn refused(keys: &[&str]) -> StartWarning {
     StartWarning::SettingsPairRefused {
         keys: keys.iter().map(|key| (*key).to_owned()).collect(),
+        other: None,
     }
 }
 
@@ -206,7 +207,38 @@ async fn a_stored_value_left_out_beside_the_files_names_only_that_key() {
     let view = fixture.engine.settings();
     assert_eq!((view.retry.base.as_str(), view.retry.cap.as_str()), ("1ms", "5m"));
     assert_eq!(view.sources[CAP].layer, SettingLayer::File);
-    assert_eq!(view.start_warnings, [refused(&[BASE])]);
+    assert_eq!(keys_of(&view), [vec![BASE]]);
+    assert_eq!(beside(&view), Some((CAP, "5m", SettingLayer::File)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stored_key_left_out_beside_a_default_names_that_default() {
+    let fixture = started_on(store_of(json!({ STALL: "40s" })).await, Layers::default()).await;
+
+    let view = fixture.engine.settings();
+
+    assert_eq!(keys_of(&view), [vec![STALL]]);
+    assert_eq!(beside(&view), Some((READ, "30s", SettingLayer::Default)));
+}
+
+fn keys_of(view: &SettingsView) -> Vec<Vec<&str>> {
+    fn keys(warning: &StartWarning) -> Vec<&str> {
+        match warning {
+            StartWarning::SettingsPairRefused { keys, .. } => keys.iter().map(String::as_str).collect(),
+            StartWarning::BuiltinCategorySetAside { .. } => Vec::new(),
+        }
+    }
+    view.start_warnings.iter().map(keys).collect()
+}
+
+/// The other member of the first pair warning: its key, value and layer.
+fn beside(view: &SettingsView) -> Option<(&str, &str, SettingLayer)> {
+    match view.start_warnings.first()? {
+        StartWarning::SettingsPairRefused {
+            other: Some(other), ..
+        } => Some((other.key.as_str(), other.value.as_str(), other.source.layer)),
+        _ => None,
+    }
 }
 
 #[tokio::test(start_paused = true)]
