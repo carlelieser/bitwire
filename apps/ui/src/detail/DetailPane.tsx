@@ -7,7 +7,7 @@ import { type Accessor, Match, Show, Switch } from "solid-js";
 import { reasonOf } from "../engine/errors";
 import { InlineAlert, type MenuAnchor, Tabs } from "../components";
 import type { EngineApi } from "../engine/rpc.gen";
-import type { JobAction } from "../jobs/actions";
+import { type JobAction, queueChoices } from "../jobs/actions";
 import type { Command } from "../jobs/commands";
 import { type SizeBase, splitName, viewState } from "../jobs/format";
 import { createStateLine } from "../jobs/stateLine";
@@ -36,7 +36,7 @@ export interface DetailPaneProps {
   queueNames: Accessor<ReadonlyMap<string, string>>;
   layout: Layout;
   sizeBase: SizeBase;
-  onAction: (action: JobAction, ids: string[]) => void;
+  onAction: (action: JobAction, ids: string[], queue?: string) => void;
   /** The engine is away: engine actions show disabled. */
   isDimmed: boolean;
   /** Whether the ⋯ menu has anything to list. */
@@ -62,7 +62,7 @@ export function DetailPane(props: DetailPaneProps) {
       <aside ref={props.attach} class="detail-pane" style={{ width: `${props.layout.width()}px` }} aria-label="Details" tabIndex={-1} onKeyDown={onKeyDown}>
         <Switch>
           <Match when={props.rows.length > 1}>
-            <ManyJobs rows={props.rows} sizeBase={props.sizeBase} isDisabled={props.isDimmed} onCommand={props.onAction} />
+            <ManyJobs rows={props.rows} queues={queueChoices(props.queueNames())} sizeBase={props.sizeBase} isDisabled={props.isDimmed} onAction={props.onAction} />
           </Match>
           <Match when={props.rows[0]}>{(row) => <OneJob pane={props} row={row()} />}</Match>
         </Switch>

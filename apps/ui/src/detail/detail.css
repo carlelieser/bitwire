@@ -226,6 +226,24 @@
   color: var(--danger);
 }
 
+.detail-actions {
+  position: relative;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: var(--space-2);
+}
+
+.detail-action {
+  display: inline-flex;
+  flex: none;
+}
+
+/* Out of the row but still drawn, so its width can be measured. */
+.detail-action[data-overflow] {
+  position: absolute;
+  visibility: hidden;
+}
+
 .detail-many .detail-note {
   margin: 0;
   color: var(--ink-muted);

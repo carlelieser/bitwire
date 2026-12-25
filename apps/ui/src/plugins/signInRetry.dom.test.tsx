@@ -6,7 +6,7 @@
 
 import { render, screen, within } from "@solidjs/testing-library";
 import { createSignal, Show } from "solid-js";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { toasts } from "../components";
 import { DetailPane } from "../detail/DetailPane";
@@ -29,7 +29,17 @@ const FAILED_BY: Readonly<Record<string, string>> = { j1: "gh", j3: "gh", j4: "o
 
 const MEMORY = { getItem: () => null, setItem: () => undefined };
 
-afterEach(() => toasts.items.forEach((toast) => toasts.dismiss(toast.id)));
+/** jsdom has no layout, so nothing resizes. */
+class StillObserver {
+  observe(): void {}
+  disconnect(): void {}
+}
+
+beforeEach(() => vi.stubGlobal("ResizeObserver", StillObserver));
+afterEach(() => {
+  vi.unstubAllGlobals();
+  toasts.items.forEach((toast) => toasts.dismiss(toast.id));
+});
 
 /** The pane over `rows`, mounted while `isShown`, whose **Retry** retries as the window's does; the engine's jobs are `jobs()` whenever it is asked. */
 async function showPane(jobs: () => readonly JobView[], retryRefusal?: unknown) {
