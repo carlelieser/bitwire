@@ -76,7 +76,12 @@ from the home folder, with stdout, stderr and the exit status kept apart.
      `bitwire resume <id8>`; wait for the job to leave Paused and Queued,
      bound 10 s. `bitwire pause <id8>`; wait for Paused, bound 5 s.
      - Check 4.1 [D5]: the resume by prefix starts the job; the pause
-       prints `Paused <id8> large.bin`, exits 0, and the job is Paused.
+       prints `Paused <id> large.bin` (the id a prefix of the job's, at
+       least 8 characters), exits 0, and the job is Paused.
+     - While `add` is not built, FX-LARGE is added in the app (add dialog,
+       Download) and waited for Downloading, bound 10 s; then `bitwire
+       pause <id8>` (its line and Paused, as above), `bitwire resume
+       <id8>`, and `bitwire pause <id8>` again, all scored by check 4.1.
   5. `bitwire rm <id8>`, then `bitwire rm --yes --cancel <id8>`; wait for
      the job to be gone, bound 5 s.
      - Check 5.1 [D6]: the first exits 2 with `error: refusing to … without
@@ -95,14 +100,14 @@ from the home folder, with stdout, stderr and the exit status kept apart.
        1 s of the first, and `Speed limit: Unlimited` within 1 s of the
        second; both exit 0.
 - A command F-5.2 lists that the CLI does not have (its `--help` is a
-  usage error): while F-5.2's status clause stands ("Of these, only
-  `config`, `ls`, and `show` are built yet … refuses them as unrecognized
-  subcommands, exit `2`", merged in #225 and widened in #249), its step's
+  usage error): while F-5.2's status clause stands ("Of these, `config`,
+  `ls`, `show`, `pause`, `resume`, `retry`, `rm`, `mv`, and `limit` are
+  built; the others are not yet … refuses them as unrecognized
+  subcommands, exit `2`", merged in #225 and widened in #249 and #378), its step's
   checks score NOT BUILT when the CLI refuses it with exit 2, and FAIL at
-  S2 when it refuses it any other way (P-42). `ls` and `show` read a
-  download the app adds while `add` is missing (step 2); the checks of
-  steps 4 and 5, which need a paused download made from the CLI, are
-  BLOCKED when `add` is missing, unless already NOT BUILT.
+  S2 when it refuses it any other way (P-42). While `add` is missing,
+  `ls` and `show` read a download the app adds (step 2), and the job
+  commands act on one the app adds (step 4).
 - Goal: every check met, a NOT BUILT check aside (P-42).
 - Keyboard-alone variant: not applicable (C2, no window but step 7).
 - Not here: the CLI side of the P-38 torrent gate (`bitwire add` with a
