@@ -1,19 +1,13 @@
 // The situations the preview can show, chosen by `?scenario=` in the address.
 
-import type { FailureReason } from "../engine/transport";
-import type { LeftOver } from "../settings/leftOver";
 import { categoryJobs, withFonts } from "./categoryJobs";
 import { conflictJobs } from "./conflictJobs";
 import { categoryFieldJobs, RETIRED } from "./categoryFieldJobs";
 import { withCategorySettings, withLockedCategories, withLockedUserCategories, withUnmountedFolder } from "./categorySettings";
 import { integrityJobs } from "./integrityJobs";
-import type { ClockWatch } from "./fakeHistory";
-import type { Listing } from "./fakeListing";
-import { type SampleJobs, sampleJobs } from "./jobs";
 import { logJobs } from "./logJobs";
 import { longPathJobs, withDeepCategory } from "./longPathJobs";
 import { manyJobs, manyLinks } from "./manyJobs";
-import type { FailedReads } from "./failedReads";
 import { duplicateScenarios } from "./duplicateScenarios";
 import { rerunScenarios } from "./rerunScenarios";
 import { retentionScenarios } from "./retentionScenarios";
@@ -22,9 +16,8 @@ import { FULL_PLUGIN_METHODS, MAIN_PLUGIN_METHODS } from "./pluginMethods";
 import { signInJobs } from "./signInJobs";
 import { BUSY_TICK_MS, busySearchJobs, filterSearchJobs, searchJobs } from "./searchJobs";
 import { requestJobs, requestTabJobs } from "./requestJobs";
-import type { UpdateStatus } from "../update/status";
-import { sampleQueues } from "./queues";
-import type { UndoPlan } from "./fakeUndo";
+import { EVERYTHING, FIRST_RUN, GB } from "./scenarioBase";
+import type { Scenario } from "./scenarioTypes";
 import {
   sampleSettings,
   withDownloadLimit,
@@ -36,89 +29,12 @@ import {
   withPolicy,
   withSidecarDiscovery,
 } from "./settings";
-import type { DesktopPlan } from "./fakeDesktop";
-import { firstRunPolicyMarkSettings, firstRunPolicySettings, firstRunSettings } from "./welcomeSettings";
-import type { QueueView, SettingsView } from "../engine/rpc.gen";
+import { firstRunPolicyMarkSettings, firstRunPolicySettings } from "./welcomeSettings";
 
-const GB = 1_000_000_000;
-
-/** How the engine connection behaves. */
-export type ConnectionPlan =
-  | { kind: "up" }
-  /** Goes away after `afterMs`; comes back on reconnect attempt `recoversOn` (1 is the first), or never. */
-  | { kind: "drops"; afterMs: number; recoversOn?: number; holdsChanges?: boolean }
-  | { kind: "refused"; cause: string; reason?: FailureReason };
-
-export type SpacePlan = { kind: "free"; freeBytes: number } | { kind: "unreadable" };
-
-export interface Scenario {
-  description: string;
-  jobs: (now: number) => SampleJobs;
-  queues: () => QueueView[];
-  settings: () => SettingsView;
-  leftOver: LeftOver | null;
-  space: SpacePlan;
-  connection: ConnectionPlan;
-  /** The engine has had a download before, even when none is left. */
-  hasHadJobs: boolean;
-  undo: UndoPlan;
-  /** How often running downloads advance and report; the engine batches progress every 250 ms. */
-  progressEveryMs: number;
-  /** What a check for updates comes to. */
-  updateResult: UpdateStatus;
-  /** What the system lets Bitwire do with the clipboard and with notifications. */
-  desktop: DesktopPlan;
-  /** Categories the settings still list but the engine no longer knows, as after another window removed them: a job given one is refused. */
-  retiredCategories?: readonly string[];
-  /** The engine has plugins: the preview's fake ones (`pluginList.ts`); without, none, as the engine has today. */
-  hasPlugins?: boolean;
-  /** The plugin methods the engine lists in `api.hello` (`pluginMethods.ts`); main's when absent. */
-  pluginMethods?: readonly string[];
-  /** The settings window reaches the plugins through the engine's `plugin.*` methods and the real gateway, over the preview's plugins. */
-  hasEnginePlugins?: boolean;
-  /** What the add dialog starts with when the address gives no `text`. */
-  addText?: () => string;
-  /** How long the engine takes to answer a probe; at once when absent. */
-  probeMs?: number;
-  /** How much a command's answer lists; the engine's own when absent. */
-  listing?: Listing;
-  /** The engine watches a wall clock it does not believe yet, so what a count of days would remove is partly still to come. */
-  clockWatch?: ClockWatch;
-  /** The first this many reads of each thing the main window loads fail, as an engine that is not ready does. */
-  failedReads?: FailedReads;
-  /** How `job.checkDuplicates` goes wrong: refused (for the first `first` calls, or every call when absent), or as if the engine were away. */
-  duplicateCheck?: { kind: "refused"; first?: number } | { kind: "away" };
-}
-
-const LEFT_OVER: LeftOver = { found: "/Users/preview/Library/Application Support/Bitwire/config.toml", readFrom: "/Users/preview/.config/bitwire/config.toml" };
-
-const EVERYTHING: Scenario = {
-  description: "Every state, queues, settings from each layer, a left-over config, plenty of room.",
-  jobs: sampleJobs,
-  queues: sampleQueues,
-  settings: sampleSettings,
-  leftOver: LEFT_OVER,
-  space: { kind: "free", freeBytes: 200 * GB },
-  connection: { kind: "up" },
-  hasHadJobs: true,
-  undo: "restores",
-  progressEveryMs: 1_000,
-  updateResult: { kind: "upToDate" },
-  desktop: { clipboardAccess: "allowed", permission: "granted" },
-};
+export type { ConnectionPlan, Scenario, SpacePlan } from "./scenarioTypes";
 
 /** The settings of the first scenario with the clipboard monitor on. */
 const watching = () => ({ ...sampleSettings(), "clipboard.enabled": true });
-
-/** The welcome flow over a data folder nobody has set up. */
-const FIRST_RUN: Scenario = {
-  ...EVERYTHING,
-  description: "First run: the welcome flow over a data folder nobody has set up, every setting at its default. Step 2 refuses a folder with `missing` or `read-only` in its path, as the engine does for one that is not there or not writable. Finishing lands on All with its first-run empty state.",
-  jobs: () => ({ jobs: [], retrying: [], held: [] }),
-  settings: firstRunSettings,
-  leftOver: null,
-  hasHadJobs: false,
-};
 
 export const SCENARIOS = {
   all: EVERYTHING,
