@@ -12,3 +12,8 @@ add-nothing-to-add-unavailable = None of these links can be downloaded yet.
 add-folder-inside-torrent = This folder is inside the folder of { $torrent }, which holds that download's files. Choose another folder.
 # The same refusal when the torrent's job can't be read.
 add-folder-inside-another = This folder is inside the folder of another download, which holds that download's files. Choose another folder.
+
+## The second line of a row whose probe was told to sign in (FEATURES §5 "Add dialog", "Messages").
+
+# The server's answer to the probe.
+add-probe-sign-in-answer = 401 Unauthorized
