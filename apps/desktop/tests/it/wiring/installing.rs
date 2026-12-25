@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use bitwire_desktop::link::Owned;
 use bitwire_desktop::session::{StopEngine, Stopping};
-use bitwire_desktop::update::{self, Kept, KeptPackage, Status, Updates};
+use bitwire_desktop::update::{self, Kept, KeptPackage, Status, Taken, Updates};
 use tauri::test::MockRuntime;
 use tauri::{App, AppHandle, Manager};
 
@@ -46,8 +46,12 @@ struct FakeKept {
 impl Kept<MockRuntime> for FakeKept {
     type Package = ();
 
-    fn take(&self, _: &AppHandle<MockRuntime>, _: &Path) -> Result<Option<()>, String> {
-        Ok(self.is_kept.then_some(()))
+    fn take(&self, _: &AppHandle<MockRuntime>, _: &Path) -> Result<Taken<()>, String> {
+        Ok(if self.is_kept {
+            Taken::Package(())
+        } else {
+            Taken::Nothing
+        })
     }
 
     fn install(&self, _: &AppHandle<MockRuntime>, (): ()) -> impl Future<Output = Result<(), String>> + Send {

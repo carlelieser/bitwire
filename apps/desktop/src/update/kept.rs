@@ -9,12 +9,34 @@ use tauri::{AppHandle, Runtime};
 
 use super::release::Package;
 
+/// What a take of the kept update found.
+#[derive(Debug)]
+pub enum Taken<P> {
+    /// No update was kept.
+    Nothing,
+    /// One was kept and failed its check; it is gone.
+    Damaged,
+    Package(P),
+}
+
+/// How a press of **Restart to update** ended.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Installation {
+    /// The install worked.
+    Installed,
+    /// No update was kept: nothing was stopped or changed.
+    NothingKept,
+    /// The kept update failed its check.
+    Damaged,
+    /// The install failed, for this reason.
+    Failed(String),
+}
+
 pub trait Kept<R: Runtime>: Sync {
     type Package: Send;
 
-    /// Takes the kept update out of its folder; `None` when there is none
-    /// to install. Nothing is stopped.
-    fn take(&self, app: &AppHandle<R>, data_dir: &Path) -> Result<Option<Self::Package>, String>;
+    /// Takes the kept update out of its folder. Nothing is stopped.
+    fn take(&self, app: &AppHandle<R>, data_dir: &Path) -> Result<Taken<Self::Package>, String>;
 
     /// Installs `package`, then starts the app again; returns only when it
     /// failed. The engine must have stopped first.
@@ -31,8 +53,8 @@ pub struct KeptPackage;
 impl<R: Runtime> Kept<R> for KeptPackage {
     type Package = Package;
 
-    fn take(&self, app: &AppHandle<R>, data_dir: &Path) -> Result<Option<Package>, String> {
-        super::take_kept(app, data_dir)
+    fn take(&self, app: &AppHandle<R>, data_dir: &Path) -> Result<Taken<Package>, String> {
+        super::take_checked(app, data_dir)
     }
 
     fn install(
