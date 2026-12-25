@@ -3444,10 +3444,10 @@ connect or answers with something other than its protocol, retried
 unless no retry can change it (a `403` to CONNECT; SOCKS5's "not allowed
 by ruleset", "command not supported", "address type not supported", or a
 method Bitwire did not offer); `tls` with `proxy` when TLS with it fails;
-`proxy_sign_in_needed` for a `407`. A proxy that closes the connection
-before its first byte is `proxy_unreachable`, and one that closes it
-partway through its answer is `proxy_refused`, the same for CONNECT and
-SOCKS5. On plain `http` through an HTTP or HTTPS proxy, the proxy's own
+`proxy_sign_in_needed` for a `407`. A proxy that closes or resets the
+connection before its first byte is `proxy_unreachable`, and one that
+closes or resets it partway through its answer is `proxy_refused`, the
+same for CONNECT and SOCKS5. On plain `http` through an HTTP or HTTPS proxy, the proxy's own
 `403` or `5xx` cannot be told from the target's and is treated as the
 target's (`Proxy-Status` is not read in v0.1, #390); a `407` stays
 `proxy_sign_in_needed`, and CONNECT failures are the proxy's. A request
@@ -3455,14 +3455,21 @@ in absolute form never holds a user name or password (RFC 9110 §4.2.4).
 The route is decided on the target's name or address before any lookup,
 so a bypass entry that names an address does not match a name that
 resolves to it. `localhost` and the names under it, a target's or the
-proxy's own, are this machine (RFC 6761): they are never looked up, and
-connect to `127.0.0.1`, then `::1`, so no resolver can send them past
-the proxy. A link or redirect to an unspecified address (`0.0.0.0`, `::`,
+proxy's own, are this machine (RFC 6761) in every proxy mode: they are
+never looked up, so a hosts-file entry for one is ignored, and connect
+to `127.0.0.1`, then `::1`, so no resolver can send them past the proxy.
+A link or redirect to an unspecified address (`0.0.0.0`, `::`,
 `::ffff:0.0.0.0`) is refused, since it names no host: direct it would
-reach this machine, and through a proxy the proxy's. A target that goes
-silent during its TLS handshake inside an open tunnel is blamed on the
-proxy (`proxy_unreachable`), since the request is still connecting. Each request takes the proxy
-setting in effect when it is made, a running download's next request
+reach this machine, and through a proxy the proxy's. On a direct
+connection, the unspecified addresses a name's lookup answers are
+dropped before connecting; a name that resolves to them alone fails as
+`network` / `unresolved_host`, and the job's log says it resolved only
+to an unspecified address, naming the host. Through a proxy nothing is
+checked: the proxy looks the name up, or, through SOCKS5 with remote DNS
+off, the address Bitwire looked up is sent to it as it is. A target that
+goes silent during its TLS handshake inside an open tunnel is blamed on
+the proxy (`proxy_unreachable`), since the request is still connecting.
+Each request takes the proxy setting in effect when it is made, a running download's next request
 included; a redirect or a sign-in's re-send is part of its request and
 finishes under the setting the request started with. Connections are
 pooled per setting, so none made under the old one carries a new
@@ -3523,7 +3530,7 @@ is the empty list.
 | `proxy.manual.host`, `.port`   | unset         | The manual proxy: a host name of at most 253 bytes (IDNA, lower case) or an IP address; a port from 1 to 65535 that is not on the Fetch standard's blocked-port list; `null` unsets either |
 | `proxy.remote_dns`             | `true`        | A SOCKS5 proxy is sent the target's name, which Bitwire never looks up; an HTTP proxy is always sent the target's name |
 | `proxy.manual.user`            | unset         | At most 256 bytes; the password is held by `CredentialPort`, not here |
-| `proxy.bypass`                 | `[]`          | At most 256 entries going direct: a host, `*.domain` or `.domain` (that domain and every name under it, on a label boundary), an IP address, or a CIDR range (an IPv4-mapped IPv6 one is kept as the IPv4 range); a trailing dot is dropped; matched on the target's name or address before any lookup; loopback (`localhost` and every name under it, 127.0.0.0/8, `::1`) always goes direct |
+| `proxy.bypass`                 | `[]`          | At most 256 entries going direct: a host, `*.domain` or `.domain` (that domain and every name under it, on a label boundary), an IP address, or a CIDR range (an IPv4-mapped IPv6 address or range is kept as the IPv4 one); a trailing dot is dropped; matched on the target's name or address before any lookup; loopback (`localhost` and every name under it, 127.0.0.0/8, `::1`) always goes direct |
 | `tls.insecure_hosts`           | `[]`          | Hosts exempt from certificate validation ([§12.3](#123-security)); set from any layer, like every key |
 | `credentials.backend`, `credentials.vault_key_file` | `"keychain"`, unset | `keychain` or `vault` ([§12.3](#123-security)) |
 | `engine.idle_exit`             | `"10m"`       | How long the engine runs idle before it exits ([§2](#2-system-context)): 1 minute to 24 hours, or `"never"`; `never` on headless installs |

@@ -818,14 +818,14 @@ Details the table leaves open.
   allowed local trackers (A-6), and until then every tracker at a local
   address is refused, so only `torrent.allow_local_peers` allows local
   peers.
-- **Proxies.** Torrents don't use the proxy settings yet (F-2.5); until they do, all swarm traffic goes direct. Once built: trackers go through the
-  proxy as HTTP jobs do. Peer and
-  DHT traffic goes through a manual SOCKS5 proxy (`proxy.manual`), with
-  host names resolved by it; through it no peer can connect in, so the
-  swarm then neither listens nor runs LSD, and uTP and the DHT go through
-  its UDP relay. A manual HTTP or HTTPS proxy carries peer connections by
-  `CONNECT`, over TCP alone; the DHT and uTP are then off, since such a
-  proxy carries no UDP. With the system proxy (including PAC), whose
+- **Proxies.** Torrents don't use the proxy settings yet (F-2.5); until
+  they do, all swarm traffic goes direct. Once built: trackers go through
+  the proxy as HTTP jobs do. Peer and DHT traffic goes through a manual
+  SOCKS5 proxy (`proxy.manual`), with host names resolved by it; through
+  it no peer can connect in, so the swarm then neither listens nor runs
+  LSD, and uTP and the DHT go through its UDP relay. A manual HTTP or
+  HTTPS proxy carries peer connections by `CONNECT`, over TCP alone; the
+  DHT and uTP are then off, since such a proxy carries no UDP. With the system proxy (including PAC), whose
   choice the swarm library cannot follow, peer traffic goes direct, and
   the job's detail says "Peers connect directly, not through the proxy".
   Proxy credentials go to the proxy only, as for HTTP jobs.
@@ -2125,7 +2125,7 @@ are not updated until scrolled into view.
    | `auth_required` with a `challenge` from an origin the link's credentials are never sent to (another site, as after a redirect) | "Another site asked for a sign-in. This download's credentials only go to its own site." | — |
    | `input_required` | "{plugin} needs more information." | **Answer…** (the plugin's form sheet; `job.answer`) |
    | 404, 410, expired link | "The link no longer works." | **Update link…** (sheet: URL field; `job.refreshSource`) |
-   | `403` on an `http` link while `proxy.mode` is `manual` | "The link no longer works. Your proxy may be the one refusing." Bitwire can't yet tell a proxy's refusal from the site's: until it can, every 403 on an `http` link through a manual proxy shows this sentence, whoever refused. (not yet: #418) | **Update link…** |
+   | `403` on an `http` link while `proxy.mode` is `manual` | This is not built yet (#418): until it is, a 403 on an `http` link through a manual proxy shows only the site's-refusal text. Once built: "The link no longer works. Your proxy may be the one refusing." Bitwire can't yet tell a proxy's refusal from the site's: until it can, every 403 on an `http` link through a manual proxy shows this sentence, whoever refused. | **Update link…** |
    | `checksum_mismatch` | "The file doesn't match its checksum." | **Re-download** |
    | `disk_full` | "{volume} is full. Needs {n} more." | **Resume** |
    | `disk_full`, size unknown or room freed since | "{volume} ran out of space." | **Resume** |
