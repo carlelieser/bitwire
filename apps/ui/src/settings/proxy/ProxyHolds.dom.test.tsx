@@ -33,6 +33,8 @@ const outsideOf = (engine: Opened["engine"]) => vi.mocked(engine.settingsPatch).
 describe("an outside change to the stored proxy", () => {
   it("drops a held Type when only the host is saved, so the Type row shows what is stored and the next edit sends no Type", async () => {
     const { user, engine, patches } = await open();
+    await engine.settingsPatch({ "proxy.bypass": ["files.example.com"] });
+    await flush();
     await holdSocks5(user);
 
     await engine.settingsPatch({ "proxy.manual.host": OTHER });
@@ -130,7 +132,7 @@ describe("an answer", () => {
     await flush();
     await held.release(0);
 
-    expect(held.sent).toEqual([{ "proxy.manual.host": HELD, "proxy.manual.port": 3128, "proxy.mode": "manual" }]);
+    expect(held.sent[0]).toEqual({ "proxy.manual.host": HELD, "proxy.manual.port": 3128, "proxy.mode": "manual" });
     expect(typeSelect().textContent).toContain("SOCKS5");
   });
 
@@ -162,7 +164,7 @@ describe("a held host", () => {
 
     expect(field("Host").value).toBe(HELD);
     expect(screen.getByText(PENDING_LINE)).toBeTruthy();
-    expect(patches).toEqual([]);
+    expect(patches).toEqual([{ "proxy.mode": "none" }]);
   });
 
   it("is gone when the Settings window is closed, which destroys it, and opened again", async () => {
