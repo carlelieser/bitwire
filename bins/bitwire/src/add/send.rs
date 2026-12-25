@@ -116,6 +116,9 @@ fn is_dropped(error: &io::Error) -> bool {
 /// Takes the rows a refusal names out of `rows`, each a failure of its
 /// link; a refusal that names none ends the command.
 fn refuse(rows: &mut Rows, refusal: RpcError, sent: &mut Sent) -> Result<(), Failure> {
+    if let Some(failure) = super::folder::of_refusal(&refusal) {
+        return Err(failure);
+    }
     let Some(at) = refused_rows(&refusal, rows.len()) else {
         return Err(ClientError::Rpc(refusal).into());
     };

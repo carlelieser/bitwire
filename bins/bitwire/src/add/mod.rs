@@ -3,6 +3,7 @@
 //! added or skipped (FEATURES F-5.2, ARCHITECTURE §10.2).
 
 mod combine;
+mod folder;
 mod lines;
 mod read;
 mod send;
@@ -74,12 +75,7 @@ fn directory(path: &Path) -> Result<String, Failure> {
             path.display()
         ))
     })?;
-    absolute.to_str().map(str::to_owned).ok_or_else(|| {
-        Failure::refused(format!(
-            "Bitwire can't send the folder {}: its name is not UTF-8",
-            absolute.display()
-        ))
-    })
+    absolute.to_str().map(str::to_owned).ok_or_else(folder::given)
 }
 
 /// Off a terminal `--on-duplicate` decides, and skip when it is left out.
