@@ -1,11 +1,5 @@
-//! `SwarmPort`: what every swarm adapter must do, checked through the port
-//! alone (ARCHITECTURE §6.3). Sessions fetch every piece into the parts
-//! they are given and nothing else; a piece shared with a skipped file
-//! keeps that file's bytes in the part store, from where the file takes
-//! them once selected and a peer is served them; metadata, partial and
-//! repeated joins, zero rates, a full disk, a dropped `next_event`, and
-//! `leave` or drop behave as the port says. Every wait is bounded by a
-//! count of events, so a broken adapter fails instead of hanging.
+//! Every wait is bounded by a count of events, so a broken adapter fails
+//! instead of hanging.
 
 mod basics;
 mod checks;
@@ -27,24 +21,17 @@ use bytes::Bytes;
 
 use crate::fakes::WatchedStorage;
 
-/// A torrent the swarm can fetch, and where its files go.
 pub struct Fixture {
     pub torrent: Arc<Metainfo>,
-    /// The bytes of each written file, in the torrent's order.
     pub contents: Vec<Vec<u8>>,
     pub storage: Arc<dyn StoragePort>,
     /// An existing, empty, absolute folder of `storage`.
     pub folder: PathBuf,
-    /// Where the swarm's seeds listen, given to every session's `add_peers`.
     pub peers: Vec<SocketAddr>,
 }
 
-/// Another peer of the swarm, run by the fixture, that asks sessions for
-/// pieces and keeps what they send.
 pub trait Leecher: Send + Sync {
-    /// Asks the session of `job` for `piece`.
     fn request(&self, job: JobId, piece: u32);
-    /// The bytes the session of `job` sent for `piece`, once it has.
     fn received(&self, job: JobId, piece: u32) -> Option<Vec<u8>>;
 }
 
@@ -71,7 +58,6 @@ struct Suite<'a> {
     fixture: &'a Fixture,
 }
 
-/// One check's job: its own id, parts, and watched storage.
 struct Trial<'a> {
     suite: &'a Suite<'a>,
     number: u64,
@@ -99,7 +85,6 @@ impl<'a> Suite<'a> {
 }
 
 impl Trial<'_> {
-    /// A part for each written file but `skipped`.
     async fn parts(&self, skipped: &[usize]) -> Vec<Option<PartHandle>> {
         let mut parts = Vec::new();
         for (index, file) in self.suite.torrent().files().iter().enumerate() {
@@ -119,7 +104,6 @@ impl Trial<'_> {
         prepared.await.expect("prepare")
     }
 
-    /// A new part store, which starts with its header as the core writes it.
     async fn part_store(&self) -> PartHandle {
         let store = self.prepare("store", 0).await;
         let header = SlotTable::new(PartStoreLayout::of(self.suite.torrent())).header();
@@ -156,7 +140,6 @@ impl Trial<'_> {
         }
     }
 
-    /// Joins with the watched storage and gives the session the swarm's peers.
     async fn join(&self, job: SwarmJob) -> Box<dyn SwarmSession> {
         let storage = Arc::clone(&self.storage) as Arc<dyn StoragePort>;
         let joined = self.suite.port.join(job, storage).await;
@@ -166,8 +149,6 @@ impl Trial<'_> {
     }
 }
 
-/// The next event that is neither `Stats` nor `Durable`, which a check
-/// names as what it waits for.
 async fn next(session: &mut dyn SwarmSession, awaited: &str) -> SwarmEvent {
     for _ in 0..MAX_STATS {
         match session.next_event().await {

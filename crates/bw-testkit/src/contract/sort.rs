@@ -1,11 +1,3 @@
-//! `StatePort::find_jobs` in each order: by the time added, the name in
-//! any case and accent, the size with unknown below every known one, the
-//! state's rank in a job's life, and what the checksums found, ties by id,
-//! descending the exact reverse; pages follow their cursor, and every
-//! read refuses a cursor of another sort or direction. Its ids alone (`list_job_ids`)
-//! come in the same pages, each with the cursor the job would give, and a
-//! list of ids keeps only those jobs.
-
 use bw_core::checksum::{Checksum, ChecksumOrigin, ChecksumScope, Digest};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Failure, JobErrorKind, JobState, State};
@@ -18,10 +10,8 @@ use bw_core::time::Timestamp;
 use super::state::{commit, job, queue};
 
 const SORTED: QueueId = QueueId::from_parts(8, 1);
-/// The jobs [`seed`] puts in its queue.
 const JOBS: usize = 5;
 
-/// Each order, ascending, as indices of [`sorted_jobs`].
 const ORDERS: [(SortBy, [usize; JOBS]); 7] = [
     (SortBy::Id, [0, 1, 2, 3, 4]),
     (SortBy::Added, [2, 4, 0, 1, 3]),
@@ -32,7 +22,7 @@ const ORDERS: [(SortBy, [usize; JOBS]); 7] = [
     (SortBy::Position, [3, 1, 0, 4, 2]),
 ];
 
-/// Runs the suite; no other suite uses its queue.
+/// No other suite uses its queue.
 pub async fn run(state: &dyn StatePort) {
     let jobs = seed(state).await;
     for (by, ascending) in ORDERS {
@@ -60,8 +50,6 @@ pub async fn run(state: &dyn StatePort) {
     only_the_first_page_carries_its_total(state).await;
 }
 
-/// A job of the sorted queue: `n`, its name, and its size, added at
-/// `added` in `state`.
 struct Sorted(u64, &'static str, Option<u64>);
 
 impl Sorted {
@@ -79,10 +67,7 @@ fn checksum(hex: &str) -> Checksum {
     Checksum::from_text(&hex.repeat(32), ChecksumOrigin::User).expect("SHA-256")
 }
 
-/// Ties in every order: two names that fold alike, two sizes, two times
-/// added, two states, two places in the queues' order (one below zero, as
-/// a move to the top leaves), and two jobs without a checksum the list
-/// counts.
+/// Ties in every order, so each must break them by id.
 fn sorted_jobs() -> Vec<JobRecord> {
     let failed = State::Failed(Failure {
         kind: JobErrorKind::Network,
@@ -138,7 +123,6 @@ fn in_queue(order: JobOrder, limit: usize) -> JobQuery {
     }
 }
 
-/// Every job in the queue, `limit` at a time, each page after the last.
 async fn listed(state: &dyn StatePort, order: JobOrder, limit: usize) -> Vec<JobId> {
     let mut query = in_queue(order, limit);
     let mut ids = Vec::new();
@@ -153,8 +137,6 @@ async fn listed(state: &dyn StatePort, order: JobOrder, limit: usize) -> Vec<Job
     }
 }
 
-/// Every job id in the queue, `limit` at a time, each page after the
-/// cursor of the last, which a page carries only while more follow.
 async fn listed_ids(state: &dyn StatePort, order: JobOrder, limit: usize) -> Vec<JobId> {
     let mut query = in_queue(order, limit);
     let mut ids = Vec::new();
@@ -217,8 +199,6 @@ async fn a_list_of_ids_keeps_only_those_jobs(state: &dyn StatePort, jobs: &[JobR
     }
 }
 
-/// The ids page of `query`, a list of ids, lists `expected`, and neither
-/// list of it carries a total.
 async fn assert_lists(state: &dyn StatePort, query: &JobQuery, expected: &[JobId]) {
     let page = state.list_job_ids(query).await.expect("list job ids");
     let found: Vec<JobId> = page.items.iter().map(|cursor| cursor.id).collect();
@@ -279,8 +259,6 @@ async fn a_cursor_of_another_order_is_refused(state: &dyn StatePort, jobs: &[Job
     }
 }
 
-/// The first page of a list, of jobs or of ids, carries how many jobs the
-/// filter matches; a page after a cursor carries none.
 async fn only_the_first_page_carries_its_total(state: &dyn StatePort) {
     let by_name = JobOrder {
         by: SortBy::Name,

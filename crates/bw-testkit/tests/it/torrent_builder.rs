@@ -56,7 +56,6 @@ fn a_v2_torrent_hashes_and_roots_its_files_as_bep_52_says() {
     assert_eq!(layer, &blocks, "one hash per 16 KiB piece");
 }
 
-/// The info dictionary of a torrent's bytes, as they were sent.
 fn info_of(torrent: &[u8]) -> Vec<u8> {
     let limits = bw_core::torrent::limits::DECODE;
     let Ok(Value::Dict(root)) = decode(torrent, limits) else {
@@ -126,8 +125,6 @@ fn piece_layers_match_trees_worked_out_apart_up_to_256_kib_pieces() {
     }
 }
 
-/// The file paths of a torrent's v1 list, and of its v2 file tree, in the
-/// order each gives them.
 fn listed_orders(torrent: &[u8]) -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
     let Ok(Value::Dict(root)) = decode(torrent, bw_core::torrent::limits::DECODE) else {
         panic!("not a torrent");

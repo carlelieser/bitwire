@@ -1,6 +1,3 @@
-//! `StatePort` checksums: they read back in order with the resource each
-//! names, are replaced only by their own write, and leave with their job.
-
 use bw_core::checksum::{Algorithm, Checksum, ChecksumOrigin, ChecksumScope, Digest};
 use bw_core::ports::{StatePort, StateWrite};
 use bw_core::time::Timestamp;

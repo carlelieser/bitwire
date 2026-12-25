@@ -1,7 +1,3 @@
-//! `StatePort` queues: a queue's folder, paused flag, download limit, and
-//! position read back, queues list by position and then oldest first, and a queue jobs
-//! are still in cannot be deleted.
-
 use std::path::PathBuf;
 
 use bw_core::ids::{JobId, QueueId};

@@ -1,15 +1,4 @@
 //! The benchmark server `cargo xtask bench` runs (bench/README.md).
-//!
-//! `bw-bench-server serve --size <bytes> --seed <n> [--rate <bytes/s>] [--h2]`
-//! serves seeded content at `/bench.bin` over TLS 1.3 on `127.0.0.1`,
-//! behind one link shaped to `--rate`, offering HTTP/2 only with `--h2`.
-//! It prints the content's URL, serves until its stdin closes, then prints
-//! what it sent per path as one JSON line:
-//! `{"sources":{"/bench.bin":{"bytes":…,"attemptsMs":[…]}},"peakOpen":…}`,
-//! where `peakOpen` is the most connections it had open at once.
-//!
-//! `bw-bench-server digest --size <bytes> --seed <n>` prints the content's
-//! SHA-256 in hex.
 
 // A tool whose output its caller reads.
 #![allow(clippy::print_stdout, clippy::print_stderr)]
@@ -86,7 +75,6 @@ fn serve(args: &Args) -> ExitCode {
     runtime.block_on(async {
         let server = FaultServer::start_bench(Arc::new(TokioClock), args.offers_h2).await;
         server.serve_generated(PATH, content(args));
-        // A burst of 10 ms of the link's rate.
         server.shape_link(args.rate.map(|rate| Link::new(rate, rate / 100)));
         println!("{}", server.url(PATH));
         let stdin =

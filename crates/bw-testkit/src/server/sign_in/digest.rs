@@ -8,16 +8,13 @@ use sha2::{Digest as _, Sha256};
 
 use super::SignIn;
 
-/// The `opaque` every challenge carries.
 pub(super) const OPAQUE: &str = "o";
 
-/// The parameters of one Digest answer.
 pub(super) struct Answer {
     params: Vec<(String, String)>,
 }
 
 impl Answer {
-    /// Names and values as sent, quotes removed.
     pub fn read(text: &str) -> Self {
         let mut params = Vec::new();
         let mut rest = text;
@@ -48,8 +45,6 @@ impl Answer {
         self.algorithm().ends_with("-SESS")
     }
 
-    /// Whether the answer names the user, the request's `uri`, and the
-    /// server's `opaque`, takes the `qop` as asked, and gives `expected`.
     pub fn is_right(&self, sign_in: &SignIn, uri: &str, expected: &str) -> bool {
         let is_qop_right = if sign_in.has_qop {
             self.param("qop") == Some("auth") && self.param("nc").is_some_and(is_count)
@@ -101,7 +96,6 @@ impl Answer {
     }
 }
 
-/// An `nc` of RFC 7616 §3.4: eight hex digits.
 fn is_count(text: &str) -> bool {
     text.len() == 8 && text.bytes().all(|byte| byte.is_ascii_hexdigit())
 }

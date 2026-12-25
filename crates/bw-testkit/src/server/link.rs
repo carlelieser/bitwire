@@ -28,7 +28,6 @@ impl Link {
         }
     }
 
-    /// Takes `bytes` at `now`: how long their sender waits before sending them.
     pub fn take(&mut self, now: Instant, bytes: u64) -> Duration {
         let elapsed = self
             .at

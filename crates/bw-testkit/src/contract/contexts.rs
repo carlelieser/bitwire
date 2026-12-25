@@ -1,6 +1,3 @@
-//! `StatePort` request contexts: a sealed context reads back exactly, needs
-//! its job, outlives a rewrite of the job, and leaves with it.
-
 use bw_core::ids::JobId;
 use bw_core::ports::{SealedContext, StateErrorKind, StatePort, StateWrite};
 

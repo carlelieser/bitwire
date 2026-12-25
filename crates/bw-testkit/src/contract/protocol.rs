@@ -1,6 +1,3 @@
-//! `ProtocolPort`: a probe reports the source's size, and every opened
-//! range yields exactly the bytes of that range.
-
 use std::ops::Range;
 
 use bw_core::locator::Handles;
@@ -8,7 +5,6 @@ use bw_core::ports::{ByteStream, ProtocolPort};
 use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
 use bytes::Bytes;
 
-/// A source the adapter can reach and the exact bytes it serves.
 #[derive(Clone, Debug)]
 pub struct Fixture {
     pub source: SourceRef,

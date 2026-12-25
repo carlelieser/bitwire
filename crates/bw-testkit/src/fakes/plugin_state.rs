@@ -1,5 +1,3 @@
-//! `PluginStatePort` in memory, beside [`MemoryState`]'s engine state.
-
 use std::collections::BTreeMap;
 use std::ops::Bound;
 
@@ -12,8 +10,6 @@ use bw_core::time::Timestamp;
 
 use super::MemoryState;
 
-/// Installed plugins, their packages, and their stores, each store with
-/// its running total.
 #[derive(Debug, Default)]
 pub(super) struct Plugins {
     records: BTreeMap<PluginId, (PluginRecord, Vec<u8>)>,

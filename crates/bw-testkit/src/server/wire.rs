@@ -1,6 +1,3 @@
-//! What a response body waits on instead of real time: the server's clock,
-//! and the connection's flushes; and what it tells the server's counts.
-
 use std::fmt;
 use std::io::{self, IoSlice};
 use std::pin::Pin;
@@ -47,18 +44,15 @@ impl fmt::Debug for Timing {
     }
 }
 
-/// What one response body waits on, and the server it counts in.
 #[derive(Clone)]
 pub(super) struct Wire {
     pub clock: Arc<dyn ClockPort>,
     pub flushes: Flushes,
     pub state: State,
-    /// The path asked for, whose source counts the bytes.
     pub path: String,
 }
 
 impl Wire {
-    /// Counts `bytes` of body handed to the connection.
     pub(super) fn sent(&self, bytes: usize) {
         let bytes = bytes as u64;
         let mut shared = self.state.lock().expect("fault server lock");
@@ -68,7 +62,6 @@ impl Wire {
         }
     }
 
-    /// Waits until the server's shaped link lets `bytes` more through.
     pub(super) async fn shape(&self, bytes: usize) {
         let wait = {
             let mut shared = self.state.lock().expect("fault server lock");
@@ -82,7 +75,6 @@ impl Wire {
         }
     }
 
-    /// Counts the response as waiting on the rate cap until dropped.
     pub(super) fn pacing(&self) -> Pacing {
         let mut shared = self.state.lock().expect("fault server lock");
         shared.tally(|connections| connections.pacing += 1);
@@ -90,7 +82,6 @@ impl Wire {
     }
 }
 
-/// A response waiting on the rate cap.
 pub(super) struct Pacing(State);
 
 impl Drop for Pacing {
@@ -116,7 +107,6 @@ impl Flushes {
     }
 }
 
-/// A connection's stream that counts its finished flushes.
 pub(super) struct Flushing<S> {
     inner: S,
     flushes: watch::Sender<u64>,

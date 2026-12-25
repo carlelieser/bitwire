@@ -1,9 +1,7 @@
-//! `EventSink`: `publish` never blocks, even with nobody reading.
-
 use bw_core::ids::{JobId, QueueId};
 use bw_core::ports::{DomainEvent, EventSink};
 
-/// More events than any subscriber buffer holds (§9.4 bounds them at 1,024).
+/// More events than any subscriber buffer holds (1,024).
 const BURST: u64 = 10_000;
 
 pub fn run(sink: &dyn EventSink) {

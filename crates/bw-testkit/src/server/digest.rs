@@ -4,8 +4,6 @@ use http::{HeaderName, HeaderValue};
 use md5::Md5;
 use sha2::{Digest, Sha256};
 
-/// A digest field a resource's responses carry, all SHA-256 but
-/// `Content-MD5`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DigestField {
     /// `Repr-Digest` (RFC 9530): the whole body, on every response.
@@ -18,11 +16,9 @@ pub enum DigestField {
     ContentMd5,
 }
 
-/// Stands in for the bytes a response with a wrong content digest sent.
 pub(super) const WRONG_CONTENT: &[u8] = b"not what was sent";
 
 impl DigestField {
-    /// The field for a response whose resource is `whole` and whose content is `content`.
     pub(super) fn header(self, whole: &[u8], content: &[u8]) -> (HeaderName, HeaderValue) {
         let (name, value) = match self {
             Self::ReprDigest => ("repr-digest", format!("sha-256=:{}:", sha256(whole))),

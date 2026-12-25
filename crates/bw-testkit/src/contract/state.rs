@@ -1,15 +1,10 @@
-//! `StatePort`: records read back exactly, batches are atomic, deleting a
-//! job takes its resources, request context, last response, and torrent
-//! along, jobs are found by search and filters, and add keys go with
-//! their jobs.
-
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::locator::Locator;
 use bw_core::ports::{JobRecord, QueueRecord, ResourceRecord, StateErrorKind, StatePort, StateWrite};
 use bw_core::time::Timestamp;
 use bw_core::validator::{InfoHash, Validator};
 
-/// Runs the suite; `state` must start empty.
+/// `state` must start empty.
 pub async fn run(state: &dyn StatePort) {
     super::history::run(state).await;
     super::records::run(state).await;

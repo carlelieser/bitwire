@@ -9,8 +9,6 @@ use bw_core::ports::ClockPort;
 use bw_core::time::Timestamp;
 use tokio::sync::watch;
 
-/// A pending `sleep`: when it began and when it is due, as time since the
-/// clock started.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Sleeper {
     pub started: Duration,
@@ -18,17 +16,13 @@ pub struct Sleeper {
 }
 
 /// Virtual time that moves only when the test calls [`ManualClock::advance`]
-/// or [`ManualClock::advance_to`]. A `sleep` waits until the clock reaches
-/// its due time, so the test picks the exact moment each timer fires, and
-/// sees who waits through [`ManualClock::sleeping`]. The machine can be put
-/// to sleep with [`ManualClock::suspend`], and the wall clock set apart
-/// with [`ManualClock::set_wall_skew`].
+/// or [`ManualClock::advance_to`], so the test picks the exact moment each
+/// timer fires.
 #[derive(Debug)]
 pub struct ManualClock {
     start: Instant,
     start_wall: Timestamp,
     inner: Mutex<Inner>,
-    /// The pending sleeps, sent again on every change.
     sleepers: watch::Sender<Vec<Sleeper>>,
 }
 
@@ -37,7 +31,6 @@ struct Inner {
     elapsed: Duration,
     /// Time the machine spent asleep, which monotonic time leaves out.
     asleep: Duration,
-    /// How many seconds the wall clock reads off.
     wall_skew: i64,
     next_id: u64,
     pending: BTreeMap<u64, Pending>,
@@ -67,8 +60,7 @@ impl ManualClock {
         self.advance_to(self.elapsed() + duration);
     }
 
-    /// Moves the clock to `elapsed` since it started and wakes every sleep
-    /// due by then. Time never moves back.
+    /// Time never moves back.
     pub fn advance_to(&self, elapsed: Duration) {
         let wakers: Vec<Waker> = {
             let mut inner = self.lock();
@@ -84,29 +76,25 @@ impl ManualClock {
         wakers.into_iter().for_each(Waker::wake);
     }
 
-    /// The machine sleeps for `duration`: the wall clock and
-    /// [`ClockPort::since_boot`] move on, monotonic time does not, and no
-    /// sleep wakes.
+    /// Monotonic time does not move while the machine sleeps, and no sleep
+    /// wakes.
     pub fn suspend(&self, duration: Duration) {
         self.lock().asleep += duration;
     }
 
-    /// The wall clock reads `seconds` off from here on; negative is behind.
+    /// Negative is behind.
     pub fn set_wall_skew(&self, seconds: i64) {
         self.lock().wall_skew = seconds;
     }
 
-    /// The pending sleeps, in the order they began.
     pub fn sleepers(&self) -> Vec<Sleeper> {
         self.sleepers.borrow().clone()
     }
 
-    /// Sees every change to the pending sleeps after this call.
     pub fn watch_sleepers(&self) -> watch::Receiver<Vec<Sleeper>> {
         self.sleepers.subscribe()
     }
 
-    /// Waits until a sleep matching `predicate` is pending, and returns it.
     pub async fn sleeping(&self, predicate: impl Fn(&Sleeper) -> bool) -> Sleeper {
         let mut sleepers = self.sleepers.subscribe();
         let pending = sleepers
@@ -166,7 +154,6 @@ impl ManualClock {
     }
 }
 
-/// Removes its sleep from the clock when the sleep ends or is dropped.
 struct Registered<'a> {
     clock: &'a ManualClock,
     id: u64,

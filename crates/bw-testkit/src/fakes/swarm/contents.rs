@@ -8,8 +8,7 @@ use sha1::{Digest, Sha1};
 
 const BLOCK: usize = 16 * 1024;
 
-/// Each file's bytes, in the torrent's order; empty for a file that is not
-/// written. Panics when the contents do not fit the files or their hashes.
+/// Panics when the contents do not fit the files or their hashes.
 pub(super) fn files_of(torrent: &Metainfo, contents: &[Vec<u8>]) -> Vec<Vec<u8>> {
     let mut contents = contents.iter();
     let files: Vec<Vec<u8>> = torrent

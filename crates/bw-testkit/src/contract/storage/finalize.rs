@@ -1,5 +1,3 @@
-//! `finalize` follows the conflict policy, and never replaces a file.
-
 use std::path::Path;
 
 use bw_core::path::{ConflictPolicy, TargetPath, numbered};

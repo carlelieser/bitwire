@@ -1,6 +1,3 @@
-//! Joining: with every part, holding every piece, holding some, joining
-//! again, and joining for metadata by every hash or by v1's alone.
-
 use std::sync::Arc;
 
 use bw_core::path::PartHandle;
@@ -61,7 +58,6 @@ async fn holding_every_piece_finishes_without_fetching(suite: &Suite<'_>) {
     assert!(trial.storage.writes().is_empty(), "a complete job wrote");
 }
 
-/// The first half of the pieces, written into the parts.
 async fn write_first_half(trial: &Trial<'_>, parts: &[Option<PartHandle>]) -> PieceSet {
     let torrent = trial.suite.torrent();
     let mut have = PieceSet::empty(trial.suite.piece_count());

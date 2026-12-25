@@ -17,19 +17,14 @@ const START_WALL: i64 = 1_700_000_000;
 /// clock ends the test's process instead, so it fails.
 const SPINNING_READS: u64 = 20_000_000;
 
-/// Tokio's clock, for tests that run with time paused: it moves only when
-/// every task waits, straight to the next timer. Reports each sleep that
-/// ends, so a test waiting on the engine looks again whenever one of the
-/// engine's timers fires.
+/// Tokio's paused clock, reporting each sleep that ends so a test waiting
+/// on the engine looks again whenever a timer fires.
 #[derive(Debug)]
 pub struct PausedClock {
     origin: tokio::time::Instant,
-    /// A wall time that moves only when set, when there is one.
     set_wall: Option<AtomicI64>,
     woke: Changes,
-    /// How often the clock was read.
     reads: AtomicU64,
-    /// The paused instant of the latest read, and the reads at it.
     standing: Mutex<(tokio::time::Instant, u64)>,
 }
 
@@ -60,7 +55,6 @@ impl PausedClock {
         wall.store(seconds, Ordering::SeqCst);
     }
 
-    /// Sees every sleep that ends after this call.
     pub fn woke(&self) -> watch::Receiver<u64> {
         self.woke.subscribe()
     }
@@ -71,13 +65,10 @@ impl PausedClock {
         self.reads.load(Ordering::SeqCst)
     }
 
-    /// Reports a sleep that a clock wrapping this one ended.
     pub fn report_wake(&self) {
         self.woke.report();
     }
 
-    /// Counts a read at `now`, ending the process once a task looks never
-    /// to wait (see [`SPINNING_READS`]).
     fn count_read(&self, now: tokio::time::Instant) {
         self.reads.fetch_add(1, Ordering::SeqCst);
         let mut standing = self.standing.lock().expect("clock lock");

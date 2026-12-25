@@ -1,6 +1,5 @@
-//! The fault server over a raw TCP client, so its faults are observed
-//! exactly as sent. Timed faults wait on a manual clock the test moves once
-//! the server sleeps on it.
+//! Timed faults wait on a manual clock the test moves once the server
+//! sleeps on it.
 
 use std::sync::Arc;
 use std::time::Duration;

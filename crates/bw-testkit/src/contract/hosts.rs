@@ -1,6 +1,3 @@
-//! `StatePort` host profiles: what was learned about a host reads back, and
-//! a later profile replaces it.
-
 use bw_core::ports::{HostProfile, StatePort, StateWrite};
 use bw_core::time::Timestamp;
 

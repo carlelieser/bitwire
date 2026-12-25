@@ -2,7 +2,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use bw_core::ports::NetEnvPort;
 
-/// A network that is up and unmetered until a test says otherwise.
 #[derive(Debug)]
 pub struct FakeNetEnv {
     is_online: AtomicBool,

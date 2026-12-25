@@ -1,8 +1,8 @@
 //! A torrent with two stored pieces. A slot is named when its piece is
-//! first written (A-92): a stored piece whose peers stall holds its named
-//! slot and blocks no other, so the next stored piece is named, verified,
-//! and made durable while it waits. And bytes past the counted entries
-//! are written over by the next entry, never read.
+//! first written, so a stored piece whose peers stall holds its named slot
+//! and blocks no other: the next stored piece is named, verified, and made
+//! durable while it waits. Bytes past the counted entries are written over
+//! by the next entry, never read.
 
 use std::sync::Arc;
 
@@ -42,8 +42,6 @@ async fn new_store(storage: &dyn StoragePort, torrent: &Metainfo) -> PartHandle 
     store
 }
 
-/// The torrent of three files, seeded so that the peers of `stalls`
-/// stall.
 fn seed(swarm: &FakeSwarm, stalls: Vec<u32>) -> Arc<Metainfo> {
     let [a, b, c] = <[Vec<u8>; 3]>::try_from(contents()).expect("three files");
     let builder = TorrentBuilder::new("t", Version::V1)

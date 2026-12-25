@@ -1,9 +1,4 @@
-//! `prepare_beneath` and `create_part` open a part beneath a folder and
-//! never through a link: a name that climbs out fails with `NotFound`, and
-//! a link at a folder on the way or at the part's own name fails with
-//! `PermissionDenied`, wherever it points, and leaves nothing outside and
-//! nothing written through it (A-67). The folder itself may be a link
-//! (A-70). A link at a folder's name is never removed as a folder (A-113).
+//! The folder itself may be a link, but no link beneath it is followed.
 
 use std::path::Path;
 
@@ -11,21 +6,15 @@ use bw_core::path::{ConflictPolicy, TargetPath};
 use bw_core::ports::{Beneath, Preallocate, StorageErrorKind, StoragePort};
 use bytes::Bytes;
 
-/// Where the cases run, and how they make links there.
 pub struct Sandbox<'a> {
-    /// An existing empty folder the parts open beneath.
     pub root: &'a Path,
     /// A folder outside `root`, which no case may reach.
     pub outside: &'a Path,
-    /// Makes a link to a folder at its first path pointing to its second,
-    /// which is read from the link's folder when relative.
     pub link_folder: &'a dyn Fn(&Path, &Path),
-    /// Makes a link to a file the same way; `Err` says why the system
-    /// would not, and the cases that need one report they were skipped.
+    /// `Err` says why the system would not; cases that need it are skipped.
     pub link_file: &'a dyn Fn(&Path, &Path) -> Result<(), String>,
 }
 
-/// Runs every case in `sandbox`.
 pub async fn run(storage: &dyn StoragePort, sandbox: &Sandbox<'_>) {
     a_part_opens_beneath_its_folder(storage, sandbox.root).await;
     a_name_that_climbs_out_is_refused(storage, sandbox).await;
@@ -67,7 +56,6 @@ async fn a_part_opens_beneath_its_folder(storage: &dyn StoragePort, root: &Path)
     assert_eq!(read_back(storage, root, "tree/deep/a.bin").await, b"DEEP");
 }
 
-/// Nothing is there, nor a part, at `name` in `folder`.
 async fn assert_untouched(storage: &dyn StoragePort, folder: &Path, name: &str) {
     let file = TargetPath::new(folder.join(name)).expect("absolute");
     assert_eq!(storage.exists(&file).await, Ok(false), "{name} was made");
@@ -75,7 +63,6 @@ async fn assert_untouched(storage: &dyn StoragePort, folder: &Path, name: &str) 
     assert_eq!(part, None, "a part of {name} was made");
 }
 
-/// What opening and creating the part of `placed` beneath `root` fail with.
 async fn refusals(storage: &dyn StoragePort, root: &Path, placed: &str) -> [Option<StorageErrorKind>; 2] {
     let file = Beneath::new(root, placed);
     let opened = storage.prepare_beneath(&file, Some(4), Preallocate::Auto).await;

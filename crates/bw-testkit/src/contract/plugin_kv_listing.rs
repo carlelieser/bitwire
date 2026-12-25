@@ -1,8 +1,5 @@
-//! `PluginStatePort` key listings page through a store: keys of a prefix
-//! in byte order after a key, at most a limit of them and no more key
-//! bytes than a reply carries, an empty page at the end. Another plugin's
-//! keys sort among them throughout, so a page that reaches past its
-//! plugin or its prefix fails.
+//! Another plugin's keys sort among them throughout, so a page that
+//! reaches past its plugin or its prefix fails.
 
 use std::collections::BTreeSet;
 
@@ -28,7 +25,6 @@ async fn page(state: &dyn PluginStatePort, prefix: &str, after: Option<&str>, li
     state.kv_keys(&listing, NOW).await.expect("keys")
 }
 
-/// Every page of `prefix` at `limit`, until the empty one.
 async fn pages(state: &dyn PluginStatePort, prefix: &str, limit: u32) -> Vec<Vec<String>> {
     let mut pages = Vec::new();
     let mut after: Option<String> = None;

@@ -20,8 +20,6 @@ pub(super) struct MemoryLog {
 }
 
 impl MemoryLog {
-    /// Appends, or merges into the job's newest entry when `entry` repeats
-    /// it, then drops the oldest rows past the bounds.
     pub fn append(&mut self, job: JobId, entry: LogEntry) {
         let newest = self.newest(job);
         let merged = newest.and_then(|at| self.entries[at].1.entry.merged(&entry));
@@ -37,8 +35,6 @@ impl MemoryLog {
         self.trim(job);
     }
 
-    /// Puts back entries with their `seq`, then drops the oldest rows past
-    /// the bounds.
     pub fn put(&mut self, job: JobId, entries: Vec<LoggedEntry>) {
         if entries.is_empty() {
             return;
@@ -52,7 +48,6 @@ impl MemoryLog {
         self.trim(job);
     }
 
-    /// Where the job's newest entry is.
     fn newest(&self, job: JobId) -> Option<usize> {
         if !self.counts.contains_key(&job) {
             return None;
@@ -68,8 +63,6 @@ impl MemoryLog {
         }
     }
 
-    /// Keeps the job's newest [`ENTRIES_PER_JOB`], then the newest
-    /// [`ENTRIES_KEPT`] of all.
     fn trim(&mut self, job: JobId) {
         let of_job = self.counts.get(&job).copied().unwrap_or(0);
         let mut excess = of_job.saturating_sub(bound(ENTRIES_PER_JOB));

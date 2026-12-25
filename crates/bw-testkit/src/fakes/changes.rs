@@ -16,7 +16,6 @@ impl Changes {
         self.0.send_modify(|count| *count += 1);
     }
 
-    /// A receiver that sees every change reported after this call.
     pub fn subscribe(&self) -> watch::Receiver<u64> {
         self.0.subscribe()
     }

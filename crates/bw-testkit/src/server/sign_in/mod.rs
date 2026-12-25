@@ -1,8 +1,6 @@
-//! A path that asks for a sign-in before serving it: Basic, Digest (RFC
-//! 7616, with `qop=auth` or as a server of RFC 2069 without it, and the
-//! `-sess` forms), or Bearer. A Digest nonce answers a set number of
-//! requests, each with a count it has not seen; past that, the server
-//! names a new nonce and calls the old one stale.
+//! A Digest nonce answers a set number of requests, each with a count it
+//! has not seen; past that, the server names a new nonce and calls the old
+//! one stale.
 
 use std::collections::HashSet;
 
@@ -13,7 +11,6 @@ use base64::engine::general_purpose::STANDARD;
 
 use self::digest::{Answer, OPAQUE};
 
-/// A way the server asks to be signed in to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Scheme {
     Basic,
@@ -24,16 +21,13 @@ pub enum Scheme {
     Bearer,
 }
 
-/// What a protected path asks for and takes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SignIn {
     pub realm: String,
-    /// The challenges offered, in order, each on a line of its own.
     pub schemes: Vec<Scheme>,
     pub user_name: String,
     pub password: String,
     pub token: String,
-    /// How many requests one Digest nonce answers; `None` for no limit.
     pub nonce_uses: Option<u32>,
     /// How many right Digest answers are refused first, each with a new
     /// nonce and the old one called stale, as when it expired on the way.
@@ -44,8 +38,7 @@ pub struct SignIn {
 }
 
 impl SignIn {
-    /// Offers `schemes` for the user `user` with password `secret`, which
-    /// is also the bearer token.
+    /// The password is also the bearer token.
     pub fn new(schemes: &[Scheme], user: &str, secret: &str) -> Self {
         Self {
             realm: "files@example.test".to_owned(),
@@ -60,7 +53,6 @@ impl SignIn {
     }
 }
 
-/// A protected path's sign-in and the state of its Digest nonce.
 #[derive(Debug)]
 pub(super) struct Guard {
     sign_in: SignIn,
@@ -73,16 +65,12 @@ pub(super) struct Guard {
     session_cnonce: Option<String>,
 }
 
-/// What the server does with a request to a protected path.
 pub(super) enum Verdict {
     Pass,
-    /// Answer `401` with these `WWW-Authenticate` lines.
     Challenge(Vec<String>),
 }
 
 impl Guard {
-    /// The `WWW-Authenticate` lines to answer `401` with, when the request
-    /// with `authorization` for `target` is not signed in.
     pub(super) fn turns_away(&mut self, authorization: Option<&str>, target: &str) -> Option<Vec<String>> {
         match self.check(authorization, target) {
             Verdict::Challenge(lines) => Some(lines),
@@ -101,7 +89,6 @@ impl Guard {
         }
     }
 
-    /// Lets a request whose `Authorization` signs in through.
     pub fn check(&mut self, authorization: Option<&str>, uri: &str) -> Verdict {
         let Some((scheme, rest)) = authorization.and_then(|value| value.split_once(' ')) else {
             return self.challenge(false);

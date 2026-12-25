@@ -1,6 +1,3 @@
-//! `create_part`: a part is created with its first bytes only where there
-//! is none, and one already there is left as it was.
-
 use std::path::Path;
 
 use bw_core::ports::{Beneath, Preallocate, StorageErrorKind, StoragePort};

@@ -1,5 +1,3 @@
-//! [`JobMatch`] in memory, by the same search words as every store.
-
 use bw_core::id_prefix::distinguishing_length;
 use bw_core::job::JobState;
 use bw_core::ports::{JobCursor, JobMatch, JobOrder, JobPage, JobQuery, JobRecord};
@@ -27,7 +25,6 @@ pub fn matches(job: &JobRecord, filter: &JobMatch) -> bool {
     is_listed && is_kept && is_found
 }
 
-/// The page of `jobs` that `query` reads, in its order.
 pub fn page<'a>(jobs: impl Iterator<Item = &'a JobRecord>, query: &JobQuery) -> Vec<JobRecord> {
     let mut found: Vec<&JobRecord> = jobs
         .filter(|job| query.is_after_cursor(job))
@@ -37,8 +34,6 @@ pub fn page<'a>(jobs: impl Iterator<Item = &'a JobRecord>, query: &JobQuery) -> 
     found.into_iter().take(query.limit).cloned().collect()
 }
 
-/// The page of `jobs` a list of `query` shows: at most its limit, the
-/// cursor after the last when more follow, and its total when it has one.
 pub fn listed<'a>(jobs: impl Iterator<Item = &'a JobRecord> + Clone, query: &JobQuery) -> JobPage<JobRecord> {
     let one_more = JobQuery {
         limit: query.limit.saturating_add(1),
@@ -55,7 +50,6 @@ pub fn listed<'a>(jobs: impl Iterator<Item = &'a JobRecord> + Clone, query: &Job
     JobPage { items, next, total }
 }
 
-/// `page` with each job as its cursor in `order`.
 pub fn as_ids(page: JobPage<JobRecord>, order: JobOrder) -> JobPage<JobCursor> {
     let items = page
         .items
@@ -69,14 +63,11 @@ pub fn as_ids(page: JobPage<JobRecord>, order: JobOrder) -> JobPage<JobCursor> {
     }
 }
 
-/// How many of `jobs` `filter` matches.
 pub fn count<'a>(jobs: impl Iterator<Item = &'a JobRecord>, filter: &JobMatch) -> u64 {
     let matching = jobs.filter(|job| matches(job, filter));
     u64::try_from(matching.count()).expect("job count fits u64")
 }
 
-/// The length of `id`'s distinguishing prefix among the `stored` ids, from
-/// the closest stored id on each side.
 pub fn id_prefix_length(stored: &[String], id: &str) -> usize {
     let before = stored.iter().filter(|other| other.as_str() < id).max();
     let after = stored.iter().filter(|other| other.as_str() > id).min();

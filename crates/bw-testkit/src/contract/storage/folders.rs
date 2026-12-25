@@ -1,6 +1,3 @@
-//! `remove_dir_if_empty`: a folder goes only once nothing is in it, never
-//! what is in it, and one already gone needs nothing (A-113).
-
 use std::path::Path;
 
 use bw_core::path::{ConflictPolicy, TargetPath};

@@ -1,6 +1,3 @@
-//! BEP 52 hash trees, built whole: every leaf of the padded tree hashed,
-//! every row kept.
-
 use std::collections::BTreeMap;
 
 use sha2::{Digest as _, Sha256};

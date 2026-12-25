@@ -1,9 +1,3 @@
-//! `StatePort` torrent jobs: a torrent and its progress read back exactly,
-//! each needs its job, a later one replaces it but for the torrent's
-//! priorities, a job write leaves them alone, priorities change alone and
-//! only by their own write, they leave with the job, and a torrent job's
-//! own options and seeding read back with its row.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -200,7 +194,6 @@ fn torrent(bytes: &[u8]) -> TorrentRecord {
     }
 }
 
-/// Progress over 13 pieces and three files, `held` of the pieces held.
 fn progress(held: u32) -> TorrentProgress {
     let mut have = PieceSet::empty(13);
     (0..held).step_by(2).for_each(|piece| {

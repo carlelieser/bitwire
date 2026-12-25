@@ -1,6 +1,3 @@
-//! `StatePort`: whether a job is a private download (FEATURES F-7.3) reads
-//! back as it was added, and a later write of the job never changes it.
-
 use bw_core::ports::{StatePort, StateWrite};
 
 use super::state::{MAIN, commit, job, queue};

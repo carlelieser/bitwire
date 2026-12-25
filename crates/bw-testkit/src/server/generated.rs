@@ -6,12 +6,9 @@ use std::ops::Range;
 use bytes::{BufMut, Bytes, BytesMut};
 use sha2::{Digest, Sha256};
 
-/// splitmix64's step.
 const GAMMA: u64 = 0x9e37_79b9_7f4a_7c15;
-/// Bytes hashed at a time by [`Generated::sha256`].
 const DIGEST_CHUNK: u64 = 1 << 20;
 
-/// `len` bytes of seeded content.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Generated {
     pub seed: u64,
@@ -19,7 +16,6 @@ pub struct Generated {
 }
 
 impl Generated {
-    /// The bytes at `range`, cut to the content's length.
     pub fn read(&self, range: Range<u64>) -> Bytes {
         let end = range.end.min(self.len);
         let mut at = range.start.min(end);
@@ -34,7 +30,6 @@ impl Generated {
         bytes.freeze()
     }
 
-    /// The SHA-256 of the whole content, in lower-case hex.
     pub fn sha256(&self) -> String {
         let mut hasher = Sha256::new();
         let mut at = 0;
@@ -51,7 +46,6 @@ impl Generated {
     }
 }
 
-/// The 8 bytes of word `index`: splitmix64's output at that step.
 fn word(seed: u64, index: u64) -> [u8; 8] {
     let mut mixed = seed.wrapping_add(index.wrapping_add(1).wrapping_mul(GAMMA));
     mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);

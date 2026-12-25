@@ -1,7 +1,3 @@
-//! `StatePort` add keys: a key reads back with its job and fingerprint, a
-//! later write of the job keeps it, no second job may take it, and it goes
-//! with its job.
-
 use bw_core::add_key::{AddKey, Fingerprint, HeldKey};
 use bw_core::ports::{StateErrorKind, StatePort, StateWrite};
 
@@ -41,7 +37,6 @@ pub async fn run(state: &dyn StatePort) {
     assert_eq!(read(state, &both).await, [], "it goes with its job");
 }
 
-/// A batch that gives `held`'s key to a second job is refused whole.
 async fn no_second_job_takes_it(state: &dyn StatePort, held: &HeldKey, keys: &[AddKey]) {
     let second = job(881, MAIN, "second.iso", "https://example.com/second.iso");
     let taken = HeldKey {

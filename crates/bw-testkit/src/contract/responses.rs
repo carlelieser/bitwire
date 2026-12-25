@@ -1,7 +1,3 @@
-//! `StatePort` last responses: one reads back exactly, needs its job,
-//! is replaced by a later one, is left alone by a job write, is deleted
-//! alone, and leaves with its job.
-
 use bw_core::ids::JobId;
 use bw_core::ports::{JobRecord, StateErrorKind, StatePort, StateWrite};
 use bw_core::response::ProbeResponse;

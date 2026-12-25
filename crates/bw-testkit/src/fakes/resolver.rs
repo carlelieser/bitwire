@@ -3,7 +3,6 @@ use bw_core::ids::AdapterId;
 use bw_core::locator::{Handles, Locator};
 use bw_core::ports::{Resolution, ResolveError, ResolveRequest, ResolverPort};
 
-/// Answers fixed resolutions for known locators and declines the rest.
 #[derive(Debug, Default)]
 pub struct StaticResolver {
     answers: Vec<(Locator, Resolution)>,

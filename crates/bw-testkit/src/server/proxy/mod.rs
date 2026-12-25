@@ -1,8 +1,5 @@
 //! A proxy on `127.0.0.1` that tunnels every connection to one upstream
-//! address, whatever target it is asked for, and records what it was
-//! asked: HTTP `CONNECT` or a request in absolute form, over TCP or over
-//! TLS, or SOCKS5 without a sign-in. Each target is recorded before its
-//! tunnel opens, and each TLS handshake as it ends.
+//! address, whatever target it is asked for.
 
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
@@ -18,26 +15,21 @@ use super::tls::{self, Handshake};
 
 mod socks;
 
-/// How the proxy is spoken to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProxyProtocol {
     Http,
-    /// HTTP `CONNECT` over TLS, with a certificate for `127.0.0.1`.
     Https,
     Socks5,
 }
 
-/// What the proxy does with each connection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProxyAnswer {
     Tunnel,
     /// `CONNECT` answers this status, such as `407`, and closes.
     Status(u16),
-    /// SOCKS5 accepts none of the client's sign-in methods.
     NoMethod,
     /// SOCKS5 answers this reply code, such as `5` (refused), and closes.
     Reply(u8),
-    /// Reads the request and never answers.
     Silent,
     /// `CONNECT` answers `200` with a header of this many bytes in all,
     /// its blank line included, then tunnels.
@@ -46,20 +38,16 @@ pub enum ProxyAnswer {
     BoundName,
 }
 
-/// A target the proxy was asked for, as the client named it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Asked {
-    /// `CONNECT`'s `host:port`.
     Connect(String),
     /// The URL of a request sent in absolute form, which the proxy passes
     /// on; only a connection's first request is recorded.
     Absolute(String),
-    /// A SOCKS5 name, which the proxy looks up.
     SocksName(String, u16),
     SocksAddress(SocketAddr),
 }
 
-/// A `200` answer whose one header is padded to make it longer.
 const PADDED_HEADER: &str = "HTTP/1.1 200 OK\r\nX-Pad: \r\n\r\n";
 
 /// Stops accepting when dropped.
@@ -112,22 +100,18 @@ impl FakeProxy {
         self.address
     }
 
-    /// The CA an `https` proxy's certificate chains to.
     pub fn root_certificate(&self) -> Option<CertificateDer<'static>> {
         self.root.clone()
     }
 
-    /// The TLS handshake of each connection to an `https` proxy, in order.
     pub fn handshakes(&self) -> Vec<Handshake> {
         self.handshakes.lock().expect("handshakes lock").clone()
     }
 
-    /// Every target asked for so far, in order.
     pub fn asked(&self) -> Vec<Asked> {
         self.asked.borrow().clone()
     }
 
-    /// Waits until `count` targets were asked for.
     pub async fn asked_at_least(&self, count: usize) {
         let mut asked = self.asked.subscribe();
         let seen = asked.wait_for(|asked| asked.len() >= count).await;
@@ -166,8 +150,6 @@ async fn accept_loop(
     }
 }
 
-/// `CONNECT`, or the first request of a connection in absolute form,
-/// which is passed on to the upstream as it came.
 async fn connect<S: AsyncRead + AsyncWrite + Unpin>(stream: S, setup: Setup) {
     let mut reader = BufReader::new(stream);
     let Some(head) = read_head(&mut reader).await else {
@@ -201,7 +183,6 @@ async fn connect<S: AsyncRead + AsyncWrite + Unpin>(stream: S, setup: Setup) {
     }
 }
 
-/// The request line and headers, through the blank line that ends them.
 async fn read_head<S: AsyncRead + Unpin>(reader: &mut BufReader<S>) -> Option<String> {
     let mut head = String::new();
     while !head.ends_with("\r\n\r\n") {

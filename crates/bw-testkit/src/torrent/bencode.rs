@@ -20,7 +20,6 @@ impl Bencode {
         output
     }
 
-    /// The entry `key` of a dictionary, to change in place.
     pub fn entry(&mut self, key: &str) -> Option<&mut Self> {
         match self {
             Self::Dict(entries) => entries.get_mut(key.as_bytes()),

@@ -21,7 +21,6 @@ const FRAME_LEN: usize = 1024;
 /// Bytes per frame of a generated body: a full TLS record.
 const GENERATED_FRAME_LEN: usize = 16 * 1024;
 
-/// The bytes a response body sends: held, or made from a seed as sent.
 pub(super) enum Source {
     Stored(Bytes),
     Generated {
@@ -56,11 +55,9 @@ impl Source {
     }
 }
 
-/// How one response body goes out: its fault, and the rate cap.
 pub(super) struct Sending {
     pub fault: Option<Fault>,
     pub rate: Option<u64>,
-    /// The response's content digests are of other bytes.
     pub is_digest_wrong: bool,
     pub wire: Wire,
 }
@@ -94,11 +91,8 @@ struct Frames {
     body: Source,
     at: usize,
     cut: Option<usize>,
-    /// The fault at the cut has been applied.
     is_cut: bool,
-    /// The gate of a held body has opened for good.
     is_open: bool,
-    /// Bytes of the last frame the pace has not yet waited for.
     owed: usize,
     pace: Pace,
     fault: Option<Fault>,
@@ -126,8 +120,6 @@ impl Frames {
         Some((Ok(frame), self))
     }
 
-    /// Stalls on the clock, or drops once what was sent has been flushed to
-    /// the socket; returns the error that ends a dropped body.
     async fn misbehave(&mut self) -> Option<io::Error> {
         match &self.fault {
             Some(Fault::StallAfter { pause, .. }) => {
@@ -142,7 +134,6 @@ impl Frames {
         }
     }
 
-    /// After the cut, a held body lets each frame through only as the gate does.
     async fn wait_at_gate(&mut self) {
         let Some(Fault::Held { gate, .. }) = &self.fault else {
             return;
@@ -167,8 +158,6 @@ impl Frames {
     }
 }
 
-/// Holds a body to its rate cap: each frame waits until the bytes sent so
-/// far are no ahead of `rate` per second since the first.
 struct Pace {
     rate: Option<u64>,
     wire: Wire,

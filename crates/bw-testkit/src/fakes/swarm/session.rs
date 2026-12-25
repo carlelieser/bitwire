@@ -1,14 +1,3 @@
-//! One fake session: each event is one step, taken when it is asked for.
-//! Metadata first when the job has none, then a piece a stand-in peer
-//! asked for, else one piece fetched per event, best priority and lowest
-//! index first, each followed by its stats; then `Finished`, then uploads
-//! while the script has any. A rate of 0 holds that direction, and each
-//! event then is stats; a session with nothing else to report sends stats
-//! each second of its clock. A session finds peers of its own (DHT, PEX,
-//! LSD) only once allowed and while its torrent is not known to be
-//! private, from the job's torrent or the metadata it delivered; else it
-//! moves only once it was given peers.
-
 use std::collections::HashSet;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -27,7 +16,6 @@ use super::{FakeSwarm, Records, Seeded, Told, lock};
 
 pub(crate) type Rates = (Option<u64>, Option<u64>);
 
-/// What a session is joined to.
 pub(crate) struct Context {
     pub seeded: Arc<Seeded>,
     pub storage: Arc<dyn StoragePort>,
@@ -35,7 +23,6 @@ pub(crate) struct Context {
     pub clock: Arc<dyn ClockPort>,
 }
 
-/// What the core told the session since it joined.
 pub(super) struct Settings {
     pub priorities: Vec<FilePriority>,
     pub rates: Rates,
@@ -46,23 +33,17 @@ pub(super) struct Settings {
 pub(crate) struct FakeSession {
     pub(super) job: SwarmJob,
     pub(super) context: Context,
-    /// The part store's slots, once read from its header.
     pub(super) slots: Option<SlotTable>,
     pub(super) settings: Mutex<Settings>,
     pub(super) corrupted: HashSet<u32>,
     pub(super) in_flight: Option<Fetch>,
-    /// Pieces whose fetch stalled, left unfinished.
     pub(super) stalled: HashSet<u32>,
-    /// An event to send before any other.
     pub(super) pending: Option<SwarmEvent>,
-    /// A piece reported verified whose parts are still to be flushed.
     pub(super) durable_due: Option<u32>,
     pub(super) stats: SwarmStats,
     pub(super) verified: u32,
     pub(super) has_stats_due: bool,
     has_metadata: bool,
-    /// The torrent is private, as the job's torrent or the metadata this
-    /// session delivered says.
     is_private: bool,
     has_finished: bool,
     pub(super) has_failed: bool,
@@ -151,8 +132,6 @@ impl FakeSession {
         self.upload()
     }
 
-    /// Whether the session has peers: ones it was given, or ones it finds
-    /// itself once allowed, for a torrent not known to be private.
     fn can_reach_peers(&self) -> bool {
         let (has_peers, is_allowed) = {
             let settings = self.settings();
@@ -193,7 +172,6 @@ impl FakeSession {
         Some(SwarmEvent::Failed(failure.into()))
     }
 
-    /// The piece in flight, else the best one wanted.
     fn next_piece(&self, torrent: &Metainfo) -> Option<u32> {
         match &self.in_flight {
             Some(fetch) => Some(fetch.piece),
@@ -208,7 +186,6 @@ impl FakeSession {
         self.fetch(torrent, piece).await
     }
 
-    /// Stats of a session a rate of 0 holds.
     pub(super) fn held(&mut self) -> SwarmEvent {
         self.stats.download_rate = 0;
         self.stats.upload_rate = 0;

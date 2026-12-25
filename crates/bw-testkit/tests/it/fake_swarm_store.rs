@@ -1,8 +1,7 @@
 //! The fake swarm's part store across a crash: a slot whose name was not
-//! yet flushed holds none of its piece's bytes and is taken again (A-43);
-//! a store cut short in its creation is new or damaged, never anything
-//! else (A-89); and a header that lost a verified piece fails as
-//! `internal`.
+//! yet flushed holds none of its piece's bytes and is taken again; a store
+//! cut short in its creation is new or damaged, never anything else; and a
+//! header that lost a verified piece fails as `internal`.
 
 use bw_core::ports::{StoragePort as _, SwarmEvent};
 use bw_core::torrent::PartStoreLayout;
@@ -72,8 +71,6 @@ fn a_crash_while_a_slot_is_named_leaves_it_empty_and_takes_it_again() {
     }
 }
 
-/// After a crash in `window`, the slot is not counted and holds none of
-/// piece 2's bytes, and piece 2 is fetched again into it.
 async fn refetches_after(run: &Run, window: Window) {
     crash_while_naming(run, window).await;
     let store = run.store().await;

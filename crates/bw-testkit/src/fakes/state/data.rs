@@ -1,5 +1,3 @@
-//! [`super::MemoryState`]'s records, and how a write changes them.
-
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
@@ -30,9 +28,7 @@ pub(super) struct Data {
     pub(super) torrents: HashMap<JobId, TorrentRecord>,
     pub(super) progress: HashMap<JobId, TorrentProgress>,
     pub(super) log: MemoryLog,
-    /// File work removals owe, by job, with how many times it was refused.
     pub(super) removal_work: BTreeMap<JobId, (u32, RemovalWork)>,
-    /// The add key each job holds that has one, by key.
     pub(super) add_keys: BTreeMap<AddKey, (JobId, Fingerprint)>,
 }
 
@@ -144,7 +140,6 @@ impl Data {
         Ok(())
     }
 
-    /// A stored torrent keeps its priorities.
     fn put_torrent(&mut self, job: JobId, mut torrent: TorrentRecord) -> Result<(), StateError> {
         self.has_job(job)?;
         if let Some(stored) = self.torrents.remove(&job) {

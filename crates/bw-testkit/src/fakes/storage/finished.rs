@@ -1,7 +1,5 @@
-//! Finished files opened to read, as a seeding torrent opens them. The
-//! fake holds no links or special files, and reports every file as last
-//! changed at the Unix epoch, so only its identity, new at each put,
-//! tells a replaced file from the one it replaced.
+//! Every file reports the Unix epoch as last changed, so only its
+//! identity, new at each put, tells a replaced file from the one before.
 
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -33,7 +31,6 @@ impl State {
         })
     }
 
-    /// Puts `data` at `path` as a new file, with an identity of its own.
     pub(super) fn put_file(&mut self, path: PathBuf, data: Vec<u8>) {
         self.puts += 1;
         self.identities.insert(path.clone(), self.puts);
@@ -64,7 +61,6 @@ impl State {
         Ok(PartHandle::new(self.next_part))
     }
 
-    /// Refuses `operation` on a finished file's handle, which only reads.
     pub(super) fn refuse_finished(
         &self,
         part: &PartHandle,

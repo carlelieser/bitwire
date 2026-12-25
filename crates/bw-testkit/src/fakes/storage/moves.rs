@@ -1,6 +1,3 @@
-//! `relocate` and `discard`: a closed part moved to another target, and a
-//! part deleted, as a volume does them.
-
 use std::path::Path;
 
 use bw_core::path::PartHandle;

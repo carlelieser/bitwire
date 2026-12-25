@@ -1,8 +1,6 @@
-//! The plugin host's fixture plugin, `bw-plugin-host/fixtures/resolver`:
-//! a resolver written in Rust and built for `wasm32-wasip2` by the
-//! toolchain running the tests, the first time a test asks for it. It is
-//! built into `target/plugin-fixture`, where later runs find it built;
-//! nothing built is committed.
+//! The plugin host's fixture plugin, built for `wasm32-wasip2` the first
+//! time a test asks for it, into `target/plugin-fixture`; nothing built is
+//! committed.
 
 use std::path::Path;
 use std::process::Command;
@@ -24,7 +22,6 @@ impl Profile {
     }
 }
 
-/// The fixture's component, built with `profile`.
 pub fn component(profile: Profile) -> Vec<u8> {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let target = crates.join("../target/plugin-fixture");

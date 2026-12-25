@@ -1,6 +1,3 @@
-//! `StoragePort`: bytes written at any offset read back unchanged, finalize
-//! follows the conflict policy, and discarded parts are gone.
-
 use std::path::Path;
 
 use bw_core::path::{ConflictPolicy, PartHandle, TargetPath};
@@ -14,7 +11,7 @@ mod finished;
 mod folders;
 mod trash;
 
-/// Runs the suite with targets under `root`, an existing empty directory.
+/// `root` must be an existing empty directory.
 pub async fn run(storage: &dyn StoragePort, root: &Path) {
     out_of_order_writes_read_back(storage, root).await;
     a_part_s_size_is_the_end_of_its_furthest_write(storage, root).await;

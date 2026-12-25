@@ -1,7 +1,3 @@
-//! `StatePort::job_counts` counts each state, queue, and category as
-//! `count_jobs` counts the jobs of its filter, follows commits, and
-//! `jobs_with_inputs` finds the jobs of the links it is given.
-
 use bw_core::checksum::{Checksum, ChecksumOrigin};
 use bw_core::ids::QueueId;
 use bw_core::job::{JobState, PauseReason, State};
@@ -13,7 +9,7 @@ use super::state::{commit, job, queue};
 const COUNTED: QueueId = QueueId::from_parts(9, 1);
 const ASIDE: QueueId = QueueId::from_parts(9, 2);
 
-/// Runs the suite; no other suite uses its queues or categories.
+/// No other suite uses its queues or categories.
 pub async fn run(state: &dyn StatePort) {
     counts_agree_with_counting_each_filter(state).await;
     counts_follow_commits(state).await;
@@ -184,8 +180,6 @@ async fn inputs_find_their_jobs_in_list_order(state: &dyn StatePort) {
 
 const SHARED: &str = "https://example.com/shared";
 
-/// Two jobs of one link, the later added first, and a third of another;
-/// returns them as the store reads them back.
 async fn held_by_link(state: &dyn StatePort) -> [JobRecord; 3] {
     let mut late = job(9_012, COUNTED, "late", SHARED);
     late.position = 3;

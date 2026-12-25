@@ -18,7 +18,6 @@ const PRIME: u64 = 0x0100_0000_01b3;
 const OFFSET_BASIS_32: u32 = 0x811c_9dc5;
 const PRIME_32: u32 = 0x0100_0193;
 
-/// Computes FNV-1a and supports no signature scheme.
 #[derive(Debug)]
 pub struct FnvVerifier {
     algorithms: Vec<Algorithm>,

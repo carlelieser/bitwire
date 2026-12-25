@@ -33,22 +33,18 @@ pub struct MemoryState {
     commits: Changes,
     checksum_writes: AtomicUsize,
     job_list_reads: AtomicUsize,
-    /// Writes that land just after the next listing read.
     after_list: Mutex<Vec<StateWrite>>,
 }
 
 impl MemoryState {
-    /// Sees every commit that succeeds after this call.
     pub fn commits(&self) -> watch::Receiver<u64> {
         self.commits.subscribe()
     }
 
-    /// How many `PutChecksums` writes committed.
     pub fn checksum_writes(&self) -> usize {
         self.checksum_writes.load(Ordering::SeqCst)
     }
 
-    /// How many reads of several jobs, `jobs` or `find_jobs`, were made.
     pub fn job_list_reads(&self) -> usize {
         self.job_list_reads.load(Ordering::SeqCst)
     }

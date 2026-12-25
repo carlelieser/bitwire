@@ -9,7 +9,6 @@ use bw_core::job::State;
 use bw_core::ports::{Ageing, HistoryCut, HistoryEntry, JobRecord};
 use bw_core::time::Timestamp;
 
-/// The complete jobs of `jobs` that `cut` picks, oldest first.
 pub(super) fn history(jobs: &HashMap<JobId, Arc<JobRecord>>, cut: HistoryCut) -> Vec<HistoryEntry> {
     let mut placed: Vec<HistoryEntry> = jobs.values().filter_map(|job| entry(job)).collect();
     match cut {
@@ -30,7 +29,6 @@ pub(super) fn history(jobs: &HashMap<JobId, Arc<JobRecord>>, cut: HistoryCut) ->
     placed
 }
 
-/// The latest believed time a complete job of `jobs` started to age at.
 pub(super) fn latest_ageing_start(jobs: &HashMap<JobId, Arc<JobRecord>>) -> Option<Timestamp> {
     let is_complete = |job: &&Arc<JobRecord>| job.state == State::Complete;
     jobs.values()
@@ -39,9 +37,6 @@ pub(super) fn latest_ageing_start(jobs: &HashMap<JobId, Arc<JobRecord>>) -> Opti
         .max()
 }
 
-/// Starts at most `limit` of the complete jobs of `jobs` not yet ageing
-/// that `ageing` takes ageing, at its time or their completion time where
-/// that is later, noting its time as the one believed.
 pub(super) fn start_ageing(jobs: &mut HashMap<JobId, Arc<JobRecord>>, ageing: Ageing, limit: u32) -> u64 {
     let is_taken = |entry: HistoryEntry| entry.ages_from.is_none() && entry.completion <= ageing.through;
     let mut taken: Vec<JobId> = jobs

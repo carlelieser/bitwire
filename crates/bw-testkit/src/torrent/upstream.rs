@@ -5,15 +5,11 @@
 //! BSD-3-Clause licence (`fixtures/libtorrent/LICENSE`). The hashes are
 //! those `test/test_torrent_info.cpp` of the same commit expects.
 
-/// A vector: the torrent's bytes and what libtorrent says of it.
 pub struct Upstream {
     pub name: &'static str,
     pub bytes: &'static [u8],
-    /// The v1 info hash, where libtorrent's tests state one.
     pub v1: Option<&'static str>,
-    /// The v2 info hash, where libtorrent's tests state one.
     pub v2: Option<&'static str>,
-    /// The `pieces root` of its one file, where libtorrent's tests state one.
     pub root: Option<&'static str>,
 }
 
@@ -27,7 +23,6 @@ pub const INVALID_NAME_2: Upstream = Upstream {
     root: None,
 };
 
-/// A hybrid torrent of one 64 KiB file of zeros, `test64K`, in one piece.
 pub const HYBRID_ONE_PIECE: Upstream = Upstream {
     name: "v2.torrent",
     bytes: include_bytes!("../../fixtures/libtorrent/v2.torrent"),
@@ -36,7 +31,6 @@ pub const HYBRID_ONE_PIECE: Upstream = Upstream {
     root: Some("60aae9c7b428f87e0713e88229e18f0adf12cd7b22a0dd8a92bb2485eb7af242"),
 };
 
-/// A hybrid torrent of one 1 MiB file of zeros, `test1MB`, in 64 KiB pieces.
 pub const HYBRID_MANY_PIECES: Upstream = Upstream {
     name: "v2_multipiece_file.torrent",
     bytes: include_bytes!("../../fixtures/libtorrent/v2_multipiece_file.torrent"),
@@ -45,7 +39,6 @@ pub const HYBRID_MANY_PIECES: Upstream = Upstream {
     root: Some("515ea9181744b817744ded9d2e8e9dc6a8450c0b0c52e24b5077f302ffbd9008"),
 };
 
-/// The same file as a v2-only torrent.
 pub const V2_ONLY: Upstream = Upstream {
     name: "v2_only.torrent",
     bytes: include_bytes!("../../fixtures/libtorrent/v2_only.torrent"),

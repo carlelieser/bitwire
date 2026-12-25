@@ -1,6 +1,3 @@
-//! `VerifyPort`: every advertised algorithm hashes deterministically
-//! however the input is split, and unknown algorithms are refused.
-
 use bw_core::checksum::{Algorithm, Digest};
 use bw_core::ports::{VerifyError, VerifyPort};
 

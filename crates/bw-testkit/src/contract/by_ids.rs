@@ -1,7 +1,3 @@
-//! `StatePort` reads of many jobs named by id: the jobs that exist come
-//! back in the order asked, with their checksums, past any limit on one
-//! statement, and with what the store keeps beside their rows.
-
 use std::sync::Arc;
 
 use bw_core::checksum::{Checksum, ChecksumOrigin};
@@ -87,8 +83,6 @@ async fn belongings_come_back_whole(state: &dyn StatePort) {
     commit(state, deletes.into()).await;
 }
 
-/// `owner` with `part`, its map, a request context, a last response, one
-/// log entry, and a torrent with its progress.
 fn kept_by(owner: &JobRecord, part: &ResourceRecord) -> Vec<StateWrite> {
     vec![
         StateWrite::put_job(owner.clone()),

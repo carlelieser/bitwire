@@ -1,5 +1,3 @@
-//! Accepting connections and counting what the server has open.
-
 use std::sync::Arc;
 
 use hyper::service::service_fn;
@@ -55,7 +53,6 @@ where
         .await;
 }
 
-/// Counts a connection or a response as open until dropped.
 pub(super) struct Open {
     state: State,
     is_connection: bool,
