@@ -1800,7 +1800,8 @@ connects with the `capture` scope.
 The data folder, `rpc.token` and `rpc.endpoint` are set owner-only at creation,
 repaired at start, never loosened (`bw-private`). On Unix the folder is made
 with mode `0700` and each file with `0600`, given to the call that makes it, so
-the umask can only take bits away. On Windows each is made with a security
+the umask can only take bits away; the folder is then set to `0700` exactly,
+whatever the umask took, and read back. On Windows each is made with a security
 descriptor, given to `CreateDirectoryW` or `CreateFileW`, whose owner is the
 user (`O:<user SID>`), so an elevated run, whose objects may otherwise be
 owned by the Administrators group, still makes them the user's; and whose
@@ -1810,8 +1811,11 @@ folder inherit those two entries. Paths given to those calls are made
 absolute, their separators, `.` and `..` resolved, then prefixed `\\?\` (a
 drive) or `\\?\UNC\` (a share), so a data folder deeper than 260 characters is
 made the same way. Both files are made anew at every engine start, an earlier
-one removed first, never opened in place. A folder made above the data folder
-gets the system's defaults.
+one removed first, never opened in place. On Unix a folder missing above the
+data folder is made `0755`, whatever the umask, and read back, so a umask of
+`002` does not leave it open to the group; on Windows it gets the system's
+defaults. Only the engine makes the data folder: the app keeps its own files
+in it only once it is there, and makes no folder above it.
 
 At every start the engine checks a data folder that is already there. A path
 that ends in a link (or, on Windows, a junction) owned by another user is
@@ -1819,11 +1823,18 @@ refused, whatever it names; one with no owner gets the drive refusal. Any other
 link is resolved once, and the folder it names is the one checked; the engine
 uses that resolved path from then on, for the data folder and for the config
 folder when that is the data folder (every `--data-dir`, and macOS by default),
-so a link re-pointed after the check is not followed. On Unix every folder
-above it, up to the root, must be the user's or root's and closed to the
-group's and others' writes unless it is sticky (as `/tmp`), so nobody else can
-rename the data folder or put another in its place while the engine runs;
-otherwise the start is refused. Then the folder itself:
+so a link re-pointed after the check is not followed; `config.toml` there is
+read by that path too. On Unix every folder above it, up to the root, must be
+the user's or root's and closed to the group's and others' writes unless it is
+sticky (as `/tmp`), so nobody else can rename the data folder or put another
+in its place while the engine runs; otherwise the start is refused. The folders
+already above it are checked before anything is made, so a refused start makes
+no folder under one others could change. A group may write without making the
+folder others' only when it is the user's own private group, as a umask of
+`002` expects: the folder is the user's, its group is the user's primary
+group, that group is named as the user is, and it lists no member but the user
+(read with `getpwuid_r` and `getgrgid_r`; a lookup that fails counts as
+another group). Then the folder itself:
 
 - Another user's: the engine does not start, and changes nothing. On Unix the
   owner is read even from a folder the user may not open. On Windows reading
@@ -1831,11 +1842,15 @@ otherwise the start is refused. Then the folder itself:
   folder the user cannot read gets the repair refusal, with the system's
   reason.
 - No owner at all (on Windows, likely FAT32 or exFAT): the drive refusal below.
-- The user's, and others could WRITE in it (Unix: the group's or others' write
-  bit; Windows: an allowing entry with any right to change it or what it will
-  hold, for anyone but the user, SYSTEM, Administrators and the owner and
-  creator-owner entries; rights it cannot read count as write): refused, and
-  left as it is, never repaired, as what it holds may be theirs.
+- The user's, and others could WRITE in it (Unix: others' write bit, or the
+  group's unless it is the user's own private group, above; Windows: no access
+  list at all (`NO_ACCESS_CONTROL`), or an allowing entry with any right to
+  change it or what it will hold, for anyone but the user, SYSTEM,
+  Administrators and the owner and creator-owner entries; rights it cannot read
+  count as write): refused, and left as it is, never repaired, as what it holds
+  may be theirs. The user is told by the SIDs of the list the engine built, as
+  the system renders it, so the built-in Administrator, which it writes as
+  `LA`, is the user too.
 - The user's, and others could only read it: it is made owner-only, keeping
   its owner and taking nothing from the user: on Unix the group's and others'
   bits are dropped, on Windows the owner-only access list above is set on it
@@ -1852,14 +1867,22 @@ next start refuses it again.
 
 A refused data folder ends `bitwired` with a status of its own
 (`bw_core::exit`): 80 `data_folder_foreign`, 81 `data_folder_not_private`, 82
-`data_folder_unkept`, 83 `others_can_change`, marked as any refused start. Its
-stderr names the folder by its role and the code, with no path, as a service
-manager may keep it as a log; so do "could not create the data folder" and
-"another engine is already running with the data folder". Only when stderr is
-a terminal, a person who started `bitwired` themselves, does it add the path;
-a terminal the person records is their own choice. The app and the CLI show
-the person the Product owner's sentence (P-83, P-114), naming the data folder
-they asked for, also when it was a folder above it that others could change:
+`data_folder_unkept`, 83 `others_can_change`, marked as any refused start.
+
+No line `bitwired` writes on a stderr that is no terminal names a path, as a
+service manager or a client may keep it as a log: each folder of its own is
+named by its role, with the names joined on it ("the data folder",
+"`bitwire.db` in the data folder", "`config.toml` in the config folder", "the
+endpoint `rpc.endpoint` in the data folder records"). That holds for every
+refusal, the old-config notice and the `listening on` line; the marked line's
+reason is always so. Only when stderr is a terminal, a person who started
+`bitwired` themselves, are paths written in full, `config.toml` by the path it
+was read by; a terminal the person records is their own choice. The app and
+the CLI name the folders they asked for in the roles' place
+(`own_path::in_full`), so their message still names the full path of what it
+is about. For a refused data folder they show the Product owner's sentence
+(P-83, P-114), naming the data folder they asked for, also when it was a
+folder above it that others could change:
 
 | Code | Sentence |
 | --- | --- |
@@ -1888,9 +1911,12 @@ Known limits:
   that needs handle-relative opens, which v0.1 does not take.
 - The endpoint, and the downloads folder when it falls back to the data
   folder's `Downloads`, are used by their configured paths.
-- On Linux with a group per user and umask `002`, a folder above made `0775`
-  is refused, though its group is the user's alone: the rule does not read
-  the group's members.
+- A user's own private group is told by its name and members. Another account
+  whose primary group it is, and which so belongs to it without being listed,
+  is not seen: that needs every account read, which is not done.
+- The managed policy's location, a system path an administrator chose, is
+  still named in a policy refusal off a terminal; and the engine's warnings,
+  free text, are its log's (A-123).
 - A data folder an earlier elevated run left owned by the Administrators group
   is refused as another's. Files are opened with `GENERIC_WRITE` alone, which
   some network shares do not honour as expected.
@@ -1910,7 +1936,9 @@ Known limits:
   - W-7: that the read-back is rendered with exactly `P` or `PAI` and the
     given entries, after `CreateDirectoryW` and after `SetNamedSecurityInfoW`.
   - W-8: that the rendering writes aliases such as `LA` for the built-in
-    accounts.
+    accounts, alike in the list built and the list read back.
+  - That a folder with no access list at all reads back as
+    `D:NO_ACCESS_CONTROL`.
   - That a link opened with `FILE_FLAG_OPEN_REPARSE_POINT |
     FILE_FLAG_BACKUP_SEMANTICS` and `READ_CONTROL` gives the link's own owner,
     and that std's `symlink_metadata` reports a junction as a link.
@@ -3493,7 +3521,7 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
   named by its key, never its text. It takes the log form of the engine's
   lines (their `Display`, with the home folder as `~`, and the endpoint
   named by its `rpc.endpoint` record) and `Engine::warnings()`, never the
-  `terminal()` form or the refusal's line stderr shows; the desktop's
+  `on_stderr()` form or the refusal's line stderr shows; the desktop's
   lines reach it where `logged::write_to` sends them now. The home
   folder is told both as the platform gives it and by the path it
   resolves to, as the engine names its data folder by its resolved path
@@ -3723,12 +3751,12 @@ and column and the parser's message, never its text; a value it holds
 that is refused is named by its key, the line and column of the key, and
 the rule, never the value, which is the person's (a list's entry by its
 place in the list). Its own `bitwired: <reason>` line and its notices,
-such as a `config.toml` it does not read, come after. Both the marked
-line and its own write each path in full, as a message to the person
-names the file it is about, but for the data folder: the marked line
-names it by its role, and the own line only when stderr is a terminal
-(§9.1); the log's copy of the refusal writes the home folder as `~`
-(FEATURES F-7.3). The engine's standard error is a
+such as a `config.toml` it does not read, come after. The marked line
+names each own path by its folder's role, and so do its own line and
+its notices unless stderr is a terminal (§9.1); a client that started
+the engine names the folders it asked for in the roles' place, as a
+message to the person names the file it is about; the log's copy of the
+refusal writes the home folder as `~` (FEATURES F-7.3). The engine's standard error is a
 terminal only when a person starts `bitwired` themselves. When the app
 or the CLI starts the engine, the starting process reads it, keeping its
 first 8 KiB to explain a failed start, and discards the rest. A client
