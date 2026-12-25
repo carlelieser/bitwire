@@ -103,7 +103,7 @@ export function ResetAll(props: SectionsProps & { label: string }) {
   const [isAsking, setAsking] = createSignal(false);
   const [problem, setProblem] = createSignal<string>();
   return (
-    <Row label={props.label} messageId="reset-message" problem={problem()}>
+    <Row label={props.label} messageId="reset-message" problem={problem()} isAction>
       <Button disabled={!props.engine.isReady()} onClick={() => setAsking(true)}>
         Reset all settings
       </Button>

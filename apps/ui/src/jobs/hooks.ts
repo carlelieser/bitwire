@@ -17,6 +17,7 @@ import { planRemoval, type RemovalPlan } from "./removal";
 import { createJobReader, type JobReader } from "./reader";
 import { type FileAction, fileReader, type MoveAction, moveRunner, removalRunner } from "./runners";
 import type { JobTable } from "./table";
+import type { NameOf } from "./unknownOutcome";
 
 /** Visible rows refresh at 4 Hz (FEATURES §5 "Live updates"). */
 const REFRESH_MS = 250;
@@ -52,14 +53,16 @@ export interface Handlers {
   copy: (ids: string[]) => void;
   /** Opens or reveals the files. */
   files: (action: FileAction, ids: string[]) => void;
+  /** A listed job's name, for an action whose outcome is unknown (P-122). */
+  nameOf?: NameOf;
 }
 
 const MOVES: ReadonlySet<JobAction> = new Set(["moveTop", "moveBottom", "moveToQueue"]);
 
 /** Sends each action where it is done: the engine, the shell for files, or `handlers` for the questions and the clipboard. */
 export function actionRunner(api: EngineApi, handlers: Handlers) {
-  const command = commandRunner(api);
-  const move = moveRunner(api);
+  const command = commandRunner(api, toasts, handlers.nameOf);
+  const move = moveRunner(api, { nameOf: handlers.nameOf });
   const ask: Partial<Record<JobAction, (ids: string[]) => void>> = {
     cancel: handlers.remove,
     remove: handlers.remove,
@@ -138,7 +141,7 @@ export function createDialogs(window: DialogDeps) {
   const removal = createRemoval(api, table);
   const redownload = createRedownload(api);
   const edit = createEdit(api, transport);
-  const handlers: Handlers = { remove: removal.ask, redownload: redownload.ask, edit: edit.ask, addChecksum: edit.askChecksum, copy: (ids) => void urlCopier(reader)(ids), files: (action, ids) => void fileReader(reader, window.shell)(action, ids) };
+  const handlers: Handlers = { remove: removal.ask, redownload: redownload.ask, edit: edit.ask, addChecksum: edit.askChecksum, copy: (ids) => void urlCopier(reader)(ids), files: (action, ids) => void fileReader(reader, window.shell)(action, ids), nameOf: (id) => table.row(id)?.job.name };
   return { removal, redownload, edit, handlers };
 }
 

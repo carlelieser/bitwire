@@ -1,7 +1,7 @@
 import { createRoot } from "solid-js";
 import { describe, expect, it } from "vitest";
 
-import { EngineError } from "../engine/errors";
+import { EngineError, LinkError } from "../engine/errors";
 import { type AllowedValues, EngineApi } from "../engine/rpc.gen";
 import type { EngineNotification, EngineTransport } from "../engine/transport";
 import { createEngineSettings } from "./engine";
@@ -71,6 +71,28 @@ describe("engine settings", () => {
 
     expect(settings.view()?.["retry.max_attempts"]).toBe(5);
     expect(settings.isReady()).toBe(true);
+  });
+
+  it("shows no failure of a load out on an older connection once the engine's return was read again (#373)", async () => {
+    const loads: { resolve: (settings: unknown) => void; reject: (error: unknown) => void }[] = [];
+    const { settings, send } = subject(() => new Promise((resolve, reject) => loads.push({ resolve, reject })));
+    await settle();
+    send({ method: "events.resync", params: {} });
+    loads[1]?.resolve({ "retry.max_attempts": 5 });
+    await settle();
+
+    loads[0]?.reject(new LinkError({ kind: "closed", cause: "early eof" }, { generation: 1, isStale: true }));
+    await settle();
+
+    expect(settings.failure()).toBeUndefined();
+    expect(settings.view()?.["retry.max_attempts"]).toBe(5);
+  });
+
+  it("shows the failure of a load out on the newest connection", async () => {
+    const { settings } = subject(() => Promise.reject(new LinkError({ kind: "closed", cause: "early eof" }, { generation: 2, isStale: false })));
+    await settle();
+
+    expect(settings.failure()).toBe("The engine connection closed: early eof.");
   });
 
   it("fixes a value that a variable or a flag sets and no other", async () => {

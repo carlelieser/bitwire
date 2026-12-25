@@ -8,7 +8,7 @@ import { CHOSEN, chooseFolder, DEFAULT_FOLDER, openFlow } from "../testing/welco
 import type { WelcomeStepSpec } from "./step";
 import { BUILT_STEPS } from "./steps";
 
-const THREE_STEPS: readonly WelcomeStepSpec[] = [...BUILT_STEPS, { id: "later", title: () => "A later step", Content: () => <p>later</p>, hasSkip: true }];
+const THREE_STEPS: readonly WelcomeStepSpec[] = [...BUILT_STEPS, { id: "later", title: () => "A later step", name: () => "A later step", Content: () => <p>later</p>, hasSkip: true }];
 const FOLDER_WORDS = "Choose a folder that exists and that Bitwire can save to.";
 const SAVE_FAILED = "Bitwire couldn't save your setup: ";
 const NEXT_START = "Setup will show again the next time Bitwire starts.";

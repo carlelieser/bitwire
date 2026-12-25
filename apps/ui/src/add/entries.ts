@@ -15,6 +15,13 @@ import { createRowStore, type RowReader, type RowStore } from "./rows";
 /** The options `job.probe` carries; connections only apply to the job. */
 const PROBED_OPTIONS: readonly (keyof RequestDraft)[] = ["headers", "cookies", "userAgent", "referrer"];
 
+/** Whether `change` ticks Allow sending it unencrypted on a sign-in that was not allowed to go that way before. */
+function allowsUnencrypted(before: RequestDraft["signIn"] | undefined, change: Partial<RequestDraft>): boolean {
+  const after = change.signIn;
+  const wasAllowed = before?.kind === "set" && before.value.allowUnencrypted;
+  return after?.kind === "set" && after.value.allowUnencrypted && !wasAllowed;
+}
+
 /** What a person does to one row. */
 function entryEdits(update: Update) {
   /** Checking a row again lets it be sent again, unless its link is too long; a link can't be edited in its row. An unavailable row stays as it is. */
@@ -143,10 +150,20 @@ export function createEntries(api: EngineApi, initial: string, around: Pick<Dupl
   };
   /** Changes a row's options; those the probe sends make it probe again. */
   const changeRequest = (input: string, change: Partial<RequestDraft>) => {
+    const before = peek(input)?.request.signIn;
     edits.setRequest(input, change);
     if (PROBED_OPTIONS.some((option) => option in change)) {
       reprobe(input);
     }
+    const entry = peek(input);
+    if (entry !== undefined && allowsUnencrypted(before, change) && isWaitingOnSignIn(entry)) {
+      probe(input, true);
+    }
+  };
+  /** Whether a row is held by its sign-in: waiting for one, or refused with the one that was sent. */
+  const isWaitingOnSignIn = (entry: Entry) => {
+    const isHeld = isAwaitingSignIn(entry) || entry.status.kind === "checking" || entry.status.kind === "refused";
+    return isHeld && hasWholeSignIn(entry.request);
   };
   /** Focus left a row's sign-in fields: a row waiting for a sign-in that is now whole probes with it. */
   const signInDone = (input: string) => {

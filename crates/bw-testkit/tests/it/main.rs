@@ -1,6 +1,7 @@
 //! The integration tests: one test binary for the crate, one module per
 //! file (CONTRIBUTING.md, "Tests").
 
+mod bench_server;
 mod contracts;
 mod fake_swarm;
 mod fake_swarm_durable;

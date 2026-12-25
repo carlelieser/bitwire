@@ -2,6 +2,9 @@
 //! file (CONTRIBUTING.md, "Tests").
 
 #[cfg(unix)]
+mod add;
+mod add_real;
+#[cfg(unix)]
 mod config_bad_reply;
 mod config_change;
 mod config_documents;
