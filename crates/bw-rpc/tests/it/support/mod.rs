@@ -17,6 +17,7 @@ use tokio::sync::broadcast;
 
 mod example;
 pub mod keyed;
+pub mod raw;
 
 pub use example::{BAD, Example, HANGING, MOVED, QUIETING, SLOW, UNSIZED};
 

@@ -105,8 +105,9 @@ not work. Seeding and scheduler windows (F-3.5) are work once built.
 - A connection counts as a client from the moment it is accepted, before
   `api.hello`, until it closes; a call in progress, such as `job.add`,
   keeps its connection open, so its work is stored before its client
-  stops counting. So any process of the same user that holds a connection
-  open keeps the engine running, whether or not it ever says hello.
+  stops counting. The engine closes a connection that has not completed
+  `api.hello` within 10 s (§9.2), so any process of the same user that
+  holds a connection open after its hello keeps the engine running.
 - The server decides between accepts and reads the client count last, so
   no connection is accepted once it has decided. A client still connecting
   then is refused: the endpoint is gone, or the connection the engine had
@@ -2262,6 +2263,9 @@ JSON-RPC 2.0. Local IPC frames each message with a 4-byte big-endian length
 a connection **MUST** be `api.hello { token, client, versions }`; the engine
 answers with the selected API version (currently `1`), its own version, the
 connection's scope, and `methods`, or fails with `version_unsupported`.
+The engine closes a connection on which no `api.hello` has succeeded
+within 10 s of its accept, on every platform; a refused hello does not
+stop that wait.
 `methods` is the sorted names of every method the engine serves on this
 connection's scope, taken from the router's own table (generated, so it
 cannot drift). At most 256 entries.
