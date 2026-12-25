@@ -10,6 +10,7 @@ use super::*;
 use crate::acl::{PosixList, Removal, remove_posix_lists};
 
 mod checked;
+mod config;
 #[cfg(target_os = "linux")]
 mod linux;
 mod made;
@@ -100,6 +101,8 @@ struct Fake {
     repairs: Cell<u32>,
     /// It has an extended access list, which makes it open to others.
     has_extended: Cell<bool>,
+    /// The entries of that list, as the system reads them.
+    list: RefCell<AccessList>,
     /// The list whose removal fails while it has one.
     failing_list: Option<PosixList>,
     /// The volume keeps access lists.
@@ -152,6 +155,7 @@ impl Fake {
             repair_fails: false,
             repairs: Cell::new(0),
             has_extended: Cell::new(false),
+            list: RefCell::new(AccessList::Absent),
             failing_list: None,
             keeps_lists: true,
             removed: RefCell::new(Vec::new()),
@@ -250,7 +254,14 @@ impl Maker for Fake {
     fn strip_extended(&self, _: &Path) -> io::Result<()> {
         remove_posix_lists(|list| self.remove_list(list))?;
         self.has_extended.set(false);
+        self.list.replace(AccessList::Absent);
         Ok(())
+    }
+}
+
+impl crate::config::ListedWriters for Fake {
+    fn lets_others_write_by_list(&self, _: &Path) -> bool {
+        list_lets_others_write(&self.list.borrow(), ANA, self)
     }
 }
 

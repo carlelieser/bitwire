@@ -1,9 +1,8 @@
-//! An extended access list on the data folder, and the settings file
-//! (A-167), on every system through the fake. A client's walk is the
-//! checked folder's (`checked.rs`).
+//! An extended access list on the data folder (A-167), on every system
+//! through the fake. A client's walk is the checked folder's
+//! (`checked.rs`); the settings file's is in `config.rs`.
 
 use super::*;
-use crate::config::{ConfigFolder, ConfigPart, ConfigState, ensure_config_with};
 
 fn listed(mode: u32) -> Fake {
     let fake = Fake::with(mode);
@@ -191,46 +190,4 @@ fn the_check_passes_a_private_group_data_folder_with_a_list_and_leaves_it() {
     assert!(checked.is_ok(), "{checked:?}");
     assert_eq!(fake.mode.get(), 0o770);
     assert!(fake.has_extended.get(), "the check removed the list");
-}
-
-fn config_file() -> (tempfile::TempDir, std::path::PathBuf) {
-    let (dir, folder) = existing();
-    let file = folder.join("config.toml");
-    std::fs::write(&file, "").expect("a settings file");
-    (dir, file)
-}
-
-#[test]
-fn a_settings_file_others_may_read_that_cannot_be_made_private_is_read_with_a_warning() {
-    let (_dir, file) = config_file();
-    let fake = Fake {
-        repair_fails: true,
-        ..Fake::with(0o644)
-    };
-
-    let state = ensure_config_with(&fake, &file, ConfigFolder::Shared);
-
-    assert_eq!(state, Ok(ConfigState::NotPrivate));
-}
-
-#[test]
-fn a_settings_file_others_may_change_refuses_by_the_part_they_may() {
-    let (_dir, file) = config_file();
-
-    let shared = ensure_config_with(&Fake::with(0o666), &file, ConfigFolder::Shared);
-    let own = ensure_config_with(&Fake::with(0o777), &file, ConfigFolder::Own);
-
-    assert_eq!(shared, Err(ConfigPart::File));
-    assert_eq!(own, Err(ConfigPart::Folder));
-}
-
-#[test]
-fn no_settings_file_is_neither_read_nor_checked() {
-    let (_dir, folder) = existing();
-    let fake = Fake::with(0o777);
-
-    let state = ensure_config_with(&fake, &folder.join("config.toml"), ConfigFolder::Own);
-
-    assert_eq!(state, Ok(ConfigState::Absent));
-    assert_eq!(fake.reads.get(), 0);
 }

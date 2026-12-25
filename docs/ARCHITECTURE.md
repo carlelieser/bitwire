@@ -4687,12 +4687,18 @@ is the empty list.
 
 **`config.toml` is checked before it is read (A-167, #399).** It may send
 traffic elsewhere, so a file others could change (on Unix others' or a
-foreign group's write bit, or an access list as §9.1 reads it; on Windows an
-allowing entry with a right to change it) refuses the start with 83, marked
+foreign group's write bit, or an access list that lets someone not trusted
+change it: on Linux a named user's or group's entry with `w`, whatever the
+mask, for anyone but the user, root or the user's own private group; on
+macOS an allowing entry with a right that changes it, as §9.1 reads a folder
+above; a list that cannot be read counts as one; on Windows an allowing
+entry with a right to change it) refuses the start with 83, marked
 `target: config`, `part: file`, and is left as it is. Bitwire's own folder for
 it, the platform's `<config dir>/Bitwire` (`bitwire` on Linux) when that is
 not the data folder, is checked by the same rule, `part: folder`, and made
-owner-only when others may only read it; any other folder, one
+owner-only when others may only read it. A list whose entries only read, and
+a default list, are removed with the repair; one that lets others change the
+file is never removed, unlike the data folder's (#648); any other folder, one
 `--config-dir` names or a shared one such as `/etc`, is never changed. A file
 others may only read is made owner-only; if that fails it is still read, and
 `bitwired` writes the typed warning `config_not_private`, which has no words

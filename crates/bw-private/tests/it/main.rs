@@ -3,6 +3,7 @@
 
 mod acl;
 mod check;
+mod config_list;
 mod entries;
 mod long_path;
 mod modes;

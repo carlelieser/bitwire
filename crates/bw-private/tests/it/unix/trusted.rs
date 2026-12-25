@@ -139,3 +139,39 @@ fn a_folder_above_that_lets_others_only_read_is_accepted() {
 
     assert!(matches!(state_of(&above.join("data")), Ok(Folder::Made)));
 }
+
+/// A list that lets others change the settings file is refused and left
+/// (#648); one that lets them only read is removed.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_settings_file_whose_list_lets_others_write_is_refused_and_left() {
+    let (_dir, folder) = folder_with(0o700);
+    let file = file_with(&folder, "config.toml", 0o600);
+    run(Command::new("chmod")
+        .args(["+a", "everyone allow write"])
+        .arg(&file));
+
+    let state = ensure_config_private(&file, ConfigFolder::Own);
+
+    assert_eq!(state, Err(ConfigPart::File));
+    assert!(
+        entries_of(&file).contains("everyone allow write"),
+        "{}",
+        entries_of(&file)
+    );
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_settings_file_whose_list_lets_others_only_read_has_it_removed() {
+    let (_dir, folder) = folder_with(0o700);
+    let file = file_with(&folder, "config.toml", 0o600);
+    run(Command::new("chmod")
+        .args(["+a", "everyone allow read"])
+        .arg(&file));
+
+    let state = ensure_config_private(&file, ConfigFolder::Own);
+
+    assert_eq!(state, Ok(ConfigState::Private));
+    assert!(!entries_of(&file).contains("allow"), "{}", entries_of(&file));
+}
