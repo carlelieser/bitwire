@@ -137,8 +137,23 @@ pub fn lets_others_write_unix(folder: UnixFolder, user: u32, accounts: &impl Acc
 /// others may add their own entries but not rename or remove another's.
 pub fn is_safe_above(folder: UnixFolder, user: u32, accounts: &impl Accounts) -> bool {
     const STICKY: u32 = 0o1000;
-    let is_trusted_owner = folder.uid == ROOT || folder.uid == user;
-    is_trusted_owner && (folder.mode & STICKY != 0 || !lets_others_write_unix(folder, user, accounts))
+    is_trusted_owner(folder.uid, user)
+        && (folder.mode & STICKY != 0 || !lets_others_write_unix(folder, user, accounts))
+}
+
+/// A Unix owner, by uid, that may own what is above the data folder: the
+/// user (`user`, a uid), or root.
+pub fn is_trusted_owner(uid: u32, user: u32) -> bool {
+    uid == ROOT || uid == user
+}
+
+/// A Windows owner, as `S-1-…`, that may own a link above the data folder:
+/// the user (`user`), SYSTEM, or the Administrators group, which may take
+/// any folder's ownership anyway.
+pub fn is_trusted_link_owner(owner: &str, user: &str) -> bool {
+    const SYSTEM: &str = "S-1-5-18";
+    const ADMINISTRATORS: &str = "S-1-5-32-544";
+    owner == user || owner == SYSTEM || owner == ADMINISTRATORS
 }
 
 /// Who may write in a Windows folder without making it others': the

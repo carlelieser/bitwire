@@ -1,23 +1,37 @@
-//! Sending `add`'s rows: a reply lost to a dropped connection is sent again
-//! once, with the same keys, so it adds nothing twice (A-147 item 4); a row
-//! the engine refuses is that link's failure, and the others are sent
-//! again (FEATURES F-5.2 *Partial failure*).
+//! Sending `add`'s rows, in as many calls as they need. A call whose
+//! connection dropped before any reply is sent once more on a new
+//! connection, with the same rows and keys, so it adds nothing twice
+//! (A-147 item 4); one that timed out is not, as the engine may still be
+//! at it. A row the engine refuses is that link's failure, and the others
+//! are sent again (FEATURES F-5.2 *Partial failure*).
 
-use bw_core::api::{ErrorData, RpcError};
+use std::io;
+
+use bw_core::api::{ErrorData, RefusalDetail, RpcError};
 use bw_rpc_client::ClientError;
 use serde_json::{Value, json};
 
+use super::split;
 use crate::connect::{Connect, Session};
 use crate::failure::Failure;
 
 /// Each link with the row that sends it.
 pub type Rows = Vec<(String, Value)>;
 
-/// The answer of the call that went through, if one did, and the links
-/// the engine refused.
+/// The answer of a call that went through, and how many links the calls
+/// before it carried.
+pub struct Answered {
+    pub answer: Value,
+    pub offset: usize,
+}
+
+/// What the calls came to: the answers of those that went through, the
+/// links the engine refused, and the call that failed outright, if one
+/// did, after which nothing more was sent.
 pub struct Sent {
-    pub answer: Option<Value>,
+    pub answers: Vec<Answered>,
     pub failures: Vec<Failure>,
+    pub ended: Option<Failure>,
     pub total: usize,
 }
 
@@ -27,62 +41,111 @@ enum Outcome {
     Refused(RpcError),
 }
 
-/// Sends `rows` with the `shared` options until a call adds or no row is
-/// left; an error at no row ends the command.
-pub async fn all(
-    session: &mut Session,
-    connector: &impl Connect,
-    (mut rows, shared): (Rows, Value),
-) -> Result<Sent, Failure> {
-    let total = rows.len();
-    let mut failures = Vec::new();
-    while !rows.is_empty() {
-        let mut params = shared.clone();
-        params["inputs"] = json!(rows.iter().map(|(_, row)| row).collect::<Vec<_>>());
-        let refusal = match resent(session, connector, params).await? {
-            Outcome::Added(answer) => {
-                let answer = Some(answer);
-                return Ok(Sent {
-                    answer,
-                    failures,
-                    total,
-                });
-            }
-            Outcome::Refused(refusal) => refusal,
-        };
-        let Some(at) = row_of(&refusal).filter(|at| *at < rows.len()) else {
-            return Err(ClientError::Rpc(refusal).into());
-        };
-        let (link, _) = rows.remove(at);
-        failures.push(of_link(&link, refusal, total));
-    }
-    Ok(Sent {
-        answer: None,
-        failures,
-        total,
-    })
+struct Calls<'a, C> {
+    session: &'a mut Session,
+    connector: &'a C,
+    shared: Value,
 }
 
-/// One call, made again on a new connection when the first one is lost.
-async fn resent(session: &mut Session, connector: &impl Connect, params: Value) -> Result<Outcome, Failure> {
-    let called = match session.call("job.add", params.clone()).await {
-        Err(ClientError::Io(_)) => {
-            *session = connector.connect().await?;
-            session.call("job.add", params).await
-        }
-        called => called,
+/// Sends `rows` with the `shared` options, call by call.
+pub async fn all(session: &mut Session, connector: &impl Connect, (rows, shared): (Rows, Value)) -> Sent {
+    let mut sent = Sent {
+        answers: Vec::new(),
+        failures: Vec::new(),
+        ended: None,
+        total: rows.len(),
     };
-    match called {
-        Ok(answer) => Ok(Outcome::Added(answer)),
-        Err(ClientError::Rpc(refusal)) => Ok(Outcome::Refused(refusal)),
-        Err(error) => Err(error.into()),
+    let mut calls = Calls {
+        session,
+        connector,
+        shared,
+    };
+    let mut offset = 0;
+    for batch in split::calls(rows, &calls.shared) {
+        let count = batch.len();
+        if let Err(failure) = calls.batch(batch, offset, &mut sent).await {
+            sent.ended = Some(failure);
+            break;
+        }
+        offset += count;
+    }
+    sent
+}
+
+impl<C: Connect> Calls<'_, C> {
+    /// One call's rows, until it adds or no row is left; an error at no
+    /// row ends the command.
+    async fn batch(&mut self, mut rows: Rows, offset: usize, sent: &mut Sent) -> Result<(), Failure> {
+        while !rows.is_empty() {
+            let mut params = self.shared.clone();
+            params["inputs"] = json!(rows.iter().map(|(_, row)| row).collect::<Vec<_>>());
+            match self.resent(params).await? {
+                Outcome::Added(answer) => {
+                    sent.answers.push(Answered { answer, offset });
+                    return Ok(());
+                }
+                Outcome::Refused(refusal) => refuse(&mut rows, refusal, sent)?,
+            }
+        }
+        Ok(())
+    }
+
+    /// One call, made again on a new connection when the first one dropped.
+    async fn resent(&mut self, params: Value) -> Result<Outcome, Failure> {
+        let called = match self.session.call("job.add", params.clone()).await {
+            Err(ClientError::Io(error)) if is_dropped(&error) => {
+                *self.session = self.connector.connect().await?;
+                self.session.call("job.add", params).await
+            }
+            called => called,
+        };
+        match called {
+            Ok(answer) => Ok(Outcome::Added(answer)),
+            Err(ClientError::Rpc(refusal)) => Ok(Outcome::Refused(refusal)),
+            Err(error) => Err(error.into()),
+        }
     }
 }
 
-/// The row a refusal names, by its `data.path`: `inputs[N]`, or a field in it.
-fn row_of(refusal: &RpcError) -> Option<usize> {
+/// A connection that failed, as against one that gave no answer in time.
+fn is_dropped(error: &io::Error) -> bool {
+    error.kind() != io::ErrorKind::TimedOut
+}
+
+/// Takes the rows a refusal names out of `rows`, each a failure of its
+/// link; a refusal that names none ends the command.
+fn refuse(rows: &mut Rows, refusal: RpcError, sent: &mut Sent) -> Result<(), Failure> {
+    let Some(at) = refused_rows(&refusal, rows.len()) else {
+        return Err(ClientError::Rpc(refusal).into());
+    };
+    let removed: Vec<String> = at.iter().rev().map(|index| rows.remove(*index).0).collect();
+    for link in removed.into_iter().rev() {
+        sent.failures.push(of_link(&link, refusal.clone(), sent.total));
+    }
+    Ok(())
+}
+
+/// The rows a refusal names, rising: by its `data.path` (`inputs[N]`, or a
+/// field in it), or the torrent gate's `data.inputs`.
+fn refused_rows(refusal: &RpcError, len: usize) -> Option<Vec<usize>> {
     let data: ErrorData = serde_json::from_value(refusal.data.clone()).ok()?;
-    let rest = data.path?.strip_prefix("inputs[")?.to_owned();
+    let mut named = match (&data.path, &data.inputs) {
+        (Some(path), _) => vec![row_of(path)?],
+        (None, Some(inputs)) if data.detail == Some(RefusalDetail::TorrentsUnavailable) => inputs
+            .iter()
+            .map(|index| usize::try_from(*index).ok())
+            .collect::<Option<Vec<_>>>()?,
+        _ => return None,
+    };
+    named.sort_unstable();
+    named.dedup();
+    let is_within = !named.is_empty() && named.iter().all(|index| *index < len);
+    is_within.then_some(named)
+}
+
+/// The row a path names: `inputs[N]`, or a field in it.
+fn row_of(path: &str) -> Option<usize> {
+    let rest = path.strip_prefix("inputs[")?;
     let (index, _) = rest.split_once(']')?;
     index.parse().ok()
 }

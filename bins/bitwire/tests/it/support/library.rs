@@ -7,6 +7,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use bw_core::api::job::JobView;
+use bw_core::api::listing::Listing;
 use bw_core::api::{ErrorKind, Request, Response, RpcError};
 use bw_core::id_prefix::distinguishing_length;
 use bw_core::ids::{JobId, QueueId};
@@ -173,7 +174,8 @@ fn is_kept(job: &JobView, params: &Value) -> bool {
     is_prefixed && is_queued && has("ids", &job.id) && has("states", state.as_str().unwrap_or_default())
 }
 
-/// A page whose cursor is how many kept jobs came before it.
+/// A page whose cursor is how many kept jobs came before it, cut as the
+/// engine's listing rule cuts it.
 fn list(params: &Value, jobs: &[JobView], page: usize) -> Value {
     let kept: Vec<&JobView> = jobs.iter().filter(|job| is_kept(job, params)).collect();
     let start: usize = params["cursor"]
@@ -183,16 +185,15 @@ fn list(params: &Value, jobs: &[JobView], page: usize) -> Value {
     let asked = params["limit"].as_u64().map_or(page, |limit| limit as usize);
     let end = (start + asked.min(page)).min(kept.len());
     let with_prefix = params["fields"] == "withPrefix";
-    let rows: Vec<Value> = kept[start..end]
-        .iter()
-        .map(|job| {
-            let mut row = serde_json::to_value(job).expect("a job");
-            if with_prefix {
-                row["idPrefixLength"] = json!(prefix_length(jobs, &job.id));
-            }
-            row
-        })
-        .collect();
+    let rows = kept[start..end].iter().map(|job| {
+        let mut row = serde_json::to_value(job).expect("a job");
+        if with_prefix {
+            row["idPrefixLength"] = json!(prefix_length(jobs, &job.id));
+        }
+        row
+    });
+    let rows = Listing::default().first(rows).expect("rows");
+    let end = start + rows.len();
     let mut answer = json!({ "jobs": rows });
     if end < kept.len() {
         answer["nextCursor"] = json!(end.to_string());
@@ -204,7 +205,9 @@ fn list(params: &Value, jobs: &[JobView], page: usize) -> Value {
 }
 
 fn prefix_length(jobs: &[JobView], id: &str) -> usize {
-    let at = jobs.iter().position(|job| job.id == id).expect("a held job");
+    let at = jobs
+        .binary_search_by(|job| job.id.as_str().cmp(id))
+        .expect("a held job");
     let neighbour = |index: Option<usize>| index.and_then(|index| jobs.get(index)).map(|job| job.id.as_str());
     distinguishing_length(id, [neighbour(at.checked_sub(1)), neighbour(Some(at + 1))])
 }
@@ -242,6 +245,16 @@ impl Held {
         })
     }
 
+    /// `dropping_first`, with the calls `first` answers answered so.
+    pub fn dropping_first_answering(jobs: Vec<JobView>, method: &'static str, first: Override) -> Self {
+        Self::serving(Library {
+            jobs,
+            page: 100,
+            first,
+            drops: Some(method),
+        })
+    }
+
     fn serving(library: Library) -> Self {
         let dir = tempfile::tempdir().expect("temp dir");
         let data = dir.path().join("data");
@@ -251,6 +264,11 @@ impl Held {
             data,
             seen,
         }
+    }
+
+    /// Runs `bitwire` with a home folder at `home`, written as `style` does.
+    pub async fn bitwire_with_home(&self, args: &[&str], home: bitwire::Home) -> super::Ran {
+        super::run_with_home(&self.args(args), home, bitwire::LocalEngine::new).await
     }
 
     /// Runs `bitwire` with a random source that always fails.

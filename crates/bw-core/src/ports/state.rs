@@ -147,6 +147,23 @@ pub trait StatePort: Send + Sync {
     /// Overwrites what deleted records left behind in the store's files, so
     /// a forgotten job cannot be read back from them (F-7.3).
     async fn purge(&self) -> Result<(), StateError>;
+
+    /// Copies the write-ahead log into the database and empties it, so the
+    /// store's files hold no page a commit replaced; fails when it cannot
+    /// finish, as while another program reads the database. A store that
+    /// keeps no log has nothing to do.
+    async fn checkpoint(&self) -> Result<(), StateError> {
+        Ok(())
+    }
+
+    /// Clears, in each copy the store took before a migration, the user
+    /// name and password of a stored link whose job's own link no longer
+    /// holds them, giving that job the job's request context instead, then
+    /// empties and rebuilds the copy. The copies are kept (A-164). A store
+    /// that keeps no copies has nothing to do.
+    async fn scrub_backups(&self) -> Result<(), StateError> {
+        Ok(())
+    }
 }
 
 /// One change in a [`StatePort::commit`] batch.

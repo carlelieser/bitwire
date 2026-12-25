@@ -30,7 +30,8 @@ async function show(layer?: SettingLayer, error: JobErrorView = notSet) {
   const onOpenSettings = vi.fn();
   const onCommand = vi.fn();
   const { api, methods } = engine(layer);
-  render(() => <Overview api={api} row={rowOf(failedJob(error, "https://files.example/a.iso"))} detail={undefined} queueName={undefined} sizeBase={1000} isDisabled={false} onCommand={onCommand} onOpenSettings={onOpenSettings} />);
+  const row = rowOf(failedJob(error, "https://files.example/a.iso"));
+  render(() => <Overview api={api} row={row} detail={undefined} queueName={undefined} sizeBase={1000} isDisabled={false} onCommand={onCommand} onReveal={() => undefined} onOpenSettings={onOpenSettings} />);
   await settleReads();
   return { onOpenSettings, onCommand, methods, alert: () => screen.getByRole("alert") };
 }

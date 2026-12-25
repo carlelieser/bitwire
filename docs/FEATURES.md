@@ -472,7 +472,9 @@ Bearer), TLS insecure opt-out (explicit, per host).
   `job.refreshSource` link that holds them is refused, and while a job
   has credentials, so is one on another origin. A job added before
   this keeps its link's login only until the engine next opens or tries
-  it, which moves the login into its credentials.
+  it, which moves the login into its credentials and then clears the old
+  copy from the engine's files and its pre-upgrade backups (ARCHITECTURE
+  §7.3).
 - **Upgrades.** Credentials of an `http` link also go where a redirect
   only upgrades it: `https` on the same host, both on their scheme's
   default port (`http://host/` to `https://host/`). No other origin gets
@@ -2072,8 +2074,11 @@ the code and data.
 | `⌘/Ctrl+C` | Copy URL(s) |
 | `⌘/Ctrl+E` | Edit |
 
-With two or more rows selected, the detail pane shows "{n} selected",
-combined size and progress, and buttons for every applicable action.
+With two or more rows selected, the detail pane shows "{n} selected" ({n} in the
+system's number format), combined size and progress, and buttons for every
+applicable action, in the context menu's order and groups, with **Cancel…** and
+**Remove…** last; those that don't fit its width go into a **More** menu button
+at the end, and none is left out.
 
 **Row action button:** one icon button at the end of the State column,
 visible while the row is hovered, focused, or selected:
@@ -2247,7 +2252,8 @@ are not updated until scrolled into view.
    for batch, Done, or Failed with reason.
 5. **Details**: Folder (path, **Reveal**), URL (**Copy**), Queue, Category,
    Added, Completed, Type (MIME), Resumable (Yes or No, from range support).
-   With `folderKept`, an info line under the folder: "Saved here: the
+   The Folder row's **Reveal** shows the job's file, as the row's does, so it
+   is off while the job has no folder or no file to show. With `folderKept`, an info line under the folder: "Saved here: the
    {category} category's folder path would be too long." ({category} the
    category's label, else its id)
 6. **Plugin panels** (v0.2): one section per plugin `jobPanels` entry whose
@@ -2470,7 +2476,7 @@ torrents).
 | Event | Behavior |
 | --- | --- |
 | Main window closed | Window hides; the app stays in the tray; downloads continue |
-| **Quit Bitwire** | UI exits; the engine finishes active and scheduled jobs and exits per `engine.idle_exit` |
+| **Quit Bitwire** | UI exits; the engine finishes active and scheduled jobs and exits per `engine.idle_exit`, also when the terminal the app was started from closes. It does not leave the app's systemd scope or cgroup, or on Windows a job object that forbids breakaway, so ending those still stops it (ARCHITECTURE §2) |
 | **Stop downloads and quit** | `engine.pauseAll`, engine stop, UI exit; listed only while jobs are active |
 | macOS Dock icon | Shown while the main window is open, hidden while closed; setting *Always show in Dock* |
 | Linux without a StatusNotifierItem host | No tray icon; closing the window minimizes it; Settings → General shows an info inline alert: "Your desktop doesn't show tray icons. Closing the window minimizes Bitwire." |
@@ -4121,7 +4127,7 @@ bitwire config set connections.per_job 12
 
 | Command | Human output and behavior |
 | --- | --- |
-| `add <url>…` | `Added 01HF8Q2K  big.iso  4.4 GiB → ~/iso  [night]`: an unknown size is left out (`Added 01HF8Q2K  big.iso → ~/iso`), `[queue]` is shown only when it is not the default queue, and the home folder is written `~`; `--json` prints the `job.add` result, the folder in full. Duplicates: TTY prompt *skip / add again / replace*; otherwise `--on-duplicate skip\|add\|replace`, default `skip`, printing `Skipped big.iso (already 01HF8Q2K)` with exit `0`. Each link is sent with an add key of its own, so a reply lost to a dropped connection is sent again once, with the same keys, and adds nothing twice; a random source that fails ends the command before anything is sent, exit `1`. With several links, a link the engine refuses is that link's `error: {link}: {reason}` and the others are added, per *Partial failure*; with one, its reason alone, exit `2` for a link no protocol takes. `--dir` is sent as an absolute folder, a relative one from where the command runs. `--checksum` is one file's: with several links it is `error: --checksum is one file's, so it takes one link` / `hint: add each link with its own checksum in a command of its own.`, exit `2`, before the engine is asked. Flags: `--dir`, `--name`, `--queue`, `--checksum`, `--header`, `--user`, `--paused`, `--private` |
+| `add <url>…` | `Added 01HF8Q2K  big.iso  4.4 GiB → ~/iso  [night]`: an unknown size is left out (`Added 01HF8Q2K  big.iso → ~/iso`), `[queue]` is shown only when it is not the default queue, and the home folder is written `~`; `--json` prints the `job.add` result, the folder in full. Duplicates: TTY prompt *skip / add again / replace*; otherwise `--on-duplicate skip\|add\|replace`, default `skip`, printing `Skipped big.iso (already 01HF8Q2K)` with exit `0`. Each link is sent with an add key of its own, so a call whose connection dropped before any reply is sent again once, on a new connection with the same keys, and adds nothing twice; a call that times out is not sent again and exits `3`; a random source that fails ends the command before anything is sent, exit `1`. With several links, a link the engine refuses is that link's `error: {link}: {reason}` and the others are added, per *Partial failure*, ending `Added 1 of 3 (1 already in downloads).` (the parenthesis only when something was skipped), exit `1`; with one, its reason alone, exit `2` for a link no protocol takes. `--dir` is sent as an absolute folder, a relative one from where the command runs. `--checksum` is one file's: with several links it is `error: --checksum is one file's, so it takes one link` / `hint: add each link with its own checksum in a command of its own.`, exit `2`, before the engine is asked. Flags: `--dir`, `--name`, `--queue`, `--checksum`, `--header`, `--user`, `--paused`, `--private` |
 | `ls` | Non-terminal jobs by default; `--all` adds history; `--limit N`. Filters: `--state downloading\|queued\|waiting\|paused\|completed\|failed`, `--queue`, `--category`, `--search`. Columns `ID` (the shortest prefix unique among all jobs, at least 8 characters, as every printed id is), `NAME`, `SIZE`, `PROGRESS`, `SPEED`, `ETA`, `STATE`; names truncated in the middle on a TTY, untruncated when piped. `SPEED` and `ETA` are decided but not yet filled: until live rates reach the CLI, they print `-` for every job and `--json` leaves them out. `STATE` reads `downloading`, `queued`, `waiting`, `paused`, `completed`, or `failed`. `--state` takes those names, repeated or comma-separated; `--queue` takes a queue's name ignoring case; one that names no queue is `error: no queue named {name}` / `hint: run 'bitwire queue ls' to list them.`, exit `2`. No rows: `No downloads.` on stderr, empty stdout |
 | `show <id>` | Detail pane sections as text: Overview, Sources, Connections, Checksums, Request (names only: `(values hidden)` for headers, `(hidden)` after a sign-in's scheme), and the last 20 log lines; an empty section reads `none`; `--log` prints the full log; when the engine or the tail left earlier entries out, `(earlier entries are not shown)` comes first. A log line is `{UTC time}  {level}  {event words}[: message]` |
 | `pause <job>…`, `resume <job>…`, `retry <job>…` | One line per job: `Paused 01HF8Q2K big.iso`, `Resumed …`, `Retried …`. A job the command does not apply to in its state is `error: {id} can't be paused while completed`; one the engine no longer has, `error: {id} is gone` |
@@ -4209,7 +4215,7 @@ end. Its rows carry
 - Every id printed, in a line or an error, is cut as *Job references* says; the lengths are read after the command, and for `rm`, before the removal.
 - `rm`: off a terminal without `--yes` it ends before the engine is asked (exit `2`). A download that is not finished and no `--cancel` is `error: {id} isn't finished` / `hint: add --cancel to remove it and delete its partial data.`, exit `2`, and nothing is removed; each reference that matches nothing is told before it. Every reference is resolved first; each that matches nothing prints its `error:` line, and its `hint:` line when it has one, before the question, which asks only about the downloads matched, and when none matched there is no question. The question is `Remove {n} downloads: {what happens}? [y/N]`, or `Remove 1 download: {what happens}? [y/N]` for one, where what happens is `keep finished files` or `move finished files to the Trash` and, for unfinished downloads, `delete the partial data of {k}`; anything but `y` or `yes` says `Nothing removed.` on stderr and exits with the status of the references that failed (`2`), else `0`. Finished and unfinished downloads are removed in two `job.remove` calls, each naming its group. A removed job whose data the disk would not let go is an `error:` line (`{id} was removed, but its data stays where it was`).
 - `limit`: a speed is a number with an optional unit per second, in either case: `K`, `M`, `G` decimal and `Ki`, `Mi`, `Gi` binary, with an optional `B` and `/s` (`5M`, `512Ki`, `1.5GB/s`); a bare number is MB/s, as in the palette. The byte mark is `B` only: `5Mb` is `error: '5Mb' is not a speed` / `hint: Bitwire's speeds are in bytes: use 5M or 5MB, or off.`, exit `2`. A limit of 0 is `error: a limit of 0 would stop every download` / `hint: use 'bitwire limit off' to remove the limit, or 'bitwire pause' to stop downloads.`, exit `2`. A speed above 0 but below 1 B/s, such as `0.5B`, is `error: '{text}' is below 1 B/s` / `hint: give at least 1 B/s, or off to remove the limit.`, exit `2`, before the engine is asked. A speed above 100 GB/s is `error: '{text}' is out of range` / `hint: give a speed of at most 100 GB/s, or off.`, exit `2`. `off` removes the limit. Setting prints `Limit set to 4.8 MiB/s` or `Limit removed`, and with `--queue`, `Limit of queue night set to 4.8 MiB/s`. A speed that is none is `error: '{text}' is not a speed` / `hint: give a number with a unit per second, such as 5M or 512Ki, or off.`, exit `2`, before the engine is asked; one the engine refuses prints its reason, exit `2`. Without a speed, a table `LIMIT`, `SPEED` of `all downloads` and each `queue {name}`; `--queue` prints only that queue.
-- Exit codes of a failed call, from the engine's typed error: a value, link, or reference it refuses (`invalid_params`, `invalid_input`, `not_found`, `unsupported_locator`) is `2`; a connection that fails or goes unanswered is `3`; any other error is `1`.
+- Exit codes of a failed call, from the engine's typed error: a value or reference it refuses (`invalid_params`, `invalid_input`, `not_found`) is `2`; a connection that fails or goes unanswered is `3`; any other error is `1`.
 - `--json`: `pause`, `resume`, `retry`, and `mv` print the `job.pause`, `job.resume`, `job.retry`, `job.move` result exactly (with inputs that failed, the result of the others, then the failures on stderr and exit `1`); `limit N` prints the `engine.setLimits` result, or with `--queue` the `queue.update` result. `rm` prints one `job.remove` result that adds up its two calls (`api/cli/rm.json`), and `limit` with no speed `{"download", "queues"}` (`api/cli/limit.json`: `download` is bytes per second or `null`, left out with `--queue`, and `queues` are `queue.list`'s views).
 
 `--help` groups commands as Downloads (`add`, `get`, `ls`, `show`),

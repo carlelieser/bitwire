@@ -252,6 +252,27 @@ pub async fn run_asking<C: Connect>(
     }
 }
 
+/// A run whose home folder is `home`.
+pub async fn run_with_home<C: Connect>(
+    args: &[&str],
+    home: bitwire::Home,
+    connector: impl FnOnce(&GlobalArgs) -> C,
+) -> Ran {
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = {
+        let mut console = Console::new(&mut out, &mut err).with_home(home);
+        let args = std::iter::once("bitwire")
+            .chain(args.iter().copied())
+            .map(Into::into);
+        bitwire::run(args, &mut console, connector).await
+    };
+    Ran {
+        code,
+        out: String::from_utf8(out).expect("UTF-8"),
+        err: String::from_utf8(err).expect("UTF-8"),
+    }
+}
+
 /// A random source that always fails.
 struct NoRandom;
 

@@ -139,7 +139,7 @@ describe("the command palette", () => {
 });
 
 function showOverview(entry: JobView, window = pluginWindow()) {
-  render(() => window.wrap(() => <Overview api={recordingEngine().api} row={rowOf(entry)} detail={undefined} queueName={undefined} sizeBase={1000} isDisabled={false} onCommand={() => undefined} />));
+  render(() => window.wrap(() => <Overview api={recordingEngine().api} row={rowOf(entry)} detail={undefined} queueName={undefined} onReveal={() => undefined} sizeBase={1000} isDisabled={false} onCommand={() => undefined} />));
   return window;
 }
 
@@ -147,7 +147,7 @@ const QUESTION = { title: "Choose a mirror", submit: "Use this mirror", fields: 
 
 describe("the detail pane", () => {
   it("keeps its own words for a plugin's pause without plugins", () => {
-    render(() => <Overview api={recordingEngine().api} row={rowOf(job("j1", { state: "paused", pausedReason: "input_required" }))} detail={undefined} queueName={undefined} sizeBase={1000} isDisabled={false} onCommand={() => undefined} />);
+    render(() => <Overview api={recordingEngine().api} row={rowOf(job("j1", { state: "paused", pausedReason: "input_required" }))} detail={undefined} queueName={undefined} onReveal={() => undefined} sizeBase={1000} isDisabled={false} onCommand={() => undefined} />);
     expect(screen.getByText("The download needs more information.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Answer…" })).toBeNull();
   });

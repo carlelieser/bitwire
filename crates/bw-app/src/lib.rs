@@ -89,6 +89,7 @@ pub use effective::{ProxyKeys, Settings};
 pub use engine::Engine;
 pub use error::{AppError, ConfigRefusal};
 pub use jobs::Placement;
+pub use link_logins::LoginWarning;
 pub use live::{ConnectionInfo, ConnectionStatus, OpenConnections, Segments};
 pub use owed_work::OwedAtStart;
 pub use published::SIDECAR_DEADLINE;

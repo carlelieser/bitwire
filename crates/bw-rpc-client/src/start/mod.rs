@@ -3,6 +3,16 @@
 //! starting or by one on its way out, and only a new start tells which, so
 //! the client starts it again after a pause until it holds the lock.
 
+#[cfg_attr(
+    not(windows),
+    allow(
+        dead_code,
+        reason = "Windows starts the engine with it; tested on every system"
+    )
+)]
+mod breakaway;
+#[cfg(unix)]
+mod detach;
 mod error;
 #[cfg(unix)]
 mod inherit;
@@ -43,24 +53,12 @@ pub fn is_started_again(code: Option<i32>) -> bool {
     code.and_then(Refusal::of_status) == Some(Refusal::AlreadyRunning)
 }
 
-/// What starts the engine, which decides how it is detached from it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Parent {
-    /// A command run in a terminal: the engine runs in a process group of
-    /// its own, and with no console on Windows, so the terminal's `Ctrl-C`
-    /// and hang-up, and closing its console, do not reach it.
-    Terminal,
-    /// The desktop app: on Windows the engine opens no console window.
-    App,
-}
-
 /// Starts `program` as the engine of the `data` and `config` folders.
 #[derive(Clone, Copy, Debug)]
 pub struct Launcher<'a> {
     pub program: &'a Path,
     pub data: &'a Path,
     pub config: &'a Path,
-    pub parent: Parent,
 }
 
 impl Launcher<'_> {
@@ -71,7 +69,11 @@ impl Launcher<'_> {
     /// folder, such as one on a removable drive: the root folder on Unix,
     /// the user's temporary folder on Windows. Nothing on its stdin and
     /// stdout, its stderr kept for the client to read why it did not start,
-    /// and nothing else of this process's open files or pipes.
+    /// and nothing else of this process's open files or pipes. Detached
+    /// from the client whatever started it, so a terminal's hang-up,
+    /// `Ctrl-C`, or closed console does not end it: in a session of its
+    /// own on Unix, with no console and out of the client's job where the
+    /// job allows it on Windows (ARCHITECTURE §2).
     pub fn spawn(&self) -> Result<Started, StartError> {
         let spawned = process::spawn(self);
         let (process, stderr) =
