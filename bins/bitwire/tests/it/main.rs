@@ -9,6 +9,8 @@ mod add_batches;
 mod add_folder;
 #[cfg(unix)]
 mod add_follow;
+#[cfg(unix)]
+mod add_full;
 mod add_real;
 #[cfg(unix)]
 mod add_timeout;
