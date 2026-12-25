@@ -4793,6 +4793,24 @@ one, and words it itself; no other line is ever taken for the refusal
 (the CLI shows them with `-v`). A kind a client does not know is read as
 an unknown refusal, with its reason kept.
 
+**Start with default settings acts only on the failed start it was pressed
+against (#462).** The window sends `seenGeneration`, the generation of the
+Start failed it shows (§10.1). The shell decides under the start lock, the
+one that serialises starts and restarts, before it touches `config.toml`:
+
+| State under the lock | What the shell does | Reply to the window that pressed it |
+| --- | --- | --- |
+| A session is connected, of any generation (another window started the engine) | Nothing: `config.toml` is untouched and no call is cut; the window joins the running engine as on a reconnect | `skipped: connected` |
+| Still the Start failed of `seenGeneration` | Sets `config.toml` aside and starts with defaults; the new generation begins | `started` |
+| A newer state than that Start failed: a newer refusal, which every window was told, or a session that opened and ended since | Nothing: the window shows the current state, and a refusal that still offers the action can be pressed again | `skipped: newer_refusal` |
+| A start or restart in progress | The press waits for the lock, then applies the rows above to what that start left | as above |
+
+Only the window that pressed it is told the outcome; a skip is told to no
+other window. A skip writes `start_with_defaults_skipped {reason: connected}`
+or `start_with_defaults_skipped {reason: newer_refusal}` to the shell's log,
+with no path. On the wire the reply is `{kind: "started", info, savedAs}` or
+`{kind: "skipped", reason: "connected" | "newerRefusal"}`.
+
 #### Managed policy
 
 An administrator sets keys for the whole machine in one place per system,

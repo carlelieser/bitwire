@@ -2,7 +2,7 @@
 
 import type { ToastQueue } from "../components/toasts";
 import { message, sentence, type Sentence } from "../i18n";
-import type { Shell } from "../shell";
+import type { DefaultStart, Shell } from "../shell";
 import { type Failure, failureOf } from "./connection";
 import type { EndedBy, FailureReason } from "./transport";
 
@@ -55,13 +55,31 @@ export function defaultSettingsMessage(file: string): Sentence {
   return sentence("engine-started-with-default-settings", { file });
 }
 
-/** Starts the engine without `config.toml`; says so in a toast with **Reveal**. Returns why it failed, if it did. */
-export async function startWithDefaultSettings(shell: Pick<Shell, "startWithDefaultSettings" | "revealSetAsideSettings">, queue: ToastQueue): Promise<string | undefined> {
+type DefaultSettingsShell = Pick<Shell, "startWithDefaultSettings" | "revealSetAsideSettings">;
+
+/** What a press of **Start with default settings** came to, or why the start failed. */
+export type DefaultSettingsOutcome = DefaultStart | { kind: "refused"; cause: string };
+
+/**
+ * Starts the engine without `config.toml` unless the shell finds the failed start of `seenGeneration` is no longer its state (#462).
+ * A start says so in a toast with **Reveal**; a session another window opened, in a toast with no action (P-148); a newer refusal, by the
+ * screen it shows.
+ */
+export async function startWithDefaultSettings(shell: DefaultSettingsShell, queue: ToastQueue, seenGeneration: number): Promise<DefaultSettingsOutcome> {
   try {
-    const file = await shell.startWithDefaultSettings();
-    queue.show({ message: defaultSettingsMessage(file), action: { label: message("engine-reveal"), onClick: () => void shell.revealSetAsideSettings(file).catch((error: unknown) => queue.show({ message: String(error) })) } });
-    return undefined;
+    const started = await shell.startWithDefaultSettings(seenGeneration);
+    tellOf(started, shell, queue);
+    return started;
   } catch (error) {
-    return failureOf(error).cause;
+    return { kind: "refused", cause: failureOf(error).cause };
+  }
+}
+
+function tellOf(started: DefaultStart, shell: DefaultSettingsShell, queue: ToastQueue): void {
+  if (started.kind === "started") {
+    const file = started.savedAs;
+    queue.show({ message: defaultSettingsMessage(file), action: { label: message("engine-reveal"), onClick: () => void shell.revealSetAsideSettings(file).catch((error: unknown) => queue.show({ message: String(error) })) } });
+  } else if (started.reason === "connected") {
+    queue.show({ message: message("engine-started-from-another-window") });
   }
 }

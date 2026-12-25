@@ -105,7 +105,7 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
     builder.invoke_handler(tauri::generate_handler![
         session::engine_connect,
         session::engine_restart,
-        session::engine_start_with_default_settings,
+        session::defaults::engine_start_with_default_settings,
         settings_file::reveal_set_aside_settings,
         left_over::left_over_settings,
         session::engine_call,

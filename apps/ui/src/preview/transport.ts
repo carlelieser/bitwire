@@ -8,6 +8,10 @@ import type { FakeEngine } from "./engine";
 import { refused } from "./refusals";
 import type { ConnectionPlan } from "./scenario";
 import type { StartRefusal } from "./scenarioTypes";
+import type { DefaultStart } from "../shell";
+
+/** The name the shell gives a `config.toml` it sets aside. */
+const SET_ASIDE = "config.toml.broken-2026-12-21";
 
 /** Failed starts in a row, once a session ended, that the shell calls Start failed. */
 const FAILED_STARTS = 3;
@@ -110,14 +114,36 @@ export class FakeTransport implements EngineTransport {
     return info;
   }
 
+  /** As the shell's guard (#462): nothing while a session is open or once the failed start seen is no longer what every window was told; else a start without `config.toml`, which the engine makes. */
+  async startWithDefaultSettings(seenGeneration: number): Promise<DefaultStart> {
+    if (this.plan.kind === "refused" && this.plan.startedElsewhere === true && !this.isUp) {
+      this.announce({ kind: "connected", info: this.open() });
+    }
+    if (this.isUp) {
+      return { kind: "skipped", reason: "connected" };
+    }
+    if (this.told.kind !== "failed" || this.told.generation !== seenGeneration) {
+      return { kind: "skipped", reason: "newerRefusal" };
+    }
+    this.announce({ kind: "restarting" });
+    this.announce({ kind: "connected", info: this.open() });
+    return { kind: "started", savedAs: SET_ASIDE };
+  }
+
   /** A start, as the shell's: one refused is Start failed, told to every window, unless a session ended and fewer than three starts have failed since. */
   private start(refusal = this.refusal()): EngineInfo {
-    this.starts += 1;
     this.attempts += 1;
     const refused = refusal ?? this.notRunning();
     if (refused !== undefined) {
+      this.starts += 1;
       throw this.failedStart(refused);
     }
+    return this.open();
+  }
+
+  /** The engine made: the next connection opens. */
+  private open(): EngineInfo {
+    this.starts += 1;
     this.connections += 1;
     this.isUp = true;
     if (this.plan.kind === "drops" && this.attempts === 1) {

@@ -13,6 +13,7 @@ import { withUnusableSystemFolder } from "./fakeSystemFolder";
 import { proxyNotSetScenarios } from "./proxyNotSetScenarios";
 import { keepsStoppingScenarios } from "./keepsStoppingScenarios";
 import { rerunScenarios } from "./rerunScenarios";
+import { startedElsewhereScenarios } from "./startedElsewhereScenarios";
 import { proxyRefusalScenarios } from "./proxyRefusalScenarios";
 import { proxyScenarios } from "./proxyScenarios";
 import { retentionScenarios } from "./retentionScenarios";
@@ -209,6 +210,7 @@ export const SCENARIOS = {
   },
   ...duplicateScenarios(EVERYTHING),
   ...rerunScenarios(EVERYTHING),
+  ...startedElsewhereScenarios(EVERYTHING),
   ...keepsStoppingScenarios(EVERYTHING),
   ...retentionScenarios(EVERYTHING),
   ...proxyNotSetScenarios(EVERYTHING),

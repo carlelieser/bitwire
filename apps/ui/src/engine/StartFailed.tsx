@@ -9,18 +9,25 @@ import { failureMessage, lastStop, startActions, type StartAction, startWithDefa
 
 export type FailedConnection = Extract<Connection, { kind: "failed" }>;
 
-/** The full-window error when the engine did not start (FEATURES §5 "Engine connection"). */
-export function StartFailed(props: { failure: FailedConnection; shell: Shell; onRestart: () => void }) {
+/** The full-window error when the engine did not start (FEATURES §5 "Engine connection"). `onJoin` joins a session another window opened, as a reconnect does (#462). */
+export function StartFailed(props: { failure: FailedConnection; shell: Shell; onRestart: () => void; onJoin?: () => void }) {
   const [refusal, setRefusal] = createSignal<string>();
   const updates = createUpdates(props.shell);
   const isNewerData = () => props.failure.reason === "newerData";
+  const startWithDefaults = async () => {
+    const pressed = await startWithDefaultSettings(props.shell, toasts, props.failure.generation ?? 0);
+    setRefusal(pressed.kind === "refused" ? pressed.cause : undefined);
+    if (pressed.kind === "skipped" && pressed.reason === "connected") {
+      props.onJoin?.();
+    }
+  };
   const run = async (action: StartAction) => {
     if (action === "restart") {
       props.onRestart();
     } else if (action === "checkForUpdates") {
       await updates.check();
     } else {
-      setRefusal(await startWithDefaultSettings(props.shell, toasts));
+      await startWithDefaults();
     }
   };
   return (
