@@ -219,6 +219,13 @@ the file `$bin-$triple$exe`) and in `externalBin` of
 `apps/desktop/tauri.release.conf.json`. Comment lines do not count. Keep
 `BUNDLED` in step with ARCHITECTURE §15 by hand.
 
+`cargo xtask check-layers` also fails on a direct write to the terminal in
+the desktop shell: `eprintln!`, `eprint!`, `println!`, `print!`, `dbg!`,
+`stderr()` or `stdout()` anywhere in `apps/desktop/src` outside
+`logged.rs`, test code left out (`xtask/src/shell_lines.rs` lists what it
+does not see). The shell writes each line through `logged::said`,
+`logged::failed`, or `logged::reported`, so one sink sees them all.
+
 ## Dependencies
 
 A dev-only tool (an npm devDependency or a CLI used only to build or test) may carry MPL-2.0 or another weak copyleft licence when nothing of it ships in a release. Anything that ships follows deny.toml's list.
