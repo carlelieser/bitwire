@@ -16,6 +16,8 @@ export interface RowProps {
   note?: string;
   /** Which variable or flag fixes the value, so the control cannot change it. */
   fixedBy?: string;
+  /** A row whose control is an action, not a setting, says of a change the engine may or may not have made only that it can't tell. */
+  isAction?: boolean;
   children: JSX.Element;
 }
 
@@ -35,7 +37,7 @@ export function Row(props: RowProps) {
 /** The one message a row shows: a problem first, then a warning, then a note and what fixes the value. A change the engine may or may not have saved is a warning that names the row (P-122). */
 function message(props: RowProps): { severity: "info" | "warning" | "danger"; text: string } | undefined {
   if (props.problem !== undefined && props.problem === unknownOutcome()) {
-    return { severity: "warning", text: format("settings-unknown-outcome", { setting: props.label }) };
+    return { severity: "warning", text: props.isAction === true ? props.problem : format("settings-unknown-outcome", { setting: props.label }) };
   }
   if (props.problem !== undefined) {
     return { severity: "danger", text: props.problem };

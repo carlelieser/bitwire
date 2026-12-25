@@ -15,8 +15,10 @@ add-folder-inside-another = This folder is inside the folder of another download
 
 ## An add whose connection closed before the engine answered (P-122).
 
-# $count (number) How many downloads were being added. $name (file name) The download's name, when there is one.
+# $name (file name) The one download's name.
+add-unknown-outcome-named = Bitwire lost its connection to the engine before hearing back, so { $name } may or may not have been added. Check the list once it reconnects, before adding them again.
+# $count (number) How many downloads were being added.
 add-unknown-outcome = { $count ->
-    [one] Bitwire lost its connection to the engine before hearing back, so { $name } may or may not have been added. Check the list once it reconnects, before adding them again.
+    [one] Bitwire lost its connection to the engine before hearing back, so { $count } download may or may not have been added. Check the list once it reconnects, before adding them again.
    *[other] Bitwire lost its connection to the engine before hearing back, so { $count } downloads may or may not have been added. Check the list once it reconnects, before adding them again.
 }

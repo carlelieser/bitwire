@@ -60,15 +60,26 @@ describe("a job action whose outcome is unknown", () => {
     ]);
   });
 
-  it("says only that it can't tell when the action has no words of its own or names no download", async () => {
+  it("says a re-download may or may not have been done (P2)", async () => {
     const queue = new ToastQueue();
     commandRunner(engineThat(lost()), queue, nameOf)("restart", ["a"]);
+    commandRunner(engineThat(lost()), queue, nameOf)("restart", ["a", "b"]);
+    await settled();
+
+    expect(shown(queue)).toEqual([
+      warning(`${OPENING} ${isolated("a.zip")} may or may not have been re-downloaded. Check it once Bitwire reconnects.`),
+      warning(`${OPENING} ${isolated("2")} downloads may or may not have been re-downloaded. Check it once Bitwire reconnects.`),
+    ]);
+  });
+
+  it("says only that it can't tell when the action has no words of its own or names no download", async () => {
+    const queue = new ToastQueue();
     commandRunner(engineThat(lost()), queue)("pause", ["a"]);
     resumeAllRunner(engineThat(lost()), queue)();
     await settled();
 
     const cannotTell = warning(`${OPENING} it can't tell whether that worked. Check once it reconnects.`);
-    expect(shown(queue)).toEqual([cannotTell, cannotTell, cannotTell]);
+    expect(shown(queue)).toEqual([cannotTell, cannotTell]);
   });
 
   it("keeps today's failure when the engine answered with an error", async () => {

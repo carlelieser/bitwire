@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { ToastQueue } from "../components/toasts";
+import { LinkError } from "../engine/errors";
 import { EngineApi, type JobState, type JobView } from "../engine/rpc.gen";
 import type { EngineTransport } from "../engine/transport";
 import { FakeEngine } from "../preview/engine";
@@ -36,6 +37,48 @@ function fakeWith(count: number, state: JobState) {
   const rows: Row[] = jobs.map((entry: JobView) => ({ job: entry, speed: 0, connections: 0, revision: 0 }));
   return { api: new EngineApi(transport), engine, calls, rows };
 }
+
+/** As `fakeWith`, with the `lost`-th call (from 1) lost with its connection before the engine answered. */
+function losingCall(count: number, state: JobState, lost: number) {
+  const fake = fakeWith(count, state);
+  const transport = {
+    call: (method: string, params: Call["params"]) => {
+      fake.calls.push({ method, params });
+      if (fake.calls.length === lost) {
+        return Promise.reject(new LinkError({ kind: "closed", cause: "reset", outcome: "unknown" }, { generation: 1, isStale: false }));
+      }
+      const handler = Reflect.get(fake.engine, handlerName(method)) as (params: unknown) => Promise<unknown>;
+      return handler(params);
+    },
+  } as unknown as EngineTransport;
+  return { ...fake, api: new EngineApi(transport) };
+}
+
+const OPENING = "Bitwire lost its connection to the engine before hearing back, so";
+const isolated = (value: string) => `\u2068${value}\u2069`;
+
+describe("a long action whose connection closed before a run was answered (P-122, P4)", () => {
+  it("counts the lost run only, and tells the runs never sent in the same toast", async () => {
+    const { api, rows } = losingCall(MANY, "queued", 1);
+    const queue = new ToastQueue();
+
+    await sendMove(api, { ids: rows.map((row) => row.job.id), to: "bottom" }, { queue });
+
+    const lost = `${OPENING} ${isolated("250,000")} downloads may or may not have been moved. Check it once Bitwire reconnects.`;
+    expect(queue.items.map((toast) => [toast.message, toast.severity])).toEqual([[`${lost} ${isolated("50,000")} more weren't moved.`, "warning"]]);
+  });
+
+  it("tells a run lost after another was answered, and counts neither the done nor the lost as skipped", async () => {
+    const { api, rows } = losingCall(MANY, "complete", 2);
+    const queue = new ToastQueue();
+
+    await removalRunner(api, queue)(planRemoval(rows), new Set(["trash"]));
+
+    const warnings = queue.items.filter((toast) => toast.severity === "warning").map((toast) => toast.message);
+    expect(warnings).toEqual([`${OPENING} ${isolated("50,000")} downloads may or may not have been removed. Check it once Bitwire reconnects.`]);
+    expect(queue.items.some((toast) => toast.message.includes("skipped"))).toBe(false);
+  });
+});
 
 describe("commands on more jobs than one call takes", () => {
   it("removes 300,000 jobs in two calls that share one Undo, which brings them all back", async () => {

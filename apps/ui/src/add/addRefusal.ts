@@ -34,7 +34,7 @@ function unknownAdd(failure: AddFailure | undefined): string {
   if (rows.length === 0) {
     return message("engine-unknown-outcome");
   }
-  return message("add-unknown-outcome", { count: rows.length, name: only === undefined ? "" : displayName(only) });
+  return only === undefined ? message("add-unknown-outcome", { count: rows.length }) : message("add-unknown-outcome-named", { name: displayName(only) });
 }
 
 /** A call too large to send that held one row is that row's; one of several rows goes in the alert. */

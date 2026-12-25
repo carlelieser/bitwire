@@ -40,6 +40,24 @@ describe("a settings change whose outcome is unknown", () => {
     });
   });
 
+  it("says of an action's row, such as Reset all, only that it can't tell, as a warning", async () => {
+    const api = { settingsReset: () => Promise.reject(lost()) } as unknown as EngineApi;
+    const transport = { listen: () => () => undefined } as unknown as EngineTransport;
+    const settings = createRoot(() => createEngineSettings(api, transport, () => false));
+    const problem = await settings.reset();
+    render(() => (
+      <Row label="Reset" messageId="reset-message" problem={problem} isAction>
+        <button type="button">Reset all settings</button>
+      </Row>
+    ));
+
+    const shown = document.getElementById("reset-message");
+    expect({ severity: shown?.dataset.severity, text: shown?.textContent }).toEqual({
+      severity: "warning",
+      text: "Bitwire lost its connection to the engine before hearing back, so it can't tell whether that worked. Check once it reconnects.",
+    });
+  });
+
   it("keeps today's problem when the engine refused the change", async () => {
     expect(await changed(new EngineError({ code: 1104, message: "speed.global_limit is too large" }))).toEqual({
       severity: "danger",

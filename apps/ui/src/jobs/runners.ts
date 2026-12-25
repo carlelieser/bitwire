@@ -2,16 +2,16 @@
 // (FEATURES §5 "Messages").
 
 import { toasts, type ToastQueue } from "../components/toasts";
-import type { EngineApi, JobMoveParams } from "../engine/rpc.gen";
+import type { EngineApi, JobMoveParams, JobsResult } from "../engine/rpc.gen";
 import type { Shell } from "../shell";
 import { reasonOf } from "../engine/errors";
 import { allGoneText, isWithinCap, readFailedText, showOverCap } from "./byId";
 import type { JobReader } from "./reader";
 import { cancelToast, keptNote, type RemovalPlan, removalRequests, removalToast } from "./removal";
-import { chunks, removeChunked, sendRuns } from "./chunked";
+import { chunks, removeChunked, type Sent, sendRuns } from "./chunked";
 import { showSkipped } from "./skipped";
 import { removedToast } from "./undo";
-import { type NameOf, unknownOutcomeToast } from "./unknownOutcome";
+import { failedActionToast, lostRunToast, type NameOf, showIfAny } from "./unknownOutcome";
 
 export type FileAction = "open" | "reveal";
 
@@ -65,10 +65,11 @@ export function removalRunner(api: EngineApi, queue: ToastQueue = toasts) {
           queue.show(removedToast(api, message, result.undo, queue));
         }
         showSkipped(queue, isFinished ? "remove" : "cancel", result, params.ids?.length ?? 0);
+        showIfAny(queue, lostRunToast(result.lost, { done: "removed", nameOf: namesIn(plan) }));
       } catch (error) {
         const count = params.ids?.length ?? 0;
         const what = count === 1 ? "the download" : `${count} downloads`;
-        const unknown = unknownOutcomeToast(error, { done: "removed", ids: params.ids ?? [], nameOf: namesIn(plan) });
+        const unknown = failedActionToast(error, { done: "removed", ids: params.ids ?? [], nameOf: namesIn(plan) });
         queue.show(unknown ?? { message: `Bitwire couldn't ${isFinished ? "remove" : "cancel"} ${what}: ${reasonOf(error)}` });
       }
     }
@@ -108,12 +109,13 @@ export async function sendMove(api: EngineApi, params: JobMoveParams, report: Mo
     const ids = params.ids ?? [];
     const runs = params.ids === undefined ? [] : chunks(ids);
     const ordered = params.to === "top" ? runs.reverse() : runs;
-    const moved = runs.length === 0 ? await api.jobMove(params) : await sendRuns(ordered, (run) => api.jobMove({ ...params, ids: run }));
+    const moved: Sent<JobsResult> = runs.length === 0 ? await api.jobMove(params) : await sendRuns(ordered, (run) => api.jobMove({ ...params, ids: run }));
     showSkipped(queue, "move", moved, ids.length);
+    showIfAny(queue, lostRunToast(moved.lost, { done: "moved", nameOf: report.nameOf }));
   } catch (error) {
     const count = params.ids?.length ?? 0;
     const what = count === 1 ? "the download" : `${count} downloads`;
-    const unknown = unknownOutcomeToast(error, { done: "moved", ids: params.ids ?? [], nameOf: report.nameOf });
+    const unknown = failedActionToast(error, { done: "moved", ids: params.ids ?? [], nameOf: report.nameOf });
     queue.show(unknown ?? { message: `Bitwire couldn't move ${what}: ${reasonOf(error)}` });
   }
 }
