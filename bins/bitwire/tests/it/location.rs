@@ -1,5 +1,3 @@
-//! Where the CLI looks for the engine: as `bitwired` and the desktop app do.
-
 use std::process::Command;
 
 use crate::support::{Running, Setup};

@@ -1,6 +1,5 @@
-//! Five jobs the commands that change downloads are run on. The first two
-//! share 25 characters of their ids, so each prints in full; the others
-//! tell themselves apart by their first characters, so each prints at 8.
+//! The first two jobs share 25 characters of their ids, so each prints in
+//! full; the others print at 8.
 
 use bw_core::api::job::JobView;
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State};

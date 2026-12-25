@@ -1,9 +1,6 @@
-//! `settings.get`'s answer, by key. It is read as the object of dotted
-//! keys the engine sends, not as this build's `SettingsView`, so an engine
-//! of an earlier build, which lacks the settings added since, still reads
-//! (ARCHITECTURE §15, Updates: clients of a different version keep
-//! working). A key the answer holds must be of its kind, and its sources
-//! an object; else the answer is a bad reply.
+//! Read as the object of dotted keys the engine sends, not as this build's
+//! `SettingsView`, so an engine of an earlier build still reads
+//! (ARCHITECTURE §15).
 
 use bw_core::api::settings::{
     KEYS_WITHOUT_DEFAULT, PolicyView, SETTING_KINDS, SettingKind, SettingLayer, SettingSource, SettingSources,
@@ -45,8 +42,6 @@ impl Settings {
         })
     }
 
-    /// The keys of this build that the engine has, in the order of the
-    /// kinds table.
     pub fn keys(&self) -> Vec<String> {
         SETTING_KINDS
             .iter()
@@ -59,7 +54,6 @@ impl Settings {
         self.values.contains_key(key)
     }
 
-    /// `key`'s value; a key the engine's build lacks is a failure.
     pub fn held(&self, key: &str) -> Result<&Value, Failure> {
         self.values.get(key).ok_or_else(|| missing(key))
     }
@@ -76,7 +70,6 @@ impl Settings {
     }
 }
 
-/// A setting of this build that the running engine's build lacks.
 pub fn missing(key: &str) -> Failure {
     Failure::new(exit::FAILURE, format!("the running engine has no setting {key}")).hint(
         "the engine is from an earlier build than this bitwire; restart Bitwire so both are the same version.",
@@ -105,7 +98,6 @@ fn each_of_its_kind(values: &Map<String, Value>) -> Result<(), Failure> {
     Ok(())
 }
 
-/// The JSON a key of `kind` holds in `SettingsView`.
 fn is_of_kind(kind: SettingKind, value: &Value) -> bool {
     match kind {
         SettingKind::Number => value.is_u64(),

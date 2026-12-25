@@ -1,6 +1,3 @@
-//! `bitwire ls`: the downloads, a table or the `job.list` answer
-//! (FEATURES F-5.2).
-
 mod rows;
 
 use bw_core::api::job::{ListResult, MAX_PAGE};
@@ -31,8 +28,7 @@ pub async fn run(args: &LsArgs, output: Output, connector: &impl Connect) -> Res
     Ok(rows::table(&listed.jobs).render(output.layout).into())
 }
 
-/// The filters of `job.list` the arguments give: the states not over
-/// unless `--all` or `--state` say otherwise.
+/// The states not over unless `--all` or `--state` say otherwise.
 async fn filters(args: &LsArgs, session: &mut Session) -> Result<Value, Failure> {
     let mut filters = json!({ "fields": "withPrefix" });
     let named: Vec<StateName> = match (args.state.is_empty(), args.all) {
@@ -59,10 +55,8 @@ async fn filters(args: &LsArgs, session: &mut Session) -> Result<Value, Failure>
     Ok(filters)
 }
 
-/// Every page of the list, or the first `limit` jobs of it: one call
-/// per page, following `nextCursor` to the end. The result has the first
-/// page's `total`, and the cursor after its last job when `limit` stopped
-/// it before the end.
+/// The result has the first page's `total`, and the cursor after its last
+/// job when `limit` stopped it before the end.
 async fn list_all(session: &mut Session, filters: &Value, limit: Option<u32>) -> Result<ListResult, Failure> {
     let mut all = ListResult {
         jobs: Vec::new(),

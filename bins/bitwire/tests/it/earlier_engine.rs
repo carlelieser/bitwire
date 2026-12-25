@@ -1,8 +1,5 @@
-//! Replies of an engine from an earlier build, which lack the fields added
-//! since: `bitwire` reads them as it reads this build's (ARCHITECTURE,
-//! Updates: clients of a different version keep working). Each reply
-//! holds only the fields the oldest engine whose replies the CLI decodes
-//! sends (#488).
+//! Each reply holds only the fields the oldest engine whose replies the CLI
+//! decodes sends (#488).
 
 use std::path::Path;
 use std::sync::Arc;
@@ -40,8 +37,6 @@ fn earlier_queue() -> Value {
     json!({ "id": QUEUE, "name": "Main", "maxActive": 3, "isPaused": false, "isDefault": true })
 }
 
-/// Runs `bitwire args` against a fake whose hello is `hello` and whose
-/// other calls `answer` answers.
 async fn against(hello: Value, answer: fn(&str) -> Value, args: &[&str]) -> Ran {
     let dir = tempfile::tempdir().expect("temp dir");
     let data = dir.path().join("data");

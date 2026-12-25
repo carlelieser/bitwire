@@ -1,5 +1,3 @@
-//! The program itself: exit statuses.
-
 use crate::support::{Running, Setup, Unreachable, run_with};
 use std::process::Command;
 
@@ -52,8 +50,7 @@ async fn a_command_line_that_is_not_one_is_a_usage_error_and_help_succeeds() {
     assert!(help.out.contains("Examples:"), "{}", help.out);
 }
 
-/// P-125 item 3: text that leaves Bitwire as plain text, here the program's help, version and
-/// errors, never carries a direction mark (U+2066 to U+2069, U+200E, U+200F).
+/// Covers U+2066 to U+2069, U+200E and U+200F.
 #[test]
 fn the_programs_text_carries_no_direction_marks() {
     let marks = |text: &str| {

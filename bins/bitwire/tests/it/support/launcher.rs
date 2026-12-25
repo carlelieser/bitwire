@@ -1,6 +1,3 @@
-//! Launchers that start the engine in this process, as `bitwired` would,
-//! or that start nothing, for the start path's tests.
-
 use std::io;
 use std::sync::{Arc, Mutex};
 
@@ -37,8 +34,7 @@ pub fn start<L: Launch>(launcher: L, attempts: u32) -> Start<L> {
     }
 }
 
-/// Tries and starts again with no pause between, for tests whose engine
-/// is ready by the time it is tried, so they never wait on the clock.
+/// No pause, so tests whose engine is ready when tried never wait on the clock.
 pub fn start_now<L: Launch>(launcher: L, attempts: u32) -> Start<L> {
     let pace = Pace {
         poll: Duration::ZERO,
@@ -51,7 +47,6 @@ pub fn start_now<L: Launch>(launcher: L, attempts: u32) -> Start<L> {
     }
 }
 
-/// Counts the launches of `L`, and when on Tokio's clock each came.
 pub struct Counted<L> {
     launcher: L,
     launched: Mutex<Vec<tokio::time::Instant>>,
@@ -82,28 +77,24 @@ impl<L: Launch> Launch for &Counted<L> {
     }
 }
 
-/// `bitwire config get connections.per_job` on the engine of `data_dir`.
 pub async fn get<L: Launch>(data_dir: &Path, start: Start<L>) -> Ran {
     let data = data_dir.to_str().expect("UTF-8");
     let args = ["config", "get", "connections.per_job", "--data-dir", data];
     run_with(&args, move |global| LocalEngine::starting_with(global, start)).await
 }
 
-/// `bitwire` with `args` on the engine of `data_dir`, started as `start` says.
 pub async fn run_args<L: Launch>(args: &[&str], data_dir: &Path, start: Start<L>) -> Ran {
     let data = data_dir.to_str().expect("UTF-8");
     let args: Vec<&str> = args.iter().copied().chain(["--data-dir", data]).collect();
     run_with(&args, move |global| LocalEngine::starting_with(global, start)).await
 }
 
-/// As [`get`], with `-v`.
 pub async fn get_verbose<L: Launch>(data_dir: &Path, start: Start<L>) -> Ran {
     let data = data_dir.to_str().expect("UTF-8");
     let args = ["config", "get", "connections.per_job", "-v", "--data-dir", data];
     run_with(&args, move |global| LocalEngine::starting_with(global, start)).await
 }
 
-/// An engine that runs until the launcher is dropped.
 struct Running;
 
 impl Launched for Running {
@@ -112,7 +103,6 @@ impl Launched for Running {
     }
 }
 
-/// An engine that ended as `bitwired` does on `error`.
 struct Ended(Exited);
 
 impl Launched for Ended {
@@ -121,16 +111,15 @@ impl Launched for Ended {
     }
 }
 
-/// Starts the engine in this process; with `together`, every launch waits
-/// for the others to begin before starting, and a launch whose engine
-/// another holds returns once that one listens.
+/// With `together`, every launch waits for the others to begin before
+/// starting, and a launch whose engine another holds returns once that one
+/// listens.
 #[derive(Clone, Default)]
 pub struct InProcess {
     engines: Arc<Mutex<Vec<Engine>>>,
     refusals: Arc<Mutex<Vec<Exited>>>,
     together: Option<Arc<Barrier>>,
-    /// Set once the launch that took the data folder has started its
-    /// engine or failed, so one that found it taken never waits longer.
+    /// So a launch that found the data folder taken never waits longer.
     listening: Arc<watch::Sender<bool>>,
 }
 
@@ -146,7 +135,6 @@ impl InProcess {
         self.engines.lock().expect("engines").len()
     }
 
-    /// How the launches that did not start an engine ended.
     pub fn refusals(&self) -> Vec<Exited> {
         self.refusals.lock().expect("refusals").clone()
     }
@@ -194,8 +182,6 @@ impl InProcess {
     }
 }
 
-/// A launcher that starts nothing, or finds no program, or whose engine
-/// ended at once.
 pub enum Scripted {
     Nothing,
     Missing(&'static str),
@@ -215,9 +201,7 @@ impl Launch for Scripted {
     }
 }
 
-/// Holds the data folder's lock, as an engine that is saving on its way
-/// out does, and lets go once the first launch has ended for it as
-/// `bitwired` does; every launch after starts the engine in this process.
+/// As an engine that is saving on its way out does.
 pub struct HeldOnce {
     holder: Mutex<Option<std::fs::File>>,
     pub engine: InProcess,

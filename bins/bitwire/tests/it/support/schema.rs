@@ -1,6 +1,5 @@
-//! Checks a document against a result schema of api/bitwire-rpc.json, for
-//! the keywords that file uses. Any other keyword is itself a violation,
-//! so a schema this cannot read never passes.
+//! Any keyword this does not read is itself a violation, so a schema this
+//! cannot read never passes.
 
 use serde_json::{Map, Value};
 
@@ -9,7 +8,6 @@ const OPENRPC: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../a
 /// Keywords that say nothing a document must hold.
 const NOTES: &[&str] = &["description", "default", "format", "title", "examples"];
 
-/// Where `document` breaks the result schema of `method`; empty when it holds.
 pub fn violations_of_result(method: &str, document: &Value) -> Vec<String> {
     let root: Value = serde_json::from_str(OPENRPC).expect("api/bitwire-rpc.json is JSON");
     let methods = root["methods"].as_array().expect("methods");
@@ -36,7 +34,6 @@ pub fn violations_of_cli(name: &str, document: &Value) -> Vec<String> {
     checker.found
 }
 
-/// The value at one place and the schema it is held to.
 struct At<'a> {
     value: &'a Value,
     keywords: &'a Map<String, Value>,

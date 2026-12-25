@@ -1,7 +1,3 @@
-//! `add` once the engine has taken the rows: a read after it that fails
-//! leaves the command done, and a later call that fails leaves the
-//! earlier calls' lines standing.
-
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -14,7 +10,6 @@ use crate::support::library::{Held, Override};
 const LINK: &str = "https://example.com/big.iso";
 const NOTE: &str = "The downloads were added, but reading them back failed: the engine is busy\n";
 
-/// Answers `method` with an error, and every other call as the fake does.
 fn failing(method: &'static str) -> Override {
     Arc::new(move |request: &Request| {
         (request.method == method).then(|| Err(RpcError::new(ErrorKind::Internal, "the engine is busy")))

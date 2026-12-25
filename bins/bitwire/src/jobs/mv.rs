@@ -1,6 +1,3 @@
-//! `mv`: to another queue, to the first or last place of a queue, or just
-//! before another download.
-
 use serde_json::{Value, json};
 
 use super::control::{Change, apply};
@@ -25,7 +22,6 @@ pub async fn run(args: &MvArgs, ctx: Ctx<'_, impl Connect>) -> Result<Printed, F
     apply(&mut session, named, change).await
 }
 
-/// What `job.move` is told besides the ids.
 async fn place(session: &mut Session, args: &MvArgs) -> Result<Value, Failure> {
     let mut place = json!({});
     if let Some(name) = &args.queue {

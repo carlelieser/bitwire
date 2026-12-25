@@ -1,5 +1,3 @@
-//! The jobs a command line names, and the references that named none.
-
 use bw_core::api::job::JobView;
 
 use crate::connect::Session;
@@ -12,8 +10,8 @@ pub struct Named {
     pub failures: Vec<Failure>,
 }
 
-/// Resolves every reference; one that fails is that input's failure, and an
-/// engine that cannot be reached ends the command.
+/// A reference that fails is that input's failure; an engine that cannot be
+/// reached ends the command.
 pub async fn resolve_all(session: &mut Session, texts: &[String]) -> Result<Named, Failure> {
     let mut named = Named {
         jobs: Vec::new(),

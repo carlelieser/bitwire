@@ -1,13 +1,10 @@
-//! What the fake engine answers the commands that change jobs, queues and
-//! limits with: the jobs named change as the real engine's rules for their
-//! state say, and nothing is kept, so a test reads what was sent from
-//! `Seen`.
+//! Nothing is kept, so a test reads what was sent from `Seen`.
 
 use bw_core::api::job::JobView;
 use bw_core::api::{ErrorKind, RpcError};
 use serde_json::{Value, json};
 
-/// The states a command applies to; `None` is every state.
+/// `None` is every state.
 fn applies_to(method: &str) -> Option<&'static [&'static str]> {
     match method {
         "job.pause" => Some(&["queued", "waiting", "active", "starting"]),
@@ -36,7 +33,6 @@ fn skipped(id: &str, reason: &str) -> Value {
     json!({ "id": id, "reason": reason })
 }
 
-/// `job.pause`, `job.resume`, `job.retry` and `job.move`.
 pub fn change(method: &str, params: &Value, jobs: &[JobView]) -> Value {
     let (mut changed, mut skips) = (Vec::new(), Vec::new());
     for (id, found) in named(params, jobs) {
@@ -57,8 +53,6 @@ pub fn change(method: &str, params: &Value, jobs: &[JobView]) -> Value {
     })
 }
 
-/// `job.remove`: the jobs of the group `expect` names go, and the finished
-/// ones among them go to the Trash when `deleteData` says so.
 pub fn remove(params: &Value, jobs: &[JobView]) -> Value {
     let (mut removed, mut skips, mut trashed) = (Vec::new(), Vec::new(), 0);
     for (id, found) in named(params, jobs) {
@@ -87,7 +81,6 @@ pub fn remove(params: &Value, jobs: &[JobView]) -> Value {
     })
 }
 
-/// `engine.setLimits`, `queue.update` and `settings.get`.
 pub fn other(method: &str, params: &Value) -> Result<Value, RpcError> {
     match method {
         "engine.setLimits" if params["download"].is_null() => Ok(json!({})),

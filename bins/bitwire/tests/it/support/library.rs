@@ -1,7 +1,4 @@
-//! A fake engine that holds fixed jobs and answers `job.list` (paged by
-//! cursor, as the engine pages), `job.get`, `queue.list`, and `job.add`,
-//! whose downloads it then lists, and keeps what it was asked, so a test
-//! sees what the command sent.
+//! Keeps what it was asked, so a test sees what the command sent.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -28,7 +25,6 @@ pub fn night_queue() -> String {
     QueueId::from_parts(1, 2).to_string()
 }
 
-/// A job in the default queue.
 pub fn job(id: &str, name: &str, state: State) -> JobView {
     let input = Locator::parse(&format!("https://example.com/{name}")).expect("a URL");
     let mut record = JobRecord::queued(
@@ -41,19 +37,16 @@ pub fn job(id: &str, name: &str, state: State) -> JobView {
     JobView::new(&record, |_| true)
 }
 
-/// `job` with `done` bytes of `total` fetched.
 pub fn sized(mut job: JobView, done: u64, total: Option<u64>) -> JobView {
     job.completed_bytes = done;
     job.total_bytes = total;
     job
 }
 
-/// What the engine was asked, after the hello.
 #[derive(Clone, Default)]
 pub struct Seen(Arc<Mutex<Vec<Request>>>);
 
 impl Seen {
-    /// The parameters of each call of `method`, in order.
     pub fn params_of(&self, method: &str) -> Vec<Value> {
         let seen = self.0.lock().expect("seen");
         seen.iter()
@@ -63,13 +56,9 @@ impl Seen {
     }
 }
 
-/// What a test answers a call with instead of the library; `None` leaves
-/// the call to it.
+/// `None` leaves the call to the library.
 pub type Override = Arc<dyn Fn(&Request) -> Option<Result<Value, RpcError>> + Send + Sync>;
 
-/// How a fake of fixed jobs answers: at most `page` jobs to a page, first
-/// as `first` says, and the first call of `drops` with its connection
-/// closed instead of its answer, once it was answered.
 pub struct Library {
     pub jobs: Vec<JobView>,
     pub page: usize,
@@ -77,14 +66,12 @@ pub struct Library {
     pub drops: Option<&'static str>,
 }
 
-/// The jobs a fake holds: the fixed ones, and those its `job.add` made.
 struct Holding {
     jobs: Vec<JobView>,
     made: Made,
 }
 
 impl Holding {
-    /// Every job, in id order, as the engine lists them.
     fn all(&self) -> Vec<JobView> {
         let mut all = self.jobs.clone();
         all.extend(self.made.iter().map(|(_, view)| view.clone()));
@@ -93,7 +80,6 @@ impl Holding {
     }
 }
 
-/// Serves `library` in `data_dir`.
 pub fn serve_library(data_dir: &Path, library: Library) -> Seen {
     let seen = Seen::default();
     let kept = seen.clone();
@@ -174,8 +160,7 @@ fn is_kept(job: &JobView, params: &Value) -> bool {
     is_prefixed && is_queued && has("ids", &job.id) && has("states", state.as_str().unwrap_or_default())
 }
 
-/// A page whose cursor is how many kept jobs came before it, cut as the
-/// engine's listing rule cuts it.
+/// Cut as the engine's listing rule cuts it.
 fn list(params: &Value, jobs: &[JobView], page: usize) -> Value {
     let kept: Vec<&JobView> = jobs.iter().filter(|job| is_kept(job, params)).collect();
     let start: usize = params["cursor"]
@@ -212,7 +197,6 @@ fn prefix_length(jobs: &[JobView], id: &str) -> usize {
     distinguishing_length(id, [neighbour(at.checked_sub(1)), neighbour(Some(at + 1))])
 }
 
-/// A running fake engine of fixed jobs, and the data folder it lives in.
 pub struct Held {
     _dir: tempfile::TempDir,
     data: std::path::PathBuf,
@@ -224,7 +208,6 @@ impl Held {
         Self::answering(jobs, page, Arc::new(|_| None))
     }
 
-    /// `start`, with the calls `first` answers answered so.
     pub fn answering(jobs: Vec<JobView>, page: usize, first: Override) -> Self {
         Self::serving(Library {
             jobs,
@@ -234,8 +217,6 @@ impl Held {
         })
     }
 
-    /// `start`, closing the connection of the first call of `method`
-    /// once the fake has answered it, before the answer is sent.
     pub fn dropping_first(jobs: Vec<JobView>, method: &'static str) -> Self {
         Self::serving(Library {
             jobs,
@@ -245,7 +226,6 @@ impl Held {
         })
     }
 
-    /// `dropping_first`, with the calls `first` answers answered so.
     pub fn dropping_first_answering(jobs: Vec<JobView>, method: &'static str, first: Override) -> Self {
         Self::serving(Library {
             jobs,
@@ -266,22 +246,18 @@ impl Held {
         }
     }
 
-    /// Runs `bitwire` with a home folder at `home`, written as `style` does.
     pub async fn bitwire_with_home(&self, args: &[&str], home: bitwire::Home) -> super::Ran {
         super::run_with_home(&self.args(args), home, bitwire::LocalEngine::new).await
     }
 
-    /// Runs `bitwire` with a random source that always fails.
     pub async fn bitwire_without_keys(&self, args: &[&str]) -> super::Ran {
         super::run_without_keys(&self.args(args), bitwire::LocalEngine::new).await
     }
 
-    /// Runs `bitwire` with `args` against the fake, its stdout piped.
     pub async fn bitwire(&self, args: &[&str]) -> super::Ran {
         self.bitwire_on(args, bitwire::Terminal::default()).await
     }
 
-    /// Runs `bitwire` on a terminal where the person types `answers`.
     pub async fn bitwire_asked(&self, args: &[&str], answers: &str) -> super::Ran {
         self.run(args, bitwire::Terminal::default(), Some(answers)).await
     }
@@ -290,8 +266,7 @@ impl Held {
         self.run(args, terminal, None).await
     }
 
-    /// Runs `bitwire` with a console that asks as the production one does:
-    /// only when `terminals` says stdin and stderr are both terminals.
+    /// Asks only when `terminals` says stdin and stderr are both terminals.
     pub async fn bitwire_at(
         &self,
         args: &[&str],

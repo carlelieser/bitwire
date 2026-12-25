@@ -1,27 +1,20 @@
-//! Where results and errors go: results to stdout, errors to stderr.
-
 use std::io::{self, BufRead, IsTerminal, Write};
 
 use crate::failure::Failure;
 use crate::home::Home;
 use crate::keys::{self, KeySource, SystemKeys};
 
-/// What a command prints: its result on stdout, the `error:` lines of the
-/// inputs that failed, and a line on stderr that says what an empty result
-/// means or how many inputs went through. `code` is the exit status.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Printed {
     pub out: String,
-    /// Each printed as `error:` and its `hint:`.
     pub errors: Vec<Failure>,
     pub notice: Option<String>,
     pub code: u8,
-    /// A failure that ended the command after `out` was done, told last.
+    /// Told last, after `out` was done.
     pub ended: Option<Failure>,
 }
 
 impl Printed {
-    /// What was printed so far, then `failure`, which ends the command.
     #[must_use]
     pub fn ended_by(self, failure: Failure) -> Self {
         Self {
@@ -41,22 +34,17 @@ impl From<String> for Printed {
     }
 }
 
-/// What the standard output is, for the commands that lay out columns or
-/// color.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Terminal {
-    /// The characters a line holds, when stdout is a terminal; `None` when
-    /// it is piped or redirected.
+    /// `None` when stdout is piped or redirected.
     pub width: Option<usize>,
-    /// `NO_COLOR` is set and not empty.
     pub has_no_color: bool,
 }
 
 const FALLBACK_WIDTH: usize = 80;
 
-/// Whether stdin and stderr are terminals: a person can be asked only
-/// when both are, as the question goes to one and the answer comes from
-/// the other.
+/// A person can be asked only when both stdin and stderr are terminals, as the
+/// question goes to one and the answer comes from the other.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Terminals {
     pub is_stdin: bool,
@@ -109,14 +97,13 @@ pub struct Console<'a> {
     err: &'a mut dyn Write,
     terminal: Terminal,
     answers: Option<&'a mut dyn BufRead>,
-    /// Where add keys come from; the system's random source when none.
+    /// The system's random source when none.
     keys: Option<&'a mut dyn KeySource>,
-    /// Where the home folder is; this machine's when none.
+    /// This machine's when none.
     home: Option<Home>,
 }
 
 impl<'a> Console<'a> {
-    /// A console whose stdout is piped.
     pub fn new(out: &'a mut dyn Write, err: &'a mut dyn Write) -> Self {
         Self {
             out,
@@ -128,7 +115,6 @@ impl<'a> Console<'a> {
         }
     }
 
-    /// A console on a terminal: `answers` is what the person types.
     #[must_use]
     pub fn with_answers(self, answers: &'a mut dyn BufRead) -> Self {
         Self {
@@ -137,8 +123,6 @@ impl<'a> Console<'a> {
         }
     }
 
-    /// A console that asks on `answers`, what the person types, when
-    /// `terminals` says one is there to answer.
     #[must_use]
     pub fn asking(self, terminals: Terminals, answers: &'a mut dyn BufRead) -> Self {
         if terminals.can_ask() {
@@ -148,13 +132,11 @@ impl<'a> Console<'a> {
         }
     }
 
-    /// A person is there to answer a question.
     pub fn can_ask(&self) -> bool {
         self.answers.is_some()
     }
 
-    /// Asks `question` on stderr; only `y` and `yes`, in either case, say
-    /// yes, and a closed input says no.
+    /// Only `y` and `yes`, in either case, say yes, and a closed input says no.
     pub fn ask(&mut self, question: &str) -> io::Result<bool> {
         write!(self.err, "{question} [y/N] ")?;
         self.err.flush()?;
@@ -165,7 +147,6 @@ impl<'a> Console<'a> {
         Ok(matches!(line.trim().to_lowercase().as_str(), "y" | "yes"))
     }
 
-    /// A console whose add keys come from `keys`.
     #[must_use]
     pub fn with_keys(self, keys: &'a mut dyn KeySource) -> Self {
         Self {
@@ -174,7 +155,6 @@ impl<'a> Console<'a> {
         }
     }
 
-    /// A console whose home folder is `home`.
     #[must_use]
     pub fn with_home(self, home: Home) -> Self {
         Self {
@@ -183,12 +163,10 @@ impl<'a> Console<'a> {
         }
     }
 
-    /// The home folder lines write as `~`.
     pub fn home(&self) -> Home {
         self.home.clone().unwrap_or_else(Home::system)
     }
 
-    /// `count` add keys, one for each row an add sends.
     pub fn add_keys(&mut self, count: usize) -> Result<Vec<String>, Failure> {
         match self.keys.as_deref_mut() {
             Some(source) => keys::keys(source, count),
@@ -205,13 +183,11 @@ impl<'a> Console<'a> {
         self.terminal
     }
 
-    /// A line on stderr that is no error, as `No downloads.`.
     pub fn notice(&mut self, line: &str) {
         let _ = writeln!(self.err, "{line}");
     }
 
-    /// Writes a result; a stdout that takes no more, such as a closed
-    /// pipe, is the caller's to report.
+    /// A stdout that takes no more, such as a closed pipe, is the caller's to report.
     pub fn result(&mut self, text: &str) -> io::Result<()> {
         if !text.is_empty() {
             writeln!(self.out, "{text}")?;
@@ -219,8 +195,8 @@ impl<'a> Console<'a> {
         self.out.flush()
     }
 
-    /// Errors go to stderr; one that cannot be written has nowhere left
-    /// to go, and the exit status still tells it.
+    /// An error that cannot be written has nowhere left to go; the exit status
+    /// still tells it.
     pub fn failure(&mut self, failure: &Failure) {
         let _ = writeln!(self.err, "error: {}", failure.message);
         if let Some(hint) = &failure.hint {
@@ -233,7 +209,6 @@ impl<'a> Console<'a> {
         let _ = writeln!(self.err, "hint: {hint}");
     }
 
-    /// A line of `-v` detail, on stderr.
     pub fn note(&mut self, line: &str) {
         let _ = writeln!(self.err, "bitwire: {line}");
     }

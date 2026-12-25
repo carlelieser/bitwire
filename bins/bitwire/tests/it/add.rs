@@ -1,7 +1,3 @@
-//! `add` against a fake engine: the rows and options it sends, the line it
-//! prints for each download, duplicates off a terminal, a link the engine
-//! refuses, and a reply lost to a dropped connection.
-
 use std::sync::Arc;
 
 use bw_core::api::Request;
@@ -20,7 +16,6 @@ fn held() -> Held {
     Held::start(jobs(), 100)
 }
 
-/// The rows of each `job.add` call, in order.
 fn rows(held: &Held) -> Vec<Value> {
     held.seen
         .params_of("job.add")

@@ -1,8 +1,5 @@
-//! The engine `bitwire` starts inherits none of its pipes but the standard
-//! three (FEATURES F-5.2, *Engine unavailable*), so a pipe the shell gave
-//! the run ends when the run does, though the engine lives on. The one
-//! test in this binary is its only process starting children, so no other
-//! child takes the pipe.
+//! The one test in this binary is its only process starting children, so no
+//! other child takes the pipe.
 #![cfg(unix)]
 
 use std::io::Read;

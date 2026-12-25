@@ -1,8 +1,3 @@
-//! What a command that changes several jobs prints: a line for each job
-//! it changed, an `error:` line for each input that failed, and, when
-//! some did, how many went through (FEATURES F-5.2 *Conventions*, Partial
-//! failure).
-
 use bw_core::api::job::JobView;
 use bw_core::api::select::{SkipReason, SkippedJob};
 
@@ -15,20 +10,18 @@ use crate::state::StateName;
 #[derive(Clone, Copy)]
 pub struct Verb {
     pub method: &'static str,
-    /// `Paused`, as a line starts.
+    /// As a line starts: `Paused`.
     pub done: &'static str,
-    /// `paused`, as an error says what could not be.
+    /// As an error says what could not be: `paused`.
     pub participle: &'static str,
 }
 
 pub struct Report {
     verb: Verb,
     total: usize,
-    /// How many the engine says it changed.
     changed: u64,
     lines: Vec<String>,
     failures: Vec<Failure>,
-    /// How many of the first failures were printed already.
     told: usize,
 }
 
@@ -55,12 +48,10 @@ impl Report {
         self.told = self.failures.len();
     }
 
-    /// `Paused 01HF8Q2K big.iso`, with the id as it is printed.
     pub fn done(&mut self, job: &JobView, id: &str) {
         self.lines.push(format!("{} {id} {}", self.verb.done, job.name));
     }
 
-    /// A job the engine left as it was, `id` as it is printed.
     pub fn skipped(&mut self, id: &str, job: Option<&JobView>, skip: &SkippedJob) {
         let state = job.map_or_else(String::new, |job| StateName::of(job.state).text());
         let participle = self.verb.participle;
@@ -73,15 +64,13 @@ impl Report {
         self.failures.push(Failure::new(exit::FAILURE, message));
     }
 
-    /// A job that went off the list but whose data the disk would not let go.
     pub fn kept(&mut self, job: &JobView) {
         let message = format!("{} was removed, but its data stays where it was", printed(job));
         self.failures.push(Failure::new(exit::FAILURE, message));
     }
 
-    /// One input that failed is that failure; several inputs print what went
-    /// through, then the failures and the count, exit `1`. `json` is the
-    /// result printed instead of the lines.
+    /// One input that failed is that failure; several print what went through,
+    /// then the failures and the count, exit `1`.
     pub fn finish(mut self, json: Option<String>) -> Result<Printed, Failure> {
         let out = json.unwrap_or_else(|| self.lines.join("\n"));
         if self.failures.is_empty() {
@@ -101,7 +90,6 @@ impl Report {
     }
 }
 
-/// The id of a job read by `resolve_job`, at the length that names it.
 pub fn printed(job: &JobView) -> String {
     short(&job.id, job.id_prefix_length)
 }

@@ -1,6 +1,3 @@
-//! Reaching the engine: the running one, or one this starts unless told
-//! not to (ARCHITECTURE §2, FEATURES F-5.2 *Conventions*).
-
 mod attempt;
 mod launch;
 mod session;
@@ -27,33 +24,27 @@ use crate::cli::GlobalArgs;
 use crate::exit;
 use crate::failure::Failure;
 
-/// FEATURES F-5.2 *Conventions*: a connection and its hello, and each call.
 const DEADLINES: Deadlines = Deadlines {
     connect: Duration::from_secs(5),
     call: Duration::from_secs(30),
 };
 
-/// A way to an engine that has said hello.
 #[allow(async_fn_in_trait, reason = "only this crate and its tests implement it")]
 pub trait Connect {
     async fn connect(&self) -> Result<Session, Failure>;
 
-    /// What `-v` prints: the connection and each request, in order.
     fn detail(&self) -> Vec<String> {
         Vec::new()
     }
 
-    /// What the engine said, in the answers this run heard, that its start
-    /// left out of the settings.
     fn start_warnings(&self) -> Vec<StartWarning> {
         Vec::new()
     }
 }
 
-/// How an engine this run starts is waited for.
 pub struct Start<L> {
     pub launcher: L,
-    /// The tries, and the pause before a start again, as the desktop's.
+    /// The same as the desktop's.
     pub pace: Pace,
     pub deadlines: Deadlines,
 }
@@ -68,16 +59,12 @@ impl Default for Start<Process> {
     }
 }
 
-/// The engine of one data folder on this machine.
 pub struct LocalEngine<L = Process> {
     data_dir: Option<PathBuf>,
     may_spawn: bool,
     start: Start<L>,
-    /// Kept with `-v`.
     log: Option<Log>,
-    /// The panic hook's, set from the settings the engine answers with.
     crash_reports: Option<Switch>,
-    /// The hook's folder, held once the engine is reached.
     reports: Option<Reports>,
     warned: Warned,
 }
@@ -87,13 +74,9 @@ impl LocalEngine {
         Self::starting_with(global, Start::default())
     }
 
-    /// The same engine, with this process's panic hook installed over its
-    /// data folder: it writes a report once an answer of the engine's says
-    /// `telemetry.crash_reports` is on (FEATURES F-7.3), which until the
-    /// next slice only a `bitwire config` run hears. It writes there only
-    /// once this run checked the data folder itself (#489): as it is
-    /// installed, and again once the engine is reached; until then a
-    /// report waits in memory.
+    /// A report is written once an engine answer says `telemetry.crash_reports`
+    /// is on, and only into a data folder this run checked itself (#489); until
+    /// then it waits in memory.
     #[must_use]
     pub fn keeping_crash_reports(mut self) -> Self {
         let Ok(at) = self.location() else {
@@ -108,8 +91,6 @@ impl LocalEngine {
 }
 
 impl<L: Launch> LocalEngine<L> {
-    /// The same engine, setting `switch` from each answer of the engine's
-    /// that carries the settings.
     #[must_use]
     pub fn following(mut self, switch: Switch) -> Self {
         self.crash_reports = Some(switch);
@@ -128,8 +109,6 @@ impl<L: Launch> LocalEngine<L> {
         }
     }
 
-    /// Where the engine lives: `--data-dir`, else as `bitwired` finds it
-    /// (ARCHITECTURE §8.2).
     fn location(&self) -> Result<Location, Failure> {
         let explicit = match &self.data_dir {
             Some(dir) => Some(std::path::absolute(dir).map_err(|error| {
@@ -144,10 +123,9 @@ impl<L: Launch> LocalEngine<L> {
 }
 
 impl<L: Launch> LocalEngine<L> {
-    /// Reaches the engine; one that is absent never ran or has gone, so
-    /// one is started unless `--no-spawn` says not to; one that closes the
-    /// connection before it answers the hello is on its way out, so one is
-    /// started after the pause (FEATURES F-5.2 *Engine unavailable*).
+    /// An absent engine is started unless `--no-spawn` says not to; one that
+    /// closes the connection before the hello is on its way out, so one is
+    /// started after the pause.
     async fn reach(&self, at: &Location) -> Result<Session, Failure> {
         match attempt(at, self.start.deadlines).await {
             Ok(session) => Ok(session),

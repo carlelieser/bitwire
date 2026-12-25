@@ -1,7 +1,3 @@
-//! Starting the engine when none listens, with the launcher injected, on
-//! engines that are ready when tried. What decides each order is said
-//! where it matters.
-
 use crate::support;
 
 use crate::support::launcher::{HeldOnce, InProcess, Scripted, get, start_now};
@@ -122,8 +118,6 @@ async fn an_engine_that_closes_the_connection_unanswered_is_replaced_by_a_starte
     launcher.stop().await;
 }
 
-/// The first line of what a run that could not start `program` said, and
-/// its hint.
 async fn not_started(data: &std::path::Path, program: std::path::PathBuf) -> (String, String) {
     let ran = get(data, start_now(bitwire::Process::new(program), 3)).await;
     assert_eq!((ran.code, ran.out.as_str()), (3, ""), "{}", ran.err);
@@ -149,10 +143,8 @@ mod refused_by_the_system {
 
     use super::*;
 
-    /// Only the engine makes the data folder, once it has checked the
-    /// folders above (ARCHITECTURE §9.1): the CLI that starts it makes
-    /// neither it nor any folder above it, even for an engine that never
-    /// makes it, as this one, which ends at once.
+    /// Only the engine makes the data folder, once it has checked the folders
+    /// above (ARCHITECTURE §9.1).
     #[tokio::test]
     async fn a_client_start_makes_no_folder() {
         let dir = tempfile::tempdir().expect("temp dir");

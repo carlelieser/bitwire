@@ -1,7 +1,5 @@
-//! `pause`, `resume`, `retry` and `mv` against a fake engine of the jobs in
-//! `support::changing`. Each takes jobs the same way, so what they share
-//! is checked on `pause` and `resume`, and the table test runs the three
-//! failures of a reference on every command.
+//! Each command takes jobs the same way, so what they share is checked on
+//! `pause` and `resume`.
 
 use crate::support::changing::{ACTIVE, COMPLETE, FAILED, PAUSED, QUEUED, jobs};
 use crate::support::library::{Held, night_queue};

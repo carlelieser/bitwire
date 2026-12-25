@@ -1,6 +1,3 @@
-//! `bitwire config`: the engine's settings by their dotted keys
-//! (FEATURES F-5.2, ARCHITECTURE §12.4).
-
 mod refusal;
 mod render;
 mod view;
@@ -15,14 +12,12 @@ use crate::exit;
 use crate::failure::Failure;
 use view::Settings;
 
-/// What a command prints, as text and as its `--json` document.
 struct Reply {
     text: String,
     json: Value,
 }
 
-/// The reply, and on stderr, once, the warning of a settings file others
-/// may read that its settings answer carried (P-139).
+/// The settings file's warning goes to stderr once.
 pub async fn run(
     command: &ConfigCommand,
     is_json: bool,

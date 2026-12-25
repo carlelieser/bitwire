@@ -1,6 +1,5 @@
-//! A job named on the command line: a full id, or the start of one, 4 to
-//! 26 characters in either case (FEATURES F-5.2 *Conventions*, ARCHITECTURE
-//! A-95 D1). The engine finds the jobs the text starts.
+//! A full id, or the start of one, 4 to 26 characters in either case. The
+//! engine finds the jobs the text starts.
 
 use bw_core::api::job::{JobView, ListResult};
 use bw_core::id_prefix::{IdPrefix, MIN_ID_PREFIX};
@@ -15,12 +14,10 @@ use crate::prefix::short_ids;
 const ASKED: u32 = 11;
 const LISTED: usize = 10;
 
-/// The id of the one job `text` names.
 pub async fn resolve(session: &mut Session, text: &str) -> Result<String, Failure> {
     resolve_job(session, text).await.map(|job| job.id)
 }
 
-/// The one job `text` names, with the length its id prints at.
 pub async fn resolve_job(session: &mut Session, text: &str) -> Result<JobView, Failure> {
     IdPrefix::parse(text).map_err(|_| unreadable(text))?;
     let params = json!({ "idPrefix": text, "limit": ASKED, "fields": "withPrefix" });

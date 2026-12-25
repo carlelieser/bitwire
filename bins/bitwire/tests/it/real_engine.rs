@@ -1,6 +1,5 @@
-//! `ls` and `show` against the real engine, on jobs it was given with fixed
-//! ids, so a parameter the engine does not take, or a limit it refuses,
-//! fails here and not only against a fake.
+//! So a parameter the engine does not take, or a limit it refuses, fails here
+//! and not only against a fake.
 
 use crate::support::{Running, Setup};
 use bw_core::ids::{JobId, QueueId};

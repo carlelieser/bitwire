@@ -1,5 +1,3 @@
-//! `bitwire config show` and `get`.
-
 use crate::support::{Running, Setup, pairs, schema};
 use bw_core::api::settings::{KEYS_WITHOUT_DEFAULT, READ_ONLY_KEYS, SETTING_KINDS};
 use serde_json::{Value, json};

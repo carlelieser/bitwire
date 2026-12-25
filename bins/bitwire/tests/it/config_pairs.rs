@@ -1,6 +1,3 @@
-//! What `bitwire` says of settings the engine's start left out because
-//! they disagree, and of a write of one key of such a pair (#558).
-
 use crate::support::{Ran, Running, Setup};
 use bw_core::ports::StateWrite;
 

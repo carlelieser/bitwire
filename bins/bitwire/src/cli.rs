@@ -1,5 +1,3 @@
-//! The command line (FEATURES F-5.2).
-
 use std::path::PathBuf;
 
 use clap::{ArgGroup, Args, Parser, Subcommand, ValueEnum};

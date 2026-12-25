@@ -1,5 +1,3 @@
-//! A job's log as lines: the time, the level, and what happened.
-
 use bw_core::api::job::{JobView, LogEntryView};
 use serde_json::Value;
 
@@ -8,7 +6,6 @@ use crate::clock::utc;
 /// The last lines `show` prints unless the log is asked for in full.
 const TAIL: usize = 20;
 
-/// How much of the log `show` prints.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Extent {
     Tail,

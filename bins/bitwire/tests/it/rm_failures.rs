@@ -1,7 +1,3 @@
-//! `rm` when some of it fails: references that match nothing, a second
-//! call the engine refuses, data the disk keeps, and jobs the engine
-//! skips; and who it asks.
-
 use std::sync::Arc;
 
 use bitwire::Terminals;
@@ -17,7 +13,6 @@ fn held() -> Held {
     Held::start(jobs(), 100)
 }
 
-/// A fake whose `job.remove` of `group` answers `answer` instead.
 fn removing(group: &'static str, answer: fn(&Value) -> Result<Value, RpcError>) -> Held {
     let first = Arc::new(move |request: &Request| {
         let is_group = request.params["expect"] == group;

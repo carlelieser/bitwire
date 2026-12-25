@@ -1,5 +1,3 @@
-//! The options every command takes: `-q`, `-v`, and `--color`.
-
 use crate::support::{Running, Setup};
 
 #[tokio::test]

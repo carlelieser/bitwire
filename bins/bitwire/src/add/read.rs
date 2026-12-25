@@ -1,5 +1,5 @@
-//! The downloads an add made or left, read by id: the result lists only the
-//! first of them, and no prefix length (ARCHITECTURE §9.2).
+//! The result lists only the first of the downloads an add made, and no
+//! prefix length, so they are read by id.
 
 use std::collections::HashMap;
 
@@ -9,9 +9,6 @@ use serde_json::json;
 use crate::connect::Session;
 use crate::failure::Failure;
 
-/// Each of `ids` the engine holds, as it holds it now and with its prefix
-/// length: one `job.list` call per 1,000 ids, following its cursor while a
-/// page ends short of them.
 pub async fn views(session: &mut Session, ids: &[String]) -> Result<HashMap<String, JobView>, Failure> {
     let mut found = HashMap::new();
     for chunk in ids.chunks(MAX_IDS) {

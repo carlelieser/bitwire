@@ -1,5 +1,4 @@
-//! `config get --json` and `config set --json`: the CLI's own document,
-//! one setting, held to `api/cli/config-entry.json` (ARCHITECTURE §10.2).
+//! Held to `api/cli/config-entry.json`.
 
 use serde_json::{Value, json};
 

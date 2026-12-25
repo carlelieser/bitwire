@@ -1,6 +1,5 @@
-//! `bitwire limit`: the speed limits, and setting or clearing one
-//! (FEATURES F-5.2). The engine's own limit goes through
-//! `engine.setLimits`, a queue's through `queue.update`.
+//! The engine's own limit goes through `engine.setLimits`, a queue's through
+//! `queue.update`.
 
 use bw_core::api::queue::QueueView;
 use bw_core::bandwidth::RATES;
@@ -17,7 +16,6 @@ use crate::queues;
 use crate::table::{Align, Cell, Column, Table};
 use crate::units::{Unread, iec, parse_rate};
 
-/// Bytes per second, or `None` for no limit.
 type Limit = Option<u64>;
 
 pub async fn run(args: &LimitArgs, ctx: Ctx<'_, impl Connect>) -> Result<Printed, Failure> {
@@ -59,7 +57,6 @@ fn not_a_speed(text: &str) -> Failure {
     Failure::new(exit::USAGE, format!("'{text}' is not a speed"))
 }
 
-/// More than any limit can be (`bw_core::bandwidth::RATES`).
 fn out_of_range(text: &str) -> Failure {
     let most = RATES.end() / 1_000_000_000;
     Failure::new(exit::USAGE, format!("'{text}' is out of range"))
@@ -127,15 +124,12 @@ async fn show(
     Ok(table.render(ctx.output.layout).into())
 }
 
-/// The engine's limit, from the setting that holds it.
 async fn engine_limit(session: &mut Session) -> Result<Limit, Failure> {
     let settings = session.call("settings.get", Value::Null).await?;
     Ok(settings["limits.download"].as_str().and_then(parse_size))
 }
 
-/// The CLI's own document: the engine's limit, `null` for none, and the
-/// queues as `queue.list` gives them (`api/cli/limit.json`). With
-/// `--queue`, only that queue, and no engine limit.
+/// The CLI's own document (`api/cli/limit.json`).
 fn document(download: Option<Limit>, queues: &[&QueueView]) -> Value {
     match download {
         Some(download) => json!({ "download": download, "queues": queues }),

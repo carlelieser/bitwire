@@ -1,7 +1,3 @@
-//! An engine that speaks the wire protocol and answers as a test says, on a
-//! socket its data folder's record names: to rotate a token mid-hello, or
-//! to go silent.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -14,11 +10,9 @@ use bw_core::paths::{self, Endpoint};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{UnixListener, UnixStream};
 
-/// What the fake answers a request with, given its data folder; `None` is
-/// no answer at all.
+/// `None` is no answer at all.
 pub type Answer = dyn Fn(&Request, &Path) -> Option<Response> + Send + Sync;
 
-/// Writes `token` and a record of its socket in `data_dir`, and serves.
 pub fn serve(data_dir: &Path, token: &str, answer: Arc<Answer>) -> PathBuf {
     let socket = record(data_dir, token);
     let listener = UnixListener::bind(&socket).expect("bind");
@@ -31,8 +25,6 @@ pub fn serve(data_dir: &Path, token: &str, answer: Arc<Answer>) -> PathBuf {
     socket
 }
 
-/// Writes a token and a record of its socket in `data_dir`, and closes
-/// each connection it accepts unanswered.
 pub fn serve_closing(data_dir: &Path) -> PathBuf {
     let socket = record(data_dir, "t");
     let listener = UnixListener::bind(&socket).expect("bind");
@@ -44,8 +36,6 @@ pub fn serve_closing(data_dir: &Path) -> PathBuf {
     socket
 }
 
-/// Writes a token and a record of its socket in `data_dir`, welcomes each
-/// connection's hello, and closes the connection at the call after it.
 pub fn serve_dropping(data_dir: &Path) -> PathBuf {
     let socket = record(data_dir, "t");
     let listener = UnixListener::bind(&socket).expect("bind");
@@ -61,8 +51,6 @@ pub fn serve_dropping(data_dir: &Path) -> PathBuf {
     socket
 }
 
-/// `serve`, closing the connection of the first call of `method` once
-/// `answer` has answered it, instead of sending the answer.
 pub fn serve_dropping_reply(data_dir: &Path, method: &'static str, answer: Arc<Answer>) {
     let socket = record(data_dir, "t");
     let listener = UnixListener::bind(&socket).expect("bind");
@@ -95,8 +83,7 @@ fn record(data_dir: &Path, token: &str) -> PathBuf {
     socket
 }
 
-/// Writes `text` to `path` as the engine writes its files, private to
-/// this user, as a client reads none other (A-167). A file that exists
+/// Private to this user, as a client reads none other. A file that exists
 /// keeps its mode.
 pub fn write_private(path: &Path, text: &str) {
     use std::io::Write;
@@ -122,7 +109,6 @@ async fn answer_on(mut stream: UnixStream, data_dir: PathBuf, answer: Arc<Answer
     }
 }
 
-/// The next request, or `None` once the client has closed the connection.
 async fn request_on(stream: &mut UnixStream) -> Option<Request> {
     let mut header = [0; 4];
     stream.read_exact(&mut header).await.ok()?;
@@ -140,7 +126,6 @@ async fn reply_on(stream: &mut UnixStream, response: &Response) {
     stream.write_all(&reply).await.expect("write");
 }
 
-/// A hello the fake accepts.
 pub fn welcome(request: &Request) -> Response {
     let hello = HelloResult {
         version: API_VERSION,
@@ -167,7 +152,7 @@ pub fn rotating_to(current: &'static str, then: Arc<Answer>) -> Arc<Answer> {
     })
 }
 
-/// Fails every call after the hello with `message`, so a test sees it got that far.
+/// So a test sees it got past the hello.
 pub fn failing_with(message: &'static str) -> Arc<Answer> {
     Arc::new(move |request, _| {
         let failed = RpcError::new(ErrorKind::Internal, message);

@@ -1,6 +1,5 @@
-//! Job ids as the command line prints them: each at the length that tells
-//! its job apart from every other one, and at least [`MIN_SHOWN`] characters
-//! (ARCHITECTURE A-95, D1). The engine counts the length.
+//! Each id prints at the length that tells its job apart from every other
+//! one, and at least [`MIN_SHOWN`] characters. The engine counts the length.
 
 use std::collections::HashMap;
 
@@ -13,15 +12,13 @@ use crate::failure::Failure;
 /// The shortest id printed, however short the engine says it may be.
 const MIN_SHOWN: usize = 8;
 
-/// The characters of `id` to print, given the engine's `length` for it;
-/// an id the engine no longer knows has none.
+/// An id the engine no longer knows has no length.
 pub fn short(id: &str, length: Option<u32>) -> String {
     let wanted = length.map_or(MIN_SHOWN, |length| MIN_SHOWN.max(length as usize));
     id.chars().take(wanted).collect()
 }
 
-/// `ids` as they are printed, in their order: one `job.list` call per
-/// 1,000 of them, after the command, so the lengths hold what it left.
+/// Read after the command, so the lengths hold what it left.
 pub async fn short_ids(session: &mut Session, ids: &[String]) -> Result<Vec<String>, Failure> {
     let mut lengths = HashMap::new();
     for chunk in ids.chunks(MAX_IDS) {

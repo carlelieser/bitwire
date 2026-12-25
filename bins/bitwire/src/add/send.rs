@@ -1,9 +1,6 @@
-//! Sending `add`'s rows, in as many calls as they need. A call whose
-//! connection dropped before any reply is sent once more on a new
-//! connection, with the same rows and keys, so it adds nothing twice
-//! (A-147 item 4); one that timed out is not, as the engine may still be
-//! at it. A row the engine refuses is that link's failure, and the others
-//! are sent again (FEATURES F-5.2 *Partial failure*).
+//! A call whose connection dropped before any reply is sent once more on a
+//! new connection, with the same rows and keys, so it adds nothing twice; one
+//! that timed out is not, as the engine may still be at it.
 
 use std::io;
 
@@ -16,19 +13,13 @@ use super::split;
 use crate::connect::{Connect, Session};
 use crate::failure::Failure;
 
-/// Each link with the row that sends it.
 pub type Rows = Vec<(String, Value)>;
 
-/// The answer of a call that went through, and how many links the calls
-/// before it carried.
 pub struct Answered {
     pub answer: Value,
     pub offset: usize,
 }
 
-/// What the calls came to: the answers of those that went through, the
-/// links the engine refused, and the call that failed outright, if one
-/// did, after which nothing more was sent.
 pub struct Sent {
     pub answers: Vec<Answered>,
     pub failures: Vec<Failure>,
@@ -36,7 +27,6 @@ pub struct Sent {
     pub total: usize,
 }
 
-/// What one `job.add` came to.
 enum Outcome {
     Added(Value),
     Refused(RpcError),
@@ -48,7 +38,6 @@ struct Calls<'a, C> {
     shared: Value,
 }
 
-/// Sends `rows` with the `shared` options, call by call.
 pub async fn all(session: &mut Session, connector: &impl Connect, (rows, shared): (Rows, Value)) -> Sent {
     let mut sent = Sent {
         answers: Vec::new(),
@@ -74,8 +63,7 @@ pub async fn all(session: &mut Session, connector: &impl Connect, (rows, shared)
 }
 
 impl<C: Connect> Calls<'_, C> {
-    /// One call's rows, until it adds or no row is left; an error at no
-    /// row ends the command.
+    /// An error at no row ends the command.
     async fn batch(&mut self, mut rows: Rows, offset: usize, sent: &mut Sent) -> Result<(), Failure> {
         while !rows.is_empty() {
             let mut params = self.shared.clone();
@@ -91,7 +79,6 @@ impl<C: Connect> Calls<'_, C> {
         Ok(())
     }
 
-    /// One call, made again on a new connection when the first one dropped.
     async fn resent(&mut self, params: Value) -> Result<Outcome, Failure> {
         let called = match self.session.call("job.add", params.clone()).await {
             Err(ClientError::Io(error)) if is_dropped(&error) => {
@@ -113,8 +100,7 @@ fn is_dropped(error: &io::Error) -> bool {
     error.kind() != io::ErrorKind::TimedOut
 }
 
-/// Takes the rows a refusal names out of `rows`, each a failure of its
-/// link; a refusal that names none ends the command.
+/// A refusal that names no row ends the command.
 fn refuse(rows: &mut Rows, refusal: RpcError, sent: &mut Sent) -> Result<(), Failure> {
     if let Some(failure) = super::folder::of_refusal(&refusal) {
         return Err(failure);
@@ -129,8 +115,6 @@ fn refuse(rows: &mut Rows, refusal: RpcError, sent: &mut Sent) -> Result<(), Fai
     Ok(())
 }
 
-/// The rows a refusal names, rising: by its `data.path` (`inputs[N]`, or a
-/// field in it), or the torrent gate's `data.inputs`.
 fn refused_rows(refusal: &RpcError, len: usize) -> Option<Vec<usize>> {
     let data: ErrorData = serde_json::from_value(refusal.data.clone()).ok()?;
     let mut named = match (&data.path, &data.inputs) {
@@ -147,22 +131,18 @@ fn refused_rows(refusal: &RpcError, len: usize) -> Option<Vec<usize>> {
     is_within.then_some(named)
 }
 
-/// The row a path names: `inputs[N]`, or a field in it.
 fn row_of(path: &str) -> Option<usize> {
     let rest = path.strip_prefix("inputs[")?;
     let (index, _) = rest.split_once(']')?;
     index.parse().ok()
 }
 
-/// Whether the engine refused the link as a file on another machine.
 fn is_network_path(refusal: &RpcError) -> bool {
     let data: Option<ErrorData> = serde_json::from_value(refusal.data.clone()).ok();
     let rule = data.and_then(|data| data.rule);
     rule == Some(RefusedRule::Locator(LocatorRule::NetworkPath))
 }
 
-/// With several links, the error names the one it is about; a file not on
-/// one of this computer's own drives is worded from its rule (P-132).
 fn of_link(link: &str, refusal: RpcError, total: usize) -> Failure {
     if is_network_path(&refusal) {
         return Failure::refused(format!(

@@ -1,7 +1,5 @@
-//! An engine this run started names no path on its stderr, a pipe
-//! (A-140): the CLI names the folders it asked for in their roles' place,
-//! so a refusal still names the full path of what it is about (FEATURES
-//! F-7.3).
+//! An engine this run started names no path on its stderr, a pipe, so the CLI
+//! names the folders it asked for in their roles' place.
 
 use std::time::Duration;
 
@@ -23,7 +21,6 @@ fn ended(code: i32, said: &str) -> Scripted {
     })
 }
 
-/// What `bitwired` says on a pipe when it refuses `config.toml`.
 fn refused_file() -> String {
     let refused = bw_core::exit::Refused::new(
         Some(bw_core::exit::Refusal::InvalidConfigFile),
@@ -59,7 +56,6 @@ async fn a_refused_config_file_is_named_in_the_folder_this_run_asked_for() {
     );
 }
 
-/// The CLI names the data folder it asked for (A-140 Q4).
 #[tokio::test(start_paused = true)]
 async fn a_data_folder_not_made_is_named_by_the_folder_this_run_asked_for() {
     let dir = tempfile::tempdir().expect("temp dir");
@@ -80,7 +76,7 @@ async fn a_data_folder_not_made_is_named_by_the_folder_this_run_asked_for() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_refused_data_folder_is_the_product_owners_sentence_naming_the_folder() {
+async fn a_refused_data_folder_is_told_in_a_sentence_naming_the_folder() {
     let dir = tempfile::tempdir().expect("temp dir");
     let data = dir.path().join("data");
     let said = "bitwired: refused: {\"kind\":\"data_folder_not_private\",\"reason\":\"Permission denied (os error 13)\"}\n\
@@ -95,10 +91,8 @@ async fn a_refused_data_folder_is_the_product_owners_sentence_naming_the_folder(
     assert_eq!((ran.code, ran.err), (3, sentence));
 }
 
-/// A link above the folder is told by the marked line's kind, and named by
-/// the path the CLI rebuilds from the folder it asked for and the link's
-/// depth, as the line holds no path; the folder itself, or the link its
-/// path ends in, is P-83's sentence (P-134, E1, E2).
+/// The line holds no path, so the CLI rebuilds it from the folder it asked
+/// for and the link's depth.
 #[tokio::test(start_paused = true)]
 async fn a_link_of_another_users_above_the_folder_is_named_beside_it() {
     let dir = tempfile::tempdir().expect("temp dir");

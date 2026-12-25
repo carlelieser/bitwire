@@ -1,6 +1,4 @@
-//! `add` against the real engine, into a paused queue so nothing starts:
-//! the rows it sends are ones the engine takes, and each id it prints is
-//! one that resolves to its own download (ARCHITECTURE A-95).
+//! Into a paused queue, so nothing starts.
 
 use crate::support::{Running, Setup};
 use bw_core::ids::QueueId;
@@ -19,7 +17,6 @@ async fn engine() -> Running {
     Running::start_with(Setup::default(), vec![StateWrite::PutQueue(queue)]).await
 }
 
-/// The id of each `Added` line.
 fn ids(out: &str) -> Vec<String> {
     out.lines()
         .filter_map(|line| line.strip_prefix("Added ")?.split_whitespace().next())
@@ -69,7 +66,6 @@ async fn a_link_added_again_with_its_duplicate_skipped_says_so() {
     server.stop().await;
 }
 
-/// The name each `Added` line prints, in order.
 fn names(out: &str) -> Vec<&str> {
     out.lines()
         .filter_map(|line| line.strip_prefix("Added ")?.split_whitespace().nth(1))

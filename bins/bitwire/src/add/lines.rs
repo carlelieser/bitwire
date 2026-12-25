@@ -1,7 +1,5 @@
-//! What `add` prints: `Added {id}  {name}  {size} → {folder}  [{queue}]`
-//! for each download it added, and `Skipped {name} (already {id})` for each
-//! it left as it was (FEATURES F-5.2, P-128 item 4). Every added id is
-//! printed, whatever the result listed; what can't be read says so.
+//! Every added id is printed, whatever the result listed; what can't be
+//! read says so.
 
 use std::collections::HashMap;
 
@@ -18,13 +16,11 @@ use crate::units::iec;
 
 use super::read;
 
-/// The lines, and what to tell on stderr beside them.
 pub struct Told {
     pub out: String,
     pub notes: Vec<String>,
 }
 
-/// A line to print, by the id of its download.
 enum Entry {
     Added(String),
     Skipped(String),
@@ -38,11 +34,10 @@ impl Entry {
     }
 }
 
-/// What the lines are made of.
 struct Shown<'a> {
-    /// The downloads as the engine holds them; none when it couldn't say.
+    /// None when the engine couldn't say.
     read: Option<HashMap<String, JobView>>,
-    /// The views the results listed, for a download the read lacks.
+    /// For a download the read lacks.
     listed: HashMap<&'a str, &'a JobView>,
     queues: Vec<QueueView>,
     home: &'a Home,
@@ -87,9 +82,7 @@ pub async fn of(session: &mut Session, results: &[AddResult], home: &Home) -> To
     }
 }
 
-/// The downloads a result made, in the order of its links: its ids, and
-/// those a row sent again found made, each at its link's place; then those
-/// it left as they were.
+/// In the order of the result's links, then those it left as they were.
 fn entries(result: &AddResult) -> Vec<Entry> {
     let mut ids: Vec<String> = if result.ids.is_empty() {
         result.jobs.iter().map(|job| job.id.clone()).collect()

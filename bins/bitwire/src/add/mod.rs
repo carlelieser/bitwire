@@ -1,7 +1,3 @@
-//! `bitwire add`: the links named, each row with its own add key, sent in
-//! as many `job.add` calls as they need, and a line for each download it
-//! added or skipped (FEATURES F-5.2, ARCHITECTURE §10.2).
-
 mod combine;
 mod folder;
 mod lines;
@@ -50,7 +46,7 @@ pub async fn run(
     printed(&mut session, sent, show).await
 }
 
-/// One row per link, each with its key; `--checksum` is one file's.
+/// `--checksum` is one file's.
 fn rows(args: &AddArgs, console: &mut Console<'_>) -> Result<Rows, Failure> {
     if args.checksum.is_some() && args.links.len() > 1 {
         return Err(Failure::refused("--checksum is one file's, so it takes one link")
@@ -67,7 +63,7 @@ fn rows(args: &AddArgs, console: &mut Console<'_>) -> Result<Rows, Failure> {
     Ok(rows.collect())
 }
 
-/// The folder as the engine takes it: absolute, from where the command runs.
+/// The engine takes an absolute folder.
 fn directory(path: &Path) -> Result<String, Failure> {
     let absolute = std::path::absolute(path).map_err(|error| {
         Failure::refused(format!(
@@ -87,7 +83,6 @@ fn on_duplicate(choice: Option<Duplicate>) -> &'static str {
     }
 }
 
-/// How the result is written.
 struct Show<'a> {
     is_json: bool,
     home: &'a Home,
@@ -123,7 +118,6 @@ async fn printed(session: &mut Session, sent: Sent, show: Show<'_>) -> Result<Pr
     Ok(report(told.out, notes, (failures, ended)))
 }
 
-/// The result: what `--json` prints, or the lines.
 async fn told(
     session: &mut Session,
     (answers, results): (&[Answered], &[AddResult]),

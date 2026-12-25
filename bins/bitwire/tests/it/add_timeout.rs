@@ -1,5 +1,4 @@
-//! `add` when the engine does not answer: a call that times out is not
-//! sent again. Its own file, so every test here pauses time.
+//! Its own file, so every test here pauses time.
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;

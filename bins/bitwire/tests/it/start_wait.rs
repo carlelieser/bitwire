@@ -1,6 +1,3 @@
-//! Waiting for an engine this run started, in paused time: the poll, the
-//! tries, and the deadlines, and how an engine that ended is told.
-
 use crate::support;
 
 use std::sync::Arc;
@@ -151,9 +148,6 @@ fn shown(endpoint: bw_core::paths::Endpoint) -> String {
     }
 }
 
-/// What `bitwired` says when it refuses `connections.per_job` in
-/// `/x/config.toml`: the marked line, then the refusal and a notice about
-/// a file it does not read for a person.
 fn refused_settings() -> String {
     let refused = bw_core::exit::Refused::new(
         Some(bw_core::exit::Refusal::InvalidSettings),
@@ -253,15 +247,13 @@ mod a_real_process {
 
     use super::*;
 
-    /// A stand-in for `bitwired`: a script with `body`.
     pub fn script(dir: &Path, body: &str) -> PathBuf {
         let path = dir.join("bitwired");
         bw_testkit::executable::write_executable(&path, &format!("#!/bin/sh\n{body}\n"));
         path
     }
 
-    /// Starts the program and returns once it has ended, so the first poll
-    /// sees how.
+    /// Returns once the program has ended, so the first poll sees how.
     struct Ended(Process);
 
     impl Launch for Ended {
