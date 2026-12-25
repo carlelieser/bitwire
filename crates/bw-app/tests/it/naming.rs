@@ -31,7 +31,9 @@ async fn holding() -> Fixture {
 }
 
 async fn add_together(fixture: &Fixture, count: usize) -> Vec<JobRecord> {
-    let adds = (0..count).map(|_| download_to(URL, None)).collect();
+    let adds = (0..count)
+        .map(|row| download_to(&format!("{URL}?row={row}"), None))
+        .collect();
     let added = fixture.engine.add_all(adds, OnDuplicate::Add).await.expect("add");
     added.jobs
 }

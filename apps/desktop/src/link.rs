@@ -234,7 +234,7 @@ async fn start<S: Spawn + ?Sized>(
     let mut tries = Wait::new(*pace);
     while let Some(turn) = tries.next().await {
         process = match process {
-            Some(running) => follow(running, &mut tries)?,
+            Some(running) => follow(running, folders, &mut tries)?,
             None if turn == Turn::StartAgain => Some(engine.spawn(folders)?),
             None => None,
         };
@@ -247,14 +247,14 @@ async fn start<S: Spawn + ?Sized>(
 
 /// The engine started while it runs; none once it found the data folder
 /// held, when the pause before a start again begins.
-fn follow(mut running: Spawned, tries: &mut Wait) -> Result<Option<Spawned>, Failure> {
+fn follow(mut running: Spawned, folders: &Folders, tries: &mut Wait) -> Result<Option<Spawned>, Failure> {
     match running.process.try_wait() {
         Ok(None) => Ok(Some(running)),
         Ok(Some(status)) if starting::is_started_again(status.code()) => {
             tries.pause();
             Ok(None)
         }
-        Ok(Some(status)) => Err(running.failure(status)),
+        Ok(Some(status)) => Err(running.failure(status, folders)),
         Err(error) => Err(format!("Bitwire lost track of the engine: {error}.").into()),
     }
 }

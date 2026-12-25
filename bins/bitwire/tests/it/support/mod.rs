@@ -108,10 +108,11 @@ impl Running {
         Self { engine, dir }
     }
 
+    /// The settings file by its real path, the one the engine reads it by
+    /// when the config folder is the data folder.
     pub fn config_file(&self) -> String {
-        self.dir
-            .path()
-            .join("data")
+        std::fs::canonicalize(self.dir.path().join("data"))
+            .expect("the data folder's real path")
             .join("config.toml")
             .display()
             .to_string()

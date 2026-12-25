@@ -550,6 +550,7 @@ dependencies = [
  "bw-core",
  "bw-crash",
  "bw-engine",
+ "bw-integrate",
  "bw-rpc-client",
  "bw-testkit",
  "futures-lite",
@@ -903,6 +904,7 @@ dependencies = [
  "bw-core",
  "bw-engine",
  "bw-plugin-host",
+ "bw-private",
  "bw-rpc",
  "bw-runtime",
  "bw-store-sqlite",
@@ -914,6 +916,7 @@ dependencies = [
  "hex",
  "refinery",
  "rusqlite",
+ "rustix",
  "semver",
  "serde_json",
  "sha2 0.11.3",
@@ -921,6 +924,17 @@ dependencies = [
  "tokio",
  "toml",
  "url",
+]
+
+[[package]]
+name = "bw-integrate"
+version = "0.1.0-dev"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+ "windows-registry",
+ "windows-result",
 ]
 
 [[package]]
@@ -948,6 +962,16 @@ dependencies = [
  "wit-component",
  "wit-parser",
  "zip",
+]
+
+[[package]]
+name = "bw-private"
+version = "0.1.0-dev"
+dependencies = [
+ "nix",
+ "rustix",
+ "tempfile",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -7775,6 +7799,7 @@ name = "xtask"
 version = "0.1.0-dev"
 dependencies = [
  "flate2",
+ "libc",
  "serde",
  "serde_json",
  "sha2 0.11.3",

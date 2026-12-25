@@ -11,7 +11,7 @@ use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Event, PauseReason, ResumeScope};
 use bw_core::locator::{Handles, Locator};
 use bw_core::path::TargetPath;
-use bw_core::ports::{JobRecord, NetEnvPort, RandomPort, StoragePort, VerifyPort};
+use bw_core::ports::{DrivesPort, JobRecord, NetEnvPort, RandomPort, StoragePort, VerifyPort};
 use tokio::sync::{broadcast, mpsc, watch};
 use tokio::task::JoinHandle;
 
@@ -43,6 +43,7 @@ pub(crate) struct Shared {
     pub checkpointer: Checkpointer,
     pub caps: ConnectionCaps,
     pub net_env: Arc<dyn NetEnvPort>,
+    pub drives: Arc<dyn DrivesPort>,
     pub random: Arc<dyn RandomPort>,
     pub verifiers: Vec<Arc<dyn VerifyPort>>,
     pub contexts: Contexts,
@@ -119,6 +120,8 @@ pub(crate) struct Core {
     pub(crate) activity: watch::Sender<()>,
     /// Lines for the engine's log, sent as they happen.
     pub(crate) warnings: broadcast::Sender<String>,
+    /// The turns every view takes to read whole.
+    pub(crate) rebuilds: crate::views::Rebuilds,
 }
 
 /// The running engine. Cloning shares it.
@@ -144,6 +147,7 @@ impl Core {
             retention: Arc::default(),
             retention_pass: tokio::sync::Mutex::default(),
             activity: watch::Sender::new(()),
+            rebuilds: crate::views::Rebuilds::new(),
         }
     }
 }
@@ -170,6 +174,7 @@ impl Engine {
             settings,
             checkpointer: Checkpointer::default(),
             net_env: ports.net_env,
+            drives: ports.drives,
             random: ports.random,
             verifiers: ports.verifiers,
             plugins: ports.plugins,

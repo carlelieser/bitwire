@@ -17,8 +17,11 @@ mod left_over;
 mod link;
 mod link_pace;
 mod link_start;
+mod login_item;
 mod notify;
 mod opened;
+mod opened_devices;
+mod opened_network;
 #[cfg(all(feature = "qa-webdriver", target_os = "macos"))]
 mod qa_webdriver;
 mod session_calls;
