@@ -55,6 +55,7 @@ arm64 builds are exercised.
 | QA-CRH-01 | Crash reports are off until the person turns them on | C1 |
 | QA-CRH-02 | A crash with crash reports on | C1 |
 | QA-CRH-03 | At most ten reports are kept | C3 |
+| QA-CRH-04 | Crash reports: off by default, turned on from the CLI, and what a process ended by a signal leaves (Linux) | C1 |
 | QA-EXT-01 | A clicked link is taken over and completes in Bitwire | C1 |
 | QA-EXT-02 | A download behind a cookie sign-in | C1 |
 | QA-EXT-03 | With Bitwire not running, the browser downloads | C1 |
