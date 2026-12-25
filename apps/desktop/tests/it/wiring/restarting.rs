@@ -3,7 +3,7 @@
 //! before the stop; a stop that fails keeps the session, told again with
 //! its generation; a restart pressed during a slow stop does nothing.
 
-use std::future::{Ready, ready};
+use std::future::ready;
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -21,7 +21,7 @@ use super::updating::{generation, with_a_stop_that_fails};
 
 /// Each `engine-state` every window is told, as `{ kind, … }`.
 fn engine_states(app: &App<MockRuntime>) -> Arc<Mutex<Vec<Value>>> {
-    let told = Arc::new(Mutex::default());
+    let told: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::default());
     let heard = Arc::clone(&told);
     app.listen_any("engine-state", move |event| {
         let state: Value = serde_json::from_str(event.payload()).expect("an engine state");
@@ -33,7 +33,9 @@ fn engine_states(app: &App<MockRuntime>) -> Arc<Mutex<Vec<Value>>> {
 fn kinds(told: &Mutex<Vec<Value>>) -> Vec<(String, Value)> {
     let told = told.lock().unwrap_or_else(PoisonError::into_inner);
     let kind = |state: &Value| state["kind"].as_str().unwrap_or_default().to_owned();
-    told.iter().map(|state| (kind(state), state["info"]["generation"].clone())).collect()
+    told.iter()
+        .map(|state| (kind(state), state["info"]["generation"].clone()))
+        .collect()
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -51,7 +53,10 @@ async fn a_restart_whose_stop_fails_is_told_restarting_then_connected_again_on_t
     assert!(reply.is_ok(), "the probe failed: {reply:?}");
     assert_eq!(after, 1);
     let told = told.into_inner().expect("told").expect("states");
-    let expected = [("restarting".to_owned(), Value::Null), ("connected".to_owned(), Value::from(1))];
+    let expected = [
+        ("restarting".to_owned(), Value::Null),
+        ("connected".to_owned(), Value::from(1)),
+    ];
     assert_eq!(told, expected);
 }
 
@@ -68,7 +73,7 @@ impl Kept<MockRuntime> for FakeKept {
         Ok(Some(()))
     }
 
-    fn install(&self, _: &AppHandle<MockRuntime>, (): ()) -> Ready<Result<(), String>> {
+    fn install(&self, _: &AppHandle<MockRuntime>, (): ()) -> impl Future<Output = Result<(), String>> + Send {
         self.installed.fetch_add(1, Ordering::SeqCst);
         ready(Err("The update failed: a test installs nothing.".to_owned()))
     }
@@ -81,7 +86,11 @@ async fn restart_to_update_with_an_update_kept_and_a_stop_that_fails_leaves_a_ca
         with_a_stop_that_fails(async |app| session::update_from(app.handle(), &kept).await.is_err()).await;
 
     assert!(failed, "the update was not reported as failed");
-    assert_eq!(kept.installed.load(Ordering::SeqCst), 0, "installed though the engine still ran");
+    assert_eq!(
+        kept.installed.load(Ordering::SeqCst),
+        0,
+        "installed though the engine still ran"
+    );
     assert!(reply.is_ok(), "the probe failed: {reply:?}");
     assert_eq!(after, 1, "the session was given up though its engine still ran");
 }
@@ -111,7 +120,11 @@ impl StopEngine for SlowStop {
 async fn a_restart_pressed_again_during_a_slow_stop_does_nothing() {
     let running = engine().await;
     let stopper = Arc::new(SlowStop::default());
-    let app = app_stopped_by(&Arc::new(FakeDesk::default()), &running.data_dir, Box::new(Shared(Arc::clone(&stopper))));
+    let app = app_stopped_by(
+        &Arc::new(FakeDesk::default()),
+        &running.data_dir,
+        Box::new(Shared(Arc::clone(&stopper))),
+    );
     connect(&app).await;
     let handle = app.handle().clone();
     let first = tokio::spawn(async move { session::restart(&handle).await });
@@ -128,7 +141,11 @@ async fn a_restart_pressed_again_during_a_slow_stop_does_nothing() {
     let first = first.await.expect("joined").expect("restarted");
     let again = again.await.expect("joined");
 
-    assert_eq!(stopper.stops.load(Ordering::SeqCst), 1, "the second press stopped the engine again");
+    assert_eq!(
+        stopper.stops.load(Ordering::SeqCst),
+        1,
+        "the second press stopped the engine again"
+    );
     assert_eq!((first.generation, again.generation), (2, 2));
     assert_eq!(generation(&app).await, 2);
     running.engine.shutdown().await;

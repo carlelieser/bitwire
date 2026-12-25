@@ -26,8 +26,8 @@ use tauri::{AppHandle, Manager, Runtime};
 use tokio::sync::{Notify, watch};
 
 use crate::call_failure::CallFailure;
-use crate::logged::{self, Why};
 use crate::link::TokioClock;
+use crate::logged::{self, Why};
 use crate::{link, session, window};
 pub use act::{choose, on_menu};
 use face::{Engine, Face, Link, face};

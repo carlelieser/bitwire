@@ -90,7 +90,10 @@ impl Captured {
 
     fn lines(&self) -> Vec<String> {
         let bytes = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        String::from_utf8_lossy(&bytes).lines().map(str::to_owned).collect()
+        String::from_utf8_lossy(&bytes)
+            .lines()
+            .map(str::to_owned)
+            .collect()
     }
 }
 
@@ -193,7 +196,12 @@ async fn an_events_stream_that_cannot_be_opened_again_ends_the_session() {
     let fake = Fake::reopening(Vec::new());
     let mut wakes = Vec::new();
 
-    let ended = tokio::time::timeout(LONG, fake.clock.run(follow(&fake, ended(), &calls), |wake| wakes.push(wake))).await;
+    let ended = tokio::time::timeout(
+        LONG,
+        fake.clock
+            .run(follow(&fake, ended(), &calls), |wake| wakes.push(wake)),
+    )
+    .await;
 
     assert!(ended.is_ok(), "the session went on with no events stream");
     assert_eq!(fake.tried.load(Ordering::SeqCst), 4);
@@ -232,7 +240,10 @@ async fn the_waits_between_reopens_go_on_until_a_stream_stays_open() {
     fake.clock.run(following, |wake| wakes.push(wake)).await;
 
     let after = secs(1) + STAYED_UP;
-    assert_eq!(wakes, [secs(1), after, after + secs(1), after + secs(3), after + secs(7)]);
+    assert_eq!(
+        wakes,
+        [secs(1), after, after + secs(1), after + secs(3), after + secs(7)]
+    );
     assert_eq!(fake.tried.load(Ordering::SeqCst), 6);
     let reopening = "bitwire: the engine's events stream ended; opening it again";
     let gave_up = "bitwire: the engine's events stream can't be opened again; the session ends";

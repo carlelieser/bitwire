@@ -30,7 +30,10 @@ async fn crash_reports_turned_off_while_the_stream_was_down_are_off_after_the_re
     let desk = Arc::new(FakeDesk::default());
     let app = app(&desk, &running.data_dir);
     connect(&app).await;
-    assert!(session::settings_learned(app.handle()).await, "connecting read no settings");
+    assert!(
+        session::settings_learned(app.handle()).await,
+        "connecting read no settings"
+    );
     app.state::<crash_reports::Keeping>().changed(true);
     let windows = Windows::new(app.handle().clone(), running.data_dir.clone());
 
@@ -38,7 +41,10 @@ async fn crash_reports_turned_off_while_the_stream_was_down_are_off_after_the_re
     let reread = windows.reread().await;
 
     assert!(reread, "the resync started no settings read");
-    assert!(!app.state::<crash_reports::Keeping>().is_on(), "crash reports are still on");
+    assert!(
+        !app.state::<crash_reports::Keeping>().is_on(),
+        "crash reports are still on"
+    );
     running.engine.shutdown().await;
 }
 
@@ -48,8 +54,12 @@ async fn a_clipboard_watch_turned_off_while_the_stream_was_down_is_off_after_the
     let desk = Arc::new(FakeDesk::default());
     let app = app(&desk, &running.data_dir);
     connect(&app).await;
-    assert!(session::settings_learned(app.handle()).await, "connecting read no settings");
-    app.state::<clipboard::Watching>().changed(Some(vec!["iso".to_owned()]));
+    assert!(
+        session::settings_learned(app.handle()).await,
+        "connecting read no settings"
+    );
+    app.state::<clipboard::Watching>()
+        .changed(Some(vec!["iso".to_owned()]));
     let windows = Windows::new(app.handle().clone(), running.data_dir.clone());
 
     windows.deliver(resync());

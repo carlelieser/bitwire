@@ -18,7 +18,11 @@ pub trait Kept<R: Runtime>: Sync {
 
     /// Installs `package`, then starts the app again; returns only when it
     /// failed. The engine must have stopped first.
-    fn install(&self, app: &AppHandle<R>, package: Self::Package) -> impl Future<Output = Result<(), String>> + Send;
+    fn install(
+        &self,
+        app: &AppHandle<R>,
+        package: Self::Package,
+    ) -> impl Future<Output = Result<(), String>> + Send;
 }
 
 /// The package an earlier check downloaded beside the engine's data.
@@ -31,7 +35,11 @@ impl<R: Runtime> Kept<R> for KeptPackage {
         super::take_kept(app, data_dir)
     }
 
-    fn install(&self, app: &AppHandle<R>, package: Package) -> impl Future<Output = Result<(), String>> + Send {
+    fn install(
+        &self,
+        app: &AppHandle<R>,
+        package: Package,
+    ) -> impl Future<Output = Result<(), String>> + Send {
         super::install_taken(app, package)
     }
 }

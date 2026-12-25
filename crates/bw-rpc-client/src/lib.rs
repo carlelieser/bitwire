@@ -42,9 +42,7 @@ pub enum ClientError {
     Protocol(String),
     /// The call is larger than one message holds: it was not sent, and the
     /// connection stays.
-    TooLarge {
-        len: usize,
-    },
+    TooLarge { len: usize },
 }
 
 /// A refusal reads as the engine's message alone; its code and data stay in
