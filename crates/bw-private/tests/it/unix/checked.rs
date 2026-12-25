@@ -61,6 +61,22 @@ fn a_file_is_never_opened_or_made_through_a_link_planted_at_its_name() {
     assert!(!dangling.exists(), "made through the link");
 }
 
+/// Refused as the user's own file is refused when it is not, by the
+/// file's path in full (P-73), not by the system's word for a link.
+#[test]
+fn a_link_at_a_files_name_is_refused_as_not_the_users_own_naming_it() {
+    let (data, checked, elsewhere) = planted();
+    let target = theirs(&elsewhere);
+    symlink(&target, data.path().join("1-1-0.json")).expect("a link");
+
+    let opened = checked.open_file("1-1-0.json");
+
+    let error = opened.expect_err("a link is refused");
+    assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied, "{error}");
+    let named = data.path().join("1-1-0.json").display().to_string();
+    assert!(error.to_string().contains(&named), "{error}");
+}
+
 #[test]
 fn only_the_users_own_files_are_removed() {
     let (data, checked, elsewhere) = planted();
