@@ -2,9 +2,11 @@
 //! leaves nothing of it in the data folder (FEATURES F-7.3): every file
 //! under it, the database, its WAL and shared memory, and the backup the
 //! migration wrote as it opened, read as raw bytes, holds no word of its
-//! link's host, path, or query, its name, a cookie, or a header, with a
-//! request context and with none. The downloaded file is the one thing
-//! kept, in its own folder.
+//! link's host, path, or query, its name, a cookie, or a header, nor the
+//! sealed request context's own bytes, read while it was stored, with a
+//! context and with none. That holds as it ends, once the engine stops,
+//! and once the store is opened again. The downloaded file is the one
+//! thing kept, in its own folder.
 
 use crate::support;
 
@@ -12,11 +14,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use bw_adapter_fs::FsStorage;
-use bw_app::{AddJob, Engine, Layers, NewJob, Ports, Settings};
-use bw_core::api::add::OnDuplicate;
+use bw_app::{AddJob, Batch, Engine, Layers, NewJob, Ports, Settings};
+use bw_core::api::add::{AddStart, OnDuplicate};
 use bw_core::ids::JobId;
 use bw_core::locator::Locator;
-use bw_core::ports::{DomainEvent, JobMatch, StatePort};
+use bw_core::ports::{DomainEvent, JobMatch, SealedContext, StatePort};
 use bw_core::request::{RequestContext, Secret};
 use bw_core::search::SearchText;
 use bw_core::time::Timestamp;
@@ -127,9 +129,9 @@ fn files(dir: &Path) -> Vec<PathBuf> {
     found
 }
 
-/// The files under `data` holding a sentinel, after asserting that the
-/// migration's backup was among those read.
-fn holding_sentinels(data: &Path) -> Vec<(PathBuf, &'static str)> {
+/// The files under `data` holding a sentinel or the bytes of `sealed`,
+/// after asserting that the migration's backup was among those read.
+fn remembering(data: &Path, sealed: Option<&SealedContext>) -> Vec<PathBuf> {
     let read = files(data);
     let names: Vec<String> = read.iter().map(|path| path.display().to_string()).collect();
     let backup = format!("bitwire.db.pre-{BEFORE_PRIVATE}");
@@ -137,16 +139,33 @@ fn holding_sentinels(data: &Path) -> Vec<(PathBuf, &'static str)> {
         names.iter().any(|name| name.ends_with(&backup)),
         "the backup was not read: {names:?}"
     );
-    let mut held = Vec::new();
-    for path in read {
-        let bytes = std::fs::read(&path).expect("readable");
-        for word in SENTINELS {
-            if bytes.windows(word.len()).any(|window| window == word.as_bytes()) {
-                held.push((path.clone(), word));
-            }
-        }
-    }
-    held
+    let ciphertext = sealed.map(|sealed| sealed.ciphertext.as_slice());
+    let needles: Vec<&[u8]> = SENTINELS.iter().map(|word| word.as_bytes()).chain(ciphertext).collect();
+    let holds = |bytes: &[u8], needle: &[u8]| bytes.windows(needle.len()).any(|window| window == needle);
+    read.into_iter()
+        .filter(|path| {
+            let bytes = std::fs::read(path).expect("readable");
+            needles.iter().any(|needle| holds(&bytes, needle))
+        })
+        .collect()
+}
+
+/// Asserts that nothing under `data` remembers the job at `moment`.
+fn assert_forgotten(data: &Path, sealed: Option<&SealedContext>, moment: &str) {
+    let kept = remembering(data, sealed);
+    assert_eq!(kept, Vec::<PathBuf>::new(), "{moment}, the data folder remembers it");
+}
+
+/// The private job added held, and its sealed context as stored before
+/// the job runs.
+async fn added_held(opened: &Private, job: NewJob) -> (JobId, Option<SealedContext>) {
+    let batch = Batch {
+        on_duplicate: OnDuplicate::Error,
+        start: AddStart::Paused,
+    };
+    let id = opened.engine.add_batch(vec![job], batch).await.expect("add").jobs[0].id;
+    let sealed = opened.store.request_context(id).await.expect("read");
+    (id, sealed)
 }
 
 async fn ended(private: &Private, id: JobId) {
@@ -165,9 +184,10 @@ async fn runs_to_its_end_leaving_nothing(has_context: bool) {
     protocol.serve(&input, b"the private file".to_vec());
     let private_job = private(&input, has_context);
     let opened = started(data.path(), folder.path(), protocol).await;
+    let (id, sealed) = added_held(&opened, private_job).await;
+    assert_eq!(sealed.is_some(), has_context, "the context as stored");
 
-    let added = opened.engine.add_all(vec![private_job], OnDuplicate::Error).await;
-    let id = added.expect("add").jobs[0].id;
+    opened.engine.resume(id).await.expect("resume");
     ended(&opened, id).await;
 
     assert!(opened.engine.job(id).await.is_err(), "the row outlived its end");
@@ -181,12 +201,13 @@ async fn runs_to_its_end_leaving_nothing(has_context: bool) {
         .map(|file| std::fs::read(file).expect("read"))
         .collect();
     assert_eq!(kept, [b"the private file".to_vec()], "the file is kept, alone");
-    assert_eq!(
-        holding_sentinels(data.path()),
-        Vec::new(),
-        "the data folder remembers it"
-    );
+    assert_forgotten(data.path(), sealed.as_ref(), "as it ends");
     opened.engine.stop().await;
+    assert_forgotten(data.path(), sealed.as_ref(), "once the engine stops");
+    drop(opened);
+    let reopened = SqliteStore::open(&data.path().join("bitwire.db")).expect("reopen");
+    assert_forgotten(data.path(), sealed.as_ref(), "once the store opens again");
+    drop(reopened);
 }
 
 #[tokio::test(flavor = "multi_thread")]
