@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use crate::paths::{self, Endpoint};
 
 /// What a process read of its surroundings; each is absent when not set.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct Surroundings {
     /// `BITWIRE_DATA_DIR`: the data and config folders, both in it.
     pub moved: Option<PathBuf>,
@@ -52,6 +52,22 @@ impl Location {
 
     pub fn endpoint(&self) -> &Endpoint {
         &self.endpoint
+    }
+}
+
+/// Names which settings are set, never their folders or endpoint, which
+/// can name the account.
+impl fmt::Debug for Surroundings {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Surroundings")
+            .field("moved", &self.moved.is_some())
+            .field("data_base", &self.data_base.is_some())
+            .field("config_base", &self.config_base.is_some())
+            .field("runtime_dir", &self.runtime_dir.is_some())
+            .field("config_dir", &self.config_dir.is_some())
+            .field("listening", &self.listening.is_some())
+            .finish()
     }
 }
 

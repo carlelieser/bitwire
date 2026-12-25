@@ -96,7 +96,8 @@ fn a_start_that_cannot_listen_is_logged_by_the_endpoints_record() {
             ..Surroundings::default()
         };
         let location = locate(&surroundings, Some(&home.path().join("data"))).expect("a location");
-        let config = EngineConfig::for_home(location, Home::new(Some(home.path().to_path_buf())));
+        let mut config = EngineConfig::for_home(location, Home::new(Some(home.path().to_path_buf())));
+        config.settings_flags = vec![("storage.default_dir".to_owned(), format!("/{HASH}/Videos"))];
         let error = StartError::Io {
             action: "listen on",
             path: config.roots().endpoint(),
@@ -104,9 +105,13 @@ fn a_start_that_cannot_listen_is_logged_by_the_endpoints_record() {
         };
 
         for logged in [error.to_string(), format!("{error:?}"), format!("{config:?}")] {
-            assert!(!logged.contains(HASH), "the log names the endpoint: {logged}");
+            assert!(!logged.contains(HASH), "a log form holds the hash: {logged}");
         }
         assert!(error.to_string().contains(paths::ENDPOINT_RECORD), "{error}");
+        assert!(
+            format!("{config:?}").contains("storage.default_dir"),
+            "{config:?}"
+        );
         let shown = error.terminal().to_string();
         assert!(shown.contains(HASH), "stderr names the endpoint in full: {shown}");
     }

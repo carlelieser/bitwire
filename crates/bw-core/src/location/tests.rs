@@ -123,3 +123,19 @@ fn a_debug_of_a_location_names_no_folder() {
     assert!(!debugged.contains("S3NT1NEL"), "{debugged}");
     assert!(!debugged.contains("0123456789abcdef"), "{debugged}");
 }
+
+#[test]
+fn a_debug_of_the_surroundings_names_no_folder() {
+    let surroundings = Surroundings {
+        moved: Some("/home/S3NT1NEL/moved".into()),
+        runtime_dir: Some("/run/user/S3NT1NEL".into()),
+        config_dir: Some("/home/S3NT1NEL/settings".into()),
+        listening: Some(Endpoint::Pipe(r"\\.\pipe\bitwire-S3NT1NEL".to_owned())),
+        ..per_user()
+    };
+
+    let debugged = format!("{surroundings:?}");
+
+    assert!(!debugged.contains("S3NT1NEL"), "{debugged}");
+    assert!(debugged.contains("config_dir: true"), "{debugged}");
+}

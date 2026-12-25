@@ -55,15 +55,17 @@ pub struct EngineConfig {
     home: Home,
 }
 
-/// Names its roots as the log does, the variables without their values,
-/// and no other folder, which can name the account.
+/// Names its roots as the log does, the flags' keys and the variables'
+/// names without their values, and no other folder, which can name the
+/// account.
 impl std::fmt::Debug for EngineConfig {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let flags: Vec<&str> = self.settings_flags.iter().map(|(key, _)| key.as_str()).collect();
         let variables: Vec<&str> = self.environment.iter().map(|(name, _)| name.as_str()).collect();
         formatter
             .debug_struct("EngineConfig")
             .field("roots", &self.roots())
-            .field("settings_flags", &self.settings_flags)
+            .field("settings_flags", &flags)
             .field("environment", &variables)
             .finish_non_exhaustive()
     }
