@@ -3150,7 +3150,8 @@ deltas rather than full snapshots:
     item; the shell writes `bitwire: info login_item.refresh
     outcome=rewritten` or `outcome=other_copy`, and on a failure `bitwire:
     warn login_item.refresh outcome=failed kind=<kind>` (`kept_off`,
-    `failed`, …), each naming no path and no reason. An item whose program
+    `failed`, …), each naming no path and no reason: a fixed text written
+    through `logged` (F-7.3). An item whose program
     cannot be read back (not quoted as Bitwire writes it) is left alone, and
     a start with no item writes none.
   - The program the item names is the running one. After a package
