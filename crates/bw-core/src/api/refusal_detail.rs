@@ -1,0 +1,14 @@
+//! Which `invalid_input` refusal an error is (ARCHITECTURE §9.3,
+//! `data.detail`).
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+/// Which `invalid_input` refusal it is, beyond the code.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RefusalDetail {
+    /// `job.add` held a magnet link or a `.torrent` file while torrents are
+    /// switched off in this build (FEATURES F-2.10).
+    TorrentsUnavailable,
+}

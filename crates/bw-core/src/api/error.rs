@@ -2,6 +2,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::error_field::ErrorField;
+use super::refusal_detail::RefusalDetail;
 use crate::api::settings::SettingLocked;
 use crate::job::JobErrorKind;
 use crate::limit_rules::LimitRule;
@@ -177,15 +178,6 @@ pub struct ErrorData {
     /// every magnet or `.torrent` input in the call, rising.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inputs: Option<Vec<u64>>,
-}
-
-/// Which `invalid_input` refusal it is, beyond the code.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum RefusalDetail {
-    /// `job.add` held a magnet link or a `.torrent` file while torrents are
-    /// switched off in this build (FEATURES F-2.10).
-    TorrentsUnavailable,
 }
 
 /// Why a call failed as `internal`, when a client can do better than say so.
