@@ -34,7 +34,7 @@ fn add(text: &str) -> Request {
     }
 }
 
-fn architects_sequence() -> [Request; 4] {
+fn settings_view_add_settings() -> [Request; 4] {
     [
         Request::Settings,
         Request::ShowView(VIEW.to_owned()),
@@ -55,7 +55,7 @@ fn held_while_the_flow_shows_the_add_keeps_its_link_and_settings_runs_last_in_pl
     let state = SetupState::new(Arc::new(ManualClock::new()));
     drop(state.set_open(true));
 
-    let released = released(&state, architects_sequence());
+    let released = released(&state, settings_view_add_settings());
 
     assert_eq!(released, [held(add(LINK)), held(Request::Settings)]);
 }
@@ -64,7 +64,7 @@ fn held_while_the_flow_shows_the_add_keeps_its_link_and_settings_runs_last_in_pl
 fn held_before_the_page_says_anything_the_views_collapse_the_same_way() {
     let state = SetupState::new(Arc::new(ManualClock::new()));
 
-    let released = released(&state, architects_sequence());
+    let released = released(&state, settings_view_add_settings());
 
     assert_eq!(released, [held(add(LINK)), held(Request::Settings)]);
 }
