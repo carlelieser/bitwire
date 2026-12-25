@@ -1,5 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { waitForMainWindow } from "../app/screens.ts";
+import { focusWindow, waitForMainWindow } from "../app/screens.ts";
 import type { AppSession } from "../app/session.ts";
 import { chooseLimit, CUSTOM_AMOUNT, openLimitPopover, readCustomField, readLimitChoices, readLimitControl, waitForLimitText } from "../app/statusLimit.ts";
 import { press, typeInto } from "../app/ui.ts";
@@ -23,6 +23,7 @@ async function engineLimit(context: ScenarioContext): Promise<unknown> {
 
 async function stepStart(context: ScenarioContext, app: AppSession): Promise<void> {
   await waitForMainWindow(app, 30_000);
+  await focusWindow({ app, hypervisor: context.hypervisor }, 5_000);
   const control = await readLimitControl(app);
   const shots = await context.evidence.step("step1-start", app);
   context.record.verify(LIM.start, { isMet: control.text === "Speed limit: Unlimited" && !control.isDisabled, observed: JSON.stringify(control), evidence: shots });

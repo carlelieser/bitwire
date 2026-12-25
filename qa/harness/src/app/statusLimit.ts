@@ -52,7 +52,7 @@ export function readLimitChoices(app: AppSession): Promise<LimitChoice[]> {
 
 /** Clicks the popover's choice with that label. */
 export async function chooseLimit(app: AppSession, label: string): Promise<void> {
-  const choice = await app.browser.$(`${POPOVER} [role="radio"]=${label}`);
+  const choice = await app.browser.$(`//*[contains(@class,"bw-popover")][@aria-label="Speed limit"]//*[@role="radio"][normalize-space(.)="${label}"]`);
   await choice.click();
 }
 
