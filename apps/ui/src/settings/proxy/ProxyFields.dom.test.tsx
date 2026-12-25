@@ -1,7 +1,7 @@
 import { screen } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";
 
-import { HOST_PROBLEM, PORT_PROBLEM, describedText, field, flush, has, holdPatches, isolated, open, radio, type, typeSelect } from "../../testing/proxySection";
+import { HOST_PROBLEM, PORT_PROBLEM, describedText, field, flush, has, holdPatches, open, radio, type, typeSelect } from "../../testing/proxySection";
 
 describe("the manual proxy's fields", () => {
   it("shows what is saved, and Resolve DNS only for SOCKS5", async () => {
@@ -130,7 +130,7 @@ describe("the bypass list", () => {
     await flush();
 
     expect(patches).toEqual([]);
-    expect(describedText(field("Bypass"))).toEqual([`Line ${isolated(2)} isn't a host, a *.domain, an address, or an address range.`]);
+    expect(describedText(field("Bypass"))).toEqual([`Line ${2} isn't a host, a *.domain, an address, or an address range.`]);
     expect(field("Bypass").getAttribute("aria-invalid")).toBe("true");
     expect((await engine.settingsGet())["proxy.bypass"]).toEqual(["files.example.com", "*.lan", "10.0.0.0/8"]);
   });

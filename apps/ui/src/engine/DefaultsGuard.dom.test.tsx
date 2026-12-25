@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../App";
 import { toasts } from "../components";
+import { plain } from "../i18n";
 import { FakeEngine } from "../preview/engine";
 import { SCENARIOS } from "../preview/scenario";
 import type { ConnectionPlan } from "../preview/scenarioTypes";
@@ -59,7 +60,7 @@ describe("Start with default settings in one of two windows (#462)", () => {
     fireEvent.click(main.getByRole("button", { name: "Start with default settings" }));
     await settleReads();
 
-    expect(toasts.items.map((toast) => [toast.message, toast.action])).toEqual([[KEPT, undefined]]);
+    expect(toasts.items.map((toast) => [plain(toast.message), toast.action])).toEqual([[KEPT, undefined]]);
     expect(main.getByText(KEPT)).toBeTruthy();
     expect(calls).toContain("startWithDefaultSettings 0");
     expect(isStartFailed(main)).toBe(false);
@@ -74,6 +75,6 @@ describe("Start with default settings in one of two windows (#462)", () => {
 
     expect(isStartFailed(main)).toBe(false);
     expect(isSettingsDisconnected(settings)).toBe(false);
-    expect(toasts.items.map((toast) => [toast.message, toast.action?.label])).toEqual([["Started with default settings. Your previous settings were saved as \u2068config.toml.broken-2026-12-21\u2069.", "Reveal"]]);
+    expect(toasts.items.map((toast) => [plain(toast.message), toast.action?.label])).toEqual([["Started with default settings. Your previous settings were saved as config.toml.broken-2026-12-21.", "Reveal"]]);
   });
 });

@@ -8,6 +8,7 @@
 
 mod added;
 mod defaults_guard;
+mod installing;
 mod limits;
 mod limits_paused;
 mod logged_lines;

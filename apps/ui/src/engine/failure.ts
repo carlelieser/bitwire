@@ -1,7 +1,7 @@
 // What the Start failed screen offers for each cause (FEATURES §5 "Engine connection").
 
 import type { ToastQueue } from "../components/toasts";
-import { message } from "../i18n";
+import { message, sentence, type Sentence } from "../i18n";
 import type { DefaultStart, Shell } from "../shell";
 import { failureOf } from "./connection";
 import type { FailureReason } from "./transport";
@@ -31,8 +31,8 @@ export function startActions(reason: FailureReason | undefined): StartActionSpec
   return offered.map((id) => ({ id, label: LABELS[id]() }));
 }
 
-export function defaultSettingsMessage(file: string): string {
-  return message("engine-started-with-default-settings", { file });
+export function defaultSettingsMessage(file: string): Sentence {
+  return sentence("engine-started-with-default-settings", { file });
 }
 
 type DefaultSettingsShell = Pick<Shell, "startWithDefaultSettings" | "revealSetAsideSettings">;

@@ -37,7 +37,7 @@ describe("an add whose outcome is unknown", () => {
     expect(alerts()).toEqual([
       {
         severity: "warning",
-        text: "Bitwire lost its connection to the engine before hearing back, so \u20682\u2069 downloads may or may not have been added. Check the list once it reconnects, before adding them again.",
+        text: "Bitwire lost its connection to the engine before hearing back, so 2 downloads may or may not have been added. Check the list once it reconnects, before adding them again.",
         buttons: [],
       },
     ]);
@@ -48,7 +48,7 @@ describe("an add whose outcome is unknown", () => {
 
     const [alert] = alerts();
     expect(alert?.severity).toBe("warning");
-    expect(alert?.text).toMatch(/^Bitwire lost its connection to the engine before hearing back, so \u2068[^\u2069]+\u2069 may or may not have been added\. Check the list once it reconnects, before adding them again\.$/);
+    expect(alert?.text).toMatch(/^Bitwire lost its connection to the engine before hearing back, so [^]+ may or may not have been added\. Check the list once it reconnects, before adding them again\.$/);
     expect(alert?.buttons).toEqual([]);
   });
 

@@ -90,6 +90,11 @@ impl Inbox {
         self.lock().closed.as_ref().map_or_else(gone, Closed::error)
     }
 
+    /// Whether the reader has ended and closed the inbox.
+    pub(crate) fn is_closed(&self) -> bool {
+        self.lock().closed.is_some()
+    }
+
     fn has_waiting(&self) -> bool {
         !self.lock().waiting.is_empty()
     }

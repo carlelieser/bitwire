@@ -3,32 +3,12 @@
 //! the key the store sorted it at; and its total, read in the same
 //! transaction so the two agree.
 
-use bw_core::ports::{Direction, JobCursor, JobPage, JobQuery, JobRecord};
+use bw_core::ports::{JobCursor, JobPage, JobQuery, JobRecord};
 use rusqlite::Connection;
 
-use super::page::{self, Sorted};
+use super::apart::Placed;
+use super::page;
 use super::{Conditions, count, ids, walk};
-
-/// An item of a page, which knows the cursor of a page ending at it.
-trait Listed {
-    fn cursor(&self, direction: Direction) -> JobCursor;
-}
-
-impl Listed for Sorted {
-    fn cursor(&self, direction: Direction) -> JobCursor {
-        JobCursor {
-            id: self.job.id,
-            key: self.key.clone(),
-            direction,
-        }
-    }
-}
-
-impl Listed for JobCursor {
-    fn cursor(&self, _: Direction) -> JobCursor {
-        self.clone()
-    }
-}
 
 type Read<T> = fn(&Connection, &Conditions, &JobQuery) -> rusqlite::Result<Vec<T>>;
 
@@ -47,7 +27,7 @@ pub fn list_job_ids(connection: &mut Connection, query: &JobQuery) -> rusqlite::
     listed(connection, query, ids::read)
 }
 
-fn listed<T: Listed>(
+fn listed<T: Placed>(
     connection: &mut Connection,
     query: &JobQuery,
     read: Read<T>,
@@ -68,6 +48,6 @@ fn listed<T: Listed>(
     let next = items
         .last()
         .filter(|_| has_more)
-        .map(|last| last.cursor(query.order.direction));
+        .map(|last| last.place(query.order.direction));
     Ok(JobPage { items, next, total })
 }

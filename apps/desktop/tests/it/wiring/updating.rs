@@ -16,6 +16,7 @@ use std::time::Duration;
 use bitwire_desktop::call_failure::{CallFailure, Rejection};
 use bitwire_desktop::link::Owned;
 use bitwire_desktop::session::{self, Connection, StopEngine, Stopping};
+use bitwire_desktop::update::Installation;
 use serde_json::{Value, json};
 use tauri::App;
 use tauri::Manager;
@@ -82,9 +83,7 @@ pub(super) async fn generation(app: &App<MockRuntime>) -> u64 {
 /// Restart to update, with the kept-update folder as `keep` leaves it, while
 /// a probe is out: the probe's reply, the update's outcome, and the
 /// generation after.
-async fn update_during_a_probe(
-    keep: impl FnOnce(&Path),
-) -> (Result<Value, Rejection>, Result<(), String>, u64) {
+async fn update_during_a_probe(keep: impl FnOnce(&Path)) -> (Result<Value, Rejection>, Installation, u64) {
     let running = engine().await;
     let app = app(&Arc::new(FakeDesk::default()), &running.data_dir);
     connect(&app).await;
@@ -109,7 +108,7 @@ async fn stop(running: Running) {
 async fn restart_to_update_with_no_update_kept_leaves_a_call_out_its_real_reply() {
     let (reply, updated, after) = update_during_a_probe(|_| ()).await;
 
-    assert_eq!(updated, Ok(()));
+    assert_eq!(updated, Installation::NothingKept);
     assert!(reply.is_ok(), "the probe failed: {reply:?}");
     assert_eq!(after, 1, "a new generation began on the same running engine");
 }
@@ -123,7 +122,7 @@ async fn restart_to_update_with_a_damaged_update_kept_leaves_a_call_out_its_real
     };
     let (reply, updated, after) = update_during_a_probe(damage).await;
 
-    assert_eq!(updated, Ok(()));
+    assert_eq!(updated, Installation::Damaged);
     assert!(reply.is_ok(), "the probe failed: {reply:?}");
     assert_eq!(after, 1, "a new generation began on the same running engine");
 }

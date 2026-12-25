@@ -1,6 +1,6 @@
 import { createSignal, For, Match, Show, Switch } from "solid-js";
 
-import { Button, toasts, Value } from "../components";
+import { Button, Prose, toasts, Value } from "../components";
 import { message } from "../i18n";
 import type { Shell } from "../shell";
 import { canCheck, createUpdates, resultText } from "../update/status";
@@ -79,7 +79,11 @@ function UpdateResult(props: { updates: ReturnType<typeof createUpdates> }) {
           </p>
         )}
       </Match>
-      <Match when={resultText(props.updates.status())}>{(text) => <p role="status">{text()}</p>}</Match>
+      <Match when={resultText(props.updates.status())}>{(text) => (
+          <p role="status">
+            <Prose text={text()} />
+          </p>
+        )}</Match>
     </Switch>
   );
 }

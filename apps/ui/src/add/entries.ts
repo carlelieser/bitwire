@@ -1,4 +1,5 @@
-// The add dialog's entries: parsed from the typed text, each probed once.
+// The add dialog's entries: parsed from the typed text, each probed once on
+// a connection.
 
 import { batch, createSignal, onCleanup, untrack } from "solid-js";
 
@@ -74,6 +75,31 @@ function rowActions(rows: RowStore, cancel: (input: string) => boolean) {
   return { scrub, refuse, forgetOverwrites };
 }
 
+/** Statuses a new connection leaves as they are: a row the engine can never take, and one whose refusal stands under its field. */
+const KEPT_ON_RETURN: ReadonlySet<Status["kind"]> = new Set(["unavailable", "refused"]);
+
+/** Whether the row is probed again once the engine is back on a new connection, since what it found may have changed (P-147). */
+function isProbedOnReturn(entry: Entry | undefined): entry is Entry {
+  if (entry === undefined || KEPT_ON_RETURN.has(entry.status.kind)) {
+    return false;
+  }
+  return !isLinkTooLong(entry.input) && !isTorrentInput(entry.input);
+}
+
+/** Runs `probeAll` once for each new connection, on the `events.resync` it brings (A-130); a session told again keeps its answers, and the prober drops what an old connection answers late. */
+function probeOnReturn(transport: DuplicateCheckDeps["transport"], probeAll: () => void) {
+  let probedOn = transport?.generation?.();
+  const resynced = () => {
+    const current = transport?.generation?.();
+    if (current !== probedOn) {
+      probedOn = current;
+      probeAll();
+    }
+  };
+  const stop = transport?.listen((notification) => notification.method === "events.resync" && resynced());
+  onCleanup(() => stop?.());
+}
+
 /** The row whose name and checksum show: the one picked, or the only one. */
 export function createSelection(rows: RowReader) {
   const [picked, select] = createSignal<string | undefined>(undefined);
@@ -97,6 +123,7 @@ export function createEntries(api: EngineApi, initial: string, around: Pick<Dupl
   const peek = (input: string) => untrack(() => rows.row(input));
   const { probe, probeNew, reprobe, cancel, show } = createProber(api, peek, update);
   const duplicates = createDuplicateCheck({ api, rows, ...around });
+  probeOnReturn(around.transport, () => untrack(rows.order).filter((input) => isProbedOnReturn(peek(input))).forEach(probeNew));
   /** Each line once, in a set, so a paste of thousands of links costs work in proportion to them. */
   const parseRows = () =>
     batch(() => {

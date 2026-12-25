@@ -48,7 +48,7 @@ impl Jobs {
         let puts = changed
             .iter()
             .map(|changed| StateWrite::put_job(changed.job.clone()));
-        self.state.commit(puts.collect()).await?;
+        self.write(puts.collect()).await?;
         changed
             .iter()
             .for_each(|changed| self.bandwidth.follow(&changed.job));
@@ -79,7 +79,7 @@ impl Jobs {
         writes.extend(stored(&edited.job, &before));
         let others = changed.iter().filter(|other| other.job.id != id);
         writes.extend(others.map(|other| StateWrite::put_job(other.job.clone())));
-        self.state.commit(writes).await?;
+        self.write(writes).await?;
         changed
             .iter()
             .for_each(|changed| self.bandwidth.follow(&changed.job));

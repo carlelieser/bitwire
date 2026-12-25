@@ -122,9 +122,10 @@ describe("focus when the connection banner goes", () => {
 });
 
 describe("focus when the banner goes in the real windows", () => {
-  it("goes to the main region in the main window when the list it was on is rebuilt, not yet drawn", async () => {
+  it("goes back to the list it was on in the main window, which the reconnect does not build again (#441)", async () => {
     await mountMainWindow({ ...SCENARIOS.all, connection: { kind: "drops", afterMs: 3_000 } });
-    (document.querySelector(".job-grid") as HTMLElement).focus();
+    const list = document.querySelector(".job-grid") as HTMLElement;
+    list.focus();
     await vi.advanceTimersByTimeAsync(3_100);
     restartButton().focus();
 
@@ -132,7 +133,7 @@ describe("focus when the banner goes in the real windows", () => {
     await settleReads();
 
     expect(screen.queryByRole("button", { name: "Restart engine" })).toBeNull();
-    expect(document.activeElement).toBe(document.querySelector("main.content"));
+    expect(document.activeElement).toBe(list);
   });
 
   it("goes to the current step's heading in the welcome flow when the element before can't take focus", async () => {

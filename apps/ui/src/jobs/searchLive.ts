@@ -11,7 +11,7 @@ import { JobSearch, NO_SEARCH, phaseOf, type SearchState } from "./search";
 import { searchEventOf } from "./searchEvents";
 import { refusalText, searchFailureText } from "./searchText";
 
-/** What the field and the Filter popover hold. The window keeps them, so they outlive the job list the engine's return builds again. */
+/** What the field and the Filter popover hold. The window keeps them, so they outlive the job list, as the flow run again rebuilds it. */
 export function createSearchInput() {
   const [text, setText] = createSignal("");
   const [filters, setFilters] = createSignal<JobFilters>(NO_FILTERS);

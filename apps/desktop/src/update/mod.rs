@@ -6,7 +6,7 @@ mod kept;
 pub mod progress;
 pub mod release;
 
-pub use kept::{Kept, KeptPackage};
+pub use kept::{Installation, Kept, KeptPackage, Taken};
 
 use std::path::Path;
 use std::sync::{Mutex, PoisonError};
@@ -27,6 +27,8 @@ const UPDATE_STATUS: &str = "update-status";
 const TICK: Duration = Duration::from_secs(60);
 const CHECK_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 const RETRY_AFTER: Duration = Duration::from_secs(60 * 60);
+/// What a kept update that failed its check is called.
+const DAMAGED: &str = "The downloaded update was damaged. Check again.";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -119,11 +121,31 @@ pub async fn update_check(app: AppHandle) -> Result<(), String> {
 /// **Restart to update**. Comes back only when the update failed.
 #[tauri::command]
 pub async fn update_install(app: AppHandle) -> Result<(), String> {
+    install(&app, &KeptPackage).await
+}
+
+/// **Restart to update** with the update `kept` keeps.
+pub async fn install<R: Runtime>(app: &AppHandle<R>, kept: &impl Kept<R>) -> Result<(), String> {
     let updates = app.state::<Updates>();
     let _turn = updates.turn.lock().await;
-    session::update(&app).await?;
-    set(&app, Status::Idle);
-    Err("The downloaded update was damaged. Check again.".into())
+    match session::update_from(app, kept).await {
+        Installation::Installed => Ok(()),
+        Installation::NothingKept => {
+            forget_ready(app);
+            Ok(())
+        }
+        Installation::Damaged => Err(failed(app, DAMAGED.into())),
+        Installation::Failed(cause) => Err(failed(app, cause)),
+    }
+}
+
+/// Nothing is ready when nothing was kept, so **Restart to update** gives
+/// way to **Check now**; any other status is still true and stays.
+fn forget_ready<R: Runtime>(app: &AppHandle<R>) {
+    let is_ready = matches!(*lock(&app.state::<Updates>().status), Status::Ready { .. });
+    if is_ready {
+        set(app, Status::Idle);
+    }
 }
 
 /// Installs the update kept from an earlier check beside the engine's data
@@ -145,13 +167,27 @@ pub async fn install_kept<R: Runtime>(app: &AppHandle<R>, data_dir: &Path) -> Re
 /// folder that is not there yet, or does not pass the shell's own check,
 /// nothing is read or removed (A-160 S-1).
 pub fn take_kept<R: Runtime>(app: &AppHandle<R>, data_dir: &Path) -> Result<Option<Package>, String> {
+    Ok(match take_checked(app, data_dir)? {
+        Taken::Package(package) => Some(package),
+        Taken::Nothing | Taken::Damaged => None,
+    })
+}
+
+/// As [`take_kept`], telling an update that was kept and failed its check
+/// from none kept.
+pub fn take_checked<R: Runtime>(app: &AppHandle<R>, data_dir: &Path) -> Result<Taken<Package>, String> {
     let Ok(data) = CheckedFolder::open(data_dir) else {
-        return Ok(None);
+        return Ok(Taken::Nothing);
     };
+    let is_kept = release::is_kept(&data);
     let package = Package::restore(app, &data);
     // One try only: a package that fails must not do so on every start.
     release::discard(&data).map_err(|error| cannot_keep(&error))?;
-    Ok(package)
+    Ok(match package {
+        Some(package) => Taken::Package(package),
+        None if is_kept => Taken::Damaged,
+        None => Taken::Nothing,
+    })
 }
 
 /// Installs `package`, then starts the app again; returns only when it
@@ -244,7 +280,8 @@ fn cannot_keep(error: &std::io::Error) -> String {
     format!("Bitwire can't store the update: {error}.")
 }
 
-fn set<R: Runtime>(app: &AppHandle<R>, status: Status) {
+/// Shows `status` in every window, and keeps it for those that open later.
+pub fn set<R: Runtime>(app: &AppHandle<R>, status: Status) {
     lock(&app.state::<Updates>().status).clone_from(&status);
     // An emit fails only when no window is left to hear it.
     drop(app.emit(UPDATE_STATUS, status));

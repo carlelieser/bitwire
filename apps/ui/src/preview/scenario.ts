@@ -9,8 +9,10 @@ import { logJobs } from "./logJobs";
 import { longPathJobs, withDeepCategory } from "./longPathJobs";
 import { manyJobs, manyLinks } from "./manyJobs";
 import { duplicateScenarios } from "./duplicateScenarios";
+import { withUnusableSystemFolder } from "./fakeSystemFolder";
 import { proxyNotSetScenarios } from "./proxyNotSetScenarios";
 import { rerunScenarios } from "./rerunScenarios";
+import { startedElsewhereScenarios } from "./startedElsewhereScenarios";
 import { proxyRefusalScenarios } from "./proxyRefusalScenarios";
 import { proxyScenarios } from "./proxyScenarios";
 import { retentionScenarios } from "./retentionScenarios";
@@ -154,6 +156,11 @@ export const SCENARIOS = {
     jobs: categoryJobs,
     settings: withUnmountedFolder,
   },
+  "system-folder-unreadable": {
+    ...EVERYTHING,
+    description: "The system's download folder has a name that is not valid text, so no download folder is set: Settings → General says so under the download folder, and the add dialog with no folder chosen says so under its Folder field.",
+    settings: () => withUnusableSystemFolder(sampleSettings()),
+  },
   "policy-locked": {
     ...EVERYTHING,
     description: "The managed policy locks the connections per download, the file-conflict policy (Fail), update checks, the update channel, the download folder, the insecure hosts, the speed limits, stopping the engine when idle (Never), and how long history is kept (90 days); the window cannot change them.",
@@ -202,6 +209,7 @@ export const SCENARIOS = {
   },
   ...duplicateScenarios(EVERYTHING),
   ...rerunScenarios(EVERYTHING),
+  ...startedElsewhereScenarios(EVERYTHING),
   ...retentionScenarios(EVERYTHING),
   ...proxyNotSetScenarios(EVERYTHING),
   ...proxyScenarios(EVERYTHING),
@@ -216,11 +224,6 @@ export const SCENARIOS = {
     ...EVERYTHING,
     description: "The engine refuses an invalid config.toml.",
     connection: { kind: "refused", cause: "config.toml line 4: unknown key.", reason: "invalidConfiguration" },
-  },
-  "start-failed-config-elsewhere": {
-    ...EVERYTHING,
-    description: "The engine refuses an invalid config.toml, and another window starts it just before Start with default settings is pressed here: the settings are kept and the window joins (#462).",
-    connection: { kind: "refused", cause: "config.toml line 4: unknown key.", reason: "invalidConfiguration", startedElsewhere: true },
   },
   "start-failed-policy": {
     ...EVERYTHING,

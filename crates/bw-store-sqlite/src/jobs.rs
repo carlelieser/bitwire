@@ -69,13 +69,13 @@ fn put_with(transaction: &Transaction<'_>, sql: &str, job: &JobRecord) -> rusqli
         job.id.to_string(),
         job.queue.to_string(),
         job.name,
-        encode_locator(&job.input),
+        encode_locator(&job.input)?,
         encode_state(job.state),
         job.total_bytes.map(to_sql_int),
         to_sql_int(job.completed_bytes),
         job.created_at.0,
         job.completed_at.map(|at| at.0),
-        encode_options(job),
+        encode_options(job)?,
         job.position,
         job.error_message.as_deref(),
         job.mime.as_deref(),
@@ -144,7 +144,10 @@ pub fn input_lookup() -> String {
 /// The jobs whose input is one of `inputs`, by position, then id, each
 /// read by the input index, with its checksums.
 pub fn with_inputs(connection: &mut Connection, inputs: &[Locator]) -> rusqlite::Result<Vec<JobRecord>> {
-    let distinct: HashSet<String> = inputs.iter().map(encode_locator).collect();
+    let distinct: HashSet<String> = inputs
+        .iter()
+        .map(encode_locator)
+        .collect::<rusqlite::Result<_>>()?;
     let mut found = Vec::new();
     {
         let mut statement = connection.prepare_cached(&input_lookup())?;

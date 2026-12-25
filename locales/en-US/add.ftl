@@ -12,6 +12,10 @@ add-nothing-to-add-unavailable = None of these links can be downloaded yet.
 add-folder-inside-torrent = This folder is inside the folder of { $torrent }, which holds that download's files. Choose another folder.
 # The same refusal when the torrent's job can't be read.
 add-folder-inside-another = This folder is inside the folder of another download, which holds that download's files. Choose another folder.
+# A folder whose name, or a name above it, is not valid text (P-146).
+add-folder-not-unicode = This folder's name, or the name of a folder above it, has characters Bitwire can't read. Choose another folder, or rename it.
+# An add with no folder while the system's download folder's name is not valid text (P-146).
+add-system-folder-not-unicode = Your system's download folder has characters in its name that Bitwire can't read. Choose a folder for this download, or set one in Settings → General.
 
 ## An add whose connection closed before the engine answered (P-122).
 

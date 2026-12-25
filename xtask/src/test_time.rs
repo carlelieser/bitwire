@@ -44,6 +44,18 @@ pub const ALLOWED: &[(&str, &str)] = &[
         "crates/bw-testkit/src/server/tls.rs",
         "dates a test certificate by the real day; nothing waits on it",
     ),
+    (
+        "apps/desktop/tests/it/link_kept.rs",
+        "polls a real child process until the system reports it ended; no clock the test owns is involved",
+    ),
+    (
+        "crates/bw-rpc-client/tests/it/detach.rs",
+        "waits on a real child process and a real signal, which no injected clock moves",
+    ),
+    (
+        "crates/bw-rpc-client/tests/it/reap.rs",
+        "polls a real child process until the system reports it ended or collected; no clock the test owns is involved",
+    ),
 ];
 
 /// Folders never scanned: build output, dependencies, and fixtures.

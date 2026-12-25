@@ -82,6 +82,11 @@ fn post_processing_rows() -> Vec<Row> {
 
 fn paused_by(state: State, reason: PauseReason) -> State {
     match state {
+        State::Paused {
+            reason: PauseReason::User,
+            ..
+        } => state,
+        State::Paused { resume_step, .. } if reason == PauseReason::User => paused(reason, resume_step),
         State::Paused { .. } => state,
         State::PostProcessing { step } => paused(reason, Some(step)),
         _ => paused(reason, None),
@@ -238,12 +243,41 @@ fn interruptions_stop_in_flight_work() {
 }
 
 #[test]
-fn pausing_a_paused_job_keeps_its_reason_without_effects() {
+fn pausing_a_job_the_user_paused_keeps_its_reason_without_effects() {
     let user_paused = paused(PauseReason::User, None);
 
-    let result = transition(user_paused, Event::Pause(PauseReason::All));
+    for reason in REASONS {
+        let result = transition(user_paused, Event::Pause(reason));
 
-    assert_eq!(result, Ok((user_paused, Vec::new())));
+        assert_eq!(result, Ok((user_paused, Vec::new())), "{reason:?}");
+    }
+}
+
+#[test]
+fn a_pause_by_the_user_replaces_any_other_reason_without_effects() {
+    for reason in REASONS.into_iter().filter(|reason| *reason != PauseReason::User) {
+        for resume_step in [None, Some(LATER_STEP)] {
+            let held = paused(reason, resume_step);
+
+            let result = transition(held, Event::Pause(PauseReason::User));
+
+            let user_paused = paused(PauseReason::User, resume_step);
+            assert_eq!(result, Ok((user_paused, Vec::new())), "{reason:?}");
+        }
+    }
+}
+
+#[test]
+fn a_pause_by_another_reason_keeps_any_other_reason() {
+    for held in REASONS.into_iter().filter(|reason| *reason != PauseReason::User) {
+        for reason in REASONS.into_iter().filter(|reason| *reason != PauseReason::User) {
+            let state = paused(held, None);
+
+            let result = transition(state, Event::Pause(reason));
+
+            assert_eq!(result, Ok((state, Vec::new())), "{held:?} then {reason:?}");
+        }
+    }
 }
 
 #[test]

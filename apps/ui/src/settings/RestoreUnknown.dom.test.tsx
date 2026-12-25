@@ -32,7 +32,7 @@ describe("Restore defaults whose answer never came", () => {
 
     const status = within(screen.getByRole("alertdialog")).getByRole("status");
     expect(dialog()).not.toBeNull();
-    expect(status.textContent?.replace(/[\u2066-\u2069]/g, "")).toBe(WORDS);
+    expect(status.textContent).toBe(WORDS);
     expect(status.closest("[data-severity]")?.getAttribute("data-severity")).toBe("warning");
   });
 

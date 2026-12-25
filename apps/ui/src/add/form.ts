@@ -4,10 +4,12 @@ import { createSignal } from "solid-js";
 
 import { CATEGORY_REFUSED } from "../category/refusal";
 import type { EngineApi } from "../engine/rpc.gen";
+import type { Words } from "../i18n";
 import { BROWSER_SCHEDULER, type Scheduler } from "../engine/scheduler";
 import type { DuplicateTransport } from "./duplicates";
 import { addRefusal } from "./addRefusal";
 import { folderClaimOf, folderClaimWords } from "./folderClaim";
+import { folderNotUnicodeText } from "./folderNotUnicode";
 import { createEntries, createSelection } from "./entries";
 import { createFolderField } from "./folderField";
 import { blocksAdding, type Entry, canBeDownloaded, toAdd } from "./model";
@@ -34,11 +36,11 @@ export type PluginsFor = (rows: PluginRows) => AddPlugins;
 /** Where a refused folder's words go, and the engine its torrent's name is read from. */
 interface FolderRefuser {
   api: Pick<EngineApi, "jobGet">;
-  refuse: (text: string) => void;
+  refuse: (text: Words) => void;
 }
 
 /** Puts a refused add where it belongs: under a plugin's field, under a row's own field, or in the dialog's alert. */
-function refuser({ plugins, paths, folder }: { plugins: AddPlugins; paths: PathRefusals; folder: FolderRefuser }, list: ReturnType<typeof createEntries>, setFailure: (message: string | null, isUnknown?: boolean) => void) {
+function refuser({ plugins, paths, folder }: { plugins: AddPlugins; paths: PathRefusals; folder: FolderRefuser }, list: ReturnType<typeof createEntries>, setFailure: (message: Words | null, isUnknown?: boolean) => void) {
   return (error: unknown) => {
     if (plugins.refuse(error)) {
       setFailure(null);
@@ -48,6 +50,12 @@ function refuser({ plugins, paths, folder }: { plugins: AddPlugins; paths: PathR
     if (claim !== undefined) {
       setFailure(null);
       void folderClaimWords(folder.api, claim).then(folder.refuse);
+      return;
+    }
+    const unreadable = folderNotUnicodeText(error);
+    if (unreadable !== undefined) {
+      setFailure(null);
+      folder.refuse(unreadable);
       return;
     }
     const torrents = torrentRows(error);
@@ -94,9 +102,9 @@ interface Sender {
   paths: PathRefusals;
   folder: () => string;
   /** Puts the engine's refusal of the folder under the Folder field. */
-  refuseFolder: (text: string) => void;
+  refuseFolder: (text: Words) => void;
   limits: Limits;
-  setFailure: (message: string | null, isUnknown?: boolean) => void;
+  setFailure: (message: Words | null, isUnknown?: boolean) => void;
   setSubmitting: (isSubmitting: boolean) => void;
 }
 
@@ -144,10 +152,10 @@ export function createAddForm(api: EngineApi, initial: string, options: AddFormO
   const selection = createSelection(list);
   const plugins = pluginsFor?.({ rows: list, shown: selection.selected, reprobe: list.retry }) ?? NO_PLUGINS;
   const field = createFolderField(() => list.forgetOverwrites());
-  const [failure, setAlert] = createSignal<string | null>(null);
-  const [unknownOutcome, setUnknownOutcome] = createSignal<string | null>(null);
+  const [failure, setAlert] = createSignal<Words | null>(null);
+  const [unknownOutcome, setUnknownOutcome] = createSignal<Words | null>(null);
   /** The alert's text: a failure, or an add the engine may or may not have made (P-122), shown as a warning. */
-  const setFailure = (message: string | null, isUnknown = false) => (setAlert(isUnknown ? null : message), setUnknownOutcome(isUnknown ? message : null));
+  const setFailure = (message: Words | null, isUnknown = false) => (setAlert(isUnknown ? null : message), setUnknownOutcome(isUnknown ? message : null));
   const [isSubmitting, setSubmitting] = createSignal(false);
   const paths = createPathRefusals(field.folder);
   const isBlocked = (entry: Entry) => blocksAdding(entry) || paths.isRefused(entry) || plugins.blocker(entry) !== undefined;

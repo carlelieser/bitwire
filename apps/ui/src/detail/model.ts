@@ -1,7 +1,7 @@
 // What the detail pane says about the selected jobs (FEATURES §5 "Detail pane").
 
 import type { ConnectionView, FailureDetail, JobErrorView, JobView } from "../engine/rpc.gen";
-import { message } from "../i18n";
+import { message, sentence, type Words } from "../i18n";
 import type { Command } from "../jobs/commands";
 import { formatSize, type SizeBase, type ViewState, viewState } from "../jobs/format";
 import type { Row } from "../jobs/table";
@@ -12,7 +12,7 @@ export type Fix = Command | "updateLink" | "signIn" | "proxySettings";
 
 /** The alert at the top of Overview, and the one thing that may fix it. */
 export interface Problem {
-  text: string;
+  text: Words;
   action?: { label: string; does: Fix };
 }
 
@@ -60,7 +60,7 @@ const FAILED: Partial<Record<string, Problem>> = {
 /** Every numbered name of the job's is taken (P-36); a torrent's leaves out renaming, which is not built for it yet. */
 function namesExhausted(job: Partial<Pick<JobView, "name" | "input">>): Problem {
   const kind = /^magnet:/i.test(job.input ?? "") ? "torrent" : "other";
-  return { text: message("detail-names-exhausted", { name: job.name ?? "", kind }), action: RETRY };
+  return { text: sentence("detail-names-exhausted", { name: job.name ?? "", kind }), action: RETRY };
 }
 
 /**

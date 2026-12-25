@@ -1,17 +1,22 @@
-//! What a moved link login owes the store's files (A-164). A move's commit
-//! marks the scrub owed; the write-ahead log is then emptied, tried again
-//! after each of [`RETRIES`], the files purged and the backups scrubbed,
-//! and only then is the mark cleared. While it is owed the scrub is tried
-//! again at each checkpoint interval, at a clean exit and at the next
-//! start; the engine goes on meanwhile, as the login is no more exposed
-//! than it was before the move.
+//! What a moved link login or an erased request context owes the store's
+//! files (A-164, #607). A move's commit, or the store's commit that erases
+//! a sealed context, marks the scrub owed; the write-ahead log is then
+//! emptied, tried again after each of [`RETRIES`], the files purged and
+//! the backups scrubbed, and only then does the scrub clear the mark, in a
+//! commit of its own. The store never clears it. After a commit that
+//! marked it, the scrub runs once the store is quiet ([`soon`]). While it
+//! is owed the scrub is tried again at each checkpoint interval and at the
+//! next start; the engine goes on meanwhile, as the login is no more
+//! exposed than it was before the move. A clean exit runs it whenever the
+//! mark is set ([`at_exit`]).
 
 use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
-use bw_core::ports::StateWrite;
+use bw_core::ports::{ClockPort, StateWrite};
 use tokio::sync::watch;
+use tokio::sync::watch::error::RecvError;
 
 use super::LoginWarning;
 use crate::AppError;
@@ -28,12 +33,20 @@ const RETRIES: [Duration; 3] = [
     Duration::from_millis(1_600),
 ];
 
+/// How long the store goes with no commit that marks the scrub owed
+/// before the scrub runs.
+const QUIET: Duration = Duration::from_secs(1);
+/// The longest the scrub waits for that after the first such commit.
+const SOON: Duration = Duration::from_secs(5);
+
 /// What this engine knows of the logins stored links held.
 pub(crate) struct Logins {
     /// Set while the store's files may still hold a moved login's old copy.
     pub owed: watch::Sender<bool>,
     /// How many stored links still held a login when this start's pass ended.
     pub not_moved: AtomicUsize,
+    /// Held while a scrub runs, so two never overlap.
+    settling: tokio::sync::Mutex<()>,
 }
 
 impl Logins {
@@ -41,6 +54,7 @@ impl Logins {
         Self {
             owed: watch::Sender::new(false),
             not_moved: AtomicUsize::new(0),
+            settling: tokio::sync::Mutex::new(()),
         }
     }
 }
@@ -64,7 +78,7 @@ async fn settle(jobs: &Jobs) -> Result<(), AppError> {
     jobs.state.purge().await?;
     jobs.state.scrub_backups().await?;
     let cleared = StateWrite::DeleteSetting(OWED_MARK.to_owned());
-    jobs.state.commit(vec![cleared]).await?;
+    jobs.write(vec![cleared]).await?;
     Ok(())
 }
 
@@ -84,6 +98,7 @@ async fn flushed(jobs: &Jobs) -> Result<(), AppError> {
 /// Settles what a move left; when that fails, the scrub becomes owed, with
 /// its warning written once.
 pub(crate) async fn settle_or_owe(shared: &Shared) {
+    let _settling = shared.logins.settling.lock().await;
     if settle(&shared.jobs).await.is_ok() {
         shared.logins.owed.send_replace(false);
         return;
@@ -98,6 +113,15 @@ pub(crate) async fn settle_or_owe(shared: &Shared) {
 /// Tries an owed scrub again; one that fails again stays owed.
 pub(crate) async fn retry(shared: &Shared) {
     if *shared.logins.owed.borrow() {
+        settle_or_owe(shared).await;
+    }
+}
+
+/// Runs the scrub a clean exit owes: whenever the store holds the mark,
+/// whether or not a scrub has failed yet, and before the one that follows
+/// a commit has run (#622).
+pub(crate) async fn at_exit(shared: &Shared) {
+    if is_marked(&shared.jobs).await {
         settle_or_owe(shared).await;
     }
 }
@@ -120,5 +144,41 @@ pub(crate) async fn run(core: Weak<Core>, interval: Duration) {
             return;
         };
         retry(&core.shared).await;
+    }
+}
+
+/// Runs the scrub, off the request path, soon after each commit that
+/// marked it owed: once the store has gone [`QUIET`] with no other such
+/// commit, and no later than [`SOON`] after the first. It warns only when
+/// it fails. `asked` is the engine's `scrub_asked`, subscribed before any
+/// commit it must see. Runs until the engine is gone.
+pub(crate) async fn soon(core: Weak<Core>, mut asked: watch::Receiver<()>) {
+    let Some(clock) = core.upgrade().map(|core| Arc::clone(&core.shared.jobs.clock)) else {
+        return;
+    };
+    while asked.changed().await.is_ok() {
+        if quieted(&*clock, &mut asked).await.is_err() {
+            return;
+        }
+        let Some(core) = core.upgrade() else {
+            return;
+        };
+        if is_marked(&core.shared.jobs).await {
+            settle_or_owe(&core.shared).await;
+        }
+    }
+}
+
+/// Waits until no commit has asked for the scrub for [`QUIET`], or until
+/// [`SOON`] has passed; fails once the engine is gone.
+async fn quieted(clock: &dyn ClockPort, asked: &mut watch::Receiver<()>) -> Result<(), RecvError> {
+    let ends = clock.now() + SOON;
+    loop {
+        let left = ends.saturating_duration_since(clock.now());
+        tokio::select! {
+            biased;
+            () = clock.sleep(QUIET.min(left)) => return Ok(()),
+            changed = asked.changed() => changed?,
+        }
     }
 }
