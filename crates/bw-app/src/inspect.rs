@@ -65,6 +65,7 @@ impl Engine {
         request_rules::check(&context).map_err(AppError::RequestOption)?;
         request_rules::check_sent_to(&context, &input).map_err(AppError::RequestOption)?;
         let context = context.bound_to(&input);
+        AppError::check_target(&input)?;
         let shared = &self.core.shared;
         let protocol = shared
             .protocol_for_input(&input)

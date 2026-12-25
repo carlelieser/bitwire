@@ -160,4 +160,13 @@ describe("settings", () => {
     await expect(engine.settingsPatch({ "tls.insecure_hosts": ["nas.local", "999.1.1.1"] })).rejects.toThrow("tls.insecure_hosts entry 2 is not a host name or IP address");
     await expect(new FakeEngine(SCENARIOS["insecure-hosts-variable"], NOW).settingsPatch({ "tls.insecure_hosts": [] })).rejects.toMatchObject({ message: "tls.insecure_hosts is set by BITWIRE_TLS_INSECURE_HOSTS, which takes precedence", data: { kind: "invalid_input" } });
   });
+
+  it("leaves a key out once a patch unsets it with null, as the engine does", async () => {
+    const { engine } = start();
+    await engine.settingsPatch({ "proxy.manual.host": "proxy.example" });
+
+    const view = await engine.settingsPatch({ "proxy.manual.host": null });
+
+    expect(view["proxy.manual.host"]).toBeUndefined();
+  });
 });
