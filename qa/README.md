@@ -60,6 +60,8 @@ arm64 builds are exercised.
 | QA-PRX-02 | A SOCKS5 proxy, and who looks up the name | C1 |
 | QA-PRX-03 | A proxy that goes away or refuses never leads to a direct connection | C1 |
 | QA-PRX-04 | Settings and links the proxy rules refuse | C2 |
+| QA-DET-01 | One download's detail pane, while it downloads and once it completes | C2 |
+| QA-QUE-01 | A new queue, a queue's downloads at once, pausing a queue, and deleting one | C2 |
 | QA-EXT-01 | A clicked link is taken over and completes in Bitwire | C1 |
 | QA-EXT-02 | A download behind a cookie sign-in | C1 |
 | QA-EXT-03 | With Bitwire not running, the browser downloads | C1 |
