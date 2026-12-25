@@ -3434,48 +3434,53 @@ up here, and else the address looked up here. An `https` proxy's
 certificate is always checked: `tls.insecure_hosts` names targets only,
 so listing the proxy's host changes nothing for it. Reaching the proxy
 and a tunnel's handshake must end within `connections.read_timeout` on
-the engine's clock, and a CONNECT answer's header may hold at most
-16 KiB, past which it is not read and the request fails. Every failure
-on the way names the proxy in its detail
-([§9.3](#93-errors)): `proxy_unreachable` when it cannot be reached or
-sends nothing before the connection is made, whichever of that bound and
-the request's own wait runs out first; `proxy_refused` when it will not
-connect or answers with something other than its protocol, retried
-unless no retry can change it (a `403` to CONNECT; SOCKS5's "not allowed
-by ruleset", "command not supported", "address type not supported", or a
-method Bitwire did not offer); `tls` with `proxy` when TLS with it fails;
+the engine's clock, and a CONNECT answer's header may hold at most 16
+KiB, past which it is not read and the request fails. Every failure on
+the way names the proxy in its detail ([§9.3](#93-errors)):
+`proxy_unreachable` when it cannot be reached or sends nothing before
+the connection is made, whichever of that bound and the request's own
+wait runs out first; `proxy_refused` when it will not connect or answers
+with something other than its protocol, retried unless no retry can
+change it (a `403` to CONNECT; SOCKS5's "not allowed by ruleset",
+"command not supported", "address type not supported", or a method
+Bitwire did not offer); `tls` with `proxy` when TLS with it fails;
 `proxy_sign_in_needed` for a `407`. A proxy that closes or resets the
 connection before its first byte is `proxy_unreachable`, and one that
 closes or resets it partway through its answer is `proxy_refused`, the
-same for CONNECT and SOCKS5. On plain `http` through an HTTP or HTTPS proxy, the proxy's own
-`403` or `5xx` cannot be told from the target's and is treated as the
-target's (`Proxy-Status` is not read in v0.1, #390); a `407` stays
-`proxy_sign_in_needed`, and CONNECT failures are the proxy's. A request
-in absolute form never holds a user name or password (RFC 9110 §4.2.4).
-The route is decided on the target's name or address before any lookup,
-so a bypass entry that names an address does not match a name that
-resolves to it. `localhost` and the names under it, a target's or the
-proxy's own, are this machine (RFC 6761) in every proxy mode: they are
-never looked up, so a hosts-file entry for one is ignored, and connect
-to `127.0.0.1`, then `::1`, so no resolver can send them past the proxy.
-A link or redirect to an unspecified address (`0.0.0.0`, `::`,
-`::ffff:0.0.0.0`) is refused, since it names no host: direct it would
-reach this machine, and through a proxy the proxy's. On a direct
-connection, the unspecified addresses a name's lookup answers are
-dropped before connecting; a name that resolves to them alone fails as
-`network` / `unresolved_host`, and the job's log says it resolved only
-to an unspecified address, naming the host. Through a proxy nothing is
-checked: the proxy looks the name up, or, through SOCKS5 with remote DNS
-off, the address Bitwire looked up is sent to it as it is. A target that
-goes silent during its TLS handshake inside an open tunnel is blamed on
-the proxy (`proxy_unreachable`), since the request is still connecting.
-Each request takes the proxy setting in effect when it is made, a running download's next request
-included; a redirect or a sign-in's re-send is part of its request and
-finishes under the setting the request started with. Connections are
-pooled per setting, so none made under the old one carries a new
-request after a change, and the old pools go once no request holds
-them. Credentials, the system proxy, and PAC are not built yet: `system`
-goes direct (F-2.5).
+same for CONNECT and SOCKS5. On plain `http` through an HTTP or HTTPS
+proxy, the proxy's own `403` or `5xx` cannot be told from the target's
+and is treated as the target's (`Proxy-Status` is not read in v0.1,
+#390); a `407` stays `proxy_sign_in_needed`, and CONNECT failures are
+the proxy's. A request in absolute form never holds a user name or
+password (RFC 9110 §4.2.4). The route is decided on the target's name or
+address before any lookup, so a bypass entry that names an address does
+not match a name that resolves to it. `localhost` and the names under
+it, a target's or the proxy's own, are this machine (RFC 6761) in every
+proxy mode: they are never looked up, so a hosts-file entry for one is
+ignored, and connect to `127.0.0.1`, then `::1`, so no resolver can send
+them past the proxy. A link or redirect to an unspecified address
+(`0.0.0.0`, `::`, `::ffff:0.0.0.0`) is refused, since it names no host:
+direct it would reach this machine, and through a proxy the proxy's. On
+a direct connection, the unspecified addresses a name's lookup answers
+are dropped before connecting; a name that resolves to them alone fails
+as `network` / `unresolved_host`, and the job's log says it resolved
+only to an unspecified address, naming the host. Through SOCKS5 with
+remote DNS off, Bitwire looks the name up itself and drops them the same
+way before choosing the address to send; through SOCKS5 with remote DNS,
+or an HTTP or HTTPS proxy, the proxy looks the name up and nothing can
+be checked. The proxy's own host keeps its lookup's answer whole, since
+its address is the person's choice (A-105): a name for it that answers
+`0.0.0.0` reaches this machine at the proxy's port, never a target
+directly. A target that goes silent during its TLS handshake inside an
+open tunnel is blamed on the proxy (`proxy_unreachable`), since the
+request is still connecting. Each request takes the proxy setting in
+effect when it is made, a running download's next request included; a
+redirect or a sign-in's re-send is part of its request and finishes
+under the setting the request started with. Connections are pooled per
+setting, so none made under the old one carries a new request after a
+change, and the old pools go once no request holds them. Credentials,
+the system proxy, and PAC are not built yet: `system` goes direct
+(F-2.5).
 
 **File vault.** With `credentials.backend = "vault"` (headless installs
 without a keychain), secrets live in `<data_dir>/vault`, encrypted with

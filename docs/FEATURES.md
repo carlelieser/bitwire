@@ -825,10 +825,11 @@ Details the table leaves open.
   it no peer can connect in, so the swarm then neither listens nor runs
   LSD, and uTP and the DHT go through its UDP relay. A manual HTTP or
   HTTPS proxy carries peer connections by `CONNECT`, over TCP alone; the
-  DHT and uTP are then off, since such a proxy carries no UDP. With the system proxy (including PAC), whose
-  choice the swarm library cannot follow, peer traffic goes direct, and
-  the job's detail says "Peers connect directly, not through the proxy".
-  Proxy credentials go to the proxy only, as for HTTP jobs.
+  DHT and uTP are then off, since such a proxy carries no UDP. With the
+  system proxy (including PAC), whose choice the swarm library cannot
+  follow, peer traffic goes direct, and the job's detail says "Peers
+  connect directly, not through the proxy". Proxy credentials go to the
+  proxy only, as for HTTP jobs.
 - **Accept:** v1, v2, and hybrid test torrents complete and verify against
   libtorrent, Transmission, and qBittorrent peers; under a global cap the
   combined HTTP + torrent rate stays within ±5%; with the bound interface
