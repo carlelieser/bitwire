@@ -3,7 +3,8 @@
 //! the engine refuses is that link's failure, and the others are sent
 //! again (FEATURES F-5.2 *Partial failure*).
 
-use bw_core::api::{ErrorData, RpcError};
+use bw_core::api::{ErrorData, RefusedRule, RpcError};
+use bw_core::locator::LocatorRule;
 use bw_rpc_client::ClientError;
 use serde_json::{Value, json};
 
@@ -87,8 +88,22 @@ fn row_of(refusal: &RpcError) -> Option<usize> {
     index.parse().ok()
 }
 
-/// With several links, the error names the one it is about.
+/// Whether the engine refused the link as a file on another machine.
+fn is_network_path(refusal: &RpcError) -> bool {
+    let data: Option<ErrorData> = serde_json::from_value(refusal.data.clone()).ok();
+    let rule = data.and_then(|data| data.rule);
+    rule == Some(RefusedRule::Locator(LocatorRule::NetworkPath))
+}
+
+/// With several links, the error names the one it is about; a file not on
+/// one of this computer's own drives is worded from its rule (P-132).
 fn of_link(link: &str, refusal: RpcError, total: usize) -> Failure {
+    if is_network_path(&refusal) {
+        return Failure::refused(format!(
+            "{link}: Bitwire only opens files on this computer's own drives"
+        ))
+        .hint("copy it to one of them, then add it.");
+    }
     let failure = Failure::from(ClientError::Rpc(refusal));
     if total == 1 {
         return failure;

@@ -70,6 +70,7 @@ mod name_preview_mixed;
 mod name_preview_rows;
 mod name_preview_sorted;
 mod naming;
+mod network_inputs;
 mod offline;
 mod order;
 mod overwrite;

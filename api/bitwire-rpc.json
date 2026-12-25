@@ -1775,6 +1775,11 @@
             "const": "proxy",
             "description": "With `tls`: TLS with an `https` proxy failed, not with the target\n(F-2.5).",
             "type": "string"
+          },
+          {
+            "const": "network_path",
+            "description": "A saved link names a file on another machine, which opening would\nsend the person's sign-in to (#511).",
+            "type": "string"
           }
         ]
       },
@@ -1832,19 +1837,36 @@
         ]
       },
       "FreeSpaceResult": {
+        "description": "The room on the folder's volume; `freeBytes` is `null`, with no volume,\nwhen `reason` says why it was not measured.",
         "properties": {
           "freeBytes": {
+            "description": "Always sent: `null` when the folder was not measured.",
             "format": "uint64",
             "minimum": 0,
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Unmeasured"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "volume": {
             "description": "The volume's label, else its mount point or drive.",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
-          "volume",
           "freeBytes"
         ],
         "type": "object"
@@ -5461,6 +5483,16 @@
           "subscription"
         ],
         "type": "object"
+      },
+      "Unmeasured": {
+        "description": "Why `fs.freeSpace` did not measure a folder.",
+        "oneOf": [
+          {
+            "const": "networkPath",
+            "description": "The folder is on another machine, which opening would send the\nperson's sign-in to (#511).",
+            "type": "string"
+          }
+        ]
       },
       "UpdateChannel": {
         "description": "Which releases the desktop app offers (`update.channel`).",
