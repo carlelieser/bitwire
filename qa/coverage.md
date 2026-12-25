@@ -9,7 +9,7 @@ Milestones (ROADMAP): the Tier column is the milestone a row belongs to. `MVP` i
 | --- | --- | --- | --- | --- | --- |
 | v0.1 | macOS | 36 | 0 | 0 | 0 |
 | v0.1 | Windows | 36 | 0 | 0 | 0 |
-| v0.1 | Linux | 36 | 29 | 21 | 7 |
+| v0.1 | Linux | 36 | 30 | 21 | 8 |
 | v0.2 | macOS | 8 | 8 | 0 | 0 |
 | v0.2 | Windows | 8 | 8 | 0 | 0 |
 | v0.2 | Linux | 8 | 8 | 0 | 0 |
@@ -34,7 +34,7 @@ Finer coverage (each acceptance criterion and each message table row) is added a
 | FEATURES §F-2.3 | Retries and backoff | MVP | current (MVP) | QA-RTY-01, QA-RTY-02, QA-NET-01 | — | — | PASS | — |
 | FEATURES §F-2.4 | Bandwidth limits | MVP | current (MVP) | QA-LIM-01 2.1–2.3 (a cap set from the status bar while FX-LARGE downloads, its rate measured from the engine): [T0508](reports/2026-12-25T0508-linux-65184a34.md) on main 65184a34; [T0529](reports/2026-12-25T0529-linux-65184a34.md) the same | — | — | PASS for what the guest can show: 2 MB/s held to 2.018 MB/s over 30 s, and a change to 1 MB/s gave 0.999 MB/s from 1 s on; the 10 MB/s figure BLOCKED (the guest's link carries about 4 MB/s) | — |
 | FEATURES §F-2.5 | Proxies | MVP | built in part (F-2.5: "for now a manual HTTP, HTTPS, or SOCKS5 proxy works when set with `bitwire config set`… with the bypass list… without a sign-in"); system proxy, PAC, sign-in, Settings → Proxies and the update check through the proxy not built (TODO) | QA-PRX-01..04 ([proxies.md](scenarios/proxies.md): HTTP proxy, loopback and bypass direct, redirects by hop; SOCKS5 remote DNS on and off; a proxy that is gone or refuses, retried and never direct; refusals in the engine's words): [T0608](reports/2026-12-25T0608-linux-8d9be821.md) on main 8d9be821 | — | — | PASS for what is built: 16/16 (PRX-01 4/4, 02 3/3, 03 5/5, 04 4/4). Not covered: an https target through CONNECT, a proxy of type HTTPS, sign-in, system and PAC (not built) | — |
-| FEATURES §F-2.6 | Custom request options | MVP | current (MVP) | UNTESTED | — | — | — | — |
+| FEATURES §F-2.6 | Custom request options | MVP | current (MVP) | QA-REQ-01, QA-REQ-02 ([request-options.md](scenarios/request-options.md): header, cookie, user agent and referrer in the server's log and kept out of plain text; a Basic sign-in from the add dialog over `http`): [T0712](reports/2026-12-25T0712-linux-8ebf371d.md) REQ-01 PASS 6/6, [T0714](reports/2026-12-25T0714-linux-8ebf371d.md) REQ-02 FAIL 2/6, on main 8ebf371d | — | — | FAIL (QA-D8, #493: ticking Allow sending it unencrypted after a refused `http` sign-in leaves the row refused, so the download can't be added, S2; QA-D9, #494: "sign-in needed" for "401 Unauthorized", S3). Options in the log and secrets out of plain text PASS. Not covered: Digest, Bearer, per-site rules, the Detail pane's Sign in… sheet, an https link | — |
 | FEATURES §F-2.7 | HTTP/3 | v0.4 | pending (later tier) | — | — | — | — | — |
 | FEATURES §F-2.8 | Mirrors and multi-source | v0.2 | pending (later tier) | — | NOT BUILT | NOT BUILT | NOT BUILT | — |
 | FEATURES §F-2.9 | FTP / FTPS / SFTP | v0.3 | pending (later tier) | — | NOT BUILT | NOT BUILT | NOT BUILT | — |
