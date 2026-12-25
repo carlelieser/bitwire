@@ -1,6 +1,7 @@
 import { createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { LinkError } from "../engine/errors";
 import type { EngineStatus } from "../engine/rpc.gen";
 import { createHistory } from "./history";
 
@@ -226,6 +227,61 @@ describe("createHistory with the engine asking for a fresh read", () => {
     await vi.advanceTimersByTimeAsync(1);
 
     expect(engine.reads()).toBe(8);
+  });
+});
+
+describe("createHistory after the connection returns (#438)", () => {
+  afterEach(() => void vi.useRealTimers());
+
+  const lostWithTheOld = () => new LinkError({ kind: "closed", cause: "early eof" }, { generation: 1, isStale: true });
+
+  const reconnected = () => {
+    vi.useFakeTimers();
+    const reads: { resolve: (status: EngineStatus) => void; reject: (error: unknown) => void }[] = [];
+    const engineStatus = () => new Promise<EngineStatus>((resolve, reject) => reads.push({ resolve, reject }));
+    const listeners: ((notification: { method: string; params: unknown }) => void)[] = [];
+    const events: string[] = [];
+    const history = createRoot((dispose) => {
+      disposers.push(dispose);
+      return createHistory({ api: { engineStatus }, transport: { listen: (listener) => (listeners.push(listener), () => undefined) } }, () => false, { failed: () => events.push("failed"), recovered: () => events.push("recovered") });
+    });
+    listeners.forEach((listener) => listener({ method: "events.resync", params: { seq: 0 } }));
+    return { history, reads, events };
+  };
+
+  it("shows no failure of a read sent on the older connection that fails after the new read answered", async () => {
+    const engine = reconnected();
+    engine.reads[1]?.resolve(status(true));
+    await vi.advanceTimersByTimeAsync(0);
+
+    engine.reads[0]?.reject(lostWithTheOld());
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(engine.events).toEqual(["recovered"]);
+    expect(engine.reads).toHaveLength(2);
+    expect(engine.history()).toBe(true);
+  });
+
+  it("shows no failure of a read sent on the older connection that fails before the new read answers", async () => {
+    const engine = reconnected();
+    engine.reads[0]?.reject(lostWithTheOld());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(engine.events).toEqual([]);
+
+    engine.reads[1]?.resolve(status(true));
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(engine.events).toEqual(["recovered"]);
+    expect(engine.reads).toHaveLength(2);
+  });
+
+  it("shows the failure of a read on the current connection", async () => {
+    const engine = reconnected();
+
+    engine.reads[1]?.reject(new LinkError({ kind: "closed", cause: "early eof" }, { generation: 2, isStale: false }));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(engine.events).toEqual(["failed"]);
   });
 });
 
