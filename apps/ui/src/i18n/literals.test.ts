@@ -8,7 +8,7 @@ import { type Allowlist, checkAllowlist } from "./allowlist";
 import ALLOWED from "./literals.allowlist.json";
 import { FAILING, IGNORED } from "./literals.fixtures";
 import { checkKind, findLiterals, type Literal, type Scan } from "./literals";
-import { isScannedJson, isScannedSource, jsonWordingLines } from "./literalSources";
+import { isScannedJson, isScannedSource, jsonWordingLines, SUPPORT } from "./literalSources";
 
 /** Every file the check reads, by path under the app. */
 const SOURCES = import.meta.glob<string>(["../**/*.ts", "../**/*.tsx", "../**/*.json"], { query: "?raw", import: "default", eager: true });
@@ -78,11 +78,14 @@ describe("the strings the code writes outside the catalogue", () => {
     expect(() => checkKind("a.js", ScriptKind.JS)).toThrow("only .ts and .tsx files are read");
   });
 
-  it("leave out tests, their support and the check's own fixtures, and nothing else", () => {
+  it("leave out tests, their support, the check itself and the preview, and nothing else", () => {
     const skipped = onDisk.filter((path) => /\.tsx?$/.test(path) && !isScannedSource(path));
+    const isTestFile = (path: string) => /\.test\.tsx?$|^src\/testing\/|^src\/preview\//.test(path);
 
-    expect(skipped.length).toBeGreaterThan(0);
-    expect(skipped.every((path) => /\.test\.tsx?$|^src\/testing\/|\.fixtures\.ts$/.test(path))).toBe(true);
+    expect(skipped.filter((path) => !isTestFile(path)).sort()).toEqual([...SUPPORT].sort());
+    expect(isScannedSource("src/add/other.tsx")).toBe(true);
+    expect(isScannedSource("src/anywhere/other.fixtures.ts")).toBe(true);
+    expect(isScannedSource("src/i18n/literals.fixtures.ts")).toBe(false);
     expect(readdirSync(fileURLToPath(new URL("..", import.meta.url)), { recursive: true, encoding: "utf8" }).filter((path) => path.endsWith(".json") && isScannedJson(`src/${path}`)).map((path) => `src/${path}`).sort()).toEqual(Object.keys(wordings).sort());
   });
 

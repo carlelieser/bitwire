@@ -1,13 +1,27 @@
 // Which files under `src` the literal check reads (A-150 addendum, P-80): all
 // source a person's screen can come from, `.ts` and `.tsx` alike, and the
-// JSON that holds person-facing wording. Tests, their support and the check's
-// own fixtures are left out; nothing else is.
+// JSON that holds person-facing wording. Tests, their support, the check
+// itself and the dev-only preview (`src/preview/`, which the release build
+// never holds: `src/releaseBundle.test.ts`) are left out; nothing else is.
+
+/** Files that are test support or the check itself, though they are not named like tests; each by its exact path. */
+export const SUPPORT = [
+  "src/add/pluginHarness.tsx",
+  "src/i18n/allowlist.ts",
+  "src/i18n/literalRules.ts",
+  "src/i18n/literalSources.ts",
+  "src/i18n/literals.fixtures.ts",
+  "src/i18n/literals.ts",
+];
+
+/** Where a test, its support or the dev-only preview lives. */
+const SUPPORT_FOLDERS = ["src/testing/", "src/preview/"];
 
 /** A `.ts` or `.tsx` file the check reads, as `src/<path>`. */
 export function isScannedSource(path: string): boolean {
   const isSource = path.endsWith(".ts") || path.endsWith(".tsx");
-  const isTest = /\.test\.tsx?$/.test(path) || path.startsWith("src/testing/") || path.endsWith(".fixtures.ts");
-  return isSource && !isTest;
+  const isTest = /\.test\.tsx?$/.test(path) || SUPPORT_FOLDERS.some((folder) => path.startsWith(folder));
+  return isSource && !isTest && !SUPPORT.includes(path);
 }
 
 /** JSON that is not wording: the allowlists, recorded engine calls for tests, and the unit table the shell shares (`rateLabels.json`). */

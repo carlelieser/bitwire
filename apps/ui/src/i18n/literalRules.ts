@@ -5,7 +5,7 @@
 // the things code writes that are not text for a person).
 
 import { type Node, SyntaxKind } from "typescript/unstable/ast";
-import { isCallExpression, isElementAccessExpression, isEnumMember, isExportDeclaration, isIdentifier, isImportAttribute, isImportDeclaration, isJsxAttribute, isJsxElement, isJsxFragment, isLiteralTypeNode, isModuleDeclaration, isNoSubstitutionTemplateLiteral, isPropertyAccessExpression, isPropertyAssignment, isPropertyDeclaration, isStringLiteral, isTemplateExpression, isComputedPropertyName, isExternalModuleReference } from "typescript/unstable/ast/is";
+import { isBinaryExpression, isCallExpression, isCaseClause, isElementAccessExpression, isEnumMember, isExportDeclaration, isIdentifier, isImportAttribute, isImportDeclaration, isJsxAttribute, isJsxElement, isJsxFragment, isLiteralTypeNode, isModuleDeclaration, isNoSubstitutionTemplateLiteral, isPropertyAccessExpression, isPropertyAssignment, isPropertyDeclaration, isStringLiteral, isTemplateExpression, isComputedPropertyName, isExternalModuleReference } from "typescript/unstable/ast/is";
 
 /** The attribute, prop and property names whose value a person reads or hears: the one list all of them use. */
 export const PERSON_FACING: ReadonlySet<string> = new Set([
@@ -25,6 +25,8 @@ const WRAPPERS: ReadonlySet<SyntaxKind> = new Set([
 ]);
 
 const CHOOSING: ReadonlySet<SyntaxKind> = new Set([SyntaxKind.AmpersandAmpersandToken, SyntaxKind.BarBarToken, SyntaxKind.QuestionQuestionToken]);
+
+const COMPARING: ReadonlySet<SyntaxKind> = new Set([SyntaxKind.EqualsEqualsEqualsToken, SyntaxKind.ExclamationEqualsEqualsToken, SyntaxKind.EqualsEqualsToken, SyntaxKind.ExclamationEqualsToken]);
 
 const FUNCTIONS: ReadonlySet<SyntaxKind> = new Set([SyntaxKind.ArrowFunction, SyntaxKind.FunctionExpression, SyntaxKind.FunctionDeclaration, SyntaxKind.MethodDeclaration]);
 
@@ -109,14 +111,28 @@ export function isPersonFacingPosition(node: Node): boolean {
   return isJsxElement(parent) || isJsxFragment(parent);
 }
 
-/** Where code puts a string that is not text for a person: a key, a specifier, a type, a class, a test id, a link, CSS, a log line. */
+const URL_TEXT = /^[a-z][a-z\d+.-]*:\/\/\S*$/i;
+const PATH_TEXT = /^\/\S*$/;
+
+/** Where code puts a string that is not text for a person: a key, a specifier, a type, a class, a test id, a link, CSS, a log line, an operand of a comparison. */
 export function isNotText(node: Node, text: string): boolean {
-  return /:\/\/|^\//.test(text.trim()) || isKeyOrSpecifier(node) || isCodeAttribute(slotOf(node).parent) || isInsideStyleOrLog(node);
+  const isLink = URL_TEXT.test(text) || PATH_TEXT.test(text);
+  const isCode = isKeyOrSpecifier(node) || isCompared(node) || isCodeAttribute(slotOf(node).parent);
+  return isLink || isCode || isInsideStyleOrLog(node);
+}
+
+/** An operand of `===`, `!==`, `==` or `!=`, or a `case` label: a compared string is never itself shown. */
+function isCompared(node: Node): boolean {
+  const parent = node.parent;
+  if (isCaseClause(parent)) {
+    return same(parent.expression, node);
+  }
+  return isBinaryExpression(parent) && COMPARING.has(parent.operatorToken.kind);
 }
 
 function isKeyOrSpecifier(node: Node): boolean {
   const parent = node.parent;
-  if (isPropertyAssignment(parent) || isPropertyDeclaration(parent) || isEnumMember(parent) || isModuleDeclaration(parent)) {
+  if (isNamedByString(parent)) {
     return same(parent.name, node);
   }
   if (isElementAccessExpression(parent)) {
@@ -125,26 +141,44 @@ function isKeyOrSpecifier(node: Node): boolean {
   return isSpecifier(parent) || isCallToLoad(parent);
 }
 
+function isNamedByString(parent: Node): parent is Node & { name: Node } {
+  const isMember = isPropertyAssignment(parent) || isPropertyDeclaration(parent) || isEnumMember(parent);
+  return isMember || isModuleDeclaration(parent);
+}
+
+/** The module a statement names, or a type or computed name: written for the compiler. */
 function isSpecifier(parent: Node): boolean {
-  return isImportDeclaration(parent) || isExportDeclaration(parent) || isImportAttribute(parent) || isExternalModuleReference(parent) || isLiteralTypeNode(parent) || isComputedPropertyName(parent);
+  const isModuleName = isImportDeclaration(parent) || isExportDeclaration(parent) || isExternalModuleReference(parent);
+  return isModuleName || isImportAttribute(parent) || isLiteralTypeNode(parent) || isComputedPropertyName(parent);
 }
 
 /** `require("x")` and `import("x")`. */
 function isCallToLoad(parent: Node): boolean {
   const callee = isCallExpression(parent) ? parent.expression : undefined;
-  return callee !== undefined && (callee.kind === SyntaxKind.ImportKeyword || (isIdentifier(callee) && callee.text === "require"));
+  if (callee === undefined) {
+    return false;
+  }
+  const isRequire = isIdentifier(callee) && callee.text === "require";
+  return isRequire || callee.kind === SyntaxKind.ImportKeyword;
 }
 
 function isCodeAttribute(parent: Node): boolean {
   return isJsxAttribute(parent) && CODE_ATTRIBUTES.has(nameOf(parent.name) ?? "");
 }
 
+function isConsoleCall(node: Node): boolean {
+  if (!isCallExpression(node) || !isPropertyAccessExpression(node.expression)) {
+    return false;
+  }
+  const receiver = node.expression.expression;
+  return isIdentifier(receiver) && receiver.text === "console";
+}
+
 /** Within a `style` prop, or an argument of a `console` call, up to the nearest function. */
 function isInsideStyleOrLog(node: Node): boolean {
   for (let up: Node | undefined = node.parent; up !== undefined && !FUNCTIONS.has(up.kind); up = up.parent) {
     const isStyle = isJsxAttribute(up) && nameOf(up.name) === "style";
-    const isLog = isCallExpression(up) && isPropertyAccessExpression(up.expression) && isIdentifier(up.expression.expression) && up.expression.expression.text === "console";
-    if (isStyle || isLog) {
+    if (isStyle || isConsoleCall(up)) {
       return true;
     }
   }

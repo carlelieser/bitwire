@@ -3197,8 +3197,9 @@ deltas rather than full snapshots:
   build, never committed, served by the dev server and to the tests only, and
   chosen with `?locale=`; a release build that holds one fails. Two UI tests
   hold new work to this, each beyond a per-file count that may only fall: one
-  parses every non-test `.ts` and `.tsx` under `apps/ui/src` with the
-  TypeScript compiler's parser and fails text written outside the catalogue,
+  parses every non-test `.ts` and `.tsx` under `apps/ui/src` (not the dev-only
+  `src/preview/`, which the release build never holds, nor tests, their support
+  or the check itself) with the TypeScript compiler's parser and fails text written outside the catalogue,
   inside JSX or not: JSX text and child expressions, the value of a prop or
   property on one shared list of person-facing names (`label:` anywhere,
   `action`, `actions`, `alternatives` and `checks` included), an argument of a
@@ -3206,11 +3207,12 @@ deltas rather than full snapshots:
   (two words of two letters or more, or one capitalised word); it also counts
   the entries of the JSON that holds person-facing wording
   (`failureDetails.json`, `errorDetails.json`). One fails a physical left or
-  right in a stylesheet. When widened it counted 1816 strings in 262 files, none
+  right in a stylesheet. When widened it counted 1335 strings in 201 files, none
   extracted by that change, so an empty allowlist is still the goal and not
   yet the state. The checks do not see the desktop shell's own text in Rust
   (tray, menus, dialogs, notifications), which gets its own check when it reads
-  the catalogue, nor text computed or received at run time
+  the catalogue, nor a lone lowercase word outside a listed position, nor text
+  computed or received at run time
   (`apps/ui/README.md`, *What the checks see*). NFR-C4's string half,
   and #321, are done when all three hold (P-108): the literal allowlist is
   empty, QA's en-XA pass over every screen and state shows no text outside

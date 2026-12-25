@@ -207,14 +207,24 @@ shows the message's id.
 ### What the checks see
 
 `pnpm test` fails these beyond the counts in `src/i18n/literals.allowlist.json`
-(262 files, 1816 strings when the check was widened) and
+(201 files, 1335 strings when the check was widened) and
 `src/i18n/physicalCss.allowlist.json` (13 files, 39 declarations):
 
-- In every non-test `.ts` and `.tsx` file under `src` (tests, `src/testing/`
-  and `*.fixtures.ts` are left out), inside JSX and outside it, three things
-  are counted. Of the 1816, 177 are JSX text (65 files), 695 come from the
-  position rule (132 files) and 922 from the prose rule (190 files); 1207 are
-  in 164 `.ts` files and 587 in 96 `.tsx` files:
+- In every non-test `.ts` and `.tsx` file under `src`, inside JSX and outside
+  it, three things are counted. Left out are tests (`*.test.ts(x)`),
+  `src/testing/`, `src/preview/` (dev-only: the release build holds nothing from
+  it, which `src/releaseBundle.test.ts` checks by building in memory and
+  looking for a marker exported from the preview), and by exact path the check
+  itself (`src/i18n/literals.ts`, `literalRules.ts`, `literalSources.ts`,
+  `literals.fixtures.ts`, `allowlist.ts`) and `src/add/pluginHarness.tsx`
+  (test support). Of the 1335, 171 are JSX text (64 files), 455 come from the
+  position rule (115 files) and 687 from the prose rule (127 files); 762 are in
+  108 `.ts` files and 551 in 91 `.tsx` files; the 22 JSON entries below are
+  counted apart. The split is each finding's `rule` field (`jsx`: a JSX text
+  node; `position`: the string sits in a position below; `prose`: any other
+  string that reads as words), summed by that field and by file extension over
+  the files the test reads; the sums of the three rules plus the JSON entries
+  equal the total.
   - JSX text with a letter, and a string or plain template between braces among
     an element's children (also as a branch of `?:`, `&&`, `||` or `??`).
   - By position (`src/i18n/literalRules.ts`): a string or template that is the
@@ -230,12 +240,17 @@ shows the message's id.
     constant, a helper's return, a ternary in plain code), whose fixed text holds
     two or more words of two or more letters separated by a space, or one
     capitalised word with lowercase letters ("Paused"). Not counted: import and
-    export specifiers, object keys, type literals, `className`, `class` and
-    `data-testid`, URLs (`://` or a leading `/`), values inside a `style` prop,
-    and arguments of `console` calls. The prose rule is a heuristic, so it also
-    counts some text that is not for a person (key names such as `"Enter"`, error
-    text only a developer reads); those sit in the same counts and fall when
-    the string is extracted or moved.
+    export specifiers, `declare module` names, `require()` and `import()`
+    arguments, object keys, enum members, class property names, type literals,
+    `className`, `class` and `data-testid`, a string that is itself a URL
+    (`scheme://...` or a leading `/`, no spaces), values inside a `style` prop,
+    arguments of `console` calls (up to the nearest function), and a string
+    that is an operand of `===`, `!==`, `==` or `!=` or a `case` label (a
+    compared string is never shown itself). An array of key names such as
+    `["ArrowUp", "Home"]` is still counted. The prose rule is a heuristic, so
+    it also counts some text that is not for a person (such an array, developer
+    `Error` text, which can reach a person through a refusal); those sit in the
+    same counts and fall when the string is extracted or moved.
 - In the JSON that holds wording (every `.json` under `src` except the
   allowlists, `__fixtures__` and `rateLabels.json`): one entry per line that
   gives a key a string with a letter in it. `src/jobs/failureDetails.json`
@@ -263,13 +278,26 @@ a pull request of its own, and the test fails if a file on disk comes back
 unparsed, a `.tsx` not as TSX or a `.ts` not as TS, or if a canary file holding
 every failing form passes.
 
-What the checks do not see: text the desktop shell writes in Rust (the tray,
-the menus, dialogs and notifications; the shell gets its own check when it reads
-the catalogue, P-80); strings built from pieces (`"Saved " + name` is judged
-piece by piece); text computed or received at run time (the engine's replies,
-plugin text); strings in stylesheets (`content:`) and in `index.html`; JSON
-other than the files named above; and the plural and word-order work that only
-the en-XA pass shows. So an empty allowlist does not by itself finish the
+What the checks do not see:
+
+- Text the desktop shell writes in Rust (the tray, the menus, dialogs and
+  notifications); the shell gets its own check when it reads the catalogue (P-80).
+- A single lowercase word outside a listed position (`"was"` and `"were"` in
+  `add/notices.ts`), and the lowercase pieces of a concatenation: `"Saved " +
+  name + " files"` is judged piece by piece and `" files"` is not seen.
+- `${n} MB`, `${n} items` and `{} of {}` outside a listed position (one
+  lowercase word); a record such as `{ video: "video" }` of lowercase words
+  that are shown later (`add/model.ts`); words with digits ("MD5") or one letter.
+- Props and properties that are not on the shared list (`name`, `heading`,
+  `tooltip`, `reason`, `unit`) when their value is a lowercase word, class
+  properties and getter or method returns of a lowercase word, and text set
+  with `setAttribute`.
+- Text computed or received at run time (the engine's replies, plugin text).
+- Strings in stylesheets (`content:`), in `index.html`, in JSON other than the
+  two named above, and in JSON entries that span lines.
+- Everything under `src/preview/` and the files named above as left out.
+
+So an empty allowlist does not by itself finish the
 work. Issue #321 is done when all three hold: the literal allowlist is empty;
 QA's en-XA pass over every screen and state shows no text outside the brackets,
 apart from the values P-80 never translates (names, links, hosts, paths, keys,
