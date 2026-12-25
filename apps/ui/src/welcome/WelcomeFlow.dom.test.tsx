@@ -7,7 +7,7 @@ import { CHOSEN, chooseFolder, DEFAULT_FOLDER, openFlow, valuesOtherThanMark } f
 import type { WelcomeStepSpec } from "./step";
 import { BUILT_STEPS } from "./steps";
 
-const stubStep = (id: string, title: string): WelcomeStepSpec => ({ id, title: () => title, Content: () => <p>{title} content</p>, hasSkip: true });
+const stubStep = (id: string, title: string): WelcomeStepSpec => ({ id, title: () => title, name: () => title, Content: () => <p>{title} content</p>, hasSkip: true });
 const THREE_STEPS = [...BUILT_STEPS, stubStep("later", "A later step")];
 const open = openFlow;
 

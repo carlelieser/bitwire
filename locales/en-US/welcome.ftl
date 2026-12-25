@@ -4,6 +4,9 @@ welcome-intro-title = Welcome to Bitwire
 welcome-intro-lead = Downloads that resume, run on schedule, and keep going when the window is closed.
 welcome-get-started = Get started
 welcome-folder-title = Where should downloads go?
+# Each step's name, as a sentence names its choices.
+welcome-intro-name = Welcome
+welcome-folder-name = Downloads folder
 
 # $n (number) The step's place in the flow. $total (number) How many steps there are.
 welcome-progress = Step { $n } of { $total }
@@ -17,6 +20,8 @@ welcome-done = Done
 # $reason (the engine's reason) Without its closing period: the message ends the sentence.
 welcome-save-refused = Bitwire couldn't save your setup: { $reason }.
 welcome-setup-returns = Setup will show again the next time Bitwire starts.
+# A step's write whose connection closed before the engine answered (P-122, P3). $step (name) The step's name.
+welcome-unknown-outcome = Bitwire lost its connection to the engine before hearing back, so { $step }'s choices may or may not have been saved. Check them once Bitwire reconnects.
 welcome-try-again = Try again
 welcome-open-anyway = Open Bitwire anyway
 

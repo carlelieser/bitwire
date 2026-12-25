@@ -26,7 +26,7 @@ async function showFailed(plugins: FakePlugin[] = [GITHUB], entry: JobView = FAI
   const engine = failedJobsEngine(() => [entry]);
   const window = pluginWindow(engine.jobs);
   window.plugins.fields = () => ({ plugin: { id: "gh", name: "GitHub Releases" } });
-  render(() => window.wrap(() => <Overview api={engine.api} row={rowOf(entry)} detail={undefined} queueName={undefined} sizeBase={1000} isDisabled={false} onCommand={() => undefined} />));
+  render(() => window.wrap(() => <Overview api={engine.api} row={rowOf(entry)} detail={undefined} queueName={undefined} onReveal={() => undefined} sizeBase={1000} isDisabled={false} onCommand={() => undefined} />));
   await answerReads(window.plugins, plugins);
   return { ...window, retried: engine.retried };
 }
@@ -139,7 +139,7 @@ describe("a download a plugin failed for want of a sign-in", () => {
     const window = pluginWindow();
     const hostile = `\u202E<b>${"x".repeat(100_000)}</b>`;
     window.plugins.fields = () => ({ plugin: { id: "gh", name: hostile } });
-    render(() => window.wrap(() => <Overview api={recordingEngine().api} row={rowOf(FAILED)} detail={undefined} queueName={undefined} sizeBase={1000} isDisabled={false} onCommand={() => undefined} />));
+    render(() => window.wrap(() => <Overview api={recordingEngine().api} row={rowOf(FAILED)} detail={undefined} queueName={undefined} onReveal={() => undefined} sizeBase={1000} isDisabled={false} onCommand={() => undefined} />));
     await answerReads(window.plugins, [GITHUB]);
     const button = screen.getByRole("button", { name: /^Sign in to / });
     expect(button.textContent ?? "").not.toMatch(/\u202E/u);

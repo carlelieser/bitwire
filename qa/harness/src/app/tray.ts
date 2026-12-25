@@ -34,6 +34,17 @@ function flatten(node: LayoutNode, into: TrayItem[]): TrayItem[] {
   return into;
 }
 
+/** The menu's top-level rows in order, a separator as null; hidden rows left out (GNOME does not draw them). */
+export async function trayTopRows(guest: Guest): Promise<(string | null)[]> {
+  const service = await trayService(guest);
+  const call = `${SESSION_BUS} busctl --user --json=short call ${service} /MenuBar com.canonical.dbusmenu GetLayout iias 0 -- 1 0`;
+  const reply = JSON.parse(await guest.exec(call)) as { data: [number, LayoutNode] };
+  return reply.data[1][2]
+    .map((child) => child.data[1])
+    .filter((properties) => properties.visible?.data !== false)
+    .map((properties) => (properties.type?.data === "separator" ? null : String(properties.label?.data ?? "")));
+}
+
 /** Every labelled item of the tray menu as the app publishes it (com.canonical.dbusmenu), submenus included. */
 export async function trayMenuItems(guest: Guest): Promise<TrayItem[]> {
   const service = await trayService(guest);

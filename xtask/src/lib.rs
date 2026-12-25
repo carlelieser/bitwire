@@ -8,6 +8,7 @@ pub mod feed;
 pub mod fuzz_lock;
 mod layers;
 mod library_time;
+pub mod measure;
 mod metadata;
 pub mod msi;
 pub mod own_paths;

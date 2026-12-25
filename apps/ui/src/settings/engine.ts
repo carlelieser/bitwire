@@ -3,7 +3,7 @@
 
 import { type Accessor, createEffect, createSignal, on, onCleanup } from "solid-js";
 
-import { reasonOf } from "../engine/errors";
+import { isOutcomeUnknown, LinkError, reasonOf, unknownOutcome } from "../engine/errors";
 import { lockedNote } from "../engine/locked";
 import { limitRefusal } from "../limits/refusal";
 import { allowedRefusal } from "./allowed";
@@ -23,8 +23,11 @@ export function fixedBy(source: SettingSource | undefined): string | undefined {
 /** Why the engine refused, or `undefined` when it did as asked. */
 export type Outcome = Promise<string | undefined>;
 
+/** A change the engine may or may not have made: P-122's words, which a row shows as a warning that names it (`Row`). */
+const unknownChange = (error: unknown): string | undefined => (isOutcomeUnknown(error) ? unknownOutcome() : undefined);
+
 /** A refusal in words other than the folder's. */
-const otherRefusal = (error: unknown): string => limitRefusal(error) ?? retentionRefusal(error) ?? allowedRefusal(error) ?? reasonOf(error);
+const otherRefusal = (error: unknown): string => unknownChange(error) ?? limitRefusal(error) ?? retentionRefusal(error) ?? allowedRefusal(error) ?? reasonOf(error);
 
 /** A refused change in words, with the folder's wording when the change included the download folder. */
 export function describeRefusal(error: unknown, changes: SettingsPatchParams): string {
@@ -39,13 +42,16 @@ export function describeSetupRefusal(error: unknown, changes: SettingsPatchParam
   return { text: otherRefusal(error), isFolder: false };
 }
 
+/** A load sent on an older connection than the newest: the engine's return has already read the settings again (#373). */
+const isStale = (error: unknown): boolean => error instanceof LinkError && error.isStale;
+
 export function createEngineSettings(api: EngineApi, transport: EngineTransport, isConnected: Accessor<boolean>) {
   const [view, setView] = createSignal<SettingsView>();
   const [failure, setFailure] = createSignal<string>();
   const load = () => {
     api.settingsGet().then(
       (settings) => (setView(settings), setFailure(undefined)),
-      (error: unknown) => setFailure(reasonOf(error)),
+      (error: unknown) => isStale(error) || setFailure(reasonOf(error)),
     );
   };
   const receive = (notification: EngineNotification) => {
@@ -64,7 +70,7 @@ export function createEngineSettings(api: EngineApi, transport: EngineTransport,
       setResets((count) => count + 1);
       return undefined;
     }
-    return resetRefusal(error, view()) ?? limitRefusal(error) ?? allowedRefusal(error) ?? reasonOf(error);
+    return unknownChange(error) ?? resetRefusal(error, view()) ?? limitRefusal(error) ?? allowedRefusal(error) ?? reasonOf(error);
   };
   const attempt = async (call: Promise<SettingsView>): Promise<unknown> => {
     try {

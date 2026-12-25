@@ -1,7 +1,7 @@
 // What header clicks and Space do in the job list (FEATURES §5 "Job list").
 
 import type { EngineApi, JobsResult } from "../engine/rpc.gen";
-import { sendChunked } from "./chunked";
+import { type Sent, sendChunked } from "./chunked";
 import type { Row, Sort, SortKey } from "./table";
 
 export type Command = "pause" | "resume" | "retry" | "restart";
@@ -27,7 +27,7 @@ function call(api: EngineApi, command: Command, ids: string[]): Promise<JobsResu
 }
 
 /** Each command acts only on jobs in a state the engine accepts it from; more ids than one call takes go in several. */
-export function send(api: EngineApi, action: Action): Promise<JobsResult> {
+export function send(api: EngineApi, action: Action): Promise<Sent<JobsResult>> {
   return sendChunked(action.ids, (ids) => call(api, action.command, ids));
 }
 

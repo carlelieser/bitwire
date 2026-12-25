@@ -49,6 +49,8 @@ interface Mounting {
   /** Leaves the connection pending for good. */
   isConnecting: boolean;
   channel: Channel;
+  /** Files on another host a start was given, waiting for the window. */
+  refusedNames?: readonly string[];
 }
 
 /** `shellCalls` is what the fake shell was asked to do, such as `openJobFile {id}`; `settingsOpened` is each section and trigger it was asked to open the settings at. `prepare` runs on the engine and the cleared local storage before the window opens. */
@@ -56,12 +58,17 @@ export function mountMainWindow(scenario: Scenario = SCENARIOS.all, prepare: (en
   return mount({ scenario, prepare, isConnecting: false, channel });
 }
 
+/** The window as a start that was given files on another host opens it, over `scenario`'s engine. */
+export function mountMainWindowRefusing(refusedNames: readonly string[], scenario: Scenario = SCENARIOS.all) {
+  return mount({ scenario, prepare: () => undefined, isConnecting: false, channel: CHANNEL, refusedNames });
+}
+
 /** The window over an engine that never answers `api.hello`. */
 export function mountMainWindowConnecting(scenario: Scenario = SCENARIOS.all) {
   return mount({ scenario, prepare: () => undefined, isConnecting: true, channel: CHANNEL });
 }
 
-async function mount({ scenario, prepare, isConnecting, channel }: Mounting) {
+async function mount({ scenario, prepare, isConnecting, channel, refusedNames }: Mounting) {
   vi.stubGlobal("ResizeObserver", StillObserver);
   localStorage.clear();
   const engine = new FakeEngine(scenario, NOW);
@@ -73,7 +80,7 @@ async function mount({ scenario, prepare, isConnecting, channel }: Mounting) {
   const shellCalls: string[] = [];
   const settingsOpened: [string | undefined, SettingsTrigger | undefined][] = [];
   const openSettings = (section?: string, trigger?: SettingsTrigger) => void settingsOpened.push([section, trigger]);
-  const { shell, showAdd, showView, showJob, runSetup } = createFakeShell({ desktop: scenario.desktop, leftOver: scenario.leftOver, channel, addText: "", updateResult: scenario.updateResult, openSettings }, shellCalls);
+  const { shell, showAdd, showView, showJob, runSetup } = createFakeShell({ desktop: scenario.desktop, leftOver: scenario.leftOver, channel, addText: "", refusedNames, updateResult: scenario.updateResult, openSettings }, shellCalls);
   render(() => <App transport={transport} shell={shell} client={createClientSettingsFor(shell)} />);
   await settleReads();
   await redrawn();

@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
 
 import { subscribe } from "./engine/tauri";
+import { followHeldWhileShown } from "./notify/heldWhileShown";
 import { followShownJobs } from "./notify/shownJobs";
 import { onWindowShown } from "./notify/windowShown";
 import type { AddedJob, ClipboardAccess, CopiedLink, NotificationPermission } from "./notify/types";
@@ -17,6 +18,12 @@ export type ShellSettings = Pick<ClientSettings, "showSpeed" | "alwaysInDock" | 
 
 /** What in a window asked for the settings: the app's own menu (the palette) or `⌘,` / `Ctrl+,`. */
 export type SettingsTrigger = "menu" | "shortcut";
+
+/** Text waiting for the add dialog, one entry per line, and whether a start of the app gave any of it: another program chose that, so it always opens the dialog (FEATURES F-1.3). */
+export interface AddText {
+  text: string;
+  isFromStart: boolean;
+}
 
 export interface Shell {
   /** What the system lets the clipboard monitor do; the shell runs the monitor itself (FEATURES F-1.2). */
@@ -64,10 +71,12 @@ export interface Shell {
   hasTray(): Promise<boolean>;
   /** Something outside the window asked for the add dialog: the tray menu, or links dropped on the Dock icon. */
   onAddDownload(listener: () => void): () => void;
-  /** The text waiting for the add dialog in this window, one entry per line; nothing is waiting afterwards. */
-  takeAddText(): Promise<string>;
+  /** The text waiting for the add dialog in this window; nothing is waiting afterwards. */
+  takeAddText(): Promise<AddText>;
   /** Closes the add dialog's own window. */
   closeAddWindow(): Promise<void>;
+  /** Files a start was given on another host, which Bitwire didn't open, by each file's own name, taken only while this window is shown: those waiting as it starts or is shown, then each the shell sends. */
+  onStartRefused(listener: (names: string[]) => void): () => void;
   /** Closes the speed limit window, which the tray's **Custom…** opens. */
   closeLimitWindow(): Promise<void>;
   /** The tray menu asked to see a job. */
@@ -136,8 +145,9 @@ export const tauriShell: Shell = {
   openWebLink: (url) => invoke("open_web_link", { url }),
   hasTray: () => invoke<boolean>("has_tray"),
   onAddDownload: (listener) => subscribe("add-download", listener),
-  takeAddText: () => invoke<string>("take_add_text"),
+  takeAddText: () => invoke<AddText>("take_add_text"),
   closeAddWindow: () => invoke("close_add"),
+  onStartRefused: (listener) => followHeldWhileShown({ listen: (heard) => subscribe("start-refused", heard), take: () => invoke<string[]>("take_start_refusals") }, listener),
   closeLimitWindow: () => invoke("close_limit"),
   onShowJob: (listener) => subscribe("show-job", listener),
   onShowView: (listener) => subscribe("show-view", listener),

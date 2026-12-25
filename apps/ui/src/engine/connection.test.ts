@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import { banner, connect, isListDimmed, SLOW_AFTER_MS, STARTING_AFTER_MS, type Connection } from "./connection";
-import type { EngineTransport } from "./transport";
+import type { EngineInfo, EngineTransport } from "./transport";
 
-function transport(connectResult: () => Promise<{ engine: string; apiVersion: number; dataDir: string; methods: string[] }>): EngineTransport {
-  return { connect: connectResult, restart: connectResult, watch: () => () => undefined, call: () => Promise.resolve(null), listen: () => () => undefined };
+function transport(connectResult: () => Promise<EngineInfo>): EngineTransport {
+  return { connect: connectResult, restart: connectResult, watch: () => () => undefined, call: () => Promise.resolve(null), listen: () => () => undefined, generation: () => 1 };
 }
 
 async function states(subject: EngineTransport): Promise<Connection[]> {
@@ -15,7 +15,7 @@ async function states(subject: EngineTransport): Promise<Connection[]> {
 
 describe("isListDimmed", () => {
   it("dims the list in every state but connected", () => {
-    const info = { engine: "1", apiVersion: 1, dataDir: "/d", methods: [] };
+    const info = { engine: "1", apiVersion: 1, dataDir: "/d", methods: [], generation: 1 };
     const dimmed = (connection: Connection) => isListDimmed(connection);
 
     expect(dimmed({ kind: "connected", info })).toBe(false);
@@ -46,18 +46,18 @@ describe("banner", () => {
   });
 
   it("clears once connected or failed", () => {
-    expect(banner({ kind: "connected", info: { engine: "0.0.0", apiVersion: 1, dataDir: "/data", methods: [] } }, SLOW_AFTER_MS)).toBe("none");
+    expect(banner({ kind: "connected", info: { engine: "0.0.0", apiVersion: 1, dataDir: "/data", methods: [], generation: 1 } }, SLOW_AFTER_MS)).toBe("none");
     expect(banner({ kind: "failed", cause: "x" }, SLOW_AFTER_MS)).toBe("none");
   });
 });
 
 describe("connect", () => {
   it("goes from connecting to connected", async () => {
-    const seen = await states(transport(() => Promise.resolve({ engine: "0.0.0", apiVersion: 1, dataDir: "/data", methods: [] })));
+    const seen = await states(transport(() => Promise.resolve({ engine: "0.0.0", apiVersion: 1, dataDir: "/data", methods: [], generation: 1 })));
 
     expect(seen).toEqual([
       { kind: "connecting", since: 1_000 },
-      { kind: "connected", info: { engine: "0.0.0", apiVersion: 1, dataDir: "/data", methods: [] } },
+      { kind: "connected", info: { engine: "0.0.0", apiVersion: 1, dataDir: "/data", methods: [], generation: 1 } },
     ]);
   });
 
