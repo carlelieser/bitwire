@@ -22,7 +22,6 @@ function withoutUserInfo(text: string): string | undefined {
   return url.href;
 }
 
-/** The saved values a client of `scope` is sent. */
 export function readSettings(fields: readonly Field[], values: Readonly<Record<string, unknown>>, scope: ClientScope): PluginSettingsResult {
   const isUrl = new Set(fields.filter((field) => field.type === "url").map((field) => field.id));
   const userInfoRemoved: string[] = [];

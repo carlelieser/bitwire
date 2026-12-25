@@ -37,7 +37,6 @@ export interface Start {
   isAway?: boolean;
 }
 
-/** A job table the tab's row comes from, as in the window: events change it, progress included. */
 export function harness(views: Record<string, RequestView>, first: JobView = job("j1", { state: "paused" }), start: Start = {}) {
   const fake = engine(views, start);
   const table = new JobTable();

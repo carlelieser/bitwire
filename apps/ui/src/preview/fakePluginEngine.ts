@@ -7,7 +7,6 @@ import type { EngineApi } from "../engine/rpc.gen";
 import type { EventBus } from "./events";
 import type { FakePlugins } from "./fakePlugins";
 
-/** Handlers by the name the transport looks for, as `handlerName` spells it. */
 export function pluginEngineMethods(fake: FakePlugins, bus: EventBus) {
   fake.listen((event) => bus.emit("plugin.changed", { change: event.change, id: event.id }));
   return {

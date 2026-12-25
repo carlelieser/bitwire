@@ -3,7 +3,6 @@
 import type { Scenario } from "./scenario";
 import { finishedSettings } from "./welcomeSettings";
 
-/** The scenarios built on `base`, a scenario with everything in it. */
 export function rerunScenarios(base: Scenario) {
   return {
     "welcome-rerun": {

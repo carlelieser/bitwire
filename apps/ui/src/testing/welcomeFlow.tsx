@@ -41,7 +41,6 @@ export async function openFlow(steps: readonly WelcomeStepSpec[] = BUILT_STEPS, 
   return { engine, press, read, patch, ...callbacks };
 }
 
-/** Every setting's value but the mark. */
 export function valuesOtherThanMark(view: SettingsView): Record<string, unknown> {
   return Object.fromEntries(Object.entries(view).filter(([key]) => key !== "welcome.version" && key !== "sources"));
 }

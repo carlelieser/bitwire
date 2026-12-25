@@ -1,5 +1,3 @@
-// What a step's controls say is wrong with the text they hold, by control.
-
 import { createSignal } from "solid-js";
 
 export function createProblems() {

@@ -1,6 +1,3 @@
-// The fake engine's speed limits: the range and preset rules the engine
-// checks, and its refusals, which carry the field and the rule broken.
-
 import type { EngineError } from "../engine/errors";
 import type { ErrorField, LimitRule } from "../engine/rpc.gen";
 import { refused } from "./refusals";
@@ -19,7 +16,6 @@ const UNITS: Readonly<Record<string, number>> = {
   GiB: 1_073_741_824,
 };
 
-/** The engine's wording for each rule. */
 function reason(rule: LimitRule): string {
   switch (rule.name) {
     case "outOfRange":
@@ -35,7 +31,6 @@ export function limitRefused(field: ErrorField, rule: LimitRule): EngineError {
   return refused({ kind: "invalid_input", field, rule }, reason(rule));
 }
 
-/** `bytesPerSecond`, refused outside 1 KB/s to 100 GB/s. */
 export function checkedRate(bytesPerSecond: number, field: ErrorField): number {
   if (bytesPerSecond < MIN_RATE || bytesPerSecond > MAX_RATE) {
     throw limitRefused(field, { name: "outOfRange", min: MIN_RATE, max: MAX_RATE });
@@ -43,7 +38,6 @@ export function checkedRate(bytesPerSecond: number, field: ErrorField): number {
   return bytesPerSecond;
 }
 
-/** A limit written like `"5MB"`, in bytes per second. */
 export function parsedRate(text: string, field: ErrorField): number {
   const match = /^(\d+)([KMG]i?B|B)?$/.exec(text.trim());
   const unit = UNITS[match?.[2] ?? "B"];
@@ -53,7 +47,6 @@ export function parsedRate(text: string, field: ErrorField): number {
   return checkedRate(Number(match[1]) * unit, field);
 }
 
-/** Presets as the engine keeps them: at most eight, slowest first, each once. */
 export function checkedPresets(presets: readonly string[]): string[] {
   if (presets.length > MAX_PRESETS) {
     throw limitRefused("limits.presets", { name: "tooManyPresets", max: MAX_PRESETS });
@@ -64,7 +57,6 @@ export function checkedPresets(presets: readonly string[]): string[] {
   return kept.map(rateText);
 }
 
-/** A limit as the engine writes it, in the largest unit, binary or decimal, that holds it exactly. */
 export function rateText(bytesPerSecond: number): string {
   const largestFirst = Object.entries(UNITS).sort(([, smaller], [, larger]) => larger - smaller);
   const [name, size] = largestFirst.find(([, unit]) => bytesPerSecond % unit === 0) ?? ["B", 1];

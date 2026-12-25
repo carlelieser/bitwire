@@ -8,10 +8,8 @@ import type { SpacePlan } from "./scenarioTypes";
 
 const VOLUME = "Macintosh HD";
 
-/** A share's path, in either slash, as the engine tells one without opening it. */
 const isShare = (path: string | undefined) => /^[\\/]{2}/u.test(path ?? "");
 
-/** Refuses a link to a file on a share, as `job.probe` does. */
 export function refuseShare(input: string): void {
   if (isShare(input)) {
     throw refused({ kind: "unsupported_locator", path: "input", rule: { name: "networkPath" } }, `${input} isn't on one of this computer's own drives`);

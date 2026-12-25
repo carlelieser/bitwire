@@ -23,7 +23,6 @@ const seeds: Seed[] = [
   { name: GROWING_NAME, state: "active", totalBytes: 100 * GB, completedBytes: GB, hasRanges: true },
 ];
 
-/** The same few events over and over, for a log that has to scroll. */
 const REPEATED: readonly LogEvent[] = [
   { kind: "retrying", error: "network", message: "The connection timed out", retryAt: 0 },
   { kind: "resumed" },

@@ -4,7 +4,6 @@
 /** SPEC NFR-P7: p99 of the frame times, and the longest any frame may take. */
 export const P99_BUDGET_MS = 16.7;
 export const LONGEST_FRAME_MS = 50;
-/** How long the idle page is watched to learn the display's refresh interval. */
 const REFRESH_PROBE_SECONDS = 1;
 
 export interface FrameReport {
@@ -17,7 +16,6 @@ export interface FrameReport {
   overBudget: number;
   /** Frames that took longer than the longest frame allowed. */
   overLimit: number;
-  /** Whether the run meets NFR-P7. */
   isWithinBudget: boolean;
 }
 
@@ -59,13 +57,11 @@ export interface ScrollRun {
   pixelsPerSecond: number;
 }
 
-/** Where a back-and-forth sweep over `range` pixels is after `distance` pixels of travel. */
 export function sweep(distance: number, range: number): number {
   const position = distance % (2 * range);
   return position <= range ? position : 2 * range - position;
 }
 
-/** The time between each animation frame of a run that moves `viewport` as `run` says. */
 function watchFrames(viewport: HTMLElement, run: ScrollRun): Promise<number[]> {
   const range = Math.max(1, viewport.scrollHeight - viewport.clientHeight);
   const frameMs: number[] = [];
@@ -90,7 +86,6 @@ function watchFrames(viewport: HTMLElement, run: ScrollRun): Promise<number[]> {
   });
 }
 
-/** Watches the idle page for the display's refresh interval, then scrolls `viewport` down and up and reports the frame times. */
 export async function measureScroll(viewport: HTMLElement, run: ScrollRun): Promise<FrameReport> {
   const idle = await watchFrames(viewport, { seconds: REFRESH_PROBE_SECONDS, pixelsPerSecond: 0 });
   return summarize(await watchFrames(viewport, run), median(idle));

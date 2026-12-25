@@ -1,7 +1,3 @@
-// The Queues group (FEATURES §5 "Sidebar"): the default queue, then the
-// user queues in their order. **+** creates a queue, each queue has a
-// menu, and user queues move by drag or Alt+↑/↓.
-
 import { Plus } from "lucide-solid";
 import { createMemo, For, type JSX } from "solid-js";
 
@@ -28,7 +24,6 @@ function focusQueue(id: string) {
   document.querySelector<HTMLElement>(`.sidebar [data-queue-id="${CSS.escape(id)}"]`)?.focus();
 }
 
-/** Alt+↑/↓: one place up or down, keeping focus on the queue. */
 function moveBy(props: QueueGroupProps, queue: QueueView, step: -1 | 1) {
   const params = props.isDimmed ? undefined : stepMove(movableIds(props.queues), queue.id, step);
   if (params !== undefined) {

@@ -18,10 +18,8 @@ import { person } from "./user";
 
 const NOW = 1_800_000_000;
 
-/** Lets the fake engine's answers reach the screen. */
 export const flush = () => vi.advanceTimersByTimeAsync(0);
 
-/** The section `id` as the Settings window draws it, over `scenario`'s engine. */
 export async function openSection(id: SectionId, scenario: ScenarioName | Scenario = "all") {
   const engine = new FakeEngine(typeof scenario === "string" ? SCENARIOS[scenario] : scenario, NOW);
   const transport = new FakeTransport(engine, { kind: "up" });

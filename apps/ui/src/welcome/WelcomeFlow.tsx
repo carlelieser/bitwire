@@ -1,5 +1,4 @@
-// The welcome flow's frame (FEATURES F-5.1): progress, the step, and the
-// buttons. It knows no step by name.
+// The frame knows no step by name.
 
 import { onMount, Show } from "solid-js";
 
@@ -48,7 +47,7 @@ export function WelcomeFlow(props: WelcomeFlowProps) {
   );
 }
 
-/** A step is a new element, so focus starts on its title and a screen reader hears it with the progress. */
+/** Focus starts on the title so a screen reader hears the step with the progress. */
 function StepView(props: { step: WelcomeStepSpec; flow: Welcome; shell: Shell; isAgain: () => boolean }) {
   let title: HTMLHeadingElement | undefined;
   onMount(() => title?.focus());
@@ -69,7 +68,7 @@ function StepView(props: { step: WelcomeStepSpec; flow: Welcome; shell: Shell; i
   );
 }
 
-/** The engine refused a write that is not about a field: why, and the two ways on. It stays while the write is tried again, so focus stays on **Try again**, and each refusal is a new alert, which is announced. */
+/** Stays while the write is retried, so focus stays on **Try again**; each refusal is a new alert so it is announced. */
 function Refused(props: { flow: Welcome; isAgain: () => boolean; step: WelcomeStepSpec }) {
   return (
     <div class="welcome-refused">

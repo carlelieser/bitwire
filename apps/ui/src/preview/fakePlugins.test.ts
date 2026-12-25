@@ -25,7 +25,6 @@ const DOCUMENTS = [GITHUB_DOC, NTFY_DOC, MIRRORS_DOC, hostileDoc()];
 const FIELD_TYPES = ["string", "text", "number", "bool", "select", "multiselect", "list", "map", "secret", "url", "path", "button", "info"];
 const OPERATORS = ["==", "!=", "<", ">", "<=", ">=", "=~", "&&", "||", "!", "("];
 
-/** The call's answer once the fake's delay has passed; a refusal is held until then, not left unhandled. */
 async function answered<T>(call: Promise<T>): Promise<T> {
   const settled = call.then(
     (value) => ({ isAnswered: true as const, value }),

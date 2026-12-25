@@ -87,7 +87,6 @@ export function sampleSettings(): SettingsView {
   return { ...SETTING_DEFAULTS, ...LAYERED.values, sources } as SettingsView;
 }
 
-/** The sample settings with `hosts` as the insecure hosts, set by `source`. */
 export function withInsecureHosts(hosts: string[], source: SettingSource): () => SettingsView {
   return () => {
     const settings = sampleSettings();
@@ -95,7 +94,6 @@ export function withInsecureHosts(hosts: string[], source: SettingSource): () =>
   };
 }
 
-/** The sample settings with the engine's download limit `text`, set by `source`. */
 export function withDownloadLimit(text: string, source: SettingSource): () => SettingsView {
   return () => {
     const settings = sampleSettings();
@@ -103,7 +101,6 @@ export function withDownloadLimit(text: string, source: SettingSource): () => Se
   };
 }
 
-/** The sample settings with a download limit and presets, both set by `source`. */
 export function withLimits(download: string | undefined, presets: string[], source: SettingSource): () => SettingsView {
   return () => {
     const settings = sampleSettings();
@@ -111,7 +108,6 @@ export function withLimits(download: string | undefined, presets: string[], sour
   };
 }
 
-/** The sample settings with `storage.conflict` set to `policy` by `source`. */
 export function withConflict(policy: SettingsValues["storage.conflict"], source: SettingSource): () => SettingsView {
   return () => {
     const settings = sampleSettings();
@@ -119,7 +115,6 @@ export function withConflict(policy: SettingsValues["storage.conflict"], source:
   };
 }
 
-/** The sample settings with `history.retention` set to `text` by `source`. */
 export function withRetention(text: string, source: SettingSource): () => SettingsView {
   return () => {
     const settings = sampleSettings();
@@ -127,7 +122,6 @@ export function withRetention(text: string, source: SettingSource): () => Settin
   };
 }
 
-/** The sample settings with `text` as the idle time before the engine stops, set by `source`. */
 export function withIdleExit(text: string, source: SettingSource): () => SettingsView {
   return () => {
     const settings = sampleSettings();
@@ -135,7 +129,6 @@ export function withIdleExit(text: string, source: SettingSource): () => Setting
   };
 }
 
-/** The sample settings with checksum discovery turned on in Settings. */
 export function withSidecarDiscovery(): SettingsView {
   const settings = sampleSettings();
   return { ...settings, "checksum.sidecar_discovery": true, sources: { ...settings.sources, "checksum.sidecar_discovery": { layer: "stored" } } };
@@ -158,7 +151,6 @@ const POLICY_VALUES: Partial<SettingsValues> = {
   "history.retention": "90d",
 };
 
-/** The sample settings with `POLICY_VALUES` locked by the managed policy. */
 export function withPolicy(): SettingsView {
   const settings = sampleSettings();
   const locked = Object.keys(POLICY_VALUES).map((key) => [key, { layer: "policy", origin: POLICY_FILE }]);

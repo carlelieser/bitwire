@@ -7,14 +7,12 @@ export type View = { kind: "all" } | { kind: "state"; state: ViewState } | { kin
 
 export const ALL: View = { kind: "all" };
 
-/** Top to bottom as the sidebar lists them. */
 export const STATE_ORDER: readonly ViewState[] = ["downloading", "queued", "waiting", "paused", "completed", "failed"];
 
 const STATE_PREFIX = "state:";
 const QUEUE_PREFIX = "queue:";
 const CATEGORY_PREFIX = "category:";
 
-/** The view as stored, and as the per-view column layout is keyed. */
 export function viewKey(view: View): string {
   switch (view.kind) {
     case "all":
@@ -28,7 +26,6 @@ export function viewKey(view: View): string {
   }
 }
 
-/** `undefined` when the text names no view. */
 export function parseViewKey(key: string | null): View | undefined {
   if (key === "all") {
     return ALL;
@@ -57,13 +54,11 @@ export function isInView(view: View, job: JobView): boolean {
   }
 }
 
-/** The ids that exist, per kind of view; `null` while that list has not loaded. */
 export interface KnownIds {
   queues: readonly string[] | null;
   categories: readonly string[] | null;
 }
 
-/** The ids the view's kind must be among; `null` for a view that names none, or while that list has not loaded. */
 function knownFor(view: View, known: KnownIds): readonly string[] | null {
   switch (view.kind) {
     case "queue":
@@ -82,7 +77,6 @@ export function resolveView(view: View, known: KnownIds): View {
   return isGone ? ALL : view;
 }
 
-/** The name the sidebar item and the list title show. */
 export function viewName(view: View, names: { queues: ReadonlyMap<string, string>; categories: ReadonlyMap<string, string> }): string {
   switch (view.kind) {
     case "all":

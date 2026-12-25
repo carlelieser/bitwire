@@ -12,10 +12,8 @@ function hasWords(entry: JobView, wanted: string[]): boolean {
   return wanted.length > 0 && wanted.every((word) => words.some((candidate) => candidate.startsWith(word)));
 }
 
-/** The most jobs `ids` names, as the engine's `MAX_IDS`. */
 export const MAX_IDS = 1_000;
 
-/** `ids` naming none or too many jobs, or holding one that is not a job id, is refused, as the engine refuses it. */
 function checkIds(ids: readonly string[] | undefined): void {
   if (ids === undefined) {
     return;
@@ -29,17 +27,14 @@ function checkIds(ids: readonly string[] | undefined): void {
   }
 }
 
-/** The shortest and longest `idPrefix`, as the engine's. */
 const ID_PREFIX = /^[0-9A-HJKMNP-TV-Z]{4,26}$/i;
 
-/** An `idPrefix` that is not 4 to 26 characters of a job id is refused, as the engine refuses it. */
 function checkIdPrefix(prefix: string | undefined): void {
   if (prefix !== undefined && !ID_PREFIX.test(prefix)) {
     throw refused({ kind: "invalid_params", field: "idPrefix" }, "idPrefix must be 4 to 26 characters of 0-9 and A-Z without I, L, O, and U");
   }
 }
 
-/** The query's words; a query past a limit, `states` naming none, or a malformed `ids`, is refused. */
 export function queryWords(params: JobListParams): string[] | undefined {
   if (params.states?.length === 0) {
     throw refused({ kind: "invalid_params" }, "states must name at least one state");
@@ -84,7 +79,7 @@ export function isListed(entry: JobView, params: JobListParams, wanted: string[]
   return isFiltered && isInRanges && hasEveryWord;
 }
 
-/** Queries that take a while to answer, as a long history does: one word makes the whole read slow, another makes each page slow. */
+/** Queries slow as a long history is: one word slows the whole read, another each page. */
 export class SlowSearch {
   private readonly slowWord: string | undefined;
   private readonly pagedWord: string | undefined;
@@ -94,7 +89,6 @@ export class SlowSearch {
     this.pagedWord = pagedWord;
   }
 
-  /** Answers when the query can be: `SLOW_SEARCH_MS` for one with the slow word, `PAGE_READ_MS` for one with the paged word, on each read. */
   async ready(query: string | undefined): Promise<void> {
     const words = query === undefined ? [] : searchWords(query);
     if (this.slowWord !== undefined && words.includes(this.slowWord)) {

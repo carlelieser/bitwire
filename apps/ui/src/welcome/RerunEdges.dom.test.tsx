@@ -1,8 +1,3 @@
-// The flow run again at awkward moments, and what it keeps (P-115, as amended):
-// however it ends, the main window comes back to the view, selection and search
-// it had; Start failed drops it; a request held before the window knows
-// whether a first run is due runs only if the settings were read.
-
 import { fireEvent, render, screen, within } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
 
@@ -33,7 +28,6 @@ const press = async (name: string) => {
 const WHILE_FAILING = 1_100 + RECONNECT_DELAYS_MS.reduce((sum, delay) => sum + delay, 0);
 const FAILING = { kind: "drops", afterMs: 1_000, recoversOn: RECONNECT_DELAYS_MS.length + 1 } as const;
 
-/** A search and a selection on Paused, which the window should have again after. */
 async function searchedAndSelected() {
   await person().type(searchField(), "paused-d");
   await settleReads();
@@ -42,7 +36,7 @@ async function searchedAndSelected() {
   return selectedRows().map((row) => row.textContent);
 }
 
-/** The channel as each of two windows has it: what one posts the other hears, a beat later, as a BroadcastChannel does. */
+/** Like a BroadcastChannel: what one window posts the other hears a beat later. */
 function twoWindows(): [Channel, Channel] {
   const heard: [Set<(event: Event) => void>, Set<(event: Event) => void>] = [new Set(), new Set()];
   const side = (own: 0 | 1): Channel => ({

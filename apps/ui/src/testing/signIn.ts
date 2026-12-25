@@ -10,7 +10,6 @@ export interface Call {
   params: unknown;
 }
 
-/** An engine that records its calls and refuses the methods in `failures`. */
 export function recordingEngine(failures: Record<string, unknown> = {}) {
   const calls: Call[] = [];
   const api = new EngineApi({
@@ -22,10 +21,8 @@ export function recordingEngine(failures: Record<string, unknown> = {}) {
   return { api, calls, methods: () => calls.map((call) => call.method) };
 }
 
-/** `job.update` refused at `path` of the credentials. */
 export const refusedAt = (path: string) => refused({ kind: "invalid_input", field: "credentials", path }, "the engine's own words");
 
-/** The challenge of a server at `origin` that offers `schemes`. */
 export function asked(schemes: AuthScheme[], realm?: string, origin = "https://files.example.com"): AuthChallenge {
   return { origin, schemes, ...(realm === undefined ? {} : { realm }) };
 }

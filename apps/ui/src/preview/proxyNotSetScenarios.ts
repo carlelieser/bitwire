@@ -1,4 +1,4 @@
-// The scenarios of a manual proxy with no host or port (P-130): a download
+// The scenarios of a manual proxy with no host or port: a download
 // that failed on it, and one still retrying.
 
 import type { JobErrorView, SettingSource, SettingsView } from "../engine/rpc.gen";
@@ -33,7 +33,6 @@ function manualWithoutHost(source: SettingSource): () => SettingsView {
   };
 }
 
-/** The scenarios built on `base`, a scenario with everything in it. */
 export function proxyNotSetScenarios(base: Scenario) {
   return {
     "proxy-not-set": {

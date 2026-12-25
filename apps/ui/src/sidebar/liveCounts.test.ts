@@ -25,7 +25,6 @@ interface Held {
   reject: (error: Error) => void;
 }
 
-/** The engine answers at once, or fails every read, or holds each read until the test settles it. */
 function start(isConnectedAtStart = true, initial: Partial<{ isFailing: boolean; isHolding: boolean }> = {}) {
   const listeners = new Set<(notification: EngineNotification) => void>();
   const transport = { listen: (listener: (notification: EngineNotification) => void) => (listeners.add(listener), () => void listeners.delete(listener)) } as unknown as EngineTransport;

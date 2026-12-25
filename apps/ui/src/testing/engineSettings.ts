@@ -13,7 +13,6 @@ export function settingsOf(transport: FakeTransport): EngineSettingsStore {
   return settings;
 }
 
-/** A root of the test's own, disposed with it. */
 export function inTestRoot<Value>(build: () => Value): Value {
   const { value, dispose } = createRoot((dispose) => ({ dispose, value: build() }));
   onTestFinished(dispose);

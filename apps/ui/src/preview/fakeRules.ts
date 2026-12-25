@@ -20,7 +20,6 @@ export interface Rule {
   post: readonly string[];
 }
 
-/** What the rules are judged on: the row as the add carries it, the call's queue, and the connection's source. */
 export interface PlanFacts {
   input: string;
   name?: string;
@@ -32,7 +31,6 @@ export interface PlanFacts {
   source: string;
 }
 
-/** What the job's own first response found. */
 export type ResponseFacts = Pick<PlanFacts, "mime" | "size" | "suggestedName">;
 
 export interface Judged {
@@ -50,7 +48,7 @@ const isGlob = (pattern: string, value: string) => (pattern.endsWith("/*") ? val
 const isHost = (pattern: string, host: string) => (pattern.startsWith("*.") ? host.endsWith(pattern.slice(1)) : host === pattern);
 const isWithin = (bounds: NonNullable<RuleMatch["size"]>, size: number) => size >= (bounds.min ?? 0) && size <= (bounds.max ?? Number.POSITIVE_INFINITY);
 
-/** Each match key's test, given its fact; a key the row has no fact for does not hold. */
+/** A key the row has no fact for does not hold. */
 function holdsAll(match: RuleMatch, facts: PlanFacts): boolean {
   const url = URL.parse(facts.input);
   const ext = extOf(facts);
@@ -67,7 +65,6 @@ function holdsAll(match: RuleMatch, facts: PlanFacts): boolean {
   return tests.every(([key, test]) => key === undefined || test());
 }
 
-/** The first rule that matches, and its steps; none and no steps when none does. */
 export function judge(rules: readonly Rule[], facts: PlanFacts): Judged {
   const found = rules.find((rule) => holdsAll(rule.match, facts));
   return found === undefined ? { rule: null, steps: [] } : { rule: found.name, steps: found.post };
@@ -75,7 +72,7 @@ export function judge(rules: readonly Rule[], facts: PlanFacts): Judged {
 
 const differs = (facts: PlanFacts, response: ResponseFacts) => (["mime", "size", "suggestedName"] as const).some((key) => response[key] !== undefined && response[key] !== facts[key]);
 
-/** The job's final pipeline: judged again on the true facts when its first response differs, with the step options sent kept for the steps it holds. */
+/** Rejudged on the true facts when the first response differs, keeping the sent options of steps that remain. */
 export function finalPipeline(rules: readonly Rule[], facts: PlanFacts, response: ResponseFacts, stepOptions: Readonly<Record<string, unknown>>) {
   const judged = judge(rules, differs(facts, response) ? { ...facts, ...response } : facts);
   const kept = Object.entries(stepOptions).filter(([step]) => judged.steps.includes(step));

@@ -1,7 +1,3 @@
-// The fake engine's `job.previewNames`: the rule `job.add` applies to a name,
-// over the fake's jobs. A finished download stands for a file of its name, an
-// unfinished one holds its name, and `Documents` is a folder.
-
 import type { ConflictPolicy, JobPreviewNamesParams, JobView, PreviewInput, PreviewNamesResult, RowPreview } from "../engine/rpc.gen";
 import { pathRefusal, type Placed, rpcErrorOf } from "./fakePaths";
 import { refused } from "./refusals";
@@ -14,10 +10,8 @@ function numbered(name: string, attempt: number): string {
   return dot < 0 ? `${name} (${attempt})` : `${name.slice(0, dot)} (${attempt})${name.slice(dot)}`;
 }
 
-/** What the fake reads of a job: its folder, its name, and whether it is finished. */
 export type NamedJob = Pick<JobView, "directory" | "name" | "state">;
 
-/** Refuses `overwrite` for a row without its own name, where the `overwrite` is, as the engine does. */
 function checkOverwrite(row: PreviewInput, index: number, shared: ConflictPolicy | undefined): void {
   if ((row.conflict ?? shared) === "overwrite" && row.name === undefined) {
     const path = row.conflict === undefined ? "options.conflict" : `inputs[${index}].conflict`;
@@ -25,7 +19,6 @@ function checkOverwrite(row: PreviewInput, index: number, shared: ConflictPolicy
   }
 }
 
-/** What the folder holds and what the jobs in it hold. */
 class Names {
   private readonly files: ReadonlySet<string>;
   private readonly held: Set<string>;
@@ -44,7 +37,6 @@ class Names {
     return FOLDERS.has(name);
   }
 
-  /** The first of `name`, `name (1).ext`, ... that no job holds, nor a file under `rename`; the name then stays held. */
   settle(name: string, policy: ConflictPolicy): string {
     const isTaken = (candidate: string, isFileCounted: boolean) => this.held.has(candidate) || (isFileCounted && this.hasFile(candidate));
     let free = name;
@@ -84,13 +76,11 @@ function preview(names: Names, row: PreviewInput, shared: ConflictPolicy): RowPr
   return outcome(names, given, names.settle(given, policy), policy);
 }
 
-/** What the fake engine decides for a preview: the policy setting as it is now, and where each row goes, no folder for the download folder. */
 export interface PreviewRules {
   policy: ConflictPolicy;
   placeOf?: (row: PreviewInput) => Placed;
 }
 
-/** `job.previewNames`; a row without its own policy takes the shared one, else the setting; each row is judged in the folder it goes to, and one whose path the add would refuse carries that refusal. */
 export function previewNames(jobs: readonly NamedJob[], params: JobPreviewNamesParams, rules: PreviewRules): PreviewNamesResult {
   const shared = params.options?.conflict;
   params.inputs.forEach((row, index) => checkOverwrite(row, index, shared));

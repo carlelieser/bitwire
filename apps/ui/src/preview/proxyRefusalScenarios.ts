@@ -1,4 +1,4 @@
-// The scenario of a failure by HTTP status through a manual proxy (P-107):
+// The scenario of a failure by HTTP status through a manual proxy:
 // the alert of a 403 on an `http` link adds the proxy's sentence.
 
 import type { JobErrorView, SettingsView } from "../engine/rpc.gen";
@@ -31,7 +31,6 @@ function manualProxy(): SettingsView {
   return { ...settings, "proxy.mode": "manual", "proxy.manual.type": "http", "proxy.manual.host": "proxy.example.com", "proxy.manual.port": 8080 };
 }
 
-/** The scenarios built on `base`, a scenario with everything in it. */
 export function proxyRefusalScenarios(base: Scenario) {
   return {
     "proxy-refusal": {

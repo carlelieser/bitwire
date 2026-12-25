@@ -1,7 +1,3 @@
-// The fake engine's reading of `categories.builtin` and `categories.user`, by
-// the engine's rules (FEATURES F-3.3): what it keeps, and what it refuses,
-// with `data.field` the list and `data.path` the place in it, never a rule.
-
 import { sanitizeName } from "../category/filename";
 import { folderKey } from "../category/folderKey";
 import { isDeviceName, isShortName } from "../category/windowsNames";
@@ -102,7 +98,6 @@ function checkedFolders(list: ListKey, entries: readonly CategorySetting[]): voi
   });
 }
 
-/** Refuses a person's category whose name would give it a built-in one's folder, as every change to the settings does once the lists are read together. */
 export function checkDistinctNames(builtin: readonly CategorySetting[], user: readonly CategorySetting[]): void {
   const taken = new Set(builtin.map((entry) => folderKey(entry.name)));
   const repeated = user.findIndex((entry) => taken.has(folderKey(entry.name)));
@@ -111,7 +106,6 @@ export function checkDistinctNames(builtin: readonly CategorySetting[], user: re
   }
 }
 
-/** The categories a patch leaves, normalized as the engine keeps them, or the engine's refusal; the lists a patch leaves out stay as they are. */
 export function patchedCategories(params: SettingsPatchParams, view: SettingsView): Pick<SettingsView, ListKey> {
   const builtin = params["categories.builtin"] === undefined ? view["categories.builtin"] : checkedBuiltin(params["categories.builtin"]);
   const user = params["categories.user"] === undefined ? view["categories.user"] : checkedUser(params["categories.user"]);

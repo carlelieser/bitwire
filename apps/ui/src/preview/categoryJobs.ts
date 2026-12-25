@@ -1,8 +1,3 @@
-// The downloads of the categories scenario: every built-in category has some,
-// and so have two of the person's (Fonts, and Audio, which takes the name the
-// built-in Audio category had before it was renamed Sounds), each in a state of
-// its own.
-
 import type { CategorySetting, SettingsView } from "../engine/rpc.gen";
 import { build, type SampleJobs, type Seed } from "./jobs";
 import { QUEUE_WORK } from "./queues";
@@ -11,7 +6,6 @@ import { sampleSettings } from "./settings";
 const MB = 1_000_000;
 const GB = 1_000 * MB;
 
-/** The person's own category the scenario holds, matched before the built-in ones. */
 export const FONTS: CategorySetting = { id: "fonts", name: "Fonts", extensions: ["ttf", "otf", "woff2"] };
 
 /** The person's category that takes the name the built-in Audio category had. */
@@ -45,10 +39,8 @@ export function categoryJobs(now: number): SampleJobs {
   return { jobs: build(seeds(), now), retrying: [], held: [] };
 }
 
-/** The built-in Audio category, renamed. */
 export const SOUNDS = "Sounds";
 
-/** The sample settings with the built-in Audio category renamed, and the person's Fonts and Audio categories. */
 export function withFonts(): SettingsView {
   const settings = sampleSettings();
   const builtin = settings["categories.builtin"].map((category) => (category.id === "audio" ? { ...category, name: SOUNDS } : category));

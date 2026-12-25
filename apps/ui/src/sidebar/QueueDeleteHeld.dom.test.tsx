@@ -1,7 +1,5 @@
-// The queue Delete question (P-101 a, P-125 item 2, #577 item 1): it stays open
-// while the engine is asked, closes when it accepts, with the focus on the
-// default queue that took the jobs, and shows a refusal inside with the focus
-// on Keep.
+// The queue Delete question stays open while the engine is asked, closes when it accepts
+// (focus on the default queue), and shows a refusal inside (focus on Keep). #577
 
 import { render, screen, within } from "@solidjs/testing-library";
 import { createRoot } from "solid-js";
@@ -89,7 +87,7 @@ describe("Delete queue, while the engine is asked", () => {
     expect(document.activeElement).toBe(defaultQueue);
   });
 
-  it("names the queue in a warning when the connection closed before the engine answered (P-150)", async () => {
+  it("names the queue in a warning when the connection closed before the engine answered", async () => {
     const { calls } = await pressed();
 
     calls.refuse(0, new LinkError({ kind: "closed", cause: "reset", outcome: "unknown" }, { generation: 1, isStale: false }));

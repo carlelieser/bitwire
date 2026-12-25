@@ -1,6 +1,4 @@
-// The main window's shape, with nothing in it, while the engine has not said
-// whether the welcome flow shows. The connection says what it does as in the
-// window (FEATURES F-5.1 "Engine connection").
+// Shown while the engine has not said whether the welcome flow shows.
 
 import type { Connection } from "../engine/connection";
 import { ConnectionBanner } from "../engine/ConnectionBanner";

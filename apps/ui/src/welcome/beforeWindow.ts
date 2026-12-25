@@ -1,6 +1,3 @@
-// What happens around the welcome flow, so the main window does not lose
-// what asked for it meanwhile (P-103).
-
 import { type Accessor, createComputed, createEffect, createSignal, on, onCleanup } from "solid-js";
 
 import { toasts } from "../components";
@@ -11,7 +8,7 @@ import type { Shell } from "../shell";
 import type { WelcomeGate, WelcomeGateStore } from "./gate";
 
 
-/** What `source` says before the main window shows is kept, the latest of it, and said again to the first listener once it does. */
+/** Keeps the latest value `source` gives before the main window shows and replays it to the first listener. */
 function replaying<Value>(gate: Accessor<WelcomeGate>, source: (listener: (value: Value) => void) => () => void): (listener: (value: Value) => void) => () => void {
   const [early, setEarly] = createSignal<{ value: Value }>();
   createEffect(() => {
@@ -30,7 +27,6 @@ function replaying<Value>(gate: Accessor<WelcomeGate>, source: (listener: (value
   };
 }
 
-/** The shell for the main window: a request for the add dialog, a view or a job that came before the window was ready is made again once it is (P-103, P-109). */
 export function replayEarlyRequests(shell: Shell, gate: Accessor<WelcomeGate>): Shell {
   return {
     ...shell,
@@ -40,7 +36,7 @@ export function replayEarlyRequests(shell: Shell, gate: Accessor<WelcomeGate>): 
   };
 }
 
-/** Tells the shell while the flow is the window's content, so what the tray and the menu ask for waits there for its end (#401). A page that starts again tells it again if the flow shows. */
+/** Tray and menu requests wait while the flow shows (#401); a reloaded page tells the shell again. */
 export function reportSetupState(shell: Pick<Shell, "setupState">, gate: Accessor<WelcomeGate>): void {
   createEffect(() => {
     if (gate() === "flow") {
@@ -50,7 +46,6 @@ export function reportSetupState(shell: Pick<Shell, "setupState">, gate: Accesso
   });
 }
 
-/** The returned function runs `run` at once when the main window shows, and otherwise once, as the window shows. */
 export function afterFlow(gate: Accessor<WelcomeGate>, run: () => void): () => void {
   const [isWaiting, setIsWaiting] = createSignal(false);
   createEffect(() => {
@@ -62,7 +57,7 @@ export function afterFlow(gate: Accessor<WelcomeGate>, run: () => void): () => v
   return () => (gate() === "window" ? run() : setIsWaiting(true));
 }
 
-/** The window the flow ended in: whether it follows the flow, where it lands (the first run's every ending lands on All, P-111; a re-run's lands where the person was, so it names no view; a request held during the flow decides otherwise, as it is carried out after), and a toast when the flow closed because something else set the mark. */
+/** A first run lands on All; a re-run names no view, so the person stays where they were. */
 export function followFlowEnd(welcome: WelcomeGateStore): { isAfterFlow: Accessor<boolean>; landing: Accessor<View | undefined> } {
   const [hasFollowedFlow, setHasFollowedFlow] = createSignal(false);
   const [landing, setLanding] = createSignal<View>();
@@ -87,7 +82,7 @@ export function followFlowEnd(welcome: WelcomeGateStore): { isAfterFlow: Accesso
   return { isAfterFlow: hasFollowedFlow, landing };
 }
 
-/** After the flow the window shows `landing`, chosen at once, so a view asked for during the flow, which the window is told of next, replaces it; and focus goes to its content, which a person who just finished setup has not been in yet. */
+/** `landing` is chosen at once so a view requested during the flow, replayed next, replaces it. */
 export function followLanding(sidebar: Pick<SidebarState, "select">, after: { landing: View | undefined; isAfterFlow: boolean }, content: () => HTMLElement | undefined): void {
   if (after.landing !== undefined) {
     sidebar.select(after.landing);

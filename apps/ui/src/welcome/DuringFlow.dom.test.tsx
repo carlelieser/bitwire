@@ -1,6 +1,3 @@
-// What asks for the main window while the welcome flow is open waits for the
-// flow to end and is carried out then (P-103, P-109).
-
 import { fireEvent, screen } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
 
@@ -16,7 +13,6 @@ const skipSetup = async () => {
 };
 const settingsShortcut = () => fireEvent.keyDown(document, { key: ",", ctrlKey: true, metaKey: true });
 const lastView = (calls: string[]) => calls.filter((call) => call.startsWith("viewShown ")).at(-1);
-/** A first run over an engine that has downloads, so a job can be shown. */
 const WITH_JOBS = { ...SCENARIOS.all, settings: firstRunSettings, leftOver: null };
 
 describe("a request for a view during the flow", () => {

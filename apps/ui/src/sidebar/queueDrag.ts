@@ -1,12 +1,9 @@
-// Dragging a queue in the sidebar to a new place among the user queues.
-
 import { createSignal } from "solid-js";
 
 import type { QueueMoveParams } from "../engine/rpc.gen";
 import { DRAG_THRESHOLD, trackPointer } from "../jobs/columnPointer";
 import { dropMove, slotAt } from "./queueOrder";
 
-/** The vertical middle of each item, in `ids` order. */
 function middles(list: HTMLElement, ids: readonly string[]): number[] {
   return ids.map((id) => {
     const box = list.querySelector(`[data-queue-id="${CSS.escape(id)}"]`)?.getBoundingClientRect();

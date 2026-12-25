@@ -9,7 +9,6 @@ interface StateParams {
   current: JobState;
 }
 
-/** Whether the notification changes a count: a job coming, going, or moving to another queue or category, or to another group of states; or events dropped. */
 export function changesCounts(notification: EngineNotification): boolean {
   const params = notification.params as Record<string, unknown>;
   switch (notification.method) {

@@ -40,10 +40,8 @@ export interface SampleJobs {
   flipping?: string[];
 }
 
-/** How long a slow log takes to answer its first read. */
 export const SLOW_LOG_MS = 4_000;
 
-/** How long a read of a slow job's request options takes. */
 export const SLOW_REQUEST_MS = 4_000;
 
 /** One name per state; a state added to the schema fails the check until it has one. */
@@ -163,12 +161,10 @@ function toJob(seed: Seed, index: number, now: number): JobView {
   return job(id, { input: `https://downloads.example.com/${seed.name}`, queue: QUEUE_DEFAULT, createdAt: now - 1_800 * index - 30, ...sorted, ...seed });
 }
 
-/** Numbers every job in list order, one sequence across the queues, as the engine does. */
 function withPositions(jobs: JobView[]): JobView[] {
   return jobs.map((entry, position) => ({ ...entry, position }));
 }
 
-/** The jobs the seeds describe, numbered and placed in their queues. */
 export function build(seeds: readonly Seed[], now: number): JobView[] {
   return withPositions(seeds.map((seed, index) => toJob(seed, index, now)));
 }
@@ -179,7 +175,6 @@ export function sampleJobs(now: number): SampleJobs {
   return { jobs, retrying, held: [] };
 }
 
-/** One of each, so the Connections tab shows every status. */
 const CONNECTION_SAMPLES: Record<ConnectionStatus, Omit<ConnectionView, "remaining">> = {
   downloading: { bytesPerSecond: 4 * MB, host: "cdn1.example.com", isRacer: false, retries: 0, status: "downloading" },
   connecting: { bytesPerSecond: 0, host: "cdn2.example.com", isRacer: false, retries: 0, status: "connecting" },

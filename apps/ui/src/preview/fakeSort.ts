@@ -13,7 +13,6 @@ import { folded } from "./searchWords";
 
 type Key = string | number | null;
 
-/** Where each state comes in a job's life, as `JobState::rank`. */
 export const STATE_RANK: Readonly<Record<JobState, number>> = {
   queued: 0,
   starting: 1,
@@ -61,7 +60,7 @@ function keyOf(entry: JobView, by: SortField): Key {
   }
 }
 
-/** Strings by code point, not UTF-16 unit, as the engine compares them. */
+/** By code point, not UTF-16 unit, as the engine compares. */
 function compareText(left: string, right: string): number {
   const leftPoints = Array.from(left, (character) => character.codePointAt(0) ?? 0);
   const rightPoints = Array.from(right, (character) => character.codePointAt(0) ?? 0);
@@ -109,11 +108,9 @@ export function cursorOf(entry: JobView, sort: ListSort | undefined): string {
   return `${prefix(sort)}.${entry.id}.${key ?? ""}`;
 }
 
-/** Whole numbers as the engine parses them: an optional sign, then digits. */
 const SIGNED = /^[+-]?\d+$/;
 const UNSIGNED = /^\+?\d+$/;
 
-/** The key `text` names in `by`'s order, as the engine reads it; `undefined` when it names none. */
 function decodedKey(by: SortField, text: string): Key | undefined {
   switch (by) {
     case "name":
@@ -137,7 +134,6 @@ function decodedKey(by: SortField, text: string): Key | undefined {
 const anotherOrder = () => refused({ kind: "invalid_params", field: "cursor" }, "cursor is from a list in another order");
 const notSent = () => refused({ kind: "invalid_params", field: "cursor" }, "cursor is not one job.list sent");
 
-/** Where a sorted cursor starts: its key and id, refused when it is not one `sort` sends. */
 function sortedAt(parts: readonly string[], sort: ListSort): [Key, string] {
   if (parts.length < 4 || `${parts[0]}.${parts[1]}` !== prefix(sort)) {
     throw anotherOrder();
@@ -150,7 +146,6 @@ function sortedAt(parts: readonly string[], sort: ListSort): [Key, string] {
   return [key, id];
 }
 
-/** The jobs after `cursor` in `sorted`, which is in `sort`'s order; a cursor of another order, or a malformed one, is refused. */
 export function afterCursor(sorted: readonly JobView[], cursor: string, sort: ListSort | undefined): JobView[] {
   const parts = cursor.split(".");
   if (sort !== undefined) {

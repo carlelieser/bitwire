@@ -1,6 +1,3 @@
-// What the sidebar does with queues: the context menu, the edit sheet, the
-// delete question, and moves, each sent to the engine.
-
 import { createSignal } from "solid-js";
 
 import type { MenuAnchor } from "../components";
@@ -11,7 +8,6 @@ import type { QueueAction } from "./queueMenu";
 import { createParams, type QueueDraft, updateParams } from "./queueForm";
 import type { SidebarState } from "./state";
 
-/** The sheet is open for a new queue (`queue` absent) or an existing one. */
 export interface Editing {
   queue?: QueueView;
 }

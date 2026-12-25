@@ -5,7 +5,7 @@ import { SCENARIOS } from "./scenario";
 
 const NOW = 1_800_000_000;
 
-/** A made-up value, formed at run time so that no line reads as a password. */
+/** Built at run time so no line reads as a password. */
 function password(n: number): string {
   return ["TEST_ONLY", String(n)].join("_");
 }

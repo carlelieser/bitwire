@@ -1,4 +1,4 @@
-/* The welcome flow (FEATURES F-5.1; DESIGN §2). Values come from tokens; the step's width is its reading measure. */
+/* DESIGN §2. The step's width is its reading measure. */
 
 .welcome {
   display: flex;

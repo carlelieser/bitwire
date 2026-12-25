@@ -1,7 +1,5 @@
-// Where the welcome flow is, and what Continue, Done, Skip, Back and Skip
-// setup do (P-75, P-102): a step's choices apply when it is left forward by
-// Continue or Done, in one write with the mark that the flow is finished when
-// it is the last. A mark the settings report as fixed is never written.
+// A step's choices apply in one write when it is left by Continue or Done, together with
+// the finished mark on the last. A mark the settings report as fixed is never written.
 
 import { createSignal } from "solid-js";
 
@@ -62,5 +60,5 @@ export function createWelcome(options: WelcomeOptions) {
   };
 }
 
-/** `openAnyway` leaves without writing; `next` is Continue or Done and applies the step's choices; `skip` and `back` apply none; `isHeld` is a control holding text that fails its check, or the folder the engine refused, so `next` waits; `settings` is what the step's controls read and write. */
+/** `isHeld`: a control holds text that fails its check, or the engine refused the folder, so `next` waits. */
 export type Welcome = ReturnType<typeof createWelcome>;

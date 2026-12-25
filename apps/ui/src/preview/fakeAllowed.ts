@@ -1,7 +1,3 @@
-// What the fake engine allows of each setting that has choices or a range,
-// as the engine checks it (ARCHITECTURE §12.4), and its refusal of a value
-// outside that, with `data.allowed` as the engine sends it.
-
 import type { AllowedValues } from "../engine/rpc.gen";
 import { milliseconds } from "../settings/durations";
 import { refused } from "./refusals";
@@ -34,7 +30,6 @@ function bytes(text: string): number | undefined {
   return match === null ? undefined : Number(match[1]) * (BINARY[match[2] ?? "B"] ?? 1);
 }
 
-/** The number a value stands for under `allowed`, or `undefined` when it is not of that kind. */
 function amount(allowed: AllowedValues, value: unknown): number | undefined {
   if (allowed.name === "wholeNumber") {
     return Number.isInteger(value) ? (value as number) : undefined;
@@ -53,7 +48,6 @@ function isAllowed(allowed: AllowedValues, value: unknown): boolean {
   return found !== undefined && found >= allowed.min && found <= allowed.max;
 }
 
-/** The largest unit that holds `count` whole, written as the engine writes it: "256KiB", "100ms". */
 function compact(count: number, units: readonly (readonly [string, number])[]): string {
   const [unit, size] = units.find(([, size]) => count % size === 0) ?? ["", 1];
   return `${count / size}${unit}`;
@@ -62,7 +56,6 @@ function compact(count: number, units: readonly (readonly [string, number])[]): 
 const SIZE_UNITS = [["GiB", 1024 ** 3], ["MiB", 1024 ** 2], ["KiB", 1024], ["B", 1]] as const;
 const TIME_UNITS = [["h", HOUR], ["m", MINUTE], ["s", SECOND], ["ms", 1]] as const;
 
-/** The engine's reason, after the key. */
 function reason(allowed: AllowedValues): string {
   switch (allowed.name) {
     case "oneOf":
@@ -76,7 +69,6 @@ function reason(allowed: AllowedValues): string {
   }
 }
 
-/** Refuses a value of `key` outside what the setting allows, as the engine does. */
 export function refuseIfNotAllowed(key: string, value: unknown): void {
   const allowed = ALLOWED[key];
   if (allowed !== undefined && !isAllowed(allowed, value)) {

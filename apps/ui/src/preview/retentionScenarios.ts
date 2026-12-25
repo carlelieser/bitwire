@@ -4,7 +4,6 @@ import { retentionJobs } from "./retentionJobs";
 import type { Scenario } from "./scenario";
 import { withRetention } from "./settings";
 
-/** The scenarios built on `base`, a scenario with everything in it. */
 export function retentionScenarios(base: Scenario) {
   return {
     "history-retention": {

@@ -1,12 +1,8 @@
-// The welcome flow run again from Settings (FEATURES F-5.1): whether it is
-// open, and a request for it that waits until the window knows what to show.
-
 import { type Accessor, createEffect, createSignal, untrack } from "solid-js";
 
 import type { Connection } from "../engine/connection";
 import type { WelcomeGate } from "./gate";
 
-/** `never`: not run again; `open`: the flow is open for a re-run; `ended`: it was, and is closed. */
 type Phase = "never" | "open" | "ended";
 
 export function createRerun(connection: Accessor<Connection>) {

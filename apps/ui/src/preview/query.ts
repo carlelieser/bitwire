@@ -76,7 +76,6 @@ export function seedStorage(storage: Pick<Storage, "clear" | "setItem">, query: 
   }
 }
 
-/** The address of a preview page, carrying the choices that stay the same across windows. */
 export function previewHref(query: PreviewQuery, window: PreviewWindow): string {
   const params = new URLSearchParams({ window, scenario: query.scenario, theme: query.theme, density: query.density, locale: query.locale });
   return `?${params.toString()}`;

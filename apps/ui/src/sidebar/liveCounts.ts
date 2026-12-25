@@ -1,7 +1,4 @@
-// The sidebar's counts as the engine holds them: `job.counts`, read again
-// after a pause in the events that change one, at the latest a second into a
-// burst of them (ARCHITECTURE §9.4). One read runs at a time, a failed one is
-// tried again with a growing wait, and nothing is read while the engine is away.
+// Reads `job.counts` after a pause in the events that change one, at the latest a second into a burst (ARCHITECTURE §9.4).
 
 import { type Accessor, createEffect, createSignal, on, onCleanup } from "solid-js";
 
@@ -30,12 +27,11 @@ interface Reads {
   onFailure: (error: unknown) => void;
 }
 
-/** The call lost its engine, which the connection change and the reconnect read answer, in whatever order the shell reports them. */
+/** The connection change and the reconnect read answer this, in whatever order the shell reports them. */
 function isCutOff(error: unknown): boolean {
   return error instanceof LinkError && (error.failure.kind === "closed" || error.failure.kind === "notConnected");
 }
 
-/** Decides when to read: one at a time, after the events' pause, again after a failure, never while away. */
 class CountsReads {
   private readonly io: Reads;
   private cancelPause: (() => void) | undefined;
@@ -53,7 +49,6 @@ class CountsReads {
     this.io = io;
   }
 
-  /** An event that changes a count. */
   heard(): void {
     if (this.isAway || this.isStopped || this.cancelRetry !== undefined) {
       return;
@@ -67,7 +62,6 @@ class CountsReads {
     this.cancelBurst ??= this.io.scheduler.after(BURST_MAX_MS, () => this.read());
   }
 
-  /** The engine is reachable again, or was at the start. */
   back(): void {
     this.isAway = false;
     this.read();

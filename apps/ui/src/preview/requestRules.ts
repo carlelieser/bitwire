@@ -47,7 +47,6 @@ const isControl = (letter: string): boolean => {
 };
 const PRINTABLE = /^[\t\x20-\x7e]*$/;
 
-/** A refusal of the option at `path`, from the options object. */
 export class Refusal {
   constructor(
     readonly field: ErrorField,
@@ -63,7 +62,6 @@ export class Refusal {
   }
 }
 
-/** The values of a request context, as the engine checks them. */
 export interface Values {
   headers: readonly RequestHeader[];
   cookies?: string;
@@ -232,7 +230,6 @@ export function checkDownloadLimit(limit: number | null | undefined): void {
   }
 }
 
-/** Refuses a connection limit outside `connections.per_job`'s range. */
 export function checkConnections(count: number | null | undefined): void {
   if (typeof count === "number" && (count < CONNECTIONS.min || count > CONNECTIONS.max)) {
     throw new Refusal("maxConnections", "maxConnections", `connections must be ${CONNECTIONS.min} to ${CONNECTIONS.max}`);

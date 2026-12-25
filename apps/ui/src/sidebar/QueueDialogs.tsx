@@ -1,5 +1,3 @@
-// The queue menu, edit sheet, and delete question, opened from the sidebar.
-
 import { Show } from "solid-js";
 
 import { Menu } from "../components";
@@ -30,7 +28,7 @@ export function QueueDialogs(props: QueueDialogsProps) {
     controls.setEditing(null);
     returnFocus(queueId);
   };
-  /** The queue the engine deleted: the focus goes to the default queue, which took its jobs, as its own item is gone. */
+  /** Focus goes to the default queue, which took the jobs, as the deleted queue's item is gone. */
   let deleted: string | undefined;
   const closeQuestion = (queueId: string) => {
     controls.setDeleting(null);

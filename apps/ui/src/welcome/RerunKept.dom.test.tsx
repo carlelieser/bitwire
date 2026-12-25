@@ -1,6 +1,3 @@
-// What the window keeps across a re-run, a reconnect and Start failed, and
-// what a request for the re-run does at an awkward moment (P-115).
-
 import { fireEvent, render, screen, within } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
 
@@ -27,7 +24,6 @@ const press = async (name: string) => {
   await redrawn();
 };
 const welcome = () => screen.queryByRole("heading", { name: "Welcome to Bitwire" });
-/** The three automatic reconnects fail, and the person's Restart engine, the fourth try, answers. */
 const FAILING = { kind: "drops", afterMs: 1_000, recoversOn: RECONNECT_DELAYS_MS.length + 1 } as const;
 const startFailed = async () => {
   await vi.advanceTimersByTimeAsync(1_100 + RECONNECT_DELAYS_MS.reduce((sum, delay) => sum + delay, 0));

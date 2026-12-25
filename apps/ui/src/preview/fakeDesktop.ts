@@ -1,7 +1,4 @@
-// The parts of the fake shell that stand for what the real shell does on its
-// own: the clipboard monitor and the OS notifications. The words follow the
-// shell's (`apps/desktop/src/notify/wording.rs`); which links count is
-// simpler than the shell's, which the shell's own tests cover.
+// Wording follows `apps/desktop/src/notify/wording.rs`; which links count is simpler than the shell's.
 
 import type { EngineNotification } from "../engine/transport";
 import type { JobStateEvent } from "../engine/rpc.gen";
@@ -14,7 +11,6 @@ export interface DesktopPlan {
   permission: NotificationPermission | "unreadable";
 }
 
-/** A notification in the fake notification center. */
 export interface FakeNotification {
   id: string;
   title: string;
@@ -40,9 +36,7 @@ export interface FakeDesktop {
   shell: DesktopShell;
   /** Copies as another app does: a toast while the window is attended, a notification otherwise. */
   copy: (text: string) => void;
-  /** Whether the person counts as looking at the window. */
   setAttended: (isAttended: boolean) => void;
-  /** The notification center, newest last. */
   shown: FakeNotification[];
   /** Activates a notification, or one of its buttons; `default` is the notification itself. */
   activate: (id: string, action: string) => void;
@@ -76,7 +70,6 @@ function asked<T extends string>(value: T | "unreadable"): Promise<T> {
   return value === "unreadable" ? Promise.reject(new Error("The system did not answer.")) : Promise.resolve(value);
 }
 
-/** The fake notification center: what it shows, and the refusals it reports. */
 function createCenter(deps: DesktopDeps) {
   const shown: FakeNotification[] = [];
   const refusals = listeners<string>();
@@ -91,7 +84,6 @@ function createCenter(deps: DesktopDeps) {
   return { shown, refusals, post };
 }
 
-/** The notification the shell posts for a job that finished or failed, before what activating it does. */
 function jobNotification(notification: EngineNotification): Omit<FakeNotification, "id" | "onActivated"> | undefined {
   const { name, previous, current } = (notification.params ?? {}) as Partial<JobStateEvent>;
   const isChange = notification.method === "job.state" && name !== undefined && current !== previous;

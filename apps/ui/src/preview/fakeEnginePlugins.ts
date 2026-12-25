@@ -1,6 +1,3 @@
-// The preview's `plugin.*`: an engine with no plugins installed and none
-// that can be, answered with the refusals the real engine sends.
-
 import type { EngineApi, PluginListResult, PluginLogsResult } from "../engine/rpc.gen";
 import { refused } from "./refusals";
 
@@ -9,7 +6,6 @@ type PluginMethods = Pick<EngineApi, "pluginList" | "pluginInspect" | "pluginIns
 const unknown = (id: string) => refused({ kind: "not_found", pluginId: id }, `no plugin ${id} is installed`);
 const noHost = () => refused({ kind: "plugin" }, "the preview runs no plugins");
 
-/** `canSideload` reads `plugins.allow_sideload` as the settings have it now. */
 export function fakeEnginePlugins(canSideload: () => boolean): PluginMethods {
   return {
     pluginList: async (): Promise<PluginListResult> => ({ plugins: [], canSideload: canSideload() }),

@@ -1,6 +1,3 @@
-// The page at /preview.html with no window chosen: every scenario, each with
-// links to the windows.
-
 import { For } from "solid-js";
 
 import { type PreviewQuery, previewHref } from "./query";

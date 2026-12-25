@@ -6,7 +6,6 @@ import { sampleSettings, SETTING_DEFAULTS, type SettingsKey } from "./settings";
 const DEFAULT_SOURCE: SettingSource = { layer: "default" };
 const POLICY_SOURCE: SettingSource = { layer: "policy", origin: "/etc/bitwire/policy.toml" };
 
-/** Every setting at its default, the welcome flow not yet finished. */
 export function firstRunSettings(): SettingsView {
   const keys = Object.keys(SETTING_DEFAULTS) as SettingsKey[];
   return { ...SETTING_DEFAULTS, sources: Object.fromEntries(keys.map((key) => [key, DEFAULT_SOURCE])) } as SettingsView;

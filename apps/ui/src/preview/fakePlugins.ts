@@ -16,14 +16,12 @@ import { PACKAGES } from "./pluginPackages";
 import { type ClientScope, readSettings } from "./settingsRead";
 
 const ANSWER_MS = 250;
-/** The preview plugins' secret fields. */
 const SECRETS: ReadonlySet<string> = new Set(["token"]);
 const SIGN_IN_MS = 3_000;
 const SIGN_IN_URL = "https://github.com/login/oauth/authorize?client_id=preview";
 
 const DOCUMENTS: Readonly<Record<string, () => unknown>> = { [GITHUB]: () => GITHUB_DOC, [NTFY]: () => NTFY_DOC, [MIRRORS]: () => MIRRORS_DOC, [MEDIA]: () => ({ version: 1 }), [HOSTILE]: hostileDoc, [BROKEN]: () => BROKEN_DOC };
 
-/** What the preview's plugin jobs carry, by job name. */
 export const PLUGIN_JOB_FIELDS: Readonly<Record<string, JobPluginFields>> = {
   "bitwire-2.3.0-universal.dmg": { pluginMeta: { [GITHUB]: { release: "v2.3.0", publishedAt: "1765000000", releaseUrl: "https://github.com/bitwire/bitwire/releases/tag/v2.3.0", assetBytes: "48213004" } } },
   "bitwire-2.3.0-x86_64.AppImage": { pluginMeta: { [GITHUB]: { release: "v2.3.0", assetBytes: "61002113" } } },
@@ -45,7 +43,6 @@ const ASSETS_BY_PLATFORM: Readonly<Record<string, readonly string[]>> = {
   linux: ["x86_64.AppImage", "amd64.deb", "x86_64.rpm"],
 };
 
-/** A release's assets for a platform, of the version the row's link names. */
 function releaseAssets(platform: unknown, link: string | undefined): { value: string; label: string }[] {
   const version = /\/v(\d+\.\d+\.\d+)\//.exec(link ?? "")?.[1] ?? "2.3.0";
   const assets = typeof platform === "string" && Object.hasOwn(ASSETS_BY_PLATFORM, platform) ? ASSETS_BY_PLATFORM[platform] : [];
@@ -72,7 +69,7 @@ export class FakePlugins implements PluginGateway {
   }
 
   private plugins: PluginView[] = pluginViews();
-  /** Mirror Finder's were saved by an older version: a region it no longer offers, and a relay with a user name and password, which the engine takes out when it reads them. */
+  /** Mirror Finder's saved values are stale: a region no longer offered, and a relay with credentials the engine strips on read. */
   private readonly settings: Record<string, Record<string, unknown>> = { [GITHUB]: { owner: "bitwire", token: false }, [NTFY]: { topic: "bitwire-downloads", token: true }, [MIRRORS]: { region: "af", relay: "tcp://mirror:hunter2@relay.lan:7000" } };
   private readonly listeners = new Set<(event: PluginChangedEvent) => void>();
   private seq = 0;
@@ -93,7 +90,7 @@ export class FakePlugins implements PluginGateway {
     return wait(() => ({ id, document: DOCUMENTS[id]?.() ?? { version: 1 } }));
   }
 
-  /** The first question for repositories fails, as a rate-limited API would, so **Retry** can be seen; a release's assets follow the platform asked with. */
+  /** The first repositories call fails as a rate-limited API would, so **Retry** shows. */
   options(params: PluginOptionsParams) {
     if (params.fieldId === "asset") {
       return wait(() => ({ choices: releaseAssets(params.settings["platform"], params.row?.link) }));
@@ -136,7 +133,7 @@ export class FakePlugins implements PluginGateway {
     return { effects: [...(ACTION_EFFECTS[key] ?? [{ kind: "showToast", tone: "info", message: "Done." }])] };
   }
 
-  /** The person's browser reached a sign-in: it finishes a while later, as a person signing in would; each sign-in has its own id, named by `state`. */
+  /** Finishes a while later, as a person signing in would. */
   browserOpened(url: string): void {
     const state = url.startsWith(`${SIGN_IN_URL}&state=`) ? url.slice(SIGN_IN_URL.length + "&state=".length) : undefined;
     if (state !== undefined) {
@@ -149,7 +146,7 @@ export class FakePlugins implements PluginGateway {
     this.emit(id, "signIn", { signInId, outcome: "done", effects: [{ kind: "showToast", tone: "success", message: "Signed in to GitHub as preview-user." }] });
   }
 
-  /** As the engine answers a client of this fake's scope: a `url` value without user info, and below `admin` its origin alone. */
+  /** A `url` value loses its user info, and below `admin` shows its origin alone. */
   getSettings(id: string) {
     return wait(() => readSettings(this.fieldsOf(id), this.settings[id] ?? {}, this.scope));
   }
@@ -159,7 +156,7 @@ export class FakePlugins implements PluginGateway {
     return checked.isValid ? checked.value.settings : [];
   }
 
-  /** A topic of `taken` is refused under its field, as the plugin's own check would. A secret is kept as saved, never as its text. */
+  /** A secret is kept as saved, never as its text. */
   setSettings(id: string, values: Record<string, unknown>) {
     return wait(() => {
       if (values["topic"] === "taken") {
@@ -197,7 +194,6 @@ export class FakePlugins implements PluginGateway {
     return this.capability(id, capability, "revoked");
   }
 
-  /** Updates to the version reviewed; one no longer on offer is refused, as the engine would. */
   update(id: string, version: string) {
     const offered = this.plugins.find((plugin) => plugin.id === id)?.update?.version;
     if (offered !== version) {
@@ -211,7 +207,6 @@ export class FakePlugins implements PluginGateway {
     });
   }
 
-  /** The preview's packages read as the engine would; any other file is refused. */
   inspect(path: string) {
     return wait(() => {
       const found = PACKAGES.get(path);
@@ -222,7 +217,6 @@ export class FakePlugins implements PluginGateway {
     });
   }
 
-  /** Installs a reviewed package, off until turned on; one whose hash changed since the review is refused. */
   install(path: string, packageHash: string) {
     return wait(() => {
       const found = PACKAGES.get(path);
@@ -250,12 +244,10 @@ export class FakePlugins implements PluginGateway {
     return PLUGIN_JOB_FIELDS[job.name] ?? {};
   }
 
-  /** The fake engine writes them into its answer as the engine will. */
   probeFields(probe: ProbeResult) {
     return probePluginFields(probe);
   }
 
-  /** The fake engine's rules plan the steps, as the engine's do. */
   planSteps(params: PlanStepsParams) {
     return wait(() => planRows(params));
   }

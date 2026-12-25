@@ -1,11 +1,6 @@
-// The fake engine's `engine.diagnostics`: its version, its jobs counted by
-// state and its queues and categories counted, and its plugins by id, with
-// no setting changed and no warning.
-
 import type { DiagnosticsResult, JobView, PluginView } from "../engine/rpc.gen";
 import { jobCounts } from "./fakeCounts";
 
-/** What the preview's engine reports of itself, as the engine reports it. */
 export interface DiagnosedEngine {
   version: string;
   jobs: readonly JobView[];

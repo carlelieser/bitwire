@@ -1,5 +1,3 @@
-// What the welcome flow's frame knows of a step.
-
 import type { Accessor, Component } from "solid-js";
 
 import type { EngineSettingsStore, SettingsKey } from "../settings/engine";

@@ -5,7 +5,6 @@
 
 import type { CapabilityView, PluginInspectResult } from "../plugins/wire";
 
-/** What the preview's package chooser offers, in turn. */
 export const PACKAGE_PATHS: readonly string[] = ["/Users/preview/Downloads/release-feed.bwx", "/Users/preview/Downloads/rss-watch.bwx", "/Users/preview/Downloads/remote-control.bwx"];
 
 const asked = (name: CapabilityView["name"], scope: CapabilityView["scope"], risk: CapabilityView["risk"], isOptional = false): CapabilityView => ({ name, scope, risk, isOptional, state: "revoked" });

@@ -1,5 +1,5 @@
 // The fake engine's `proxy.*` keys, refused as the real one refuses them
-// (ARCHITECTURE §12.3, P-117): the key that is wrong is named in `data.field`
+// (ARCHITECTURE §12.3): the key that is wrong is named in `data.field`
 // where the engine names one, and a bypass entry by its place, never by what
 // it holds.
 
@@ -9,7 +9,7 @@ import { refused, settingRefused } from "./refusals";
 
 const MAX_BYPASS_ENTRIES = 256;
 
-/** The Fetch standard's list of ports the engine will not use, as `bw-core`'s `BLOCKED_PORTS`. */
+/** The Fetch standard's blocked ports, as `bw-core`'s `BLOCKED_PORTS`. */
 const BLOCKED_PORTS: ReadonlySet<number> = new Set([
   0, 1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79, 87, 95, 101, 102, 103, 104, 109, 110, 111, 113, 115, 117, 119, 123, 135, 137, 139, 143, 161, 179, 389, 427, 465, 512,
   513, 514, 515, 526, 530, 531, 532, 540, 548, 554, 556, 563, 587, 601, 636, 989, 990, 993, 995, 1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679,
@@ -59,7 +59,6 @@ function checkBypass(entries: readonly string[] | undefined): void {
   }
 }
 
-/** Refuses a patch the engine would, `view` being the settings before it: a bad value, or Manual without a host or a port. */
 export function checkProxyPatch(params: SettingsPatchParams, view: SettingsView): void {
   checkHost(params["proxy.manual.host"]);
   checkPort(params["proxy.manual.port"]);

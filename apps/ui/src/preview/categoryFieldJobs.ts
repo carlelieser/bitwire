@@ -1,6 +1,3 @@
-// The downloads of the categories scenario: ones the rules sorted, one chosen
-// by hand, a finished one, and a person's category with a folder of its own.
-
 import { build, type SampleJobs, type Seed } from "./jobs";
 
 const MB = 1_000_000;
@@ -8,7 +5,6 @@ const MB = 1_000_000;
 export const CHOSEN_BY_HAND = "chosen-by-hand.mkv";
 export const FINISHED = "finished-report.pdf";
 
-/** The category a person made in this scenario, matched before the built-in ones. */
 export const ANIME = { id: "anime", name: "Anime", extensions: ["mkv"], folder: "/Volumes/Media/Anime" };
 
 /** A category the settings still list but the engine no longer knows, so choosing it is refused. */

@@ -8,7 +8,6 @@ import { build, type SampleJobs, type Seed } from "./jobs";
 const MB = 1_000_000;
 const GB = 1_000 * MB;
 
-/** The share of the file the held job has hashed. */
 const HELD_SHARE = 0.63;
 
 export const HELD_NAME = "verifying-63-percent.iso";
@@ -26,7 +25,6 @@ function checksum(algorithm: string, expected: string, extra: Partial<ChecksumVi
 const PIECE_DIGEST = "5d41402abc4b2a76b9719d911017c592";
 const PIECE_ACTUAL = "7d793037a0760186574b0282f2f435e7";
 
-/** The server's digest of the bytes `start` to `end`, from one response. */
 function piece(start: number, end: number, extra: Partial<ChecksumView>): ChecksumView {
   return checksum("md5", PIECE_DIGEST, { origin: "header", range: [start, end], ...extra });
 }

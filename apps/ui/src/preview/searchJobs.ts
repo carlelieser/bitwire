@@ -18,7 +18,6 @@ export const ARCHIVES = 6_000;
 /** A query with this word takes `PAGE_READ_MS` to read each page, so the pages are seen arriving. */
 export const PAGED_WORD = "archive";
 
-/** How long a page of a paged search takes to read. */
 export const PAGE_READ_MS = 700;
 
 /** Downloads of the busy variant that flip between running and paused on every tick of the engine. */
@@ -27,10 +26,8 @@ export const BUSY_NAMES = ["busy-flip-1.bin", "busy-flip-2.bin", "busy-flip-3.bi
 /** How often the busy variant's engine ticks: faster than the pause a search waits for. */
 export const BUSY_TICK_MS = 100;
 
-/** A query with this word answers after `SLOW_SEARCH_MS`. */
 export const SLOW_WORD = "slow";
 
-/** How long a slow search takes to answer. */
 export const SLOW_SEARCH_MS = 4_000;
 
 const STATES = ["complete", "complete", "failed", "paused", "queued"] as const;

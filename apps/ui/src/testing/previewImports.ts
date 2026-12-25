@@ -1,12 +1,10 @@
 // Which shipped files reach into the dev-only fake engine, directly or through
-// the test support that holds it (A-150 addendum, P-80). The literal check
-// leaves `src/preview/` out because the release build holds none of it; this
-// is what keeps that true whatever the bundler drops.
+// the test support that holds it. Keeps the release build free of it whatever
+// the bundler drops.
 //
-// Not seen: a specifier built at run time from a variable, `new URL(path,
-// import.meta.url)`, and a glob pattern that reaches the folder only through a
-// wildcard in an earlier segment. The release build's marker guard
-// (`vite.config.ts`) is the backstop for a bundled fake engine.
+// Not seen: run-time specifiers, `new URL(path, import.meta.url)`, and globs
+// that reach the folder through an earlier wildcard; the marker guard in
+// `vite.config.ts` backs those up.
 
 import { posix } from "node:path";
 
@@ -30,7 +28,6 @@ const FENCES: Fence[] = [
   { target: /^src\/(testing(\/|$)|request\/fakeApi(\.ts)?$)/, importers: [/^src\/preview\//, /^src\/testing\//, /^src\/add\/pluginHarness\.tsx$/, TESTS] },
 ];
 
-/** The module names a file imports, exports from, `import()`s, `require`s, or globs. */
 function moduleNames(file: SourceFile): string[] {
   const names: string[] = [];
   const visit = (node: Node): undefined => {
@@ -59,7 +56,6 @@ function namesIn(node: Node): string[] {
   return isGlob && argument !== undefined && isArrayLiteralExpression(argument) ? argument.elements.flatMap((element) => textOf(element)) : isGlob ? textOf(argument) : [];
 }
 
-/** The fixed text of a string, plain template or template's start: what the path begins with. */
 function textOf(node: Node | undefined): string[] {
   if (node === undefined) {
     return [];
@@ -70,13 +66,11 @@ function textOf(node: Node | undefined): string[] {
   return isTemplateExpression(node) ? [node.head.text] : [];
 }
 
-/** The callee of `import("x")` or `require("x")`. */
 function isLoad(callee: Node): boolean {
   const isRequire = isIdentifier(callee) && callee.text === "require";
   return isRequire || callee.kind === SyntaxKind.ImportKeyword;
 }
 
-/** Each file that imports across a fence it is not allowed through, as `path imports module`. */
 export function previewImporters(files: Readonly<Record<string, string>>): string[] {
   const names = readSources(files, moduleNames);
   return Object.entries(names)

@@ -1,7 +1,3 @@
-// The fake engine: every method of the real one, answered from scenario data.
-// `EngineMethods` is the generated client's own shape, so a method or a
-// parameter the schema adds or changes fails the type check here.
-
 import type { EngineApi, EngineStatus, HelloResult, JobErrorView, JobListParams, JobsResult, JobView, PreviewInput, QueueView, SettingsView } from "../engine/rpc.gen";
 import { itemsOf } from "../categories/list";
 import { categoryFolder } from "../category/match";
@@ -122,7 +118,6 @@ export class FakeEngine implements EngineMethods {
     }
   }
 
-  /** One second passes; `now` is Unix seconds. */
   tick(now: number): void {
     this.now = now;
     this.answerSignIns();
@@ -257,7 +252,6 @@ export class FakeEngine implements EngineMethods {
   private changed(selection: Selection, jobs: JobView[]): JobsResult {
     return { ...jobsResult(jobs, this.listing), ...skippedAmong(selection, jobs, this.existing()) };
   }
-  /** Whether a job has the id, as the jobs are now. */
   private existing(): (id: string) => boolean {
     const ids = new Set(this.jobs.all().map((entry) => entry.id));
     return (id) => ids.has(id);

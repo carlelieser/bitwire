@@ -15,7 +15,6 @@ const OVERRIDES: readonly RegExp[] = [
   /\b(?:it|test|describe)(?:\.\w+)*\(.*,\s*\d[\d_.]*\)\s*;?\s*$/,
 ];
 
-/** The lines of `text` that raise a limit, from 1. */
 export function overrideLines(text: string): number[] {
   return text
     .split("\n")

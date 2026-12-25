@@ -1,7 +1,7 @@
 // What the person sees of the engine's folder trust (#565): a settings
-// file others may read that the engine couldn't make private (P-139), and
+// file others may read that the engine couldn't make private, and
 // a file the engine left for its clients that the window refused while
-// the engine runs (A-167).
+// the engine runs.
 
 import type { SettingsView } from "../engine/rpc.gen";
 import type { Scenario } from "./scenario";
@@ -13,7 +13,6 @@ function notPrivate(reason?: string): () => SettingsView {
   return () => ({ ...sampleSettings(), startWarnings: [{ kind: "config_not_private", path: `${DATA}/config.toml`, ...(reason === undefined ? {} : { reason }) }] });
 }
 
-/** The scenarios built on `base`, a scenario with everything in it. */
 export function folderTrustScenarios(base: Scenario) {
   return {
     "settings-config-not-private": {

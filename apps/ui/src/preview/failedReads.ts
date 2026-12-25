@@ -1,10 +1,6 @@
-// The first reads of each thing the main window loads that fail, as an engine
-// that is not ready does.
-
 import type { LoadKind } from "../engine/loadFailures";
 import { refused } from "./refusals";
 
-/** How many of the first reads of each thing fail. */
 export type FailedReads = Partial<Record<LoadKind, number>>;
 
 const METHODS: Record<LoadKind, string> = {
@@ -17,7 +13,6 @@ const METHODS: Record<LoadKind, string> = {
 
 type Read = (...params: unknown[]) => Promise<unknown>;
 
-/** Replaces the engine's read of each named thing with one that fails its first `n` calls. */
 export function failFirstReads(engine: object, plan: FailedReads = {}): void {
   for (const [kind, count] of Object.entries(plan)) {
     const name = METHODS[kind as LoadKind];

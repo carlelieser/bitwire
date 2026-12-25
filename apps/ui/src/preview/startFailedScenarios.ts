@@ -1,12 +1,11 @@
 // The Start failed screen: a start the engine refused, each cause as the
 // shell words it (FEATURES "Engine connection"); when the engine keeps
 // stopping (three failures in a row, the last a session that ended soon
-// after it connected, #604, P-152; the shell gives no cause text, only how
-// the last session ended); and what a restart from it brings back (P-159).
+// after it connected; the shell gives no cause text, only how
+// the last session ended); and what a restart from it brings back.
 
 import type { Scenario } from "./scenario";
 
-/** The scenarios built on `base`, a scenario with everything in it. */
 export function startFailedScenarios(base: Scenario) {
   return {
     "start-failed-newer": {

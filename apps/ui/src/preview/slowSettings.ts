@@ -6,7 +6,6 @@ type Change = (...params: unknown[]) => Promise<unknown>;
 /** Settings changes, removing jobs (Clear completed, Remove), re-downloading, and deleting a queue. */
 const METHODS = ["settingsPatch", "settingsReset", "jobRemove", "jobRetry", "queueRemove"];
 
-/** Replaces those changes of the engine with ones that answer after `ms`; at once when `ms` is absent. */
 export function slowSettings(engine: object, ms: number | undefined): void {
   if (ms === undefined) {
     return;

@@ -8,7 +8,7 @@ import { type Listing, restoreResult } from "./fakeListing";
 import type { Taken } from "./fakeJobTypes";
 import { refused } from "./refusals";
 
-/** What Undo does: everything comes back, the rows come back without files the Trash no longer holds, the removal is final already, or the disk refused every file and part a removal would move or delete, so each stayed and comes back with Undo. */
+/** How Undo goes: all back, rows back without files gone from the Trash, already final, or the disk refused every move so each file stayed. */
 export type UndoPlan = "restores" | "filesGone" | "expired" | "dataKept";
 
 interface Held {
@@ -26,7 +26,7 @@ export class FakeUndo {
     private readonly listing: Listing,
   ) {}
 
-  /** As the engine: a job outside the group `expect` names stays, judged by its group and not its exact state; one whose unfinished data was deleted cannot come back; `undo` adds the jobs to an earlier removal. */
+  /** A job outside the group `expect` names stays, judged by group, not exact state; one whose unfinished data was deleted cannot come back. */
   remove(params: JobRemoveParams): RemoveResult {
     const into = params.undo === undefined ? undefined : this.held.get(params.undo);
     if (params.undo !== undefined && (into === undefined || this.plan === "expired")) {
@@ -71,7 +71,6 @@ export class FakeUndo {
   }
 }
 
-/** Whether a removal would move the job's file to the Trash or delete its part. */
 function hasDataToDeal(state: string, deleteData: boolean | undefined): boolean {
   return state === "complete" ? deleteData === true : deleteData !== false;
 }

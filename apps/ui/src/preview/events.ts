@@ -1,5 +1,3 @@
-// The notifications the fake engine pushes, numbered as the real one does.
-
 import type { EngineEvents } from "../engine/rpc.gen";
 import type { EngineNotification } from "../engine/transport";
 
