@@ -10,7 +10,7 @@ plugins-folder-not-unicode = This folder's name, or the name of a folder above i
 # The Uninstall confirmation's button while the engine is asked.
 plugins-uninstalling = Uninstalling…
 
-## Sentences of the app that place text a plugin supplies (PLUGINS §7.5, #632). $plugin is a plugin's name, and $reason a reason, as the host cleaned them: each is a value, shown in its own direction run. A $reason has no closing period: the message ends the sentence.
+## Sentences of the app that place text a plugin supplies. $plugin is a plugin's name, and $reason a reason, as the host cleaned them: each is a value, shown in its own direction run. A $reason has no closing period: the message ends the sentence.
 
 # The app's own line at the head of a plugin's sheet or question. $plugin (a plugin's name)
 plugins-from = From { $plugin }
