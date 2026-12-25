@@ -4,10 +4,11 @@
 use std::path::Path;
 
 pub fn data_folder() -> tempfile::TempDir {
-    let mut builder = tempfile::Builder::new();
+    let dir = tempfile::tempdir().expect("data folder");
     #[cfg(unix)]
-    builder.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700));
-    builder.tempdir().expect("data folder")
+    std::fs::set_permissions(dir.path(), std::os::unix::fs::PermissionsExt::from_mode(0o700))
+        .expect("owner-only");
+    dir
 }
 
 /// Makes the data folder `path` as the engine's start does.

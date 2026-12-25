@@ -208,9 +208,10 @@ mod tests {
 
     /// A data folder as the engine's start leaves it, owner-only (#553).
     fn owner_only_dir() -> tempfile::TempDir {
-        let mut builder = tempfile::Builder::new();
+        let dir = tempfile::tempdir().expect("temp dir");
         #[cfg(unix)]
-        builder.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700));
-        builder.tempdir().expect("temp dir")
+        std::fs::set_permissions(dir.path(), std::os::unix::fs::PermissionsExt::from_mode(0o700))
+            .expect("owner-only");
+        dir
     }
 }
