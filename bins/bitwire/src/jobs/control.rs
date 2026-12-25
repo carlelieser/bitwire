@@ -46,7 +46,12 @@ pub async fn apply(session: &mut Session, named: Named, change: Change) -> Resul
     let result: JobsResult = serde_json::from_value(answer.clone())
         .map_err(|error| Failure::new(exit::FAILURE, format!("bad reply from engine: {error}")))?;
     let skipped = result.skips.skipped.iter().map(|skip| skip.id.clone());
-    let shown = shown(session, &jobs, result.ids.iter().cloned().chain(skipped).collect()).await;
+    let shown = shown(
+        session,
+        &jobs,
+        result.ids.iter().cloned().chain(skipped).collect(),
+    )
+    .await;
     let find = |id: &str| jobs.iter().find(|job| job.id == id);
     for skip in &result.skips.skipped {
         report.skipped(&shown[&skip.id], find(&skip.id), skip);

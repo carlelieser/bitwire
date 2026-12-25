@@ -110,10 +110,15 @@ fn refused(request: &Request, kind: ErrorKind) -> Response {
 
 #[tokio::test]
 async fn a_hello_answered_with_no_hello_exits_3() {
-    let ran = limit_after_hello(|request| Response::success(request.id.clone(), json!({ "no": "hello" }))).await;
+    let ran =
+        limit_after_hello(|request| Response::success(request.id.clone(), json!({ "no": "hello" }))).await;
 
     assert_eq!((ran.code, ran.out.as_str()), (3, ""), "{}", ran.err);
-    assert!(ran.err.starts_with("error: bad reply from engine: "), "{}", ran.err);
+    assert!(
+        ran.err.starts_with("error: bad reply from engine: "),
+        "{}",
+        ran.err
+    );
 }
 
 #[tokio::test]
@@ -131,7 +136,8 @@ async fn a_connection_lost_mid_call_exits_3() {
 
     assert_eq!((ran.code, ran.out.as_str()), (3, ""), "{}", ran.err);
     assert!(
-        ran.err.starts_with("error: the connection to the engine failed: "),
+        ran.err
+            .starts_with("error: the connection to the engine failed: "),
         "{}",
         ran.err
     );

@@ -36,7 +36,10 @@ async fn it_asks_only_when_stdin_and_stderr_are_terminals() {
 
     let asked = held.bitwire_at(&["rm", "01J2"], both, "y\n").await;
 
-    assert_eq!((asked.code, asked.out.as_str()), (0, "Removed 01J2K3M4 four.iso\n"));
+    assert_eq!(
+        (asked.code, asked.out.as_str()),
+        (0, "Removed 01J2K3M4 four.iso\n")
+    );
     assert_eq!(asked.err, "Remove 1 download: keep finished files? [y/N] ");
     for (is_stdin, is_stderr) in [(true, false), (false, true), (false, false)] {
         let terminals = Terminals { is_stdin, is_stderr };
@@ -179,7 +182,10 @@ async fn a_job_whose_data_stays_is_told_and_counts_as_removed() {
     );
     let document: Value = serde_json::from_str(&json.out).expect("JSON");
     assert_eq!(violations_of_cli("rm", &document), Vec::<String>::new());
-    assert_eq!(violations_of_result("job.remove", &document), Vec::<String>::new());
+    assert_eq!(
+        violations_of_result("job.remove", &document),
+        Vec::<String>::new()
+    );
     assert_eq!(document["dataKeptCount"], 1);
 }
 

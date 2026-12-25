@@ -176,8 +176,12 @@ fn add(total: &mut RemoveResult, part: RemoveResult) {
 }
 
 fn removal_json(removed: &RemoveResult) -> Result<String, Failure> {
-    serde_json::to_string(removed)
-        .map_err(|error| Failure::new(exit::FAILURE, format!("Bitwire can't write the removal as JSON: {error}")))
+    serde_json::to_string(removed).map_err(|error| {
+        Failure::new(
+            exit::FAILURE,
+            format!("Bitwire can't write the removal as JSON: {error}"),
+        )
+    })
 }
 
 /// A line per removed job in the order given, with the length its id had

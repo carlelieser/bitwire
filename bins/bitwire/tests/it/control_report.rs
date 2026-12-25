@@ -86,9 +86,15 @@ async fn resume_and_retry_say_what_could_not_be_done() {
     let retried = held.bitwire(&["retry", "01J3"]).await;
 
     assert_eq!((resumed.code, resumed.out.as_str()), (1, ""));
-    assert_eq!(resumed.err, "error: 01J30000 can't be resumed while downloading\n");
+    assert_eq!(
+        resumed.err,
+        "error: 01J30000 can't be resumed while downloading\n"
+    );
     assert_eq!((retried.code, retried.out.as_str()), (1, ""));
-    assert_eq!(retried.err, "error: 01J30000 can't be retried while downloading\n");
+    assert_eq!(
+        retried.err,
+        "error: 01J30000 can't be retried while downloading\n"
+    );
 }
 
 /// A fake whose `job.pause` skips every job for `reason`.

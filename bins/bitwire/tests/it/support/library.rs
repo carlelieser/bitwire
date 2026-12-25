@@ -204,7 +204,12 @@ impl Held {
 
     /// Runs `bitwire` with a console that asks as the production one does:
     /// only when `terminals` says stdin and stderr are both terminals.
-    pub async fn bitwire_at(&self, args: &[&str], terminals: bitwire::Terminals, answers: &str) -> super::Ran {
+    pub async fn bitwire_at(
+        &self,
+        args: &[&str],
+        terminals: bitwire::Terminals,
+        answers: &str,
+    ) -> super::Ran {
         super::run_asking(&self.args(args), terminals, answers, bitwire::LocalEngine::new).await
     }
 

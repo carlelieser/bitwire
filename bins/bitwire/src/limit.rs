@@ -38,13 +38,15 @@ fn parse(text: &str) -> Result<Limit, Failure> {
         return Ok(None);
     }
     match parse_rate(text) {
-        Ok(0) => Err(Failure::new(exit::USAGE, "a limit of 0 would stop every download").hint(
-            "use 'bitwire limit off' to remove the limit, or 'bitwire pause' to stop downloads.",
-        )),
+        Ok(0) => Err(
+            Failure::new(exit::USAGE, "a limit of 0 would stop every download")
+                .hint("use 'bitwire limit off' to remove the limit, or 'bitwire pause' to stop downloads."),
+        ),
         Ok(bytes) if bytes <= *RATES.end() => Ok(Some(bytes)),
         Ok(_) | Err(Unread::TooLarge) => Err(out_of_range(text)),
-        Err(Unread::Bits { fix }) => Err(not_a_speed(text)
-            .hint(format!("Bitwire's speeds are in bytes: use {fix}, or off."))),
+        Err(Unread::Bits { fix }) => {
+            Err(not_a_speed(text).hint(format!("Bitwire's speeds are in bytes: use {fix}, or off.")))
+        }
         Err(Unread::NotASpeed) => {
             Err(not_a_speed(text).hint("give a number with a unit per second, such as 5M or 512Ki, or off."))
         }

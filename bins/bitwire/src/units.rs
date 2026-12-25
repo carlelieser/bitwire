@@ -32,7 +32,9 @@ pub enum Unread {
     NotASpeed,
     /// A lower-case `b`, which reads as bits: `fix` is the speed in bytes,
     /// as `5M or 5MB`.
-    Bits { fix: String },
+    Bits {
+        fix: String,
+    },
     /// More bytes per second than a number holds.
     TooLarge,
 }
@@ -57,14 +59,16 @@ pub fn parse_rate(text: &str) -> Result<u64, Unread> {
         return Err(Unread::NotASpeed);
     }
     if speed.mark == Some('b') {
-        return Err(Unread::Bits { fix: in_bytes(&speed) });
+        return Err(Unread::Bits {
+            fix: in_bytes(&speed),
+        });
     }
-    let digits: u128 = format!("{whole}{fraction}").parse().map_err(|error: std::num::ParseIntError| {
-        match error.kind() {
+    let digits: u128 = format!("{whole}{fraction}")
+        .parse()
+        .map_err(|error: std::num::ParseIntError| match error.kind() {
             IntErrorKind::PosOverflow => Unread::TooLarge,
             _ => Unread::NotASpeed,
-        }
-    })?;
+        })?;
     let scaled = digits.checked_mul(multiplier).ok_or(Unread::TooLarge)? / 10_u128.pow(fraction.len() as u32);
     u64::try_from(scaled).map_err(|_| Unread::TooLarge)
 }

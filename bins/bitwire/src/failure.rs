@@ -53,7 +53,8 @@ impl Failure {
 
     /// No engine listens, and `--no-spawn` says not to start one.
     pub fn engine_unavailable() -> Self {
-        Self::unreachable("Bitwire engine isn't running.").hint("run the command without --no-spawn to start it.")
+        Self::unreachable("Bitwire engine isn't running.")
+            .hint("run the command without --no-spawn to start it.")
     }
 
     pub fn is_unreachable(&self) -> bool {
