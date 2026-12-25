@@ -1,7 +1,7 @@
 // The desktop shell for the preview: every call resolves, and the ones that
 // would open something outside the page are recorded instead.
 
-import type { SettingsTrigger, Shell } from "../shell";
+import type { DefaultStart, SettingsTrigger, Shell } from "../shell";
 import { createFakeDesktop, type DesktopPlan, type FakeDesktop } from "./fakeDesktop";
 import { PACKAGE_PATHS } from "./pluginPackages";
 import type { TrayGroup } from "../plugins/tray";
@@ -28,6 +28,8 @@ export interface ShellDeps {
   emptyNames?: readonly string[];
   /** A link the window asked the browser to open, as a sign-in's. */
   onOpenWebLink?: (url: string) => void;
+  /** Start with default settings as the shell decides it, over the windows' shared transport; started at once when absent. */
+  startWithDefaultSettings?: (seenGeneration: number) => Promise<DefaultStart>;
 }
 
 const CLIENT_SETTINGS = "client-settings";
@@ -154,7 +156,10 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
     },
     installUpdate: async () => record("installUpdate"),
     revealDataFolder: async () => record("revealDataFolder"),
-    startWithDefaultSettings: async () => (record("startWithDefaultSettings"), SET_ASIDE),
+    startWithDefaultSettings: async (seenGeneration) => {
+      record(`startWithDefaultSettings ${seenGeneration}`);
+      return deps.startWithDefaultSettings?.(seenGeneration) ?? { kind: "started", savedAs: SET_ASIDE };
+    },
     revealSetAsideSettings: async (name) => record(`revealSetAsideSettings ${name}`),
     viewShown: (key) => record(`viewShown ${key}`),
     setTrayPlugins: async (groups) => {

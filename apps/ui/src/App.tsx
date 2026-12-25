@@ -65,19 +65,19 @@ export function App(props: AppProps) {
       }
     >
       <Match when={engine.connection().kind === "failed" && engine.connection()}>
-        {(failed) => <FailedScreen failure={failed() as FailedConnection} shell={props.shell} onRestart={engine.restart} />}
+        {(failed) => <FailedScreen failure={failed() as FailedConnection} shell={props.shell} onRestart={engine.restart} onJoin={engine.join} />}
       </Match>
     </Switch>
   );
 }
 
 /** Start failed, with the toasts a start's refused files give, so they are told even when the engine never comes. */
-function FailedScreen(props: { failure: FailedConnection; shell: Shell; onRestart: () => void }) {
+function FailedScreen(props: { failure: FailedConnection; shell: Shell; onRestart: () => void; onJoin: () => void }) {
   showStartRefusals(props.shell);
   return (
     <>
       <ToastHost queue={toasts} />
-      <StartFailed failure={props.failure} shell={props.shell} onRestart={props.onRestart} />
+      <StartFailed failure={props.failure} shell={props.shell} onRestart={props.onRestart} onJoin={props.onJoin} />
     </>
   );
 }

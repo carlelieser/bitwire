@@ -13,6 +13,7 @@ engine-restart-to-update = Restart to update
 # $file (file name) What the refused config.toml was renamed to.
 engine-started-with-default-settings = Started with default settings. Your previous settings were saved as { $file }.
 engine-reveal = Reveal
+engine-started-from-another-window = Bitwire's engine was started from another window, so your settings were kept.
 
 ## The status bar's words for the connection.
 

@@ -217,6 +217,11 @@ export const SCENARIOS = {
     description: "The engine refuses an invalid config.toml.",
     connection: { kind: "refused", cause: "config.toml line 4: unknown key.", reason: "invalidConfiguration" },
   },
+  "start-failed-config-elsewhere": {
+    ...EVERYTHING,
+    description: "The engine refuses an invalid config.toml, and another window starts it just before Start with default settings is pressed here: the settings are kept and the window joins (#462).",
+    connection: { kind: "refused", cause: "config.toml line 4: unknown key.", reason: "invalidConfiguration", startedElsewhere: true },
+  },
   "start-failed-policy": {
     ...EVERYTHING,
     description: "The organization's managed policy cannot be applied, so the engine does not start: the cause points to an administrator and only Restart engine is offered.",
