@@ -1580,15 +1580,19 @@ implementations where available.
   RETURNING private_download`, truncates the WAL too, with a request
   context or none. The truncation never waits for a reader of another
   connection: one that holds the WAL leaves the truncation owed, in
-  memory, and the store tries it again after each later call until it
-  succeeds. Backups written before the delete still hold the context,
-  sealed; no backup holds a private download (below).
+  memory, and the store tries it again after each later store call, at a
+  clean close, and at the next start, until it succeeds. Backups written
+  before the delete still hold the context, sealed; no backup a migration
+  writes holds a private download (below).
   `secure_delete` costs nothing measurable
   on the checkpoint benchmark; the checkpoint adds about 0.6 ms to
   removing a job with a context (0.83–0.93 ms against 0.21–0.24 ms
   without, release build, macOS, 200 removals) and about 0.2 ms to a
   `job.update` commit that replaces one (0.29–0.34 ms against
-  0.11–0.12 ms without, same conditions, 200 updates).
+  0.11–0.12 ms without, same conditions, 200 updates). The search
+  index's merge (`optimize`) that a private download's delete makes costs
+  about 50 ms and writes about the index's size at 100,000 rows; it stays,
+  to be revisited past about 250,000 rows.
 - Migrations embedded and versioned (`refinery`), forward-only, run in a
   transaction at startup. Before migrating, the engine writes
   `bitwire.db.scrub-<schema>` with `VACUUM INTO` and opens that copy with
@@ -3408,7 +3412,7 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 | Tracker or peer aimed at another service | A tracker URL whose port is on the Fetch standard's blocked-port list is refused before it is looked up, and a peer a tracker's reply names on such a port, or below 1024, is dropped (`bw_core::net::BLOCKED_PORTS`); peers from DHT, PEX, LSD and a magnet link's `x.pe` are not yet held to the port list (TODO); downloads the person adds are not affected |
 | Torrent swarm reaching the LAN or localhost | Peers dialled or accepted only at public addresses and ports from 1024, whatever named them (tracker, DHT, PEX, LSD, `x.pe`); local addresses only for a torrent whose tracker is local (not yet: it waits for A-6's allow-list, and until then every local tracker is refused) or with `torrent.allow_local_peers`; the DHT stores at most one BEP 44 item of each kind for strangers (FEATURES F-2.10) |
 | Finished torrent file replaced at its path | No piece is sent from a file whose identity changed since it was verified: `StoragePort::open_finished` gives each finished file's size, modification time (in nanoseconds), and `FileIdentity` (device, file id, and change time; the volume serial number and 128-bit file id on Windows), which the job keeps from its finalize; a join that finds any of them changed rechecks that file's pieces before the session may serve them, without seed mode, and pieces that fail are fetched again. A replacement while the session runs is not watched for: that remainder is accepted, as peers' hash checks refuse bad data and the next join rechecks |
-| Private download left on disk           | Its row, and every row keyed by its id (request context, log, last response, add key), is deleted in the commit that records its end, with `secure_delete` on, the search index merged and the WAL truncated; a finished one a crash left is deleted as the engine starts; the backup written before a migration is scrubbed of the unfinished ones; its host learns no connection count (**Private downloads**, below) |
+| Private download left on disk           | Its row, and every row keyed by its id (request context, log, last response, add key), is deleted in the commit that records its end, with `secure_delete` on, the search index merged and the WAL truncated; a finished one a crash left is deleted as the engine starts; the backup written before a migration is scrubbed of finished and unfinished jobs; a removed one's journal row is not yet covered; its host learns no connection count (**Private downloads**, below) |
 
 **Invisible characters.** One rule, `bw_core::text::invisible`, removes
 every character of Unicode categories Cc, Cf, Zl, and Zp from untrusted
@@ -3542,7 +3546,9 @@ except the downloaded file, and any trash item the person makes:
   index into one segment, which drops the row's words, and truncates the
   WAL (§8.1).
 - Its host's profile is never written; reading one stays.
-- The backup written before a migration holds no private job (§8.1).
+- The backup written before a migration holds no private job (§8.1), of
+  finished and unfinished jobs; a removed one's journal row is not yet
+  covered.
 - Its add key and fingerprint go with the row, so once it is gone the
   same link, and the same key, add again as new.
 - A finished one is held in memory only, in a bounded set of at most
@@ -3553,7 +3559,9 @@ except the downloaded file, and any trash item the person makes:
   completes, with `job.removed`).
 - Removing an unfinished one forgets it, deleting its partial data at
   once, with Undo for 60 seconds that starts again from zero (not yet: it
-  is removed as any job is).
+  is removed as any job is, so the removal journal keeps its file's path
+  until that work is done, outside the WAL truncation and the backup
+  scrub).
 - Its notifications never name it, and `job.state` says `isPrivate` (not
   yet).
 - A private torrent stops its session for that torrent when its data is
@@ -3566,7 +3574,13 @@ except the downloaded file, and any trash item the person makes:
   and `ZoneId=3` with no `HostUrl` or `ReferrerUrl` (not yet: no origin
   marker is written).
 
-Its limit: memory may be paged to swap by the OS. Bitwire does not lock it.
+Its limits: memory may be paged to swap by the OS. Bitwire does not lock it.
+OS backups and file-system snapshots taken while a private download runs,
+such as Time Machine's or APFS, btrfs, or ZFS snapshots, can copy a
+running private job's row and its partial file, and are outside
+Bitwire's reach, so they can keep its link and name; Bitwire does not
+exclude its data folder from them. A deleted file's blocks, such as a
+scrub copy's or a truncated WAL's, are left to the file system.
 
 ### 12.4 Configuration
 

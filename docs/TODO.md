@@ -38,7 +38,7 @@ has decided yet.
 | A torrent's finished files are compared at join and rechecked before serving (A-93 f11) | The seeding PR | v0.3 |
 | No release enables torrent downloads until PR-2b (finalize, trash, discard, removal and journal replay relative to the folder handle, A-70) has merged. | PR-2b | Before torrent downloads ship |
 | A folder inside a torrent's folder marked at its rows (P-36 per-row marks): each row it applies to reads "Folder refused" with "See Folder", and a row whose own folder it is opens its Advanced section | Follow-up after #200 | v0.3 |
-| Private downloads: the finished row in memory, search and counts of it, Re-download; removal as a Forget with Undo from zero (A-106); until then a finished one leaves the list as it completes, and an unfinished one is removed as any job is | #315's second PR | MVP |
+| Private downloads: the finished row in memory, search and counts of it, Re-download; removal as a Forget with Undo from zero (A-106); until then a finished one leaves the list as it completes, and an unfinished one is removed as any job is and writes no removal-journal row (A-104 Q4, A10) | #315's second PR | MVP |
 | Private downloads: plugins never see or add a private job (A-104 Q5, A-106) | The plugin `engine` import | v0.2 |
 | Private downloads: a private torrent stops at data complete and does not seed (A-106 P-46.2) | `job.add` taking torrent and magnet inputs, or #315's second PR | With #188 |
 | Send tracker announces through the configured proxy (HTTP(S) announces as HTTP jobs do; UDP announces through SOCKS5 `UDP ASSOCIATE`, or skipped behind an HTTP proxy); until then they go direct | Proxies (F-2.5), its last slice | MVP |
