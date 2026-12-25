@@ -1,6 +1,7 @@
 //! `config_not_private` as the process running the engine writes it
-//! (P-139): the settings file in full at the person's own terminal, by its
-//! role on any other stderr (A-140), and the system's reason.
+//! (P-139): the settings file in full at the person's own terminal, and on
+//! any other stderr with the home folder as `~`, as the log writes it
+//! (P-166, F-7.3), so the line says where to look; and the system's reason.
 
 use std::fmt;
 
@@ -30,6 +31,10 @@ impl ConfigWarning {
 
 impl OwnLine for ConfigWarning {
     fn write_line(&self, formatter: &mut fmt::Formatter<'_>, form: Form) -> fmt::Result {
+        let form = match form {
+            Form::Unnamed => Form::Logged,
+            other => other,
+        };
         let warning = config_not_private_warning(self.file.shown(form), self.reason.as_deref());
         formatter.write_str(&warning)
     }
@@ -55,7 +60,7 @@ mod tests {
             ..Surroundings::default()
         };
         let location = locate(&surroundings, Some("/home/me/data".as_ref())).expect("a location");
-        Roots::new(&location, Home::default())
+        Roots::new(&location, Home::new(Some("/home/me".into())))
             .config()
             .join("config.toml")
     }
@@ -68,7 +73,7 @@ mod tests {
     }
 
     #[test]
-    fn the_file_is_named_in_full_at_a_terminal_and_by_its_role_elsewhere() {
+    fn the_file_is_named_in_full_at_a_terminal_and_with_home_as_a_tilde_elsewhere() {
         let warning = warning(Some("permission denied"));
 
         assert_eq!(
@@ -77,7 +82,7 @@ mod tests {
         );
         assert_eq!(
             warning.on_stderr(false).to_string(),
-            "other people on this computer can read bitwire's settings file, config.toml in the config folder, and bitwire couldn't make it private: permission denied"
+            "other people on this computer can read bitwire's settings file, ~/.config/bitwire/config.toml, and bitwire couldn't make it private: permission denied"
         );
     }
 
