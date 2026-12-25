@@ -24,7 +24,7 @@ pub const INVALID_SETTINGS: u8 = 78;
 /// (ARCHITECTURE §12.4). Not a `sysexits.h` code; it follows `EX_CONFIG`, as
 /// the person to act is an administrator, not the user.
 pub const INVALID_POLICY: u8 = 79;
-/// The data folder, or the link its path ends in, belongs to another user
+/// The data folder, or a link on its path, belongs to another user
 /// (ARCHITECTURE §9.1). Not a `sysexits.h` code, as are the two after it.
 pub const DATA_FOLDER_FOREIGN: u8 = 80;
 /// The data folder could not be read or made private to the user.

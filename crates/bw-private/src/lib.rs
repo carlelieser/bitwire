@@ -61,8 +61,8 @@ pub struct Ensured {
 pub enum Refusal {
     /// It could not be made, or its protection could not be had.
     NotMade(io::Error),
-    /// It, or the link its path ends in, belongs to another user: never
-    /// used, never changed.
+    /// It, or a link on its path, belongs to another user: never used,
+    /// never changed.
     ForeignOwner,
     /// It could not be read, or repaired.
     NotPrivate(io::Error),
@@ -86,8 +86,9 @@ pub fn create_dir_private(path: &Path) -> io::Result<()> {
 /// Another user's is refused; the user's that others could write in is
 /// refused, as what it holds may be theirs; the user's that others could
 /// only read is made owner-only; and one that reads back open to others
-/// once made or repaired is refused, and left where it is. A path that
-/// ends in a link of another user's is refused; any other link is resolved
+/// once made or repaired is refused, and left where it is. A path with a
+/// link of another user's on it is refused (above the folder, a link is
+/// another's unless the user's or the system's); any other link is resolved
 /// once, and the folder it names is the one checked and returned. On Unix
 /// every folder above it must be the user's or root's and closed to
 /// others' writes, unless sticky, so nobody else can replace it later; the

@@ -22,7 +22,7 @@ pub(crate) const REPAIRED: &str = "made its data folder private to this account"
 /// Why the data folder was refused.
 #[derive(Debug)]
 pub enum FolderRefusal {
-    /// It, or the link its path ends in, belongs to another user of this
+    /// It, or a link on its path, belongs to another user of this
     /// computer.
     ForeignOwner,
     /// It could not be read or made owner-only.
