@@ -14,11 +14,18 @@ import type { SampleJobs } from "./jobs";
 
 /** How the engine connection behaves. */
 export type ConnectionPlan =
-  /** `stopFails`: Restart engine's stop fails, so the engine and its session are kept. */
-  | { kind: "up"; stopFails?: boolean }
+  /** `stopFails`: Restart engine's stop fails, so the engine and its session are kept. `restartRefused`: Restart engine's start is refused so, which is Start failed. */
+  | { kind: "up"; stopFails?: boolean; restartRefused?: StartRefusal }
   /** Goes away after `afterMs`; comes back on reconnect attempt `recoversOn` (1 is the first), or never. */
   | { kind: "drops"; afterMs: number; recoversOn?: number; holdsChanges?: boolean }
-  | { kind: "refused"; cause: string; reason?: FailureReason };
+  /** `startsOn`: the start, restarts counted from 1, that the engine makes, and every one after; none when absent. */
+  | ({ kind: "refused"; startsOn?: number } & StartRefusal);
+
+/** Why the engine refused to start, as the shell tells it. */
+export interface StartRefusal {
+  cause: string;
+  reason?: FailureReason;
+}
 
 export type SpacePlan = { kind: "free"; freeBytes: number } | { kind: "unreadable" };
 

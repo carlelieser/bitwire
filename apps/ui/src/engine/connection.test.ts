@@ -73,3 +73,25 @@ describe("connect", () => {
     expect(seen.at(-1)).toEqual({ kind: "failed", cause: "Bitwire couldn't start the engine." });
   });
 });
+
+describe("connect, with no session open, takes the shell's state (#433)", () => {
+  const joining = (rejection: unknown, newest: number) => ({ ...transport(() => Promise.reject(rejection)), generation: () => newest });
+
+  it("is Start failed, with the shell's cause and reason", async () => {
+    const seen = await states(joining({ kind: "failed", cause: "The database is locked.", reason: "other", generation: 0 }, 0));
+
+    expect(seen.at(-1)).toMatchObject({ kind: "failed", cause: "The database is locked.", reason: "other" });
+  });
+
+  it("is stopped while the windows reconnect after a session ended", async () => {
+    const seen = await states(joining({ kind: "stopped", generation: 1 }, 1));
+
+    expect(seen.at(-1)).toEqual({ kind: "stopped" });
+  });
+
+  it("is nothing when it tells of an older connection than the newest the window has heard of", async () => {
+    const seen = await states(joining({ kind: "failed", cause: "The database is locked.", generation: 1 }, 2));
+
+    expect(seen).toEqual([{ kind: "connecting", since: 1_000 }]);
+  });
+});

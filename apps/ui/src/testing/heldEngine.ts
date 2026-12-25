@@ -53,6 +53,11 @@ export function heldEngine() {
       held(method, nth).reject(new Error(reason));
       await vi.advanceTimersByTimeAsync(0);
     },
+    /** The `nth` read of `method` fails with `error`, as the shell rejects it. */
+    failWith: async (method: string, error: Error, nth = 0) => {
+      held(method, nth).reject(error);
+      await vi.advanceTimersByTimeAsync(0);
+    },
     /** The engine tells the window something. */
     send: async (method: string, params: unknown = {}) => {
       listeners.forEach((listener) => listener({ method, params }));

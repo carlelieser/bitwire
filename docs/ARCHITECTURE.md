@@ -4022,7 +4022,30 @@ deltas rather than full snapshots:
   out, and an ask on an older connection settles neither the alert nor its
   retry; the job list loads again at once, showing no failure, when a load
   fails stale; and the Settings window, which a reconnection does not
-  remount, shows no failure of a settings load that fails stale.
+  remount, shows no failure of a settings load that fails stale. Nor do
+  the main window's reads of the download history (`engine.status`) and
+  the queues, whichever of a stale failure and the new read's answer comes
+  first, and neither reads again for it: the reconnection's
+  `events.resync` reads both again (#438). The detail pane shows no stale
+  failure of its read of the selected job, which it reads again at its
+  next beat while the job runs, or when the job's state changes.
+- Start failed is the shell's (#433). The shell keeps what it last told
+  every window in `engine-state`, and it alone says `failed`, with the
+  cause, its `reason`, and the generation of the last connection opened (0
+  before the first). A first start that fails, or a restart's, is Start
+  failed at once; once a session has ended, while the windows reconnect
+  after 1, 2 and 4 s, the third start in a row to fail is. With no session
+  open, `engine_connect` answers with that state, and tries no start while
+  it is Start failed: `{ kind: "failed", cause, reason, generation }`, or
+  `{ kind: "stopped", generation }` while a session has ended and fewer
+  than three starts have failed since. So a window opened during Start
+  failed starts in it, and every window leaves it when told `connected`.
+  No window sets `failed` from its own reconnect or restart: a reconnect
+  that gives up waits for the shell's word, a refused restart only says so
+  when its stop failed (`notStopped`), and a window takes `failed` or
+  `stopped` from `engine_connect`'s answer only when it tells of no older
+  connection than the newest the window has heard of. **Restart engine**
+  on the Start failed screen is `engine_restart`, as everywhere else.
 - The front end reaches the engine through an `EngineTransport` interface
   with two implementations: Tauri commands (desktop, mobile) and WebSocket
   (web UI). No other code differs between the builds (ADR-0008).
