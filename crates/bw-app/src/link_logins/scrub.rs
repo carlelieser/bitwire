@@ -8,9 +8,10 @@
 //! is owed the scrub is tried again at each checkpoint interval and at the
 //! next start; the engine goes on meanwhile, as the login is no more
 //! exposed than it was before the move. A clean exit runs it whenever the
-//! mark is set ([`at_exit`]).
+//! mark is set ([`at_exit`]); once the engine begins to stop, no other
+//! scrub starts or tries again (#676).
 
-use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
@@ -99,6 +100,23 @@ async fn flushed(jobs: &Jobs) -> Result<(), AppError> {
 /// its warning written once.
 pub(crate) async fn settle_or_owe(shared: &Shared) {
     let _settling = shared.logins.settling.lock().await;
+    settled_or_owed(shared).await;
+}
+
+/// As [`settle_or_owe`], for a scrub beside the engine's calls, which runs
+/// only while the engine is not stopping. The stop is read under the lock
+/// the exit's scrub holds for its whole run, so one begun before the stop
+/// is waited out by the exit's, and none starts or tries again after it.
+async fn settle_beside(core: &Core) {
+    let shared = &core.shared;
+    let _settling = shared.logins.settling.lock().await;
+    if !core.is_stopping.load(Ordering::SeqCst) {
+        settled_or_owed(shared).await;
+    }
+}
+
+/// Settles, or owes the scrub, with the lock held.
+async fn settled_or_owed(shared: &Shared) {
     if settle(&shared.jobs).await.is_ok() {
         shared.logins.owed.send_replace(false);
         return;
@@ -111,9 +129,9 @@ pub(crate) async fn settle_or_owe(shared: &Shared) {
 }
 
 /// Tries an owed scrub again; one that fails again stays owed.
-pub(crate) async fn retry(shared: &Shared) {
-    if *shared.logins.owed.borrow() {
-        settle_or_owe(shared).await;
+async fn retry(core: &Core) {
+    if *core.shared.logins.owed.borrow() {
+        settle_beside(core).await;
     }
 }
 
@@ -143,7 +161,7 @@ pub(crate) async fn run(core: Weak<Core>, interval: Duration) {
         let Some(core) = core.upgrade() else {
             return;
         };
-        retry(&core.shared).await;
+        retry(&core).await;
     }
 }
 
@@ -164,7 +182,7 @@ pub(crate) async fn soon(core: Weak<Core>, mut asked: watch::Receiver<()>) {
             return;
         };
         if is_marked(&core.shared.jobs).await {
-            settle_or_owe(&core.shared).await;
+            settle_beside(&core).await;
         }
     }
 }

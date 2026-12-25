@@ -110,8 +110,9 @@ impl Engine {
     /// ends once the job it is removing is gone, and is awaited; then the
     /// wall clock is taken in, so the run's running time to its end counts
     /// toward a reading watched (FEATURES F-3.4). A scrub the store's mark
-    /// says is owed runs, within its checkpoint's retries (ARCHITECTURE
-    /// §7.3).
+    /// says is owed runs, within its checkpoint's retries; from the stop's
+    /// start no other scrub starts or tries again, and one under way is
+    /// waited out first (ARCHITECTURE §7.3).
     pub async fn stop(&self) {
         self.stop_as(Exit::Clean).await;
     }
