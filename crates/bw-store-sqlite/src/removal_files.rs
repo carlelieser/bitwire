@@ -79,7 +79,8 @@ pub fn of_job(connection: &Connection, job: JobId) -> rusqlite::Result<Vec<Remov
             "deleted" => FileState::Deleted,
             _ => return Err(corrupt(STATE, Some(job), "it names no file state")),
         };
-        let path = path_of(&path).ok_or_else(|| corrupt(PATH, Some(job), "it is not a path of this system"))?;
+        let path =
+            path_of(&path).ok_or_else(|| corrupt(PATH, Some(job), "it is not a path of this system"))?;
         Ok(RemovalFile { path, action, state })
     })?;
     rows.collect()
