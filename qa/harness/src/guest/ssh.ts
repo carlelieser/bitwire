@@ -8,6 +8,9 @@ const run = promisify(execFile);
 
 export class GuestCommandError extends Error {}
 
+/** The longest any one guest command may run (A-48): past it the command is stopped and its check is BLOCKED, so it cannot hold vm.lock. */
+const EXEC_BOUND_MS = 120_000;
+
 /** Commands and file copies into the guest over SSH on the host-only forward (ADR-0014). */
 export class Guest {
   private readonly config: GuestConfig;
@@ -18,11 +21,13 @@ export class Guest {
     this.port = port;
   }
 
-  async exec(command: string): Promise<string> {
+  async exec(command: string, boundMs = EXEC_BOUND_MS): Promise<string> {
     try {
-      const { stdout } = await run("ssh", [...this.options("-p"), this.target(), command], { maxBuffer: 64 << 20 });
+      const { stdout } = await run("ssh", [...this.options("-p"), this.target(), command], { maxBuffer: 64 << 20, timeout: boundMs, killSignal: "SIGKILL" });
       return stdout;
     } catch (error) {
+      const isStopped = (error as { killed?: boolean }).killed === true;
+      if (isStopped) throw new GuestCommandError(`guest command still running after ${boundMs} ms, stopped: ${command}`);
       throw new GuestCommandError(`guest command failed: ${command}: ${(error as Error).message}`);
     }
   }
