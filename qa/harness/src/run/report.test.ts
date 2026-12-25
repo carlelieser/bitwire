@@ -42,7 +42,12 @@ describe("the welcome flow skipped at launch", () => {
     expect(report).toContain("- Welcome flow skipped at launch (**Skip setup**, by the harness): QA-ADD-01, QA-RES-01\n");
   });
 
+  it("names a scenario whose launch never showed which screen it was", () => {
+    const report = renderReport(IDENTITY, [{ ...result("QA-APP-22"), undecidedLaunches: 1 }, result("QA-ADD-01", 1)]);
+    expect(report).toContain("within 30 s, and the scenario went on: QA-APP-22\n");
+  });
+
   it("is not mentioned when no launch showed the flow", () => {
-    expect(renderReport(IDENTITY, [result("QA-ADD-01")])).not.toContain("Welcome flow");
+    expect(renderReport(IDENTITY, [result("QA-ADD-01")])).not.toMatch(/Welcome flow|went on/);
   });
 });

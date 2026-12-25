@@ -30,7 +30,7 @@ export async function runScenario(setup: RunSetup, scenario: Scenario): Promise<
   const evidence = await Evidence.open(setup.runDir, scenario.id, hypervisor);
   const record = new Recorder();
   setup.fixtures.reset();
-  const apps = new AppHolder(config, guest, scenario.keepsWelcome === true);
+  const apps = new AppHolder(config, guest, scenario.isAboutWelcome === true);
   const result: ScenarioResult = { id: scenario.id, title: scenario.title, checks: record.checks, isGoalReached: false };
   try {
     await prepareGuest(config, { hypervisor, guest }, setup.buildDir);
@@ -61,6 +61,7 @@ export async function runScenario(setup: RunSetup, scenario: Scenario): Promise<
   }
   await finish({ setup, guest, evidence, apps });
   if (apps.welcomeSkips > 0) result.welcomeSkips = apps.welcomeSkips;
+  if (apps.undecidedLaunches > 0) result.undecidedLaunches = apps.undecidedLaunches;
   return result;
 }
 
@@ -85,15 +86,17 @@ async function finish(parts: { setup: RunSetup; guest: Guest; evidence: Evidence
 export class AppHolder {
   /** How many of this scenario's launches showed the welcome flow and left it by **Skip setup**. */
   welcomeSkips = 0;
+  /** How many of its launches showed neither the flow, the main window nor Start failed within the bound. */
+  undecidedLaunches = 0;
   private session: AppSession | undefined;
   private readonly config: HarnessConfig;
   private readonly guest: Guest;
-  private readonly keepsWelcome: boolean;
+  private readonly isAboutWelcome: boolean;
 
-  constructor(config: HarnessConfig, guest: Guest, keepsWelcome = false) {
+  constructor(config: HarnessConfig, guest: Guest, isAboutWelcome = false) {
     this.config = config;
     this.guest = guest;
-    this.keepsWelcome = keepsWelcome;
+    this.isAboutWelcome = isAboutWelcome;
   }
 
   /** The app's session, launched when there is none; a launch that shows the welcome flow leaves it, unless the scenario keeps it. */
@@ -101,7 +104,10 @@ export class AppHolder {
     if (this.session) return this.session;
     const session = await AppSession.launch(this.config, this.guest);
     this.session = session;
-    if (!this.keepsWelcome && (await skipWelcome(session))) this.welcomeSkips += 1;
+    if (this.isAboutWelcome) return session;
+    const outcome = await skipWelcome(session);
+    if (outcome === "skipped") this.welcomeSkips += 1;
+    if (outcome === "undecided") this.undecidedLaunches += 1;
     return session;
   }
 
