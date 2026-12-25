@@ -13,6 +13,7 @@
 //! neither the sentinel nor the home folder either.
 
 mod endpoint;
+mod policy;
 mod settings;
 mod stage;
 

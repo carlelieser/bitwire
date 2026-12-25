@@ -38,6 +38,7 @@ pub mod sidecar;
 pub mod special_addresses;
 pub mod text;
 pub mod text_bounds;
+pub mod text_position;
 pub mod time;
 pub mod torrent;
 pub mod trusted_time;
