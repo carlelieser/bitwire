@@ -107,7 +107,7 @@ async function runAdd02(context: ScenarioContext): Promise<boolean> {
 
 const ADD3 = {
   asked: spec("2.1", [`${ADD_DIALOG}, messages: "Already in downloads ({state})", segmented **Skip** (default) / **Add again** / **Replace**`, 'P-32: "{state} the State column\'s name for the job\'s state in lowercase, without its detail"'], "row reads \"Already in downloads (completed)\" with Skip selected", "S2"),
-  told: spec("3.2", ['P-32, Add dialog messages, Nothing to add: "Disabled", with "Nothing to add: these links are already in downloads." beside **Download** when every checked row is a skipped duplicate'], "Download disabled, and the line \"Nothing to add: these links are already in downloads.\" beside it", "S3"),
+  told: spec("3.2", [`${ADD_DIALOG}, messages, Nothing to add: "\"Nothing to add: these links are already in downloads.\" when every checked row is a skipped duplicate" … "Disabled"`, 'DESIGN, Field message (P-113): "A button that is unavailable stays focusable, is announced as unavailable, and is described by the message that says why."'], "Download unavailable (disabled, or aria-disabled=\"true\" while focusable), and the line \"Nothing to add: these links are already in downloads.\" beside it", "S3"),
   skipped: spec("3.1", [`${ADD_DIALOG}, messages: "Skipped rows excluded"`], "still one job for the URL; no new file", "S2"),
   again: spec("4.1", [`${F11}: "A URL equal to an existing job's prompts: skip / add again / replace."`], "two jobs; the second file saved under a free name (small (1).bin)", "S2"),
 };
@@ -133,6 +133,12 @@ function downloadButton(app: { browser: WebdriverIO.Browser }) {
   return app.browser.$('[role="alertdialog"]').$('button.bw-button[data-variant="primary"]=Download');
 }
 
+/** Whether Download is unavailable: `disabled`, or `aria-disabled="true"` as DESIGN's focusable unavailable button. */
+async function isDownloadUnavailable(app: { browser: WebdriverIO.Browser }): Promise<boolean> {
+  const button = downloadButton(app);
+  return !(await button.isEnabled()) || (await button.getAttribute("aria-disabled")) === "true";
+}
+
 async function runAdd03(context: ScenarioContext): Promise<boolean> {
   const { record } = context;
   const url = fixtureUrl("FX-SMALL");
@@ -143,9 +149,9 @@ async function runAdd03(context: ScenarioContext): Promise<boolean> {
   const askedShot = await context.evidence.step("step2-duplicate", app);
   const segment = await selectedSegment(app.browser);
   recordDuplicateLine(context, { dialog: second.dialog, segment, evidence: askedShot });
-  const isDownloadOff = !(await downloadButton(app).isEnabled());
+  const isDownloadOff = await isDownloadUnavailable(app);
   const isTold = isDownloadOff && second.dialog.includes(NOTHING_TO_ADD);
-  record.verify(ADD3.told, { isMet: isTold, observed: `Download ${isDownloadOff ? "disabled" : "enabled"}; line ${second.dialog.includes(NOTHING_TO_ADD) ? "shown" : "absent"}\n${second.dialog}`, evidence: askedShot });
+  record.verify(ADD3.told, { isMet: isTold, observed: `Download ${isDownloadOff ? "unavailable" : "available"}; line ${second.dialog.includes(NOTHING_TO_ADD) ? "shown" : "absent"}\n${second.dialog}`, evidence: askedShot });
   if (isDownloadOff) await press(context.hypervisor, ["esc"]);
   else await clickDownload(app, 5_000);
   await waitForGone(app.browser, "#add-inputs", 5_000);
