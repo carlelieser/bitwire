@@ -1,7 +1,7 @@
 //! `bitwire config show` and `get`.
 
 use crate::support::{Running, Setup, pairs, schema};
-use bw_core::api::settings::{KEYS_WITHOUT_DEFAULT, SETTING_KINDS};
+use bw_core::api::settings::{KEYS_WITHOUT_DEFAULT, READ_ONLY_KEYS, SETTING_KINDS};
 use serde_json::{Value, json};
 
 #[tokio::test]
@@ -16,7 +16,7 @@ async fn the_engine_answers_every_key_of_the_kinds_table_and_no_other() {
         .keys()
         .map(String::as_str)
         .collect();
-    answered.retain(|key| !["sources", "policy"].contains(key));
+    answered.retain(|key| !["sources", "policy"].contains(key) && !READ_ONLY_KEYS.contains(key));
     answered.sort_unstable();
     let mut kinds: Vec<&str> = SETTING_KINDS.iter().map(|(key, _)| *key).collect();
     kinds.retain(|key| !KEYS_WITHOUT_DEFAULT.contains(key));
