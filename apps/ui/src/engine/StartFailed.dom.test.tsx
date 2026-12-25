@@ -14,7 +14,7 @@ const shellFinding = (status: UpdateStatus) =>
     onUpdateStatus: () => () => undefined,
   }) as unknown as Shell;
 
-function failureIn(name: "start-failed" | "start-failed-config" | "start-failed-newer" | "start-failed-policy" | "start-failed-foreign-link"): FailedConnection {
+function failureIn(name: "start-failed" | "start-failed-config" | "start-failed-newer" | "start-failed-policy" | "start-failed-foreign-link" | "start-failed-client-file"): FailedConnection {
   const connection = SCENARIOS[name].connection;
   if (connection.kind !== "refused") {
     throw new Error(`${name} refuses the start`);
@@ -49,6 +49,15 @@ describe("the Start failed screen", () => {
 
     expect(screen.getByRole("alert").querySelector(".bw-value")?.textContent).toBe(
       "Bitwire can't use its data folder, /Users/preview/Library/Application Support/Bitwire, because /Users/preview/Library, on the way to it, is a link another user of this computer controls. Choose a folder inside your home folder, or have that link removed.",
+    );
+    expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(["Restart engine"]);
+  });
+
+  it("offers Restart engine for a file the engine left that the window refused while it runs (T1336, #565)", () => {
+    render(() => <StartFailed failure={failureIn("start-failed-client-file")} shell={shellFinding({ kind: "idle" })} onRestart={() => undefined} />);
+
+    expect(screen.getByRole("alert").querySelector(".bw-value")?.textContent).toBe(
+      "Bitwire didn't start because it couldn't make its data folder, /Users/preview/Library/Application Support/Bitwire, private to your account: its rpc.token is refused: it is not a regular file.",
     );
     expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(["Restart engine"]);
   });

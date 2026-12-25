@@ -2,6 +2,7 @@
 //! file (CONTRIBUTING.md, "Tests").
 
 mod cleared_context;
+mod client_files;
 mod closed_home;
 mod conflicts;
 mod content_digest;
@@ -32,4 +33,5 @@ mod start_failures;
 mod start_lines;
 mod support;
 mod unbound_origin;
+mod walk_first;
 mod welcome_upgrade;

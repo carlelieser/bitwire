@@ -116,7 +116,8 @@ async fn a_token_others_may_read_is_refused_by_the_data_folders_sentence() {
         (
             81,
             format!(
-                "error: Bitwire didn't start because it couldn't make its data folder, {}, private to your account: its rpc.token is refused: other users of this computer can open it.\n",
+                "error: Bitwire didn't start because it couldn't make its data folder, {}, private to your account: its rpc.token is refused: other users of this computer can open it.\n\
+                 hint: open Bitwire and choose Restart engine, then try again.\n",
                 data.display()
             )
         )
