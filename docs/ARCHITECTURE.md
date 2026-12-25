@@ -3779,7 +3779,7 @@ except the downloaded file, and any trash item the person makes:
   built from the batch before the row goes, so it still carries the name,
   and no window is left for a crash. It takes no place in the completion
   order. Before the engine serves a read, a start sweep deletes any
-  private row in an end state.
+  private row a previous run left complete.
 - `secure_delete` is on for every connection and FTS5's `secure-delete`
   for `jobs_fts`; a commit that deletes a private row merges the search
   index into one segment, which drops the row's words, and truncates the
