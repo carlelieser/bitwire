@@ -3337,9 +3337,15 @@ deltas rather than full snapshots:
   - `add`'s add key: each row's `key` is 128 bits from the system's
     random source (`getrandom::fill`), made before anything is sent;
     a source that fails ends the command, exit 1, and no weaker key
-    stands in. A `job.add` whose connection is lost before its answer
+    stands in. A `job.add` whose connection dropped before any reply
     is sent once more on a new connection with the same rows and keys,
-    so the engine answers it as the same add (`sameAdd`).
+    so the engine answers it as the same add (`sameAdd`); one that
+    timed out is not sent again, and exits 3. Rows over `MAX_ADD_ROWS`
+    or one message go in several calls, each with its own keys and
+    resend. The lines read every added id by `job.list` with `ids`,
+    past the views the result lists, and a read after the add that
+    fails leaves the command done (exit 0) with a line on stderr.
+    A torrent gate refusal (`data.inputs`) fails those links alone.
   - NDJSON for streaming commands, `get`'s add key, `get` with Ctrl-C,
     `watch`, and `completions` come with those commands.
 - `bitwire config` reads and changes settings through `settings.get`,
