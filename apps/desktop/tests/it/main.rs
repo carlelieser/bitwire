@@ -29,6 +29,7 @@ mod session_calls;
 mod session_events;
 mod set_aside;
 mod settings_page;
+mod setup_state;
 mod shell_settings;
 mod speed_limit;
 mod support;

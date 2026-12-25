@@ -3887,6 +3887,19 @@ deltas rather than full snapshots:
   no `MimeType` line yet, so a file manager does not list Bitwire under
   **Open with** for a type, and Windows registers none (#430); macOS lists
   it for `.txt` with rank `Alternate` (`tauri.macos.conf.json`).
+- The welcome flow and the shell (#401, FEATURES F-5.1): the window tells the
+  shell with `setup_state { open }` when the flow shows (`true`) and when it
+  ends (`false`: Done, Skip setup, or the mark set from elsewhere). The shell
+  holds that state in `setup_state::SetupState`, closed at its start. While
+  it is open the shell keeps, in order, the tray's **Settings…**, the macOS
+  app menu's **Settings…**, an add dialog that would open in a window of its
+  own (the main window hidden, minimized, or gone), and 'show job' and 'show
+  view', and brings the main window forward for each. When the state closes
+  they are carried out in the order they came: Settings opens its window, an
+  add opens as the main window's sheet, and a job or view is told to the
+  main window. A start of the main window's page (a reload or a crash)
+  resets the state to closed and carries out nothing; the window sends
+  `open` again if the flow shows again.
 - Front end (`apps/ui`): TypeScript + SolidJS (fine-grained reactivity keeps
   10k-row updates cheap), virtualized list, Fluent i18n.
 - Strings and direction (DESIGN §2 *Language, formats, and direction*): the
