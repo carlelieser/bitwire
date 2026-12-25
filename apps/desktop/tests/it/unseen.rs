@@ -199,7 +199,10 @@ mod unchecked {
         let written = store.save_if_changed(&ids(&["a"])).unwrap();
 
         assert!(!written);
-        assert_eq!(fs::read_to_string(data_dir.join(FILE_NAME)).unwrap(), "{ not json");
+        assert_eq!(
+            fs::read_to_string(data_dir.join(FILE_NAME)).unwrap(),
+            "{ not json"
+        );
         assert_eq!(fs::read_dir(&data_dir).unwrap().count(), 1);
     }
 

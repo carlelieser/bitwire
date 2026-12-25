@@ -99,7 +99,9 @@ mod planted {
         let planted = dir.path().join("crashes").join(ours(1, 0));
         symlink(&target, &planted).expect("a planted link");
 
-        reports.keep(&report_of(Process::Engine), Timestamp(1)).expect("kept");
+        reports
+            .keep(&report_of(Process::Engine), Timestamp(1))
+            .expect("kept");
 
         assert!(!target.exists(), "written through the link");
         assert!(is_link(&planted), "the link was replaced");

@@ -76,7 +76,10 @@ impl Reports {
         }
         let crashes = CheckedFolder::open(&self.data_dir)?.folder(FOLDER)?;
         let waiting = run.waiting(&self.folder).and_then(Waiting::since);
-        let lock = RunLock::new(std::process::id(), waiting.map_or(start, |since| since.min(start)));
+        let lock = RunLock::new(
+            std::process::id(),
+            waiting.map_or(start, |since| since.min(start)),
+        );
         let file = lock::hold(&crashes, &lock)?;
         run.held.push(Held::new(self.folder.clone(), crashes, lock, file));
         self.write_waiting(&mut run);

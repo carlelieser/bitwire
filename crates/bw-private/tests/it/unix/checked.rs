@@ -72,7 +72,10 @@ fn only_the_users_own_files_are_removed() {
     let folder = checked.remove_file("2-1-0.json");
 
     assert!(link.is_err() && folder.is_err(), "{link:?} {folder:?}");
-    assert!(fs::symlink_metadata(data.path().join("1-1-0.json")).is_ok(), "the link is left");
+    assert!(
+        fs::symlink_metadata(data.path().join("1-1-0.json")).is_ok(),
+        "the link is left"
+    );
     assert!(data.path().join("2-1-0.json").is_dir(), "the folder is left");
     assert_eq!(text_of(&target), "kept");
 }
@@ -84,7 +87,9 @@ fn a_folder_is_never_made_or_opened_through_a_link() {
     symlink(elsewhere.path(), data.path().join("crashes")).expect("a link");
     symlink(&dangling, data.path().join("updates")).expect("a dangling link");
 
-    let linked = checked.folder("crashes").and_then(|crashes| crashes.create_new("x"));
+    let linked = checked
+        .folder("crashes")
+        .and_then(|crashes| crashes.create_new("x"));
     let made = checked.folder("updates");
 
     assert!(linked.is_err() && made.is_err());
@@ -99,7 +104,11 @@ fn a_folder_others_can_write_in_is_never_opened() {
 
     let opened = CheckedFolder::open(data.path());
 
-    assert!(matches!(opened, Err(Refusal::OthersCanChange)), "{:?}", opened.err());
+    assert!(
+        matches!(opened, Err(Refusal::OthersCanChange)),
+        "{:?}",
+        opened.err()
+    );
 }
 
 #[test]

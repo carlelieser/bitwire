@@ -58,7 +58,12 @@ impl Handle {
     }
 
     pub(super) fn open_file(&self, name: &str) -> io::Result<File> {
-        own_file(openat(&self.folder, name, OFlags::RDONLY | AS_ITSELF, Mode::empty())?)
+        own_file(openat(
+            &self.folder,
+            name,
+            OFlags::RDONLY | AS_ITSELF,
+            Mode::empty(),
+        )?)
     }
 
     pub(super) fn exists(&self, name: &str) -> io::Result<bool> {

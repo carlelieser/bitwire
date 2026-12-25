@@ -15,10 +15,10 @@ use std::fs::File;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
-#[cfg(unix)]
-use unix::Handle;
 #[cfg(windows)]
 use crate::windows::checked::Handle;
+#[cfg(unix)]
+use unix::Handle;
 
 use crate::{
     Maker, Native, Object, Refusal, Verdict, decide, is_safe_from, refuse_foreign_link,
