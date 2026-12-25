@@ -6,6 +6,8 @@ mod check;
 mod entries;
 mod long_path;
 mod modes;
+mod private_group;
+mod support;
 #[cfg(unix)]
 mod unix;
 #[cfg(windows)]

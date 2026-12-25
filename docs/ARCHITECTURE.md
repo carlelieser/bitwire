@@ -1965,14 +1965,25 @@ folder others' only when it is the user's own private group, as a umask of
 group, that group is named as the user is, it lists no member but the user
 (read with `getpwuid_r` and `getgrgid_r`; a lookup that fails counts as
 another group), and the folder has no extended access list, which could name
-anyone (A-167, amending A-140). An access list above the data folder is read
-too: on macOS (`acl_get_file` with `ACL_TYPE_EXTENDED`, as `acl_to_text`
+anyone (A-167, amending A-140). On a folder above the data folder that list
+is read only when this rule is what lets the folder pass: its group may write
+and is the user's private group. A folder whose group may not write needs no
+read, as the mask caps every named entry. On Linux the private-group
+acceptance also requires that the folder has no `system.posix_acl_access`
+entry beyond the base three (`user::`, `group::`, `other::`). A volume that
+keeps no lists (`ENOTSUP`) has none; any other failure to read it refuses the
+start with 83, others can change, in the engine and in every client alike
+(#566). On macOS the rule holds for any entry of its extended list. The
+folder's mode is read as the system shows it: on Linux the group bits of a
+folder with a POSIX list are its mask, so a named entry that may write shows
+as the group's write. An access list above the data folder is read too: on
+macOS (`acl_get_file` with `ACL_TYPE_EXTENDED`, as `acl_to_text`
 writes it) an allowing entry for anyone but the user or root with any right
 to change the folder or what it holds (`write`, `append`, `delete`,
 `delete_child`, `writeattr`, `writesecurity`, `chown`, and any right or line
 it cannot read) refuses the start with 83, an inherited entry too; entries
-that only read, list or search, and denying ones, are left. On Linux a POSIX
-access list (`system.posix_acl_access`) is read by its base entries: the
+that only read, list or search, and denying ones, are left. On the data
+folder itself a Linux POSIX access list is read by its base entries: the
 group's bits are the owning group's entry, not the mask, so a named entry
 never hides behind them. Then the folder itself:
 
@@ -2096,8 +2107,6 @@ Known limits:
 - A user's own private group is told by its name and members. Another account
   whose primary group it is, and which so belongs to it without being listed,
   is not seen: that needs every account read, which is not done.
-- On Linux the folders above the data folder are told by their base mode
-  bits; a named entry of a POSIX access list on one of them is not read.
 - A client's walk and its opens are by path: a folder its own owner replaces
   between the walk and the open is not caught (handle-relative opens, as
   above). On Windows the peer check, the client's file check and the working
