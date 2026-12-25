@@ -6,7 +6,7 @@ use std::fmt;
 use bw_core::api::settings::{SettingLayer, variable_of};
 use bw_core::api::{ErrorData, ErrorKind, MAX_FRAME_LEN, RpcError};
 use bw_rpc_client::ClientError;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -25,12 +25,33 @@ pub enum CallFailure {
 }
 
 /// What a window is told of its failed call: the failure, and the generation
-/// of the connection the call was sent on (ARCHITECTURE §10.1).
-#[derive(Clone, Debug, PartialEq, Serialize)]
+/// of the connection the call was sent on (ARCHITECTURE §10.1). A call whose
+/// connection closed is also told `outcome: "unknown"`: the engine may have
+/// done it before the connection went (P-122).
+#[derive(Clone, Debug, PartialEq)]
 pub struct Rejection {
-    #[serde(flatten)]
     pub failure: CallFailure,
     pub generation: u64,
+}
+
+impl Serialize for Rejection {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        #[derive(Serialize)]
+        struct Wire<'a> {
+            #[serde(flatten)]
+            failure: &'a CallFailure,
+            generation: u64,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            outcome: Option<&'static str>,
+        }
+        let unknown = matches!(self.failure, CallFailure::Closed { .. });
+        let wire = Wire {
+            failure: &self.failure,
+            generation: self.generation,
+            outcome: unknown.then_some("unknown"),
+        };
+        wire.serialize(serializer)
+    }
 }
 
 impl CallFailure {

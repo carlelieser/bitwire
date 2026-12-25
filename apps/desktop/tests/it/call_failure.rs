@@ -54,12 +54,32 @@ fn a_window_is_told_the_generation_a_failed_call_was_sent_on_beside_the_failure(
 
     assert_eq!(
         serde_json::to_value(&closed).expect("JSON"),
-        json!({ "kind": "closed", "cause": "broken pipe", "generation": 3 })
+        json!({ "kind": "closed", "cause": "broken pipe", "generation": 3, "outcome": "unknown" })
     );
     assert_eq!(
         serde_json::to_value(&not_connected).expect("JSON"),
         json!({ "kind": "notConnected", "generation": 0 })
     );
+}
+
+/// P-122: the engine may have done a call whose connection closed, so the
+/// window says it can't tell; a refusal, or a call never sent, is known.
+#[test]
+fn a_window_is_told_the_outcome_is_unknown_only_of_a_call_whose_connection_closed() {
+    let outcome = |failure: CallFailure| {
+        let rejection = Rejection { failure, generation: 1 };
+        serde_json::to_value(&rejection).expect("JSON")["outcome"].clone()
+    };
+    let refused = RpcError {
+        code: ErrorKind::NotFound.code(),
+        message: "No job has that id.".to_owned(),
+        data: serde_json::Value::Null,
+    };
+
+    assert_eq!(outcome(CallFailure::Closed { cause: "reset".to_owned() }), json!("unknown"));
+    assert_eq!(outcome(CallFailure::Engine { error: refused }), serde_json::Value::Null);
+    assert_eq!(outcome(CallFailure::NotConnected), serde_json::Value::Null);
+    assert_eq!(outcome(CallFailure::TooLarge { bytes: 2, limit: 1 }), serde_json::Value::Null);
 }
 
 /// The window words these the same way: apps/ui/src/engine/errors.test.ts.
