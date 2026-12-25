@@ -1,7 +1,7 @@
 // The settings of a data folder nobody has set up: the welcome flow shows.
 
 import type { SettingSource, SettingsView } from "../engine/rpc.gen";
-import { SETTING_DEFAULTS, type SettingsKey } from "./settings";
+import { sampleSettings, SETTING_DEFAULTS, type SettingsKey } from "./settings";
 
 const DEFAULT_SOURCE: SettingSource = { layer: "default" };
 const POLICY_SOURCE: SettingSource = { layer: "policy", origin: "/etc/bitwire/policy.toml" };
@@ -23,4 +23,15 @@ export function firstRunPolicySettings(): SettingsView {
 export function firstRunPolicyMarkSettings(): SettingsView {
   const settings = firstRunSettings();
   return { ...settings, sources: { ...settings.sources, "welcome.version": POLICY_SOURCE } };
+}
+
+/** The folder a person who has been through the flow chose. */
+export const RERUN_FOLDER = "/Volumes/Archive/Downloads";
+
+/** A data folder the flow has been through: the person chose another folder and sorting by category. */
+export function finishedSettings(): SettingsView {
+  const settings = sampleSettings();
+  const stored: SettingSource = { layer: "stored" };
+  const changed = { "storage.default_dir": RERUN_FOLDER, "storage.sort_by_category": true } as const;
+  return { ...settings, ...changed, sources: { ...settings.sources, "storage.default_dir": stored, "storage.sort_by_category": stored } };
 }
