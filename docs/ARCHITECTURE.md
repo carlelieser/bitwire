@@ -4115,8 +4115,8 @@ deltas rather than full snapshots:
     window stays as it was and says the engine still runs. A restart
     pressed while one is under way does nothing but answer with the
     session it leaves.
-  - Restart to update with nothing to install (no update kept, or a damaged
-    one) stops nothing and keeps the session.
+  - Restart to update with nothing to install (no update kept, a damaged
+    one, or one no newer than the app) stops nothing and keeps the session.
   - The events stream ending alone ends nothing: the shell opens it again on
     the same session, at once and then after 1, 2 and 4 s, as a window
     reconnects, then sends the windows `events.resync` with `seq: 0`
@@ -5053,7 +5053,11 @@ signed with the project's Ed25519 (minisign-format) key and unsigned or
 mis-signed updates are refused. An update is applied on the next app start or
 after the user confirms: the shell calls `engine.shutdown`, the engine
 checkpoints and exits, files are replaced, and jobs resume from their
-checkpoints. Headless installs update through their package manager or image
+checkpoints. One check or install runs at a time, holding the shell's updates
+turn; whoever also takes the session lock takes the turn first. Connecting
+installs a kept update only when it gets the turn at once: while a check is
+saving a package or an install runs, it leaves the kept update alone and
+connects without waiting (#461). Headless installs update through their package manager or image
 tag. Clients of a different version keep working through `api.hello`
 negotiation.
 

@@ -6,9 +6,8 @@ mod kept;
 pub mod progress;
 pub mod release;
 
-pub use kept::{Installation, Kept, KeptPackage, Taken};
+pub use kept::{Installation, Kept, KeptPackage, Taken, install_kept, install_taken, take_checked};
 
-use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -58,8 +57,20 @@ pub enum Status {
 pub struct Updates {
     status: Mutex<Status>,
     last: Mutex<Option<Check>>,
-    /// Held by the one check or install that may run.
+    /// Held by the one check or install that may run. Whoever takes both
+    /// takes this first and the session lock second, so neither waits for
+    /// the other while holding it (#461).
     turn: tokio::sync::Mutex<()>,
+}
+
+/// The updates turn, held until it is dropped.
+pub type Turn<'a> = tokio::sync::MutexGuard<'a, ()>;
+
+impl Updates {
+    /// The turn, unless a check or an install holds it.
+    pub fn try_turn(&self) -> Option<Turn<'_>> {
+        self.turn.try_lock().ok()
+    }
 }
 
 /// A finished check.
@@ -127,10 +138,11 @@ pub async fn update_install(app: AppHandle) -> Result<(), String> {
 /// **Restart to update** with the update `kept` keeps.
 pub async fn install<R: Runtime>(app: &AppHandle<R>, kept: &impl Kept<R>) -> Result<(), String> {
     let updates = app.state::<Updates>();
+    // The updates turn, then the session in `update_from` (`Updates::turn`).
     let _turn = updates.turn.lock().await;
     match session::update_from(app, kept).await {
         Installation::Installed => Ok(()),
-        Installation::NothingKept => {
+        Installation::NothingKept | Installation::NotNewer => {
             forget_ready(app);
             Ok(())
         }
@@ -139,68 +151,14 @@ pub async fn install<R: Runtime>(app: &AppHandle<R>, kept: &impl Kept<R>) -> Res
     }
 }
 
-/// Nothing is ready when nothing was kept, so **Restart to update** gives
-/// way to **Check now**; any other status is still true and stays.
+/// Nothing is ready when nothing, or nothing newer, was kept, so **Restart
+/// to update** gives way to **Check now**; any other status is still true
+/// and stays, Failed above all (P-147, P-154).
 fn forget_ready<R: Runtime>(app: &AppHandle<R>) {
     let is_ready = matches!(*lock(&app.state::<Updates>().status), Status::Ready { .. });
     if is_ready {
         set(app, Status::Idle);
     }
-}
-
-/// Installs the update kept from an earlier check beside the engine's data
-/// in `data_dir`, then starts the app again. Returns when there was none,
-/// or it failed. The engine must have no session with this app.
-pub async fn install_kept<R: Runtime>(app: &AppHandle<R>, data_dir: &Path) -> Result<(), String> {
-    match take_kept(app, data_dir)? {
-        Some(package) => {
-            link::stop(data_dir).await.map_err(|cause| failed(app, cause))?;
-            install_taken(app, package).await
-        }
-        None => Ok(()),
-    }
-}
-
-/// Takes the update kept from an earlier check beside the engine's data in
-/// `data_dir` out of its folder; `None` when there is none, or it is
-/// damaged, or it is no newer than this app. Nothing is stopped. In a data
-/// folder that is not there yet, or does not pass the shell's own check,
-/// nothing is read or removed (A-160 S-1).
-pub fn take_kept<R: Runtime>(app: &AppHandle<R>, data_dir: &Path) -> Result<Option<Package>, String> {
-    Ok(match take_checked(app, data_dir)? {
-        Taken::Package(package) => Some(package),
-        Taken::Nothing | Taken::Damaged => None,
-    })
-}
-
-/// As [`take_kept`], telling an update that was kept and failed its check
-/// from none kept.
-pub fn take_checked<R: Runtime>(app: &AppHandle<R>, data_dir: &Path) -> Result<Taken<Package>, String> {
-    let Ok(data) = CheckedFolder::open(data_dir) else {
-        return Ok(Taken::Nothing);
-    };
-    let is_kept = release::is_kept(&data);
-    let package = Package::restore(app, &data);
-    // One try only: a package that fails must not do so on every start.
-    release::discard(&data).map_err(|error| cannot_keep(&error))?;
-    Ok(match package {
-        Some(package) => Taken::Package(package),
-        None if is_kept => Taken::Damaged,
-        None => Taken::Nothing,
-    })
-}
-
-/// Installs `package`, then starts the app again; returns only when it
-/// failed. The engine must have stopped first, so its files can change and
-/// its jobs resume from their checkpoints.
-pub async fn install_taken<R: Runtime>(app: &AppHandle<R>, package: Package) -> Result<(), String> {
-    // It unpacks, and may wait for the user to allow it.
-    let installed = tauri::async_runtime::spawn_blocking(move || package.install())
-        .await
-        .map_err(|error| format!("The update failed: {error}."))
-        .and_then(|unpacked| unpacked);
-    installed.map_err(|cause| failed(app, cause))?;
-    app.restart()
 }
 
 /// Shows that the install failed for `cause`, and gives `cause` back.
@@ -211,8 +169,9 @@ pub fn failed<R: Runtime>(app: &AppHandle<R>, cause: String) -> String {
 
 async fn check(app: &AppHandle, channel: UpdateChannel) {
     let updates = app.state::<Updates>();
-    // Another check or an install has the answer soon.
-    let Ok(_turn) = updates.turn.try_lock() else {
+    // The updates turn alone, never the session (`Updates::turn`). Another
+    // check or an install has the answer soon.
+    let Some(_turn) = updates.try_turn() else {
         return;
     };
     set(app, Status::Checking);
@@ -246,7 +205,7 @@ async fn fetch(app: &AppHandle, channel: UpdateChannel) -> Result<Option<String>
         return Ok(None);
     };
     let version = update.version.clone();
-    if Package::restore(app, &data).is_some_and(|kept| kept.version() == version) {
+    if Package::restore(app, &data).is_ok_and(|kept| kept.version() == version) {
         return Ok(Some(version));
     }
     drop(data);

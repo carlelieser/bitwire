@@ -64,7 +64,8 @@ pub async fn restart<R: Runtime>(app: &AppHandle<R>) -> Result<SessionInfo, Fail
 
 /// Installs the update that is ready and starts the app again. Comes back
 /// only when that failed, with the engine running again, or when there was
-/// no update to install or it was damaged. With nothing to install the
+/// no update to install or it was damaged or no newer than this app. With
+/// nothing to install the
 /// session stays; a stop that fails keeps it as a restart's does.
 pub async fn update<R: Runtime>(app: &AppHandle<R>) -> Installation {
     update_from(app, &KeptPackage).await
@@ -102,6 +103,7 @@ fn taken<R: Runtime, K: Kept<R>>(
         Taken::Package(package) => Ok(package),
         Taken::Nothing => Err(Installation::NothingKept),
         Taken::Damaged => Err(Installation::Damaged),
+        Taken::NotNewer => Err(Installation::NotNewer),
     }
 }
 

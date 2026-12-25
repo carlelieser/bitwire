@@ -10,6 +10,7 @@ mod added;
 mod count;
 mod defaults_guard;
 mod installing;
+mod kept_turn;
 mod limits;
 mod limits_paused;
 mod logged_lines;

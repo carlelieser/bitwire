@@ -81,20 +81,20 @@ impl Package {
     }
 
     /// The package kept in [`FOLDER`] of the data folder the shell checked,
-    /// `data`, read only through it: `None` when there is none, or it is
-    /// damaged, or no newer than this app, or a file in it is not a file of
-    /// the user's, a link, a pipe or a device included, which is never
-    /// read (A-160 S-1).
-    pub fn restore<R: Runtime>(app: &AppHandle<R>, data: &CheckedFolder) -> Option<Self> {
-        let folder = data.open_folder(FOLDER).ok()?;
-        let release = folder.read(RELEASE_FILE).ok()?;
-        let release = serde_json::from_slice(&release).ok()?;
-        let bytes = folder.read(PACKAGE_FILE).ok()?;
+    /// `data`, read only through it. [`NotRestored::Unusable`] when there is
+    /// none, or it is damaged, or a file in it is not a file of the user's,
+    /// a link, a pipe or a device included, which is never read (A-160
+    /// S-1).
+    pub fn restore<R: Runtime>(app: &AppHandle<R>, data: &CheckedFolder) -> Result<Self, NotRestored> {
+        let (release, bytes) = read_kept(data).ok_or(NotRestored::Unusable)?;
         // Any channel will do: a kept release is not looked up again.
-        let updater = updater(app, UpdateChannel::Stable).ok()?;
-        let update = updater.restore_update(release).ok()??;
-        update.verify(&bytes).ok()?;
-        Some(Self { update, bytes })
+        let updater = updater(app, UpdateChannel::Stable).map_err(|_| NotRestored::Unusable)?;
+        let update = updater
+            .restore_update(release)
+            .map_err(|_| NotRestored::Unusable)?;
+        let update = update.ok_or(NotRestored::NotNewer)?;
+        update.verify(&bytes).map_err(|_| NotRestored::Unusable)?;
+        Ok(Self { update, bytes })
     }
 
     /// Replaces the installed app. On Windows the installer takes over and
@@ -102,6 +102,23 @@ impl Package {
     pub fn install(&self) -> Result<(), String> {
         self.update.install(&self.bytes).map_err(|error| explain(&error))
     }
+}
+
+/// Why [`Package::restore`] gave no package.
+#[derive(Debug, PartialEq, Eq)]
+pub enum NotRestored {
+    /// None is kept, or the one kept fails its check.
+    Unusable,
+    /// The one kept is no newer than this app: not needed.
+    NotNewer,
+}
+
+/// The kept feed entry and package, when both read as such.
+fn read_kept(data: &CheckedFolder) -> Option<(Value, Vec<u8>)> {
+    let folder = data.open_folder(FOLDER).ok()?;
+    let release = serde_json::from_slice(&folder.read(RELEASE_FILE).ok()?).ok()?;
+    let bytes = folder.read(PACKAGE_FILE).ok()?;
+    Some((release, bytes))
 }
 
 /// A new file `name` in `folder` holding `bytes`; refused when anything has
