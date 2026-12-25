@@ -177,7 +177,7 @@
   "src/settings/categories/model.ts": 3,
   "src/settings/categories/problems.ts": 7,
   "src/settings/categories/restore.ts": 5,
-  "src/settings/categories/rules.ts": 5,
+  "src/settings/categories/rules.ts": 4,
   "src/settings/categories/sheetProblems.ts": 1,
   "src/settings/durations.ts": 3,
   "src/settings/hosts.ts": 7,
