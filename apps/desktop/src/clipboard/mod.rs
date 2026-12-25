@@ -57,8 +57,9 @@ struct Heard {
 /// What the monitor watches for under `settings`; `None` while it is off.
 pub fn watched_of(settings: &SettingsView) -> Option<Vec<String>> {
     settings
-        .clipboard_enabled
-        .then(|| settings.clipboard_extensions.clone())
+        .clipboard
+        .enabled
+        .then(|| settings.clipboard.extensions.clone())
 }
 
 impl Watching {

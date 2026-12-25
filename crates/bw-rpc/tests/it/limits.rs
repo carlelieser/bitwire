@@ -142,5 +142,5 @@ async fn a_settings_view_without_presets_reads_as_none() {
 
     let view: SettingsView = serde_json::from_value(shown).expect("reads without presets");
 
-    assert!(view.limit_presets.is_empty());
+    assert!(view.limits.presets.is_empty());
 }
