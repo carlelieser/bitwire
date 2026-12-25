@@ -145,6 +145,7 @@ mod tests {
         let failures = [
             CallFailure::Closed {
                 cause: SENTINEL.to_owned(),
+                sent: true,
             },
             CallFailure::BadReply {
                 cause: SENTINEL.to_owned(),

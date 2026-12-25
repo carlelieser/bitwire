@@ -10,6 +10,8 @@ export interface ToastSpec {
   message: string;
   /** At most one (DESIGN §4.3). */
   action?: { label: string; onClick: () => void };
+  /** A warning, as an action the engine may or may not have done (P-122); plain otherwise. */
+  severity?: "warning";
 }
 
 export interface Toast extends ToastSpec {

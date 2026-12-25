@@ -36,6 +36,9 @@ export const refusalAt = (path: string) => new EngineError({ code: 1104, message
 /** The call never reached the engine. */
 export const away = () => new LinkError({ kind: "notConnected" });
 
+/** The connection the call was sent on closed; `isStale` once the window has heard of a newer one. */
+export const closedOn = (generation: number, isStale: boolean) => new LinkError({ kind: "closed", cause: "early eof" }, { generation, isStale });
+
 export function gatedEngine() {
   const asked: Asked[] = [];
   const adds: HeldAdd[] = [];
@@ -65,18 +68,28 @@ export function gatedEngine() {
   return { api, asked, adds, inputs: () => asked.map((call) => call.params.inputs) };
 }
 
-/** A transport that says what the engine says, when a test tells it to. */
+/** A transport that says what the engine says, when a test tells it to, on connection 1 until it reconnects. */
 export function talkingTransport() {
   const listeners = new Set<(notification: EngineNotification) => void>();
   const watchers = new Set<(change: EngineChange) => void>();
-  const transport: Pick<EngineTransport, "listen" | "watch"> = {
+  let generation = 1;
+  const transport: Pick<EngineTransport, "listen" | "watch" | "generation"> = {
     listen: (listener) => (listeners.add(listener), () => void listeners.delete(listener)),
     watch: (watcher) => (watchers.add(watcher), () => void watchers.delete(watcher)),
+    generation: () => generation,
   };
+  const say = (method: string) => listeners.forEach((listener) => listener({ method, params: {} }));
+  const change = (change: EngineChange) => watchers.forEach((watcher) => watcher(change));
   return {
     transport,
-    say: (method: string) => listeners.forEach((listener) => listener({ method, params: {} })),
-    change: (change: EngineChange) => watchers.forEach((watcher) => watcher(change)),
+    say,
+    change,
+    /** The shell opened the next connection: the window hears it, then the resync it brings. */
+    reconnect: () => {
+      generation += 1;
+      change({ kind: "connected", info: { engine: "x", apiVersion: 1, dataDir: "/", methods: [], generation } });
+      say("events.resync");
+    },
     count: () => listeners.size + watchers.size,
   };
 }

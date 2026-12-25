@@ -14,16 +14,19 @@ mod show;
 pub mod text;
 pub mod unseen;
 
+use std::future::Future;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
 
 use bw_core::api::Request;
 use bw_core::api::job::JobView;
+use bw_core::ports::ClockPort;
 use tauri::{AppHandle, Manager, Runtime};
 use tokio::sync::{Notify, watch};
 
 use crate::call_failure::CallFailure;
+use crate::link::TokioClock;
 use crate::logged::{self, Why};
 use crate::{link, session, window};
 pub use act::{choose, on_menu};
@@ -35,8 +38,8 @@ use limits::Limits;
 const REFRESH: Duration = Duration::from_secs(1);
 /// "12 min ago" goes stale even when nothing happens.
 const AGING: Duration = Duration::from_secs(30);
-/// Before reading the jobs again after that failed.
-const RETRY: Duration = Duration::from_secs(5);
+/// Before reading the jobs again after that failed, or its stream ended.
+pub const RETRY: Duration = Duration::from_secs(5);
 
 pub struct Tray {
     known: Mutex<Known>,
@@ -228,9 +231,20 @@ fn unix_now() -> i64 {
 /// Follows the engine's jobs, on connections of its own so that it never
 /// holds up the windows. Ends when the task is aborted.
 pub async fn follow<R: Runtime>(app: AppHandle<R>, data_dir: PathBuf) {
-    while let Err((what, why)) = follow_once(&app, &data_dir).await {
-        logged::failed(what, why);
-        tokio::time::sleep(RETRY).await;
+    again_and_again(|| follow_once(&app, &data_dir), &TokioClock).await;
+}
+
+/// Runs `once` again [`RETRY`] after each end: a failure, which is logged,
+/// or its stream ending, which may have missed events (A-2). Never ends.
+pub async fn again_and_again<F>(mut once: impl FnMut() -> F, clock: &dyn ClockPort)
+where
+    F: Future<Output = Result<(), Failed>>,
+{
+    loop {
+        if let Err((what, why)) = once().await {
+            logged::failed(what, why);
+        }
+        clock.sleep(RETRY).await;
     }
 }
 
@@ -241,7 +255,7 @@ const JOBS_UNREAD: &str = "the tray can't load the downloads";
 const SETTINGS_UNREAD: &str = "the tray can't read the engine's settings";
 
 /// The step that failed, and why.
-type Failed = (&'static str, Why);
+pub type Failed = (&'static str, Why);
 
 fn failed(what: &'static str) -> impl FnOnce(CallFailure) -> Failed {
     move |failure| (what, Why::from(&failure))

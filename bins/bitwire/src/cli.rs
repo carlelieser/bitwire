@@ -48,6 +48,12 @@ pub enum Color {
 
 #[derive(Debug, Subcommand)]
 pub enum Command {
+    /// Add downloads
+    #[command(
+        long_about = "Add downloads.\n\nEach link becomes a download in the queue. A link already in downloads is skipped, unless --on-duplicate says to add it again or replace it.",
+        after_help = "Examples:\n  bitwire add https://example.com/big.iso --dir ~/iso --queue night\n  bitwire add https://example.com/a.zip https://example.com/b.zip --on-duplicate add"
+    )]
+    Add(AddArgs),
     /// List downloads
     #[command(
         after_help = "Examples:\n  bitwire ls --state downloading\n  bitwire ls --all --queue night --json"
@@ -115,6 +121,33 @@ pub enum ConfigCommand {
         after_help = "Examples:\n  bitwire config reset connections.per_job\n  bitwire config reset"
     )]
     Reset { keys: Vec<String> },
+}
+
+#[derive(Debug, Args)]
+pub struct AddArgs {
+    /// Links to download
+    #[arg(required = true, value_name = "LINK")]
+    pub links: Vec<String>,
+    /// Save into this folder, instead of the queue's or the default one
+    #[arg(long, value_name = "PATH")]
+    pub dir: Option<PathBuf>,
+    /// The file's checksum, as algorithm:hex or bare hex, checked when it is done; one link only
+    #[arg(long, value_name = "CHECKSUM")]
+    pub checksum: Option<String>,
+    /// Add them to this queue, by name
+    #[arg(long, value_name = "NAME")]
+    pub queue: Option<String>,
+    /// What to do with a link already in downloads; skip when left out
+    #[arg(long, value_enum, value_name = "WHAT")]
+    pub on_duplicate: Option<Duplicate>,
+}
+
+/// `--on-duplicate`: what `job.add` does with a link a download has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum Duplicate {
+    Skip,
+    Add,
+    Replace,
 }
 
 #[derive(Debug, Args)]
