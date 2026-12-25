@@ -30,6 +30,8 @@ interface Held {
   method: "jobRemove" | "jobRetry";
   confirm: string;
   busy: string;
+  /** The safe button, when it is not "Keep". */
+  keep?: string;
   /** Opens the question over a finished download. */
   open: (api: EngineApi, table: JobTable, focusList: () => void) => Promise<void>;
 }
@@ -43,6 +45,18 @@ const HELD: Record<string, Held> = {
       const removal = createRemoval(api, table);
       render(() => <RemoveDialog removal={removal} sizeBase={1000} focusList={focusList} />);
       removal.ask([finished(table).id]);
+      await flush();
+    },
+  },
+  "Cancel": {
+    method: "jobRemove",
+    confirm: "Cancel download",
+    busy: "Canceling…",
+    keep: "Keep downloading",
+    open: async (api, table, focusList) => {
+      const removal = createRemoval(api, table);
+      render(() => <RemoveDialog removal={removal} sizeBase={1000} focusList={focusList} />);
+      removal.ask([unfinished(table).id]);
       await flush();
     },
   },
@@ -63,6 +77,14 @@ function finished(table: JobTable): JobView {
   const job = table.ids().map((id) => table.row(id)?.job).find((candidate) => candidate?.state === "complete");
   if (job === undefined) {
     throw new Error("The scenario has no finished download.");
+  }
+  return job;
+}
+
+function unfinished(table: JobTable): JobView {
+  const job = table.ids().map((id) => table.row(id)?.job).find((candidate) => candidate?.state === "active");
+  if (job === undefined) {
+    throw new Error("The scenario has no running download.");
   }
   return job;
 }
@@ -95,7 +117,7 @@ describe.each(Object.keys(HELD))("%s, while the engine is asked", (name) => {
     expect(dialog()).not.toBeNull();
     expect(document.activeElement).toBe(busy);
     expect(busy.getAttribute("aria-busy")).toBe("true");
-    expect(button("Keep").disabled).toBe(true);
+    expect(button(held.keep ?? "Keep").disabled).toBe(true);
     await user.click(busy);
     expect(calls.asked).toHaveLength(1);
   });
@@ -125,7 +147,7 @@ describe.each(Object.keys(HELD))("%s, while the engine is asked", (name) => {
     await flush();
 
     expect(within(screen.getByRole("alertdialog")).getByRole("alert").textContent).toContain("The engine left.");
-    expect(document.activeElement).toBe(button("Keep"));
+    expect(document.activeElement).toBe(button(held.keep ?? "Keep"));
     expect(button(held.confirm).getAttribute("aria-busy")).not.toBe("true");
     await user.click(button(held.confirm));
     expect(calls.asked).toHaveLength(2);

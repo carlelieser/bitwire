@@ -13,6 +13,11 @@ export async function afterTypedAhead(): Promise<void> {
   await vi.advanceTimersByTimeAsync(250);
 }
 
+/** Lets a dialog that just closed give the page back to the accessibility tree: the dialog library clears `aria-hidden` in a timeout and an animation frame, which a test that advanced the clock past the opening has not run yet. */
+export async function settleDialogClose(): Promise<void> {
+  await vi.advanceTimersByTimeAsync(50);
+}
+
 /** Its pauses between actions run on the fake clock; call after the setup file's `useFakeTimers`. */
 export function person(): UserEvent {
   return userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });

@@ -7,6 +7,7 @@ import { render, screen, within } from "@solidjs/testing-library";
 import { createRoot } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { LinkError } from "../engine/errors";
 import { EngineApi } from "../engine/rpc.gen";
 import { FakeEngine } from "../preview/engine";
 import { sampleQueues } from "../preview/queues";
@@ -86,6 +87,18 @@ describe("Delete queue, while the engine is asked", () => {
 
     expect(dialog()).toBeNull();
     expect(document.activeElement).toBe(defaultQueue);
+  });
+
+  it("names the queue in a warning when the connection closed before the engine answered (P-150)", async () => {
+    const { calls } = await pressed();
+
+    calls.refuse(0, new LinkError({ kind: "closed", cause: "reset", outcome: "unknown" }, { generation: 1, isStale: false }));
+    await flush();
+
+    const status = within(screen.getByRole("alertdialog")).getByRole("status");
+    expect(status.textContent).toBe("Bitwire lost its connection to the engine before hearing back, so the queue Work may or may not have been deleted. Check it once Bitwire reconnects.");
+    expect(status.closest("[data-severity]")?.getAttribute("data-severity")).toBe("warning");
+    expect(document.activeElement).toBe(button("Keep"));
   });
 
   it("shows a refusal inside, with the focus on Keep, and can be pressed again", async () => {

@@ -15,17 +15,27 @@ pub fn is_network_location(text: &str, drives: &dyn DrivesPort) -> bool {
 }
 
 /// The last component of a file on another host, as the person gave it:
-/// never the host, the share, or a folder. `None` when `text` is no network
-/// location, is a device, or names no file (`\\server\share`).
+/// never a folder; the host only for a `file:` link with no path segment.
+/// `None` when `text` is no network location, is a device, or names no file
+/// (`\\server\share`).
 pub fn network_file_name(text: &str, drives: &dyn DrivesPort) -> Option<String> {
     if !is_network_location(text, drives) {
         return None;
     }
-    let below_root = match Url::parse(text) {
-        Ok(url) if url.scheme() == "file" => below_url_root(&url)?,
-        _ => below_path_root(text)?,
-    };
-    below_root.into_iter().last()
+    match Url::parse(text) {
+        Ok(url) if url.scheme() == "file" => {
+            let last = below_url_root(&url)?.into_iter().last();
+            last.or_else(|| other_host(&url))
+        }
+        _ => below_path_root(text)?.into_iter().last(),
+    }
+}
+
+/// The host of a `file:` link with no path segment, which names it instead.
+fn other_host(url: &Url) -> Option<String> {
+    is_other_host(url)
+        .then(|| url.host_str().map(str::to_owned))
+        .flatten()
 }
 
 fn is_other_host(url: &Url) -> bool {

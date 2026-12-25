@@ -154,6 +154,24 @@ impl CredentialPort for Keychain {
             Err(error) => Err(failure(reference, &error)),
         }
     }
+
+    /// Deletes the entry under this keychain's service with exactly this
+    /// name; an entry that is not there is no failure.
+    async fn delete(&self, reference: &CredentialRef) -> Result<(), CredentialError> {
+        let delete = self.on_entry(reference, |entry| match entry.delete_credential() {
+            Ok(()) | Err(Error::NoEntry) => Ok(()),
+            Err(error) => Err(error),
+        });
+        let (sender, deleted) = oneshot::channel();
+        let call = move || {
+            let _ = sender.send(delete());
+        };
+        if !self.worker.queue(Box::new(call)) {
+            return Err(gone(reference));
+        }
+        let deleted = deleted.await.map_err(|_| gone(reference))?;
+        deleted.map_err(|error| failure(reference, &error))
+    }
 }
 
 /// `error` as the port reports it: what unlocking the store would not fix

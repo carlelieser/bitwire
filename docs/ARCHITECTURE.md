@@ -331,7 +331,21 @@ engines make one key at once. When the key the setting names is not in
 the keychain, or there is no setting, sealing makes a key under a fresh id
 and points the setting at it; the keychain call creates only, failing
 when an entry of that name exists, so no key ever replaces another, and a
-keychain that wrongly reports no key costs only a second key. Opening a
+keychain that wrongly reports no key costs only a second key. Every
+keychain call has 10 s on the engine clock to answer; one that does not
+fails as the store being unavailable (`credentials_unavailable`) and is
+never retried by itself (#554). A new key's id is first committed as the
+engine mark `contexts.key_pending`; the create runs under that deadline,
+and only once it answers Ok does one commit point `contexts.key_id` at the
+id and clear the mark, so a create that fails or times out leaves no row
+naming its key. A key it may still have stored is deleted, by its exact
+name under the service `Bitwire` and never by pattern, at the next start
+(inside the start pass's 10 s credential deadline, before any create) and
+before any later create in the same run. A delete that succeeds clears the
+mark; one that fails keeps it, warns of nothing, and is tried again then,
+and while it is kept no new key is created, so the mark never loses an
+id. A mark that names the key `contexts.key_id` names is cleared and its
+key never deleted. Opening a
 context never makes a key; a row whose key is missing fails alone.
 An engine that never stores a context never reaches the keychain.
 Keychain calls run one at a time on a thread of their own, and fetches of
@@ -1771,7 +1785,7 @@ implementations where available.
 | `plugins`       | Installed plugins (PLUGINS §8) from schema v20: the manifest and `.bwx` package as installed, its digest, whether its signature was verified, why it is disabled (`user`, `faults`, `failed`; none while enabled), granted capabilities, settings (JSON), and, from schema v21, `kv_bytes`, the running total of its `plugin_kv` rows. Listing plugins never reads the package column. Schema v1's placeholder, which no engine wrote, is replaced |
 | `plugin_kv`     | Per-plugin key-value store (PLUGINS §3.2, §6 `kv`): bytes per key, with an optional expiry; deleted with its plugin. An expired key reads as absent and counts for nothing; a write drops the plugin's expired keys and checks its quota (key bytes, value bytes and 64 bytes per row of its live keys) against `plugins.kv_bytes`, which it keeps, in one transaction, and a refused write still drops them, so instances writing at once cannot overrun it and no write reads the plugin's other rows; expired keys are found through `plugin_kv_by_expiry` |
 | `tokens`        | Remote access tokens (SHA-256 hashes, scope, label)   |
-| `settings`      | Key/value settings with schema version; also the engine's own marks (`queues.default`, `contexts.key_id`, `history.started`, `history.seen`, `history.highest`, `history.pending`, `history.read`, `history.ageing`, `history.completions`, `capture.connected`, `credentials.scrub_owed`), which the store lists as `ENGINE_MARKS`; `credentials.scrub_owed` is written in the transaction of every commit that erases a sealed request context, a link login's move included, and cleared only by the engine's scrub, in a commit of its own, once the store's files and its backups are scrubbed (§7.3, §8.1), so it needs no migration; a test that drives a first start, a download with a request context, a browser connection and a stop fails when the engine writes a key that is neither a setting nor listed there, and another when a listed key is a setting; `capture.connected` holds a JSON map from each browser whose extension has connected to this engine (`chrome`, `edge`, `brave`, `vivaldi`, `opera`, `chromium`, `firefox`, or `other` for any it does not name) to `{ lastAt, extensionId }`: the wall time of its last connection, and the extension id the browser gave (a Chromium extension's 32 letters `a` to `p`, or a Firefox add-on's id as Firefox takes one: a GUID in braces, or `name@domain` of letters, digits, `-`, `.`, and `_`, at most 80 characters; any other is refused and not quoted back); it keeps at most 16 entries, dropping the one with the oldest `lastAt`, for the welcome flow's browser step (FEATURES F-5.1), and one the store cannot read counts as none, which the engine log reports at each read, until the next connection rewrites it; schema v26 gives a data folder that already holds a job, a setting row whose key is none of the marks the engine writes whatever the person does (`queues.default`, `history.seen`, `history.highest`, `history.pending`, `history.read`, `history.ageing`, `history.completions`; so `history.started`, `contexts.key_id` and `capture.connected`, which mark a download once added, a request context sealed for one and a browser's extension connected, count as use), a queue other than the default one `queues.default` names, or an installed plugin `welcome.version` 1, so no one who used Bitwire before sees the welcome flow, and a new data folder keeps the key absent; that list of marks is frozen with the migration (`ENGINE_MARKS_AT_V26`), and a later mark grows `ENGINE_MARKS` only; a start that cannot read `history.read` counts as one behind the last reading (FEATURES F-3.4); a start that cannot read `history.highest` rebuilds it from the latest of `history.seen`, the time `history.ageing` holds, and the latest `ageing_at` of a complete job, writes it back, and reports it in the engine log, so the floor is never lowered past what the store still shows was believed |
+| `settings`      | Key/value settings with schema version; also the engine's own marks (`queues.default`, `contexts.key_id`, `contexts.key_pending`, `history.started`, `history.seen`, `history.highest`, `history.pending`, `history.read`, `history.ageing`, `history.completions`, `capture.connected`, `credentials.scrub_owed`), which the store lists as `ENGINE_MARKS`; `credentials.scrub_owed` is written in the transaction of every commit that erases a sealed request context, a link login's move included, and cleared only by the engine's scrub, in a commit of its own, once the store's files and its backups are scrubbed (§7.3, §8.1), so it needs no migration; a test that drives a first start, a download with a request context, a browser connection and a stop fails when the engine writes a key that is neither a setting nor listed there, and another when a listed key is a setting; `capture.connected` holds a JSON map from each browser whose extension has connected to this engine (`chrome`, `edge`, `brave`, `vivaldi`, `opera`, `chromium`, `firefox`, or `other` for any it does not name) to `{ lastAt, extensionId }`: the wall time of its last connection, and the extension id the browser gave (a Chromium extension's 32 letters `a` to `p`, or a Firefox add-on's id as Firefox takes one: a GUID in braces, or `name@domain` of letters, digits, `-`, `.`, and `_`, at most 80 characters; any other is refused and not quoted back); it keeps at most 16 entries, dropping the one with the oldest `lastAt`, for the welcome flow's browser step (FEATURES F-5.1), and one the store cannot read counts as none, which the engine log reports at each read, until the next connection rewrites it; schema v26 gives a data folder that already holds a job, a setting row whose key is none of the marks the engine writes whatever the person does (`queues.default`, `history.seen`, `history.highest`, `history.pending`, `history.read`, `history.ageing`, `history.completions`; so `history.started`, `contexts.key_id` and `capture.connected`, which mark a download once added, a request context sealed for one and a browser's extension connected, count as use), a queue other than the default one `queues.default` names, or an installed plugin `welcome.version` 1, so no one who used Bitwire before sees the welcome flow, and a new data folder keeps the key absent; that list of marks is frozen with the migration (`ENGINE_MARKS_AT_V26`), and a later mark grows `ENGINE_MARKS` only; a start that cannot read `history.read` counts as one behind the last reading (FEATURES F-3.4); a start that cannot read `history.highest` rebuilds it from the latest of `history.seen`, the time `history.ageing` holds, and the latest `ageing_at` of a complete job, writes it back, and reports it in the engine log, so the floor is never lowered past what the store still shows was believed |
 | `events`        | Bounded audit log (ring, default 10k rows)            |
 
 **Job log.** Every entry in `events` today belongs to a job and makes up
@@ -2204,10 +2218,6 @@ Known limits:
   `0755` and the engine refuses it (82) once it fails to repair it, but a
   client's hook may already have left an empty `crashes` folder and run lock
   there.
-- The saved crash reports' list and text are read by their paths. Nothing
-  reads them yet; they must move behind the client's check and through its
-  handle before their first readers land: the next start's offer to send them
-  (A-71, P-126) and the diagnostics file (#502).
 - A data folder an earlier elevated run left owned by the Administrators group
   is refused as another's. Files are opened with `GENERIC_WRITE` alone, which
   some network shares do not honour as expected.
@@ -3966,8 +3976,11 @@ deltas rather than full snapshots:
   any source as well (#497: `unsupported_locator`, rule `networkPath`),
   so one typed into the dialog fails its row. One start gives at most 1
   MiB in all: the argument that would pass it is read and dropped, and
-  every one after is left out unread. One line gives how many arguments and lines were left
-  out, nothing else. A file on another host given as an argument opens
+  every one after is left out unread. One line gives how many arguments
+  were left out, and another how many links of the lists read were left out
+  as not on this computer's own drives ("left out of an opened list: {n}
+  links to files not on this computer's own drives", "a dropped list" for a
+  drop; P-160), each a count and nothing else. A file on another host given as an argument opens
   nothing; its own last component (never the host, the share or a folder)
   waits in `refusals::Refusals`, and the shell tells the window the person
   sees with the `start-refused` event: the add dialog's own window when the
@@ -3996,7 +4009,14 @@ deltas rather than full snapshots:
   host; the shell tells the window with the `start-empty` event, and the
   window takes the names (`take_start_empty`) as it takes the others. Each
   gives one info toast, `add-list-has-no-links`, cleaned and cut as the
-  others are. When every list given was empty and nothing else gave text,
+  others are. A list that holds a link but none left once the comment lines
+  and the lines on another host are dropped (a drop on the Dock icon
+  applies the same line rule as a start) has its file name in
+  `Refusals` too, told by the `start-elsewhere` event and taken with
+  `take_start_elsewhere`; it gives one info toast, `add-list-all-elsewhere`
+  (P-149), and is counted as an empty list is in whether a dialog opens. The
+  links dropped on a drop are counted in one log line, as a start's are.
+  When every list given was empty and nothing else gave text,
   the start or the drop on the Dock icon (`launch::on_dropped`, the same
   path as a second start) opens no dialog and brings the main window
   forward; with other text, the dialog opens with it and tells them. No
@@ -4425,7 +4445,9 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
     writes none, and a fatal crash before the first passing check loses
     what waited, as memory is all it was kept in. Every file in the folder
     is made, renamed and removed through the folder's checked handle
-    (§9.1).
+    (§9.1), and the saved reports are listed and read through it too:
+    a report's name that is not the user's own file, a link included, is
+    not listed, and its text is refused (#553).
   - The folder is pruned as each process starts, once it holds its lock
     and whatever the setting; after each write; and as it exits cleanly,
     once it has given its lock back (`bw_crash::end_runs`). Pruning ranks

@@ -37,8 +37,8 @@ export function fitCount(widths: readonly number[], available: number, moreWidth
   return count;
 }
 
-/** The actions after the first `count`, in the groups they came in. */
-export function overflowGroups(actions: readonly PaneAction[], count: number): MenuItemSpec[][] {
+/** The actions after the first `count`, in the groups they came in; when any is unavailable, the menu ends with `note`, which they are described by. */
+export function overflowGroups(actions: readonly PaneAction[], count: number, note?: MenuItemSpec): MenuItemSpec[][] {
   const groups: MenuItemSpec[][] = [];
   let last: number | undefined;
   for (const entry of actions.slice(count)) {
@@ -47,6 +47,9 @@ export function overflowGroups(actions: readonly PaneAction[], count: number): M
       last = entry.group;
     }
     groups.at(-1)?.push(entry.item);
+  }
+  if (note !== undefined && groups.some((group) => group.some((item) => item.isUnavailable === true))) {
+    groups.push([note]);
   }
   return groups;
 }

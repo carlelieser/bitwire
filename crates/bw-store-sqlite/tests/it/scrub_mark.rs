@@ -137,6 +137,23 @@ async fn a_backup_scrub_deletes_the_context_of_a_deleted_job_from_the_backup() {
     assert_eq!(backed.mark().await.as_deref(), Some("1"));
 }
 
+/// #554 item 2: a cleared sign-in's job stays, and the copy loses the
+/// context the live store no longer holds for it.
+#[tokio::test]
+async fn a_backup_scrub_deletes_a_cleared_sign_ins_context_from_the_backup() {
+    let backed = Backed::new().await;
+    backed
+        .store
+        .commit(vec![StateWrite::DeleteRequestContext(JOB)])
+        .await
+        .expect("clear");
+
+    backed.store.scrub_backups().await.expect("scrub");
+
+    assert_eq!(backed.backup_row(), None, "the copy still holds the context");
+    assert!(!holds(&backed.backup, SEALED), "the copy's file still holds it");
+}
+
 /// R1: the copy's row becomes the live one, key id, revision and all.
 #[tokio::test]
 async fn a_backup_scrub_puts_a_replaced_contexts_live_row_and_revision_in_the_backup() {

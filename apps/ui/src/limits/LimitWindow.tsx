@@ -25,7 +25,7 @@ export function LimitWindow(props: LimitWindowProps) {
   return (
     <>
       <ToastHost queue={toasts} />
-      <ConnectionBanner connection={engine.connection()} onRestart={engine.restart} />
+      <ConnectionBanner connection={engine.connection()} onRestart={engine.restart} mainRegion={() => document.getElementById("limit-window-amount")} />
       <Show when={hasConnected()}>
         <LimitPanel {...props} isConnected={engine.isConnected} />
       </Show>

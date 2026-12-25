@@ -56,7 +56,7 @@ function checkSize(method: string, params: unknown): void {
 const REAL_TIMERS: Timers = { after: (run, ms) => void setTimeout(run, ms) };
 
 /** The changes a `holdsChanges` plan keeps unanswered until the connection drops; reads are answered, so the windows still load. */
-const HELD: ReadonlySet<string> = new Set(["job.add", "job.pause", "job.resume", "job.retry", "job.remove", "job.move", "settings.patch", "settings.reset"]);
+const HELD: ReadonlySet<string> = new Set(["job.add", "job.pause", "job.resume", "job.retry", "job.remove", "job.move", "queue.remove", "settings.patch", "settings.reset"]);
 
 export class FakeTransport implements EngineTransport {
   private readonly engine: FakeEngine;

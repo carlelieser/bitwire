@@ -225,6 +225,7 @@
 }
 
 .bw-link-button:disabled,
+.bw-link-button[aria-disabled="true"],
 .bw-link-button[aria-busy="true"] {
   color: var(--ink-disabled);
   cursor: default;

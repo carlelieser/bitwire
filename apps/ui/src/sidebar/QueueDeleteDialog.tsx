@@ -25,6 +25,7 @@ export function QueueDeleteDialog(props: QueueDeleteDialogProps) {
       keep={question.keep}
       confirm={question.confirm}
       busy={message("jobs-deleting-queue")}
+      unknownText={message("sidebar-queue-delete-unknown", { name: asked.name })}
       isHeld={true}
       onClose={props.onClose}
       onConfirm={() => props.onConfirm(asked)}

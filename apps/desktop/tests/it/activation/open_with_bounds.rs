@@ -116,6 +116,6 @@ fn a_start_reads_1_mib_in_all_and_counts_what_it_leaves_out() {
     assert!(!text.contains(LINK));
     assert_eq!(
         captured.written(),
-        "bitwire: left out of the start's arguments, past 1 MiB or on another host: 2\n"
+        "bitwire: left out of the start's arguments, past 1 MiB: 2\n"
     );
 }

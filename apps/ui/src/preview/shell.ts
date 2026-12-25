@@ -26,6 +26,8 @@ export interface ShellDeps {
   refusedNames?: readonly string[];
   /** Lists with no link a start of the app was given, by name, waiting when the window starts; none when absent. */
   emptyNames?: readonly string[];
+  /** Lists whose every link is on another host a start of the app was given, by name, waiting when the window starts; none when absent. */
+  elsewhereNames?: readonly string[];
   /** For each start, how many of its files had a path that isn't valid text, waiting when the window starts; none when absent. */
   notUnicodeCounts?: readonly number[];
   /** Every folder and file pick answers that the chosen path isn't valid text, as a pick of such a path does. */
@@ -82,6 +84,7 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
   let waiting = deps.addText;
   const refused = [...(deps.refusedNames ?? [])];
   const empty = [...(deps.emptyNames ?? [])];
+  const elsewhere = [...(deps.elsewhereNames ?? [])];
   const notUnicode = [...(deps.notUnicodeCounts ?? [])];
   const picked = (path: string): Picked => (deps.isPickNotUnicode === true ? { kind: "not_unicode" } : { kind: "chosen", path });
   const updateListeners = new Set<(status: UpdateStatus) => void>();
@@ -147,6 +150,11 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
     },
     onStartEmpty: (listener) => {
       const names = empty.splice(0);
+      names.length > 0 && listener(names);
+      return () => undefined;
+    },
+    onStartElsewhere: (listener) => {
+      const names = elsewhere.splice(0);
       names.length > 0 && listener(names);
       return () => undefined;
     },
