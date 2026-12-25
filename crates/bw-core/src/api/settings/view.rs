@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use super::{CategorySetting, PolicyView, RemoteChange, SettingSources, UpdateChannel};
 use crate::path::ConflictPolicy;
 use crate::ports::Preallocate;
-use crate::proxy::{ProxyKind, ProxyMode};
+use crate::proxy::{PasswordRemoved, ProxyKind, ProxyMode};
 
 // The groups carry no doc comment of their own: a flattened group's
 // schema is merged into the view's, which keeps the view's description.
@@ -212,6 +212,15 @@ pub struct ProxySettings {
     /// by `proxy.setPassword`; read only, and never in `settings.patch`.
     #[serde(rename = "proxy.manual.passwordSaved")]
     pub password_saved: bool,
+    /// Why the engine deleted the last saved password, until a new one is
+    /// saved or `proxy.manual.user` is emptied; read only, and absent while
+    /// there is no such fact.
+    #[serde(
+        rename = "proxy.passwordRemoved",
+        skip_serializing_if = "Option::is_none",
+        default
+    )]
+    pub password_removed: Option<PasswordRemoved>,
     /// What goes direct, in canonical form and in order: hosts, `*.domain`
     /// or `.domain`, addresses, and CIDR ranges.
     #[serde(rename = "proxy.bypass")]

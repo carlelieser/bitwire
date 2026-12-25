@@ -11,4 +11,13 @@ pub enum RefusalDetail {
     /// `job.add` held a magnet link or a `.torrent` file while torrents are
     /// switched off in this build (FEATURES F-2.10).
     TorrentsUnavailable,
+    /// `settings.patch` named a key `settings.get` shows but nothing sets;
+    /// `data.path` names it.
+    ReadOnly,
+    /// `proxy.setPassword` was given no password.
+    PasswordEmpty,
+    /// `proxy.setPassword` was given more than 1,024 bytes.
+    PasswordTooLong,
+    /// `proxy.setPassword` while `proxy.manual.user` is unset.
+    UserNotSet,
 }

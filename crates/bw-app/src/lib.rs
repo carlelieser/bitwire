@@ -14,6 +14,7 @@ mod checkpoint;
 mod claims;
 mod commands;
 mod contexts;
+mod deadline;
 mod disk_full;
 mod duplicates;
 mod edit;
@@ -74,6 +75,7 @@ mod written;
 
 use std::sync::Arc;
 
+use bw_core::instance::InstanceId;
 use bw_core::ports::{
     ClockPort, CredentialPort, EventSink, NetEnvPort, ProtocolPort, RandomPort, StatePort, StoragePort,
     TrackerPort, VerifyPort,
@@ -86,7 +88,7 @@ pub use duplicates::Duplicate;
 pub use edit::JobChange;
 pub use effective::{ProxyKeys, Settings};
 pub use engine::Engine;
-pub use error::{AppError, ConfigRefusal};
+pub use error::{AppError, ConfigRefusal, PasswordRefusal};
 pub use jobs::Placement;
 pub use live::{ConnectionInfo, ConnectionStatus, OpenConnections, Segments};
 pub use owed_work::OwedAtStart;
@@ -121,4 +123,7 @@ pub struct Ports {
     pub plugins: Arc<dyn bw_core::ports::PluginsPort>,
     /// Announces torrents to their trackers (FEATURES F-2.10).
     pub trackers: Arc<dyn TrackerPort>,
+    /// The data folder's id, which names this engine's secrets in the
+    /// credential store, so two data folders never share one.
+    pub instance: InstanceId,
 }

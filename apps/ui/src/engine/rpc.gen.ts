@@ -711,7 +711,7 @@ export interface ErrorData {
  * gave it. Each value is named on its own, so fields of other methods and
  * settings join the list as they are, whatever their spelling.
  */
-export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "history.retention" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "conflict" | "credentials" | "answers" | "query" | "category" | "categories.builtin" | "categories.user" | "cursor" | "ids" | "idPrefix" | "input" | "key" | "directory" | "host" | "proxy.manual.host" | "proxy.manual.port";
+export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "history.retention" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "conflict" | "credentials" | "answers" | "query" | "category" | "categories.builtin" | "categories.user" | "cursor" | "ids" | "idPrefix" | "input" | "key" | "directory" | "host" | "proxy.manual.host" | "proxy.manual.port" | "proxy.manual.user" | "password";
 
 /**
  * Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
@@ -1380,6 +1380,12 @@ export interface OptionsChange {
 }
 
 /**
+ * What changed the proxy so that the engine deleted its saved password
+ * (`proxy.passwordRemoved`, A-105, P-124).
+ */
+export type PasswordRemoved = "write" | "fixedLayer";
+
+/**
  * Why a job is paused. Resume scopes match on it, so `engine.resumeAll`
  * never resumes a job the user paused individually.
  */
@@ -1737,7 +1743,7 @@ export interface QueueView {
 /**
  * Which `invalid_input` refusal it is, beyond the code.
  */
-export type RefusalDetail = "torrents_unavailable";
+export type RefusalDetail = "torrents_unavailable" | "read_only" | "password_empty" | "password_too_long" | "user_not_set";
 
 /**
  * What refused the batch of a `failed` job.
@@ -2204,6 +2210,12 @@ export interface SettingsView {
    * Where connections take their proxy from.
    */
   "proxy.mode": ProxyMode;
+  /**
+   * Why the engine deleted the last saved password, until a new one is
+   * saved or `proxy.manual.user` is emptied; read only, and absent while
+   * there is no such fact.
+   */
+  "proxy.passwordRemoved"?: PasswordRemoved;
   /**
    * Whether a SOCKS5 proxy looks up the names of targets.
    */
@@ -3214,7 +3226,7 @@ export class EngineApi {
   }
 
   /**
-   * Every engine setting in effect. A key without a default (`limits.download`, `proxy.manual.host`, `proxy.manual.port`, `proxy.manual.user`) is absent while it has no value, never `null`. `proxy.manual.passwordSaved` is read only.
+   * Every engine setting in effect. A key without a default (`limits.download`, `proxy.manual.host`, `proxy.manual.port`, `proxy.manual.user`, `proxy.passwordRemoved`) is absent while it has no value, never `null`. `proxy.manual.passwordSaved` and `proxy.passwordRemoved` are read only.
    */
   settingsGet(): Promise<SettingsView> {
     return this.caller.call("settings.get") as Promise<SettingsView>;
@@ -3235,7 +3247,7 @@ export class EngineApi {
   }
 
   /**
-   * Saves the manual proxy's password in the credential store, in place of any saved; never read back. Refused while `proxy.manual.user` is unset.
+   * Saves the manual proxy's password in the credential store, in place of any saved, for the proxy in effect; never read back. A change of the proxy's type, host, port or user deletes it. Refused while `proxy.manual.user` is unset.
    */
   proxySetPassword(params: ProxySetPasswordParams): Promise<SettingsView> {
     return this.caller.call("proxy.setPassword", params) as Promise<SettingsView>;

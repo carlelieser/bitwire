@@ -13,6 +13,7 @@ pub mod filename;
 pub mod id_prefix;
 pub mod ids;
 pub mod insecure_hosts;
+pub mod instance;
 pub mod job;
 pub mod limit_rules;
 pub mod location;

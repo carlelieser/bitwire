@@ -50,6 +50,7 @@ impl AppError {
             | Self::Retention(_)
             | Self::Setting(_)
             | Self::Proxy { .. }
+            | Self::Password(_)
             | Self::NameTaken(_)
             | Self::NamesExhausted(_)
             | Self::FolderClaimed { .. }

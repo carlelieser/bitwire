@@ -18,11 +18,12 @@ use crate::actor::Stop;
 use crate::caps::ConnectionCaps;
 use crate::checkpoint::{self, Checkpointer};
 use crate::contexts::Contexts;
+use crate::deadline::Bounded;
 use crate::gateway::Gateway;
 use crate::jobs::Jobs;
 use crate::owed_work::{OwedAtStart, finish_owed_work};
 use crate::removals::Removals;
-use crate::settings::{Layers, LiveSettings, ProxyPassword, learn_at_start};
+use crate::settings::{Layers, LiveSettings, ProxyPassword, settle_at_start};
 use crate::startup::{default_queue, regain_unknown, requeue_interrupted};
 use crate::torrent::Announcing;
 use crate::{AppError, Ports, Settings};
@@ -162,10 +163,11 @@ impl Engine {
         regain_unknown(&jobs, &settings.get()).await?;
         let (kick, kicks) = mpsc::unbounded_channel();
         limits::configure(&jobs, &settings).await?;
+        let credentials = Bounded::around(ports.credentials, &jobs.clock);
         let shared = Shared {
             caps: ConnectionCaps::new(&settings.get(), Arc::clone(&jobs.clock)),
-            contexts: Contexts::new(Arc::clone(&ports.credentials), Arc::clone(&jobs.state)),
-            proxy_password: ProxyPassword::new(ports.credentials),
+            contexts: Contexts::new(Arc::clone(&credentials), Arc::clone(&jobs.state)),
+            proxy_password: ProxyPassword::load(&jobs, credentials, ports.instance).await?,
             jobs,
             storage: ports.storage,
             protocols: ports.protocols.into_iter().map(Gateway::new).collect(),
@@ -278,7 +280,7 @@ impl Core {
 /// scheduling on each kick, checkpointing, and the retention pass.
 fn run_beside(core: &Arc<Core>, kicks: mpsc::UnboundedReceiver<()>, default_queue: QueueId) {
     tokio::spawn(link_logins::on_open(Arc::downgrade(core)));
-    tokio::spawn(learn_at_start(Arc::downgrade(core)));
+    tokio::spawn(settle_at_start(Arc::downgrade(core)));
     tokio::spawn(schedule::on_kick(Arc::downgrade(core), kicks));
     tokio::spawn(retention::run(Arc::downgrade(core), default_queue));
     let interval = core.shared.settings.get().checkpoint_interval;

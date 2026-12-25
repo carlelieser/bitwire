@@ -95,7 +95,6 @@ pub async fn server(protocol: Arc<Example>, storage: Arc<MemoryStorage>) -> Arc<
 /// A server for an engine over `protocol` and `storage`, started with `setup`.
 pub async fn boot(protocol: Arc<Example>, storage: Arc<MemoryStorage>, setup: Setup) -> Arc<ServerConfig> {
     let (sender, _) = broadcast::channel(setup.subscriber_buffer.unwrap_or(SUBSCRIBER_BUFFER));
-    let credentials = setup.credentials;
     let ports = Ports {
         plugins: setup.plugins.unwrap_or_else(no_plugins),
         state: setup.state,
@@ -105,9 +104,10 @@ pub async fn boot(protocol: Arc<Example>, storage: Arc<MemoryStorage>, setup: Se
         events: Arc::new(Broadcast(sender.clone())),
         net_env: Arc::new(bw_testkit::fakes::FakeNetEnv::default()),
         verifiers: vec![Arc::new(bw_testkit::fakes::FnvVerifier::default())],
-        credentials,
+        credentials: setup.credentials,
         random: Arc::new(bw_testkit::fakes::SeededRandom::default()),
         trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
+        instance: bw_testkit::fakes::TEST_INSTANCE,
     };
     let engine = Engine::start(ports, Settings::new(folder()), setup.layers)
         .await

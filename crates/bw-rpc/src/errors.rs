@@ -1,8 +1,8 @@
 //! The wire error an application error becomes.
 
-use bw_app::AppError;
+use bw_app::{AppError, PasswordRefusal};
 use bw_core::api::settings::SettingLocked;
-use bw_core::api::{ErrorCause, ErrorData, ErrorField, ErrorKind, RpcError};
+use bw_core::api::{ErrorCause, ErrorData, ErrorField, ErrorKind, RefusalDetail, RpcError};
 use bw_core::ports::{AdapterFailure, PluginRefusal, PluginRefusalKind};
 use bw_core::text_bounds::TooLong;
 
@@ -87,6 +87,7 @@ fn refused_value(error: &AppError, data: &mut ErrorData) {
             data.rule = Some(refusal.rule.into());
         }
         AppError::Proxy { field, .. } => data.field = Some((*field).into()),
+        AppError::Password(refusal) => password_refusal(*refusal, data),
         AppError::Unsupported { rule: Some(rule), .. } => data.rule = Some((*rule).into()),
         AppError::Retention(rule) => {
             data.field = Some(ErrorField::HistoryRetention);
@@ -107,6 +108,17 @@ fn refused_value(error: &AppError, data: &mut ErrorData) {
         AppError::HostBusy(retry_at) => data.retry_at = Some(retry_at.0),
         _ => {}
     }
+}
+
+/// The parameter a refused proxy password is about, and which rule.
+fn password_refusal(refusal: PasswordRefusal, data: &mut ErrorData) {
+    let (field, detail) = match refusal {
+        PasswordRefusal::Empty => (ErrorField::Password, RefusalDetail::PasswordEmpty),
+        PasswordRefusal::TooLong => (ErrorField::Password, RefusalDetail::PasswordTooLong),
+        PasswordRefusal::UserNotSet => (ErrorField::ProxyManualUser, RefusalDetail::UserNotSet),
+    };
+    data.field = Some(field);
+    data.detail = Some(detail);
 }
 
 /// Why a call that reached the source failed, as a failed job says it.

@@ -1,7 +1,7 @@
 //! `CredentialPort` on the OS keychain: Keychain Services on macOS, the
 //! Credential Manager on Windows, the Secret Service elsewhere (NFR-S2).
-//! The store opens on first use; the engine's first use is the check of
-//! the proxy password as it starts. Calls run one at a time on a thread of
+//! The store opens on first use, so an engine that never stores a secret
+//! never reaches the keychain. Calls run one at a time on a thread of
 //! their own, and fetches of a reference already being fetched share that
 //! call's result, so a keychain that hangs parks one thread and nothing
 //! piles up behind it on the runtime.
@@ -47,6 +47,12 @@ impl Keychain {
     /// The system's keychain.
     pub fn native(service: impl Into<String>) -> Self {
         Self::on(service, native_store)
+    }
+
+    /// A keychain in memory, empty at first and gone with the process: for
+    /// an engine that must never reach the system's, as a test's.
+    pub fn in_memory(service: impl Into<String>) -> Self {
+        Self::on(service, memory_store)
     }
 
     /// The store `open` gives, opened on first use.
@@ -194,6 +200,10 @@ fn failure(reference: &CredentialRef, error: &Error) -> CredentialError {
         | Error::TooLong(..) => CredentialError::unreadable(reference, message),
         _ => CredentialError::new(reference, message),
     }
+}
+
+fn memory_store() -> keyring_core::Result<Arc<CredentialStore>> {
+    Ok(keyring_core::mock::Store::new()?)
 }
 
 #[cfg(target_os = "macos")]

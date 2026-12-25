@@ -179,6 +179,16 @@ async fn the_proxy_user_and_password_reach_no_line_and_the_password_no_view_or_r
     fixture.engine.set_proxy_password(&password).await.expect("saved");
     fixture.credentials.set_unavailable(true);
     let refused = fixture.engine.set_proxy_password(&password).await;
+    let moved = SettingsPatch {
+        proxy_host: Some(Some(format!("{SENTINEL}.example"))),
+        ..SettingsPatch::default()
+    };
+    fixture
+        .engine
+        .patch_settings(&moved)
+        .await
+        .expect("a delete owed");
+    idle().await;
     let setup = Setup {
         state: fixture.state.clone(),
         credentials: fixture.credentials.clone(),

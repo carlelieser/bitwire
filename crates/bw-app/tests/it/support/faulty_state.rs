@@ -1,10 +1,11 @@
 //! A state store over [`MemoryState`] that refuses the first batch
 //! storing a connection's failure, as a checkpoint whose commit fails
 //! once, or the first that only clears owed file work, holds log reads
-//! until the test lets them through, or fails the reads of one setting.
+//! until the test lets them through, fails the reads of one setting, or
+//! refuses the writes of one.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 use async_trait::async_trait;
 use bw_core::add_key::{AddKey, HeldKey};
@@ -22,6 +23,8 @@ use bw_core::torrent::{TorrentProgress, TorrentRecord};
 use bw_testkit::fakes::MemoryState;
 use tokio::sync::Semaphore;
 
+use super::refused_writes::RefusedWrites;
+
 /// As many log reads as any test makes.
 const OPEN: usize = 1 << 20;
 
@@ -33,6 +36,7 @@ pub struct FaultyState {
     log_reads: Semaphore,
     is_response_corrupt: bool,
     is_refusing_clear: AtomicBool,
+    refused_writes: RefusedWrites,
 }
 
 impl FaultyState {
@@ -46,6 +50,7 @@ impl FaultyState {
             log_reads: Semaphore::new(OPEN),
             is_response_corrupt: false,
             is_refusing_clear: AtomicBool::new(false),
+            refused_writes: RefusedWrites::default(),
         }
     }
 
@@ -59,6 +64,7 @@ impl FaultyState {
             log_reads: Semaphore::new(0),
             is_response_corrupt: false,
             is_refusing_clear: AtomicBool::new(false),
+            refused_writes: RefusedWrites::default(),
         }
     }
 
@@ -73,6 +79,7 @@ impl FaultyState {
             log_reads: Semaphore::new(OPEN),
             is_response_corrupt: false,
             is_refusing_clear: AtomicBool::new(false),
+            refused_writes: RefusedWrites::default(),
         }
     }
 
@@ -92,6 +99,12 @@ impl FaultyState {
             is_refusing_clear: AtomicBool::new(true),
             ..Self::refusing_setting(inner, "")
         }
+    }
+
+    /// Lets the next `passing` commits that write the setting `key` through
+    /// and refuses every one after them.
+    pub fn refuse_writes_of(&self, key: &'static str, passing: usize) {
+        self.refused_writes.refuse(key, passing);
     }
 
     pub fn has_refused(&self) -> bool {
@@ -126,7 +139,7 @@ impl StatePort for FaultyState {
         let is_refused =
             writes.iter().any(logs_a_connection_failure) && self.is_refusing.load(Ordering::SeqCst);
         let is_clear_refused = only_clears(&writes) && self.is_refusing_clear.swap(false, Ordering::SeqCst);
-        if is_clear_refused {
+        if is_clear_refused || self.refused_writes.is_refused(&writes) {
             self.has_refused.store(true, Ordering::SeqCst);
             return Err(StateError::new(StateErrorKind::Io, "disk I/O error"));
         }

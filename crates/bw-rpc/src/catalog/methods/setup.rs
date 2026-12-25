@@ -85,8 +85,9 @@ pub const SETUP: [Method; 16] = [
         ..method(
             "settings.get",
             "Every engine setting in effect. A key without a default (`limits.download`, \
-             `proxy.manual.host`, `proxy.manual.port`, `proxy.manual.user`) is absent while it has \
-             no value, never `null`. `proxy.manual.passwordSaved` is read only.",
+             `proxy.manual.host`, `proxy.manual.port`, `proxy.manual.user`, `proxy.passwordRemoved`) \
+             is absent while it has no value, never `null`. `proxy.manual.passwordSaved` and \
+             `proxy.passwordRemoved` are read only.",
             Scope::Read,
         )
     },
@@ -113,8 +114,9 @@ pub const SETUP: [Method; 16] = [
         result: reference::<SettingsView>,
         ..method(
             "proxy.setPassword",
-            "Saves the manual proxy's password in the credential store, in place of any saved; never \
-             read back. Refused while `proxy.manual.user` is unset.",
+            "Saves the manual proxy's password in the credential store, in place of any saved, for \
+             the proxy in effect; never read back. A change of the proxy's type, host, port or user \
+             deletes it. Refused while `proxy.manual.user` is unset.",
             Scope::Admin,
         )
     },

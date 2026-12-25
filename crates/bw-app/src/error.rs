@@ -21,7 +21,10 @@ use bw_core::time::Timestamp;
 use crate::torrent::TorrentRefusal;
 
 mod kind;
+mod password;
 mod unsupported;
+
+pub use password::PasswordRefusal;
 
 /// Why a use case was refused or could not run. `Display` is the reason
 /// alone, for people: the kind travels as the variant, and on the wire as
@@ -77,6 +80,8 @@ pub enum AppError {
         field: ProxyField,
         reason: String,
     },
+    /// A proxy password `proxy.setPassword` refused.
+    Password(PasswordRefusal),
     /// A file of this name is already in the folder.
     NameTaken(String),
     /// Every numbered name of this one, up to `(9999)`, is taken.
@@ -172,6 +177,7 @@ impl fmt::Display for AppError {
                 write!(formatter, "{refusal}")
             }
             Self::Category(refusal) => write!(formatter, "{refusal}"),
+            Self::Password(refusal) => write!(formatter, "{refusal}"),
             Self::Locked { key, origin, .. } => {
                 write!(formatter, "{key} is set by {origin}, which takes precedence")
             }
