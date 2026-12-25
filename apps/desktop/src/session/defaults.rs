@@ -66,6 +66,7 @@ pub async fn engine_start_with_default_settings<R: Runtime>(
     }
     let folders = connection.folders()?;
     let aside = settings_file::set_aside(&folders.config, &folders.data, &settings_file::today())?;
+    connection.current.start_again();
     announce(&app, Change::Restarting);
     match open(&app, &mut session).await {
         Ok(info) => Ok(DefaultStart::Started {

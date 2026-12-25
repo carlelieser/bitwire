@@ -184,12 +184,12 @@ async fn a_stop_that_fails_keeps_the_session_and_a_call_out_its_real_reply() {
 /// An engine for `dir` on a runtime of its own, which ends as a process
 /// does when `exit` is sent: every connection closes at once, mid-call or
 /// not.
-struct Exiting {
-    exit: oneshot::Sender<()>,
-    thread: std::thread::JoinHandle<()>,
+pub(super) struct Exiting {
+    pub(super) exit: oneshot::Sender<()>,
+    pub(super) thread: std::thread::JoinHandle<()>,
 }
 
-fn engine_that_exits(dir: PathBuf, started: oneshot::Sender<()>) -> Exiting {
+pub(super) fn engine_that_exits(dir: PathBuf, started: oneshot::Sender<()>) -> Exiting {
     let (exit, exited) = oneshot::channel::<()>();
     let thread = std::thread::spawn(move || {
         let runtime = tokio::runtime::Runtime::new().expect("runtime");

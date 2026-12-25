@@ -54,6 +54,7 @@ pub async fn restart<R: Runtime>(app: &AppHandle<R>) -> Result<SessionInfo, Fail
         });
     }
     drop(session.take());
+    connection.current.start_again();
     let restarted = open(app, &mut session).await;
     if let Err(failure) = &restarted {
         announce(app, Change::Failed(numbered(&connection, failure.clone())));

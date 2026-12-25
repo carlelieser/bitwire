@@ -4078,16 +4078,19 @@ deltas rather than full snapshots:
   duration.
 - The shell connects to the engine with `bw-rpc-client`; the web view talks
   only to the shell through Tauri commands, never directly to the socket.
-- Connection generations (#373). The shell numbers each engine connection
-  it opens, its generation: 1 for the first in each run of the shell and
-  one more for each after it, so a number never repeats or goes back; a
-  start that fails numbers nothing. `engine_connect`, `engine_restart`, and
+- Connection generations (#373, #656). The shell numbers each start
+  attempt, whether it fails or opens a connection: 1 for the first in each
+  run of the shell and one more for each after it, so a number never
+  repeats or goes back, and one counter does it. A connection keeps its
+  attempt's number, and a start that fails carries the number of its
+  attempt, so two failures with no connection between them never share
+  one. `engine_connect`, `engine_restart`, and
   each `connected` change give it beside the engine's hello, as
   `generation`. Every failed `engine_call` carries the generation of the
   connection it was sent on, taken when the call took the session's
   client, never when it failed. A call made while no session is open fails
   `notConnected` at once, as before, with the generation of the last
-  connection opened (0 before the first); one made while a session opens
+  start attempt (0 before the first); one made while a session opens
   waits for it and is sent on it. A generation ends, and its pending calls
   are rejected, only when its connection has actually closed; a live
   connection's calls are never cancelled. So the shell gives a session up
@@ -4177,7 +4180,7 @@ deltas rather than full snapshots:
   the API versions the shell's hello offers.
 - Start failed is the shell's (#433). The shell keeps what it last told
   every window in `engine-state`, and it alone says `failed`, with the
-  cause, its `reason`, and the generation of the last connection opened (0
+  cause, its `reason`, and the generation of its start attempt (0
   before the first). A first start that fails, or a restart's, is Start
   failed at once; once a session has ended, while the windows reconnect
   after 1, 2 and 4 s, the third failure in a row is (#604). A failure is a
@@ -4188,7 +4191,15 @@ deltas rather than full snapshots:
   is slow to fail still counts as one. A stop that was asked for (Quit,
   **Restart engine**, an update) neither counts nor starts the count
   again; nor does Start failed itself, so a session after it that ends as
-  soon is Start failed again. When the third failure is a session's end,
+  soon is Start failed again. A person's own action starts the count again
+  (#652): pressing **Restart engine**, on Start failed or in a banner,
+  from any window, and **Start with default settings** that starts the
+  engine (`started`) each set the count to 0 before the start it begins,
+  so that start gets the full sequence again (restarts after 1, 2 and 4 s,
+  and Start failed after 3 failures in a row), and a single early end after
+  the press is not Start failed at once. A press that is skipped or
+  refused leaves the count as it was. The shell's own automatic restarts
+  never reset it. When the third failure is a session's end,
   Start failed takes its cause from it: `reason: "engineKeepsStopping"`,
   no cause text, `endedBy` (`{ kind: "exit", code }`, `{ kind: "signal",
   signal }` with the system's name such as `SIGSEGV`, or `{ kind:

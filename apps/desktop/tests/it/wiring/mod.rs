@@ -7,6 +7,7 @@
 //! assertion instead of leaving the test waiting.
 
 mod added;
+mod count;
 mod defaults_guard;
 mod installing;
 mod limits;

@@ -27,7 +27,7 @@ use super::updating::{asked, generation, held_server, probe};
 const SETTINGS: &str = "[connections]\nper_job = 3\n";
 const HELD_FOLDER: &str = "Another engine holds the data folder.";
 
-enum Outcome {
+pub(super) enum Outcome {
     Refuse(Failure),
     /// Joins the engine that runs.
     Join,
@@ -37,7 +37,7 @@ enum Outcome {
 
 /// The shell's starts, each as scripted, in order.
 #[derive(Default)]
-struct ScriptedStart {
+pub(super) struct ScriptedStart {
     outcomes: Mutex<VecDeque<Outcome>>,
     starts: AtomicUsize,
     starting: Notify,
@@ -45,7 +45,7 @@ struct ScriptedStart {
 }
 
 impl ScriptedStart {
-    fn of(outcomes: impl IntoIterator<Item = Outcome>) -> Arc<Self> {
+    pub(super) fn of(outcomes: impl IntoIterator<Item = Outcome>) -> Arc<Self> {
         Arc::new(Self {
             outcomes: Mutex::new(outcomes.into_iter().collect()),
             ..Self::default()
@@ -94,32 +94,37 @@ impl StopEngine for NoStop {
     }
 }
 
-fn invalid_settings() -> Outcome {
+pub(super) fn invalid_settings() -> Outcome {
     Outcome::Refuse(Failure {
         cause: "Your settings are invalid: config.toml: connections.per_jobs is not a setting.".to_owned(),
         reason: Reason::InvalidConfiguration,
     })
 }
 
-fn held_folder() -> Outcome {
+pub(super) fn held_folder() -> Outcome {
     Outcome::Refuse(Failure::from(HELD_FOLDER.to_owned()))
 }
 
 /// The shell over the running engine, whose data folder holds a valid
 /// `config.toml`, and the start that it makes.
-fn shell(running: &Running, start: &Arc<ScriptedStart>) -> App<MockRuntime> {
-    std::fs::write(settings_file(running), SETTINGS).expect("write config.toml");
-    let folders = Some(Folders::in_data(running.data_dir.clone()));
+pub(super) fn shell(running: &Running, start: &Arc<ScriptedStart>) -> App<MockRuntime> {
+    shell_in(&running.data_dir, start)
+}
+
+/// As [`shell`], for the data folder `data_dir`, which exists.
+pub(super) fn shell_in(data_dir: &Path, start: &Arc<ScriptedStart>) -> App<MockRuntime> {
+    std::fs::write(data_dir.join("config.toml"), SETTINGS).expect("write config.toml");
+    let folders = Some(Folders::in_data(data_dir.to_owned()));
     let connection = Connection::with_engine(folders, Box::new(Shared(Arc::clone(start))), Box::new(NoStop));
     app_over(&Arc::new(FakeDesk::default()), connection)
 }
 
-fn settings_file(running: &Running) -> PathBuf {
+pub(super) fn settings_file(running: &Running) -> PathBuf {
     running.data_dir.join("config.toml")
 }
 
 /// The names of the files `config.toml` was set aside as.
-fn set_aside(running: &Running) -> Vec<String> {
+pub(super) fn set_aside(running: &Running) -> Vec<String> {
     let entries = std::fs::read_dir(&running.data_dir).expect("data folder");
     let names = entries.map(|entry| {
         entry
@@ -138,13 +143,13 @@ async fn not_open(app: &App<MockRuntime>) -> Value {
 }
 
 /// The generation of the Start failed a window joining now shows.
-async fn start_failed(app: &App<MockRuntime>) -> u64 {
+pub(super) async fn start_failed(app: &App<MockRuntime>) -> u64 {
     let told = not_open(app).await;
     assert_eq!(told["kind"], "failed", "{told}");
     told["generation"].as_u64().expect("a generation")
 }
 
-async fn press(app: &App<MockRuntime>, seen_generation: u64) -> Value {
+pub(super) async fn press(app: &App<MockRuntime>, seen_generation: u64) -> Value {
     let pressed = engine_start_with_default_settings(app.handle().clone(), seen_generation).await;
     serde_json::to_value(pressed.expect("answered")).expect("JSON")
 }
@@ -182,7 +187,7 @@ async fn a_press_after_the_other_window_restarted_keeps_the_settings_and_the_cal
         Vec::<Value>::new(),
         "a window was told of the press"
     );
-    assert_eq!((start.starts(), generation(&app).await), (2, 1));
+    assert_eq!((start.starts(), generation(&app).await), (2, 2));
     let line = "bitwire: start_with_defaults_skipped {reason: connected}".to_owned();
     assert!(lines.lines().contains(&line), "{:?}", lines.lines());
     running.engine.shutdown().await;
@@ -201,7 +206,7 @@ async fn a_press_on_the_failed_start_still_shown_sets_the_settings_aside_and_sta
     let saved_as = pressed["savedAs"].as_str().expect("a name").to_owned();
     assert_eq!(
         (pressed["kind"].as_str(), pressed["info"]["generation"].as_u64()),
-        (Some("started"), Some(1))
+        (Some("started"), Some(2))
     );
     assert_eq!(set_aside(&running), std::slice::from_ref(&saved_as));
     assert!(!settings_file(&running).exists(), "config.toml was not set aside");
@@ -244,7 +249,7 @@ async fn a_newer_refusal_since_the_failed_start_seen_is_left_to_show_and_the_set
     let shown = not_open(&app).await;
     assert_eq!(
         (shown["cause"].as_str(), shown["generation"].as_u64()),
-        (Some(HELD_FOLDER), Some(1))
+        (Some(HELD_FOLDER), Some(3))
     );
     let line = "bitwire: start_with_defaults_skipped {reason: newer_refusal}".to_owned();
     assert!(lines.lines().contains(&line), "{:?}", lines.lines());
@@ -279,6 +284,6 @@ async fn a_press_during_the_other_windows_start_waits_for_it_then_follows_what_i
         SETTINGS
     );
     assert_eq!(set_aside(&running), Vec::<String>::new());
-    assert_eq!((restarted, start.starts(), generation(&app).await), (1, 2, 1));
+    assert_eq!((restarted, start.starts(), generation(&app).await), (2, 2, 2));
     running.engine.shutdown().await;
 }

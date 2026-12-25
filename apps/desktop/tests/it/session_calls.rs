@@ -60,10 +60,9 @@ pub(crate) async fn answer(engine: &mut DuplexStream, asked: &Value, result: Val
 }
 
 pub(crate) async fn opened(slot: &Slot<Open>, client: &Arc<Client>) -> u64 {
-    slot.lock()
-        .await
-        .open(Open(Arc::clone(client)), |generation| generation)
-        .await
+    let mut held = slot.lock().await;
+    held.attempt();
+    held.open(Open(Arc::clone(client)), |generation| generation).await
 }
 
 #[tokio::test(start_paused = true)]
@@ -134,6 +133,7 @@ async fn a_call_made_while_a_session_opens_waits_for_it_and_is_sent_on_it() {
     let not_yet = tokio::time::timeout(LONG, &mut calling).await;
     assert!(not_yet.is_err(), "the call went ahead of the opening session");
 
+    held.attempt();
     let reopened =
         tokio::time::timeout(LONG, held.open(Open(Arc::clone(&new)), |generation| generation)).await;
     drop(held);
@@ -203,6 +203,7 @@ async fn reopened(
     mut returned: Returned,
 ) -> (Option<Result<Value, Rejection>>, u64) {
     let (new, _new_engine) = connection();
+    held.attempt();
     let announced = held.open(Open(new), |generation| (returned.try_recv().ok(), generation));
     tokio::time::timeout(LONG, announced)
         .await
