@@ -130,8 +130,8 @@ impl Clients {
     }
 
     fn build(&self, made: &Made) -> HttpClient {
-        let tcp = tcp(Resolver::for_targets(Arc::clone(&self.lookup)));
-        let proxy_tcp = tcp(Resolver::for_proxy(Arc::clone(&self.lookup)));
+        let tcp = tcp_over(Resolver::for_targets(Arc::clone(&self.lookup)));
+        let proxy_tcp = tcp_over(Resolver::for_proxy(Arc::clone(&self.lookup)));
         let to_proxy = hyper_rustls::HttpsConnectorBuilder::new()
             .with_tls_config(self.verified.clone())
             .https_only()
@@ -155,7 +155,7 @@ impl Clients {
 }
 
 /// TCP that may also carry a URI's `https` scheme, for TLS on top.
-fn tcp(resolver: Resolver) -> HttpConnector<Resolver> {
+fn tcp_over(resolver: Resolver) -> HttpConnector<Resolver> {
     let mut tcp = HttpConnector::new_with_resolver(resolver);
     tcp.enforce_http(false);
     tcp
