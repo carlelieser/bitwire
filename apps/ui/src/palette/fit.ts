@@ -18,9 +18,3 @@ export function fitList(list: HTMLElement, root: HTMLElement): number {
   const bottom = wholeRowsBottom(options.map((option) => option.offsetTop + option.offsetHeight), available - chrome - paddingBottom);
   return bottom + paddingBottom;
 }
-
-/** Whether rows lie below the list's lower edge; its bottom padding is no row. */
-export function hasMoreBelow(list: HTMLElement): boolean {
-  const paddingBottom = parseFloat(getComputedStyle(list).paddingBottom) || 0;
-  return list.scrollTop + list.clientHeight < list.scrollHeight - paddingBottom - 1;
-}
