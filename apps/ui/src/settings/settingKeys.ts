@@ -3,6 +3,7 @@
 
 import type { SettingsPatchParams } from "../engine/rpc.gen";
 import { engineData, withoutStop } from "../engine/errors";
+import { message } from "../i18n";
 import { labelOf, type SectionId } from "./catalog";
 import type { SettingsKey } from "./engine";
 
@@ -53,7 +54,7 @@ const ROW_OF: Readonly<Record<SettingsKey, Row | undefined>> = {
 export const SETTING_KEYS = Object.keys(ROW_OF) as SettingsKey[];
 
 /** A key, with the place in a list a category's refusal adds: `categories.user[2].folder`. */
-const KEY = new RegExp(`(?:${[...SETTING_KEYS].sort((a, b) => b.length - a.length).map((key) => key.replaceAll(".", "\\.")).join("|")})(?:\\[\\d+\\](?:\\.\\w+)?)?\\s*`, "g");
+const KEY = new RegExp(`(${[...SETTING_KEYS].sort((a, b) => b.length - a.length).map((key) => key.replaceAll(".", "\\.")).join("|")})(?:\\[\\d+\\](?:\\.\\w+)?)?(\\s*)`, "g");
 
 /** The section whose row shows `key`; `undefined` when no row shows it. */
 export function sectionOf(key: string): SectionId | undefined {
@@ -66,9 +67,10 @@ export function settingLabel(key: string): string | undefined {
   return row === undefined ? undefined : labelOf(row[0], row[1]);
 }
 
-/** The engine's reason with every setting key taken out and no closing period: the engine's text says its key first, which a person is never shown. */
+/** The engine's reason with no closing period and no setting key: its first word is the key of the setting it is about, which is taken out; any other key it names is that setting's label, or "another setting" when Settings has no row for it (#673). */
 export function withoutKeys(text: string): string {
-  return withoutStop(text.replace(KEY, "").trim());
+  const named = text.replace(KEY, (_found, key: string, space: string, offset: number) => (offset === 0 ? "" : `${settingLabel(key) ?? message("settings-another-setting")}${space}`));
+  return withoutStop(named.trim());
 }
 
 /** The setting a refusal of `changes` is about: the key the refusal names, else the one the patch held, else the one the engine's text begins with. */

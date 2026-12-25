@@ -63,8 +63,6 @@ settings-save-refused = Bitwire couldn't save { $setting }: { $reason }.
 
 ## Two settings that have to fit together (P-159): a write refused because of the other one, and what a start left out.
 
-# A setting that no row shows, named inside another setting's reason or warning.
-settings-another-setting = another setting
 # $other (label) The other setting.
 # $value (the engine's text) Its value.
 # $source (stored, default, file, policy or started) Where that value comes from.
@@ -95,6 +93,12 @@ settings-pair-warning-alone = Your saved { $setting } doesn't fit with another s
 settings-category-clash = One of your categories is named { $name }, like a built-in category, so Bitwire isn't using the built-in { $name }. Rename yours to use both.
 # $names (the names, separated by commas) The person's categories.
 settings-category-clashes = Some of your categories have the names of built-in categories ({ $names }), so Bitwire isn't using those built-ins. Rename yours to use both.
+
+# $reason (the engine's reason, without its key) For a setting that Settings has no row for.
+settings-save-refused-unlabelled = Bitwire couldn't save a setting: { $reason }.
+
+# Stands for a setting that Settings has no row for, where a reason names it.
+settings-another-setting = another setting
 
 ## A confirmation that waits on the engine: the pressed button's verb while it waits (FEATURES §5 "Confirmations").
 

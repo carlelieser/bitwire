@@ -35,6 +35,7 @@ pub use layers::{ConfigFile, Layers};
 use pairs::{Effect, warnings};
 pub(crate) use parse::allowed_reason;
 use stored::{Edit, Stored};
+pub(crate) use values::{folder_problem, folder_reason};
 use values::{invalid, refused_value, usable_folder};
 use view::view;
 

@@ -3,10 +3,11 @@
 // (P-109). A refusal that is about no field of the section reads as the
 // section's generic one, with the engine's reason and no setting key.
 
-import { engineData, reasonOf, type Refusal, refusalOf, withoutStop } from "../../engine/errors";
+import { engineData, reasonOf, type Refusal, refusalOf } from "../../engine/errors";
 import { lockedRefusal } from "../../engine/locked";
 import type { SettingsPatchParams } from "../../engine/rpc.gen";
 import { message } from "../../i18n";
+import { withoutKeys } from "../settingKeys";
 
 /** The rows of the section a refusal can land under. */
 export type ProxyField = "mode" | "type" | "host" | "port" | "remoteDns" | "bypass";
@@ -41,17 +42,15 @@ const LABEL_IDS: Readonly<Record<ProxyField, string>> = {
   bypass: "settings-proxy-bypass",
 };
 
-const KEY = /\bproxy(\.[a-z_]+)+\s*/g;
-
 /** The row of the first key the change held. */
 function fieldOfChange(changes: SettingsPatchParams): ProxyField {
   const key = Object.keys(changes).find((name) => name in FIELD_OF);
   return FIELD_OF[key ?? "proxy.mode"] ?? "mode";
 }
 
-/** The engine's reason with every setting key taken out, so the window shows none. */
+/** The engine's reason with the keys it names worded as Settings words them, so the window shows none. */
 function reasonWithoutKeys(error: unknown): string {
-  return withoutStop(reasonOf(error).replace(KEY, "").trim());
+  return withoutKeys(reasonOf(error));
 }
 
 function generic(error: unknown, field: ProxyField): Worded {

@@ -39,7 +39,10 @@ function saveRefused(error: unknown, changes: SettingsPatchParams): string {
   const reason = isLink ? withoutStop(reasonOf(error)) : reasonWithoutKey(error);
   const key = refusedKey(error, changes, reasonOf(error));
   const setting = key === undefined ? undefined : settingLabel(key);
-  return setting === undefined ? endSentence(reason) : message("settings-save-refused", { setting, reason });
+  if (setting !== undefined) {
+    return message("settings-save-refused", { setting, reason });
+  }
+  return isLink ? endSentence(reason) : message("settings-save-refused-unlabelled", { reason });
 }
 
 /** A refused change in words, with the folder's wording when the change included the download folder. */
