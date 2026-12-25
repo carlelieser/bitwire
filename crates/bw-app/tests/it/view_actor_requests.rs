@@ -8,7 +8,7 @@ use std::ops::RangeInclusive;
 use std::time::Duration;
 
 use bw_app::views::{
-    LiveBy, LiveSort, SelectOp, Target, ViewOp, ViewOutbound, ViewQuery, ViewReply, ViewSort,
+    LiveBy, LiveSort, PageLimit, SelectOp, Target, ViewOp, ViewOutbound, ViewQuery, ViewReply, ViewSort,
 };
 use bw_core::ports::{Direction, DomainEvent, JobMatch, JobRecord, StatePort};
 
@@ -195,23 +195,46 @@ async fn a_reset_after_the_list_shrank_clamps_its_window() {
 /// version.
 #[tokio::test(start_paused = true)]
 async fn a_select_after_an_event_answers_at_the_change_it_sends_first() {
+    let all = ViewOp::Select {
+        op: SelectOp::Set,
+        target: Target::All,
+    };
+    let (version, reply) = asked_after_a_change(all).await;
+    let ViewReply::Selected { version: at, .. } = reply else {
+        panic!("not the select's reply");
+    };
+    assert_eq!(at, version);
+}
+
+/// S2: so does the change before a page of the selection.
+#[tokio::test(start_paused = true)]
+async fn a_page_of_the_selection_after_an_event_goes_after_the_change() {
+    let limit = PageLimit::new(1).expect("a page of one");
+    let (_, reply) = asked_after_a_change(ViewOp::Selected { after: None, limit }).await;
+    assert!(matches!(reply, ViewReply::Page(Ok(_))), "{reply:?}");
+}
+
+/// S2: and the change before an update that changes nothing, whose reply
+/// carries the change's version.
+#[tokio::test(start_paused = true)]
+async fn an_update_that_changes_nothing_answers_at_the_change_it_sends_first() {
+    let (version, reply) = asked_after_a_change(ViewOp::Update(by_name())).await;
+    assert_eq!(reply, ViewReply::Updated { version });
+}
+
+/// Renames job `a` to `d`, then asks `op`: the change goes first; its
+/// version, and the reply after it.
+async fn asked_after_a_change(op: ViewOp) -> (u64, ViewReply) {
     let mut viewed = start(Setup::new(lettered(3).records().to_vec(), by_name(), (0, 3))).await;
     viewed.opened().await;
     let mut first = viewed.stored(id(1)).await;
     "d".clone_into(&mut first.name);
     viewed.change(first).await;
-    let all = ViewOp::Select {
-        op: SelectOp::Set,
-        target: Target::All,
-    };
-    viewed.ask(1, all).await;
+    viewed.ask(1, op).await;
     let ViewOutbound::Changed(change) = viewed.recv().await else {
         panic!("not the change first");
     };
-    let ViewReply::Selected { version, .. } = reply_to(viewed.recv().await, 1) else {
-        panic!("not the select's reply");
-    };
-    assert_eq!(version, change.version);
+    (change.version, reply_to(viewed.recv().await, 1))
 }
 
 /// A job the view's own ids leave out stays out, whatever else it

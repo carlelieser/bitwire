@@ -5,7 +5,7 @@
 use std::collections::{HashMap, HashSet};
 
 use bw_core::ids::JobId;
-use bw_core::ports::{JobOrder, JobQuery, JobRecord};
+use bw_core::ports::{JobMatch, JobOrder, JobQuery, JobRecord};
 use tokio::sync::broadcast::error::TryRecvError;
 
 use super::run::{Actor, touched_by};
@@ -50,19 +50,31 @@ impl Dirty {
 impl Actor {
     /// The keys of the jobs `query` matches, read in rounds on a turn of
     /// the views' reads in whole; each round's records go once it is read.
-    pub(super) async fn read_keys(&mut self, query: &ViewQuery) -> Result<Keys, AppError> {
-        let _turn = self.ports.rebuilds.turn().await;
-        let order = match query.sort {
+    /// None once the client closed the view.
+    pub(super) async fn read_keys(&mut self, query: &ViewQuery) -> Result<Option<Keys>, AppError> {
+        let Some(_turn) = self.take_turn().await else {
+            return Ok(None);
+        };
+        let mut keys = Keys::new(query.sort);
+        for filter in named_apart(&query.filter) {
+            self.read_rounds(query.sort, filter, &mut keys).await?;
+        }
+        Ok(Some(keys))
+    }
+
+    /// Takes the keys of the jobs `filter` matches into `keys`, in rounds,
+    /// taking in the events that come between them.
+    async fn read_rounds(&mut self, sort: ViewSort, filter: JobMatch, keys: &mut Keys) -> Result<(), AppError> {
+        let order = match sort {
             ViewSort::Stored(order) => order,
             ViewSort::Live(_) => JobOrder::default(),
         };
         let mut round = JobQuery {
-            filter: query.filter.clone(),
+            filter,
             order,
             after: None,
             limit: ROUND,
         };
-        let mut keys = Keys::new(query.sort);
         loop {
             let page = self.ports.state.list_jobs(&round).await?;
             for job in &page.items {
@@ -72,7 +84,7 @@ impl Actor {
             self.drain(None);
             match page.next {
                 Some(next) => round.after = Some(next),
-                None => return Ok(keys),
+                None => return Ok(()),
             }
         }
     }
@@ -196,4 +208,17 @@ impl Actor {
 
 fn fact(job: &JobRecord) -> (JobId, Facts) {
     (job.id, Facts::of(job))
+}
+
+/// `filter` with the ids it names [`IDS_MOST`] at a time; whole when it
+/// names none.
+fn named_apart(filter: &JobMatch) -> Vec<JobMatch> {
+    if filter.ids.is_empty() {
+        return vec![filter.clone()];
+    }
+    let part = |ids: &[JobId]| JobMatch {
+        ids: ids.to_vec(),
+        ..filter.clone()
+    };
+    filter.ids.chunks(IDS_MOST).map(part).collect()
 }

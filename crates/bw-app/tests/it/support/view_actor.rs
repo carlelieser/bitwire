@@ -9,8 +9,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bw_app::views::{
-    Opening, Reading, Readings, Rebuilds, Snapshot, Subscriber, ViewHandle, ViewOp, ViewOutbound, ViewPorts,
-    ViewQuery, ViewReply, ViewRequest, open,
+    Opening, Reading, Readings, Snapshot, Subscriber, ViewHandle, ViewOp, ViewOutbound, ViewPorts, ViewQuery,
+    ViewReply, ViewRequest, open,
 };
 use bw_core::ids::JobId;
 use bw_core::ports::{DomainEvent, JobRecord, QueueRecord, StatePort, StateWrite};
@@ -21,7 +21,7 @@ use tokio::sync::{broadcast, mpsc};
 use self::fakes::{Even, Fixed, Panicking, Sink};
 use super::gated_state::GatedState;
 use super::view_jobs::job;
-use super::{idle, within};
+use super::{Fixture, GatedProtocol, idle, within};
 
 /// How often the actor sends changes.
 pub const FLUSH: Duration = Duration::from_millis(100);
@@ -94,10 +94,9 @@ pub async fn start(setup: Setup) -> Viewed {
     let ports = ViewPorts {
         state: Arc::clone(&state) as Arc<dyn StatePort>,
         clock: Arc::clone(&clock) as _,
-        readings,
         random: Arc::new(Even(setup.fraction)),
         warnings: broadcast::channel(16).0,
-        rebuilds: Rebuilds::default(),
+        ..engine_ports(readings).await
     };
     let shared = Shared {
         state,
@@ -106,6 +105,13 @@ pub async fn start(setup: Setup) -> Viewed {
         ports,
     };
     shared.open(setup.query, setup.window, setup.room).await
+}
+
+/// The ports an engine of its own gives a view, its turns to read whole
+/// among them, which only an engine makes.
+async fn engine_ports(readings: Arc<dyn Readings>) -> ViewPorts {
+    let fixture = Fixture::start(GatedProtocol::open()).await;
+    fixture.engine.view_ports(readings)
 }
 
 /// What the views a test opens share.

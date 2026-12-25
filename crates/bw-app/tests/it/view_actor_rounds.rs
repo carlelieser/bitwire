@@ -5,10 +5,11 @@
 //! read whole once, and four views at most read whole at once
 //! (ARCHITECTURE §9.4).
 
-use bw_app::views::{Op, SelectOp, Target, ViewOp, ViewOutbound, ViewReply};
+use bw_app::views::{Op, SelectOp, Target, ViewOp, ViewOutbound, ViewQuery, ViewReply};
+use bw_core::ports::JobMatch;
 
 use crate::support::view_actor::{FLUSH, Setup, Viewed, arrivals, progressed, reply_to, start};
-use crate::support::view_jobs::{by_name, id, lettered, numbered};
+use crate::support::view_jobs::{by_name, id, lettered, numbered, span};
 use crate::support::within;
 
 /// A view by name of jobs `000001` to `004100`, its second round held.
@@ -80,6 +81,48 @@ async fn events_lost_during_the_read_rounds_send_a_reset() {
         panic!("not a reset");
     };
     assert_eq!(reset.total, 4_103);
+}
+
+/// Events lost while a rebuild reads its rounds are lost after its read
+/// began: another reset follows the rebuild's.
+#[tokio::test(start_paused = true)]
+async fn events_lost_during_a_rebuilds_rounds_send_a_second_reset() {
+    let setup = Setup {
+        backlog: 2,
+        ..Setup::new(numbered(4_100).records().to_vec(), by_name(), (0, 3))
+    };
+    let mut viewed = start(setup).await;
+    viewed.opened().await;
+    let (jobs, events) = arrivals(6);
+    viewed.put(jobs).await;
+    viewed.state.hold_member_read(viewed.state.member_reads() + 2);
+    events[..3].iter().for_each(|event| viewed.tell(event.clone()));
+    viewed.tick(FLUSH).await;
+    viewed.state.read_held().await;
+    events[3..].iter().for_each(|event| viewed.tell(event.clone()));
+    viewed.state.release();
+    for _ in 0..2 {
+        assert!(matches!(viewed.recv().await, ViewOutbound::Reset(_)));
+        viewed.tick(FLUSH).await;
+    }
+}
+
+/// N-d: a view of 600 jobs named by id names them to the store at most
+/// 500 at once.
+#[tokio::test(start_paused = true)]
+async fn a_view_of_600_ids_names_them_500_at_once() {
+    let mut viewed = start(Setup::new(numbered(600).records().to_vec(), by_name(), (0, 3))).await;
+    viewed.opened().await;
+    viewed.state.refuse_ids_over(500);
+    let filter = JobMatch {
+        ids: span(1..=600),
+        ..JobMatch::default()
+    };
+    viewed.ask(1, ViewOp::Update(ViewQuery { filter, ..by_name() })).await;
+    let ViewOutbound::Reset(reset) = viewed.recv().await else {
+        panic!("not a reset");
+    };
+    assert_eq!(reset.total, 600);
 }
 
 /// B2 (#471): with a store that binds at most 500 ids to a statement, 600
@@ -197,8 +240,8 @@ async fn a_fifth_view_reading_whole_waits_for_one_of_four() {
     }
 }
 
-/// S5: a view closed while it waits its turn ends once it has one, and
-/// gives it back: a view opened later reads at once.
+/// S5: the views that read give their turns back, and a view closed while
+/// it waits takes none: four views opened later read at once.
 #[tokio::test(start_paused = true)]
 async fn a_view_closed_while_it_waits_its_turn_gives_the_turn_back() {
     let (first, mut opening) = opening_held(5).await;

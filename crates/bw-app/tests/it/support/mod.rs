@@ -36,6 +36,7 @@ pub mod view_oracle;
 mod view_replica;
 pub mod view_selecting;
 mod view_steps;
+pub mod view_turns;
 mod wait;
 
 use std::path::PathBuf;

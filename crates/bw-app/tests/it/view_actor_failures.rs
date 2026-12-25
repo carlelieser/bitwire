@@ -1,6 +1,7 @@
 //! A view's actor when the store fails it or it fails itself: it tries
 //! again after a wait that doubles to 30 s, with jitter, and logs a run of
-//! failures once as it begins and once as it ends; a window whose jobs
+//! failures once as it begins and once as it ends, and a request meanwhile
+//! does not try sooner; a window whose jobs
 //! cannot be read is sent again as a reset; and a panic ends the view with
 //! one line (ARCHITECTURE §9.4).
 
@@ -72,6 +73,21 @@ async fn the_wait_after_a_failed_read_takes_its_jitter_from_the_randomness() {
     let mut viewed = failing(0.5, 2).await;
     viewed.tick(FLUSH).await;
     tried_after(&viewed, &[75, 150]).await;
+    assert!(matches!(viewed.recv().await, ViewOutbound::Reset(_)));
+}
+
+/// A request during a run of failed reads is answered on the view as it
+/// is: the view is read whole again only once the wait ends.
+#[tokio::test(start_paused = true)]
+async fn a_request_while_reads_fail_waits_for_the_next_try() {
+    let mut viewed = failing(0.0, 2).await;
+    viewed.tick(FLUSH).await;
+    let before = reads(&viewed);
+    viewed.ask(1, ViewOp::Window { offset: 0, count: 1 }).await;
+    let reply = reply_to(viewed.recv().await, 1);
+    assert!(matches!(reply, ViewReply::Window { .. }), "{reply:?}");
+    assert_eq!(reads(&viewed), before);
+    tried_after(&viewed, &[100, 200]).await;
     assert!(matches!(viewed.recv().await, ViewOutbound::Reset(_)));
 }
 

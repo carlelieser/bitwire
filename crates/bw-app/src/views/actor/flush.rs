@@ -8,7 +8,9 @@ use bw_core::ids::JobId;
 
 use super::run::Actor;
 use crate::AppError;
+use crate::views::key::ViewQuery;
 use crate::views::selection::TotalsNews;
+use crate::views::view::Keys;
 
 /// Changes are sent at most this often.
 pub(super) const FLUSH: Duration = Duration::from_millis(100);
@@ -55,11 +57,19 @@ impl Actor {
     async fn rebuild(&mut self) -> Result<(), AppError> {
         self.is_lagged = false;
         let query = self.view.query().clone();
-        let keys = self.read_keys(&query).await?;
-        self.view.reload(query, keys);
-        let outside = self.view.rows(0, self.view.outside_count());
-        self.touched.extend(outside);
+        if let Some(keys) = self.read_keys(&query).await? {
+            self.reload(query, keys);
+        }
         Ok(())
+    }
+
+    /// Takes in the view read whole; the selected jobs it does not match
+    /// are read again, at once in a flush, or at the next one.
+    pub(super) fn reload(&mut self, query: ViewQuery, keys: Keys) {
+        self.view.reload(query, keys);
+        for job in self.view.rows(0, self.view.outside_count()) {
+            self.touch(Some(job));
+        }
     }
 
     /// Sends what the view gathered, unless the sink is full or all it

@@ -13,17 +13,24 @@ use crate::views::selection::{SelectOp, Target};
 use crate::views::view::View;
 
 impl Actor {
-    /// Reads the view's members and makes the window the opening asks for.
-    pub(super) async fn opened(&mut self, opening: Opening) -> Result<Snapshot, AppError> {
-        let keys = self.read_keys(&opening.query).await?;
+    /// Reads the view's members and makes the window the opening asks for;
+    /// none once the client closed the view.
+    pub(super) async fn opened(&mut self, opening: Opening) -> Result<Option<Snapshot>, AppError> {
+        let Some(keys) = self.read_keys(&opening.query).await? else {
+            return Ok(None);
+        };
         self.view = View::open_with(opening.query, keys);
         self.window = (opening.offset, opening.count);
         let selection = self.view.totals();
-        self.snapshot(self.view.version(), selection).await
+        self.snapshot(self.view.version(), selection).await.map(Some)
     }
 
+    /// Answers `request`; during a run of failed reads, on the view as it
+    /// is, as the next try waits for its time.
     pub(super) async fn serve(&mut self, request: ViewRequest) {
-        self.catch_up().await;
+        if self.failures == 0 {
+            self.catch_up().await;
+        }
         let reply = self.answer(request.op).await.unwrap_or_else(ViewReply::Failed);
         self.send(ViewOutbound::Reply {
             request: request.id,
@@ -85,13 +92,14 @@ impl Actor {
     }
 
     /// A new query, or a live sort taken again, is sent as a reset before
-    /// the reply.
+    /// the reply; the selected jobs it does not match are read again at
+    /// the next flush, as events about them may have been dropped while
+    /// the view waited its turn to read.
     async fn update(&mut self, query: ViewQuery) -> Result<ViewReply, AppError> {
         if self.view.is_unchanged_by(&query) {
             self.send_pending().await;
-        } else {
-            let keys = self.read_keys(&query).await?;
-            self.view.reload(query, keys);
+        } else if let Some(keys) = self.read_keys(&query).await? {
+            self.reload(query, keys);
             self.send_change().await;
         }
         Ok(ViewReply::Updated {

@@ -30,8 +30,12 @@ impl Actor {
         }
     }
 
-    /// Sends `message` after anything refused before it, or holds it.
+    /// Sends `message` after anything refused before it, or holds it; drops
+    /// it once the client is gone or closed the view.
     pub(super) fn send(&mut self, message: ViewOutbound) {
+        if self.is_gone || self.is_closed() {
+            return;
+        }
         if !self.refused.is_empty() {
             return self.refused.push_back(message);
         }

@@ -23,8 +23,9 @@ pub(super) struct Actor {
     pub(super) view: View,
     pub(super) events: broadcast::Receiver<DomainEvent>,
     requests: mpsc::Receiver<ViewRequest>,
-    /// Ends once the view's last handle is dropped.
-    closing: oneshot::Receiver<()>,
+    /// Ends once the view's last handle is dropped; never waited on again
+    /// after, as the actor then ends.
+    pub(super) closing: oneshot::Receiver<()>,
     pub(super) sink: Arc<dyn ViewSink>,
     /// The window as the client last asked for it, its offset where it
     /// landed: its offset and count.
@@ -86,7 +87,8 @@ impl Actor {
         };
         let request = opening.request;
         let reply = match actor.opened(opening).await {
-            Ok(snapshot) => ViewReply::Opened(snapshot),
+            Ok(Some(snapshot)) => ViewReply::Opened(snapshot),
+            Ok(None) => return,
             Err(error) => ViewReply::Failed(error),
         };
         let is_open = matches!(reply, ViewReply::Opened(_));
@@ -125,14 +127,20 @@ impl Actor {
         let bytes = until(clock, self.bytes_at.filter(|_| !is_blocked));
         tokio::select! {
             biased;
+            _ = &mut self.closing => Wake::Request(None),
             () = self.sink.ready(), if is_blocked => Wake::Ready,
-            _ = &mut self.closing, if is_blocked => Wake::Request(None),
             event = self.events.recv(), if !is_flooded => Wake::Event(event),
             () = flush => Wake::Flush,
             () = bytes => Wake::Bytes,
             request = self.requests.recv(), if can_serve => Wake::Request(request),
             () = std::future::ready(()), if is_flooded => Wake::Turn,
         }
+    }
+
+    /// Whether the client closed the view: its last handle is dropped,
+    /// whatever requests it left queued.
+    pub(super) fn is_closed(&self) -> bool {
+        self.requests.is_closed()
     }
 
     /// Takes in a job an event touched, for the next flush to read.

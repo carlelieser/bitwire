@@ -3017,11 +3017,17 @@ deltas rather than full snapshots:
     kept as keys as it is read, until #467 measures; A-108 addendum (2)).
     A job a later round meets again keeps that later read; one whose key
     moved behind the cursor comes by its event. Four views at most read
-    whole at once, the rest wait their turn. It applies an event about a
-    job by reading the job as it is now and testing it against the query,
-    so applying one twice changes nothing; it names the store at most 500
-    jobs at a time (#471), and past 10,000 jobs touched at once it reads
-    the view whole and sends `view.reset` instead.
+    whole at once, on turns the engine alone makes and every view shares;
+    the rest wait their turn. A view waiting its turn takes the events
+    that come and drops them, a loss among them too, since the read that
+    follows covers them; it takes events in, and counts a loss, from the
+    read's first round on, and reads the selected jobs it does not match
+    again after it. So a view reads whole once per turn, however long it
+    waits. It applies an event about a job by reading the job as it is now
+    and testing it against the query, so applying one twice changes
+    nothing; it names the store at most 500 jobs at a time (#471), its own
+    ids too, and past 10,000 jobs touched at once it reads the view whole
+    and sends `view.reset` instead.
   - A sort by speed or connections reads the engine's latest measure of
     each job; a job not measured yet (all of them until #466) sorts after
     every measured one, in either direction.
@@ -3040,7 +3046,8 @@ deltas rather than full snapshots:
     bytes changed (A-118).
   - Changes are sent at most every 100 ms on the engine clock, and a flood
     of events holds none back: the actor takes in at most 256 in a row
-    before it sends what is due. More than
+    before it sends what is due. A request waits for the events before it,
+    so a steady flood holds it up to the event channel's 1,024. More than
     1,000 ops, a full outbound queue that would need more, or the actor's
     own lag on the event channel sends `view.reset` instead, so no change
     is lost without a reset.
@@ -3050,20 +3057,27 @@ deltas rather than full snapshots:
     A read of the store that fails while applying events counts as that
     lag, tried again after 100 ms, then a wait that doubles up to 30 s,
     cut by up to half at random; the engine logs a run of failures once
-    as it begins and once as it ends. A request whose read fails is
-    answered with the store's error; a `view.window` whose jobs cannot be
-    read is then sent as a `view.reset` over the new window. A reset lands
-    its window as `view.window` does, ending at the last row.
+    as it begins and once as it ends. A request during such a run is
+    answered on the view as it is, and does not try sooner. A request
+    whose read fails is answered with the store's error; a `view.window`
+    whose jobs cannot be read is then sent as a `view.reset` over the new
+    window. A reset lands its window as `view.window` does, ending at the
+    last row.
   - A request is answered after the events that arrived before it are
     applied, and after the change they made is sent, so its reply carries
     the version it describes. A change it closes (`view.window`) or causes
     (`view.update`) is sent before its reply too. A row the client already
     holds as it is, such as one only a job's speed changed, is not sent
-    again.
-  - The view ends when its connection does, or its handle is closed, even
-    while the connection's queue is full: what it held is dropped. An
-    actor that panics ends its view, so a later request is told it ended,
-    and the engine logs one line that names nothing of the view.
+    again. A select whose reads lose more than 10,000 touched jobs twice
+    is answered with the second pass's totals, which the next change, at
+    most 100 ms on, makes exact.
+  - The view ends when its connection does, or its handle is closed. The
+    close comes before anything else, even while the connection's queue
+    is full or the view waits its turn to read whole, which it then gives
+    up: nothing is sent after it, the requests still queued are not
+    served, and what it held is dropped. An actor that panics ends its
+    view, so a later request is told it ended, and the engine logs one
+    line that names nothing of the view.
 - Subscribers declare filters (queue, job ids, event kinds). A slow
   subscriber's buffer is bounded (1,024 events); on overflow it receives
   `events.resync` and must re-fetch with `job.list`; a view is kept current by its own
