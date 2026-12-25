@@ -1,8 +1,5 @@
-//! A connection that fails while others still run: its range waits out a
-//! backoff without a permit, then opens again in line. Per-connection
-//! retries stay inside `Active`; the attempt fails only when no connection
-//! is left running and no range waits out a quiet period (ARCHITECTURE
-//! §5.1).
+//! Per-connection retries stay inside `Active`; the attempt fails only when
+//! no connection is left running and no range waits out a quiet period.
 
 use std::ops::Range;
 use std::sync::Arc;
@@ -18,7 +15,6 @@ use super::{Connections, Pending};
 use crate::actor::Halt;
 use crate::retry::is_offline;
 
-/// A failed connection's range, waiting out its backoff.
 #[derive(Debug)]
 pub(super) struct Retrying {
     pub pending: Pending,
@@ -26,10 +22,6 @@ pub(super) struct Retrying {
 }
 
 impl Connections {
-    /// Retries the failed connection's range on its own while another
-    /// connection still runs, with the claims of the response it did not
-    /// finish checking. Otherwise, or once the range has used up its
-    /// attempts, the failure ends the attempt.
     pub(super) fn on_failed(&mut self, link: &Link, halt: Halt, now: Instant) -> Result<(), Halt> {
         let unchecked = link.read.take_unchecked();
         let is_held = self.is_held(&link.segment);
@@ -65,11 +57,9 @@ impl Connections {
         Ok(())
     }
 
-    /// Fetches again at once the bytes of a response that failed its
-    /// content digest, even when another connection still holds the
-    /// segment, unless the failure ends the job. The range checks keep
-    /// their own count, so this uses none of the retry policy's tries; the
-    /// bytes are asked for as they were, so the count knows them.
+    /// The range checks keep their own count, so this uses none of the retry
+    /// policy's tries; the bytes are asked for as they were, so the count
+    /// knows them.
     pub(super) fn on_rejected(&mut self, link: &Link, halt: Halt) -> Result<(), Halt> {
         let (Some(claims), Halt::Failure { failure, .. }) = (link.read.rejected(), &halt) else {
             return Err(halt);
@@ -89,8 +79,6 @@ impl Connections {
         Ok(())
     }
 
-    /// Queues again, for the next connection, claims of a response the
-    /// ended connection did not finish checking, and what it gave back.
     pub(super) fn requeue(&mut self, link: &Link) {
         let unchecked = link.read.take_unchecked().into_iter();
         self.unassigned
@@ -102,15 +90,13 @@ impl Connections {
         self.unassigned.extend(given_back);
     }
 
-    /// Logs the failure with the job's next checkpoint.
     fn note_failure(&self, failure: &AdapterFailure) {
         let at = self.fetch.clock.wall();
         let entry = LogEntry::connection_failed(at, failure.kind, failure.message.clone());
         self.fetch.progress.note(entry);
     }
 
-    /// How many tries the range has used once `failure` ends one. A network
-    /// failure while the machine is offline uses none (FEATURES F-2.3).
+    /// A network failure while the machine is offline uses no try.
     fn retries_after(&self, link: &Link, failure: &AdapterFailure) -> u32 {
         if is_offline(&*self.net_env, failure) {
             link.retries
@@ -121,7 +107,6 @@ impl Connections {
         }
     }
 
-    /// Puts every range whose backoff is over back in line for a connection.
     pub(super) fn on_due(&mut self, now: Instant) {
         let (due, waiting) = std::mem::take(&mut self.retrying)
             .into_iter()
@@ -133,7 +118,6 @@ impl Connections {
         self.publish();
     }
 
-    /// When the next backoff, or the job's or host's quiet period, is over.
     pub(super) fn next_due(&self, now: Instant) -> Option<Instant> {
         let backoffs = self.retrying.iter().map(|retrying| retrying.due);
         backoffs.chain(self.fetch.quiet.until(now)).min()
@@ -149,15 +133,12 @@ impl Connections {
         self.unassigned.iter().any(|pending| pending.is_given_back)
     }
 
-    /// Another connection, such as a racer, still fetches the segment.
     fn is_held(&self, segment: &Arc<Segment>) -> bool {
         self.active()
             .any(|(_, other)| Arc::ptr_eq(&other.segment, segment))
     }
 }
 
-/// `ranges` and then `rest`, without empty ones, each joined to the one
-/// before when they touch.
 fn joined(ranges: Vec<Range<u64>>, rest: Option<Range<u64>>) -> Vec<Range<u64>> {
     let mut joined: Vec<Range<u64>> = Vec::new();
     for range in ranges.into_iter().chain(rest).filter(|range| !range.is_empty()) {
@@ -169,8 +150,6 @@ fn joined(ranges: Vec<Range<u64>>, rest: Option<Range<u64>>) -> Vec<Range<u64>> 
     joined
 }
 
-/// The failure stands for the whole job: its range used up its attempts, or
-/// it cannot be retried at all.
 fn standing(halt: Halt) -> Halt {
     match halt {
         Halt::Failure {
@@ -187,7 +166,6 @@ fn standing(halt: Halt) -> Halt {
     }
 }
 
-/// The server asked for fewer requests (429, 503, other 5xx).
 fn is_push_back(failure: &AdapterFailure) -> bool {
     failure.kind == JobErrorKind::HttpStatus && failure.retry != Retry::Fatal
 }

@@ -1,7 +1,3 @@
-//! The end of an attempt that fetched every range: checkpoint, verify,
-//! then move the part into place and run the remaining steps, or after a
-//! mismatch start over once and then fail (ARCHITECTURE §5.1, §7.6).
-
 use bw_core::checksum::Checksum;
 use bw_core::ids::JobId;
 use bw_core::job::{Event, JobErrorKind};
@@ -46,7 +42,6 @@ impl Attempt<'_> {
         self.shared.jobs.commit(writes).await.map_err(app_failure)
     }
 
-    /// Verifies and places a job whose bytes are all on disk already.
     pub(super) async fn verify_downloaded(&mut self, plan: Plan, checksums: &[Checksum]) -> Result<(), Halt> {
         let prepared = self.prepare(plan).await?;
         match self.start_hashing(&prepared.progress, checksums).await {
@@ -173,7 +168,6 @@ impl Attempt<'_> {
         Ok(())
     }
 
-    /// Marks each of `owners` as having had its file replaced, or not.
     pub(crate) async fn mark_replaced(&self, owners: &[JobId], is_replaced: bool) -> Result<(), Halt> {
         if owners.is_empty() {
             return Ok(());

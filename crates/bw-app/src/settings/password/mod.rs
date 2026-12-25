@@ -1,11 +1,8 @@
-//! The manual proxy's password (A-105): kept by `CredentialPort` under
-//! `proxy.manual:<instance id>`, never in the store, a view, an event, or a
-//! log line. A stored mark says whether the store may hold it and for
-//! which proxy, so an engine that never saved one never calls the store,
-//! and `passwordSaved` comes from the mark, never from a read of the
-//! secret. A change of the proxy's kind, host, port or user, by any
-//! layer, stops trusting it and deletes it; each store call is bounded
-//! and runs outside the settings lock.
+//! The manual proxy's password lives only in `CredentialPort`, never in the
+//! store, a view, an event, or a log line. A stored mark says whether the
+//! credential store may hold it, so an engine that never saved one never
+//! calls it. A change of the proxy's kind, host, port or user stops
+//! trusting it.
 
 mod flows;
 mod mark;
@@ -33,15 +30,12 @@ use crate::{AppError, ProxyKeys};
 /// instance id follows.
 const REFERENCE: &str = "proxy.manual";
 
-/// What the settings view shows of the password.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct PasswordFacts {
     pub is_saved: bool,
     pub removed: Option<PasswordRemoved>,
 }
 
-/// The password in the credential store, and the mark that says what it
-/// holds.
 #[derive(Clone)]
 pub(crate) struct ProxyPassword(Arc<Held>);
 
@@ -50,13 +44,11 @@ struct Held {
     reference: CredentialRef,
     /// One store call at a time; never taken while the settings lock is.
     calls: tokio::sync::Mutex<()>,
-    /// The stored mark, as last committed.
     mark: Mutex<Mark>,
 }
 
 impl ProxyPassword {
-    /// The password of instance `instance`, its mark read from `jobs`'
-    /// store. No store call.
+    /// Reads only the mark; no store call.
     pub async fn load(
         jobs: &Jobs,
         credentials: Arc<dyn CredentialPort>,
@@ -99,7 +91,6 @@ impl ProxyPassword {
         (next != current).then_some(next)
     }
 
-    /// Keeps `mark`, just committed, as the one stored.
     pub(in crate::settings) fn keep(&self, mark: Mark) {
         *self.mark() = mark;
     }
@@ -115,8 +106,8 @@ fn sign_in_needed() -> AdapterFailure {
         .with_detail(FailureDetail::ProxySignInNeeded)
 }
 
-/// The failure of a store call, `verb` naming it: `save`, `delete` or
-/// `read`. It names the store's kind of failure, never the password.
+/// `verb` names the call. Names the store's kind of failure, never the
+/// password.
 fn store_failure(error: &CredentialError, verb: &str) -> AdapterFailure {
     let detail = match error.kind {
         CredentialErrorKind::Unreadable => FailureDetail::CredentialsUnreadable,

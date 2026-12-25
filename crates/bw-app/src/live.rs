@@ -1,6 +1,3 @@
-//! What a job has on disk and in flight, for the detail pane: its written
-//! ranges and its connections.
-
 use std::ops::Range;
 
 use bw_core::ids::JobId;
@@ -12,7 +9,6 @@ use bw_core::segment::SegmentMap;
 use crate::progress::between;
 use crate::{AppError, Engine, hosts};
 
-/// Where a connection is in its life.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConnectionStatus {
     /// Requested, and no byte has arrived yet.
@@ -24,11 +20,9 @@ pub enum ConnectionStatus {
     Retrying,
 }
 
-/// One connection of a running job, open or waiting to retry.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConnectionInfo {
     pub status: ConnectionStatus,
-    /// The bytes it has still to fetch.
     pub remaining: Range<u64>,
     pub bytes_per_second: u64,
     /// It races another connection over the same range.
@@ -53,7 +47,6 @@ pub struct OpenConnections {
     pub host_limit: Option<usize>,
 }
 
-/// The bytes of a job's file that are written.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Segments {
     /// `None` while the size is unknown.

@@ -1,7 +1,3 @@
-//! What the actor reads from the store: a query's members and the facts
-//! of jobs coming into the selection, in rounds, taking in the events that
-//! arrive between them; and each job touched as it is now.
-
 use std::collections::{HashMap, HashSet};
 
 use bw_core::ids::JobId;
@@ -18,7 +14,7 @@ use crate::views::view::{Keys, Seen};
 const ROUND: usize = 4_000;
 
 /// Past this many jobs touched during a select's reads, all their facts
-/// are read again instead (A-121 Q3).
+/// are read again instead.
 const DIRTY_MOST: usize = 10_000;
 
 /// The jobs events touched while facts were being read.
@@ -58,8 +54,6 @@ impl Actor {
         Ok(Some(keys))
     }
 
-    /// Takes the keys of the jobs `filter` matches into `keys`, in rounds,
-    /// taking in the events that come between them.
     async fn read_rounds(
         &mut self,
         sort: ViewSort,
@@ -90,7 +84,6 @@ impl Actor {
         }
     }
 
-    /// Applies each of `ids` as it is now.
     pub(super) async fn refresh(&mut self, ids: &[JobId]) -> Result<(), AppError> {
         let matched = self.matched(ids).await?;
         let jobs = self.jobs(ids).await?;
@@ -131,7 +124,6 @@ impl Actor {
         Ok(page.items.into_iter().map(|cursor| cursor.id).collect())
     }
 
-    /// The jobs of `ids` that exist, in that order.
     pub(super) async fn jobs(&mut self, ids: &[JobId]) -> Result<Vec<JobRecord>, AppError> {
         if ids.is_empty() {
             return Ok(Vec::new());

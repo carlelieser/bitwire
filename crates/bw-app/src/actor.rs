@@ -1,6 +1,3 @@
-//! The task that runs one job while it holds a queue slot: attempts,
-//! backoff between them, and the job's final state (ARCHITECTURE §7.1).
-
 use std::time::Duration;
 
 use bw_core::ids::JobId;
@@ -15,16 +12,13 @@ use crate::retry::{Backoff, is_offline, wall_after};
 use crate::transfer::{Attempt, stopped};
 use crate::{AppError, disk_full, log, network_input};
 
-/// How often a job that waits for the network checks whether it is back.
 const NETWORK_POLL: Duration = Duration::from_secs(2);
 
-/// A command that ends a running job.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Stop {
     Pause,
 }
 
-/// Why an attempt ended before the job completed.
 #[derive(Debug)]
 pub(crate) enum Halt {
     Stopped(Stop),
@@ -36,10 +30,7 @@ pub(crate) enum Halt {
     /// The store's disk is full, not the download's.
     DataFolderFull,
     NeedsInput,
-    /// A checksum mismatch dropped the bytes; the download starts over at once.
     Restart,
-    /// The job left the state this task expected, through a command or a
-    /// failed verification.
     Gone,
 }
 
@@ -92,15 +83,15 @@ pub(crate) async fn run(shared: &Shared, id: JobId, mut stop: watch::Receiver<Op
     }
 }
 
-/// Applies the event that ends this task. Refusal means a command already
-/// moved the job on, and that command's state stands.
+/// Refusal means a command already moved the job on, and that command's
+/// state stands.
 async fn settle(shared: &Shared, id: JobId, event: Event) {
     let outcome = shared.jobs.apply(id, event, "job actor").await;
     unless_store_full(shared, id, outcome).await;
 }
 
-/// Fails the job with `failure`; refusal means a command already moved
-/// the job on, and that command's state stands.
+/// Refusal means a command already moved the job on, and that command's
+/// state stands.
 async fn fail(shared: &Shared, id: JobId, failure: AdapterFailure) {
     let outcome = record_failure(&shared.jobs, id, failure).await;
     unless_store_full(shared, id, outcome).await;
@@ -113,8 +104,6 @@ async fn unless_store_full(shared: &Shared, id: JobId, outcome: Result<JobRecord
     }
 }
 
-/// Fails the job with `failure`, keeping its message and detail for the
-/// detail pane.
 pub(crate) async fn record_failure(
     jobs: &Jobs,
     id: JobId,
@@ -131,9 +120,8 @@ pub(crate) async fn record_failure(
     jobs.apply_change(id, change).await
 }
 
-/// Spends the time the network is down in `Waiting`, with no retry time
-/// since none is known, and without using an attempt; false when the job
-/// was stopped or moved on.
+/// Waits with no retry time, since none is known, and without using an
+/// attempt; false when the job was stopped or moved on.
 async fn wait_for_network(attempt: &mut Attempt<'_>) -> bool {
     let jobs = &attempt.shared.jobs;
     let change = Change {
@@ -179,8 +167,6 @@ async fn until_online(net_env: &dyn NetEnvPort, clock: &dyn ClockPort) {
     }
 }
 
-/// Spends `delay` in `Waiting` after `failure`; false when the job was
-/// stopped or moved on.
 async fn wait(attempt: &mut Attempt<'_>, delay: Duration, failure: AdapterFailure) -> bool {
     let jobs = &attempt.shared.jobs;
     let retry_at = wall_after(&*jobs.clock, delay);

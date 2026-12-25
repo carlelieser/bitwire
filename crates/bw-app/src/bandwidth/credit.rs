@@ -27,7 +27,6 @@ struct Held {
     level: Level,
     /// The bucket's version `paid` and `next` were reserved under.
     version: u64,
-    /// Bytes of earned blocks not passed yet.
     paid: u64,
     /// A block reserved and maybe not earned yet: its position and size.
     next: Option<(u64, u64)>,
@@ -61,15 +60,12 @@ impl Credit {
         None
     }
 
-    /// Counts `bytes` already taken from every bucket as paid again.
     pub fn refund(&mut self, bytes: u64) {
         for held in &mut self.held {
             held.paid += bytes;
         }
     }
 
-    /// Takes out what is held in the buckets `is_kept` refuses, to give
-    /// back: their level, version, and the bytes paid or reserved.
     pub fn take_out(&mut self, is_kept: impl Fn(Level) -> bool) -> Vec<Unused> {
         if self.held.iter().all(|held| is_kept(held.level)) {
             return Vec::new();

@@ -1,5 +1,3 @@
-//! Why `proxy.setPassword` refused, without the password's text.
-
 use std::fmt;
 
 use bw_core::api::proxy::MAX_PROXY_PASSWORD_BYTES;
@@ -7,7 +5,6 @@ use bw_core::api::proxy::MAX_PROXY_PASSWORD_BYTES;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PasswordRefusal {
     Empty,
-    /// More than [`MAX_PROXY_PASSWORD_BYTES`].
     TooLong,
     /// `proxy.manual.user` is unset, so no password applies.
     UserNotSet,

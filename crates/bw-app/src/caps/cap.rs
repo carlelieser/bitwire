@@ -1,6 +1,3 @@
-//! One cap: a semaphore whose size can change while its permits are out,
-//! with the jobs that hold and want its places.
-
 use std::sync::{Arc, Mutex};
 
 use bw_core::ids::JobId;
@@ -9,7 +6,6 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use super::shares::{Claim, Shares};
 use crate::version::Changes;
 
-/// A semaphore whose size can change while permits are out.
 pub(super) struct Cap {
     permits: Arc<Semaphore>,
     sizing: Mutex<Sizing>,
@@ -62,7 +58,6 @@ impl Cap {
         Some(self.place(permit))
     }
 
-    /// Waits in line for a place.
     pub async fn acquire(self: Arc<Self>) -> Place {
         let permit = Arc::clone(&self.permits)
             .acquire_owned()
@@ -79,8 +74,6 @@ impl Cap {
         self.shares.changes()
     }
 
-    /// Whether `job` takes no more places, nor keeps more than `keeping`
-    /// (see [`Shares::is_held_back`]).
     pub fn is_held_back(&self, job: JobId, keeping: usize) -> bool {
         let free = self.permits.available_permits();
         self.shares.is_held_back(job, free, keeping)
@@ -111,7 +104,6 @@ impl Place {
         None
     }
 
-    /// Counts the place as `job`'s from now until it is dropped.
     pub fn own(&mut self, job: JobId) {
         self.cap.shares.took(job);
         self.owner = Some(job);

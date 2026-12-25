@@ -1,6 +1,3 @@
-//! Reading `categories.builtin` and `categories.user` (FEATURES F-3.3): a
-//! refusal names the list and the place in it.
-
 use std::collections::HashSet;
 
 use bw_core::api::settings::{CategorySetting, SettingsPatch};
@@ -19,7 +16,6 @@ const MAX_NAME_CHARS: usize = 64;
 const MAX_USER_CATEGORIES: usize = 64;
 const MAX_ID_CHARS: usize = 64;
 
-/// One of the two lists, by its key.
 #[derive(Clone, Copy)]
 struct List {
     key: &'static str,
@@ -49,7 +45,6 @@ impl List {
         }
     }
 
-    /// A refused `folder` of the category at `place`, with its rule.
     fn folder_refusal(self, place: &str, rule: FolderRule) -> CategoryRefusal {
         CategoryRefusal {
             folder: Some(rule),
@@ -123,7 +118,6 @@ pub(super) async fn usable_folders(
     Ok(())
 }
 
-/// Every built-in category once, in the order given.
 pub(super) fn builtin(value: &Value) -> Result<Vec<Category>, Refusal> {
     let categories = read(BUILTIN, value)?;
     for (index, category) in categories.iter().enumerate() {
@@ -158,7 +152,6 @@ pub(super) fn user(value: &Value) -> Result<Vec<Category>, Refusal> {
     Ok(categories)
 }
 
-/// The list with each entry checked, and ids and names each once.
 fn read(list: List, value: &Value) -> Result<Vec<Category>, Refusal> {
     let not_a_list = || list.refused("", "must be a list of categories, each with an id and a name");
     let settings: Vec<CategorySetting> = serde_json::from_value(value.clone()).map_err(|_| not_a_list())?;

@@ -1,6 +1,3 @@
-//! Deciding what an attempt fetches: the resource, its target, and which
-//! bytes a previous attempt already left on disk.
-
 use std::path::Path;
 
 use bw_core::api::settings::RemoteChange;
@@ -20,21 +17,16 @@ use crate::progress::Coverage;
 use crate::stored_file::{is_unchanged, remote_changed};
 use crate::transfer::Attempt;
 
-/// What this attempt downloads and where.
 pub(crate) struct Plan {
     pub resource: ResourceRecord,
     pub target: TargetPath,
-    /// The bytes already on disk.
     pub coverage: Coverage,
     pub can_split: bool,
-    /// The name a job under `Skip` checks while it fetches, to stop once a
-    /// file takes it.
+    /// Watched under `Skip`, to stop once a file takes the name.
     pub watched: Option<TargetPath>,
-    /// Why category sorting left the job in its folder, if it did.
     pub folder_kept: Option<FolderKept>,
 }
 
-/// What a previous attempt left: the resource as stored, and its id.
 pub(crate) struct Previous {
     resource: Option<ResourceRecord>,
     id: ResourceId,
@@ -102,9 +94,7 @@ impl Attempt<'_> {
         })
     }
 
-    /// The plan for a job whose every byte is already on disk, as when it
-    /// was paused or the engine stopped while it verified: nothing is
-    /// fetched, so the source is not probed again.
+    /// Every byte is already on disk, so the source is not probed again.
     pub(super) async fn downloaded(
         &self,
         job: &JobRecord,
@@ -136,9 +126,6 @@ impl Attempt<'_> {
         }))
     }
 
-    /// The name a job's file takes in the folder it goes to: `wanted`,
-    /// numbered when a file or another job holds it; and why sorting kept
-    /// the job's folder, if it did.
     async fn free_name(
         &self,
         job: &JobRecord,
@@ -155,8 +142,7 @@ impl Attempt<'_> {
         Ok((name.to_string_lossy().into_owned(), target, placed.folder_kept))
     }
 
-    /// Fails a job under `Skip` or `Fail` whose name a file has, before it
-    /// fetches; a part it kept stays for a retry once the name is free.
+    /// A part it kept stays for a retry once the name is free.
     async fn refuse_known_clash(&self, job: &JobRecord, target: &TargetPath) -> Result<(), Halt> {
         let policy = job.conflict.policy;
         if !matches!(policy, ConflictPolicy::Skip | ConflictPolicy::Fail) {
@@ -170,9 +156,6 @@ impl Attempt<'_> {
         }
     }
 
-    /// The stored resource whose bytes this attempt reuses, or `None` when
-    /// it fetches the whole file again. A file the probe cannot confirm
-    /// follows `resume.on_remote_change` (ARCHITECTURE §7.3).
     fn resume_with(
         &self,
         stored: Option<&ResourceRecord>,
@@ -197,9 +180,8 @@ impl Attempt<'_> {
         }
     }
 
-    /// What is on disk when resuming `resume`: the stored segment map, or
-    /// the byte count of a job saved before it had one. A map that does not
-    /// fit starts over.
+    /// A job saved before it had a segment map resumes from its byte count;
+    /// a map that does not fit starts over.
     async fn coverage(
         &self,
         job: &JobRecord,
@@ -263,10 +245,6 @@ impl Attempt<'_> {
     }
 }
 
-/// The name a job's plan settles after its probe, numbering it around the
-/// other jobs: the probe's for a job without a stored name, its stored one
-/// while category sorting may still move its folder; `None` keeps the
-/// stored name where it is.
 pub(crate) fn name_to_settle(job: &JobRecord, stored: Option<&str>, probe: &Probe) -> Option<String> {
     match stored {
         Some(stored) if job.is_folder_by_category => Some(stored.to_owned()),

@@ -1,5 +1,3 @@
-//! Asking how much room a download's folder has.
-
 use std::path::{Path, PathBuf};
 
 use bw_core::ids::QueueId;
@@ -10,21 +8,16 @@ use bw_core::api::ErrorField;
 use crate::engine::{absolute, unicode};
 use crate::{AppError, Engine};
 
-/// The room a folder's volume has, as `fs.freeSpace` reports it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Room {
     Free(FreeSpace),
-    /// The folder is on another machine, so nothing opened it to measure
-    /// it (#511).
+    /// The folder is on another machine, so nothing opened it to measure it.
     NetworkPath,
 }
 
 impl Engine {
-    /// The room on the volume of the folder `job.add` would pick for these
-    /// options: `directory`, else the queue's folder, else `storage.default_dir`.
-    /// A folder that does not exist yet is measured by the nearest folder
-    /// above it that does, the volume the download will land on. A folder
-    /// on another machine is never measured.
+    /// A folder that does not exist yet is measured by the nearest one above
+    /// it, the volume the download will land on.
     pub async fn free_space(
         &self,
         directory: Option<PathBuf>,

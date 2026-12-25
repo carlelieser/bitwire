@@ -1,7 +1,3 @@
-//! Checksum verification (F-4.1, ARCHITECTURE §7.6): the part is hashed as
-//! its bytes arrive in order, the rest once the last byte is on disk, and
-//! the file is placed only when every checksum a verifier computes matches.
-
 mod digests;
 mod hashers;
 mod prefix;
@@ -23,17 +19,13 @@ use crate::halt::storage_halt;
 use crate::progress::{Coverage, Progress};
 use crate::transfer::Attempt;
 
-/// What hashing the whole file found.
 pub(crate) struct Verdict {
-    /// The job's checksums with the digests found and, for matches, the time.
     pub checksums: Vec<Checksum>,
     pub is_mismatch: bool,
-    /// An earlier download of this job did not match either.
     pub has_restarted: bool,
 }
 
 impl<'a> Attempt<'a> {
-    /// Starts hashing what the transfer writes in order, for `checksums`.
     pub(crate) async fn start_hashing(
         &self,
         progress: &Arc<Progress>,
@@ -44,11 +36,8 @@ impl<'a> Attempt<'a> {
         Ok(Prefix::start(storage, Arc::clone(progress), digests))
     }
 
-    /// Hashes what the transfer has not, then judges the job's checksums
-    /// as they are once hashing ends. The judgement is made holding
-    /// `Shared::placing`, returned for the caller to hold until the verdict
-    /// is stored, so no `job.update` slips in between. A checksum changed
-    /// meanwhile in an algorithm not hashed has the file hashed again.
+    /// Returns `Shared::placing` held, for the caller to hold until the verdict
+    /// is stored, so no `job.update` slips in between.
     pub(crate) async fn verify(
         &mut self,
         progress: &Progress,
@@ -96,8 +85,6 @@ fn verdict(job: JobRecord, found: &[(Algorithm, Digest)], now: Timestamp) -> Ver
     }
 }
 
-/// Hashes the part from where `digests` got to up to its end, publishing
-/// where it starts and how far each chunk got.
 async fn hash_rest(
     shared: &Shared,
     progress: &Progress,
@@ -121,7 +108,6 @@ async fn hash_rest(
     Ok(digests)
 }
 
-/// The progress event for `hashed` bytes verified of the file.
 fn verifying(progress: &Progress, coverage: &Coverage, hashed: u64) -> DomainEvent {
     DomainEvent::JobProgress {
         job: progress.job,
@@ -136,8 +122,6 @@ fn verifying(progress: &Progress, coverage: &Coverage, hashed: u64) -> DomainEve
     }
 }
 
-/// `checksums` with what hashing found: each one hashed gets the digest
-/// computed, and a match also the time. The rest stay as they were.
 fn checked(checksums: Vec<Checksum>, found: &[(Algorithm, Digest)], now: Timestamp) -> Vec<Checksum> {
     let digest_of = |checksum: &Checksum| {
         found

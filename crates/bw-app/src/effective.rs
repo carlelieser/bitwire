@@ -1,5 +1,3 @@
-//! The settings in effect, as the use cases read them (ARCHITECTURE §12.4).
-
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -15,13 +13,10 @@ use url::Host;
 
 use crate::{BATCH, Pace, Tuning};
 
-/// What the clipboard monitor offers until `clipboard.extensions` says otherwise.
 const DEFAULT_CLIPBOARD_EXTENSIONS: [&str; 7] = ["iso", "zip", "dmg", "exe", "msi", "7z", "rar"];
 
-/// `limits.presets` until set: 1, 5, and 10 MB/s.
 const DEFAULT_LIMIT_PRESETS: [u64; 3] = [1_000_000, 5_000_000, 10_000_000];
 
-/// Effective configuration the use cases read (ARCHITECTURE §12.4).
 #[derive(Clone, Debug)]
 pub struct Settings {
     /// `storage.default_dir`; must be absolute.
@@ -29,30 +24,19 @@ pub struct Settings {
     /// `storage.sort_by_category`: a job with no folder of its own or its
     /// queue's goes to its category's.
     pub sort_by_category: bool,
-    /// `categories.builtin` and `categories.user`.
     pub categories: Categories,
-    /// `retry.max_attempts`.
     pub max_attempts: u32,
-    /// `retry.base` and `retry.cap`.
     pub retry_base: Duration,
     pub retry_cap: Duration,
     /// `retry.max_after`: the longest a `Retry-After` is honored.
     pub retry_max_after: Duration,
-    /// How often progress is checkpointed and published.
     pub checkpoint_interval: Duration,
-    /// How long `job.restore` can bring back what a `job.remove` took.
     pub undo_window: Duration,
-    /// How many jobs a bulk command decides and stores in one transaction
-    /// ([`BATCH`]).
     pub batch_size: usize,
-    /// `connections.per_job`: concurrent range requests per job.
     pub connections_per_job: usize,
-    /// `connections.per_host` and `connections.global`: concurrent range
-    /// requests to one host, and overall, across jobs. Read once, as the
-    /// engine starts.
+    /// Read once, as the engine starts.
     pub connections_per_host: usize,
     pub connections_global: usize,
-    /// `connections.min_segment`: the smallest range worth a connection.
     pub min_segment: u64,
     /// `connections.read_timeout`: how long a server may send nothing,
     /// while a response or the next body bytes are due, before the request
@@ -61,18 +45,11 @@ pub struct Settings {
     /// `connections.stall_after`: how long a connection may receive nothing
     /// before it shows as stalled; shorter than the read timeout.
     pub stall_after: Duration,
-    /// `resume.on_remote_change`.
     pub on_remote_change: RemoteChange,
-    /// `storage.preallocate`.
     pub preallocate: Preallocate,
-    /// `storage.conflict`: what a job does when a file already has its name.
     pub conflict: ConflictPolicy,
-    /// `checksum.sidecar_discovery`: whether `job.probe` looks for a
-    /// checksum file published next to the URL.
     pub sidecar_discovery: bool,
-    /// `history.retention`: how long finished jobs stay in the history.
     pub history_retention: Retention,
-    /// How the retention pass paces itself.
     pub retention_pace: Pace,
     /// `clipboard.enabled` and `clipboard.extensions`: kept here for the
     /// desktop app, which watches the clipboard.
@@ -85,7 +62,6 @@ pub struct Settings {
     /// `telemetry.crash_reports`: kept here for the processes whose panic
     /// hooks write crash reports while it is on.
     pub crash_reports: bool,
-    /// `tls.insecure_hosts`: hosts whose certificates are not checked.
     pub insecure_hosts: InsecureHosts,
     /// `proxy.*`: the proxy each new connection goes through, running
     /// transfers' included.
@@ -99,11 +75,8 @@ pub struct Settings {
     /// `engine.idle_exit`: how long the engine runs with no client and no
     /// work before it exits; `None` is never.
     pub idle_exit: Option<Duration>,
-    /// `plugins.allow_sideload`: whether a plugin may be installed from a
-    /// file (PLUGINS §9.2).
     pub allow_sideload: bool,
-    /// `welcome.version`: the welcome flow last finished or skipped, kept
-    /// here for the desktop app, which shows the flow (FEATURES F-5.1).
+    /// Kept here for the desktop app, which shows the welcome flow.
     pub welcome_version: u32,
     pub tuning: Tuning,
 }
@@ -159,7 +132,6 @@ impl Settings {
     }
 }
 
-/// The `proxy.*` keys as set.
 #[derive(Clone, Debug)]
 pub struct ProxyKeys {
     pub mode: ProxyMode,
@@ -167,7 +139,7 @@ pub struct ProxyKeys {
     pub host: Option<Host<String>>,
     pub port: Option<u16>,
     pub remote_dns: bool,
-    /// Kept for the proxy's sign-in, which is not built yet (F-2.5).
+    /// Unused until the proxy's sign-in exists.
     pub user: Option<String>,
     pub bypass: Bypass,
 }
@@ -187,10 +159,8 @@ impl Default for ProxyKeys {
 }
 
 impl ProxyKeys {
-    /// The proxy settings connections are made under. Manual mode without
-    /// a host or port, which a layer no write changes can set, fails
-    /// closed: no connection the proxy would carry is made (ARCHITECTURE
-    /// §12.4).
+    /// Manual mode without a host or port, which a layer no write changes
+    /// can set, fails closed: no connection the proxy would carry is made.
     pub(crate) fn settings(&self) -> ProxySettings {
         let using = match (self.mode, &self.host, self.port) {
             (ProxyMode::System, ..) => ProxyUse::System,

@@ -1,5 +1,3 @@
-//! `job.remove`: taking a job off the list, and what happens to its data.
-
 use bw_core::ids::{JobId, RemovalId};
 use bw_core::job::State;
 use bw_core::ports::{DomainEvent, HistoryEntry, JobRecord, StateWrite};
@@ -8,7 +6,6 @@ use crate::bulk::Skip;
 use crate::remove_batch::Removing;
 use crate::{AppError, Engine};
 
-/// What removing a job does with what it downloaded.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Data {
     /// Deletes an unfinished part, which nothing else can open, and leaves a
@@ -24,7 +21,6 @@ pub enum Data {
 /// The state group a client confirmed a job in (`job.remove`'s `expect`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Group {
-    /// Complete.
     Finished,
     /// In any other state.
     Unfinished,
@@ -40,8 +36,6 @@ impl Group {
     }
 }
 
-/// How to remove jobs: what happens to their data, and the group the
-/// client confirmed each was in, when it says.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Removal {
     pub data: Data,
@@ -49,7 +43,6 @@ pub struct Removal {
 }
 
 impl Removal {
-    /// Whether `job` is still in the group the client confirmed.
     pub(crate) fn is_expected(&self, job: &JobRecord) -> bool {
         self.expect.is_none_or(|group| group == Group::of(job.state))
     }
@@ -92,12 +85,10 @@ impl Engine {
         Ok(undo.finish())
     }
 
-    /// Removes a job the retention pass listed, as a person's removal from
-    /// the history does, but keeps nothing for undo: only while it is still
-    /// the completion the pass listed and no removal has it marked, checked
-    /// under the jobs lock through the delete. A job that is gone, has
-    /// started again, came back by Undo, which gives it a new place in the
-    /// order, or is being removed stays as it is.
+    /// Removes a job the retention pass listed, keeping nothing for undo,
+    /// only while it is still the completion the pass listed and no removal
+    /// has it marked. A job that started again, came back by Undo, or is
+    /// being removed stays.
     pub(crate) async fn expire(&self, listed: HistoryEntry) -> Result<(), AppError> {
         let jobs = &self.core.shared.jobs;
         let held = jobs.hold().await;

@@ -1,7 +1,5 @@
-//! The outside rows: selected jobs that no longer match, shown before the
-//! members, by the batch they left in and, within one batch, in the order
-//! they had among the members (A-10 (c)); and where any row is shown,
-//! counting them first.
+//! Selected jobs that no longer match stay shown before the members, by
+//! the batch they left in.
 
 use std::cmp::Ordering;
 
@@ -10,7 +8,6 @@ use bw_core::ids::JobId;
 use super::View;
 use crate::views::key::{Entry, ViewSort};
 
-/// Where an outside row sorts.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Left {
     /// Grows with each batch rows leave in; a row placed by a new query
@@ -37,17 +34,14 @@ impl Left {
 }
 
 impl View {
-    /// How many selected jobs the view shows that the query does not match.
     pub fn outside_count(&self) -> usize {
         self.outside.len()
     }
 
-    /// Whether `id` is a row: a member or an outside row.
     pub(super) fn holds(&self, id: JobId) -> bool {
         self.held.contains_key(&id) || self.left.contains_key(&id)
     }
 
-    /// The row's index, counting the outside rows first.
     pub(super) fn index(&self, id: JobId) -> Option<usize> {
         if let Some(left) = self.left.get(&id) {
             let sort = self.query.sort;
@@ -60,8 +54,6 @@ impl View {
         Some(self.outside.len() + at)
     }
 
-    /// Puts a selected member that stopped matching among the outside rows,
-    /// with those leaving in the same batch by `entry`; returns its index.
     pub(super) fn put_outside(&mut self, entry: Entry) -> usize {
         let batch = match self.leaving {
             Some(batch) => batch,
@@ -75,7 +67,6 @@ impl View {
         })
     }
 
-    /// Puts `id` last among the outside rows, as a new query places it.
     pub(super) fn put_last_outside(&mut self, id: JobId) {
         let batch = self.next_seq();
         self.place_outside(Left {
@@ -91,7 +82,6 @@ impl View {
         self.outside.insert(left, |one, other| one.compare(other, sort))
     }
 
-    /// Takes the outside row out; returns the index it had.
     pub(super) fn take_outside(&mut self, id: JobId) -> Option<usize> {
         let left = self.left.remove(&id)?;
         let sort = self.query.sort;

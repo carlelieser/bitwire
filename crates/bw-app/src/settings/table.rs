@@ -1,6 +1,3 @@
-//! The engine settings by key (ARCHITECTURE §12.4): the one table every
-//! layer is read and checked through.
-
 use super::bounds::{
     GLOBAL, IDLE_EXIT, MAX_ATTEMPTS, MIN_SEGMENT, PER_HOST, PER_JOB, READ_TIMEOUT, RETRY_BASE, RETRY_CAP,
     RETRY_MAX_AFTER, STALL_AFTER, WELCOME_VERSION,

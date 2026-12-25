@@ -1,6 +1,3 @@
-//! Measuring each connection's speed, and showing the connections in the
-//! job's progress.
-
 use std::time::Instant;
 
 use super::Connections;
@@ -8,10 +5,8 @@ use super::adapt::Change;
 use crate::live::{ConnectionInfo, ConnectionStatus};
 
 impl Connections {
-    /// Measures every connection, replaces slow ones, and adapts the count.
-    /// While the limiter holds the job back, the speeds are the limit's:
-    /// no connection is judged slow and the count holds, kept within what
-    /// the limit leaves room for, and probing starts again once it ends.
+    /// While the limiter holds the job back the speeds are the limit's, so no
+    /// connection is judged slow and the count holds.
     pub fn sample(&mut self, now: Instant) {
         let elapsed = now.saturating_duration_since(self.sampled_at).as_millis().max(1);
         self.sampled_at = now;
@@ -37,7 +32,6 @@ impl Connections {
         self.publish();
     }
 
-    /// Replaces slow connections and adapts the count to the speeds.
     fn judge(&mut self, now: Instant) {
         self.replace_slow(now);
         let total = self.active().map(|(_, link)| link.bytes_per_second).sum();
@@ -48,8 +42,6 @@ impl Connections {
         }
     }
 
-    /// Shows the running connections, and those waiting to retry, in the
-    /// job's progress.
     pub(super) fn publish(&self) {
         let now = self.clock.now();
         let running = self.active().map(|(_, link)| ConnectionInfo {

@@ -1,9 +1,5 @@
-//! `job.restore`: Undo for `job.remove` (FEATURES §5.1 "Confirmation
-//! dialogs"), bringing removed jobs back where they were, in batches of
-//! [`BATCH`], each stored in one transaction. A batch's records leave the
-//! removal only as it is stored, so the jobs not back yet keep their
-//! names, and a call that failed midway brings back the rest when made
-//! again with the same id (ARCHITECTURE §9.2).
+//! A batch's records leave the removal only as it is stored, so jobs not back
+//! yet keep their names and a call that failed midway can be made again.
 
 use std::collections::HashSet;
 
@@ -18,12 +14,6 @@ use crate::undo::{Removed, Restored};
 use crate::{AppError, Engine, category, jobs};
 
 impl Engine {
-    /// Brings back the jobs of removal `id` where they were in their queues,
-    /// with their files from the Trash. A job that was running queues again;
-    /// one whose queue is gone joins the default queue. When a batch after
-    /// the first fails, what came back is returned with the failure and
-    /// what remains. The removal stays open while the call runs, and its
-    /// window starts again as it ends with jobs left.
     pub async fn restore(&self, id: RemovalId) -> Result<Restored, AppError> {
         let using = self.use_undo(id)?;
         let mut restored = Restored::default();
@@ -49,8 +39,7 @@ impl Engine {
         }
     }
 
-    /// One batch, run to its end even when the call is dropped meanwhile,
-    /// and waited for by `Engine::stop`; it wakes the scheduler as it ends.
+    /// Runs to its end even when the call is dropped, and `Engine::stop` waits for it.
     async fn restore_whole(&self, id: RemovalId) -> Result<Option<Restored>, AppError> {
         let using = self.use_undo(id)?;
         self.whole(move |engine| async move {
@@ -62,11 +51,8 @@ impl Engine {
         .await
     }
 
-    /// Brings the files of the first batch back first, then stores its
-    /// jobs in one transaction: a crash between them leaves files in their
-    /// folders and no job missing its file. `None` once nothing is held.
-    /// Past a stop's bound no more files move, and only the jobs before
-    /// the first one not moved come back.
+    /// Files come back before the jobs are stored, so a crash between them leaves
+    /// no job missing its file.
     async fn restore_batch(&self, id: RemovalId) -> Result<Option<Restored>, AppError> {
         let removals = &self.core.shared.removals;
         let _one = self.core.restoring.lock().await;
@@ -108,10 +94,6 @@ impl Engine {
         }))
     }
 
-    /// Stores the first `count` records removal `id` holds again, in one
-    /// transaction, and announces their jobs. A job whose category is gone
-    /// takes the one the rules give it, under the jobs lock, as when it is
-    /// added.
     async fn put_back(&self, id: RemovalId, count: usize) -> Result<Vec<JobRecord>, AppError> {
         let shared = &self.core.shared;
         let jobs = &shared.jobs;
@@ -138,7 +120,6 @@ impl Engine {
         Ok(returned)
     }
 
-    /// The jobs of `records` as they come back.
     fn returned(&self, records: &[Removed], queues: &HashSet<QueueId>) -> Vec<JobRecord> {
         let settings = self.core.shared.settings.get();
         records
@@ -151,8 +132,6 @@ impl Engine {
             .collect()
     }
 
-    /// Whether every one of a job's files is back, within a stop's bound:
-    /// `None` past it.
     async fn untrash_all_until_stop(&self, files: &Files) -> Option<bool> {
         let mut is_back = true;
         for (target, trashed) in files {
@@ -161,8 +140,6 @@ impl Engine {
         Some(is_back)
     }
 
-    /// [`Engine::untrash`] within a stop's bound: `None` past it, when the
-    /// move never began or may still finish.
     async fn untrash_until_stop(&self, target: &TargetPath, trashed: Option<&Trashed>) -> Option<bool> {
         if !matches!(trashed, Some(Trashed::Restorable(_))) {
             return Some(self.untrash(target, trashed).await);
@@ -173,7 +150,6 @@ impl Engine {
         self.until_stop(self.untrash(target, trashed)).await
     }
 
-    /// Whether the job's file is in its folder, or never went to the Trash.
     async fn untrash(&self, target: &TargetPath, trashed: Option<&Trashed>) -> bool {
         let storage = &self.core.shared.storage;
         match trashed {
@@ -184,8 +160,6 @@ impl Engine {
     }
 }
 
-/// The job as it comes back: in a queue that exists, and queued again if
-/// its removal stopped it mid-run.
 fn returning(job: &JobRecord, queues: &HashSet<QueueId>, default_queue: QueueId) -> JobRecord {
     let mut job = job.clone();
     if !queues.contains(&job.queue) {
@@ -200,7 +174,6 @@ fn returning(job: &JobRecord, queues: &HashSet<QueueId>, default_queue: QueueId)
     job
 }
 
-/// The writes that store each job of `returned` with the rest of its record.
 fn writes_of(records: &[Removed], returned: &[JobRecord]) -> Vec<StateWrite> {
     records
         .iter()

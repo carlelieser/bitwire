@@ -1,5 +1,3 @@
-//! What `job.update` checks before it changes anything.
-
 use std::path::Path;
 
 use bw_core::api::ErrorField;
@@ -18,8 +16,6 @@ use crate::settings::{folder_problem, folder_reason};
 use crate::{AppError, Engine, FolderRefusal};
 
 impl Engine {
-    /// Checks every part of `change` to `job` that can be checked before
-    /// anything changes; returns the new name as it is stored.
     pub(super) async fn check_change(
         &self,
         job: &JobRecord,
@@ -77,7 +73,6 @@ async fn writable(storage: &dyn StoragePort, folder: &Path) -> Result<(), AppErr
     Err(folder_refused(folder, FolderRule::NotFound))
 }
 
-/// The refusal of `folder` as a job's folder, with the rule it breaks.
 fn folder_refused(folder: &Path, rule: FolderRule) -> AppError {
     AppError::Folder(FolderRefusal {
         field: ErrorField::Directory,
@@ -87,7 +82,6 @@ fn folder_refused(folder: &Path, rule: FolderRule) -> AppError {
     })
 }
 
-/// A name that is a file name as given, apart from surrounding spaces.
 pub(crate) fn valid_name(text: &str) -> Result<String, AppError> {
     let trimmed = text.trim();
     if trimmed.len() > MAX_NAME_BYTES {

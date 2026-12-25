@@ -1,12 +1,8 @@
-//! The order queues are listed in (FEATURES §5 "Sidebar"): the default
-//! queue first, then the others as the user arranged them.
-
 use bw_core::ids::QueueId;
 use bw_core::ports::{DomainEvent, QueueRecord, StateWrite};
 
 use crate::{AppError, Engine};
 
-/// Where [`Engine::move_queue`] puts a queue among the other user queues.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum QueuePlacement {
     Top,
@@ -15,8 +11,6 @@ pub enum QueuePlacement {
 }
 
 impl Engine {
-    /// Moves a queue other than the default one; returns every queue in
-    /// the new order.
     pub async fn move_queue(
         &self,
         id: QueueId,
@@ -55,7 +49,6 @@ impl Engine {
         Ok(highest.map_or(0, |position| position.saturating_add(1)))
     }
 
-    /// The index in `others` that `placement` names.
     fn slot(
         &self,
         others: &[QueueRecord],
@@ -79,8 +72,7 @@ impl Engine {
     }
 }
 
-/// Numbers the queues from 1, after the default queue a new database
-/// gives 0; returns those whose position changed.
+/// Numbers from 1, as a new database gives the default queue 0.
 fn renumber(queues: Vec<QueueRecord>) -> Vec<QueueRecord> {
     let mut changed = Vec::new();
     for (index, mut queue) in queues.into_iter().enumerate() {

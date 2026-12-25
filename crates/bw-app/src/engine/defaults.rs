@@ -1,6 +1,3 @@
-//! The checks of a folder and of the built-in settings that an engine's
-//! start and its calls share.
-
 use std::path::Path;
 
 use bw_core::api::ErrorField;
@@ -8,10 +5,9 @@ use bw_core::text_bounds::{self, JobText};
 
 use crate::{AppError, FolderRefusal, Settings};
 
-/// Refuses built-in settings no engine can start with. A start's refusal
-/// is logged, so the download folder, which can name the account, is said
-/// by its key, never its path (A-76). A system download folder that is not
-/// valid Unicode is no refusal: the engine starts with none (#598).
+/// A start's refusal is logged, so the download folder, which can name the
+/// account, is said by its key, never its path. A system download folder
+/// that is not valid Unicode is no refusal: the engine starts with none.
 pub(super) fn check_defaults(settings: &Settings) -> Result<(), AppError> {
     let checked = match settings.default_dir.to_str() {
         Some(_) => absolute(&settings.default_dir),
@@ -29,9 +25,6 @@ pub(super) fn check_defaults(settings: &Settings) -> Result<(), AppError> {
     }
 }
 
-/// Refuses a folder given for a job or a queue that is not valid Unicode,
-/// past a job's folder bound, or one that is not a full path by the rules
-/// of the system the engine runs on.
 pub(crate) fn absolute(folder: &Path) -> Result<(), AppError> {
     let text = unicode(folder, ErrorField::Directory)?;
     text_bounds::check(JobText::Directory, text).map_err(AppError::TooLong)?;
@@ -43,8 +36,7 @@ pub(crate) fn absolute(folder: &Path) -> Result<(), AppError> {
     ))))
 }
 
-/// `folder` as text, or `folder_not_unicode` for `field`: no text of a
-/// path that is not valid Unicode names the same folder (#598).
+/// No text of a path that is not valid Unicode names the same folder.
 pub(crate) fn unicode(folder: &Path, field: ErrorField) -> Result<&str, AppError> {
     folder.to_str().ok_or(AppError::FolderNotUnicode(field))
 }

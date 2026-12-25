@@ -1,7 +1,3 @@
-//! One attempt at a torrent job: lay its files out, open their parts,
-//! join the swarm, record pieces as they verify, and place the files once
-//! every selected piece is on disk (ARCHITECTURE §6.3).
-
 mod finish;
 mod parts;
 mod root;
@@ -33,7 +29,6 @@ use root::has_root_folder;
 use session::Joining;
 use tally::Tally;
 
-/// What one attempt works on.
 pub(super) struct Job {
     pub record: JobRecord,
     pub torrent: TorrentRecord,
@@ -41,7 +36,6 @@ pub(super) struct Job {
 }
 
 impl Attempt<'_> {
-    /// Runs the attempt of a torrent job over `swarm`.
     pub(crate) async fn run_torrent(&mut self, record: JobRecord, swarm: &dyn SwarmPort) -> Result<(), Halt> {
         let state = &self.shared.jobs.state;
         let torrent = state.torrent(self.id).await.map_err(state_failure)?;
@@ -245,18 +239,15 @@ fn priorities_of(torrent: &TorrentRecord, metainfo: &Metainfo) -> Vec<FilePriori
     torrent.priorities.clone()
 }
 
-/// Closes `parts`, which keep their bytes, and passes on why.
 async fn closed(storage: &dyn bw_core::ports::StoragePort, mut parts: Parts, halt: Halt) -> Halt {
     drop(parts.close(storage).await);
     halt
 }
 
-/// A failure no retry mends.
 fn fatal(message: &str) -> Halt {
     Halt::from(AdapterFailure::new(JobErrorKind::NoSource, Retry::Fatal, message))
 }
 
-/// The swarm ended before every selected piece verified.
 fn unfinished(tally: &Tally) -> Halt {
     let message = format!(
         "got {} of {} bytes from the swarm",

@@ -1,6 +1,5 @@
-//! The settings in effect as `settings.get` shows them: one group per
-//! section of the catalogue, each set in full by its own function, so the
-//! compiler still checks that every field is set.
+//! Each group is set in full by its own function, so the compiler still
+//! checks that every field is set.
 
 use std::time::Duration;
 
@@ -167,7 +166,6 @@ fn category_settings(categories: &[Category]) -> Vec<CategorySetting> {
     categories.iter().map(CategorySetting::from).collect()
 }
 
-/// `engine.idle_exit` as written: a duration, or `never`.
 fn idle_exit_text(idle_exit: Option<Duration>) -> String {
     idle_exit.map_or_else(|| "never".to_owned(), format_duration)
 }

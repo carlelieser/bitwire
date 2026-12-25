@@ -1,5 +1,3 @@
-//! The jobs lock held across reads and the writes that follow from them.
-
 use bw_core::ports::StateWrite;
 use tokio::sync::MutexGuard;
 

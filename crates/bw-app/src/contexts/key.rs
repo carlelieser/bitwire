@@ -1,10 +1,7 @@
-//! The keys request contexts are sealed under. The credential store holds
-//! each under a name that carries its key id, and each sealed row names the
-//! key it was sealed under, so a row always opens with its own key. The
-//! database's `contexts.key_id` names the key new rows are sealed under.
-//! Each call to the store has [`DEADLINE`] to answer. A new key's id is
-//! held in `contexts.key_pending` from before its create until the row
-//! names it, or until a delete of exactly that entry succeeds (#554).
+//! Each sealed row names the key it was sealed under, so a row always opens
+//! with its own key. A new key's id is marked pending from before its create
+//! until a row names it or its delete succeeds, so a key a failed create left
+//! behind is found again (#554).
 
 use std::future::Future;
 use std::sync::Arc;
@@ -21,17 +18,13 @@ use zeroize::{Zeroize, Zeroizing};
 use super::{unavailable, unreadable};
 use crate::AppError;
 
-/// The setting that names the key new rows are sealed under.
 const KEY_ID_SETTING: &str = "contexts.key_id";
 /// The engine mark that holds the id of a key whose create may have
 /// stored it without the row naming it.
 const PENDING_SETTING: &str = "contexts.key_pending";
-/// How long each call to the credential store may take (A-105, #554).
 pub(crate) const DEADLINE: Duration = Duration::from_secs(10);
-/// The start of a key's name in the credential store; the key id follows.
 const KEY_NAME: &str = "request-context-key";
 
-/// 128 random bits that name a key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) struct KeyId(pub [u8; 16]);
 
@@ -57,15 +50,10 @@ pub(super) struct Keys {
 }
 
 impl Keys {
-    /// The key to seal a new context under: the one `contexts.key_id`
-    /// names, or, when the credential store has none under that name, a new
-    /// key under a fresh id. A new key never replaces an entry the store
-    /// holds, so rows sealed under an older key keep it. Its id is marked
-    /// pending before its create, and named by the row, the mark cleared,
-    /// in one commit once the create answers; no create starts while an
-    /// earlier one's key may be left in the store.
-    /// A database that fails is the engine's own fault, so it is not
-    /// reported as the credential store's.
+    /// A new key never replaces an entry the store holds, so rows sealed
+    /// under an older key keep it, and no create starts while an earlier
+    /// one's key may be left in the store. A database failure is the
+    /// engine's own, so it is not reported as the credential store's.
     pub async fn for_sealing(&self) -> Result<(KeyId, XChaCha20Poly1305), AppError> {
         if let Some(id) = self.current().await?
             && let Some(cipher) = self.fetch(id).await.map_err(AppError::Credentials)?
@@ -101,7 +89,7 @@ impl Keys {
         Ok(())
     }
 
-    /// The key `id` names; never made here.
+    /// Never makes a key.
     pub async fn for_opening(&self, id: KeyId) -> Result<XChaCha20Poly1305, AdapterFailure> {
         self.fetch(id)
             .await?
@@ -134,7 +122,6 @@ impl Keys {
         Ok(cipher)
     }
 
-    /// `call`'s answer, or a failure once [`DEADLINE`] passes without one.
     async fn bounded<T>(
         &self,
         reference: &CredentialRef,

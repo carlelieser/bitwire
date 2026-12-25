@@ -1,7 +1,3 @@
-//! The limiter on its own, through what the engine uses of it: a change to
-//! one job's limit leaves every other job's credit and waiting pieces
-//! alone.
-
 use std::cell::Cell;
 use std::sync::Arc;
 use std::time::Duration;
@@ -26,12 +22,10 @@ use crate::gateway::{Ask, Gateway};
 const CHUNK: usize = 4 * 1024;
 const LENGTH: u64 = 640_000;
 const QUEUE_LIMIT: u64 = 64_000;
-/// Changes to the other job's limit, each made while a piece waits.
 const CHANGES: usize = 20;
 /// Longer than any wait here.
 const PATIENCE: Duration = Duration::from_secs(3_600);
 
-/// Tokio's paused clock, telling the test each time a piece starts to wait.
 #[derive(Default)]
 struct CountingClock {
     inner: PausedClock,
@@ -58,7 +52,6 @@ impl ClockPort for CountingClock {
     }
 }
 
-/// A source that sends any range at once, a chunk at a time.
 struct AtOnce;
 
 struct Chunks {
@@ -142,8 +135,6 @@ fn whole() -> Ask {
     }
 }
 
-/// Job A, running but reading nothing, whose limit changes each time
-/// [`OtherJob::change`] is called while it is changing.
 struct OtherJob<'a> {
     bandwidth: &'a Bandwidth,
     queue: QueueId,
@@ -163,8 +154,6 @@ impl OtherJob<'_> {
     }
 }
 
-/// Passes all of `stream`, changing A after every chunk passed, while
-/// what it paid for may be left; returns how long it took.
 async fn read_all(stream: &mut dyn ByteStream, other: &OtherJob<'_>) -> Duration {
     let start = tokio::time::Instant::now();
     while stream.next_chunk().await.expect("chunk").is_some() {
@@ -173,7 +162,6 @@ async fn read_all(stream: &mut dyn ByteStream, other: &OtherJob<'_>) -> Duration
     start.elapsed()
 }
 
-/// Changes A while each of B's first pieces waits.
 async fn while_waiting(clock: &CountingClock, other: &OtherJob<'_>) {
     let mut sleeps = clock.sleeps.subscribe();
     for _ in 0..CHANGES {
@@ -185,8 +173,6 @@ async fn while_waiting(clock: &CountingClock, other: &OtherJob<'_>) {
     }
 }
 
-/// Job B downloads under its queue's limit while job A runs in `a_queue`.
-/// How long B took, and how many times a piece of it waited.
 async fn run(a_queue: QueueId, is_changing: bool) -> (Duration, u64) {
     let clock = Arc::new(CountingClock::default());
     let bandwidth = Arc::new(Bandwidth::new(clock.clone()));

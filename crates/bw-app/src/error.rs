@@ -32,31 +32,25 @@ pub use config::ConfigRefusal;
 pub use folder::FolderRefusal;
 pub use password::PasswordRefusal;
 
-/// Why a use case was refused or could not run. `Display` is the reason
-/// alone, for people: the kind travels as the variant, and on the wire as
-/// the error's code and data (ARCHITECTURE §9.3).
+/// `Display` is the reason alone, for people: the kind travels as the
+/// variant, and on the wire as the error's code and data.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AppError {
     UnknownJob(JobId),
     UnknownQueue(QueueId),
     /// No removal to undo by this id, or its undo window has closed.
     UnknownRemoval(RemovalId),
-    /// The command does not apply to the job in its current state.
     NotAllowed {
         job: JobId,
         state: State,
         command: &'static str,
     },
-    /// The input or folder cannot be downloaded, with the reason.
     InvalidInput(String),
     /// A folder that is not a full path, is missing, is a file, or cannot
     /// be written to, with the rule it breaks.
     Folder(FolderRefusal),
-    /// A request option the job could not send.
     RequestOption(RequestRefusal),
-    /// A link or folder longer than a job's may be.
     TooLong(TooLong),
-    /// The folder `field` names is not valid Unicode (#598).
     FolderNotUnicode(ErrorField),
     /// A new job's file path, its folder and name together, is longer than
     /// a job's folder may be; `row` is the job's place in an add of several.
@@ -64,7 +58,6 @@ pub enum AppError {
         refusal: TooLong,
         row: Option<usize>,
     },
-    /// A category that is not one, or a list of them a setting refuses.
     Category(CategoryRefusal),
     /// `config.toml` holds a value its key refuses, alone or beside
     /// another layer's; the engine does not start under it.
@@ -77,21 +70,15 @@ pub enum AppError {
     Locked {
         key: String,
         layer: SettingLayer,
-        /// The variable, flag, or policy that holds the value.
         origin: String,
     },
-    /// A speed limit that is not one.
     Limit(LimitRefusal),
-    /// A `history.retention` that is not one.
     Retention(RetentionRule),
-    /// A setting's value outside what the setting allows.
     Setting(SettingRefusal),
-    /// A proxy setting refused, with the key it is about.
     Proxy {
         field: ProxyField,
         reason: String,
     },
-    /// A proxy password `proxy.setPassword` refused.
     Password(PasswordRefusal),
     /// A write that leaves two settings checked together disagreeing, with
     /// the other one and where its value comes from.
@@ -99,7 +86,6 @@ pub enum AppError {
         reason: String,
         refusal: Box<PairRefusal>,
     },
-    /// A file of this name is already in the folder.
     NameTaken(String),
     /// Every numbered name of this one, up to `(9999)`, is taken.
     NamesExhausted(String),
@@ -111,9 +97,7 @@ pub enum AppError {
         row: Option<usize>,
         is_by_category: bool,
     },
-    /// This job already has the input.
     Duplicate(JobId),
-    /// A torrent that cannot be added, with why.
     Torrent(TorrentRefusal),
     /// The key of the add's row at `row`, which an earlier row gave or a
     /// job holds for another row.
@@ -129,13 +113,11 @@ pub enum AppError {
         /// The rule the link broke when a protocol would take its form.
         rule: Option<LocatorRule>,
     },
-    /// A probe reached the source and failed.
     Adapter(AdapterFailure),
     Storage(StorageError),
     State(StateError),
     /// The store's disk is full, so nothing was changed.
     DataFolderFull { volume: Option<Label> },
-    /// A `plugin.*` call the plugin port refused.
     Plugin(PluginRefusal),
     /// The engine is stopping, so the work did not begin.
     Stopping,
@@ -224,7 +206,6 @@ impl fmt::Display for AppError {
 }
 
 impl AppError {
-    /// Why a name, or a folder, is not free, or a folder not readable as text.
     fn name_reason(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NameTaken(name) => {
@@ -252,7 +233,6 @@ impl AppError {
     }
 }
 
-/// A command that does not apply to `job` in `state`.
 fn not_allowed(formatter: &mut fmt::Formatter<'_>, job: JobId, state: State, command: &str) -> fmt::Result {
     write!(
         formatter,
@@ -261,7 +241,6 @@ fn not_allowed(formatter: &mut fmt::Formatter<'_>, job: JobId, state: State, com
     )
 }
 
-/// A setting refused, by its key and what it allows.
 fn write_setting(formatter: &mut fmt::Formatter<'_>, refusal: &SettingRefusal) -> fmt::Result {
     let reason = crate::settings::allowed_reason(&refusal.allowed);
     write!(formatter, "{} {reason}", refusal.key)
@@ -271,7 +250,6 @@ fn locked(formatter: &mut fmt::Formatter<'_>, key: &str, origin: &str) -> fmt::R
     write!(formatter, "{key} is set by {origin}, which takes precedence")
 }
 
-/// Why a probe found no connection free under `limit`.
 fn in_use(limit: ConnectionLimit) -> &'static str {
     match limit {
         ConnectionLimit::Host => "every connection the host's limit allows stayed in use",

@@ -1,5 +1,5 @@
-//! Hashers from the verifiers, each fed by the verifier that made it, which
-//! keeps the work off the async runtime (ARCHITECTURE §7.6).
+//! Each hasher is fed by the verifier that made it, which keeps the work off
+//! the async runtime.
 
 use std::sync::Arc;
 
@@ -10,7 +10,6 @@ use bytes::Bytes;
 
 use crate::actor::Halt;
 
-/// A verifier that computes `algorithm` made no hasher for it.
 #[derive(Debug)]
 pub(crate) struct HasherFailure {
     pub algorithm: Algorithm,
@@ -29,10 +28,8 @@ impl HasherFailure {
     }
 }
 
-/// A hasher of `algorithm`, and the verifier that made it and feeds it.
 type Made = (Algorithm, Arc<dyn VerifyPort>, Box<dyn Hasher>);
 
-/// One hasher per algorithm, fed the same bytes in order.
 pub(crate) struct Hashers(Vec<Made>);
 
 impl Hashers {
@@ -64,7 +61,6 @@ impl Hashers {
         self.0.iter().any(|(hashed, ..)| hashed == algorithm)
     }
 
-    /// Feeds `chunks`, in order, to every hasher, through its verifier.
     pub async fn update(&mut self, chunks: Vec<Bytes>) {
         let mut fed = Vec::with_capacity(self.0.len());
         for (algorithm, verifier, hasher) in std::mem::take(&mut self.0) {
@@ -82,7 +78,6 @@ impl Hashers {
     }
 }
 
-/// The first verifier that computes `algorithm`.
 pub(crate) fn computing<'a>(
     verifiers: &'a [Arc<dyn VerifyPort>],
     algorithm: &Algorithm,

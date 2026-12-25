@@ -1,7 +1,5 @@
-//! `engine.diagnostics` (FEATURES F-7.3): what the engine knows of itself
-//! for a diagnostics file, built from typed fields only, so nothing of a
-//! job, no path, and no text a person typed can get in (ARCHITECTURE
-//! §12.2).
+//! Built from typed fields only, so nothing of a job, no path, and no text a
+//! person typed can get in.
 
 use std::time::Duration;
 
@@ -12,8 +10,6 @@ use bw_core::api::plugin::{PluginStatus, PluginView};
 use crate::{AppError, Engine};
 
 impl Engine {
-    /// The engine's report, with its `version` and the store's
-    /// `schema_version`, which the process that runs it knows.
     pub async fn diagnostics(
         &self,
         version: String,
@@ -35,7 +31,6 @@ impl Engine {
         })
     }
 
-    /// How long the engine has run, on its clock.
     fn uptime(&self) -> Duration {
         let now = self.core.shared.jobs.clock.now();
         now.saturating_duration_since(self.core.started)
@@ -59,7 +54,6 @@ impl Engine {
     }
 }
 
-/// Each plugin's id, version, and whether it is on, by id.
 fn plugin_facts(plugins: Vec<PluginView>) -> Vec<PluginFacts> {
     let mut facts: Vec<PluginFacts> = plugins
         .into_iter()

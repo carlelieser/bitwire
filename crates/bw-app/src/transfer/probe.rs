@@ -1,6 +1,3 @@
-//! Probing the source, once the host's quiet period allows it, and storing
-//! what the probe found.
-
 use bw_core::bounded::Label;
 use bw_core::checksum::{ChecksumOrigin, with_added, with_found};
 use bw_core::ids::JobId;
@@ -19,10 +16,6 @@ use crate::plan::Plan;
 use crate::{category, log};
 
 impl Attempt<'_> {
-    /// Stores what the probe found and moves the job to `Active`. After a
-    /// mismatch restart, the checksums the file failed stay. A body's
-    /// digest of the whole file stays while `plan` resumes that file,
-    /// which its validator still matches.
     pub(super) async fn store_probe(&self, probe: &Probe, plan: &Plan) -> Result<JobRecord, Halt> {
         let is_resumed = plan.coverage.completed_bytes() > 0;
         let redirected = probe.redirected_to.as_ref().and_then(log::redirected);
@@ -65,11 +58,8 @@ impl Attempt<'_> {
         Ok(stored)
     }
 
-    /// Probes once the host's quiet period is over, waiting in `Waiting`
-    /// until then, over a connection the caps allow. The probe lets go of
-    /// it as it returns, before the job's own connections wait for theirs,
-    /// claiming a place until they do, so the job keeps its turn. A
-    /// `Retry-After` reply has quieted the host for every job by then.
+    /// The probe's connection is let go as it returns, claiming a place until the
+    /// job's own connections get theirs, so the job keeps its turn.
     pub(super) async fn probe(&mut self, remote: &Remote) -> Result<Probe, Halt> {
         let caps = self.shared.caps.for_job(&remote.source, self.id);
         let mut permit = self.probe_permit(&caps).await?;
@@ -88,9 +78,6 @@ impl Attempt<'_> {
         probe.map_err(protocol_failure)
     }
 
-    /// A place under `caps`, first come, first served, once the host's
-    /// quiet period allows; a reply that quieted the host while this
-    /// waited sends it back to wait that out. A stop ends either wait.
     async fn probe_permit(&mut self, caps: &HostCaps) -> Result<Permit, Halt> {
         let quiet = caps.quiet().filter(|_| !self.is_quiet_waived);
         loop {
@@ -105,9 +92,8 @@ impl Attempt<'_> {
         }
     }
 
-    /// The response that failed the probe replaces the stored one; a failure
-    /// with none, such as a refused connection, clears it, so the stored
-    /// response is never older than the last attempt.
+    /// A failure with no response clears the stored one, so it is never older
+    /// than the last attempt.
     async fn keep_failed_response(&self, error: &ProtocolError) -> Result<(), Halt> {
         let response = match error {
             ProtocolError::Failed(failure) => failure.response.as_deref(),
@@ -118,7 +104,6 @@ impl Attempt<'_> {
     }
 }
 
-/// Stores `response` as the job's last, or clears it when there is none.
 fn response_write(job: JobId, response: Option<&ProbeResponse>) -> StateWrite {
     match response {
         Some(response) => StateWrite::PutLastResponse {

@@ -1,8 +1,6 @@
-//! What removing a torrent job does with its data (ARCHITECTURE §6.3,
-//! §9.2): each finished file and part is dealt with on its own, so an
-//! entry that is not the job's stays and the rest still goes (A-70), and
-//! each is journaled in the store as it goes, so a start finishes what a
-//! crash cut short (A-113).
+//! Each file and part of a torrent is dealt with on its own, so an entry
+//! that is not the job's stays and the rest still goes, and each is
+//! journaled as it goes, so a start finishes what a crash cut short.
 
 pub(crate) mod journal;
 
@@ -22,12 +20,9 @@ use crate::remove_data::{Dealt, discard_beneath, trash_file};
 use crate::torrent::{PartPlace, TorrentData};
 use journal::{Entry, remove_folders, state_of, work_on};
 
-/// What a torrent job's removal does on disk: finished files go to the
-/// Trash, then the parts that are there are deleted. Each entry is dealt
-/// with on its own: one that is not the job's, as a link at its name is,
-/// stays as it is and is reported kept, and the rest still goes (A-70).
+/// Each entry is dealt with on its own: one that is not the job's, as a
+/// link at its name is, stays and is reported kept, and the rest still goes.
 pub(crate) struct TorrentWork {
-    /// The job's folder, which every entry is beneath.
     pub folder: PathBuf,
     /// Finished files to the Trash first, then parts deleted, each opened
     /// beneath the job's folder, so a link at its name is never taken.
@@ -40,10 +35,9 @@ pub(crate) struct TorrentWork {
 }
 
 impl TorrentWork {
-    /// What removing `job` does with its torrent's data (ARCHITECTURE
-    /// §9.2): a finished one's part store goes with it, and its selected
-    /// files go to the Trash when asked and no other job took them; an
-    /// unfinished one's parts are deleted unless they are kept.
+    /// A finished torrent's part store goes with it, and its selected files
+    /// go to the Trash when asked and no other job took them; an unfinished
+    /// one's parts are deleted unless they are kept.
     pub fn of(job: &JobRecord, placed: TorrentData, data: Data) -> Self {
         let folder = placed.folder;
         if job.state == State::Complete {
@@ -94,10 +88,7 @@ fn entries_of(action: FileAction, places: impl Iterator<Item = PartPlace>) -> Ve
 }
 
 impl Engine {
-    /// Moves a torrent's finished files to the Trash, then deletes the parts
-    /// it left, making none where there is none, recording each in the
-    /// store as it returns; then its folders, once empty. An entry the disk
-    /// refuses stays, and the others still go.
+    /// An entry the disk refuses stays, and the others still go.
     pub(crate) async fn deal_with_torrent(&self, job: JobId, work: &TorrentWork) -> Dealt {
         let storage = &*self.core.shared.storage;
         let jobs = &self.core.shared.jobs;

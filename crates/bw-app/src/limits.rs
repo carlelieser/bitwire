@@ -1,7 +1,3 @@
-//! Download limits (F-2.4): the engine's, kept as `limits.download`, and
-//! each queue's, kept with the queue. Both apply to running transfers at
-//! once.
-
 use bw_core::api::settings::SettingsPatch;
 use bw_core::limit_rules::{LimitField, checked_rate};
 use bw_core::ports::DomainEvent;
@@ -13,15 +9,10 @@ use crate::settings::LiveSettings;
 use crate::{AppError, Engine};
 
 impl Engine {
-    /// The engine's download limit in effect, in bytes per second; `None`
-    /// is unlimited.
     pub fn download_limit(&self) -> Option<u64> {
         self.core.shared.settings.get().download_limit
     }
 
-    /// Sets the engine's download limit in bytes per second, `None` for
-    /// unlimited, as `settings.patch` sets `limits.download`; refused while
-    /// a variable or flag fixes that key.
     pub async fn set_download_limit(&self, limit: Option<u64>) -> Result<Option<u64>, AppError> {
         let limit = limit
             .map(|limit| checked_rate(limit, LimitField::Download))
@@ -35,7 +26,6 @@ impl Engine {
     }
 }
 
-/// Puts the engine's limit and every queue's into the limiter.
 pub(crate) async fn configure(jobs: &Jobs, settings: &LiveSettings) -> Result<(), AppError> {
     jobs.bandwidth.set_global(settings.get().download_limit);
     for queue in jobs.state.queues().await? {
@@ -44,8 +34,6 @@ pub(crate) async fn configure(jobs: &Jobs, settings: &LiveSettings) -> Result<()
     Ok(())
 }
 
-/// Puts the engine's limit from the settings in effect into the limiter,
-/// and tells clients when it is not `before`.
 pub(crate) fn sync(shared: &Shared, before: Option<u64>) {
     let limit = shared.settings.get().download_limit;
     shared.jobs.bandwidth.set_global(limit);

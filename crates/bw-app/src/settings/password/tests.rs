@@ -1,5 +1,4 @@
-//! The mark's binding and the guard 2b's connector calls: a password is
-//! read from the store only for the very proxy it was saved for.
+//! A password is read from the store only for the very proxy it was saved for.
 
 use std::sync::{Arc, Mutex};
 

@@ -1,6 +1,3 @@
-//! Leaving: the trackers that know of the session are told it stopped,
-//! and that it completed if it has not said so yet, within a deadline.
-
 use bw_core::torrent::announce::AnnounceEvent;
 
 use super::flight::{self, Flight, Target};
@@ -8,10 +5,8 @@ use super::tiers::Seat;
 use super::{Announcer, Figures};
 
 impl Announcer {
-    /// Tells each tracker that answered since the session joined that it
-    /// completed, if it did and has not said so yet, and that it stopped;
-    /// within a short deadline on the clock, so a dead tracker never holds
-    /// a pause, a removal, or the engine's stop.
+    /// Within a short deadline on the clock, so a dead tracker never holds a
+    /// pause, a removal, or the engine's stop.
     pub async fn leave(mut self, figures: &Figures) {
         self.flight = None;
         self.announcing.forget(self.job);
@@ -34,8 +29,6 @@ impl Announcer {
         }
     }
 
-    /// `completed`, if not said yet, then `stopped`, to each tracker that
-    /// answered since the session joined.
     fn farewells(&self, figures: Figures) -> Vec<Flight> {
         let mut events = Vec::new();
         if self.event == AnnounceEvent::Completed {

@@ -1,9 +1,6 @@
-//! Looking for a checksum published next to a URL, while
-//! `checksum.sidecar_discovery` is on (FEATURES F-4.1). Each sidecar file is
-//! fetched through the protocol adapter as a download's ranges are, so
-//! redirects, origin rules, `tls.insecure_hosts`, and the read timeout apply,
-//! and it counts against the host's connection caps and quiet period. The
-//! whole lookup ends by [`SIDECAR_DEADLINE`], so a probe waits no longer.
+//! Sidecar files are fetched through the protocol adapter as a download's
+//! ranges are, so redirects, origin rules, `tls.insecure_hosts`, the read
+//! timeout and the host's connection caps apply.
 
 use std::time::Duration;
 
@@ -22,11 +19,8 @@ use crate::{Engine, fresh};
 pub const SIDECAR_DEADLINE: Duration = Duration::from_secs(2);
 
 impl Engine {
-    /// The checksum published for `input` in the first sidecar file that
-    /// names it; `None` when discovery is off, no sidecar answers with one
-    /// within [`SIDECAR_DEADLINE`], or the host is quiet. A sidecar that
-    /// cannot be fetched or read is no published checksum, and is not an
-    /// error.
+    /// A sidecar that cannot be fetched or read is no published checksum,
+    /// and is not an error.
     pub async fn published_checksum(&self, input: &Locator) -> Option<Published> {
         let clock = &*self.core.shared.jobs.clock;
         tokio::select! {
@@ -75,11 +69,7 @@ impl Engine {
 }
 
 impl Engine {
-    /// The text of the sidecar file at `locator`, with the URL that
-    /// answered after redirects, fetched over a connection the host's caps
-    /// allow; `None` while the host is quiet, or when the file is missing,
-    /// longer than the sidecar allows, or not text. A `Retry-After` reply
-    /// quiets the host for every job.
+    /// A `Retry-After` reply quiets the host for every job.
     async fn fetch(
         &self,
         protocol: &Gateway,
@@ -109,8 +99,6 @@ impl Engine {
     }
 }
 
-/// The text of `stream`, with the URL that answered; `None` when it is
-/// longer than the sidecar allows, or not text.
 async fn read(stream: &mut dyn ByteStream, sidecar: &Sidecar) -> Option<(String, Option<Url>)> {
     let mut bytes = Vec::new();
     while let Some(chunk) = stream.next_chunk().await.ok()? {

@@ -1,8 +1,3 @@
-//! Which browsers' extensions have connected to this engine: the engine
-//! mark `capture.connected`, for each browser when its extension last
-//! connected and with which extension id, which the welcome flow's browser
-//! step reads (FEATURES F-5.1).
-
 use std::collections::BTreeMap;
 
 use bw_core::ports::StateWrite;
@@ -12,24 +7,19 @@ use serde::{Deserialize, Serialize};
 use crate::{AppError, Engine};
 
 const CONNECTED_SETTING: &str = "capture.connected";
-/// The browsers an entry is kept under; any other is `other`.
 const BROWSERS: [&str; 7] = [
     "chrome", "edge", "brave", "vivaldi", "opera", "chromium", "firefox",
 ];
 const OTHER_BROWSER: &str = "other";
-/// The most entries kept; the one that connected longest ago goes first.
 const MAX_ENTRIES: usize = 16;
-/// The longest extension id taken, in characters.
 const MAX_EXTENSION_ID: usize = 80;
 
-/// When a browser's extension last connected, and which extension it was.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BrowserConnection {
     pub last_at: Timestamp,
     pub extension_id: String,
 }
 
-/// An entry as the mark stores it.
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Entry {
@@ -38,9 +28,6 @@ struct Entry {
 }
 
 impl Engine {
-    /// Records that the extension `extension_id` in `browser` connected
-    /// now, replacing that browser's entry and keeping the others'. A
-    /// browser not on the list is kept as `other`.
     pub async fn note_browser_connected(&self, browser: &str, extension_id: &str) -> Result<(), AppError> {
         if !is_extension_id(extension_id) {
             return Err(AppError::InvalidInput(
@@ -59,9 +46,7 @@ impl Engine {
         held.commit(vec![connected_write(&connected)]).await
     }
 
-    /// Each browser whose extension has connected to this engine, with
-    /// when it last did. A mark the store cannot read counts as none,
-    /// which the engine log reports; the next connection mends it.
+    /// A mark the store cannot read counts as none; the next connection mends it.
     pub async fn browsers_connected(&self) -> Result<BTreeMap<String, BrowserConnection>, AppError> {
         let jobs = &self.core.shared.jobs;
         let Some(stored) = jobs.state.setting(CONNECTED_SETTING).await? else {
@@ -91,8 +76,6 @@ fn clamped(browser: &str) -> &str {
         .unwrap_or(OTHER_BROWSER)
 }
 
-/// Drops the entries that connected longest ago until [`MAX_ENTRIES`] are
-/// left; of two as old, the browser first in name order goes first.
 fn drop_oldest(connected: &mut BTreeMap<String, BrowserConnection>) {
     while connected.len() > MAX_ENTRIES {
         let oldest = connected.iter().min_by_key(|(_, connection)| connection.last_at);

@@ -1,5 +1,3 @@
-//! The managed policy as the topmost settings layer (ARCHITECTURE §12.4).
-
 use bw_core::api::settings::{IgnoredReason, IgnoredSetting, PolicyView, SettingLayer};
 use bw_core::ports::ManagedPolicy;
 use serde_json::Value;
@@ -9,8 +7,6 @@ use super::keys::{Key, Kind, key};
 use super::layers::{Entry, Origin};
 use crate::AppError;
 
-/// What the policy sets, and what it names that this build has no setting
-/// for.
 #[derive(Default)]
 pub(super) struct PolicyLayer {
     origin: Option<String>,
@@ -50,7 +46,6 @@ impl PolicyLayer {
         Ok(layer)
     }
 
-    /// `entry`, or `name` listed as a key this version has no setting for.
     fn keep(&mut self, name: String, entry: Option<Entry>) {
         match entry {
             Some(entry) => self.entries.push(entry),
@@ -69,8 +64,6 @@ impl PolicyLayer {
         })
     }
 
-    /// Lists `name`, set by `layer`, as left out for disagreeing with a
-    /// value the policy fixes.
     pub fn ignore(&mut self, name: &str, layer: SettingLayer) {
         self.ignored.push(IgnoredSetting {
             key: name.to_owned(),

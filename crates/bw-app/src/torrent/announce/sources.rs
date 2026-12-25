@@ -1,6 +1,4 @@
-//! Where a torrent job finds peers besides its swarm: the trackers of its
-//! `.torrent` and of the magnet link it was added with, and the link's
-//! `x.pe` peers, which a private torrent never uses (BEP 27).
+//! A private torrent never uses a magnet link's `x.pe` peers (BEP 27).
 
 use std::net::SocketAddr;
 
@@ -11,14 +9,11 @@ use url::Url;
 pub(crate) struct AnnounceSources {
     /// BEP 12 tiers: the torrent's, then the magnet link's, without repeats.
     pub tiers: Vec<Vec<Url>>,
-    /// `x.pe` peers, for a torrent that is not private.
     pub peers: Vec<SocketAddr>,
-    /// What trackers know the torrent by.
     pub hashes: Vec<[u8; 20]>,
 }
 
 impl AnnounceSources {
-    /// The sources of `record`, with its torrent's once known.
     pub fn of(record: &TorrentRecord, torrent: Option<(&Metainfo, &Sources)>, hashes: &InfoHashes) -> Self {
         let is_private = torrent.is_some_and(|(metainfo, _)| metainfo.is_private());
         let peers = match record.magnet().and_then(Result::ok) {
@@ -33,8 +28,6 @@ impl AnnounceSources {
     }
 }
 
-/// The tiers of the torrent's trackers, then the magnet link's, each
-/// tracker once.
 pub(crate) fn tiers_of(record: &TorrentRecord, torrent: Option<&Sources>) -> Vec<Vec<Url>> {
     let magnet = record.magnet().and_then(Result::ok);
     let from_torrent = torrent.map(|sources| sources.trackers.tiers().to_vec());

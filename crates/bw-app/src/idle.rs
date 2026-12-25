@@ -1,6 +1,3 @@
-//! Idle exit (ARCHITECTURE §2): an engine with no client and no work for
-//! `engine.idle_exit` is done, and the process running it stops it.
-
 use std::time::Duration;
 
 use bw_core::scheduler;
@@ -8,31 +5,22 @@ use tokio::sync::watch;
 
 use crate::{AppError, Engine};
 
-/// How long after a failed read of its state the engine looks again; each
-/// failure in a row doubles it, up to [`LAST_RETRY`].
 const FIRST_RETRY: Duration = Duration::from_secs(1);
 const LAST_RETRY: Duration = Duration::from_secs(60);
 
-/// What the engine has to do while no client is connected.
 enum Look {
-    /// It has work.
     Busy,
-    /// Its state could not be read, so it cannot tell.
     Unread(AppError),
-    /// It has none, and exits once it has had none for this long.
     Idle(Duration),
-    /// It has none, and `engine.idle_exit` is `never`.
     Never,
 }
 
-/// Failed reads of the engine's state in a row.
 #[derive(Default)]
 struct Streak {
     failures: u32,
 }
 
 impl Streak {
-    /// Counts `error`, and returns the warning to log for the first in a row.
     fn fail(&mut self, error: &AppError) -> Option<String> {
         self.failures = self.failures.saturating_add(1);
         let warning = format!(
@@ -51,9 +39,8 @@ impl Streak {
 }
 
 impl Engine {
-    /// Whether any job holds a slot or would get one, or a job's run has
-    /// yet to let go of its part. A job paused, finished, or queued in a
-    /// paused queue is not work: only a command moves it on.
+    /// A job paused, finished, or queued in a paused queue is not work: only a
+    /// command moves it on.
     pub async fn has_work(&self) -> Result<bool, AppError> {
         if !self.core.lock_running().is_empty() {
             return Ok(true);
@@ -63,14 +50,8 @@ impl Engine {
         Ok(scheduler::has_work(&queues, &jobs))
     }
 
-    /// Completes once the engine has had no client and no work for
-    /// `engine.idle_exit` on its clock; never while it is `never`.
-    /// `clients` counts the connected clients. A client counted, or a
-    /// job's run started or ended, while it waits starts the wait over.
-    /// The count is the last thing it reads before it completes, so a
-    /// caller that counts each client before it next polls this never sees
-    /// it complete with a client counted. A failed read of the state is
-    /// tried again after a growing delay, and logged once per streak.
+    /// The client count is the last thing it reads, so a caller that counts each
+    /// client before it next polls this never sees it complete with one counted.
     pub async fn until_idle(&self, clients: watch::Receiver<usize>) {
         let mut changes = Changes {
             clients,
@@ -114,8 +95,6 @@ impl Engine {
         }
     }
 
-    /// Counts `error` in `streak`, logs the first of a streak, and waits
-    /// out the streak's delay unless a change comes first.
     async fn after_failed_read(&self, streak: &mut Streak, error: &AppError, changes: &mut Changes) {
         if let Some(warning) = streak.fail(error) {
             self.core.warnings.send(warning);
@@ -123,8 +102,6 @@ impl Engine {
         self.until_changed_within(streak.retry_after(), changes).await;
     }
 
-    /// Waits `delay` on the engine's clock; whether a client came or went,
-    /// or a job's run started or ended, first.
     async fn until_changed_within(&self, delay: Duration, changes: &mut Changes) -> bool {
         tokio::select! {
             biased;
@@ -133,8 +110,6 @@ impl Engine {
         }
     }
 
-    /// Whether the grace ended with no work, no client, and no run started
-    /// or ended since it began; the client count is read last.
     async fn is_still_idle(&self, changes: &Changes) -> bool {
         let has_work = !matches!(self.has_work().await, Ok(false));
         let has_run = changes.activity.has_changed().unwrap_or(true);
@@ -143,14 +118,12 @@ impl Engine {
     }
 }
 
-/// What starts the idle wait over: the client count, and job runs.
 struct Changes {
     clients: watch::Receiver<usize>,
     activity: watch::Receiver<()>,
 }
 
 impl Changes {
-    /// Once no client is counted, with the runs seen so far marked seen.
     async fn until_no_client(&mut self) {
         if self.clients.wait_for(|count| *count == 0).await.is_err() {
             // Nothing counts clients any more, so none can be told apart.
@@ -159,7 +132,6 @@ impl Changes {
         self.activity.mark_unchanged();
     }
 
-    /// Once a client comes or goes, or a job's run starts or ends.
     async fn next(&mut self) {
         tokio::select! {
             biased;

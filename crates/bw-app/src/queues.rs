@@ -1,6 +1,3 @@
-//! Queues (F-3.1): created, changed, paused, and removed while the engine
-//! runs. The default queue always exists and cannot be removed.
-
 use std::collections::HashMap;
 use std::path::PathBuf;
 
@@ -17,18 +14,17 @@ use crate::{AppError, Engine, fresh};
 const MAX_ACTIVE: std::ops::RangeInclusive<u16> = 1..=32;
 const MAX_NAME_CHARS: usize = 64;
 
-/// What `Engine::create_queue` makes.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct NewQueue {
     pub name: String,
     pub max_active: u16,
-    /// Absolute folder for its jobs; `None` uses `storage.default_dir`.
+    /// `None` uses `storage.default_dir`.
     pub directory: Option<PathBuf>,
-    /// Bytes per second; `None` is unlimited.
+    /// `None` is unlimited.
     pub download_limit: Option<u64>,
 }
 
-/// What `Engine::update_queue` changes; `None` keeps a field.
+/// `None` keeps a field.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct QueueChange {
     pub name: Option<String>,
@@ -44,7 +40,6 @@ impl Engine {
         self.default_queue
     }
 
-    /// The default queue first, then the others in their order.
     pub async fn queues(&self) -> Result<Vec<QueueRecord>, AppError> {
         let mut queues = self.core.shared.jobs.state.queues().await?;
         queues.sort_by_key(|queue| queue.id != self.default_queue);
@@ -59,7 +54,6 @@ impl Engine {
             .ok_or(AppError::UnknownQueue(id))
     }
 
-    /// Creates a queue, listed after the others.
     pub async fn create_queue(&self, new: NewQueue) -> Result<QueueRecord, AppError> {
         let _guard = self.core.shared.queues.lock().await;
         let jobs = &self.core.shared.jobs;
@@ -87,7 +81,6 @@ impl Engine {
         self.store_queue(queue, change).await
     }
 
-    /// Moves the queue's jobs to the default queue, then deletes it.
     pub async fn remove_queue(&self, id: QueueId) -> Result<(), AppError> {
         if id == self.default_queue {
             return Err(AppError::InvalidInput(
@@ -112,7 +105,6 @@ impl Engine {
         Ok(())
     }
 
-    /// Holds the queue and pauses its unfinished jobs with reason `queue`.
     pub async fn pause_queue(&self, id: QueueId) -> Result<QueueRecord, AppError> {
         let queue = self.set_paused(id, true).await?;
         let shared = &self.core.shared;
@@ -128,7 +120,6 @@ impl Engine {
         Ok(queue)
     }
 
-    /// Releases the queue and queues again the jobs `queue.pause` paused.
     pub async fn resume_queue(&self, id: QueueId) -> Result<QueueRecord, AppError> {
         let queue = self.set_paused(id, false).await?;
         let shared = &self.core.shared;
@@ -150,9 +141,6 @@ impl Engine {
         Ok(queue)
     }
 
-    /// Moves jobs to `placement` in `queue`, each keeping its state and
-    /// folder; changes none when the queue is unknown, and skips ids of
-    /// no job.
     pub async fn move_jobs(
         &self,
         ids: &[JobId],
@@ -163,14 +151,11 @@ impl Engine {
         self.arrange(ids, placement, Some(queue)).await
     }
 
-    /// Moves jobs within their queues, keeping their order among themselves.
     pub async fn reorder(&self, ids: &[JobId], placement: Placement) -> Result<Bulk<JobRecord>, AppError> {
         self.arrange(ids, placement, None).await
     }
 
-    /// The jobs `ids` names, as they now are, in that order, in one
-    /// transaction whatever their number, as every position is numbered
-    /// afresh.
+    /// One transaction whatever their number, as every position is numbered afresh.
     async fn arrange(
         &self,
         ids: &[JobId],
@@ -240,7 +225,6 @@ impl Engine {
         Ok(queue)
     }
 
-    /// `name` trimmed, if no other queue has it, ignoring case.
     async fn free_name(&self, id: QueueId, name: &str) -> Result<String, AppError> {
         let name = name.trim();
         if name.is_empty() || name.chars().count() > MAX_NAME_CHARS {

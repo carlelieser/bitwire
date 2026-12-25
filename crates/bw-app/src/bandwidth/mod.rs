@@ -1,9 +1,6 @@
-//! The download limiter (ARCHITECTURE §7.4): a bucket for the engine, one
-//! for each queue, and one for each running job. Each chunk a job's
-//! connections read passes on a piece at a time, once every bucket above
-//! them has earned it, so the tightest one decides. A job's connections
-//! take turns, so jobs share a bucket evenly however many connections
-//! each runs. Rates change at once, for pieces already waiting too.
+//! Each chunk passes a piece at a time once every bucket above it has
+//! earned it, so the tightest decides. A job's connections take turns, so
+//! jobs share a bucket evenly however many connections each runs.
 
 mod credit;
 mod paced;
@@ -31,8 +28,7 @@ use crate::version::{Changes, Version};
 pub(crate) struct Bandwidth {
     clock: Arc<dyn ClockPort>,
     tree: Mutex<Tree>,
-    /// Whether any bucket has a rate; until one does, chunks pass without
-    /// taking the lock.
+    /// Lets chunks pass without taking the lock until a bucket has a rate.
     is_limited: AtomicBool,
 }
 
@@ -50,7 +46,7 @@ impl Bandwidth {
         }
     }
 
-    /// `limits.download`, in bytes per second; `None` is unlimited.
+    /// `None` is unlimited.
     pub fn set_global(&self, rate: Option<u64>) {
         self.change(|tree, now| set(&mut tree.global, rate, now).then_some(Level::Global));
     }
@@ -67,10 +63,8 @@ impl Bandwidth {
         self.change(|tree, _| tree.queues.remove(&queue).map(|_| Level::Queue(queue)));
     }
 
-    /// Pieces of `job`'s running transfer from now on, the one waiting
-    /// too, pass under the queue and the own limit its record has. Called
-    /// under the lock its commit took, so the limiter never holds an older
-    /// record than the store.
+    /// Called under the lock its commit took, so the limiter never holds an
+    /// older record than the store.
     pub fn follow(&self, job: &JobRecord) {
         self.change(|tree, now| {
             let member = tree.jobs.get_mut(&job.id)?;
@@ -81,14 +75,10 @@ impl Bandwidth {
         });
     }
 
-    /// How many times a piece of the job's running transfer waited for a
-    /// bucket.
     fn waits(&self, job: JobId) -> u64 {
         self.lock().jobs.get(&job).map_or(0, |member| member.waits)
     }
 
-    /// The most connections `job` runs under a limit so each receives a
-    /// piece every `every` from its share; at least one.
     fn most_connections(&self, job: JobId, every: Duration) -> Option<usize> {
         if !self.is_limited.load(Ordering::Acquire) {
             return None;
@@ -99,9 +89,6 @@ impl Bandwidth {
         Some(usize::try_from(pieces).unwrap_or(usize::MAX).max(1))
     }
 
-    /// Starts a transfer of `job` under its queue and its own limit; a
-    /// transfer still ending keeps the bucket it had, at `job`'s rate.
-    /// Returns what counts the changes to the levels above the job.
     fn join(&self, job: &JobRecord) -> Changes {
         let now = self.clock.now();
         let mut tree = self.lock();
@@ -120,8 +107,6 @@ impl Bandwidth {
         changes
     }
 
-    /// Ends one transfer of `job`, giving back what it held, `spare` too
-    /// if no level above the job changed since it was paid.
     fn leave(&self, job: JobId, credit: &mut Credit, spare: Quantum) {
         let mut tree = self.lock();
         if Some(spare.version) == tree.version(job) {
@@ -138,7 +123,6 @@ impl Bandwidth {
         }
     }
 
-    /// Whether a bucket above `job` has a rate.
     fn has_limit(&self, job: JobId) -> bool {
         if !self.is_limited.load(Ordering::Acquire) {
             return false;
@@ -146,10 +130,7 @@ impl Bandwidth {
         self.lock().piece(job).is_some()
     }
 
-    /// Waits until one piece of `job`, of the tightest bucket above it, or
-    /// `wanted` bytes if fewer, is paid for in every bucket above it, and
-    /// returns it. The piece is sized again after every wait, so a rate
-    /// changed meanwhile sets it; `None` once no bucket above has a rate.
+    /// Sizes the piece again after every wait, so a rate changed meanwhile sets it.
     async fn pass(&self, job: JobId, wanted: u64, credit: &mut Credit) -> Option<Quantum> {
         let mut changes = self.lock().jobs.get(&job)?.version.subscribe();
         loop {
@@ -168,8 +149,6 @@ impl Bandwidth {
         }
     }
 
-    /// The piece paid for now, or when the bucket still short of it will
-    /// have earned enough.
     fn settle(&self, job: JobId, wanted: u64, credit: &mut Credit) -> Result<Option<Quantum>, Instant> {
         let now = self.clock.now();
         let mut tree = self.lock();
@@ -193,9 +172,6 @@ impl Bandwidth {
         }
     }
 
-    /// Applies `edit`, which names the level whose change alters what a
-    /// piece waits for, if any; only the jobs under it forfeit what they
-    /// paid and have their waiting pieces look again.
     fn change(&self, edit: impl FnOnce(&mut Tree, Instant) -> Option<Level>) {
         let now = self.clock.now();
         let mut tree = self.lock();

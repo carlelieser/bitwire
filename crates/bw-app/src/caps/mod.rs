@@ -1,10 +1,5 @@
-//! Connection caps shared by every job: so many per host, so many overall
-//! (FEATURES F-2.1, ARCHITECTURE §12.4). A connection opens only once it
-//! holds a permit of both, and frees them as it ends. A changed limit
-//! applies to connections that open afterwards; open ones keep running.
-//! A host's caps also carry its quiet period after a `Retry-After`. While
-//! a job that wants a connection holds none under a cap, no other job takes
-//! more there, so it gets the next place that comes free.
+//! While a job that wants a connection holds none under a cap, no other
+//! job takes more there, so it gets the next place that comes free.
 
 mod cap;
 mod permit;
@@ -33,7 +28,6 @@ use crate::{Settings, hosts};
 
 pub(crate) struct ConnectionCaps {
     per_host: AtomicUsize,
-    /// How long a `Retry-After` quiets a host, as the settings say now.
     backoff: Mutex<Backoff>,
     clock: Arc<dyn ClockPort>,
     global: Arc<Cap>,
@@ -44,7 +38,6 @@ pub(crate) struct ConnectionCaps {
     syncing: Mutex<()>,
 }
 
-/// The caps the requests to one source count against.
 #[derive(Clone)]
 pub(crate) struct HostCaps {
     host: Option<Arc<Cap>>,
@@ -54,8 +47,7 @@ pub(crate) struct HostCaps {
     source: Arc<SourceRef>,
     backoff: Backoff,
     clock: Arc<dyn ClockPort>,
-    /// The job whose connections these are; a job's places count in the
-    /// caps' shares, others' do not.
+    /// A job's places count in the caps' shares, others' do not.
     owner: Option<JobId>,
 }
 
@@ -72,7 +64,6 @@ impl ConnectionCaps {
         }
     }
 
-    /// Resizes the caps to the limits now in `settings`.
     pub fn sync(&self, settings: &LiveSettings) {
         let _syncing = self.syncing.lock().expect("caps sync lock");
         let limits = settings.get();
@@ -86,8 +77,7 @@ impl ConnectionCaps {
         }
     }
 
-    /// The caps for requests to `source`: its link's host's and the
-    /// global one; a link without a host counts against the global cap only.
+    /// A link without a host counts against the global cap only.
     pub fn for_source(&self, source: &SourceRef) -> HostCaps {
         let host = hosts::key(&source.locator);
         HostCaps {
@@ -102,8 +92,6 @@ impl ConnectionCaps {
         }
     }
 
-    /// The caps for `job`'s requests to `source`, its places counted in
-    /// their shares.
     pub fn for_job(&self, source: &SourceRef, job: JobId) -> HostCaps {
         HostCaps {
             owner: Some(job),
@@ -111,12 +99,10 @@ impl ConnectionCaps {
         }
     }
 
-    /// Makes `job`'s next attempt ignore its host's quiet period.
     pub fn waive_quiet(&self, job: JobId) {
         self.quiet.waive(job);
     }
 
-    /// Whether the attempt that starts now ignores the quiet period.
     pub fn take_quiet_waiver(&self, job: JobId) -> bool {
         self.quiet.take_waiver(job)
     }
@@ -138,20 +124,16 @@ impl ConnectionCaps {
 }
 
 impl HostCaps {
-    /// The host's quiet period; `None` without a host. A reply still
-    /// quiets it for other jobs when the caps ignore it.
+    /// A reply still quiets the host for other jobs when the caps ignore it.
     pub fn quiet(&self) -> Option<&HostQuiet> {
         self.quiet.as_ref()
     }
 
-    /// When the quiet period that holds back these connections ends.
     pub fn quiet_until(&self, now: Instant) -> Option<Instant> {
         let quiet = self.quiet.as_ref().filter(|_| !self.is_quiet_waived);
         quiet.and_then(|quiet| quiet.until(now))
     }
 
-    /// Returns, with its end, once a quiet period holds back these
-    /// connections; never without a host or while the caps ignore it.
     pub async fn quieted(&self) -> Instant {
         match self.quiet.as_ref().filter(|_| !self.is_quiet_waived) {
             Some(quiet) => quiet.quieted(&*self.clock).await,
@@ -159,7 +141,6 @@ impl HostCaps {
         }
     }
 
-    /// The same caps, opening connections whatever the host's quiet period.
     pub fn ignoring_quiet(self) -> Self {
         Self {
             is_quiet_waived: true,
@@ -167,22 +148,18 @@ impl HostCaps {
         }
     }
 
-    /// Claims a place for the owner under each cap until dropped: while it
-    /// holds none there, no other job takes more. `None` for no job.
+    /// While the owner holds no place under a cap, no other job takes more
+    /// there.
     pub fn claim(&self) -> Option<Claims> {
         let job = self.owner?;
         let claims = self.caps().map(|cap| cap.claim(job)).collect();
         Some(Claims { _claims: claims })
     }
 
-    /// Whether the owner takes no more places: it holds one while a job
-    /// that wants one holds none.
     pub fn is_held_back(&self) -> bool {
         self.holds_back(0)
     }
 
-    /// Whether the owner lets go of the place it was just granted, as it
-    /// holds another while a job that wants one holds none.
     pub fn gives_way(&self) -> bool {
         self.holds_back(1)
     }
@@ -224,14 +201,12 @@ impl HostCaps {
         Some(self.permit(host, global, self.quieting()))
     }
 
-    /// Waits first come, first served for the host's cap, then the global
-    /// one. Every request takes them in that order, so none waits on a
-    /// request that waits on it. The owner wants a place from the call on.
+    /// Every request takes the host's cap, then the global one, so none
+    /// waits on a request that waits on it.
     pub fn acquire(&self) -> Acquiring {
         self.acquire_noting(Waiting::default())
     }
 
-    /// As [`Self::acquire`], noting in `waiting` the cap it waits for.
     pub fn acquire_noting(&self, waiting: Waiting) -> Acquiring {
         let caps = self.clone();
         let quieting = self.quieting();
@@ -244,10 +219,8 @@ impl HostCaps {
         })
     }
 
-    /// A place under the host's cap, then one under the global cap. A
-    /// host's limit lowered while the request waited for the global place
-    /// holds it back too: its host place is retired, the global one goes
-    /// to the next in line, and the request waits for both again.
+    /// A host's limit lowered while the request waited for the global place
+    /// holds it back too, so it waits for both again.
     async fn places(&self, waiting: &Waiting) -> (Option<Place>, Place) {
         loop {
             waiting.wait_for(ConnectionLimit::Host);
@@ -264,8 +237,6 @@ impl HostCaps {
         }
     }
 
-    /// The permit of places taken under both caps, each the owner's from
-    /// now on.
     fn permit(&self, mut host: Option<Place>, mut global: Place, quieting: Option<Quieting>) -> Permit {
         if let Some(job) = self.owner {
             host.iter_mut().for_each(|place| place.own(job));

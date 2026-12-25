@@ -1,6 +1,3 @@
-//! The hashes one attempt computes over its part, fed in order from its
-//! start (ARCHITECTURE §7.6).
-
 use std::sync::Arc;
 
 use bw_core::checksum::{Algorithm, Checksum, ChecksumScope, Digest};
@@ -9,16 +6,13 @@ use bw_core::ports::{StorageError, StoragePort, VerifyPort};
 
 use super::hashers::{HasherFailure, Hashers, computing};
 
-/// A part file and the storage that reads it.
 pub(crate) struct PartFile<'a> {
     pub storage: &'a dyn StoragePort,
     pub part: &'a PartHandle,
 }
 
-/// One hasher per algorithm the checksums need, and how far they got.
 pub(crate) struct Digests {
     hashers: Hashers,
-    /// How much of the part is read and hashed at a time.
     chunk: u64,
     hashed: u64,
 }
@@ -40,7 +34,6 @@ impl Digests {
         })
     }
 
-    /// Whether no checksum is enforced, so nothing needs hashing.
     pub fn is_empty(&self) -> bool {
         self.hashers.is_empty()
     }
@@ -53,7 +46,6 @@ impl Digests {
         self.chunk
     }
 
-    /// Whether these hashers compute every algorithm `checksums` needs.
     pub fn covers(&self, verifiers: &[Arc<dyn VerifyPort>], checksums: &[Checksum]) -> bool {
         enforced(verifiers, checksums)
             .iter()
@@ -79,7 +71,6 @@ impl Digests {
     }
 }
 
-/// Whether `found` has a digest for every checksum some verifier computes.
 pub(super) fn is_covered(
     verifiers: &[Arc<dyn VerifyPort>],
     checksums: &[Checksum],
@@ -90,7 +81,6 @@ pub(super) fn is_covered(
         .all(|algorithm| found.iter().any(|(hashed, _)| hashed == algorithm))
 }
 
-/// The algorithms of whole-file checksums that a verifier computes, once each.
 fn enforced(verifiers: &[Arc<dyn VerifyPort>], checksums: &[Checksum]) -> Vec<Algorithm> {
     let mut algorithms: Vec<Algorithm> = Vec::new();
     let whole_file = checksums

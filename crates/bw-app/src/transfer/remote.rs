@@ -1,6 +1,3 @@
-//! What an attempt fetches from: the adapter, the source, and the job's
-//! request context and connection limit, read once per attempt.
-
 use bw_core::ports::JobRecord;
 use bw_core::request::{RequestContext, SourceRef};
 
@@ -13,16 +10,14 @@ pub(super) struct Remote {
     pub protocol: Gateway,
     pub source: SourceRef,
     pub context: RequestContext,
-    /// The job's own connection limit, if it has one.
     pub max_connections: Option<usize>,
     /// A private download, whose host learns nothing from it.
     pub is_private: bool,
 }
 
 impl Attempt<'_> {
-    /// What the attempt sends. Opening the context may wait on the
-    /// keychain, so a pause or stop ends that wait. A row whose secrets
-    /// are bound to no origin is erased as it opens.
+    /// Opening the context may wait on the keychain, so a pause or stop ends
+    /// that wait.
     pub(super) async fn remote(&mut self, job: &JobRecord, source: SourceRef) -> Result<Remote, Halt> {
         let protocol = self.shared.protocol_for(job).ok_or_else(no_adapter)?;
         let state = &self.shared.jobs.state;

@@ -1,6 +1,5 @@
-//! The settings that differ from their defaults, as `engine.diagnostics`
-//! shows them: each by how its key is diagnosed, never by its text unless
-//! the key holds only a number, a switch, or a choice (FEATURES F-7.3).
+//! A value is shown only for keys that hold a number, a switch, or a choice,
+//! so no text a person typed reaches a report.
 
 use bw_core::api::diagnostics::{ChangedSetting, ShownValue};
 use bw_core::api::settings::{Diagnosed, SettingSources, SettingsView, diagnosed};
@@ -11,8 +10,6 @@ use super::keys::KEYS;
 use super::view::view;
 
 impl LiveSettings {
-    /// Every setting whose value in effect is not its default, in the
-    /// table's order.
     pub fn changed(&self) -> Vec<ChangedSetting> {
         let now = by_key(&view(&self.get(), SettingSources::new()));
         let defaults = by_key(&view(self.layers.defaults(), SettingSources::new()));
@@ -32,9 +29,6 @@ fn by_key(view: &SettingsView) -> Map<String, Value> {
     }
 }
 
-/// `name`, diagnosed as `class`, as a report shows it with `value` in
-/// effect; a value of another shape than its class's is shown only as
-/// changed.
 fn shown(class: Diagnosed, name: &str, value: Option<&Value>) -> Option<ChangedSetting> {
     let key = name.to_owned();
     let changed = ChangedSetting::Changed { key: key.clone() };

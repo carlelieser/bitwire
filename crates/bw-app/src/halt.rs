@@ -1,5 +1,3 @@
-//! Turning port errors into the reasons an attempt halts.
-
 use bw_core::job::JobErrorKind;
 use bw_core::path::ConflictPolicy;
 use bw_core::ports::{
@@ -17,13 +15,12 @@ pub(crate) fn no_adapter() -> Halt {
     ))
 }
 
-/// A file has the job's name, and the job's `policy` keeps that file.
 pub(crate) fn file_exists(policy: ConflictPolicy) -> Halt {
     conflict(policy, "a file already has this name")
 }
 
-/// A link or a file has a torrent job's folder name; no policy writes
-/// through or over it, so the detail is its own under every policy.
+/// No policy writes through or over it, so the detail is its own under
+/// every policy.
 pub(crate) fn root_in_the_way() -> Halt {
     let failure = AdapterFailure::new(
         JobErrorKind::FileExists,
@@ -33,7 +30,6 @@ pub(crate) fn root_in_the_way() -> Halt {
     Halt::from(failure.with_detail(FailureDetail::FileInTheWay))
 }
 
-/// Something has the job's name; the detail names a policy that keeps it.
 fn conflict(policy: ConflictPolicy, message: &str) -> Halt {
     let failure = AdapterFailure::new(JobErrorKind::FileExists, Retry::Fatal, message);
     let detail = match policy {
@@ -44,7 +40,6 @@ fn conflict(policy: ConflictPolicy, message: &str) -> Halt {
     Halt::from(AdapterFailure { detail, ..failure })
 }
 
-/// Every numbered name of the job's is taken in its folder.
 pub(crate) fn names_exhausted() -> Halt {
     let failure = AdapterFailure::new(
         JobErrorKind::FileExists,
@@ -54,7 +49,6 @@ pub(crate) fn names_exhausted() -> Halt {
     Halt::from(failure.with_detail(FailureDetail::NamesExhausted))
 }
 
-/// A folder has the job's name; no policy replaces a folder.
 pub(crate) fn folder_in_the_way() -> Halt {
     let failure = AdapterFailure::new(JobErrorKind::FileExists, Retry::Fatal, "a folder has this name");
     Halt::from(failure.with_detail(FailureDetail::FolderInTheWay))
@@ -113,8 +107,6 @@ pub(crate) fn invalid_target(error: AppError) -> Halt {
     Halt::from(app_storage_failure(error))
 }
 
-/// An engine error that stops the job's disk work; a storage error keeps
-/// its kind and file name.
 fn app_storage_failure(error: AppError) -> AdapterFailure {
     match error {
         AppError::Storage(error) => storage_failure(&error),

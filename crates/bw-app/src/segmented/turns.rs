@@ -1,6 +1,3 @@
-//! What the coordinator does with each turn: a connection that ended, a
-//! permit that came, a backoff that is over.
-
 use std::time::Instant;
 
 use tokio::task::Id;
@@ -28,16 +25,11 @@ impl Connections {
         }
     }
 
-    /// Whether a change in who holds the caps' places would change what
-    /// the job does: it wants more connections, and it waits in line or
-    /// is held back.
     pub(super) fn is_pressed(&self) -> bool {
         let is_short = self.running() < self.allowed();
         is_short && (self.acquiring.is_some() || self.caps.is_held_back())
     }
 
-    /// Leaves the line while a job that wants a connection holds none, and
-    /// opens more once none does.
     fn on_pressed(&mut self, now: Instant) {
         if self.caps.is_held_back() {
             self.acquiring = None;
@@ -46,9 +38,6 @@ impl Connections {
         self.publish();
     }
 
-    /// Opens a connection with the permit waited for, unless the count
-    /// has since dropped, or a job that wants a connection holds none: it
-    /// gets the permit back.
     fn on_permitted(&mut self, permit: Permit, now: Instant) {
         self.acquiring = None;
         if self.caps.gives_way() {
@@ -61,11 +50,8 @@ impl Connections {
         self.publish();
     }
 
-    /// Hands the ended connection's slot on. A connection that failed
-    /// while it still held a range is retried or fails the attempt, and the
-    /// claims of a response it ended before checking are fetched again. A
-    /// `Retry-After` quieted the job and its host before the connection
-    /// let go of its permit.
+    /// A `Retry-After` quieted the job and its host before the connection let go
+    /// of its permit.
     fn on_ended(&mut self, id: Id, outcome: Result<(), Halt>, now: Instant) -> Result<(), Halt> {
         let link = self.links.remove(&id).expect("every task has a link");
         match outcome {

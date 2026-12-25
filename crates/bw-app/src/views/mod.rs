@@ -1,9 +1,3 @@
-//! The job lists clients show, held by the engine (ADR-0013): each view's
-//! ordered members, its selection and the selected jobs that no longer
-//! match, with the versioned, positional changes that keep a client's rows
-//! current. [`View`] is pure state; the actor [`open`] starts reads the
-//! store for it and sends what it tells.
-
 mod actor;
 mod change;
 mod key;

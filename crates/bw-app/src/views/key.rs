@@ -1,5 +1,3 @@
-//! What a view sorts by, and the key each member sorts at in it.
-
 use std::cmp::Ordering;
 
 use bw_core::ids::JobId;
@@ -7,10 +5,8 @@ use bw_core::job::State;
 use bw_core::ports::{Direction, JobCursor, JobMatch, JobOrder, JobRecord};
 use bw_core::time::Timestamp;
 
-/// Progress is kept in parts of this many.
 const PPM: u128 = 1_000_000;
 
-/// The jobs a view holds and their order: `job.list`'s query.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ViewQuery {
     pub filter: JobMatch,
@@ -19,7 +15,6 @@ pub struct ViewQuery {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ViewSort {
-    /// A value the store holds, in `job.list`'s order.
     Stored(JobOrder),
     /// A value that changes as jobs run; each member's is frozen.
     Live(LiveSort),
@@ -39,33 +34,26 @@ pub enum LiveBy {
     Connections,
 }
 
-/// What a live sort reads that a job's record does not hold: its transfer
-/// as last measured, zero while it is idle.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Reading {
     pub bytes_per_second: u64,
     pub connections: u32,
 }
 
-/// A job a view takes in whole, on opening or a new query, with its
-/// reading; none when the engine has not measured it.
 #[derive(Clone, Copy, Debug)]
 pub struct Member<'a> {
     pub job: &'a JobRecord,
     pub reading: Option<Reading>,
 }
 
-/// Where a member sorts. Under a live sort the variants rank in the order
-/// they are declared in, whatever the direction.
+/// Under a live sort the variants rank in the order they are declared in,
+/// whatever the direction.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Entry {
-    /// At its stored key, as `job.list` orders it.
     Stored(JobCursor),
     /// Came to match after the sort froze: the latest arrival first.
     Arrived { seq: u64, id: JobId },
-    /// At the value it had when the sort was chosen.
     Known { value: u64, added: Timestamp, id: JobId },
-    /// Its value could not be told when the sort was chosen.
     Unknown { added: Timestamp, id: JobId },
 }
 
@@ -77,7 +65,6 @@ impl Entry {
         }
     }
 
-    /// Where `member` sorts under `sort` when it is taken in whole.
     pub(super) fn of(sort: ViewSort, member: Member<'_>) -> Self {
         let job = member.job;
         let live = match sort {
@@ -100,7 +87,6 @@ impl Entry {
         }
     }
 
-    /// The newest added first, then the highest id.
     fn newest_first(&self, other: &Self) -> Ordering {
         let tie = |entry: &Self| match entry {
             Self::Known { added, id, .. } | Self::Unknown { added, id } => (*added, *id),
@@ -111,8 +97,6 @@ impl Entry {
 }
 
 impl LiveBy {
-    /// The member's value now as an integer that grows with it; `None`
-    /// when it cannot be told.
     fn value(self, member: Member<'_>) -> Option<u64> {
         let job = member.job;
         let reading = member.reading;
@@ -131,8 +115,7 @@ impl LiveBy {
     }
 }
 
-/// Parts per million of a known size done, never above the whole; a size
-/// of 0 is none until the job completes and the whole once it has.
+/// A size of 0 is none until the job completes and the whole once it has.
 fn progress(job: &JobRecord) -> Option<u64> {
     let size = u128::from(job.total_bytes?);
     let is_complete = matches!(job.state, State::Complete);

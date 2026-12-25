@@ -1,7 +1,3 @@
-//! "Refresh job X": put X at its current key, among the outside rows, or
-//! take it out, from the job as read now. Applying the same read twice
-//! changes nothing.
-
 use bw_core::ids::JobId;
 use bw_core::ports::{JobCursor, JobRecord};
 
@@ -23,8 +19,6 @@ impl View {
         }
     }
 
-    /// A member under a live sort keeps its key; under a stored sort it
-    /// moves to its key now. An outside row rejoins the members.
     fn matched(&mut self, job: &JobRecord) {
         self.note_facts(job.id, Facts::of(job));
         if self.left.contains_key(&job.id) {
@@ -45,8 +39,6 @@ impl View {
         self.push_move(from, to);
     }
 
-    /// A selected member that stops matching goes among the outside rows;
-    /// an outside row stays; any other job leaves the view.
     fn unmatched(&mut self, job: &JobRecord) {
         if !self.is_selected(job.id) {
             return self.forget(job.id);
@@ -61,14 +53,12 @@ impl View {
         self.push_move(from, to);
     }
 
-    /// A job that was not in the view comes to match.
     fn join(&mut self, job: &JobRecord) {
         let entry = self.arriving(job);
         let at = self.put_member(entry);
         self.push(Op::Insert { at, id: job.id });
     }
 
-    /// An outside row's job matches again.
     fn rejoin(&mut self, job: &JobRecord) {
         let from = self.take_outside(job.id).expect("an outside row");
         let entry = self.arriving(job);
@@ -76,8 +66,6 @@ impl View {
         self.push_move(from, to);
     }
 
-    /// Where a job that comes to match sorts: at its key, or under a live
-    /// sort before every frozen key.
     fn arriving(&mut self, job: &JobRecord) -> Entry {
         match self.query.sort {
             ViewSort::Stored(order) => Entry::Stored(JobCursor::after(job, order)),
@@ -88,7 +76,6 @@ impl View {
         }
     }
 
-    /// Takes the job out of the view and out of the selection.
     pub(super) fn forget(&mut self, id: JobId) {
         let at = match self.take_outside(id) {
             Some(at) => Some(at),
@@ -102,7 +89,6 @@ impl View {
         }
     }
 
-    /// A selected job's totals take `facts` in place of its old ones.
     pub(super) fn note_facts(&mut self, id: JobId, facts: Facts) {
         let Some(old) = self.selected.get(&id).copied() else {
             return;

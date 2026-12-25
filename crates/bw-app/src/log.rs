@@ -1,7 +1,5 @@
-//! What a job's log records (FEATURES F-5.1 "Detail pane", Log). A state
-//! change is logged in the batch that stores it; why a job waits is logged
-//! by the code that knows, and a connection's failure goes out with the
-//! next checkpoint, so a transfer never waits on the log.
+//! A connection's failure goes out with the next checkpoint, so a transfer
+//! never waits on the log.
 
 use bw_core::ids::JobId;
 use bw_core::job::{Event, State};
@@ -12,8 +10,7 @@ use bw_core::time::Timestamp;
 
 use crate::{AppError, Engine};
 
-/// The write that logs `event` for `job` at `at`; its texts are within
-/// their bounds by their type.
+/// Its texts are within their bounds by their type.
 pub(crate) fn note(job: JobId, at: Timestamp, event: LogEvent) -> StateWrite {
     StateWrite::AppendLog {
         job,
@@ -21,7 +18,6 @@ pub(crate) fn note(job: JobId, at: Timestamp, event: LogEvent) -> StateWrite {
     }
 }
 
-/// The entry of a probe that was redirected to `target`.
 pub(crate) fn redirected(target: &Locator) -> Option<LogEvent> {
     let Locator::Url(url) = target else {
         return None;
@@ -31,7 +27,6 @@ pub(crate) fn redirected(target: &Locator) -> Option<LogEvent> {
     })
 }
 
-/// The entry of a job failing with `failure`.
 pub(crate) fn failed(failure: &AdapterFailure) -> LogEvent {
     LogEvent::Failed {
         error: failure.kind,
@@ -41,7 +36,6 @@ pub(crate) fn failed(failure: &AdapterFailure) -> LogEvent {
     }
 }
 
-/// What `event` moving `job` on from `previous` logs, if anything.
 /// `Stalled` and `Fatal` log nothing: their callers note why the job waits
 /// or what it failed with.
 pub(crate) fn transition(event: Event, previous: State, job: &JobRecord) -> Option<LogEvent> {
@@ -71,7 +65,6 @@ pub(crate) fn transition(event: Event, previous: State, job: &JobRecord) -> Opti
     }
 }
 
-/// The algorithms the file matched; nothing when it had no checksum to match.
 fn verified(job: &JobRecord) -> Option<LogEvent> {
     let algorithms: Vec<String> = job
         .checksums
@@ -83,8 +76,7 @@ fn verified(job: &JobRecord) -> Option<LogEvent> {
 }
 
 impl Engine {
-    /// The job with its log, oldest first and with `after` only newer
-    /// entries, read together so they agree.
+    /// Read together so the job and its log agree.
     pub async fn job_and_log(&self, id: JobId, after: Option<u64>) -> Result<(JobRecord, JobLog), AppError> {
         self.core.shared.jobs.with_log(id, after).await
     }

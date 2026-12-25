@@ -1,7 +1,3 @@
-//! An input refused before any protocol takes it: one no adapter takes,
-//! a link to an unspecified address (A-141), or a file on another
-//! machine (#464).
-
 use std::fmt;
 
 use bw_core::locator::{Locator, LocatorRule};
@@ -9,7 +5,6 @@ use bw_core::locator::{Locator, LocatorRule};
 use super::AppError;
 
 impl AppError {
-    /// No protocol adapter handles `input`.
     pub(crate) fn unsupported(input: &impl fmt::Display) -> Self {
         Self::Unsupported {
             input: input.to_string(),
@@ -18,7 +13,6 @@ impl AppError {
         }
     }
 
-    /// `input`, shown without its login, names a file on another machine.
     pub(crate) fn network_path(input: String) -> Self {
         Self::Unsupported {
             input,
@@ -27,8 +21,7 @@ impl AppError {
         }
     }
 
-    /// Refuses a link whose host is an unspecified address, which names
-    /// no host to download from (A-141).
+    /// An unspecified address names no host to download from.
     pub(crate) fn check_target(input: &Locator) -> Result<(), Self> {
         if !input.names_unspecified_address() {
             return Ok(());
@@ -41,7 +34,6 @@ impl AppError {
     }
 }
 
-/// An input refused before any protocol takes it, by the rule it broke.
 pub(super) fn write(
     formatter: &mut fmt::Formatter<'_>,
     input: &str,

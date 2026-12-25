@@ -1,5 +1,3 @@
-//! The engine's randomness on a running system.
-
 use bw_core::ports::RandomPort;
 
 /// Draws on the thread's fast, non-cryptographic generator.

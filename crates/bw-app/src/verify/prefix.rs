@@ -1,6 +1,5 @@
-//! Hashing during the transfer: whenever the bytes written in order from
-//! the start grow by a chunk, they are read back and hashed, so most of
-//! the cost is paid before the last byte arrives (ARCHITECTURE §7.6).
+//! Hashes as the bytes written in order grow, so most of the cost is paid
+//! before the last byte arrives.
 
 use std::sync::Arc;
 
@@ -11,7 +10,7 @@ use tokio::task::JoinHandle;
 use super::digests::{Digests, PartFile};
 use crate::progress::Progress;
 
-/// The hashing task of one attempt; dropping it ends the task.
+/// Dropping it ends the task.
 pub(crate) struct Prefix {
     stop: Option<oneshot::Sender<()>>,
     task: JoinHandle<Result<Digests, StorageError>>,
@@ -32,7 +31,6 @@ impl Prefix {
         }
     }
 
-    /// Lets the chunk being hashed finish and hands the hashers back.
     pub async fn stop(mut self) -> Result<Digests, StorageError> {
         // The task may have ended already, on a read error it returns.
         if let Some(stop) = self.stop.take() {
@@ -43,7 +41,6 @@ impl Prefix {
             .unwrap_or_else(|error| std::panic::resume_unwind(error.into_panic()))
     }
 
-    /// Drops the hashers: the attempt ended without its last byte.
     pub fn abort(self) {
         drop(self);
     }
@@ -55,7 +52,6 @@ impl Drop for Prefix {
     }
 }
 
-/// What the hashing task works on.
 struct Follower {
     storage: Arc<dyn StoragePort>,
     progress: Arc<Progress>,

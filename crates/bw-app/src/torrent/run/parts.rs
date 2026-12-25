@@ -1,8 +1,3 @@
-//! Where a torrent job's bytes go: one part per selected file at the path
-//! it was placed at below the job's folder, and the part store for the
-//! bytes of skipped files that share a piece with a selected one
-//! (ARCHITECTURE §6.3, "Part store").
-
 use std::path::{Path, PathBuf};
 
 use bw_core::path::{PartHandle, TargetPath};
@@ -15,9 +10,8 @@ use crate::AppError;
 use crate::claims::{part_store_of, placed_at, placed_where, torrent_folder};
 use crate::engine::Shared;
 
-/// Where each file of `torrent` goes below the job's folder, its first
-/// component the job's name, so a name the add numbered moves every file
-/// with it; empty for a file that is never written.
+/// The first component is the job's name, so a name the add numbered moves
+/// every file with it.
 pub(crate) fn placements(torrent: &Metainfo, root: &str) -> Vec<String> {
     let place = |index: usize| {
         let path = torrent.path(index);
@@ -30,13 +24,11 @@ pub(crate) fn placements(torrent: &Metainfo, root: &str) -> Vec<String> {
     (0..torrent.files().len()).map(place).collect()
 }
 
-/// Where file `index` was placed below `folder`; a selected file with no
-/// place is a damaged record, never a default path.
+/// A selected file with no place is a damaged record, never a default path.
 pub(crate) fn placed_target(folder: &Path, placed: &[String], index: usize) -> Result<TargetPath, AppError> {
     placed_at(folder, &placed_beneath(folder, placed, index)?.placed)
 }
 
-/// [`placed_target`] as the place beneath `folder` its part opens at.
 fn placed_beneath(folder: &Path, placed: &[String], index: usize) -> Result<Beneath, AppError> {
     match placed.get(index).filter(|path| !path.is_empty()) {
         Some(path) => Ok(Beneath::new(folder, path.as_str())),
@@ -47,19 +39,16 @@ fn placed_beneath(folder: &Path, placed: &[String], index: usize) -> Result<Bene
     }
 }
 
-/// The part store's target: beside the job's files, named after the job.
 pub(crate) fn store_target(folder: &Path, job: &JobRecord) -> Result<TargetPath, AppError> {
     part_store_of(&placed_at(folder, &job.name)?)
 }
 
-/// [`store_target`] as the place beneath `folder` its part opens at.
 pub(crate) fn store_beneath(folder: &Path, job: &JobRecord) -> Result<Beneath, AppError> {
     let store = store_target(folder, job)?;
     let name = store.as_path().file_name().unwrap_or_default();
     Ok(Beneath::new(folder, name.to_string_lossy().into_owned()))
 }
 
-/// The parts a session joins with.
 #[derive(Debug, Default)]
 pub(crate) struct Parts {
     pub files: Vec<Option<PartHandle>>,
@@ -71,7 +60,6 @@ impl Parts {
         self.files.iter().flatten().chain(&self.store).copied()
     }
 
-    /// Flushes every part, so the pieces written so far survive a crash.
     pub async fn flush(&self, storage: &dyn StoragePort) -> Result<(), StorageError> {
         for part in self.all() {
             storage.flush(&part).await?;
@@ -79,7 +67,6 @@ impl Parts {
         Ok(())
     }
 
-    /// Closes every part, keeping its bytes for the next attempt.
     pub async fn close(&mut self, storage: &dyn StoragePort) -> Result<(), StorageError> {
         let parts: Vec<PartHandle> = self.take();
         let mut outcome = Ok(());
@@ -97,7 +84,6 @@ impl Parts {
     }
 }
 
-/// What `prepare` opens parts for.
 pub(crate) struct Opening<'a> {
     pub torrent: &'a Metainfo,
     pub placed: &'a [String],
@@ -106,9 +92,8 @@ pub(crate) struct Opening<'a> {
     pub preallocate: Preallocate,
 }
 
-/// Opens a part for each selected file, and for a skipped one that has a
-/// part already, which keeps its bytes there rather than in the part
-/// store. A part already there keeps its bytes.
+/// A skipped file that has a part already keeps its bytes there rather than
+/// in the part store.
 pub(crate) async fn prepare(
     storage: &dyn StoragePort,
     opening: Opening<'_>,
@@ -123,7 +108,6 @@ pub(crate) async fn prepare(
     Ok(parts)
 }
 
-/// The part of file `index`, when it gets one.
 async fn open_file(
     storage: &dyn StoragePort,
     opening: &Opening<'_>,
@@ -156,20 +140,17 @@ async fn open_file(
     match part {
         // A link at a skipped file's part is not the torrent's, so it is
         // left as it is, never followed, and the file's bytes go to the
-        // part store instead (A-113).
+        // part store instead.
         Err(error) if !is_selected && error.kind == StorageErrorKind::PermissionDenied => Ok(None),
         part => part.map(Some).map_err(PrepareError::Storage),
     }
 }
 
-/// Why parts could not be opened.
 pub(crate) enum PrepareError {
     Target(AppError),
     Storage(StorageError),
 }
 
-/// Whether some written file without a part shares a piece with a file
-/// that has one, so its bytes there need the part store.
 pub(crate) fn needs_store(torrent: &Metainfo, parts: &Parts) -> bool {
     let layout = PartStoreLayout::of(torrent);
     let files = torrent.files();
@@ -181,25 +162,18 @@ pub(crate) fn needs_store(torrent: &Metainfo, parts: &Parts) -> bool {
     has_left_out && !layout.is_empty()
 }
 
-/// A part's place: its target, and the place beneath the job's folder
-/// it opens at, so a link there never leads outside it.
+/// Opened beneath the job's folder, so a link there never leads outside it.
 pub(crate) type PartPlace = (TargetPath, Beneath);
 
-/// Where a torrent job's data is.
 pub(crate) struct TorrentData {
-    /// The job's folder, which every place below is beneath.
     pub folder: PathBuf,
-    /// Each selected file's place below the job's folder.
     pub files: Vec<PartPlace>,
-    /// Each skipped file's place, where a part it kept may be.
     pub skipped: Vec<PartPlace>,
-    /// Its part store; none while it has not laid its files out.
     pub store: Option<PartPlace>,
 }
 
-/// Where the data of `job`, whose torrent is `torrent`, is. One that never
-/// laid its files out opened no part, so nothing on disk is its own, even
-/// where another job's part has its names now.
+/// One that never laid its files out opened no part, so nothing on disk is
+/// its own, even where another job's part has its names now.
 pub(crate) fn data_of(
     shared: &Shared,
     job: &JobRecord,
@@ -222,8 +196,6 @@ pub(crate) fn data_of(
     })
 }
 
-/// Where each file of the torrent `is_wanted` takes was placed below
-/// `folder`, with the place beneath it that its part opens at.
 fn places_where(
     folder: &Path,
     torrent: &TorrentRecord,

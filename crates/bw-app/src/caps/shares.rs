@@ -1,6 +1,5 @@
-//! Who holds and who wants a cap's places (FEATURES F-2.1, ARCHITECTURE
-//! §7.2): while a job that wants a place holds none, no job that holds one
-//! takes more, so the next place to come free goes to the job without.
+//! While a job that wants a place holds none, no job that holds one takes
+//! more, so the next place to come free goes to the job without.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -9,7 +8,6 @@ use bw_core::ids::JobId;
 
 use crate::version::{Changes, Version};
 
-/// The jobs under one cap.
 #[derive(Default)]
 pub(super) struct Shares {
     ledger: Mutex<Ledger>,
@@ -19,7 +17,6 @@ pub(super) struct Shares {
 
 #[derive(Default)]
 struct Ledger {
-    /// Places each job holds.
     held: HashMap<JobId, usize>,
     /// Each job's claims: waits for a place, or the time between its probe
     /// and its first connection.
@@ -34,12 +31,10 @@ impl Ledger {
     }
 }
 
-/// A job's claims on a place under each of its caps, until dropped.
 pub(crate) struct Claims {
     pub(super) _claims: Vec<Claim>,
 }
 
-/// Wakes a job each time who holds or wants its caps' places changes.
 pub(crate) struct Pressure {
     pub(super) host: Option<Changes>,
     pub(super) global: Changes,
@@ -62,7 +57,6 @@ impl Pressure {
     }
 }
 
-/// A job's claim on a place, until dropped.
 pub(super) struct Claim {
     shares: Arc<Shares>,
     job: JobId,
@@ -115,7 +109,6 @@ impl Shares {
     }
 }
 
-/// One fewer for `job`, forgetting it at none.
 fn count_down(counts: &mut HashMap<JobId, usize>, job: JobId) {
     if let Some(count) = counts.get_mut(&job) {
         *count -= 1;

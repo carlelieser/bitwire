@@ -1,5 +1,3 @@
-//! The `proxy.*` keys (FEATURES F-2.5, ARCHITECTURE §12.4).
-
 use std::ops::RangeInclusive;
 
 use bw_core::net::is_blocked_port;
@@ -86,7 +84,7 @@ pub(super) const BYPASS: Key = Key {
 };
 
 /// Manual mode needs the proxy's host and port. A change into this state
-/// is refused; a layer no change writes can set it, and the proxy fails
+/// is refused, but a layer no change writes can set it, so the proxy fails
 /// closed.
 pub(super) fn conflict(settings: &Settings) -> Option<Conflict> {
     let keys = &settings.proxy;
@@ -121,7 +119,7 @@ fn port(value: &Value) -> Result<Option<u16>, Refusal> {
     }
     let port = count(value, &PORTS)?;
     if is_blocked_port(port) {
-        // Named by its key, never its value: the value is the person's (A-123).
+        // Named by its key, never its value: the value is the person's.
         let reason = "is on the blocked-port list".to_owned();
         return Err(Refusal::Proxy(ProxyField::Port, reason));
     }

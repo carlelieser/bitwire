@@ -1,5 +1,3 @@
-//! A request context as it is encrypted.
-
 use bw_core::plugin::{FieldPairs, PluginValues};
 use bw_core::request::{Credentials, Login, Referrer, RequestContext, Secret};
 use bw_core::request_rules;
@@ -18,12 +16,8 @@ pub(super) struct Plain {
     user_agent: Option<String>,
     credentials: Option<PlainCredentials>,
     answers: Vec<(String, Secret)>,
-    /// The add dialog's answers, by resolver.
     plugin_answers: Vec<(String, FieldPairs)>,
-    /// Options the add sent for the job's steps, by step.
     step_options: Vec<(String, FieldPairs)>,
-    /// The origin the secrets are bound to; absent for an input that is
-    /// not a URL, and from rows an unreleased Bitwire sealed.
     origin: Option<String>,
 }
 
@@ -91,13 +85,10 @@ impl From<&RequestContext> for Plain {
     }
 }
 
-/// Room for the largest context `request_rules` lets through, escaped, so
-/// the buffer is not grown, which would leave copies behind.
+/// Room for the largest context, escaped, so the buffer is never grown,
+/// which would leave copies behind.
 const CAPACITY: usize = 2 * request_rules::MAX_TOTAL_BYTES + 1024;
 
-/// `context` as the JSON that is sealed, overwritten when dropped. Its
-/// plugin values have their own bounds and any characters, so room for
-/// each escaped as `\u0000` is added.
 pub(super) fn to_json(context: &RequestContext) -> Zeroizing<Vec<u8>> {
     let capacity = CAPACITY + 6 * context.plugin.byte_len() + 1024;
     let mut json = Zeroizing::new(Vec::with_capacity(capacity));

@@ -1,7 +1,3 @@
-//! One response of a connection: its bytes claimed from the segment and
-//! written as they arrive, and, for a checked response, counted once its
-//! check passes.
-
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -20,7 +16,6 @@ use crate::actor::Halt;
 use crate::halt::{gone, protocol_failure, storage_halt};
 use crate::verify::computing;
 
-/// One connection's task: its job's shared parts, its segment, and what it read.
 pub(super) struct Connection<'a> {
     pub fetch: &'a Fetch,
     pub segment: &'a Segment,
@@ -177,7 +172,6 @@ fn has_whole_file_check(job: &JobRecord, verifiers: &[Arc<dyn VerifyPort>]) -> b
     })
 }
 
-/// Where `claimed` lies in the chunk read at `position`.
 fn within(claimed: &Range<u64>, position: u64) -> Range<usize> {
     if claimed.is_empty() {
         return 0..0;

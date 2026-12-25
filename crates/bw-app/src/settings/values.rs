@@ -1,5 +1,3 @@
-//! The refusals of a setting's value.
-
 use std::path::Path;
 
 use bw_core::api::ErrorField;
@@ -10,7 +8,6 @@ use bw_core::setting_rules::SettingRefusal;
 use super::parse::Refusal;
 use crate::{AppError, FolderRefusal};
 
-/// Refuses a folder that is missing, is a file, or cannot be written to.
 pub(crate) async fn usable_folder(storage: &dyn StoragePort, folder: &Path) -> Result<(), AppError> {
     match folder_problem(storage, folder).await? {
         Some(rule) => Err(folder_refused("storage.default_dir", rule)),
@@ -18,8 +15,6 @@ pub(crate) async fn usable_folder(storage: &dyn StoragePort, folder: &Path) -> R
     }
 }
 
-/// The rule `folder` breaks as a place for downloads: it is missing, is a
-/// file, or cannot be written to; `None` when it can take them.
 pub(crate) async fn folder_problem(
     storage: &dyn StoragePort,
     folder: &Path,
@@ -35,7 +30,6 @@ pub(crate) async fn folder_problem(
     }
 }
 
-/// What the engine says of a folder that breaks `rule`, after its key.
 pub(crate) fn folder_reason(rule: FolderRule) -> &'static str {
     match rule {
         FolderRule::NotAbsolute => "is not an absolute path",
@@ -45,7 +39,6 @@ pub(crate) fn folder_reason(rule: FolderRule) -> &'static str {
     }
 }
 
-/// The refusal of the download folder `key`, with the rule it breaks.
 fn folder_refused(key: &str, rule: FolderRule) -> AppError {
     AppError::Folder(FolderRefusal {
         field: ErrorField::StorageDefaultDir,
@@ -59,8 +52,6 @@ pub(crate) fn invalid(key: &str, reason: &str) -> AppError {
     AppError::InvalidInput(format!("{key} {reason}"))
 }
 
-/// A refused value of `key`; a speed limit's and `history.retention`'s
-/// carry their rule, and a folder's its own.
 pub(crate) fn refused_value(key: &str, refusal: Refusal) -> AppError {
     match refusal {
         Refusal::Reason(reason) => invalid(key, &reason),

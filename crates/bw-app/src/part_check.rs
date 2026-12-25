@@ -1,7 +1,5 @@
-//! A resumed job trusts what its stored coverage says is on disk only as
-//! far as its part reaches: a part that is missing, or shorter than the
-//! coverage claims, starts the download over, so no file is finished with
-//! ranges it never received (ARCHITECTURE §7.3).
+//! A missing or short part starts the download over, so no file is finished
+//! with ranges it never received.
 
 use bw_core::path::TargetPath;
 use bw_core::segment::SegmentMap;

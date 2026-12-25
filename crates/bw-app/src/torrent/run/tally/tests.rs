@@ -1,5 +1,5 @@
-//! Each piece the session verifies costs the tally the same work at any
-//! torrent size: the steps its loops take are counted, not timed.
+//! Steps are counted, not timed, so each verified piece is checked to cost
+//! the same work at any torrent size.
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -10,8 +10,6 @@ use bw_testkit::torrent::{TorrentBuilder, Version};
 use super::Tally;
 use crate::torrent::add::fresh_progress;
 
-/// A tally of a torrent of `pieces` pieces over two files, half of them
-/// held already.
 fn tally(pieces: u32) -> Tally {
     let piece = 16 * 1024;
     let half = vec![1; (pieces / 2 * piece) as usize];
@@ -28,7 +26,6 @@ fn tally(pieces: u32) -> Tally {
     Tally::new(torrent, progress, priorities)
 }
 
-/// The steps one verified piece takes, from the event to its record.
 fn steps_of_one_piece(pieces: u32) -> u64 {
     let mut tally = tally(pieces);
     let before = tally.steps.load(Ordering::Relaxed);

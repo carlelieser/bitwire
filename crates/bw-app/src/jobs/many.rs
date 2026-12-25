@@ -1,5 +1,3 @@
-//! One batch of a command on jobs named by id (`crate::bulk`).
-
 use std::collections::HashMap;
 
 use bw_core::ids::JobId;
@@ -10,9 +8,6 @@ use crate::AppError;
 use crate::bulk::Bulk;
 
 impl Jobs {
-    /// Applies each change to its job under one hold of the lock, read in
-    /// one store read, and stores them in one batch. A job that is gone, or whose state does
-    /// not take its event, is skipped; any other failure stores nothing.
     pub async fn apply_many<F: FnOnce(&mut JobRecord)>(
         &self,
         changes: Vec<(JobId, Change<F>)>,

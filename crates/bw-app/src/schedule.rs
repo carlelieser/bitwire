@@ -1,6 +1,3 @@
-//! Starting the jobs the scheduler admits (ARCHITECTURE §6.1), each on a
-//! task of its own.
-
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Weak};
 
@@ -13,7 +10,6 @@ use crate::AppError;
 use crate::actor;
 use crate::engine::{Core, Running};
 
-/// Starts admitted jobs whenever something may have freed or filled a slot.
 pub(crate) async fn on_kick(core: Weak<Core>, mut kicks: mpsc::UnboundedReceiver<()>) {
     while kicks.recv().await.is_some() {
         while kicks.try_recv().is_ok() {}

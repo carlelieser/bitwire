@@ -1,6 +1,3 @@
-//! What `job.add` does with inputs an existing job already has, or that
-//! repeat within one call.
-
 use std::collections::{HashMap, HashSet};
 
 use bw_core::api::add::OnDuplicate;
@@ -44,7 +41,6 @@ pub(crate) fn earlier_rows<'a>(inputs: impl IntoIterator<Item = &'a Locator>) ->
     .collect()
 }
 
-/// The first row of each hash an add's torrents have.
 #[derive(Default)]
 struct SeenTorrents {
     v1: HashMap<[u8; 20], usize>,

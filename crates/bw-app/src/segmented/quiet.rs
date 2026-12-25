@@ -1,5 +1,5 @@
-//! When a job's connections may send their next request: not while the job,
-//! or its host for every job, is quiet after a `Retry-After` (FEATURES F-2.3).
+//! A job's connections send no request while the job, or its host for every
+//! job, is quiet after a `Retry-After`.
 
 use std::sync::Mutex;
 use std::time::Instant;
@@ -17,7 +17,6 @@ pub(crate) struct Quiet {
 }
 
 impl Quiet {
-    /// The quiet periods of a job whose connections go under `caps`.
     pub fn new(caps: HostCaps, backoff: Backoff) -> Self {
         Self {
             until: Mutex::new(None),
@@ -42,7 +41,6 @@ impl Quiet {
         }
     }
 
-    /// When the quiet period in force at `now` ends, if one is.
     pub fn until(&self, now: Instant) -> Option<Instant> {
         let job = self
             .until

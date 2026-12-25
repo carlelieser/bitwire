@@ -1,15 +1,12 @@
-//! The bytes a running attempt has on disk, to the byte. A block counts as
-//! complete only once every byte of it is written, whichever connections
-//! wrote them, so ranges need not start or end on block boundaries.
+//! A block counts as complete only once every byte of it is written, so
+//! ranges need not start or end on block boundaries.
 
 use std::ops::Range;
 
-/// Ranges written since the attempt began: sorted, not touching.
 #[derive(Debug, Default)]
 pub(crate) struct Written(Vec<Range<u64>>);
 
 impl Written {
-    /// Adds `range` and returns the written run that now holds it.
     pub fn add(&mut self, range: Range<u64>) -> Range<u64> {
         let first = self.0.partition_point(|written| written.end < range.start);
         let last = self.0.partition_point(|written| written.start <= range.end);

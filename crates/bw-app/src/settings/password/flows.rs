@@ -1,8 +1,5 @@
-//! What changes the password: `proxy.setPassword`, `proxy.clearPassword`,
-//! and the delete a change of the proxy owes. Each commits the mark that
-//! covers its store call first, makes the call holding no settings lock,
-//! then commits the mark its result leaves; the view and each
-//! `settings.changed` read that mark.
+//! Each flow commits the mark that covers its store call first, makes the
+//! call holding no settings lock, then commits the mark its result leaves.
 
 use bw_core::api::proxy::MAX_PROXY_PASSWORD_BYTES;
 use bw_core::api::settings::SettingsView;
@@ -16,8 +13,6 @@ use crate::settings::LiveSettings;
 use crate::{AppError, PasswordRefusal, ProxyKeys};
 
 impl LiveSettings {
-    /// `proxy.setPassword`: keeps `password` in place of any saved, for
-    /// the proxy in effect, while `proxy.manual.user` is set.
     pub async fn save_password(&self, shared: &Shared, password: &Secret) -> Result<SettingsView, AppError> {
         check_length(password)?;
         let held = &shared.proxy_password;
@@ -42,10 +37,8 @@ impl LiveSettings {
         Ok(self.view(held))
     }
 
-    /// `proxy.clearPassword`: deletes the saved password, if the mark says
-    /// the store may hold one. It is unsaved, and said so, before the
-    /// delete; one the store does not delete is never sent again, and its
-    /// delete is owed.
+    /// The password is unsaved, and said so, before the delete; one the
+    /// store does not delete is never sent again, and its delete is owed.
     pub async fn clear_password(&self, shared: &Shared) -> Result<SettingsView, AppError> {
         let held = &shared.proxy_password;
         let _call = held.0.calls.lock().await;
@@ -66,9 +59,6 @@ impl LiveSettings {
         Ok(self.view(held))
     }
 
-    /// Makes the delete the mark owes for the proxy now in effect, if it
-    /// owes one; a store that fails leaves it owed, for the next change or
-    /// start. True when the store failed.
     pub(crate) async fn settle(&self, shared: &Shared) -> bool {
         let held = &shared.proxy_password;
         if !self.is_owed_a_delete(held) {
@@ -88,8 +78,6 @@ impl LiveSettings {
         false
     }
 
-    /// Commits the mark `next` makes of the one stored and the proxy in
-    /// effect, under the settings lock and with no store call.
     pub(super) async fn commit_mark(
         &self,
         shared: &Shared,
@@ -110,16 +98,11 @@ impl LiveSettings {
         password.mark().is_owed_a_delete(&self.get().proxy)
     }
 
-    /// The settings in effect with the layer of each value, and what the
-    /// mark says of the password.
     pub(crate) fn view(&self, password: &ProxyPassword) -> SettingsView {
         self.view_with(password.facts(&self.get().proxy))
     }
 }
 
-/// The mark once a password for the proxy `bound` names is saved: one
-/// for the proxy in effect, or, if that changed during the call, one owed
-/// a delete.
 fn saved(proxy: &ProxyKeys, bound: String) -> Mark {
     if binding(proxy) == bound {
         return Mark {
@@ -135,8 +118,6 @@ fn saved(proxy: &ProxyKeys, bound: String) -> Mark {
     }
 }
 
-/// `mark` while its password, cleared by hand, waits on the delete: never
-/// sent again.
 fn owed(mark: &Mark) -> Mark {
     Mark {
         binding: None,
@@ -144,7 +125,7 @@ fn owed(mark: &Mark) -> Mark {
     }
 }
 
-/// A password that is none or longer than its bound, refused without its text.
+/// The refusal never carries the password's text.
 fn check_length(password: &Secret) -> Result<(), AppError> {
     let bytes = password.expose().len();
     if bytes == 0 {

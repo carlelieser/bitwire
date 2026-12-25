@@ -1,5 +1,3 @@
-//! The job record an add makes of one input, before its name is settled.
-
 use bw_core::api::ErrorField;
 use bw_core::api::add::AddStart;
 use bw_core::ids::JobId;
@@ -19,8 +17,6 @@ use crate::untouched::untouched;
 use crate::{AppError, Engine, category, fresh, link_logins, name};
 
 impl Engine {
-    /// The job `add` asks for, without its position, and its id when the
-    /// name was chosen; `suggested` names it when no name was.
     pub(super) async fn record(
         &self,
         new: NewJob,
@@ -60,8 +56,6 @@ impl Engine {
         Ok((record, name.map(|_| id)))
     }
 
-    /// Refuses a relative folder, a link or folder past its bound, and an
-    /// input no protocol takes.
     fn check(&self, add: &AddJob) -> Result<(), AppError> {
         if let Some(directory) = &add.directory {
             absolute(directory)?;
@@ -70,8 +64,6 @@ impl Engine {
         self.check_input(&add.input)
     }
 
-    /// Refuses an input no protocol takes, or one whose host is an
-    /// unspecified address, as an add does.
     pub fn check_input(&self, input: &Locator) -> Result<(), AppError> {
         AppError::check_target(input)?;
         if self.core.shared.protocol_for_input(input).is_none() {
@@ -80,20 +72,16 @@ impl Engine {
         Ok(())
     }
 
-    /// Refuses input text that names a file on another machine, before
-    /// it is read as a locator, so nothing opens it (#464).
+    /// Runs before the text is read as a locator, so nothing opens a file on
+    /// another machine.
     pub fn check_local(&self, input: &str) -> Result<(), AppError> {
         let drives = &*self.core.shared.drives;
         locator::check_local(input, drives).map_err(|refusal| AppError::network_path(refusal.input))
     }
 }
 
-/// Refuses a job whose file's path, its folder and name together, would
-/// pass a job's folder bound, in a folder given or kept, not its
-/// category's: no other folder can hold it, so it never keeps a folder in
-/// place of this one (P-40). A folder that is not valid Unicode is refused
-/// by the field it came from: the download folder's, when the add `is_placed`
-/// with none of its own or its queue's (#598).
+/// Judged in the job's own folder, not its category's: no other folder can
+/// hold the path, so none is kept in its place.
 fn check_path(record: &JobRecord, is_placed: bool) -> Result<(), AppError> {
     let field = match is_placed {
         true => ErrorField::StorageDefaultDir,
@@ -111,8 +99,6 @@ fn check_path(record: &JobRecord, is_placed: bool) -> Result<(), AppError> {
         .map_err(|refusal| AppError::PathTooLong { refusal, row: None })
 }
 
-/// `new` with its login moved out of its link, refused when an option is
-/// not one it may send.
 pub(super) fn checked(new: NewJob) -> Result<NewJob, AppError> {
     let new = login_moved(new).map_err(AppError::RequestOption)?;
     request_rules::check(&new.context).map_err(AppError::RequestOption)?;
@@ -122,9 +108,6 @@ pub(super) fn checked(new: NewJob) -> Result<NewJob, AppError> {
     Ok(new)
 }
 
-/// `new` with the user name and password its link holds moved into its
-/// credentials, unless it has its own, and gone from the link it stores
-/// and reports.
 fn login_moved(mut new: NewJob) -> Result<NewJob, RequestRefusal> {
     let (input, login) = request_rules::take_login(new.job.input)?;
     new.job.input = input;
@@ -132,8 +115,6 @@ fn login_moved(mut new: NewJob) -> Result<NewJob, RequestRefusal> {
     Ok(new)
 }
 
-/// `new` checked, and a magnet link read as a torrent row when it has
-/// none, refused as row `index`.
 pub(super) fn with_torrent(
     new: NewJob,
     torrent: Option<TorrentRow>,
@@ -147,7 +128,6 @@ pub(super) fn with_torrent(
     Ok((new, torrent))
 }
 
-/// The state a job of an add begins in.
 pub(super) fn begun(start: AddStart) -> State {
     match start {
         AddStart::Queued => State::Queued,

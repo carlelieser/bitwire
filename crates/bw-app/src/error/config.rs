@@ -1,12 +1,8 @@
 use std::fmt;
 
-/// Why `config.toml` is refused: where in the file, when that is known,
-/// and the key and the rule it breaks. It names no path, which the engine
-/// writes as its line's destination does, and quotes no value, which is
-/// the person's (A-123).
+/// Quotes no value, which is the person's, and names no path.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConfigRefusal {
-    /// The line and column, from 1, where the key is written.
     pub at: Option<(usize, usize)>,
     pub message: String,
 }

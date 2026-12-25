@@ -1,6 +1,3 @@
-//! A setting's entry in the table of keys ([`KEYS`]) and its lookup by
-//! name.
-
 use serde_json::Value;
 
 use super::parse::Refusal;
@@ -15,7 +12,6 @@ pub(crate) struct Key {
     /// A reset of every key leaves it as it is; only a reset that names it
     /// clears it.
     pub kept_by_reset_all: bool,
-    /// Checks `value` and puts it in effect.
     pub set: fn(&mut Settings, &Value) -> Result<(), Refusal>,
 }
 

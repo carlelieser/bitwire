@@ -1,8 +1,3 @@
-//! What the engine does once as it starts: find or create the default queue,
-//! delete the private downloads a previous run left complete, queue again
-//! the jobs it left mid-transfer, and hand back to the rules the jobs whose
-//! category is gone.
-
 use bw_core::ids::QueueId;
 use bw_core::job::State;
 use bw_core::log::LogEvent;
@@ -38,8 +33,6 @@ pub(crate) async fn default_queue(jobs: &Jobs) -> Result<QueueId, AppError> {
     Ok(id)
 }
 
-/// Deletes every private download a previous run left complete, as its
-/// end's own batch would have (FEATURES F-7.3); before any read is served.
 pub(crate) async fn sweep_finished_private(jobs: &Jobs) -> Result<(), AppError> {
     let stored = jobs.state.jobs(None).await?.into_iter();
     let finished = stored.filter(|job| job.is_private_download && job.state == State::Complete);
@@ -50,9 +43,8 @@ pub(crate) async fn sweep_finished_private(jobs: &Jobs) -> Result<(), AppError> 
     jobs.commit(writes).await
 }
 
-/// Work in flight ended with the previous process; such jobs queue again
-/// and resume from their last checkpoint. This is recovery, not a
-/// transition. A job the engine did not log as stopped was interrupted.
+/// Recovery, not a transition: work in flight ended with the previous
+/// process.
 pub(crate) async fn requeue_interrupted(jobs: &Jobs) -> Result<(), AppError> {
     let interrupted = jobs
         .state
@@ -77,16 +69,12 @@ pub(crate) async fn requeue_interrupted(jobs: &Jobs) -> Result<(), AppError> {
     jobs.commit(writes).await
 }
 
-/// Whether the engine logged quitting as the job's newest entry.
 async fn was_stopped(jobs: &Jobs, job: &JobRecord) -> Result<bool, AppError> {
     let log = jobs.state.job_log(job.id, None).await?;
     let newest = log.entries.last().map(|logged| &logged.entry.event);
     Ok(newest == Some(&LogEvent::Stopped))
 }
 
-/// Hands back to the rules each job whose category `settings` no longer
-/// has: one a layer or the policy dropped, or a stored list left out as
-/// it loaded.
 pub(crate) async fn regain_unknown(jobs: &Jobs, settings: &Settings) -> Result<(), AppError> {
     let held = jobs.hold().await;
     let mut writes = Vec::new();

@@ -1,8 +1,5 @@
-//! One batch of `job.remove` (ARCHITECTURE §9.2), in this order: the
-//! jobs are marked so that none starts or places its file, taken off the
-//! list in one transaction, then stopped; only then are their files moved
-//! to the Trash or their parts deleted. So nothing happens to a job that
-//! stays, and each phase that waits ends at a stop's bound.
+//! Jobs are marked, taken off the list in one transaction, then stopped;
+//! only then are their files moved, so nothing happens to a job that stays.
 
 use std::collections::HashMap;
 
@@ -18,29 +15,22 @@ use crate::remove_torrent::TorrentWork;
 use crate::undo::Removed;
 use crate::{AppError, Engine};
 
-/// What one batch removed.
 #[derive(Debug, Default)]
 pub(crate) struct BatchRemoved {
     pub jobs: Bulk<JobId>,
     pub trashed: usize,
-    /// Removed jobs whose file would not go to the Trash, or whose part
-    /// would not go: it stays where it was, and Undo can bring the job back.
     pub data_kept: Vec<(JobId, StorageErrorKind)>,
 }
 
-/// How a batch removes its jobs, and the removal Undo holds them in.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Removing {
     pub removal: Removal,
     pub undo: RemovalId,
 }
 
-/// Each removed job with the work its data needs.
 type Taken = Vec<(JobId, Work)>;
 
 impl Engine {
-    /// Removes the jobs of `ids` as `removal` asks, holding them in removal
-    /// `undo` from the commit on.
     pub(crate) async fn remove_batch(
         &self,
         ids: Vec<JobId>,
@@ -90,9 +80,8 @@ impl Engine {
         Ok(removed)
     }
 
-    /// The jobs of `ids` placing no file. One that began placing before the
-    /// mark is waited for, so that it is judged complete, until a stop's
-    /// bound: one still placing then is skipped, for the stop to wait for.
+    /// A job that began placing before the mark is waited for, so it is judged
+    /// complete, up to a stop's bound.
     async fn settled(&self, ids: &[JobId], skips: &mut HashMap<JobId, Skip>) -> Vec<JobId> {
         let jobs = &self.core.shared.jobs;
         let placing = match self.until_stop(jobs.until_placed(ids)).await {
@@ -105,16 +94,12 @@ impl Engine {
         ids.iter().filter(|id| !placing.contains(id)).copied().collect()
     }
 
-    /// Takes the jobs of `held` that `skips` gives back off it, and lets
-    /// them start again.
     async fn let_go(&self, held: &mut Vec<JobId>, skips: &HashMap<JobId, Skip>) {
         let (skipped, kept): (Vec<JobId>, Vec<JobId>) = held.iter().partition(|id| skips.contains_key(id));
         *held = kept;
         self.unmark(&skipped).await;
     }
 
-    /// Lets the jobs of `ids` start again, and pauses those `engine.pauseAll`
-    /// passed over while they were marked.
     async fn unmark(&self, ids: &[JobId]) {
         let passed_over = self.core.shared.jobs.unmark_removing(ids);
         if !passed_over.is_empty() {
@@ -123,8 +108,6 @@ impl Engine {
         }
     }
 
-    /// The jobs of `ids` still there and in the group the client confirmed;
-    /// the others are skipped.
     async fn removable(
         &self,
         ids: &[JobId],
@@ -137,9 +120,7 @@ impl Engine {
         Ok(kept.iter().map(|job| job.id).collect())
     }
 
-    /// Takes the jobs still removable off the list in one transaction under
-    /// the jobs lock, their records held in `undo` first so that no other
-    /// job takes their names; returns each with the work its data needs.
+    /// Records go into `undo` first so that no other job takes their names.
     async fn commit_removals(
         &self,
         candidates: &[JobId],
@@ -174,7 +155,6 @@ impl Engine {
         Ok(taken)
     }
 
-    /// What Undo needs of each job, and the work its data needs.
     fn records(
         &self,
         kept: Vec<JobRecord>,
@@ -198,7 +178,6 @@ impl Engine {
         Ok((records, taken))
     }
 
-    /// What the job's data needs: a torrent's is its own (ARCHITECTURE §6.3).
     fn work_of(&self, job: &JobRecord, belongings: &JobBelongings, data: Data) -> Result<Work, AppError> {
         if let Some(torrent) = &belongings.torrent {
             let placed = crate::torrent::data_of(&self.core.shared, job, torrent)?;
@@ -215,7 +194,6 @@ impl Engine {
         Ok(work)
     }
 
-    /// Where the job's part is, when it has a resource to have one for.
     fn part_of(&self, job: &JobRecord, belongings: &JobBelongings) -> Result<Option<TargetPath>, AppError> {
         let resource = belongings.resources.first();
         resource
@@ -225,8 +203,6 @@ impl Engine {
 }
 
 impl Removal {
-    /// The jobs of `found` still in the group the client confirmed, in the
-    /// order of `ids`; the others go into `skips`.
     fn judged(
         &self,
         ids: &[JobId],
@@ -250,10 +226,9 @@ impl Removal {
     }
 }
 
-/// The writes that take `ids` off the list. The file work each job is owed
-/// is stored with its deletion, so a start finishes what a crash or a stop
-/// leaves undone, and work done that the store would not clear is cleared
-/// first, so no start redoes it on a name a job removed since has.
+/// The file work each job is owed is stored with its deletion, so a start
+/// finishes what a crash or a stop leaves undone; work done that the store
+/// would not clear is cleared first, so no start redoes it on a reused name.
 fn owing(ids: &[JobId], taken: &Taken, uncleared: &[JobId]) -> Vec<StateWrite> {
     let cleared = uncleared.iter().map(|id| StateWrite::DeleteRemovalWork(*id));
     let deletes = ids.iter().map(|id| StateWrite::DeleteJob(*id));

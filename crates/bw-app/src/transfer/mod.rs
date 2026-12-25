@@ -1,6 +1,3 @@
-//! One attempt at a job: probe, find what is still missing, fetch it while
-//! the checkpointer records progress, finalize (ARCHITECTURE §7.3, §7.5).
-
 mod connections;
 mod finish;
 mod host_wait;
@@ -31,16 +28,13 @@ use crate::segmented::Connections;
 use crate::{hosts, link_logins};
 use remote::Remote;
 
-/// A plan with its part file open and its progress tracked.
 struct Prepared {
     resource: ResourceRecord,
     progress: Arc<Progress>,
-    /// Bytes on disk when the attempt began, to tell whether it progressed.
     initial_bytes: u64,
     /// Whether the source serves ranges of a known size, so several
     /// connections can share the work.
     can_split: bool,
-    /// Where the part goes once it is verified.
     target: TargetPath,
     watched: Option<TargetPath>,
 }
@@ -49,10 +43,9 @@ pub(crate) struct Attempt<'a> {
     pub shared: &'a Shared,
     pub id: JobId,
     pub stop: &'a mut watch::Receiver<Option<Stop>>,
-    /// The user retried the job: this attempt ignores the host's quiet period.
     pub is_quiet_waived: bool,
-    /// The job's claim on a connection from its probe to its first
-    /// connection, so no other job takes the probe's place meanwhile.
+    /// Held from the probe to the first connection, so no other job takes the
+    /// probe's place meanwhile.
     pub wanting: Option<Claims>,
 }
 
@@ -69,8 +62,6 @@ impl<'a> Attempt<'a> {
 }
 
 impl Attempt<'_> {
-    /// Runs the attempt, then lets the adapter forget what it kept for the
-    /// attempt's source.
     pub async fn run(&mut self) -> Result<(), Halt> {
         self.while_marked().await?;
         let mut job = self.shared.jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
@@ -98,9 +89,8 @@ impl Attempt<'_> {
             return self.verify_downloaded(plan, &job.checksums).await;
         }
         let remote = self.remote(job, source).await?;
-        // The job counts in the limiter's shares from here, so the jobs
-        // under its limit make room for it before it probes; held past the
-        // transfer, which asks the limiter whether it waited.
+        // Counted in the limiter's shares from here, so the jobs under its limit
+        // make room for it before it probes.
         let paced = self.paced(remote.protocol.clone()).await?;
         let probe = self.probe(&remote).await?;
         let plan = {
@@ -122,14 +112,11 @@ impl Attempt<'_> {
         self.finish(&prepared, prefix).await
     }
 
-    /// The job's protocol with its streams paced under the queue the job
-    /// is in and its own limit, followed as either changes.
     async fn paced(&self, protocol: Gateway) -> Result<Arc<Paced>, Halt> {
         let paced = self.shared.jobs.paced(self.id, protocol).await;
         Ok(Arc::new(paced.map_err(|_| Halt::Gone)?))
     }
 
-    /// Opens the part file and tracks it; a fresh start first drops stale bytes.
     async fn prepare(&self, plan: Plan) -> Result<Prepared, Halt> {
         let storage = &self.shared.storage;
         let initial_bytes = plan.coverage.completed_bytes();
@@ -161,8 +148,6 @@ impl Attempt<'_> {
         })
     }
 
-    /// Fetches every missing range over the job's connections; on a halt,
-    /// releases the part.
     async fn transfer(&mut self, paced: Arc<Paced>, remote: Remote, prepared: &Prepared) -> Result<(), Halt> {
         let host = hosts::key(&remote.source.locator).filter(|_| prepared.can_split && !remote.is_private);
         let open_end = prepared.resource.size.unwrap_or(RangeRequest::OPEN_END);
@@ -191,8 +176,6 @@ impl Attempt<'_> {
         }
     }
 
-    /// Checkpoints what was written, then lets go of the part, which a
-    /// removal deletes only once it has taken the job off the list.
     async fn release(&self, prepared: &Prepared, halt: Halt) -> Halt {
         let progress = &prepared.progress;
         let (storage, checkpointer) = (&self.shared.storage, &self.shared.checkpointer);
@@ -220,7 +203,7 @@ impl Attempt<'_> {
     }
 }
 
-/// Completes once a stop is requested. A dropped sender never stops the job.
+/// A dropped sender never stops the job.
 pub(crate) async fn stopped(stop: &mut watch::Receiver<Option<Stop>>) -> Stop {
     loop {
         if let Some(requested) = *stop.borrow_and_update() {

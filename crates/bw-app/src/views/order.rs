@@ -1,14 +1,11 @@
-//! A sorted list in blocks (ADR-0013): finding an entry's index,
-//! inserting, removing, and reading a range by index each pass at most
-//! every block's count and one block's entries, O(√n) for the lists a
-//! view holds.
+//! A sorted list in blocks: finding an entry's index, inserting, removing,
+//! and reading a range by index each pass at most every block's count and
+//! one block's entries, O(√n) for the lists a view holds.
 
 use std::cell::Cell;
 use std::cmp::Ordering;
 
-/// A block splits in two past this many entries.
 pub const SPLIT: usize = 512;
-/// A block under this many entries joins a neighbour.
 pub const MERGE: usize = 128;
 
 /// Entries kept in the order a comparison gives; no two compare equal.
@@ -19,7 +16,6 @@ pub struct Order<E> {
     work: Cell<u64>,
 }
 
-/// Where an entry is or would go: its block, its slot in it, its index.
 struct Spot {
     block: usize,
     slot: usize,
@@ -60,12 +56,10 @@ impl<E> Order<E> {
         self.len == 0
     }
 
-    /// The comparisons made and blocks passed so far: the work done.
     pub fn work(&self) -> u64 {
         self.work.get()
     }
 
-    /// Up to `count` entries from `offset` on, in order.
     pub fn range(&self, offset: usize, count: usize) -> Vec<&E> {
         let Some((first, slot)) = self.block_at(offset) else {
             return Vec::new();
@@ -74,14 +68,12 @@ impl<E> Order<E> {
         entries.collect()
     }
 
-    /// The index of the entry that compares equal to `probe`.
     pub fn index_of(&self, probe: &E, compare: impl Fn(&E, &E) -> Ordering) -> Option<usize> {
         let spot = self.locate(probe, &compare);
         let found = self.blocks.get(spot.block)?.get(spot.slot)?;
         self.counted(&compare, found, probe).is_eq().then_some(spot.index)
     }
 
-    /// Puts `entry` in its place and returns its index.
     pub fn insert(&mut self, entry: E, compare: impl Fn(&E, &E) -> Ordering) -> usize {
         let spot = self.locate(&entry, &compare);
         if self.blocks.is_empty() {
@@ -102,7 +94,6 @@ impl<E> Order<E> {
         spot.index
     }
 
-    /// Takes out the entry equal to `probe`; returns the index it had.
     pub fn remove(&mut self, probe: &E, compare: impl Fn(&E, &E) -> Ordering) -> Option<usize> {
         let spot = self.locate(probe, &compare);
         let found = self.blocks.get(spot.block)?.get(spot.slot)?;
@@ -115,8 +106,6 @@ impl<E> Order<E> {
         Some(spot.index)
     }
 
-    /// Joins a block that fell under [`MERGE`] to its neighbour, and splits
-    /// the result again if that passes [`SPLIT`].
     fn rebalance(&mut self, block: usize) {
         if self.blocks[block].is_empty() {
             self.blocks.remove(block);
@@ -154,7 +143,6 @@ impl<E> Order<E> {
         }
     }
 
-    /// The block and slot of `index`.
     fn block_at(&self, index: usize) -> Option<(usize, usize)> {
         let mut rest = index;
         for (block, entries) in self.blocks.iter().enumerate() {

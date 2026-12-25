@@ -1,8 +1,3 @@
-//! The removed jobs Undo holds, in memory only. A removal stays open while
-//! anything that uses it runs (the call that removes, each batch of it, a
-//! restore), and for `undo_window` after the last of them ends; it closes
-//! then, or at once when it holds nothing.
-
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 use std::time::Instant;
@@ -18,19 +13,15 @@ use crate::undo::Removed;
 #[derive(Debug, Default)]
 pub(crate) struct Removals {
     open: Mutex<HashMap<RemovalId, Held>>,
-    /// Told each time a batch has dealt with its records' data.
     settled: tokio::sync::Notify,
-    /// Jobs whose file work ended while the store refused to clear what
-    /// they owed: the next removal's commit clears it, before another job
+    /// The next removal's commit clears what they owed, before another job
     /// can be removed on their names.
     uncleared: Mutex<Vec<JobId>>,
 }
 
 #[derive(Debug)]
 struct Held {
-    /// How many calls, batches and restores use it now.
     users: usize,
-    /// When its window closes once nothing uses it.
     until: Option<Instant>,
     /// A final removal holds names only until its files are dealt with.
     is_final: bool,
@@ -44,7 +35,6 @@ impl Held {
 }
 
 impl Removals {
-    /// Opens removal `id`, empty and used by the call that opens it.
     pub fn open(&self, id: RemovalId, is_final: bool) {
         let held = Held {
             users: 1,
@@ -55,17 +45,12 @@ impl Removals {
         self.lock().insert(id, held);
     }
 
-    /// Uses removal `id` while it is open at `now`, so it stays open
-    /// until [`Removals::release`]. Whether it was open.
     pub fn use_open(&self, id: RemovalId, now: Instant) -> bool {
         let mut open = self.lock();
         close_by(&mut open, now);
         open.get_mut(&id).map(|held| held.users += 1).is_some()
     }
 
-    /// Ends one use of removal `id`. When none is left, its window starts,
-    /// to close at `until`, or it is forgotten when it holds nothing or is
-    /// final. Whether a window started.
     pub fn release(&self, id: RemovalId, until: Instant) -> bool {
         let mut open = self.lock();
         let Some(held) = open.get_mut(&id) else {
@@ -83,15 +68,14 @@ impl Removals {
         true
     }
 
-    /// Adds the records of a batch about to be stored, so their names are
-    /// held before the jobs leave the list.
+    /// Added before the batch is stored, so their names are held before the
+    /// jobs leave the list.
     pub fn add(&self, id: RemovalId, removed: Vec<Removed>) {
         if let Some(held) = self.lock().get_mut(&id) {
             held.jobs.extend(removed);
         }
     }
 
-    /// Keeps, of the records of `jobs`, those `keep` says can come back.
     pub fn settle(&self, id: RemovalId, jobs: &HashSet<JobId>, keep: impl FnMut(&mut Removed) -> bool) {
         self.settle_held(id, jobs, keep);
         self.settled.notify_waiters();
@@ -109,8 +93,6 @@ impl Removals {
         }
     }
 
-    /// What `make` makes of the first `count` records of removal `id`
-    /// whose batches dealt with their data.
     pub fn peek<T>(&self, id: RemovalId, count: usize, make: impl FnOnce(&mut [Removed]) -> T) -> T {
         let mut open = self.lock();
         let held = open.get_mut(&id).map_or(&mut [][..], |held| &mut held.jobs[..]);
@@ -119,8 +101,6 @@ impl Removals {
         make(&mut held[..end])
     }
 
-    /// Where the files of the first `count` records of removal `id` are,
-    /// once their batches have dealt with them; none once it holds none.
     pub async fn settled_files(&self, id: RemovalId, count: usize) -> Vec<(JobId, Files)> {
         loop {
             let mut settled = std::pin::pin!(self.settled.notified());
@@ -135,8 +115,6 @@ impl Removals {
         }
     }
 
-    /// Takes the first `count` records of removal `id` out, as their jobs
-    /// are back on the list.
     pub fn take_first(&self, id: RemovalId, count: usize) -> Vec<Removed> {
         let mut open = self.lock();
         let Some(held) = open.get_mut(&id) else {
@@ -145,25 +123,20 @@ impl Removals {
         held.jobs.drain(..count.min(held.jobs.len())).collect()
     }
 
-    /// Whether removal `id` holds jobs Undo can bring back.
     pub fn can_restore(&self, id: RemovalId) -> bool {
         let open = self.lock();
         open.get(&id)
             .is_some_and(|held| !held.is_final && !held.jobs.is_empty())
     }
 
-    /// How many records removal `id` still holds.
     pub fn left(&self, id: RemovalId) -> usize {
         self.lock().get(&id).map_or(0, |held| held.jobs.len())
     }
 
-    /// Forgets every removal whose window closed by `now`.
     pub fn close(&self, now: Instant) {
         close_by(&mut self.lock(), now);
     }
 
-    /// What each removed job holds while Undo can bring it back: a torrent
-    /// job's folder, part store and placed files too.
     pub fn held_claims(&self, now: Instant) -> Result<Vec<(JobId, Vec<Claim>)>, AppError> {
         let mut open = self.lock();
         close_by(&mut open, now);
@@ -173,7 +146,6 @@ impl Removals {
             .collect()
     }
 
-    /// Keeps `ids` for the next removal's commit to clear.
     pub(crate) fn clear_later(&self, ids: impl IntoIterator<Item = JobId>) {
         self.uncleared.lock().expect("uncleared").extend(ids);
     }
@@ -187,8 +159,6 @@ impl Removals {
     }
 }
 
-/// Where a record's files are, for a restore to bring them back first:
-/// its file, then a torrent's files that went to the Trash.
 pub(crate) fn file_of(removed: &Removed) -> (JobId, Files) {
     let own = (removed.target.clone(), removed.trashed.clone());
     let torrent = removed
@@ -198,7 +168,6 @@ pub(crate) fn file_of(removed: &Removed) -> (JobId, Files) {
     (removed.job.id, std::iter::once(own).chain(torrent).collect())
 }
 
-/// A removed job's files, each with how it left for the Trash, if it did.
 pub(crate) type Files = Vec<(TargetPath, Option<Trashed>)>;
 
 fn close_by(open: &mut HashMap<RemovalId, Held>, now: Instant) {

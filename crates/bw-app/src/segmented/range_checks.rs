@@ -1,8 +1,5 @@
-//! What one job's connections learn about the server's `Content-Digest`
-//! (ARCHITECTURE §7.6): which digests are worth checking, and what to do
-//! when bytes fail one. Bytes that fail are fetched again once; failing
-//! again in any other way fails the job, while the same range hashing alike
-//! twice shows the digest itself is wrong, and the job stops checking it.
+//! Bytes that fail a digest are fetched again once; the same range hashing
+//! alike twice shows the digest itself is wrong, so the job stops checking it.
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -20,8 +17,6 @@ pub(crate) struct RangeChecks {
     /// `Content-Digest` of part of the file mislabels it.
     whole_file: Vec<(Algorithm, Digest)>,
     size: Option<u64>,
-    /// A response gave a content digest worth checking, in this attempt
-    /// or, as the job keeps, in an earlier one.
     has_seen_digests: AtomicBool,
     found: Mutex<Found>,
 }
@@ -29,16 +24,11 @@ pub(crate) struct RangeChecks {
 #[derive(Debug, Default)]
 struct Found {
     is_ignored: bool,
-    /// The bytes that failed a digest.
     failed: FailedBytes,
-    /// Where each request started whose response's digests covered more
-    /// than it.
     overreached: Vec<u64>,
-    /// The piece checksums to store on the job, once the attempt ends.
     pieces: Vec<Checksum>,
 }
 
-/// What the attempt learned, for the job to keep.
 #[derive(Debug, Default, PartialEq)]
 pub(crate) struct Learned {
     pub is_ignored: bool,
@@ -47,7 +37,6 @@ pub(crate) struct Learned {
 }
 
 impl RangeChecks {
-    /// The checks for `job`, whose resource holds `size` bytes.
     pub fn new(job: &JobRecord, size: Option<u64>) -> Self {
         let whole_file = job
             .checksums
@@ -71,8 +60,6 @@ impl RangeChecks {
         self.has_seen_digests.load(Ordering::Relaxed)
     }
 
-    /// Whether requests go a piece at a time: the job has seen content
-    /// digests and still checks them.
     pub fn is_by_piece(&self) -> bool {
         self.has_seen_digests() && !self.lock().is_ignored
     }
@@ -85,9 +72,6 @@ impl RangeChecks {
         self.found.lock().expect("range checks lock")
     }
 
-    /// The digests of `digests` worth checking: none once the job ignores
-    /// `Content-Digest`, and, on part of the file, none that equals a
-    /// whole-file digest.
     pub fn usable(&self, digests: &ContentDigests) -> Vec<(Algorithm, Digest)> {
         if self.lock().is_ignored {
             return Vec::new();
@@ -102,8 +86,6 @@ impl RangeChecks {
             .collect()
     }
 
-    /// What to do with a response that failed its digest as `mismatch`
-    /// says, keeping what the job should store.
     pub fn judge(&self, mismatch: &Mismatch) -> Verdict {
         let mut found = self.lock();
         if found.is_ignored {
@@ -116,16 +98,12 @@ impl RangeChecks {
         verdict
     }
 
-    /// Records that the job, with what `mismatch` says stored on it,
-    /// ignores `Content-Digest` from now on.
     pub fn ignored(&self, mismatch: &Mismatch) {
         let mut found = self.lock();
         found.is_ignored = true;
         found.pieces.push(piece(mismatch));
     }
 
-    /// Records that the digests of the response to a request from `start`
-    /// covered more than it; whether one from there did before.
     pub fn overreached(&self, start: u64) -> bool {
         let mut found = self.lock();
         let is_again = found.overreached.contains(&start);
@@ -135,18 +113,14 @@ impl RangeChecks {
         is_again
     }
 
-    /// Records that the job, with why stored on it, ignores
-    /// `Content-Digest` from now on.
     pub fn ignore(&self) {
         self.lock().is_ignored = true;
     }
 
-    /// Records that the job fails on `mismatch`.
     pub fn failed(&self, mismatch: &Mismatch) {
         self.lock().pieces.push(piece(mismatch));
     }
 
-    /// What the job should keep; `None` when nothing new was learned.
     pub fn learned(&self, job: &JobRecord) -> Option<Learned> {
         let found = self.lock();
         let has_seen_digests = self.has_seen_digests();
@@ -161,16 +135,13 @@ impl RangeChecks {
     }
 }
 
-/// Whether `job`, which still checks `Content-Digest`, knows its server
-/// sends one: an earlier response gave one worth checking, or it holds a
-/// piece checksum. A digest of the whole file says nothing of responses.
+/// A digest of the whole file says nothing of responses.
 fn is_expecting_digests(job: &JobRecord) -> bool {
     let is_piece = |checksum: &Checksum| matches!(checksum.scope, ChecksumScope::Range(_));
     let is_known = job.has_seen_content_digest || job.checksums.iter().any(is_piece);
     !job.ignores_content_digest && is_known
 }
 
-/// The checksum of the piece `mismatch` covers, with what its bytes hashed to.
 pub(crate) fn piece(mismatch: &Mismatch) -> Checksum {
     Checksum {
         algorithm: mismatch.algorithm.clone(),

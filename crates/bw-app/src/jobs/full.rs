@@ -1,5 +1,3 @@
-//! Job states a full store refused, held until it has room (ARCHITECTURE §8.1).
-
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -25,7 +23,6 @@ impl Taken {
 
 #[derive(Default)]
 pub(super) struct StoreFull {
-    /// `None` for a store kept in memory.
     data_folder: Option<(Arc<dyn StoragePort>, PathBuf)>,
     pending: Mutex<Vec<PendingState>>,
 }
@@ -36,7 +33,7 @@ impl StoreFull {
     }
 
     /// Older states go first, so the store sees them in the order they were
-    /// made; a job's older state is dropped where a newer one is held.
+    /// made.
     pub fn restore(&self, taken: Taken) {
         let mut pending = self.pending();
         let newer = std::mem::take(&mut *pending);
@@ -100,8 +97,8 @@ impl Jobs {
         jobs
     }
 
-    /// Like [`Jobs::apply_change`], but a change the store has no room for
-    /// is still published, so a job never stays Running.
+    /// A change the store has no room for is still published, so a job never
+    /// stays Running.
     pub async fn apply_or_hold(
         &self,
         id: JobId,

@@ -1,7 +1,3 @@
-//! The add keys of `job.add` rows (ARCHITECTURE §9.2): a row whose key a
-//! job holds is answered with that job when it is the row that added it,
-//! and refused when it is not.
-
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use bw_core::add_key::{AddKey, Fingerprint, HeldKey, KeyRefusal};
@@ -13,7 +9,6 @@ use super::{NewJob, fingerprint};
 use crate::duplicates::earlier_rows;
 use crate::{AppError, Engine};
 
-/// A row's key and its fingerprint.
 #[derive(Clone, Debug)]
 pub(super) struct Keyed {
     pub key: AddKey,
@@ -89,9 +84,9 @@ impl Engine {
 }
 
 /// The positions of the rows of `news` whose input an earlier row has,
-/// whatever the duplicate rule (P-98: one add makes one download of a
-/// link). Every row counts, those answered as the same add among them, so a
-/// call sent again repeats what it did the first time.
+/// whatever the duplicate rule: one add makes one download of a link. Every
+/// row counts, those answered as the same add among them, so a call sent
+/// again repeats what it did the first time.
 pub(super) fn repeats(news: &[NewJob]) -> HashSet<usize> {
     let earlier = earlier_rows(news.iter().map(|new| &new.job.input));
     let repeats = earlier.iter().enumerate().filter(|(_, row)| row.is_some());

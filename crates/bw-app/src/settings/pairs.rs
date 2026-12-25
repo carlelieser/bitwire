@@ -1,7 +1,3 @@
-//! The rules that keys are checked by together, each on the values in
-//! effect after every layer (ARCHITECTURE §12.4): at start once every
-//! stored key is read, and on each change; the proxy's on a change only.
-
 use bw_core::api::settings::StartWarning;
 use bw_core::category::CategoryRefusal;
 use bw_core::units::format_duration;
@@ -13,26 +9,20 @@ use super::layers::Resolved;
 use super::proxy::{HOST, MODE, PORT};
 use crate::{AppError, Settings};
 
-/// What a rule between keys finds wrong.
 pub(super) enum Broken {
     Conflict(Conflict),
     Category(CategoryRefusal),
 }
 
-/// Keys whose values are checked together, and their rule.
 pub(super) struct Pair {
     pub keys: &'static [&'static str],
     pub broken: fn(&Settings) -> Option<Broken>,
-    /// Checked at start. A rule that is not can start broken, and its
-    /// broken state fails closed.
+    /// A rule not checked at start can start broken, and fails closed.
     pub is_checked_at_start: bool,
-    /// A rule that does not leave stored values out when they break it:
-    /// what breaks it is set aside, and only a write of its keys is
-    /// refused for it.
     pub is_set_aside: bool,
 }
 
-/// Every rule between keys, in the order a refusal names them.
+/// In the order a refusal names them.
 pub(super) const PAIRS: [Pair; 4] = [
     Pair {
         keys: &["categories.builtin", "categories.user"],
@@ -91,7 +81,6 @@ impl Effect {
     }
 }
 
-/// The first rule checked at start that `settings` break.
 pub(super) fn first_broken(settings: &Settings) -> Option<Broken> {
     PAIRS
         .iter()
@@ -116,12 +105,6 @@ pub(super) fn warnings(held: &Map<String, Value>, aside: &[String]) -> Vec<Start
 }
 
 impl Resolved {
-    /// The settings `next`, the stored values after a change that wrote or
-    /// forgot `touched`, puts in effect in place of `before`. Refuses them
-    /// when they break a rule that `before` holds to; a rule `before`
-    /// already breaks, which only a layer no change writes or stored
-    /// values that no longer load can do, refuses no change. A rule that
-    /// is set aside is refused only for a change of its keys.
     pub(super) fn change(
         &self,
         before: &Settings,
@@ -143,12 +126,6 @@ impl Resolved {
         }
     }
 
-    /// Leaves out of `stored`, read in full, the values of each rule they
-    /// break as a whole, so its keys take the layers' values or their
-    /// defaults, and returns them: the rows stay stored, and a write of
-    /// one of the rule's keys checks them again. A value left out while
-    /// the policy fixes another of its rule's keys is listed in the
-    /// policy's view too.
     pub(super) fn settle(&mut self, stored: &mut Map<String, Value>) -> Result<Map<String, Value>, AppError> {
         let mut held = Map::new();
         for pair in PAIRS.iter().filter(|pair| pair.is_checked_at_start) {
@@ -166,8 +143,6 @@ impl Resolved {
         Ok(held)
     }
 
-    /// The refusal of `broken`, naming its keys and, for two that
-    /// disagree, where each value comes from with `stored` in effect.
     pub(super) fn pair_error(&self, broken: Broken, stored: &Map<String, Value>, moment: Moment) -> AppError {
         match broken {
             Broken::Conflict(conflict) => self.conflict_error(&conflict, stored, moment),
@@ -203,7 +178,6 @@ mod tests {
         }
     }
 
-    /// Flags, which no change writes, that make the timeouts disagree.
     fn timeouts_flagged_apart() -> Resolved {
         let flags = [
             ("connections.stall_after", "20s"),

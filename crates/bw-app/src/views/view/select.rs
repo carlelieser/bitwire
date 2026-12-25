@@ -1,6 +1,5 @@
-//! `view.select`: an op on the rows a target names, resolved by job ids in
-//! the view's order now, never by positions a client saw; and the
-//! selection read a page at a time.
+//! Ops resolve by job ids in the view's order now, never by positions a
+//! client saw.
 
 use std::collections::{HashMap, HashSet};
 
@@ -9,12 +8,9 @@ use bw_core::ids::JobId;
 use super::View;
 use crate::views::selection::{Facts, PageLimit, SelectOp, SelectedPage, StaleCursor, Target, Totals};
 
-/// How many rows a page of the selection reads at a time.
 const SCAN: usize = 512;
 
 impl View {
-    /// The rows a select of `op` on `target` would select that are not
-    /// selected now: those whose facts it needs, in the view's order.
     pub fn facts_wanted(&self, op: SelectOp, target: &Target) -> Vec<JobId> {
         if op == SelectOp::Remove {
             return Vec::new();
@@ -23,10 +19,6 @@ impl View {
         rows.into_iter().filter(|id| !self.is_selected(*id)).collect()
     }
 
-    /// Applies `op` to the rows `target` names now. A row comes into the
-    /// selection with the facts `facts` gives for it, and is left out when
-    /// it gives none. Deselecting an outside row takes it out of the view.
-    /// Returns the totals, as told by the reply.
     pub fn select(
         &mut self,
         op: SelectOp,
@@ -44,9 +36,6 @@ impl View {
         self.tell()
     }
 
-    /// Up to `limit` selected ids in the view's order, outside rows first,
-    /// from the row after `after`, or from the top. Refused when `after`
-    /// is no longer selected.
     pub fn selected_page(&self, after: Option<JobId>, limit: PageLimit) -> Result<SelectedPage, StaleCursor> {
         let limit = limit.get();
         let mut offset = match after {
@@ -71,8 +60,6 @@ impl View {
         Ok(SelectedPage { ids, next })
     }
 
-    /// The rows `target` names, each once, in the order it names them;
-    /// `None` when a range's end is not a row.
     fn resolve(&self, target: &Target) -> Option<Vec<JobId>> {
         match target {
             Target::Ids(ids) => {
@@ -90,8 +77,6 @@ impl View {
         }
     }
 
-    /// Makes `rows` the selection: the outside rows it leaves out leave the
-    /// view, in their order.
     fn set(&mut self, rows: Vec<JobId>, facts: impl Fn(JobId) -> Option<Facts>) {
         let chosen: HashSet<JobId> = rows.iter().copied().collect();
         let outside = self.rows(0, self.outside.len());

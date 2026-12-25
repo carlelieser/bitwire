@@ -1,5 +1,3 @@
-//! How long to wait before trying a source again (FEATURES F-2.3, NFR-R3).
-
 use std::time::Duration;
 
 use bw_core::job::JobErrorKind;
@@ -8,10 +6,8 @@ use bw_core::time::Timestamp;
 
 use crate::Settings;
 
-/// Never retry one source sooner than this (NFR-R3).
 const MIN_RETRY_GAP: Duration = Duration::from_millis(250);
 
-/// `retry.max_attempts`, `retry.base`, `retry.cap`, and `retry.max_after`.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Backoff {
     max_attempts: u32,
@@ -44,9 +40,8 @@ impl Backoff {
         self.limit_after(after).max(MIN_RETRY_GAP)
     }
 
-    /// Full-jitter exponential backoff before try `attempts + 1`, its
-    /// jitter drawn from `random`, or `None` once the failure should stand.
-    /// With one source, `ChangeSource` has nowhere to go.
+    /// Full-jitter exponential backoff. With one source, `ChangeSource` has
+    /// nowhere to go.
     pub fn delay(
         &self,
         failure: &AdapterFailure,
@@ -77,8 +72,8 @@ pub(crate) fn wall_after(clock: &dyn ClockPort, delay: Duration) -> Timestamp {
     Timestamp(clock.wall().0.saturating_add(seconds))
 }
 
-/// Whether `failure` is a network failure of a machine with no network,
-/// which uses none of the job's retries.
+/// A network failure of a machine with no network uses none of the job's
+/// retries.
 pub(crate) fn is_offline(net_env: &dyn NetEnvPort, failure: &AdapterFailure) -> bool {
     failure.kind == JobErrorKind::Network && !net_env.is_online()
 }
