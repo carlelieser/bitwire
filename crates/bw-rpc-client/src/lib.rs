@@ -19,6 +19,7 @@ mod methods;
 mod peer;
 pub mod start;
 mod trust;
+mod welcome;
 
 pub use events::Event;
 pub use peer::{Connection, PeerCheck, ThisUser};
@@ -159,14 +160,16 @@ impl Client {
         }
     }
 
-    /// Opens the session; required before any other call.
+    /// Opens the session; required before any other call. An engine of an
+    /// earlier build may answer without `methods`: it lists none then.
     pub async fn hello(&mut self, token: &str, client: ClientInfo) -> Result<HelloResult, ClientError> {
         let params = HelloParams {
             token: token.to_owned(),
             client,
             versions: vec![API_VERSION],
         };
-        self.request("api.hello", &params).await
+        let welcome: welcome::Welcome = self.request("api.hello", &params).await?;
+        Ok(welcome.into())
     }
 
     /// One call with typed params and result.
