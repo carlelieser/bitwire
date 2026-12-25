@@ -1,7 +1,7 @@
 //! A source behind a fake proxy, and name lookups that record each name.
 
 use std::io;
-use std::net::{IpAddr, Ipv4Addr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -21,12 +21,16 @@ use super::{BODY, PATH, failure, serving};
 /// A name no system resolves: only [`Lookups`] knows it.
 pub const TARGET: &str = "files.example";
 
+/// A name [`Lookups`] answers with `::` alone.
+pub const UNSPECIFIED_NAME: &str = "unspecified.example";
+
 /// An address on no network a test reaches (RFC 5737).
 pub const PUBLIC: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 1);
 
-/// Knows [`TARGET`] and `localhost` as `127.0.0.1`, and the names under
+/// Knows [`TARGET`] and `localhost` as `127.0.0.1`, the names under
 /// `localhost` as [`PUBLIC`], as a resolver that should not be asked
-/// might; no other name. Records every name it is asked for.
+/// might, and [`UNSPECIFIED_NAME`] as `::`; no other name. Records every
+/// name it is asked for.
 #[derive(Debug, Default)]
 pub struct Lookups {
     asked: Mutex<Vec<String>>,
@@ -44,6 +48,9 @@ impl NameLookup for Lookups {
         self.asked.lock().expect("lookups lock").push(host.to_owned());
         if host == TARGET || host == "localhost" {
             return Ok(vec![IpAddr::V4(Ipv4Addr::LOCALHOST)]);
+        }
+        if host == UNSPECIFIED_NAME {
+            return Ok(vec![IpAddr::V6(Ipv6Addr::UNSPECIFIED)]);
         }
         if host.ends_with(".localhost") {
             return Ok(vec![IpAddr::V4(PUBLIC)]);

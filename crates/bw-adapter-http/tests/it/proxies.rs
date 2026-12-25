@@ -2,17 +2,19 @@
 //! proxy a plain-http target's requests go in absolute form and an
 //! `https` target's through a `CONNECT` tunnel, its TLS checked against
 //! its own name; SOCKS5 tunnels with and without remote DNS; bypassed and
-//! loopback hosts go direct, loopback names to loopback without a lookup.
+//! loopback hosts go direct, loopback names to loopback without a lookup,
+//! and a name that resolves only to an unspecified address is not reached.
 
 use std::net::SocketAddr;
 use std::time::Duration;
 
+use bw_core::ports::{FailureDetail, JobErrorKind};
 use bw_core::proxy::{Bypass, ProxyKind, ProxySettings, ProxyUse};
 use bw_core::request::RequestOptions;
 use bw_testkit::server::{Asked, Handshake, ProxyAnswer, ProxyProtocol};
 use url::Host;
 
-use crate::support::proxies::{Serving, Setup, TARGET, Through};
+use crate::support::proxies::{Serving, Setup, TARGET, Through, UNSPECIFIED_NAME};
 use crate::support::{BODY, PATH};
 
 fn connected(through: &Through) -> Asked {
@@ -165,6 +167,24 @@ async fn a_bypassed_host_goes_direct() {
     assert_eq!(body.expect("the download completes"), BODY);
     assert!(through.proxy.asked().is_empty(), "{:?}", through.proxy.asked());
     assert_eq!(through.lookups.asked(), [TARGET]);
+}
+
+#[tokio::test]
+async fn a_direct_name_that_resolves_only_to_an_unspecified_address_does_not_resolve() {
+    let through = Through::start(ProxyProtocol::Http, ProxyAnswer::Tunnel).await;
+    let proxy = ProxySettings {
+        bypass: Bypass::parse([".example"]).expect("valid entry"),
+        ..through.manual(ProxyKind::Http)
+    };
+
+    let body = through.download(through.target_as(UNSPECIFIED_NAME), proxy).await;
+
+    let failure = body.expect_err("no address is left to connect to");
+    assert_eq!(failure.kind, JobErrorKind::Network);
+    assert_eq!(failure.detail, Some(FailureDetail::UnresolvedHost));
+    let expected = format!("{UNSPECIFIED_NAME} resolved only to an unspecified address");
+    assert!(failure.message.contains(&expected), "{}", failure.message);
+    assert!(through.proxy.asked().is_empty(), "{:?}", through.proxy.asked());
 }
 
 #[tokio::test]

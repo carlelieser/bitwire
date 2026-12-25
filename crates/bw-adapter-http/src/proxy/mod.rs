@@ -1,11 +1,13 @@
 //! Where each connection goes (FEATURES F-2.5): straight to its target,
 //! or through the manual proxy, decided on the target's name or address
 //! before any lookup; `localhost` and the names under it, a target's or
-//! the proxy's own, are this machine and never looked up. Through an HTTP or HTTPS proxy, a plain-http
-//! target's requests go in absolute form and an `https` target gets a
-//! `CONNECT` tunnel; SOCKS5 tunnels both. The proxy's own address is the
-//! person's choice and is not checked; reaching it and a tunnel's
-//! handshake are bounded by the read timeout on the engine's clock.
+//! the proxy's own, are this machine and never looked up. Through an
+//! HTTP or HTTPS proxy, a plain-http target's requests go in absolute
+//! form and an `https` target gets a `CONNECT` tunnel; SOCKS5 tunnels
+//! both. A direct target's unspecified addresses are dropped from its
+//! lookup; the proxy's own address is the person's choice and is not
+//! checked. Reaching the proxy and a tunnel's handshake are bounded by
+//! the read timeout on the engine's clock.
 
 mod connect;
 mod failure;
@@ -40,7 +42,10 @@ type Connecting = Pin<Box<dyn Future<Output = Result<TokioIo<Link>, BoxError>> +
 /// Makes every connection of one pool, under one set of proxy settings.
 #[derive(Clone)]
 pub(crate) struct Connector {
+    /// TCP to a direct target, whose unspecified addresses are dropped.
     pub tcp: HttpConnector<Resolver>,
+    /// TCP to the proxy, at whatever address its host has.
+    pub proxy_tcp: HttpConnector<Resolver>,
     /// TLS to an `https` proxy, whose certificate is always checked.
     pub to_proxy: HttpsConnector<HttpConnector<Resolver>>,
     pub lookup: Arc<dyn NameLookup>,
@@ -143,7 +148,7 @@ impl Connector {
                 .map_err(ProxyFailure::reaching)?;
             return Ok(Box::new(TokioIo::new(stream)));
         }
-        let stream = self.tcp.clone().call(uri).await.map_err(ProxyFailure::reaching)?;
+        let stream = self.proxy_tcp.clone().call(uri).await.map_err(ProxyFailure::reaching)?;
         Ok(Box::new(stream.into_inner()))
     }
 
