@@ -812,6 +812,7 @@ dependencies = [
  "windows-native-keyring-store",
  "windows-registry",
  "windows-result",
+ "windows-sys 0.61.2",
  "zbus-secret-service-keyring-store",
 ]
 
