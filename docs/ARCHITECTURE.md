@@ -65,6 +65,21 @@ The engine runs as a per-user background process and holds an exclusive lock
   unit or image sets (`--set engine.idle_exit=never` or
   `BITWIRE_ENGINE_IDLE_EXIT=never`).
 
+**Detached start.** An engine a client starts, the desktop app or the CLI,
+outlives the terminal the client was run from. On Unix its process calls
+`setsid()` between fork and exec, so it leads a session and a process group
+of its own with no controlling terminal, and its stdin is `/dev/null`; a
+failed `setsid` fails the start with its errno. `bitwired` keeps the default
+SIGHUP action, so one a person runs in a terminal still ends with it. On
+Windows it starts with `DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP` and
+`CREATE_BREAKAWAY_FROM_JOB`; a job object that does not allow breakaway
+refuses that start, and the client starts it again without breakaway,
+saying once on stderr that the engine ends when the job does. Stated
+limits: the engine does not leave the client's systemd scope or cgroup, so
+stopping that scope, or a logout policy that ends the user's processes,
+still stops it; and on Windows, inside a job that forbids breakaway,
+closing the job ends it.
+
 **Idle exit.** The engine is idle while no client is connected and it has
 no work. Work is a job that holds a queue slot (`Starting` through
 `PostProcessing`, `Waiting` for a retry or for the network included), a

@@ -2434,7 +2434,7 @@ torrents).
 | Event | Behavior |
 | --- | --- |
 | Main window closed | Window hides; the app stays in the tray; downloads continue |
-| **Quit Bitwire** | UI exits; the engine finishes active and scheduled jobs and exits per `engine.idle_exit` |
+| **Quit Bitwire** | UI exits; the engine finishes active and scheduled jobs and exits per `engine.idle_exit`, also when the terminal the app was started from closes. It does not leave the app's systemd scope or cgroup, or on Windows a job object that forbids breakaway, so ending those still stops it (ARCHITECTURE §2) |
 | **Stop downloads and quit** | `engine.pauseAll`, engine stop, UI exit; listed only while jobs are active |
 | macOS Dock icon | Shown while the main window is open, hidden while closed; setting *Always show in Dock* |
 | Linux without a StatusNotifierItem host | No tray icon; closing the window minimizes it; Settings → General shows an info inline alert: "Your desktop doesn't show tray icons. Closing the window minimizes Bitwire." |
