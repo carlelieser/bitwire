@@ -6,9 +6,10 @@ import { type Accessor, createEffect, createMemo, createSignal, on, onCleanup } 
 import type { LoadReport } from "../engine/loadFailures";
 import { ReadOrder } from "../engine/readOrder";
 import type { EngineApi, JobView, QueueView } from "../engine/rpc.gen";
-import type { EngineTransport } from "../engine/transport";
+import type { EngineNotification, EngineTransport } from "../engine/transport";
 import { viewState } from "../jobs/format";
 import { watchJob } from "./poll";
+import { createBackoff } from "./retry";
 
 export function createVisibility(): Accessor<boolean> {
   const [isVisible, setVisible] = createSignal(!document.hidden);
@@ -39,23 +40,38 @@ export function createDetail(api: EngineApi, job: Accessor<JobView>, period: Acc
   return { detail, failure };
 }
 
-/** The queues, the default first, read again whenever one changes; `null` until the first read. */
+/** The queues, the default first, read again whenever one changes or the engine asks for a fresh read, and after a failed read on the detail pane's backoff; `null` until the first read. */
 export function createQueues(api: EngineApi, transport: EngineTransport, report: LoadReport) {
   const [queues, setQueues] = createSignal<readonly QueueView[] | null>(null);
   const order = new ReadOrder();
+  let nextRetry = createBackoff();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let isStopped = false;
   const load = () => {
+    clearTimeout(timer);
     const mine = order.begin();
     api.queueList().then(
       (result) => {
-        if (order.answers(mine)) {
+        if (!isStopped && order.answers(mine)) {
+          nextRetry = createBackoff();
           setQueues(result.queues);
           report.recovered();
         }
       },
-      (error: unknown) => order.fails(mine) && report.failed(error),
+      (error: unknown) => {
+        if (!isStopped && order.fails(mine)) {
+          report.failed(error);
+          timer = setTimeout(load, nextRetry());
+        }
+      },
     );
   };
-  onCleanup(transport.listen((notification) => notification.method === "queue.changed" && load()));
+  const asksForRead = (notification: EngineNotification) => notification.method === "queue.changed" || notification.method === "events.resync";
+  onCleanup(transport.listen((notification) => asksForRead(notification) && load()));
+  onCleanup(() => {
+    isStopped = true;
+    clearTimeout(timer);
+  });
   load();
   return queues;
 }

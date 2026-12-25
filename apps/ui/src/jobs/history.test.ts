@@ -13,11 +13,13 @@ function status(hasHadJobs: boolean): EngineStatus {
 const disposers: (() => void)[] = [];
 afterEach(() => disposers.splice(0).forEach((dispose) => dispose()));
 
+const NO_EVENTS = { listen: () => () => undefined };
+
 function start(answer: Promise<EngineStatus>, hasJobs = () => false) {
   const failures: unknown[] = [];
   const history = createRoot((dispose) => {
     disposers.push(dispose);
-    return createHistory({ engineStatus: () => answer }, hasJobs, { failed: (error) => failures.push(error), recovered: () => undefined });
+    return createHistory({ api: { engineStatus: () => answer }, transport: NO_EVENTS }, hasJobs, { failed: (error) => failures.push(error), recovered: () => undefined });
   });
   return { history, failures };
 }
@@ -66,7 +68,7 @@ describe("createHistory after a failed read", () => {
     const replies = [() => Promise.reject(new Error("gone")), () => Promise.reject(new Error("gone")), () => Promise.resolve(status(true))];
     const history = createRoot((dispose) => {
       disposers.push(dispose);
-      return createHistory({ engineStatus: () => (replies.shift() ?? (() => Promise.reject(new Error("read too often"))))() }, () => false, { failed: () => events.push("failed"), recovered: () => events.push("recovered") });
+      return createHistory({ api: { engineStatus: () => (replies.shift() ?? (() => Promise.reject(new Error("read too often"))))() }, transport: NO_EVENTS }, () => false, { failed: () => events.push("failed"), recovered: () => events.push("recovered") });
     });
     await vi.advanceTimersByTimeAsync(999);
     expect(events).toEqual(["failed"]);
@@ -84,12 +86,67 @@ describe("createHistory after a failed read", () => {
   it("stops reading when the window goes", async () => {
     vi.useFakeTimers();
     let reads = 0;
-    const dispose = createRoot((stop) => (createHistory({ engineStatus: () => (reads += 1, Promise.reject(new Error("gone"))) }, () => false, { failed: () => undefined, recovered: () => undefined }), stop));
+    const dispose = createRoot((stop) => (createHistory({ api: { engineStatus: () => (reads += 1, Promise.reject(new Error("gone"))) }, transport: NO_EVENTS }, () => false, { failed: () => undefined, recovered: () => undefined }), stop));
     await vi.advanceTimersByTimeAsync(0);
     dispose();
 
     await vi.advanceTimersByTimeAsync(60_000);
 
     expect(reads).toBe(1);
+  });
+});
+
+describe("createHistory with the engine asking for a fresh read", () => {
+  afterEach(() => void vi.useRealTimers());
+
+  const withEvents = (...first: (() => Promise<EngineStatus>)[]) => {
+    vi.useFakeTimers();
+    const listeners: ((notification: { method: string; params: unknown }) => void)[] = [];
+    const replies = [...first];
+    let reads = 0;
+    const engine = { engineStatus: () => (reads += 1, (replies.shift() ?? (() => Promise.reject(new Error("gone"))))()) };
+    const events: string[] = [];
+    const history = createRoot((dispose) => {
+      disposers.push(dispose);
+      return createHistory({ api: engine, transport: { listen: (listener) => (listeners.push(listener), () => undefined) } }, () => false, { failed: () => events.push("failed"), recovered: () => events.push("recovered") });
+    });
+    return { history, replies, events, reads: () => reads, resync: () => listeners.forEach((listener) => listener({ method: "events.resync", params: { seq: 1 } })) };
+  };
+
+  it("reads at once after a failed read, not waiting out the delay", async () => {
+    const held = withEvents();
+    await vi.advanceTimersByTimeAsync(0);
+    held.replies.push(() => Promise.resolve(status(true)));
+
+    held.resync();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(held.events).toEqual(["failed", "recovered"]);
+    expect(held.history()).toBe(true);
+  });
+
+  it("does not read again once it has answered", async () => {
+    const held = withEvents(() => Promise.resolve(status(false)));
+    await vi.advanceTimersByTimeAsync(0);
+
+    held.resync();
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(held.reads()).toBe(1);
+  });
+
+  it.each(["fail", "answer"] as const)("reports nothing from a read that has to %s after the window went", async (outcome) => {
+    vi.useFakeTimers();
+    const settle: ((outcome: "fail" | "answer") => void)[] = [];
+    const events: string[] = [];
+    const engineStatus = () => new Promise<EngineStatus>((resolve, reject) => settle.push((outcome) => (outcome === "fail" ? reject(new Error("late")) : resolve(status(true)))));
+    const dispose = createRoot((stop) => (createHistory({ api: { engineStatus }, transport: NO_EVENTS }, () => false, { failed: () => events.push("failed"), recovered: () => events.push("recovered") }), stop));
+
+    dispose();
+    settle[0]?.(outcome);
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(events).toEqual([]);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

@@ -6,9 +6,15 @@ import { createEffect, createSignal, onCleanup } from "solid-js";
 import { createBackoff } from "../detail/retry";
 import type { LoadReport } from "../engine/loadFailures";
 import type { EngineApi } from "../engine/rpc.gen";
+import type { EngineTransport } from "../engine/transport";
 
-/** `undefined` until the engine answers; a failed read leaves it unknown and is read again on the detail pane's backoff. */
-export function createHistory(api: Pick<EngineApi, "engineStatus">, hasJobs: () => boolean, report: LoadReport) {
+export interface HistoryEngine {
+  api: Pick<EngineApi, "engineStatus">;
+  transport: Pick<EngineTransport, "listen">;
+}
+
+/** `undefined` until the engine answers; a failed read leaves it unknown and is read again on the detail pane's backoff, and at once when the engine asks for a fresh read. */
+export function createHistory(engine: HistoryEngine, hasJobs: () => boolean, report: LoadReport) {
   const [reported, setReported] = createSignal<boolean | undefined>(undefined);
   const [hasSeenJobs, setSeenJobs] = createSignal(false);
   const nextRetry = createBackoff();
@@ -20,10 +26,13 @@ export function createHistory(api: Pick<EngineApi, "engineStatus">, hasJobs: () 
     }
   });
   const read = () => {
-    api.engineStatus().then(
+    clearTimeout(timer);
+    engine.api.engineStatus().then(
       (status) => {
-        setReported(status.hasHadJobs);
-        report.recovered();
+        if (!isStopped) {
+          setReported(status.hasHadJobs);
+          report.recovered();
+        }
       },
       (error: unknown) => {
         if (!isStopped) {
@@ -33,6 +42,7 @@ export function createHistory(api: Pick<EngineApi, "engineStatus">, hasJobs: () 
       },
     );
   };
+  onCleanup(engine.transport.listen((notification) => notification.method === "events.resync" && reported() === undefined && read()));
   onCleanup(() => {
     isStopped = true;
     clearTimeout(timer);

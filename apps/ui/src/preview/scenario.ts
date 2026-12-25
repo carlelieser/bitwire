@@ -156,7 +156,7 @@ export const SCENARIOS = {
   "engine-stops": { ...EVERYTHING, description: "The engine goes away after 3 s and never comes back.", connection: { kind: "drops", afterMs: 3_000 } },
   "engine-reconnects": { ...EVERYTHING, description: "The engine goes away after 3 s and answers the second reconnect.", connection: { kind: "drops", afterMs: 3_000, recoversOn: 2 } },
   "counts-retry": { ...EVERYTHING, description: "The first three reads of the sidebar's counts fail: the numbers are missing, then arrive at the third retry, 7 s in (retries at 1, 2 and 4 s).", failedReads: { counts: 3 } },
-  "load-retry": { ...EVERYTHING, description: "The first reads of what the list loads fail: the downloads and the queues once, the categories twice, the download history three times, the counts four times. The banner names one failure at a time, and each goes when a read of what it names answers (retries at 1, 2 and 4 s); the queues' goes when a queue changes.", failedReads: { downloads: 1, queues: 1, categories: 2, history: 3, counts: 4 } },
+  "load-retry": { ...EVERYTHING, description: "The first reads of what the list loads fail: the downloads once, the queues and the categories twice, the download history three times, the counts four times. The banner names one failure at a time, and each goes when a read of what it names answers (retries at 1, 2 and 4 s).", failedReads: { downloads: 1, queues: 2, categories: 2, history: 3, counts: 4 } },
   "start-failed": { ...EVERYTHING, description: "The engine does not start.", connection: { kind: "refused", cause: "Another engine holds the data folder." } },
   "connection-refused": {
     ...EVERYTHING,

@@ -49,7 +49,7 @@ export function createJobsData(transport: EngineTransport, sidebar: SidebarState
     const current = counts();
     return current === null ? undefined : countOf(current, sidebar.view());
   };
-  const hasHadJobs = createHistory(api, () => (counts()?.all ?? 0) > 0, failures.report("history"));
+  const hasHadJobs = createHistory({ api, transport }, () => (counts()?.all ?? 0) > 0, failures.report("history"));
   createEffect(() => sidebar.setQueues(queues()));
   createEffect(() => {
     const live = liveCategories();

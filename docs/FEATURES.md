@@ -1611,7 +1611,10 @@ the last numbers and is tried again after 1 s, then 2 s, doubling up to
 30 s; while reads fail, the window shows "Bitwire couldn't load your download
 counts: {reason}." above the list, and it goes as soon as a read answers. Every
 banner about a failed load in the main window goes in the same way when a read
-of what it names answers. A
+of what it names answers. When several loads fail, the banner shows one at a
+time, in this order: downloads, queues, categories, history, counts. Each of
+those loads, after a failed read, is read again after 1 s, then 2 s, doubling
+up to 30 s, and when the engine connection returns, until it answers. A
 count the engine gives for a queue or category the window does not
 list counts in no item. The selection at launch is the last view
 used; on first launch it is **All**. With nothing selected in the job list,

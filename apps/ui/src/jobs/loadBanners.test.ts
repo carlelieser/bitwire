@@ -23,7 +23,7 @@ const queueChanged = (engine: Engine) => engine.send("queue.changed", { seq: 1 }
 
 const KINDS: Kind[] = [
   { name: "downloads", method: "job.list", what: "downloads", retry: afterBackoff, refresh: resync },
-  { name: "queues", method: "queue.list", what: "queues", retry: queueChanged, refresh: queueChanged },
+  { name: "queues", method: "queue.list", what: "queues", retry: afterBackoff, refresh: queueChanged },
   { name: "categories", method: "settings.get", what: "categories", retry: afterBackoff, refresh: resync },
   { name: "history", method: "engine.status", what: "download history", retry: afterBackoff },
 ];
@@ -35,7 +35,7 @@ function open() {
   const storage = { getItem: () => null, setItem: () => undefined };
   const link = { isConnected: () => true, scheduler: new ManualScheduler() };
   const data = createRoot(() => createJobsData(engine.transport, createSidebarState(storage), link));
-  return { engine, data, banner: () => data.failure() };
+  return { engine, data, link, banner: () => data.failure() };
 }
 
 beforeEach(() => void vi.useFakeTimers());
@@ -102,7 +102,45 @@ describe("the history", () => {
   });
 });
 
+describe("when several loads fail", () => {
+  const reason = "gone";
+  const said = (what: string) => `Bitwire couldn't load your ${what}: ${reason}`;
+
+  it("shows one banner at a time, in the order downloads, queues, categories, history, counts, and the next when each goes", async () => {
+    const { engine, link, banner } = open();
+    for (const method of OTHER_METHODS) {
+      await engine.fail(method, reason);
+    }
+    expect(banner()).toBe(said("downloads"));
+
+    await afterBackoff();
+    link.scheduler.advance(30_000);
+    await engine.answer("job.list", 1);
+    expect(banner()).toBe(said("queues"));
+    await engine.answer("queue.list", 1);
+    expect(banner()).toBe(said("categories"));
+    await engine.answer("settings.get", 1);
+    expect(banner()).toBe(said("download history"));
+    await engine.answer("engine.status", 1);
+    expect(banner()).toBe(`${said("download counts")}.`);
+    await engine.answer("job.counts", 1);
+
+    expect(banner()).toBeNull();
+  });
+});
+
 describe("the categories banner", () => {
+  it("stays when the engine sends settings that are not newer than the last it saw", async () => {
+    const { engine, banner } = open();
+    await resync(engine);
+    await engine.fail("settings.get", "gone", 0);
+    await engine.fail("settings.get", "gone", 1);
+
+    await engine.send("settings.changed", { seq: 1, settings: SETTINGS });
+
+    expect(banner()).toBe("Bitwire couldn't load your categories: gone");
+  });
+
   it("goes when the engine sends the settings, which a read of them still to come would only repeat", async () => {
     const { engine, banner } = open();
     await engine.fail("settings.get", "gone");
