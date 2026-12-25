@@ -66,10 +66,12 @@ folder; Teardown: revert the VM to `qa-base`.
   2. Open the add dialog and type the same URL — wait: the row shows a duplicate line, bound 5 s.
      - Check 2.1 [D2, P-32]: the row reads "Already in downloads (completed)" (the State column's name in lower case) with **Skip** selected.
   3. With every row on **Skip**, close the dialog with `Esc` (P-32: **Download** is disabled when nothing would be added) — wait: the dialog closes, bound 5 s.
-     - Check 3.2 [P-32]: before closing, **Download** is disabled and the line "Nothing to add: these links are already in downloads." is beside it.
+     - Check 3.2 [P-32; FEATURES §F-5.1 Add dialog, messages, Nothing to add; DESIGN Field message, P-113]: before closing, **Download** is unavailable (`disabled`, or `aria-disabled="true"` and still focusable, as DESIGN says an unavailable button is) and the line "Nothing to add: these links are already in downloads." is beside it.
      - Check 3.1 [D2]: the list still holds one job for the URL; no new file.
   4. Repeat step 2, choose **Add again**, press **Download** — wait: a second job Completed, bound 30 s.
      - Check 4.1 [D1]: two jobs exist; the second file is saved under a free name (see QA-FIN-01).
+  5. Open the add dialog, type the link twice, the second time with a login (`http://qa@…`), as two rows the engine takes for one link (the same text twice makes one row), choose **Add again** on every row that offers it, press **Download**, and wait 10 s for a second new download.
+     - Check 5.1 [FEATURES §F-5.1 Add dialog, duplicates: "until it is built, every row is asked about, checked or not, and a link given twice in one add shows no line; the add makes one download of it, from the first of its rows"; P-98, #372]: one new download, not two. The report names how many rows offered **Add again** (#372's open question).
 - Goal: the person is asked, and each choice does what it says.
 - Keyboard-alone variant: arrow keys in the segmented control.
 
