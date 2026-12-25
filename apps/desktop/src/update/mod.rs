@@ -119,10 +119,15 @@ pub async fn update_check(app: AppHandle) -> Result<(), String> {
 /// **Restart to update**. Comes back only when the update failed.
 #[tauri::command]
 pub async fn update_install(app: AppHandle) -> Result<(), String> {
+    install(&app, &KeptPackage).await
+}
+
+/// **Restart to update** with the update `kept` keeps.
+pub async fn install<R: Runtime>(app: &AppHandle<R>, kept: &impl Kept<R>) -> Result<(), String> {
     let updates = app.state::<Updates>();
     let _turn = updates.turn.lock().await;
-    session::update(&app).await?;
-    set(&app, Status::Idle);
+    session::update_from(app, kept).await?;
+    set(app, Status::Idle);
     Err("The downloaded update was damaged. Check again.".into())
 }
 
@@ -244,7 +249,8 @@ fn cannot_keep(error: &std::io::Error) -> String {
     format!("Bitwire can't store the update: {error}.")
 }
 
-fn set<R: Runtime>(app: &AppHandle<R>, status: Status) {
+/// Shows `status` in every window, and keeps it for those that open later.
+pub fn set<R: Runtime>(app: &AppHandle<R>, status: Status) {
     lock(&app.state::<Updates>().status).clone_from(&status);
     // An emit fails only when no window is left to hear it.
     drop(app.emit(UPDATE_STATUS, status));
