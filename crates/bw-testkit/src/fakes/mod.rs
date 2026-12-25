@@ -24,7 +24,7 @@ mod watched_storage;
 
 pub use changes::Changes;
 pub use clock::FakeClock;
-pub use credentials::MemoryCredentials;
+pub use credentials::{MemoryCredentials, TEST_INSTANCE};
 pub use events::RecordingSink;
 pub use job_match::matches;
 pub use manual_clock::{ManualClock, Sleeper};

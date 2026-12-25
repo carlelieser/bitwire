@@ -100,7 +100,7 @@ impl Service<Name> for Resolver {
         Box::pin(async move {
             let mut addresses = lookup.lookup(name.as_str()).await.map_err(Unresolved)?;
             if is_for_targets {
-                addresses = connectable(name.as_str(), addresses)?;
+                addresses = connectable(name.as_str(), addresses)?.into_vec();
             }
             let sockets = addresses.into_iter().map(|address| SocketAddr::new(address, 0));
             Ok(sockets.collect::<Vec<_>>().into_iter())
@@ -108,16 +108,38 @@ impl Service<Name> for Resolver {
     }
 }
 
+/// The addresses a lookup answered that name a host, in its order: at
+/// least one, by its type.
+pub(crate) struct Connectable {
+    first: IpAddr,
+    rest: Vec<IpAddr>,
+}
+
+impl Connectable {
+    pub fn first(&self) -> IpAddr {
+        self.first
+    }
+
+    pub fn into_vec(self) -> Vec<IpAddr> {
+        std::iter::once(self.first).chain(self.rest).collect()
+    }
+}
+
 /// The addresses a lookup of `name` answered that name a host: an
 /// unspecified one is dropped, and none left is a name that did not
 /// resolve (A-141).
-pub(crate) fn connectable(name: &str, mut addresses: Vec<IpAddr>) -> Result<Vec<IpAddr>, Unresolved> {
-    addresses.retain(|address| !address.to_canonical().is_unspecified());
-    if addresses.is_empty() {
+pub(crate) fn connectable(name: &str, addresses: Vec<IpAddr>) -> Result<Connectable, Unresolved> {
+    let mut kept = addresses
+        .into_iter()
+        .filter(|address| !address.to_canonical().is_unspecified());
+    let Some(first) = kept.next() else {
         let reason = format!("{name} resolved only to an unspecified address");
         return Err(Unresolved(io::Error::new(io::ErrorKind::NotFound, reason)));
-    }
-    Ok(addresses)
+    };
+    Ok(Connectable {
+        first,
+        rest: kept.collect(),
+    })
 }
 
 /// This machine, `127.0.0.1` and then `::1`: the addresses of `localhost`

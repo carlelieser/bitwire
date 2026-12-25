@@ -4,6 +4,7 @@
 //! is touched, so a second engine fails without rotating the token or
 //! opening the database.
 
+mod instance;
 mod layers;
 mod notices;
 mod plugins;
@@ -165,12 +166,8 @@ impl Engine {
         create_private_dir(data_dir).map_err(io_error("create", own.clone()))?;
         let lock = lock_data_dir(&own)?;
         let layers = layers::read(&config)?;
-        let database = paths::database(data_dir);
-        let store = tokio::task::spawn_blocking(move || SqliteStore::open(&database))
-            .await
-            .map_err(|error| io_error("open", own.join(paths::DATABASE))(io::Error::other(error)))?
-            .map_err(StartError::State)?;
-        let (app, events, lifecycle) = wiring::app(store, config.download_dir.clone(), layers).await?;
+        let data = open_data(data_dir, &own).await?;
+        let (app, events, lifecycle) = wiring::app(data, config.download_dir.clone(), layers).await?;
         let token = token::rotate(data_dir).map_err(io_error("write", own.join(paths::TOKEN)))?;
         let listener = Listener::bind(config.endpoint()).map_err(io_error("listen on", roots.endpoint()))?;
         let record = own.join(paths::ENDPOINT_RECORD);
@@ -240,6 +237,19 @@ impl Engine {
         }
         self.app.stop().await;
     }
+}
+
+/// The data folder's database and instance id, `own` naming the folder in
+/// a failure.
+async fn open_data(data_dir: &Path, own: &OwnPath) -> Result<wiring::Data, StartError> {
+    let database = paths::database(data_dir);
+    let store = tokio::task::spawn_blocking(move || SqliteStore::open(&database))
+        .await
+        .map_err(|error| io_error("open", own.join(paths::DATABASE))(io::Error::other(error)))?
+        .map_err(StartError::State)?;
+    let instance =
+        instance::read_or_create(data_dir).map_err(io_error("write", own.join(paths::INSTANCE)))?;
+    Ok(wiring::Data { store, instance })
 }
 
 fn lock_data_dir(data_dir: &OwnPath) -> Result<File, StartError> {

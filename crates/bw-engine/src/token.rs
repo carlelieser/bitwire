@@ -37,7 +37,7 @@ pub fn record_endpoint(record: &Path, endpoint: &Endpoint) -> io::Result<()> {
 
 /// Opens `path` for writing, truncated, readable by the owner only. On
 /// Windows the data folder's inherited ACL already limits it to the user.
-fn open_private(path: &Path) -> io::Result<File> {
+pub(crate) fn open_private(path: &Path) -> io::Result<File> {
     let mut options = File::options();
     options.create(true).truncate(true).write(true);
     #[cfg(unix)]

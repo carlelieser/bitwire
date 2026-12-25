@@ -5,6 +5,7 @@ mod boot;
 mod config_dir;
 mod download;
 mod endpoint_record;
+mod keychain_seam;
 mod machine_policy;
 mod own_paths;
 mod plugin_resume;

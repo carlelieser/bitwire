@@ -1,2 +1,9 @@
 [alias]
 xtask = "run --quiet --package xtask --"
+
+# Every process cargo runs, each test and the daemons a test starts, keeps
+# its secrets in a keychain in memory, never the person's (A-105). A test
+# in bw-engine and one in bitwired fail when it is missing. A build cargo
+# does not run, as installed, reads the system's keychain.
+[env]
+BITWIRE_KEYCHAIN = { value = "memory", force = true }

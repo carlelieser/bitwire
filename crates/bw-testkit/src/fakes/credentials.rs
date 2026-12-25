@@ -1,29 +1,46 @@
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use async_trait::async_trait;
+use bw_core::instance::InstanceId;
 use bw_core::ports::{CredentialError, CredentialPort};
 use bw_core::request::{CredentialRef, Secret};
 use tokio::sync::watch;
 
+/// The instance id a test's engine runs as, so its secrets' names are known.
+pub const TEST_INSTANCE: InstanceId = InstanceId::from_bytes([7; 16]);
+
 /// A keychain in memory. It can be made unavailable, as a locked or
 /// missing keychain is, unreadable, as one holding a damaged entry is,
 /// emptied, as a reset one is, and held, as one waiting on a system prompt
-/// is.
+/// is. It counts the calls made to it.
 #[derive(Debug, Default)]
 pub struct MemoryCredentials {
     secrets: Mutex<HashMap<String, Secret>>,
     is_unavailable: AtomicBool,
     is_unreadable: AtomicBool,
     is_held: watch::Sender<bool>,
+    calls: AtomicUsize,
 }
 
 impl MemoryCredentials {
-    /// Makes every later fetch wait until released, or releases them.
+    /// Makes every later call wait until released, or releases them.
     pub fn set_held(&self, is_held: bool) {
         self.is_held.send_replace(is_held);
+    }
+
+    /// How many calls reached the keychain, of any kind.
+    pub fn calls(&self) -> usize {
+        self.calls.load(Ordering::SeqCst)
+    }
+
+    /// Counts a call, then waits while the keychain is held.
+    async fn reach(&self) {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        let mut is_held = self.is_held.subscribe();
+        let _ = is_held.wait_for(|is_held| !is_held).await;
     }
 
     /// Makes every later call fail, or work again.
@@ -74,8 +91,7 @@ impl MemoryCredentials {
 #[async_trait]
 impl CredentialPort for MemoryCredentials {
     async fn fetch(&self, reference: &CredentialRef) -> Result<Option<Secret>, CredentialError> {
-        let mut is_held = self.is_held.subscribe();
-        let _ = is_held.wait_for(|is_held| !is_held).await;
+        self.reach().await;
         self.check(reference)?;
         if self.is_unreadable.load(Ordering::SeqCst) {
             return Err(CredentialError::unreadable(reference, "two entries match"));
@@ -84,6 +100,7 @@ impl CredentialPort for MemoryCredentials {
     }
 
     async fn create(&self, reference: &CredentialRef, secret: &Secret) -> Result<(), CredentialError> {
+        self.reach().await;
         self.check(reference)?;
         match self.lock().entry(reference.0.clone()) {
             Entry::Occupied(_) => Err(CredentialError::exists(reference)),
@@ -95,12 +112,14 @@ impl CredentialPort for MemoryCredentials {
     }
 
     async fn replace(&self, reference: &CredentialRef, secret: &Secret) -> Result<(), CredentialError> {
+        self.reach().await;
         self.check(reference)?;
         self.lock().insert(reference.0.clone(), secret.clone());
         Ok(())
     }
 
     async fn delete(&self, reference: &CredentialRef) -> Result<(), CredentialError> {
+        self.reach().await;
         self.check(reference)?;
         self.lock().remove(&reference.0);
         Ok(())

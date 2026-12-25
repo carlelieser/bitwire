@@ -209,10 +209,15 @@ fn manual(proxy: &FakeProxy) -> SettingsPatch {
     }
 }
 
-/// Fails the test on a file in `data` that holds `secret`.
+/// Fails the test on a file in `data`, or in a folder under it, that
+/// holds `secret`.
 fn assert_unstored(data: &Path, secret: &str) {
     for entry in std::fs::read_dir(data).expect("data folder") {
         let path = entry.expect("entry").path();
+        if path.is_dir() {
+            assert_unstored(&path, secret);
+            continue;
+        }
         let bytes = std::fs::read(&path).expect("a file of the store");
         let holds = bytes
             .windows(secret.len())

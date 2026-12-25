@@ -6,16 +6,16 @@ import { checkDistinctNames, patchedCategories } from "./fakeCategories";
 import type { EventBus } from "./events";
 import { checkedRetention } from "./fakeHistory";
 import { checkedPresets, parsedRate, rateText } from "./fakeLimits";
-import { settingLocked, settingRefused } from "./refusals";
-import { SETTING_DEFAULTS, type SettingsKey } from "./settings";
+import { refused, settingLocked, settingRefused } from "./refusals";
+import { READ_ONLY_KEYS, SETTING_DEFAULTS, type SettingsKey } from "./settings";
 
 const DEFAULT_SOURCE: SettingSource = { layer: "default" };
 const ALL_KEYS = Object.keys(SETTING_DEFAULTS) as SettingsKey[];
 /** What a reset of every key leaves, as the engine's `kept_by_reset_all`: the categories, and whether the welcome flow is finished. */
 const KEPT_BY_RESET_ALL: ReadonlySet<string> = new Set(["categories.builtin", "categories.user", "welcome.version"]);
-/** Keys a reset never names: whether the proxy's password is saved follows its user. */
-const READ_ONLY: ReadonlySet<string> = new Set(["proxy.manual.passwordSaved"]);
-const PREFERENCES = ALL_KEYS.filter((key) => !KEPT_BY_RESET_ALL.has(key) && !READ_ONLY.has(key));
+const PREFERENCES = ALL_KEYS.filter((key) => !KEPT_BY_RESET_ALL.has(key) && !READ_ONLY_KEYS.has(key));
+/** What a saved password is bound to: a change of any deletes it, as the engine does. */
+const PASSWORD_BOUND: readonly SettingsKey[] = ["proxy.manual.type", "proxy.manual.host", "proxy.manual.port", "proxy.manual.user"];
 /** The most bytes `proxy.setPassword` takes. */
 const MAX_PASSWORD_BYTES = 1024;
 
@@ -111,6 +111,10 @@ export class FakeSettings {
 
   /** Every setting but the categories and `welcome.version` when no keys are given; one a variable, a flag, or the policy fixes is left as it is, and a named one the policy locks is refused. */
   reset(keys?: readonly string[]): SettingsView {
+    const readOnly = keys?.find((key) => READ_ONLY_KEYS.has(key));
+    if (readOnly !== undefined) {
+      throw settingRefused(readOnly, "is not a setting");
+    }
     const named = keys?.filter((key) => key in SETTING_DEFAULTS) as SettingsKey[] | undefined;
     named?.filter((key) => this.view.sources[key]?.layer === "policy").forEach((key) => this.refuseIfFixed(key));
     const targets = (named ?? PREFERENCES).filter((key) => !this.isFixed(key));
@@ -129,15 +133,17 @@ export class FakeSettings {
   /** As `proxy.setPassword`: refused while no user is set, empty, or too long; the password itself is never kept. */
   savePassword(password: string): SettingsView {
     if (password === "") {
-      throw settingRefused("password", "is empty");
+      throw refused({ kind: "invalid_input", field: "password", detail: "password_empty" }, "password is empty");
     }
     if (new TextEncoder().encode(password).length > MAX_PASSWORD_BYTES) {
-      throw settingRefused("password", `may hold at most ${MAX_PASSWORD_BYTES} bytes`);
+      const data = { kind: "invalid_input", field: "password", detail: "password_too_long" } as const;
+      throw refused(data, `password may hold at most ${MAX_PASSWORD_BYTES} bytes`);
     }
     if (this.view["proxy.manual.user"] === undefined) {
-      throw settingRefused("proxy.manual.user", "is not set");
+      const data = { kind: "invalid_input", field: "proxy.manual.user", detail: "user_not_set" } as const;
+      throw refused(data, "proxy.manual.user is not set");
     }
-    return this.publish({ ...this.view, "proxy.manual.passwordSaved": true });
+    return this.publish({ ...this.view, "proxy.manual.passwordSaved": true, "proxy.passwordRemoved": undefined });
   }
 
   /** As `proxy.clearPassword`. */
@@ -156,10 +162,8 @@ export class FakeSettings {
     }
   }
 
-  /** A change that unsets the proxy's user deletes its password, as the engine does. */
   private publish(changed: SettingsView): SettingsView {
-    const isUserUnset = changed["proxy.manual.user"] === undefined;
-    const next = isUserUnset ? { ...changed, "proxy.manual.passwordSaved": false } : changed;
+    const next = withPassword(this.view, changed);
     const limit = next["limits.download"];
     const hasLimitChanged = limit !== this.view["limits.download"];
     this.view = next;
@@ -169,6 +173,18 @@ export class FakeSettings {
     }
     return next;
   }
+}
+
+/** `after` with what the engine makes of the password: an unset user drops it and the fact of a delete; a change of what it is bound to deletes it. */
+function withPassword(before: SettingsView, after: SettingsView): SettingsView {
+  if (after["proxy.manual.user"] === undefined) {
+    return { ...after, "proxy.manual.passwordSaved": false, "proxy.passwordRemoved": undefined };
+  }
+  const isMoved = PASSWORD_BOUND.some((key) => before[key] !== after[key]);
+  if (before["proxy.manual.passwordSaved"] && isMoved) {
+    return { ...after, "proxy.manual.passwordSaved": false, "proxy.passwordRemoved": "write" };
+  }
+  return after;
 }
 
 function refuseFolder(folder: string | undefined): void {

@@ -41,6 +41,17 @@ pub enum ProxyKind {
     Socks5,
 }
 
+/// What changed the proxy so that the engine deleted its saved password
+/// (`proxy.passwordRemoved`, A-105, P-124).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum PasswordRemoved {
+    /// A write to the settings: `settings.patch` or `settings.reset`.
+    Write,
+    /// A managed policy, a variable, or a flag, found as the engine started.
+    FixedLayer,
+}
+
 /// A proxy the person named, ready to connect to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ManualProxy {

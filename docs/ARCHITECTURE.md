@@ -295,9 +295,13 @@ and points the setting at it; the keychain call creates only, failing
 when an entry of that name exists, so no key ever replaces another, and a
 keychain that wrongly reports no key costs only a second key. Opening a
 context never makes a key; a row whose key is missing fails alone.
-An engine reaches the keychain as it starts, for the proxy password
-alone ([§12.3](#123-security)); a context reaches it only when
-one is stored or opened.
+An engine reaches the keychain as it starts only to delete a proxy
+password its stored mark says is no longer trusted
+([§12.3](#123-security)); one that never saved a password never does,
+and a context reaches it only when one is stored or opened. Every
+credential-store call the proxy password makes fails as
+`credentials_unavailable` after 10 seconds on the engine's clock, and
+none is made holding the settings lock.
 Keychain calls run one at a time on a thread of their own, and fetches of
 a key already being fetched share that call's result, so a keychain that
 hangs on a system prompt parks that one thread, never the runtime's.
@@ -1854,7 +1858,7 @@ shown, or sent to a site; a resolver reads only the answers keyed by it.
 | `engine`   | `engine.diagnostics`, `engine.shutdown`                                                      | `admin`   | v0.1  |
 | `capture`  | `capture.listRecent` (jobs added with the `capture` scope; name, progress, state only), `capture.getSettings` (`capture.min_size`, `capture.site_rules`, add-dialog mode), `capture.setSiteRule` | `capture` | v0.1 |
 | `settings` | `settings.get` (`read`), `settings.patch`, `settings.reset` (`admin`)                        | —         | v0.1  |
-| `proxy`    | `proxy.setPassword { password }` (1 to 1,024 bytes; refused while `proxy.manual.user` is unset), `proxy.clearPassword {}`; each answers the settings view and sends `settings.changed`, and a store that refuses fails it with `storage` and `data.error.detail` `credentials_unavailable` or `credentials_unreadable` | `admin` | v0.1 |
+| `proxy`    | `proxy.setPassword { password }` (1 to 1,024 bytes, for the proxy in effect; refused while `proxy.manual.user` is unset, as `invalid_input` with `data.field` `password` and `data.detail` `password_empty` or `password_too_long`, or `data.field` `proxy.manual.user` and `data.detail` `user_not_set`), `proxy.clearPassword {}`; each answers the settings view and sends `settings.changed`, and a store that refuses or does not answer within 10 seconds fails it with `storage` and `data.error.detail` `credentials_unavailable` or `credentials_unreadable` | `admin` | v0.1 |
 | `history`  | `history.countExpired` (dry run: how many finished downloads a `history.retention` value would remove now, by the selection the pass acts on, and while the wall clock is watched how many once it is believed: `pending { count, remainingSeconds }`; it removes nothing, but first writes to the store the ageing starts a hold owes, as the pass would, and the wall clock reading it acted on as `history.read`; a second call changes nothing else) | `read` | v0.1 |
 | `events`   | `events.subscribe`, `events.unsubscribe`                                                     | `read`    | v0.1  |
 | `rule`     | `rule.test` (dry run: which rule an add with the given facts would apply)                   | `read`    | v0.2  |
@@ -2019,11 +2023,19 @@ Conventions:
   from `settings.get` and `settings.changed` while it has no value, never
   `null`; `settings.patch` unsets one with `null`.
 - `proxy.manual.passwordSaved` is read only: whether the credential store
-  holds the manual proxy's password, never the password itself. It is
-  learnt as the engine starts, false while the store cannot be read, and
-  changes with `proxy.setPassword`, `proxy.clearPassword`, and a change
-  that unsets `proxy.manual.user`; each sends `settings.changed`.
-  `settings.patch` refuses it as `invalid_input`.
+  holds a password for the manual proxy in effect, never the password
+  itself. It is read from the engine's stored mark, never from the store,
+  and changes with `proxy.setPassword`, `proxy.clearPassword`, and any
+  change of `proxy.manual.type`, `.host`, `.port` or `.user` once one is
+  saved, false in that change's own `settings.changed`.
+- `proxy.passwordRemoved` is read only: why the engine deleted the last
+  saved password, `write` (a `settings.patch` or `settings.reset`) or
+  `fixedLayer` (a policy, a variable or a flag, at a start or not), sent
+  once the delete succeeds, and absent from the start, after a new
+  password is saved, and once `proxy.manual.user` is empty (P-124).
+- `settings.patch` refuses either read-only key as `invalid_input` with
+  `data.path` the key and `data.detail` `read_only`; `settings.reset`
+  refuses either as not a setting.
 - `settings.get` reports the managed policy when the machine has one, as
   `policy { origin, ignoredKeys[] }`: where it was read from, and each
   entry of any layer the engine left out, as `{ key, layer, reason }` with
@@ -3668,11 +3680,23 @@ under the setting the request started with. Connections are pooled per
 setting, so none made under the old one carries a new request after a
 change, and the old pools go once no request holds them. The proxy's
 password is saved with `proxy.setPassword`, by `CredentialPort` under
-`proxy.manual`, never in the database, a view, an event, or a log
-line; `settings.get` shows only `proxy.manual.passwordSaved`. Unsetting
-`proxy.manual.user`, by any write, deletes it in the same change, which
-a store that refuses refuses, and a start that finds the user unset
-deletes it too. Through a plain `http` proxy, Basic and Digest will
+`proxy.manual:<instance id>`, never in the database, a view, an event,
+or a log line; the id is 128 random bits written once to `instance.id`
+in the data folder, owner-only, so two engines on one account never
+share an entry. `settings.get` shows only `proxy.manual.passwordSaved`
+and `proxy.passwordRemoved`. The settings table keeps a mark beside the
+settings, under `proxy.password_mark` (no migration): whether the store
+may hold a password, and the SHA-256 of the proxy's kind, host, port and
+user it was saved for, never a value of theirs. A password is sent only
+to the very proxy it was saved for: any change of the four, by a write
+or a fixed layer, makes it unsaved in that change, and it is deleted
+after the change commits, beside it, so no write waits on the store
+and a store that fails never refuses one. Until the delete succeeds the
+password is never read, and the proxy's connector fails as
+`proxy_sign_in_needed`; a delete that fails is tried again at the next
+change or start, and the first start it fails at logs one fixed line.
+The proxy's connector reads the password only through that guard
+(2b). Through a plain `http` proxy, Basic and Digest will
 cross the network in the clear, since the person chose that proxy;
 nothing refuses it. Answering a `407` with the password and SOCKS5's
 user and password sign-in are not built yet, nor are the system proxy
@@ -3730,8 +3754,9 @@ is the empty list.
 | `proxy.manual.type`            | `"http"`      | `http` (requests in absolute form, CONNECT for `https` targets), `https` (the same over TLS to the proxy, its certificate always checked), `socks5` |
 | `proxy.manual.host`, `.port`   | unset         | The manual proxy: a host name of at most 253 bytes (IDNA, lower case) or an IP address; a port from 1 to 65535 that is not on the Fetch standard's blocked-port list; `null` unsets either |
 | `proxy.remote_dns`             | `true`        | A SOCKS5 proxy is sent the target's name, which Bitwire never looks up; an HTTP proxy is always sent the target's name |
-| `proxy.manual.user`            | unset         | At most 256 bytes; the password is held by `CredentialPort`, not here, set with `proxy.setPassword`, and deleted when the user is unset |
-| `proxy.manual.passwordSaved`   | `false`       | Read only: whether the credential store holds the proxy's password ([§9.2](#92-protocol)) |
+| `proxy.manual.user`            | unset         | At most 256 bytes; the password is held by `CredentialPort`, not here, set with `proxy.setPassword`, and deleted when the user, the type, the host or the port changes ([§12.3](#123-security)) |
+| `proxy.manual.passwordSaved`   | `false`       | Read only: whether the credential store holds a password for the proxy in effect ([§9.2](#92-protocol)) |
+| `proxy.passwordRemoved`        | unset         | Read only: `write` or `fixedLayer`, why the engine deleted the last saved password ([§9.2](#92-protocol)) |
 | `proxy.bypass`                 | `[]`          | At most 256 entries going direct: a host, `*.domain` or `.domain` (that domain and every name under it, on a label boundary), an IP address, or a CIDR range (an IPv4-mapped IPv6 address or range is kept as the IPv4 one); a trailing dot is dropped; matched on the target's name or address before any lookup; loopback (`localhost` and every name under it, 127.0.0.0/8, `::1`) always goes direct |
 | `tls.insecure_hosts`           | `[]`          | Hosts exempt from certificate validation ([§12.3](#123-security)); set from any layer, like every key |
 | `credentials.backend`, `credentials.vault_key_file` | `"keychain"`, unset | `keychain` or `vault` ([§12.3](#123-security)) |
@@ -3942,6 +3967,15 @@ stay pure Rust.
 | E2E (web, extension) | Front-end flows against the web build, extension capture | Playwright against the web build with a real engine (all OSes); Playwright + `web-ext` for the extension |
 | E2E (desktop)        | The real desktop app and engine, shell flows included | In a VM per platform reverted to a clean snapshot each run (ADR-0014): W3C WebDriver (`tauri-driver` on Windows and Linux; on macOS an embedded server under the non-default `qa-webdriver` feature, started by the app's `--qa-webdriver-port <port>` argument and listening on 127.0.0.1 only, never in a release build), OS-level steps by input the hypervisor sends, screenshots from the guest framebuffer; steps wait on stated conditions with bounds. arm64 guests only; x64 is not run |
 | Performance      | Throughput, CPU, RSS, cold start; tracked per commit          | `xtask bench` on dedicated runners; 5% regression gate |
+
+No test reaches the person's keychain. `.cargo/config.toml` sets
+`BITWIRE_KEYCHAIN=memory` for every process cargo runs, each test and the
+daemons a test starts, and the engine then keeps its secrets in memory; a
+test in `bw-engine` and one in `bitwired` fail when it is unset, so a run
+without it fails rather than reaching the system's store. Tests of the
+credential store's callers use the fake `CredentialPort`; the one test of
+the real keychain is ignored, run by hand, under its own service and
+instance id.
 
 ## 15. Build and release
 

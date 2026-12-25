@@ -13,11 +13,12 @@ use bw_core::api::settings::{
 use bw_core::category::Category;
 use bw_core::units::{format_duration, format_rate, format_size};
 
+use super::PasswordFacts;
 use crate::Settings;
 
-/// `is_password_saved` is whether the credential store holds the manual
-/// proxy's password, which the settings do not know.
-pub(crate) fn view(settings: &Settings, sources: SettingSources, is_password_saved: bool) -> SettingsView {
+/// `password` is what the mark says of the manual proxy's password, which
+/// the settings do not know.
+pub(crate) fn view(settings: &Settings, sources: SettingSources, password: PasswordFacts) -> SettingsView {
     SettingsView {
         connections: connections(settings),
         retry: retry(settings),
@@ -30,7 +31,7 @@ pub(crate) fn view(settings: &Settings, sources: SettingSources, is_password_sav
         update: update(settings),
         telemetry: telemetry(settings),
         tls: tls(settings),
-        proxy: proxy(settings, is_password_saved),
+        proxy: proxy(settings, password),
         limits: limits(settings),
         engine: engine(settings),
         plugins: plugins(settings),
@@ -120,7 +121,7 @@ fn tls(settings: &Settings) -> TlsSettings {
     }
 }
 
-fn proxy(settings: &Settings, is_password_saved: bool) -> ProxySettings {
+fn proxy(settings: &Settings, password: PasswordFacts) -> ProxySettings {
     let proxy = &settings.proxy;
     ProxySettings {
         mode: proxy.mode,
@@ -129,7 +130,8 @@ fn proxy(settings: &Settings, is_password_saved: bool) -> ProxySettings {
         port: proxy.port,
         remote_dns: proxy.remote_dns,
         user: proxy.user.clone(),
-        password_saved: is_password_saved,
+        password_saved: password.is_saved,
+        password_removed: password.removed,
         bypass: proxy.bypass.entries().map(str::to_owned).collect(),
     }
 }

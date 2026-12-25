@@ -8,7 +8,7 @@ use bw_core::api::engine::{EngineLimits, SetLimitsParams};
 use bw_core::api::history::CountExpiredParams;
 use bw_core::api::proxy::SetProxyPasswordParams;
 use bw_core::api::settings::{READ_ONLY_KEYS, SettingsPatch, SettingsResetParams};
-use bw_core::api::{ErrorKind, RpcError};
+use bw_core::api::{ErrorData, ErrorKind, RefusalDetail, RpcError};
 use bw_core::setting_rules::AllowedValues;
 use serde_json::Value;
 
@@ -47,13 +47,13 @@ async fn patch(engine: &Engine, params: Value) -> Outcome {
 /// A key `settings.get` shows but no client sets, named as such.
 fn refuse_read_only(params: &Value) -> Result<(), RpcError> {
     let named = READ_ONLY_KEYS.into_iter().find(|key| params.get(key).is_some());
-    match named {
-        Some(key) => Err(RpcError::new(
-            ErrorKind::InvalidInput,
-            format!("{key} is read only"),
-        )),
-        None => Ok(()),
-    }
+    let Some(key) = named else {
+        return Ok(());
+    };
+    let mut data = ErrorData::of(ErrorKind::InvalidInput);
+    data.path = Some(key.to_owned());
+    data.detail = Some(RefusalDetail::ReadOnly);
+    Err(RpcError::with_data(data, format!("{key} is read only")))
 }
 
 fn refused_by_rule(params: &Value) -> Option<RpcError> {

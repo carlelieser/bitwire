@@ -13,8 +13,11 @@ import { resetRefusal } from "./categories/restore";
 import type { EngineApi, SettingSource, SettingsChangedEvent, SettingsPatchParams, SettingsView } from "../engine/rpc.gen";
 import type { EngineNotification, EngineTransport } from "../engine/transport";
 
-/** A setting a control can change; `proxy.manual.passwordSaved` is read only. */
-export type SettingsKey = Exclude<keyof SettingsView, "sources" | "policy" | "proxy.manual.passwordSaved">;
+/** A setting a control can change; `proxy.manual.passwordSaved` and `proxy.passwordRemoved` are read only. */
+export type SettingsKey = Exclude<
+  keyof SettingsView,
+  "sources" | "policy" | "proxy.manual.passwordSaved" | "proxy.passwordRemoved"
+>;
 
 /** Where a value fixed by the environment, a flag, or the managed policy comes from, in words; `undefined` when a change can still take effect. */
 export function fixedBy(source: SettingSource | undefined): string | undefined {
