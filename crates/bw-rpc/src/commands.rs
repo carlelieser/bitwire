@@ -133,7 +133,7 @@ pub async fn retry(engine: &Engine, params: Value, listing: Listing) -> Outcome 
 
 pub async fn refresh_source(engine: &Engine, params: Value) -> Outcome {
     let params: RefreshParams = parse(params)?;
-    let input = locator(&params.input)?;
+    let input = locator(engine, &params.input)?;
     let job = engine
         .refresh_source(job_id(&params.id)?, input)
         .await

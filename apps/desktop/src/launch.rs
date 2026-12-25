@@ -1,9 +1,20 @@
-//! How a start of the app asks to open, and whether the main window first
-//! shows (ARCHITECTURE §10.1). Pure, so it is tested on every platform.
+//! A start of the app: how it asks to open, whether the main window first
+//! shows (ARCHITECTURE §10.1), and what a second start asks of the running
+//! one. Linux and Windows hand the links and files a person opens with
+//! Bitwire (**Open with**, a double-click) to it as arguments: they open the
+//! add dialog as a drop on the Dock icon does, except that it always opens,
+//! since another program chose them (FEATURES F-1.3). A file on another host
+//! isn't opened, and the window the person sees says so.
 
-/// Starts the app with no window, to the tray, as a login item does; the
-/// tree's one spelling of it.
-pub const HIDDEN: &str = "--hidden";
+use tauri::{AppHandle, Manager, Runtime, Url};
+
+use crate::activation::{self, Activation};
+use crate::add::{self, Destination, Offer, Pending};
+use crate::{logged, opened, refusals, window};
+
+/// Starts the app with no window, to the tray, as a login item does: the
+/// tree's one spelling of it, the login item's own argument.
+pub use bw_integrate::login_item::HIDDEN;
 
 /// Ends the shell's own flags: what follows is never one.
 const END_OF_FLAGS: &str = "--";
@@ -45,6 +56,14 @@ pub fn is_hidden_start(argv: &[String]) -> bool {
     take_hidden(argv.to_vec()).0
 }
 
+/// Whether a first start keeps the window hidden: it asked for none and its
+/// arguments give nothing to open, since a link or file shows the window. A
+/// file on another host opens nothing: the window takes its name once it is
+/// first shown.
+pub fn is_hidden_first_start(argv: &[String]) -> bool {
+    is_hidden_start(argv) && opened::arguments(argv).is_empty()
+}
+
 /// A start shows the window, unless it asked for none and a tray icon can
 /// bring the window back: the app never runs with nothing on screen.
 pub fn first_appearance(is_hidden: bool, has_tray: bool) -> Appearance {
@@ -59,4 +78,75 @@ pub fn first_appearance(is_hidden: bool, has_tray: bool) -> Appearance {
 /// first showing of it is due.
 pub fn is_window_open(is_visible: bool, is_showing_due: bool) -> bool {
     is_visible || is_showing_due
+}
+
+/// A first start: what its arguments open waits for the main window's add
+/// dialog, which takes it as its page starts, and the window first shows.
+pub fn on_first_start<R: Runtime>(app: &AppHandle<R>, argv: &[String]) {
+    tell_refused(app, opened::refused_names(argv), window::MAIN);
+    let text = read(&opened::arguments(argv));
+    app.state::<Pending>()
+        .push(Destination::Sheet, &Offer::by_start(&text));
+}
+
+/// What a second start asks of the running instance.
+struct SecondStart {
+    /// The text its links and files give; `None` when they give none.
+    text: Option<String>,
+    refused: Vec<String>,
+    activation: Activation,
+}
+
+/// A second start of the app brings the main window forward, on the main
+/// thread, with the activation token it passed on; with links or files to
+/// open, it opens the add dialog with them, which a link always does
+/// (`--hidden` included). Files on another host are told in the window that
+/// comes forward. Its lists are read where it arrives.
+pub fn on_second_start<R: Runtime>(app: &AppHandle<R>, argv: Vec<String>) {
+    let start = activation::second_start(argv);
+    let urls = opened::arguments(&start.argv);
+    let second = SecondStart {
+        text: (!urls.is_empty()).then(|| read(&urls)),
+        refused: opened::refused_names(&start.argv),
+        activation: start.activation,
+    };
+    let target = app.clone();
+    if app
+        .run_on_main_thread(move || open_second(&target, second))
+        .is_err()
+    {
+        logged::said("can't show the main window");
+    }
+}
+
+fn open_second<R: Runtime>(app: &AppHandle<R>, second: SecondStart) {
+    let Some(text) = second.text else {
+        window::show(app, &second.activation);
+        return tell_refused(app, second.refused, window::MAIN);
+    };
+    let dialog = add::window::dialog_label(app);
+    if add::open(app, &Offer::by_start(&text), &second.activation).is_err() {
+        logged::said("can't open the add dialog");
+    }
+    tell_refused(app, second.refused, dialog);
+}
+
+fn tell_refused<R: Runtime>(app: &AppHandle<R>, names: Vec<String>, window: &str) {
+    if refusals::tell(app, names, window).is_err() {
+        logged::said("can't tell a window which files are on another host");
+    }
+}
+
+/// The text the arguments give, saying how many were left out, and nothing
+/// of what they hold.
+fn read(urls: &[Url]) -> String {
+    let read = opened::start_text(urls, opened::read_list);
+    let left_out = read.ignored + read.network_lines;
+    if left_out > 0 {
+        logged::counted(
+            "left out of the start's arguments, past 1 MiB or on another host",
+            left_out,
+        );
+    }
+    read.text
 }

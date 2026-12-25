@@ -46,6 +46,7 @@ impl Fakes {
             credentials: Arc::new(MemoryCredentials::default()),
             random: self.random.clone(),
             trackers: Arc::new(bw_testkit::fakes::FakeTracker::default()),
+            drives: Arc::new(bw_testkit::fakes::FakeDrives::default()),
         }
     }
 }
