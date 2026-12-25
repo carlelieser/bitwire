@@ -10,7 +10,8 @@ use crate::failure::Failure;
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Printed {
     pub out: String,
-    pub errors: Vec<String>,
+    /// Each printed as `error:` and its `hint:`.
+    pub errors: Vec<Failure>,
     pub notice: Option<String>,
     pub code: u8,
     /// A failure that ended the command after `out` was done, told last.
@@ -186,11 +187,6 @@ impl<'a> Console<'a> {
         if let Some(hint) = &failure.hint {
             let _ = writeln!(self.err, "hint: {hint}");
         }
-    }
-
-    /// An `error:` line of an input that failed, which does not end the run.
-    pub fn error(&mut self, message: &str) {
-        let _ = writeln!(self.err, "error: {message}");
     }
 
     /// A line of `-v` detail, on stderr.
