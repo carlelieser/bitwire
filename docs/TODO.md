@@ -34,7 +34,9 @@ has decided yet.
 | --- | --- | --- |
 | Demote the source of a chunk that fails its `Content-Digest` | Multi-source jobs (F-2.2) | Unscheduled |
 | Replace the `trash` crate: 5.4.2 (December 2026) is its last release, and an advisory for that would fail `cargo deny` | A maintained library, or our own code | Unscheduled |
-| Skip host-profile writes for private jobs | Private jobs | Unscheduled |
+| Private downloads: the finished row in memory, search and counts of it, Re-download; removal as a Forget with Undo from zero (A-106); until then a finished one leaves the list as it completes, and an unfinished one is removed as any job is | #315's second PR | MVP |
+| Private downloads: plugins never see or add a private job (A-104 Q5, A-106) | The plugin `engine` import | v0.2 |
+| Private downloads: a private torrent stops at data complete and does not seed (A-106 P-46.2) | Torrent runs (#188), or #315's second PR | With #188 |
 | Send tracker announces through the configured proxy (HTTP(S) announces as HTTP jobs do; UDP announces through SOCKS5 `UDP ASSOCIATE`, or skipped behind an HTTP proxy); until then they go direct | Proxies (F-2.5), its last slice | MVP |
 | Tell a metered connection from the system, so seeding pauses on one (F-2.10); until then `NetEnvPort::is_metered` is false on every system and seeding never pauses for it | Network awareness (F-2.12), which reads metered state on Windows, macOS, and NetworkManager | v1 |
 | Set libtorrent's `port_filter` from A-3's blocked-port table (`bw_core::net::BLOCKED_PORTS`) for DHT, PEX, LSD and magnet `x.pe` peers (A-93); only a tracker's peers are held to the table now | The torrent adapter's session, before the torrent gate (A-89) lifts | Before the torrent gate lifts |
@@ -43,6 +45,7 @@ has decided yet.
 | Portable mode (F-7.2): read `portable.flag` beside the program to put every folder in `<binary dir>/data` (ARCHITECTURE §8.2); until then the flag changes nothing, as secrets would still go to the OS keychain | The file vault (`credentials.backend = "vault"`, ARCHITECTURE §12.3) | v1 |
 | Proxies (F-2.5): system proxy and PAC through the OS, manual HTTP, HTTPS, and SOCKS5 with remote DNS, proxy sign-in, the bypass list, and Settings → Proxies | Proxies | MVP |
 | The OS origin marker (F-4.2, NFR-S6): quarantine with `kMDItemWhereFroms` on macOS, `Zone.Identifier` on Windows; private downloads keep the flag without the link | Origin marker | MVP |
+| Check F-7.3's private-download Accept clause that the saved file carries no origin link; it holds while no marker is written | The OS origin marker (row above) | MVP |
 
 ## API
 
@@ -64,6 +67,7 @@ Job data the API doesn't report, which the detail pane needs:
 | Item | Waiting on | Target |
 | --- | --- | --- |
 | The CLI's commands other than `config`, `ls`, and `show` (F-5.2): `add`, `pause`, `resume`, `retry`, `rm`, `mv`, `limit`, `get`, `watch`, `queue`, `engine`, `integrate`, and `completions` | CLI, ROADMAP v0.1 phase 4 | MVP |
+| `--private` (F-7.3), with `[private]` in `add` and `ls`, "Private: yes" in `show` and `isPrivate` in JSON; and capture accepting `private` | The CLI's `add` (A-95 slice 3) | MVP |
 
 ## Settings
 
@@ -83,7 +87,8 @@ Running downloads keep the settings they started with, except speed limits, whic
 | The add dialog's name lines, "Path too long" and kept-folder notes past the first 500 rows (P-40): rows past one `job.previewNames` show none, and a path too long there is refused at Download on its row | `job.previewNames` asked page by page over a whole Download, with each page numbered after the rows before it | v0.1 |
 | Welcome flow (FEATURES F-5.1): not built; until it is, the first launch opens on the main window | MVP build | MVP |
 | Crash reports (FEATURES F-7.3): not built; until they are, Bitwire saves none | MVP build | MVP |
-| Private jobs (FEATURES F-7.3, `--private`): not built; until they are, every job keeps its history | MVP build | MVP |
+| Private downloads (FEATURES F-7.3) in the desktop app: the lock, the add dialog's **Private download** switch, the Edit sheet's line (P-46.7); until then only the engine's `job.add` asks for one | #315's fourth PR | MVP |
+| Private downloads' nameless notifications, never in Recent downloads or the tray's Recent (P-46.4); until then their notifications name them | `job.state` carrying `isPrivate` (#315's third PR) | MVP |
 | Sidebar **Tags** group | Tags in the engine (v1) | v1 |
 | Empty-state extras: **Set up browser integration** on All, and the retention note on Completed | Browser extension, history retention (F-3.4) | With each feature |
 | Plugin host work taken from a call's fuel inside each import (A-78), so a call spends no more than its fuel | Its PR, right after #149 | v0.1 |
