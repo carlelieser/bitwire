@@ -131,6 +131,10 @@ tauri = { version = "2.13", features = ["test"] }
 tempfile = "3"
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "test-util"] }
 
+# Waits for a stand-in engine to end without collecting it (`waitid`).
+[target.'cfg(unix)'.dev-dependencies]
+rustix = { version = "1", features = ["process"] }
+
 # The start's token, taken in a process of one thread as `run` takes it:
 # without libtest, whose threads would break the take's contract. It lists a
 # test on Linux only (ARCHITECTURE §10.1).

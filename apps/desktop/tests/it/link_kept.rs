@@ -4,14 +4,12 @@
 #![cfg(unix)]
 
 use std::path::Path;
-use std::time::{Duration, Instant};
 
 use bitwire_desktop::link::{self, Started};
 use bw_rpc_client::start::Launcher;
 use bw_testkit::executable::write_executable;
+use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
 
-/// How long any one wait in these tests may take.
-const DEADLINE: Duration = Duration::from_secs(5);
 const ENDS: &str = "#!/bin/sh\nexit 0\n";
 const RUNS: &str = "#!/bin/sh\nexec sleep 600\n";
 
@@ -58,13 +56,11 @@ fn is_uncollected(state: Option<&String>) -> bool {
     state.is_some_and(|state| state.starts_with('Z'))
 }
 
-/// Waits until the stand-in has ended, failing after [`DEADLINE`].
+/// Blocks until the stand-in has ended, leaving its exit to be collected.
 fn ended(stand_in: &StandIn) {
-    let deadline = Instant::now() + DEADLINE;
-    while !is_uncollected(state(stand_in.pid).as_ref()) {
-        assert!(Instant::now() < deadline, "the stand-in never ended");
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    let pid = Pid::from_raw(i32::try_from(stand_in.pid).expect("a pid")).expect("a process");
+    let exited = WaitIdOptions::EXITED | WaitIdOptions::NOWAIT;
+    waitid(WaitId::Pid(pid), exited).expect("wait for the stand-in to end");
 }
 
 #[test]
