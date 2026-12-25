@@ -2128,9 +2128,13 @@ folder above it that others could change:
 | `data_folder_path_not_unicode` | "Bitwire didn't start because the name of its data folder, or of a folder on the way to it, has characters Bitwire can't read. Rename that folder, or choose another data folder." (P-144; exit status 84; no {path}, as a lossy copy would name a folder that does not exist) |
 
 On macOS, and on Linux without a runtime folder, the socket sits in the data
-folder, and the listener also sets that folder to `0700` when it binds
-(`bw-rpc/src/listener.rs`), after the folder is made, which #310 moves to
-`bw-private`.
+folder; elsewhere in `$XDG_RUNTIME_DIR/bitwire`. The listener
+(`bw-rpc/src/listener.rs`) makes or checks the socket's folder through
+`bw-private` before it binds (#310): a new folder is `0700` from the call
+that makes it, one of the user's that others could only read is narrowed,
+and one of another user's, or one others could write in, is refused. The
+socket is bound inside that folder, which nobody else can reach, and set to
+`0600` after.
 
 Known limits:
 

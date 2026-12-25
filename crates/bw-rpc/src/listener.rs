@@ -25,6 +25,14 @@ pub struct Listener {
 impl Listener {
     /// Binds `endpoint`, replacing a stale socket file. The caller must hold
     /// the data folder's lock, so no live engine owns the endpoint.
+    ///
+    /// On Unix the socket's folder is private from the call that makes it
+    /// ([`bw_private::ensure_dir_private`]): made `0700`, and any folder
+    /// missing above it closed to others' writes, whatever the umask. One
+    /// already there is narrowed to `0700` when it is the user's and others
+    /// could only read it, and refused when it is another user's or others
+    /// could write in it. The socket is bound inside that folder, which
+    /// nobody else can reach, then set to `0600` (#310).
     pub fn bind(endpoint: &Endpoint) -> io::Result<Self> {
         Ok(Self {
             inner: platform::bind(endpoint)?,
@@ -46,6 +54,7 @@ mod platform {
     use std::path::PathBuf;
 
     use bw_core::paths::Endpoint;
+    use bw_private::Refusal;
     use tokio::net::UnixListener;
 
     use super::Connection;
@@ -66,8 +75,7 @@ mod platform {
         let parent = path
             .parent()
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "socket path has no folder"))?;
-        fs::create_dir_all(parent)?;
-        fs::set_permissions(parent, fs::Permissions::from_mode(0o700))?;
+        bw_private::ensure_dir_private(parent).map_err(refused)?;
         match fs::remove_file(path) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
             _ => {}
@@ -80,6 +88,21 @@ mod platform {
             owner,
             path: path.clone(),
         })
+    }
+
+    /// The socket's folder refused by `bw-private`, as the system's error.
+    fn refused(refusal: Refusal) -> io::Error {
+        let reason = match refusal {
+            Refusal::NotMade(error) | Refusal::NotPrivate(error) => return error,
+            Refusal::ForeignOwner => "it belongs to another user",
+            Refusal::ForeignLinkAbove { .. } => "a link on the way to it belongs to another user",
+            Refusal::NotKept => "its volume can't keep it private",
+            Refusal::OthersCanChange => "other users can change it",
+        };
+        io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            format!("the socket's folder is refused: {reason}"),
+        )
     }
 
     /// Accepts the next client running as the same user as the engine.
