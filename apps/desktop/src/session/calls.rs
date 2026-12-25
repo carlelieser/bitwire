@@ -5,7 +5,7 @@ use serde_json::Value;
 use tauri::{AppHandle, Manager, Runtime};
 
 use super::{Change, Connection, announce};
-use crate::call_failure::CallFailure;
+use crate::call_failure::{CallFailure, Rejection};
 
 /// Calls a method without parameters whose result does not matter.
 pub async fn call<R: Runtime>(app: &AppHandle<R>, method: &str) -> Result<(), String> {
@@ -28,6 +28,17 @@ pub async fn request<R: Runtime>(
     method: &str,
     params: Value,
 ) -> Result<Value, CallFailure> {
+    window_request(app, method, params)
+        .await
+        .map_err(|rejection| rejection.failure)
+}
+
+/// As [`request`], its failure with the generation the call was sent on.
+pub async fn window_request<R: Runtime>(
+    app: &AppHandle<R>,
+    method: &str,
+    params: Value,
+) -> Result<Value, Rejection> {
     let connection = app.state::<Connection>();
     let ended = |broken| {
         drop(broken);

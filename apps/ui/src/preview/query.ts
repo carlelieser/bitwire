@@ -20,6 +20,8 @@ export interface PreviewQuery {
   isSkippingAdd: boolean;
   /** What the standalone add window starts with. */
   text: string;
+  /** Files on another host a start was given, by name, for the main window's toasts. */
+  refused: readonly string[];
   /** The text's language: en-US, or a test locale. */
   locale: string;
 }
@@ -48,6 +50,7 @@ export function parseQuery(search: string): PreviewQuery {
     isAddOpen: params.get("add") === "1",
     isSkippingAdd: params.get("skip") === "1",
     text: params.get("text") ?? "",
+    refused: params.getAll("refused"),
     locale: choice(params, "locale", availableLocales(), "en-US"),
   };
 }

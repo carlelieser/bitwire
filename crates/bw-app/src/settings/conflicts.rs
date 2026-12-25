@@ -21,10 +21,12 @@ pub(super) struct Conflict {
     pub field: Option<ProxyField>,
 }
 
-/// The first pair of keys in `settings` that disagree.
+/// The first pair of keys in `settings` that disagree, of the rules
+/// checked at start.
 pub(super) fn find(settings: &Settings) -> Option<Conflict> {
     PAIRS
         .iter()
+        .filter(|pair| pair.is_checked_at_start)
         .filter_map(|pair| (pair.broken)(settings))
         .find_map(|broken| match broken {
             Broken::Conflict(conflict) => Some(conflict),

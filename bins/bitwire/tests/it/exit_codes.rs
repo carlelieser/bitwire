@@ -40,6 +40,7 @@ async fn a_refused_value_or_unknown_reference_exits_2() {
         ErrorKind::InvalidParams,
         ErrorKind::InvalidInput,
         ErrorKind::NotFound,
+        ErrorKind::UnsupportedLocator,
     ] {
         let ran = limit_when(Some(RpcError::new(kind, "the engine's reason"))).await;
 

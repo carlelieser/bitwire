@@ -6,6 +6,7 @@ use std::io::{self, IoSlice};
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
+use std::time::{Duration, Instant};
 
 use bw_core::ports::ClockPort;
 use bw_core::time::Timestamp;
@@ -15,13 +16,28 @@ use tokio::sync::watch;
 use super::State;
 use crate::fakes::ManualClock;
 
-/// The clock timed faults and the rate cap wait on. Until a test gives the
-/// server one it is a manual clock that nothing advances.
-pub(super) struct Timing(pub Arc<dyn ClockPort>);
+/// The clock timed faults, the rate cap and the link wait on, and when the
+/// server started on it. Until a test gives the server one it is a manual
+/// clock that nothing advances.
+pub(super) struct Timing {
+    pub clock: Arc<dyn ClockPort>,
+    origin: Instant,
+}
+
+impl Timing {
+    pub(super) fn new(clock: Arc<dyn ClockPort>) -> Self {
+        let origin = clock.now();
+        Self { clock, origin }
+    }
+
+    pub(super) fn since_start(&self) -> Duration {
+        self.clock.now().saturating_duration_since(self.origin)
+    }
+}
 
 impl Default for Timing {
     fn default() -> Self {
-        Self(Arc::new(ManualClock::new(Timestamp(0))))
+        Self::new(Arc::new(ManualClock::new(Timestamp(0))))
     }
 }
 
@@ -37,6 +53,8 @@ pub(super) struct Wire {
     pub clock: Arc<dyn ClockPort>,
     pub flushes: Flushes,
     pub state: State,
+    /// The path asked for, whose source counts the bytes.
+    pub path: String,
 }
 
 impl Wire {
@@ -45,6 +63,23 @@ impl Wire {
         let bytes = bytes as u64;
         let mut shared = self.state.lock().expect("fault server lock");
         shared.tally(|connections| connections.body_bytes += bytes);
+        if let Some(source) = shared.sources.get_mut(&self.path) {
+            source.bytes += bytes;
+        }
+    }
+
+    /// Waits until the server's shaped link lets `bytes` more through.
+    pub(super) async fn shape(&self, bytes: usize) {
+        let wait = {
+            let mut shared = self.state.lock().expect("fault server lock");
+            let now = self.clock.now();
+            let link = shared.link.as_mut();
+            link.map(|link| link.take(now, bytes as u64))
+        };
+        if let Some(wait) = wait.filter(|wait| !wait.is_zero()) {
+            let _pacing = self.pacing();
+            self.clock.sleep(wait).await;
+        }
     }
 
     /// Counts the response as waiting on the rate cap until dropped.

@@ -2,14 +2,18 @@
 //! downloaded ahead, and installed when the user asks or on the next start
 //! (ARCHITECTURE §15 "Updates").
 
+mod kept;
 pub mod progress;
 pub mod release;
 
-use std::path::{Path, PathBuf};
+pub use kept::{Kept, KeptPackage};
+
+use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use bw_core::api::settings::UpdateChannel;
+use bw_private::CheckedFolder;
 use progress::Progress;
 use release::Package;
 use serde::Serialize;
@@ -124,29 +128,49 @@ pub async fn update_install(app: AppHandle) -> Result<(), String> {
 
 /// Installs the update kept from an earlier check beside the engine's data
 /// in `data_dir`, then starts the app again. Returns when there was none,
-/// or it failed. The engine must have no session with this app; it is
-/// stopped first, so its files can change and its jobs resume from their
-/// checkpoints.
+/// or it failed. The engine must have no session with this app.
 pub async fn install_kept<R: Runtime>(app: &AppHandle<R>, data_dir: &Path) -> Result<(), String> {
-    let folder = folder_in(data_dir);
-    let package = Package::restore(app, &folder);
-    // One try only: a package that fails must not do so on every start.
-    release::discard(&folder).map_err(|error| cannot_keep(&error))?;
-    let Some(package) = package else { return Ok(()) };
-    let installed = install(package, data_dir).await;
-    if let Err(cause) = installed {
-        set(app, Status::Failed { cause: cause.clone() });
-        return Err(cause);
+    match take_kept(app, data_dir)? {
+        Some(package) => {
+            link::stop(data_dir).await.map_err(|cause| failed(app, cause))?;
+            install_taken(app, package).await
+        }
+        None => Ok(()),
     }
+}
+
+/// Takes the update kept from an earlier check beside the engine's data in
+/// `data_dir` out of its folder; `None` when there is none, or it is
+/// damaged, or it is no newer than this app. Nothing is stopped. In a data
+/// folder that is not there yet, or does not pass the shell's own check,
+/// nothing is read or removed (A-160 S-1).
+pub fn take_kept<R: Runtime>(app: &AppHandle<R>, data_dir: &Path) -> Result<Option<Package>, String> {
+    let Ok(data) = CheckedFolder::open(data_dir) else {
+        return Ok(None);
+    };
+    let package = Package::restore(app, &data);
+    // One try only: a package that fails must not do so on every start.
+    release::discard(&data).map_err(|error| cannot_keep(&error))?;
+    Ok(package)
+}
+
+/// Installs `package`, then starts the app again; returns only when it
+/// failed. The engine must have stopped first, so its files can change and
+/// its jobs resume from their checkpoints.
+pub async fn install_taken<R: Runtime>(app: &AppHandle<R>, package: Package) -> Result<(), String> {
+    // It unpacks, and may wait for the user to allow it.
+    let installed = tauri::async_runtime::spawn_blocking(move || package.install())
+        .await
+        .map_err(|error| format!("The update failed: {error}."))
+        .and_then(|unpacked| unpacked);
+    installed.map_err(|cause| failed(app, cause))?;
     app.restart()
 }
 
-async fn install(package: Package, data_dir: &Path) -> Result<(), String> {
-    link::stop(data_dir).await?;
-    // It unpacks, and may wait for the user to allow it.
-    tauri::async_runtime::spawn_blocking(move || package.install())
-        .await
-        .map_err(|error| format!("The update failed: {error}."))?
+/// Shows that the install failed for `cause`, and gives `cause` back.
+pub fn failed<R: Runtime>(app: &AppHandle<R>, cause: String) -> String {
+    set(app, Status::Failed { cause: cause.clone() });
+    cause
 }
 
 async fn check(app: &AppHandle, channel: UpdateChannel) {
@@ -175,16 +199,21 @@ async fn check(app: &AppHandle, channel: UpdateChannel) {
 /// Leaves the channel's newer release, if it has one, ready to install, and
 /// returns its version.
 async fn fetch(app: &AppHandle, channel: UpdateChannel) -> Result<Option<String>, String> {
-    let folder = folder().ok_or("Bitwire can't find a folder for its data.")?;
+    let data_dir = link::data_dir().ok_or("Bitwire can't find a folder for its data.")?;
+    // Nothing is read or removed in a data folder that does not pass the
+    // shell's own check (A-160 S-1).
+    let data =
+        CheckedFolder::open(&data_dir).map_err(|refusal| cannot_keep(&std::io::Error::from(refusal)))?;
     let Some(update) = release::find(app, channel).await? else {
         // A kept one was withdrawn, or is from the other channel.
-        release::discard(&folder).map_err(|error| cannot_keep(&error))?;
+        release::discard(&data).map_err(|error| cannot_keep(&error))?;
         return Ok(None);
     };
     let version = update.version.clone();
-    if Package::restore(app, &folder).is_some_and(|kept| kept.version() == version) {
+    if Package::restore(app, &data).is_some_and(|kept| kept.version() == version) {
         return Ok(Some(version));
     }
+    drop(data);
     downloading(
         app,
         &version,
@@ -194,7 +223,7 @@ async fn fetch(app: &AppHandle, channel: UpdateChannel) -> Result<Option<String>
         },
     );
     let package = release::download(update, |progress| downloading(app, &version, progress)).await?;
-    package.save(&folder).map_err(|error| cannot_keep(&error))?;
+    package.save(&data_dir).map_err(|error| cannot_keep(&error))?;
     Ok(Some(version))
 }
 
@@ -209,14 +238,6 @@ fn downloading(app: &AppHandle, version: &str, progress: Progress) {
             total,
         },
     );
-}
-
-fn folder() -> Option<PathBuf> {
-    link::data_dir().map(|data| folder_in(&data))
-}
-
-fn folder_in(data_dir: &Path) -> PathBuf {
-    data_dir.join("updates")
 }
 
 fn cannot_keep(error: &std::io::Error) -> String {

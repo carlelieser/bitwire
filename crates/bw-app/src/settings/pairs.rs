@@ -1,5 +1,6 @@
 //! The rules that keys are checked by together, each on the values in
-//! effect after every layer (ARCHITECTURE §12.4).
+//! effect after every layer (ARCHITECTURE §12.4): at start once every
+//! stored key is read, and on each change; the proxy's on a change only.
 
 use bw_core::api::settings::StartWarning;
 use bw_core::category::CategoryRefusal;
@@ -21,6 +22,10 @@ pub(super) enum Broken {
 pub(super) struct Pair {
     pub keys: &'static [&'static str],
     pub broken: fn(&Settings) -> Option<Broken>,
+    /// Checked at start, and refused by a change that breaks it. A rule
+    /// that is not is refused only by a change of one of its keys: its
+    /// broken state fails closed.
+    pub is_checked_at_start: bool,
 }
 
 /// Every rule between keys, in the order a refusal names them.
@@ -28,6 +33,7 @@ pub(super) const PAIRS: [Pair; 4] = [
     Pair {
         keys: &["categories.builtin", "categories.user"],
         broken: |settings| distinct_names(&settings.categories).err().map(Broken::Category),
+        is_checked_at_start: true,
     },
     Pair {
         keys: &["retry.base", "retry.cap"],
@@ -40,6 +46,7 @@ pub(super) const PAIRS: [Pair; 4] = [
                 field: None,
             }))
         },
+        is_checked_at_start: true,
     },
     Pair {
         keys: &["connections.stall_after", "connections.read_timeout"],
@@ -52,31 +59,38 @@ pub(super) const PAIRS: [Pair; 4] = [
                 field: None,
             }))
         },
+        is_checked_at_start: true,
     },
     Pair {
         keys: &[MODE.name, HOST.name, PORT.name],
         broken: |settings| super::proxy::conflict(settings).map(Broken::Conflict),
+        is_checked_at_start: false,
     },
 ];
 
-/// The first rule `settings` break.
+/// The first rule checked at start that `settings` break.
 pub(super) fn first_broken(settings: &Settings) -> Option<Broken> {
-    PAIRS.iter().find_map(|pair| (pair.broken)(settings))
+    PAIRS
+        .iter()
+        .filter(|pair| pair.is_checked_at_start)
+        .find_map(|pair| (pair.broken)(settings))
 }
 
 impl Resolved {
-    /// The settings `stored` puts in effect in place of `before`. Refuses
-    /// them when they break a rule `before` holds to; a rule `before`
-    /// already breaks, which only a layer no change writes can do,
-    /// refuses no change.
+    /// The settings `stored` puts in effect in place of `before`, a change
+    /// of the `changed` keys. Refuses them when they break a rule checked
+    /// at start that `before` holds to, or another rule one of whose keys
+    /// is `changed`; a rule checked at start that `before` already breaks,
+    /// which only a layer no change writes can do, refuses no change.
     pub(super) fn change(
         &self,
         before: &Settings,
         stored: &Map<String, Value>,
+        changed: &[&str],
     ) -> Result<Settings, AppError> {
         let next = self.build(stored)?;
-        let mut held = PAIRS.iter().filter(|pair| (pair.broken)(before).is_none());
-        match held.find_map(|pair| (pair.broken)(&next)) {
+        let mut refusable = PAIRS.iter().filter(|pair| is_refusable(pair, before, changed));
+        match refusable.find_map(|pair| (pair.broken)(&next)) {
             Some(broken) => Err(self.pair_error(broken, stored)),
             None => Ok(next),
         }
@@ -89,7 +103,7 @@ impl Resolved {
     /// policy's view too.
     pub(super) fn settle(&mut self, stored: &mut Map<String, Value>) -> Result<Vec<StartWarning>, AppError> {
         let mut warnings = Vec::new();
-        for pair in &PAIRS {
+        for pair in PAIRS.iter().filter(|pair| pair.is_checked_at_start) {
             let is_stored = pair.keys.iter().any(|key| stored.contains_key(*key));
             if !is_stored || (pair.broken)(&self.build(stored)?).is_none() {
                 continue;
@@ -111,6 +125,15 @@ impl Resolved {
             Broken::Category(refusal) => AppError::Category(refusal),
         }
     }
+}
+
+/// Whether a change of the `changed` keys from `before` is refused when it
+/// leaves `pair` broken.
+fn is_refusable(pair: &Pair, before: &Settings, changed: &[&str]) -> bool {
+    if pair.is_checked_at_start {
+        return (pair.broken)(before).is_none();
+    }
+    pair.keys.iter().any(|key| changed.contains(key))
 }
 
 fn refused(pair: &Pair) -> StartWarning {
@@ -166,7 +189,8 @@ mod tests {
         let resolved = timeouts_flagged_apart();
         let before = resolved.build(&Map::new()).expect("each value alone");
 
-        let changed = resolved.change(&before, &stored(json!({ "retry.max_attempts": 3 })));
+        let beside = stored(json!({ "retry.max_attempts": 3 }));
+        let changed = resolved.change(&before, &beside, &["retry.max_attempts"]);
 
         assert_eq!(changed.expect("taken").max_attempts, 3);
     }
@@ -176,7 +200,8 @@ mod tests {
         let resolved = timeouts_flagged_apart();
         let before = resolved.build(&Map::new()).expect("each value alone");
 
-        let changed = resolved.change(&before, &stored(json!({ "retry.base": "10m" })));
+        let breaking = stored(json!({ "retry.base": "10m" }));
+        let changed = resolved.change(&before, &breaking, &["retry.base"]);
 
         let Err(AppError::InvalidInput(reason)) = changed else {
             panic!("not refused as invalid input");

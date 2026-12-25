@@ -159,7 +159,7 @@ impl Model {
                 .job
                 .total_bytes
                 .is_some_and(|size| member.job.completed_bytes >= size);
-            is_done && member.reading.bytes_per_second > 0
+            is_done && member.reading.is_some_and(|reading| reading.bytes_per_second > 0)
         });
         if has_zero && live.by == LiveBy::Progress {
             self.count("zero size at freeze");

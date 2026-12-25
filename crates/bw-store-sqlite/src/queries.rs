@@ -8,7 +8,7 @@ use crate::codec::{
     Column, corrupt, decode_profile, decode_queue_policy, decode_validator, encode_profile,
     encode_queue_policy, encode_validator, from_sql_int, parsed, to_sql_int,
 };
-use crate::{checksums, jobs, log, responses, torrents};
+use crate::{checksums, jobs, log, responses, torrents, wal};
 
 /// Applies `writes` in one transaction. One that deletes a sealed request
 /// context, alone, with its job, or to put another in its place, also
@@ -27,14 +27,9 @@ pub fn commit(connection: &mut Connection, writes: Vec<StateWrite>) -> rusqlite:
     }
     transaction.commit()?;
     if erased > 0 {
-        truncate_wal(connection)?;
+        wal::truncate_wal(connection)?;
     }
     Ok(())
-}
-
-/// Copies the WAL into the database and empties it.
-pub fn truncate_wal(connection: &Connection) -> rusqlite::Result<()> {
-    connection.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
 }
 
 fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<()> {
@@ -273,14 +268,4 @@ pub fn host_profile(connection: &mut Connection, host: &str) -> rusqlite::Result
             |row| decode_profile(&row.get::<_, String>(0)?, Timestamp(row.get(1)?)),
         )
         .optional()
-}
-
-/// Merges the search index so deleted words leave it, rebuilds the file
-/// without free pages, and empties the write-ahead log.
-pub fn purge(connection: &mut Connection) -> rusqlite::Result<()> {
-    connection.execute_batch(
-        "INSERT INTO jobs_fts (jobs_fts) VALUES ('optimize');
-         VACUUM;
-         PRAGMA wal_checkpoint(TRUNCATE);",
-    )
 }

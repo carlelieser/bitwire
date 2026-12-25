@@ -534,7 +534,7 @@ export interface DiskFullView {
 
 /**
  * What `job.add` with `onDuplicate` `skip`, `replace`, or `error` makes of
- * one row. With `add` every row is added.
+ * one row. With `add` a row a job has is added, and a repeat is still left out.
  */
 export type DuplicateRow = {
   kind: "fresh";
@@ -1332,7 +1332,7 @@ export type NotAddedReason = "file_exists";
 
 /**
  * What `job.add` does with an input an existing job already has. An input
- * given twice in one call counts once, except with `add`.
+ * given twice in one call counts once under every rule.
  */
 export type OnDuplicate = "error" | "add" | "skip" | "replace";
 

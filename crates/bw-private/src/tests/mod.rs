@@ -8,6 +8,7 @@ use std::cell::Cell;
 
 use super::*;
 
+mod checked;
 mod made;
 mod refused;
 
@@ -34,6 +35,10 @@ impl Maker for Unprotectable {
         Err(io::Error::other("not reached"))
     }
 
+    fn is_own_made(&self, _: &Path) -> io::Result<bool> {
+        Err(io::Error::other("not reached"))
+    }
+
     fn make_file(&self, path: &Path, (): &()) -> io::Result<File> {
         File::create_new(path)
     }
@@ -43,6 +48,10 @@ impl Maker for Unprotectable {
     }
 
     fn link_owner(&self, _: &Path) -> io::Result<Option<Owner>> {
+        Err(io::Error::other("not reached"))
+    }
+
+    fn is_trusted_link(&self, _: &Path) -> io::Result<bool> {
         Err(io::Error::other("not reached"))
     }
 
@@ -65,6 +74,8 @@ struct Fake {
     owner: Owner,
     /// The owner of the link the path ends in; none for no link.
     link: Option<Owner>,
+    /// A link above the folder is another user's.
+    is_foreign_above: bool,
     /// No folder above lets others replace it.
     is_safe_above: bool,
     mode: Cell<u32>,
@@ -73,6 +84,10 @@ struct Fake {
     /// A folder missing above is made by another process as this one
     /// makes it.
     made_meanwhile: bool,
+    /// Another user swaps a link in for each folder as soon as it is made.
+    swapped: bool,
+    /// How often a folder just made was given its full protection.
+    given: Cell<u32>,
     repair_fails: bool,
     repairs: Cell<u32>,
     /// The read of the folder that fails, counted from 1; none never.
@@ -86,10 +101,13 @@ impl Fake {
         Self {
             owner: Owner::User,
             link: None,
+            is_foreign_above: false,
             is_safe_above: true,
             mode: Cell::new(mode),
             keeps: true,
             made_meanwhile: false,
+            swapped: false,
+            given: Cell::new(0),
             repair_fails: false,
             repairs: Cell::new(0),
             failing_read: None,
@@ -116,6 +134,7 @@ impl Maker for Fake {
     }
 
     fn set_made(&self, _: &Path, _: &u32) -> io::Result<()> {
+        self.given.set(self.given.get() + 1);
         Ok(())
     }
 
@@ -126,6 +145,10 @@ impl Maker for Fake {
             return Err(io::Error::from(io::ErrorKind::AlreadyExists));
         }
         Ok(self.keeps)
+    }
+
+    fn is_own_made(&self, _: &Path) -> io::Result<bool> {
+        Ok(!self.swapped)
     }
 
     fn make_file(&self, path: &Path, _: &u32) -> io::Result<File> {
@@ -146,6 +169,10 @@ impl Maker for Fake {
 
     fn link_owner(&self, _: &Path) -> io::Result<Option<Owner>> {
         Ok(self.link)
+    }
+
+    fn is_trusted_link(&self, _: &Path) -> io::Result<bool> {
+        Ok(!self.is_foreign_above)
     }
 
     fn is_safe_from(&self, _: &Path) -> io::Result<bool> {

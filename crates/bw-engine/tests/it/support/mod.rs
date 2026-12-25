@@ -4,6 +4,7 @@
 
 pub mod capped;
 pub mod deadline;
+pub mod flaky_store;
 pub mod sign_in;
 pub mod stored;
 pub mod tap;

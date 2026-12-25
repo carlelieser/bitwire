@@ -49,6 +49,10 @@ const BINARY_DIRS: &[&str] = &["bins", "apps"];
 /// may depend on an executable).
 const BINARY_ADAPTERS: &[(&str, &str)] = &[("bitwire-desktop", "bw-integrate")];
 
+/// The layers each layer may depend on. An executable may use the platform
+/// layer itself, as the shell does for its checked data folder (A-160 Q2):
+/// the platform layer depends on no workspace crate, so no edge to it can
+/// reach past another layer.
 const ALLOWED: &[(Layer, &[Layer])] = &[
     (Layer::Platform, &[]),
     (Layer::Core, &[Layer::Platform]),
@@ -69,7 +73,10 @@ const ALLOWED: &[(Layer, &[Layer])] = &[
             Layer::Api,
         ],
     ),
-    (Layer::Binary, &[Layer::Core, Layer::Client, Layer::Composition]),
+    (
+        Layer::Binary,
+        &[Layer::Platform, Layer::Core, Layer::Client, Layer::Composition],
+    ),
     (Layer::Tooling, &[]),
 ];
 

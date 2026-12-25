@@ -191,7 +191,7 @@ impl Engine {
         let (news, torrents): (Vec<_>, Vec<_>) = rows.collect::<Result<Vec<_>, _>>()?.into_iter().unzip();
         let keyed = keys::keyed(&news, batch.start)?;
         let same = self.same_adds(&keyed).await?;
-        let repeats = keys::repeats(&news, on_duplicate);
+        let repeats = keys::repeats(&news);
         let rows = news.into_iter().zip(keyed).zip(torrents);
         let rows = rows
             .map(|((new, keyed), torrent)| (new, keyed, torrent))

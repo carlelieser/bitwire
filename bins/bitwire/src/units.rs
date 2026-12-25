@@ -37,6 +37,8 @@ pub enum Unread {
     },
     /// More bytes per second than a number holds.
     TooLarge,
+    /// More than nothing, but less than a byte per second.
+    BelowOneByte,
 }
 
 /// A number with the prefix and byte mark that follow it.
@@ -70,6 +72,9 @@ pub fn parse_rate(text: &str) -> Result<u64, Unread> {
             _ => Unread::NotASpeed,
         })?;
     let scaled = digits.checked_mul(multiplier).ok_or(Unread::TooLarge)? / 10_u128.pow(fraction.len() as u32);
+    if scaled == 0 && digits > 0 {
+        return Err(Unread::BelowOneByte);
+    }
     u64::try_from(scaled).map_err(|_| Unread::TooLarge)
 }
 

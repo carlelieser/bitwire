@@ -2,6 +2,7 @@
 //! jobs that no longer match (`outside`, shown before the members), the
 //! selection, its version, and the ops not yet sent.
 
+mod keys;
 mod outside;
 mod refresh;
 mod select;
@@ -14,6 +15,7 @@ use std::ops::Range;
 use bw_core::ids::JobId;
 use bw_core::ports::JobRecord;
 
+pub(crate) use self::keys::Keys;
 use self::outside::Left;
 use super::change::{Batch, Emitted, Op, Pending};
 use super::key::{Entry, Member, ViewQuery};
@@ -26,6 +28,9 @@ use super::sums::{Kept, Sums};
 pub enum Seen<'a> {
     /// It exists and the view's query matches it.
     Matched(&'a JobRecord),
+    /// It exists, the query matches it, and the client already holds it
+    /// as it is: its row is not sent again.
+    Same(&'a JobRecord),
     /// It exists and the query does not match it.
     Unmatched(&'a JobRecord),
     Gone(JobId),
@@ -76,6 +81,12 @@ impl View {
     /// The view of `query` over `members`, the jobs it matches, at version
     /// 1, with nothing selected.
     pub fn open(query: ViewQuery, members: &[Member<'_>]) -> Self {
+        let keys = Keys::of(query.sort, members, |_| false);
+        Self::open_with(query, keys)
+    }
+
+    /// [`open`](Self::open) over the keys of the jobs `query` matches.
+    pub(crate) fn open_with(query: ViewQuery, keys: Keys) -> Self {
         let mut view = Self {
             query,
             members: Order::default(),
@@ -92,7 +103,7 @@ impl View {
             window: 0..0,
             began: Vec::new(),
         };
-        view.take_in(members);
+        view.take_in(keys.entries);
         view
     }
 
@@ -197,6 +208,11 @@ impl View {
         }
         let (entered, changed) = told(&self.began, self.window_rows(), read);
         !entered.is_empty() || !changed.is_empty()
+    }
+
+    /// Makes the next change a reset, whatever is pending.
+    pub fn reset(&mut self) {
+        self.pending.reset();
     }
 
     fn window_rows(&self) -> Vec<JobId> {

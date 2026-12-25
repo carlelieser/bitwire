@@ -1,17 +1,15 @@
 // The Overview tab: what's wrong, how far it is, and where it goes.
 
-import { createEffect, createSignal, type JSX, onCleanup, Show } from "solid-js";
+import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 
-import { useCategories } from "../categories/context";
-import { keptNote } from "../category/kept";
-import { FieldMessage, InlineAlert, ProgressBar } from "../components";
+import { InlineAlert, ProgressBar } from "../components";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
 import type { Command } from "../jobs/commands";
-import { formatAbsolute, formatEta, formatSize, formatSpeed, percent, secondsLeft, type SizeBase, viewState } from "../jobs/format";
+import { formatEta, formatSize, formatSpeed, percent, secondsLeft, type SizeBase, viewState } from "../jobs/format";
 import { shownProgress } from "../jobs/progress";
 import type { Row } from "../jobs/table";
-import { copier } from "./copy";
-import { averageSpeed, FILE_REPLACED, isReplacing, problem, REPLACES, resumable, runSeconds, SIGN_IN_SAVED } from "./model";
+import { Details } from "./Details";
+import { averageSpeed, FILE_REPLACED, isReplacing, problem, REPLACES, runSeconds, SIGN_IN_SAVED } from "./model";
 import { PluginPanels, PluginPauseAlert } from "../plugins/DetailPlugins";
 import { SegmentMap } from "./SegmentMap";
 import { SignIn } from "../signin/SignIn";
@@ -29,6 +27,8 @@ export interface OverviewProps {
   /** The engine is away. */
   isDisabled: boolean;
   onCommand: (command: Command) => void;
+  /** The Folder row's Reveal. */
+  onReveal: () => void;
 }
 
 export function Overview(props: OverviewProps) {
@@ -46,7 +46,7 @@ export function Overview(props: OverviewProps) {
       <Show when={props.detail?.segments}>
         {(segments) => <SegmentMap segments={segments()} connections={props.detail?.connections ?? []} sizeBase={props.sizeBase} />}
       </Show>
-      <Details job={job()} queueName={props.queueName} />
+      <Details row={props.row} queueName={props.queueName} onReveal={props.onReveal} />
       <PluginPanels job={job()} sizeBase={props.sizeBase} />
     </div>
   );
@@ -155,48 +155,3 @@ function RunTime(props: { job: JobView; sizeBase: SizeBase }) {
   );
 }
 
-function Details(props: { job: JobView; queueName: string | undefined }) {
-  return (
-    <dl class="detail-list">
-      <Show when={props.job.directory}>{(directory) => <Folder job={props.job} directory={directory()} />}</Show>
-      <Item label="URL">
-        {props.job.input} <CopyButton text={props.job.input} />
-      </Item>
-      <Show when={props.queueName}>{(name) => <Item label="Queue">{name()}</Item>}</Show>
-      <Item label="Added">{formatAbsolute(props.job.createdAt)}</Item>
-      <Show when={props.job.completedAt}>{(at) => <Item label="Completed">{formatAbsolute(at())}</Item>}</Show>
-      <Show when={props.job.mime}>{(mime) => <Item label="Type">{mime()}</Item>}</Show>
-      <Show when={resumable(props.job)}>{(answer) => <Item label="Resumable">{answer()}</Item>}</Show>
-    </dl>
-  );
-}
-
-/** The job's folder, and why it is there when category sorting left it out of its category's (P-40). */
-function Folder(props: { job: JobView; directory: string }) {
-  const categories = useCategories();
-  return (
-    <Item label="Folder">
-      {props.directory}
-      <Show when={props.job.folderKept}>{(kept) => <FieldMessage id={`folder-kept-${props.job.id}`} severity="info" text={keptNote(kept().category, categories().items)} />}</Show>
-    </Item>
-  );
-}
-
-function Item(props: { label: string; children: JSX.Element }) {
-  return (
-    <>
-      <dt>{props.label}</dt>
-      <dd>{props.children}</dd>
-    </>
-  );
-}
-
-const copyText = copier();
-
-function CopyButton(props: { text: string }) {
-  return (
-    <button type="button" class="bw-link-button" onClick={() => void copyText(props.text, "URL")}>
-      Copy
-    </button>
-  );
-}

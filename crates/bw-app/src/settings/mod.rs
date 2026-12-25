@@ -129,7 +129,8 @@ impl LiveSettings {
         }
         let mut next_stored = stored.clone();
         next_stored.extend(changes.clone());
-        let next = self.layers.change(&self.get(), &next_stored)?;
+        let changed: Vec<&str> = changes.keys().map(String::as_str).collect();
+        let next = self.layers.change(&self.get(), &next_stored, &changed)?;
         if patch.default_dir.is_some() {
             usable_folder(storage, &next.default_dir).await?;
         }
@@ -157,7 +158,8 @@ impl LiveSettings {
             }
             next_stored.remove(name);
         }
-        let next = self.layers.change(&self.get(), &next_stored)?;
+        let changed: Vec<&str> = keys.iter().map(String::as_str).collect();
+        let next = self.layers.change(&self.get(), &next_stored, &changed)?;
         let writes = keys.into_iter().map(StateWrite::DeleteSetting).collect();
         self.apply(jobs, (next, self.layers.sources(&next_stored)), writes)
             .await?;

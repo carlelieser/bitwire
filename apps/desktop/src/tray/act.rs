@@ -43,7 +43,7 @@ async fn act<R: Runtime>(app: &AppHandle<R>, action: Action) -> Result<(), Strin
         Action::ShowJob(id) => forward(app, SHOW_JOB, &id)?,
         Action::ShowView(key) => forward(app, SHOW_VIEW, key)?,
         Action::Plugin(token) => forward(app, PLUGIN_ACTION, &token)?,
-        Action::Add => add::open(app, "", Trigger::Tray)
+        Action::Add => add::open(app, &add::Offer::by_person(""), &Activation::by(Trigger::Tray))
             .map_err(|error| format!("Bitwire can't open the add dialog: {error}."))?,
         Action::PauseAll => session::call(app, "engine.pauseAll").await?,
         Action::ResumeAll => session::call(app, "engine.resumeAll").await?,
