@@ -2,7 +2,7 @@ use std::fmt;
 
 use bw_core::add_key::KeyRefusal;
 use bw_core::api::job::JobState;
-use bw_core::api::settings::SettingLayer;
+use bw_core::api::settings::{PairRefusal, SettingLayer};
 use bw_core::api::{ConnectionLimit, ErrorField};
 use bw_core::category::CategoryRefusal;
 use bw_core::ids::{JobId, QueueId, RemovalId};
@@ -85,6 +85,12 @@ pub enum AppError {
         field: ProxyField,
         reason: String,
     },
+    /// A write that leaves two settings checked together disagreeing, with
+    /// the other one and where its value comes from.
+    Pair {
+        reason: String,
+        refusal: PairRefusal,
+    },
     /// A file of this name is already in the folder.
     NameTaken(String),
     /// Every numbered name of this one, up to `(9999)`, is taken.
@@ -166,9 +172,10 @@ impl fmt::Display for AppError {
             Self::UnknownQueue(queue) => write!(formatter, "no queue {queue}"),
             Self::UnknownRemoval(_) => formatter.write_str("that removal is final now"),
             Self::NotAllowed { job, state, command } => not_allowed(formatter, *job, *state, command),
-            Self::InvalidInput(reason) | Self::InvalidPolicy(reason) | Self::Proxy { reason, .. } => {
-                formatter.write_str(reason)
-            }
+            Self::InvalidInput(reason)
+            | Self::InvalidPolicy(reason)
+            | Self::Proxy { reason, .. }
+            | Self::Pair { reason, .. } => formatter.write_str(reason),
             Self::InvalidConfigFile(refusal) => write!(formatter, "{refusal}"),
             Self::RequestOption(refusal) => write!(formatter, "{refusal}"),
             Self::AddKey { refusal, .. } => write!(formatter, "{refusal}"),
