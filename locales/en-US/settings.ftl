@@ -64,6 +64,13 @@ settings-overwriting = Overwriting…
 settings-clearing = Clearing…
 settings-skipping = Skipping…
 
+## "Skip certificate checks for {host}?": the confirmation's body (FEATURES §5 "Settings", Advanced; P-168).
+
+# $host (the host being added) Where the system still refuses a certificate its issuer withdrew: macOS and Windows.
+settings-skip-checks-body = Bitwire won't check whether { $host }'s certificate is trusted, but still refuses one its issuer withdrew. Downloads from it aren't protected against tampering.
+# $host (the host being added) On Linux, which checks for no withdrawn certificate.
+settings-skip-checks-body-linux = Bitwire won't check { $host }'s certificate. Downloads from it aren't protected against tampering.
+
 # $section (the section's label) The section whose Restore defaults was pressed (P-142).
 settings-restore-unknown = Bitwire lost its connection to the engine before hearing back, so the defaults for { $section } may or may not have been restored. Check them once Bitwire reconnects.
 

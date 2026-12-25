@@ -5,6 +5,7 @@
 import { createEffect, createSignal, on } from "solid-js";
 
 import type { SettingSource } from "../engine/rpc.gen";
+import { message } from "../i18n";
 import type { EngineSettingsStore } from "./engine";
 import type { Checked } from "./values";
 
@@ -37,6 +38,11 @@ export function hostEntry(text: string, listed: readonly string[]): Checked<stri
     return { problem: `${host} is already on the list.` };
   }
   return { value: host };
+}
+
+/** The confirmation's body for skipping `host`'s checks, by `platform` (`navigator.platform`): Linux checks for no withdrawn certificate (P-168). */
+export function skipChecksBody(host: string, platform: string): string {
+  return message(/linux/i.test(platform) ? "settings-skip-checks-body-linux" : "settings-skip-checks-body", { host });
 }
 
 /** Where a list that `config.toml` sets comes from, in words. */

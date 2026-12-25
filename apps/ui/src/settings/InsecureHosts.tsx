@@ -8,7 +8,7 @@ import { Button, ConfirmDialog, InlineAlert } from "../components";
 import { isComposingKey } from "../components/composition";
 import { message } from "../i18n";
 import type { EngineSettingsStore } from "./engine";
-import { createHostEditor, fromFile, type HostEditor, INSECURE_HOSTS, RISK } from "./hosts";
+import { createHostEditor, fromFile, type HostEditor, INSECURE_HOSTS, RISK, skipChecksBody } from "./hosts";
 import { Row } from "./Row";
 
 const MESSAGE_ID = `${INSECURE_HOSTS}-message`;
@@ -28,7 +28,7 @@ export function InsecureHostsSetting(props: { engine: EngineSettingsStore; label
         {(host) => (
           <ConfirmDialog
             title={`Skip certificate checks for ${host}?`}
-            body={`Bitwire won't check ${host}'s certificate. Downloads from it aren't protected against tampering.`}
+            body={skipChecksBody(host, navigator.platform)}
             keep="Cancel"
             confirm="Skip checks"
             busy={message("settings-skipping")}
