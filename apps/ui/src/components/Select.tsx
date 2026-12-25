@@ -21,6 +21,8 @@ export interface SelectProps<Value extends string> {
   describedBy?: string;
   /** The value is refused. */
   invalid?: boolean;
+  /** The choices' labels are text another party wrote, so each is set in a direction run of its own. */
+  isIsolated?: boolean;
   onChange: (value: Value) => void;
 }
 
@@ -34,6 +36,7 @@ function ignoreComposing(event: KeyboardEvent): void {
 /** One of several choices in a list that opens below; type to jump to one. The list takes a value of "" for none chosen and shows its placeholder, so the placeholder is that choice's label. */
 export function Select<Value extends string>(props: SelectProps<Value>) {
   const selected = () => props.options.find((option) => option.value === props.value) ?? { value: props.value, label: props.value };
+  const shown = (label: string) => (props.isIsolated === true ? <bdi>{label}</bdi> : label);
   const cover = useCover();
   const [isOpen, setOpen] = createSignal(false);
   let trigger: HTMLButtonElement | undefined;
@@ -52,7 +55,7 @@ export function Select<Value extends string>(props: SelectProps<Value>) {
       onChange={(option) => option !== null && option.value !== props.value && props.onChange(option.value)}
       itemComponent={(item) => (
         <Primitive.Item item={item.item} class="bw-menu-item bw-select-item">
-          <Primitive.ItemLabel title={item.item.rawValue.label}>{item.item.rawValue.label}</Primitive.ItemLabel>
+          <Primitive.ItemLabel title={item.item.rawValue.label}>{shown(item.item.rawValue.label)}</Primitive.ItemLabel>
           <Primitive.ItemIndicator class="bw-select-check">
             <Check size={14} stroke-width={1.75} aria-hidden={true} />
           </Primitive.ItemIndicator>
@@ -60,7 +63,7 @@ export function Select<Value extends string>(props: SelectProps<Value>) {
       )}
     >
       <Primitive.Trigger ref={trigger} id={props.id} class="bw-button bw-select" aria-label={props.label} aria-describedby={props.describedBy} aria-invalid={props.invalid} on:keydown={ignoreComposing}>
-        <Primitive.Value<SelectOption<Value>>>{(state) => state.selectedOption()?.label ?? selected().label}</Primitive.Value>
+        <Primitive.Value<SelectOption<Value>>>{(state) => shown(state.selectedOption()?.label ?? selected().label)}</Primitive.Value>
         <ChevronDown size={14} stroke-width={1.75} aria-hidden={true} />
       </Primitive.Trigger>
       <Primitive.Portal>

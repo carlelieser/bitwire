@@ -5,8 +5,9 @@
 
 import { createSignal, For, Show } from "solid-js";
 
-import { Button, InlineAlert, Sheet } from "../../components";
-import { endSentence } from "../../engine/errors";
+import { Button, InlineAlert, PluginText, Prose, Sheet } from "../../components";
+import { withoutStop } from "../../engine/errors";
+import { sentence, type Words } from "../../i18n";
 import type { Plugins } from "../context";
 import { cleanPluginView, pluginReason } from "../pluginText";
 import { shownText } from "../text";
@@ -47,7 +48,9 @@ function About(props: { review: PluginInspectResult }) {
       <Show when={trust() !== "verified"}>
         <InlineAlert severity="warning">Unverified plugin. Bitwire can't confirm who made it.</InlineAlert>
       </Show>
-      <p class="plugin-message">{plugin().description}</p>
+      <p class="plugin-message">
+        <PluginText text={plugin().description} />
+      </p>
     </>
   );
 }
@@ -56,7 +59,7 @@ function Adds(props: { review: PluginInspectResult }) {
   return (
     <Show when={props.review.extensions.length > 0}>
       <ul class="plugin-review-list" aria-label="What it adds">
-        <For each={props.review.extensions}>{(extension) => <li class="plugin-review-row">{extensionLine(extension)}</li>}</For>
+        <For each={props.review.extensions}>{(extension) => <li class="plugin-review-row"><Prose text={extensionLine(extension)} /></li>}</For>
       </ul>
     </Show>
   );
@@ -65,7 +68,7 @@ function Adds(props: { review: PluginInspectResult }) {
 export function InstallReview(props: InstallReviewProps) {
   const [isUnderstood, setUnderstood] = createSignal(false);
   const [isBusy, setBusy] = createSignal(false);
-  const [problem, setProblem] = createSignal<string>();
+  const [problem, setProblem] = createSignal<Words>();
   const name = () => props.review.plugin.name;
   const capabilities = () => props.review.plugin.capabilities;
   const install = () => {
@@ -73,7 +76,7 @@ export function InstallReview(props: InstallReviewProps) {
     setProblem(undefined);
     props.plugins.gateway.install(props.path, props.review.packageHash).then(
       () => props.onClose(),
-      (error: unknown) => (setBusy(false), setProblem(`Couldn't install ${fileName(props.path)}: ${endSentence(pluginReason(error))}`)),
+      (error: unknown) => (setBusy(false), setProblem(sentence("plugins-install-failed", { file: fileName(props.path), reason: withoutStop(pluginReason(error)) }))),
     );
   };
   const footer = (
@@ -85,13 +88,13 @@ export function InstallReview(props: InstallReviewProps) {
     </>
   );
   return (
-    <Sheet title={`Install ${name()}?`} fromPlugin={name()} isOpen={true} onClose={() => props.onClose()} footer={footer}>
+    <Sheet title={sentence("plugins-install-title", { plugin: name() })} fromPlugin={name()} isOpen={true} onClose={() => props.onClose()} footer={footer}>
       <div class="plugin-sheet-body">
         <About review={props.review} />
         <CapabilityList label="Permissions it asks for" capabilities={capabilities()} />
         <Adds review={props.review} />
         <HighRiskConsent pluginName={name()} capabilities={capabilities()} isUnderstood={isUnderstood()} onChange={setUnderstood} />
-        <Show when={problem()}>{(text) => <InlineAlert severity="danger">{text()}</InlineAlert>}</Show>
+        <Show when={problem()}>{(text) => <InlineAlert severity="danger"><Prose text={text()} /></InlineAlert>}</Show>
       </div>
     </Sheet>
   );

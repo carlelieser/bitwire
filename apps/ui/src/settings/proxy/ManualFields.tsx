@@ -9,6 +9,7 @@ import { ChoiceSetting } from "../EngineFields";
 import { createDraft } from "../draft";
 import type { EngineSettingsStore } from "../engine";
 import { Row } from "../Row";
+import type { Checked } from "../values";
 import { proxyHost, proxyPort } from "./check";
 import type { ProxyState } from "./state";
 
@@ -88,7 +89,7 @@ interface ManualFieldProps<Value> extends FieldProps {
   setting: "proxy.manual.host" | "proxy.manual.port";
   field: "host" | "port";
   current: () => string;
-  check: (text: string) => { value: Value } | { problem: string };
+  check: (text: string) => Checked<Value>;
   inputMode?: "numeric";
 }
 

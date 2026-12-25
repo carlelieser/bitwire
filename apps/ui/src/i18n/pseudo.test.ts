@@ -64,10 +64,13 @@ describe("the test locales", () => {
     expect([..."Saved as a file.", ..."Restart engine"].length * 1.4).toBeLessThanOrEqual([...accented("Saved as a file."), ...accented("Restart engine")].length);
   });
 
-  it("set ar-XB's text right to left, with values in their own direction", () => {
+  it("set ar-XB's text right to left, with values in their own direction and no mark the clean-copy rule forbids", () => {
     const pseudo = createCatalogue({ "ar-XB": [pseudoSource(SOURCE, "ar-XB")], "en-US": [SOURCE] }, { locale: "ar-XB" }, true);
 
-    expect(pseudo.format("saved-as", { file: "report.pdf" })).toBe("\u200f\u202eSaved as \u202c\u200freport.pdf\u200f\u202e.\u202c\u200f");
+    const text = pseudo.format("saved-as", { file: "report.pdf" });
+
+    expect(text).toBe("\u202eSaved as \u202creport.pdf\u202e.\u202c");
+    expect(/[\u200E\u200F\u2066-\u2069]/u.test(text)).toBe(false);
   });
 
   it("hold every en-US message, and stay out of a release build's catalogue", () => {

@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { EngineError } from "../../engine/errors";
 import { person, settle, settleReads } from "../../testing/user";
+import { wholeText } from "../../testing/wholeText";
 import { PluginsProvider } from "../context";
 import { engineGateway } from "../engineGateway";
 import { PluginsSection } from "./PluginsSection";
@@ -179,7 +180,7 @@ describe("the Permissions tab", () => {
 
     expect(screen.getByText("ntfy.sh · Medium risk")).toBeTruthy();
     expect(buttons(/^(Revoke|Allow)/)).toEqual([]);
-    expect(screen.getByText("This Bitwire engine can't change permissions. Update Bitwire, or remove ntfy to take them all away.")).toBeTruthy();
+    expect(screen.getByText(wholeText("This Bitwire engine can't change permissions. Update Bitwire, or remove ntfy to take them all away."))).toBeTruthy();
   });
 
   it("draws the buttons and no such line when grant and revoke are served", async () => {
@@ -187,6 +188,6 @@ describe("the Permissions tab", () => {
     await openTab("Permissions");
 
     expect(buttons(/^Revoke/).length).toBe(1);
-    expect(screen.queryByText(/can't change permissions/)).toBeNull();
+    expect(screen.queryByText(wholeText(/can't change permissions/))).toBeNull();
   });
 });

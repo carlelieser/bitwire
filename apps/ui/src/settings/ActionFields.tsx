@@ -3,7 +3,7 @@
 import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 
 import { reasonOf, refusalOf } from "../engine/errors";
-import { message } from "../i18n";
+import { message, type Words } from "../i18n";
 import { Button, ConfirmDialog } from "../components";
 import type { EngineConnection } from "../engine/session";
 import type { Shell } from "../shell";
@@ -90,7 +90,7 @@ export function DataFolder(props: { shell: Shell; dataDir: string | undefined; l
 
 /** While Start failed shows, here or in the main window, which tells this one, the flow cannot open, so the button says to restart the engine first. */
 export function RunSetup(props: { shell: Shell; connection: EngineConnection; label: string }) {
-  const [problem, setProblem] = createSignal<string>();
+  const [problem, setProblem] = createSignal<Words>();
   const [isRefused, setIsRefused] = createSignal(false);
   onCleanup(props.shell.onSetupRefused?.(() => setIsRefused(true)) ?? (() => undefined));
   // The main window refused it at Start failed, which ends for every window when the engine returns (#433).

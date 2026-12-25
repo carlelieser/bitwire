@@ -11,6 +11,7 @@ import { EngineError } from "../../engine/errors";
 import { plain } from "../../i18n";
 import { answerReads, type FakePlugin, pluginWindow } from "../../testing/pluginWindow";
 import { person, settle, settleReads } from "../../testing/user";
+import { wholeText } from "../../testing/wholeText";
 import { PluginsSection } from "./PluginsSection";
 
 const BIDI = /[\u202A-\u202E\u2066-\u2069]/u;
@@ -60,12 +61,12 @@ describe("a hostile plugin's words in Settings → Plugins", () => {
     expect(screen.getByRole("heading", { name: SHOWN })).toBeTruthy();
     expect(screen.getByRole("tablist", { name: `${SHOWN} tabs` })).toBeTruthy();
     await person().click(screen.getByRole("tab", { name: "About" }));
-    expect([...(screen.getByText(/^License: /).textContent ?? "")]).toHaveLength("License: ".length + 200);
+    expect([...(screen.getByText(wholeText(/^License: /)).textContent ?? "")]).toHaveLength("License: ".length + 200);
     await person().click(screen.getByRole("tab", { name: "Permissions" }));
     await person().click(screen.getByRole("button", { name: "Allow Run programs" }));
     const question = screen.getByRole("alertdialog");
     expect(question.querySelector(".bw-sheet-source")?.textContent).toBe(`From ${SHOWN}`);
-    expect(within(question).getByText(`High risk: ${SHOWN} can then run programs on this computer: sh.`)).toBeTruthy();
+    expect(within(question).getByText(wholeText(`High risk: ${SHOWN} can then run programs on this computer: sh.`))).toBeTruthy();
     await person().keyboard("{Escape}");
     await person().click(screen.getByRole("button", { name: "Uninstall…" }));
     expect(screen.getByRole("alertdialog", { name: `Uninstall ${SHOWN}?` })).toBeTruthy();
