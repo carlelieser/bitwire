@@ -35,6 +35,10 @@ pub struct HelloParams {
     pub client: ClientInfo,
     /// API versions the client speaks.
     pub versions: Vec<u32>,
+    /// The scope asked for. The engine grants the lower of it and the
+    /// scope the token allows; when absent, what the token allows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<Scope>,
 }
 
 impl std::fmt::Debug for HelloParams {
@@ -44,6 +48,7 @@ impl std::fmt::Debug for HelloParams {
             .field("token", &"<redacted>")
             .field("client", &self.client)
             .field("versions", &self.versions)
+            .field("scope", &self.scope)
             .finish()
     }
 }

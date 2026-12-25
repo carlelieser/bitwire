@@ -21,6 +21,8 @@ pub mod keyed;
 pub use example::{BAD, Example, HANGING, MOVED, QUIETING, SLOW, UNSIZED};
 
 pub const TOKEN: &str = "0123456789abcdef";
+/// The capture token, as long as the session token.
+pub const CAPTURE_TOKEN: &str = "fedcba9876543210";
 pub const URL: &str = "https://example.com/file.bin";
 /// Longer than any wait a test sets up. The tests run on paused time, which
 /// moves only once every task waits, so the bound passes only when nothing
@@ -114,6 +116,7 @@ pub async fn boot(protocol: Arc<Example>, storage: Arc<MemoryStorage>, setup: Se
         .expect("engine starts");
     Arc::new(ServerConfig {
         token: TOKEN.into(),
+        capture_token: CAPTURE_TOKEN.into(),
         engine_version: "9.9.9".into(),
         engine,
         events: Arc::new(move || sender.subscribe()),

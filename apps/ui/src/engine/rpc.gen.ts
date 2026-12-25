@@ -2309,6 +2309,11 @@ export type Verification = "verified" | "signed" | "unsigned";
  */
 export interface ApiHelloParams {
   client: ClientInfo;
+  /**
+   * The scope asked for. The engine grants the lower of it and the
+   * scope the token allows; when absent, what the token allows.
+   */
+  scope?: Scope;
   token: string;
   /**
    * API versions the client speaks.

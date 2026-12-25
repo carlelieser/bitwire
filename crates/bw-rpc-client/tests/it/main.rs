@@ -4,4 +4,5 @@
 mod at_once;
 mod backpressure;
 mod client;
+mod hello;
 mod location;

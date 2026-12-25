@@ -8,7 +8,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 
 use bw_core::api::{
-    API_VERSION, ClientInfo, HelloParams, HelloResult, Id, MAX_FRAME_LEN, Request, RpcError, frame_header,
+    API_VERSION, ClientInfo, HelloParams, HelloResult, Id, MAX_FRAME_LEN, Request, RpcError, Scope,
+    frame_header,
 };
 use bw_core::paths::{self, Endpoint};
 
@@ -95,6 +96,12 @@ pub fn read_token(data_dir: &Path) -> io::Result<String> {
     Ok(std::fs::read_to_string(paths::token(data_dir))?.trim().to_owned())
 }
 
+/// Reads the capture token the engine wrote to its data folder, which
+/// allows the `capture` scope alone.
+pub fn read_capture_token(data_dir: &Path) -> io::Result<String> {
+    Ok(std::fs::read_to_string(paths::capture_token(data_dir))?.trim().to_owned())
+}
+
 impl Client {
     pub async fn connect(endpoint: &Endpoint) -> io::Result<Self> {
         Ok(Self::over(transport::connect(endpoint).await?))
@@ -120,10 +127,31 @@ impl Client {
 
     /// Opens the session; required before any other call.
     pub async fn hello(&mut self, token: &str, client: ClientInfo) -> Result<HelloResult, ClientError> {
+        self.open(token, client, None).await
+    }
+
+    /// Opens the session asking for `scope`: the engine grants the lower
+    /// of it and the scope `token` allows.
+    pub async fn hello_scoped(
+        &mut self,
+        token: &str,
+        client: ClientInfo,
+        scope: Scope,
+    ) -> Result<HelloResult, ClientError> {
+        self.open(token, client, Some(scope)).await
+    }
+
+    async fn open(
+        &mut self,
+        token: &str,
+        client: ClientInfo,
+        scope: Option<Scope>,
+    ) -> Result<HelloResult, ClientError> {
         let params = HelloParams {
             token: token.to_owned(),
             client,
             versions: vec![API_VERSION],
+            scope,
         };
         self.request("api.hello", &params).await
     }

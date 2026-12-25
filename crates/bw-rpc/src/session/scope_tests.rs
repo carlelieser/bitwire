@@ -1,6 +1,6 @@
-//! Which scopes may call `job.previewNames`. Every connection is granted
-//! `admin` at `api.hello` until scoped tokens exist, so these drive the
-//! session with each narrower scope directly.
+//! Which scopes may call `job.previewNames`, counts, duplicate checks and
+//! the plugin methods. These set each scope on the session directly; the
+//! integration tests (`capture_scope.rs`) reach scopes through `api.hello`.
 
 use std::sync::Arc;
 
@@ -37,6 +37,7 @@ async fn session(scope: Scope) -> (Session, mpsc::Receiver<Vec<u8>>) {
     let (events, _) = tokio::sync::broadcast::channel(1);
     let config = ServerConfig {
         token: "token".into(),
+        capture_token: "capture-token".into(),
         engine_version: "9.9.9".into(),
         engine,
         events: Arc::new(move || events.subscribe()),

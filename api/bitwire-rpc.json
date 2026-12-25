@@ -5488,6 +5488,21 @@
           }
         },
         {
+          "name": "scope",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Scope"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The scope asked for. The engine grants the lower of it and the\nscope the token allows; when absent, what the token allows."
+          }
+        },
+        {
           "name": "token",
           "required": true,
           "schema": {
