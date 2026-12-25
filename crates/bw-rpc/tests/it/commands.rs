@@ -191,3 +191,29 @@ async fn bad_commands_are_refused_with_their_kind() {
         "a job a command does not fit is skipped"
     );
 }
+
+/// The kind and rule of a refusal of an unspecified address.
+fn unspecified(response: bw_core::api::Response) -> (Option<ErrorKind>, Value) {
+    let refused = kind(&response);
+    let rule = response.error.map(|error| error.data["rule"].clone());
+    (refused, rule.unwrap_or_default())
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_new_link_or_a_probe_to_an_unspecified_address_is_refused() {
+    let mut peer = Peer::ready().await;
+    let expired = failed(&mut peer, OTHER).await;
+    let link = "http://0.0.0.0/file.bin";
+    let expected = (
+        Some(ErrorKind::UnsupportedLocator),
+        json!({ "name": "unspecifiedAddress" }),
+    );
+
+    let refreshed = peer
+        .call("job.refreshSource", json!({ "id": expired, "input": link }))
+        .await;
+    let probed = peer.call("job.probe", json!({ "input": link })).await;
+
+    assert_eq!(unspecified(refreshed), expected, "job.refreshSource");
+    assert_eq!(unspecified(probed), expected, "job.probe");
+}
