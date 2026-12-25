@@ -2,6 +2,7 @@
 
 mod failures;
 mod following;
+mod opening;
 mod pacing;
 mod plugin_text;
 mod plugins;
