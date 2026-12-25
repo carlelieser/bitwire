@@ -160,15 +160,15 @@ pub fn is_safe_above(folder: UnixFolder, user: u32, accounts: &impl Accounts) ->
         && (folder.mode & STICKY != 0 || !lets_others_write_unix(folder, user, accounts))
 }
 
-/// A Unix owner, by uid, that may own what is above the data folder: the
-/// user (`user`, a uid), or root.
+/// A Unix owner, by uid, that may own what is above the data folder, or
+/// `config.toml` (#591): the user (`user`, a uid), or root.
 pub fn is_trusted_owner(uid: u32, user: u32) -> bool {
     uid == ROOT || uid == user
 }
 
-/// A Windows owner, as `S-1-…`, that may own a link above the data folder:
-/// the user (`user`), SYSTEM, or the Administrators group, which may take
-/// any folder's ownership anyway.
+/// A Windows owner, as `S-1-…`, that may own a link above the data folder,
+/// or `config.toml` (#591): the user (`user`), SYSTEM, or the
+/// Administrators group, which may take any folder's ownership anyway.
 pub fn is_trusted_link_owner(owner: &str, user: &str) -> bool {
     const SYSTEM: &str = "S-1-5-18";
     const ADMINISTRATORS: &str = "S-1-5-32-544";
