@@ -1,5 +1,6 @@
 //! Local IPC listeners: a Unix domain socket (`0600`, peer UID checked) or
-//! a Windows named pipe that refuses remote clients.
+//! a Windows named pipe (owner-only, client SID checked) that refuses
+//! remote clients.
 
 use std::future::Future;
 use std::io;
@@ -46,6 +47,8 @@ impl Accept for Listener {
     }
 }
 
+#[cfg(any(windows, test))]
+mod same_user;
 #[cfg(unix)]
 mod unix;
 #[cfg(unix)]

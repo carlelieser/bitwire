@@ -22,6 +22,10 @@ serde_json = "1"
 serde_path_to_error = "0.1"
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "sync", "time"] }
 
+[target.'cfg(windows)'.dependencies]
+# Reads a pipe client's process id; already in the lock through bw-private.
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Pipes"] }
+
 [dev-dependencies]
 async-trait = "0.1"
 bw-testkit.workspace = true
@@ -34,6 +38,10 @@ tokio = { version = "1", features = ["io-util", "macros", "rt-multi-thread", "te
 # Sets the test process's umask, which every mode made at creation passes
 # through; already in the lock, so it adds no crate.
 rustix = { version = "1", features = ["fs", "process"] }
+
+[target.'cfg(windows)'.dev-dependencies]
+# Reads a pipe's access list back.
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Pipes"] }
 
 [lints]
 workspace = true
