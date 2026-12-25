@@ -40,3 +40,11 @@ engine-unknown-outcome = Bitwire lost its connection to the engine before hearin
 
 # $reason (the shell's reason) Without its closing period.
 engine-restart-not-stopped = Bitwire couldn't restart the engine: { $reason }. It's still running.
+
+## Why the engine refused a change: the disk under Bitwire's own data is full. It is the {reason} of the refused change's sentence.
+
+# $volume (volume label) The data folder's volume. No closing period: the sentence it goes in ends it.
+engine-data-folder-full = { $volume }, where Bitwire keeps its data, is full
+# Any other refused change's sentence, as its surface says it, when the disk is full.
+# $reason (why the disk is full, as above) Without its closing period.
+engine-full-refused = { $reason }. Free some space, then try again.

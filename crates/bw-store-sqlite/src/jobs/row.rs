@@ -16,7 +16,7 @@ use crate::codec::{
 };
 use crate::swarm_options;
 
-pub const JOB_COLUMNS: &str = "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision, category, is_category_chosen, is_folder_by_category, error_challenge, completion_seq, ages_from, ageing_at, retry_error_kind";
+pub const JOB_COLUMNS: &str = "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision, category, is_category_chosen, is_folder_by_category, error_challenge, completion_seq, ages_from, ageing_at, retry_error_kind, disk_full_data_folder";
 
 const ID: Column = Column::new("jobs", "id", 0);
 const QUEUE: Column = Column::new("jobs", "queue_id", 1);
@@ -157,10 +157,10 @@ fn error_challenge(row: &Row<'_>) -> rusqlite::Result<Option<AuthChallenge>> {
 }
 
 fn disk_full(row: &Row<'_>) -> rusqlite::Result<Option<DiskFull>> {
-    let volume: Option<String> = row.get(16)?;
+    let volume = row.get::<_, Option<String>>(16)?.map(Label::cut);
     let needed: Option<i64> = row.get(17)?;
-    Ok(volume.map(|volume| DiskFull {
-        volume: Label::cut(volume),
-        needed_bytes: needed.map(from_sql_int),
-    }))
+    if row.get::<_, bool>(32)? {
+        return Ok(Some(DiskFull::data_folder(volume)));
+    }
+    Ok(volume.map(|volume| DiskFull::on(volume, needed.map(from_sql_int))))
 }

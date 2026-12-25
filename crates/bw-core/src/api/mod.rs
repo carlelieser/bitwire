@@ -11,6 +11,7 @@ pub mod engine;
 mod envelope;
 mod error;
 mod error_field;
+mod refused_rule;
 pub mod events;
 mod frame;
 pub mod fs;
@@ -28,11 +29,9 @@ pub mod select;
 pub mod settings;
 
 pub use envelope::{Id, Request, Response, RpcError};
-pub use error::{
-    ConnectionLimit, ErrorCause, ErrorData, ErrorKind, InternalReason, RefusalDetail, RefusedRule,
-    SizeExceeded,
-};
+pub use error::{ConnectionLimit, ErrorCause, ErrorData, ErrorKind, InternalReason, RefusalDetail, SizeExceeded};
 pub use error_field::ErrorField;
+pub use refused_rule::RefusedRule;
 pub use frame::{FrameError, MAX_FRAME_LEN, frame_header, frame_len};
 pub use hello::{
     API_VERSION, ClientInfo, HelloParams, HelloResult, MAX_HELLO_METHODS, SUPPORTED_VERSIONS, Scope,

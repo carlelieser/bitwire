@@ -2,13 +2,10 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::error_field::ErrorField;
+use super::refused_rule::RefusedRule;
 use crate::api::settings::SettingLocked;
-use crate::folder_rule::FolderRule;
 use crate::job::JobErrorKind;
-use crate::limit_rules::LimitRule;
-use crate::locator::LocatorRule;
 use crate::ports::{AuthChallenge, FailureDetail, StorageErrorKind};
-use crate::retention::RetentionRule;
 use crate::search::QueryLimit;
 use crate::setting_rules::AllowedValues;
 use crate::text_bounds::TooLong;
@@ -121,6 +118,11 @@ pub struct ErrorData {
     /// `storage`: what went wrong on disk.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub storage: Option<StorageErrorKind>,
+    /// `storage` `no_space` from Bitwire's own database: the volume of its
+    /// data folder, as `DiskFullView.volume` names one; absent when the
+    /// engine could not tell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub volume: Option<String>,
     /// `invalid_input` and `invalid_params`: the parameter that was refused.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub field: Option<ErrorField>,
@@ -242,6 +244,7 @@ impl ErrorData {
             error: None,
             taken_name: None,
             storage: None,
+            volume: None,
             field: None,
             path: None,
             rule: None,
@@ -276,38 +279,4 @@ pub struct ErrorCause {
     /// How the server asked for a sign-in, for `auth_required`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub challenge: Option<AuthChallenge>,
-}
-
-/// The rule a refused value broke (`data.rule`), told apart by its `name`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(untagged)]
-pub enum RefusedRule {
-    Limit(LimitRule),
-    Retention(RetentionRule),
-    Locator(LocatorRule),
-    Folder(FolderRule),
-}
-
-impl From<FolderRule> for RefusedRule {
-    fn from(rule: FolderRule) -> Self {
-        Self::Folder(rule)
-    }
-}
-
-impl From<LimitRule> for RefusedRule {
-    fn from(rule: LimitRule) -> Self {
-        Self::Limit(rule)
-    }
-}
-
-impl From<LocatorRule> for RefusedRule {
-    fn from(rule: LocatorRule) -> Self {
-        Self::Locator(rule)
-    }
-}
-
-impl From<RetentionRule> for RefusedRule {
-    fn from(rule: RetentionRule) -> Self {
-        Self::Retention(rule)
-    }
 }

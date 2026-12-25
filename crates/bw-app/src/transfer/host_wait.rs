@@ -26,7 +26,7 @@ impl Attempt<'_> {
                 let edit = |job: &mut JobRecord| job.retry_at = Some(retry_at);
                 jobs.update(self.id, edit, Vec::new())
                     .await
-                    .map_err(|_| Halt::Gone)?;
+                    .map_err(crate::halt::gone)?;
             } else {
                 let busy = LogEvent::HostBusy { retry_at: retry_at.0 };
                 let change = Change {
@@ -36,7 +36,7 @@ impl Attempt<'_> {
                     extra: Vec::new(),
                     notes: vec![busy],
                 };
-                jobs.apply_change(self.id, change).await.map_err(|_| Halt::Gone)?;
+                jobs.apply_change(self.id, change).await.map_err(crate::halt::gone)?;
                 is_waiting = true;
             }
             self.until_stopped(clock.sleep(delay)).await?;

@@ -4,6 +4,7 @@ import type { SettingSource, SettingsPatchParams, SettingsView } from "../engine
 import { refuseIfNotAllowed } from "./fakeAllowed";
 import { checkDistinctNames, patchedCategories } from "./fakeCategories";
 import type { EventBus } from "./events";
+import { checkDataFolder } from "./fakeFull";
 import { checkedRetention } from "./fakeHistory";
 import { checkPair, type Held, heldBy, releasePair } from "./fakePairs";
 import { checkedPresets, parsedRate, rateText } from "./fakeLimits";
@@ -82,6 +83,7 @@ export class FakeSettings {
     keys.forEach((key) => this.refuseIfFixed(key));
     Object.entries(params).forEach(([key, value]) => refuseIfNotAllowed(key, value));
     refuseFolder(params["storage.default_dir"]);
+    checkDataFolder(Object.values(params));
     checkProxyPatch(params, this.view);
     checkPair(params, this.view, this.held);
     const released = releasePair(this.view, keys, this.held);

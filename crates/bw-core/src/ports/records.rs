@@ -63,10 +63,31 @@ pub struct QueueRecord {
 /// The volume a job found full and how much more room it needs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DiskFull {
-    pub volume: Label,
+    /// `None` only for the data folder's volume when it cannot be read.
+    pub volume: Option<Label>,
     /// `None` when the job's size is unknown, or the volume had room again
-    /// by the time it was measured.
+    /// by the time it was measured; always `None` for the data folder.
     pub needed_bytes: Option<u64>,
+    /// The store's disk, not the download's.
+    pub is_data_folder: bool,
+}
+
+impl DiskFull {
+    pub fn on(volume: Label, needed_bytes: Option<u64>) -> Self {
+        Self {
+            volume: Some(volume),
+            needed_bytes,
+            is_data_folder: false,
+        }
+    }
+
+    pub fn data_folder(volume: Option<Label>) -> Self {
+        Self {
+            volume,
+            needed_bytes: None,
+            is_data_folder: true,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -222,7 +243,11 @@ impl JobRecord {
             self.failure_message().is_some_and(Bounded::is_cut),
         );
         cut.note(JobText::Mime, self.mime.as_ref().is_some_and(Bounded::is_cut));
-        let volume = self.disk_full.as_ref().is_some_and(|full| full.volume.is_cut());
+        let volume = self
+            .disk_full
+            .as_ref()
+            .and_then(|full| full.volume.as_ref())
+            .is_some_and(Bounded::is_cut);
         cut.note(JobText::DiskFullVolume, volume);
         cut.note(
             JobText::Origin,
@@ -243,8 +268,8 @@ impl JobRecord {
         if let Some(mime) = &mut self.mime {
             mime.mark(cut.contains(JobText::Mime));
         }
-        if let Some(full) = &mut self.disk_full {
-            full.volume.mark(cut.contains(JobText::DiskFullVolume));
+        if let Some(volume) = self.disk_full.as_mut().and_then(|full| full.volume.as_mut()) {
+            volume.mark(cut.contains(JobText::DiskFullVolume));
         }
     }
 }

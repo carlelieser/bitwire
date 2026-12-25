@@ -2208,6 +2208,8 @@ are not updated until scrolled into view.
    | `disk_full` | "{volume} is full. Needs {n} more." | **Resume** |
    | `disk_full`, size unknown or room freed since | "{volume} ran out of space." | **Resume** |
    | `disk_full`, volume unreadable | "The disk ran out of space." | **Resume** |
+   | `disk_full` for the disk under Bitwire's data (`diskFull.dataFolder`); no "Needs {n} more" | "{volume}, where Bitwire keeps its data, is full. Free some space on it." | **Resume** |
+   | `disk_full` for the disk under Bitwire's data, volume unreadable | "The disk where Bitwire keeps its data is full. Free some space on it." | **Resume** |
    | Credential store unavailable (`detail: credentials_unavailable`) | "Bitwire couldn't reach the system keychain. Unlock it, then retry." | **Retry** |
    | Certificate withdrawn (`detail: revoked_certificate`), {host} the link's host | "The certificate of {host} was withdrawn by the authority that issued it, so Bitwire won't connect to it. Try again later, or ask the site's owner." | — (**Retry** stays in the pane's header) |
    | Certificate status unknown (`detail: revocation_unknown`), {host} the link's host | "Bitwire couldn't check whether the certificate of {host} is still valid, so it didn't connect. Check your connection, then try again." | — (**Retry** stays in the pane's header) |

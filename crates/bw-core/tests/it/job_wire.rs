@@ -35,10 +35,7 @@ fn a_full_disk_pause_carries_the_volume_and_the_room_it_needs() {
         resume_step: None,
     };
     let job = JobRecord {
-        disk_full: Some(DiskFull {
-            volume: Label::cut("Backup"),
-            needed_bytes: Some(6),
-        }),
+        disk_full: Some(DiskFull::on(Label::cut("Backup"), Some(6))),
         ..record(paused)
     };
 
@@ -54,10 +51,7 @@ fn a_full_disk_pause_without_a_known_shortfall_names_only_the_volume() {
         resume_step: None,
     };
     let job = JobRecord {
-        disk_full: Some(DiskFull {
-            volume: Label::cut("Backup"),
-            needed_bytes: None,
-        }),
+        disk_full: Some(DiskFull::on(Label::cut("Backup"), None)),
         ..record(paused)
     };
 

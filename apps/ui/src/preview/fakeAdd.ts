@@ -7,6 +7,7 @@ import type { AddEntry, AddInput, AddResult, ChecksumView, ConflictPolicy, JobAd
 import { type CategoryList, checkAddCategories, withCategory } from "./categories";
 import { givenChecksums } from "./fakeChecksums";
 import { hasFile } from "./fakeConflicts";
+import { checkDataFolder } from "./fakeFull";
 import { checkKeychainAdd } from "./fakeKeychain";
 import { pathRefusal } from "./fakePaths";
 import { type Planned, planAdd, withoutLogin } from "./fakeRequest";
@@ -130,6 +131,7 @@ export function addJobs(host: AddHost, params: JobAddParams, conflict: ConflictP
   const placed = (entry: AddEntry): Placement => ({ queue, checksums: checksums.get(entry.input) ?? [], directory: params.options?.directory, isPaused: params.options?.start === "paused" });
   const plans = planAdd(params.inputs, params.options);
   checkKeychainAdd(entries.map((entry) => entry.input));
+  checkDataFolder(entries.map((entry) => entry.input));
   checkDirectory(host, params.options?.directory);
   checkPaths(entries, params.options?.directory);
   const existing = byInput(host.all());

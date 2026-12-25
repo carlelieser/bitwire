@@ -67,11 +67,18 @@ pub(crate) fn protocol_failure(error: ProtocolError) -> Halt {
     }
 }
 
+/// Marks a full store, so the job pauses for the data folder's disk rather
+/// than the download's.
+pub(crate) const STORE_FULL: &str = "storing progress";
+
 pub(crate) fn storage_halt(error: StorageError) -> Halt {
-    if error.kind == StorageErrorKind::NoSpace {
-        return Halt::DiskFull;
+    if error.kind != StorageErrorKind::NoSpace {
+        return Halt::from(storage_failure(&error));
     }
-    Halt::from(storage_failure(&error))
+    if error.operation == STORE_FULL {
+        return Halt::DataFolderFull;
+    }
+    Halt::DiskFull
 }
 
 /// A failure on disk: the reason alone as its message, with what went
@@ -82,14 +89,23 @@ fn storage_failure(error: &StorageError) -> AdapterFailure {
 }
 
 pub(crate) fn state_failure(error: bw_core::ports::StateError) -> Halt {
-    app_failure(AppError::State(error))
+    app_failure(AppError::from(error))
 }
 
 pub(crate) fn app_failure(error: AppError) -> Halt {
     match error {
         AppError::UnknownJob(_) | AppError::NotAllowed { .. } => Halt::Gone,
+        AppError::DataFolderFull { .. } => Halt::DataFolderFull,
         AppError::Credentials(failure) => Halt::from(failure),
         other => Halt::from(app_storage_failure(other)),
+    }
+}
+
+/// A full store still pauses the job; any other error means it moved on.
+pub(crate) fn gone(error: AppError) -> Halt {
+    match error {
+        AppError::DataFolderFull { .. } => Halt::DataFolderFull,
+        _ => Halt::Gone,
     }
 }
 

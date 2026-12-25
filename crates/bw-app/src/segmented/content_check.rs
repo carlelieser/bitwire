@@ -181,7 +181,7 @@ async fn overreached(
         .jobs
         .update(fetch.job, keep, Vec::new())
         .await
-        .map_err(|_| Halt::Gone)?;
+        .map_err(crate::halt::gone)?;
     fetch.range_checks.ignore();
     Ok(Opened::Read(None))
 }

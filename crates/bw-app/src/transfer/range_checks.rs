@@ -34,6 +34,6 @@ impl Attempt<'_> {
         jobs.update(self.id, keep, Vec::new())
             .await
             .map(drop)
-            .map_err(|_| Halt::Gone)
+            .map_err(crate::halt::gone)
     }
 }

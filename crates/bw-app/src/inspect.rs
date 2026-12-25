@@ -24,13 +24,17 @@ impl Engine {
 
     /// Every job, by position.
     pub async fn jobs(&self) -> Result<Vec<JobRecord>, AppError> {
-        Ok(self.core.shared.jobs.state.jobs(None).await?)
+        let jobs = &self.core.shared.jobs;
+        Ok(jobs.overlaid(jobs.state.jobs(None).await?))
     }
 
     /// A page of the jobs `query` matches, in its order, and without a
     /// cursor its filter's total, read together (FEATURES F-3.4).
     pub async fn list_jobs(&self, query: &JobQuery) -> Result<JobPage<JobRecord>, AppError> {
-        Ok(self.core.shared.jobs.state.list_jobs(query).await?)
+        let jobs = &self.core.shared.jobs;
+        let mut page = jobs.state.list_jobs(query).await?;
+        page.items = jobs.overlaid(page.items);
+        Ok(page)
     }
 
     /// As [`list_jobs`](Self::list_jobs), each job as its id and the key it

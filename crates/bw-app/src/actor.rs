@@ -33,6 +33,8 @@ pub(crate) enum Halt {
         has_progressed: bool,
     },
     DiskFull,
+    /// The store's disk is full, not the download's.
+    DataFolderFull,
     NeedsInput,
     /// A checksum mismatch dropped the bytes; the download starts over at once.
     Restart,
@@ -66,6 +68,7 @@ pub(crate) async fn run(shared: &Shared, id: JobId, mut stop: watch::Receiver<Op
             Halt::Stopped(_) | Halt::Gone => return,
             Halt::Restart => continue,
             Halt::DiskFull => return disk_full::pause(shared, id).await,
+            Halt::DataFolderFull => return disk_full::pause_for_store(shared, id).await,
             Halt::NeedsInput => return settle(shared, id, Event::Pause(PauseReason::InputRequired)).await,
             Halt::Failure {
                 failure,
@@ -93,13 +96,21 @@ pub(crate) async fn run(shared: &Shared, id: JobId, mut stop: watch::Receiver<Op
 /// moved the job on, and that command's state stands.
 async fn settle(shared: &Shared, id: JobId, event: Event) {
     let outcome = shared.jobs.apply(id, event, "job actor").await;
-    drop(outcome);
+    unless_store_full(shared, id, outcome).await;
 }
 
 /// Fails the job with `failure`; refusal means a command already moved
 /// the job on, and that command's state stands.
 async fn fail(shared: &Shared, id: JobId, failure: AdapterFailure) {
-    drop(record_failure(&shared.jobs, id, failure).await);
+    let outcome = record_failure(&shared.jobs, id, failure).await;
+    unless_store_full(shared, id, outcome).await;
+}
+
+/// So a job never stays Running when the store had no room for its change.
+async fn unless_store_full(shared: &Shared, id: JobId, outcome: Result<JobRecord, AppError>) {
+    if let Err(AppError::DataFolderFull { .. }) = outcome {
+        disk_full::pause_for_store(shared, id).await;
+    }
 }
 
 /// Fails the job with `failure`, keeping its message and detail for the
@@ -133,7 +144,7 @@ async fn wait_for_network(attempt: &mut Attempt<'_>) -> bool {
         extra: Vec::new(),
         notes: vec![LogEvent::Offline],
     };
-    if jobs.apply_change(attempt.id, change).await.is_err() {
+    if !waits(attempt, jobs.apply_change(attempt.id, change).await).await {
         return false;
     }
     let net_env = &*attempt.shared.net_env;
@@ -142,7 +153,24 @@ async fn wait_for_network(attempt: &mut Attempt<'_>) -> bool {
         _ = stopped(attempt.stop) => return false,
         () = until_online(net_env, &*jobs.clock) => {}
     }
-    attempt.start_again(Event::WaitEnded, "network up").await.is_ok()
+    resumed(attempt, "network up").await
+}
+
+async fn waits(attempt: &Attempt<'_>, outcome: Result<JobRecord, AppError>) -> bool {
+    let is_waiting = outcome.is_ok();
+    unless_store_full(attempt.shared, attempt.id, outcome).await;
+    is_waiting
+}
+
+async fn resumed(attempt: &mut Attempt<'_>, command: &'static str) -> bool {
+    match attempt.start_again(Event::WaitEnded, command).await {
+        Ok(()) => true,
+        Err(Halt::DataFolderFull) => {
+            disk_full::pause_for_store(attempt.shared, attempt.id).await;
+            false
+        }
+        Err(_) => false,
+    }
 }
 
 async fn until_online(net_env: &dyn NetEnvPort, clock: &dyn ClockPort) {
@@ -172,7 +200,7 @@ async fn wait(attempt: &mut Attempt<'_>, delay: Duration, failure: AdapterFailur
         extra: Vec::new(),
         notes: vec![retrying],
     };
-    if jobs.apply_change(attempt.id, change).await.is_err() {
+    if !waits(attempt, jobs.apply_change(attempt.id, change).await).await {
         return false;
     }
     tokio::select! {
@@ -180,5 +208,5 @@ async fn wait(attempt: &mut Attempt<'_>, delay: Duration, failure: AdapterFailur
         _ = stopped(attempt.stop) => return false,
         () = jobs.clock.sleep(delay) => {}
     }
-    attempt.start_again(Event::WaitEnded, "job actor").await.is_ok()
+    resumed(attempt, "job actor").await
 }

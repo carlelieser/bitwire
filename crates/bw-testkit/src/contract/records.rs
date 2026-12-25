@@ -133,16 +133,19 @@ async fn detail_fields_read_back(state: &dyn StatePort) {
 }
 
 async fn a_shortfall_reads_back(state: &dyn StatePort) {
-    for needed_bytes in [Some(1 << 40), None] {
+    let fulls = [
+        DiskFull::on(Label::cut("Backup"), Some(1 << 40)),
+        DiskFull::on(Label::cut("Backup"), None),
+        DiskFull::data_folder(Some(Label::cut("Macintosh HD"))),
+        DiskFull::data_folder(None),
+    ];
+    for full in fulls {
         let mut paused = job(31, MAIN, "paused.iso", "https://example.com/paused.iso");
         paused.state = State::Paused {
             reason: PauseReason::DiskFull,
             resume_step: None,
         };
-        paused.disk_full = Some(DiskFull {
-            volume: Label::cut("Backup"),
-            needed_bytes,
-        });
+        paused.disk_full = Some(full);
         commit(state, vec![StateWrite::put_job(paused.clone())]).await;
 
         let stored = state.job(paused.id).await.expect("job");

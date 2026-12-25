@@ -140,6 +140,7 @@ pub fn state_error(error: rusqlite::Error) -> StateError {
             StateErrorKind::Corrupt
         }
         error if path_text::is_path_not_unicode(error) => StateErrorKind::PathNotUnicode,
+        error if error.sqlite_error_code() == Some(rusqlite::ErrorCode::DiskFull) => StateErrorKind::NoSpace,
         _ => StateErrorKind::Io,
     };
     let message = match &error {

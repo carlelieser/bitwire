@@ -28,6 +28,10 @@ impl StatePort for SqliteStore {
         Ok(Committed { checkpoint })
     }
 
+    fn folder(&self) -> Option<std::path::PathBuf> {
+        self.path.as_deref()?.parent().map(std::path::Path::to_path_buf)
+    }
+
     async fn queues(&self) -> Result<Vec<QueueRecord>, StateError> {
         self.run(queries::queues).await
     }

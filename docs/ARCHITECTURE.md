@@ -1717,13 +1717,14 @@ implementations where available.
   reports what happened to its checkpoint:
   `Checkpoint::{NotNeeded, Done, Busy, Failed(kind)}`, as a field of the
   commit's success value. The store's `rusqlite` error kind is mapped to a
-  `StorageErrorKind`, with no path and no SQL: `io` for SQLite's
-  `SQLITE_IOERR*` and `SQLITE_FULL`, as a failing disk is a distinct case
-  worth telling apart, `permission_denied` for a refused or read-only
-  file, and `other` for anything else, corruption included. A commit
-  that erases nothing reports `NotNeeded`, sets no mark and runs no
+  `StorageErrorKind`, with no path and no SQL: `no_space` for SQLite's
+  `SQLITE_FULL`, `io` for `SQLITE_IOERR*`, as a failing disk is a
+  distinct case worth telling apart, `permission_denied` for a refused or
+  read-only file, and `other` for anything else, corruption included. A
+  commit that erases nothing reports `NotNeeded`, sets no mark and runs no
   checkpoint. The engine logs `Failed` once, as
-  `store_checkpoint_failed {kind}`, so a SQLite I/O error logs
+  `store_checkpoint_failed {kind}`, so a full disk logs
+  `store_checkpoint_failed {kind: no_space}` and a SQLite I/O error logs
   `store_checkpoint_failed {kind: io}`. `Busy` is not logged; it is normal and
   the retry handles it. The store never clears the mark. Only the engine's
   scrub does: a truncate after a deletion empties the WAL, but the
@@ -1752,6 +1753,29 @@ implementations where available.
   without, release build, macOS, 200 removals) and about 0.2 ms to a
   `job.update` commit that replaces one (0.29–0.34 ms against
   0.11–0.12 ms without, same conditions, 200 updates).
+- A store write that meets `SQLITE_FULL` is `StateErrorKind::NoSpace`
+  (#634); `SQLITE_IOERR*` stays `Io`, and a checkpoint that meets either
+  is only logged, as above. The engine names a full disk under the store
+  by the volume of the store's folder (`StatePort::folder`, asked of the
+  storage port), absent when it can't be read. A job's write the store
+  has no room for (its progress, a change of state, a retry's wait)
+  pauses it with `disk_full` and `DiskFull { volume, needed_bytes: None,
+  is_data_folder: true }`, stored as `jobs.disk_full_data_folder`; the
+  wire's `DiskFullView.dataFolder` is set for it alone, and it never
+  says the room needed. When the pause's own write has no room either,
+  the job is held paused in memory with no transfer: the engine keeps
+  the latest state per job (a newer one replaces an earlier), reads and
+  schedules each held job as it is held, and writes the held states
+  first, in the order they were made, ahead of the next write that
+  finds room. Resume is the person's, as for any `disk_full` pause. The
+  engine never stops, and a job never stays running. A restart applies
+  the last stored state, so a job held while running is queued again
+  ([§7.3](#73-resume-and-validation)). Shutdown tries the held states
+  once and logs `store_pending_lost {count}` when it can't. A person's
+  call that meets a full store is refused as `storage` `no_space`, with
+  `data.volume` naming the data folder's volume when it was read, and
+  nothing changes in memory; a read that meets it is refused the same,
+  without the volume.
 - Migrations embedded and versioned (`refinery`), forward-only, run in a
   transaction at startup. Before migrating, the engine writes
   `bitwire.db.pre-<schema>` with `VACUUM INTO` and keeps the two newest.
@@ -3452,7 +3476,7 @@ the frame limit (§9.2).
 | 1103 | `duplicate`           | Input matches an existing job (`data.jobId`)         |
 | 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`, `revoked_certificate`, `revocation_unknown`, or a sign-in's, with `data.error.challenge`, as on a failed job); a refused request option, connection limit, or conflict policy (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `credentials`, `maxConnections`, `conflict`, for `job.add` also `answers` and `stepOptions` (a plugin's values, [PLUGINS §7.5](PLUGINS.md#75-client-contract)), and for `job.refreshSource` also `answers`; `data.path`, where it is in the params, or the saved option's name); a setting a variable, a flag, or the managed policy fixes (`data.locked`: `{ key, layer }`, the layer being `environment`, `flag`, or `policy`); a setting that does not fit the other of its pair (`data.pair`: `{ keys, other: { key, value, source } }`, `other` being the key not written, or the second of `keys` when both are, with its value and `source`, a setting source as in `settings.get`; the message reads `{key} must not exceed {key} ({value} from your settings)`, the source being `your settings`, `the default`, `config.toml`, or the variable, flag, or policy); a refused speed limit (`data.field`: `download`, `downloadLimit` (a queue's or a job's; a job's also has `data.path`), `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`); a refused `history.retention` (`data.field`: `history.retention`; `data.rule`: `{ name: "notARetention" }`, `{ name: "notACount" }`, or `{ name: "tooLarge" }` / `{ name: "tooSmall" }` with `range: { unit, min, max }`, `unit` being `days` or `items`); a refused category (`data.field`: `category`, `categories.builtin`, `categories.user`; `data.path`, where it is: `options.category`, `inputs[1].category`, `category`, `filter.category`, `categories.user[2].name`); a refused value of any other setting whose rule is a choice or a range (`data.path`: the key, such as `connections.per_job`; `data.allowed`: `{ name: "oneOf", values }`, `{ name: "wholeNumber", min, max }`, `{ name: "size", min, max }` in bytes, or `{ name: "duration", min, max }` in milliseconds); a link or folder longer than a job's may be, or a link whose host is longer than any name can be (`data.field`: `input`, `directory`, or `host`; `data.path`, where it is: `inputs[3]`, `inputs[3].input`, `options.directory`, `input`, `directory`; `data.size`: `{ bytes, maxBytes }`; §9.2); a refused folder, from the engine's own check on the system it runs on (`data.field`: `directory` for the add's, a queue's, or a job's folder, `storage.default_dir` for the download folder, `categories.builtin` or `categories.user` for a category's, with `data.path` as for any category; `data.rule`: `{ name: "notAbsolute" }`, `{ name: "notFound" }`, `{ name: "notADirectory" }`, or `{ name: "notWritable" }`; a client words it from the rule alone, never from the message; a folder too long stays `data.size`; `backupDisk` and `notPrivateCapable` join the rules when the engine refuses for them); a folder inside a torrent's tree (`data.field`: `directory`, with `data.jobId` naming the torrent; `data.path`: `options.directory`, or `inputs[1]` for a row whose category chose its folder, as for a folder too long) |
 | 1201 | `unsupported_locator` | No adapter handles the input; or its host is an unspecified address (`0.0.0.0`, `::`, `::ffff:0.0.0.0`), which names no host (`data.rule` `{ "name": "unspecifiedAddress" }`, §12.3); or it names, or could reach, a file on another machine: a UNC path in either slash, any device or NT object path other than a verbatim one on a local drive's root, `\\?\X:\` with backslashes and no `.` or `..` segment (so `\\.\`, `//?/`, `\??\`, `\\?\UNC\` and `\\?\GLOBALROOT\` are refused), a `file:` URL with a host other than `localhost` or one the URL parser refuses (a port or a login), or a path on a drive the system does not call local, a mapped network drive or one it cannot place (`data.rule` `{ "name": "networkPath" }`, `data.path` the link's place in the params; refused by every call that takes a link before anything opens it, #464); or a download folder on another machine, by the same check, named by a connection other than `admin` (`job.add` and `job.previewNames` at `options.directory`, `job.update`, `queue.create` and `queue.update` at `directory`, rule `networkPath`). Only an `admin` connection, the app's own window or the CLI, may choose such a folder, and settings and queues keep theirs; a folder a file or page supplies reaches the engine only through such a call, and a plugin names none (its `add-job` is refused), #511. `fs.freeSpace` never measures such a folder: it answers `{ "freeBytes": null, "reason": "networkPath" }` without opening anything. A saved job whose link the check refuses, as a row stored before #464 can hold, fails as the engine starts, and again whenever it runs, as `no_source` / `network_path`, never opened (#511) |
-| 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `is_folder`, `not_a_directory`, `unknown_part`, `other`); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the store holds the key in a form it cannot hand back, such as two matching entries or one that is not text, or the key is malformed); a database that fails while the key is looked up is `internal` |
+| 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `is_folder`, `not_a_directory`, `unknown_part`, `part_linked`, `not_empty`, `io`, `other`; the store names SQLite's `SQLITE_FULL` `no_space` and `SQLITE_IOERR*` `io`; a change the store has no room for is `no_space` with `data.volume`, the data folder's volume, when it was read); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the store holds the key in a form it cannot hand back, such as two matching entries or one that is not text, or the key is malformed); a database that fails while the key is looked up is `internal` |
 | 1401 | `plugin`              | Plugin fault, rejected package, or a refusal of the plugin's own (`on-settings-changed`, `on-action`, or `ui.options` returning an error; the plugin's words are `message`, `data.pluginId` names it) |
 | 1402 | `capability_denied`   | Plugin lacks a required capability                   |
 | 1501 | `busy`                | Engine is shutting down or migrating                 |

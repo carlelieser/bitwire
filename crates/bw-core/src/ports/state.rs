@@ -26,6 +26,11 @@ pub trait StatePort: Send + Sync {
     /// checkpoint that follows one erasing a sealed request context.
     async fn commit(&self, writes: Vec<StateWrite>) -> Result<Committed, StateError>;
 
+    /// `None` for a store kept in memory.
+    fn folder(&self) -> Option<std::path::PathBuf> {
+        None
+    }
+
     /// Every queue, by position, then oldest first.
     async fn queues(&self) -> Result<Vec<QueueRecord>, StateError>;
 
