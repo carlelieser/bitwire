@@ -10,6 +10,7 @@ pub mod add;
 pub mod call_failure;
 pub mod clipboard;
 mod complaint;
+pub mod crash_reports;
 mod data_folder;
 pub mod job_file;
 mod launch;
@@ -140,7 +141,10 @@ pub fn run() {
     if is_handed_over(&context.config().identifier, &given) {
         return;
     }
-    let builder = with_commands(with_state(tauri::Builder::default()))
+    // A panic on this path, the event loop's, ends the app.
+    let _main = bw_crash::fatal_here();
+    let keeping = crash_reports::install();
+    let builder = with_commands(with_state(tauri::Builder::default().manage(keeping)))
         // First, so a second start ends before it does anything else.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _| {
             launch::on_second_start(app, argv);
@@ -148,7 +152,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .setup(on_setup)
+        .setup(start_services)
         .on_window_event(window::on_window_event)
         .on_page_load(|webview, payload| {
             tray::plugins::on_page_load(webview.app_handle(), webview.label(), payload.event());
@@ -167,9 +171,9 @@ pub fn run() {
         .run(on_run_event);
 }
 
-/// What the app starts once its windows exist: the start's own links and
-/// files first, then the shell's services.
-fn on_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+/// Starts what runs beside the windows, once the app is set up: the start's
+/// own links and files first, then the shell's services.
+fn start_services(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     launch::on_first_start(app.handle(), &start_arguments());
     update::start(app.handle());
     notify::start(app.handle());
@@ -208,10 +212,12 @@ fn on_menu_event<R: Runtime>(app: &AppHandle<R>, event: tauri::menu::MenuEvent) 
 }
 
 /// What the shell does as the run goes: on quitting, removes the
-/// notifications no later run can answer.
+/// notifications no later run can answer, and prunes the crash reports as
+/// a finished run's.
 pub fn on_run_event<R: Runtime>(app: &AppHandle<R>, event: RunEvent) {
     if let RunEvent::Exit = event {
         notify::stop(app);
+        bw_crash::end_runs();
     }
     #[cfg(target_os = "macos")]
     on_macos_event(app, &event);

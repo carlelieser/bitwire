@@ -232,7 +232,7 @@ async fn a_valid_config_file_is_still_read_by_a_normal_start() {
         .expect("starts");
 
     assert_eq!(
-        client.settings_get().await.expect("settings").connections_per_job,
+        client.settings_get().await.expect("settings").connections.per_job,
         3
     );
     link::stop(&data_dir).await.expect("stop");
@@ -255,7 +255,7 @@ async fn the_engine_reads_the_file_in_the_config_folder_the_shell_names() {
     let (mut client, _info) = link::open(&folders, &engine).await.expect("starts");
 
     let settings = client.settings_get().await.expect("settings");
-    assert_eq!(settings.connections_per_job, 3);
+    assert_eq!(settings.connections.per_job, 3);
     link::stop(&folders.data).await.expect("stop");
 }
 

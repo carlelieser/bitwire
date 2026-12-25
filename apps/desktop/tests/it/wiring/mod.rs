@@ -16,9 +16,9 @@ use std::sync::Arc;
 
 use bitwire_desktop::notify::content::{Answer, Effect, Kind, Response, Switches};
 use bitwire_desktop::session;
-use bitwire_desktop::{clipboard, notify, on_run_event};
+use bitwire_desktop::{clipboard, crash_reports, notify, on_run_event};
 use serde_json::json;
-use support::{FakeDesk, app, connect, engine, engine_events, told_of};
+use support::{FakeDesk, app, connect, engine, engine_events, engine_with, told_of};
 use tauri::{Manager, RunEvent};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -91,6 +91,38 @@ async fn the_clipboard_monitor_follows_the_engines_settings_once_connected() {
 
     let watching = app.state::<clipboard::Watching>().current();
     assert_eq!(watching, Some(vec!["iso".to_owned()]));
+    running.engine.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_crash_report_hook_follows_the_engines_settings_once_connected() {
+    let running = engine().await;
+    let desk = Arc::new(FakeDesk::default());
+    let app = app(&desk, &running.data_dir);
+    let mut events = engine_events(&app);
+    connect(&app).await;
+
+    let patch = json!({ "telemetry.crash_reports": true });
+    session::request(app.handle(), "settings.patch", patch)
+        .await
+        .expect("patched");
+    told_of(&mut events, |event| event["method"] == "settings.changed").await;
+
+    assert!(app.state::<crash_reports::Keeping>().is_on());
+    running.engine.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_crash_report_hook_follows_a_setting_already_on_when_it_connects() {
+    let running = engine_with(&[("telemetry.crash_reports", "true")]).await;
+    let desk = Arc::new(FakeDesk::default());
+    let app = app(&desk, &running.data_dir);
+
+    connect(&app).await;
+    let learned = session::settings_learned(app.handle()).await;
+
+    assert!(learned, "connecting started no settings read");
+    assert!(app.state::<crash_reports::Keeping>().is_on());
     running.engine.shutdown().await;
 }
 

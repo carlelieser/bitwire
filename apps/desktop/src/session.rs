@@ -11,16 +11,19 @@ use tokio::sync::{Mutex, MutexGuard};
 
 use crate::call_failure::CallFailure;
 use crate::link::{self, EngineInfo, Failure, Folders};
-use crate::logged;
 use crate::tray::{self, Tray, face::Link};
 use crate::update;
-use crate::{clipboard, notify, settings_file};
+use crate::{clipboard, crash_reports, notify, settings_file};
 
 mod calls;
+mod learning;
 mod slot;
 
 pub use calls::{call, request, settings};
+pub use learning::settings_learned;
 pub use slot::{OnClient, Slot};
+
+use learning::learn_settings;
 
 /// Each engine notification, as `{ method, params }`.
 const ENGINE_EVENT: &str = "engine-event";
@@ -61,6 +64,9 @@ struct Session {
     events: JoinHandle<()>,
     /// Keeps the tray current.
     tray: JoinHandle<()>,
+    /// The settings read connecting started, until [`settings_learned`]
+    /// takes it.
+    learning: Option<JoinHandle<()>>,
 }
 
 impl OnClient for Session {
@@ -73,6 +79,9 @@ impl Drop for Session {
     fn drop(&mut self) {
         self.events.abort();
         self.tray.abort();
+        if let Some(learning) = &self.learning {
+            learning.abort();
+        }
     }
 }
 
@@ -251,23 +260,12 @@ async fn open<R: Runtime>(
         info: info.clone(),
         events: tauri::async_runtime::spawn(forward(app.clone(), events)),
         tray: tauri::async_runtime::spawn(tray::follow(app.clone(), data_dir)),
+        // It asks once this session is in its slot.
+        learning: Some(tauri::async_runtime::spawn(learn_settings(app.clone()))),
     });
     announce(app, Change::Connected { info: info.clone() });
-    tauri::async_runtime::spawn(learn_settings(app.clone()));
     notify::on_engine_connected(app);
     Ok(info)
-}
-
-/// The settings the shell itself follows; `settings.changed` keeps them current.
-async fn learn_settings<R: Runtime>(app: AppHandle<R>) {
-    let asked_after = app.state::<clipboard::Watching>().changes();
-    match settings(&app).await {
-        Ok(view) => app
-            .state::<clipboard::Watching>()
-            .learned(clipboard::watched_of(&view), asked_after),
-        // By its kind: its text is for a person and can quote the engine's.
-        Err(failure) => logged::failed("can't read the engine's settings", logged::Why::from(&failure)),
-    }
 }
 
 /// Passes on notifications until the engine is gone, then ends the session.
@@ -277,6 +275,7 @@ async fn forward<R: Runtime>(app: AppHandle<R>, events: Client) {
     link::forward(events, move |notification| {
         notify::on_engine_event(&windows, &notification);
         clipboard::on_engine_event(&windows, &notification);
+        crash_reports::on_engine_event(&windows, &notification);
         drop(windows.emit(ENGINE_EVENT, notification));
     })
     .await;

@@ -25,6 +25,8 @@ const NAMED: &[(&str, Layer)] = &[
     ("bw-app", Layer::App),
     ("bw-rpc", Layer::Api),
     ("bw-rpc-client", Layer::Client),
+    // Shared by the three processes that write crash reports, as the client is.
+    ("bw-crash", Layer::Client),
     ("bw-testkit", Layer::TestSupport),
     ("bw-engine", Layer::Composition),
     ("bw-plugin-host", Layer::Adapter),
