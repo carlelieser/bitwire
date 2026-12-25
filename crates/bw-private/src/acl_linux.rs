@@ -1,7 +1,10 @@
 //! Linux POSIX access lists, read from and removed as the extended
 //! attributes `system.posix_acl_access` and `system.posix_acl_default`
 //! through libc (A-167). No rule lives here: [`crate::acl`] decides.
-#![allow(unsafe_code, reason = "getxattr and removexattr have no safe binding in the lock")]
+#![allow(
+    unsafe_code,
+    reason = "getxattr and removexattr have no safe binding in the lock"
+)]
 
 use std::ffi::{CStr, CString};
 use std::io;

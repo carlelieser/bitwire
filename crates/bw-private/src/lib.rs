@@ -39,15 +39,17 @@ use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
 
-pub use acl::{AclEntry, Principal, acl_lets_others_change, is_extended_posix, parse_acl_text, posix_base_mode};
-pub use client::{FileRefusal, FileStat, decide_file, read_private};
-pub use config::{ConfigFolder, ConfigPart, ConfigState, ensure_config_private};
+pub use acl::{
+    AclEntry, Principal, acl_lets_others_change, is_extended_posix, parse_acl_text, posix_base_mode,
+};
 pub use check::{
     Account, Accounts, Found, Group, Owner, ROOT, UnixFolder, Verdict, decide, is_owner_only_list,
     is_owner_only_mode, is_private_group, is_safe_above, is_trusted_link_owner, is_trusted_owner,
     lets_others_write_list, lets_others_write_unix, trusted_sids,
 };
 pub use checked::CheckedFolder;
+pub use client::{FileRefusal, FileStat, decide_file, read_private};
+pub use config::{ConfigFolder, ConfigPart, ConfigState, ensure_config_private};
 pub use entries::{Access, Entry, Object, OwnerOnly, Trustee, UserSid, owner_only_entries};
 pub use long_path::{NotAbsolute, verbatim};
 #[cfg(unix)]

@@ -142,9 +142,7 @@ impl Running {
     pub async fn settings_get(&self) -> serde_json::Value {
         let data = self.data_dir();
         let endpoint = bw_rpc_client::location::endpoint(&data).expect("the record read");
-        let mut client = bw_rpc_client::Client::connect(&endpoint)
-            .await
-            .expect("connect");
+        let mut client = bw_rpc_client::Client::connect(&endpoint).await.expect("connect");
         let token = bw_rpc_client::read_token(&data).expect("token");
         let me = bw_core::api::ClientInfo {
             name: "test".into(),

@@ -25,7 +25,11 @@ fn a_settings_file_others_can_write_refuses_the_start_with_no_path_on_a_pipe() {
     let refused = exit::Refused::read(&stderr).0.expect("a marked refusal first");
     assert_eq!(
         (refused.kind, refused.target, refused.part),
-        (Some(Refusal::OthersCanChange), Some(Target::Config), Some(Part::File))
+        (
+            Some(Refusal::OthersCanChange),
+            Some(Target::Config),
+            Some(Part::File)
+        )
     );
     assert!(!stderr.contains(&dir.path().display().to_string()), "{stderr}");
     let mode = std::fs::metadata(&file).expect("metadata").permissions().mode() & 0o777;

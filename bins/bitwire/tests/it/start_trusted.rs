@@ -21,12 +21,15 @@ async fn get_paused<L: bitwire::Launch>(data_dir: &std::path::Path, start: bitwi
 /// An engine that refused its settings file's `part` as `bitwired` says
 /// it on a pipe.
 fn refused_settings(part: Part) -> Scripted {
-    let said = format!("{}\n", Refused::config(part, "other people on this computer can change it").line());
-    assert!(!said.contains('/') && !said.contains('\\'), "a path on a pipe: {said}");
-    Scripted::Ends(bitwire::Exited {
-        code: Some(83),
-        said,
-    })
+    let said = format!(
+        "{}\n",
+        Refused::config(part, "other people on this computer can change it").line()
+    );
+    assert!(
+        !said.contains('/') && !said.contains('\\'),
+        "a path on a pipe: {said}"
+    );
+    Scripted::Ends(bitwire::Exited { code: Some(83), said })
 }
 
 #[tokio::test(start_paused = true)]

@@ -22,5 +22,8 @@ fn a_relative_data_folder_variable_or_flag_is_read_against_the_working_folder() 
     let working = std::env::current_dir().expect("working folder");
     assert!(found.data().is_absolute(), "{}", found.data().display());
     assert_eq!(found.data(), working.join("moved"));
-    assert_eq!((named.data(), named.config()), (&*working.join("named"), &*working.join("named")));
+    assert_eq!(
+        (named.data(), named.config()),
+        (&*working.join("named"), &*working.join("named"))
+    );
 }

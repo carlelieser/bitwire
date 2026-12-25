@@ -22,13 +22,13 @@ mod trust;
 
 pub use events::Event;
 pub use peer::{Connection, PeerCheck, ThisUser};
-pub use trust::Distrust;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt, WriteHalf};
 use tokio::sync::{Mutex, mpsc};
 use tokio::task::JoinHandle;
+pub use trust::Distrust;
 
 use inbox::Inbox;
 

@@ -55,7 +55,12 @@ impl Distrust {
     /// A refused folder as the engine would mark it, for the sentence
     /// `bw_core::exit` words it in; none for any other distrust.
     pub fn marked(&self) -> Option<Refused> {
-        let Self::Folder { refusal, reason, depth } = self else {
+        let Self::Folder {
+            refusal,
+            reason,
+            depth,
+        } = self
+        else {
             return None;
         };
         Some(Refused {
@@ -68,8 +73,14 @@ impl Distrust {
 impl fmt::Display for Distrust {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Folder { reason, .. } => write!(formatter, "the data folder is refused ({}): {reason}", self.kind()),
-            Self::EngineNotYours { .. } => formatter.write_str("the engine's program belongs to another user"),
+            Self::Folder { reason, .. } => write!(
+                formatter,
+                "the data folder is refused ({}): {reason}",
+                self.kind()
+            ),
+            Self::EngineNotYours { .. } => {
+                formatter.write_str("the engine's program belongs to another user")
+            }
         }
     }
 }
@@ -114,7 +125,11 @@ fn walk_distrust(walked: Walked) -> Distrust {
             None,
         ),
     };
-    Distrust::Folder { refusal, reason, depth }
+    Distrust::Folder {
+        refusal,
+        reason,
+        depth,
+    }
 }
 
 const FOREIGN: &str = "it belongs to another user of this computer";

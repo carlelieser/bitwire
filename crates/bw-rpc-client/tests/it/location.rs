@@ -23,7 +23,10 @@ async fn a_record_nothing_listens_on_gives_way_to_the_computed_endpoint() {
     let connected = location::connect(&data).await;
 
     assert!(connected.is_ok(), "{:?}", connected.err());
-    assert_eq!(location::endpoints(&data).expect("the record read"), vec![stale, computed.clone()]);
+    assert_eq!(
+        location::endpoints(&data).expect("the record read"),
+        vec![stale, computed.clone()]
+    );
     drop(listener);
     std::fs::remove_file(socket).expect("remove socket");
 }

@@ -18,7 +18,16 @@ fn a_data_folder_with_an_extended_access_list_has_it_removed_and_starts() {
 
     let made = ensure_dir_with(&fake, &path);
 
-    assert!(matches!(made, Ok(Ensured { folder: Folder::Repaired, .. })), "{made:?}");
+    assert!(
+        matches!(
+            made,
+            Ok(Ensured {
+                folder: Folder::Repaired,
+                ..
+            })
+        ),
+        "{made:?}"
+    );
     assert!(!fake.has_extended.get(), "the list is still there");
 }
 
@@ -42,7 +51,16 @@ fn a_folder_made_with_a_list_from_the_folder_above_has_it_removed() {
 
     let made = ensure_dir_with(&fake, &dir.path().join("data"));
 
-    assert!(matches!(made, Ok(Ensured { folder: Folder::Made, .. })), "{made:?}");
+    assert!(
+        matches!(
+            made,
+            Ok(Ensured {
+                folder: Folder::Made,
+                ..
+            })
+        ),
+        "{made:?}"
+    );
     assert!(!fake.has_extended.get());
 }
 

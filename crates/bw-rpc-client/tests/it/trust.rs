@@ -45,7 +45,10 @@ fn a_data_folder_others_could_replace_is_not_read() {
 
     assert_eq!(folder_refusal(&token).0, Refusal::OthersCanChange);
     assert_eq!(folder_refusal(&record).0, Refusal::OthersCanChange);
-    assert_eq!(Distrust::of(&token).map(Distrust::kind), Some("others_can_change"));
+    assert_eq!(
+        Distrust::of(&token).map(Distrust::kind),
+        Some("others_can_change")
+    );
 }
 
 #[test]
@@ -64,13 +67,32 @@ fn a_token_that_is_a_link_a_fifo_or_open_to_others_is_refused_by_what_it_is() {
     let fifo = refusal(&|| mkfifo(&token));
     let open = refusal(&|| {
         write_private(&token, "t");
-        std::fs::set_permissions(&token, std::fs::Permissions::from_mode(0o644)).expect("a file others may read");
+        std::fs::set_permissions(&token, std::fs::Permissions::from_mode(0o644))
+            .expect("a file others may read");
     });
 
     let not_private = Refusal::DataFolderNotPrivate;
-    assert_eq!(linked, (not_private, "its rpc.token is refused: it is not a regular file".to_owned()));
-    assert_eq!(fifo, (not_private, "its rpc.token is refused: it is not a regular file".to_owned()));
-    assert_eq!(open, (not_private, "its rpc.token is refused: other users of this computer can open it".to_owned()));
+    assert_eq!(
+        linked,
+        (
+            not_private,
+            "its rpc.token is refused: it is not a regular file".to_owned()
+        )
+    );
+    assert_eq!(
+        fifo,
+        (
+            not_private,
+            "its rpc.token is refused: it is not a regular file".to_owned()
+        )
+    );
+    assert_eq!(
+        open,
+        (
+            not_private,
+            "its rpc.token is refused: other users of this computer can open it".to_owned()
+        )
+    );
 }
 
 #[test]
@@ -87,7 +109,10 @@ fn a_data_folder_not_there_is_not_made_and_reads_as_absent() {
 }
 
 fn mkfifo(path: &Path) {
-    let made = std::process::Command::new("mkfifo").arg(path).status().expect("run mkfifo");
+    let made = std::process::Command::new("mkfifo")
+        .arg(path)
+        .status()
+        .expect("run mkfifo");
     assert!(made.success(), "mkfifo {}", path.display());
 }
 
@@ -119,7 +144,10 @@ async fn another_users_program_at_the_endpoint_is_sent_nothing() {
     let error = connected.map(|_| ()).expect_err("refused");
     let (mut accepted, _) = listener.accept().await.expect("the connection");
     let mut received = Vec::new();
-    accepted.read_to_end(&mut received).await.expect("read until closed");
+    accepted
+        .read_to_end(&mut received)
+        .await
+        .expect("read until closed");
     assert!(received.is_empty(), "sent {} bytes", received.len());
     assert!(
         matches!(Distrust::of(&error), Some(Distrust::EngineNotYours { endpoint: refused }) if *refused == endpoint),
@@ -146,5 +174,8 @@ async fn this_users_program_at_the_endpoint_is_said_hello() {
     accepted.read_exact(&mut body).await.expect("its body");
     assert!(String::from_utf8_lossy(&body).contains("api.hello"));
     drop(accepted);
-    assert!(hello.await.expect("the hello").is_err(), "answered without an engine");
+    assert!(
+        hello.await.expect("the hello").is_err(),
+        "answered without an engine"
+    );
 }

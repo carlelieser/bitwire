@@ -52,7 +52,10 @@ pub enum StartError {
     /// Others could change `config.toml`, or Bitwire's own folder for it:
     /// starting without what it sets could send traffic another way
     /// (A-167). `file` is shown only to a person.
-    ConfigOpen { file: OwnPath, part: Part },
+    ConfigOpen {
+        file: OwnPath,
+        part: Part,
+    },
     /// The managed policy cannot be read or holds a value the engine
     /// refuses; the reason names where.
     Policy(String),
@@ -101,7 +104,10 @@ impl OwnLine for StartError {
                     Part::File => "the settings file",
                     Part::Folder => "the settings file's folder",
                 };
-                write!(formatter, "{what} is refused (others_can_change): {OTHERS_CHANGE}")
+                write!(
+                    formatter,
+                    "{what} is refused (others_can_change): {OTHERS_CHANGE}"
+                )
             }
             Self::DataFolderNotMade { path, source } => {
                 write!(

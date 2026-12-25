@@ -15,7 +15,9 @@ use super::Failure;
 pub fn distrusted(error: &io::Error, data_dir: &Path) -> Option<Failure> {
     let distrust = Distrust::of(error)?;
     let cause = match distrust {
-        Distrust::Folder { refusal, .. } => refusal.data_folder_sentence(data_dir, distrust.marked().as_ref())?,
+        Distrust::Folder { refusal, .. } => {
+            refusal.data_folder_sentence(data_dir, distrust.marked().as_ref())?
+        }
         Distrust::EngineNotYours { endpoint } => not_yours(endpoint),
     };
     Some(cause.into())

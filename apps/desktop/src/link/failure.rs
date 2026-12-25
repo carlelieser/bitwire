@@ -174,8 +174,8 @@ mod tests {
         let foreign = Some(i32::from(exit::DATA_FOLDER_FOREIGN));
 
         let cause = data_folder(foreign, said, &folders).map(|failure| failure.cause);
-        let other_status =
-            data_folder(Some(i32::from(exit::DATA_FOLDER_UNKEPT)), said, &folders).map(|failure| failure.cause);
+        let other_status = data_folder(Some(i32::from(exit::DATA_FOLDER_UNKEPT)), said, &folders)
+            .map(|failure| failure.cause);
 
         assert_eq!(
             cause.as_deref(),
@@ -197,7 +197,9 @@ mod tests {
         let failure = data_folder(Some(i32::from(exit::DATA_FOLDER_FOREIGN)), said, &folders);
 
         assert_eq!(
-            failure.as_ref().map(|failure| (failure.cause.as_str(), failure.reason)),
+            failure
+                .as_ref()
+                .map(|failure| (failure.cause.as_str(), failure.reason)),
             Some((
                 "Bitwire can't use its data folder, /home/me/.local/share/bitwire, because it belongs to another user of this computer.",
                 Reason::Other

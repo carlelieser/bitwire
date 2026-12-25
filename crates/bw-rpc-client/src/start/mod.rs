@@ -19,10 +19,7 @@ mod process;
 mod quote;
 #[cfg_attr(
     not(windows),
-    allow(
-        dead_code,
-        reason = "Windows starts the engine in it; tested on every system"
-    )
+    allow(dead_code, reason = "Windows starts the engine in it; tested on every system")
 )]
 mod system_folder;
 mod wait;

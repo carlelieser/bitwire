@@ -28,14 +28,23 @@ fn a_folder_above_that_lets_another_add_a_file_is_refused_inherited_or_not() {
     assert!(lets_change(&[&format!(
         "{EVERYONE}:allow,inherited,file_inherit,directory_inherit:write,delete_child"
     )]));
-    for right in ["append", "delete_child", "delete", "writesecurity", "chown", "writeattr"] {
+    for right in [
+        "append",
+        "delete_child",
+        "delete",
+        "writesecurity",
+        "chown",
+        "writeattr",
+    ] {
         assert!(lets_change(&[&format!("{SOMEONE}:allow:{right}")]), "{right}");
     }
 }
 
 #[test]
 fn a_folder_above_that_lets_others_only_read_is_accepted() {
-    assert!(!lets_change(&[&format!("{EVERYONE}:allow:read,execute,readattr,readextattr,readsecurity")]));
+    assert!(!lets_change(&[&format!(
+        "{EVERYONE}:allow:read,execute,readattr,readextattr,readsecurity"
+    )]));
     assert!(!lets_change(&[&format!("{EVERYONE}:deny:delete")]));
     assert!(!lets_change(&[&format!("{MINE}:allow:write,delete,chown")]));
     assert!(!lets_change(&[]));
@@ -43,7 +52,9 @@ fn a_folder_above_that_lets_others_only_read_is_accepted() {
 
 #[test]
 fn a_right_or_a_line_it_cannot_read_lets_others_change() {
-    assert!(lets_change(&[&format!("{SOMEONE}:allow:read,a_right_of_tomorrow")]));
+    assert!(lets_change(&[&format!(
+        "{SOMEONE}:allow:read,a_right_of_tomorrow"
+    )]));
     assert!(lets_change(&["user:no fields here"]));
     assert!(lets_change(&[&format!("{SOMEONE}:maybe:read")]));
 }
@@ -90,8 +101,20 @@ fn stat(is_regular: bool, owner: Owner, is_private: bool) -> FileStat {
 #[test]
 fn a_client_reads_only_the_users_own_private_regular_file() {
     assert!(decide_file(stat(true, Owner::User, true)).is_ok());
-    assert!(matches!(decide_file(stat(false, Owner::User, true)), Err(FileRefusal::NotAFile)));
-    assert!(matches!(decide_file(stat(true, Owner::Other, true)), Err(FileRefusal::NotUsers)));
-    assert!(matches!(decide_file(stat(true, Owner::Missing, true)), Err(FileRefusal::NotUsers)));
-    assert!(matches!(decide_file(stat(true, Owner::User, false)), Err(FileRefusal::NotPrivate)));
+    assert!(matches!(
+        decide_file(stat(false, Owner::User, true)),
+        Err(FileRefusal::NotAFile)
+    ));
+    assert!(matches!(
+        decide_file(stat(true, Owner::Other, true)),
+        Err(FileRefusal::NotUsers)
+    ));
+    assert!(matches!(
+        decide_file(stat(true, Owner::Missing, true)),
+        Err(FileRefusal::NotUsers)
+    ));
+    assert!(matches!(
+        decide_file(stat(true, Owner::User, false)),
+        Err(FileRefusal::NotPrivate)
+    ));
 }

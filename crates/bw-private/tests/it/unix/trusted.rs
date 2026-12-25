@@ -7,8 +7,8 @@ use std::path::Path;
 use std::process::Command;
 
 use bw_private::{
-    CheckedFolder, ConfigFolder, ConfigPart, ConfigState, FileRefusal, Folder, Refusal, ensure_config_private,
-    read_private,
+    CheckedFolder, ConfigFolder, ConfigPart, ConfigState, FileRefusal, Folder, Refusal,
+    ensure_config_private, read_private,
 };
 
 use super::{folder_with, mode, state_of};
@@ -38,12 +38,23 @@ fn a_client_reads_a_private_regular_file_and_refuses_a_link_a_pipe_or_an_open_on
     let checked = CheckedFolder::open(&folder).expect("the folder passes");
     let read = |name: &str| read_private(&checked, name);
 
-    assert_eq!(read("rpc.token").ok(), Some(b"x".to_vec()), "{}", private.display());
+    assert_eq!(
+        read("rpc.token").ok(),
+        Some(b"x".to_vec()),
+        "{}",
+        private.display()
+    );
     assert!(matches!(read("link"), Err(FileRefusal::NotAFile)));
     assert!(matches!(read("pipe"), Err(FileRefusal::NotAFile)));
-    assert!(matches!(read("open"), Err(FileRefusal::NotPrivate)), "{}", open.display());
+    assert!(
+        matches!(read("open"), Err(FileRefusal::NotPrivate)),
+        "{}",
+        open.display()
+    );
     let missing = read("missing");
-    assert!(matches!(missing, Err(FileRefusal::Unread(error)) if error.kind() == std::io::ErrorKind::NotFound));
+    assert!(
+        matches!(missing, Err(FileRefusal::Unread(error)) if error.kind() == std::io::ErrorKind::NotFound)
+    );
 }
 
 #[test]
@@ -62,7 +73,10 @@ fn a_settings_file_others_may_write_refuses_the_start() {
     let (_dir, folder) = folder_with(0o700);
     let file = file_with(&folder, "config.toml", 0o666);
 
-    assert_eq!(ensure_config_private(&file, ConfigFolder::Own), Err(ConfigPart::File));
+    assert_eq!(
+        ensure_config_private(&file, ConfigFolder::Own),
+        Err(ConfigPart::File)
+    );
     assert_eq!(mode(&file), 0o666, "changed a file others may write");
 }
 
@@ -79,7 +93,11 @@ fn a_shared_folder_above_the_settings_file_is_never_changed() {
 
 #[cfg(target_os = "macos")]
 fn entries_of(path: &Path) -> String {
-    let output = Command::new("ls").arg("-led").arg(path).output().expect("ls runs");
+    let output = Command::new("ls")
+        .arg("-led")
+        .arg(path)
+        .output()
+        .expect("ls runs");
     String::from_utf8(output.stdout).expect("its output is text")
 }
 
@@ -87,7 +105,9 @@ fn entries_of(path: &Path) -> String {
 #[test]
 fn a_data_folder_with_an_access_list_for_others_has_it_removed_and_starts() {
     let (_dir, path) = folder_with(0o700);
-    run(Command::new("chmod").args(["+a", "everyone allow add_file,delete_child"]).arg(&path));
+    run(Command::new("chmod")
+        .args(["+a", "everyone allow add_file,delete_child"])
+        .arg(&path));
 
     assert!(matches!(state_of(&path), Ok(Folder::Repaired)));
     assert!(!entries_of(&path).contains("allow"), "{}", entries_of(&path));
@@ -98,7 +118,9 @@ fn a_data_folder_with_an_access_list_for_others_has_it_removed_and_starts() {
 #[test]
 fn a_folder_above_that_lets_others_add_a_file_is_refused_and_left_as_it_is() {
     let (_dir, above) = folder_with(0o755);
-    run(Command::new("chmod").args(["+a", "everyone allow add_file"]).arg(&above));
+    run(Command::new("chmod")
+        .args(["+a", "everyone allow add_file"])
+        .arg(&above));
 
     let state = state_of(&above.join("data"));
 
@@ -111,7 +133,9 @@ fn a_folder_above_that_lets_others_add_a_file_is_refused_and_left_as_it_is() {
 #[test]
 fn a_folder_above_that_lets_others_only_read_is_accepted() {
     let (_dir, above) = folder_with(0o755);
-    run(Command::new("chmod").args(["+a", "everyone allow list,search,readattr"]).arg(&above));
+    run(Command::new("chmod")
+        .args(["+a", "everyone allow list,search,readattr"])
+        .arg(&above));
 
     assert!(matches!(state_of(&above.join("data")), Ok(Folder::Made)));
 }

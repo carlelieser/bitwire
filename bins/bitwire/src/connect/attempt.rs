@@ -37,7 +37,11 @@ pub(super) async fn attempt(at: &Location, deadlines: Deadlines) -> Result<Sessi
     let token = match read_token(at.data()) {
         Ok(token) => token,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Err(Missed::Refused(endpoint)),
-        Err(error) => return Err(Missed::Failed(distrusted(&error, at).unwrap_or_else(|| unreadable_token(at.data(), &error)))),
+        Err(error) => {
+            return Err(Missed::Failed(
+                distrusted(&error, at).unwrap_or_else(|| unreadable_token(at.data(), &error)),
+            ));
+        }
     };
     let hello = tokio::time::timeout(deadlines.connect, client.hello(&token, me())).await;
     match hello {

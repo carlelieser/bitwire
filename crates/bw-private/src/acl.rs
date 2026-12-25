@@ -89,7 +89,10 @@ fn unreadable() -> AclEntry {
 pub fn acl_lets_others_change(entries: &[AclEntry], trusted: &[u32]) -> bool {
     entries.iter().any(|entry| {
         let is_trusted = matches!(entry.principal, Principal::User(uid) if trusted.contains(&uid));
-        let is_changing = entry.rights.iter().any(|right| !UNCHANGING.contains(&right.as_str()));
+        let is_changing = entry
+            .rights
+            .iter()
+            .any(|right| !UNCHANGING.contains(&right.as_str()));
         entry.is_allow && !is_trusted && is_changing
     })
 }
@@ -132,8 +135,8 @@ pub fn is_extended_posix(bytes: &[u8]) -> bool {
 /// `bytes` gives them, not the mask a list shows there; `mode` as it is
 /// when the list cannot be read or has no such entry.
 pub fn posix_base_mode(mode: u32, bytes: &[u8]) -> u32 {
-    let group = posix_entries(bytes)
-        .and_then(|entries| entries.into_iter().find(|(tag, _)| *tag == POSIX_GROUP_OBJ));
+    let group =
+        posix_entries(bytes).and_then(|entries| entries.into_iter().find(|(tag, _)| *tag == POSIX_GROUP_OBJ));
     match group {
         Some((_, perm)) => (mode & !0o070) | ((u32::from(perm) & 0o7) << 3),
         None => mode,

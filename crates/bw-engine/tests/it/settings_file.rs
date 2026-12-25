@@ -50,14 +50,25 @@ async fn a_settings_file_others_can_write_refuses_the_start_and_names_no_path_of
     let shown = settings.join("config.toml");
     assert_eq!(error.exit_code(), exit::OTHERS_CAN_CHANGE);
     let refused = error.refused();
-    assert_eq!((refused.kind, refused.target), (Some(Refusal::OthersCanChange), Some(exit::Target::Config)));
+    assert_eq!(
+        (refused.kind, refused.target),
+        (Some(Refusal::OthersCanChange), Some(exit::Target::Config))
+    );
     assert_eq!(refused.part, Some(exit::Part::File));
     assert_eq!(
         error.for_stderr(false),
         "the settings file is refused (others_can_change): other people on this computer can change it"
     );
-    assert!(!refused.line().contains(&*settings.to_string_lossy()), "{}", refused.line());
-    assert!(error.for_stderr(true).contains(&format!("its settings file, {}.", shown.display())));
+    assert!(
+        !refused.line().contains(&*settings.to_string_lossy()),
+        "{}",
+        refused.line()
+    );
+    assert!(
+        error
+            .for_stderr(true)
+            .contains(&format!("its settings file, {}.", shown.display()))
+    );
     assert_eq!(mode(&shown), 0o666, "changed a file others may write");
 }
 
@@ -66,10 +77,16 @@ async fn a_settings_file_others_can_write_refuses_the_start_and_names_no_path_of
 async fn a_settings_file_others_may_read_is_made_private_and_its_shared_folder_left() {
     let (_dir, data, settings) = folders(0o644);
 
-    let engine = Engine::start(config(&data, &settings)).await.expect("the engine starts");
+    let engine = Engine::start(config(&data, &settings))
+        .await
+        .expect("the engine starts");
 
     assert_eq!(mode(&settings.join("config.toml")), 0o600);
-    assert_eq!(mode(&settings), 0o755, "changed a folder shared with other programs");
+    assert_eq!(
+        mode(&settings),
+        0o755,
+        "changed a folder shared with other programs"
+    );
     engine.shutdown().await;
 }
 

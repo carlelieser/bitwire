@@ -66,7 +66,11 @@ fn a_private_group_with_an_extended_access_list_is_not_accepted_as_private() {
     assert!(!is_private_group(listed, ME, &private()));
     assert!(lets_others_write_unix(listed, ME, &private()));
     assert!(!is_safe_above(listed, ME, &private()));
-    assert!(is_safe_above(folder(ME, MY_GROUP, GROUP_WRITABLE), ME, &private()));
+    assert!(is_safe_above(
+        folder(ME, MY_GROUP, GROUP_WRITABLE),
+        ME,
+        &private()
+    ));
 }
 
 /// Mine, of my group, which may write: `~/.local` made under umask `002`.

@@ -116,7 +116,13 @@ mod tests {
             "{line}"
         );
         assert!(!line.contains("/home"), "{line}");
-        assert_eq!(Refused::read(&line).0, Some(Refused::config(Part::Folder, "other people on this computer can change it")));
+        assert_eq!(
+            Refused::read(&line).0,
+            Some(Refused::config(
+                Part::Folder,
+                "other people on this computer can change it"
+            ))
+        );
     }
 
     #[test]
@@ -125,7 +131,10 @@ mod tests {
 
         let sentence = refused.sentence(Path::new(DATA), Path::new(CONFIG));
 
-        assert!(sentence.is_some_and(|sentence| sentence.contains("its data folder, /home/me/.local/share/bitwire")));
+        assert!(
+            sentence
+                .is_some_and(|sentence| sentence.contains("its data folder, /home/me/.local/share/bitwire"))
+        );
     }
 
     #[test]
