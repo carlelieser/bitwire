@@ -99,7 +99,11 @@ impl FirstAppearance {
 
     /// Waits for the wait on the page, if one was started, to end.
     pub async fn settled(&self) {
-        let deadline = self.deadline.lock().unwrap_or_else(PoisonError::into_inner).take();
+        let deadline = self
+            .deadline
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
         if let Some(deadline) = deadline {
             drop(deadline.await);
         }

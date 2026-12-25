@@ -75,7 +75,8 @@ pub fn show<R: Runtime>(app: &AppHandle<R>, activation: &Activation) {
 /// it back. Once the window has shown, by this or anything earlier, nothing
 /// more happens.
 pub fn first_appear<R: Runtime>(app: &AppHandle<R>, has_tray: bool) {
-    let Some(Pending { is_hidden, given }) = app.try_state::<FirstAppearance>().and_then(|first| first.take())
+    let Some(Pending { is_hidden, given }) =
+        app.try_state::<FirstAppearance>().and_then(|first| first.take())
     else {
         return;
     };
@@ -101,7 +102,10 @@ pub fn is_first_showing_signal(label: &str, event: PageLoadEvent) -> bool {
 /// The main page has loaded: the window first shows, asking `tray_check`
 /// whether a tray icon can stand in for it only when the start is hidden.
 /// The showing waits on the main thread, so it runs off the async workers.
-pub async fn on_first_load<R: Runtime, F: Future<Output = bool>>(app: AppHandle<R>, tray_check: impl FnOnce() -> F) {
+pub async fn on_first_load<R: Runtime, F: Future<Output = bool>>(
+    app: AppHandle<R>,
+    tray_check: impl FnOnce() -> F,
+) {
     let is_hidden = app
         .try_state::<FirstAppearance>()
         .is_some_and(|first| first.is_hidden_pending());
@@ -225,7 +229,9 @@ pub fn apply_shell_settings(app: AppHandle, settings: ShellSettings) {
         .is_always_shown
         .store(settings.always_in_dock, Ordering::Relaxed);
     notify::apply_switches(&app, settings.notifications);
-    with_main(&app, |window| set_dock(&app, is_main_open(&app, window.is_visible()?)));
+    with_main(&app, |window| {
+        set_dock(&app, is_main_open(&app, window.is_visible()?))
+    });
 }
 
 /// The main window shows the sidebar view with this stored key.

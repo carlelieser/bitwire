@@ -57,7 +57,11 @@ fn start(is_hidden: bool, given: Given) -> Started {
     let timer: Arc<dyn ClockPort> = Arc::clone(&clock) as _;
     app.manage(FirstAppearance::for_start(&argv, given, timer));
     app.manage(add::Pending::default());
-    Started { activator, clock, app }
+    Started {
+        activator,
+        clock,
+        app,
+    }
 }
 
 fn normal() -> Started {

@@ -48,7 +48,10 @@ fn a_hidden_start_shown_by_a_later_start_stays_shown() {
 /// What waits for the main window's add dialog and for one of its own.
 fn waiting(started: &Started) -> (String, String) {
     let pending = started.app.state::<Pending>();
-    (pending.take(Destination::Sheet), pending.take(Destination::Standalone))
+    (
+        pending.take(Destination::Sheet),
+        pending.take(Destination::Standalone),
+    )
 }
 
 #[test]

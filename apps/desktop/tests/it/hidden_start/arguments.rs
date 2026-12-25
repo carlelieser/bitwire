@@ -2,7 +2,9 @@
 //! with which token, and which load first shows the window.
 
 use bitwire_desktop::activation::{Given, second_start};
-use bitwire_desktop::launch::{Appearance, HIDDEN, first_appearance, is_hidden_start, is_window_open, take_hidden};
+use bitwire_desktop::launch::{
+    Appearance, HIDDEN, first_appearance, is_hidden_start, is_window_open, take_hidden,
+};
 use bitwire_desktop::{first_appear, is_first_showing_signal, on_second_start};
 use tauri::webview::PageLoadEvent;
 
@@ -25,7 +27,10 @@ fn hidden_is_taken_out_and_every_other_argument_kept_in_order() {
         take_hidden(arguments(&[START, HIDDEN, LINK, "--", HIDDEN])),
         (true, arguments(&[START, LINK, "--", HIDDEN]))
     );
-    assert_eq!(take_hidden(arguments(&[HIDDEN, LINK])), (false, arguments(&[HIDDEN, LINK])));
+    assert_eq!(
+        take_hidden(arguments(&[HIDDEN, LINK])),
+        (false, arguments(&[HIDDEN, LINK]))
+    );
 }
 
 #[test]
@@ -36,7 +41,10 @@ fn a_start_takes_its_hidden_flag_from_its_arguments_and_keeps_its_token() {
 
     let started = start(false, Given::Token("launcher-token".to_owned()));
     first_appear(started.app.handle(), true);
-    assert_eq!(started.activator.told(), [presented("main", Some("launcher-token"))]);
+    assert_eq!(
+        started.activator.told(),
+        [presented("main", Some("launcher-token"))]
+    );
 }
 
 #[test]
