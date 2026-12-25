@@ -12,12 +12,12 @@ import type { FolderPicker } from "../shell";
 import { createDraft } from "./draft";
 import type { EngineSettingsStore, SettingsKey } from "./engine";
 import { Row } from "./Row";
-import { wholeNumber } from "./values";
+import { countShown, wholeNumber } from "./values";
 
 type KeysOf<Value> = { [Key in SettingsKey]: SettingsView[Key] extends Value ? Key : never }[SettingsKey];
 
 export function NumberSetting(props: { engine: EngineSettingsStore; setting: KeysOf<number>; label: string; min: number; max: number }) {
-  const value = () => props.engine.view()?.[props.setting] ?? props.min;
+  const stored = () => props.engine.view()?.[props.setting] ?? props.min;
   const draft = createDraft({
     current: () => String(props.engine.view()?.[props.setting] ?? ""),
     check: (text) => wholeNumber(text, props.min, props.max),
@@ -30,14 +30,16 @@ export function NumberSetting(props: { engine: EngineSettingsStore; setting: Key
       <Stepper
         label={props.label}
         text={draft.text()}
-        value={value()}
+        value={countShown(draft.text(), stored(), props.min, props.max)}
         min={props.min}
         max={props.max}
         disabled={!props.engine.isEditable(props.setting)}
         isInvalid={draft.problem() !== undefined}
         describedBy={draft.problem() === undefined ? undefined : messageId}
+        isStepDeferred={true}
         onInput={draft.edit}
-        onCommit={(text) => void draft.commit(text)}
+        onCommit={draft.settle}
+        onCancel={draft.clear}
       />
     </Row>
   );
