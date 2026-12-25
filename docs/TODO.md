@@ -112,6 +112,8 @@ Running downloads keep the settings they started with, except speed limits, whic
 | From inside the app on Linux (FEATURES F-5.1 *Settings*, the Window row): a menu item or shortcut asks for an `xdg-activation` token with its own input's serial, so an open window comes forward where focus is guarded; until it is, it may stay behind without asking for attention | #261 (slice 2 of A-114) | Unscheduled |
 | A notification click on Linux takes the notification server's `ActivationToken` and raises the window with it; until it does, it asks for attention, as the tray does | #259 | Unscheduled |
 | The `window.raise` line (ARCHITECTURE §10.1) becomes an info line of the log file; until it does, it goes to the shell's stderr, with no switch | #260 (the log file, feat/log-file) | Unscheduled |
+| **View log** on the slow-start banner and the Start failed screen, opening the engine's log file | #638 (the log file) | Unscheduled |
+| **Save diagnostics…** on the Start failed screen | #502 (diagnostics, parked) | Unscheduled |
 
 ### Tray and menu bar
 
