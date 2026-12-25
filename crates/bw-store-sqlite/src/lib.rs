@@ -28,6 +28,8 @@ mod removal_files;
 mod removal_work;
 mod responses;
 mod search_index;
+#[cfg(test)]
+mod search_index_tests;
 mod swarm_options;
 mod torrent_hashes;
 mod torrents;

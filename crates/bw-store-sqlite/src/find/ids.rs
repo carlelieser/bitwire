@@ -10,7 +10,7 @@ use rusqlite::{Connection, params_from_iter};
 
 use super::Conditions;
 use super::order::{column, key, order_by};
-use crate::codec::parsed;
+use crate::codec::{Column, parsed};
 
 pub fn read(
     connection: &Connection,
@@ -22,7 +22,7 @@ pub fn read(
     let values = conditions.values().into_iter().chain([Value::Integer(limit)]);
     let rows = statement.query_map(params_from_iter(values), |row| {
         Ok(JobCursor {
-            id: parsed(row, 0, "job id", |text| text.parse().ok())?,
+            id: parsed(row, Column::new("jobs", "id", 0), |text| text.parse().ok())?,
             key: key(query.order.by, row, 1)?,
             direction: query.order.direction,
         })

@@ -8,7 +8,11 @@ use bw_core::ids::JobId;
 use bw_core::ports::{FileAction, FileState, RemovalFile};
 use rusqlite::{Connection, Transaction, params};
 
-use crate::codec::corrupt;
+use crate::codec::{Column, corrupt};
+
+const PATH: Column = Column::new("removal_work_files", "path", 0);
+const ACTION: Column = Column::new("removal_work_files", "action", 1);
+const STATE: Column = Column::new("removal_work_files", "state", 2);
 
 /// Writes `files` as the job's rows, in place of any it had.
 pub fn put(transaction: &Transaction<'_>, job: JobId, files: &[RemovalFile]) -> rusqlite::Result<usize> {
@@ -67,15 +71,16 @@ pub fn of_job(connection: &Connection, job: JobId) -> rusqlite::Result<Vec<Remov
         let action = match action.as_str() {
             "trash" => FileAction::Trash,
             "delete" => FileAction::Delete,
-            _ => return Err(corrupt(1, "file action", &action)),
+            _ => return Err(corrupt(ACTION, Some(job), "it names no file action")),
         };
         let state = match state.as_str() {
             "pending" => FileState::Pending,
             "trashed" => FileState::Trashed(row.get(3)?),
             "deleted" => FileState::Deleted,
-            _ => return Err(corrupt(2, "file state", &state)),
+            _ => return Err(corrupt(STATE, Some(job), "it names no file state")),
         };
-        let path = path_of(&path).ok_or_else(|| corrupt(0, "file path", &String::from_utf8_lossy(&path)))?;
+        let path =
+            path_of(&path).ok_or_else(|| corrupt(PATH, Some(job), "it is not a path of this system"))?;
         Ok(RemovalFile { path, action, state })
     })?;
     rows.collect()

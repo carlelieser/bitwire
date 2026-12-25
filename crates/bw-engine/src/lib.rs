@@ -7,6 +7,7 @@
 mod layers;
 mod notices;
 mod plugins;
+mod start_error;
 mod token;
 mod wiring;
 
@@ -17,27 +18,29 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 pub use bw_adapter_os::{NoPolicy, OsPolicy, TomlPolicy};
-use bw_core::exit;
 use bw_core::location::{self, Location, Surroundings};
+use bw_core::own_path::{Home, OwnPath, Roots};
 use bw_core::paths::{self, Endpoint};
-use bw_core::ports::{PolicyPort, StateError, StateErrorKind};
+use bw_core::ports::PolicyPort;
 use bw_rpc::{Bounds, Listener, ServerConfig};
 /// The engine's own database, which a test opens to give an engine jobs.
 pub use bw_store_sqlite::SqliteStore;
 use tokio::sync::{broadcast, watch};
 use tokio::task::JoinHandle;
 
+pub use self::notices::{Listening, OldConfig};
 use self::plugins::Plugins;
+use self::start_error::io_error;
+pub use self::start_error::{ConfigFileRefusal, StartError};
 
 /// Where an engine keeps its files and listens.
 #[derive(Clone)]
 pub struct EngineConfig {
-    pub data_dir: PathBuf,
-    pub endpoint: Endpoint,
+    /// Its folders and endpoint, as only `location::locate` makes them:
+    /// the engine's roots, which its lines name (A-141).
+    location: Location,
     /// The built-in default of `storage.default_dir`; must be absolute.
     pub download_dir: PathBuf,
-    /// Where `config.toml` is read from.
-    pub config_dir: PathBuf,
     /// `--set <key>=<value>`, the settings layer under the managed policy.
     pub settings_flags: Vec<(String, String)>,
     /// The `BITWIRE_*` variables the settings layer reads: the process's own
@@ -46,19 +49,23 @@ pub struct EngineConfig {
     /// Where the managed policy is read from (ARCHITECTURE §12.4): the
     /// machine's own unless replaced.
     pub policy: Arc<dyn PolicyPort>,
+    /// The person's home folder, which the engine's log lines write as `~`.
+    /// Private, as it decides what the log spells out: the platform's,
+    /// except in a test that builds one with [`EngineConfig::for_home`].
+    home: Home,
 }
 
-/// Names the variables without their values.
+/// Names its roots as the log does, the flags' keys and the variables'
+/// names without their values, and no other folder, which can name the
+/// account.
 impl std::fmt::Debug for EngineConfig {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let flags: Vec<&str> = self.settings_flags.iter().map(|(key, _)| key.as_str()).collect();
         let variables: Vec<&str> = self.environment.iter().map(|(name, _)| name.as_str()).collect();
         formatter
             .debug_struct("EngineConfig")
-            .field("data_dir", &self.data_dir)
-            .field("endpoint", &self.endpoint)
-            .field("download_dir", &self.download_dir)
-            .field("config_dir", &self.config_dir)
-            .field("settings_flags", &self.settings_flags)
+            .field("roots", &self.roots())
+            .field("settings_flags", &flags)
             .field("environment", &variables)
             .finish_non_exhaustive()
     }
@@ -68,16 +75,39 @@ impl EngineConfig {
     /// An engine at `location` (`bw_core::location`), under the machine's
     /// managed policy, with the platform's downloads folder as default.
     pub fn at(location: Location) -> Self {
-        let download_dir = dirs::download_dir().unwrap_or_else(|| location.data.join("Downloads"));
+        let download_dir = dirs::download_dir().unwrap_or_else(|| location.data().join("Downloads"));
         Self {
-            data_dir: location.data,
-            config_dir: location.config,
-            endpoint: location.endpoint,
+            location,
             download_dir,
             settings_flags: Vec::new(),
             environment: layers::settings_variables(std::env::vars_os()),
             policy: Arc::new(OsPolicy::system()),
+            home: Home::new(dirs::home_dir()),
         }
+    }
+
+    /// Its folders and endpoint, as `bw_core::location` names them.
+    pub fn location(&self) -> &Location {
+        &self.location
+    }
+
+    /// The data folder.
+    pub fn data_dir(&self) -> &Path {
+        self.location.data()
+    }
+
+    /// Where `config.toml` is read from.
+    pub fn config_dir(&self) -> &Path {
+        self.location.config()
+    }
+
+    pub fn endpoint(&self) -> &Endpoint {
+        self.location.endpoint()
+    }
+
+    /// The engine's own roots, the only paths its lines name (A-123).
+    pub fn roots(&self) -> Roots {
+        Roots::new(&self.location, self.home.clone())
     }
 
     /// An engine with everything in `data_dir`, its endpoint included, as
@@ -87,84 +117,33 @@ impl EngineConfig {
         Self::at(location.expect("a data folder is a location"))
     }
 
+    /// An engine with its data in `data_dir` and `config.toml` read from
+    /// `config_dir`, as `--data-dir` and `--config-dir` together say.
+    pub fn for_folders(data_dir: PathBuf, config_dir: PathBuf) -> Self {
+        let surroundings = Surroundings {
+            config_dir: Some(config_dir),
+            ..Surroundings::default()
+        };
+        let location = location::locate(&surroundings, Some(&data_dir));
+        Self::at(location.expect("a data folder is a location"))
+    }
+
+    /// An engine at `location` whose home folder is `home`, for a test that
+    /// puts both in a temporary folder; no release build has it.
+    #[cfg(feature = "test-support")]
+    pub fn for_home(location: Location, home: Home) -> Self {
+        Self {
+            home,
+            ..Self::at(location)
+        }
+    }
+
     /// The same engine reading its managed policy from `policy`.
     #[must_use]
     pub fn with_policy(mut self, policy: Arc<dyn PolicyPort>) -> Self {
         self.policy = policy;
         self
     }
-}
-
-#[derive(Debug)]
-pub enum StartError {
-    /// Another engine holds the data folder's lock.
-    AlreadyRunning(PathBuf),
-    Io {
-        action: &'static str,
-        path: PathBuf,
-        source: io::Error,
-    },
-    State(StateError),
-    /// A settings layer holds a value this engine refuses, `config.toml` is
-    /// not TOML, or the managed policy cannot be read; the reason names where.
-    Settings(String),
-    /// The managed policy cannot be read or holds a value the engine
-    /// refuses; the reason names where.
-    Policy(String),
-    /// An adapter or the application engine could not start.
-    Setup(String),
-}
-
-impl std::fmt::Display for StartError {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::AlreadyRunning(dir) => write!(
-                formatter,
-                "another engine is already running with {}",
-                dir.display()
-            ),
-            Self::Io { action, path, source } => {
-                write!(formatter, "could not {action} {}: {source}", path.display())
-            }
-            Self::State(error) => write!(formatter, "could not open engine state: {error}"),
-            Self::Settings(reason) => write!(formatter, "invalid settings: {reason}"),
-            Self::Policy(reason) => write!(formatter, "managed policy: {reason}"),
-            Self::Setup(reason) => write!(formatter, "could not start the engine: {reason}"),
-        }
-    }
-}
-
-impl StartError {
-    /// The exit status `bitwired` ends with for this refusal.
-    pub fn exit_code(&self) -> u8 {
-        match self {
-            Self::AlreadyRunning(_) => exit::ALREADY_RUNNING,
-            Self::Settings(_) => exit::INVALID_SETTINGS,
-            Self::Policy(_) => exit::INVALID_POLICY,
-            Self::State(error) if error.kind == StateErrorKind::NewerSchema => exit::NEWER_DATABASE,
-            _ => 1,
-        }
-    }
-
-    /// The refusal as `bitwired` writes it for a client to read: its kind
-    /// by the exit status, and the reason without the kind's words.
-    pub fn refused(&self) -> exit::Refused {
-        let reason = match self {
-            Self::Settings(reason) | Self::Policy(reason) => reason.clone(),
-            other => other.to_string(),
-        };
-        exit::Refused {
-            kind: exit::Refusal::of_status(i32::from(self.exit_code())),
-            reason,
-        }
-    }
-}
-
-impl std::error::Error for StartError {}
-
-fn io_error(action: &'static str, path: &Path) -> impl FnOnce(io::Error) -> StartError {
-    let path = path.to_owned();
-    move |source| StartError::Io { action, path, source }
 }
 
 /// A running engine. Dropping it without [`Engine::shutdown`] stops
@@ -180,25 +159,22 @@ pub struct Engine {
 
 impl Engine {
     pub async fn start(config: EngineConfig) -> Result<Self, StartError> {
-        let data_dir = &config.data_dir;
-        create_private_dir(data_dir).map_err(io_error("create", data_dir))?;
-        let lock = lock_data_dir(data_dir)?;
+        let data_dir = config.data_dir();
+        let roots = config.roots();
+        let own = roots.data();
+        create_private_dir(data_dir).map_err(io_error("create", own.clone()))?;
+        let lock = lock_data_dir(&own)?;
         let layers = layers::read(&config)?;
         let database = paths::database(data_dir);
         let store = tokio::task::spawn_blocking(move || SqliteStore::open(&database))
             .await
-            .map_err(|error| StartError::Io {
-                action: "open",
-                path: paths::database(data_dir),
-                source: io::Error::other(error),
-            })?
+            .map_err(|error| io_error("open", own.join(paths::DATABASE))(io::Error::other(error)))?
             .map_err(StartError::State)?;
         let (app, events, lifecycle) = wiring::app(store, config.download_dir.clone(), layers).await?;
-        let token = token::rotate(data_dir).map_err(io_error("write", &paths::token(data_dir)))?;
-        let listener = Listener::bind(&config.endpoint)
-            .map_err(io_error("listen on", &endpoint_path(&config.endpoint)))?;
-        let record = paths::endpoint_record(data_dir);
-        token::record_endpoint(&record, &config.endpoint).map_err(io_error("write", &record))?;
+        let token = token::rotate(data_dir).map_err(io_error("write", own.join(paths::TOKEN)))?;
+        let listener = Listener::bind(config.endpoint()).map_err(io_error("listen on", roots.endpoint()))?;
+        let record = own.join(paths::ENDPOINT_RECORD);
+        token::record_endpoint(record.full(), config.endpoint()).map_err(io_error("write", record))?;
         let shutdown = watch::Sender::new(false);
         let server_config = Arc::new(ServerConfig {
             token,
@@ -210,7 +186,7 @@ impl Engine {
         });
         let server = tokio::spawn(bw_rpc::serve(listener, server_config));
         Ok(Self {
-            endpoint: config.endpoint,
+            endpoint: config.endpoint().clone(),
             app,
             shutdown,
             server,
@@ -260,24 +236,17 @@ impl Engine {
     }
 }
 
-fn endpoint_path(endpoint: &Endpoint) -> PathBuf {
-    match endpoint {
-        Endpoint::Socket(path) => path.clone(),
-        Endpoint::Pipe(name) => PathBuf::from(name),
-    }
-}
-
-fn lock_data_dir(data_dir: &Path) -> Result<File, StartError> {
-    let path = paths::lock(data_dir);
+fn lock_data_dir(data_dir: &OwnPath) -> Result<File, StartError> {
+    let path = data_dir.join(paths::LOCK);
     let file = File::options()
         .create(true)
         .truncate(false)
         .write(true)
-        .open(&path)
-        .map_err(io_error("open", &path))?;
+        .open(path.full())
+        .map_err(io_error("open", path.clone()))?;
     match file.try_lock() {
         Ok(()) => Ok(file),
-        Err(TryLockError::WouldBlock) => Err(StartError::AlreadyRunning(data_dir.to_owned())),
+        Err(TryLockError::WouldBlock) => Err(StartError::AlreadyRunning(data_dir.clone())),
         Err(TryLockError::Error(source)) => Err(StartError::Io {
             action: "lock",
             path,

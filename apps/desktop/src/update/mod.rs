@@ -104,7 +104,9 @@ pub fn update_status(updates: State<'_, Updates>) -> Status {
 #[tauri::command]
 pub async fn update_check(app: AppHandle) -> Result<(), String> {
     if release::is_configured(&app) {
-        let settings = session::settings(&app).await?;
+        let settings = session::settings(&app)
+            .await
+            .map_err(|failure| failure.to_string())?;
         check(&app, settings.update_channel).await;
     }
     Ok(())
