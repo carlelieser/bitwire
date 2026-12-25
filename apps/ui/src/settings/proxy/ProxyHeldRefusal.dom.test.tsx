@@ -91,13 +91,12 @@ describe("a Resolve DNS change held behind the pair's send", () => {
 describe("a Type and a Resolve DNS held together and refused as one change", () => {
   async function refuseBoth() {
     const { user, engine } = await open();
-    const held = holdPatches(engine);
-    await user.click(radio("Manual"));
-    await type(user, "Host", HELD);
-    await type(user, "Port", "3128");
-    await user.click(typeSelect());
-    await user.click(screen.getByRole("option", { name: "SOCKS5" }));
-    await flush();
+    const held = await sendPairWithSocks5(user, engine);
+    for (const kind of ["HTTPS", "SOCKS5"]) {
+      await user.click(typeSelect());
+      await user.click(screen.getByRole("option", { name: kind }));
+      await flush();
+    }
     await user.click(dnsSwitch());
     await held.release(0);
     expect(held.sent[1]).toEqual({ "proxy.manual.type": "socks5", "proxy.remote_dns": false });

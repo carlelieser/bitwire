@@ -30,7 +30,7 @@ export function createRefusals(isShown: (field: ProxyField) => boolean) {
       if (edits === seen) {
         const next = proxyRefusal(error, changes);
         setRefusal(next);
-        setRows(next.rows);
+        setRows(Object.keys(next.texts) as ProxyField[]);
       }
     },
     /** The refusal of `field` its own row answers: one that judged no value, or a change a newer one replaced (P-157, P-161). */
@@ -42,7 +42,11 @@ export function createRefusals(isShown: (field: ProxyField) => boolean) {
     problemOf: (field: ProxyField): Refusal | undefined => {
       const current = refusal();
       const isOrphan = field === "mode" && current !== undefined && !isShown(current.field);
-      return (current !== undefined && rows().includes(field)) || isOrphan ? current : undefined;
+      if (current === undefined || !(rows().includes(field) || isOrphan)) {
+        return undefined;
+      }
+      const own = current.texts[field];
+      return own === undefined || current.isUnknown ? current : { ...current, text: own };
     },
   };
 }
