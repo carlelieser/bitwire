@@ -8,8 +8,7 @@ fn main() {
     tauri_build::build();
 }
 
-/// The folder this profile builds into, where a debug build finds the
-/// engine: `OUT_DIR` is `<profile>/build/<package>-<hash>/out`.
+/// `OUT_DIR` is `<profile>/build/<package>-<hash>/out`.
 fn profile_dir() -> Option<PathBuf> {
     let out = PathBuf::from(env::var_os("OUT_DIR")?);
     out.ancestors().nth(3).map(Path::to_path_buf)

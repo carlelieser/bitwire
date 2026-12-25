@@ -5,18 +5,15 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewUrl, WebviewWindowBuild
 use crate::activation::{self, Activation, Trigger};
 use crate::setup_state::{self, Request};
 
-/// The front end shows the settings in the window with this label.
 pub const LABEL: &str = "settings";
 
-/// Asks an open settings window to show the section with this name.
 const SHOW_SECTION: &str = "show-section";
 
-/// The section a name stands for: lowercase letters only, so it is safe in a URL.
+/// Lowercase letters only, so the name is safe in a URL.
 pub fn section(name: Option<&str>) -> Option<&str> {
     name.filter(|name| !name.is_empty() && name.bytes().all(|byte| byte.is_ascii_lowercase()))
 }
 
-/// The page the window loads, naming the section it opens on.
 pub fn page(name: Option<&str>) -> String {
     match section(name) {
         Some(section) => format!("index.html?section={section}"),
@@ -24,16 +21,13 @@ pub fn page(name: Option<&str>) -> String {
     }
 }
 
-/// Opens the settings window, or brings the open one forward, from the tray.
 pub fn open<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     open_at(app, None, &Activation::by(Trigger::Tray))
 }
 
-/// The macOS app menu's Settings… item, apart from the tray's.
 pub const APP_MENU_ITEM: &str = "app-settings";
 
-/// Opens the settings from the app menu when `id` is its item; `false` for
-/// any other item.
+/// `false` for any item but the settings one.
 pub fn on_app_menu<R: Runtime>(app: &AppHandle<R>, id: &str) -> bool {
     if id != APP_MENU_ITEM {
         return false;
@@ -49,7 +43,6 @@ pub fn on_app_menu<R: Runtime>(app: &AppHandle<R>, id: &str) -> bool {
     true
 }
 
-/// Opens the settings window on a section; an open one is told to show it.
 pub fn open_at<R: Runtime>(
     app: &AppHandle<R>,
     name: Option<&str>,
@@ -71,7 +64,6 @@ pub fn open_at<R: Runtime>(
     Ok(())
 }
 
-/// What in a window asked for the settings.
 #[derive(Clone, Copy, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum InAppTrigger {
@@ -99,7 +91,6 @@ pub async fn open_settings(
         .map_err(|error| format!("Bitwire can't open the settings: {error}."))
 }
 
-/// The standard app menu with **Settings…** where macOS puts it.
 #[cfg(target_os = "macos")]
 pub fn menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     use tauri::menu::{Menu, MenuItem};

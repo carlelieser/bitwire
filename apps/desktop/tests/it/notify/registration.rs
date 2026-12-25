@@ -103,7 +103,6 @@ fn read(path: &str) -> String {
     std::fs::read_to_string(&file).unwrap_or_else(|error| panic!("{}: {error}", file.display()))
 }
 
-/// What the shell registers at each start, named as the installers remove it.
 fn registered() -> (String, [String; 2]) {
     let config: serde_json::Value = serde_json::from_str(&read("tauri.conf.json")).expect("the app's config");
     let identifier = config["identifier"].as_str().expect("an identifier").to_owned();

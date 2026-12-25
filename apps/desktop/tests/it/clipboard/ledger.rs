@@ -6,7 +6,6 @@ use bw_core::ports::ClockPort;
 
 use crate::clock::ManualClock;
 
-/// An instant to count from, taken from the test clock.
 fn origin() -> Instant {
     ManualClock::new().now()
 }

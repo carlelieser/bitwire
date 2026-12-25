@@ -63,7 +63,6 @@ pub fn shown(jobs: &Jobs) -> Face {
 }
 
 /// Top-level lines, "-" for separators, "x" before what can't be chosen.
-/// The whole menu of a connected engine with nothing downloading and no plugin action, line by line.
 pub const IDLE_MENU: [&str; 11] = [
     "x No active downloads",
     "-",

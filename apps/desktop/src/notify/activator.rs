@@ -1,7 +1,6 @@
 //! The COM activator Windows hands every toast activation to, from the
-//! screen or the Action Center ("Activating toast notifications from
-//! desktop apps", Microsoft Learn): a class registered for this process,
-//! on a thread of its own whose multithreaded apartment keeps it registered.
+//! screen or the Action Center. It lives on a thread of its own whose
+//! multithreaded apartment keeps it registered.
 #![allow(
     unsafe_code,
     reason = "registering a COM class and reading what COM passes it have no safe form"
@@ -23,7 +22,6 @@ use windows::core::{BOOL, GUID, IUnknown, Interface, PCWSTR, Ref, implement};
 
 use super::activation::activation_of;
 
-/// Registers the activator `class`, a braced class id, for as long as the app runs.
 pub fn register(app: AppHandle, class: &str) -> Result<(), String> {
     let failed = |cause: &dyn std::fmt::Display| {
         format!("Bitwire can't register its notification activator: {cause}.")

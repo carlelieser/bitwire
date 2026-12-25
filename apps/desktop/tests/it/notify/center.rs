@@ -1,6 +1,5 @@
-//! What a macOS notification carries, what a response to it answers, and
-//! which notifications stay in Notification Center for a later run
-//! (ARCHITECTURE §13). Built and run on every system, like the toasts'.
+//! What a macOS notification carries and answers, and which stay in
+//! Notification Center for a later run (ARCHITECTURE §13).
 
 use std::time::Duration;
 
@@ -44,7 +43,6 @@ fn link() -> CopiedLink {
     }
 }
 
-/// The user info a notification's content holds, as the system hands it back.
 fn held(notification: &Notification, part: &str) -> Option<String> {
     parts_of(notification)
         .into_iter()

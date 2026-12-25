@@ -33,7 +33,6 @@ fn the_hand_over_calls_the_plugins_name_and_path() {
     );
 }
 
-/// A running instance that answers on `clock` after `delay`.
 struct SlowInstance {
     clock: Arc<ManualClock>,
     delay: Duration,
@@ -55,8 +54,6 @@ fn handed() -> Handed {
     }
 }
 
-/// Whether the hand-over to an instance answering after `delay` went
-/// through, and when the clock moved.
 fn hand_over_to_one_answering_after(delay: Duration) -> (bool, Vec<Duration>) {
     let clock = Arc::new(ManualClock::new());
     let bus = SlowInstance {
@@ -81,9 +78,7 @@ fn a_hand_over_not_answered_in_2_s_gives_way_to_the_plugins_call() {
     assert_eq!(PATIENCE, Duration::from_secs(2));
 }
 
-/// 64 times, each on a fresh runtime and clock: were the select not biased,
-/// tokio would poll a random branch first, and the 2 s branch would win
-/// about half of them.
+/// Repeated 64 times: were the select not biased, the 2 s branch would win about half.
 #[test]
 fn a_hand_over_answered_as_the_time_runs_out_is_taken() {
     for run in 0..64 {

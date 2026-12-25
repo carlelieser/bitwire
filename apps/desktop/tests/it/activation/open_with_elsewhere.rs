@@ -1,7 +1,5 @@
-//! A list of links whose every link names a file that isn't on one of this
-//! computer's own drives opens no add dialog, and the window the person is
-//! looking at tells them by the file's name; `#` comment lines and blank
-//! lines of a list are dropped, never shown as rows (P-149, #610).
+//! A list whose links all name files on another host opens no add dialog; the
+//! window names the file instead. Comment and blank lines never show as rows (#610).
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -36,7 +34,6 @@ fn url(file: &PathBuf) -> tauri::Url {
     tauri::Url::from_file_path(file).expect("file url")
 }
 
-/// L1, a first start: the main window takes the name as its page starts.
 #[test]
 fn a_first_start_with_a_list_of_only_other_drive_links_opens_no_dialog_and_tells_its_name() {
     let folder = tempfile::tempdir().expect("folder");
@@ -53,8 +50,6 @@ fn a_first_start_with_a_list_of_only_other_drive_links_opens_no_dialog_and_tells
     );
 }
 
-/// L1, a second start: the window comes forward, and the list is not said
-/// to be empty.
 #[test]
 fn a_second_start_with_a_list_of_only_other_drive_links_opens_no_dialog_and_tells_its_name() {
     let folder = tempfile::tempdir().expect("folder");
@@ -72,7 +67,6 @@ fn a_second_start_with_a_list_of_only_other_drive_links_opens_no_dialog_and_tell
     assert!(activator.told().contains(&presented("main", None)));
 }
 
-/// L1, a drop: a Dock drop leaves the lines on another host out too.
 #[test]
 fn a_list_of_only_other_drive_links_dropped_on_the_dock_icon_opens_no_dialog_and_tells_its_name() {
     let folder = tempfile::tempdir().expect("folder");
@@ -89,7 +83,6 @@ fn a_list_of_only_other_drive_links_dropped_on_the_dock_icon_opens_no_dialog_and
     assert!(activator.told().contains(&presented("main", None)));
 }
 
-/// L1: comments and blanks around the links on another host change nothing.
 #[test]
 fn comments_and_blank_lines_around_other_drive_links_still_open_no_dialog() {
     let folder = tempfile::tempdir().expect("folder");
@@ -103,8 +96,6 @@ fn comments_and_blank_lines_around_other_drive_links_still_open_no_dialog() {
     assert_eq!(told(&app), ["mixed.txt"]);
 }
 
-/// L2: the dialog opens with the links left; the lines left out are only
-/// counted in the log, and nothing is told.
 #[test]
 fn a_list_with_some_links_left_opens_the_dialog_and_logs_only_a_count() {
     let captured = Captured::start();
@@ -122,7 +113,6 @@ fn a_list_with_some_links_left_opens_the_dialog_and_logs_only_a_count() {
     );
 }
 
-/// L2, a drop: the same, with its own count line.
 #[test]
 fn a_dropped_list_with_some_links_left_opens_the_dialog_with_them_and_logs_a_count() {
     let captured = Captured::start();
@@ -140,8 +130,6 @@ fn a_dropped_list_with_some_links_left_opens_the_dialog_with_them_and_logs_a_cou
     );
 }
 
-/// L3 and L4: comment lines and blank lines are dropped, silently, with the
-/// links in order.
 #[test]
 fn comment_and_blank_lines_of_a_list_with_links_are_not_in_the_dialog() {
     let captured = Captured::start();
@@ -156,7 +144,6 @@ fn comment_and_blank_lines_of_a_list_with_links_are_not_in_the_dialog() {
     assert_eq!((told(&app), captured.written()), (Vec::new(), String::new()));
 }
 
-/// L3, a drop.
 #[test]
 fn comment_lines_of_a_dropped_list_with_links_are_not_in_the_dialog() {
     let folder = tempfile::tempdir().expect("folder");
@@ -168,8 +155,6 @@ fn comment_lines_of_a_dropped_list_with_links_are_not_in_the_dialog() {
     assert_eq!(sheet(&app).text, LINK);
 }
 
-/// A list left out as other-drive with an empty one and a list of links:
-/// each is told by its own channel, and the dialog opens with the links.
 #[test]
 fn an_other_drive_list_given_with_a_list_of_links_is_told_and_the_dialog_opens() {
     let folder = tempfile::tempdir().expect("folder");

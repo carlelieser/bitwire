@@ -1,7 +1,6 @@
-//! The activation token a start of the app is given, and how a second start
-//! passes it to the running one, which has only its arguments (ARCHITECTURE
-//! §10.1). Pure, so it is tested on every platform; the environment itself
-//! is changed only on Linux, at the start of `run`.
+//! The activation token a start is given, and how a second start passes it to
+//! the running one, which has only its arguments (ARCHITECTURE §10.1). Pure, so
+//! it is tested on every platform.
 
 use std::fmt;
 
@@ -15,15 +14,11 @@ pub const ARGUMENT: &str = "--activation-token=";
 /// Wayland's token first, then X11's startup notification id.
 pub const VARIABLES: [&str; 2] = ["XDG_ACTIVATION_TOKEN", "DESKTOP_STARTUP_ID"];
 
-/// The longest token taken, in bytes.
 const TOKEN_LIMIT: usize = 1024;
 
-/// The token a start was given, as the raise line reports it.
 #[derive(Clone, PartialEq, Eq)]
 pub enum Given {
-    /// None, or an empty one.
     None,
-    /// One that is not a token.
     Rejected,
     Token(String),
 }
@@ -36,7 +31,6 @@ impl Given {
         }
     }
 
-    /// From what was given: an empty value is none.
     fn of(text: &str) -> Self {
         if text.is_empty() {
             Self::None
@@ -59,14 +53,12 @@ impl fmt::Debug for Given {
     }
 }
 
-/// A token is opaque: 1 to 1,024 bytes of UTF-8 with no control character
-/// (A-114). The launcher entry's name GNOME puts in it may hold spaces and
-/// letters outside ASCII.
+/// A token is opaque: 1 to 1,024 bytes of UTF-8 with no control character.
+/// GNOME puts the launcher entry's name in it, so spaces and non-ASCII letters occur.
 fn is_token(text: &str) -> bool {
     (1..=TOKEN_LIMIT).contains(&text.len()) && !text.chars().any(char::is_control)
 }
 
-/// What a start takes from its environment.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Taken {
     pub given: Given,
@@ -75,7 +67,6 @@ pub struct Taken {
     pub to_remove: Vec<&'static str>,
 }
 
-/// What to read and remove, with `read` looking a variable up as bytes.
 pub fn taken(read: impl Fn(&str) -> Option<Vec<u8>>) -> Taken {
     let mut to_remove = Vec::new();
     let mut found = Vec::new();
@@ -91,7 +82,6 @@ pub fn taken(read: impl Fn(&str) -> Option<Vec<u8>>) -> Taken {
     }
 }
 
-/// The first token, else rejected if one was, else none.
 fn first_of(found: impl IntoIterator<Item = Given>) -> Given {
     found
         .into_iter()
@@ -102,26 +92,20 @@ fn first_of(found: impl IntoIterator<Item = Given>) -> Given {
         })
 }
 
-/// The arguments a second start passes on, with its token.
 pub fn with_token(mut argv: Vec<String>, token: Option<&str>) -> Vec<String> {
     argv.extend(token.map(|token| format!("{ARGUMENT}{token}")));
     argv
 }
 
-/// What the running instance takes from a second start's arguments.
 #[derive(Debug, PartialEq, Eq)]
 pub struct SecondStart {
     pub activation: Activation,
-    /// The arguments without the token and [`launch::HIDDEN`], in their
-    /// order.
     pub argv: Vec<String>,
 }
 
-/// Takes the token and [`launch::HIDDEN`] out of a second start's
-/// arguments: every argument that starts with [`ARGUMENT`] goes, and the
-/// last token among them is taken, since the hand-over appends its own
-/// after any typed one. `--hidden` asks a running instance for nothing, so
-/// it is dropped, never passed on as a link or file.
+/// The last token wins, since the hand-over appends its own after any typed
+/// one. `--hidden` asks a running instance for nothing, so it is dropped
+/// rather than passed on as a link or file.
 pub fn second_start(argv: Vec<String>) -> SecondStart {
     let (tokens, argv): (Vec<String>, Vec<String>) = argv
         .into_iter()
@@ -138,7 +122,6 @@ pub fn second_start(argv: Vec<String>) -> SecondStart {
     SecondStart { activation, argv }
 }
 
-/// Where on the session bus the running instance listens.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BusAddress {
     pub name: String,

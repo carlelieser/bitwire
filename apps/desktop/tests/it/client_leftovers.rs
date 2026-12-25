@@ -1,10 +1,9 @@
 #![cfg(unix)]
-//! #565, the Architect's ruling on T1336: a client file the shell refuses,
-//! `rpc.token` or `rpc.endpoint`, is a leftover once no engine holds the
-//! data folder's lock, so Restart engine starts the engine, whose start
-//! replaces both files. While an engine holds the lock, the 81 stands.
-//! The shell never removes a client file. The stand-in is this test binary
-//! run as `engine`: it starts the real engine library.
+//! #565: a client file the shell refuses, `rpc.token` or `rpc.endpoint`, is a
+//! leftover once no engine holds the data folder's lock, so Restart engine
+//! starts the engine, whose start replaces both files. While an engine holds
+//! the lock, the 81 stands. The shell never removes a client file. The
+//! stand-in is this test binary run as `engine`.
 
 use std::os::unix::fs::{FileTypeExt, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -39,7 +38,6 @@ fn engine() {
     });
 }
 
-/// A launcher the shell runs as `<launcher> --data-dir <dir> --config-dir <dir>`.
 fn launcher(dir: &Path) -> PathBuf {
     let script = dir.join("engine.sh");
     let text = format!(
@@ -51,8 +49,6 @@ fn launcher(dir: &Path) -> PathBuf {
     script
 }
 
-/// The data folder as an engine left it, with `rpc.token` a link to a file
-/// outside and `rpc.endpoint` a fifo; the file outside.
 async fn planted(dir: &Path) -> (PathBuf, PathBuf) {
     let data_dir = dir.join("data");
     let config = EngineConfig::for_data_dir(data_dir.clone()).with_policy(Arc::new(NoPolicy));
@@ -80,9 +76,6 @@ fn is_fifo(path: &Path) -> bool {
         .is_ok_and(|metadata| metadata.file_type().is_fifo())
 }
 
-/// The Architect's first test: the lock is free, Restart engine is
-/// pressed, the engine starts, and both files are fresh, owner-only and
-/// regular; the file the link named is untouched.
 #[tokio::test(flavor = "multi_thread")]
 async fn with_the_lock_free_restart_engine_starts_the_engine_and_it_replaces_both_files() {
     let dir = tempfile::tempdir().expect("temp dir");
@@ -112,9 +105,6 @@ async fn with_the_lock_free_restart_engine_starts_the_engine_and_it_replaces_bot
         .expect("stopped");
 }
 
-/// The Architect's second test: an engine holds the lock, so the refused
-/// file beside it is no leftover. The 81 stands, nothing is started, and
-/// nothing is removed.
 #[tokio::test(flavor = "multi_thread")]
 async fn with_an_engine_holding_the_lock_the_81_stands_and_nothing_is_started_or_removed() {
     let dir = tempfile::tempdir().expect("temp dir");
@@ -147,9 +137,6 @@ async fn with_an_engine_holding_the_lock_the_81_stands_and_nothing_is_started_or
     running.shutdown().await;
 }
 
-/// The Architect's third point: once the lock is free the engine is
-/// started, and when its own start refuses the data folder, Start failed
-/// gives that refusal, not the client file's; the shell removes nothing.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_engine_that_refuses_its_folder_is_shown_by_that_refusal_and_nothing_is_removed() {
     let dir = tempfile::tempdir().expect("temp dir");

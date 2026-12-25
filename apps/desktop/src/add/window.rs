@@ -25,9 +25,7 @@ fn main_state<R: Runtime>(app: &AppHandle<R>) -> Option<MainWindow> {
     })
 }
 
-/// The label of the window [`open`] shows the dialog in now: the main
-/// window's, before it first shows too, or this one's while the main window
-/// is hidden, minimized, or gone. It asks for no window.
+/// Asks for no window; before the main window first shows, that is the dialog's window too.
 pub fn dialog_label<R: Runtime>(app: &AppHandle<R>) -> &'static str {
     let is_first_showing_pending = app
         .try_state::<FirstAppearance>()
@@ -41,9 +39,7 @@ pub fn dialog_label<R: Runtime>(app: &AppHandle<R>) -> &'static str {
     }
 }
 
-/// Opens the add dialog with the offered text in it, where the main
-/// window's state says. Before the main window first shows, the dialog
-/// waits for it and opens as its sheet, with no text too.
+/// Before the main window first shows, the dialog waits and opens as its sheet.
 pub fn open<R: Runtime>(app: &AppHandle<R>, offer: &Offer<'_>, activation: &Activation) -> tauri::Result<()> {
     if waits_for_first_appearance(app) {
         return wait_for_main(app, offer);
@@ -60,10 +56,8 @@ pub fn open<R: Runtime>(app: &AppHandle<R>, offer: &Offer<'_>, activation: &Acti
     }
 }
 
-/// While the welcome flow is open, a dialog that would open in a window of
-/// its own waits for the flow's end instead, and opens as the main
-/// window's sheet then, with the flow's window brought forward meanwhile
-/// (P-103). `false` when the flow is not open.
+/// While the welcome flow is open, a standalone dialog waits for its end and
+/// opens as the main window's sheet. `false` when the flow is not open.
 fn wait_for_flow<R: Runtime>(app: &AppHandle<R>, offer: &Offer<'_>, activation: &Activation) -> bool {
     let request = Request::Add {
         text: offer.text.to_owned(),
@@ -72,8 +66,6 @@ fn wait_for_flow<R: Runtime>(app: &AppHandle<R>, offer: &Offer<'_>, activation: 
     setup_state::hold(app, request, activation)
 }
 
-/// The offered text waits for the main window's first showing, or, with
-/// none, the request for its dialog does.
 fn wait_for_main<R: Runtime>(app: &AppHandle<R>, offer: &Offer<'_>) -> tauri::Result<()> {
     let pending = app.state::<Pending>();
     if offer.text.trim().is_empty() {
@@ -84,8 +76,6 @@ fn wait_for_main<R: Runtime>(app: &AppHandle<R>, offer: &Offer<'_>) -> tauri::Re
     app.emit_to(main_window::MAIN, ADD_DOWNLOAD, ())
 }
 
-/// Brings the main window forward and gives the text to its dialog, whatever
-/// state the window was in.
 pub fn open_in_main<R: Runtime>(
     app: &AppHandle<R>,
     offer: &Offer<'_>,
@@ -115,8 +105,6 @@ fn open_standalone<R: Runtime>(app: &AppHandle<R>, activation: &Activation) -> t
     bring_forward(&window, activation)
 }
 
-/// Centers the window on the display under the pointer, else leaves it where
-/// the system put it.
 fn place<R: Runtime>(app: &AppHandle<R>, window: &WebviewWindow<R>) -> tauri::Result<()> {
     let pointer = app.cursor_position()?;
     let displays: Vec<Display> = window
@@ -139,16 +127,13 @@ fn place<R: Runtime>(app: &AppHandle<R>, window: &WebviewWindow<R>) -> tauri::Re
     }
 }
 
-/// What waits for the dialog in the window that asks.
 #[tauri::command]
 pub fn take_add_text(app: AppHandle, window: WebviewWindow) -> Waiting {
     take_text(&app, window.label())
 }
 
-/// What waits for the dialog in the window labelled `label`. The main
-/// window, which takes its text as its page starts, is told again of a
-/// request with no text made before it first showed, which the page may
-/// not have been listening for.
+/// The main window is told again of a text-less request made before it first
+/// showed, which its page may not have been listening for.
 pub fn take_text<R: Runtime>(app: &AppHandle<R>, label: &str) -> Waiting {
     let destination = if label == LABEL {
         Destination::Standalone
@@ -164,7 +149,6 @@ pub fn take_text<R: Runtime>(app: &AppHandle<R>, label: &str) -> Waiting {
     waiting
 }
 
-/// Closes the standalone window once the dialog is done.
 // Async, because closing a window in a blocking command deadlocks on Windows.
 #[tauri::command]
 pub async fn close_add(app: AppHandle) -> Result<(), String> {

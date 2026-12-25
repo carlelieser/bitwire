@@ -23,7 +23,6 @@ fn engine_job(name: &str, state: &str) -> JobView {
     }
 }
 
-/// A notification shown under the id that ends in `tail`.
 fn shown(tail: char, kind: Kind, content: Content) -> Notification {
     Notification {
         id: format!("bitwire-{}", tail.to_string().repeat(32)),
@@ -52,7 +51,6 @@ fn link() -> CopiedLink {
     }
 }
 
-/// A job's notification, one of each other kind, and an old job's, all delivered.
 struct Listed {
     job: Delivered,
     old_job: Delivered,

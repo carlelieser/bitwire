@@ -1,8 +1,5 @@
-//! The system's own notification settings.
-
 use tauri::AppHandle;
 
-/// Opens the system's notification settings; says why when it can't.
 pub fn open(app: &AppHandle) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     return open_url(
@@ -23,16 +20,13 @@ fn open_url(app: &AppHandle, url: &str) -> Result<(), String> {
         .map_err(|error| format!("Bitwire can't open the system settings: {error}."))
 }
 
-/// The settings programs of the common desktops, with what to ask each.
 #[cfg(target_os = "linux")]
 const PROGRAMS: [(&str, &[&str]); 2] = [
     ("gnome-control-center", &["notifications"]),
     ("systemsettings", &["kcm_notifications"]),
 ];
 
-/// The first program there is; a thread collects its exit, whenever the person closes it.
-/// Its terminal is not the shell's to share: it reads nothing, and what it
-/// writes goes nowhere.
+/// A thread collects the child's exit; it gets no stdio, since the shell's terminal is not its to share.
 #[cfg(target_os = "linux")]
 fn open_in_desktop(_app: &AppHandle) -> Result<(), String> {
     use std::process::{Command, Stdio};

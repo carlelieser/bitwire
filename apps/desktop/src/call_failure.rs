@@ -11,29 +11,22 @@ use serde::{Deserialize, Serialize, Serializer};
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum CallFailure {
-    /// The engine refused the call; its error as the engine sent it.
     Engine { error: RpcError },
-    /// No session is open.
     NotConnected,
-    /// The connection closed: during the call, once `sent`; before it
-    /// reached the engine, which did not do it, when not.
+    /// When not `sent`, the call never reached the engine, which did not do it.
     Closed {
         cause: String,
         #[serde(skip)]
         sent: bool,
     },
-    /// The engine's reply was not valid for the call.
     BadReply { cause: String },
-    /// The call is larger than one message holds; it was not sent, and the
-    /// connection stays.
+    /// Not sent; the connection stays.
     TooLarge { bytes: u64, limit: u64 },
 }
 
-/// What a window is told of its failed call: the failure, and the generation
-/// of the connection the call was sent on (ARCHITECTURE §10.1). A call whose
-/// connection closed once it was sent is also told `outcome: "unknown"`: the
-/// engine may have done it before the connection went (P-122). One never
-/// sent is not (A-4).
+/// The failure and the generation of the connection the call was sent on
+/// (ARCHITECTURE §10.1). A connection that closed after the call was sent
+/// also gives `outcome: "unknown"`: the engine may have done it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Rejection {
     pub failure: CallFailure,
@@ -61,7 +54,6 @@ impl Serialize for Rejection {
 }
 
 impl CallFailure {
-    /// The engine has nothing under the id the call named, as a job removed since.
     pub fn is_not_found(&self) -> bool {
         matches!(self, Self::Engine { error } if error.code == ErrorKind::NotFound.code())
     }
@@ -88,9 +80,8 @@ impl From<ClientError> for CallFailure {
     }
 }
 
-/// For the shell's own messages, such as the tray's dialog: the same
-/// sentences the window gives (FEATURES §5 "Engine errors"), and a refusal's
-/// message alone, without its code.
+/// The same sentences the window gives (FEATURES §5 "Engine errors"); a
+/// refusal shows its message without its code.
 impl fmt::Display for CallFailure {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -111,14 +102,11 @@ impl fmt::Display for CallFailure {
     }
 }
 
-/// `bytes` in MiB to one decimal, as the window writes them.
 fn mebibytes(bytes: u64) -> String {
     format!("{:.1} MiB", bytes as f64 / (1024.0 * 1024.0))
 }
 
-/// The window's words for a refused change of a setting a variable, a flag,
-/// or the managed policy fixes, from `data.locked` alone
-/// (apps/ui/src/engine/locked.ts).
+/// Mirrors apps/ui/src/engine/locked.ts.
 fn locked_wording(error: &RpcError) -> Option<String> {
     let locked = serde_json::from_value::<ErrorData>(error.data.clone())
         .ok()?

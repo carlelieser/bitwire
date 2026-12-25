@@ -4,7 +4,6 @@
 const PREFIX: &str = "bitwire-";
 const RANDOM_BYTES: usize = 16;
 
-/// `bitwire-` and 32 lowercase hexadecimal digits.
 pub fn fresh() -> Result<String, String> {
     let mut random = [0u8; RANDOM_BYTES];
     getrandom::fill(&mut random)
@@ -13,7 +12,6 @@ pub fn fresh() -> Result<String, String> {
     Ok(format!("{PREFIX}{digits}"))
 }
 
-/// Whether `id` has the form [`fresh`] gives.
 pub fn is_valid(id: &str) -> bool {
     id.strip_prefix(PREFIX).is_some_and(|digits| {
         let is_hex = digits

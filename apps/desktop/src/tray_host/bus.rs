@@ -14,9 +14,7 @@ const WATCHER_PATH: &str = "/StatusNotifierWatcher";
 const BUS: &str = "org.freedesktop.DBus";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 
-/// Tells `tell` whether a host is there, first now and then at each change,
-/// for as long as the session bus answers. Its end tells nothing: the
-/// caller then says no host ([`super::SystemTrayHost::following`]).
+/// Its end tells nothing: the caller then says no host ([`super::SystemTrayHost::following`]).
 pub(super) async fn watch(tell: UnboundedSender<bool>) {
     let _ = follow(&tell).await;
 }
@@ -40,8 +38,7 @@ async fn follow(tell: &UnboundedSender<bool>) -> zbus::Result<()> {
     Ok(())
 }
 
-/// The [`SIGNALS`], in their order there, each about the watcher alone, so
-/// no item's signal fills a queue.
+/// Each rule is about the watcher alone, so no item's signal fills a queue.
 async fn signals(session: &Connection) -> zbus::Result<impl Stream<Item = zbus::Result<Message>> + Unpin> {
     let [
         owner_changed,
@@ -68,7 +65,6 @@ async fn signals(session: &Connection) -> zbus::Result<impl Stream<Item = zbus::
     Ok(owners.or(registered).or(unregistered).or(properties))
 }
 
-/// A rule for the signal `member` of `interface` on the watcher's path.
 fn watcher_signal(
     interface: &'static str,
     member: &'static str,
@@ -80,9 +76,7 @@ fn watcher_signal(
         .member(member)
 }
 
-/// A session-bus connection whose method calls end after
-/// [`ANSWER_PATIENCE`]: the one connection builder of the watch and of each
-/// question.
+/// Method calls end after [`ANSWER_PATIENCE`].
 async fn session() -> zbus::Result<Connection> {
     zbus::connection::Builder::session()?
         .method_timeout(ANSWER_PATIENCE)
@@ -90,11 +84,8 @@ async fn session() -> zbus::Result<Connection> {
         .await
 }
 
-/// Whether a host is registered now, on a connection of its own; `false`
-/// also when the session bus can't be asked. Each call stands alone and ends
-/// within [`ANSWER_PATIENCE`] altogether (connecting included): its future is
-/// dropped then, and the connection, which lives only inside it, is closed
-/// with it, on every path.
+/// Ends within [`ANSWER_PATIENCE`] (connecting included); the connection is
+/// closed with the dropped future.
 pub(crate) async fn is_present() -> bool {
     answered_in_time(async {
         match session().await {
@@ -105,14 +96,11 @@ pub(crate) async fn is_present() -> bool {
     .await
 }
 
-/// Once the send fails the app no longer listens, and nothing is left to
-/// tell.
+/// A failed send means the app no longer listens.
 fn say(tell: &UnboundedSender<bool>, is_present: bool) {
     let _ = tell.send(is_present);
 }
 
-/// `false` also when the watcher can't be asked, or does not answer in
-/// time.
 async fn is_registered(session: &Connection) -> bool {
     ask(session).await.unwrap_or(false)
 }

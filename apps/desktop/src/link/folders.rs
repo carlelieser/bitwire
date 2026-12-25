@@ -5,7 +5,6 @@ use std::path::PathBuf;
 use bw_core::paths;
 use bw_rpc_client::location;
 
-/// Where the engine keeps its files and where it reads `config.toml`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Folders {
     pub data: PathBuf,
@@ -21,9 +20,7 @@ impl Folders {
         }
     }
 
-    /// Where this user's engine lives (ARCHITECTURE §8.2), as `bitwired`
-    /// and the CLI find it: `BITWIRE_DATA_DIR`, else the platform's
-    /// per-user folders.
+    /// Found as `bitwired` and the CLI find it (ARCHITECTURE §8.2).
     pub fn per_user() -> Option<Self> {
         let location = location::this_user(None)?;
         Some(Self {

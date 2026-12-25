@@ -67,8 +67,6 @@ fn pin(pid: u32) -> io::Result<Option<OwnedFd>> {
     }
 }
 
-/// The processes listed in `proc` with a descriptor on `file` that took a
-/// `flock` on it.
 fn lockers(proc: &Path, file: &Metadata) -> io::Result<Vec<u32>> {
     let mut pids = Vec::new();
     for entry in fs::read_dir(proc)?.flatten() {
@@ -83,9 +81,8 @@ fn lockers(proc: &Path, file: &Metadata) -> io::Result<Vec<u32>> {
     Ok(pids)
 }
 
-/// Whether a descriptor of the process at `process` is open on `file` and
-/// took a `flock` on it. A process whose descriptors can't be read, such as
-/// another user's or one that ended, is not counted.
+/// A process whose descriptors can't be read, such as another user's or one
+/// that ended, is not counted.
 fn holds(process: &Path, file: &Metadata) -> bool {
     let Ok(descriptors) = fs::read_dir(process.join("fd")) else {
         return false;

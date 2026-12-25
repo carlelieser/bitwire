@@ -1,6 +1,5 @@
-//! The clipboard monitor (FEATURES F-1.2): looks at the clipboard only while
-//! the setting is on and reads it only when the system's change count has
-//! moved. It runs in the shell, so a hidden window does not stop it.
+//! Looks at the clipboard only while the setting is on, and reads it only
+//! when the system's change count has moved.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -15,12 +14,11 @@ use super::links::{CopiedLink, copied_links};
 /// Short enough for an offer to show within 500 ms of the copy.
 pub const POLL: Duration = Duration::from_millis(250);
 
-/// How an offer reaches the person.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Way {
-    /// A toast in the main window, which the person is looking at.
+    /// The person is looking at the main window.
     Toast,
-    /// An OS notification, since the window is hidden or behind another.
+    /// The window is hidden or behind another.
     Notification,
 }
 
@@ -30,18 +28,15 @@ pub struct Offer {
     pub way: Way,
 }
 
-/// What the monitor needs to know of the rest of the app, and where its offers go.
 pub trait Desk: Send + Sync {
-    /// The extensions to offer while the setting is on; `None` while it is off.
+    /// `None` while the setting is off.
     fn watching(&self) -> Option<Vec<String>>;
-    /// Whether the main window has the focus.
     fn is_focused(&self) -> bool;
-    /// Whether the person is looking at the main window: shown, and focused.
+    /// Shown, and focused.
     fn is_attended(&self) -> bool;
-    /// Whether a job already has this link as its input.
     fn is_job(&self, url: &str) -> bool;
     fn offer(&self, offer: Offer);
-    /// The clipboard can't be read; said once until a look works again.
+    /// Said once until a look works again.
     fn failed(&self, cause: &str);
 }
 
@@ -65,7 +60,6 @@ impl Monitor {
         }
     }
 
-    /// Looks every [`POLL`] for as long as the app runs.
     pub async fn run(mut self, desk: &dyn Desk) {
         loop {
             self.clock.sleep(POLL).await;
@@ -73,7 +67,6 @@ impl Monitor {
         }
     }
 
-    /// One look.
     pub async fn look(&mut self, desk: &dyn Desk) {
         let watching = desk.watching();
         self.board.watch(watching.is_some());
@@ -93,7 +86,7 @@ impl Monitor {
         }
     }
 
-    /// Whether the system let the monitor look.
+    /// Returns whether the system let the monitor look.
     async fn observe(&mut self, desk: &dyn Desk, extensions: &[String]) -> Result<bool, String> {
         let access = self.board.access().await;
         match access.inspect_err(|_| self.last = None)? {

@@ -1,9 +1,7 @@
 //! Setting `config.toml` aside so the engine starts on its default settings
 //! (FEATURES §5 "Engine connection"). The file is renamed, never rewritten.
-//! When the config folder is the data folder (macOS, and any `--data-dir`),
-//! it is renamed only through the data folder's handle, once the folder
-//! passes the shell's own check (A-160 Q3); a config folder of its own is
-//! not the data folder, and goes by its path.
+//! When the config folder is the data folder, it is renamed only through
+//! the data folder's handle, once the folder passes the shell's own check.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -19,8 +17,6 @@ use crate::session;
 const SET_ASIDE: &str = "config.toml.broken-";
 const SECONDS_PER_DAY: u64 = 86_400;
 
-/// The folder `config.toml` is renamed in: the data folder as the shell
-/// checked it, or a config folder of its own, by its path.
 #[derive(Debug)]
 enum Place {
     Checked(CheckedFolder),
@@ -36,7 +32,6 @@ impl Place {
         }
     }
 
-    /// Whether `name` is a file; in the checked folder, one of the user's.
     fn has_file(&self, name: &str) -> bool {
         match self {
             Self::Checked(folder) => folder.open_file(name).is_ok(),
@@ -59,7 +54,6 @@ impl Place {
     }
 }
 
-/// A `config.toml` that was renamed to `saved`.
 #[derive(Debug)]
 pub struct SetAside {
     original: PathBuf,
@@ -72,7 +66,6 @@ impl SetAside {
         self.saved.clone()
     }
 
-    /// Gives the file its name back, when the engine still would not start.
     pub fn put_back(self) -> Result<(), String> {
         self.place
             .rename(&self.saved, paths::CONFIG_FILE)
@@ -80,9 +73,7 @@ impl SetAside {
     }
 }
 
-/// Renames `config.toml` in the config folder to `config.toml.broken-{date}`,
-/// numbered when that name is taken so an earlier file is never replaced;
-/// through the checked data folder when the config folder is `data_dir`.
+/// Numbered when the name is taken, so an earlier file is never replaced.
 pub fn set_aside(config_dir: &Path, data_dir: &Path, date: &str) -> Result<SetAside, String> {
     let original = paths::config_file(config_dir);
     let cannot = |error: io::Error| format!("Bitwire can't rename {}: {error}.", original.display());
@@ -117,7 +108,6 @@ pub fn today() -> String {
     date_of(since_epoch.as_secs() / SECONDS_PER_DAY)
 }
 
-/// The civil date `days` after 1970-01-01.
 fn date_of(days: u64) -> String {
     let shifted = days + 719_468;
     let era = shifted / 146_097;
@@ -135,8 +125,7 @@ fn date_of(days: u64) -> String {
     format!("{year:04}-{month:02}-{day:02}")
 }
 
-/// Reveals a file set aside by [`set_aside`]. The page names it and the
-/// shell looks in the config folder, so the page cannot ask for any other path.
+/// The shell looks in the config folder, so the page cannot ask for any other path.
 #[tauri::command]
 pub fn reveal_set_aside_settings(app: AppHandle, name: String) -> Result<(), String> {
     let file = set_aside_file(&session::folders()?.config, &name)?;

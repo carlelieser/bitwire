@@ -36,7 +36,6 @@ fn submenu(limits: &Limits, link: Link) -> Vec<Entry> {
         .expect("a Speed limit submenu")
 }
 
-/// "x" for checked, "-" for separators, text otherwise.
 fn lines(entries: &[Entry]) -> Vec<String> {
     entries
         .iter()

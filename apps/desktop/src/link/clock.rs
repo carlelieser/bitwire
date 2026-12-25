@@ -17,14 +17,12 @@ impl ClockPort for TokioClock {
         Instant::now()
     }
 
-    /// Before 1970 reads as the epoch.
     fn wall(&self) -> Timestamp {
         let since_epoch = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
         Timestamp(i64::try_from(since_epoch.as_secs()).unwrap_or(i64::MAX))
     }
 
-    /// Monotonic time since the first read: the shell never judges the
-    /// wall clock by it, so time asleep need not count.
+    /// Time asleep need not count: the shell never judges the wall clock by it.
     fn since_boot(&self) -> Duration {
         static ORIGIN: OnceLock<Instant> = OnceLock::new();
         ORIGIN.get_or_init(Instant::now).elapsed()

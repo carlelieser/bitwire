@@ -1,7 +1,5 @@
-//! What a hidden start's arguments open: a link or file shows the window,
-//! `--hidden` or not; a file on another host opens nothing, so the window
-//! stays hidden and keeps its name for when it is first shown; and a later
-//! start's names go to the main window while that showing is still to come.
+//! What a start's arguments open: a link or file shows the window, `--hidden`
+//! or not; a file on another host opens nothing and keeps its name for the first showing.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -35,8 +33,7 @@ fn a_hidden_first_start_with_a_link_or_file_shows_the_window() {
     assert!(first_start(&[START, HIDDEN]).is_hidden_pending());
 }
 
-/// The page takes the names only while it is shown, so they wait for the
-/// window's first showing (ARCHITECTURE §10.1).
+/// The page takes the names only while shown, so they wait for the first showing (ARCHITECTURE §10.1).
 #[test]
 fn a_hidden_first_start_with_only_a_file_on_another_host_stays_hidden_and_keeps_its_name() {
     let given = [START, HIDDEN, REFUSED];
@@ -49,8 +46,7 @@ fn a_hidden_first_start_with_only_a_file_on_another_host_stays_hidden_and_keeps_
     assert_eq!(started.app.state::<Refusals>().take(), ["links.txt"]);
 }
 
-/// Whatever the file's type: a torrent, a list, or a file directly under the
-/// host, as the person's own shell may write it (#541).
+/// Whatever the file's type, or a file directly under the host (#541).
 #[test]
 fn a_hidden_first_start_keeps_the_name_of_each_kind_of_file_on_another_host() {
     for (given, name) in [

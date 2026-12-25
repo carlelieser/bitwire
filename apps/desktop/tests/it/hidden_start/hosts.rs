@@ -1,4 +1,4 @@
-//! The desktop's own tray host (A-73): a watch that has ended, however it
+//! The desktop's own tray host: a watch that has ended, however it
 //! ended, counts as no host, so a window hidden in the tray comes back; off
 //! Linux the system tray is always there, and nothing else is ever told.
 
@@ -15,8 +15,6 @@ use bw_core::ports::ClockPort;
 use super::{STILL_TURNS, TestHost, block_on, hidden};
 use crate::activation::fakes::presented;
 
-/// What `answer` gives once it gives it, turning the runtime between polls;
-/// `None` if it has given nothing after [`STILL_TURNS`] turns.
 async fn until<T>(answer: impl Future<Output = T>) -> Option<T> {
     let mut answer = pin!(answer);
     for _ in 0..STILL_TURNS {
@@ -29,11 +27,8 @@ async fn until<T>(answer: impl Future<Output = T>) -> Option<T> {
     None
 }
 
-/// More answers than any host here gives.
 const MOST: usize = 8;
 
-/// Every answer `host` gives, in order, until it gives no more, or
-/// [`MOST`] of them.
 async fn answers_of(host: &SystemTrayHost) -> Vec<bool> {
     let mut answers = Vec::new();
     while answers.len() < MOST
@@ -83,8 +78,6 @@ fn a_watch_that_panics_counts_as_no_host() {
     assert_eq!(answers, [true, false]);
 }
 
-/// The system tray or menu bar never answers that no host is there, even
-/// once it has nothing more to tell, so no window hidden there comes back.
 #[cfg(not(target_os = "linux"))]
 #[test]
 fn off_linux_the_system_tray_is_there_and_nothing_more_is_told() {
@@ -93,8 +86,6 @@ fn off_linux_the_system_tray_is_there_and_nothing_more_is_told() {
     assert_eq!(answers, [true]);
 }
 
-/// The system's tray host, following a watch a test gives it, with each
-/// answer it gave.
 struct Followed {
     host: SystemTrayHost,
     said: Mutex<Vec<bool>>,
@@ -113,8 +104,6 @@ impl TrayHost for Followed {
 }
 
 impl TestHost for Followed {
-    /// Once it has said that no host is there, which is all a watch's end
-    /// tells.
     fn has_told_all(&self) -> bool {
         self.said
             .lock()

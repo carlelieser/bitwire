@@ -16,15 +16,11 @@ use super::clock::TokioClock;
 use super::holder::{self, Signal};
 use super::{POLL, engine_binary, hello};
 
-/// From asking the engine to stop until SIGTERM to the process holding
-/// `engine.lock`.
+/// Counted from asking the engine to stop.
 pub const TERMINATE_AFTER: Duration = Duration::from_secs(5);
-/// From asking until SIGKILL.
 pub const KILL_AFTER: Duration = Duration::from_secs(10);
-/// How long a killed engine may take to let go of the data folder.
 pub const EXIT_WITHIN: Duration = Duration::from_secs(5);
 
-/// Waits until `until`, counted from asking, then sends `signal`, if any.
 struct Step {
     until: Duration,
     signal: Option<Signal>,
@@ -45,7 +41,6 @@ const STEPS: [Step; 3] = [
     },
 ];
 
-/// A process this shell started, whose exit a stop collects.
 pub trait Owned: Send {
     fn has_ended(&mut self) -> io::Result<bool>;
 }
@@ -62,12 +57,10 @@ impl Owned for Child {
     }
 }
 
-/// Stops the engine for `data_dir`, if one runs, and waits until it is gone.
 pub async fn stop(data_dir: &Path) -> Result<(), String> {
     stop_owned(data_dir, &engine_binary(), None).await
 }
 
-/// As [`stop`], and waits for `process` too when this shell started it.
 pub async fn stop_owned(
     data_dir: &Path,
     engine: &Path,
@@ -80,7 +73,6 @@ pub async fn stop_owned(
     stopper.stop(data_dir, process).await
 }
 
-/// Stops engines, counting the steps on `clock`.
 pub struct Stopper<'a> {
     /// The engine binary, which Windows needs to tell the engine from another
     /// program that has the lock file open.
@@ -89,7 +81,6 @@ pub struct Stopper<'a> {
 }
 
 impl Stopper<'_> {
-    /// As [`stop_owned`].
     pub async fn stop(&self, data_dir: &Path, process: Option<&mut dyn Owned>) -> Result<(), String> {
         let lock = paths::lock(data_dir);
         let asked = self.clock.now();
@@ -107,7 +98,6 @@ impl Stopper<'_> {
         Err("The engine didn't stop in time.".into())
     }
 
-    /// `work`'s result, or `None` once `limit` passed first.
     async fn within<T>(&self, limit: Duration, work: impl Future<Output = T>) -> Option<T> {
         tokio::select! {
             biased;
@@ -116,7 +106,6 @@ impl Stopper<'_> {
         }
     }
 
-    /// Whether no process holds `lock` by `deadline`.
     async fn is_released(&self, lock: &Path, deadline: Instant) -> Result<bool, String> {
         loop {
             if holders(lock, self.engine)?.is_empty() {
@@ -129,8 +118,6 @@ impl Stopper<'_> {
         }
     }
 
-    /// Tries where the record says, then where it is computed, as the
-    /// engine is reached ([`location::connect`]).
     async fn wait_until_unreachable(&self, data_dir: &Path) -> Result<(), String> {
         let deadline = self.clock.now() + EXIT_WITHIN;
         while location::connect(data_dir).await.is_ok() {

@@ -1,6 +1,3 @@
-//! The count is timed by instants the test gives, as the shell's monotonic
-//! clock would read them: nothing here reads a clock but for the origin.
-
 use std::time::{Duration, Instant};
 
 use super::{Current, Ended, FAILURES};
@@ -30,7 +27,6 @@ fn connected(generation: u64) -> Change {
     }
 }
 
-/// A shell's count, and the time on its clock.
 struct Shell {
     current: Current,
     origin: Instant,
@@ -58,8 +54,6 @@ impl Shell {
         self.current.record(change, self.now());
     }
 
-    /// Session `generation` connects, stays `seconds`, and ends by itself;
-    /// the windows are told what it came to.
     fn session(&mut self, generation: u64, seconds: u64) -> Ended {
         self.told(&connected(generation));
         self.wait(seconds);

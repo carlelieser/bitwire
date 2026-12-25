@@ -1,23 +1,18 @@
-//! The WebDriver server QA drives the macOS window through (ADR-0014).
-//! Built only with the `qa-webdriver` feature, which no release build
-//! turns on, and started only when the app is given
-//! `--qa-webdriver-port <port>` (or `--qa-webdriver-port=<port>`). It
-//! listens on 127.0.0.1 alone.
+//! WebDriver server for driving the macOS window (ADR-0014). Built only with
+//! the `qa-webdriver` feature, which no release build turns on, and started
+//! only given `--qa-webdriver-port <port>` (or `=<port>`). Listens on
+//! 127.0.0.1 alone.
 
 use std::ffi::OsString;
 use std::fmt;
 use std::num::NonZeroU16;
 
-/// The argument that starts the server; the port follows it.
 pub const PORT_ARGUMENT: &str = "--qa-webdriver-port";
 
-/// Why the app's arguments start no server, though they ask for one.
 #[derive(Debug, PartialEq, Eq)]
 pub enum PortArgumentError {
-    /// What followed the argument is not a port from 1 to 65535; `None`
-    /// when nothing did.
+    /// `None` when nothing followed the argument.
     NotAPort { value: Option<String> },
-    /// The argument came more than once, with these values.
     Repeated { values: Vec<Option<String>> },
 }
 
@@ -47,8 +42,6 @@ impl fmt::Display for PortArgumentError {
 
 impl std::error::Error for PortArgumentError {}
 
-/// The port the app's arguments ask the server to listen on; `None` when
-/// they don't ask for the server.
 pub fn requested_port(args: impl IntoIterator<Item = OsString>) -> Result<Option<u16>, PortArgumentError> {
     let mut values = given_values(args);
     if values.len() > 1 {
@@ -66,8 +59,6 @@ pub fn requested_port(args: impl IntoIterator<Item = OsString>) -> Result<Option
     }
 }
 
-/// What follows each `--qa-webdriver-port` in `args`, as the next
-/// argument or after `=`; `None` for one at the end.
 fn given_values(args: impl IntoIterator<Item = OsString>) -> Vec<Option<String>> {
     let mut args = args.into_iter().map(|arg| arg.to_string_lossy().into_owned());
     let mut values = Vec::new();
@@ -84,7 +75,6 @@ fn given_values(args: impl IntoIterator<Item = OsString>) -> Vec<Option<String>>
     values
 }
 
-/// `builder` with the server, when the arguments ask for it.
 pub fn with_server<R: tauri::Runtime>(
     builder: tauri::Builder<R>,
     args: impl IntoIterator<Item = OsString>,

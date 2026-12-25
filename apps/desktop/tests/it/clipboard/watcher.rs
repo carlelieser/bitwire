@@ -16,7 +16,6 @@ fn wayland_is_watched_wherever_it_runs_and_x11_only_without_it() {
     assert_eq!(display_of(false, false), None);
 }
 
-/// A watcher that tells which start made it.
 struct Watch(u32);
 
 struct Starts(Cell<u32>);

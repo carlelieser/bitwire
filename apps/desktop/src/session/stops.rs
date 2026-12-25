@@ -1,8 +1,5 @@
-//! A session that ended by itself, and Start failed once the engine keeps
-//! stopping: three failures in a row whose last is such a session ending
-//! soon after it connected. That Start failed tells how the engine ended,
-//! from the shell's own wait on the process it started, and whether a crash
-//! report was saved for it, never anything the engine said (#604).
+//! A session that ended by itself, and how the engine ended, taken from the
+//! shell's own wait on its process, never from anything the engine said (#604).
 
 use std::path::Path;
 
@@ -16,19 +13,17 @@ use super::current::Ended;
 use super::{Connection, Session};
 use crate::link::{self, Exit, Failure, Process, Reason};
 
-/// How the engine process ended.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum EndedBy {
     Exit {
         code: i32,
     },
-    /// `signal` as the system names it, such as `SIGSEGV`.
+    /// Named as the system names it, such as `SIGSEGV`.
     Signal {
         signal: String,
     },
-    /// The shell did not start that engine, so it can't wait on it; or it
-    /// did not exit within [`link::EXIT_WITHIN`].
+    /// Not started by this shell, or no exit within [`link::EXIT_WITHIN`].
     Unknown,
 }
 
@@ -43,18 +38,14 @@ impl EndedBy {
     }
 }
 
-/// What Start failed tells of the engine that keeps stopping.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct KeepsStopping {
     pub ended_by: EndedBy,
-    /// Whether a crash report was saved for the engine's last run.
     pub has_crash_report: bool,
 }
 
-/// Ends the session `broken`, which ended by itself: every window is told
-/// it stopped, or Start failed once the engine keeps stopping. Called with
-/// the session's slot held, so no start is tried meanwhile.
+/// Called with the session's slot held, so no start is tried meanwhile.
 pub(super) async fn ended<R: Runtime>(app: &AppHandle<R>, broken: Session) {
     let connection = app.state::<Connection>();
     let change = match connection.current.ended(connection.clock.now()) {
@@ -71,8 +62,6 @@ pub(super) async fn ended<R: Runtime>(app: &AppHandle<R>, broken: Session) {
     drop(broken);
 }
 
-/// How the engine's last session ended: `started`, the process the shell
-/// started for it, if it did; `data_dir`, where its crash reports go.
 pub(super) async fn last_stop(
     started: Option<Box<dyn Process>>,
     clock: &dyn ClockPort,
@@ -92,8 +81,6 @@ pub(super) async fn last_stop(
     }
 }
 
-/// Start failed for an engine that keeps stopping, with the generation of
-/// its last connection.
 pub(super) fn kept_stopping(generation: u64, stops: KeepsStopping) -> StartFailed {
     StartFailed {
         failure: Failure {
@@ -105,8 +92,7 @@ pub(super) fn kept_stopping(generation: u64, stops: KeepsStopping) -> StartFaile
     }
 }
 
-/// How `started` ended, waited for on a thread of its own, which goes on
-/// to collect its exit when it takes longer than [`link::EXIT_WITHIN`].
+/// The blocking wait goes on to collect the exit if it outlasts [`link::EXIT_WITHIN`].
 async fn exited(mut started: Box<dyn Process>, clock: &dyn ClockPort) -> EndedBy {
     let waiting = tauri::async_runtime::spawn_blocking(move || started.wait());
     tokio::select! {
@@ -119,14 +105,12 @@ async fn exited(mut started: Box<dyn Process>, clock: &dyn ClockPort) -> EndedBy
     }
 }
 
-/// Whether the process `pid` saved a crash report in `data_dir`; a folder
-/// that can't be read holds none that can be sent.
+/// A folder that can't be read holds no report that can be sent.
 fn has_crash_report(data_dir: &Path, pid: u32) -> bool {
     let saved = Reports::in_data_dir(data_dir).list();
     saved.is_ok_and(|saved| saved.iter().any(|report| report.pid == pid))
 }
 
-/// The system's name of the signal `number`, or the number when it has none here.
 #[cfg(unix)]
 fn signal_name(number: i32) -> String {
     let named = SIGNALS.iter().find(|&&(signal, _)| signal == number);
@@ -138,8 +122,6 @@ fn signal_name(number: i32) -> String {
     number.to_string()
 }
 
-/// The names of the signals an engine is likely to end by; any other is
-/// told by its number.
 #[cfg(unix)]
 const SIGNALS: [(libc::c_int, &str); 15] = [
     (libc::SIGHUP, "SIGHUP"),

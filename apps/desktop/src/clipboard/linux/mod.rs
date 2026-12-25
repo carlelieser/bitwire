@@ -1,8 +1,6 @@
-//! The Linux clipboard (FEATURES F-1.2). The system tells of each change
-//! (data-control on Wayland, XFixes on X11, GTK while focused where the
-//! compositor has no data-control); nothing is read to find one. The
-//! watchers run only while the monitor is on, and one that fails is started
-//! again after a wait that grows while it keeps failing.
+//! The Linux clipboard: data-control on Wayland, XFixes on X11, GTK while
+//! focused where the compositor has no data-control. Nothing is read to find
+//! a change.
 
 mod focused;
 mod wayland;
@@ -21,7 +19,7 @@ use super::changes::{Pending, drain};
 use super::guard::{Copied, Skip};
 use super::watcher::{Display, Restarting, display_of};
 
-/// How long the copying app has to write its text, in steps on the clock.
+/// The copying app's time to write its text, in clock steps.
 const STEP: Duration = Duration::from_millis(10);
 const STEPS: u32 = 100;
 
@@ -34,9 +32,8 @@ enum Backend {
 pub struct Clipboard {
     app: AppHandle,
     clock: Arc<dyn ClockPort>,
-    /// Stopped while the monitor is off, and when it fails.
     backend: Restarting<Backend>,
-    /// GTK's watch is kept once made; it only counts what GTK sees anyway.
+    /// Kept once made; it only counts what GTK sees anyway.
     focused: Restarting<focused::Watch>,
 }
 
@@ -50,7 +47,6 @@ impl Clipboard {
         }
     }
 
-    /// On Wayland, data-control or else GTK while focused.
     fn start(&self) -> Result<Backend, String> {
         let has_wayland = std::env::var_os("WAYLAND_DISPLAY").is_some();
         let has_x11 = std::env::var_os("DISPLAY").is_some();

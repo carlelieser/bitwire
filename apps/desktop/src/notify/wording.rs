@@ -1,6 +1,5 @@
-//! What each notification says (FEATURES F-1.2, §5 "Job list" and "Add
-//! dialog"). The body of a failure is the State column's text, from the
-//! words `apps/ui/src/jobs/format.ts` uses.
+//! What each notification says. A failure's body is the State column's
+//! text, from the words `apps/ui/src/jobs/format.ts` uses.
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -11,23 +10,20 @@ use serde::Deserialize;
 use super::content::{Action, Content, Effect};
 use crate::clipboard::CopiedLink;
 
-/// The State column's detail for each job error kind, in the file the job
-/// list reads; any other kind reads as its words.
+/// The same file the job list reads; a kind missing from it reads as its words.
 const ERROR_DETAILS_FILE: &str = include_str!("../../../ui/src/jobs/errorDetails.json");
 
 static ERROR_DETAILS: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
     serde_json::from_str(ERROR_DETAILS_FILE).expect("errorDetails.json maps each error kind to its words")
 });
 
-/// The State column's detail for a failure whose detail has words of its
-/// own, which come before its kind's.
+/// A failure's own detail words come before its kind's.
 const FAILURE_DETAILS_FILE: &str = include_str!("../../../ui/src/jobs/failureDetails.json");
 
 static FAILURE_DETAILS: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
     serde_json::from_str(FAILURE_DETAILS_FILE).expect("failureDetails.json maps failure details to words")
 });
 
-/// A job the add window just added.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub struct AddedJob {
     pub id: String,
@@ -41,7 +37,6 @@ const REVEAL: Button = ("reveal", "Reveal");
 const SHOW: Button = ("show", "Show");
 const DOWNLOAD: Button = ("download", "Download");
 
-/// The buttons of each notification, by id and label, in order.
 pub const BUTTON_SETS: [&[Button]; 3] = [&[OPEN, REVEAL], &[SHOW], &[DOWNLOAD]];
 
 fn button((id, label): Button, effect: Effect) -> Action {
@@ -52,7 +47,6 @@ fn show(ids: Vec<String>) -> Effect {
     Effect::ShowJobs { ids }
 }
 
-/// "{name} finished", with **Open** and **Reveal**.
 pub fn finished(id: &str, name: &str) -> Content {
     Content {
         title: format!("{name} finished"),
@@ -65,7 +59,6 @@ pub fn finished(id: &str, name: &str) -> Content {
     }
 }
 
-/// "{name} failed" over the State column's text, with **Show**.
 pub fn failed(id: &str, name: &str, error: Option<&JobErrorView>) -> Content {
     Content {
         title: format!("{name} failed"),
@@ -75,7 +68,6 @@ pub fn failed(id: &str, name: &str, error: Option<&JobErrorView>) -> Content {
     }
 }
 
-/// "Added {name}", or "Added {n} downloads", with **Show**.
 pub fn added(jobs: &[AddedJob]) -> Content {
     let ids: Vec<String> = jobs.iter().map(|job| job.id.clone()).collect();
     let title = match jobs {
@@ -90,9 +82,7 @@ pub fn added(jobs: &[AddedJob]) -> Content {
     }
 }
 
-/// The window's own sentence about what an add left out or did not apply,
-/// such as rows `skip` dropped or options a skipped duplicate did not take.
-/// It is the title, and has no button: nothing was made to show.
+/// The window's own sentence about what an add left out; no button, since nothing was made to show.
 pub fn not_added(notice: &str) -> Content {
     Content {
         title: notice.to_owned(),
@@ -102,8 +92,6 @@ pub fn not_added(notice: &str) -> Content {
     }
 }
 
-/// "Download {filename}?" over the host; several links count themselves
-/// over their hosts, each once.
 pub fn copied_links(links: &[CopiedLink]) -> Content {
     let mut hosts: Vec<&str> = Vec::new();
     for link in links {

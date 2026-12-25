@@ -25,12 +25,10 @@ pub fn button(id: &str) -> Response {
     Response::Action(id.to_owned())
 }
 
-/// An answer only the run that showed the notification can act on.
 pub fn heard(id: &str, response: &Response) -> Answer {
     Answer::in_run(id.to_owned(), response.clone())
 }
 
-/// An answer that carries `effect`, as a job's toast on Windows does.
 pub fn carrying(id: &str, response: &Response, effect: Effect) -> Answer {
     Answer {
         carried: Some(effect),
@@ -38,12 +36,10 @@ pub fn carrying(id: &str, response: &Response, effect: Effect) -> Answer {
     }
 }
 
-/// A notifier on a clock of its own, which heard no switches yet.
 fn unswitched() -> Notifier {
     Notifier::new(Arc::new(ManualClock::new()))
 }
 
-/// A notifier that heard the default switches, all on.
 pub fn notifier() -> Notifier {
     let mut notifier = unswitched();
     assert_eq!(notifier.set_switches(Switches::default()), []);

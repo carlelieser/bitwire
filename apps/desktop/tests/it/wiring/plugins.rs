@@ -1,5 +1,4 @@
-//! Choosing an item of the tray's **Plugins** submenu tells the main window
-//! which action, by its token; nothing else does.
+//! Choosing a tray **Plugins** item tells the main window its action token.
 
 use std::sync::Arc;
 use std::sync::mpsc;
@@ -10,7 +9,6 @@ use tauri::{App, Listener, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use super::support::{FakeDesk, app};
 
-/// A mock app with a main window and another, each told what is emitted to its own label.
 struct Windows {
     app: App<MockRuntime>,
     heard_by_main: mpsc::Receiver<String>,
@@ -67,9 +65,6 @@ async fn an_id_that_is_no_token_tells_no_window() {
 }
 
 mod listing {
-    //! The command the main window lists the tray's actions through, called as
-    //! a web view calls it, from the windows of a mock app.
-
     use bitwire_desktop::tray::Tray;
     use bitwire_desktop::tray::face::{Entry, Link};
     use bitwire_desktop::tray::plugins::{MAX_BODY, handler, on_page_load};

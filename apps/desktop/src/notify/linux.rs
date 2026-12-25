@@ -1,9 +1,6 @@
-//! Notifications on Linux through the desktop's notification server on the
-//! session bus (`org.freedesktop.Notifications`). One connection shows them
-//! all and one task hears every answer, so a notification nobody touches
-//! holds nothing but its place in the notifier. The server cannot start
-//! Bitwire to answer one, so those still shown are closed when it quits
-//! (ARCHITECTURE §13).
+//! Notifications through `org.freedesktop.Notifications` on the session bus.
+//! The server cannot start Bitwire to answer one, so those still shown are
+//! closed on quit (ARCHITECTURE §13).
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex, PoisonError};
@@ -36,8 +33,6 @@ fn failed(error: &zbus::Error) -> String {
 /// Nothing to ready: the system knows the app from its bundle or its bus name.
 pub fn start(_app: &AppHandle) {}
 
-/// Closes each notification still shown, on the server that showed it,
-/// waiting no longer than [`AT_QUIT`] for servers that do not answer.
 pub fn stop(_app: &AppHandle) {
     let Some(bus) = BUS.get() else {
         return;
@@ -110,8 +105,6 @@ pub async fn show(app: &AppHandle, notification: &Notification) -> Result<(), St
     Ok(())
 }
 
-/// Opens the connection, and starts the one task that hears every answer
-/// on it for as long as the app runs; a message it can't take is skipped.
 async fn connect(app: AppHandle) -> zbus::Result<Connection> {
     let bus = Connection::session().await?;
     let rule = MatchRule::builder()

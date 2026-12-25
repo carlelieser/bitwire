@@ -14,7 +14,6 @@ use bw_engine::{Engine, EngineConfig, NoPolicy, TomlPolicy};
 const DATA_DIR: &str = "BITWIRE_TEST_DATA_DIR";
 const CONFIG_DIR: &str = "BITWIRE_TEST_CONFIG_DIR";
 const POLICY: &str = "BITWIRE_TEST_POLICY";
-/// A notice the stand-in says after its refusal, as `bitwired` does.
 const NOTICE: &str = "BITWIRE_TEST_NOTICE";
 const BAD_FILE: &str = "[connections]\nper_jobs = 2\n";
 
@@ -51,7 +50,6 @@ fn engine() {
     });
 }
 
-/// A launcher the shell runs as `<launcher> --data-dir <dir> --config-dir <dir>`.
 fn launcher(dir: &Path, environment: &str) -> PathBuf {
     let script = dir.join("engine.sh");
     let text = format!(
@@ -93,10 +91,7 @@ async fn an_invalid_config_file_is_an_invalid_configuration_with_the_engines_mes
     );
 }
 
-/// A `config.toml` in the home folder that is not TOML is still the file
-/// to set aside: the window tells it by the refusal's kind, not by finding
-/// the file's path in the reason (A-123), and the reason, shown in full,
-/// quotes none of the file.
+/// The window tells the file by the refusal's kind, and the reason quotes none of it.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_config_file_in_the_home_folder_that_is_not_toml_is_an_invalid_configuration() {
     let dir = tempfile::tempdir().expect("temp dir");

@@ -59,7 +59,6 @@ fn a_lists_lines_on_another_host_are_left_out_and_counted() {
     );
 }
 
-/// Only each file's own name goes to the window, and nothing to a log line.
 #[test]
 fn a_file_on_another_host_opens_nothing_and_is_named_for_the_main_window() {
     let captured = Captured::start();
@@ -86,8 +85,6 @@ fn a_file_on_another_host_opens_nothing_and_is_named_for_the_main_window() {
     assert_eq!(captured.written(), "");
 }
 
-/// A first start's names wait for the main window's page, which takes them
-/// as it starts; a link given with them still waits for the dialog.
 #[test]
 fn a_first_starts_files_on_another_host_wait_for_the_main_window() {
     let activator = Arc::new(FakeActivator::default());

@@ -1,5 +1,3 @@
-//! What choosing a menu item does.
-
 use std::path::PathBuf;
 
 use serde_json::json;
@@ -11,22 +9,16 @@ use crate::activation::{Activation, Trigger};
 use crate::setup_state::{self, Request};
 use crate::{add, complaint, job_file, limit_window, session, settings_window, window};
 
-/// Asks the main window to select the job with this id.
 const SHOW_JOB: &str = "show-job";
-/// Asks the main window to open the sidebar view with this key.
 const SHOW_VIEW: &str = "show-view";
-/// Asks the main window to run the plugin action a token names.
 const PLUGIN_ACTION: &str = "plugin-action";
 
-/// What a menu item came to, once it has done what it does.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Chosen {
     Done,
-    /// The app ends now.
     Quit,
 }
 
-/// Handles the tray menu and the macOS app menu.
 pub fn on_menu<R: Runtime>(app: &AppHandle<R>, id: &str) {
     let app = app.clone();
     let id = id.to_owned();
@@ -39,8 +31,6 @@ pub fn on_menu<R: Runtime>(app: &AppHandle<R>, id: &str) {
     });
 }
 
-/// Does what the menu item `id` says, and answers once that is done; an id
-/// no item has does nothing.
 pub async fn choose<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<Chosen, String> {
     match menu::parse(id) {
         Some(action) => act(app, action).await,
@@ -87,8 +77,7 @@ async fn act<R: Runtime>(app: &AppHandle<R>, action: Action) -> Result<Chosen, S
     Ok(Chosen::Done)
 }
 
-/// Carries out `request` at once, unless the welcome flow is open, which
-/// keeps it for its end and has its window come forward.
+/// The welcome flow, when open, keeps `request` for its end.
 fn unless_held<R: Runtime>(
     app: &AppHandle<R>,
     request: Request,
@@ -100,17 +89,14 @@ fn unless_held<R: Runtime>(
     now()
 }
 
-/// Brings the main window forward and has it select the job with this id.
 pub(crate) fn show_job<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<(), String> {
     forward(app, SHOW_JOB, id)
 }
 
-/// Brings the main window forward and has it open the view with this key.
 pub(crate) fn show_view<R: Runtime>(app: &AppHandle<R>, key: &str) -> Result<(), String> {
     forward(app, SHOW_VIEW, key)
 }
 
-/// Brings the main window forward and tells it.
 fn forward<R: Runtime>(app: &AppHandle<R>, event: &str, detail: &str) -> Result<(), String> {
     window::show(app, &Activation::by(Trigger::Tray));
     tell(app, event, detail)
@@ -129,14 +115,11 @@ fn existing_file<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<PathBuf, St
     job_file::existing(&job)
 }
 
-/// A native check item checks itself on a click, whatever the engine says,
-/// which leaves two checked. The tray sets every check anew at once, from the
-/// limit it knows; the new limit shows when the engine reports it.
+/// A native check item checks itself on a click, which would leave two checked.
 fn unchecked_by_click<R: Runtime>(app: &AppHandle<R>) {
     app.state::<Tray>().refresh_now();
 }
 
-/// The tray looks again either way, so the checks show what the engine did.
 async fn set_limit<R: Runtime>(app: &AppHandle<R>, limit: Option<u64>) -> Result<(), String> {
     let set = session::request(app, "engine.setLimits", json!({ "download": limit })).await;
     app.state::<Tray>().refresh_now();

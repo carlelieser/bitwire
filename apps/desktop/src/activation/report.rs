@@ -1,8 +1,6 @@
-//! The lines bringing a window forward writes: one `window.raise` line for
-//! each attempt, a `window.attention` line for a late ask, and a line when
-//! the system refuses an ask. Each is a [`Line`], built only here from the
-//! shell's own window names, trigger names, and fixed words (#296); it
-//! says whether a token came, never which.
+//! The log lines bringing a window forward writes. Each is a [`Line`], built
+//! only here from the shell's own window names, trigger names, and fixed
+//! words (#296); it says whether a token came, never which.
 
 use std::fmt;
 
@@ -10,20 +8,16 @@ use tauri::{Manager, Runtime, WebviewWindow};
 
 use super::{Activation, Given, Trigger};
 
-/// The window another one is transient for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Parent {
     None,
-    /// By its label; `other` for a window of no label, such as a dialog.
     Window(String),
 }
 
-/// What the system says of a window's transient parent.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Observed {
-    /// The system cannot tell, as off Linux.
+    /// As off Linux.
     Unknown,
-    /// Asking it failed.
     Failed,
     TransientFor(Parent),
 }
@@ -39,8 +33,6 @@ impl fmt::Display for Line {
     }
 }
 
-/// A window as a line names it: one of the shell's own by its label, or
-/// `other`.
 #[derive(Clone, Copy)]
 enum Named {
     Main,
@@ -71,21 +63,16 @@ impl Named {
     }
 }
 
-/// The name a line gives the window labelled `label`.
 fn named(label: &str) -> &'static str {
     Named::of(label).name()
 }
 
-/// What the attempt did.
 pub struct After {
     pub is_raised: bool,
-    /// Whether it asked for attention.
     pub has_urgency_hint: bool,
 }
 
-/// The windows' state as the attempt starts.
 pub struct Before {
-    /// Each open window's label and whether it is active, by label.
     active: Vec<(String, Option<bool>)>,
     observed: Observed,
 }
@@ -139,16 +126,12 @@ impl Before {
     }
 }
 
-/// The line a start writes when it refused the token it was given (A-114):
-/// only the process that refused one says `rejected`. It is written before
-/// the process knows whether it is the first start; a second one then hands
-/// nothing over, so the running instance's raise line says `token=false`.
+/// Written before the process knows whether it is the first start; a second
+/// start then hands nothing over, so only this line says `rejected`.
 pub fn start_line(given: &Given) -> Option<&'static str> {
     matches!(given, Given::Rejected).then_some("debug window.start token=rejected")
 }
 
-/// The line the check 500 ms after a token raise writes when it asks for
-/// attention.
 pub fn attention_line(label: &str, trigger: Trigger) -> Line {
     Line(format!(
         "info window.attention window={} trigger={} reason=no_focus_after_500ms",
@@ -157,13 +140,10 @@ pub fn attention_line(label: &str, trigger: Trigger) -> Line {
     ))
 }
 
-/// The line when the system refuses to ask for attention for the window
-/// labelled `label`.
 pub fn cannot_ask_line(label: &str) -> Line {
     Line(format!("the {} window can't ask for attention", named(label)))
 }
 
-/// The line when the system refuses to stop asking for attention.
 pub fn cannot_stop_asking_line(label: &str) -> Line {
     Line(format!(
         "the {} window can't stop asking for attention",
@@ -181,8 +161,6 @@ mod tests {
         cannot_stop_asking_line,
     };
 
-    /// Each of the raise line's three labels: the window raised, each
-    /// open window, and the one it is transient for.
     #[test]
     fn a_raise_line_names_a_window_not_of_the_shell_other_in_each_place() {
         let label = "S3NT1NEL-window";

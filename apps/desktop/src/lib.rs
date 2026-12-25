@@ -51,7 +51,6 @@ use std::sync::Arc;
 use tauri::{AppHandle, Manager, RunEvent, Runtime, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
-/// Asks for a folder, starting in `current`; `None` when cancelled.
 #[tauri::command]
 async fn choose_folder(window: WebviewWindow, current: Option<PathBuf>) -> Option<picked::Picked> {
     let mut dialog = window.dialog().file().set_parent(&window);
@@ -64,7 +63,6 @@ async fn choose_folder(window: WebviewWindow, current: Option<PathBuf>) -> Optio
     Some(picked::Picked::of(folder.into_path().ok()?))
 }
 
-/// Asks for a plugin package to install (`.bwx`); `None` when cancelled.
 #[tauri::command]
 async fn choose_plugin_package(window: WebviewWindow) -> Option<picked::Picked> {
     let dialog = window
@@ -78,7 +76,6 @@ async fn choose_plugin_package(window: WebviewWindow) -> Option<picked::Picked> 
     Some(picked::Picked::of(file.into_path().ok()?))
 }
 
-/// The state the commands share.
 fn with_state(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
     builder
         .manage(session::Connection::new(link::Folders::per_user()))
@@ -102,7 +99,6 @@ fn with_state(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry>
         .manage(clipboard::Watching::default())
 }
 
-/// The commands the web views may call.
 fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
     builder.invoke_handler(tauri::generate_handler![
         session::engine_connect,
@@ -146,19 +142,15 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
     ])
 }
 
-/// Opens the main window and runs until the user quits. The engine keeps
-/// running unless they asked to stop it.
+/// The engine keeps running after the user quits, unless they asked to stop it.
 pub fn run() {
     #[cfg(target_os = "linux")]
     #[allow(
         unsafe_code,
         reason = "the start's one change to the environment, before any thread exists"
     )]
-    // No other thread is alive here, so nothing can read or write the
-    // environment while it changes. This is the first statement of run,
-    // which main calls first. What ran before it, library constructors
-    // included, has finished and left no thread running, which the debug
-    // assertion on /proc/self/task checks.
+    // No other thread is alive yet: this is the first statement of `run`,
+    // which main calls first.
     let given = unsafe { activation::take_activation_token() };
     let context = tauri::generate_context!();
     #[cfg(target_os = "linux")]
@@ -183,9 +175,7 @@ pub fn run() {
         .run(on_run_event);
 }
 
-/// The app this start builds: its state, commands, plugins and handlers,
-/// with the crash reports kept from here on. Its arguments are read once,
-/// after any hand-over.
+/// The arguments are read once, after any hand-over.
 fn builder_for(given: activation::Given) -> tauri::Builder<tauri::Wry> {
     let keeping = crash_reports::install();
     let argv = start_arguments();
@@ -208,9 +198,6 @@ fn builder_for(given: activation::Given) -> tauri::Builder<tauri::Wry> {
         .on_menu_event(on_menu_event)
 }
 
-/// Starts what runs beside the windows, once the app is set up: the start's
-/// own links and files first, then the tray icon, the shell's services, and
-/// this start's first showing of the main window.
 fn start_services(app: &mut tauri::App, argv: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     launch::on_first_start(app.handle(), argv);
     let built = tray::start(app.handle());
@@ -221,8 +208,6 @@ fn start_services(app: &mut tauri::App, argv: &[String]) -> Result<(), Box<dyn s
     tray::built::follow_host(app.handle(), built, || Arc::new(SystemTrayHost::watch()))
 }
 
-/// The main window first shows once its page has loaded; this runs on the
-/// main thread.
 fn on_page_load(webview: &tauri::Webview, payload: &tauri::webview::PageLoadPayload<'_>) {
     let app = webview.app_handle();
     tray::plugins::on_page_load(app, webview.label(), payload.event());
@@ -232,16 +217,13 @@ fn on_page_load(webview: &tauri::Webview, payload: &tauri::webview::PageLoadPayl
     }
 }
 
-/// This start's arguments, the program first; one that isn't valid text
-/// stands as [`opened::NOT_UNICODE`], as a second start's, which the
-/// single-instance plugin rewrites, holds U+FFFD.
+/// An argument that isn't valid text stands as [`opened::NOT_UNICODE`], as a
+/// second start's does, which the single-instance plugin rewrites with U+FFFD.
 fn start_arguments() -> Vec<String> {
     std::env::args_os().map(opened::argument_text).collect()
 }
 
-/// The builder with the QA WebDriver server its arguments ask for; the
-/// process ends when they ask for it wrongly. Its line is fixed words, as
-/// the error's own text quotes what followed the argument.
+/// The logged line is fixed words: the error's own text quotes the argument's value.
 #[cfg(all(feature = "qa-webdriver", target_os = "macos"))]
 fn with_qa_webdriver<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
     use qa_webdriver::PortArgumentError;
@@ -255,35 +237,21 @@ fn with_qa_webdriver<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R
     })
 }
 
-/// Writes this start's line when it refused its token, then hands the start
-/// over to a running instance if there is one.
-/// It acts, though named as a question: `true` once a running instance took the start.
+/// Hands the start over to a running instance; `true` once one took it.
 #[cfg(target_os = "linux")]
 fn is_handed_over(identifier: &str, given: &activation::Given) -> bool {
     if let Some(line) = activation::start_line(given) {
-        // Before the hand-over: a second start ends in the single-instance
-        // plugin's exit(0), which runs no destructors. stderr is unbuffered,
-        // so the line is out; a buffered log writer (#260) must flush here.
+        // Before the hand-over: a second start ends in exit(0), which runs
+        // no destructors, so a buffered log writer (#260) must flush here.
         logged::said(line);
     }
     activation::hand_over(identifier, given)
 }
 
-/// Takes GLib's shared session-bus connection before GTK does, and keeps the
-/// process alive when the bus closes it (#516).
-///
-/// GTK's application registers on that connection (tao's event loop calls
-/// `gtk::Application::register`, which takes it with `g_bus_get_sync`), and
-/// GLib makes it with `exit-on-close` set, so a lost bus raises SIGTERM and
-/// the app ended silently. That ended it before #382's S1 guard could show a
-/// hidden window once the tray watch's own bus connection was lost. The
-/// connection is a singleton GLib holds weakly, so the caller keeps the one
-/// returned until the process ends, or GTK would get a new one with the flag
-/// set again. When the session itself ends, the display connection closes and
-/// GTK ends the app then.
-///
-/// With no session bus there is nothing to keep: the line says so, and the
-/// start goes on as GTK's would.
+/// GLib makes the shared session-bus connection with `exit-on-close` set, so
+/// a lost bus ends the app silently (#516). GLib holds it weakly: the caller
+/// keeps the returned one until the process ends, or GTK would get a new one
+/// with the flag set again.
 #[cfg(target_os = "linux")]
 fn outlive_session_bus() -> Option<gtk::gio::DBusConnection> {
     use gtk::gio;
@@ -299,7 +267,6 @@ fn outlive_session_bus() -> Option<gtk::gio::DBusConnection> {
     }
 }
 
-/// The app menu's Settings… item, else the tray menu's items.
 fn on_menu_event<R: Runtime>(app: &AppHandle<R>, event: tauri::menu::MenuEvent) {
     let id = event.id().as_ref();
     if !settings_window::on_app_menu(app, id) {
@@ -307,9 +274,6 @@ fn on_menu_event<R: Runtime>(app: &AppHandle<R>, event: tauri::menu::MenuEvent) 
     }
 }
 
-/// What the shell does as the run goes: on quitting, removes the
-/// notifications no later run can answer, and prunes the crash reports as
-/// a finished run's.
 pub fn on_run_event<R: Runtime>(app: &AppHandle<R>, event: RunEvent) {
     if let RunEvent::Exit = event {
         notify::stop(app);
@@ -319,8 +283,6 @@ pub fn on_run_event<R: Runtime>(app: &AppHandle<R>, event: RunEvent) {
     on_macos_event(app, &event);
 }
 
-/// A click on the Dock icon while the window is hidden, and links or files
-/// dropped on it.
 #[cfg(target_os = "macos")]
 fn on_macos_event<R: Runtime>(app: &AppHandle<R>, event: &RunEvent) {
     match event {

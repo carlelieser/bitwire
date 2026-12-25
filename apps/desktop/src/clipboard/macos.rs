@@ -1,8 +1,5 @@
-//! The macOS pasteboard. Apple documents that, unless the person chose
-//! otherwise, programmatic access to the general pasteboard asks them first
-//! (`NSPasteboard.accessBehavior`, macOS 15.4), that `detectPatterns(for:)`
-//! answers without notifying them, and that `detectValues(for:)` does notify.
-//! So the monitor detects a link and reads only then (FEATURES F-1.2).
+//! The macOS pasteboard. Reading it can alert the person (macOS 15.4), but
+//! `detectPatterns(for:)` does not, so the monitor detects a link and reads only then.
 #![allow(
     unsafe_code,
     reason = "the pasteboard detection and the constants of Cocoa have no safe form"
@@ -23,7 +20,7 @@ use tokio::sync::oneshot;
 use super::board::{Access, Board};
 use super::guard::{self, Copied, MAX_BYTES, Skip};
 
-/// The names of the patterns that stand for a link; the system's constants of these names exist from macOS 15.4.
+/// These system constants exist from macOS 15.4.
 const LINK_PATTERNS: [&[u8]; 2] = [
     b"NSPasteboardDetectionPatternProbableWebURL\0",
     b"NSPasteboardDetectionPatternLink\0",
@@ -63,7 +60,6 @@ impl Board for Pasteboard {
     }
 }
 
-/// What the person's *Paste from Other Apps* choice lets the monitor do.
 pub fn access_of(behavior: NSPasteboardAccessBehavior) -> Access {
     if behavior == NSPasteboardAccessBehavior::AlwaysDeny {
         Access::Blocked
@@ -80,8 +76,7 @@ fn is_marked_private() -> bool {
     guard::is_private(names.iter().map(String::as_str))
 }
 
-/// The text, after a link was detected. `None` here means the person
-/// refused the paste alert, or the content changed meanwhile.
+/// No text here means the person refused the paste alert, or the content changed meanwhile.
 fn text() -> Copied {
     let board = NSPasteboard::generalPasteboard();
     // SAFETY: the constant is the system's own and lives as long as the process.
@@ -95,7 +90,7 @@ fn text() -> Copied {
     Copied::Text(text.to_string())
 }
 
-/// Asks whether a link is there, without reading it. `None` where the system has no way to ask, and so no alert to avoid.
+/// `None` where the system has no way to ask, and so no alert to avoid.
 fn ask_for_links() -> Option<oneshot::Receiver<Result<bool, String>>> {
     let board = NSPasteboard::generalPasteboard();
     if !board.respondsToSelector(sel!(detectPatternsForPatterns:completionHandler:)) {
@@ -125,7 +120,7 @@ fn ask_for_links() -> Option<oneshot::Receiver<Result<bool, String>>> {
     Some(answer)
 }
 
-/// The system's constant `name`, looked up at run time so a Mac without it still starts Bitwire.
+/// Looked up at run time so a Mac without the constant still starts Bitwire.
 fn pattern(name: &[u8]) -> Option<Retained<NSString>> {
     // SAFETY: `name` ends in NUL; a found symbol is a variable that holds an `NSString`.
     let symbol = unsafe { libc::dlsym(libc::RTLD_DEFAULT, name.as_ptr().cast::<c_char>()) };

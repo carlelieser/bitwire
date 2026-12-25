@@ -22,7 +22,6 @@ fn config() -> Value {
     serde_json::from_str(&read("tauri.conf.json")).expect("the app's config")
 }
 
-/// The value's name: the product name, as `package_info().name` gives it.
 fn value_name(config: &Value) -> String {
     config["productName"].as_str().expect("a product name").to_owned()
 }
@@ -83,7 +82,6 @@ fn a_login_items_start_is_a_hidden_start() {
     assert!(bitwire_desktop::launch::is_hidden_start(&argv));
 }
 
-/// An item whose status the test sets.
 struct FakeItem(Mutex<Result<LoginItemState, LoginItemError>>);
 
 impl FakeItem {
@@ -156,8 +154,7 @@ fn a_starts_refresh_writes_a_line_naming_no_path() {
     );
 }
 
-/// A debug build never takes over the installed app's item: the test build
-/// is a debug one, the shipped build is not.
+/// A debug build never takes over the installed app's item.
 #[test]
 fn this_build_goes_by_its_own_names() {
     let names = names("Bitwire");

@@ -1,20 +1,18 @@
-//! A clipboard that has to be watched for changes (Linux): which watcher a
-//! desktop gets, and keeping it running, started again after it failed.
+//! Picks the Linux clipboard watcher for a desktop and restarts it after a failure.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use bw_core::ports::ClockPort;
 
-/// The display server whose clipboard is watched.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Display {
     Wayland,
     X11,
 }
 
-/// Wayland wherever it runs, and X11 only without it: X11 through XWayland
-/// would read the clipboard in the background where the desktop does not allow it.
+/// X11 through XWayland would read the clipboard in the background where the
+/// desktop does not allow it, so Wayland wins.
 pub fn display_of(has_wayland: bool, has_x11: bool) -> Option<Display> {
     if has_wayland {
         return Some(Display::Wayland);
@@ -22,15 +20,11 @@ pub fn display_of(has_wayland: bool, has_x11: bool) -> Option<Display> {
     has_x11.then_some(Display::X11)
 }
 
-/// The wait before a watcher that failed is started again, doubled at each
-/// failure in a row up to the longest: a desktop whose clipboard keeps
-/// failing is not tried every look.
+/// The wait doubles at each failure in a row, so a desktop whose clipboard
+/// keeps failing is not retried every look.
 pub const FIRST_RETRY: Duration = Duration::from_secs(1);
 pub const LONGEST_RETRY: Duration = Duration::from_secs(60);
 
-/// A watcher started on first use; a start or a use that fails leaves none,
-/// and the next start waits [`FIRST_RETRY`], then twice as long after each
-/// failure in a row, until a use works.
 pub struct Restarting<W> {
     clock: Arc<dyn ClockPort>,
     state: Mutex<State<W>>,
@@ -38,7 +32,6 @@ pub struct Restarting<W> {
 
 struct State<W> {
     current: Option<Arc<W>>,
-    /// The last failure, the wait that followed it, and when the next start may be.
     failed: Option<Failed>,
 }
 
@@ -59,8 +52,7 @@ impl<W> Restarting<W> {
         }
     }
 
-    /// The running watcher, or one `start` makes now; until the next start
-    /// is due, why the last one failed.
+    /// Until the next start is due, returns why the last one failed.
     pub fn get(&self, start: impl FnOnce() -> Result<W, String>) -> Result<Arc<W>, String> {
         let mut state = self.state();
         if let Some(watcher) = &state.current {
@@ -78,8 +70,7 @@ impl<W> Restarting<W> {
         Ok(started)
     }
 
-    /// What `using` finds in the running watcher; when it fails, the watcher
-    /// is stopped, and when it works, the next failure waits the first wait again.
+    /// A failing `using` stops the watcher; a working one resets the wait.
     pub fn with<T>(
         &self,
         start: impl FnOnce() -> Result<W, String>,
@@ -98,7 +89,7 @@ impl<W> Restarting<W> {
         used
     }
 
-    /// Stops the watcher, as when the monitor is switched off; the next start is at once.
+    /// The next start is at once.
     pub fn stop(&self) {
         let mut state = self.state();
         state.current = None;
@@ -117,7 +108,7 @@ impl<W> Restarting<W> {
         });
     }
 
-    /// Nothing in it is left half changed.
+    /// Poisoning is ignored: nothing in it is left half changed.
     fn state(&self) -> MutexGuard<'_, State<W>> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }

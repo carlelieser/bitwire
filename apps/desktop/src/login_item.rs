@@ -1,20 +1,16 @@
-//! Launch at login (FEATURES F-5.1 *Startup*, ARCHITECTURE §10.1): the
-//! system's login item. The Settings view reads it through the
-//! `system_view` command each time the view is built; nothing keeps a copy.
+//! Launch at login (ARCHITECTURE §10.1): the system's login item, read each
+//! time the Settings view is built; nothing keeps a copy.
 
 use bw_integrate::login_item::{LoginItemError, LoginItemPort, LoginItemState, Names, Refreshed};
 use serde::Serialize;
 use tauri::{AppHandle, Runtime};
 
-/// The Settings view's `system` part: what the system itself holds.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SystemView {
     pub launch_at_login: LaunchAtLogin,
 }
 
-/// The login item's state, `{ state }`, or why it could not be read,
-/// `{ kind, … }`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
 pub enum LaunchAtLogin {
@@ -23,7 +19,6 @@ pub enum LaunchAtLogin {
 }
 
 impl SystemView {
-    /// Builds the view from the system's item, read now.
     pub fn read(item: &dyn LoginItemPort) -> Self {
         let launch_at_login = match item.status() {
             Ok(state) => LaunchAtLogin::Read { state },
@@ -33,35 +28,30 @@ impl SystemView {
     }
 }
 
-/// The Settings view's `system` part, read from the system each time.
 #[tauri::command(async)]
 pub fn system_view(app: AppHandle) -> SystemView {
     SystemView::read(&system(&app))
 }
 
-/// Writes or removes the login item, then reads it back. A refusal, such as
-/// an AppImage whose path the system did not give, writes nothing.
+/// A refusal, such as an AppImage whose path the system did not give, writes nothing.
 #[tauri::command(async)]
 pub fn set_launch_at_login(app: AppHandle, is_on: bool) -> Result<LoginItemState, LoginItemError> {
     system(&app).set(is_on)
 }
 
-/// Opens the system's Login Items settings: macOS only, and not before the
-/// launch agent's binding lands.
+/// macOS only.
 #[tauri::command(async)]
 pub fn open_login_items(app: AppHandle) -> Result<(), LoginItemError> {
     system(&app).open_settings()
 }
 
-/// The names this build's item goes by: a debug build has its own, so it
-/// never takes over the installed app's item.
+/// A debug build has its own names, so it never takes over the installed app's item.
 pub fn names(product: &str) -> Names {
     Names::of(product, cfg!(debug_assertions))
 }
 
-/// At start, rewrites an item that is on only when the program it names is
-/// gone: `fs::exists` answers `Ok(false)`, never on an error. Its line
-/// names no path.
+/// Rewrites an item only when its program is gone (`fs::exists` is `Ok(false)`),
+/// never on an error.
 pub fn refresh_at_start<R: Runtime>(app: &AppHandle<R>) {
     let item = system(app);
     tauri::async_runtime::spawn_blocking(move || {
@@ -71,9 +61,7 @@ pub fn refresh_at_start<R: Runtime>(app: &AppHandle<R>) {
     });
 }
 
-/// The line a start's refresh writes, when there is something to say: a
-/// fixed text, so no path and no system's words reach the log (F-7.3). A
-/// system with no item says nothing: there is nothing to refresh.
+/// Fixed text, so no path and no system's words reach the log.
 pub fn refresh_line(refreshed: &Result<Refreshed, LoginItemError>) -> Option<&'static str> {
     let line = match refreshed {
         Ok(Refreshed::Kept) | Err(LoginItemError::Unavailable) => return None,
@@ -103,8 +91,7 @@ fn system<R: Runtime>(app: &AppHandle<R>) -> impl LoginItemPort + 'static {
     RunKey::new(SystemRunValues, app_of(app))
 }
 
-/// Not yet: the launch agent's binding waits on its lock entries (a later
-/// change), so this build reads and writes no item, and says so.
+/// The launch agent's binding is not in place yet, so no item is read or written.
 #[cfg(target_os = "macos")]
 fn system<R: Runtime>(_app: &AppHandle<R>) -> impl LoginItemPort + 'static {
     NoItem
@@ -135,7 +122,6 @@ impl LoginItemPort for NoItem {
     }
 }
 
-/// What this build's item shows and starts.
 #[cfg(not(target_os = "macos"))]
 fn app_of<R: Runtime>(app: &AppHandle<R>) -> bw_integrate::login_item::App {
     use bw_integrate::login_item::{App, Running, is_runnable, program};
@@ -153,7 +139,6 @@ fn app_of<R: Runtime>(app: &AppHandle<R>) -> bw_integrate::login_item::App {
     }
 }
 
-/// The bundler's mark on an AppImage build.
 #[cfg(target_os = "linux")]
 fn is_packaged_appimage() -> bool {
     use tauri::utils::{config::BundleType, platform::bundle_type};

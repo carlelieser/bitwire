@@ -1,6 +1,6 @@
 //! The tray follows the engine on a connection of its own: when that
 //! stream ends, or a step fails, it starts again after a wait, so a stream
-//! that ended alone leaves no tray stuck on what it last heard (A-2).
+//! that ended alone leaves no tray stuck on what it last heard.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 

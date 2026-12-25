@@ -1,4 +1,4 @@
-//! U4, U5, U6: a start's arguments and working folder as the shell reads
+//! A start's arguments and working folder as the shell reads
 //! them, and which of them it counts as files whose path isn't valid text.
 
 use std::ffi::OsString;
@@ -32,7 +32,6 @@ fn an_argument_that_is_valid_text_is_read_unchanged() {
     }
 }
 
-/// The shell's own flags, and what an argument holds otherwise, play no part.
 #[test]
 fn each_file_whose_path_isnt_valid_text_is_counted() {
     let (two, third, after) = (
@@ -64,7 +63,7 @@ fn a_file_whose_path_isnt_valid_text_is_neither_opened_nor_named() {
     assert_eq!(unreadable_count(&argv), 2);
 }
 
-/// U5: what would be read against the folder isn't, and the rest goes on.
+/// What would be read against the folder isn't, and the rest goes on.
 #[test]
 fn relative_arguments_stand_without_their_text_against_a_folder_that_isnt_valid_text() {
     let third = third();

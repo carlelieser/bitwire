@@ -1,8 +1,6 @@
-//! Connecting installs the kept update under the updates turn, which it
-//! takes before the session, as every taker of both does (#461). A check
-//! started meanwhile gives way through its own try of the turn; when a
-//! check or an install holds it, connecting leaves the kept update alone
-//! and goes on without waiting.
+//! Connecting installs the kept update under the updates turn, taken before
+//! the session (#461); if a check or install holds the turn, connecting
+//! leaves the update alone and goes on.
 
 use std::future::{Future, ready as resolved};
 use std::path::Path;
@@ -15,8 +13,6 @@ use tauri::{AppHandle, Manager};
 
 use super::support::{FakeDesk, app, engine};
 
-/// No update kept; each take tells whether the updates turn was free then,
-/// as a check that started at that moment would find it.
 #[derive(Default)]
 struct Watched {
     takes: Mutex<Vec<bool>>,
@@ -45,8 +41,6 @@ impl Kept<MockRuntime> for Watched {
     }
 }
 
-/// T1, T3: a check that starts while the kept update is taken finds the
-/// turn held, and the turn is free again once connected.
 #[tokio::test(flavor = "multi_thread")]
 async fn connecting_takes_the_kept_update_under_the_updates_turn() {
     let running = engine().await;
@@ -64,9 +58,6 @@ async fn connecting_takes_the_kept_update_under_the_updates_turn() {
     running.engine.shutdown().await;
 }
 
-/// T2: with a check holding the turn, the kept update is neither read nor
-/// removed and the status stays; connecting goes on without waiting for
-/// the turn, which the check still holds.
 #[tokio::test(flavor = "multi_thread")]
 async fn connecting_while_a_check_holds_the_turn_leaves_the_kept_update_alone() {
     let running = engine().await;

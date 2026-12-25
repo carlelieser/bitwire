@@ -1,16 +1,10 @@
 //! What asks for the main window while the welcome flow is open waits for
 //! it, and is carried out in order when it ends, the views collapsed to the
-//! latest (P-103, P-109; #401, #596), on Tauri's mock runtime with a fake
-//! activator.
-//!
-//! Each test follows the shell's own calls: the page tells it the flow shows
-//! or ends (`set_open`), and a tray or menu request arrives meanwhile. Nothing
-//! waits on time; every assertion follows a call that has returned.
+//! latest (#401, #596), on Tauri's mock runtime with a fake activator.
 //!
 //! The mock runtime reports every window shown, so a hidden or minimized main
-//! window is a missing one here, which sends an add dialog to the branch a
-//! hidden one takes (`destination`): the window is made once the request has
-//! come, as the page of a window hidden in the tray is still there.
+//! window is a missing one here: it is made once the request has come, as the
+//! page of a window hidden in the tray is still there.
 
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -30,13 +24,11 @@ use crate::clock::ManualClock;
 const OTHER_LINK: &str = "https://a.example/two.iso";
 const JOB: &str = "01J0000000000000000000000A";
 
-/// An app with its main window open, and what the shell asked the system to raise.
 fn open_app() -> (App<MockRuntime>, Arc<FakeActivator>) {
     let activator = Arc::new(FakeActivator::default());
     (app(&activator), activator)
 }
 
-/// An app whose main window is not there, as a hidden one is to the add dialog's routing.
 fn app_with_no_main_window() -> App<MockRuntime> {
     app_without_windows(&Arc::new(FakeActivator::default()), &Arc::new(ManualClock::new()))
 }
@@ -47,7 +39,6 @@ fn make_window(app: &App<MockRuntime>, label: &str) {
         .expect("window");
 }
 
-/// Every event of these names the main window hears, as `name payload`, in order.
 fn heard_by_main(app: &App<MockRuntime>, names: &[&str]) -> Arc<Mutex<Vec<String>>> {
     let heard = Arc::new(Mutex::new(Vec::new()));
     let main = app.get_webview_window("main").expect("main window");
@@ -78,7 +69,6 @@ async fn choose_view(app: &App<MockRuntime>) {
     tray::choose(app.handle(), &id).await.expect("view");
 }
 
-/// What the main window hears of [`choose_job`] then [`choose_view`].
 fn job_then_view() -> Vec<String> {
     vec![
         format!("show-job \"{JOB}\""),

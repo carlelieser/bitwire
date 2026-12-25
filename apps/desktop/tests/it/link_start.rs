@@ -13,7 +13,6 @@ use bw_engine::{Engine, EngineConfig, NoPolicy};
 use bw_rpc_client::start::Launcher;
 use bw_testkit::executable::write_executable;
 
-/// Stands in for an engine that finds the data folder taken once.
 #[tokio::test]
 async fn an_engine_that_found_the_folder_taken_is_tried_again() {
     let dir = tempfile::tempdir().expect("temp dir");
@@ -33,9 +32,8 @@ async fn an_engine_that_found_the_folder_taken_is_tried_again() {
     assert!(error.cause.contains("exit status: 7"), "{error}");
 }
 
-/// Starts a stand-in engine that runs until killed, having rewritten the
-/// endpoint record to `listening` before it returns, as an engine that
-/// listens elsewhere does once it starts.
+/// Rewrites the endpoint record to `listening` before it returns, as an
+/// engine that listens elsewhere does.
 struct Relisting {
     listening: Endpoint,
     program: PathBuf,
@@ -54,10 +52,8 @@ impl link::Spawn for Relisting {
     }
 }
 
-// The record names a socket nothing listens on, as one left by an engine
-// started from ssh does, and the engine listens elsewhere; the stand-in
-// rewrites the record before its spawn returns, so the first try after it
-// can find the engine whatever the timing.
+// The stale record is what an engine started from ssh leaves; the rewrite
+// before spawn returns makes the first try after it find the engine.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stale_record_is_read_again_while_the_started_engine_comes_up() {
     let dir = tempfile::tempdir().expect("temp dir");
@@ -100,9 +96,7 @@ async fn a_stale_record_is_read_again_while_the_started_engine_comes_up() {
     engine.shutdown().await;
 }
 
-/// The engine works in the root folder, never the shell's, and the shell
-/// makes no folder: only the engine makes the data folder (ARCHITECTURE
-/// §9.1), which this stand-in never does.
+/// Only the engine makes the data folder (ARCHITECTURE §9.1); this stand-in never does.
 #[tokio::test]
 async fn the_engine_works_in_the_root_folder_and_the_shell_makes_no_folder() {
     let dir = tempfile::tempdir().expect("temp dir");

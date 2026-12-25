@@ -11,7 +11,6 @@ pub fn data_folder() -> tempfile::TempDir {
     dir
 }
 
-/// Makes the data folder `path` as the engine's start does.
 pub fn make_data_folder(path: &Path) {
     std::fs::create_dir(path).expect("the engine makes it");
     #[cfg(unix)]

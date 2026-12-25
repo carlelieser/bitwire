@@ -74,7 +74,6 @@ impl Shown {
         if self.drawn != Some(wanted) {
             let pixels = glyph::draw(wanted.0, wanted.1, wanted.2);
             let image = Image::new_owned(pixels, glyph::SIZE, glyph::SIZE);
-            // macOS colors a template icon to suit the menu bar.
             if cfg!(target_os = "macos") {
                 self.icon.set_icon_templated(Some(image))?;
             } else {
@@ -85,7 +84,6 @@ impl Shown {
         Ok(())
     }
 
-    /// The Dock tile and the taskbar button belong to the main window.
     fn update_window(&mut self, window: &WebviewWindow, face: &Face) -> tauri::Result<()> {
         let progress = face.progress.filter(has_bar);
         if self.progress != progress {
@@ -100,15 +98,12 @@ impl Shown {
     }
 }
 
-/// Windows: a left click on the icon shows and hides the main window. On
-/// macOS and Linux a click opens the menu.
 fn on_click(app: &AppHandle, event: &TrayIconEvent) {
     if click::toggles(System::current(), event) {
         window::toggle(app);
     }
 }
 
-/// `ink` from DESIGN §3 for the desktop's theme.
 fn color(app: &AppHandle) -> [u8; 3] {
     let theme = window::main(app).and_then(|window| window.theme().ok());
     match theme {

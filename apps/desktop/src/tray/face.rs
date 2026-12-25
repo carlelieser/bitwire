@@ -1,15 +1,13 @@
 //! What the tray, its menu, and the Dock or taskbar show for the engine's
-//! state (FEATURES §5 "Tray and menu bar").
+//! state.
 
 use super::jobs::{Jobs, Tracked, file_of};
 use super::limits::{self, Limits};
 use super::plugins::{self, Listed};
 use super::text;
 
-/// Jobs listed in the menu, and finished ones in its submenu.
 const LISTED: usize = 5;
 
-/// The engine session, as the tray tells it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Link {
     #[default]
@@ -27,7 +25,6 @@ pub enum Glyph {
     Disconnected,
 }
 
-/// The sidebar view an item opens, by the key the window stores it under.
 pub const DOWNLOADING_VIEW: &str = "state:downloading";
 pub const COMPLETED_VIEW: &str = "state:completed";
 pub const FAILED_VIEW: &str = "state:failed";
@@ -37,7 +34,6 @@ pub enum Action {
     Show,
     ShowJob(String),
     ShowView(&'static str),
-    /// Runs the action of a plugin that the token names.
     Plugin(String),
     Add,
     PauseAll,
@@ -45,9 +41,8 @@ pub enum Action {
     OpenFile(String),
     RevealFile(String),
     Settings,
-    /// Limits the downloads' speed to this many bytes per second; `None` removes the limit.
+    /// Bytes per second; `None` removes the limit.
     SetLimit(Option<u64>),
-    /// Opens the window that asks for a limit.
     CustomLimit,
     RestartEngine,
     Quit,
@@ -56,12 +51,10 @@ pub enum Action {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Entry {
-    /// Text, or with an action, something to choose.
     Item {
         text: String,
         action: Option<Action>,
     },
-    /// A choice among others, checked while it is the one in effect.
     Check {
         text: String,
         action: Option<Action>,
@@ -81,7 +74,6 @@ pub enum Mood {
     Error,
 }
 
-/// Progress for the Dock or taskbar; `None` in `Face` hides it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Progress {
     pub percent: u64,
@@ -92,21 +84,18 @@ pub struct Progress {
 pub struct Face {
     pub glyph: Glyph,
     pub unseen_failures: usize,
-    /// "↓ 24.3 MB/s" while something downloads.
     pub speed: Option<String>,
     pub status: String,
     pub menu: Vec<Entry>,
     pub progress: Option<Progress>,
 }
 
-/// What the tray knows of the engine apart from its jobs.
 pub struct Engine<'a> {
     pub link: Link,
     pub limits: &'a Limits,
     pub plugins: &'a Listed,
 }
 
-/// `now` is in Unix seconds.
 pub fn face(jobs: &Jobs, engine: &Engine, now: i64) -> Face {
     let link = engine.link;
     let downloading = if link == Link::Connected {
@@ -127,8 +116,7 @@ pub fn face(jobs: &Jobs, engine: &Engine, now: i64) -> Face {
     }
 }
 
-/// Whether nothing runs or waits, and **Pause all** is why. Jobs paused one
-/// by one don't count either way, since **Resume all** leaves them alone.
+/// Jobs paused one by one don't count: **Resume all** leaves them alone.
 fn is_held(jobs: &Jobs) -> bool {
     !jobs.can_pause() && jobs.paused_by_all().next().is_some()
 }
@@ -234,8 +222,6 @@ fn failures(count: usize) -> Option<Entry> {
     (count > 0).then(|| item(&format!("{count} failed {noun}"), Action::ShowView(FAILED_VIEW)))
 }
 
-/// The combined progress of the jobs with a known size: those downloading,
-/// or else those **Pause all** holds.
 fn progress(jobs: &Jobs, downloading: &[&Tracked]) -> Option<Progress> {
     let mut mood = Mood::Normal;
     let mut sizes: Vec<_> = downloading.iter().map(|it| &it.job).collect();
@@ -270,7 +256,6 @@ fn item(text: &str, action: Action) -> Entry {
     when(true, text, action)
 }
 
-/// An item that can only be chosen when `is_enabled`.
 fn when(is_enabled: bool, text: &str, action: Action) -> Entry {
     Entry::Item {
         text: text.to_owned(),

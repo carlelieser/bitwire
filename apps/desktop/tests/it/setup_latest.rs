@@ -34,7 +34,6 @@ fn add(text: &str) -> Request {
     }
 }
 
-/// The Architect's sequence: Settings…, a tab, an add with a link, then Settings… again.
 fn architects_sequence() -> [Request; 4] {
     [
         Request::Settings,
@@ -44,7 +43,6 @@ fn architects_sequence() -> [Request; 4] {
     ]
 }
 
-/// What `state` gives back once it is told the flow is closed, having held `requests`.
 fn released(state: &SetupState, requests: impl IntoIterator<Item = Request>) -> Vec<Held> {
     for request in requests {
         assert_eq!(state.hold(held(request)), Ok(()), "not held");
@@ -107,7 +105,6 @@ fn adds_are_never_dropped_and_keep_their_order_around_the_views() {
     assert_eq!(released, expected);
 }
 
-/// Every event of these names the main window hears, as `name payload`, in order.
 fn heard_by_main(app: &App<MockRuntime>, names: &[&str]) -> Arc<Mutex<Vec<String>>> {
     let heard = Arc::new(Mutex::new(Vec::new()));
     let main = app.get_webview_window("main").expect("main window");
@@ -124,8 +121,6 @@ fn heard_by_main(app: &App<MockRuntime>, names: &[&str]) -> Arc<Mutex<Vec<String
     heard
 }
 
-/// The Architect's test through the shell: with the main window hidden, an
-/// add waits for the flow too.
 #[tokio::test]
 async fn on_release_the_add_runs_with_its_link_settings_opens_and_the_tab_is_never_shown() {
     let app = app_without_windows(&Arc::new(FakeActivator::default()), &Arc::new(ManualClock::new()));

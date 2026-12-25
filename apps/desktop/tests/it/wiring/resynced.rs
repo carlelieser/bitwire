@@ -1,9 +1,5 @@
-//! The shell's own followers after `events.resync`: what they last heard
-//! may be older than the engine's settings, as when a change came while the
-//! events stream was down, so they read the settings again (A-2).
-//!
-//! The shell is told the setting is on, as the stream told it before it
-//! went down, while the engine has it off, as it was turned off meanwhile.
+//! After `events.resync` the shell's followers re-read the settings, since a
+//! change may have come while the events stream was down.
 
 use std::sync::Arc;
 

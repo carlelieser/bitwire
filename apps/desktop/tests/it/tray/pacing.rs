@@ -1,5 +1,5 @@
 //! When the tray is drawn again, in paused time: a limit that changed shows
-//! at once (P-123), while the rest still waits for the once-a-second redraw.
+//! at once, while the rest still waits for the once-a-second redraw.
 
 use std::time::Duration;
 
@@ -8,7 +8,6 @@ use bw_core::api::Request;
 use serde_json::json;
 use tokio::time::{Instant, sleep, timeout};
 
-/// P-123: the menu changes within this of `engine.limits`.
 const AT_ONCE: Duration = Duration::from_millis(100);
 
 fn limits(download: u64) -> Request {

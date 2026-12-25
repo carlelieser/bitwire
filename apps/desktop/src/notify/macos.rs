@@ -1,8 +1,5 @@
-//! Notifications through `UNUserNotificationCenter`, which needs the
-//! packaged app: the center refuses a process that has no bundle. Each
-//! notification's content holds its parts' activation arguments
-//! (`requests`), and the `delegate` hears every response, in the run that showed it or in
-//! the one macOS starts for it after Bitwire quit (ARCHITECTURE §13).
+//! Notifications through `UNUserNotificationCenter`, which refuses a process
+//! that has no bundle (ARCHITECTURE §13).
 #![allow(
     unsafe_code,
     reason = "what the system passes to completion handlers, and a content's user info, have no safe form"
@@ -34,7 +31,6 @@ const DENIED: &str = "Notifications are turned off for Bitwire in System Setting
 const UNBUNDLED: &str = "Bitwire runs outside its app bundle, where macOS shows no notifications for it.";
 const UNANSWERED: &str = "The notification center did not answer.";
 
-/// What the center's answer to "may Bitwire notify" comes to.
 pub fn permission_of(status: UNAuthorizationStatus) -> Permission {
     match status {
         UNAuthorizationStatus::NotDetermined => Permission::Unknown,
@@ -54,8 +50,6 @@ fn bundled() -> Result<(), String> {
     }
 }
 
-/// Hears responses from now on, registers every set of buttons, and removes
-/// what an earlier run left that no run can answer.
 pub fn start(app: &AppHandle) {
     if bundled().is_err() {
         return;
@@ -69,8 +63,7 @@ pub fn start(app: &AppHandle) {
     });
 }
 
-/// Removes every notification that carries no job, and waits a little for
-/// the center to confirm it, since the process ends right after.
+/// Waits for the center to confirm the removal, since the process ends right after.
 pub fn stop(_app: &AppHandle) {
     if bundled().is_err() {
         return;
@@ -106,7 +99,6 @@ fn ask_status() -> oneshot::Receiver<UNAuthorizationStatus> {
     status
 }
 
-/// Asks the person on the first notification, and refuses when they said no.
 async fn ensure_allowed(app: &AppHandle) -> Result<(), String> {
     if permission(app).await? == Permission::Unknown && !request_authorization().await? {
         return Err(DENIED.to_owned());
@@ -135,9 +127,8 @@ fn ask_authorization() -> oneshot::Receiver<bool> {
     granted
 }
 
-/// Shows it; the delegate hears the answer. The center keeps no expiry, so
-/// each notification shown, and each answer, removes what can no longer be
-/// answered.
+/// The center keeps no expiry, so each notification shown, and each answer,
+/// removes what can no longer be answered.
 pub async fn show(app: &AppHandle, notification: &Notification) -> Result<(), String> {
     ensure_allowed(app).await?;
     add(notification)
@@ -166,7 +157,6 @@ fn add(notification: &Notification) -> oneshot::Receiver<Result<(), String>> {
     added
 }
 
-/// Every set of buttons Bitwire's notifications have.
 fn register_categories() {
     notification_center().setNotificationCategories(&NSSet::from_retained_slice(&requests::categories()));
 }
@@ -179,7 +169,6 @@ fn remove(ids: &[String]) {
     notification_center().removeDeliveredNotificationsWithIdentifiers(&NSArray::from_retained_slice(&ids));
 }
 
-/// Hands `then` what the center lists, on the thread the center answers on.
 fn with_delivered(then: impl Fn(Vec<Delivered>) + 'static) {
     let listed = RcBlock::new(move |delivered: NonNull<NSArray<UNNotification>>| {
         contained("hearing the delivered notifications", || {
@@ -194,7 +183,6 @@ fn with_delivered(then: impl Fn(Vec<Delivered>) + 'static) {
     notification_center().getDeliveredNotificationsWithCompletionHandler(&listed);
 }
 
-/// What the center lists, waiting at most `bound` for it to answer.
 fn delivered_within(bound: Duration) -> Option<Vec<Delivered>> {
     let (sender, listed) = mpsc::sync_channel(1);
     with_delivered(move |delivered| drop(sender.try_send(delivered)));
@@ -214,7 +202,7 @@ pub(super) fn age_since_delivered(notification: &UNNotification) -> Duration {
     center::age_of(notification.date().timeIntervalSinceNow())
 }
 
-/// A channel a completion handler, which the system may call from any thread, answers once.
+/// A completion handler may be called from any thread, and answers once.
 fn once<T>() -> (Mutex<Option<oneshot::Sender<T>>>, oneshot::Receiver<T>) {
     let (sender, receiver) = oneshot::channel();
     (Mutex::new(Some(sender)), receiver)

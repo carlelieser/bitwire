@@ -24,8 +24,7 @@ use tauri::{App, Listener, Manager};
 use crate::activation::fakes::{FakeActivator, app_on, presented};
 use crate::clock::ManualClock;
 
-/// The runtime this test process's async work runs on, set once before
-/// anything spawns (nextest runs each test in a process of its own).
+/// Set once before anything spawns (nextest runs each test in its own process).
 fn one_thread() -> &'static tokio::runtime::Runtime {
     static RUNTIME: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
     RUNTIME.get_or_init(|| {
@@ -48,7 +47,6 @@ struct Page {
 }
 
 impl Page {
-    /// An app whose main page has just started: nothing is known of the flow.
     fn started() -> Self {
         one_thread();
         let activator = Arc::new(FakeActivator::default());
@@ -78,13 +76,10 @@ impl Page {
         self.app.get_webview_window(settings_window::LABEL).is_some()
     }
 
-    /// Lets `duration` pass on the clock, ending any wait that is due.
     fn pass(&self, duration: Duration) {
         block_on(self.clock.run(self.clock.sleep(duration), |_| ()));
     }
 
-    /// Moves the clock to each time the deadline waits to end, until it
-    /// does not wait; the times it moved to.
     fn run_out(&self) -> Vec<Duration> {
         let mut waits = Vec::new();
         let state = self.app.state::<SetupState>();
@@ -94,7 +89,6 @@ impl Page {
     }
 }
 
-/// The lines the shell writes, once `logged` writes here.
 #[derive(Clone, Default)]
 struct Captured(Arc<Mutex<Vec<u8>>>);
 
@@ -248,7 +242,6 @@ fn the_deadline_waits_for_the_page_to_load_not_for_the_launch() {
     assert!(!page.has_settings());
 }
 
-/// Counts what the main window hears of a view, to show nothing leaks out.
 #[test]
 fn a_view_press_waits_like_settings_and_is_told_to_the_page_when_it_says_closed() {
     let page = Page::started();

@@ -1,10 +1,6 @@
-//! The shell's own run-event handler and engine connection, on Tauri's mock
-//! runtime against a real engine in a temporary folder, call what the
-//! notifications and the clipboard monitor need of them (ARCHITECTURE §13).
-//!
-//! A wait is for an event the engine sends whatever the code under test does,
-//! and the assertion follows it, so a handler that does nothing fails the
-//! assertion instead of leaving the test waiting.
+//! The shell's run-event handler and engine connection, on Tauri's mock
+//! runtime against a real engine (ARCHITECTURE §13). Each wait is for an
+//! engine event, so a no-op handler fails the assertion rather than hanging.
 
 mod added;
 mod count;
@@ -35,7 +31,6 @@ use tokio::net::TcpListener;
 
 const EARLIER_RUN: &str = "bitwire-0123456789abcdef0123456789abcdef";
 
-/// Answers every request with 404, which fails a download for good.
 async fn missing_file_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("listen");
     let address = format!("http://{}/missing.iso", listener.local_addr().expect("address"));

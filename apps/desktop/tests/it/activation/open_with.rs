@@ -1,8 +1,5 @@
-//! A start handed links or files, as Linux and Windows hand them to the
-//! app for **Open with** and a double-click (FEATURES F-1.3): they wait for
-//! the add dialog, which the person confirms, and the shell's own flags,
-//! the program, and anything that is neither a link nor an absolute path
-//! never reach it.
+//! Links or files handed to a start (**Open with**, double-click) wait for the
+//! add dialog; flags, the program and anything not a link or absolute path never reach it.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -15,12 +12,10 @@ use tauri::test::MockRuntime;
 
 use super::fakes::{FakeActivator, LINK, START, app, arguments, asked_anew, presented};
 
-/// What waits for the main window's add dialog; nothing after.
 fn waiting(app: &tauri::App<MockRuntime>) -> Waiting {
     app.state::<Pending>().take(Destination::Sheet)
 }
 
-/// A start's text, which the window always shows in the dialog.
 fn from_start(text: &str) -> Waiting {
     Waiting {
         text: text.to_owned(),
@@ -56,7 +51,6 @@ fn a_second_start_with_a_link_opens_the_add_dialog_with_it_and_brings_the_window
     );
 }
 
-/// The window shows by itself at a start, so nothing is raised or asked.
 #[test]
 fn a_first_start_with_links_opens_the_add_dialog_with_them() {
     let activator = Arc::new(FakeActivator::default());
@@ -97,7 +91,6 @@ fn a_file_goes_in_as_its_path_and_a_list_of_links_is_read() {
     );
 }
 
-/// Only the first 1 MiB of a list is read, as for a drop on the Dock icon.
 #[test]
 fn a_list_is_read_up_to_its_limit() {
     let folder = tempfile::tempdir().expect("folder");
@@ -119,7 +112,6 @@ fn a_list_is_read_up_to_its_limit() {
     assert!(!text.contains("beyond"));
 }
 
-/// A second start with nothing to open brings the window forward as any does.
 #[test]
 fn a_relative_or_unexpanded_argument_is_ignored() {
     let activator = Arc::new(FakeActivator::default());

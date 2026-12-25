@@ -1,5 +1,5 @@
-//! What counts as a copied link (FEATURES F-1.2): text that is only links to
-//! files of the extensions the user listed.
+//! What counts as a copied link: text that is only links to files of the
+//! extensions the user listed.
 
 use std::collections::HashSet;
 
@@ -9,23 +9,19 @@ use url::Url;
 
 use super::guard::MAX_BYTES;
 
-/// A link the monitor may offer.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct CopiedLink {
-    /// The address as copied.
     pub url: String,
     pub filename: String,
-    /// The host, with the port when it is not the scheme's own.
+    /// With the port when it is not the scheme's own.
     pub host: String,
 }
 
-/// The schemes of the downloads the engine makes.
 const SCHEMES: [&str; 2] = ["http", "https"];
 /// More lines are not a few links.
 const MAX_LINKS: usize = 100;
 
-/// The links in `text`, one per line, each once. The clipboard counts only
-/// when every line is such a link; any other text is left alone.
+/// Counts only when every line is a link; any other text is left alone.
 pub fn copied_links(text: &str, extensions: &[String]) -> Vec<CopiedLink> {
     if text.len() > MAX_BYTES {
         return Vec::new();
@@ -66,7 +62,7 @@ fn link_of(line: &str, extensions: &HashSet<String>) -> Option<CopiedLink> {
     })
 }
 
-/// The last segment of the path, unescaped; as it is when its escapes are broken.
+/// Left as it is when its escapes are broken.
 fn filename_of(url: &Url) -> String {
     let segment = url
         .path_segments()

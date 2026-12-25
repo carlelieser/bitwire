@@ -29,7 +29,6 @@ use windows_sys::Win32::System::Threading::{
 
 use super::Signal;
 
-/// The exit code of an engine ended this way.
 const TERMINATED: u32 = 1;
 
 pub struct Holder {
@@ -133,7 +132,6 @@ impl Drop for Session {
     }
 }
 
-/// The processes that have `file` open.
 fn users_of(file: &Path) -> io::Result<Vec<RM_UNIQUE_PROCESS>> {
     let session = Session::start()?;
     let name: Vec<u16> = file.as_os_str().encode_wide().chain(iter::once(0)).collect();

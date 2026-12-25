@@ -9,7 +9,6 @@ use crate::first_showing::before_first_appearance;
 use crate::logged::{self, Why};
 use crate::tray_host::{SystemTrayHost, TrayHost};
 
-/// App state, present only when the tray icon could not be built.
 pub struct NoTrayIcon;
 
 pub fn follow_host<R: Runtime>(

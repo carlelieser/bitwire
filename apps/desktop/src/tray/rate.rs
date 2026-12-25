@@ -8,7 +8,6 @@ use serde::Deserialize;
 
 const TABLE: &str = include_str!("../../../ui/src/limits/rateLabels.json");
 
-/// The label of no limit.
 pub const UNLIMITED: &str = "Unlimited";
 
 #[derive(Deserialize)]
@@ -19,7 +18,6 @@ struct Unit {
 
 #[derive(Deserialize)]
 struct Table {
-    /// Largest first, ending in bytes.
     units: Vec<Unit>,
 }
 
@@ -28,8 +26,7 @@ static UNITS: LazyLock<Vec<Unit>> = LazyLock::new(|| {
     table.units
 });
 
-/// One decimal, in the largest decimal unit that holds the rate. A rate that
-/// rounds up to 1000 of a unit is one of the next unit.
+/// A rate that rounds up to 1000 of a unit is one of the next unit.
 pub fn label(bytes_per_second: u64) -> String {
     let index = UNITS
         .iter()

@@ -1,7 +1,5 @@
-//! Start with default settings: the engine started without the
-//! `config.toml` it refused (FEATURES §5 "Engine connection"), only while
-//! the failed start the window was showing is still the shell's state
-//! (ARCHITECTURE §12.4, #462).
+//! Start with default settings, without the `config.toml` the engine refused
+//! (FEATURES §5 "Engine connection", ARCHITECTURE §12.4, #462).
 
 use serde::Serialize;
 use tauri::{AppHandle, Manager, Runtime};
@@ -12,30 +10,22 @@ use super::{Connection, Session, numbered, open};
 use crate::link::Failure;
 use crate::{logged, settings_file};
 
-/// What came of a press of Start with default settings, told only to the
-/// window that pressed it.
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum DefaultStart {
-    /// The engine runs on its default settings.
     Started {
         info: SessionInfo,
-        /// The name `config.toml` was given, in its own folder.
+        /// The name `config.toml` was set aside under.
         saved_as: String,
     },
-    /// Nothing was done: the failed start the window saw is no longer the
-    /// shell's state.
     Skipped { reason: Skipped },
 }
 
-/// Why a press of Start with default settings did nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Skipped {
-    /// A session is open: another window started the engine.
+    /// Another window started the engine.
     Connected,
-    /// A newer state than the failed start the window saw, which every
-    /// window was told.
     NewerRefusal,
 }
 
@@ -48,11 +38,8 @@ impl Skipped {
     }
 }
 
-/// Starts the engine without the `config.toml` it refused, which is set
-/// aside under another name for this start and every one after it. The
-/// window sends the generation of the failed start it shows; under the
-/// start lock, a session already open or a newer state leaves the file and
-/// the session alone.
+/// `seen_generation` is the failed start the window shows; if that is stale,
+/// the file and the session are left alone.
 #[tauri::command]
 pub async fn engine_start_with_default_settings<R: Runtime>(
     app: AppHandle<R>,
@@ -83,8 +70,6 @@ pub async fn engine_start_with_default_settings<R: Runtime>(
     }
 }
 
-/// Why the press must do nothing, if it must: a session is open, or the
-/// shell's state is no longer the failed start of `seen_generation`.
 fn skipped(connection: &Connection, session: &Held<'_, Session>, seen_generation: u64) -> Option<Skipped> {
     if session.is_some() {
         return Some(Skipped::Connected);

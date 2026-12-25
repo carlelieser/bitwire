@@ -34,7 +34,6 @@ fn every_kind_of_yes_is_granted() {
     }
 }
 
-/// A job's notification with its buttons, as the shell shows it.
 fn job_notification() -> Notification {
     let job = JobView {
         id: "01J9ZQ3W4X5Y6Z7A8B9C0D1E2F".to_owned(),

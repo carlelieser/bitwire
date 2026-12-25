@@ -1,6 +1,5 @@
-//! The clipboard of a Wayland compositor without data-control (GNOME), which
-//! shows the clipboard to the focused window only: GTK's own clipboard, on
-//! the main thread, which tells of each new owner while Bitwire is focused.
+//! For a Wayland compositor without data-control (GNOME), which shows the
+//! clipboard to the focused window only: GTK's clipboard on the main thread.
 
 use std::sync::Arc;
 
@@ -35,7 +34,6 @@ impl Watch {
         &self.changes
     }
 
-    /// Asks GTK for the formats and then the text, on the main thread.
     pub async fn read(&self) -> Result<Copied, String> {
         let (sender, answer) = oneshot::channel();
         self.app
@@ -72,7 +70,7 @@ fn after_targets(clipboard: &Clipboard, targets: &SelectionData, sender: oneshot
     });
 }
 
-/// The length is known before the text is copied out of GTK.
+/// The length is checked before the text is copied out of GTK.
 fn admit(text: &SelectionData) -> Copied {
     let length = usize::try_from(text.length()).unwrap_or(0);
     if length > guard::MAX_BYTES {

@@ -1,9 +1,6 @@
 //! Start with default settings acts only on the failed start the window
-//! that pressed it saw (#462): under the start lock, a session already open
-//! or a newer state is left alone, `config.toml` with it, and only that
-//! window is told why. Two windows share one shell: one restarts while the
-//! other still shows Start failed. The engine is real; each start the
-//! shell makes is scripted, and one can be held until the test lets it go.
+//! that pressed it saw (#462): a session already open or a newer state is
+//! left alone, `config.toml` with it, and only that window is told why.
 
 use std::collections::VecDeque;
 use std::future::ready;
@@ -29,13 +26,10 @@ const HELD_FOLDER: &str = "Another engine holds the data folder.";
 
 pub(super) enum Outcome {
     Refuse(Failure),
-    /// Joins the engine that runs.
     Join,
-    /// Joins it once the test lets the start go.
     HeldJoin,
 }
 
-/// The shell's starts, each as scripted, in order.
 #[derive(Default)]
 pub(super) struct ScriptedStart {
     outcomes: Mutex<VecDeque<Outcome>>,
@@ -56,12 +50,10 @@ impl ScriptedStart {
         self.starts.load(Ordering::SeqCst)
     }
 
-    /// Waits until a held start has begun.
     pub(super) async fn started_held(&self) {
         self.starting.notified().await;
     }
 
-    /// Lets the held start go on.
     pub(super) fn go(&self) {
         self.go.notify_one();
     }
@@ -74,7 +66,6 @@ impl ScriptedStart {
     }
 }
 
-/// The start the test keeps a hold of.
 struct Shared(Arc<ScriptedStart>);
 
 impl StartEngine for Shared {
@@ -95,7 +86,6 @@ impl StartEngine for Shared {
     }
 }
 
-/// A stop that stops nothing: the engine runs on, and a restart joins it again.
 struct NoStop;
 
 impl StopEngine for NoStop {
@@ -115,13 +105,10 @@ pub(super) fn held_folder() -> Outcome {
     Outcome::Refuse(Failure::from(HELD_FOLDER.to_owned()))
 }
 
-/// The shell over the running engine, whose data folder holds a valid
-/// `config.toml`, and the start that it makes.
 pub(super) fn shell(running: &Running, start: &Arc<ScriptedStart>) -> App<MockRuntime> {
     shell_in(&running.data_dir, start)
 }
 
-/// As [`shell`], for the data folder `data_dir`, which exists.
 pub(super) fn shell_in(data_dir: &Path, start: &Arc<ScriptedStart>) -> App<MockRuntime> {
     std::fs::write(data_dir.join("config.toml"), SETTINGS).expect("write config.toml");
     let folders = Some(Folders::in_data(data_dir.to_owned()));
@@ -133,7 +120,6 @@ pub(super) fn settings_file(running: &Running) -> PathBuf {
     running.data_dir.join("config.toml")
 }
 
-/// The names of the files `config.toml` was set aside as.
 pub(super) fn set_aside(running: &Running) -> Vec<String> {
     let entries = std::fs::read_dir(&running.data_dir).expect("data folder");
     let names = entries.map(|entry| {
@@ -146,13 +132,11 @@ pub(super) fn set_aside(running: &Running) -> Vec<String> {
     names.filter(|name| name.starts_with("config.toml.")).collect()
 }
 
-/// What a window joining now is told when no session opens.
 async fn not_open(app: &App<MockRuntime>) -> Value {
     let joined = session::engine_connect(app.handle().clone(), app.state::<Connection>()).await;
     serde_json::to_value(joined.err().expect("no session opens")).expect("JSON")
 }
 
-/// The generation of the Start failed a window joining now shows.
 pub(super) async fn start_failed(app: &App<MockRuntime>) -> u64 {
     let told = not_open(app).await;
     assert_eq!(told["kind"], "failed", "{told}");

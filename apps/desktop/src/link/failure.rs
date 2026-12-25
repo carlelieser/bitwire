@@ -17,16 +17,12 @@ pub const NEWER_DATA: &str = "This version is older than your data. Update Bitwi
 #[serde(rename_all = "camelCase")]
 pub enum Reason {
     Other,
-    /// `config.toml` holds the setting the engine refuses.
     InvalidConfiguration,
-    /// A `BITWIRE_*` variable or a flag holds it.
+    /// A `BITWIRE_*` variable or a flag holds the refused setting.
     InvalidSettings,
-    /// The database was written by a newer Bitwire; only an update helps.
     NewerData,
-    /// The organization's managed policy cannot be applied; an administrator
-    /// fixes it.
     InvalidPolicy,
-    /// A restart's stop failed: the engine still runs, its session kept (A-5).
+    /// A restart's stop failed: the engine still runs, its session kept.
     NotStopped,
     /// The engine's sessions kept ending soon after they connected (#604);
     /// how the last one ended travels beside it, with no cause text.
@@ -60,7 +56,6 @@ impl fmt::Display for Failure {
     }
 }
 
-/// An engine process this shell started.
 pub struct Spawned {
     pub process: Started,
 }
@@ -70,7 +65,6 @@ impl Spawned {
         Self { process }
     }
 
-    /// The failure of an engine that ended with `status` before it listened.
     pub fn failure(mut self, status: ExitStatus, folders: &Folders) -> Failure {
         let said = self.process.said();
         if let Some(failure) = data_folder(status.code(), &said, folders) {
@@ -98,12 +92,10 @@ impl Spawned {
     }
 }
 
-/// A refused data folder or settings file, in the Product owner's words,
-/// naming what this shell asked for, as the engine's stderr does not
-/// (P-83, P-136), and the link at fault when that is a link above the
-/// folder, rebuilt from it by the depth only the marked line tells
-/// (P-134). A settings file others can change keeps "Start with default
-/// settings" on the screen, as setting the file aside answers it.
+/// Names what this shell asked for, as the engine's stderr does not, and the
+/// link at fault when it is above the folder, rebuilt by the depth only the
+/// marked line tells. A settings file others can change keeps "Start with
+/// default settings" on the screen, as setting the file aside answers it.
 fn data_folder(code: Option<i32>, said: &str, folders: &Folders) -> Option<Failure> {
     let by_status = code.and_then(exit::Refusal::of_status)?;
     let (refused, _) = Refused::read(said);
@@ -125,8 +117,6 @@ fn data_folder(code: Option<i32>, said: &str, folders: &Folders) -> Option<Failu
     Some(Failure { cause, reason })
 }
 
-/// What the window says when the managed policy cannot be applied; the
-/// engine's reason follows when it marked one.
 fn policy_failure(refused: Option<Refused>, status: ExitStatus) -> Failure {
     let applied = match refused {
         Some(refused) => format!("can't be applied: {}", refused.reason.trim_end_matches('.')),
@@ -138,10 +128,9 @@ fn policy_failure(refused: Option<Refused>, status: ExitStatus) -> Failure {
     }
 }
 
-/// The settings refusal the engine marked: `<source>: <key> <reason>`.
-/// Whether `config.toml` holds it is told by the refusal's kind, never by
-/// a path in its reason (A-123). The reason names no path (A-140): the
-/// folders this shell asked for are named in full in their roles' place.
+/// Whether `config.toml` holds the refusal is told by its kind, never by a
+/// path in its reason: the engine's reason names no path, and the folders
+/// this shell asked for are named in full in their place.
 fn refusal(refused: &Refused, folders: &Folders) -> Failure {
     let reason = if refused.kind == Some(Refusal::InvalidConfigFile) {
         Reason::InvalidConfiguration
@@ -167,9 +156,6 @@ mod tests {
         Refused::new(Some(kind), reason)
     }
 
-    /// The window's cause for a link above the folder names both paths in
-    /// full, the link rebuilt from the folder this shell asked for by its
-    /// depth; for the folder itself it is P-83's (P-134, E1, E2).
     #[test]
     fn a_link_of_another_users_above_the_folder_is_named_beside_it() {
         let folders = Folders::in_data(PathBuf::from("/home/me/.local/share/bitwire"));
@@ -214,8 +200,6 @@ mod tests {
         );
     }
 
-    /// P-144: told by the status, with no path, and only the screen's usual
-    /// actions.
     #[test]
     fn a_data_folder_path_that_is_not_unicode_is_worded_with_no_path_and_no_extra_action() {
         let folders = Folders::in_data(PathBuf::from("/home/me/.local/share/bitwire"));
@@ -236,8 +220,6 @@ mod tests {
         );
     }
 
-    /// P-136: the file or its folder, named as this shell asked for it,
-    /// with "Start with default settings" kept on the screen.
     #[test]
     fn a_settings_file_others_can_change_is_named_by_its_part_and_keeps_the_default_start() {
         let mark = |part: &str| {
@@ -298,8 +280,8 @@ mod tests {
         }
     }
 
-    /// The engine's stderr names no path (A-140): the window names the
-    /// file in the folder this shell asked for.
+    /// The engine's stderr names no path: the window names the file in the
+    /// folder this shell asked for.
     #[test]
     fn a_config_file_named_by_its_folder_is_named_in_the_folder_this_shell_asked_for() {
         let written =

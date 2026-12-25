@@ -1,6 +1,5 @@
-//! The wait for the page: a start that shows its window shows it 10 s
-//! after setup on the start's clock if the page has not loaded by then,
-//! once.
+//! The wait for the page: a start shows its window once, 10 s after setup, if
+//! the page has not loaded by then.
 
 use std::time::Duration;
 
@@ -24,9 +23,7 @@ fn a_page_not_loaded_by_10_s_shows_the_window_anyway() {
     assert_eq!(started.activator.told(), [presented("main", None)]);
 }
 
-/// The wait's task runs only once the test's own future waits, on a
-/// runtime of one thread: the clock is at 2 s by the time the task first
-/// reads it, so a wait counted from then, not from setup, ends at 12 s.
+/// The wait's task first reads the clock at 2 s, so a wait counted from then, not from setup, would end at 12 s.
 #[test]
 fn a_page_loaded_at_2_s_shows_the_window_once_and_the_wait_still_ends_10_s_after_setup() {
     let started = normal();

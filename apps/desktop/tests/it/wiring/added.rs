@@ -1,6 +1,4 @@
-//! What the add window tells the shell of an add reaches the system, or the
-//! main window, as notifications; nothing here waits, so a handler that does
-//! nothing fails an assertion.
+//! Add-window events reach the system or main window as notifications.
 
 use std::sync::Arc;
 
@@ -14,7 +12,6 @@ use super::support::{FakeDesk, app};
 
 const NOTICE: &str = "Skipped a.iso: a file has this name.";
 
-/// The desk and the app, with `switches` applied.
 fn shell(switches: Switches) -> (Arc<FakeDesk>, App<MockRuntime>, tempfile::TempDir) {
     let desk = Arc::new(FakeDesk::default());
     let dir = tempfile::tempdir().expect("temp dir");

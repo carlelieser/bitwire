@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Removes what the shell registers for its notifications at each start
-  (ARCHITECTURE §13): the current user's AppUserModelID and activator class,
-  and the icon beside the app's data. The keys must match
+  Notification registration (ARCHITECTURE §13). The keys must match
   src/notify/registration.rs, which tests/notify/registration.rs checks.
 -->
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">

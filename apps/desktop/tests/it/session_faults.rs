@@ -34,8 +34,6 @@ async fn reply(engine: &mut DuplexStream, reply: Value) {
     engine.write_all(&bytes).await.expect("write");
 }
 
-/// Calls `job.list` on `slot`, the engine side answering with `reply` once
-/// it has read the request; `ended` is set if the session was ended.
 async fn called_with(
     slot: &Slot<Open>,
     engine: &mut DuplexStream,

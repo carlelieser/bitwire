@@ -30,9 +30,7 @@ pub struct UpdateServer {
     address: String,
     key: KeyPair,
     files: Files,
-    /// Each request's head.
     requests: Arc<Mutex<Vec<String>>>,
-    /// Whether packages go without a stated size.
     hides_size: Arc<AtomicBool>,
 }
 
@@ -57,7 +55,6 @@ impl UpdateServer {
         }
     }
 
-    /// Serves packages without saying how big they are.
     pub fn hide_size(&self) {
         self.hides_size.store(true, Ordering::Relaxed);
     }
@@ -83,7 +80,6 @@ impl UpdateServer {
         files.insert(format!("/{channel}.json"), feed.to_string().into_bytes());
     }
 
-    /// The updater settings of an app that trusts this server's key.
     pub fn config(&self) -> serde_json::Value {
         let key = self.key.pk.to_box().expect("public key").to_string();
         json!({
@@ -98,9 +94,8 @@ impl UpdateServer {
     }
 }
 
-/// How much of a package goes out at once. After each piece the server
-/// yields, which puts it behind the client that the piece woke, so the
-/// client reads every piece as a separate chunk.
+/// The server yields after each piece, so the client reads each as a
+/// separate chunk.
 const PIECE: usize = 4_096;
 
 async fn answer(mut stream: TcpStream, files: &Files, requests: &Mutex<Vec<String>>, hides_size: bool) {
