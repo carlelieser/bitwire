@@ -1,4 +1,5 @@
 import { waitForMainWindow } from "../app/screens.ts";
+import { waitForLimitText } from "../app/statusLimit.ts";
 import type { JobView } from "../guest/engine.ts";
 import type { Scenario, ScenarioContext } from "../run/context.ts";
 import type { CheckSpec } from "../run/recorder.ts";
@@ -166,27 +167,14 @@ async function stepConfig(context: ScenarioContext): Promise<void> {
   context.record.verify(CLI1.kept, { isMet: set.code === 0 && got.code === 0 && got.stdout === "12\n", observed: `${describeCli(set)}\n\n${describeCli(got)}`, evidence: await note(context, "step6-kept", [set, got]) });
 }
 
-/** The status bar's speed limit text as the window shows it, waited for up to the bound. */
-async function waitForLimitText(context: ScenarioContext, text: string, boundMs: number): Promise<{ shown: string; afterMs: number }> {
-  const app = await context.launchedApp();
-  const started = Date.now();
-  let shown = "";
-  const read = async () => {
-    shown = await app.browser.execute(() => /Speed limit: [^\n]*/.exec(document.body.innerText)?.[0] ?? "");
-    return shown === text ? true : undefined;
-  };
-  await waitFor(text, boundMs, read).catch(() => undefined);
-  return { shown, afterMs: Date.now() - started };
-}
-
 async function stepLimit(context: ScenarioContext): Promise<void> {
   const app = await context.launchedApp();
   await waitForMainWindow(app, 30_000);
   const set = await runCli(context, ["limit", "5M"]);
-  const limited = await waitForLimitText(context, "Speed limit: 5 MB/s", 1_000);
+  const limited = await waitForLimitText(app, "Speed limit: 5 MB/s", 1_000);
   const shots = await context.evidence.step("step7-limited", app);
   const off = await runCli(context, ["limit", "off"]);
-  const cleared = await waitForLimitText(context, "Speed limit: Unlimited", 1_000);
+  const cleared = await waitForLimitText(app, "Speed limit: Unlimited", 1_000);
   shots.push(...(await context.evidence.step("step7-unlimited", app)));
   const isMet = set.code === 0 && off.code === 0 && limited.shown === "Speed limit: 5 MB/s" && cleared.shown === "Speed limit: Unlimited";
   const observed = `${describeCli(set)}\nstatus bar: "${limited.shown}" after ${limited.afterMs} ms\n\n${describeCli(off)}\nstatus bar: "${cleared.shown}" after ${cleared.afterMs} ms`;
