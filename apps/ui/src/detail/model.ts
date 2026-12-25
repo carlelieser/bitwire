@@ -135,10 +135,13 @@ function isProxyRefusalLikely(job: Pick<JobView, "error"> & Partial<Pick<JobView
   return facts.isProxyManual === true && isForbidden && /^http:/i.test(job.input ?? "");
 }
 
-/** Failed jobs, and paused jobs that wait on something other than the user's own pause. */
-export function problem(job: Pick<JobView, "state" | "pausedReason" | "diskFull" | "error"> & Partial<Pick<JobView, "input" | "name">>, base: SizeBase, facts: ProblemFacts = {}): Problem | undefined {
+/** Failed jobs, paused jobs that wait on something other than the user's own pause, and a job waiting to retry after a manual proxy with no host or port (P-157); a wait after any other failure has only its state line. */
+export function problem(job: Pick<JobView, "state" | "pausedReason" | "diskFull" | "error"> & Partial<Pick<JobView, "input" | "name" | "lastError">>, base: SizeBase, facts: ProblemFacts = {}): Problem | undefined {
   if (job.state === "paused") {
     return job.pausedReason === "disk_full" ? diskFull(job, base) : PAUSED[job.pausedReason ?? ""];
+  }
+  if (job.state === "waiting") {
+    return job.lastError?.detail === "proxy_not_set" ? proxyNotSet(facts) : undefined;
   }
   if (job.state !== "failed") {
     return undefined;

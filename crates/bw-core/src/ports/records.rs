@@ -7,10 +7,10 @@ use crate::bounded::{Bounded, Label, Message};
 use crate::category::FolderKept;
 use crate::checksum::Checksum;
 use crate::ids::{JobId, QueueId, ResourceId};
-use crate::job::State;
+use crate::job::{JobErrorKind, State};
 use crate::locator::Locator;
 use crate::log::LoggedEntry;
-use crate::ports::{AuthChallenge, FailureDetail, JobConflict};
+use crate::ports::{AdapterFailure, AuthChallenge, FailureDetail, JobConflict};
 use crate::response::ProbeResponse;
 use crate::text_bounds::{CutTexts, JobText};
 use crate::time::Timestamp;
@@ -76,13 +76,20 @@ pub struct JobRecord {
     pub name: String,
     pub input: Locator,
     pub state: State,
-    /// What the engine said about the failure the job is in; `None` in
-    /// any other state, or when the failure came without a message.
+    /// What the engine said about the failure the job is in, or the one it
+    /// waits to retry; `None` with neither, or when the failure came
+    /// without a message.
     pub error_message: Option<Message>,
-    /// What the failure the job is in was, beyond its kind, when known.
+    /// What the failure the job is in, or the one it waits to retry, was
+    /// beyond its kind, when known.
     pub error_detail: Option<FailureDetail>,
-    /// How the server asked for the sign-in the job failed for, when it did.
+    /// How the server asked for the sign-in of the failure the job is in,
+    /// or the one it waits to retry, when it did.
     pub error_challenge: Option<AuthChallenge>,
+    /// The kind of the failure the job waits to retry, kept through the
+    /// retried attempt until its outcome replaces or clears it (#680);
+    /// `None` otherwise, and when failed, whose kind is in `state`.
+    pub retry_error_kind: Option<JobErrorKind>,
     /// The revision of the job's sealed request context; its row opens
     /// only under this one.
     pub context_revision: u32,
@@ -193,6 +200,23 @@ impl JobRecord {
         if let Some(challenge) = &mut self.error_challenge {
             challenge.origin.mark(cut.contains(JobText::Origin));
         }
+    }
+
+    /// Keeps `failure` as the one the job waits to retry, in place of any
+    /// earlier one.
+    pub fn wait_to_retry(&mut self, failure: &AdapterFailure) {
+        self.error_message = Some(Message::cut(failure.message.clone()));
+        self.error_detail = failure.detail;
+        self.error_challenge = failure.challenge.as_deref().cloned();
+        self.retry_error_kind = Some(failure.kind);
+    }
+
+    /// Drops the failure the job was in, or waited to retry.
+    pub fn forget_failure(&mut self) {
+        self.error_message = None;
+        self.error_detail = None;
+        self.error_challenge = None;
+        self.retry_error_kind = None;
     }
 }
 

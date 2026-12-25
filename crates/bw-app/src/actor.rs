@@ -133,7 +133,8 @@ async fn wait_for_network(attempt: &mut Attempt<'_>) -> bool {
     let change = Change {
         event: Event::Stalled,
         command: "network down",
-        edit: |_: &mut JobRecord| {},
+        // A wait for the network waits for no retry, so it keeps no cause.
+        edit: JobRecord::forget_failure,
         extra: Vec::new(),
         notes: vec![LogEvent::Offline],
     };
@@ -162,13 +163,16 @@ async fn wait(attempt: &mut Attempt<'_>, delay: Duration, failure: AdapterFailur
     let retry_at = wall_after(&*jobs.clock, delay);
     let retrying = LogEvent::Retrying {
         error: failure.kind,
-        message: LoggedMessage::cut(failure.message),
+        message: LoggedMessage::cut(failure.message.clone()),
         retry_at: retry_at.0,
     };
     let change = Change {
         event: Event::Stalled,
         command: "job actor",
-        edit: |job: &mut JobRecord| job.retry_at = Some(retry_at),
+        edit: |job: &mut JobRecord| {
+            job.retry_at = Some(retry_at);
+            job.wait_to_retry(&failure);
+        },
         extra: Vec::new(),
         notes: vec![retrying],
     };

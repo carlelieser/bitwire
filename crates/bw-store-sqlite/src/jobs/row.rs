@@ -4,6 +4,7 @@
 use bw_core::bounded::{Label, Message};
 use bw_core::category::Categories;
 use bw_core::ids::JobId;
+use bw_core::job::JobErrorKind;
 use bw_core::locator::Locator;
 use bw_core::ports::{AuthChallenge, DiskFull, FailureDetail, JobRecord};
 use bw_core::time::Timestamp;
@@ -15,7 +16,7 @@ use crate::codec::{
 };
 use crate::swarm_options;
 
-pub const JOB_COLUMNS: &str = "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision, category, is_category_chosen, is_folder_by_category, error_challenge, completion_seq, ages_from, ageing_at";
+pub const JOB_COLUMNS: &str = "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision, category, is_category_chosen, is_folder_by_category, error_challenge, completion_seq, ages_from, ageing_at, retry_error_kind";
 
 const ID: Column = Column::new("jobs", "id", 0);
 const QUEUE: Column = Column::new("jobs", "queue_id", 1);
@@ -58,6 +59,7 @@ fn stored_job(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
         error_message: row.get::<_, Option<String>>(11)?.map(Message::cut),
         error_detail: error_detail(row)?,
         error_challenge: error_challenge(row)?,
+        retry_error_kind: retry_error_kind(row)?,
         disk_full: disk_full(row)?,
         directory: job_parsed(row, OPTIONS, decode_directory)?,
         total_bytes: row.get::<_, Option<i64>>(5)?.map(from_sql_int),
@@ -123,6 +125,20 @@ fn error_challenge(row: &Row<'_>) -> rusqlite::Result<Option<AuthChallenge>> {
                 Column::new("jobs", "error_challenge", 27),
                 row_job(row),
                 "it is not a sign-in challenge",
+            )
+        })
+    })
+    .transpose()
+}
+
+fn retry_error_kind(row: &Row<'_>) -> rusqlite::Result<Option<JobErrorKind>> {
+    let name: Option<String> = row.get(31)?;
+    name.map(|name| {
+        JobErrorKind::from_name(&name).ok_or_else(|| {
+            corrupt(
+                Column::new("jobs", "retry_error_kind", 31),
+                row_job(row),
+                "it names no job error kind",
             )
         })
     })

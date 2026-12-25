@@ -1,7 +1,7 @@
 // What happens on its own between calls: downloads progress and finish, and
 // waiting jobs retry on time, so live behavior can be watched.
 
-import type { JobProgress, JobView } from "../engine/rpc.gen";
+import type { JobErrorView, JobProgress, JobView } from "../engine/rpc.gen";
 import type { EventBus } from "./events";
 import { isHashed, judge } from "./fakeChecksums";
 import type { FakeJobs } from "./fakeJobs";
@@ -21,6 +21,8 @@ export class Simulation {
   private readonly retrying: ReadonlySet<string>;
   /** When each retrying job that runs fails again. */
   private readonly failsAt = new Map<string, number>();
+  /** The failure each retried attempt waited after, which it fails with again (#680). */
+  private readonly causes = new Map<string, JobErrorView | undefined>();
   /** Bytes hashed so far by each job that is being verified. */
   private readonly hashed = new Map<string, number>();
   /** Jobs that stay part-way through verifying, so the state can be looked at. */
@@ -56,6 +58,7 @@ export class Simulation {
       this.download(entry, now, progress);
     } else if (entry.state === "waiting" && this.isRetryDue(entry, now)) {
       this.failsAt.set(entry.id, now + RETRY_RUNS_SECONDS);
+      this.causes.set(entry.id, entry.lastError);
       this.jobs.change(entry.id, { state: "active", retryAt: undefined, startedAt: now });
     } else if (entry.state === "verifying") {
       this.verify(entry, now, progress);
@@ -78,7 +81,9 @@ export class Simulation {
     const failsAt = this.failsAt.get(entry.id);
     if (failsAt !== undefined && failsAt <= now) {
       this.failsAt.delete(entry.id);
-      this.jobs.change(entry.id, { state: "waiting", retryAt: now + RETRY_WAIT_SECONDS, startedAt: undefined });
+      const lastError = this.causes.get(entry.id);
+      this.causes.delete(entry.id);
+      this.jobs.change(entry.id, { state: "waiting", retryAt: now + RETRY_WAIT_SECONDS, startedAt: undefined, ...(lastError === undefined ? {} : { lastError }) });
       return;
     }
     const bytesPerSecond = speedOf(entry.id);

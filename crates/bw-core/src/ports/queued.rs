@@ -28,6 +28,7 @@ impl JobRecord {
             error_message: None,
             error_detail: None,
             error_challenge: None,
+            retry_error_kind: None,
             context_revision: 0,
             disk_full: None,
             mime: None,

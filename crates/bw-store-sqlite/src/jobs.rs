@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 use bw_core::category::Categories;
 use bw_core::ids::{JobId, QueueId};
+use bw_core::job::JobErrorKind;
 use bw_core::locator::Locator;
 use bw_core::ports::{AuthChallenge, FailureDetail, JobRecord};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -15,8 +16,8 @@ mod row;
 
 pub use self::row::{JOB_COLUMNS, job_from_row};
 
-const PUT_JOB: &str = "INSERT INTO jobs (id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision, category, is_category_chosen, is_folder_by_category, error_challenge, completion_seq, ages_from, ageing_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31)
+const PUT_JOB: &str = "INSERT INTO jobs (id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision, category, is_category_chosen, is_folder_by_category, error_challenge, completion_seq, ages_from, ageing_at, retry_error_kind)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32)
      ON CONFLICT (id) DO UPDATE SET
          queue_id = excluded.queue_id, name = excluded.name, input = excluded.input,
          state = excluded.state, total_bytes = excluded.total_bytes,
@@ -34,7 +35,7 @@ const PUT_JOB: &str = "INSERT INTO jobs (id, queue_id, name, input, state, total
          is_folder_by_category = excluded.is_folder_by_category,
          error_challenge = excluded.error_challenge,
          completion_seq = excluded.completion_seq, ages_from = excluded.ages_from,
-         ageing_at = excluded.ageing_at";
+         ageing_at = excluded.ageing_at, retry_error_kind = excluded.retry_error_kind";
 
 /// A write of a job whose indexed columns, and the columns triggers
 /// watch, hold what is stored: it sets only the others, so a checkpoint
@@ -45,7 +46,8 @@ const PUT_UNINDEXED: &str = "UPDATE jobs SET
          has_ranges = ?14, started_at = ?15, elapsed_seconds = ?16, disk_full_volume = ?17,
          disk_full_needed = ?18, retry_at = ?19, mismatch_restarts = ?20, has_seen_content_digest = ?22,
          error_detail = ?23, context_revision = ?24, is_category_chosen = ?26,
-         is_folder_by_category = ?27, error_challenge = ?28, ageing_at = ?31
+         is_folder_by_category = ?27, error_challenge = ?28, ageing_at = ?31,
+         retry_error_kind = ?32
      WHERE id = ?1 AND queue_id IS ?2 AND name IS ?3 AND input IS ?4 AND state IS ?5
          AND total_bytes IS ?6 AND created_at IS ?8 AND position IS ?11
          AND ignores_content_digest IS ?21 AND category IS ?25
@@ -97,6 +99,7 @@ fn put_with(transaction: &Transaction<'_>, sql: &str, job: &JobRecord) -> rusqli
         job.completion.map(to_sql_int),
         job.ages_from.map(|at| at.0),
         job.ageing_at.map(|at| at.0),
+        job.retry_error_kind.map(JobErrorKind::name),
     ])
 }
 

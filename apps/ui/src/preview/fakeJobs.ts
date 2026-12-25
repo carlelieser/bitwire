@@ -80,16 +80,18 @@ export class FakeJobs {
     return { ...entry, ...detailOf(entry), ...request };
   }
 
-  /** Applies the changes and tells listeners: a state change when the state moved, else an update. */
+  /** Applies the changes and tells listeners: a state change when the state moved, else an update. A job shows the failure it waits to retry only while it waits (#680). */
   change(id: string, changes: Partial<JobView>): JobView {
     const before = this.require(id);
-    const after = { ...before, ...changes };
+    const { lastError, ...rest } = { ...before, ...changes };
+    const after: JobView = rest.state === "waiting" && rest.retryAt !== undefined && lastError !== undefined ? { ...rest, lastError } : rest;
     this.jobs.set(id, after);
     if (after.state === before.state) {
       const hasMoved = after.queue !== before.queue || after.category !== before.category;
       this.bus.emit("job.updated", { job: after, hasMoved });
     } else {
-      this.bus.emit("job.state", { id, name: after.name, error: after.state === "failed" ? after.error : undefined, job: after, previous: before.state, current: after.state });
+      const error = after.state === "failed" ? after.error : undefined;
+      this.bus.emit("job.state", { id, name: after.name, error, lastError: after.lastError, job: after, previous: before.state, current: after.state });
     }
     return after;
   }

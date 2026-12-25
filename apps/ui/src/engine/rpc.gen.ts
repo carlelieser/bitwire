@@ -933,8 +933,8 @@ export type JobState = "queued" | "starting" | "resolving" | "active" | "waiting
 /**
  * `job.state`: one change of a job's state. Each change is told once, in
  * the order it happened, and each `previous` is the `current` of the
- * change before it; a client acts on `name`, `previous`, `current` and
- * `error`, never on the state of `job`.
+ * change before it; a client acts on `name`, `previous`, `current`,
+ * `error` and `lastError`, never on the state of `job`.
  */
 export interface JobStateEvent {
   /**
@@ -954,6 +954,12 @@ export interface JobStateEvent {
    * once the job is gone.
    */
   job?: JobView;
+  /**
+   * What the change recorded about the failure the job waits to retry:
+   * present exactly when `current` is `waiting` for a retry after a
+   * failure, as the job's `lastError` is. Never read it from `job`.
+   */
+  lastError?: JobErrorView;
   /**
    * The job's display name at the change, so a client can tell of it
    * even when the job is gone by the time it is told.
@@ -1085,6 +1091,12 @@ export interface JobView {
    * type give it.
    */
   isCategoryChosen: boolean;
+  /**
+   * The failure the job waits to retry: set exactly while `state` is
+   * `waiting` with `retryAt` set after a failed attempt. Absent for a
+   * wait for the network, and for a job stored before it was kept.
+   */
+  lastError?: JobErrorView;
   /**
    * Only from `job.get` with `include: ["log"]`.
    */

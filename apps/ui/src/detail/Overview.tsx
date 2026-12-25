@@ -75,7 +75,9 @@ interface ProblemAlertProps {
 
 /** Whether the policy sets `proxy.mode`, read for a job that would use a manual proxy with no host or port (P-130); a failed read is taken as no. */
 function createProxyModeByPolicy(props: ProblemAlertProps) {
-  const notSet = () => (props.job.error?.detail === "proxy_not_set" ? props.job.id : undefined);
+  // A waiting job's failure is its `lastError`, present only while it waits.
+  const detail = () => props.job.error?.detail ?? props.job.lastError?.detail;
+  const notSet = () => (detail() === "proxy_not_set" ? props.job.id : undefined);
   const [layer] = createResource(notSet, () => props.api.settingsGet().then((view) => view.sources?.[PROXY_MODE]?.layer, () => undefined));
   return () => layer() === "policy";
 }

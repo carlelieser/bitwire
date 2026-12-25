@@ -26,6 +26,11 @@ pub enum DomainEvent {
         /// `current` is failed. It is the failure of that change, whatever
         /// the job shows by the time the event is delivered.
         error: Option<JobErrorView>,
+        /// What the change recorded about the failure the job waits to
+        /// retry: `Some` exactly when `current` is a wait for a retry
+        /// after a failure, as `JobView::last_error` says. Boxed, so every
+        /// event stays the size of the smaller ones.
+        last_error: Option<Box<JobErrorView>>,
         at: Timestamp,
     },
     /// Bytes moved; the API layer coalesces these into `job.progress`.
