@@ -228,7 +228,7 @@ async fn retry_bounds_are_checked_once_every_layer_applies() {
 
     let fixture = start(layers, None).await.expect("start");
 
-    assert_eq!(fixture.engine.settings().retry_base, "10m");
+    assert_eq!(fixture.engine.settings().retry.base, "10m");
 }
 
 fn per_job(count: u16) -> SettingsPatch {
@@ -259,7 +259,7 @@ async fn a_patch_to_a_key_a_variable_sets_is_refused_and_stores_nothing() {
     assert_eq!(key, "connections.per_job");
     assert_eq!(layer, SettingLayer::Environment);
     assert_eq!(origin, "BITWIRE_CONNECTIONS_PER_JOB");
-    assert_eq!(fixture.engine.settings().connections_per_job, 4);
+    assert_eq!(fixture.engine.settings().connections.per_job, 4);
     assert_eq!(state.setting("connections.per_job").await.expect("read"), None);
 }
 
@@ -275,7 +275,7 @@ async fn a_patch_wins_over_the_file_and_a_reset_goes_back_to_it() {
     let patched = fixture.engine.patch_settings(&per_job(6)).await.expect("patch");
     let reset = fixture.engine.reset_settings(None).await.expect("reset");
 
-    assert_eq!(patched.connections_per_job, 6);
-    assert_eq!(reset.connections_per_job, 2, "the file's value");
-    assert_eq!(reset.connections_global, 10, "the flag's value stays");
+    assert_eq!(patched.connections.per_job, 6);
+    assert_eq!(reset.connections.per_job, 2, "the file's value");
+    assert_eq!(reset.connections.global, 10, "the flag's value stays");
 }

@@ -10,6 +10,7 @@ publish.workspace = true
 
 [dependencies]
 bw-core.workspace = true
+bw-crash.workspace = true
 bw-engine.workspace = true
 bw-rpc-client.workspace = true
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "sync"] }

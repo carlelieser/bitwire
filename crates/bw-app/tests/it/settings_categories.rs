@@ -50,7 +50,7 @@ async fn a_persons_category_is_kept_as_given_with_its_extensions_cleaned() {
         extensions: vec!["iso".to_owned()],
         ..isos("ISOs")
     };
-    assert_eq!(view.categories_user, vec![kept]);
+    assert_eq!(view.categories.user, vec![kept]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -87,7 +87,7 @@ async fn a_refused_category_names_its_place_in_the_list() {
         };
         assert_eq!(field, expected, "{path}");
     }
-    assert!(fixture.engine.settings().categories_user.is_empty());
+    assert!(fixture.engine.settings().categories.user.is_empty());
 }
 
 #[tokio::test(start_paused = true)]
@@ -157,7 +157,7 @@ async fn a_category_folder_that_cannot_take_files_is_refused_with_its_place() {
             (CategoryField::User, "categories.user[0].folder", reason)
         );
     }
-    assert!(fixture.engine.settings().categories_user.is_empty());
+    assert!(fixture.engine.settings().categories.user.is_empty());
 }
 
 /// The built-in categories with Documents named `name`.
@@ -217,5 +217,5 @@ async fn no_two_categories_share_a_default_folder() {
         let (_, refused_at) = refusal(fixture.engine.patch_settings(&patch).await);
         assert_eq!(refused_at, path);
     }
-    assert_eq!(fixture.engine.settings().categories_user[0].name, "ISOs");
+    assert_eq!(fixture.engine.settings().categories.user[0].name, "ISOs");
 }
