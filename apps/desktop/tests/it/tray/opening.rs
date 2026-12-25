@@ -14,7 +14,11 @@ fn starts_with_rows_a_tray_host_can_open() {
         .iter()
         .filter(|entry| !matches!(entry, Entry::Separator))
         .collect();
-    assert!(!rows.is_empty(), "the first menu holds only separators: {:?}", face.menu);
+    assert!(
+        !rows.is_empty(),
+        "the first menu holds only separators: {:?}",
+        face.menu
+    );
     assert_eq!(
         face.menu.first(),
         Some(&Entry::Item {
