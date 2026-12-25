@@ -183,7 +183,8 @@ impl Tray {
 /// Creates the icon and keeps it current until the app ends.
 pub fn start(app: &AppHandle) -> tauri::Result<()> {
     restore_unseen(&app.state::<Tray>());
-    let mut shown = show::Shown::new(app)?;
+    let (first, _) = look(app);
+    let mut shown = show::Shown::new(app, &first.menu)?;
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         loop {

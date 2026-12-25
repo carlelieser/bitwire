@@ -23,8 +23,10 @@ pub struct Shown {
 }
 
 impl Shown {
-    pub fn new(app: &AppHandle) -> tauri::Result<Self> {
-        let menu = menu::Drawn::new(app, &[Entry::Separator])?;
+    /// Starts with the rows of the first `entries` the tray shows: GNOME's
+    /// AppIndicator host doesn't fetch a later layout into a menu it can't open (#527).
+    pub fn new(app: &AppHandle, entries: &[Entry]) -> tauri::Result<Self> {
+        let menu = menu::Drawn::new(app, entries)?;
         let icon = TrayIconBuilder::new()
             .menu(&menu.menu())
             .show_menu_on_left_click(cfg!(target_os = "macos"))
