@@ -170,7 +170,8 @@ async fn a_refused_reset_changes_nothing() {
     for key in ["no.such_key", "retry.cap"] {
         let keys = vec!["connections.per_job".to_owned(), key.to_owned()];
         let refused = fixture.engine.reset_settings(Some(keys)).await;
-        assert!(matches!(refused, Err(AppError::InvalidInput(_))), "{key}");
+        let is_refused = matches!(refused, Err(AppError::InvalidInput(_) | AppError::Pair { .. }));
+        assert!(is_refused, "{key}");
     }
 
     assert_eq!(fixture.engine.settings(), before);

@@ -137,6 +137,10 @@ pub enum StartWarning {
     /// effect, so none of those is: each of `keys` has its value from
     /// another layer, or its default.
     SettingsPairRefused { keys: Vec<String> },
+    /// A built-in category has the name of one of the person's, so it is
+    /// not in use, nor listed, until the clash is gone; `names` are the
+    /// person's category names that clash. Both lists stay stored.
+    BuiltinCategorySetAside { names: Vec<String> },
     /// `config.toml` was read though others may read it, as it could not
     /// be made private (A-167, P-139): `path`, in full, and the system's
     /// `reason` when it gave one.
@@ -145,6 +149,24 @@ pub enum StartWarning {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reason: Option<String>,
     },
+}
+
+/// The member of a pair of keys that a refused write was checked against,
+/// and where its value comes from (`data.pair` of an `invalid_input`
+/// error). `keys` are the pair in the order its rule reads them: the
+/// first must not be longer than, or as long as, the second.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PairRefusal {
+    pub keys: Vec<String>,
+    pub other: PairMember,
+}
+
+/// One key of a pair, with its value as `settings.get` shows it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PairMember {
+    pub key: String,
+    pub value: String,
+    pub source: SettingSource,
 }
 
 /// Where each setting comes from, by its key.
