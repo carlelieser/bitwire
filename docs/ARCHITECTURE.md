@@ -3817,8 +3817,13 @@ deltas rather than full snapshots:
   a test, and a release build falls back to en-US. The text's language is
   en-US in v0.1; the format locale is separate: numbers and dates format
   through `Intl` in the system's regional setting, which the shell is to pass
-  at start (until it does, the web view's own). Fluent's isolation stays on,
-  so a value placed in a sentence is its own direction run; a value shown on
+  at start (until it does, the web view's own). Fluent's isolation
+  characters never reach the text: `message` returns the sentence with no
+  direction mark (U+2066 to U+2069, U+200E, U+200F; a value's own are dropped
+  too), and `sentence` returns it in parts, so that the `Prose` component sets
+  each placed value in its own direction run with an isolating element
+  (`<bdi>`), and text copied from the page, copied by a Copy action, written to
+  a log, or sent to the CLI never carries a mark (P-125); a value shown on
   its own goes through the `Value` component (`dir="auto"`, or `dir="ltr"` for
   hosts and links). `<html lang>` is `en` for en-US (P-80) and the test
   locale's own tag otherwise, `dir` follows the locale, and stylesheets use

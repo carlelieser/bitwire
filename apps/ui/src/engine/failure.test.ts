@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { ToastQueue } from "../components/toasts";
+import { plain } from "../i18n";
 import { connect, failureOf } from "./connection";
 import { defaultSettingsMessage, startActions, startWithDefaultSettings } from "./failure";
 import type { EngineTransport } from "./transport";
@@ -58,8 +59,8 @@ describe("startWithDefaultSettings", () => {
     const why = await startWithDefaultSettings(shell, queue);
 
     expect(why).toBeUndefined();
-    expect(queue.items[0]?.message).toBe(defaultSettingsMessage("config.toml.broken-2026-12-21"));
-    expect(queue.items[0]?.message).toBe("Started with default settings. Your previous settings were saved as \u2068config.toml.broken-2026-12-21\u2069.");
+    expect(queue.items[0]?.message).toEqual(defaultSettingsMessage("config.toml.broken-2026-12-21"));
+    expect(plain(queue.items[0]?.message ?? "")).toBe("Started with default settings. Your previous settings were saved as config.toml.broken-2026-12-21.");
     expect(queue.items[0]?.action?.label).toBe("Reveal");
     queue.items[0]?.action?.onClick();
     expect(revealed).toEqual(["config.toml.broken-2026-12-21"]);

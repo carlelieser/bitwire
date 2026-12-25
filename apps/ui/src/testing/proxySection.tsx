@@ -24,7 +24,6 @@ export const PENDING_LINE = "Enter the proxy's host and port to use it.";
 export const HOST_PROBLEM = "Enter a host name or address, such as proxy.example.com.";
 export const PORT_PROBLEM = "Enter a port from 1 to 65535.";
 export const PORT_BLOCKED = "That port can't be used for a proxy. Enter another port.";
-export const isolated = (text: string | number) => `\u2068${text}\u2069`;
 export const POLICY_NOTE = "Set by your organization's policy.";
 
 export async function open(scenario: ScenarioName = "proxies") {

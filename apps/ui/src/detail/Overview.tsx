@@ -2,7 +2,7 @@
 
 import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 
-import { InlineAlert, ProgressBar } from "../components";
+import { InlineAlert, ProgressBar, Prose } from "../components";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
 import type { Command } from "../jobs/commands";
 import { formatEta, formatSize, formatSpeed, percent, secondsLeft, type SizeBase, viewState } from "../jobs/format";
@@ -85,7 +85,7 @@ function ProblemAlert(props: ProblemAlertProps) {
       <Show when={shown()}>
         {(found) => (
           <InlineAlert severity="danger" action={action()}>
-            {found().text}
+            <Prose text={found().text} />
           </InlineAlert>
         )}
       </Show>

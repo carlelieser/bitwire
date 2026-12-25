@@ -2,6 +2,7 @@ import { createRoot } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ToastQueue } from "../components/toasts";
+import { plain } from "../i18n";
 import { NAME_LIMIT, showStartRefusals } from "./refused";
 
 const SAID = " isn't on a drive of this computer, so Bitwire didn't open it. Copy it to this computer, then open it.";
@@ -24,7 +25,7 @@ function shell(waiting: string[]) {
 function shown(source: ReturnType<typeof shell>["source"]) {
   const queue = new ToastQueue();
   const dispose = createRoot((stop) => (showStartRefusals(source, queue), stop));
-  return { messages: () => queue.items.map((toast) => [toast.message, toast.action]), dispose };
+  return { messages: () => queue.items.map((toast) => [plain(toast.message), toast.action]), dispose };
 }
 
 describe("files a start was given on another host", () => {
@@ -35,8 +36,8 @@ describe("files a start was given on another host", () => {
     const { messages } = shown(shell(["links.txt", "notes.iso"]).source);
 
     expect(messages()).toEqual([
-      ["\u2068links.txt\u2069" + SAID, undefined],
-      ["\u2068notes.iso\u2069" + SAID, undefined],
+      ["links.txt" + SAID, undefined],
+      ["notes.iso" + SAID, undefined],
     ]);
   });
 
@@ -46,14 +47,14 @@ describe("files a start was given on another host", () => {
 
     later.send(["one.txt", "two.txt", "three.txt", "four.txt"]);
 
-    expect(messages().map(([text]) => text)).toEqual(["two.txt", "three.txt", "four.txt"].map((name) => `\u2068${name}\u2069${SAID}`));
+    expect(messages().map(([text]) => text)).toEqual(["two.txt", "three.txt", "four.txt"].map((name) => `${name}${SAID}`));
   });
 
   it("are named without control or direction characters, and a long name is cut with an ellipsis", () => {
     const long = "a".repeat(NAME_LIMIT + 10);
     const { messages } = shown(shell(["evil\u202Etxt.exe\n.iso", long]).source);
 
-    expect(messages().map(([text]) => text)).toEqual([`\u2068eviltxt.exe.iso\u2069${SAID}`, `\u2068${"a".repeat(NAME_LIMIT - 1)}…\u2069${SAID}`]);
+    expect(messages().map(([text]) => text)).toEqual([`eviltxt.exe.iso${SAID}`, `${"a".repeat(NAME_LIMIT - 1)}…${SAID}`]);
   });
 
   it("are no longer heard once the window is gone", () => {

@@ -6,7 +6,7 @@
 import { onCleanup } from "solid-js";
 
 import { toasts, type ToastQueue } from "../components/toasts";
-import { message } from "../i18n";
+import { sentence } from "../i18n";
 import { bounded } from "../plugins/text";
 import type { Shell } from "../shell";
 import { keep } from "../text/invisible";
@@ -16,7 +16,7 @@ export const NAME_LIMIT = 255;
 
 /** Shows a toast for each name the shell holds now and each it sends later, until the window is gone. */
 export function showStartRefusals(shell: Pick<Shell, "onStartRefused">, queue: ToastQueue = toasts): void {
-  onCleanup(shell.onStartRefused((names) => names.forEach((name) => queue.show({ message: message("add-file-not-on-this-computer", { name: shownName(name) }) }))));
+  onCleanup(shell.onStartRefused((names) => names.forEach((name) => queue.show({ message: sentence("add-file-not-on-this-computer", { name: shownName(name) }) }))));
 }
 
 /** A name from a link can hold control and direction characters, and be long: the invisible-character rule removes the first, and the cut ends with `…`. */

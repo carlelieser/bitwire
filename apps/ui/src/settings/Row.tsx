@@ -2,7 +2,7 @@ import { type JSX, Show } from "solid-js";
 
 import { FieldMessage } from "../components";
 import { unknownOutcome } from "../engine/errors";
-import { message as format } from "../i18n";
+import { joinWords, message as format, type Words } from "../i18n";
 
 export interface RowProps {
   label: string;
@@ -13,7 +13,7 @@ export interface RowProps {
   /** Something the person should know that stops the setting from working, such as a system block. */
   warning?: string;
   /** How the last action went. */
-  note?: string;
+  note?: Words;
   /** Which variable or flag fixes the value, so the control cannot change it. */
   fixedBy?: string;
   /** A row whose control is an action, not a setting, says of a change the engine may or may not have made only that it can't tell. */
@@ -35,7 +35,7 @@ export function Row(props: RowProps) {
 }
 
 /** The one message a row shows: a problem first, then a warning, then a note and what fixes the value. A change the engine may or may not have saved is a warning that names the row (P-122). */
-function message(props: RowProps): { severity: "info" | "warning" | "danger"; text: string } | undefined {
+function message(props: RowProps): { severity: "info" | "warning" | "danger"; text: Words } | undefined {
   if (props.problem !== undefined && props.problem === unknownOutcome()) {
     return { severity: "warning", text: props.isAction === true ? props.problem : format("settings-unknown-outcome", { setting: props.label }) };
   }
@@ -45,6 +45,6 @@ function message(props: RowProps): { severity: "info" | "warning" | "danger"; te
   if (props.warning !== undefined) {
     return { severity: "warning", text: props.warning };
   }
-  const text = [props.note, props.fixedBy].filter((part) => part !== undefined).join(" ");
-  return text === "" ? undefined : { severity: "info", text };
+  const parts = [props.note, props.fixedBy].filter((part): part is Words => part !== undefined && part !== "");
+  return parts.length === 0 ? undefined : { severity: "info", text: joinWords(...parts) };
 }

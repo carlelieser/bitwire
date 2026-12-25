@@ -4,7 +4,7 @@
 import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 
 import { toasts, type ToastQueue } from "../components/toasts";
-import { message } from "../i18n";
+import { sentence } from "../i18n";
 import { connect, failureOf, type Connection } from "./connection";
 import { withoutStop } from "./errors";
 import { startReconnecting } from "./reconnect";
@@ -18,7 +18,7 @@ import type { EngineTransport } from "./transport";
 function restartFailed(error: unknown, setConnection: (connection: Connection) => void, queue: ToastQueue): void {
   const failure = failureOf(error);
   if (failure.reason === "notStopped") {
-    queue.show({ message: message("engine-restart-not-stopped", { reason: withoutStop(failure.cause) }) });
+    queue.show({ message: sentence("engine-restart-not-stopped", { reason: withoutStop(failure.cause) }) });
     return;
   }
   setConnection({ kind: "failed", ...failure });

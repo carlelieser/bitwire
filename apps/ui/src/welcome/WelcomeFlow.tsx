@@ -3,11 +3,11 @@
 
 import { onMount, Show } from "solid-js";
 
-import { Button, InlineAlert } from "../components";
+import { Button, InlineAlert, Prose } from "../components";
 import type { Connection } from "../engine/connection";
 import { ConnectionBanner } from "../engine/ConnectionBanner";
 import { withoutStop } from "../engine/errors";
-import { message } from "../i18n";
+import { message, sentence } from "../i18n";
 import type { EngineSettingsStore } from "../settings/engine";
 import type { Shell } from "../shell";
 import { createWelcome, type Welcome } from "./createWelcome";
@@ -57,7 +57,7 @@ function StepView(props: { step: WelcomeStepSpec; flow: Welcome; shell: Shell; i
         {props.step.title()}
       </h1>
       <p id="welcome-progress" class="welcome-progress numeric">
-        {message("welcome-progress", { n: props.flow.index() + 1, total: props.flow.total() })}
+        <Prose text={sentence("welcome-progress", { n: props.flow.index() + 1, total: props.flow.total() })} />
       </p>
       <props.step.Content settings={props.flow.settings} shell={props.shell} reportProblem={props.flow.reportProblem} unstage={props.flow.unstage} fieldRefusal={props.flow.fieldRefusal} clearFieldRefusal={props.flow.clearFieldRefusal} />
       <Show when={props.flow.error() !== undefined}>
@@ -76,11 +76,15 @@ function Refused(props: { flow: Welcome; isAgain: () => boolean; step: WelcomeSt
         {(refusal) =>
           refusal.isOutcomeUnknown ? (
             <InlineAlert severity="warning">
-              <p>{message("welcome-unknown-outcome", { step: props.step.name() })}</p>
+              <p>
+                <Prose text={sentence("welcome-unknown-outcome", { step: props.step.name() })} />
+              </p>
             </InlineAlert>
           ) : (
             <InlineAlert severity="danger">
-              <p>{message("welcome-save-refused", { reason: withoutStop(refusal.text) })}</p>
+              <p>
+                <Prose text={sentence("welcome-save-refused", { reason: withoutStop(refusal.text) })} />
+              </p>
               <p>{message(props.isAgain() ? "welcome-settings-unchanged" : "welcome-setup-returns")}</p>
             </InlineAlert>
           )
