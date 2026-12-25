@@ -14,13 +14,36 @@ use std::process::{Command, Output};
 /// library this test was linked with, found through cargo's fingerprint
 /// of this test: its dependency on bw-engine names the fingerprint of the
 /// library build, whose folder names the library file. A cargo that keeps
-/// these otherwise fails the test; it never makes it pass.
+/// these otherwise, or two library folders with that fingerprint, fails the
+/// test; it never makes it pass.
 fn engine_library() -> (PathBuf, PathBuf) {
     let binary = std::env::current_exe().expect("the test binary");
     let deps = binary.parent().expect("its folder").to_path_buf();
+    let fingerprints = deps.parent().expect("the profile's folder").join(".fingerprint");
+    let linked = linked_fingerprint(&binary, &fingerprints);
+    let built: Vec<PathBuf> = std::fs::read_dir(&fingerprints)
+        .expect("cargo's fingerprints")
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|folder| {
+            std::fs::read_to_string(folder.join("lib-bw_engine")).is_ok_and(|text| text == linked)
+        })
+        .collect();
+    let [built] = built.as_slice() else {
+        panic!("not one library has the fingerprint this test was linked with: {built:?}");
+    };
+    let name = built.file_name().expect("a name").to_string_lossy();
+    let (_, library_hash) = name.rsplit_once('-').expect("a hashed folder");
+    let library = deps.join(format!("libbw_engine-{library_hash}.rlib"));
+    assert!(library.is_file(), "no library at {}", library.display());
+    (deps, library)
+}
+
+/// The fingerprint, as it is written in the library's folder, of the
+/// bw-engine this test binary was linked with.
+fn linked_fingerprint(binary: &Path, fingerprints: &Path) -> String {
     let stem = binary.file_stem().expect("a name").to_string_lossy().into_owned();
     let (_, hash) = stem.rsplit_once('-').expect("a hashed test binary");
-    let fingerprints = deps.parent().expect("the profile's folder").join(".fingerprint");
     let package = env!("CARGO_PKG_NAME");
     let test = fingerprints
         .join(format!("{package}-{hash}"))
@@ -35,18 +58,7 @@ fn engine_library() -> (PathBuf, PathBuf) {
         .find(|dependency| dependency[1] == "bw_engine")
         .and_then(|dependency| dependency[3].as_u64())
         .expect("the test's dependency on bw-engine");
-    let linked = hex::encode(linked.to_le_bytes());
-    let built = std::fs::read_dir(&fingerprints)
-        .expect("cargo's fingerprints")
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .find(|folder| std::fs::read_to_string(folder.join("lib-bw_engine")).is_ok_and(|text| text == linked))
-        .expect("the fingerprint of the library this test was linked with");
-    let name = built.file_name().expect("a name").to_string_lossy();
-    let (_, library_hash) = name.rsplit_once('-').expect("a hashed folder");
-    let library = deps.join(format!("libbw_engine-{library_hash}.rlib"));
-    assert!(library.is_file(), "no library at {}", library.display());
-    (deps, library)
+    hex::encode(linked.to_le_bytes())
 }
 
 /// The rustc that built this test, which can read its libraries.
