@@ -80,6 +80,7 @@ describe("a duplicate check out when the engine connection is replaced", () => {
     expect(form.duplicates.isRefused()).toBe(false);
     expect(scheduler.pending).toBe(0);
   });
+
   it("keeps the newer ask's refusal and its retry when the old ask fails afterwards", async () => {
     const { form, asked, heard, scheduler } = await askedOnce();
 
