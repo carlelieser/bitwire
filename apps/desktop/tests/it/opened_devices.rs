@@ -1,0 +1,171 @@
+//! The names Windows reads as devices in any folder, which only Windows
+//! refuses, and the names of files on another host the person is told
+//! about: both rules' tests run on every system.
+
+use bitwire_desktop::opened;
+
+/// Drive `Z:` is a network drive; the others are this machine's.
+fn is_refused_drive(letter: char) -> bool {
+    letter.eq_ignore_ascii_case(&'z')
+}
+
+fn start(given: &[&str]) -> Vec<String> {
+    std::iter::once("/usr/bin/bitwire-desktop")
+        .chain(given.iter().copied())
+        .map(str::to_owned)
+        .collect()
+}
+
+#[test]
+fn a_devices_name_is_one_in_any_case_with_any_extension_and_trailing_dots_or_spaces() {
+    for path in [
+        r"C:\Users\p\Downloads\COM1.txt",
+        "/home/p/nul.txt",
+        "aux",
+        "Con.tar.gz",
+        "PRN. .",
+        "lpt9 .txt",
+        "COM\u{b9}.txt",
+        "conin$.txt",
+        "CONOUT$",
+    ] {
+        assert!(opened::is_device_name(path), "{path}");
+    }
+    for path in [
+        "COM10.txt",
+        "console.txt",
+        "nul-links.txt",
+        r"C:\NUL\links.txt",
+        "LPT.txt",
+    ] {
+        assert!(!opened::is_device_name(path), "{path}");
+    }
+}
+
+/// Windows refuses a device's name, and a colon anywhere in the name, which
+/// names a stream or a device (`NUL:.txt`).
+#[test]
+fn windows_refuses_a_devices_name_and_a_colon_anywhere_in_the_name() {
+    for path in [
+        r"C:\Users\p\COM1.txt",
+        "file:///C:/Users/p/aux.torrent",
+        r"C:\Users\p\NUL:.txt",
+        r"C:\Users\p\COM1:.txt",
+        r"C:\Users\p\links.txt:hidden",
+        "/C:/Users/p/a:b.txt",
+    ] {
+        assert!(opened::is_windows_refused_name(path), "{path}");
+    }
+    for path in [
+        r"C:\Users\p\links.txt",
+        "/C:/Users/p/aux-links.txt",
+        r"C:\NUL\a.txt",
+    ] {
+        assert!(!opened::is_windows_refused_name(path), "{path}");
+    }
+}
+
+/// On Linux and macOS these are ordinary names, so they open. The paths
+/// are this system's own form.
+#[cfg(not(windows))]
+#[test]
+fn a_file_with_a_windows_device_name_opens_off_windows() {
+    let given = start(&[
+        "/home/p/aux.torrent",
+        "/home/p/Downloads/COM1.txt",
+        "file:///home/p/con.metalink",
+        "/home/p/a:b.txt",
+    ]);
+
+    let opened = opened::arguments_on(&given, &is_refused_drive);
+
+    assert_eq!(
+        opened.iter().map(|url| url.as_str()).collect::<Vec<_>>(),
+        [
+            "file:///home/p/aux.torrent",
+            "file:///home/p/Downloads/COM1.txt",
+            "file:///home/p/con.metalink",
+            "file:///home/p/a:b.txt"
+        ]
+    );
+}
+
+/// Each drive letter is asked about once however many lines name it, since
+/// on Windows each answer is a call to the system. The lists' paths are
+/// this system's own form.
+#[cfg(not(windows))]
+#[test]
+fn a_starts_lists_ask_about_each_drive_once() {
+    let asked = std::cell::Cell::new(0);
+    let is_refused = |letter: char| {
+        asked.set(asked.get() + 1);
+        is_refused_drive(letter)
+    };
+    let lists = [r"Z:\a.iso", r"z:\b.iso", r"C:\c.iso", r"C:\d.iso"].join("\n");
+    let urls: [tauri::Url; 2] =
+        ["file:///home/p/one.txt", "file:///home/p/two.txt"].map(|url| url.parse().expect("url"));
+
+    let read = opened::start_text_on(&urls, |_| Some(lists.clone()), &is_refused);
+
+    assert_eq!(
+        (read.text.as_str(), read.network_lines, asked.get()),
+        ("C:\\c.iso\nC:\\d.iso\nC:\\c.iso\nC:\\d.iso", 4, 2)
+    );
+}
+
+/// Never the host, the share, or a folder: those are someone else's.
+#[test]
+fn a_file_on_another_host_is_named_by_its_last_component_only() {
+    for (argument, name) in [
+        (r"\\server\share\folder\links.txt", "links.txt"),
+        ("//server/share/links.txt", "links.txt"),
+        (r"\\?\UNC\server\share\links.txt", "links.txt"),
+        (r"\\?\Z:\folder\links.txt", "links.txt"),
+        (r"Z:\links.txt", "links.txt"),
+        ("file://server/share/My%20links.txt", "My links.txt"),
+        ("file:///Z:/links.txt", "links.txt"),
+    ] {
+        assert_eq!(
+            opened::network_file_name(argument, &is_refused_drive).as_deref(),
+            Some(name),
+            "{argument}"
+        );
+    }
+}
+
+#[test]
+fn a_share_a_device_or_a_local_file_names_no_file_on_another_host() {
+    for argument in [
+        r"\\server\share",
+        r"\\server\share\",
+        "file://server/share",
+        r"\\.\pipe\bitwire",
+        r"\\?\Volume{0}\links.txt",
+        r"C:\links.txt",
+        "/home/p/links.txt",
+        "https://a.example/links.txt",
+    ] {
+        assert_eq!(
+            opened::network_file_name(argument, &is_refused_drive),
+            None,
+            "{argument}"
+        );
+    }
+}
+
+/// One name per file on another host, after the shell's flags.
+#[test]
+fn a_starts_names_are_its_files_on_another_host() {
+    let given = start(&[
+        "--hidden",
+        r"\\server\share\one.txt",
+        "https://a.example/two.iso",
+        "--",
+        r"Z:\three.txt",
+    ]);
+
+    assert_eq!(
+        opened::refused_names_on(&given, &is_refused_drive),
+        ["one.txt", "three.txt"]
+    );
+}
