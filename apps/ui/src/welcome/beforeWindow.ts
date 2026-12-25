@@ -1,12 +1,12 @@
 // What happens around the welcome flow, so the main window does not lose
 // what asked for it meanwhile (P-103).
 
-import { type Accessor, createEffect, createSignal, on, onCleanup } from "solid-js";
+import { type Accessor, createComputed, createEffect, createSignal, on, onCleanup } from "solid-js";
 
 import { toasts } from "../components";
 import { message } from "../i18n";
 import type { SidebarState } from "../sidebar/state";
-import type { View } from "../sidebar/views";
+import { ALL, type View } from "../sidebar/views";
 import type { Shell } from "../shell";
 import type { WelcomeGate, WelcomeGateStore } from "./gate";
 
@@ -52,9 +52,18 @@ export function afterFlow(gate: Accessor<WelcomeGate>, run: () => void): () => v
   return () => (gate() === "window" ? run() : setIsWaiting(true));
 }
 
-/** Whether the main window follows the flow, and a toast when the flow closed because something else set the mark. */
-export function followFlowEnd(welcome: WelcomeGateStore): Accessor<boolean> {
+/** The window the flow ended in: whether it follows the flow, where it lands (every ending lands on All, P-111; a request held during the flow decides otherwise, as it is carried out after), and a toast when the flow closed because something else set the mark. */
+export function followFlowEnd(welcome: WelcomeGateStore): { isAfterFlow: Accessor<boolean>; landing: Accessor<View | undefined> } {
   const [hasFollowedFlow, setHasFollowedFlow] = createSignal(false);
+  const [landing, setLanding] = createSignal<View>();
+  /** Set as the gate changes, before the window is made, which reads it once. */
+  createComputed(
+    on(welcome.gate, (now, before) => {
+      if (before === "flow" && now === "window") {
+        setLanding(ALL);
+      }
+    }),
+  );
   createEffect(
     on(welcome.gate, (now, before) => {
       if (before === "flow" && now === "window") {
@@ -65,7 +74,7 @@ export function followFlowEnd(welcome: WelcomeGateStore): Accessor<boolean> {
       }
     }),
   );
-  return hasFollowedFlow;
+  return { isAfterFlow: hasFollowedFlow, landing };
 }
 
 /** After the flow the window shows `landing`, chosen at once, so a view asked for during the flow, which the window is told of next, replaces it; and focus goes to its content, which a person who just finished setup has not been in yet. */

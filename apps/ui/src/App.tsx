@@ -1,4 +1,4 @@
-import { type Accessor, createMemo, createSignal, Match, onCleanup, Show, Switch } from "solid-js";
+import { type Accessor, createMemo, Match, onCleanup, Show, Switch } from "solid-js";
 
 import { ToastHost, toasts } from "./components";
 import { isListDimmed } from "./engine/connection";
@@ -22,7 +22,7 @@ import { createQueueControls } from "./sidebar/queueControls";
 import { Sidebar } from "./sidebar/Sidebar";
 import { reportShownView } from "./sidebar/shownView";
 import { createSidebarState } from "./sidebar/state";
-import { ALL, type View } from "./sidebar/views";
+import type { View } from "./sidebar/views";
 import { type ClientSettingsStore, ROW_HEIGHTS } from "./settings/client";
 import type { Shell } from "./shell";
 import { UpdateNotice } from "./update/UpdateNotice";
@@ -48,11 +48,13 @@ export function App(props: AppProps) {
   const settings = createEngineSettings(new EngineApi(props.transport), props.transport, engine.isConnected);
   const welcome = createWelcomeGate(settings, engine.connection);
   createSettingsShortcut(props.shell, welcome.gate);
+  /** Made here, not in `FirstScreen`, which Start failed unmounts, so a request held during the flow survives Start failed and Restart. */
+  const shell = replayEarlyRequests(props.shell, welcome.gate);
   return (
     <Switch
       fallback={
         <PluginsProvider gateway={props.plugins} ports={props.shell} jobs={engineJobs(new EngineApi(props.transport))}>
-          <FirstScreen {...props} engine={engine} settings={settings} welcome={welcome} />
+          <FirstScreen {...props} shell={shell} engine={engine} settings={settings} welcome={welcome} />
         </PluginsProvider>
       }
     >
@@ -71,11 +73,7 @@ interface FirstScreenProps extends AppProps {
 
 /** Before the main window's content, the welcome flow, when the data folder has not been set up (FEATURES F-5.1). */
 function FirstScreen(props: FirstScreenProps) {
-  const [landing, setLanding] = createSignal<View>();
-  const shell = replayEarlyRequests(props.shell, props.welcome.gate);
-  const isAfterFlow = followFlowEnd(props.welcome);
-  /** The flow's own ending write sets the mark, which shows the window before the write's reply is handled, so the window lands on All from the moment that write starts. */
-  const onEnding = (isEnding: boolean) => (props.welcome.setEnding(isEnding), setLanding(isEnding ? ALL : undefined));
+  const { isAfterFlow, landing } = followFlowEnd(props.welcome);
   return (
     <Switch>
       <Match when={props.welcome.gate() === "unread"}>
@@ -90,12 +88,12 @@ function FirstScreen(props: FirstScreenProps) {
           onRestartEngine={props.engine.restart}
           isMarkFixed={props.welcome.isMarkFixed}
           onFinish={props.welcome.leave}
-          onEnding={onEnding}
+          onEnding={props.welcome.setEnding}
           onLeave={props.welcome.leave}
         />
       </Match>
       <Match when={props.welcome.gate() === "window"}>
-        <Window {...props} shell={shell} landing={landing()} isAfterFlow={isAfterFlow()} />
+        <Window {...props} landing={landing()} isAfterFlow={isAfterFlow()} />
       </Match>
     </Switch>
   );
