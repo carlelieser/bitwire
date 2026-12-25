@@ -12,7 +12,6 @@ use bw_core::job::{Event, PauseReason, ResumeScope};
 use bw_core::locator::{Handles, Locator};
 use bw_core::path::TargetPath;
 use bw_core::ports::{JobRecord, NetEnvPort, RandomPort, StoragePort, VerifyPort};
-use bw_core::text_bounds::{self, JobText};
 use tokio::sync::{broadcast, mpsc, watch};
 use tokio::task::JoinHandle;
 
@@ -29,6 +28,11 @@ use crate::startup::{default_queue, regain_unknown, requeue_interrupted};
 use crate::torrent::Announcing;
 use crate::{AppError, Ports, Settings};
 use crate::{limits, link_logins, retention, schedule};
+
+pub(crate) use self::defaults::absolute;
+use self::defaults::check_defaults;
+
+mod defaults;
 
 /// What the job actors share.
 pub(crate) struct Shared {
@@ -122,22 +126,6 @@ pub(crate) struct Core {
 pub struct Engine {
     pub(crate) core: Arc<Core>,
     pub(crate) default_queue: QueueId,
-}
-
-/// Refuses built-in settings no engine can start with. A start's refusal
-/// is logged, so the download folder, which can name the account, is said
-/// by its key, never its path (A-76).
-fn check_defaults(settings: &Settings) -> Result<(), AppError> {
-    absolute(&settings.default_dir).map_err(|error| match error {
-        AppError::InvalidInput(_) => {
-            AppError::InvalidInput("storage.default_dir is not an absolute folder".to_owned())
-        }
-        other => other,
-    })?;
-    match settings.tuning.invalid() {
-        Some(problem) => Err(AppError::InvalidInput(problem)),
-        None => Ok(()),
-    }
 }
 
 impl Core {
@@ -313,18 +301,6 @@ impl Core {
     pub(crate) fn lock_running(&self) -> std::sync::MutexGuard<'_, BTreeMap<JobId, Running>> {
         self.running.lock().expect("running jobs lock")
     }
-}
-
-pub(crate) fn absolute(folder: &std::path::Path) -> Result<(), AppError> {
-    let text = folder.display().to_string();
-    text_bounds::check(JobText::Directory, &text).map_err(AppError::TooLong)?;
-    if folder.is_absolute() {
-        return Ok(());
-    }
-    Err(AppError::InvalidInput(format!(
-        "folder {} is not absolute",
-        folder.display()
-    )))
 }
 
 /// Starts the tasks that run beside the engine's calls: linking logins,
