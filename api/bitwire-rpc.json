@@ -1101,8 +1101,12 @@
       "DiskFullView": {
         "description": "The volume a `disk_full` pause found full.",
         "properties": {
+          "dataFolder": {
+            "description": "The disk that ran out is the one under Bitwire's own data, not the\ndownload's.",
+            "type": "boolean"
+          },
           "neededBytes": {
-            "description": "Bytes the download needs beyond what the volume had free; absent\nwhen the size is unknown or the volume had room again.",
+            "description": "Bytes the download needs beyond what the volume had free; absent\nwhen the size is unknown or the volume had room again, and always\nwhen `dataFolder` is set.",
             "format": "uint64",
             "minimum": 0,
             "type": [
@@ -1111,13 +1115,13 @@
             ]
           },
           "volume": {
-            "description": "The volume's label, else its mount point or drive.",
-            "type": "string"
+            "description": "The volume's label, else its mount point or drive; absent only when\n`dataFolder` is set and its volume could not be read.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
-        "required": [
-          "volume"
-        ],
         "type": "object"
       },
       "DuplicateRow": {
@@ -1482,6 +1486,13 @@
           },
           "takenName": {
             "description": "`invalid_input`: a file of this name is already in the folder.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "volume": {
+            "description": "`storage` `no_space` from Bitwire's own database: the volume of its\ndata folder, as `DiskFullView.volume` names one; absent when the\nengine could not tell.",
             "type": [
               "string",
               "null"

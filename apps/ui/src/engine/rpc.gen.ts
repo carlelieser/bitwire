@@ -522,14 +522,21 @@ export type CutTexts = JobText[];
  */
 export interface DiskFullView {
   /**
+   * The disk that ran out is the one under Bitwire's own data, not the
+   * download's.
+   */
+  dataFolder?: boolean;
+  /**
    * Bytes the download needs beyond what the volume had free; absent
-   * when the size is unknown or the volume had room again.
+   * when the size is unknown or the volume had room again, and always
+   * when `dataFolder` is set.
    */
   neededBytes?: number;
   /**
-   * The volume's label, else its mount point or drive.
+   * The volume's label, else its mount point or drive; absent only when
+   * `dataFolder` is set and its volume could not be read.
    */
-  volume: string;
+  volume?: string;
 }
 
 /**
@@ -704,6 +711,12 @@ export interface ErrorData {
    * `invalid_input`: a file of this name is already in the folder.
    */
   takenName?: string;
+  /**
+   * `storage` `no_space` from Bitwire's own database: the volume of its
+   * data folder, as `DiskFullView.volume` names one; absent when the
+   * engine could not tell.
+   */
+  volume?: string;
 }
 
 /**
