@@ -3208,11 +3208,13 @@ deltas rather than full snapshots:
   `\\server\share`, `\\?\UNC\`, a device or volume path, a `file:` URL
   naming a host other than `localhost`, and a drive the system reports as
   remote or whose type it can't tell (`GetDriveTypeW`, behind a seam the
-  tests fake). A name Windows reads as a device in any folder (`CON`, `PRN`,
-  `AUX`, `NUL`, `COM0`–`COM9`, `LPT0`–`LPT9`, the superscript digits,
-  `CONIN$`, `CONOUT$`; any case, any extension, trailing dots and spaces) is
-  refused on every system, before anything opens it
-  (`opened::is_device_name`). An absolute path becomes its `file:` URL,
+  tests fake). On Windows, a name it reads as a device in any folder (`CON`,
+  `PRN`, `AUX`, `NUL`, `COM0`–`COM9`, `LPT0`–`LPT9`, the superscript digits,
+  `CONIN$`, `CONOUT$`; any case, any extension, trailing dots and spaces),
+  and a name with a colon anywhere (a stream, or `NUL:.txt`), is refused
+  before anything opens it (`opened::is_windows_refused_name`, whose tests
+  run on every system); on Linux and macOS those are ordinary names, so
+  `aux.torrent` opens. An absolute path becomes its `file:` URL,
   anything else with a scheme of two letters or more stays as it is (`C:foo`
   is a drive-relative name), and anything else (a relative path, `~`, a
   pattern, a variable) is left out: nothing is expanded, resolved against
@@ -3222,16 +3224,28 @@ deltas rather than full snapshots:
   becoming the shell's terminal (`O_NONBLOCK | O_NOCTTY` on Unix), and read
   only if the open file is a regular one (on Windows, also a disk file by
   `GetFileType`, failing closed), so a pipe or a device goes in as its path;
-  any other file goes in as its path. A list's lines on another host are
-  dropped by the same rule; the engine still takes such a path typed into
-  the dialog (#464). One start gives at most 1 MiB in all: the argument that
-  would pass it is read and dropped, and every one after is left out unread.
-  One line gives how many arguments and lines were left out, nothing else. A
-  file on another host given as an argument opens nothing; its own last
-  component (never the host, the share or a folder) waits in
-  `refusals::Refusals` for the main window, which takes the names as its
-  page starts and on each `start-refused` event (`take_start_refusals`) and
-  shows one info toast each, stacked as toasts are; no log line names it.
+  any other file goes in as its path. A list's lines are read as the dialog
+  reads them, through one `list_lines` that gives both the lines the rule
+  judges and the rows the dialog gets: a leading byte-order mark goes, and
+  each line is trimmed of what the dialog's `trim` removes, U+FEFF
+  included. Those on another host are dropped by the same rule, each drive
+  letter asked about once per start; the engine still takes such a path
+  typed into the dialog (#464). One start gives at most 1 MiB in all: the
+  argument that would pass it is read and dropped, and every one after is
+  left out unread. One line gives how many arguments and lines were left
+  out, nothing else. A file on another host given as an argument opens
+  nothing; its own last component (never the host, the share or a folder)
+  waits in `refusals::Refusals`, and the shell tells the window the person
+  sees with the `start-refused` event: the add dialog's own window when the
+  dialog opens there, else the main window. A window takes the names
+  (`take_start_refusals`) only while it is shown: as it starts, when told,
+  and each time it is shown, so one hidden, minimized or not made yet leaves
+  them waiting. The main window takes them once its frame shows, before the
+  job list and the engine's first answer, and on Start failed, but not
+  during the welcome flow. Each name gives one info toast, cleaned by the
+  rule for invisible characters and cut at 255 characters with `…`; a toast
+  without an action never pushes out one with an action, and waits for room
+  instead. No log line names it.
   The text waits in `add::Pending` marked as a start's (`take_add_text`
   returns `{ text, isFromStart }`), and the window always opens the dialog
   with it, even with *Skip the add dialog* on, since another program chose
