@@ -4031,10 +4031,10 @@ deltas rather than full snapshots:
   of a call sent on an older one is stale (`isStale`): lost with that
   connection, never a failure of the one the window has now. A consumer
   that keeps calls in flight keys them by item and generation: the add
-  dialog's duplicate check asks again, on the engine's return, a row whose
-  ask is out on an older connection, unless a newer ask for that row is
-  out, and an ask on an older connection settles neither the alert nor its
-  retry; the job list loads again at once, showing no failure, when a load
+  dialog's duplicate check asks again, on the engine's return, every row an
+  older connection asked about, answered or not, unless a newer ask for
+  that row is out, and an ask on an older connection settles neither the
+  alert nor its retry; the job list loads again at once, showing no failure, when a load
   fails stale; and the Settings window, which a reconnection does not
   remount, shows no failure of a settings load that fails stale. Nor do
   the main window's reads of the download history (`engine.status`) and
@@ -4043,6 +4043,32 @@ deltas rather than full snapshots:
   `events.resync` reads both again (#438). The detail pane shows no stale
   failure of its read of the selected job, which it reads again at its
   next beat while the job runs, or when the job's state changes.
+- A reconnection builds no window again (#441). The main window's list and
+  the add window mount on the first connection and are never remounted, so
+  the person's own state, which lives in components and stores and is
+  never derived from the engine, stays: what was typed or chosen in a
+  dialog, the list's scroll, sort, filter, search and selection, an open
+  detail pane and its tab, an open sheet, question or palette. What the
+  engine owns is read again for each generation, keyed on it and never on
+  a component: each session the shell opens is told to every window as
+  `connected`, which brings the `events.resync` of A-130, and on it the job
+  list loads a full `job.list` and reconciles it by job id (a row that
+  survives keeps its identity, a removed one leaves the selection and the
+  detail pane, and a sort by a live value orders again), and the queues,
+  categories, settings view, speed limit and download history read again;
+  a search in force starts a new answer once the engine is back, listing
+  nothing until its first page (FEATURES §5 "Search");
+  the window's `generation` signal, the number of the last connection it
+  joined, makes the plugins provider read its list again; the add dialog
+  probes its rows again, each showing its checking state until it answers,
+  except a row whose refusal stands under its field or that can never be
+  added. A reply of an older generation is dropped (`isStale`, and each
+  reader's own ordering). A change sent before the drop and never answered
+  is not sent again: it shows its failure or P-122's unknown outcome, the
+  dialog keeps its text, and the duplicate check asked again finds a job
+  it made. The one case that takes the views down is Start failed, the
+  path of an engine the shell cannot use, such as one that speaks none of
+  the API versions the shell's hello offers.
 - Start failed is the shell's (#433). The shell keeps what it last told
   every window in `engine-state`, and it alone says `failed`, with the
   cause, its `reason`, and the generation of the last connection opened (0
