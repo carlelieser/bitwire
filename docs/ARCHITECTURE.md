@@ -2027,7 +2027,9 @@ next start refuses it again.
 A refused data folder ends `bitwired` with a status of its own
 (`bw_core::exit`): 80 `data_folder_foreign` (or `foreign_link_above`, a link
 anywhere above it), 81 `data_folder_not_private`, 82
-`data_folder_unkept`, 83 `others_can_change`, marked as any refused start. A
+`data_folder_unkept`, 83 `others_can_change`, 84 `data_folder_path_not_unicode`
+(its path, or a folder on the way to it, is not valid Unicode: refused first,
+before anything is made, and it names no path; #450), marked as any refused start. A
 `config.toml` others could change ends it with 83 too, its mark adding
 `"target": "config"` and `"part": "file"` or `"folder"`, and no path (§12.4).
 
@@ -2089,6 +2091,7 @@ folder above it that others could change:
 | `data_folder_not_private` | "Bitwire didn't start because it couldn't make its data folder, {path}, private to your account: {reason}." |
 | `data_folder_unkept` | "Bitwire didn't start because its data folder, {path}, is on a drive that can't keep it private to your account. Choose a folder on another drive." |
 | `others_can_change` | "Bitwire didn't start because other people on this computer can change its data folder, {path}. Choose a folder inside your home folder, or have its permissions set so only your account can change it." |
+| `data_folder_path_not_unicode` | "Bitwire didn't start because the name of its data folder, or of a folder on the way to it, has characters Bitwire can't read. Rename that folder, or choose another data folder." (P-144; exit status 84; no {path}, as a lossy copy would name a folder that does not exist) |
 
 On macOS, and on Linux without a runtime folder, the socket sits in the data
 folder, and the listener also sets that folder to `0700` when it binds

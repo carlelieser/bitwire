@@ -36,6 +36,9 @@ pub enum FolderRefusal {
     /// Others could change it: they could write in it when it was found,
     /// or a folder above it lets them replace it.
     OthersCanChange,
+    /// Its path, or a folder on the way to it, is not valid Unicode: no
+    /// text of it names the same folder (#450).
+    PathNotUnicode,
 }
 
 impl FolderRefusal {
@@ -45,6 +48,7 @@ impl FolderRefusal {
             Self::NotPrivate(_) => exit::DATA_FOLDER_NOT_PRIVATE,
             Self::NotKept => exit::DATA_FOLDER_UNKEPT,
             Self::OthersCanChange => exit::OTHERS_CAN_CHANGE,
+            Self::PathNotUnicode => exit::DATA_FOLDER_PATH_NOT_UNICODE,
         }
     }
 
@@ -56,6 +60,7 @@ impl FolderRefusal {
             Self::NotPrivate(_) => Code::DataFolderNotPrivate,
             Self::NotKept => Code::DataFolderUnkept,
             Self::OthersCanChange => Code::OthersCanChange,
+            Self::PathNotUnicode => Code::DataFolderPathNotUnicode,
         }
     }
 
@@ -68,6 +73,7 @@ impl FolderRefusal {
             Self::NotPrivate(error) => error.to_string(),
             Self::NotKept => "its drive can't keep it private to this account".to_owned(),
             Self::OthersCanChange => "other people on this computer can change it".to_owned(),
+            Self::PathNotUnicode => "its path is not valid Unicode".to_owned(),
         }
     }
 
@@ -93,6 +99,7 @@ impl FolderRefusal {
             Self::NotPrivate(_) => "data_folder_not_private",
             Self::NotKept => "data_folder_unkept",
             Self::OthersCanChange => "others_can_change",
+            Self::PathNotUnicode => "data_folder_path_not_unicode",
         };
         format!("the data folder is refused ({code}): {}", self.reason())
     }
@@ -125,6 +132,7 @@ pub(crate) fn folder_refusal(refusal: Refusal) -> Result<FolderRefusal, io::Erro
 /// The endpoint stays as configured. The home folder is also told by its
 /// resolved path, so the log still writes a resolved folder in it as `~`.
 pub(crate) fn checked(config: EngineConfig) -> Result<(Folder, EngineConfig), StartError> {
+    refuse_unreadable_path(&config)?;
     refuse_relative(&config)?;
     let asked = config.roots().data();
     let ensured = bw_private::ensure_dir_private(config.data_dir()).map_err(|refusal| {
@@ -152,6 +160,19 @@ pub(crate) fn checked(config: EngineConfig) -> Result<(Folder, EngineConfig), St
             ..config
         },
     ))
+}
+
+/// No text of a path that is not valid Unicode names the same folder, so
+/// a copy of it a store or a log made would point to another one (#450).
+/// Refused first, before anything is made or walked, with no path.
+fn refuse_unreadable_path(config: &EngineConfig) -> Result<(), StartError> {
+    match config.data_dir().to_str() {
+        Some(_) => Ok(()),
+        None => Err(StartError::DataFolder {
+            path: config.roots().data(),
+            refusal: FolderRefusal::PathNotUnicode,
+        }),
+    }
 }
 
 /// The engine uses no relative path: the folder it is relative to is its

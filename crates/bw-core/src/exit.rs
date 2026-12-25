@@ -39,6 +39,10 @@ pub const DATA_FOLDER_UNKEPT: u8 = 82;
 /// found, or a folder above it lets them replace it. Also `config.toml` or
 /// Bitwire's own folder for it, marked with [`Target::Config`] (A-167).
 pub const OTHERS_CAN_CHANGE: u8 = 83;
+/// The data folder's path is not valid Unicode (UTF-8; on Windows, it holds
+/// an unpaired surrogate): a copy of it as text would name another folder,
+/// so the engine refuses it before it touches anything (#450).
+pub const DATA_FOLDER_PATH_NOT_UNICODE: u8 = 84;
 
 mod others;
 
@@ -65,6 +69,9 @@ pub enum Refusal {
     DataFolderNotPrivate,
     DataFolderUnkept,
     OthersCanChange,
+    /// The data folder's path, or a folder on the way to it, is not valid
+    /// Unicode (#450). The marked line and the stderr name no path.
+    DataFolderPathNotUnicode,
     /// A kind a newer `bitwired` writes that this version does not know.
     #[serde(other)]
     Unknown,
@@ -83,6 +90,7 @@ impl Refusal {
             DATA_FOLDER_NOT_PRIVATE => Some(Self::DataFolderNotPrivate),
             DATA_FOLDER_UNKEPT => Some(Self::DataFolderUnkept),
             OTHERS_CAN_CHANGE => Some(Self::OthersCanChange),
+            DATA_FOLDER_PATH_NOT_UNICODE => Some(Self::DataFolderPathNotUnicode),
             _ => None,
         }
     }
@@ -115,6 +123,9 @@ impl Refusal {
             (Self::OthersCanChange, _) => format!(
                 "Bitwire didn't start because other people on this computer can change its data folder, {path}. Choose a folder inside your home folder, or have its permissions set so only your account can change it."
             ),
+            (Self::DataFolderPathNotUnicode, _) => {
+                "Bitwire didn't start because the name of its data folder, or of a folder on the way to it, has characters Bitwire can't read. Rename that folder, or choose another data folder.".to_owned()
+            }
             (
                 Self::AlreadyRunning
                 | Self::NewerDatabase
