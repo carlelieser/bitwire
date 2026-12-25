@@ -47,7 +47,9 @@ impl State {
     /// The open session, once it has been connected for [`RAN_FOR`] by
     /// `now`, has started the count again.
     fn settle(&mut self, now: Instant) {
-        let has_run = self.opened.is_some_and(|opened| now.duration_since(opened.at) >= RAN_FOR);
+        let has_run = self
+            .opened
+            .is_some_and(|opened| now.duration_since(opened.at) >= RAN_FOR);
         if has_run {
             self.failures = 0;
         }
