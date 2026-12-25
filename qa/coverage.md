@@ -76,7 +76,7 @@ Finer coverage (each acceptance criterion and each message table row) is added a
 | FEATURES §F-5.5 | aria2 RPC shim | v0.4 | pending (later tier) | — | — | — | — | — |
 | FEATURES §F-5.6 | Mobile | Later | pending (later tier) | — | — | — | — | — |
 | FEATURES §F-6.1 | Adapter architecture | MVP | current (MVP) | QA-ADP-01 (that Settings names no adapter; the layer check and contract suites are build checks, not QA's) | — | — | PASS ([T1241](reports/2026-12-24T1241-linux-216b7b73.md)) | — |
-| FEATURES §F-6.2 | Plugins | v0.2 | pending (later tier) | — | NOT BUILT | NOT BUILT | NOT BUILT | — |
+| FEATURES §F-6.2 | Plugins | v0.2 | pending (later tier); Settings → Plugins is on main since #250 | QA-SET-31 by QA B on main 9117abac: [T0356](reports/2026-12-25T0356-linux-9117abac.md), 4/4 (the empty list, **Install from file…** and its picker, a file that is no package refused under the button, the section after the engine ends) | NOT BUILT | NOT BUILT | BLOCKED by #417 for all but the empty section: with no sample package the install review, a plugin's states, on and off, removing, the permissions sheet and a plugin's settings tab are NOT REACHABLE BY A PERSON; what can be reached passes 4/4 | #444 |
 | FEATURES §F-6.3 | Plugin registry | v0.3 | pending (later tier) | — | NOT BUILT | NOT BUILT | NOT BUILT | — |
 | FEATURES §F-7.1 | Import/export | v1 | pending (later tier) | — | — | — | — | — |
 | FEATURES §F-7.2 | Portable mode | v1 | pending (later tier) | — | — | — | — | — |
