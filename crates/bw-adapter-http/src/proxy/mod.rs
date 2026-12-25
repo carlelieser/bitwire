@@ -12,6 +12,8 @@
 mod connect;
 mod failure;
 mod link;
+#[cfg(test)]
+mod resetting;
 mod socks;
 
 use std::future::Future;

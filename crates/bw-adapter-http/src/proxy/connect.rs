@@ -1,7 +1,7 @@
 //! An HTTP `CONNECT` tunnel (RFC 9110 §9.3.6). The proxy always looks
 //! up the target's name. Its answer is read to the end of its header
-//! and no further, within a bound. A close before its first byte is an
-//! unreachable proxy; a close after it, an answer cut short.
+//! and no further, within a bound. A close or a reset before its first
+//! byte is an unreachable proxy; after it, an answer cut short.
 
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
@@ -42,7 +42,11 @@ async fn read_head(reader: &mut BufReader<Box<dyn TunnelIo>>) -> Result<Vec<u8>,
     let mut limited = (&mut *reader).take(MAX_HEAD_BYTES);
     loop {
         let start = head.len();
-        let read = limited.read_until(b'\n', &mut head).await.map_err(lost)?;
+        let read = match limited.read_until(b'\n', &mut head).await {
+            Ok(read) => read,
+            Err(error) if head.is_empty() => return Err(lost(error)),
+            Err(_) => return Err(ProxyFailure::Garbled("broke off its answer")),
+        };
         if head.is_empty() {
             return Err(ProxyFailure::Unreachable(
                 "it closed the connection before answering".into(),
@@ -81,6 +85,7 @@ mod tests {
 
     use super::handshake;
     use crate::proxy::ProxyFailure;
+    use crate::proxy::resetting::Resetting;
 
     #[tokio::test]
     async fn bytes_the_proxy_sends_after_its_header_reach_the_tunnel() {
@@ -133,5 +138,28 @@ mod tests {
         let failed = handshake(Box::new(client), "files.example:443").await;
 
         assert!(matches!(failed, Err(ProxyFailure::Unreachable(_))));
+    }
+
+    #[tokio::test]
+    async fn a_close_after_a_whole_line_is_an_answer_cut_short() {
+        let (client, mut proxy) = duplex(1024);
+        proxy
+            .write_all(b"HTTP/1.1 200 OK\r\n")
+            .await
+            .expect("the proxy answers");
+        proxy.shutdown().await.expect("the proxy closes");
+
+        let failed = handshake(Box::new(client), "files.example:443").await;
+
+        assert!(matches!(failed, Err(ProxyFailure::Garbled(_))));
+    }
+
+    #[tokio::test]
+    async fn a_reset_is_unreachable_before_any_answer_and_cuts_one_short_after() {
+        let before = handshake(Box::new(Resetting::after(b"")), "files.example:443").await;
+        let partway = handshake(Box::new(Resetting::after(b"HTTP/1.1 2")), "files.example:443").await;
+
+        assert!(matches!(before, Err(ProxyFailure::Unreachable(_))));
+        assert!(matches!(partway, Err(ProxyFailure::Garbled(_))));
     }
 }

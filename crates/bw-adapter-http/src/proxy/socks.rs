@@ -1,6 +1,6 @@
 //! A SOCKS5 `CONNECT` (RFC 1928), without a sign-in. Every read has a
-//! length the protocol fixes. A close before the proxy's first byte is an
-//! unreachable proxy; a close after it, an answer cut short.
+//! length the protocol fixes. A close or a reset before the proxy's first
+//! byte is an unreachable proxy; after it, an answer cut short.
 
 use std::net::IpAddr;
 
@@ -60,7 +60,7 @@ pub(super) async fn handshake(
     stream
         .write_all(&request(destination, port)?)
         .await
-        .map_err(lost)?;
+        .map_err(cut)?;
     let mut reply = [0; 4];
     stream.read_exact(&mut reply).await.map_err(cut)?;
     let [VERSION, code, 0, kind] = reply else {
@@ -90,13 +90,13 @@ fn lost(error: std::io::Error) -> ProxyFailure {
     ProxyFailure::Unreachable(error.into())
 }
 
-/// A read after the proxy's first byte: a close there ends an answer
-/// halfway, which only a proxy that is there can do.
+/// A read or a write after the proxy's first byte: a close or a reset
+/// there ends an answer halfway, which only a proxy that is there can do.
 fn cut(error: std::io::Error) -> ProxyFailure {
     if error.kind() == std::io::ErrorKind::UnexpectedEof {
         return ProxyFailure::Garbled("ended its answer before its end");
     }
-    lost(error)
+    ProxyFailure::Garbled("broke off its answer")
 }
 
 fn request(destination: &Destination, port: u16) -> Result<Vec<u8>, ProxyFailure> {
@@ -140,6 +140,7 @@ mod tests {
     use tokio::io::{AsyncWriteExt, duplex};
 
     use super::{Destination, ProxyFailure, handshake};
+    use crate::proxy::resetting::Resetting;
 
     /// The handshake's failure when the proxy's answers are `answers`, then
     /// its end of the stream closes.
@@ -174,5 +175,18 @@ mod tests {
         assert!(matches!(before, ProxyFailure::Unreachable(_)));
         assert!(matches!(within_the_method, ProxyFailure::Garbled(_)));
         assert!(matches!(within_the_reply, ProxyFailure::Garbled(_)));
+    }
+
+    #[tokio::test]
+    async fn a_reset_is_unreachable_before_any_answer_and_cuts_one_short_after() {
+        let destination = Destination::Name("files.example".to_owned());
+
+        let before = handshake(Box::new(Resetting::after(&[])), &destination, 443).await;
+        let within_the_method = handshake(Box::new(Resetting::after(&[5])), &destination, 443).await;
+        let within_the_reply = handshake(Box::new(Resetting::after(&[5, 0])), &destination, 443).await;
+
+        assert!(matches!(before, Err(ProxyFailure::Unreachable(_))));
+        assert!(matches!(within_the_method, Err(ProxyFailure::Garbled(_))));
+        assert!(matches!(within_the_reply, Err(ProxyFailure::Garbled(_))));
     }
 }
