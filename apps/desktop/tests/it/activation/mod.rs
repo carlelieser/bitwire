@@ -6,8 +6,10 @@
 
 mod fakes;
 mod hand_over;
+mod heard;
 mod line;
 mod open_with;
 mod open_with_bounds;
+mod open_with_lists;
 mod raise;
 mod start;

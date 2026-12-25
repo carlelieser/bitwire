@@ -32,12 +32,16 @@ pub fn on_second_start<R: Runtime>(app: &AppHandle<R>, argv: Vec<String>) {
     }
 }
 
-/// The text the arguments give, saying how many past the bound were left
-/// out, and nothing of what they hold.
+/// The text the arguments give, saying how many were left out, and nothing
+/// of what they hold.
 fn read(urls: &[Url]) -> String {
     let read = opened::start_text(urls, opened::read_list);
-    if read.ignored > 0 {
-        logged::counted("ignored the start's arguments past 1 MiB", read.ignored);
+    let left_out = read.ignored + read.network_lines;
+    if left_out > 0 {
+        logged::counted(
+            "left out of the start's arguments, past 1 MiB or on another host",
+            left_out,
+        );
     }
     read.text
 }
