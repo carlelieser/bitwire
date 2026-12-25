@@ -24,14 +24,11 @@ use crate::writer::Queue;
 
 const OPERATION: &str = "open_finished";
 
-/// What stopped the walk to a regular file.
 #[derive(Debug)]
 enum Refusal {
     Link,
     Folder,
-    /// A FIFO, device, socket, or a file where a folder was due.
     NotAFile,
-    /// The name pointed at another file once opened.
     #[cfg(unix)]
     Changed,
     Failed(io::Error),
@@ -57,7 +54,6 @@ impl Refusal {
     }
 }
 
-/// What `open_finished` found the file to be as it opened.
 pub(crate) struct Opened {
     pub part: OpenPart,
     pub size: u64,
@@ -65,7 +61,6 @@ pub(crate) struct Opened {
     pub identity: FileIdentity,
 }
 
-/// The file at `placed` below `folder`, with what it was as opened.
 pub(crate) fn open_finished(folder: &Path, placed: &str) -> Result<Opened, StorageError> {
     let target = folder.join(placed);
     let names = placed_names(placed)
@@ -88,7 +83,6 @@ pub(crate) fn open_finished(folder: &Path, placed: &str) -> Result<Opened, Stora
     })
 }
 
-/// Four platform values as one identity.
 fn packed(values: [u64; 4]) -> FileIdentity {
     let mut bytes = [0; 32];
     for (chunk, value) in bytes.chunks_exact_mut(8).zip(values) {
@@ -97,7 +91,6 @@ fn packed(values: [u64; 4]) -> FileIdentity {
     FileIdentity::from_bytes(bytes)
 }
 
-/// The refusal of a write, finalize, or discard of a finished file's handle.
 pub(crate) fn read_only(operation: &'static str, target: &Path) -> StorageError {
     StorageError {
         kind: StorageErrorKind::PermissionDenied,

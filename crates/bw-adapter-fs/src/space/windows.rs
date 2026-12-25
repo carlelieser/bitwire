@@ -1,5 +1,3 @@
-//! A volume's label, else its drive, on Windows.
-
 use std::path::Path;
 use std::ptr;
 
@@ -7,11 +5,8 @@ use windows_sys::Win32::Storage::FileSystem::{GetVolumeInformationW, GetVolumePa
 
 use super::drives;
 
-/// Room for a volume root or label; `MAX_PATH` plus the terminator.
 const BUFFER_LEN: usize = 261;
 
-/// The label of the volume the folder is on; else the root that volume is
-/// mounted at, such as `D:`; else the folder's own drive or share.
 pub(super) fn volume_name(folder: &Path) -> String {
     let path = drives::plain(&folder.to_string_lossy());
     let root = volume_root(&path)
@@ -30,8 +25,6 @@ fn from_wide(buffer: &[u16]) -> String {
     String::from_utf16_lossy(&buffer[..end])
 }
 
-/// The root of the volume that holds `path`, which is a folder when a
-/// volume is mounted in one.
 #[allow(unsafe_code, reason = "GetVolumePathNameW has no safe wrapper")]
 fn volume_root(path: &str) -> Option<String> {
     let mut buffer = [0u16; BUFFER_LEN];
@@ -41,7 +34,6 @@ fn volume_root(path: &str) -> Option<String> {
     (succeeded != 0).then(|| from_wide(&buffer))
 }
 
-/// The volume's label; `None` when the volume has none to read.
 #[allow(unsafe_code, reason = "GetVolumeInformationW has no safe wrapper")]
 fn label_of(root: &str) -> Option<String> {
     let mut label = [0u16; BUFFER_LEN];

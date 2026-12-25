@@ -1,7 +1,3 @@
-//! A part store on disk reopens through the read the port documents: its
-//! first `min(size, room)` bytes, so a healthy store shorter than the
-//! header's room is read whole, never past its end (A-92).
-
 use std::sync::Arc;
 
 use bw_adapter_fs::FsStorage;
@@ -37,8 +33,6 @@ fn job(torrent: &Arc<Metainfo>, store: PartHandle) -> SwarmJob {
     }
 }
 
-/// Writes `header` to a new store, then reopens it in a new adapter and
-/// reads the slots as a session does at join.
 async fn reopened(header: Vec<u8>) -> (StoreSlots, u64) {
     let dir = tempfile::tempdir().expect("temp dir");
     let target = TargetPath::new(dir.path().join("t.parts")).expect("absolute");

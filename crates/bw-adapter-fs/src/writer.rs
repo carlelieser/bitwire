@@ -1,7 +1,5 @@
-//! The disk writer pool (ARCHITECTURE §7.1, §7.5): dedicated threads write
-//! queued bytes at their offsets, off the async runtime. Each part's queue
-//! holds at most [`QUEUE_BYTES`], so a slow disk slows the network reads
-//! that feed it instead of growing memory.
+//! Each part's queue holds at most [`QUEUE_BYTES`], so a slow disk slows the
+//! network reads that feed it instead of growing memory.
 
 use std::collections::VecDeque;
 use std::fs::File;
@@ -15,13 +13,10 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use crate::io;
 
-/// The most bytes one part may have waiting for the disk.
 pub(crate) const QUEUE_BYTES: u32 = 16 * 1024 * 1024;
 
-/// Contiguous queued writes merge into one write of at most this many bytes.
 pub(crate) const MERGE_BYTES: usize = 1024 * 1024;
 
-/// A part file and the writes waiting for it.
 #[derive(Debug)]
 pub(crate) struct Queue {
     pub path: PathBuf,
@@ -43,7 +38,6 @@ struct QueueState {
 struct Pending {
     offset: u64,
     data: Bytes,
-    /// Returns its bytes to the queue's budget once written.
     _permit: OwnedSemaphorePermit,
 }
 
@@ -65,8 +59,6 @@ impl Queue {
         self.lock().failure.clone().map_or(Ok(()), Err)
     }
 
-    /// Waits until every write queued so far reached the file, then reports
-    /// the first one that failed.
     pub async fn drain(&self) -> Result<(), StorageError> {
         let all = self
             .budget
@@ -77,13 +69,10 @@ impl Queue {
         self.failure()
     }
 
-    /// Drops writes not yet started; a discarded part needs none of them.
     pub fn forget(&self) {
         self.lock().pending.clear();
     }
 
-    /// The next write: the oldest queued one, merged with the writes that
-    /// continue it, up to [`MERGE_BYTES`]. `None` unschedules the queue.
     fn next_batch(&self) -> Option<(u64, Vec<Pending>)> {
         let mut state = self.lock();
         let Some(first) = state.pending.pop_front() else {
@@ -112,7 +101,6 @@ impl Queue {
     }
 }
 
-/// Threads that write queued bytes; they exit when the pool is dropped.
 #[derive(Debug)]
 pub(crate) struct Pool {
     ready: Mutex<Sender<Arc<Queue>>>,
@@ -138,7 +126,6 @@ impl Pool {
         }
     }
 
-    /// Queues `data` for `offset`, first waiting while the part's queue is full.
     pub async fn write(&self, queue: &Arc<Queue>, offset: u64, data: Bytes) -> Result<(), StorageError> {
         queue.failure()?;
         let wanted = u32::try_from(data.len()).unwrap_or(u32::MAX).min(QUEUE_BYTES);
@@ -175,7 +162,6 @@ fn work(queues: &Mutex<Receiver<Arc<Queue>>>) {
     }
 }
 
-/// Writes batches until the queue runs dry.
 fn write_all(queue: &Queue) {
     while let Some((offset, batch)) = queue.next_batch() {
         if let Err(error) = write_batch(queue, offset, &batch) {
@@ -206,7 +192,6 @@ mod tests {
 
     use super::*;
 
-    /// A pool whose queues only move when the test writes them.
     fn idle_pool() -> (Pool, Receiver<Arc<Queue>>) {
         let (ready, queues) = channel();
         (

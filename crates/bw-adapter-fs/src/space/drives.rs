@@ -13,8 +13,6 @@ pub(super) fn plain(path: &str) -> String {
     path.strip_prefix(VERBATIM).unwrap_or(path).to_owned()
 }
 
-/// What to call a volume: its label, else the root it is mounted at, which
-/// is a drive such as `D:`, a share, or a folder a volume is mounted in.
 pub(super) fn name(root: &str, label: &str) -> String {
     if label.is_empty() {
         root.trim_end_matches('\\').to_owned()
@@ -23,8 +21,6 @@ pub(super) fn name(root: &str, label: &str) -> String {
     }
 }
 
-/// The root of the volume holding `path` by its text alone: `D:\` for a
-/// path on drive `D`, `\\server\share\` for a share path, else `None`.
 pub(super) fn root_of(path: &str) -> Option<String> {
     let plain = plain(path);
     if let Some(share) = plain.strip_prefix(r"\\") {

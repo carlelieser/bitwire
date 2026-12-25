@@ -1,6 +1,3 @@
-//! Moving a finished part file to its final path without clobbering
-//! (ARCHITECTURE §7.5).
-
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -10,9 +7,7 @@ use crate::claim::{self, Holder};
 use crate::noreplace::Mover;
 
 impl Mover {
-    /// Moves `part` to `target`, or under `Rename` to the first free
-    /// numbered name beside it; never over a file, under any policy.
-    /// Returns where the file ended up.
+    /// Never moves over a file, under any policy.
     pub(crate) fn place(self, part: &Path, target: &Path, policy: ConflictPolicy) -> io::Result<PathBuf> {
         match self.move_to(part, target) {
             Err(error) if is_taken(&error) && policy == ConflictPolicy::Rename => {
@@ -33,9 +28,8 @@ impl Mover {
         unreachable!("the numbered names are unbounded")
     }
 
-    /// Moves `part` to the free name `candidate`. A claim that an
-    /// interrupted finalize of `part` left there is taken over, and a claim
-    /// whose part is gone is cleared first.
+    /// A claim an interrupted finalize of `part` left is taken over, and a
+    /// claim whose part is gone is cleared first.
     fn move_to(self, part: &Path, candidate: &Path) -> io::Result<()> {
         let taken = match self.move_if_free(part, candidate) {
             Err(error) if is_taken(&error) => error,

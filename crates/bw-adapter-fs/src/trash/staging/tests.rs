@@ -10,8 +10,6 @@ fn read(path: &Path) -> String {
     std::fs::read_to_string(path).expect("read")
 }
 
-/// A Staging whose folder holds `ours` under `path`'s name, as the Trash
-/// leaves it.
 fn staged(path: &Path, ours: &str) -> Staging {
     let staging = Staging::beside(path).expect("staging");
     std::fs::write(staging.folder().join("file.bin"), ours).expect("stage");

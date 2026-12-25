@@ -1,8 +1,6 @@
-//! macOS. The system's file manager trashes the file and says where it put
-//! it: in the Trash of the file's own volume, the home folder's or an
-//! external volume's `.Trashes`. The move there keeps the file's identity,
-//! so a no-replace move brings back that file and no other. Finder is not
-//! asked: it would need the person's permission to be controlled.
+//! The move into the Trash keeps the file's identity, so a no-replace move
+//! brings back that file and no other. Finder is not asked: it would need
+//! the person's permission to be controlled.
 
 use std::io;
 use std::path::Path;
@@ -29,8 +27,6 @@ pub fn take(path: &Path) -> Result<Trashed, StorageError> {
     }))
 }
 
-/// Moves the file `trashed` names from the Trash to `path`, never over a
-/// file there. A file that cannot come back stays in the Trash.
 pub fn give_back(trashed: &str, path: &Path, mover: Mover) -> Result<(), StorageError> {
     let (identity, held) = handle::split(trashed, path)?;
     let held = Path::new(held);

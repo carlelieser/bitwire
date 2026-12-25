@@ -1,5 +1,3 @@
-//! The storage contract with each mover forced.
-
 use crate::FsStorage;
 use crate::noreplace::Mover;
 

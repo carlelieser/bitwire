@@ -1,6 +1,3 @@
-//! Moving a closed part to another name or folder (a job renamed or moved
-//! before it finishes).
-
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
@@ -18,8 +15,7 @@ pub fn taken(target: &Path, message: &str) -> StorageError {
     }
 }
 
-/// Renames the part of `from` to the part of `to`; copies it when the two
-/// are on different volumes.
+/// Copies when the two are on different volumes.
 pub fn move_part(from: &Path, to: &Path) -> Result<(), StorageError> {
     let (source, destination) = (part_path(from), part_path(to));
     if !exists(&source)? {

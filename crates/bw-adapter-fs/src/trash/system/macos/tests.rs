@@ -15,7 +15,6 @@ struct Volume {
     path: PathBuf,
 }
 
-/// A file in a volume's Trash, and the name it had, whose folder is gone.
 fn trashed() -> (Volume, String) {
     let root = tempfile::tempdir().expect("temp dir");
     let trash = root.path().join(".Trashes").join("501");
@@ -76,7 +75,6 @@ fn an_emptied_trash_gives_nothing_back() {
         restored.map_err(|error| error.kind),
         Err(StorageErrorKind::NotFound)
     );
-    // Its deleted folder is not made again for nothing.
     assert!(!volume.path.parent().expect("folder").exists());
 }
 

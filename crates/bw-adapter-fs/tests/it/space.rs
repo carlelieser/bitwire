@@ -1,5 +1,5 @@
-//! Free space and the volume's name for real folders. The runners' temp
-//! folders have no label to rely on, so the name is checked for its shape.
+//! The runners' temp folders have no label to rely on, so the name is
+//! checked for its shape.
 
 use bw_adapter_fs::FsStorage;
 use bw_core::ports::{StorageErrorKind, StoragePort};

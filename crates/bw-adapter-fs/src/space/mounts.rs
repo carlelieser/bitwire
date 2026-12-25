@@ -3,14 +3,12 @@
 
 use std::path::{Path, PathBuf};
 
-/// A mounted filesystem from `/proc/self/mounts`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Mount {
     pub device: PathBuf,
     pub point: PathBuf,
 }
 
-/// The deepest mount in `table` that holds `folder`.
 pub(super) fn holding(table: &str, folder: &Path) -> Option<Mount> {
     table
         .lines()
@@ -76,8 +74,6 @@ fn hex_byte(digits: &[u8]) -> Option<u8> {
     u8::from_str_radix(std::str::from_utf8(digits).ok()?, 16).ok()
 }
 
-/// The label of `device`, from udev's `/dev/disk/by-label` links as
-/// `(link name, device the link points at)`.
 pub(super) fn label_of(device: &Path, links: &[(String, PathBuf)]) -> Option<String> {
     links
         .iter()

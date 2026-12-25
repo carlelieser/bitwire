@@ -1,5 +1,3 @@
-//! Positional reads and writes, and mapping I/O errors to storage errors.
-
 use std::fs::File;
 use std::io;
 use std::path::Path;
@@ -44,7 +42,6 @@ pub(crate) fn read_at(file: &File, offset: u64, buffer: &mut [u8]) -> io::Result
     Ok(())
 }
 
-/// A storage error for `operation` on `path`, classified from `error`.
 pub(crate) fn storage_error(operation: &'static str, path: &Path, error: &io::Error) -> StorageError {
     let kind = match error.kind() {
         io::ErrorKind::StorageFull => StorageErrorKind::NoSpace,
@@ -61,7 +58,6 @@ pub(crate) fn storage_error(operation: &'static str, path: &Path, error: &io::Er
     }
 }
 
-/// The error for a handle this storage never issued or already released.
 pub(crate) fn unknown_part(operation: &'static str) -> StorageError {
     StorageError {
         kind: StorageErrorKind::UnknownPart,
@@ -71,7 +67,6 @@ pub(crate) fn unknown_part(operation: &'static str) -> StorageError {
     }
 }
 
-/// Runs blocking file work off the async runtime.
 pub(crate) async fn blocking<T, Work>(operation: &'static str, work: Work) -> Result<T, StorageError>
 where
     T: Send + 'static,

@@ -1,5 +1,3 @@
-//! Opening and reading part files.
-
 use std::ffi::OsString;
 use std::fs::OpenOptions;
 use std::ops::Range;
@@ -15,7 +13,6 @@ use crate::parts::OpenPart;
 use crate::writer::Queue;
 use bw_core::path::PART_EXTENSION;
 
-/// `<target>.bwpart`, in the target's directory.
 pub(crate) fn part_path(target: &Path) -> PathBuf {
     let mut name = OsString::from(target.file_name().unwrap_or_default());
     name.push(".");
@@ -23,8 +20,7 @@ pub(crate) fn part_path(target: &Path) -> PathBuf {
     target.with_file_name(name)
 }
 
-/// Opens or creates the part file without truncating it, so a resumed job
-/// keeps the bytes it already has. Creates a missing download folder.
+/// Never truncates, so a resumed job keeps the bytes it already has.
 pub(crate) fn open_part(
     target: &Path,
     size: Option<u64>,
@@ -65,12 +61,11 @@ pub(crate) fn read_range(part: &Queue, range: Range<u64>) -> Result<Bytes, Stora
     Ok(Bytes::from(buffer))
 }
 
-/// The length of the part file at `part`; `None` when there is none.
 pub(crate) fn part_size(part: &Path) -> Result<Option<u64>, StorageError> {
     match std::fs::symlink_metadata(part) {
         Ok(metadata) if metadata.is_file() => Ok(Some(metadata.len())),
         // A link at the part's name is no part, but something is there that
-        // an open beneath its folder refuses (A-70).
+        // an open beneath its folder refuses.
         Ok(metadata) if metadata.file_type().is_symlink() => Ok(Some(0)),
         Ok(_) => Ok(None),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -78,7 +73,6 @@ pub(crate) fn part_size(part: &Path) -> Result<Option<u64>, StorageError> {
     }
 }
 
-/// The refusal of a second open part for one target.
 pub(crate) fn already_open(operation: &'static str, target: &Path) -> StorageError {
     StorageError {
         kind: StorageErrorKind::AlreadyExists,

@@ -1,7 +1,3 @@
-//! How a real volume compares names: the answer matches what the volume
-//! does with a file whose name is given in another case or form, on the
-//! volume that holds the temporary folder.
-
 use bw_adapter_fs::FsStorage;
 use bw_core::ports::StoragePort;
 
