@@ -121,8 +121,7 @@ async fn serve() -> ExitCode {
     };
     let notice = OldConfig::of(&config);
     let listening = Listening::of(&config);
-    let reports = Reports::in_data_dir(config.data_dir());
-    let crash_reports = bw_crash::install(reports, Process::Engine, Arc::new(bw_crash::system_wall));
+    let crash_reports = crash_hook(&config);
     let engine = match Engine::start(config).await {
         Ok(engine) => engine,
         Err(error) => {
@@ -155,6 +154,13 @@ async fn serve() -> ExitCode {
     }
     engine.shutdown().await;
     ExitCode::SUCCESS
+}
+
+/// The panic hook over the engine's data folder, installed before the
+/// engine starts and off until its setting says otherwise (FEATURES F-7.3).
+fn crash_hook(config: &EngineConfig) -> Switch {
+    let reports = Reports::in_data_dir(config.data_dir());
+    bw_crash::install(reports, Process::Engine, Arc::new(bw_crash::system_wall))
 }
 
 /// Keeps the panic hook's switch at `telemetry.crash_reports` as the
