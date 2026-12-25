@@ -5,13 +5,11 @@ use bw_integrate::login_item::{AgentService, ServiceError, ServiceStatus};
 #[derive(Debug)]
 struct State {
     status: ServiceStatus,
-    /// What `register` makes the status, or the error it fails with.
     registered: Result<ServiceStatus, ServiceError>,
     unregister_error: Option<ServiceError>,
     calls: Vec<&'static str>,
 }
 
-/// The bundled agent's service as macOS would answer; a clone shares it.
 /// Nothing here reaches the real Service Management.
 #[derive(Clone)]
 pub struct FakeService {
@@ -30,7 +28,6 @@ impl FakeService {
         }
     }
 
-    /// `register` leaves the service in this status, or fails.
     pub fn registering(self, registered: Result<ServiceStatus, ServiceError>) -> Self {
         self.state().registered = registered;
         self

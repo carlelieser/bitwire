@@ -1,5 +1,3 @@
-//! Fakes of the login items' files, registry values, and service.
-
 mod files;
 mod service;
 mod values;
@@ -11,7 +9,6 @@ pub use files::MemoryFiles;
 pub use service::FakeService;
 pub use values::{MemoryValues, Stored};
 
-/// The release build's names.
 pub fn names() -> Names {
     Names::of("Bitwire", false)
 }

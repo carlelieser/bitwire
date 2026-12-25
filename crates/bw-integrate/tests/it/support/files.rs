@@ -5,7 +5,6 @@ use std::sync::{Arc, Mutex};
 
 use bw_integrate::login_item::AutostartFiles;
 
-/// Files in memory; a clone shares them, so a test reads what the item wrote.
 #[derive(Clone, Default)]
 pub struct MemoryFiles {
     files: Arc<Mutex<BTreeMap<PathBuf, String>>>,
@@ -13,7 +12,6 @@ pub struct MemoryFiles {
 }
 
 impl MemoryFiles {
-    /// Every call fails, as a read-only or full disk does.
     pub fn failing() -> Self {
         Self {
             is_failing: true,

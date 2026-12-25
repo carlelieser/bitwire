@@ -1,12 +1,9 @@
-//! The autostart folder's files on disk.
-
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::Path;
 
 use super::AutostartFiles;
 
-/// The real files, through the standard library.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SystemFiles;
 
@@ -18,10 +15,8 @@ fn absent_as_none<T>(result: io::Result<T>) -> io::Result<Option<T>> {
     }
 }
 
-/// Writes `contents` to `part`, a file made new, and flushes it to the
-/// disk. Whatever is at that name goes first, a part file left over or a
-/// link planted there: removing never follows a link, and a new file is
-/// never opened through one.
+/// Whatever is at `part` goes first: removing never follows a link, and a
+/// new file is never opened through one.
 fn write_synced(part: &Path, contents: &str) -> io::Result<()> {
     absent_as_none(fs::remove_file(part))?;
     let mut file = OpenOptions::new().write(true).create_new(true).open(part)?;

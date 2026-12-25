@@ -15,7 +15,6 @@ fn item(values: &MemoryValues, app: App) -> RunKey<MemoryValues> {
     RunKey::new(values.clone(), app)
 }
 
-/// Task Manager's mark: a first byte of 2 runs the item, 3 does not.
 fn approval(first: u8) -> Stored {
     let mut bytes = vec![0; 12];
     bytes[0] = first;
@@ -85,13 +84,10 @@ fn a_mark_windows_will_not_clear_keeps_it_off_and_says_so() {
     let item = item(&values, app(PROGRAM));
 
     assert_eq!(item.set(true), Err(LoginItemError::KeptOff));
-    // Task Manager still lists it, for the person to turn on there.
     assert_eq!(values.get(RUN_KEY, "Bitwire"), Some(run_value(PROGRAM)));
     assert_eq!(item.status(), Ok(LoginItemState::Off));
 }
 
-/// A policy that locks Task Manager's key, with no mark of Bitwire's in it,
-/// keeps nothing off.
 #[test]
 fn a_locked_key_with_no_mark_turns_on_with_no_error() {
     let values = MemoryValues::refusing_removal_at(APPROVED_KEY);
@@ -100,7 +96,6 @@ fn a_locked_key_with_no_mark_turns_on_with_no_error() {
     assert_eq!(values.get(RUN_KEY, "Bitwire"), Some(run_value(PROGRAM)));
 }
 
-/// Task Manager's key is changed only to clear a mark it holds.
 #[test]
 fn task_managers_key_is_touched_only_when_it_holds_a_mark() {
     let values = MemoryValues::default();
@@ -117,7 +112,6 @@ fn task_managers_key_is_touched_only_when_it_holds_a_mark() {
     assert_eq!(values.removals_at(APPROVED_KEY), 2);
 }
 
-/// A mark that runs the item, which Windows will not clear, keeps it on.
 #[test]
 fn a_refused_clear_of_a_mark_that_runs_it_is_no_failure() {
     let values = MemoryValues::refusing_removal_at(APPROVED_KEY);
@@ -126,7 +120,6 @@ fn a_refused_clear_of_a_mark_that_runs_it_is_no_failure() {
     assert_eq!(item(&values, app(PROGRAM)).set(true), Ok(LoginItemState::On));
 }
 
-/// Once the `Run` value is gone the item is off, whatever mark is left.
 #[test]
 fn a_locked_key_turns_off_with_no_error() {
     for first in [2, 3] {
@@ -233,7 +226,6 @@ fn a_start_with_no_item_writes_nothing() {
     assert!(values.is_empty());
 }
 
-/// A program the start cannot look at (a stat error) is not gone.
 #[test]
 fn a_start_keeps_an_item_whose_program_it_cannot_look_at() {
     let values = MemoryValues::default();

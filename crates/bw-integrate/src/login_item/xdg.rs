@@ -11,21 +11,14 @@ use super::{
 
 const GROUP: &str = "[Desktop Entry]";
 
-/// Keys with which a desktop turns an entry off without removing it.
 const TURNED_OFF: &[(&str, &str)] = &[("Hidden", "true"), ("X-GNOME-Autostart-enabled", "false")];
 
-/// The files of the autostart folder.
 pub trait AutostartFiles: Send + Sync {
-    /// The file's text; `None` when there is no such file.
     fn read(&self, file: &Path) -> io::Result<Option<String>>;
-    /// Writes the file whole, making its folder when missing.
     fn write(&self, file: &Path, contents: &str) -> io::Result<()>;
-    /// Removes the file; one already gone is no failure.
     fn remove(&self, file: &Path) -> io::Result<()>;
 }
 
-/// `$XDG_CONFIG_HOME/autostart`, or `~/.config/autostart` when that is
-/// unset, empty, or not absolute; `None` with no absolute home either.
 pub fn autostart_folder(config_home: Option<OsString>, home: Option<PathBuf>) -> Option<PathBuf> {
     let config = config_home
         .map(PathBuf::from)
@@ -57,8 +50,6 @@ pub fn exec(program: &Path) -> Result<String, LoginItemError> {
     Ok(format!("{} {HIDDEN}", quoted.replace('\\', r"\\")))
 }
 
-/// The program an `Exec` value starts, when it is quoted as [`exec`] quotes
-/// it; `None` for any other form, which nothing here rewrites.
 pub fn exec_target(exec: &str) -> Option<PathBuf> {
     let value = unescape_string(exec);
     let mut characters = value.strip_prefix('"')?.chars();
@@ -74,7 +65,6 @@ pub fn exec_target(exec: &str) -> Option<PathBuf> {
     None
 }
 
-/// The string rule's escapes: `\s`, `\n`, `\t`, `\r`, and `\\`.
 fn unescape_string(value: &str) -> String {
     let mut unescaped = String::with_capacity(value.len());
     let mut characters = value.chars();
@@ -95,7 +85,6 @@ fn unescape_string(value: &str) -> String {
     unescaped
 }
 
-/// The whole entry.
 pub fn entry(name: &str, program: &Path) -> Result<String, LoginItemError> {
     Ok(format!(
         "{GROUP}\nType=Application\nName={name}\nExec={}\nTerminal=false\nX-GNOME-Autostart-enabled=true\n",
@@ -103,7 +92,6 @@ pub fn entry(name: &str, program: &Path) -> Result<String, LoginItemError> {
     ))
 }
 
-/// The keys and values of the entry's main group, in order.
 fn main_group(contents: &str) -> impl Iterator<Item = (&str, &str)> {
     contents
         .lines()
@@ -115,12 +103,10 @@ fn main_group(contents: &str) -> impl Iterator<Item = (&str, &str)> {
         .map(|(key, value)| (key.trim(), value.trim()))
 }
 
-/// Whether a desktop turned the entry off: a key of its main group only.
 fn is_turned_off(contents: &str) -> bool {
     main_group(contents).any(|pair| TURNED_OFF.contains(&pair))
 }
 
-/// The login item as an autostart entry.
 pub struct XdgAutostart<F> {
     files: F,
     file: Option<PathBuf>,
@@ -128,7 +114,6 @@ pub struct XdgAutostart<F> {
 }
 
 impl<F: AutostartFiles> XdgAutostart<F> {
-    /// The entry in `folder`, the autostart folder when there is one.
     pub fn new(files: F, folder: Option<PathBuf>, app: App) -> Self {
         Self {
             file: folder.map(|folder| folder.join(&app.names.file)),

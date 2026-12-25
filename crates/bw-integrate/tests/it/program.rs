@@ -23,7 +23,6 @@ fn an_appimage_item_names_the_image_never_the_program_in_its_mount() {
         program(running(true, MOUNTED, Some(IMAGE))),
         Ok(PathBuf::from(IMAGE))
     );
-    // Its mount says so even when the bundler's mark is missing.
     assert_eq!(
         program(running(false, MOUNTED, Some(IMAGE))),
         Ok(PathBuf::from(IMAGE))
@@ -79,8 +78,6 @@ fn a_program_in_an_appimages_mount_is_told_from_an_installed_one() {
     ));
 }
 
-/// After a package upgrade Linux names the running program `<path>
-/// (deleted)`: the item names the path when a program is there now.
 #[cfg(unix)]
 #[test]
 fn a_replaced_program_is_named_only_when_one_is_in_its_place() {
@@ -110,9 +107,6 @@ fn a_replaced_program_is_named_only_when_one_is_in_its_place() {
     );
 }
 
-/// A real program whose name ends ` (deleted)` is itself, never the file
-/// its name would be without the suffix; and, as any path the item names,
-/// it is named only when this user may run it.
 #[test]
 fn a_program_named_with_the_suffix_is_taken_as_named() {
     let folder = tempfile::tempdir().expect("a folder");
@@ -135,7 +129,6 @@ fn a_program_named_with_the_suffix_is_taken_as_named() {
     );
 }
 
-/// A regular file, not a link, executable, and owned by the user or root.
 #[cfg(unix)]
 #[test]
 fn only_a_program_the_user_may_run_is_runnable() {
@@ -153,9 +146,7 @@ fn only_a_program_the_user_may_run_is_runnable() {
     if user != 0 {
         assert!(!is_runnable_by(&file, user + 1), "another user's");
     }
-    // A package's program belongs to root. `/bin/ls` is a link on some hosts
-    // (Ubuntu 26.04), so resolve it to the real file first, and check that
-    // the fixture is what this case needs rather than skip when it is not.
+    // `/bin/ls` is a link on some hosts, so resolve it to the real file first.
     let root_file = std::fs::canonicalize("/bin/ls").expect("/bin/ls resolves to a file");
     let root_meta = std::fs::metadata(&root_file).expect("the resolved file's metadata");
     assert!(
@@ -164,7 +155,6 @@ fn only_a_program_the_user_may_run_is_runnable() {
         root_file.display()
     );
     assert!(is_runnable_by(&root_file, u32::MAX), "root's");
-    // The link itself is turned down, whatever it points at.
     let root_link = folder.path().join("root-link");
     std::os::unix::fs::symlink(&root_file, &root_link).expect("a link to root's file");
     assert!(!is_runnable_by(&root_link, u32::MAX), "a link to root's file");
