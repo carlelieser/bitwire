@@ -1379,9 +1379,7 @@ export interface OptionsChange {
    */
   maxConnections?: number | null;
   /**
-   * In a `job.add` entry, whether its job is a private download, in
-   * place of the shared `private`. Chosen at the add alone: no
-   * `job.update` changes it.
+   * In a `job.add` entry, its own `private`, over the shared one; `job.update` refuses it.
    */
   private?: boolean;
   /**

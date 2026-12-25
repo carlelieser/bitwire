@@ -3360,7 +3360,7 @@
             "x-clearable": true
           },
           "private": {
-            "description": "In a `job.add` entry, whether its job is a private download, in\nplace of the shared `private`. Chosen at the add alone: no\n`job.update` changes it.",
+            "description": "In a `job.add` entry, its own `private`, over the shared one; `job.update` refuses it.",
             "type": [
               "boolean",
               "null"

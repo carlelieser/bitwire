@@ -143,9 +143,7 @@ pub struct OptionsChange {
     /// shared policy; `overwrite` needs the job's name to be known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub conflict: Option<ConflictPolicy>,
-    /// In a `job.add` entry, whether its job is a private download, in
-    /// place of the shared `private`. Chosen at the add alone: no
-    /// `job.update` changes it.
+    /// In a `job.add` entry, its own `private`, over the shared one; `job.update` refuses it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub private: Option<bool>,
     /// Replaces the shared credentials, or `null` to sign in with none.
