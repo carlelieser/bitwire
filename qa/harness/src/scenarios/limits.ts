@@ -159,8 +159,9 @@ async function runLim01(context: ScenarioContext): Promise<boolean> {
   recordOnScreen(context);
   context.record.notBuilt(LIM.schedule, { observed: "the scheduler is not built (FEATURES §5 Settings, Limits)", evidence: [] });
   await stepAway(context, app);
-  // criteria §3: a BLOCKED check (2.1 on a guest link under 10.3 MB/s) is not evaluated, so it does not keep the goal from being reached; it still counts against the score.
-  return context.record.checks.every((check) => check.verdict === "PASS" || check.verdict === "BLOCKED");
+  // criteria §3: a BLOCKED check (2.1 on a guest link under 10.3 MB/s) and a NOT BUILT one (3.5, the schedule) are not
+  // evaluated, so neither keeps the goal from being reached; a BLOCKED check still counts against the score.
+  return context.record.checks.every((check) => ["PASS", "BLOCKED", "NOT BUILT"].includes(check.verdict));
 }
 
 export const LIMIT_SCENARIOS: Scenario[] = [{ id: "QA-LIM-01", title: "Set the speed limit from the status bar and the tray, and see it hold", checks: Object.values(LIM), run: runLim01 }];
