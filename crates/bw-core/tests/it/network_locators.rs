@@ -179,7 +179,10 @@ fn a_file_url_with_a_port_or_userinfo_is_a_network_path() {
 /// folder at the root of this machine.
 #[test]
 fn a_file_url_with_more_than_two_slashes_names_a_folder_at_the_root() {
-    let inputs = ["file:////server/share/a.torrent", r"file:/\\server\share\a.torrent"];
+    let inputs = [
+        "file:////server/share/a.torrent",
+        r"file:/\\server\share\a.torrent",
+    ];
     let parsed = inputs.map(|input| {
         let url = Url::parse(input).expect("a file URL");
         (url.host_str().map(str::to_owned), url.path().to_owned())

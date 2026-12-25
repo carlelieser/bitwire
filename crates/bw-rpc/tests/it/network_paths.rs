@@ -125,7 +125,12 @@ async fn a_path_on_a_mapped_network_drive_is_refused() {
 async fn a_path_on_an_unplaced_drive_or_relative_to_a_mapped_one_is_refused() {
     let mut peer = peer_with_mapped_drives().await;
 
-    for link in [r"Q:\a.torrent", "q:/a.torrent", "Q:a.torrent", r"Z:share\a.torrent"] {
+    for link in [
+        r"Q:\a.torrent",
+        "q:/a.torrent",
+        "Q:a.torrent",
+        r"Z:share\a.torrent",
+    ] {
         assert_eq!(refusals(&mut peer, link).await, expected(link), "{link}");
     }
 }
