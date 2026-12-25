@@ -1,6 +1,7 @@
 //! The rules that keys are checked by together, each on the values in
 //! effect after every layer (ARCHITECTURE §12.4).
 
+use bw_core::api::settings::StartWarning;
 use bw_core::category::CategoryRefusal;
 use serde_json::{Map, Value};
 
@@ -64,6 +65,40 @@ pub(super) fn first_broken(settings: &Settings) -> Option<Broken> {
 }
 
 impl Resolved {
+    /// The settings `stored` puts in effect in place of `before`. Refuses
+    /// them when they break a rule `before` holds to; a rule `before`
+    /// already breaks, which only a layer no change writes can do,
+    /// refuses no change.
+    pub(super) fn change(&self, before: &Settings, stored: &Map<String, Value>) -> Result<Settings, AppError> {
+        let next = self.build(stored)?;
+        let mut held = PAIRS.iter().filter(|pair| (pair.broken)(before).is_none());
+        match held.find_map(|pair| (pair.broken)(&next)) {
+            Some(broken) => Err(self.pair_error(broken, stored)),
+            None => Ok(next),
+        }
+    }
+
+    /// Leaves out of `stored`, read in full, the values of each rule they
+    /// break as a whole, so its keys take the layers' values or their
+    /// defaults, and warns of each such rule once. A value left out while
+    /// the policy fixes another of its rule's keys is listed in the
+    /// policy's view too.
+    pub(super) fn settle(&mut self, stored: &mut Map<String, Value>) -> Result<Vec<StartWarning>, AppError> {
+        let mut warnings = Vec::new();
+        for pair in &PAIRS {
+            let is_stored = pair.keys.iter().any(|key| stored.contains_key(*key));
+            if !is_stored || (pair.broken)(&self.build(stored)?).is_none() {
+                continue;
+            }
+            self.note_overridden(pair.keys, stored);
+            for key in pair.keys {
+                stored.remove(*key);
+            }
+            warnings.push(refused(pair));
+        }
+        Ok(warnings)
+    }
+
     /// The refusal of `broken`, naming its keys and, for two that
     /// disagree, where each value comes from with `stored` in effect.
     pub(super) fn pair_error(&self, broken: Broken, stored: &Map<String, Value>) -> AppError {
@@ -71,5 +106,72 @@ impl Resolved {
             Broken::Conflict(conflict) => self.conflict_error(&conflict, stored),
             Broken::Category(refusal) => AppError::Category(refusal),
         }
+    }
+}
+
+fn refused(pair: &Pair) -> StartWarning {
+    StartWarning::SettingsPairRefused {
+        keys: pair.keys.iter().map(|key| (*key).to_owned()).collect(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use serde_json::json;
+
+    use super::*;
+    use crate::settings::Layers;
+
+    fn defaults() -> Settings {
+        Settings::new(PathBuf::from("/downloads"))
+    }
+
+    fn stored(values: Value) -> Map<String, Value> {
+        let Value::Object(values) = values else {
+            panic!("an object");
+        };
+        values
+    }
+
+    #[test]
+    fn every_pairs_defaults_hold_together() {
+        for pair in &PAIRS {
+            assert!((pair.broken)(&defaults()).is_none(), "{:?}", pair.keys);
+        }
+    }
+
+    /// Flags, which no change writes, that make the timeouts disagree.
+    fn timeouts_flagged_apart() -> Resolved {
+        let flags = [("connections.stall_after", "20s"), ("connections.read_timeout", "15s")];
+        let layers = Layers {
+            flags: flags.map(|(key, value)| (key.to_owned(), value.to_owned())).to_vec(),
+            ..Layers::default()
+        };
+        Resolved::new(defaults(), layers).expect("each flag is of its kind")
+    }
+
+    #[test]
+    fn a_change_beside_a_pair_a_fixed_layer_breaks_is_taken() {
+        let resolved = timeouts_flagged_apart();
+        let before = resolved.build(&Map::new()).expect("each value alone");
+
+        let changed = resolved.change(&before, &stored(json!({ "retry.max_attempts": 3 })));
+
+        assert_eq!(changed.expect("taken").max_attempts, 3);
+    }
+
+    #[test]
+    fn a_change_that_breaks_another_pair_beside_a_broken_one_is_refused() {
+        let resolved = timeouts_flagged_apart();
+        let before = resolved.build(&Map::new()).expect("each value alone");
+
+        let changed = resolved.change(&before, &stored(json!({ "retry.base": "10m" })));
+
+        let Err(AppError::InvalidInput(reason)) = changed else {
+            panic!("not refused as invalid input");
+        };
+        assert!(reason.contains("retry.base") && reason.contains("retry.cap"), "{reason}");
     }
 }

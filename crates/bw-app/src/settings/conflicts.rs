@@ -21,20 +21,6 @@ pub(super) struct Conflict {
     pub field: Option<ProxyField>,
 }
 
-impl Conflict {
-    fn involves(&self, name: &str) -> bool {
-        self.first == name || self.second == name
-    }
-
-    fn other(&self, name: &str) -> &'static str {
-        if self.first == name {
-            self.second
-        } else {
-            self.first
-        }
-    }
-}
-
 /// The first pair of keys in `settings` that disagree.
 pub(super) fn find(settings: &Settings) -> Option<Conflict> {
     PAIRS
@@ -66,16 +52,16 @@ impl Resolved {
         }
     }
 
-    /// Lists a stored value `stored` holds for `name` that disagrees with a
-    /// key the policy fixes, so it is left out.
-    pub(super) fn note_overridden(&mut self, name: &str, stored: &Map<String, Value>) {
-        let Ok(settings) = self.build(stored) else {
-            return;
-        };
-        let is_overridden = find(&settings)
-            .filter(|conflict| conflict.involves(name))
-            .is_some_and(|conflict| self.is_fixed(conflict.other(name)));
-        if is_overridden {
+    /// Lists each value `stored` holds for one of `keys`, which are
+    /// checked together and left out, while the policy fixes another.
+    pub(super) fn note_overridden(&mut self, keys: &[&str], stored: &Map<String, Value>) {
+        let is_fixed_beside = |name: &str| keys.iter().any(|other| *other != name && self.is_fixed(other));
+        let overridden: Vec<&str> = keys
+            .iter()
+            .copied()
+            .filter(|name| stored.contains_key(*name) && is_fixed_beside(name))
+            .collect();
+        for name in overridden {
             self.policy.ignore(name, SettingLayer::Stored);
         }
     }
