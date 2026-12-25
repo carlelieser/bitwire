@@ -2,6 +2,8 @@
 //! in it, wait on a pipe, read a device, read past 1 MiB in all, or leave a
 //! new add window without the start's token.
 
+use std::io::{self, Write};
+use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
@@ -21,6 +23,10 @@ fn add_requests(app: &App<MockRuntime>) -> Arc<AtomicUsize> {
         counted.fetch_add(1, Ordering::SeqCst);
     });
     count
+}
+
+fn path(path: &Path) -> String {
+    path.display().to_string()
 }
 
 #[test]
@@ -50,4 +56,47 @@ fn a_new_add_window_comes_forward_with_the_starts_token() {
     assert_eq!(activator.told(), [presented("add", Some("launcher-token"))]);
     let waiting = app.state::<Pending>().take(Destination::Standalone);
     assert_eq!(waiting.text, LINK);
+}
+
+/// A device read as a list would be 1 MiB of NULs.
+#[cfg(unix)]
+#[test]
+fn a_list_name_that_is_a_device_goes_in_as_its_path() {
+    let folder = tempfile::tempdir().expect("folder");
+    let list = folder.path().join("zeros.txt");
+    std::os::unix::fs::symlink("/dev/zero", &list).expect("link");
+    let activator = Arc::new(FakeActivator::default());
+    let app = app(&activator);
+
+    on_second_start(app.handle(), vec![START.to_owned(), path(&list)]);
+
+    let waiting = app.state::<Pending>().take(Destination::Sheet);
+    assert_eq!(waiting.text, path(&list));
+}
+
+/// A writer, which would end an open that waits, sends a link: a start that
+/// waited on the pipe would read it, so the test fails at once, never hangs.
+#[cfg(unix)]
+#[test]
+fn a_list_name_that_is_a_pipe_goes_in_as_its_path_without_waiting() {
+    let folder = tempfile::tempdir().expect("folder");
+    let list = folder.path().join("links.txt");
+    let name = std::ffi::CString::new(path(&list)).expect("name");
+    #[allow(unsafe_code, reason = "mkfifo through libc")]
+    // SAFETY: `name` is a NUL-terminated path that outlives the call.
+    let made = unsafe { libc::mkfifo(name.as_ptr(), 0o600) };
+    assert_eq!(made, 0, "{}", io::Error::last_os_error());
+    let writer = list.clone();
+    std::thread::spawn(move || {
+        if let Ok(mut pipe) = std::fs::OpenOptions::new().write(true).open(writer) {
+            drop(pipe.write_all(b"https://a.example/piped.iso\n"));
+        }
+    });
+    let activator = Arc::new(FakeActivator::default());
+    let app = app(&activator);
+
+    on_second_start(app.handle(), vec![START.to_owned(), path(&list)]);
+
+    let waiting = app.state::<Pending>().take(Destination::Sheet);
+    assert_eq!(waiting.text, path(&list));
 }

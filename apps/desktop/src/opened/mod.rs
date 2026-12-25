@@ -3,6 +3,9 @@
 //! links, a list of links is read, and any other file goes in as its path
 //! for the engine to accept or refuse.
 
+use std::fs::File;
+#[cfg(unix)]
+use std::fs::OpenOptions;
 use std::io::Read;
 use std::path::Path;
 
@@ -50,13 +53,33 @@ fn is_list(path: &Path) -> bool {
         })
 }
 
-/// A file's text; `None` when it can't be read or is not UTF-8.
+/// A file's text; `None` when it can't be read, is not UTF-8, or is not a
+/// regular file. A pipe, a device or a folder is refused as it is opened,
+/// never checked by name first, which another program could swap.
 pub fn read_list(path: &Path) -> Option<String> {
+    let file = open_without_waiting(path).ok()?;
+    if !file.metadata().ok()?.is_file() {
+        return None;
+    }
     let mut text = String::new();
-    std::fs::File::open(path)
-        .ok()?
-        .take(LIST_LIMIT)
-        .read_to_string(&mut text)
-        .ok()?;
+    file.take(LIST_LIMIT).read_to_string(&mut text).ok()?;
     Some(text)
+}
+
+/// A pipe with no writer would hold an ordinary open until one comes.
+#[cfg(unix)]
+fn open_without_waiting(path: &Path) -> std::io::Result<File> {
+    use std::os::unix::fs::OpenOptionsExt as _;
+
+    OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK)
+        .open(path)
+}
+
+/// Opening a file here does not wait; a pipe is a device path, which the
+/// arguments refuse.
+#[cfg(not(unix))]
+fn open_without_waiting(path: &Path) -> std::io::Result<File> {
+    File::open(path)
 }
