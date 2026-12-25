@@ -1,6 +1,8 @@
 //! Keeping old pages out of the store's files: the write-ahead log emptied
 //! into the database, and the database rebuilt without free pages.
 
+use std::time::Duration;
+
 use bw_core::ports::{Checkpoint, StorageErrorKind};
 use rusqlite::{Connection, ErrorCode, ffi};
 
@@ -14,9 +16,7 @@ pub fn truncate_wal(connection: &Connection) -> rusqlite::Result<()> {
 /// connection reads the log's frames, is an error, never ignored (A-164).
 /// A database with no log has nothing to copy, and that is no error.
 pub fn truncate_wal_of(connection: &Connection, schema: &str) -> rusqlite::Result<()> {
-    let sql = format!("PRAGMA {schema}.wal_checkpoint(TRUNCATE)");
-    let (busy, log, copied): (i64, i64, i64) =
-        connection.query_row(&sql, [], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
+    let (busy, log, copied) = checkpoint_once(connection, schema)?;
     if busy == 0 && log == copied {
         return Ok(());
     }
@@ -27,6 +27,46 @@ pub fn truncate_wal_of(connection: &Connection, schema: &str) -> rusqlite::Resul
         ffi::Error::new(ffi::SQLITE_BUSY),
         Some(message),
     ))
+}
+
+/// One TRUNCATE checkpoint of `schema`, which never waits on a lock, as
+/// one that waits for a reader would hold up the engine (#651): its busy
+/// flag, the log's frames and how many were copied. The connection's busy
+/// timeout, which its other statements keep, is restored on every path.
+fn checkpoint_once(connection: &Connection, schema: &str) -> rusqlite::Result<(i64, i64, i64)> {
+    let waits: u32 = connection.query_row("PRAGMA busy_timeout", [], |row| row.get(0))?;
+    connection.busy_timeout(Duration::ZERO)?;
+    #[cfg(test)]
+    seen::record(connection);
+    let sql = format!("PRAGMA {schema}.wal_checkpoint(TRUNCATE)");
+    let counted = connection.query_row(&sql, [], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)));
+    let restored = connection.busy_timeout(Duration::from_millis(u64::from(waits)));
+    let counted = counted?;
+    restored.map(|()| counted)
+}
+
+/// The busy timeout each checkpoint on this thread ran with.
+#[cfg(test)]
+pub mod seen {
+    use std::cell::RefCell;
+
+    use rusqlite::Connection;
+
+    thread_local! {
+        static WAITS: RefCell<Vec<i64>> = const { RefCell::new(Vec::new()) };
+    }
+
+    pub(super) fn record(connection: &Connection) {
+        let wait = connection
+            .query_row("PRAGMA busy_timeout", [], |row| row.get(0))
+            .expect("the busy timeout");
+        WAITS.with_borrow_mut(|waits| waits.push(wait));
+    }
+
+    /// The busy timeouts recorded so far, in milliseconds.
+    pub fn waits() -> Vec<i64> {
+        WAITS.with_borrow(Clone::clone)
+    }
 }
 
 /// Empties the WAL as an open does. A checkpoint that cannot finish, busy

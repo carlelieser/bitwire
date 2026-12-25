@@ -18,7 +18,7 @@ use tempfile::TempDir;
 
 use crate::{SqliteStore, queries};
 
-const JOB: JobId = JobId::from_parts(1, 1);
+pub(crate) const JOB: JobId = JobId::from_parts(1, 1);
 const MARK: &str = "credentials.scrub_owed";
 
 fn sealed(ciphertext: &[u8]) -> SealedContext {
@@ -29,7 +29,7 @@ fn sealed(ciphertext: &[u8]) -> SealedContext {
 }
 
 /// A job whose link holds a login, sealed context and all.
-fn sealed_job() -> Vec<StateWrite> {
+pub(crate) fn sealed_job() -> Vec<StateWrite> {
     let queue = QueueRecord {
         id: QueueId::from_parts(1, 1),
         name: "Main".into(),

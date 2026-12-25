@@ -39,6 +39,8 @@ mod swarm_options;
 mod torrent_hashes;
 mod torrents;
 mod wal;
+#[cfg(test)]
+mod wal_tests;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
