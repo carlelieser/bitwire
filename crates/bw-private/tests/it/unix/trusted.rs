@@ -1,5 +1,5 @@
 //! On the real file system: a client's reads, the settings file, and on
-//! macOS extended access lists (A-167).
+//! macOS extended access lists.
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;

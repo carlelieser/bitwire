@@ -14,7 +14,6 @@ import type { Item, Sources } from "./model";
 
 export const DOWNLOAD_MATCHES = 5;
 
-/** Everything the palette can do; the window supplies each. */
 export interface Actions {
   jobAction: (action: JobAction, ids: string[], queue?: string) => void;
   showJob: (id: string) => void;
@@ -25,14 +24,12 @@ export interface Actions {
   add: (text: string) => void;
   /** Up to `limit` jobs the engine finds for `query`, newest first; a refusal rejects. */
   findDownloads: (query: string, limit: number) => Promise<JobView[]>;
-  /** Fills the job list's search field with `text` and puts the focus in it. */
   searchDownloads: (text: string) => void;
   pauseAll: () => Promise<void>;
   resumeAll: () => Promise<void>;
   patchSettings: (changes: Partial<ClientSettings>) => void;
   restartEngine: () => void;
   checkForUpdates: () => Promise<void>;
-  /** `null` removes the limit. */
   setSpeedLimit: (bytesPerSecond: number | null) => Promise<void>;
 }
 
@@ -40,7 +37,6 @@ export interface PaletteContext {
   /** The engine is away: its commands are left out. */
   isDimmed: boolean;
   isMac: boolean;
-  /** The context menu's groups for the selected jobs. */
   selection: readonly (readonly MenuEntry[])[];
   queueNames: ReadonlyMap<string, string>;
   categoryNames: ReadonlyMap<string, string>;
@@ -50,9 +46,7 @@ export interface PaletteContext {
   /** The engine's limit, `undefined` until it is known, and its presets, slowest first. */
   speedLimit: { current: number | null | undefined; presets: readonly number[] };
   actions: Actions;
-  /** The Plugin actions group's items, none while the engine has no plugins. */
   pluginActions?: readonly Item[];
-  /** The engine has plugins, so Settings has a Plugins section. */
   hasPlugins?: boolean;
 }
 
@@ -75,7 +69,6 @@ function selectionItems(context: PaletteContext): Item[] {
   });
 }
 
-/** What a view is, said after a label that two views share. */
 const KIND_WORDS: Readonly<Record<View["kind"], string>> = { all: "view", state: "state", queue: "queue", category: "category" };
 
 /** A label that two views share says what each is, so "Go to Work" is never offered twice. */

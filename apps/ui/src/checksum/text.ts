@@ -30,7 +30,6 @@ function isDigest(hex: string, algorithm: string): boolean {
   return isHex && (bytes === undefined || hex.length === bytes * 2);
 }
 
-/** The algorithm and digest of the text, as typed; none when no algorithm can be told. */
 function split(text: string): { name: string; algorithm: string; hex: string } | undefined {
   const colon = text.indexOf(":");
   if (colon < 0) {
@@ -41,17 +40,14 @@ function split(text: string): { name: string; algorithm: string; hex: string } |
   return isAlgorithmName(name) ? { name, algorithm: normalizeAlgorithm(name), hex: trimEdge(text.slice(colon + 1)) } : undefined;
 }
 
-/** A checksum text the engine accepts. */
 export interface ParsedChecksum {
   /** Lowercase, as the engine names it; see `normalizeAlgorithm`. */
   algorithm: string;
   /** The algorithm as typed, which a plugin's name is shown as. */
   name: string;
-  /** Lowercase hex. */
   expected: string;
 }
 
-/** The checksum a text names; none when the engine would refuse it. */
 export function parseChecksum(typed: string): ParsedChecksum | undefined {
   const found = split(trimEdge(typed));
   if (found === undefined || !isDigest(found.hex, found.algorithm)) {
@@ -70,7 +66,6 @@ function label(parsed: ParsedChecksum, isBare: boolean): string {
   return isBare && parsed.algorithm === "sha256" ? BARE_SHA256_LABEL : algorithmLabel(parsed.algorithm);
 }
 
-/** Blank is no checksum; anything else is recognized, with the algorithm's name, or malformed. */
 export function readChecksum(typed: string): ChecksumText {
   const text = trimEdge(typed);
   if (text === "") {

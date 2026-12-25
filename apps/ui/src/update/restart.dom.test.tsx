@@ -1,6 +1,6 @@
 // **Restart to update** shows only while an update is ready; once an install
 // failed or found nothing kept, the status says so and **Check now** takes
-// its place (P-147, #459).
+// its place (#459).
 
 import { render, screen } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";

@@ -14,14 +14,12 @@ export interface PaletteProps {
   isOpen: boolean;
   onClose: () => void;
   sources: () => Sources;
-  /** Ids of the commands run last. */
   recent: () => readonly string[];
   onChoose: (item: Item) => void;
 }
 
 interface Row {
   item: Item;
-  /** Set on the first row of a group. */
   heading?: GroupName;
 }
 
@@ -37,7 +35,6 @@ function countText(items: readonly Item[]): string {
   return items.every((item) => item.isFallback || item.isDisabled) ? "No matches" : `${count} ${count === 1 ? "result" : "results"}`;
 }
 
-/** Type a command or search downloads (FEATURES §5 "Command palette"). */
 export function Palette(props: PaletteProps) {
   return (
     <CommandSurface label="Command palette" isOpen={props.isOpen} onClose={props.onClose}>

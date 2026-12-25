@@ -111,13 +111,11 @@ pub(super) fn user_sid() -> Option<String> {
     (!is_aliased).then_some(sid)
 }
 
-/// Says, on stderr, that a test asserted nothing.
 #[allow(clippy::print_stderr, reason = "a skipped test says so, and why")]
 pub(super) fn skipped() {
     eprintln!("skipped: the system writes this account by an alias, which no literal SID matches");
 }
 
-/// The owner of `path`, as SDDL's `O:` gives it.
 pub(super) fn owner(path: &Path) -> String {
     let name = wide(path.as_os_str());
     let mut descriptor: PSECURITY_DESCRIPTOR = null_mut();

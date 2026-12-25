@@ -20,7 +20,6 @@ interface Choice {
 
 const choicesOf = (presets: readonly number[]): Choice[] => [null, ...presets].map((rate) => ({ rate, label: formatRate(rate) }));
 
-/** Moves focus to the next or previous choice, as a group of radios does. */
 function moveFocus(event: KeyboardEvent & { currentTarget: HTMLElement }): void {
   const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
   if (step === 0) {

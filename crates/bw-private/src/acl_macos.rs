@@ -1,5 +1,5 @@
 //! macOS extended access lists, read as `acl_to_text` writes them and
-//! removed by giving the path an empty list (A-167). libc has no binding
+//! removed by giving the path an empty list. libc has no binding
 //! for these libSystem calls, so they are declared here. No rule lives
 //! here: [`crate::acl`] decides.
 #![allow(
@@ -26,7 +26,6 @@ unsafe extern "C" {
     fn acl_free(object: *mut c_void) -> c_int;
 }
 
-/// What acl(3) allocated, freed with `acl_free` once.
 struct Allocated(*mut c_void);
 
 impl Drop for Allocated {
@@ -37,7 +36,6 @@ impl Drop for Allocated {
     }
 }
 
-/// The list of the thing at `path` as text; none when it has none.
 fn text(path: &Path) -> io::Result<Option<String>> {
     let path = CString::new(path.as_os_str().as_bytes())?;
     // SAFETY: the path is NUL-ended and outlives the call.
@@ -62,18 +60,14 @@ fn text(path: &Path) -> io::Result<Option<String>> {
     Ok(Some(read.to_string_lossy().into_owned()))
 }
 
-/// The thing at `path` has an extended list with any entry in it.
 pub(crate) fn has_extended(path: &Path) -> io::Result<bool> {
     Ok(text(path)?.is_some_and(|text| !parse_acl_text(&text).is_empty()))
 }
 
-/// The list of the folder at `path` allows anyone but `trusted` a right
-/// that changes what it holds.
 pub(crate) fn lets_others_change(path: &Path, trusted: &[u32]) -> io::Result<bool> {
     Ok(text(path)?.is_some_and(|text| acl_lets_others_change(&parse_acl_text(&text), trusted)))
 }
 
-/// The folder's extended list, as reading it went.
 pub(crate) fn access_list(path: &Path) -> AccessList {
     match text(path) {
         Ok(None) => AccessList::Absent,
@@ -88,8 +82,8 @@ pub(crate) fn base_mode(_: &Path, mode: u32) -> io::Result<u32> {
     Ok(mode)
 }
 
-/// Removes the whole extended list of the thing at `path`: the owner's own
-/// entries add nothing to its owner-only mode.
+/// The owner's own entries add nothing to the owner-only mode, so the whole
+/// list goes.
 pub(crate) fn remove(path: &Path) -> io::Result<()> {
     let path = CString::new(path.as_os_str().as_bytes())?;
     // SAFETY: acl_init makes an empty list, freed by `empty`.

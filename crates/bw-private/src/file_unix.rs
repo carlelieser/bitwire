@@ -8,7 +8,6 @@ use std::os::unix::fs::MetadataExt;
 use crate::unix::owner;
 use crate::{FileStat, is_owner_only_mode};
 
-/// The mode of a file the engine leaves for its clients.
 const PRIVATE_FILE: u32 = 0o600;
 
 /// What `O_NOFOLLOW` meets at a link: `ELOOP`, `EMLINK` on FreeBSD.

@@ -7,7 +7,6 @@ import { copiedLinksToast, createDesktopAlerts } from "./desktopAlerts";
 
 const LINK: CopiedLink = { url: "https://mirror.example/disk.iso", filename: "disk.iso", host: "mirror.example" };
 
-/** A shell whose events the test sends. */
 function setup() {
   const listeners = { offer: new Set<(links: CopiedLink[]) => void>(), failed: new Set<(cause: string) => void>(), refused: new Set<(cause: string) => void>(), notices: new Set<(notices: string[]) => void>() };
   const on = <T>(set: Set<T>) => (listener: T) => (set.add(listener), () => void set.delete(listener));

@@ -22,7 +22,6 @@ export interface ContextDeps extends ActionDeps {
   limit: Pick<SpeedLimit, "current" | "presets">;
 }
 
-/** Each plugin's palette actions, run as the context menu's are. */
 function pluginItems(plugins: Plugins | undefined): () => Item[] {
   if (plugins === undefined) {
     return () => [];

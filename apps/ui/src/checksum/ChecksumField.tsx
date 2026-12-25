@@ -17,7 +17,6 @@ export interface ChecksumFieldProps {
   hint?: string | undefined;
   /** Says where a recognized checksum came from, in place of its algorithm alone. */
   origin?: string | undefined;
-  /** A button beside the field. */
   action?: JSX.Element;
   /** Receives the input, for a caller that moves focus to it. */
   inputRef?: (input: HTMLInputElement) => void;

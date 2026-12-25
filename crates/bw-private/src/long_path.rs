@@ -3,9 +3,8 @@
 //! system's own clean-up of the path, so that clean-up is done here first.
 //! Pure, on Windows path text, so it is tested on every system.
 
-/// A path the prefix cannot be given to: one with no drive or share. The
-/// caller makes a path absolute first, as the folder it is relative to is
-/// the process's, not this function's to know.
+/// A path with no drive or share. The caller makes a path absolute first:
+/// what it is relative to is the process's to know.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NotAbsolute(pub String);
 
@@ -20,10 +19,9 @@ impl std::error::Error for NotAbsolute {}
 const VERBATIM: &str = r"\\?\";
 const DEVICE: &str = r"\\.\";
 
-/// `path` with `\\?\` (a drive) or `\\?\UNC\` (a share), its separators
-/// made `\`, empty and `.` parts dropped and `..` taken back, never above
-/// the drive or the share. A path already prefixed, or a device path, is
-/// left alone; a relative one is refused.
+/// Prefixes with `\\?\` (a drive) or `\\?\UNC\` (a share) after cleaning the
+/// path up; never goes above the drive or share. A path already prefixed, or
+/// a device path, is left alone; a relative one is refused.
 pub fn verbatim(path: &str) -> Result<String, NotAbsolute> {
     if path.starts_with(VERBATIM) || path.starts_with(DEVICE) {
         return Ok(path.to_owned());

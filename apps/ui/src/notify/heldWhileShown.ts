@@ -5,9 +5,7 @@
 import { onWindowShown } from "./windowShown";
 
 interface Source<Item> {
-  /** The shell tells that something waits. */
   listen(listener: () => void): () => void;
-  /** What waits; nothing waits afterwards. */
   take(): Promise<Item[]>;
 }
 

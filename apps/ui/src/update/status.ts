@@ -39,7 +39,6 @@ function downloadText(status: Extract<UpdateStatus, { kind: "downloading" }>): W
   return sentence("update-downloading-share", { version, done: Math.min(100, Math.floor((status.received * 100) / total)) / 100 });
 }
 
-/** Whether **Check now** would start anything. */
 export function canCheck(status: UpdateStatus): boolean {
   return status.kind === "idle" || status.kind === "upToDate" || status.kind === "failed";
 }
@@ -77,7 +76,6 @@ export function createUpdates(shell: Pick<Shell, "updateStatus" | "onUpdateStatu
     /** Why the last check or install came to nothing. */
     problem: () => refusal() ?? failure(),
     check: () => attempt(() => shell.checkForUpdate()),
-    /** Restarts the app; comes back only when that failed. */
     install: () => attempt(() => shell.installUpdate()),
   };
 }

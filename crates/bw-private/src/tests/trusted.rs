@@ -1,5 +1,5 @@
-//! An extended access list on the data folder (A-167), on every system
-//! through the fake. A client's walk is the checked folder's
+//! An extended access list on the data folder, on every system through the
+//! fake. A client's walk is the checked folder's
 //! (`checked.rs`); the settings file's is in `config.rs`.
 
 use super::*;

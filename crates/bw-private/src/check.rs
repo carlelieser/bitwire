@@ -2,10 +2,8 @@
 //! what to do with a folder that was already there. Pure, so it is tested
 //! on every system; each system's layer only reads the facts.
 
-/// Whose a folder, a file or a link is, as the system says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Owner {
-    /// The user Bitwire runs as.
     User,
     /// Another user, or a group such as Administrators.
     Other,
@@ -13,7 +11,6 @@ pub enum Owner {
     Missing,
 }
 
-/// What the system says of a folder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Found {
     pub owner: Owner,
@@ -24,7 +21,6 @@ pub struct Found {
     pub others_can_write: bool,
 }
 
-/// What becomes of a folder that was already there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Verdict {
     Leave,
@@ -65,19 +61,16 @@ pub fn is_owner_only_mode(mode: u32, requested: u32) -> bool {
     mode & 0o777 & !requested == 0
 }
 
-/// What Unix says of a folder: its owner, its group and its mode.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UnixFolder {
     pub uid: u32,
     pub gid: u32,
     pub mode: u32,
-    /// It has an extended access list: on Linux a POSIX list beyond the
-    /// mode's three entries, whose named entries show in the group bits
-    /// through the mask (A-167).
+    /// On Linux a POSIX list beyond the mode's three entries; named entries
+    /// show in the group bits through the mask.
     pub has_extended_acl: bool,
 }
 
-/// A user, as the system's account database has it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Account {
     pub name: String,
@@ -85,7 +78,6 @@ pub struct Account {
     pub gid: u32,
 }
 
-/// A group, as the system's account database has it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Group {
     pub name: String,
@@ -104,13 +96,11 @@ pub trait Accounts {
 /// Root's uid, on every Unix.
 pub const ROOT: u32 = 0;
 
-/// A Unix folder's group is the user's own private group, as a umask of
-/// `002` expects: the folder is the user's (`user`, a uid), its group is
-/// the user's primary group, that group is named as the user is, and it
-/// has no member but the user. A lookup that fails says it is not. Another
-/// account whose primary group it is cannot be seen without reading every
-/// account, which this does not do. A folder with an extended access list
-/// is never one: its group bits may be another user's entry (A-167).
+/// The folder's group is the user's own private group, as a umask of `002`
+/// expects: the user's primary group, named as the user is, with no other
+/// member. Accounts that merely have it as primary group are not checked
+/// (that would mean reading every account). An extended access list is never
+/// private: its group bits may be another user's entry.
 pub fn is_private_group(folder: UnixFolder, user: u32, accounts: &impl Accounts) -> bool {
     if folder.uid != user || folder.has_extended_acl {
         return false;
@@ -136,12 +126,9 @@ pub fn lets_others_write_unix(folder: UnixFolder, user: u32, accounts: &impl Acc
         || (folder.mode & GROUP_WRITE != 0 && !is_private_group(folder, user, accounts))
 }
 
-/// Others may write in the data folder, or in a thing Bitwire keeps in it,
-/// as its mode's own entries say ([`lets_others_write_unix`]). An extended
-/// list never makes it theirs: its lists are always Bitwire's to remove, so
-/// its group passes as the user's private group by the mode alone (A-167,
-/// #594). Read by its base entries, a named entry never shows in its group
-/// bits.
+/// Like [`lets_others_write_unix`] but ignoring any extended access list:
+/// for the data folder and what Bitwire keeps in it, such lists are always
+/// Bitwire's to remove (#594).
 pub fn lets_others_write_own(folder: UnixFolder, user: u32, accounts: &impl Accounts) -> bool {
     let unlisted = UnixFolder {
         has_extended_acl: false,
@@ -150,55 +137,44 @@ pub fn lets_others_write_own(folder: UnixFolder, user: u32, accounts: &impl Acco
     lets_others_write_unix(unlisted, user, accounts)
 }
 
-/// A Unix folder above the data folder keeps it from others when the user
-/// (`user`, a uid) or root owns it and nobody else may write in it
-/// ([`lets_others_write_unix`]), unless it is sticky, as `/tmp` is: there
-/// others may add their own entries but not rename or remove another's.
+/// Sticky folders such as `/tmp` pass: others may add entries there but not
+/// rename or remove another's.
 pub fn is_safe_above(folder: UnixFolder, user: u32, accounts: &impl Accounts) -> bool {
     const STICKY: u32 = 0o1000;
     is_trusted_owner(folder.uid, user)
         && (folder.mode & STICKY != 0 || !lets_others_write_unix(folder, user, accounts))
 }
 
-/// A Unix owner, by uid, that may own what is above the data folder, or
-/// `config.toml` (#591): the user (`user`, a uid), or root.
+/// The user or root may own what is above the data folder, or `config.toml` (#591).
 pub fn is_trusted_owner(uid: u32, user: u32) -> bool {
     uid == ROOT || uid == user
 }
 
-/// A Windows owner, as `S-1-…`, that may own a link above the data folder,
-/// or `config.toml` (#591): the user (`user`), SYSTEM, or the
-/// Administrators group, which may take any folder's ownership anyway.
+/// The user, SYSTEM or Administrators may own a link above the data folder,
+/// or `config.toml` (#591); Administrators may take any folder's ownership anyway.
 pub fn is_trusted_link_owner(owner: &str, user: &str) -> bool {
     const SYSTEM: &str = "S-1-5-18";
     const ADMINISTRATORS: &str = "S-1-5-32-544";
     owner == user || owner == SYSTEM || owner == ADMINISTRATORS
 }
 
-/// Who may write in a Windows folder without making it others': the
-/// system, the Administrators group, which may take any folder's ownership
-/// anyway, and the owner and creator-owner entries, which are the user's.
+/// SDDL aliases that may write without making a folder others': system,
+/// Administrators (who may take ownership anyway), owner and creator-owner.
 const TRUSTED: [&str; 4] = ["SY", "BA", "OW", "CO"];
 
-/// The SIDs a Windows folder's access list may let write without making it
-/// others': [`TRUSTED`]'s, the user's (`user`, as `S-1-5-…`), and each SID
-/// of `expected`, the system's own rendering of the owner-only list Bitwire
-/// built. The system writes some SIDs by an alias, such as the built-in
-/// Administrator's as `LA`, so the user's entry read back may not be
-/// written as `user` is; it is written as in `expected`.
+/// SIDs allowed to write: [`TRUSTED`], `user`, and each SID in `expected`.
+/// The system may write the user's SID as an alias (such as `LA`), so the
+/// entry read back can differ from `user`; `expected` has that rendering.
 pub fn trusted_sids<'a>(user: &'a str, expected: &'a str) -> Vec<&'a str> {
     let built = split(expected).map(|(_, entries)| entries).unwrap_or_default();
     let sids = built.into_iter().filter_map(|entry| entry.split(';').nth(5));
     TRUSTED.into_iter().chain([user]).chain(sids).collect()
 }
 
-/// A Windows access list read back, as SDDL, lets someone write in the
-/// folder, or in what it holds, who is not one of `trusted`
-/// ([`trusted_sids`]): an allowing entry for another SID, inherited only by
-/// what is in it (`IO`) or not, whose rights hold any right to change it.
-/// Rights it cannot read are taken as a right to write, and so is a list it
-/// cannot read, and no list at all (`NO_ACCESS_CONTROL`), which lets
-/// everyone in.
+/// An allowing entry for a SID outside `trusted` ([`trusted_sids`]) with any
+/// write right counts, inherit-only (`IO`) or not. Unreadable rights, an
+/// unreadable list, and no list at all (`NO_ACCESS_CONTROL`, which lets
+/// everyone in) count as writable.
 pub fn lets_others_write_list(read: &str, trusted: &[&str]) -> bool {
     let Some((flags, entries)) = split(read) else {
         return true;
@@ -262,12 +238,9 @@ fn token_mask(rights: &str) -> Option<u32> {
     })
 }
 
-/// A Windows access list read back, as SDDL, is owner-only when it is
-/// protected (`P`: nothing inherited from above) and holds some of the
-/// entries of `expected`, the list asked for, and nothing else. Both texts
-/// are the system's own rendering of a descriptor, so a SID it writes as
-/// an alias, such as `LA`, is written alike in both; the flags beside `P`,
-/// such as `AI`, are not access.
+/// Owner-only when protected (`P`: nothing inherited) and every entry is in
+/// `expected`. Both texts come from the system, so aliases such as `LA` match;
+/// other flags such as `AI` are not access.
 pub fn is_owner_only_list(read: &str, expected: &str) -> bool {
     let (Some((flags, entries)), Some((_, allowed))) = (split(read), split(expected)) else {
         return false;

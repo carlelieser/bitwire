@@ -159,8 +159,8 @@ fn a_new_folder_the_volume_does_not_keep_is_refused() {
     assert!(matches!(made, Err(Refusal::NotKept)), "{made:?}");
 }
 
-/// Its volume keeps no modes: refused as one that keeps nothing (82), not
-/// as a folder that could not be made, and nothing more is made in it.
+/// Its volume keeps no modes: refused as one that keeps nothing, not as a
+/// folder that could not be made, and nothing more is made in it.
 #[test]
 fn a_folder_made_above_that_reads_back_open_is_refused_as_unkept() {
     let dir = tempfile::tempdir().expect("temp dir");

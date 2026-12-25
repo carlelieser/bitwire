@@ -149,7 +149,6 @@ fn set_list(path: &Path, name: &CStr, bytes: &[u8]) {
     setxattr(path, name, bytes, XattrFlags::empty()).expect("the list is set");
 }
 
-/// The list `name` of `path`; none when it has none.
 fn list(path: &Path, name: &CStr) -> Option<Vec<u8>> {
     let mut buffer = [0_u8; 256];
     match getxattr(path, name, &mut buffer[..]) {
@@ -159,7 +158,6 @@ fn list(path: &Path, name: &CStr) -> Option<Vec<u8>> {
     }
 }
 
-/// The rights of the first entry tagged `tag` in the list `bytes`.
 fn rights_of(bytes: &[u8], tag: u16) -> Option<u16> {
     bytes[4..]
         .chunks_exact(8)

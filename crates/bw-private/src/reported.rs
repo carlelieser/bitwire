@@ -37,8 +37,7 @@ mod faked {
 
     static REPORTED: Mutex<Option<Reported>> = Mutex::new(None);
 
-    /// `path` itself, its last part unresolved, so a link is named as the
-    /// link and the same thing reads the same whichever path reaches it.
+    /// Its last part is left unresolved so a link is named as the link.
     fn named(path: &Path) -> Option<PathBuf> {
         let parent = std::fs::canonicalize(path.parent()?).ok()?;
         Some(parent.join(path.file_name()?))
@@ -67,15 +66,13 @@ mod faked {
         held.map_or(real, |mode| real & !0o7777 | mode)
     }
 
-    /// Reports `uid` as the owner of what is at `path` itself, a link not
-    /// followed, in place of the system's.
+    /// For `path` itself; a link is not followed.
     pub fn report_owner(path: &Path, uid: u32) {
         let path = named(path).unwrap_or_else(|| path.to_owned());
         with(|reported| reported.owners.insert(path, uid));
     }
 
-    /// Reports `mode` as the permission bits of the folder `root` and of
-    /// everything in it, whatever is set: a volume that keeps no modes.
+    /// Simulates a volume that keeps no modes.
     pub fn keep_no_modes_under(root: &Path, mode: u32) {
         let root = named(root).unwrap_or_else(|| root.to_owned());
         with(|reported| reported.modes.push((root, mode)));

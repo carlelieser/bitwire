@@ -1,11 +1,9 @@
-//! Windows: each name is opened by its path in the folder with
-//! `FILE_FLAG_OPEN_REPARSE_POINT`, so a link or a junction there is opened
-//! as itself and refused, never followed; what is made gets the owner-only
-//! access list as it is made. The folder itself is held without
-//! `FILE_SHARE_DELETE`, so nobody renames or removes it while it is held;
-//! but as each name is opened by its path, a folder above it renamed
-//! between the check and an open is not caught. Opens relative to the
-//! folder's handle are #520.
+//! Windows: each name is opened by its path with
+//! `FILE_FLAG_OPEN_REPARSE_POINT`, so a link or junction is opened as itself
+//! and refused, never followed. The folder is held without
+//! `FILE_SHARE_DELETE`, so nobody renames or removes it; but a folder above
+//! it renamed between the check and an open is not caught, as names are
+//! opened by path rather than relative to the handle (#520).
 
 use std::fs::File;
 use std::io;
@@ -28,9 +26,6 @@ use windows_sys::Win32::Storage::FileSystem::{
 use super::{SecurityAttributes, current_user_sid, read, verbatim_wide};
 use crate::{Object, lets_others_write_list, trusted_sids};
 
-/// How a name is opened: as it is, as a folder held so nobody renames or
-/// removes it (`Held`), or made with the owner-only list when nothing has
-/// it (`New`), or either (`Always`).
 enum Disposition<'a> {
     Existing,
     Held,
@@ -41,14 +36,11 @@ enum Disposition<'a> {
 #[derive(Debug)]
 pub(crate) struct Handle {
     path: PathBuf,
-    /// Held open without `FILE_SHARE_DELETE`: the folder checked cannot be
-    /// renamed or removed while it is. The names in it are still opened by
-    /// their paths (see the module).
+    /// Held without `FILE_SHARE_DELETE`; see the module.
     folder: File,
 }
 
 impl Handle {
-    /// The path it was checked by.
     pub(crate) fn path(&self) -> &Path {
         &self.path
     }
@@ -67,8 +59,8 @@ impl Handle {
         Self::open(&self.path.join(name))
     }
 
-    /// `RemoveDirectoryW` removes a link itself, but the folder is opened
-    /// as itself and checked first, then let go.
+    /// `RemoveDirectoryW` would remove a link itself, so the folder is opened
+    /// and checked first.
     pub(crate) fn remove_dir(&self, name: &str) -> io::Result<()> {
         drop(self.open_folder(name)?);
         std::fs::remove_dir(self.path.join(name))
@@ -86,7 +78,7 @@ impl Handle {
         if !is_made && !is_there {
             return Err(error);
         }
-        // This folder still passes before the one in it is used (A-160 Q5).
+        // Re-check this folder before using the one in it.
         own(&self.folder, true, &self.path)?;
         Self::open(&path)
     }
@@ -130,7 +122,7 @@ impl Handle {
         std::fs::rename(self.path.join(from), self.path.join(to))
     }
 
-    /// `DeleteFileW` removes a link itself, but a link is refused first.
+    /// `DeleteFileW` would remove a link itself, so a link is refused first.
     pub(crate) fn remove_file(&self, name: &str) -> io::Result<()> {
         drop(self.open_file(name)?);
         std::fs::remove_file(self.path.join(name))
@@ -145,8 +137,6 @@ impl Handle {
     }
 }
 
-/// `path` opened as itself: a reparse point is opened as one, never
-/// followed.
 fn open(path: &Path, access: u32, disposition: Disposition<'_>) -> io::Result<File> {
     let wide = verbatim_wide(path)?;
     let share = match disposition {
@@ -170,9 +160,8 @@ fn open(path: &Path, access: u32, disposition: Disposition<'_>) -> io::Result<Fi
     Ok(File::from(unsafe { OwnedHandle::from_raw_handle(handle) }))
 }
 
-/// Refused, naming `path`, unless `opened` is no reparse point, a folder
-/// when `is_folder` and a file otherwise, the user's, and, for a folder,
-/// closed to others' writes.
+/// Refuses a reparse point, the wrong kind, another user's, or a folder
+/// others can write in.
 fn own(opened: &File, is_folder: bool, path: &Path) -> io::Result<()> {
     let attributes = attributes(opened)?;
     let is_link = attributes & FILE_ATTRIBUTE_REPARSE_POINT != 0;

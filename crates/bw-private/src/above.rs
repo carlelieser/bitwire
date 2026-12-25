@@ -10,9 +10,8 @@ use std::path::Path;
 use crate::unix::effective_uid;
 use crate::{Accounts, UnixFolder, acl_native, is_decided_by_access_list, reported};
 
-/// The folder at `path`, as `metadata` reads it; its access list is read
-/// only when [`is_decided_by_access_list`], and one that cannot be read
-/// keeps it from passing.
+/// The access list is read only when [`is_decided_by_access_list`]; one
+/// that cannot be read keeps the folder from passing.
 pub(crate) fn above_folder(path: &Path, metadata: &Metadata, accounts: &impl Accounts) -> UnixFolder {
     let folder = UnixFolder {
         uid: reported::uid(path, metadata.uid()),
@@ -65,9 +64,8 @@ mod tests {
     const NO_ID: u32 = u32::MAX;
     const NOBODY: u32 = 65_534;
 
-    /// Gives the folder at `path` a `system.posix_acl_access` with a named
-    /// user who may write, and the mask `mask`: the owner, the user, the
-    /// group, the mask, others.
+    /// Entries: the owner, a named user who may write, the group, the mask
+    /// `mask`, others.
     fn set_named_list(path: &Path, mask: u16) {
         let entries = [
             (0x01, 7, NO_ID),

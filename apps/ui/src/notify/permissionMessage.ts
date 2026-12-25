@@ -11,7 +11,6 @@ export const PERMISSION_TEXTS = {
   failed: (why: string) => `Bitwire can't tell whether it may show notifications: ${why}`,
 } as const;
 
-/** The alert for the system's answer; none when it allows all, does not say, or has not answered yet. */
 export function permissionMessage(permission: Asked<NotificationPermission>): { severity: "info" | "warning"; text: string } | undefined {
   if (permission.kind === "failed") {
     return { severity: "warning", text: PERMISSION_TEXTS.failed(permission.reason) };

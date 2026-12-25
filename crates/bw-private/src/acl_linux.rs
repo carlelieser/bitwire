@@ -1,6 +1,6 @@
 //! Linux POSIX access lists, read from and removed as the extended
 //! attributes `system.posix_acl_access` and `system.posix_acl_default`
-//! through libc (A-167). No rule lives here: [`crate::acl`] decides.
+//! through libc. No rule lives here: [`crate::acl`] decides.
 #![allow(
     unsafe_code,
     reason = "getxattr and removexattr have no safe binding in the lock"
@@ -15,11 +15,8 @@ use std::ptr::null_mut;
 use crate::acl::{AccessList, PosixList, Removal, is_extended_posix, posix_base_mode, remove_posix_lists};
 
 pub(crate) const ACCESS: &CStr = c"system.posix_acl_access";
-/// What a folder passes to what is made in it.
 pub(crate) const DEFAULT: &CStr = c"system.posix_acl_default";
 
-/// The attribute's value; none when the thing has none, or its volume
-/// keeps no lists.
 fn value(path: &Path, name: &CStr) -> io::Result<Option<Vec<u8>>> {
     let path = CString::new(path.as_os_str().as_bytes())?;
     // SAFETY: both strings are NUL-ended and outlive the call; a null
@@ -46,22 +43,18 @@ fn absent<T>(error: io::Error) -> io::Result<Option<T>> {
     }
 }
 
-/// The thing at `path` has a list beyond its mode's three entries, or a
-/// default list that passes entries to what is made in it.
 pub(crate) fn has_extended(path: &Path) -> io::Result<bool> {
     let is_extended = value(path, ACCESS)?.is_some_and(|bytes| is_extended_posix(&bytes));
     Ok(is_extended || value(path, DEFAULT)?.is_some())
 }
 
-/// Linux folders above are checked by their mode: a named entry that may
-/// write shows in the group bits through the mask. Their list is read only
-/// when the user's private group decides ([`access_list`]).
+/// Folders above are checked by mode: a named entry that may write shows in
+/// the group bits through the mask. The list is read only when the user's
+/// private group decides ([`access_list`]).
 pub(crate) fn lets_others_change(_: &Path, _: &[u32]) -> io::Result<bool> {
     Ok(false)
 }
 
-/// The folder's `system.posix_acl_access`: none on a volume that keeps no
-/// lists, and not read on any other failure.
 pub(crate) fn access_list(path: &Path) -> AccessList {
     match value(path, ACCESS) {
         Ok(None) => AccessList::Absent,
@@ -70,13 +63,10 @@ pub(crate) fn access_list(path: &Path) -> AccessList {
     }
 }
 
-/// `mode` with its group bits as the group's own entry gives them.
 pub(crate) fn base_mode(path: &Path, mode: u32) -> io::Result<u32> {
     Ok(value(path, ACCESS)?.map_or(mode, |bytes| posix_base_mode(mode, &bytes)))
 }
 
-/// Removes both lists, leaving the mode's three entries
-/// ([`remove_posix_lists`]).
 pub(crate) fn remove(path: &Path) -> io::Result<()> {
     let path = CString::new(path.as_os_str().as_bytes())?;
     remove_posix_lists(|list| {

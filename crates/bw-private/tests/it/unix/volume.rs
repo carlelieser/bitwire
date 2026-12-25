@@ -1,5 +1,5 @@
 //! On a volume that keeps no modes, whatever is set reads back as the
-//! volume's one mode, so the engine refuses the data folder there (82),
+//! volume's one mode, so the engine refuses the data folder there,
 //! and a client that checked it reads it but writes nothing in it (#553).
 
 use std::fs;

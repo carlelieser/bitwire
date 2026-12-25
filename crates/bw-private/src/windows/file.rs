@@ -1,6 +1,4 @@
-//! Windows: a file a checked folder opened as itself, a reparse point
-//! never followed, read back from the open handle: its attributes, owner
-//! and access list.
+//! Windows: a file a checked folder opened, read back from the open handle.
 
 use std::fs::File;
 use std::io;
@@ -17,8 +15,8 @@ pub(crate) fn is_link_refused(_: &io::Error) -> bool {
     false
 }
 
-/// A handle opened for reading holds READ_CONTROL, which the owner and
-/// the access list are read with.
+/// A handle opened for reading holds READ_CONTROL, which reading the owner
+/// and access list needs.
 pub(crate) fn stat(file: &File) -> io::Result<FileStat> {
     let metadata = file.metadata()?;
     let is_link = metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0;

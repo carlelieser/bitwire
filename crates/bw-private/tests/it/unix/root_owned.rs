@@ -1,7 +1,7 @@
 //! A settings file root owns, read by another user (#591). Only root can
-//! make one, so these run with `--ignored` as root, on QA's guest, and read
-//! the file as `nobody` once it is made; without root, bw-engine's
-//! `settings_file` tests hold the rule through the reported owner.
+//! make one, so these run with `--ignored` as root and read the file as
+//! `nobody` once it is made; without root, bw-engine's `settings_file` tests
+//! hold the rule through the reported owner.
 
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, chown};
@@ -52,7 +52,7 @@ fn state_of(file: &Path) -> Result<ConfigState, ConfigPart> {
 }
 
 #[test]
-#[ignore = "root: QA guest"]
+#[ignore = "needs root"]
 fn a_settings_file_root_owns_that_others_may_read_is_read_with_a_warning_and_left() {
     let (_dir, file, _nobody) = settings_of(ROOT, 0o644);
 
@@ -61,7 +61,7 @@ fn a_settings_file_root_owns_that_others_may_read_is_read_with_a_warning_and_lef
 }
 
 #[test]
-#[ignore = "root: QA guest"]
+#[ignore = "needs root"]
 fn a_settings_file_root_owns_that_others_may_write_is_refused() {
     let (_dir, file, _nobody) = settings_of(ROOT, 0o666);
 
@@ -69,7 +69,7 @@ fn a_settings_file_root_owns_that_others_may_write_is_refused() {
 }
 
 #[test]
-#[ignore = "root: QA guest"]
+#[ignore = "needs root"]
 fn a_settings_file_another_user_owns_is_refused_as_root() {
     let (_dir, file, _nobody) = settings_of(DAEMON, 0o644);
 
@@ -78,7 +78,7 @@ fn a_settings_file_another_user_owns_is_refused_as_root() {
 
 /// Passed, as nobody else may read it, and then unreadable to the user.
 #[test]
-#[ignore = "root: QA guest"]
+#[ignore = "needs root"]
 fn a_settings_file_root_keeps_to_itself_passes_and_cannot_be_read() {
     let (_dir, file, _nobody) = settings_of(ROOT, 0o600);
 

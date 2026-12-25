@@ -1,5 +1,5 @@
 //! Extended access lists, read back as the system writes them: pure, so
-//! on every system (A-167).
+//! on every system.
 
 use bw_private::{
     FileRefusal, FileStat, Owner, acl_lets_others_change, decide_file, is_extended_posix, parse_acl_text,

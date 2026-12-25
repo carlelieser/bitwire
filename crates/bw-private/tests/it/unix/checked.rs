@@ -1,4 +1,4 @@
-//! A checked folder writes only in itself (A-160 #489): a link planted at
+//! A checked folder writes only in itself (#489): a link planted at
 //! a name is never followed, nothing but the user's own files is removed,
 //! and a folder others could change, or one that is missing, is never
 //! opened.
@@ -14,8 +14,6 @@ use tempfile::TempDir;
 
 use super::{mode, usual_umask};
 
-/// A data folder of the user's, owner-only, checked; and a folder
-/// elsewhere that planted links point into.
 /// The uid of `nobody`, another user on every Unix.
 const NOBODY: u32 = 65_534;
 
@@ -74,7 +72,7 @@ fn a_file_is_never_opened_or_made_through_a_link_planted_at_its_name() {
 }
 
 /// Refused as the user's own file is refused when it is not, by the
-/// file's path in full (P-73), not by the system's word for a link.
+/// file's path in full, not by the system's word for a link.
 #[test]
 fn a_link_at_a_files_name_is_refused_as_not_the_users_own_naming_it() {
     let (data, checked, elsewhere) = planted();
@@ -224,11 +222,11 @@ fn a_pipe_at_a_name_is_refused_without_waiting_on_it() {
 }
 
 /// Only root can give a file in the folder to another user, so this runs
-/// with `--ignored` as root, on QA's guest; without root,
+/// with `--ignored` as root; without root,
 /// `a_file_reported_as_another_users_is_neither_read_nor_removed` holds the
 /// rule through the reported owner.
 #[test]
-#[ignore = "root: QA guest"]
+#[ignore = "needs root"]
 fn another_users_file_is_refused_and_not_read_as_root() {
     let (data, checked, _elsewhere) = planted();
     let file = data.path().join("release.json");

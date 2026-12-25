@@ -6,7 +6,7 @@ use bw_private::{
     lets_others_write_list, trusted_sids,
 };
 
-/// A-160 Q5: a link above the data folder whose owner could re-point it.
+/// A link above the data folder whose owner could re-point it.
 #[test]
 fn a_windows_link_above_the_folder_may_be_the_users_systems_or_administrators_alone() {
     const ME: &str = "S-1-5-21-1004336348-1177238915-682003330-1001";

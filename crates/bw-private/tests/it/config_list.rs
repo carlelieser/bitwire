@@ -1,5 +1,5 @@
 //! Whether an access list lets someone not trusted change `config.toml`
-//! (A-167, #648): pure, so on every system.
+//! (#648): pure, so on every system.
 
 use bw_private::{AccessList, AclEntry, Principal, ROOT, list_lets_others_write};
 

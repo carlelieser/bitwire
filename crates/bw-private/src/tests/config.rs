@@ -1,5 +1,5 @@
 //! The settings file, `config.toml`, and Bitwire's own folder for it
-//! (A-167), on every system through the fake.
+//! on every system through the fake.
 
 use super::*;
 use crate::config::{ConfigFolder, ConfigPart, ConfigState, ensure_config_with};
@@ -29,8 +29,8 @@ fn a_settings_file_others_may_read_that_cannot_be_made_private_is_read_with_a_wa
     );
 }
 
-/// P-139: with no reason from the system, as when what it read back was
-/// still open, the warning has none.
+/// With no reason from the system, as when what it read back was still
+/// open, the warning has none.
 #[test]
 fn a_settings_file_still_open_once_repaired_is_read_with_a_warning_and_no_reason() {
     let (_dir, file) = config_file();
@@ -131,7 +131,6 @@ fn posix_list(named: (u16, u16, u32)) -> AccessList {
     AccessList::Posix(bytes)
 }
 
-/// The user's thing at `mode`, with the access list `list`.
 fn with_list(mode: u32, list: AccessList) -> Fake {
     let fake = Fake::with(mode);
     fake.has_extended.set(true);
@@ -212,7 +211,7 @@ fn a_named_entry_of_the_users_own_that_may_write_is_repaired_and_read() {
     );
 }
 
-/// `0660` in the user's own private group: its list decides (C4).
+/// `0660` in the user's own private group: its list decides.
 #[test]
 fn a_private_group_settings_file_is_repaired_or_refused_by_its_lists_entries() {
     let private = |list| Fake {
@@ -228,7 +227,7 @@ fn a_private_group_settings_file_is_repaired_or_refused_by_its_lists_entries() {
     );
 }
 
-/// The data folder's lists are always Bitwire's to remove (C5, #594).
+/// The data folder's lists are always Bitwire's to remove (#594).
 #[test]
 fn a_data_folder_with_a_named_user_who_may_write_is_still_repaired() {
     let (_dir, path) = existing();

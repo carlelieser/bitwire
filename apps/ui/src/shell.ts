@@ -19,7 +19,7 @@ export type ShellSettings = Pick<ClientSettings, "showSpeed" | "alwaysInDock" | 
 /** What in a window asked for the settings: the app's own menu (the palette) or `⌘,` / `Ctrl+,`. */
 export type SettingsTrigger = "menu" | "shortcut";
 
-/** What a picker gave: the path, or that its name, or the name of a folder above it, isn't valid text, which the shell never rewrites to fit (#617, P-146). */
+/** What a picker gave: the path, or that its name, or the name of a folder above it, isn't valid text, which the shell never rewrites to fit (#617). */
 export type Picked = { kind: "chosen"; path: string } | { kind: "not_unicode" };
 
 /** Asks for a folder, starting in `current`; `null` when cancelled. */
@@ -55,21 +55,18 @@ export interface Shell {
   openNotificationSettings(): Promise<void>;
   /** Opens the settings window, at `section` when given, saying what asked; rejects with the reason when it can't. */
   openSettings(section: string | undefined, trigger: SettingsTrigger): Promise<void>;
-  /** The settings window, already open, was asked to show a section. */
   onShowSection(listener: (section: string) => void): () => void;
   /** Brings the main window forward and has it run the welcome flow again; rejects with the reason when it can't. Absent where no desktop shell runs the flow (FEATURES F-5.4). */
   runSetupAgain?(): Promise<void>;
-  /** The main window was asked to run the welcome flow again. */
   onRunSetup?(listener: () => void): () => void;
   /** The main window refused to run the flow, as Start failed shows there; the settings window says so. */
   refuseSetup?(): void;
   onSetupRefused?(listener: () => void): () => void;
-  /** The main window shows the welcome flow (`true`) or no longer does. While it does, the shell keeps what the tray and the menu ask for, such as Settings or the add dialog, and carries it out when the flow ends (P-103). */
+  /** While the welcome flow shows (`true`), the shell holds what the tray and menu ask for, such as Settings or the add dialog, until the flow ends. */
   setupState(open: boolean): void;
   chooseFolder: FolderPicker;
   /** Asks for a plugin package (`.bwx`) to install; `null` when cancelled. */
   choosePluginPackage(): Promise<Picked | null>;
-  /** Tells every window that client settings changed. */
   announceClientSettings(): void;
   onClientSettings(listener: () => void): () => void;
   /** Applies the client settings only the shell can: menu bar and Dock. */
@@ -80,25 +77,21 @@ export interface Shell {
   revealJobFile(id: string): Promise<void>;
   /** Opens an `http` or `https` address in the default browser; the shell refuses any other, with the reason. */
   openWebLink(url: string): Promise<void>;
-  /** Whether the desktop shows tray icons. */
   hasTray(): Promise<boolean>;
   /** Something outside the window asked for the add dialog: the tray menu, or links dropped on the Dock icon. */
   onAddDownload(listener: () => void): () => void;
   /** The text waiting for the add dialog in this window; nothing is waiting afterwards. */
   takeAddText(): Promise<AddText>;
-  /** Closes the add dialog's own window. */
   closeAddWindow(): Promise<void>;
   /** Files a start was given on another host, which Bitwire didn't open, by each file's own name, taken only while this window is shown: those waiting as it starts or is shown, then each the shell sends. */
   onStartRefused(listener: (names: string[]) => void): () => void;
-  /** Lists of links with no link in them, which a start or a drop on the Dock icon gave and Bitwire didn't open the add dialog for, by each file's own name, taken as `onStartRefused`'s are. */
+  /** Files given at a start or Dock drop that held no link, by file name; taken as `onStartRefused`'s are. */
   onStartEmpty(listener: (names: string[]) => void): () => void;
-  /** Lists of links whose every link names a file not on this computer's own drives, which a start or a drop on the Dock icon gave and Bitwire didn't open the add dialog for (P-149), by each file's own name, taken as `onStartRefused`'s are. */
+  /** Files given at a start or Dock drop whose links all name files off this computer's drives, by file name; taken as `onStartRefused`'s are. */
   onStartElsewhere(listener: (names: string[]) => void): () => void;
-  /** How many files of each start, second start or drop on the Dock icon had a path that isn't valid text, which Bitwire didn't open (P-151): one count per start or drop, never a path, taken as `onStartRefused`'s are. */
+  /** One count per start or Dock drop of files whose path isn't valid text; never a path. Taken as `onStartRefused`'s are. */
   onStartNotUnicode(listener: (counts: number[]) => void): () => void;
-  /** Closes the speed limit window, which the tray's **Custom…** opens. */
   closeLimitWindow(): Promise<void>;
-  /** The tray menu asked to see a job. */
   onShowJob(listener: (id: string) => void): () => void;
   /** A notification asked to see jobs, now or before this window started. */
   onShowJobs(listener: (ids: string[]) => void): () => void;
@@ -108,7 +101,6 @@ export interface Shell {
   viewShown(key: string): void;
   /** The actions plugins place in the tray, which the shell lists under **Plugins** while the engine is connected; it checks them again, and answers with the tokens of those it kept. */
   setTrayPlugins(groups: TrayGroup[]): Promise<string[]>;
-  /** The tray's **Plugins** menu chose the action with this token. */
   onTrayPluginAction(listener: (token: string) => void): () => void;
   updateStatus(): Promise<UpdateStatus>;
   onUpdateStatus(listener: (status: UpdateStatus) => void): () => void;
@@ -120,7 +112,6 @@ export interface Shell {
   revealDataFolder(): Promise<void>;
   /** Sets the refused `config.toml` aside and starts the engine without it, unless the shell's state is no longer the failed start of `seenGeneration`; rejects with why it could not start. */
   startWithDefaultSettings(seenGeneration: number): Promise<DefaultStart>;
-  /** Shows a file that `startWithDefaultSettings` set aside in the file manager. */
   revealSetAsideSettings(name: string): Promise<void>;
   /** The `config.toml` in the data folder that the engine no longer reads, if any. */
   leftOverSettings(): Promise<LeftOver | null>;

@@ -13,7 +13,6 @@ export interface CategoryFieldProps {
   items: readonly CategoryItem[] | undefined;
   /** Why the categories could not be read, as the engine put it; the field words it. */
   failure?: string | undefined;
-  /** A category's id, or `AUTOMATIC`. */
   value: string;
   /** The category the rules pick now; none when it is not known. */
   automatic: string | undefined;

@@ -59,7 +59,6 @@ export function createLimitForm(deps: LimitFormDeps) {
     entry,
     refusal,
     isBusy,
-    /** Whether Set limit can be chosen. */
     canSubmit: () => entry().kind === "rate" && !isBusy(),
     setAmount: (text: string) => edit(() => setAmount(text)),
     setUnit: (next: RateUnit) => edit(() => setUnit(next)),

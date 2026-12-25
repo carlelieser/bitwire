@@ -1,13 +1,12 @@
-//! The shared walk (A-160): the links and folders on a path, checked
+//! The shared walk: the links and folders on a path, checked
 //! before anything is made under it and again once the folder is there.
 
 use std::path::{Path, PathBuf};
 
 use crate::{Maker, Owner, Refusal, Verdict, decide};
 
-/// The shared walk's first half, before anything is made or used (A-160):
-/// no link of another user's above `path`, and the folders already above
-/// it closed to others, so nothing is made under one others could change.
+/// First half, before anything is made: so nothing is made under a link or
+/// folder others could change.
 pub(crate) fn walk_before(maker: &impl Maker, path: &Path) -> Result<(), Refusal> {
     refuse_foreign_links_above(maker, path)?;
     if let Some(above) = path.ancestors().skip(1).find(|above| above.is_dir()) {
@@ -16,10 +15,9 @@ pub(crate) fn walk_before(maker: &impl Maker, path: &Path) -> Result<(), Refusal
     Ok(())
 }
 
-/// The shared walk's second half, once the folder is there: the links above
-/// again (one may have been planted at a folder made meanwhile), the link
-/// `path` ends in, then the resolved folder, the folder above it, and what
-/// the folder reads as. Its resolved path, and the verdict on it.
+/// Second half, once the folder is there. The links above are checked again
+/// as one may have been planted at a folder made meanwhile. Returns the
+/// resolved path and the verdict.
 pub(crate) fn walk_after<M: Maker>(
     maker: &M,
     path: &Path,
@@ -35,8 +33,7 @@ pub(crate) fn walk_after<M: Maker>(
     Ok((path, decide(found)))
 }
 
-/// Refused, naming the link, when a link on `path`, above its last part,
-/// is neither the user's nor the system's: its owner could re-point it.
+/// A link owned by anyone else could be re-pointed by them.
 fn refuse_foreign_links_above(maker: &impl Maker, path: &Path) -> Result<(), Refusal> {
     for (depth, above) in path.ancestors().enumerate().skip(1) {
         if !maker.is_trusted_link(above).map_err(Refusal::NotPrivate)? {
@@ -47,8 +44,6 @@ fn refuse_foreign_links_above(maker: &impl Maker, path: &Path) -> Result<(), Ref
     Ok(())
 }
 
-/// Refused when `path` ends in a link of another user's, or in one with no
-/// owner; any other link, or none, passes.
 fn refuse_foreign_link(maker: &impl Maker, path: &Path) -> Result<(), Refusal> {
     match maker.link_owner(path).map_err(Refusal::NotPrivate)? {
         None | Some(Owner::User) => Ok(()),
@@ -57,8 +52,7 @@ fn refuse_foreign_link(maker: &impl Maker, path: &Path) -> Result<(), Refusal> {
     }
 }
 
-/// Refused when `folder`, or a folder above it, lets others replace what
-/// it holds; `folder` is resolved first, as the folder is.
+/// `folder` is resolved first.
 pub(crate) fn is_safe_from(maker: &impl Maker, folder: &Path) -> Result<(), Refusal> {
     let folder = std::fs::canonicalize(folder).map_err(Refusal::NotPrivate)?;
     if maker.is_safe_from(&folder).map_err(Refusal::NotPrivate)? {

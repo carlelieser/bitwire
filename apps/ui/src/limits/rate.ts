@@ -18,7 +18,6 @@ const MULTIPLIERS: Readonly<Record<string, number>> = {
   gib: 1_073_741_824,
 };
 
-/** A number with a unit alone when it has one, then the optional `/s` or `ps`. */
 const RATE = /^(\d+(?:\.\d+)?|\.\d+)\s*([a-z]*?)\s*(?:\/s|ps)?$/;
 
 /** A bare number is in MB/s, as in the palette's `limit 5`. */
@@ -43,7 +42,6 @@ export function parseRate(text: string): number | null | undefined {
   return Math.round(Number(match[1]) * multiplier);
 }
 
-/** A number alone, which takes the unit beside it; anything else carries its own, as `500k` does. */
 const AMOUNT = /^(\d+(\.\d+)?|\.\d+)$/;
 
 /** `parseRate` of what a number field and its unit select hold: a number alone takes the select's unit, one typed with a unit of its own keeps it. */
@@ -52,7 +50,6 @@ export function parseTypedRate(amount: string, unit: "KB" | "MB"): number | null
   return parseRate(AMOUNT.test(typed) ? `${typed}${unit}` : typed);
 }
 
-/** Whether the text is a number alone, with no unit of its own. */
 export function isBareAmount(text: string): boolean {
   return AMOUNT.test(text.trim());
 }
@@ -63,7 +60,6 @@ const UNITS: readonly (readonly [string, number])[] = [
   ["KB/s", 1_000],
 ];
 
-/** One decimal, with none shown for a whole number: "5", "1.5". */
 function oneDecimal(value: number): string {
   return String(Math.round(value * 10) / 10);
 }

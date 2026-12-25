@@ -15,7 +15,6 @@ export interface Item {
   label: string;
   /** The label with its values apart, when it names another party's text: shown in its place, while `label` is what a query matches. */
   words?: Words;
-  /** A shortcut, shown right-aligned. */
   hint?: string;
   /** The group whose icon the row shows, when not its own: a typed command is `Top` but still a command. */
   iconOf?: GroupName;
@@ -32,13 +31,10 @@ export interface Sources {
   selection: readonly Item[];
   goTo: readonly Item[];
   commands: readonly Item[];
-  /** Plugins' global actions with placement `palette`, each prefixed by its plugin's name. */
   pluginActions?: readonly Item[];
   /** Up to five jobs the engine finds for the query, read when the text changes; none while the engine can't be asked or refuses. */
   findDownloads: (query: string) => Promise<Item[]>;
-  /** The note that stands in the Downloads group's place while the engine is away. */
   downloadsAway?: Item;
-  /** The item that adds a link the person typed. */
   addLink: (url: string) => Item;
   /** The item that sets the limit the person typed, `null` for none; absent while the engine can't be asked. */
   speedLimit: (bytesPerSecond: number | null) => Item | undefined;

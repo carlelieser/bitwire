@@ -16,11 +16,9 @@ export interface CategoryItem {
 }
 
 export interface LiveCategories {
-  /** The built-in categories in the order the setting holds them, then the person's in theirs. */
   items: readonly CategoryItem[];
   /** `false` until the settings have been read: the items are then the built-in ones with Bitwire's wording. */
   isLoaded: boolean;
-  /** `storage.sort_by_category`. */
   isSorting: boolean;
   /** `storage.default_dir`, where a category without a folder of its own gets one. */
   downloadFolder: string;
@@ -28,7 +26,6 @@ export interface LiveCategories {
   failure?: string | undefined;
 }
 
-/** The settings the list is made of. */
 export type CategorySettingsView = Pick<SettingsView, "categories.builtin" | "categories.user" | "storage.sort_by_category" | "storage.default_dir">;
 
 /** The built-in categories as F-3.3's table words them; what shows before the settings are read. */
@@ -40,12 +37,10 @@ function itemOf(isBuiltin: boolean): (setting: CategorySetting) => CategoryItem 
 
 export const FALLBACK_CATEGORIES: LiveCategories = { items: itemsOf(DEFAULT_BUILTIN, []), isLoaded: false, isSorting: false, downloadFolder: "" };
 
-/** The categories as a window lists them: the built-in ones in their order, then the person's. */
 export function itemsOf(builtin: readonly CategorySetting[], user: readonly CategorySetting[]): CategoryItem[] {
   return [...builtin.map(itemOf(true)), ...user.map(itemOf(false))];
 }
 
-/** The categories the settings hold, and how downloads are sorted into folders. */
 export function categoriesOf(settings: CategorySettingsView): LiveCategories {
   return {
     items: itemsOf(settings["categories.builtin"], settings["categories.user"]),

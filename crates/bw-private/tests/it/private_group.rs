@@ -1,5 +1,5 @@
 //! The user's-private-group acceptance of a folder above the data folder,
-//! with its access list (A-167, #566), and of the data folder itself,
+//! with its access list (#566), and of the data folder itself,
 //! whose lists are Bitwire's to remove (#594): pure, so on every system.
 
 use bw_private::{

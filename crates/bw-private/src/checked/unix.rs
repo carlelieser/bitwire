@@ -25,24 +25,20 @@ const AS_ITSELF: OFlags = OFlags::NOFOLLOW.union(OFlags::NONBLOCK).union(OFlags:
 #[derive(Debug)]
 pub(super) struct Handle {
     folder: File,
-    /// The path it was checked by, which errors name in full (P-73).
+    /// Errors name it in full.
     path: PathBuf,
     scope: Scope,
 }
 
-/// What a handle's folder is checked as.
 #[derive(Clone, Copy, Debug)]
 enum Scope {
-    /// The data folder itself, by the rule of the engine's start, which
-    /// removes its lists (A-167, #594).
+    /// The engine's start removes its lists (#594).
     DataFolder,
-    /// A folder in it, by its mode as the system shows it: with a list, its
-    /// group never passes as the user's private group.
+    /// With a list, its group never passes as the user's private group.
     Inside,
 }
 
 impl Handle {
-    /// The path it was checked by.
     pub(super) fn path(&self) -> &Path {
         &self.path
     }
@@ -65,9 +61,8 @@ impl Handle {
         self.adopt(name, false)
     }
 
-    /// The folder `name`, once it reads, without a link followed, as a
-    /// folder of the user's, and this folder still passes; given back what
-    /// the umask took from its owner when this call made it (A-160 Q5).
+    /// When this call made the folder, it gets back what the umask took from
+    /// its owner.
     fn adopt(&self, name: &str, is_made: bool) -> io::Result<Self> {
         self.refuse_unless(name, FileType::Directory)?;
         is_own_folder(&self.folder, &self.path, self.scope)?;
@@ -122,8 +117,6 @@ impl Handle {
         Ok(unlinkat(&self.folder, name, AtFlags::REMOVEDIR)?)
     }
 
-    /// Refused unless `name`, read without a link followed, is a `kind` of
-    /// the user's.
     fn refuse_unless(&self, name: &str, kind: FileType) -> io::Result<()> {
         let stat = statat(&self.folder, name, AtFlags::SYMLINK_NOFOLLOW)?;
         let is_kind = FileType::from_raw_mode(stat.st_mode) == kind;
@@ -145,16 +138,12 @@ impl Handle {
     }
 }
 
-/// The folder `opened`, at `path`, when it passes [`is_own_folder`] as
-/// `scope`.
 fn own_folder(opened: OwnedFd, path: PathBuf, scope: Scope) -> io::Result<Handle> {
     let folder = File::from(opened);
     is_own_folder(&folder, &path, scope)?;
     Ok(Handle { folder, path, scope })
 }
 
-/// Refused unless `folder` is a folder of the user's that nobody else may
-/// write in, as `scope` reads it.
 fn is_own_folder(folder: &File, path: &Path, scope: Scope) -> io::Result<()> {
     let metadata = folder.metadata()?;
     let is_own = metadata.is_dir() && reported::uid(path, metadata.uid()) == effective_uid();
@@ -172,7 +161,6 @@ fn lets_others_write(path: &Path, metadata: &Metadata, scope: Scope) -> io::Resu
     })
 }
 
-/// The file `opened`, when it is a file of the user's.
 fn own_file(opened: OwnedFd, path: &Path) -> io::Result<File> {
     let file = File::from(opened);
     let metadata = file.metadata()?;
@@ -206,8 +194,7 @@ mod tests {
 
     use super::*;
 
-    /// Another user's file can be had only as root; the rule is the same
-    /// for every kind of thing asked for (K1).
+    /// Another user's file can be had only as root, for every kind of thing.
     #[test]
     fn only_the_users_own_thing_of_the_kind_asked_for_is_theirs() {
         assert!(is_users(true, 501, 501));
@@ -215,8 +202,8 @@ mod tests {
         assert!(!is_users(false, 501, 501), "a pipe, a device or a link");
     }
 
-    /// The step between the walk and the first write, reached after a
-    /// link was swapped in for the folder `mkdirat` just made (A-160 Q5).
+    /// A link swapped in for the folder `mkdirat` just made is caught between
+    /// the walk and the first write.
     #[test]
     fn a_link_swapped_in_for_a_folder_just_made_is_refused_before_any_write() {
         let data = tempfile::tempdir().expect("data folder");

@@ -29,7 +29,6 @@ function builtinForType(mediaType: string): string | undefined {
   return TYPES.find((type) => type.patterns.some(matches))?.id;
 }
 
-/** The categories in the order the rules try them: the person's, then the built-in ones. */
 function inMatchOrder(items: readonly CategoryItem[]): CategoryItem[] {
   return [...items.filter((item) => !item.isBuiltin), ...items.filter((item) => item.isBuiltin)];
 }
@@ -49,7 +48,6 @@ export function categoryName(id: string, items: readonly CategoryItem[]): string
   return inMatchOrder(items).find((category) => category.id === id)?.name ?? BUILTIN_NAMES.get(id) ?? id;
 }
 
-/** Every category to choose from, by the settings' names: the built-in ones in their order, then the person's. */
 export function categoryChoices(items: readonly CategoryItem[]): { id: string; name: string }[] {
   return items.map(({ id, name }) => ({ id, name }));
 }

@@ -39,15 +39,13 @@ export interface AppProps {
   transport: EngineTransport;
   shell: Shell;
   client: ClientSettingsStore;
-  /** Plugins the window is given as they are. */
   plugins?: PluginGateway | undefined;
-  /** The gateway for the methods `api.hello` listed (A-103); without either, the window shows no plugins. */
+  /** The gateway for the methods `api.hello` listed; without either, the window shows no plugins. */
   pluginsFor?: PluginsFor | undefined;
   /** When delayed reads run; the browser's timers unless a test moves time by hand. */
   scheduler?: Scheduler;
 }
 
-/** The window draws at once; the engine connection fills in (FEATURES §5). */
 export function App(props: AppProps) {
   const engine = createConnection(props.transport);
   const settings = createEngineSettings(new EngineApi(props.transport), props.transport, engine.isConnected);
@@ -61,9 +59,9 @@ export function App(props: AppProps) {
   /** Made here, not in `FirstScreen`, so a request held during the flow survives Start failed and Restart. */
   const shell = replayEarlyRequests(props.shell, welcome.gate);
   const cover: Cover = { isOn: engine.isFailed, restarts: engine.restarts };
-  /** Whether the window's content has been made: Start failed covers it from then on and does not take it down, so a restart brings back what the person was doing (P-159). */
+  /** Whether the window's content has been made: Start failed covers it from then on and does not take it down, so a restart brings back what the person was doing. */
   const isMade = createMemo<boolean>((was) => was || !engine.isFailed(), false);
-  /** The toasts of an action of unknown outcome that Start failed found showing show again once, when the window returns (P-163). */
+  /** The toasts of an action of unknown outcome that Start failed found showing show again once, when the window returns. */
   createEffect(on(engine.isFailed, (isFailed) => isFailed && toasts.shelve(), { defer: true }));
   createEffect(on(engine.restarts, () => toasts.unshelve(), { defer: true }));
   return (
@@ -102,7 +100,6 @@ interface FirstScreenProps extends AppProps {
   memory: WindowMemory;
 }
 
-/** Before the main window's content, the welcome flow, when the data folder has not been set up (FEATURES F-5.1). */
 function FirstScreen(props: FirstScreenProps) {
   const { isAfterFlow, landing } = followFlowEnd(props.welcome);
   const listed = createListedMethods(props.engine.connection);

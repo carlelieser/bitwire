@@ -15,7 +15,6 @@ export interface CategoryPlace {
   entry?: number;
 }
 
-/** Where a refused category was given; `undefined` when the refusal is not about a category. */
 export function categoryPlace(error: unknown): CategoryPlace | undefined {
   const data = engineData(error);
   if (data?.field !== "category") {

@@ -9,7 +9,7 @@ const OTHER: u32 = 1001;
 const STAFF: u32 = 20;
 
 /// A named user's POSIX entry sets the group bits through the mask, so
-/// the group that seems the user's own may stand for another user (A-167).
+/// the group that seems the user's own may stand for another user.
 #[test]
 fn a_private_group_with_an_extended_access_list_is_not_accepted_as_private() {
     let listed = UnixFolder {
