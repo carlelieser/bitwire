@@ -109,7 +109,7 @@ impl Jobs {
             None
         };
         for warning in marks.warnings().into_iter().chain(rebuilt) {
-            let _ = self.warnings.send(warning);
+            self.warnings.send(warning);
         }
         Ok(stored)
     }

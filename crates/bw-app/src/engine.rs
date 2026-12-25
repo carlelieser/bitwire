@@ -26,6 +26,7 @@ use crate::removals::Removals;
 use crate::settings::{Layers, LiveSettings};
 use crate::startup::{default_queue, regain_unknown, requeue_interrupted};
 use crate::torrent::Announcing;
+use crate::warnings::Warnings;
 use crate::{AppError, Ports, Settings};
 use crate::{limits, link_logins, retention, schedule};
 
@@ -118,7 +119,7 @@ pub(crate) struct Core {
     /// Sent as each job's run starts and once it has ended.
     pub(crate) activity: watch::Sender<()>,
     /// Lines for the engine's log, sent as they happen.
-    pub(crate) warnings: broadcast::Sender<String>,
+    pub(crate) warnings: Arc<Warnings>,
 }
 
 /// The running engine. Cloning shares it.
@@ -131,7 +132,7 @@ pub struct Engine {
 impl Core {
     fn new(shared: Shared, kick: mpsc::UnboundedSender<()>) -> Self {
         Self {
-            warnings: shared.jobs.warnings.clone(),
+            warnings: Arc::clone(&shared.jobs.warnings),
             shared,
             running: Mutex::new(BTreeMap::new()),
             kick,
@@ -182,7 +183,7 @@ impl Engine {
         };
         let core = Arc::new(Core::new(shared, kick));
         let warnings = started.warnings.into_iter();
-        warnings.for_each(|warning| drop(core.warnings.send(warning)));
+        warnings.for_each(|warning| core.warnings.send(warning));
         run_beside(&core, kicks, default_queue);
         core.kick();
         Ok(Self { core, default_queue })
@@ -193,20 +194,12 @@ impl Engine {
     /// engine was created, up to the last `WARNINGS_KEPT`; a later call
     /// holds the lines from then on.
     pub fn warnings(&self) -> broadcast::Receiver<String> {
-        let first = self
-            .core
-            .shared
-            .jobs
-            .first_warnings
-            .lock()
-            .expect("first warnings lock")
-            .take();
-        first.unwrap_or_else(|| self.core.warnings.subscribe())
+        self.core.warnings.receiver()
     }
 
     /// Writes `warning` to the engine's log; with no writer listening, it is lost.
     pub(crate) fn warn(&self, warning: String) {
-        let _ = self.core.warnings.send(warning);
+        self.core.warnings.send(warning);
     }
 
     /// Whether a verifier computes `algorithm`, so checksums in it are enforced.

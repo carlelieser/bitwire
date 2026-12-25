@@ -82,7 +82,7 @@ impl Jobs {
         }
         let held = self.state.highest_completion().await?.unwrap_or(0);
         let highest = held.max(self.belief().await?.highest_place());
-        let _ = self.warnings.send(format!(
+        self.warnings.send(format!(
             "{COMPLETIONS_SETTING} does not hold a count; the completion order goes on after the highest place a job holds or the clock belief notes"
         ));
         Ok(highest)

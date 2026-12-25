@@ -68,7 +68,7 @@ impl Engine {
             return Ok(BTreeMap::new());
         };
         let Ok(entries) = serde_json::from_str::<BTreeMap<String, Entry>>(&stored) else {
-            let _ = jobs.warnings.send(format!(
+            jobs.warnings.send(format!(
                 "{CONNECTED_SETTING} is not a list of browsers and their connections; no browser counts as connected until one connects again"
             ));
             return Ok(BTreeMap::new());

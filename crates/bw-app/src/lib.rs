@@ -69,6 +69,7 @@ mod untouched;
 mod verify;
 mod version;
 pub mod views;
+mod warnings;
 mod whole;
 mod written;
 
