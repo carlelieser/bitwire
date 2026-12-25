@@ -24,6 +24,7 @@ impl Shown {
     }
 }
 
+/// The texts cut for showing, with the marks the cutting left.
 struct Texts {
     input: String,
     directory: Option<String>,
@@ -32,22 +33,28 @@ struct Texts {
     paused_reason: Option<PausedReason>,
     error: Option<JobErrorView>,
     last_error: Option<JobErrorView>,
+    shown: Shown,
 }
 
 impl Texts {
-    fn of(job: &JobRecord, shown: &mut Shown) -> Self {
-        let (paused_reason, error) = reason(job, shown);
+    fn of(job: &JobRecord) -> Self {
+        let mut shown = Shown::default();
+        let (paused_reason, error) = reason(job, &mut shown);
         Self {
-            last_error: JobErrorView::retried_shown(job, shown),
+            last_error: JobErrorView::retried_shown(job, &mut shown),
             input: shown.text(JobText::Input, &job.input.to_string()),
             directory: job
                 .directory
                 .as_ref()
                 .map(|folder| shown.text(JobText::Directory, &folder.display().to_string())),
             mime: job.mime.as_ref().map(|mime| shown.given(JobText::Mime, mime)),
-            disk_full: job.disk_full.as_ref().map(|full| DiskFullView::new(full, shown)),
+            disk_full: job
+                .disk_full
+                .as_ref()
+                .map(|full| DiskFullView::new(full, &mut shown)),
             paused_reason,
             error,
+            shown,
         }
     }
 }
@@ -118,8 +125,7 @@ fn checksum_views(job: &JobRecord, is_supported: impl Fn(&Algorithm) -> bool) ->
 
 impl JobView {
     pub fn new(job: &JobRecord, is_supported: impl Fn(&Algorithm) -> bool) -> Self {
-        let mut shown = Shown::default();
-        let texts = Texts::of(job, &mut shown);
+        let texts = Texts::of(job);
         Self {
             id: job.id.to_string(),
             queue: job.queue.to_string(),
@@ -157,7 +163,7 @@ impl JobView {
             host_connection_limit: None,
             log: None,
             id_prefix_length: None,
-            cut: shown.cut,
+            cut: texts.shown.cut,
         }
     }
 }

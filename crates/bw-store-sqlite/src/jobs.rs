@@ -6,7 +6,7 @@ use bw_core::ids::{JobId, QueueId};
 use bw_core::job::JobErrorKind;
 use bw_core::locator::Locator;
 use bw_core::ports::{AuthChallenge, FailureDetail, JobRecord};
-use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use rusqlite::{Connection, OptionalExtension, ToSql, Transaction, params};
 
 use crate::checksums;
 use crate::codec::{encode_locator, encode_options, encode_state, to_sql_int};
@@ -64,7 +64,6 @@ pub fn put(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<u
 }
 
 fn put_with(transaction: &Transaction<'_>, sql: &str, job: &JobRecord) -> rusqlite::Result<usize> {
-    let mut statement = transaction.prepare_cached(sql)?;
     let columns = params![
         job.id.to_string(),
         job.queue.to_string(),
@@ -82,10 +81,7 @@ fn put_with(transaction: &Transaction<'_>, sql: &str, job: &JobRecord) -> rusqli
         job.has_ranges,
         job.started_at.map(|at| at.0),
         to_sql_int(job.elapsed_seconds),
-        job.disk_full
-            .as_ref()
-            .and_then(|full| full.volume.as_ref())
-            .map(Label::as_str),
+        disk_full_volume(job),
         needed_bytes(job),
         job.retry_at.map(|at| at.0),
         job.mismatch_restarts,
@@ -104,11 +100,25 @@ fn put_with(transaction: &Transaction<'_>, sql: &str, job: &JobRecord) -> rusqli
         job.disk_full.as_ref().is_some_and(|full| full.is_data_folder),
         job.is_private_download,
     ];
+    written(transaction, sql, columns)
+}
+
+/// A statement binds as many of a job's columns as it takes, so the UPDATE
+/// that leaves the insert's own columns alone binds a prefix of the same list.
+fn written(transaction: &Transaction<'_>, sql: &str, columns: &[&dyn ToSql]) -> rusqlite::Result<usize> {
+    let mut statement = transaction.prepare_cached(sql)?;
     let count = statement.parameter_count();
     let taken = columns
         .get(..count)
         .ok_or(rusqlite::Error::InvalidParameterCount(count, columns.len()))?;
     statement.execute(taken)
+}
+
+fn disk_full_volume(job: &JobRecord) -> Option<&str> {
+    job.disk_full
+        .as_ref()
+        .and_then(|full| full.volume.as_ref())
+        .map(Label::as_str)
 }
 
 fn encode_challenge(challenge: &AuthChallenge) -> String {
