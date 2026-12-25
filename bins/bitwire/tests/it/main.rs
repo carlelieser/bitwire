@@ -14,6 +14,7 @@ mod add_full;
 mod add_real;
 #[cfg(unix)]
 mod add_timeout;
+mod completions;
 #[cfg(unix)]
 mod config_bad_reply;
 mod config_change;

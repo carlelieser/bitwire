@@ -91,6 +91,11 @@ pub enum Command {
         #[command(subcommand)]
         command: ConfigCommand,
     },
+    /// Print the shell completion script
+    #[command(
+        after_help = "Examples:\n  bitwire completions zsh > ~/.zfunc/_bitwire\n  bitwire completions bash > ~/.local/share/bash-completion/completions/bitwire"
+    )]
+    Completions(CompletionsArgs),
 }
 
 #[derive(Debug, Subcommand)]
@@ -230,4 +235,20 @@ pub struct LimitArgs {
     /// Show or set this queue's limit, by name
     #[arg(long, value_name = "NAME")]
     pub queue: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct CompletionsArgs {
+    /// The shell to complete in
+    #[arg(value_enum)]
+    pub shell: ShellName,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum ShellName {
+    Bash,
+    Zsh,
+    Fish,
+    #[value(name = "powershell")]
+    PowerShell,
 }

@@ -71,7 +71,7 @@ Job data the API doesn't report, which the detail pane needs:
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| The CLI's commands other than `config`, `ls`, `show`, `pause`, `resume`, `retry`, `rm`, `mv`, and `limit` (F-5.2): `add`, `get`, `watch`, `queue`, `engine`, `integrate`, and `completions` | CLI, ROADMAP v0.1 phase 4 | MVP |
+| The CLI's commands other than `config`, `ls`, `show`, `pause`, `resume`, `retry`, `rm`, `mv`, `limit`, and `completions` (F-5.2): `add`, `get`, `watch`, `queue`, `engine`, and `integrate` | CLI, ROADMAP v0.1 phase 4 | MVP |
 | `--private` (F-7.3), with `[private]` in `add` and `ls`, "Private: yes" in `show` and `isPrivate` in JSON; and capture accepting `private` | The CLI's `add` (A-95 slice 3) | MVP |
 
 ## Settings

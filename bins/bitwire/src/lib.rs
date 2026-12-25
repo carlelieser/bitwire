@@ -1,6 +1,7 @@
 mod add;
 mod cli;
 mod clock;
+mod completions;
 mod config;
 mod confirm;
 mod connect;
@@ -107,6 +108,7 @@ async fn execute(
         Command::Rm(args) => jobs::rm::run(args, ctx, console).await,
         Command::Mv(args) => jobs::mv::run(args, ctx).await,
         Command::Limit(args) => limit::run(args, ctx).await,
+        Command::Completions(args) => Ok(completions::run(args)),
     }
 }
 

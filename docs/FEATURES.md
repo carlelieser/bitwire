@@ -4177,7 +4177,7 @@ bitwire config set connections.per_job 12
   `engine restart`), `integrate`, and from
   v0.2 `rule`, `plugin` (including `plugin action` and `plugin run`), and
   `job answer`; plus `completions`.
-- Of these, `config`, `ls`, `show`, `pause`, `resume`, `retry`, `rm`, `mv`, and `limit` are built, and `add` without its duplicate question on a terminal and without `--name`, `--header`, `--user`, `--paused`, and `--private` (it asks no question: `--on-duplicate` decides, `skip` when left out); the others are not yet (see [TODO](TODO.md)): until they are, `bitwire` refuses them as unrecognized subcommands, exit `2`.
+- Of these, `config`, `ls`, `show`, `pause`, `resume`, `retry`, `rm`, `mv`, `limit`, and `completions` are built, and `add` without its duplicate question on a terminal and without `--name`, `--header`, `--user`, `--paused`, and `--private` (it asks no question: `--on-duplicate` decides, `skip` when left out); the others are not yet (see [TODO](TODO.md)): until they are, `bitwire` refuses them as unrecognized subcommands, exit `2`.
 - Exit codes: `0` success, `1` failure, `2` usage, `3` engine unavailable, `4` checksum mismatch, `130` interrupted.
 - Shell completions for bash, zsh, fish, PowerShell.
 
