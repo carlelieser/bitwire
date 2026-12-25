@@ -21,7 +21,10 @@ async function open(change: (shell: Shell) => Shell = (shell) => shell, scenario
   const calls: string[] = [];
   const made = createFakeShell({ desktop: scenario.desktop, leftOver: null, channel, addText: "", updateResult: scenario.updateResult, openSettings: () => undefined }, calls);
   const shell = change(made.shell);
-  render(() => <SettingsWindow transport={transport} shell={shell} client={createClientSettingsFor(shell)} />);
+  render(() => {
+    const client = createClientSettingsFor(shell);
+    return <SettingsWindow transport={transport} shell={shell} client={client} />;
+  });
   await settleReads();
   return calls;
 }

@@ -22,7 +22,10 @@ async function open() {
   const channel = new BroadcastChannel("section-order");
   channels.push(channel);
   const { shell } = createFakeShell({ desktop: scenario.desktop, leftOver: scenario.leftOver, channel, addText: "", updateResult: scenario.updateResult, openSettings: () => undefined }, []);
-  render(() => <SettingsWindow transport={transport} shell={shell} client={createClientSettingsFor(shell)} />);
+  render(() => {
+    const client = createClientSettingsFor(shell);
+    return <SettingsWindow transport={transport} shell={shell} client={client} />;
+  });
   return within(await screen.findByRole("navigation", { name: "Settings sections" }));
 }
 

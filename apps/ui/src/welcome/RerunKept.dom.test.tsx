@@ -155,7 +155,10 @@ describe("Settings, open behind the flow run again", () => {
     const { engine, runSetup } = await mountMainWindow(RERUN);
     const settingsTransport = new FakeTransport(engine, RERUN.connection);
     const { shell } = createFakeShell({ desktop: RERUN.desktop, leftOver: null, channel: { postMessage: () => undefined, addEventListener: () => undefined, removeEventListener: () => undefined }, addText: "", updateResult: RERUN.updateResult, openSettings: () => undefined }, []);
-    const settings = render(() => <SettingsWindow transport={settingsTransport} shell={shell} client={createClientSettingsFor(shell)} />);
+    const settings = render(() => {
+      const client = createClientSettingsFor(shell);
+      return <SettingsWindow transport={settingsTransport} shell={shell} client={client} />;
+    });
     await settleReads();
     runSetup();
     await settleReads();
