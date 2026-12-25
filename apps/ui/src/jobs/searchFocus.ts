@@ -40,6 +40,8 @@ export function createSearchFocus(table: JobTable, chosen: SelectedJobs, search:
     attachField: (element: HTMLInputElement) => ((field = element), element.addEventListener("blur", () => setWaiting(false))),
     attachGrid: (element: HTMLDivElement) => (grid = element),
     focusField: () => field?.focus(),
+    /** The grid holds the focus for its focused row, so this is the row, or the list when it has none. */
+    focusGrid: () => grid?.focus(),
     enterList: () => (search.phase() === "pending" ? setWaiting(true) : enter()),
   };
 }

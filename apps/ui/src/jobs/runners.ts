@@ -51,9 +51,13 @@ export function fileReader(reader: Pick<JobReader, "existing">, shell: Shell, qu
   };
 }
 
-/** Cancels the unfinished jobs and removes the finished ones as the person chose. */
+/**
+ * Cancels the unfinished jobs and removes the finished ones as the person chose. Answers why the engine refused the first call it refused, for the
+ * question to show; a call whose outcome is unknown shows its P-122 warning as a toast and is no refusal.
+ */
 export function removalRunner(api: EngineApi, queue: ToastQueue = toasts) {
-  return async (plan: RemovalPlan, checked: ReadonlySet<string>) => {
+  return async (plan: RemovalPlan, checked: ReadonlySet<string>): Promise<string | undefined> => {
+    let refusal: string | undefined;
     for (const { isFinished, params } of removalRequests(plan, checked)) {
       try {
         const result = await removeChunked(api, params);
@@ -70,9 +74,14 @@ export function removalRunner(api: EngineApi, queue: ToastQueue = toasts) {
         const count = params.ids?.length ?? 0;
         const what = count === 1 ? "the download" : `${count} downloads`;
         const unknown = failedActionToast(error, { done: "removed", ids: params.ids ?? [], nameOf: namesIn(plan) });
-        queue.show(unknown ?? { message: `Bitwire couldn't ${isFinished ? "remove" : "cancel"} ${what}: ${reasonOf(error)}` });
+        if (unknown === undefined) {
+          refusal ??= `Bitwire couldn't ${isFinished ? "remove" : "cancel"} ${what}: ${reasonOf(error)}`;
+        } else {
+          queue.show(unknown);
+        }
       }
     }
+    return refusal;
   };
 }
 

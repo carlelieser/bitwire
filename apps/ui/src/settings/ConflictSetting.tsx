@@ -5,6 +5,7 @@ import { createSignal, Show } from "solid-js";
 
 import { ConfirmDialog, Select } from "../components";
 import type { SettingsView } from "../engine/rpc.gen";
+import { message } from "../i18n";
 import type { EngineSettingsStore } from "./engine";
 import { Row } from "./Row";
 import { conflictChoices } from "./values";
@@ -12,6 +13,8 @@ import { conflictChoices } from "./values";
 type Policy = SettingsView["storage.conflict"];
 
 const KEY = "storage.conflict";
+/** The select, which the question gives the focus back to: what had the focus when it opened was a list item that is gone. */
+const TRIGGER_ID = `${KEY}-select`;
 
 export const OVERWRITE_NOTE = "Overwrite moves an existing file with the same name to the Trash when a download completes.";
 
@@ -26,7 +29,7 @@ export function ConflictSetting(props: { engine: EngineSettingsStore; label: str
   return (
     <Row label={props.label} messageId={`${KEY}-message`} problem={problem()} note={current() === "overwrite" ? OVERWRITE_NOTE : undefined} fixedBy={props.engine.fixedBy(KEY)}>
       <Show when={current()} fallback="—">
-        {(value) => <Select<Policy> label={props.label} value={value()} options={conflictChoices(value())} disabled={!props.engine.isEditable(KEY)} onChange={choose} />}
+        {(value) => <Select<Policy> id={TRIGGER_ID} label={props.label} value={value()} options={conflictChoices(value())} disabled={!props.engine.isEditable(KEY)} onChange={choose} />}
       </Show>
       <Show when={isAsking()}>
         <ConfirmDialog
@@ -34,8 +37,12 @@ export function ConflictSetting(props: { engine: EngineSettingsStore; label: str
           body={`${OVERWRITE_NOTE} This applies to every download you add, including suggested names, quick add, and clipboard adds.`}
           keep="Keep current setting"
           confirm="Use Overwrite"
+          busy={message("settings-overwriting")}
+          isHeld={true}
+          isFocusReturned={true}
+          opener={() => document.getElementById(TRIGGER_ID)}
           onClose={() => setAsking(false)}
-          onConfirm={() => void change("overwrite")}
+          onConfirm={() => props.engine.patch({ [KEY]: "overwrite" })}
         />
       </Show>
     </Row>

@@ -1,6 +1,8 @@
 import { render, screen, within } from "@solidjs/testing-library";
+import { createSignal, Show } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 
+import { unknownOutcome } from "../engine/errors";
 import { person } from "../testing/user";
 import { ConfirmDialog, type ConfirmDialogProps } from "./ConfirmDialog";
 
@@ -48,6 +50,73 @@ describe("a confirm dialog", () => {
     await user.click(screen.getByRole("button", { name: "Keep" }));
 
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a held confirm dialog whose answer never came (P-122)", () => {
+  const warn = { isHeld: true, unknownText: "It may or may not have been done." };
+  const alertOf = () => within(screen.getByRole("alertdialog")).getByRole("status");
+
+  it("says so as a warning in its own words, with the focus on the safe button, and takes the press again", async () => {
+    const onConfirm = vi.fn(async () => unknownOutcome());
+    const { onClose, user } = open({ ...warn, onConfirm });
+
+    await user.click(screen.getByRole("button", { name: "Remove" }));
+
+    expect(alertOf().textContent).toBe("It may or may not have been done.");
+    expect(alertOf().closest("[data-severity]")?.getAttribute("data-severity")).toBe("warning");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Keep" }));
+    expect(onClose).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Remove" }));
+    expect(onConfirm).toHaveBeenCalledTimes(2);
+  });
+
+  it("uses the engine's words for it when the dialog has none of its own", async () => {
+    open({ isHeld: true, onConfirm: async () => unknownOutcome() });
+
+    await person().click(screen.getByRole("button", { name: "Remove" }));
+
+    expect(alertOf().textContent).toBe(unknownOutcome());
+  });
+});
+
+describe("a held confirm dialog that closes with its opener gone", () => {
+  it("gives the focus to where the window's main region says, not to the page", async () => {
+    const opener = document.body.appendChild(document.createElement("button"));
+    opener.focus();
+    const [isOpen, setOpen] = createSignal(true);
+    const fallback = vi.fn();
+    render(() => (
+      <Show when={isOpen()}>
+        <ConfirmDialog title="Remove Fonts?" body="Two." keep="Keep" confirm="Remove" isHeld={true} isFocusReturned={true} fallbackFocus={fallback} onClose={() => setOpen(false)} onConfirm={async () => undefined} />
+      </Show>
+    ));
+    opener.remove();
+
+    await person().click(screen.getByRole("button", { name: "Remove" }));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(fallback).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives it back to the opener while the opener is there", async () => {
+    const opener = document.body.appendChild(document.createElement("button"));
+    opener.focus();
+    const [isOpen, setOpen] = createSignal(true);
+    const fallback = vi.fn();
+    render(() => (
+      <Show when={isOpen()}>
+        <ConfirmDialog title="Remove Fonts?" body="Two." keep="Keep" confirm="Remove" isHeld={true} isFocusReturned={true} fallbackFocus={fallback} onClose={() => setOpen(false)} onConfirm={async () => undefined} />
+      </Show>
+    ));
+
+    await person().click(screen.getByRole("button", { name: "Remove" }));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(document.activeElement).toBe(opener);
+    expect(fallback).not.toHaveBeenCalled();
+    opener.remove();
   });
 });
 

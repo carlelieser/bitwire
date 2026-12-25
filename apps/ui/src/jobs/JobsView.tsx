@@ -100,7 +100,7 @@ export function JobsView(props: JobsViewProps) {
       </ListAndDetails>
       <DropHint isOver={isDropOver} />
       <PaletteHost context={palette} />
-      <JobSheets api={api} transport={props.transport} shell={props.shell} dialogs={dialogs} adder={adder} queueNames={data.queueNames} onAdded={added} sizeBase={base} isMac={isMac} />
+      <JobSheets api={api} transport={props.transport} shell={props.shell} dialogs={dialogs} adder={adder} queueNames={data.queueNames} onAdded={added} sizeBase={base} isMac={isMac} focusList={focus.focusGrid} />
     </CategoriesProvider>
   );
 }
