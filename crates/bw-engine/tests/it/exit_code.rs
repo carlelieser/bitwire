@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use bw_core::exit;
 use bw_core::ports::{StateError, StateErrorKind};
-use bw_engine::StartError;
+use bw_engine::{EngineConfig, StartError};
 
 #[test]
 fn a_database_from_a_newer_engine_ends_with_its_own_code() {
@@ -25,7 +25,8 @@ fn other_refusals_keep_their_codes() {
 
     assert_eq!(corrupt.exit_code(), 1);
     assert_eq!(
-        StartError::AlreadyRunning(PathBuf::new()).exit_code(),
+        StartError::AlreadyRunning(EngineConfig::for_data_dir(PathBuf::from("data")).roots().data())
+            .exit_code(),
         exit::ALREADY_RUNNING
     );
     assert_eq!(

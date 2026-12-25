@@ -65,6 +65,15 @@ impl Refused {
             _ => Self::Engine,
         }
     }
+
+    /// As a log line names it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Store => "the state store",
+            Self::Disk => "the disk",
+            Self::Engine => "the engine",
+        }
+    }
 }
 
 /// A job a command skipped, and why.
@@ -160,7 +169,11 @@ where
                 let rest = &ids[index * size..];
                 let refused = Refused::of(&error);
                 // Only the kind: the message may name a file.
-                let warning = format!("{} jobs skipped: their batch failed ({refused:?})", rest.len());
+                let warning = format!(
+                    "{} jobs skipped: their batch failed ({})",
+                    rest.len(),
+                    refused.name()
+                );
                 let _ = batching.warnings.send(warning);
                 all.skip_failed(rest, refused);
                 break;

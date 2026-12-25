@@ -1,7 +1,8 @@
-//! Ports a torrent may not make the engine reach (ARCHITECTURE §12.3,
-//! A-3): a tracker or a peer a stranger named could otherwise aim a
-//! request at another service, such as SMTP, IRC, or NFS. Which addresses
-//! are refused is `crate::special_addresses`.
+//! Ports the engine refuses to reach (ARCHITECTURE §12.3, A-3): a tracker
+//! or a peer a stranger named could otherwise aim a request at another
+//! service, such as SMTP, IRC, or NFS, and `proxy.manual.port` may not be
+//! one either (A-105). Which addresses are refused is
+//! `crate::special_addresses`.
 
 /// The Fetch standard's "bad port" list (Fetch, "Port blocking"), as of
 /// its revision of 21 December 2026. Downloads the person adds are not

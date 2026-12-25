@@ -7,6 +7,7 @@ mod check_layers;
 mod check_test_time;
 mod feed;
 mod msi;
+mod own_paths;
 mod release_features;
 mod support;
 mod vendor_fetch;

@@ -40,6 +40,13 @@ pub(crate) fn view(settings: &Settings, sources: SettingSources) -> SettingsView
         update_channel: settings.update_channel,
         crash_reports: settings.crash_reports,
         insecure_hosts: settings.insecure_hosts.names().map(str::to_owned).collect(),
+        proxy_mode: settings.proxy.mode,
+        proxy_type: settings.proxy.kind,
+        proxy_host: settings.proxy.host.as_ref().map(ToString::to_string),
+        proxy_port: settings.proxy.port,
+        proxy_remote_dns: settings.proxy.remote_dns,
+        proxy_user: settings.proxy.user.clone(),
+        proxy_bypass: settings.proxy.bypass.entries().map(str::to_owned).collect(),
         download_limit: settings.download_limit.map(format_rate),
         limit_presets: settings.limit_presets.iter().copied().map(format_rate).collect(),
         idle_exit: idle_exit_text(settings.idle_exit),
@@ -99,5 +106,9 @@ pub(crate) fn refused_value(key: &str, refusal: Refusal) -> AppError {
         Refusal::Limit(refusal) => AppError::Limit(refusal),
         Refusal::Category(refusal) => AppError::Category(refusal),
         Refusal::Retention(rule) => AppError::Retention(rule),
+        Refusal::Proxy(field, reason) => AppError::Proxy {
+            field,
+            reason: format!("{key} {reason}"),
+        },
     }
 }

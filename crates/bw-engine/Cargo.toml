@@ -12,6 +12,11 @@ publish.workspace = true
 # No doc examples to run (CONTRIBUTING.md, Tests).
 doctest = false
 
+[features]
+# Lets tests build an engine whose home folder is a temporary one
+# (`EngineConfig::for_home`); a release build has none.
+test-support = []
+
 [dependencies]
 bw-core.workspace = true
 bw-runtime.workspace = true
@@ -32,6 +37,7 @@ toml = "1"
 
 [dev-dependencies]
 async-trait = "0.1"
+bw-engine = { path = ".", features = ["test-support"] }
 bw-testkit.workspace = true
 bytes = "1"
 chacha20poly1305 = "0.11"

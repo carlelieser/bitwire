@@ -1,9 +1,10 @@
 //! What `bitwire config` prints. A list is comma-separated, a table list
-//! is JSON, and no limit reads `unlimited`; the `get` and `set` `--json`
-//! document keeps the engine's types, with `null` for no limit.
+//! is JSON, no limit reads `unlimited`, and another unset value is empty;
+//! the `get` and `set` `--json` document keeps the engine's types, with
+//! `null` for no value.
 
 use bw_core::api::settings::{
-    IgnoredReason, SETTING_KINDS, SettingKind, SettingLayer, SettingSource, kind_of,
+    ABSENT_WHEN_UNLIMITED, IgnoredReason, SETTING_KINDS, SettingKind, SettingLayer, SettingSource, kind_of,
 };
 use serde_json::{Value, json};
 
@@ -12,7 +13,8 @@ use super::view::Settings;
 pub fn text_of(key: &str, value: &Value) -> String {
     match value {
         Value::Array(_) if kind_of(key) == Some(SettingKind::Json) => value.to_string(),
-        Value::Null => "unlimited".to_owned(),
+        Value::Null if key == ABSENT_WHEN_UNLIMITED => "unlimited".to_owned(),
+        Value::Null => String::new(),
         Value::String(text) => text.clone(),
         Value::Array(items) if items.iter().all(Value::is_string) => items
             .iter()

@@ -900,6 +900,7 @@ dependencies = [
  "bw-adapter-os",
  "bw-app",
  "bw-core",
+ "bw-engine",
  "bw-plugin-host",
  "bw-rpc",
  "bw-runtime",

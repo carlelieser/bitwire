@@ -18,9 +18,9 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
-use bw_core::paths::{self, Endpoint};
+use bw_core::own_path::OwnLine;
 use bw_crash::{Process, Reports, Switch};
-use bw_engine::{Engine, EngineConfig};
+use bw_engine::{Engine, EngineConfig, Listening, OldConfig};
 use bw_rpc_client::location;
 use tokio::sync::watch;
 use warnings::write_warnings;
@@ -73,32 +73,19 @@ fn add_setting(settings: &mut Vec<(String, String)>, flag: &str) -> Result<(), S
 
 fn config_from_args() -> Result<EngineConfig, String> {
     let args = parse_args()?;
-    let location = location::this_user(args.data_dir.as_deref())
+    let config_dir = args
+        .config_dir
+        .map(std::path::absolute)
+        .transpose()
+        .map_err(|error| error.to_string())?;
+    let location = location::flagged(args.data_dir.as_deref(), config_dir)
         .ok_or("no per-user data folder on this system; pass --data-dir")?;
     let mut config = EngineConfig::at(location);
     if let Some(dir) = args.download_dir {
         config.download_dir = std::path::absolute(dir).map_err(|error| error.to_string())?;
     }
-    if let Some(dir) = args.config_dir {
-        config.config_dir = std::path::absolute(dir).map_err(|error| error.to_string())?;
-    }
     config.settings_flags = args.settings;
     Ok(config)
-}
-
-/// A `config.toml` left in the data folder is not read once the settings
-/// folder is another; it is neither moved nor deleted.
-fn old_config_notice(config: &EngineConfig) -> Option<String> {
-    let old = paths::config_file(&config.data_dir);
-    let is_unread = config.config_dir != config.data_dir && old.is_file();
-    is_unread.then(|| {
-        let current = paths::config_file(&config.config_dir);
-        format!(
-            "notice: {} is not read; settings come from {}",
-            old.display(),
-            current.display()
-        )
-    })
 }
 
 /// How long exit waits for work left on blocking threads, such as a
@@ -132,24 +119,33 @@ async fn serve() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let notice = old_config_notice(&config);
+    let notice = OldConfig::of(&config);
+    let listening = Listening::of(&config);
     let reports = Reports::in_data_dir(&config.data_dir);
     let crash_reports = bw_crash::install(reports, Process::Engine, Arc::new(bw_crash::system_wall));
     let engine = match Engine::start(config).await {
         Ok(engine) => engine,
         Err(error) => {
+            // stderr is the person's own terminal, so every line here writes
+            // each own path in full (A-123). The log file's copy of a line is
+            // its `Display` (`StartError`, `OldConfig`, `Listening`), which
+            // writes the home folder as `~`; never `terminal()` or `refused()`.
             write_line(format_args!("{}", error.refused().line()));
-            say(format_args!("{error}"));
-            notice.iter().for_each(|notice| say(format_args!("{notice}")));
+            say(format_args!("{}", error.terminal()));
+            notice
+                .iter()
+                .for_each(|notice| say(format_args!("{}", notice.terminal())));
             return ExitCode::from(error.exit_code());
         }
     };
-    notice.iter().for_each(|notice| say(format_args!("{notice}")));
+    notice
+        .iter()
+        .for_each(|notice| say(format_args!("{}", notice.terminal())));
     for notice in engine.policy_notices() {
         say(format_args!("warning: {notice}"));
     }
     tokio::spawn(keep_crash_reports(engine.crash_reports(), crash_reports));
-    say(format_args!("listening on {}", shown(engine.endpoint())));
+    say(format_args!("{}", listening.terminal()));
     tokio::spawn(write_warnings(engine.warnings(), |line| {
         say(format_args!("warning: {line}"));
     }));
@@ -159,13 +155,6 @@ async fn serve() -> ExitCode {
     }
     engine.shutdown().await;
     ExitCode::SUCCESS
-}
-
-fn shown(endpoint: &Endpoint) -> String {
-    match endpoint {
-        Endpoint::Socket(path) => path.display().to_string(),
-        Endpoint::Pipe(name) => name.clone(),
-    }
 }
 
 /// Keeps the panic hook's switch at `telemetry.crash_reports` as the

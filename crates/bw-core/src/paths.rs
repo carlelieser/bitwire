@@ -15,9 +15,20 @@ pub fn config_dir(base: &Path) -> PathBuf {
     base.join(folder_name())
 }
 
+/// The settings file's name in the config folder.
+pub const CONFIG_FILE: &str = "config.toml";
+/// The database's name in the data folder.
+pub const DATABASE: &str = "bitwire.db";
+/// The lock's name in the data folder.
+pub const LOCK: &str = "engine.lock";
+/// The session token's name in the data folder.
+pub const TOKEN: &str = "rpc.token";
+/// The endpoint record's name in the data folder.
+pub const ENDPOINT_RECORD: &str = "rpc.endpoint";
+
 /// The settings file, read once as the engine starts (ARCHITECTURE §12.4).
 pub fn config_file(config_dir: &Path) -> PathBuf {
-    config_dir.join("config.toml")
+    config_dir.join(CONFIG_FILE)
 }
 
 fn folder_name() -> &'static str {
@@ -29,23 +40,23 @@ fn folder_name() -> &'static str {
 }
 
 pub fn database(data_dir: &Path) -> PathBuf {
-    data_dir.join("bitwire.db")
+    data_dir.join(DATABASE)
 }
 
 /// Held exclusively by the running engine, so a second one refuses to start.
 pub fn lock(data_dir: &Path) -> PathBuf {
-    data_dir.join("engine.lock")
+    data_dir.join(LOCK)
 }
 
 /// The session token, owner-only, rotated on every engine start.
 pub fn token(data_dir: &Path) -> PathBuf {
-    data_dir.join("rpc.token")
+    data_dir.join(TOKEN)
 }
 
 /// Where the running engine wrote the endpoint it listens on, so a client
 /// whose environment differs from the engine's finds it (ARCHITECTURE §8.2).
 pub fn endpoint_record(data_dir: &Path) -> PathBuf {
-    data_dir.join("rpc.endpoint")
+    data_dir.join(ENDPOINT_RECORD)
 }
 
 /// Where local clients connect.
@@ -95,12 +106,17 @@ pub fn endpoint(data_dir: &Path, runtime_dir: Option<&Path>) -> Endpoint {
     }
     let uses_runtime_dir = cfg!(not(target_os = "macos"));
     match runtime_dir.filter(|_| uses_runtime_dir) {
-        Some(runtime_dir) => {
-            let name = format!("rpc-{:016x}.sock", fnv1a(&data_dir.to_string_lossy()));
-            Endpoint::Socket(runtime_dir.join("bitwire").join(name))
-        }
+        Some(runtime_dir) => runtime_socket(data_dir, runtime_dir),
         None => Endpoint::Socket(data_dir.join("rpc.sock")),
     }
+}
+
+/// The socket of the engine of `data_dir` in `runtime_dir`, which
+/// [`endpoint`] gives where a runtime folder is used: one per data folder,
+/// named by a hash of its path.
+pub fn runtime_socket(data_dir: &Path, runtime_dir: &Path) -> Endpoint {
+    let name = format!("rpc-{:016x}.sock", fnv1a(&data_dir.to_string_lossy()));
+    Endpoint::Socket(runtime_dir.join("bitwire").join(name))
 }
 
 /// A hash that is the same in every build, unlike `DefaultHasher`.

@@ -3,7 +3,7 @@
 use tauri::{AppHandle, Manager, Runtime};
 
 use super::{Connection, settings};
-use crate::{clipboard, crash_reports};
+use crate::{clipboard, crash_reports, logged};
 
 /// Waits for the settings read connecting started, which no event tells
 /// the end of; false when the open session started none, or it was
@@ -32,6 +32,7 @@ pub(super) async fn learn_settings<R: Runtime>(app: AppHandle<R>) {
             app.state::<crash_reports::Keeping>()
                 .learned(view.crash_reports, crash_asked_after);
         }
-        Err(cause) => eprintln!("bitwire: can't read the engine's settings: {cause}"),
+        // By its kind: its text is for a person and can quote the engine's.
+        Err(failure) => logged::failed("can't read the engine's settings", logged::Why::from(&failure)),
     }
 }

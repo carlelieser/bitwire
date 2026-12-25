@@ -130,6 +130,7 @@ async fn a_settings_patch_sends_only_the_keys_it_sets() {
         "clipboard.enabled": false, "clipboard.extensions": ["iso"],
         "update.check": true, "update.channel": "stable", "telemetry.crash_reports": false,
         "tls.insecure_hosts": [],
+        "proxy.mode": "system", "proxy.manual.type": "http", "proxy.remote_dns": true, "proxy.bypass": [],
         "checksum.sidecar_discovery": false, "history.retention": "forever",
         "limits.presets": ["1MB"], "engine.idle_exit": "10m", "plugins.allow_sideload": true,
         "welcome.version": 0,

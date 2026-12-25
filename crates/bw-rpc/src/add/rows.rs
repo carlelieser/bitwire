@@ -90,6 +90,9 @@ pub(super) fn add_refused(error: AppError, inputs: &[AddInput]) -> RpcError {
 fn at_path(error: AppError, path: &str) -> RpcError {
     let mut data = ErrorData::of(ErrorKind::UnsupportedLocator);
     data.path = Some(path.to_owned());
+    if let AppError::Unsupported { rule: Some(rule), .. } = &error {
+        data.rule = Some((*rule).into());
+    }
     RpcError::with_data(data, error.to_string())
 }
 
