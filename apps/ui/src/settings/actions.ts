@@ -27,6 +27,7 @@ const SECTION_KEYS: Partial<Record<SectionId, SettingsKey[]>> = {
     "retry.max_after",
   ],
   limits: ["limits.download", "limits.presets"],
+  proxies: ["proxy.mode", "proxy.manual.type", "proxy.manual.host", "proxy.manual.port", "proxy.remote_dns", "proxy.bypass"],
   advanced: ["storage.preallocate", "resume.on_remote_change", "tls.insecure_hosts", "engine.idle_exit"],
 };
 

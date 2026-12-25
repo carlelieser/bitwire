@@ -2,12 +2,13 @@
 // search field filters.
 
 import { message } from "../i18n";
+import { proxiesSection } from "./proxy/section";
 
-export type SectionId = "general" | "appearance" | "notifications" | "downloads" | "connections" | "limits" | "categories" | "plugins" | "advanced";
+export type SectionId = "general" | "appearance" | "notifications" | "downloads" | "connections" | "limits" | "proxies" | "categories" | "plugins" | "advanced";
 
 /** The section a name stands for, or `undefined` when it names none. */
 export function parseSection(name: string | null): SectionId | undefined {
-  return SECTIONS.find((section) => section.id === name)?.id;
+  return SECTION_IDS.find((id) => id === name);
 }
 
 /** The label Settings gives a setting, so a place that shows the same setting uses the same words. */
@@ -18,6 +19,9 @@ export function labelOf(section: SectionId, setting: string): string {
   }
   return label;
 }
+
+/** Every section's id, those built from the string catalogue included. */
+const SECTION_IDS: readonly SectionId[] = ["general", "appearance", "notifications", "downloads", "connections", "limits", "proxies", "categories", "plugins", "advanced"];
 
 export interface Section {
   id: SectionId;
@@ -101,11 +105,17 @@ function withRunSetup(section: Section): Section {
   return section.id === "general" ? { ...section, settings: { ...section.settings, runSetup: message("settings-run-setup-again") } } : section;
 }
 
+/** The sections with Proxies after Limits, where FEATURES F-5.1 puts it; its labels are read when it is asked for. */
+function withProxies(sections: readonly Section[]): Section[] {
+  const at = sections.findIndex((section) => section.id === "limits") + 1;
+  return [...sections.slice(0, at), proxiesSection(), ...sections.slice(at)];
+}
+
 /** The sections and settings this system has; Plugins only with an engine that has plugins, Run setup again only where the shell can run the flow again. */
 export function sectionsFor(platform: string, hasPlugins = false, canRunSetup = false): readonly Section[] {
   const sections = hasPlugins ? SECTIONS : SECTIONS.filter((section) => section.id !== "plugins");
   const here = /mac/i.test(platform) ? sections : sections.map((section) => ({ ...section, settings: Object.fromEntries(Object.entries(section.settings).filter(([id]) => !MAC_ONLY.has(id))) }));
-  return canRunSetup ? here.map(withRunSetup) : here;
+  return withProxies(canRunSetup ? here.map(withRunSetup) : here);
 }
 
 /** The sections with a match, each with only its matching settings; a section's own name matches all of it. */
