@@ -66,6 +66,7 @@ arm64 builds are exercised.
 | QA-SET-01 | Add a category of my own and have downloads sorted into it | C2 |
 | QA-SET-02 | What the category sheet refuses | C2 |
 | QA-SET-03 | Edit a built-in category, remove my own, restore | C2 |
+| QA-SET-46 | Categories: the Remove and Restore questions while the engine is asked, and a refusal shown in the question (Linux) | C2 |
 | QA-SET-10 | Download through a manual proxy | C2 |
 | QA-SET-20 | Browser integration section | C2 |
 | QA-SET-30 | Plugins section | C2 |
